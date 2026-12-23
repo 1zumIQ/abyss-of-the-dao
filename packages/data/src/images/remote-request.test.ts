@@ -1,9 +1,10 @@
+import * as Effect from 'effect/Effect';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 
-import { boundedRequest, RemoteRequestTimedOut, withRetry } from './remote-request';
+import { boundedRequest, RemoteRequestTimedOut, retrying } from './remote-request';
 
 let test: TestRunner | undefined;
 
@@ -13,6 +14,11 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+function retry(operation: () => Promise<unknown>, { runner }: TestRunner, retries?: number): Promise<unknown> {
+  const attempt = Effect.tryPromise({ try: operation, catch: (cause) => cause });
+  return runPromise(retrying(attempt, 'Fetching', { ...(retries === undefined ? {} : { retries }), random: () => 0 }), { runner });
+}
+
 describe('image tool remote requests', () => {
   it('retries a failure after one, then two seconds, and resolves with the attempt that succeeds', async () => {
     test = makeTestRunner();
@@ -21,7 +27,7 @@ describe('image tool remote requests', () => {
       .mockRejectedValueOnce(new Error('first'))
       .mockRejectedValueOnce(new Error('second'))
       .mockResolvedValueOnce('bytes');
-    const outcome = withRetry(operation, 'Fetching', { runner: test.runner, random: () => 0 });
+    const outcome = retry(operation, test);
 
     expect(await test.nextWakeUp()).toBe(1_000);
     await test.advance(1_000);
@@ -37,7 +43,7 @@ describe('image tool remote requests', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const last = new Error('still down');
     const operation = vi.fn().mockRejectedValue(last);
-    const outcome = withRetry(operation, 'Fetching', { runner: test.runner, retries: 1, random: () => 0 })
+    const outcome = retry(operation, test, 1)
       .catch((error: unknown) => error);
 
     await test.advance(await test.nextWakeUp());
@@ -50,7 +56,7 @@ describe('image tool remote requests', () => {
     test = makeTestRunner();
     const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const operation = vi.fn().mockRejectedValue(new Error('down'));
-    const outcome = withRetry(operation, 'Fetching', { runner: test.runner, random: () => 0 })
+    const outcome = retry(operation, test)
       .catch((error: unknown) => error);
 
     for (let retry = 0; retry < 3; retry += 1) await test.advance(await test.nextWakeUp());

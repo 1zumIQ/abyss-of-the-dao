@@ -18,8 +18,8 @@ import {
   type WorkshopAuthoringMode,
 } from '@daoyuan/editor/authoring/domain';
 import {
-  type WorkshopAuthoringBasicValueV1,
-} from '@daoyuan/editor/domain/basic-value';
+  type AuthoringDraftBasicValue,
+} from '@daoyuan/domain/mod-content/draft';
 import {
   WORKSHOP_PACKAGE_TAG_MAX_COUNT,
   workshopPackageTagsSchema,
@@ -37,7 +37,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-import { getBasicSection, saveBasicSection } from '../../api/basic';
+import { basicSectionValue, getBasicSection, saveBasicSection } from '../../api/basic';
 import { presentDraftSaveMessage } from '../../failures';
 import { useAutosave, useDraftSection, useOptionalDraftEditor } from '../../state';
 import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
@@ -62,7 +62,7 @@ function FieldError({ id, message }: Readonly<{ id: string; message: string | nu
   ) : null;
 }
 
-function byteLength(value: WorkshopAuthoringBasicValueV1): number {
+function byteLength(value: AuthoringDraftBasicValue): number {
   return new TextEncoder().encode(JSON.stringify(value)).byteLength;
 }
 
@@ -85,33 +85,23 @@ export function BasicInformationForm({
   const { locale } = useLocale();
   const editor = useOptionalDraftEditor();
   const [touched, setTouched] = useState<
-    ReadonlySet<keyof WorkshopAuthoringBasicValueV1>
+    ReadonlySet<keyof AuthoringDraftBasicValue>
   >(new Set());
   const adapter = useMemo(() => ({
     load: () => runPromise(Effect.gen(function* () {
       const loaded = yield* awaitPort(getBasicSection(initial.draftId));
       return {
         revision: loaded.revision,
-        value: {
-          version: loaded.version,
-          displayName: loaded.displayName,
-          summary: loaded.summary,
-          tags: loaded.tags,
-        },
+        value: basicSectionValue(loaded),
       };
     })),
-    save: (value: WorkshopAuthoringBasicValueV1, expectedRevision: number) => (
+    save: (value: AuthoringDraftBasicValue, expectedRevision: number) => (
       saveBasicSection(initial.draftId, expectedRevision, value)
     ),
   }), [initial.draftId]);
-  const controller = useDraftSection<WorkshopAuthoringBasicValueV1>('basic', {
+  const controller = useDraftSection<AuthoringDraftBasicValue>('basic', {
     revision: initial.revision,
-    value: {
-      version: initial.version,
-      displayName: initial.displayName,
-      summary: initial.summary,
-      tags: initial.tags,
-    },
+    value: basicSectionValue(initial),
   }, adapter);
   useAutosave(controller);
   useDraftWebMcpSectionPort({
@@ -166,14 +156,14 @@ export function BasicInformationForm({
     return () => window.cancelAnimationFrame(frame);
   }, [focusPointer]);
 
-  function change<Key extends keyof WorkshopAuthoringBasicValueV1>(
+  function change<Key extends keyof AuthoringDraftBasicValue>(
     key: Key,
-    next: WorkshopAuthoringBasicValueV1[Key],
+    next: AuthoringDraftBasicValue[Key],
   ) {
     controller.update({ ...value, [key]: next });
   }
 
-  function blur(key: keyof WorkshopAuthoringBasicValueV1) {
+  function blur(key: keyof AuthoringDraftBasicValue) {
     setTouched((current) => new Set(current).add(key));
   }
 
@@ -193,7 +183,6 @@ export function BasicInformationForm({
     ?? (published === null
       ? translateCopy("basicinformationform.notPublished")
       : translateCopy("basicinformationform.publishedVersion", { version: published }));
-  const numberLocale = locale === 'zh' ? 'zh-CN' : 'en-US';
 
   const listing = (
     <section className="c-panel c-basic-card" aria-labelledby="basic-listing-title">
@@ -366,7 +355,7 @@ export function BasicInformationForm({
               </div>
               <p className="c-basic-hint">
                 {translateCopy("basicinformationform.sizeUsage", {
-                  used: bytes.toLocaleString(numberLocale),
+                  used: bytes.toLocaleString(locale),
                   max: `${WORKSHOP_EDITOR_BASIC_MAX_BYTES / 1_024} KiB`,
                 })}
               </p>

@@ -4,6 +4,7 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 
 import { wikiResourceRevisionSchema } from '@daoyuan/content/wiki-dataset';
 import { wikiDatasetIdSchema } from '@daoyuan/content/wiki-dataset/identity';
+import { BUILTIN_WIKI_DATASET_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import { wikiBuiltinDatasets } from '@daoyuan/database/workshop/schema';
 import * as Effect from 'effect/Effect';
@@ -39,7 +40,7 @@ export function readWikiBuiltinSelections(database: WorkshopDatabase): Promise<W
 
 function parseRequest(request: WikiBuiltinSelectionRequest): WikiBuiltinSelectionRequest {
   const datasetId = wikiDatasetIdSchema.parse(request.datasetId);
-  if (!datasetId.startsWith('builtin:')) throw new TypeError(`${datasetId} is not a builtin Dataset`);
+  if (!datasetId.startsWith(BUILTIN_WIKI_DATASET_ID_PREFIX)) throw new TypeError(`${datasetId} is not a builtin Dataset`);
   return {
     datasetId,
     expected: request.expected === null ? null : wikiResourceRevisionSchema.parse(request.expected),

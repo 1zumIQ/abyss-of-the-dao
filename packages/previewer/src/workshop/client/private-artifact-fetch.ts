@@ -6,9 +6,10 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { fork, liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { timerSleep } from '@daoyuan/effect-kit/timers';
 import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
-import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
+import { readFailureIdHeader } from '@daoyuan/monitoring/failure-reference';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import { parseRetryAfterMilliseconds } from '@daoyuan/workshop-client/data';
+import { declaredLengthApplies } from '@daoyuan/workshop-client/response/declared-length';
 
 import { settleBeforeAbort } from './settle-before-abort';
 
@@ -32,7 +33,7 @@ import {
 import {
   artifactDownloadCapabilityResponseCodec,
 } from '@daoyuan/domain/registry/artifact-download';
-
+import { parseHttpOrigin } from '@daoyuan/schema/origin';
 
 import {
   isReportableWorkshopPrivateArtifactFailure,
@@ -63,23 +64,6 @@ export type WorkshopPrivateArtifactClient = Readonly<{
     signal?: AbortSignal;
   }>): Promise<WorkshopTavernArtifactTransferV1>;
 }>;
-
-function exactOrigin(value: string): string {
-  try {
-    const url = new URL(value);
-    if (
-      (url.protocol !== 'https:' && url.protocol !== 'http:')
-      || url.origin !== value
-      || url.username !== ''
-      || url.password !== ''
-    ) {
-      throw new TypeError();
-    }
-    return url.origin;
-  } catch (cause) {
-    throw new WorkshopPrivateArtifactReadError('verification-failed', 'transport', { cause });
-  }
-}
 
 function fetchPort(
   candidate: WorkshopPrivateArtifactFetch | undefined,
@@ -170,7 +154,7 @@ function httpFailure(
   return new WorkshopPrivateArtifactReadError(reason, stage, {
     status,
     // The signed storage host is not a Workshop report origin.
-    failureId: stage === 'capability' ? readWorkshopFailureId(response.headers) : null,
+    failureId: stage === 'capability' ? readFailureIdHeader(response.headers) : null,
     retryAfterMilliseconds: retryAfter !== null && Number.isSafeInteger(retryAfter)
       && retryAfter >= 0 ? retryAfter : null,
     detail: 'http',
@@ -219,9 +203,6 @@ function readBoundedBody(
     })
   );
   const contentLength = response.headers.get('content-length');
-  const contentEncoding = response.headers.get('content-encoding')
-    ?.trim()
-    .toLowerCase();
   if (contentLength !== null) {
     if (!/^(?:0|[1-9][0-9]*)$/u.test(contentLength)) {
       cancelBodyBestEffort(response.body);
@@ -234,12 +215,8 @@ function readBoundedBody(
       || parsed > maximumBytes
       || (
         exactBytes !== undefined
-        && (
-          contentEncoding === undefined
-          || contentEncoding === ''
-          || contentEncoding === 'identity'
-        )
         && parsed !== exactBytes
+        && declaredLengthApplies(response, parsed, exactBytes)
       )
     ) {
       cancelBodyBestEffort(response.body);
@@ -314,10 +291,11 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
   /** Runs the download deadline; tests pass a runner with a virtual clock. */
   runner?: EffectRunner;
 }>): WorkshopPrivateArtifactClient {
-  const origin = exactOrigin(
+  const origin = parseHttpOrigin(
     options.origin
-      ?? (typeof location === 'undefined' ? '' : location.origin),
-  );
+      ?? (typeof location === 'undefined' ? undefined : location.origin),
+  )?.origin;
+  if (origin === undefined) throw new WorkshopPrivateArtifactReadError('verification-failed', 'transport');
   const requestFetch = fetchPort(options.fetch);
   const now = options.now ?? Date.now;
   const runner = options.runner ?? liveRunner;

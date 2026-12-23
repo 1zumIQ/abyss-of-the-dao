@@ -2,10 +2,10 @@ import 'server-only';
 
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 
-import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals, canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 import { writeDymodArchiveContainer } from '@daoyuan/domain/dymod/archive';
-import { compareDymodUtf8Paths, DymodArchiveError } from '@daoyuan/domain/dymod/archive-profile';
+import { DymodArchiveError } from '@daoyuan/domain/dymod/archive-profile';
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V2,
   getDymodEntryByteLimit,
@@ -21,11 +21,9 @@ import {
   type DymodManifestPayloadSourceV1,
   type DymodManifestPayloadSourceV2,
   type DymodManifestPayloadSourceV3,
+  dymodManifestWireSchema,
 } from '@daoyuan/domain/dymod/manifest-wire';
 import { dymodKeyIdSchema, type DymodManifestV4 } from '@daoyuan/domain/mod-content/manifest';
-import {
-  dymodManifestCodec,
-} from '@daoyuan/domain/dymod/manifest-codec';
 import type { DymodManifestSigner } from '@daoyuan/domain/dymod/signing';
 import type {
   ManifestPayloadV1,
@@ -35,6 +33,7 @@ import type {
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { compareBinaryText } from '@daoyuan/schema/text';
 
 import {
   assertDymodArchiveClosure,
@@ -133,7 +132,7 @@ function snapshotFiles(
     path,
     bytes: filesOwned ? bytes : Uint8Array.from(bytes),
   }));
-  snapshots.sort((left, right) => compareDymodUtf8Paths(left.path, right.path));
+  snapshots.sort((left, right) => compareBinaryText(left.path, right.path));
   return Object.freeze(snapshots);
 }
 
@@ -141,7 +140,7 @@ function encodeAndAssertArchiveSize(
   manifest: DymodManifestWire,
   files: readonly DymodArchiveContentFile[],
 ) {
-  const canonical = requireCanonicalJson(manifest);
+  const canonical = canonicalizeJson(manifest);
   const manifestBytes = utf8Encoder.encode(canonical);
   const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
   const payloadBytes = files.reduce((sum, file) => sum + file.bytes.byteLength, 0);
@@ -239,7 +238,7 @@ export function buildDymodArchive(
         'Manifest signer does not match the frozen expected signing key',
       );
     }
-    const provisionalManifest = deepFreeze(dymodManifestCodec.decodeWire({
+    const provisionalManifest = deepFreeze(dymodManifestWireSchema.parse({
       schemaVersion: manifestVersion,
       payload,
       signature: {
@@ -254,7 +253,7 @@ export function buildDymodArchive(
     const verifiedContext = parseVerificationContext(options.verificationContext);
     assertDymodArchiveClosure(provisionalManifest, files, verifiedContext);
     const { signature: provisionalSignature, ...signingInput } = provisionalManifest;
-    const signedManifest = deepFreeze(dymodManifestCodec.decodeWire(yield* portStep(() => Promise.resolve(
+    const signedManifest = deepFreeze(dymodManifestWireSchema.parse(yield* portStep(() => Promise.resolve(
       options.manifestSigner.sign(signingInput),
     ))));
     if (
@@ -279,7 +278,7 @@ export function rebuildSignedDymodArchive(
   return runPromise(Effect.gen(function* () {
     options.signal?.throwIfAborted();
     const files = snapshotFiles(input.files, options.filesOwned);
-    const manifest = deepFreeze(dymodManifestCodec.decodeWire(input.manifest));
+    const manifest = deepFreeze(dymodManifestWireSchema.parse(input.manifest));
     if (manifest.signature.keyId !== options.expectedSigningKeyId) {
       throw new DymodArchiveError('SIGNATURE_INVALID', 'Manifest key differs from the frozen plan');
     }

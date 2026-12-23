@@ -7,6 +7,7 @@ import { gateVitestMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 import { changedPathsSince, trunkBase, type GitRepository } from './change-surface/git.ts';
 import { lintSources } from './commit-message/check-staged.ts';
 import { withPathInventory } from './path-inventory.ts';
+import { isRequestedRoot, isScriptless, type TurboDryRunTask } from './turbo-dry-run.ts';
 
 /**
  * The gates on the workspaces changed since the trunk merge base, their
@@ -25,13 +26,9 @@ const stages = ['check:static', 'check:test'] as const;
 type Stage = typeof stages[number];
 
 /** One task of `turbo run --dry=json`; paths and globs are relative to its directory. */
-export type DryRunTask = Readonly<{
-  taskId: string;
+export type DryRunTask = TurboDryRunTask & Readonly<{
   package?: string;
   directory: string;
-  command: string;
-  dependencies: readonly string[];
-  dependents?: readonly string[];
   /** The files Turbo hashed. */
   inputs: Readonly<Record<string, string>>;
   /** The declared input globs, `$TURBO_ROOT$` resolved; `!` excludes. */
@@ -100,14 +97,13 @@ export function skippedInput(
   };
   for (const task of tasks) {
     // Scriptless tasks only carry hashes; the tasks that depend on them run.
-    if (selected.has(task.taskId) || task.command === '<NONEXISTENT>') continue;
+    if (selected.has(task.taskId) || isScriptless(task)) continue;
     const file = changeIn(task.taskId);
     if (file !== null) return `${file} is in the cache key of ${task.taskId}, which the filter skips`;
   }
   return null;
 }
 
-const scriptless = '<NONEXISTENT>';
 const verification = '@daoyuan/verification';
 /** The documentation suite takes about two seconds, so a commit that edits Markdown runs it. */
 const documentationTask = `${verification}#test:repo-docs`;
@@ -159,7 +155,7 @@ export function relatedPlan(changedFiles: readonly string[], selected: readonly 
   const related: RelatedPlan['related'][number][] = [];
   const deferred: string[] = [];
   for (const task of selected) {
-    if (task.command === scriptless || (task.dependents ?? []).length > 0) continue;
+    if (!isRequestedRoot(task)) continue;
     const own = changedFiles.filter((file) => file.startsWith(`${task.directory}/`));
     if (task.package === verification) {
       const documents = task.taskId === documentationTask && changedFiles.some((file) => file.endsWith('.md'));
@@ -184,7 +180,8 @@ export function relatedPlan(changedFiles: readonly string[], selected: readonly 
       arguments: (vitest[2] ?? '').split(/\s+/u).filter(Boolean),
     });
     for (const dependency of task.dependencies) {
-      if (byId.get(dependency)?.command !== scriptless && byId.has(dependency)) whole.add(dependency);
+      const task = byId.get(dependency);
+      if (task !== undefined && !isScriptless(task)) whole.add(dependency);
     }
   }
   return { whole: [...whole].sort(), related, deferred };

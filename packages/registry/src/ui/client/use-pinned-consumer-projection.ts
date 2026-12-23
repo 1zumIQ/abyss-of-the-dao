@@ -24,12 +24,9 @@ import {
   consumerExactReleasePageCodec,
   consumerPackagePageCodec,
   consumerPublisherPageCodec,
-  type ConsumerDirectoryPageV1,
-  type ConsumerExactReleasePageV1,
-  type ConsumerPackagePageV1,
-  type ConsumerPublisherPageV1,
 } from '@daoyuan/registry/domain/public-index-query';
 
+import type { ConsumerRegistryProjectionStatus } from '@daoyuan/registry/action-slots';
 import {
   readPinnedRoute,
   usePinnedRouteStore,
@@ -37,20 +34,14 @@ import {
 import {
   useWorkshopConsumerRegistry,
 } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
-import { portCall } from './effect-port';
-
-type PinnedConsumerProjectionStatus =
-  | 'loading'
-  | 'ready'
-  | 'failed'
-  | 'not-found';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 type PinnedConsumerProjection<Value> = Readonly<{
   projection: Value | null;
   failureReason: WorkshopRegistrySnapshotFailureReason | null;
   failure?: WorkshopFailureDetailsData | null;
   source: 'server' | 'registry' | 'none';
-  status: PinnedConsumerProjectionStatus;
+  status: ConsumerRegistryProjectionStatus;
   interactive: boolean;
   unavailable: boolean;
   retry: () => void;
@@ -66,13 +57,17 @@ type SettledProjection<Value> = Readonly<{
   failure?: WorkshopFailureDetailsData;
 }>;
 
-type PinnedProjectionOptions<Value> = Readonly<{
+type PinnedProjectionOptions = Readonly<{
   routeKey: string;
   query: WorkshopConsumerRegistryQueryV1;
   initialProjection: unknown | null;
-  decodeInitial(input: unknown): Value;
-  decodeResult(result: WorkshopConsumerRegistryQueryResultV1): Value | null;
 }>;
+
+type ConsumerPages = {
+  [Result in Exclude<WorkshopConsumerRegistryQueryResultV1, { kind: 'not-found' }> as Result['kind']]:
+  Result['projection'];
+};
+type ConsumerPageKind = keyof ConsumerPages;
 
 type RegistryRetryScheduler = Readonly<{
   run(
@@ -94,7 +89,7 @@ function createRegistryRetryScheduler(runner: EffectRunner): RegistryRetrySchedu
       if (pending) return;
       pending = true;
       onStarted();
-      fork(portCall(() => retry()).pipe(
+      fork(portStep(() => retry()).pipe(
         // A retry that could not run did not succeed; the session shows its failure.
         Effect.orElseSucceed(() => false),
         Effect.flatMap((succeeded) => Effect.sync(() => onSettled(succeeded))),
@@ -104,18 +99,38 @@ function createRegistryRetryScheduler(runner: EffectRunner): RegistryRetrySchedu
   });
 }
 
-function usePinnedConsumerProjection<Value>({
-  routeKey,
-  query,
-  initialProjection,
-  decodeInitial,
-  decodeResult,
-}: PinnedProjectionOptions<Value>): PinnedConsumerProjection<Value> {
+function isPageResult<Kind extends ConsumerPageKind>(
+  result: WorkshopConsumerRegistryQueryResultV1,
+  kind: Kind,
+): result is WorkshopConsumerRegistryQueryResultV1 & { kind: Kind; projection: ConsumerPages[Kind] } {
+  return result.kind === kind;
+}
+
+/** The page a query answered, or null when the Registry has no such resource. */
+function pageOf<Kind extends ConsumerPageKind>(
+  result: WorkshopConsumerRegistryQueryResultV1,
+  kind: Kind,
+): ConsumerPages[Kind] | null {
+  if (result.kind === 'not-found') return null;
+  if (!isPageResult(result, kind)) {
+    throw new TypeError('Consumer Registry returned a mismatched page projection');
+  }
+  return result.projection;
+}
+
+/**
+ * `decodeInitial` reads the server's Envelope, which can come from an older
+ * build; the in-page Registry answers with pages its session has validated.
+ */
+function usePinnedConsumerProjection<Kind extends ConsumerPageKind>(
+  kind: Kind,
+  decodeInitial: (input: unknown) => ConsumerPages[Kind],
+  { routeKey, query, initialProjection }: PinnedProjectionOptions,
+): PinnedConsumerProjection<ConsumerPages[Kind]> {
   const {
     consumerRegistry,
     failureReason,
     failure: registryFailure,
-    readOnly,
     retry: retryRegistry,
     status: registryStatus,
   } = useWorkshopConsumerRegistry();
@@ -126,7 +141,7 @@ function usePinnedConsumerProjection<Value>({
     session: pinnedSession,
     snapshot: pinnedSnapshot,
   } = usePinnedRouteStore(consumerRegistry);
-  const [settled, setSettled] = useState<SettledProjection<Value> | null>(null);
+  const [settled, setSettled] = useState<SettledProjection<ConsumerPages[Kind]> | null>(null);
   const [requestRevision, setRequestRevision] = useState(0);
   const [retrying, setRetrying] = useState(false);
   const runner = useEffectRunner();
@@ -148,10 +163,10 @@ function usePinnedConsumerProjection<Value>({
   }, [registryStatus, retryRegistry, retryScheduler]);
 
   // A newer route, query or retry interrupts the read, so only the current one settles.
-  useScopedEffect(() => portCall(() => consumerRegistry.query(query)).pipe(
+  useScopedEffect(() => portStep(() => consumerRegistry.query(query)).pipe(
     Effect.flatMap((result) => Effect.try({
       try: () => {
-        const projection = decodeResult(result);
+        const projection = pageOf(result, kind);
         const cached = pinnedSession.rememberSuccess(
           routeKey,
           query.kind,
@@ -177,7 +192,7 @@ function usePinnedConsumerProjection<Value>({
       if (cached !== null) {
         const projection = cached.result === null
           ? null
-          : decodeResult(cached.result);
+          : pageOf(cached.result, kind);
         setSettled(Object.freeze({
           cacheRevision: cached.revision,
           owner: cached.status === 'closed' ? 'closed' : 'registry',
@@ -199,7 +214,7 @@ function usePinnedConsumerProjection<Value>({
     })),
   ), [
     consumerRegistry,
-    decodeResult,
+    kind,
     pinnedSession,
     query,
     requestRevision,
@@ -225,7 +240,7 @@ function usePinnedConsumerProjection<Value>({
       status: cached.status === 'not-found'
         ? 'not-found'
         : retrying ? 'loading' : ready ? 'ready' : 'failed',
-      interactive: ready && !readOnly && !retrying,
+      interactive: ready && registryStatus === 'ready' && !retrying,
       retry,
       unavailable: false,
     });
@@ -234,7 +249,7 @@ function usePinnedConsumerProjection<Value>({
   if (cached !== null) {
     const projection = cached.result === null
       ? null
-      : decodeResult(cached.result);
+      : pageOf(cached.result, kind);
     if (cached.status === 'closed') {
       return Object.freeze({
         projection: null,
@@ -301,113 +316,23 @@ function usePinnedConsumerProjection<Value>({
   });
 }
 
-function requireResult<ResultKind extends Exclude<
-  WorkshopConsumerRegistryQueryResultV1['kind'],
-  'not-found'
->>(
-  result: WorkshopConsumerRegistryQueryResultV1,
-  kind: ResultKind,
-): Extract<WorkshopConsumerRegistryQueryResultV1, { kind: ResultKind }> | null {
-  if (result.kind === 'not-found') return null;
-  if (result.kind !== kind) {
-    throw new TypeError('Consumer Registry returned a mismatched page projection');
-  }
-  return result as Extract<
-    WorkshopConsumerRegistryQueryResultV1,
-    { kind: ResultKind }
-  >;
+const decodeDirectoryInitial = (input: unknown) => consumerDirectoryPageCodec.decode(input).data;
+const decodePublisherInitial = (input: unknown) => consumerPublisherPageCodec.decode(input).data;
+const decodePackageInitial = (input: unknown) => consumerPackagePageCodec.decode(input).data;
+const decodeExactReleaseInitial = (input: unknown) => consumerExactReleasePageCodec.decode(input).data;
+
+export function usePinnedDirectoryProjection(options: PinnedProjectionOptions) {
+  return usePinnedConsumerProjection('directory', decodeDirectoryInitial, options);
 }
 
-const decodeDirectoryInitial = (input: unknown): ConsumerDirectoryPageV1 => (
-  consumerDirectoryPageCodec.decode(input).data
-);
-const decodeDirectoryResult = (
-  result: WorkshopConsumerRegistryQueryResultV1,
-): ConsumerDirectoryPageV1 | null => {
-  const matched = requireResult(result, 'directory');
-  return matched === null
-    ? null
-    : consumerDirectoryPageCodec.decode(matched.projection).data;
-};
-
-const decodePublisherInitial = (input: unknown): ConsumerPublisherPageV1 => (
-  consumerPublisherPageCodec.decode(input).data
-);
-const decodePublisherResult = (
-  result: WorkshopConsumerRegistryQueryResultV1,
-): ConsumerPublisherPageV1 | null => {
-  const matched = requireResult(result, 'publisher');
-  return matched === null
-    ? null
-    : consumerPublisherPageCodec.decode(matched.projection).data;
-};
-
-const decodePackageInitial = (input: unknown): ConsumerPackagePageV1 => (
-  consumerPackagePageCodec.decode(input).data
-);
-const decodePackageResult = (
-  result: WorkshopConsumerRegistryQueryResultV1,
-): ConsumerPackagePageV1 | null => {
-  const matched = requireResult(result, 'latest-package');
-  return matched === null
-    ? null
-    : consumerPackagePageCodec.decode(matched.projection).data;
-};
-
-const decodeExactReleaseInitial = (
-  input: unknown,
-): ConsumerExactReleasePageV1 => (
-  consumerExactReleasePageCodec.decode(input).data
-);
-const decodeExactReleaseResult = (
-  result: WorkshopConsumerRegistryQueryResultV1,
-): ConsumerExactReleasePageV1 | null => {
-  const matched = requireResult(result, 'exact-release');
-  return matched === null
-    ? null
-    : consumerExactReleasePageCodec.decode(matched.projection).data;
-};
-
-export function usePinnedDirectoryProjection(options: Omit<
-  PinnedProjectionOptions<ConsumerDirectoryPageV1>,
-  'decodeInitial' | 'decodeResult'
->): PinnedConsumerProjection<ConsumerDirectoryPageV1> {
-  return usePinnedConsumerProjection({
-    ...options,
-    decodeInitial: decodeDirectoryInitial,
-    decodeResult: decodeDirectoryResult,
-  });
+export function usePinnedPublisherProjection(options: PinnedProjectionOptions) {
+  return usePinnedConsumerProjection('publisher', decodePublisherInitial, options);
 }
 
-export function usePinnedPublisherProjection(options: Omit<
-  PinnedProjectionOptions<ConsumerPublisherPageV1>,
-  'decodeInitial' | 'decodeResult'
->): PinnedConsumerProjection<ConsumerPublisherPageV1> {
-  return usePinnedConsumerProjection({
-    ...options,
-    decodeInitial: decodePublisherInitial,
-    decodeResult: decodePublisherResult,
-  });
+export function usePinnedPackageProjection(options: PinnedProjectionOptions) {
+  return usePinnedConsumerProjection('latest-package', decodePackageInitial, options);
 }
 
-export function usePinnedPackageProjection(options: Omit<
-  PinnedProjectionOptions<ConsumerPackagePageV1>,
-  'decodeInitial' | 'decodeResult'
->): PinnedConsumerProjection<ConsumerPackagePageV1> {
-  return usePinnedConsumerProjection({
-    ...options,
-    decodeInitial: decodePackageInitial,
-    decodeResult: decodePackageResult,
-  });
-}
-
-export function usePinnedExactReleaseProjection(options: Omit<
-  PinnedProjectionOptions<ConsumerExactReleasePageV1>,
-  'decodeInitial' | 'decodeResult'
->): PinnedConsumerProjection<ConsumerExactReleasePageV1> {
-  return usePinnedConsumerProjection({
-    ...options,
-    decodeInitial: decodeExactReleaseInitial,
-    decodeResult: decodeExactReleaseResult,
-  });
+export function usePinnedExactReleaseProjection(options: PinnedProjectionOptions) {
+  return usePinnedConsumerProjection('exact-release', decodeExactReleaseInitial, options);
 }

@@ -5,9 +5,9 @@ import {
   EXTERNAL_AUTH_HOST_SOURCE,
   EXTERNAL_AUTH_SCHEMA_VERSION,
   decodeExternalAuthAttemptCreateRequest,
-  decodeExternalAuthAttemptCreateResponse,
+  externalAuthAttemptCreateResponseCodec,
   decodeExternalAuthAttemptResultRequest,
-  decodeExternalAuthAttemptResultResponse,
+  externalAuthAttemptResultResponseCodec,
   decodeExternalAuthCapabilityRequest,
   decodeExternalAuthHostCapability,
   decodeExternalAuthOpenRequest,
@@ -62,9 +62,9 @@ describe('external embed Auth HTTP contracts', () => {
     const resultResponse = encodeExternalAuthAttemptResultResponse({ status: 'succeeded' });
 
     expect(decodeExternalAuthAttemptCreateRequest(createRequest)).toEqual(createRequest.data);
-    expect(decodeExternalAuthAttemptCreateResponse(createResponse)).toEqual(createResponse.data);
+    expect(externalAuthAttemptCreateResponseCodec.decode(createResponse).data).toEqual(createResponse.data);
     expect(decodeExternalAuthAttemptResultRequest(resultRequest)).toEqual(resultRequest.data);
-    expect(decodeExternalAuthAttemptResultResponse(resultResponse)).toEqual(resultResponse.data);
+    expect(externalAuthAttemptResultResponseCodec.decode(resultResponse).data).toEqual(resultResponse.data);
   });
 
   it('rejects bare, malformed, extended, and future-version values', () => {
@@ -89,10 +89,10 @@ describe('external embed Auth HTTP contracts', () => {
       schemaVersion: EXTERNAL_AUTH_SCHEMA_VERSION,
       data: { attemptId, pollSecret: 'short' },
     })).toBeNull();
-    expect(decodeExternalAuthAttemptResultResponse({
+    expect(externalAuthAttemptResultResponseCodec.safeDecode({
       schemaVersion: 99,
       data: { status: 'succeeded' },
-    })).toBeNull();
+    }).success).toBe(false);
   });
 });
 
@@ -183,7 +183,7 @@ describe('frozen external embed Auth v2 bytes', () => {
     });
 
     expect(decodeFrozenBytes(
-      { decode: decodeExternalAuthAttemptCreateResponse },
+      { decode: (value: unknown) => externalAuthAttemptCreateResponseCodec.decode(value).data },
       '{"schemaVersion":2,"data":{"attemptId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","pollSecret":"sssssssssssssssssssssssssssssssssssssssssss","expiresAt":"2026-07-21T08:05:00.000Z","startUrl":"https://daoyuan.example/api/auth/discord/start?surface=embed&mode=external&attemptId=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}',
     )).toMatchObject({
       attemptId,
@@ -197,7 +197,7 @@ describe('frozen external embed Auth v2 bytes', () => {
     )).toEqual({ attemptId, pollSecret });
 
     expect(decodeFrozenBytes(
-      { decode: decodeExternalAuthAttemptResultResponse },
+      { decode: (value: unknown) => externalAuthAttemptResultResponseCodec.decode(value).data },
       '{"schemaVersion":2,"data":{"status":"succeeded"}}',
     )).toEqual({ status: 'succeeded' });
   });

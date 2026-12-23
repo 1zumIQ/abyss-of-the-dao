@@ -9,7 +9,15 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 
-import { fixturePort, loadFixtureManifest, openingScenarioSchema, prepareTavernFixture, type FixtureManifest } from './fixture';
+import type { TavernFixtureProvision, TavernFixtureStatus } from '@daoyuan/app-manifest/provisions';
+
+import {
+  OPENING_FIXTURE_ROOT_PREFIX,
+  openingScenarioSchema,
+  type OpeningFixtureManifest,
+} from '@daoyuan/character-creator/opening-fixture-testing';
+
+import { fixturePort, loadFixtureManifest, prepareTavernFixture } from './fixture';
 
 /**
  * Lifecycle of disposable opening fixtures, for `daoyuan tavern fixture`.
@@ -39,28 +47,7 @@ export class FixtureConflictError extends Error {
   }
 }
 
-type ServedIdentity =
-  | Readonly<{ reachable: false }>
-  | Readonly<{ reachable: true; kind?: string; instanceId?: string }>;
-
-export type FixtureStatus = Readonly<{
-  manifestPath: string;
-  instanceId: string;
-  url: string;
-  port: number;
-  modelUrl: string;
-  root: string;
-  dataRoot: string;
-  pinned: Readonly<{ tavern: string; helper: string }> | null;
-  /** Versions currently installed in the fixture runtime, compared with `pinned`. */
-  installed: Readonly<{ tavern: string | null; helper: string | null }>;
-  host: Readonly<{ pid: number; running: boolean; startedAt: string }> | null;
-  served: ServedIdentity;
-  /** The port serves exactly this fixture's identity. */
-  ready: boolean;
-}>;
-
-function hostPath(fixture: FixtureManifest): string {
+function hostPath(fixture: OpeningFixtureManifest): string {
   return path.join(fixture.root, 'host.json');
 }
 
@@ -73,7 +60,7 @@ async function readJson(file: string): Promise<unknown> {
   }
 }
 
-async function readHost(fixture: FixtureManifest): Promise<HostRecord | null> {
+async function readHost(fixture: OpeningFixtureManifest): Promise<HostRecord | null> {
   const value = await readJson(hostPath(fixture));
   return value === null ? null : hostRecordSchema.parse(value);
 }
@@ -94,7 +81,7 @@ async function isFixtureHost(pid: number, manifestPath: string): Promise<boolean
 }
 
 /** The identity a loopback port serves, without following redirects. */
-async function readServedIdentity(url: string): Promise<ServedIdentity> {
+async function readServedIdentity(url: string): Promise<TavernFixtureStatus['served']> {
   try {
     const response = await fetch(`${url}/opening-e2e/identity.json`, {
       redirect: 'error',
@@ -128,7 +115,7 @@ function freePort(): Promise<number> {
   });
 }
 
-async function installedVersions(fixture: FixtureManifest): Promise<FixtureStatus['installed']> {
+async function installedVersions(fixture: OpeningFixtureManifest): Promise<TavernFixtureStatus['installed']> {
   const version = async (file: string) => {
     const parsed = z.object({ version: z.string() }).safeParse(await readJson(file).catch(() => null));
     return parsed.success ? parsed.data.version : null;
@@ -139,13 +126,13 @@ async function installedVersions(fixture: FixtureManifest): Promise<FixtureStatu
   };
 }
 
-async function load(manifestPath: string): Promise<Readonly<{ manifestPath: string; fixture: FixtureManifest }>> {
+async function load(manifestPath: string): Promise<Readonly<{ manifestPath: string; fixture: OpeningFixtureManifest }>> {
   // One spelling per manifest, so the recorded host command line matches across invocations.
   const resolved = await realpath(path.resolve(manifestPath));
   return { manifestPath: resolved, fixture: await loadFixtureManifest(resolved) };
 }
 
-export async function fixtureStatus(manifestPath: string): Promise<FixtureStatus> {
+export async function fixtureStatus(manifestPath: string): Promise<TavernFixtureStatus> {
   const selected = await load(manifestPath);
   const { fixture } = selected;
   const host = await readHost(fixture);
@@ -167,7 +154,7 @@ export async function fixtureStatus(manifestPath: string): Promise<FixtureStatus
 }
 
 /** Why the fixture's port cannot be used by it, or `null` when it is free or already serves it. */
-async function portConflict(fixture: Pick<FixtureManifest, 'url' | 'instanceId'>): Promise<string | null> {
+async function portConflict(fixture: Pick<OpeningFixtureManifest, 'url' | 'instanceId'>): Promise<string | null> {
   const port = fixturePort(fixture);
   if (await portIsFree(port)) return null;
   const served = await readServedIdentity(fixture.url);
@@ -176,7 +163,7 @@ async function portConflict(fixture: Pick<FixtureManifest, 'url' | 'instanceId'>
   return `Port ${port} is occupied by ${other}; choose another --port or stop that host`;
 }
 
-function launchDiagnostics(log: number, startOffset: number, status: FixtureStatus) {
+function launchDiagnostics(log: number, startOffset: number, status: TavernFixtureStatus) {
   const end = fstatSync(log).size;
   if (end <= startOffset) return { tail: '', bindPort: undefined };
   const length = Math.min(end - startOffset, LAUNCH_LOG_SCAN_BYTES);
@@ -192,7 +179,7 @@ function launchDiagnostics(log: number, startOffset: number, status: FixtureStat
   return { tail: text.slice(-2048).trim(), bindPort };
 }
 
-async function waitUntilReady(manifestPath: string, pid: number, options: StartOptions, log: number, startOffset: number): Promise<FixtureStatus> {
+async function waitUntilReady(manifestPath: string, pid: number, options: StartOptions, log: number, startOffset: number): Promise<TavernFixtureStatus> {
   const deadline = Date.now() + options.readyTimeoutMs;
   for (;;) {
     const status = await fixtureStatus(manifestPath);
@@ -219,7 +206,7 @@ export type StartOptions = Readonly<{ readyTimeoutMs: number; signal?: AbortSign
  * already serves this fixture is reused; any other occupant of its port is
  * reported without being touched.
  */
-export async function startFixture(manifestPath: string, options: StartOptions): Promise<Readonly<{ status: FixtureStatus; reused: boolean }>> {
+export async function startFixture(manifestPath: string, options: StartOptions): Promise<Readonly<{ status: TavernFixtureStatus; reused: boolean }>> {
   const selected = await load(manifestPath);
   const current = await fixtureStatus(selected.manifestPath);
   if (current.ready && current.host?.running) return { status: current, reused: true };
@@ -244,16 +231,10 @@ export async function startFixture(manifestPath: string, options: StartOptions):
   }
 }
 
-export type CreateRequest = Readonly<{
-  dependencies: string;
-  scenarioPath: string;
-  port: number;
-  tavernSource?: string;
-  helperSource?: string;
-}>;
+type CreateRequest = Omit<Parameters<TavernFixtureProvision['create']>[0], 'readyTimeoutMs'>;
 
 /** Prepares a new fixture with a fresh identity and data root on `port`, then starts it. */
-export async function createFixture(request: CreateRequest, options: StartOptions): Promise<Readonly<{ status: FixtureStatus }>> {
+export async function createFixture(request: CreateRequest, options: StartOptions): Promise<Readonly<{ status: TavernFixtureStatus }>> {
   if (!(await portIsFree(request.port))) {
     const served = await readServedIdentity(`http://127.0.0.1:${request.port}`);
     const other = served.reachable && served.instanceId ? `fixture instance ${served.instanceId}` : 'another process';
@@ -285,7 +266,7 @@ function signalHostGroup(pid: number, signal: 'SIGTERM' | 'SIGKILL'): void {
 }
 
 /** Stops only this fixture's recorded host; returns whether one was running. */
-export async function stopFixture(manifestPath: string): Promise<Readonly<{ stopped: boolean; status: FixtureStatus }>> {
+export async function stopFixture(manifestPath: string): Promise<Readonly<{ stopped: boolean; status: TavernFixtureStatus }>> {
   const selected = await load(manifestPath);
   const host = await readHost(selected.fixture);
   let stopped = false;
@@ -313,7 +294,7 @@ export async function cleanFixture(manifestPath: string): Promise<Readonly<{ sto
   const selected = await load(manifestPath);
   const root = await realpath(selected.fixture.root);
   const temporary = await realpath(tmpdir());
-  if (path.dirname(root) !== temporary || !path.basename(root).startsWith('daoyuan-opening-tavern-')) {
+  if (path.dirname(root) !== temporary || !path.basename(root).startsWith(OPENING_FIXTURE_ROOT_PREFIX)) {
     throw new Error(`Refusing to remove ${root}: not a disposable fixture root in ${temporary}`);
   }
   const { stopped } = await stopFixture(selected.manifestPath);
@@ -322,7 +303,7 @@ export async function cleanFixture(manifestPath: string): Promise<Readonly<{ sto
 }
 
 /** What `clean` would remove, without touching anything. */
-export async function planFixtureClean(manifestPath: string): Promise<Readonly<{ status: FixtureStatus; removes: string }>> {
+export async function planFixtureClean(manifestPath: string): Promise<Readonly<{ status: TavernFixtureStatus; removes: string }>> {
   const status = await fixtureStatus(manifestPath);
   return { status, removes: await realpath(status.root) };
 }

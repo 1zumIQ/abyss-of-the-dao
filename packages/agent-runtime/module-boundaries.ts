@@ -61,6 +61,5 @@ export default {
     'agent-runtime.sdk-publication': ['agent-runtime.sdk', 'effect-kit.ports', 'effect-kit.run'],
     'agent-runtime.settings': ['agent-runtime.sdk'],
   },
-  srcTopLevelRoots: ['packages/agent-runtime/src'],
   strictSourceRoots: ['packages/agent-runtime/src'],
 } satisfies WorkspaceBoundaries;

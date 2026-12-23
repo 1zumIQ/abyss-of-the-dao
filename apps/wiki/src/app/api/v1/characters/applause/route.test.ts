@@ -44,7 +44,6 @@ describe('applause route integration', () => {
   beforeEach(() => {
     consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.stubEnv('DAOYUAN_ENVIRONMENT', undefined);
-    vi.stubEnv('VERCEL_ENV', undefined);
     resetApplauseRuntimeForTests();
   });
 

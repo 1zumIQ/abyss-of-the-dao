@@ -14,12 +14,13 @@ behavior stays with its App feature, as the
 | --- | --- |
 | Colors, status tones, spacing, type, radius and shadow scales, light/dark values | `packages/ui/src/styles/tokens.css` |
 | Web fonts and their slices | `packages/ui/src/styles/fonts.css` and `packages/ui/src/fonts`, both generated (see [Web fonts](#web-fonts)) |
-| Tailwind utility names for those tokens (`bg-success`, `text-sm`, `rounded-md`, `dark:`) | `packages/ui/src/styles/tailwind-theme.css` |
+| Tailwind utility names for those tokens (`bg-success`, `text-sm`, `rounded-md`), the theme variant (`dark:`) and the state variants shared components use (`data-checked:`, `data-disabled:`, `data-horizontal:`, `data-vertical:`) | `packages/ui/src/styles/tailwind-theme.css` |
 | Control geometry and variants (Button, Input, Select, Badge, Dialog) | `packages/ui/src/components/*` |
 | Segmented controls (text, icon and scope switches) | `packages/ui/src/styles/segmented.css` |
 | Disclosures (collapsible groups) | `packages/ui/src/styles/disclosure.css` |
 | Press feedback for buttons and toggles, icon swaps, count ticks, and enter and exit motion for popovers, dropdown menus, selects and checkbox marks | `packages/ui/src/styles/motion.css` |
 | Mobile filter sheet chrome, section labels and choice chips | `@daoyuan/ui/filter-sheet` and `packages/ui/src/styles/drawer.css` |
+| Fullscreen image lightbox (navigation, swipes, transitions, chrome) | `@daoyuan/ui/image-lightbox` and `packages/ui/src/styles/image-lightbox.css`; a surface sets its own values through the `--lightbox-*` variables |
 | Neutral section headings, panels, rows, notices, feedback, drop targets and pagination | `@daoyuan/ui`; remaining neutral pieces in `@daoyuan/workshop-client` (`primitives.css`, `/static-ui`, `/shell/*`) are migration sources |
 | Application page frame and configured header/navigation | `@daoyuan/workshop-client` renders the frame; the App composition supplies navigation, search and notification slots |
 | Feature layout (gallery, dashboard table, review diff, editor panes) | The owning App feature or capability stylesheet, colocated with its state/UI/tests |
@@ -27,8 +28,9 @@ behavior stays with its App feature, as the
 
 Both apps import `@daoyuan/ui/tailwind-theme.css` and `@daoyuan/ui/tokens.css`, so a
 shared component renders identically in each. Apps do not override shared component
-geometry or token values; change the shared owner instead. Workshop's `globals.css`
-adds only layout widths (`--workshop-max`, `--workshop-reading`, `--workshop-gutter`).
+geometry or token values; change the shared owner instead. Workshop's document styles and
+layout widths (`--workshop-max`, `--workshop-reading`, `--workshop-gutter`) are in
+`@daoyuan/workshop-client/base.css`, which `globals.css` and the package fixtures import.
 
 Dropdown menu actions, checkboxes, radio choices and submenu triggers share their
 row geometry in `@daoyuan/ui/dropdown-menu`. MobileShell uses those same components
@@ -230,8 +232,8 @@ shared by Registry's release views and Review, and Administration owns account s
 - **Management pages:** review and administration render through `ManagementPage`, which
   owns the header and the management tabs (a segmented control of links).
 - **Sections:** `SectionHead` / `c-section-head` for titled sections with actions;
-  `c-panel` for grouped content; `c-rowlist` with `__main`, `__title`, `__name`, `__id`,
-  `__meta` and `__actions` for record lists; `ListPager` / `c-list-pagination` below lists.
+  `c-panel` for grouped content; `c-rowlist` with `__main`, `__title`, `__name`, `__id`
+  and `__actions` for record lists; `ListPager` / `c-list-pagination` below lists.
 - **Controls:** `@daoyuan/ui` Button, Input, NativeSelect and Badge. Links that look like
   buttons use `Button asChild`; dense card actions use the compact `sm` and `icon-sm` sizes.
   Module stylesheets select shared controls by `data-slot`/`data-variant` only for task layout,

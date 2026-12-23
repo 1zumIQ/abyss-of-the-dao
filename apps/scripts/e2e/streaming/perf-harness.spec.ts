@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scriptReleaseManifestCodec, type ScriptReleaseManifest } from '../../tooling/release/script-release-manifest';
-import { startStreamingStaticServer } from './static-server';
+import { isPathInsideRoot, startStreamingStaticServer } from './static-server';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -193,17 +193,11 @@ function resolveCurrentRelease(): Readonly<{ root: string }> {
   ];
   for (const file of requiredFiles) {
     const pathname = path.resolve(root, file);
-    if (!isPathInsideRelease(root, pathname) || !fs.existsSync(pathname) || fs.statSync(pathname).isDirectory()) {
+    if (!isPathInsideRoot(root, pathname) || !fs.existsSync(pathname) || fs.statSync(pathname).isDirectory()) {
       throw new Error(`current Scripts manifest closure is incomplete: ${file}`);
     }
   }
   return { root };
-}
-
-function isPathInsideRelease(root: string, pathname: string): boolean {
-  const resolvedRoot = path.resolve(root);
-  const resolvedPath = path.resolve(pathname);
-  return resolvedPath === resolvedRoot || resolvedPath.startsWith(`${resolvedRoot}${path.sep}`);
 }
 
 function materializeSmokeServeRoot(): string {

@@ -3,6 +3,7 @@ import type * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 
 import { runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { portStep, withDeadlineSignal } from '@daoyuan/effect-kit/ports';
 
 /** The clock a request helper's deadline and retries run on; tests pass a virtual one. */
 export type RequestTiming = Readonly<{ runner?: EffectRunner }>;
@@ -21,13 +22,11 @@ export function requestWithin<Value>(
   deadline: Duration.Input,
   send: (signal: AbortSignal) => Promise<Value>,
 ): Effect.Effect<Value, unknown> {
-  return Effect.scoped(Effect.gen(function* () {
-    const controller = new AbortController();
-    yield* Effect.forkScoped(Effect.sleep(deadline).pipe(Effect.andThen(Effect.sync(() => {
-      controller.abort(new DOMException('signal timed out', 'TimeoutError'));
-    }))));
-    return yield* Effect.tryPromise({ try: () => send(controller.signal), catch: (cause) => cause });
-  }));
+  return withDeadlineSignal(
+    deadline,
+    () => new DOMException('signal timed out', 'TimeoutError'),
+    (signal) => portStep(() => send(signal)),
+  );
 }
 
 /** `requestWithin` for a caller that awaits a Promise. */

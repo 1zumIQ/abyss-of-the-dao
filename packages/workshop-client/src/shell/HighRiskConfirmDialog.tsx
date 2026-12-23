@@ -32,6 +32,7 @@ function highRiskConfirmationDescription(
 
 export function HighRiskConfirmDialog({
   busy = false,
+  children,
   destructive = true,
   onConfirm,
   onCloseAutoFocus,
@@ -40,6 +41,7 @@ export function HighRiskConfirmDialog({
   policy,
 }: Readonly<{
   busy?: boolean;
+  children?: ConfirmDialogProps['children'];
   destructive?: boolean;
   onConfirm: () => void;
   onCloseAutoFocus?: ConfirmDialogProps['onCloseAutoFocus'];
@@ -59,6 +61,8 @@ export function HighRiskConfirmDialog({
       onOpenChange={onOpenChange}
       open={open}
       title={policy.title}
-    />
+    >
+      {children}
+    </ConfirmDialog>
   );
 }

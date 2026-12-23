@@ -208,6 +208,19 @@ describe('submission content replacements', () => {
     expect(projected).toMatchObject({ success: false, issues: [{ path: ['entries', replacementId, 'patch'] }] });
   });
 
+  it('reuses one deeply frozen projection of a frozen snapshot', () => {
+    const accepted = Object.freeze(snapshotWith({ entries: { [replacementId]: replacement([describeSnow]) } }));
+    const refused = Object.freeze(snapshotWith({ entries: { [replacementId]: replacement([]) } }));
+    const projected = projectValidationSnapshotToSubmissionContent(accepted);
+    const rejected = projectValidationSnapshotToSubmissionContent(refused);
+
+    expect(projectValidationSnapshotToSubmissionContent(accepted)).toBe(projected);
+    if (!projected.success || rejected.success) throw new Error('Expected one accepted and one refused projection');
+    expect(Object.isFrozen(projected.data.entries[replacementId])).toBe(true);
+    expect(Object.isFrozen(projected.data.ordering.worldbookOrder)).toBe(true);
+    expect(Object.isFrozen(rejected.issues[0]?.path)).toBe(true);
+  });
+
   it('still requires a dependency path for a release of patches alone', () => {
     const projected = projectValidationSnapshotToSubmissionContent(snapshotWith({
       additions: false,

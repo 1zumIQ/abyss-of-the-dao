@@ -32,7 +32,6 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { useDraftCommittedValidationRun, useDraftCoordinatorSelector } from '../state';
 import {
-  authoringValidationFromRun,
   isAuthoringValidationCurrent,
   isAuthoringValidationRunActive,
   type AuthoringValidationView,
@@ -187,7 +186,7 @@ export function AuthoringIssuesProvider({
       observedEditor: editor,
       observedCommittedRun: committedRun,
       value: newCommittedRun && editor.validationUnavailable
-        ? laterValidation(fromEditor, authoringValidationFromRun(newCommittedRun.run).validation)
+        ? laterValidation(fromEditor, newCommittedRun.run)
         : fromEditor,
     });
   } else if (newCommittedRun) {
@@ -195,21 +194,14 @@ export function AuthoringIssuesProvider({
       ...validationState,
       observedEditor: editor,
       observedCommittedRun: committedRun,
-      value: laterValidation(
-        validationState.value,
-        authoringValidationFromRun(newCommittedRun.run).validation,
-      ),
+      value: laterValidation(validationState.value, newCommittedRun.run),
     });
   }
   const validation = validationState.value;
   const validationUnavailable = validation === null && editor.validationUnavailable;
   const validationRunId = validation?.validationRunId;
   const replaceValidationRun = useCallback((run: WorkshopAuthorValidationRunTransportV1) => {
-    const result = authoringValidationFromRun(run);
-    setValidationState((current) => ({
-      ...current,
-      value: result.validation,
-    }));
+    setValidationState((current) => ({ ...current, value: run }));
   }, []);
   // Polling is derived behavior of the owned validation view: while the
   // draft's own run is queued or running, keep adopting fresh run states so

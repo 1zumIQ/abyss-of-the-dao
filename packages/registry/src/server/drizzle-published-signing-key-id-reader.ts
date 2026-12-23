@@ -2,9 +2,10 @@ import 'server-only';
 
 import { asc } from 'drizzle-orm';
 
-import type {
-  WorkshopDatabaseExecutor,
-  WorkshopDatabaseTransaction,
+import {
+  WORKSHOP_READ_SNAPSHOT,
+  type WorkshopDatabaseExecutor,
+  type WorkshopDatabaseTransaction,
 } from '@daoyuan/database/workshop/contract';
 import * as Effect from 'effect/Effect';
 
@@ -47,6 +48,6 @@ export function createDrizzlePublishedSigningKeyIdReader(
   return (trustDomain) => runServerEffect(onDatabase(execute, (database) => inTransaction(
     database,
     (transaction) => readKeyIds(transaction, trustDomain),
-    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    WORKSHOP_READ_SNAPSHOT,
   ), environment));
 }

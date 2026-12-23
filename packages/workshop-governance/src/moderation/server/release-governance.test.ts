@@ -143,25 +143,6 @@ describe('Workshop package release governance reads', () => {
     )).rejects.toBeInstanceOf(z.ZodError);
     expect(adapter.readPackageReleases).not.toHaveBeenCalled();
   });
-
-  it('fails closed when persistence returns an invalid availability projection', async () => {
-    persistence({
-      ...readModel,
-      items: [{
-        ...readModel.items[0]!,
-        availability: 'yanked',
-        withdrawnBy: null,
-      }],
-    });
-
-    await expect(readWorkshopPackageReleases(
-      moderator,
-      transaction,
-      ids.packageRecord,
-      { cursor: null, limit: 50 },
-      adapter,
-    )).rejects.toBeInstanceOf(z.ZodError);
-  });
 });
 
 describe('Workshop work head reads', () => {

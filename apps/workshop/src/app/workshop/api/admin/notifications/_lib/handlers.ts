@@ -9,13 +9,15 @@ import { workshopBrowserJsonResponse, WORKSHOP_API_RESPONSE_SECURITY_HEADERS } f
 import { reportWorkshopHttpFailure } from '@daoyuan/workshop-observability/failure';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+import { rejectHiddenWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 type WorkshopNotificationAdministrationInput = Pick<
   NotificationAdministrationDependencies,
-  'environment' | 'requireAccess' | 'evaluateMutation' | 'parseJson' | 'readSender' | 'people' | 'backend'
+  'environment' | 'requireAccess' | 'parseJson' | 'readSender' | 'people' | 'backend'
 >;
 
 type WorkshopActorReader = Readonly<{
@@ -50,7 +52,11 @@ export function createWorkshopNotificationSenderReader(
 export function createWorkshopNotificationAdministrationHandlers(input: WorkshopNotificationAdministrationInput) {
   return createNotificationAdministrationHandlers({
     ...input,
-    isEnabled: (environment) => environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true',
+    rejectMutation: (request, environment, operation, errorResponse) => rejectHiddenWorkshopBrowserMutation(
+      request, environment, 'administration', operation,
+      (code) => errorResponse(code === 'SERVICE_UNAVAILABLE' ? 'UNAVAILABLE' : code),
+    ),
+    isEnabled: isWorkshopZoneEnabled,
     classifyAccessFailure: (error) => !isAuthenticWorkshopIdentityError(error) ? null
       : error.code === 'AUTHENTICATION_REQUIRED' ? 'UNAUTHENTICATED' : 'FORBIDDEN',
     json: workshopBrowserJsonResponse,

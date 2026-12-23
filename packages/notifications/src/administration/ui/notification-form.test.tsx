@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import userEvent from '@testing-library/user-event';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,8 +22,9 @@ import { messages } from './messages';
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
 
-function NotificationForm(props: Parameters<typeof HostlessNotificationForm>[0]) {
-  return <AdministrationTestHost runner={test.runner}><HostlessNotificationForm {...props} /></AdministrationTestHost>;
+type FormProps = ComponentProps<typeof HostlessNotificationForm>;
+function NotificationForm({ onAccessFailure = () => undefined, ...props }: Omit<FormProps, 'onAccessFailure'> & Partial<Pick<FormProps, 'onAccessFailure'>>) {
+  return <AdministrationTestHost runner={test.runner}><HostlessNotificationForm {...props} onAccessFailure={onAccessFailure} /></AdministrationTestHost>;
 }
 
 const id = '8ca6f7fc-fae0-4469-baf8-59b8fe076d60';
@@ -377,6 +378,16 @@ describe('notification authoring', () => {
     await user.click(screen.getByRole('button', { name: /^Source$/ }));
     expect(screen.queryByRole('region', { name: t('preview') })).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: t('body') })).toHaveTextContent('**Updated message**');
+  });
+
+  it('previews only the image sources that publishing accepts', () => {
+    render(<NotificationForm notification={notice} onSaved={() => undefined} onCancel={() => undefined} />);
+    fireEvent.change(screen.getByLabelText(t('optionImages', { number: '1' })), {
+      target: { value: 'http://media.example.com/plain.png\nhttps://media.example.com/night.png' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Preview$/ }));
+    const preview = screen.getByRole('region', { name: t('preview') });
+    expect([...preview.querySelectorAll('img')].map((image) => image.getAttribute('src'))).toEqual(['https://media.example.com/night.png']);
   });
 
   it.each([

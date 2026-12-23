@@ -70,8 +70,8 @@
   line-height: inherit;
   cursor: pointer;
   transition:
-    border-color var(--duration-fast, 140ms) var(--ease-out),
-    color var(--duration-fast, 140ms) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
     transform 260ms var(--ease-spring);
 }
 
@@ -214,7 +214,7 @@
   padding: 0.125rem 0.5rem;
   overflow-wrap: anywhere;
   border: 0.0625rem solid var(--line-strong);
-  border-radius: var(--radius-full, 999px);
+  border-radius: var(--radius-full);
   color: var(--text-muted);
   font-size: 0.75rem;
   font-weight: 500;
@@ -235,7 +235,7 @@
   block-size: 2.25rem;
   padding-inline: 1rem 0.75rem;
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 50%, transparent);
-  border-radius: var(--radius-full, 999px);
+  border-radius: var(--radius-full);
   background: transparent;
   color: var(--gold-bright);
   font: inherit;
@@ -243,7 +243,7 @@
   font-weight: 500;
   cursor: pointer;
   transition:
-    background-color var(--duration-fast, 140ms) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
     transform 260ms var(--ease-spring);
 }
 

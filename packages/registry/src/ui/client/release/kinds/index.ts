@@ -6,7 +6,7 @@ import { regexRegistryKind } from './regex';
 import { scriptRegistryKind } from './script';
 
 export type { RegistryEntryKind } from './behavior';
-export { EntryDetailSettings, EntryModalSummaryHead } from './modal-parts';
+export { EntryDetailSettings } from './modal-parts';
 
 /** Per-kind release entry modal renderers. */
 const REGISTRY_ENTRY_KINDS = {

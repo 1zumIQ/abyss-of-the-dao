@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { formatWorkshopManagedEntryMarkerV1 } from '@daoyuan/domain/tavern';
+
 import {
-  formatPackageReleaseMarker,
   packageReleaseMarkerSchema,
-  parsePackageReleaseMarker,
   safeParsePackageReleaseMarker,
   type PackageReleaseMarker,
 } from './package-release-marker';
@@ -27,6 +27,17 @@ function markerText(input: Readonly<{
     + `[${input.packageId ?? DLC_PACKAGE_ID}#${input.artifactSha256Prefix ?? HASH_PREFIX}]`
     + `[${input.entryId ?? ENTRY_ID}]`;
 }
+
+function parsed(text: string): PackageReleaseMarker {
+  const result = safeParsePackageReleaseMarker(text);
+  if (!result.success) throw result.error;
+  return result.data;
+}
+
+/** The marker as an apply writes it. */
+const writtenMarker = ({ title, entryId, identity }: PackageReleaseMarker) => (
+  formatWorkshopManagedEntryMarkerV1({ title, entryId, ...identity })
+);
 
 describe('PackageRelease marker', () => {
   it.each([
@@ -52,7 +63,7 @@ describe('PackageRelease marker', () => {
     packageId,
     title,
   }) => {
-    expect(parsePackageReleaseMarker(text)).toEqual({
+    expect(parsed(text)).toEqual({
       title,
       identity: {
         packageType,
@@ -65,16 +76,16 @@ describe('PackageRelease marker', () => {
   });
 
   it('keeps the human title outside machine identity', () => {
-    const first = parsePackageReleaseMarker(markerText({ title: '旧标题' }));
-    const renamed = parsePackageReleaseMarker(markerText({ title: '新标题' }));
+    const first = parsed(markerText({ title: '旧标题' }));
+    const renamed = parsed(markerText({ title: '新标题' }));
 
     expect(first.identity).toEqual(renamed.identity);
     expect(first.title).not.toBe(renamed.title);
   });
 
   it('gives entries from the same release one aggregatable release identity', () => {
-    const first = parsePackageReleaseMarker(markerText());
-    const second = parsePackageReleaseMarker(markerText({ entryId: SECOND_ENTRY_ID }));
+    const first = parsed(markerText());
+    const second = parsed(markerText({ entryId: SECOND_ENTRY_ID }));
 
     expect(first.identity).toEqual(second.identity);
     expect(first.entryId).not.toBe(second.entryId);
@@ -90,13 +101,13 @@ describe('PackageRelease marker', () => {
       artifactSha256Prefix: 'fedcba9876543210',
     }),
   ])('round-trips parse and format without normalization: %s', (text) => {
-    expect(formatPackageReleaseMarker(parsePackageReleaseMarker(text))).toBe(text);
+    expect(writtenMarker(parsed(text))).toBe(text);
   });
 
   it('accepts the existing package-title maximum exactly', () => {
     const text = markerText({ title: 'x'.repeat(120) });
 
-    expect(formatPackageReleaseMarker(parsePackageReleaseMarker(text))).toBe(text);
+    expect(writtenMarker(parsed(text))).toBe(text);
   });
 
   it.each([
@@ -206,28 +217,27 @@ describe('PackageRelease marker', () => {
     };
 
     expect(packageReleaseMarkerSchema.safeParse(marker).success).toBe(false);
-    expect(() => formatPackageReleaseMarker(marker)).toThrow();
   });
 
   it('rejects additive fields in structured marker data', () => {
-    const parsed = parsePackageReleaseMarker(markerText());
+    const marker = parsed(markerText());
 
     expect(packageReleaseMarkerSchema.safeParse({
-      ...parsed,
+      ...marker,
       futureField: true,
     }).success).toBe(false);
     expect(packageReleaseMarkerSchema.safeParse({
-      ...parsed,
-      identity: { ...parsed.identity, futureField: true },
+      ...marker,
+      identity: { ...marker.identity, futureField: true },
     }).success).toBe(false);
   });
 
-  it('does not invent an escaping form for brackets in formatter titles', () => {
-    const parsed = parsePackageReleaseMarker(markerText());
+  it('does not invent an escaping form for brackets in titles', () => {
+    const marker = parsed(markerText());
 
-    expect(() => formatPackageReleaseMarker({
-      ...parsed,
+    expect(packageReleaseMarkerSchema.safeParse({
+      ...marker,
       title: 'bad[title]',
-    })).toThrow();
+    }).success).toBe(false);
   });
 });

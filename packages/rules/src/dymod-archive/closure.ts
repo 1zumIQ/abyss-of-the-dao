@@ -10,40 +10,32 @@ import {
   buildWorkshopDymodReleaseAssetPathnameV1,
   buildWorkshopDymodReleaseAssetPathnameV2,
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson, canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { z } from 'zod';
 
-import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
-import {
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-} from '@daoyuan/domain/normalized-image';
-import { normalizedTextSchema } from '@daoyuan/schema/text';
-import {
-  packageIdentitySchemaV1,
-  type DymodManifestWire,
-} from '@daoyuan/domain/mod-content/manifest';
+import { WORKSHOP_DYMOD_LIMITS, workshopReleaseImagesWithinLimits } from '@daoyuan/domain/dymod/contracts';
+import { normalizedTextSchema, compareBinaryText } from '@daoyuan/schema/text';
+import { packageIdentitySchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 import {
   validateDecodedManifestSemantics,
   type DecodedDymodEntryDocuments,
-} from '@daoyuan/rules/manifest-semantics';
+} from '../manifest-semantics';
 import {
   dymodEntriesByPath,
   type DymodEntryDocumentV1,
   type DymodReplacementDocument,
+  type DymodManifestWire,
 } from '@daoyuan/domain/dymod/manifest-wire';
 import {
   isActiveRelationTargetId,
   isHistoricalCardComponentId,
   resolvePrePublicationCandidate,
 } from '@daoyuan/domain/resolution';
-import { trustedCardOwnerIds, trustedCatalogSnapshotDataSchemaV2 } from '@daoyuan/domain/resolution/contracts';
+import { trustedRelationTargetIds, trustedCatalogSnapshotDataSchemaV2 } from '@daoyuan/domain/resolution/contracts';
 
-import {
-  compareDymodUtf8Paths,
-  DymodArchiveError,
-} from '@daoyuan/domain/dymod/archive-profile';
+import { DymodArchiveError } from '@daoyuan/domain/dymod/archive-profile';
+import { parseHttpsOrigin } from '@daoyuan/schema/origin';
 
 import type { DymodArchiveContentFile } from './zip/read';
 
@@ -51,19 +43,8 @@ const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
 export const DymodArchiveVerificationContextSchemaVersion = 1 as const;
 
-const exactPublicBlobOriginSchema = z.url().startsWith('https://').refine((value) => {
-  try {
-    const url = new URL(value);
-    return url.origin === value
-      && url.username === ''
-      && url.password === ''
-      && url.pathname === '/'
-      && url.search === ''
-      && url.hash === '';
-  } catch {
-    return false;
-  }
-}, 'Expected an exact HTTPS origin without a path');
+const exactPublicBlobOriginSchema = z.string()
+  .refine((value) => parseHttpsOrigin(value) !== null, 'Expected an exact HTTPS origin without a path');
 
 const dymodArchiveVerificationContextSchemaV1 = z.strictObject({
   schemaVersion: z.literal(DymodArchiveVerificationContextSchemaVersion),
@@ -143,7 +124,7 @@ function decodeCanonicalEntryJson<Document extends DymodEntryDocumentV1 | DymodR
       { cause: result.error },
     );
   }
-  if (requireCanonicalJson(result.data) !== json) {
+  if (canonicalizeJson(result.data) !== json) {
     throw new DymodArchiveError(
       'FILE_CONTENT_INVALID',
       `${path} must use RFC 8785 canonical JSON bytes`,
@@ -174,24 +155,14 @@ function assertResourceClosure(
   const publicBlobOrigin = context.publicBlobOrigin;
   if (
     Object.keys(manifest.payload.assets).length > WORKSHOP_DYMOD_LIMITS.imageCount
-    || manifest.payload.blobs.length > WORKSHOP_DYMOD_LIMITS.imageCount
-    || manifest.payload.blobs.some((blob) => (
-      blob.width > WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
-      || blob.height > WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
-      || blob.byteLength > WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
-    ))
-    || manifest.payload.blobs.reduce((sum, blob) => sum + blob.byteLength, 0)
-      > WORKSHOP_DYMOD_LIMITS.releaseImageBytes
+    || !workshopReleaseImagesWithinLimits(manifest.payload.blobs)
   ) {
     throw new DymodArchiveError(
       'RESOURCE_CLOSURE_INVALID',
       'Manifest image metadata exceeds the Workshop release policy',
     );
   }
-  if (
-    requireCanonicalJson(context.expectedPackage)
-    !== requireCanonicalJson(manifest.payload.package)
-  ) {
+  if (!canonicalJsonEquals(context.expectedPackage, manifest.payload.package)) {
     throw new DymodArchiveError(
       'RESOURCE_CLOSURE_INVALID',
       'Manifest package identity does not match the expected release lineage',
@@ -282,17 +253,14 @@ function assertDependencyClosure(
   entryDocuments: DecodedDymodEntryDocuments,
   context: DymodArchiveVerificationContextV1,
 ): void {
-  const knownTargets = new Set<string>([
-    ...context.trustedCatalog.cardManifests.flatMap(trustedCardOwnerIds),
-    ...context.trustedCatalog.packages.map(({ id }) => id),
-  ]);
+  const knownTargets = trustedRelationTargetIds(context.trustedCatalog);
   for (const [relation, targets] of [
     ['dependency', manifest.payload.dependencies],
     ['conflict', manifest.payload.conflicts],
   ] as const) {
     const unknownTarget = Object.keys(targets)
       .filter((targetId) => !knownTargets.has(targetId) && !isHistoricalCardComponentId(targetId))
-      .sort(compareDymodUtf8Paths)[0];
+      .sort(compareBinaryText)[0];
     if (unknownTarget !== undefined) {
       throw new DymodArchiveError(
         'DEPENDENCY_CLOSURE_INVALID',
@@ -302,7 +270,7 @@ function assertDependencyClosure(
   }
   // Both operations count for runtime eligibility: a patch-only release resolves too.
   const entries = Object.entries(manifest.payload.entries)
-    .sort(([left], [right]) => compareDymodUtf8Paths(left, right))
+    .sort(([left], [right]) => compareBinaryText(left, right))
     .map(([entryId, entry]) => {
       if (!isWorkshopReplacementEntry(entry)) {
         return { entryId, kind: entry.type, operation: 'add' as const, defaultEnabled: entry.defaultEnabled };
@@ -388,7 +356,7 @@ export function assertDymodArchiveClosure(
   verificationContext: DymodArchiveVerificationContextV1,
 ): void {
   if (manifest.payload.blobs.some((blob, index, blobs) => (
-    index > 0 && compareDymodUtf8Paths(blobs[index - 1].blobId, blob.blobId) >= 0
+    index > 0 && compareBinaryText(blobs[index - 1].blobId, blob.blobId) >= 0
   ))) {
     throw new DymodArchiveError(
       'SEMANTIC_CLOSURE_INVALID',

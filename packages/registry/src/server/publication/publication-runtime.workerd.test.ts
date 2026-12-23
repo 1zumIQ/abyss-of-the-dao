@@ -46,7 +46,6 @@ import { createPublicKey } from 'node:crypto';
 import { createLargePublicationRead } from './large-publication-fixture';
 import { createReleasePublicationProjector } from '../src/server/publication/release-projection';
 import { publishReleaseDocumentObjectV1 } from '../src/server/publication/object-publisher';
-import { workshopRegistryPublicationBusinessPort as business } from '@daoyuan/publication/server/registry-publication-business-port';
 import { projectPackageRelease } from '@daoyuan/publication/server/release-projector';
 import { publicationCanonicalIdentity } from '@daoyuan/publication/server/canonical';
 import { publicationBuildCodec } from '@daoyuan/publication/domain';
@@ -99,7 +98,7 @@ export default { async fetch(request, env) {
         byteLength: bytes.byteLength, contentType: read.artifact.destination.contentType },
     }));
     const stored = { build: { ...read.build, data: undefined }, submissionContent: { ...read.submissionContent, data: undefined },
-      artifact: { ...read.artifact, destination: { ...read.artifact.destination, etag: artifact.destination.etag } },
+      artifact: { ...read.artifact, destination: { ...read.artifact.destination, etag: artifact.etag } },
       assets: read.assets, relationPackageRecords: read.relationPackageRecords };
     await env.OBJECTS.put('source.json', JSON.stringify(stored));
     checkpoint({ read, bytes, stored });
@@ -119,12 +118,12 @@ export default { async fetch(request, env) {
       lockCurrentEligibility: async () => ({ ok: true, value: { state: 'eligible' } }),
       lockFinalization: async () => ({ ok: true, value: { publishedAt: read.build.data.builtAt } }) },
     registryPersistence: { readReleasePackageProjection: async () => ({
-      packageRecordId: plan.sourceLineage.packageRecordId, packageId: pkg.id, type: pkg.type, availability: 'available',
-      publisher, releases: [], publisherAuthority: pkg.type === 'dlc' ? { type: 'dlc', publisher: null } : {
+      package: { packageRecordId: plan.sourceLineage.packageRecordId, packageId: pkg.id, type: pkg.type, publisher },
+      availability: 'available', releases: [], publisherAuthority: pkg.type === 'dlc' ? { type: 'dlc', publisher: null } : {
         type: 'mod', publisher: { publisherId: pkg.publisherId, publicProjectionRevision: 0, publicProjectionChangedAt: read.build.data.builtAt } }
     }) },
     blobPlatform: { environment: 'preview', privateStore: store('private'), publicStore: store('public') },
-    publicationBusiness: business, trustedPublicKeys: keys,
+    trustedPublicKeys: keys,
   };
   const fence = { releasePublicationId: plan.sourceLineage.releasePublicationId,
     attemptId: '01890d57-02d8-7cc1-98a1-00000000c004' };

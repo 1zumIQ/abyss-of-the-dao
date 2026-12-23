@@ -84,10 +84,7 @@ const admission: NormalizeImageAdmission = Object.freeze({
 const request = new Request('https://workshop.example/workshop/api/assets/normalize', {
   method: 'POST',
 });
-const normalizeCommand = Object.freeze({
-  schemaVersion: 1 as const,
-  data: { uploadIntentId: claim.uploadIntentId },
-});
+const normalizeCommand = Object.freeze({ uploadIntentId: claim.uploadIntentId });
 const normalizedBytes = Buffer.from([2]);
 const normalizedSha256 = createHash('sha256').update(normalizedBytes).digest('hex');
 const normalizedMetadata: NormalizedPrivateImageMetadataV1 = Object.freeze({
@@ -132,8 +129,6 @@ function mutationIdentity(): WorkshopRequestIdentity<typeof transaction> {
       if (decision.status === 'rollback') throw decision.error;
       return {
         actor,
-        created: false,
-        lookupKeyRotated: false,
         result: decision.value,
       };
     },
@@ -327,7 +322,7 @@ function memoryUploadIntent(options: Readonly<{
     rejectNormalization: (tx, record) => settle(
       'rejectNormalization', record, ['authorized'], 'rejected',
       respond.rejectNormalization && (() => respond.rejectNormalization!(tx, record)),
-      () => ({ gcOutboxId }),
+      () => null,
     ),
     claimNormalization: (tx, record) => settle(
       'claimNormalization', record, ['authorized'], 'claimed',
@@ -766,10 +761,9 @@ describe('Workshop image normalization admission', () => {
     }
   });
 
-  it('durably rejects an unacceptable source and defers only committed GC work', async () => {
-    const gcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37210';
+  it('durably rejects an unacceptable source and keeps its own failure', async () => {
     const framingFailure = new Error('transport framing rejected');
-    const harness = normalizationHarness({ intent: { gcOutboxId } });
+    const harness = normalizationHarness();
 
     await expect(harness.operations.normalizeUpload(request, normalizeCommand, () => {
       throw framingFailure;
@@ -782,7 +776,7 @@ describe('Workshop image normalization admission', () => {
       rejectedAt: startedAt,
       gcOutboxId: generatedId,
     });
-    expect(harness.deferred).toEqual([gcOutboxId]);
+    expect(harness.deferred).toEqual([]);
   });
 
   it.each([
@@ -1098,10 +1092,7 @@ describe('Workshop image preview streaming', () => {
     });
     harness.privateBlobs.seed(privatePathname, bytes, 'image/webp', 'etag');
 
-    const preview = await harness.operations.getPrivatePreview(request, {
-      schemaVersion: 1,
-      data: { privateObjectId: claim.privateObjectId },
-    });
+    const preview = await harness.operations.getPrivatePreview(request, { privateObjectId: claim.privateObjectId });
     await expect(readAll(preview.stream)).resolves.toEqual(bytes);
   });
 
@@ -1114,10 +1105,7 @@ describe('Workshop image preview streaming', () => {
     harness.publicBlobs.seed(publicPathname, bytes, 'image/webp', 'public-etag');
     harness.privateBlobs.seed(publicPathname, Uint8Array.from([9, 9, 9]), 'image/webp', 'public-etag');
 
-    const preview = await harness.operations.getDraftAssetPreview(request, {
-      schemaVersion: 1,
-      data: { draftId: claim.draftId, assetId: draftAssetId, contentVersion: descriptor.sha256 },
-    });
+    const preview = await harness.operations.getDraftAssetPreview(request, { draftId: claim.draftId, assetId: draftAssetId, contentVersion: descriptor.sha256 });
     await expect(readAll(preview.stream)).resolves.toEqual(bytes);
     expect(harness.privateBlobs.methods()).toEqual([]);
   });
@@ -1131,10 +1119,7 @@ describe('Workshop image preview streaming', () => {
     });
     harness.publicBlobs.seed(publicPathname, bytes, 'image/webp', 'public-etag');
 
-    await expect(harness.operations.getDraftAssetPreview(request, {
-      schemaVersion: 1,
-      data: { draftId: claim.draftId, assetId: draftAssetId, contentVersion: '0'.repeat(64) },
-    })).rejects.toMatchObject({ code: 'ASSET_NOT_FOUND' });
+    await expect(harness.operations.getDraftAssetPreview(request, { draftId: claim.draftId, assetId: draftAssetId, contentVersion: '0'.repeat(64) })).rejects.toMatchObject({ code: 'ASSET_NOT_FOUND' });
     expect(harness.publicBlobs.methods()).toEqual([]);
     expect(harness.privateBlobs.methods()).toEqual([]);
   });
@@ -1151,10 +1136,7 @@ describe('Workshop image preview streaming', () => {
     });
     harness.privateBlobs.seed(privatePathname, Uint8Array.from([3, 2, 1]), 'image/webp', 'etag');
 
-    await expect(harness.operations.getPrivatePreview(request, {
-      schemaVersion: 1,
-      data: { privateObjectId: claim.privateObjectId },
-    })).rejects.toMatchObject({ code: 'PRIVATE_IMAGE_NOT_AVAILABLE' });
+    await expect(harness.operations.getPrivatePreview(request, { privateObjectId: claim.privateObjectId })).rejects.toMatchObject({ code: 'PRIVATE_IMAGE_NOT_AVAILABLE' });
   });
 });
 

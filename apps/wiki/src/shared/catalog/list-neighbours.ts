@@ -7,3 +7,6 @@ export function listNeighbours<Entry>(entries: readonly Entry[], index: number):
     ? { previous: null, next: null }
     : { previous: entries[index - 1] ?? null, next: entries[index + 1] ?? null };
 }
+
+/** A character beside the page's in its version's or the Workshop's order, as the bottom bar links it. */
+export type CharacterNeighbour = Readonly<{ name: string; path: string }>;

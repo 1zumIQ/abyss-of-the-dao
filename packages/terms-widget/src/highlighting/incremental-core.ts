@@ -7,7 +7,6 @@ import type { TermMatch, TermMatcher, TermMatcherCapabilities } from './term-mat
 type SnapshotSummary = {
   aggregateText: string;
   matchableRuns: Array<Pick<MatchableTextRun, 'id' | 'start' | 'end' | 'text'>>;
-  versionToken: string;
 };
 
 export type CommittedTermSpan = {
@@ -21,25 +20,12 @@ export type CommittedTermSpan = {
   candidateIds?: string[];
 };
 
-type PendingTail = {
-  runId: string;
-  /** Run-local start of the unstable suffix. */
-  start: number;
-  text: string;
-};
-
-type StreamingMessageState = {
+export type HighlightMessageState = {
   messageId: number;
   streamingActive: boolean;
   lastSnapshot: SnapshotSummary;
   committedSpans: CommittedTermSpan[];
-  pendingTail?: PendingTail;
-  lastStableBoundaryByRunId: Record<string, number>;
-  lastFallbackReason?: string;
-  lastSkipReason?: string;
 };
-
-export type HighlightMessageState = StreamingMessageState;
 
 export type HighlightAdvanceMode = 'streaming' | 'reconcile' | 'final-flush';
 
@@ -55,7 +41,6 @@ type HighlightAdvanceInput = {
 type HighlightAdvanceResult = {
   state: HighlightMessageState;
   spans: CommittedTermSpan[];
-  reason: string;
 };
 
 /**
@@ -93,24 +78,20 @@ export function advanceHighlightState(input: HighlightAdvanceInput): HighlightAd
   );
 
   if (!canIncrement) {
-    const reason = resolveReconcileReason(mode, previous, summary);
     return fullReconcile({
       messageId,
-      previous,
       snapshot,
       summary,
       matcher,
       mode,
       maxMatches,
       capabilities,
-      reason,
     });
   }
 
   return incrementalAppend({
     messageId,
     previous: previous!,
-    snapshot,
     summary,
     matcher,
     maxMatches,
@@ -118,92 +99,43 @@ export function advanceHighlightState(input: HighlightAdvanceInput): HighlightAd
   });
 }
 
-function resolveReconcileReason(
-  mode: HighlightAdvanceMode,
-  previous: HighlightMessageState | undefined,
-  summary: SnapshotSummary,
-): string {
-  if (!previous) {
-    return 'initial';
-  }
-  if (mode === 'final-flush') {
-    return 'final-flush';
-  }
-  if (mode === 'reconcile') {
-    return 'reconcile';
-  }
-  if (!previous.streamingActive) {
-    return 'streaming-start';
-  }
-  if (previous.lastSnapshot.aggregateText === summary.aggregateText
-    && previous.lastSnapshot.versionToken !== summary.versionToken) {
-    return 'dom-drift-reapply';
-  }
-  if (!summary.aggregateText.startsWith(previous.lastSnapshot.aggregateText)
-    || previous.lastSnapshot.aggregateText.length > summary.aggregateText.length) {
-    return 'non-pure-append';
-  }
-  if (previous.lastSnapshot.matchableRuns.length !== summary.matchableRuns.length) {
-    return 'run-structure-changed';
-  }
-  return 'non-pure-append';
-}
-
 function fullReconcile(args: {
   messageId: number;
-  previous?: HighlightMessageState;
   snapshot: NormalizedTextSnapshot;
   summary: SnapshotSummary;
   matcher: Pick<TermMatcher, 'findMatches' | 'capabilities'>;
   mode: HighlightAdvanceMode;
   maxMatches: number;
   capabilities: TermMatcherCapabilities;
-  reason: string;
 }): HighlightAdvanceResult {
   const streamingActive = args.mode === 'streaming';
-  const commitUnstable = args.mode === 'reconcile' || args.mode === 'final-flush';
-
-  const { spans, pendingTail, stableBoundaries } = matchSnapshot({
+  const spans = matchSnapshot({
     snapshot: args.snapshot,
     matcher: args.matcher,
     maxMatches: args.maxMatches,
     capabilities: args.capabilities,
-    commitUnstable,
+    commitUnstable: !streamingActive,
   });
 
   const state: HighlightMessageState = {
     messageId: args.messageId,
-    streamingActive: streamingActive,
+    streamingActive,
     lastSnapshot: args.summary,
     committedSpans: spans,
-    pendingTail: commitUnstable ? undefined : pendingTail,
-    lastStableBoundaryByRunId: stableBoundaries,
-    lastFallbackReason: isFallbackReason(args.reason) ? args.reason : args.previous?.lastFallbackReason,
-    lastSkipReason: undefined,
   };
 
-  if (args.mode === 'final-flush') {
-    state.streamingActive = false;
-    state.pendingTail = undefined;
-  }
-
-  return {
-    state,
-    spans,
-    reason: args.reason,
-  };
+  return { state, spans };
 }
 
 function incrementalAppend(args: {
   messageId: number;
   previous: HighlightMessageState;
-  snapshot: NormalizedTextSnapshot;
   summary: SnapshotSummary;
   matcher: Pick<TermMatcher, 'findMatches' | 'capabilities'>;
   maxMatches: number;
   capabilities: TermMatcherCapabilities;
 }): HighlightAdvanceResult {
-  const { spans, stableBoundaries, pendingTail } = rematchFromUnstableSuffix({
+  const spans = rematchFromUnstableSuffix({
     previous: args.previous,
     summary: args.summary,
     matcher: args.matcher,
@@ -217,16 +149,9 @@ function incrementalAppend(args: {
     streamingActive: true,
     lastSnapshot: args.summary,
     committedSpans: spans,
-    pendingTail,
-    lastStableBoundaryByRunId: stableBoundaries,
-    lastFallbackReason: args.previous.lastFallbackReason,
   };
 
-  return {
-    state,
-    spans,
-    reason: 'incremental-append',
-  };
+  return { state, spans };
 }
 
 /**
@@ -241,7 +166,7 @@ function tailOnlyFinalFlush(args: {
   maxMatches: number;
   capabilities: TermMatcherCapabilities;
 }): HighlightAdvanceResult {
-  const { spans, stableBoundaries } = rematchFromUnstableSuffix({
+  const spans = rematchFromUnstableSuffix({
     previous: args.previous,
     summary: args.summary,
     matcher: args.matcher,
@@ -255,16 +180,9 @@ function tailOnlyFinalFlush(args: {
     streamingActive: false,
     lastSnapshot: args.summary,
     committedSpans: spans,
-    pendingTail: undefined,
-    lastStableBoundaryByRunId: stableBoundaries,
-    lastFallbackReason: args.previous.lastFallbackReason,
   };
 
-  return {
-    state,
-    spans,
-    reason: 'final-flush',
-  };
+  return { state, spans };
 }
 
 function rematchFromUnstableSuffix(args: {
@@ -275,11 +193,7 @@ function rematchFromUnstableSuffix(args: {
   capabilities: TermMatcherCapabilities;
   /** When true, accept matches that extend into the former unstable tail (final flush). */
   commitUnstable: boolean;
-}): {
-  spans: CommittedTermSpan[];
-  stableBoundaries: Record<string, number>;
-  pendingTail?: PendingTail;
-} {
+}): CommittedTermSpan[] {
   const unstable = args.capabilities.unstableSuffixLength;
   const maxTermLength = args.capabilities.maxTermLength;
   const terminalRunIndex = args.summary.matchableRuns.length - 1;
@@ -323,8 +237,6 @@ function rematchFromUnstableSuffix(args: {
   }
 
   const nextSpans = [...retained];
-  const stableBoundaries: Record<string, number> = {};
-  let pendingTail: PendingTail | undefined;
 
   for (let runIndex = 0; runIndex < args.summary.matchableRuns.length; runIndex += 1) {
     const nextRun = args.summary.matchableRuns[runIndex];
@@ -336,7 +248,6 @@ function rematchFromUnstableSuffix(args: {
       unstableSuffixLength: unstable,
       commitUnstable: args.commitUnstable,
     });
-    stableBoundaries[nextRun.id] = stableEnd;
 
     const retainBefore = retainBeforeByRun[runIndex] ?? 0;
     const searchFrom = runIndex === terminalRunIndex
@@ -355,18 +266,10 @@ function rematchFromUnstableSuffix(args: {
         nextSpans.push(matchToSpan(nextRun.id, match, searchFrom));
       }
     }
-
-    if (!args.commitUnstable && stableEnd < fullText.length) {
-      pendingTail = {
-        runId: nextRun.id,
-        start: stableEnd,
-        text: fullText.slice(stableEnd),
-      };
-    }
   }
 
   nextSpans.sort(compareSpans);
-  return { spans: nextSpans, stableBoundaries, pendingTail };
+  return nextSpans;
 }
 
 /** Unexpanded stable boundary: previousLen - unstable. Used for retention only. */
@@ -404,14 +307,8 @@ function matchSnapshot(args: {
   maxMatches: number;
   capabilities: TermMatcherCapabilities;
   commitUnstable: boolean;
-}): {
-  spans: CommittedTermSpan[];
-  pendingTail?: PendingTail;
-  stableBoundaries: Record<string, number>;
-} {
+}): CommittedTermSpan[] {
   const spans: CommittedTermSpan[] = [];
-  const stableBoundaries: Record<string, number> = {};
-  let pendingTail: PendingTail | undefined;
   const unstable = args.capabilities.unstableSuffixLength;
 
   for (let runIndex = 0; runIndex < args.snapshot.matchableRuns.length; runIndex += 1) {
@@ -423,7 +320,6 @@ function matchSnapshot(args: {
       unstableSuffixLength: unstable,
       commitUnstable: args.commitUnstable,
     });
-    stableBoundaries[run.id] = stableEnd;
 
     const remaining = args.maxMatches - spans.length;
     if (remaining > 0 && run.text) {
@@ -435,17 +331,9 @@ function matchSnapshot(args: {
         spans.push(matchToSpan(run.id, match, 0));
       }
     }
-
-    if (!args.commitUnstable && stableEnd < run.text.length) {
-      pendingTail = {
-        runId: run.id,
-        start: stableEnd,
-        text: run.text.slice(stableEnd),
-      };
-    }
   }
 
-  return { spans, pendingTail, stableBoundaries };
+  return spans;
 }
 
 function computeStableEnd(args: {
@@ -489,12 +377,6 @@ function detectPureAppend(
   return true;
 }
 
-function isFallbackReason(reason: string): boolean {
-  return reason === 'non-pure-append'
-    || reason === 'run-structure-changed'
-    || reason === 'reconcile';
-}
-
 function matchToSpan(runId: string, match: TermMatch, baseOffset: number): CommittedTermSpan {
   return {
     runId,
@@ -517,7 +399,6 @@ function toSnapshotSummary(snapshot: NormalizedTextSnapshot): SnapshotSummary {
       end: run.end,
       text: run.text,
     })),
-    versionToken: snapshot.versionToken,
   };
 }
 

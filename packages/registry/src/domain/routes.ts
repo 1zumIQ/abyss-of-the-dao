@@ -6,6 +6,8 @@ import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 const WORKSHOP_REGISTRY_API_ROOT = '/workshop/api/registry' as const;
 const WORKSHOP_REGISTRY_PAGE_ROOT = '/workshop' as const;
 
+export const registryOpeningDirectoryApiPath = `${WORKSHOP_REGISTRY_API_ROOT}/opening-directory` as const;
+
 function encodeSegment(value: string): string {
   return encodeURIComponent(value);
 }

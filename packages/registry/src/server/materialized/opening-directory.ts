@@ -5,11 +5,12 @@ import {
   registryOpeningDirectoryLocatorSchemaV1,
   assertRegistrySnapshotDescriptorFreshAtV1,
 } from '@daoyuan/domain/registry/snapshot';
-import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/authority';
+import { registryContentBaseUrlSchema, registryContentUrl } from '@daoyuan/domain/registry/authority';
 import {
   authenticateOpeningDirectoryCanonicalBytes,
   selectOpeningDirectoryReleases,
   type VerifiedOpeningDirectoryV1,
+  openingDirectoryMatchesReleases,
 } from '@daoyuan/domain/registry/opening-directory';
 import type {
   MaterializedRegistryReader,
@@ -42,23 +43,7 @@ function assertCurrentDirectorySources(
   snapshot: MaterializedRegistrySnapshot,
   directory: VerifiedOpeningDirectoryV1,
 ): void {
-  const expected = selectOpeningDirectoryReleases(snapshot.index).map(({ pkg, release }) => ({
-    packageId: pkg.packageId,
-    version: release.version,
-    displayName: release.displayName,
-    count: release.counts.openingPresets,
-  })).sort((left, right) => left.packageId < right.packageId ? -1 : left.packageId > right.packageId ? 1 : 0);
-  const { sources, presets } = directory.wire.data;
-  const sourceCounts = new Map<number, number>();
-  for (const preset of presets) {
-    sourceCounts.set(preset.source, (sourceCounts.get(preset.source) ?? 0) + 1);
-  }
-  if (expected.length !== sources.length || expected.some((source, index) => (
-    source.packageId !== sources[index]?.packageId
-    || source.version !== sources[index]?.version
-    || source.displayName !== sources[index]?.displayName
-    || source.count !== sourceCounts.get(index)
-  ))) {
+  if (!openingDirectoryMatchesReleases(directory.wire, selectOpeningDirectoryReleases(snapshot.index))) {
     throw new MaterializedOpeningDirectoryReadError('invalid-directory');
   }
 }
@@ -147,8 +132,8 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
       try: () => {
         const parsed = registryOpeningDirectoryLocatorSchemaV1.parse(snapshot.index.openingDirectory);
         const base = registryContentBaseUrlSchema.parse(snapshot.descriptor.contentBaseUrl);
-        const url = new URL(parsed.pathname, base).toString();
-        if (url !== `${base}${parsed.pathname}`) throw new TypeError('Invalid locator');
+        const url = registryContentUrl(base, parsed.pathname);
+        if (url === null) throw new TypeError('Invalid locator');
         return { locator: parsed, directoryUrl: url };
       },
       catch: (cause) => new MaterializedOpeningDirectoryReadError('invalid-directory', { cause }),

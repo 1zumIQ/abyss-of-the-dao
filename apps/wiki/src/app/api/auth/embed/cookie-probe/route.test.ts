@@ -1,6 +1,6 @@
 import {
   EMBED_COOKIE_PROBE_SCHEMA_VERSION,
-  decodeEmbedCookieProbeResponse,
+  embedCookieProbeResponseCodec,
   encodeEmbedCookieProbeRequest,
 } from '@daoyuan/auth/contracts';
 import { NextRequest } from 'next/server';
@@ -29,7 +29,7 @@ function browserRequest(body: unknown, cookie?: string): NextRequest {
 
 async function responseData(response: Response) {
   const payload: unknown = await response.json();
-  return decodeEmbedCookieProbeResponse(payload);
+  return embedCookieProbeResponseCodec.decode(payload).data;
 }
 
 /** One browser Cookie partition that stores or deletes each response's Set-Cookie. */
@@ -71,7 +71,7 @@ async function confirmProbe(jar: ReturnType<typeof cookieJar>, challenge: string
 
 describe('/api/auth/embed/cookie-probe', () => {
   beforeEach(() => {
-    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'production');
     vi.stubEnv(
       'DAOYUAN_AUTH_SESSION_SECRET',
       Buffer.alloc(32, 3).toString('base64'),

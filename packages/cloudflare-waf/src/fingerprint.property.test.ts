@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { rawFirewallFingerprint, stableSerialize } from '@daoyuan/cloudflare-waf/fingerprint';
+import { rawFirewallFingerprint } from '@daoyuan/cloudflare-waf/fingerprint';
 
 const jsonLeafArb = fc.oneof(
   fc.constant(null),
@@ -32,11 +32,10 @@ function reverseKeysDeep(value: unknown): unknown {
 }
 
 describe('Cloudflare WAF fingerprint key-order invariance', () => {
-  it('produces identical stableSerialize & rawFirewallFingerprint regardless of object key insertion order', () => {
+  it('is the same whatever order object keys were inserted in', () => {
     fc.assert(
       fc.property(ruleObjectArb, (value) => {
         const reversed = reverseKeysDeep(value);
-        expect(stableSerialize(value)).toBe(stableSerialize(reversed));
         expect(rawFirewallFingerprint(value)).toBe(rawFirewallFingerprint(reversed));
       }),
       { numRuns: 200, seed: 20261234 },

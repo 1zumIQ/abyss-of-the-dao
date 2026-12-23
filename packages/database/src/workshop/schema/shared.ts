@@ -30,3 +30,9 @@ const STORED_ENTRY_RESOURCE_KIND_LIST = WORKSHOP_STORED_ENTRY_RESOURCE_KINDS
 export function storedEntryResourceKindCheck(column: AnyPgColumn) {
   return sql`${column} in (${sql.raw(STORED_ENTRY_RESOURCE_KIND_LIST)})`;
 }
+
+/** Pairs an environment with the public store its objects live in. */
+export const publicStoreIdentityCheck = (environment: unknown, storeIdentity: unknown) => sql`(
+  (${environment} = 'production' and ${storeIdentity} = 'workshop-blob-public')
+  or (${environment} = 'preview' and ${storeIdentity} = 'workshop-preview-blob-public')
+)`;

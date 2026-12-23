@@ -11,6 +11,8 @@ import {
   ReviewSkeleton,
 } from '@daoyuan/review/ui/display/ReviewSection';
 
+import { reviewSubmissionReadmeApiPath } from '@daoyuan/review/ui/routes';
+
 import { useReviewSubmissionSection } from './hooks';
 
 /** README Markdown preview reads directly. Complete source still uses its separate review README route because submissions may exceed the README preview budget. */
@@ -52,7 +54,7 @@ export function ReadmeSectionData({
                     {translateCopy("reviewreadmesectiondata.onlyPartOfThisContentIsShownOpenThe")}</span>
                 ) : null}
                 <a
-                  href={`/workshop/api/review/submissions/${submissionId}/readme`}
+                  href={reviewSubmissionReadmeApiPath(submissionId)}
                   rel="noopener"
                   target="_blank"
                 >

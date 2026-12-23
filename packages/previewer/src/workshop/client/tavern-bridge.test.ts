@@ -2,7 +2,6 @@ import { emptyTavernSnapshot } from '../../../testing/tavern-snapshot';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import {
-  encodeWorkshopTavernSnapshotBytesV1,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS,
   WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS,
@@ -15,6 +14,7 @@ import {
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/domain/tavern';
+import { encodeWorkshopTavernSnapshotBytesV1 } from '@daoyuan/domain/tavern/testing/snapshot-writers';
 import {
   WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
   workshopTavernReportingMessageCodec,

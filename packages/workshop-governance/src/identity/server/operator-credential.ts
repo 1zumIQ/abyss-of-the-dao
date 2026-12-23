@@ -3,6 +3,7 @@ import 'server-only';
 import { hasBearerSecret } from '@daoyuan/crypto/secret';
 import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import { workshopProfileIdSchema } from '@daoyuan/workshop-governance/identity/domain';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 import { z } from 'zod';
 
 type WorkshopOperatorEnvironment = Readonly<Record<string, string | undefined>>;
@@ -40,7 +41,7 @@ const OTHER_MACHINE_SECRET_VARIABLES = Object.freeze([
 export function readWorkshopOperatorCredentialConfig(
   environment: WorkshopOperatorEnvironment,
 ): WorkshopOperatorCredentialConfig | null {
-  if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') return null;
+  if (!isWorkshopZoneEnabled(environment)) return null;
   const parsed = workshopOperatorConfigSchema.safeParse(environment);
   if (!parsed.success) return null;
   const token = parsed.data.DAOYUAN_WORKSHOP_OPERATOR_TOKEN;
@@ -73,6 +74,11 @@ const REJECTED: WorkshopOperatorBearerVerification = Object.freeze({ kind: 'reje
 // RFC 9110 auth schemes are case-insensitive; any Bearer spelling is a claim
 // to be the operator, while other schemes belong to their own verifiers.
 const BEARER_SCHEME = /^bearer(?:\s|$)/iu;
+
+/** The operator's identity in every site quota; consumer subjects cannot collide with it. */
+export function workshopOperatorConsumerIdentity(profileId: string): string {
+  return `workshop-operator:${profileId}`;
+}
 
 /** Verifies the operator Bearer token of a request. It never reads cookies. */
 export function verifyWorkshopOperatorBearer(

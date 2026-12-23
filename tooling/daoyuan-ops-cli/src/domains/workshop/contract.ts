@@ -1,3 +1,4 @@
+import { workshopDraftSectionSchema } from '@daoyuan/app-manifest/provisions';
 import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
 import { workshopEntityEntryKindSchemaAt } from '@daoyuan/domain/entry-content';
@@ -12,6 +13,7 @@ import { defineOperationContract, inCli, inProvision } from '../../kernel/operat
 
 const draft = z.uuidv7().describe('Workshop draft ID');
 const expectedRevision = z.string().regex(/^(?:0|[1-9]\d{0,15})$/u).describe('Exact draft revision to change or submit');
+export { draft as workshopDraftFlag };
 export const WORKSHOP_VALIDATION_WAIT_MS = 300_000;
 
 export const workshopPackageCreateContract = defineOperationContract({
@@ -35,7 +37,7 @@ export const workshopDraftGetContract = defineOperationContract({
   summary: 'Read a draft, all entry summaries and optionally one materialized native entry',
   input: z.strictObject({
     target: targetSchema, draft, entryId: entryIdSchema.optional(),
-    section: z.enum(['basic', 'relations']).optional().describe('Include an editable section in section.json'),
+    section: workshopDraftSectionSchema.optional().describe('Include an editable section in section.json'),
     diff: switchFlag('Save the bounded diff against the draft release baseline, including counts and truncation, in diff.json'),
     validationFindings: switchFlag('Read all current validation findings and save run identity, revision and pagination evidence in validation-findings.json'),
     scriptReview: switchFlag('Read the submitted draft\'s advisory Script Review report'),
@@ -65,7 +67,7 @@ export const workshopDraftUpdateContract = defineOperationContract({
   summary: 'Plan replacing a draft basic or relations section from JSON; with --apply, save at the exact revision',
   input: z.strictObject({
     target: targetSchema, draft, expectedRevision,
-    section: z.enum(['basic', 'relations']).describe('Draft section to replace'),
+    section: workshopDraftSectionSchema.describe('Draft section to replace'),
     file: z.string().min(1).describe('JSON section value, absolute or relative to the repository root'),
     apply: switchFlag('Save this section at the expected draft revision'),
   }),

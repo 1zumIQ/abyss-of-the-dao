@@ -29,9 +29,8 @@ const production = {
 describe('Workshop database command environment', () => {
   it('loads selected database files and isolates their credentials', () => {
     const directory = mkdtempSync(join(tmpdir(), 'workshop-database-environment-'));
-    const command = { target: 'production', command: ['db:preflight:production'] } as const;
     try {
-      expect(() => readWorkshopCommandEnvironment(command, { VERCEL_TOKEN: 'unused' }, directory))
+      expect(() => readWorkshopCommandEnvironment('production', { VERCEL_TOKEN: 'unused' }, directory))
         .toThrow('WORKSHOP_DATABASE_ENV_FILE_UNREADABLE');
       writeFileSync(join(directory, '.env.database.production'), Object.entries(production)
         .map(([key, value]) => `${key}=${value}`).join('\n'));
@@ -40,11 +39,9 @@ describe('Workshop database command environment', () => {
       const candidateFile = join(directory, '.env.database.production.candidate');
       writeFileSync(candidateFile, Object.entries(input).map(([key, value]) => `${key}='${value}'`).join('\n'));
 
-      expect(readWorkshopCommandEnvironment(command, {}, directory).STORAGE_PROD_DATABASE_URL_UNPOOLED)
+      expect(readWorkshopCommandEnvironment('production', {}, directory).STORAGE_PROD_DATABASE_URL_UNPOOLED)
         .toBe(production.STORAGE_PROD_DATABASE_URL_UNPOOLED);
-      const previewEnvironment = readWorkshopCommandEnvironment({
-        target: 'preview', command: ['db:grant-admin', '--environment', 'preview'],
-      }, {
+      const previewEnvironment = readWorkshopCommandEnvironment('preview', {
         STORAGE_PROD_DATABASE_URL: connection,
         STORAGE_PROD_DATABASE_TARGET: input.STORAGE_PROD_DATABASE_TARGET,
         STORAGE_PREVIEW_DATABASE_URL: 'wrong-inherited-preview',
@@ -59,9 +56,9 @@ describe('Workshop database command environment', () => {
       expect(previewEnvironment).not.toHaveProperty('STORAGE_PROD_DATABASE_TARGET');
       expect(previewEnvironment).not.toHaveProperty('PGHOST');
       expect(previewEnvironment).not.toHaveProperty('VERCEL_TOKEN');
-      expect(readWorkshopCommandEnvironment(command, { DAOYUAN_WORKSHOP_DATABASE_ENV_FILE: candidateFile }, directory)
+      expect(readWorkshopCommandEnvironment('production', { DAOYUAN_WORKSHOP_DATABASE_ENV_FILE: candidateFile }, directory)
         .STORAGE_PROD_DATABASE_URL_UNPOOLED).toContain('database.example.com');
-      expect(() => readWorkshopCommandEnvironment(command, {
+      expect(() => readWorkshopCommandEnvironment('production', {
         DAOYUAN_WORKSHOP_DATABASE_ENV_FILE: join(directory, 'missing.env'),
       }, directory)).toThrow('WORKSHOP_DATABASE_ENV_FILE_UNREADABLE');
     } finally {
@@ -69,22 +66,13 @@ describe('Workshop database command environment', () => {
     }
   });
 
-  it('does not apply a production candidate to Preview or unrelated operations', () => {
-    expect(() => createWorkshopCommandEnvironment({ target: 'preview', command: ['db:preflight:preview'] }, input, {}))
+  it('does not apply a production candidate to Preview', () => {
+    expect(() => createWorkshopCommandEnvironment('preview', input, {}))
       .toThrow('WORKSHOP_COMMAND_TARGET_MISMATCH');
-    expect(() => createWorkshopCommandEnvironment({
-      target: 'production', command: ['db:grant-admin', '--environment', 'preview', '--apply'],
-    }, input, {})).toThrow('WORKSHOP_COMMAND_TARGET_MISMATCH');
-    for (const script of ['db:migrate:preview', 'build']) {
-      expect(() => createWorkshopCommandEnvironment({ target: 'production', command: [script] }, input, {}))
-        .toThrow('WORKSHOP_DATABASE_COMMAND_UNSUPPORTED');
-    }
   });
 
   it('uses the selected file target without inheriting Preview or provider credentials', () => {
-    const environment = createWorkshopCommandEnvironment({
-      target: 'production', command: ['db:grant-admin', '--environment', 'production'],
-    }, input, {
+    const environment = createWorkshopCommandEnvironment('production', input, {
       PATH: '/usr/bin', HOME: '/home/operator', HTTPS_PROXY: 'http://127.0.0.1:8080',
       STORAGE_PREVIEW_DATABASE_URL: 'existing-preview',
       PGHOST: 'wrong-host', PGUSER: 'wrong-role', VERCEL_TOKEN: 'provider-secret',
@@ -100,13 +88,5 @@ describe('Workshop database command environment', () => {
     expect(environment.VERCEL_TOKEN).toBeUndefined();
     expect(environment.CLOUDFLARE_API_TOKEN).toBeUndefined();
     expect(environment.DAOYUAN_AUTH_SESSION_SECRET).toBeUndefined();
-  });
-
-  it('rejects a production command or explicit environment under Preview', () => {
-    expect(() => createWorkshopCommandEnvironment({ target: 'preview', command: ['db:migrate:production'] }, preview, {}))
-      .toThrow('WORKSHOP_DATABASE_COMMAND_UNSUPPORTED');
-    expect(() => createWorkshopCommandEnvironment({
-      target: 'preview', command: ['db:grant-admin', '--environment', 'production'],
-    }, preview, {})).toThrow('WORKSHOP_COMMAND_TARGET_MISMATCH');
   });
 });

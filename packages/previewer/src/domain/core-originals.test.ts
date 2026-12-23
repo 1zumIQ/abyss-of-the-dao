@@ -1,4 +1,4 @@
-import { currentTavernSnapshot, emptyTavernSnapshot, loreEntry, tavernRegex } from '../../testing/tavern-snapshot';
+import { createLocalSnapshotFromWorkshopTavern, currentTavernSnapshot, emptyTavernSnapshot, loreEntry, tavernRegex } from '../../testing/tavern-snapshot';
 import { describe, expect, it } from 'vitest';
 
 import { injectionId } from '@daoyuan/content/workshop-identity';
@@ -28,7 +28,6 @@ import {
   historicalInjectionCandidates,
 } from './core-originals';
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from './local-snapshot';
-import { createLocalSnapshotFromWorkshopTavern } from './tavern-local-snapshot';
 
 const REGISTERED_ID = 'daoyuan.regex.status_bar';
 const CAPTURED_ID = 'daoyuan.regex.capture_only';
@@ -99,7 +98,6 @@ function binding(
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     coreVersion: '5.2.0',
     cardManifestHash: HASH,
-    matchedNameKind: 'formal',
     manifest: {
       coreVersion: '5.2.0',
       source: { catalogVersion: 'v52', formalName: 'Fixture card', aliases: [], contentHash: HASH },
@@ -260,7 +258,6 @@ describe('local preview core replacement originals', () => {
       status: 'unsupported-card',
       coreVersion: null,
       cardManifestHash: null,
-      matchedNameKind: null,
       manifest: null,
       entries: [],
     } as unknown as LocalCardManifestBindingV1, snapshot())).toBeNull();

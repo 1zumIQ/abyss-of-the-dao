@@ -14,7 +14,6 @@ import type { ApplauseQuotaSnapshot } from './quota';
 export type ApplauseAuthority = {
   value: number;
   authorityAtMs: number;
-  deadlineMono: number;
 };
 
 export type ApplausePeriodAuthority = ApplauseAuthority & {
@@ -43,8 +42,6 @@ export type ApplauseWeeklyRankingSnapshot = {
   counts?: ReadonlyMap<number, number>;
   rankings?: ReadonlyMap<number, ApplauseRankedCount>;
   authorityAtMs?: number;
-  /** Remaining server propagation window at receipt; not a client cache TTL. */
-  freshDeadlineMono?: number;
   boundaryDeadlineMono?: number;
 };
 
@@ -55,24 +52,24 @@ export type ApplauseRankingSnapshot = {
   counts?: ReadonlyMap<number, ApplauseCounts>;
   rankings?: ApplauseRankings;
   authorityAtMs?: number;
-  /** Remaining server propagation window at receipt; not a client cache TTL. */
-  freshDeadlineMono?: number;
   periodBoundaryDeadlinesMono?: Readonly<Record<ApplausePeriodKey, number>>;
 };
 
+/** Notice keys that report applause the store did not complete. */
+export const APPLAUSE_ACTION_FAILURE_KEYS = [
+  'applauseFailed',
+  'applauseUnconfirmed',
+  'applauseTooFast',
+  'dailyApplauseExhausted',
+  'characterDailyApplauseExhausted',
+] as const;
+
+export type ApplauseActionFailureKey = (typeof APPLAUSE_ACTION_FAILURE_KEYS)[number];
+
 export type ApplauseNotice = {
   id: number;
-  message: string;
-  messageKey?: 'applauseTooFast' | 'dailyApplauseExhausted' | 'characterDailyApplauseExhausted' | 'weeklyRankingsFailed' | 'rankingsFailed' | 'applauseFailed' | 'applauseUnconfirmed';
+  messageKey: ApplauseActionFailureKey | 'weeklyRankingsFailed' | 'rankingsFailed';
 };
-
-/** Notice keys that report applause the store did not complete. */
-export type ApplauseActionFailureKey =
-  | 'applauseFailed'
-  | 'applauseUnconfirmed'
-  | 'applauseTooFast'
-  | 'dailyApplauseExhausted'
-  | 'characterDailyApplauseExhausted';
 
 /**
  * One character's applause in one write: `sequence` is the store's
@@ -101,14 +98,8 @@ export type ApplauseGlobalSnapshot = {
   notice?: ApplauseNotice;
 };
 
-export type ApplauseQuotaPrefetchResult =
-  | {
-      state: 'available';
-      remaining: number;
-      accountRemaining: number;
-      characterRemaining?: number;
-    }
-  | { state: 'unavailable' };
+/** Whether the store now holds current quota; its limits are read from the store. */
+export type ApplauseQuotaPrefetchResult = { state: 'available' | 'unavailable' };
 
 export type ApplauseLongPressSession = {
   id: number;
@@ -168,8 +159,6 @@ export interface ApplauseStorePort {
   getGlobalSnapshot(): ApplauseGlobalSnapshot;
   getQuotaSnapshot(characterId?: number): ApplauseQuotaSnapshot;
   registerWeeklyConsumer(): () => void;
-  registerRankingConsumer(): () => void;
-  registerCharacterConsumer(characterId: number): () => void;
   ensureWeeklyRanking(): Promise<void>;
   refreshWeeklyRanking(): Promise<void>;
   ensureRankings(): Promise<void>;

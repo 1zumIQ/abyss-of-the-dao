@@ -49,7 +49,7 @@ function matcherForTerms(terms: readonly string[]) {
   });
 }
 
-function snapshotFromText(text: string, versionToken = text): NormalizedTextSnapshot {
+function snapshotFromText(text: string): NormalizedTextSnapshot {
   return {
     aggregateText: text,
     segments: [{
@@ -66,11 +66,10 @@ function snapshotFromText(text: string, versionToken = text): NormalizedTextSnap
       end: text.length,
       segmentIndexes: [0],
     }],
-    versionToken,
   };
 }
 
-function snapshotFromRuns(texts: readonly string[], versionToken: string): NormalizedTextSnapshot {
+function snapshotFromRuns(texts: readonly string[]): NormalizedTextSnapshot {
   let offset = 0;
   const segments = texts.map((text, index) => {
     const start = offset;
@@ -95,7 +94,6 @@ function snapshotFromRuns(texts: readonly string[], versionToken: string): Norma
       end: segment.end,
       segmentIndexes: [index],
     })),
-    versionToken,
   };
 }
 
@@ -132,7 +130,6 @@ describe('advanceHighlightState', () => {
     // maxTermLength is 5 (广寒宫圣女) => unstable 4; "境界" ends inside the unstable window.
     expect(first.spans.some((span) => span.text === '境界')).toBe(false);
     expect(state.streamingActive).toBe(true);
-    expect(state.pendingTail).toMatchObject({ start: 1, text: '看了境界' });
 
     const second = advanceHighlightState({
       messageId: 1,
@@ -144,7 +141,6 @@ describe('advanceHighlightState', () => {
     });
     state = second.state;
 
-    expect(second.reason).toBe('incremental-append');
     expect(second.spans.some((span) => span.text === '境界')).toBe(false);
     expect(second.spans.some((span) => span.text === '境界体系')).toBe(false);
 
@@ -166,7 +162,7 @@ describe('advanceHighlightState', () => {
   it('commits matches through closed runs while keeping only the terminal run unstable', () => {
     const result = advanceHighlightState({
       messageId: 2,
-      snapshot: snapshotFromRuns(['旁白林雪', '后续内容'], 'multi-run-stream'),
+      snapshot: snapshotFromRuns(['旁白林雪', '后续内容']),
       matcher,
       mode: 'streaming',
       maxMatches: 10,
@@ -182,21 +178,12 @@ describe('advanceHighlightState', () => {
         end: 4,
       }),
     ]);
-    expect(result.state.lastStableBoundaryByRunId).toEqual({
-      'run-0': 4,
-      'run-1': 0,
-    });
-    expect(result.state.pendingTail).toEqual({
-      runId: 'run-1',
-      start: 0,
-      text: '后续内容',
-    });
   });
 
   it('does not let retained overlap matches consume the budget for newly stable terms', () => {
     const first = advanceHighlightState({
       messageId: 3,
-      snapshot: snapshotFromText('林雪aaaaaa境界bbbb', 'budget-before'),
+      snapshot: snapshotFromText('林雪aaaaaa境界bbbb'),
       matcher,
       mode: 'streaming',
       maxMatches: 3,
@@ -206,7 +193,7 @@ describe('advanceHighlightState', () => {
     const appended = advanceHighlightState({
       messageId: 3,
       previous: first.state,
-      snapshot: snapshotFromText('林雪aaaaaa境界bbbb林雪xxxx', 'budget-after'),
+      snapshot: snapshotFromText('林雪aaaaaa境界bbbb林雪xxxx'),
       matcher,
       mode: 'streaming',
       maxMatches: 3,
@@ -291,14 +278,18 @@ describe('advanceHighlightState', () => {
       maxMatches: 10,
     });
 
-    expect(rolledBack.reason).toBe('non-pure-append');
-    expect(rolledBack.state.lastFallbackReason).toBe('non-pure-append');
+    // The rollback is matched from scratch: nothing of the longer text stays.
+    const fresh = advanceHighlightState({
+      messageId: 3, snapshot: snapshotFromText('林雪'), matcher, mode: 'streaming', maxMatches: 10,
+    });
+    expect(rolledBack.spans).toEqual(fresh.spans);
+    expect(rolledBack.state).toEqual(fresh.state);
   });
 
   it('retains matches when unchanged text has a new snapshot version', () => {
     const first = advanceHighlightState({
       messageId: 9,
-      snapshot: snapshotFromText('林雪', 'v1'),
+      snapshot: snapshotFromText('林雪'),
       matcher,
       mode: 'reconcile',
       maxMatches: 10,
@@ -307,7 +298,7 @@ describe('advanceHighlightState', () => {
     const drifted = advanceHighlightState({
       messageId: 9,
       previous: first.state,
-      snapshot: snapshotFromText('林雪', 'v2'),
+      snapshot: snapshotFromText('林雪'),
       matcher,
       mode: 'reconcile',
       maxMatches: 10,
@@ -349,7 +340,6 @@ describe('advanceHighlightState', () => {
       maxMatches: 10,
     });
 
-    expect(appended.reason).toBe('incremental-append');
     expect(appended.spans).toEqual([
       expect.objectContaining({ text: '林雪', start: 0, end: 2 }),
     ]);
@@ -358,7 +348,7 @@ describe('advanceHighlightState', () => {
   it('preserves committed spans when final-flushing an unchanged snapshot', () => {
     const first = advanceHighlightState({
       messageId: 23,
-      snapshot: snapshotFromText('林雪', 'v'),
+      snapshot: snapshotFromText('林雪'),
       matcher,
       mode: 'reconcile',
       maxMatches: 10,
@@ -367,13 +357,12 @@ describe('advanceHighlightState', () => {
     const flushed = advanceHighlightState({
       messageId: 23,
       previous: first.state,
-      snapshot: snapshotFromText('林雪', 'v'),
+      snapshot: snapshotFromText('林雪'),
       matcher,
       mode: 'final-flush',
       maxMatches: 10,
     });
 
-    expect(flushed.reason).toBe('final-flush');
     expect(flushed.spans).toEqual(first.spans);
     expect(flushed.state.streamingActive).toBe(false);
   });
@@ -389,7 +378,7 @@ describe('advanceHighlightState', () => {
 
     const state = advanceHighlightState({
       messageId: 27,
-      snapshot: snapshotFromText('林雪说了境界', 's1'),
+      snapshot: snapshotFromText('林雪说了境界'),
       matcher: shortMatcher,
       mode: 'streaming',
       maxMatches: 10,
@@ -401,15 +390,13 @@ describe('advanceHighlightState', () => {
     const flushed = advanceHighlightState({
       messageId: 27,
       previous: state,
-      snapshot: snapshotFromText('林雪说了境界体系', 's2'),
+      snapshot: snapshotFromText('林雪说了境界体系'),
       matcher: shortMatcher,
       mode: 'final-flush',
       maxMatches: 10,
     });
 
-    expect(flushed.reason).toBe('final-flush');
     expect(flushed.state.streamingActive).toBe(false);
-    expect(flushed.state.pendingTail).toBeUndefined();
     expect(flushed.spans.some((span) => span.text === '林雪')).toBe(true);
     expect(flushed.spans.some((span) => span.text === '境界体系')).toBe(true);
   });
@@ -435,7 +422,6 @@ describe('advanceHighlightState', () => {
           end: 2,
           segmentIndexes: [0],
         }],
-        versionToken: 'v1',
       },
       matcher,
       mode: 'reconcile',
@@ -482,14 +468,12 @@ describe('advanceHighlightState', () => {
             segmentIndexes: [1],
           },
         ],
-        versionToken: 'v2',
       },
       matcher,
       mode: 'streaming',
       maxMatches: 10,
     });
 
-    expect(drifted.reason).toBe('dom-drift-reapply');
     expect(drifted.spans).toEqual([]);
   });
 
@@ -505,7 +489,7 @@ describe('advanceHighlightState', () => {
     // First stream: text too short for a stable commit (unstable window swallows the match).
     const first = advanceHighlightState({
       messageId: 25,
-      snapshot: snapshotFromText('林', 'a'),
+      snapshot: snapshotFromText('林'),
       matcher: shortMatcher,
       mode: 'streaming',
       maxMatches: 10,
@@ -516,13 +500,12 @@ describe('advanceHighlightState', () => {
     const appended = advanceHighlightState({
       messageId: 25,
       previous: first.state,
-      snapshot: snapshotFromText('林雪说了很久', 'b'),
+      snapshot: snapshotFromText('林雪说了很久'),
       matcher: shortMatcher,
       mode: 'streaming',
       maxMatches: 10,
     });
 
-    expect(appended.reason).toBe('incremental-append');
     expect(appended.spans.some((span) => span.text === '林雪')).toBe(true);
   });
 
@@ -538,7 +521,7 @@ describe('advanceHighlightState', () => {
 
     const state = advanceHighlightState({
       messageId: 28,
-      snapshot: snapshotFromText('林雪', 't0'),
+      snapshot: snapshotFromText('林雪'),
       matcher: shortMatcher,
       mode: 'streaming',
       maxMatches: 10,
@@ -548,13 +531,12 @@ describe('advanceHighlightState', () => {
     const promoted = advanceHighlightState({
       messageId: 28,
       previous: state,
-      snapshot: snapshotFromText('林雪说', 't1'),
+      snapshot: snapshotFromText('林雪说'),
       matcher: shortMatcher,
       mode: 'streaming',
       maxMatches: 10,
     });
 
-    expect(promoted.reason).toBe('incremental-append');
     expect(promoted.spans).toEqual([
       expect.objectContaining({ text: '林雪', start: 0, end: 2 }),
     ]);
@@ -564,7 +546,7 @@ describe('advanceHighlightState', () => {
     // maxTermLength=5 (广寒宫圣女), unstable=4. Commit term then grow with trailing filler.
     const state = advanceHighlightState({
       messageId: 29,
-      snapshot: snapshotFromText('广寒宫圣女完了完了完', 'f1'),
+      snapshot: snapshotFromText('广寒宫圣女完了完了完'),
       matcher,
       mode: 'streaming',
       maxMatches: 10,
@@ -577,13 +559,12 @@ describe('advanceHighlightState', () => {
     const flushed = advanceHighlightState({
       messageId: 29,
       previous: state,
-      snapshot: snapshotFromText('广寒宫圣女完了完了完', 'f1'),
+      snapshot: snapshotFromText('广寒宫圣女完了完了完'),
       matcher,
       mode: 'final-flush',
       maxMatches: 10,
     });
 
-    expect(flushed.reason).toBe('final-flush');
     expect(flushed.spans).toEqual([
       expect.objectContaining({ text: '广寒宫圣女', start: 0, end: 5 }),
     ]);
@@ -644,7 +625,6 @@ describe('advanceHighlightState', () => {
             segmentIndexes: [1],
           },
         ],
-        versionToken: 'split-a',
       },
       matcher: shortMatcher,
       mode: 'reconcile',
@@ -691,7 +671,6 @@ describe('advanceHighlightState', () => {
             segmentIndexes: [1],
           },
         ],
-        versionToken: 'split-b',
       },
       matcher: shortMatcher,
       mode: 'final-flush',
@@ -699,7 +678,6 @@ describe('advanceHighlightState', () => {
     });
 
     // Full reconcile path (not tail-only with stale run-local offsets).
-    expect(resegmented.reason).toBe('final-flush');
     expect(resegmented.state.streamingActive).toBe(false);
     // 林雪 still matches inside the first re-partitioned run.
     expect(resegmented.spans.some((span) => span.text === '林雪' && span.runId === 'run-0')).toBe(true);
@@ -729,7 +707,6 @@ describe('advanceHighlightState', () => {
       maxMatches: 256,
     });
 
-    expect(flushed.reason).toBe('final-flush');
     expect(flushed.spans.map(({ start, end }) => [start, end])).toEqual([[0, 2], [2, 4]]);
   });
 
@@ -759,14 +736,13 @@ describe('advanceHighlightState', () => {
       maxMatches: 256,
     });
 
-    expect(flushed.reason).toBe('final-flush');
     expect(flushed.spans.map(({ start, end }) => [start, end])).toEqual([[3, 7], [8, 10]]);
   });
 
   it('keeps an empty initial snapshot free of committed spans', () => {
     const empty = advanceHighlightState({
       messageId: 26,
-      snapshot: snapshotFromText('', 'empty'),
+      snapshot: snapshotFromText(''),
       matcher,
       mode: 'streaming',
       maxMatches: 10,

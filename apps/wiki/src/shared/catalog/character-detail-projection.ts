@@ -8,8 +8,7 @@ import type { CharacterTermLinkSource, LoreTermLinkSource } from '@daoyuan/conte
 import { versionTermLinkSourcesInBody } from '@daoyuan/content/terms/markdown-text';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import type { CatalogReader, CharacterRouteContext } from '@/shared/catalog/reader';
-import type { CharacterRouteResolution } from '@/shared/catalog/character-reads';
-import { listNeighbours, type ListNeighbours } from '@/shared/catalog/list-neighbours';
+import { listNeighbours, type CharacterNeighbour, type ListNeighbours } from '@/shared/catalog/list-neighbours';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -21,26 +20,23 @@ export type CharacterDetailRouteData = CharacterRouteContext & {
 
 export function getCharacterDetailRouteData(
   catalog: CatalogReader,
-  versionValue: unknown,
+  version: VersionKey,
   rawName: string,
 ): Promise<CharacterDetailRouteData | null> {
   return runPromise(Effect.gen(function* () {
     const [context, loreData] = yield* Effect.all([
-      portStep(() => catalog.getCharacterRouteContext(versionValue, rawName)),
-      portStep(() => catalog.getLoreIndexData(versionValue)),
+      portStep(() => catalog.getCharacterRouteContext(version, rawName)),
+      portStep(() => catalog.getLoreIndexData(version)),
     ], { concurrency: 'unbounded' });
     if (!context) return null;
 
     return {
       ...context,
-      version: loreData.version,
+      version,
       loreEntriesForLinks: loreData.entries,
     };
   }));
 }
-
-/** A character beside the page's in its version's order, which the bottom bar links. */
-type CharacterNeighbour = Readonly<{ name: string; path: string }>;
 
 /**
  * A standalone character page's data: the character, the neighbours its
@@ -48,7 +44,8 @@ type CharacterNeighbour = Readonly<{ name: string; path: string }>;
  * characters and Lore only those its body can link. Unlike the Modal, which
  * steps through the whole version, the page does not carry the version.
  */
-export type CharacterPageRouteData = CharacterRouteResolution & {
+export type CharacterPageRouteData = {
+  character: CharacterRecord;
   version: VersionKey;
   neighbours: ListNeighbours<CharacterNeighbour>;
   characterLinks: CharacterTermLinkSource[];
@@ -72,14 +69,14 @@ function characterNeighbours(
 
 export function getCharacterPageRouteData(
   catalog: CatalogReader,
-  versionValue: unknown,
+  version: VersionKey,
   rawName: string,
 ): Promise<CharacterPageRouteData | null> {
   return runPromise(Effect.gen(function* () {
-    const routeData = yield* portStep(() => getCharacterDetailRouteData(catalog, versionValue, rawName));
+    const routeData = yield* portStep(() => getCharacterDetailRouteData(catalog, version, rawName));
     if (!routeData) return null;
 
-    const { version, character, canonicalName, matchedBy, charactersForNavigation } = routeData;
+    const { character, charactersForNavigation } = routeData;
     const linkable = versionTermLinkSourcesInBody(version, character.rawText, {
       characters: charactersForNavigation,
       lore: routeData.loreEntriesForLinks,
@@ -87,8 +84,6 @@ export function getCharacterPageRouteData(
 
     return {
       character,
-      canonicalName,
-      matchedBy,
       version,
       neighbours: characterNeighbours(version, character, charactersForNavigation),
       characterLinks: linkable.characters.map(({ name, aliases }) => ({ name, aliases })),

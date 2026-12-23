@@ -1,12 +1,11 @@
 import 'server-only';
 
-import { z } from 'zod';
+import type { z } from 'zod';
 
 import {
   projectWorkshopPackageModerationHttpMutation,
   restoreWorkshopPackageCommandSchemaV1,
   softDeleteWorkshopPackageCommandSchemaV1,
-  workshopModerationPackageRecordIdSchema,
   workshopPackageModerationHttpResponseCodec,
   type WorkshopPackageModerationMutationV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
@@ -14,7 +13,6 @@ import {
   restoreWorkshopPackage,
   softDeleteWorkshopPackage,
 } from './moderation-commands';
-import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
   requirePrimaryAdministrationSession,
 } from '@daoyuan/workshop-administration/server/access-policy';
@@ -25,15 +23,13 @@ import {
 import { createWorkshopModerationCommandRunner } from './command-runner';
 import {
   handleWorkshopModerationMutation,
+  packageParametersSchema,
   workshopModerationJsonResponse,
   type WorkshopModerationMutationHandlerDependencies,
 } from './http';
 
 type DynamicParameters = Readonly<Record<string, string>>;
 
-const packageParametersSchema = z.object({
-  packageRecordId: workshopModerationPackageRecordIdSchema,
-});
 
 function respond(mutation: WorkshopPackageModerationMutationV1): Response {
   return workshopModerationJsonResponse(
@@ -91,6 +87,5 @@ export function createPackageModerationHandlers(
 export const packageModerationHandlers = createPackageModerationHandlers({
   requestIdentity: createWorkshopRegistryBackedRequestIdentity(),
   requirePrimarySession: requirePrimaryAdministrationSession,
-  evaluateMutationRequest: evaluateWorkshopBrowserMutation,
   environment: process.env,
 });

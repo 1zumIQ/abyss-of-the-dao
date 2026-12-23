@@ -11,6 +11,5 @@ export default {
     'cache.stats-response': ['cache.if-none-match'],
     'cache.cloudflare': ['cache.contracts', 'effect-kit.ports', 'effect-kit.run'],
   },
-  srcTopLevelRoots: ['packages/cache/src'],
   strictSourceRoots: ['packages/cache/src'],
 } satisfies WorkspaceBoundaries;

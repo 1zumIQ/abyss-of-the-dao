@@ -3,7 +3,6 @@ import type { Locale } from '@daoyuan/i18n/core';
 import type { WorkshopDraftAddedEntry, WorkshopPatchedEntryContent } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import type {
-  EditorTextPosition,
   WorkshopAuthoringAssetsReadModelV1,
   WorkshopAuthoringMode,
 } from '@daoyuan/editor/authoring/domain';
@@ -39,10 +38,7 @@ export type EditorEntryFormProps<Entry extends EditorFormEntry> = Readonly<{
   flush: () => Promise<void>;
   editable: boolean;
   idPrefix: string;
-  entryId: string;
   variant: WorkshopAuthoringMode;
-  focusTargetId: string | null;
-  textPosition: EditorTextPosition | null;
   assets: WorkshopAuthoringAssetsReadModelV1['assets'];
   onUploadImage: EntryImageUpload;
   worldbookFieldsRef: RefObject<WorldbookFieldsHandle | null>;

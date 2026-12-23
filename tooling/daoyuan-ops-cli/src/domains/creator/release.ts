@@ -4,30 +4,27 @@ import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
 
 import { failed, type OperationReference } from '@daoyuan/cli/operation';
+import { untilAborted } from '@daoyuan/effect-kit/dom';
 
 import { defineOperation } from '../../kernel/operation';
-import { untilAborted } from '../../kernel/waiting';
+
 import { readRegexArtifact } from './artifact';
-import { CREATOR_SNAPSHOT_WAIT_MS, creatorReleaseContract } from './contract';
+import { CREATOR_PUBLICATION_WAIT_MS, CREATOR_SNAPSHOT_WAIT_MS, creatorReleaseContract } from './contract';
 import { ReleaseNotListedError, verifyPublishedRegex, type VerifiedRelease } from './release-verification';
+import { operatorClient } from '../auth/operator-client';
 import {
   approve,
   compareEntry,
-  operatorClient,
   saveEntry,
   submitRevision,
   validateRevision,
   waitForPublication,
 } from '../workshop/stages';
 import { WORKSHOP_VALIDATION_WAIT_MS } from '../workshop/contract';
-import { readDraftEditor, readDraftEntry, readPublication, type PublicationStatus } from '../workshop/client';
+import { readDraftEditor, readDraftEntry, readPublication, readSubmission, type PublicationStatus } from '../workshop/client';
 import { step } from '../../kernel/step';
 
-const PUBLICATION_WAIT_MS = 300_000;
 const SNAPSHOT_RETRY_MS = 10_000;
-/** Stages where the draft is frozen in a submission or its publication. */
-const SUBMITTED_STAGES = new Set(['awaiting_review', 'approved', 'publishing', 'publish_failed', 'published']);
-
 /**
  * One release of a built Creator Regex artifact: save → validate → submit →
  * approve → publication → verified download. Every step reads the recorded
@@ -47,15 +44,18 @@ export default defineOperation(creatorReleaseContract, Effect.fn('ops-cli.creato
 
   const state = yield* step({ steps }, 'read-draft', Effect.gen(function* () {
     const editor = yield* readDraftEditor(client, input.draft);
+    if (editor.stage === 'rejected') {
+      return yield* Effect.fail(failed(`Submission ${editor.submission?.submissionId ?? 'of this draft'} was rejected and draft ${input.draft} is frozen; release from a revised draft`));
+    }
     const entry = compareEntry((yield* readDraftEntry(client, input.draft, input.entryId)), artifact);
-    if (SUBMITTED_STAGES.has(editor.stage) && !entry.matches) {
+    if (editor.draft.frozen && !entry.matches) {
       return yield* Effect.fail(failed(`Draft ${input.draft} is ${editor.stage} with entry content ${entry.savedDigest}, not the artifact's ${artifact.digest}`));
     }
     return { editor, entry };
   }), debug('creator.draft.get', { draft: input.draft, entryId: input.entryId }));
 
   const { editor } = state;
-  const editable = !SUBMITTED_STAGES.has(editor.stage);
+  const editable = !editor.draft.frozen;
   let revision = editor.draft.revision;
   let applied = false;
   let runId: string | null = null;
@@ -103,7 +103,9 @@ export default defineOperation(creatorReleaseContract, Effect.fn('ops-cli.creato
     steps.skip('approve-submission', plan(submissionId === null ? 'approve the new submission' : `approve submission ${submissionId}`));
   } else {
     const pendingSubmission = submissionId;
-    const approval = yield* step({ steps }, 'approve-submission', approve(client, pendingSubmission, input.note ?? null), debug('creator.submission.approve', {
+    const approval = yield* step({ steps }, 'approve-submission', readSubmission(client, pendingSubmission).pipe(
+      Effect.flatMap((detail) => approve(client, detail, { note: input.note })),
+    ), debug('creator.submission.approve', {
       submissionId: pendingSubmission,
     }));
     releasePublicationId = approval.releasePublicationId;
@@ -115,7 +117,7 @@ export default defineOperation(creatorReleaseContract, Effect.fn('ops-cli.creato
   } else if (input.apply) {
     const pendingPublication = releasePublicationId;
     publication = yield* step({ steps }, 'wait-publication', waitForPublication(client, pendingPublication, {
-      timeoutMs: PUBLICATION_WAIT_MS,
+      timeoutMs: CREATOR_PUBLICATION_WAIT_MS,
       signal: context.signal,
     }), debug('workshop.publication.wait', { publicationId: pendingPublication }));
   } else {

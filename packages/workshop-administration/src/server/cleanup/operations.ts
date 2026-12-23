@@ -17,17 +17,16 @@ import type {
   WorkshopUploadCleanupReadModelV1,
   WorkshopUploadCleanupReprocessDataV1,
 } from '@daoyuan/workshop-administration/domain';
+import { requireWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain';
 import {
-  requireWorkshopCapability,
-  WorkshopIdentityError,
-} from '@daoyuan/workshop-governance/identity/domain';
-import {
+  rejectMissingWorkshopActor,
   runCommittedCallerLockedWorkshopMutation,
   type WorkshopCallerLockedRequestIdentity,
   type WorkshopRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   resolveWorkshopDeploymentEnvironment,
+  type WorkshopDeploymentEnvironment,
 } from '@daoyuan/schema/workshop-runtime-environment';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -110,12 +109,11 @@ type WorkshopCleanupAdministrationOptions<Transaction> = Readonly<{
   deferOutbox: (outboxId: string, environment: WorkshopEnvironment) => void;
 }>;
 
-function authenticationRequired(): WorkshopIdentityError {
-  return new WorkshopIdentityError(
-    'AUTHENTICATION_REQUIRED',
-    'A verified Discord session is required for Workshop cleanup administration',
-  );
-}
+/** Why a cleanup request without a usable actor is rejected. */
+const cleanupActorDenials = Object.freeze({
+  authenticationRequired: 'A verified Discord session is required for Workshop cleanup administration',
+  forbidden: 'Workshop cleanup administration permission is required',
+});
 
 export function createWorkshopCleanupAdministration<Transaction>(
   options: WorkshopCleanupAdministrationOptions<Transaction>,
@@ -129,7 +127,7 @@ export function createWorkshopCleanupAdministration<Transaction>(
     environment: WorkshopEnvironment,
     read: (
       transaction: Transaction,
-      target: 'preview' | 'production',
+      target: WorkshopDeploymentEnvironment,
       observedAt: Date,
     ) => Promise<Result>,
   ): Promise<Result> {
@@ -144,7 +142,9 @@ export function createWorkshopCleanupAdministration<Transaction>(
         })),
         environment,
       ));
-      if (!outcome) return yield* Effect.fail(authenticationRequired());
+      if (!outcome) {
+        return yield* portStep(() => rejectMissingWorkshopActor(request, cleanupActorDenials, environment));
+      }
       return outcome.result;
     }));
   }

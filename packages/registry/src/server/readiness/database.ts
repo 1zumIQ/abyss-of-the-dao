@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import { sql } from 'drizzle-orm';
 
 import type {
@@ -15,7 +16,7 @@ import { onDatabase, portStep } from '@daoyuan/effect-kit/ports';
 type RegistryReadinessDatabaseRow = Readonly<{
   snapshotId: string;
   snapshotIndexObjectId: string;
-  snapshotEnvironment: 'preview' | 'production';
+  snapshotEnvironment: PackageReleaseEnvironment;
   snapshotTrustDomain: string;
   snapshotGeneration: string;
   snapshotStatus: string;
@@ -23,7 +24,7 @@ type RegistryReadinessDatabaseRow = Readonly<{
   snapshotDescriptorHash: string | null;
   snapshotPublishedPointerEtag: string | null;
   indexObjectId: string;
-  indexObjectEnvironment: 'preview' | 'production';
+  indexObjectEnvironment: PackageReleaseEnvironment;
   indexObjectTrustDomain: string;
   indexObjectKind: string;
   indexObjectPathname: string;
@@ -38,7 +39,7 @@ export type WorkshopRegistryReadinessDurableState = Readonly<{
   snapshot: Readonly<{
     snapshotId: string;
     indexObjectId: string;
-    environment: 'preview' | 'production';
+    environment: PackageReleaseEnvironment;
     trustDomain: string;
     generation: string;
     status: string;
@@ -48,7 +49,7 @@ export type WorkshopRegistryReadinessDurableState = Readonly<{
   }>;
   indexObject: Readonly<{
     objectId: string;
-    environment: 'preview' | 'production';
+    environment: PackageReleaseEnvironment;
     trustDomain: string;
     kind: string;
     pathname: string;
@@ -61,7 +62,7 @@ export type WorkshopRegistryReadinessDurableState = Readonly<{
 }>;
 
 export type WorkshopRegistryReadinessDatabasePort = Readonly<{
-  environment: 'preview' | 'production';
+  environment: PackageReleaseEnvironment;
   readState: (
     options: Readonly<{ signal: AbortSignal; generation?: string }>,
   ) => Promise<WorkshopRegistryReadinessDurableState | null>;

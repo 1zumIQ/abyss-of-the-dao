@@ -12,7 +12,7 @@ import * as Scope from 'effect/Scope';
 import type { z } from 'zod';
 
 import { listen } from '@daoyuan/effect-kit/dom';
-import { portStep } from '@daoyuan/effect-kit/ports';
+import { portStep, withExchangeSignal } from '@daoyuan/effect-kit/ports';
 import { fork, raiseDefects, type EffectRunner } from '@daoyuan/effect-kit/run';
 import {
   NOTIFICATION_AUTH_CLOSE_CODE,
@@ -23,7 +23,7 @@ import {
   NOTIFICATION_SOCKET_PROTOCOL,
   NOTIFICATION_TICKET_PROTOCOL_PREFIX,
   notificationTicketCodec,
-  type NotificationErrorCode,
+  type NotificationResponseFrame,
 } from '@daoyuan/notifications/contracts';
 
 import { NotificationRequestError, type NotificationRequestOperation } from './notification-request-error';
@@ -100,14 +100,12 @@ export class NotificationTicketSource {
    * after its headers ends the attempt too.
    */
   private readonly fetchTicket = Effect.gen({ self: this }, function* () {
-    // One signal for the request and its body, aborted when the deadline interrupts either.
-    const controller = new AbortController();
-    const exchange = Effect.gen(function* () {
+    const exchange = withExchangeSignal(Effect.fnUntraced(function* (signal) {
       const response = yield* portStep(() => fetch(NOTIFICATION_PATHS.ticket, {
         method: 'POST',
         credentials: 'same-origin',
         cache: 'no-store',
-        signal: controller.signal,
+        signal,
       })).pipe(Effect.mapError((cause) => new NotificationTicketUnavailable({ stage: 'network', cause })));
       if (response.status === 401) return null;
       if (!response.ok) return yield* Effect.fail(new NotificationTicketUnavailable({ stage: 'status', status: response.status }));
@@ -118,7 +116,7 @@ export class NotificationTicketSource {
         })),
         Effect.mapError((cause) => new NotificationTicketUnavailable({ stage: 'response', status: response.status, cause })),
       );
-    }).pipe(Effect.onInterrupt(() => Effect.sync(() => controller.abort())));
+    }));
     const ticket = yield* exchange.pipe(Effect.timeoutOrElse({
       duration: OPEN_TIMEOUT_MS,
       orElse: () => Effect.fail(new NotificationTicketUnavailable({ stage: 'timeout' })),
@@ -128,9 +126,12 @@ export class NotificationTicketSource {
   }).pipe(Effect.withSpan('notifications.ticket'));
 }
 
+/** Each request of a protocol without the ID the channel gives it. */
+type WithoutId<Request_> = Request_ extends unknown ? Omit<Request_, 'id'> : never;
+
 type ChannelEvents<Frame> = Readonly<{
   /** Validates one server frame; responses are routed before `onFrame` sees the rest. */
-  frameSchema: z.ZodType<Frame>;
+  frameSchema: z.ZodType<Frame | NotificationResponseFrame>;
   onFrame(frame: Exclude<Frame, Readonly<{ type: 'res' }>>): void;
   onAuthRejected(): void;
   /** A connection attempt failed; reconnection continues in the background. */
@@ -203,6 +204,10 @@ type Run = Readonly<{
   connection: FiberHandle.FiberHandle;
 }>;
 
+function isResponseFrame<Frame extends Readonly<{ type: string }>>(frame: Frame | NotificationResponseFrame): frame is NotificationResponseFrame {
+  return frame.type === 'res';
+}
+
 /**
  * One hibernating socket: backoff, heartbeat, ticket fallback and request
  * correlation. A fresh hello on every connect replaces any event replay.
@@ -211,7 +216,7 @@ type Run = Readonly<{
  * loop; each socket lives in a child scope with its own heartbeat and
  * deadlines, so closing either releases everything it acquired.
  */
-export class NotificationChannel<Frame extends Readonly<{ type: string }>> {
+export class NotificationChannel<Frame extends Readonly<{ type: string }>, Request_ extends Readonly<{ id: number }>> {
   private run: Run | null = null;
   private live: LiveSocket | null = null;
   /** A connection attempt is reading a ticket or waiting for a handshake. */
@@ -301,7 +306,7 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>> {
   /** Sends one request once the socket is open and resolves its validated data. */
   request<Data>(
     operation: NotificationRequestOperation,
-    fields: Readonly<Record<string, unknown>>,
+    fields: WithoutId<Request_>,
     schema: z.ZodType<Data>,
   ): Effect.Effect<Data, NotificationRequestError> {
     return Effect.gen({ self: this }, function* () {
@@ -467,12 +472,11 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>> {
     const parsed = this.events.frameSchema.safeParse(raw);
     // A frame outside the contract (from a newer server, say) is skipped like an unknown event.
     if (!parsed.success) return;
-    const frame = parsed.data;
-    if (frame.type !== 'res') {
-      this.events.onFrame(frame as Exclude<Frame, Readonly<{ type: 'res' }>>);
+    if (!isResponseFrame(parsed.data)) {
+      this.events.onFrame(parsed.data as Exclude<Frame, Readonly<{ type: 'res' }>>);
       return;
     }
-    const response = frame as unknown as Readonly<{ id: number; ok: boolean; data?: unknown; code?: NotificationErrorCode; failureId?: string }>;
+    const response = parsed.data;
     const request = this.pending.get(response.id);
     if (!request) return;
     this.pending.delete(response.id);
@@ -480,7 +484,7 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>> {
       request.settle(Effect.succeed(response.data));
       return;
     }
-    const code = response.code!;
+    const { code } = response;
     request.settle(Effect.fail(new NotificationRequestError(code, NOTIFICATION_ERROR_HTTP_STATUS[code], {
       reason: 'http-status',
       operation: request.operation,

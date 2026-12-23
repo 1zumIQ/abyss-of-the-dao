@@ -1,11 +1,10 @@
 import { parseConsumerSubjectRuntimeConfigSchema } from '@daoyuan/auth/consumer-subject/config';
-import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
+import { assertCloudflarePlatform } from '@daoyuan/schema/platform-provider';
 import {
   parseDiscordOAuthRuntimeConfigSchema,
 } from '@daoyuan/auth/wiki/config';
 import { parseCloudflareWebAnalyticsConfig } from '@/platform/analytics/config';
-import { parseAssetOriginConfig } from '@/platform/assets/config';
-import { parseFontOriginConfig } from '@/platform/fonts/config';
+import { parseBareHttpOriginConfig } from '@/platform/assets/config';
 import { parseRedisRestConfigSchema } from '@daoyuan/redis/config';
 import { AGENT_FRIENDLY_ENV_KEY, parseAgentFriendlyEnabled } from '#publishing/agent-friendly';
 
@@ -17,13 +16,11 @@ export type RuntimeEnvValidationIssue = Readonly<{
 export function validateRuntimeEnvironment(
   env: Readonly<Record<string, string | undefined>>,
 ): readonly RuntimeEnvValidationIssue[] {
-  if (resolvePlatformProvider(env, 'DAOYUAN_WIKI_PLATFORM_PROVIDER') !== 'cloudflare') {
-    throw new Error('Wiki Cloudflare provider selection is required');
-  }
+  assertCloudflarePlatform(env, 'DAOYUAN_WIKI_PLATFORM_PROVIDER');
   const auth = parseDiscordOAuthRuntimeConfigSchema(env);
   const analytics = parseCloudflareWebAnalyticsConfig(env);
-  const assets = parseAssetOriginConfig(env, 'DAOYUAN_ASSET_ORIGIN');
-  const fonts = parseFontOriginConfig(env, 'DAOYUAN_FONT_ORIGIN');
+  const assets = parseBareHttpOriginConfig(env, 'DAOYUAN_ASSET_ORIGIN');
+  const fonts = parseBareHttpOriginConfig(env, 'DAOYUAN_FONT_ORIGIN');
   const applause = parseConsumerSubjectRuntimeConfigSchema(env);
   const redis = parseRedisRestConfigSchema(env);
   return [

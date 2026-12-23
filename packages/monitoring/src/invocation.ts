@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import * as Effect from 'effect/Effect';
 
-import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { awaitPort, portStep, isPromiseLike } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 /**
@@ -307,17 +307,11 @@ export function observeInvocation<Result>(
     end();
     throw error;
   }
-  if (!isThenable(result)) {
+  if (!isPromiseLike(result)) {
     end();
     return result;
   }
   return runPromise(awaitPort(result).pipe(Effect.ensuring(Effect.sync(end)))) as Result;
-}
-
-function isThenable(value: unknown): value is PromiseLike<unknown> {
-  return (typeof value === 'object' || typeof value === 'function')
-    && value !== null
-    && typeof (value as { then?: unknown }).then === 'function';
 }
 
 /**

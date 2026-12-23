@@ -120,7 +120,7 @@ beforeEach(() => {
   ) => {
     transaction.active = true;
     try {
-      return { actor, created: false, lookupKeyRotated: false, result: await operation(actor, transaction) };
+      return { actor, result: await operation(actor, transaction) };
     } finally {
       transaction.active = false;
     }

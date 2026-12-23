@@ -6,7 +6,7 @@ import {
   createWorkshopModalTestDocument,
   workshopModalTestIds,
 } from '@daoyuan/registry/testing/modal-asset-fixture';
-import { decodeRegistryIndexWire, encodeRegistryIndexWire, identifyRegistryIndex, registryIndexWireSchemaV3 } from '@daoyuan/domain/registry/snapshot';
+import { decodeRegistryIndexWire, encodeRegistryIndexWireAt, identifyRegistryIndex, RegistryIndexSchemaVersion, registryIndexWireSchemaV3 } from '@daoyuan/domain/registry/snapshot';
 import { registryOpeningDirectoryPathnameV1 } from '@daoyuan/domain/registry/authority';
 import { identifyReleaseDocument, releaseDocumentWireSchemaV2 } from '@daoyuan/domain/registry/release-document';
 import { createSignedChain, contentBaseUrl as signedContentBaseUrl } from '../../testing/signed-snapshot';
@@ -80,11 +80,11 @@ function dependencies(entry: unknown, loadVerified?: ReturnType<typeof vi.fn>) {
 describe('Workshop modal entry projection', () => {
   it('rejects yanked or withdrawn content and expired snapshots before loading any entry bytes', async () => {
     for (const kind of ['yanked', 'withdrawn', 'expired'] as const) {
-      const harness = dependencies({ type: 'character', defaultEnabled: true, content: document });
+      const harness = dependencies(undefined, vi.fn(loadVerifiedMaterializedReleaseDocument));
       const original = harness.snapshot;
       const altered = kind === 'expired' ? original : {
         ...original,
-        index: decodeRegistryIndexWire(encodeRegistryIndexWire({ ...original.index, packages: original.index.packages.map(pkg => kind === 'withdrawn' || pkg.availability === 'withdrawn'
+        index: decodeRegistryIndexWire(encodeRegistryIndexWireAt(RegistryIndexSchemaVersion, { ...original.index, packages: original.index.packages.map(pkg => kind === 'withdrawn' || pkg.availability === 'withdrawn'
           ? { packageId: pkg.packageId, availability: 'withdrawn' as const, releases: pkg.releases.map(release => ({ version: release.version, artifact: { sha256: release.artifact.sha256 }, dependencies: release.dependencies, conflicts: release.conflicts })) }
           : { ...pkg, releases: pkg.releases.map(release => ({ ...release, availability: 'yanked' as const })) }) })),
       };
@@ -92,7 +92,7 @@ describe('Workshop modal entry projection', () => {
       const result = loadWorkshopModalEntryWithDependencies({ packageId: 'dlc:daoyuan.cloud_guest', version: '1.2.0', entryId }, value);
       if (kind === 'expired') await expect(result).rejects.toMatchObject({ code: 'REGISTRY_SNAPSHOT_EXPIRED' });
       else await expect(result).resolves.toBeNull();
-      expect(harness.loadVerified).not.toHaveBeenCalled();
+      expect(harness.fetchReleaseDocumentBytes).not.toHaveBeenCalled();
     }
   });
 
@@ -112,7 +112,7 @@ describe('Workshop modal entry projection', () => {
       'dlc:daoyuan.cloud_guest',
       '1.2.0',
       harness.fetchReleaseDocumentBytes,
-      'listed',
+      'available',
       harness.releaseDocuments,
     );
     const decoded = workshopModalAssetCodecV4.decode(result!.asset).data;

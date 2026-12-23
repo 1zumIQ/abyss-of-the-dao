@@ -1,9 +1,7 @@
 import { parseCanonicalIsoTimestamp } from '@daoyuan/schema/text';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
-  getActiveApplauseCharacterById,
   getApplauseCharacterById,
-  type ApplauseCharacterIdentity,
 } from '@daoyuan/content/character/registry';
 import {
   getBeijingPeriods,
@@ -20,18 +18,10 @@ import {
   applauseWeeklyResponseCodec,
 } from './wire-codecs';
 
-export function isApplauseResponseIdentityAllowed(
-  registered: ApplauseCharacterIdentity | undefined,
-  publishedActive: ApplauseCharacterIdentity | undefined,
-): boolean {
-  return !registered || Boolean(publishedActive);
-}
-
+/** A newer server may name a character this build does not know, but never one it knows as retired. */
 function isApplauseResponseCharacterIdAllowed(characterId: number): boolean {
-  return isApplauseResponseIdentityAllowed(
-    getApplauseCharacterById(characterId),
-    getActiveApplauseCharacterById(characterId),
-  );
+  const registered = getApplauseCharacterById(characterId);
+  return !registered || registered.status === 'active';
 }
 
 function validateRankedCharacters(characters: readonly { characterId: number }[]): boolean {

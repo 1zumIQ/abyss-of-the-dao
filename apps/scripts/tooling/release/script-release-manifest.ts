@@ -2,13 +2,15 @@ import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
   type SchemaEnvelope,
+  schemaVersionLabel,
 } from '@daoyuan/schema/versioned-envelope';
 import {
   PUBLISHED_VERSION_KEYS,
   TERM_INDEX_LATEST_VERSION_KEY,
   isRegisteredVersionKey,
 } from '@daoyuan/content/versioning';
-import { termIndexDataSchema } from '@daoyuan/content/terms/index';
+import { termIndexCodec, termIndexDataSchema, type TermIndex } from '@daoyuan/content/terms/index';
+import type { Target } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
 export const SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION = 6 as const;
@@ -27,6 +29,22 @@ export function parseScriptChannel(value: string | undefined): ScriptChannel {
   const parsed = scriptChannelSchema.safeParse(value);
   if (!parsed.success) throw new Error(`Invalid channel: ${value ?? ''}`);
   return parsed.data;
+}
+
+/** The deployment a channel belongs to: its env files, trust domain, Sentry project and label. */
+export function scriptDeploymentTarget(channel: ScriptChannel): Target {
+  return channel === 'prod' ? 'production' : 'preview';
+}
+
+/** Object key prefix of a channel's mutable package, without a trailing slash. */
+export function scriptLatestPrefix(channel: ScriptChannel): string {
+  return `scripts/${channel}/latest`;
+}
+
+/** Object key prefix of a channel's immutable releases, or of one release, without a trailing slash. */
+export function scriptReleasePrefix(channel: ScriptChannel, releaseId?: string): string {
+  const releases = `scripts/${channel}/releases`;
+  return releaseId === undefined ? releases : `${releases}/${releaseId}`;
 }
 
 export function createScriptReleaseId(date: Date, gitSha: string): string {
@@ -68,6 +86,8 @@ export const SCRIPT_BUNDLES = {
   ...workshopFiles,
   workshopSentry: 'daoyuan-workshop-sentry.js',
 } as const;
+
+export const SCRIPT_MANIFEST_FILE = 'manifest.json';
 
 const filesV5 = z.object({
   loader: z.literal(SCRIPT_BUNDLES.loader),
@@ -150,16 +170,10 @@ export const scriptReleaseManifestCodec = createVersionedEnvelopeCodec<
   migrate: migrateScriptReleaseManifest,
 });
 
-export function createScriptReleaseManifest({
-  includeApplause = true,
-  includeWorkshop = true,
-  includeWorkshopSentry = includeWorkshop,
-  ...metadata
-}: Omit<ScriptReleaseManifest, 'sourceVersion' | 'cache' | 'files'> & {
-  includeApplause?: boolean;
-  includeWorkshop?: boolean;
-  includeWorkshopSentry?: boolean;
-}): ScriptReleaseManifest {
+/** The manifest of a package built from this checkout: every bundle and published term index. */
+export function createScriptReleaseManifest(
+  metadata: Omit<ScriptReleaseManifest, 'sourceVersion' | 'cache' | 'files'>,
+): ScriptReleaseManifest {
   return scriptReleaseManifestDataSchema.parse({
     ...metadata,
     sourceVersion: TERM_INDEX_LATEST_VERSION_KEY,
@@ -168,10 +182,7 @@ export function createScriptReleaseManifest({
       release: RELEASE_CACHE_CONTROL,
     },
     files: {
-      ...widgetFiles,
-      ...(includeApplause ? applauseFiles : {}),
-      ...(includeWorkshop ? workshopFiles : {}),
-      ...(includeWorkshopSentry ? { workshopSentry: SCRIPT_BUNDLES.workshopSentry } : {}),
+      ...SCRIPT_BUNDLES,
       termIndexLatest: 'term-index/latest.json',
       termIndexes: PUBLISHED_VERSION_KEYS.map((version) => `term-index/${version}.json`),
     },
@@ -200,6 +211,24 @@ export function serializeScriptReleaseManifest(manifest: ScriptReleaseManifest):
   return `${JSON.stringify(scriptReleaseManifestCodec.encode(manifest), null, 2)}\n`;
 }
 
+export function serializeTermIndex(index: TermIndex): string {
+  return `${JSON.stringify(termIndexCodec.encode(index), null, 2)}\n`;
+}
+
+/**
+ * Every file of a package in upload order: the bundles it declares, the latest
+ * term index, the versioned ones, and the manifest last because it names them.
+ */
+export function scriptPackagePaths({ files }: ScriptReleaseManifest): string[] {
+  const declared = new Set(Object.values(files).flat());
+  return [
+    ...Object.values(SCRIPT_BUNDLES).filter((bundle) => declared.has(bundle)),
+    files.termIndexLatest,
+    ...files.termIndexes,
+    SCRIPT_MANIFEST_FILE,
+  ];
+}
+
 /** A historical manifest at the current latest cache control; the codec validates the result. */
 function migrateScriptReleaseManifest(
   persisted: Exclude<PersistedScriptReleaseManifest, { schemaVersion: typeof SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION }>,
@@ -215,37 +244,23 @@ function manifestDecodeError(schemaVersion: string, cause: unknown): Error {
   );
 }
 
-function schemaVersionLabel(value: unknown): string {
-  if (!value || typeof value !== 'object' || !('schemaVersion' in value)) {
-    return 'missing';
-  }
-  const schemaVersion = value.schemaVersion;
-  return typeof schemaVersion === 'number' || typeof schemaVersion === 'string'
-    ? String(schemaVersion)
-    : 'invalid';
-}
-
 function validateScriptReleaseManifest(
   manifest: Pick<z.output<typeof currentManifest>, 'sourceVersion' | 'files'>,
   context: z.RefinementCtx,
 ): void {
-  if ((manifest.files.applause === undefined) !== (manifest.files.applauseMin === undefined)) {
+  const declared = new Set(Object.values(manifest.files).flat());
+  const incomplete = (group: Readonly<Record<string, string>>) => {
+    const present = Object.values(group).filter((file) => declared.has(file)).length;
+    return present !== 0 && present !== Object.keys(group).length;
+  };
+  if (incomplete(applauseFiles)) {
     context.addIssue({
       code: 'custom',
       path: ['files'],
       message: 'Script release manifest must declare both applause files',
     });
   }
-  const workshopFiles = [
-    manifest.files.workshop,
-    manifest.files.workshopMin,
-    manifest.files.workshopController,
-    manifest.files.workshopControllerMin,
-  ];
-  if (
-    workshopFiles.some((value) => value === undefined)
-    && workshopFiles.some((value) => value !== undefined)
-  ) {
+  if (incomplete(workshopFiles)) {
     context.addIssue({
       code: 'custom',
       path: ['files'],

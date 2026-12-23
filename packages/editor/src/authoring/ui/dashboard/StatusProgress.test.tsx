@@ -7,11 +7,8 @@ import { describe, expect, it } from 'vitest';
 import type { WorkshopAuthoringDashboardStageV1 } from '@daoyuan/editor/authoring/domain';
 
 import { messages } from './messages';
-import {
-  dashboardProgressStates,
-  StatusProgress,
-  type DashboardProgressStepState,
-} from './StatusProgress';
+import { stageStepStates, type StageStepState } from '../stage-progress';
+import { StatusProgress } from './StatusProgress';
 
 const t = (key: keyof typeof messages.en, value1?: string) =>
   translate(messages, 'en', key, value1 === undefined ? undefined : { value1 });
@@ -19,7 +16,7 @@ const t = (key: keyof typeof messages.en, value1?: string) =>
 describe('StatusProgress', () => {
   it.each<[
     WorkshopAuthoringDashboardStageV1,
-    readonly DashboardProgressStepState[],
+    readonly StageStepState[],
   ]>([
     ['draft', ['current', 'pending', 'pending']],
     ['awaiting_review', ['done', 'current', 'pending']],
@@ -29,7 +26,7 @@ describe('StatusProgress', () => {
     ['published', ['done', 'done', 'done']],
     ['removed', ['done', 'done', 'done']],
   ])('maps %s to the expected three-stage lifecycle', (stage, states) => {
-    expect(dashboardProgressStates(stage)).toEqual(states);
+    expect(stageStepStates(stage)).toEqual(states);
   });
 
   it('renders a labelled list of three steps that marks a failed stage as current', () => {

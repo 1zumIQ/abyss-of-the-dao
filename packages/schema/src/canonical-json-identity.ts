@@ -2,7 +2,7 @@ import 'server-only';
 
 import * as crypto from 'node:crypto';
 
-import { requireCanonicalJson, type CanonicalJsonTexts } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson, type CanonicalJsonTexts } from '@daoyuan/schema/canonical-json';
 
 /** Lowercase hex SHA-256 of a text's UTF-8 bytes: the identity of stored bytes kept in their own format. */
 export function sha256Utf8(text: string): string {
@@ -19,7 +19,7 @@ export function canonicalJsonIdentity(value: unknown, known?: CanonicalJsonTexts
   sha256: string;
   payloadBytes: number;
 }> {
-  const canonicalJson = requireCanonicalJson(value, known);
+  const canonicalJson = canonicalizeJson(value, known);
   return Object.freeze({
     canonicalJson,
     sha256: sha256Utf8(canonicalJson),
@@ -29,5 +29,5 @@ export function canonicalJsonIdentity(value: unknown, known?: CanonicalJsonTexts
 
 /** SHA-256 of canonical JSON: the identity hash of persisted Workshop envelopes. */
 export function canonicalJsonSha256(value: unknown): string {
-  return sha256Utf8(requireCanonicalJson(value));
+  return sha256Utf8(canonicalizeJson(value));
 }

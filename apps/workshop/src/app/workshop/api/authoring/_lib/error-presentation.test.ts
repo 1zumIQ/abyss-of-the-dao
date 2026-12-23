@@ -5,13 +5,12 @@ import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import { projectWorkshopDraftAssetError } from '../../drafts/_lib/asset-http';
 import { projectWorkshopAuthoringHttpError } from './http';
-import { classifyWorkshopAuthoringError } from './error-presentation';
 
 describe('authoring HTTP error classification', () => {
   it('classifies a domain failure with the status Editor presents it with', () => {
-    expect(classifyWorkshopAuthoringError(
+    expect(projectWorkshopAuthoringHttpError(
       new WorkshopAuthoringError('UPLOAD_INTENT_EXPIRED', 'private persistence detail'),
-    )).toEqual({ code: 'UPLOAD_INTENT_EXPIRED', status: 410 });
+    )).toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED', status: 410 });
   });
 
   it.each([
@@ -20,7 +19,7 @@ describe('authoring HTTP error classification', () => {
     ['FORBIDDEN', 'FORBIDDEN', 403],
   ] as const)('classifies the identity failure %s', (code, publicCode, status) => {
     const error = new WorkshopIdentityError(code, 'private identity detail');
-    expect(classifyWorkshopAuthoringError(error)).toEqual({ code: publicCode, status });
+    expect(projectWorkshopAuthoringHttpError(error)).toMatchObject({ code: publicCode, status });
   });
 
   it('projects a Draft check from the error and every cause its report covers', () => {

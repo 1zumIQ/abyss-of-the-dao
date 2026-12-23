@@ -7,7 +7,6 @@ import { workshopEntryArchivePath } from '@daoyuan/domain/entry-content/facts';
 
 import {
   createDymodPayloadSizeCheck,
-  dymodPayloadFileByteLimit,
   DymodContentCompilerError,
 } from './payload-limits';
 
@@ -38,7 +37,6 @@ describe('dymod payload size check', () => {
       expect(isDymodArchivePayloadPath(path)).toBe(true);
       const readerLimit = getDymodEntryByteLimit(path);
       expect(readerLimit).toBeDefined();
-      expect(dymodPayloadFileByteLimit(path)).toBe(readerLimit);
       expect(admits([[path, readerLimit!]])).toBe(true);
       expect(admits([[path, readerLimit! + 1]])).toBe(false);
     }

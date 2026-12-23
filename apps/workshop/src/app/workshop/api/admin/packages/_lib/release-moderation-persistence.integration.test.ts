@@ -229,6 +229,22 @@ describe('Drizzle Workshop PackageRelease moderation persistence', () => {
     expect(await auditCount()).toBe(0);
   });
 
+  it('reports a MOD whose owner profile is missing as inconsistent, not as absent', async () => {
+    const missingOwner = '019b1022-8a8e-7a86-96e8-3d458ac39bff';
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_packages
+      set type = 'mod', owner_profile_id = $2, created_by_profile_id = $2, publisher_id = $3
+      where package_record_id = $1
+    `, [ids.packageRecord, missingOwner, `pub_v1_${'9'.repeat(32)}`]));
+
+    await expect(inTransaction((transaction) => service(producer().value).yankRelease(
+      moderator, transaction, yankCommand(),
+    ))).rejects.toMatchObject({ code: 'RELEASE_MODERATION_DATA_INTEGRITY_FAILED' });
+
+    expect((await readAuthority()).yanked_at).toBeNull();
+    expect(await auditCount()).toBe(0);
+  });
+
   it('rechecks a moderator banned after identity resolved them, under the actor lock', async () => {
     await database.query(`
       update workshop_publisher_profiles set status = 'banned' where profile_id = $1

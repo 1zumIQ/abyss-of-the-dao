@@ -4,27 +4,33 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { parseAuthSessionRuntimeConfigSchema } from '@daoyuan/auth/session/config';
 import { runCommand } from '@daoyuan/cli/command';
-import { previewOrigin } from '@daoyuan/cli/target';
+import {
+  cloudflareAccountIdSchema,
+  InvalidDeploymentInputError,
+  invalidInputVariables,
+  previewOrigin,
+  targetEnvironmentFile,
+  targetSchema,
+  type Target,
+} from '@daoyuan/cli/target';
 import { formatCliFailure } from '@daoyuan/cli/failure';
 import { parse as parseDotenv } from 'dotenv';
+import { WRANGLER_LOG_DIRECTORY } from '@daoyuan/workers-builds/environment';
 import { readWranglerSource, setPreviewRouteHost, wranglerTargetEnvironment, wranglerWorkerName } from '@daoyuan/workers-builds/wrangler-source';
 import { z } from 'zod';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
 
-const deploymentTargetSchema = z.enum(['preview', 'production']);
 const actionSchema = z.enum(['check', 'deploy']);
-// Standard Base64 of exactly 32 bytes always has 43 characters and one padding mark.
-const sessionSecretSchema = z.string().regex(/^[A-Za-z0-9+/]{43}=$/u);
 
 const deploymentInputSchema = z.strictObject({
-  CLOUDFLARE_ACCOUNT_ID: z.string().regex(/^[a-f0-9]{32}$/u),
-  DAOYUAN_ENVIRONMENT: deploymentTargetSchema,
-  DAOYUAN_AUTH_SESSION_SECRET: sessionSecretSchema,
+  CLOUDFLARE_ACCOUNT_ID: cloudflareAccountIdSchema,
+  DAOYUAN_ENVIRONMENT: targetSchema,
+  DAOYUAN_AUTH_SESSION_SECRET: z.string(),
 });
 
-type DeploymentTarget = z.infer<typeof deploymentTargetSchema>;
 type DeploymentAction = z.infer<typeof actionSchema>;
 type DeploymentInput = z.infer<typeof deploymentInputSchema>;
 type WranglerEnvironment = Record<string, unknown> & {
@@ -38,14 +44,13 @@ type WranglerConfig = WranglerEnvironment & {
 };
 
 /** Issues name only the variable: a Zod message could otherwise quote the value. */
-export function parseDeploymentInput(target: DeploymentTarget, value: unknown): DeploymentInput {
+export function parseDeploymentInput(target: Target, value: unknown): DeploymentInput {
   const parsed = deploymentInputSchema.safeParse(value);
-  const invalid = parsed.success
-    ? parsed.data.DAOYUAN_ENVIRONMENT === target ? [] : ['DAOYUAN_ENVIRONMENT']
-    : [...new Set(parsed.error.issues.map((issue) => String(issue.path[0] ?? 'input')))];
-  if (!parsed.success || invalid.length > 0) {
-    throw new Error(`Invalid Cloudflare deployment input:\n${invalid.map((name) => `- ${name}`).join('\n')}`);
-  }
+  if (!parsed.success) throw new InvalidDeploymentInputError('Cloudflare', invalidInputVariables(parsed.error));
+  // The Worker reads its session configuration by this rule, so a deployment cannot pass a secret it rejects.
+  const { invalidVariables } = parseAuthSessionRuntimeConfigSchema(parsed.data);
+  if (invalidVariables.length > 0) throw new InvalidDeploymentInputError('Cloudflare', invalidVariables);
+  if (parsed.data.DAOYUAN_ENVIRONMENT !== target) throw new InvalidDeploymentInputError('Cloudflare', ['DAOYUAN_ENVIRONMENT']);
   return parsed.data;
 }
 
@@ -54,7 +59,7 @@ function withSessionSecret<T extends WranglerEnvironment>(environment: T, input:
 }
 
 /** Use the same Preview route and cookie origin for hosted and operator deployments. */
-export function notificationWranglerConfig(target: DeploymentTarget, root: string) {
+export function notificationWranglerConfig(target: Target, root: string) {
   const source = readWranglerSource(root);
   if (typeof source.main !== 'string') throw new Error('Wrangler config does not define a Worker entry.');
   const config = { ...source, main: source.main } as WranglerConfig;
@@ -70,7 +75,7 @@ export function notificationWranglerConfig(target: DeploymentTarget, root: strin
 
 /** The value becomes a plaintext Worker var, as in Wiki and Workshop, without entering git. */
 export function materializeWranglerConfig(
-  target: DeploymentTarget,
+  target: Target,
   config: WranglerConfig,
   input: DeploymentInput,
   root = projectRoot,
@@ -107,11 +112,11 @@ export function wranglerArguments(
 }
 
 /** Path of the untracked deployment input for one target. */
-function notificationDeploymentInputPath(target: DeploymentTarget, root = projectRoot): string {
-  return resolve(root, `.env.cloudflare.${target}`);
+function notificationDeploymentInputPath(target: Target, root = projectRoot): string {
+  return targetEnvironmentFile(root, 'cloudflare', target);
 }
 
-async function readDeploymentInput(target: DeploymentTarget, root: string): Promise<DeploymentInput> {
+async function readDeploymentInput(target: Target, root: string): Promise<DeploymentInput> {
   const inputPath = notificationDeploymentInputPath(target, root);
   await access(inputPath, constants.R_OK).catch((error: unknown) => {
     throw new Error(`Missing untracked deployment input: ${inputPath}`, { cause: error });
@@ -127,7 +132,7 @@ export type NotificationWranglerOptions = Readonly<{
 }>;
 
 export type NotificationWranglerResult = Readonly<{
-  target: DeploymentTarget;
+  target: Target;
   action: DeploymentAction;
   worker: string;
   /** Bundle directory a `check` writes. */
@@ -136,7 +141,7 @@ export type NotificationWranglerResult = Readonly<{
 
 /** Deploys, or with `check` dry-runs, the Worker with `.env.cloudflare.<target>` from the workspace. */
 export async function runNotificationWrangler(
-  target: DeploymentTarget,
+  target: Target,
   action: DeploymentAction,
   options: NotificationWranglerOptions,
 ): Promise<NotificationWranglerResult> {
@@ -153,7 +158,7 @@ export async function runNotificationWrangler(
     await options.runCommand(resolve(root, 'node_modules/.bin/wrangler'), wranglerArguments(environment, action, directory, root), {
       cwd: root,
       // Wrangler prints plaintext vars in its binding table at the default log level.
-      environment: { ...options.environment, WRANGLER_LOG: 'error', WRANGLER_LOG_PATH: join(tmpdir(), 'daoyuan-wrangler-logs') },
+      environment: { ...options.environment, WRANGLER_LOG: 'error', WRANGLER_LOG_PATH: WRANGLER_LOG_DIRECTORY },
     });
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -163,7 +168,7 @@ export async function runNotificationWrangler(
 }
 
 async function main(): Promise<void> {
-  const target = deploymentTargetSchema.parse(process.argv[2]);
+  const target = targetSchema.parse(process.argv[2]);
   // `check` runs through `daoyuan deploy check --worker notifications`.
   const action = actionSchema.extract(['deploy']).parse(process.argv[3]);
   await runNotificationWrangler(target, action, { environment: process.env, runCommand });

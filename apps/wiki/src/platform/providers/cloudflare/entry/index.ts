@@ -1,11 +1,10 @@
 import 'server-only';
 
 import * as Sentry from '@sentry/cloudflare';
-import type { CloudflareOptions } from '@sentry/cloudflare';
 import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 
+import { callerReportedSentryOptions, type CloudflareSentryOptions } from '@daoyuan/monitoring/cloudflare-sentry';
 import {
-  isReturnedToCaller,
   markObservedEntry,
   observeObjectClass,
   observeWorkerHandler,
@@ -57,12 +56,11 @@ const wikiObservation: EntryObservation = {
 };
 
 type EntryClass = abstract new (...args: never[]) => object;
-type SentryOptions = (environment: unknown) => CloudflareOptions;
 type ObjectOptions = Pick<ObservedObjectOptions, 'label' | 'operations' | 'identify' | 'announce'>;
 
 /** The default export: fetch and Cron handlers. */
 export function wikiWorkerHandler<Handler extends WorkerHandlerShape>(
-  sentryOptions: SentryOptions,
+  sentryOptions: CloudflareSentryOptions,
   handler: Handler,
   markers: Readonly<{
     scheduled?: (controller: Parameters<NonNullable<Handler['scheduled']>>[0]) => Omit<InvocationMarker, 'trigger'>;
@@ -76,28 +74,9 @@ export function wikiWorkerHandler<Handler extends WorkerHandlerShape>(
   return markObservedEntry(instrumented, { kind: 'worker', name: 'default', sentry: true });
 }
 
-/**
- * The Sentry options of an entrypoint or Durable Object: a failure that goes
- * back to the caller owning the operation, which reports it (an entrypoint
- * method or fetch, an object's RPC method), drops the event the SDK captures
- * for it (`handled: false`, with no record or failure ID). Reports the entry
- * makes itself are sent as before.
- */
-function callerReportedSentryOptions(options: SentryOptions): SentryOptions {
-  return (environment) => {
-    const base = options(environment);
-    return {
-      ...base,
-      beforeSend: (event, hint) => (isReturnedToCaller(hint.originalException) || base.beforeSend === undefined
-        ? null
-        : base.beforeSend(event, hint)),
-    };
-  };
-}
-
 /** A Durable Object: its methods, alarm and fetch. */
 export function wikiDurableObject<Base extends EntryClass>(
-  sentryOptions: SentryOptions,
+  sentryOptions: CloudflareSentryOptions,
   ObjectClass: Base,
   options: ObjectOptions,
 ): Base {
@@ -120,7 +99,7 @@ export function wikiDurableObject<Base extends EntryClass>(
  * itself reach Sentry through its own client.
  */
 export function wikiEntrypoint<Base extends EntryClass>(
-  sentryOptions: SentryOptions,
+  sentryOptions: CloudflareSentryOptions,
   EntrypointClass: Base,
   options: ObjectOptions,
 ): Base {
@@ -138,7 +117,7 @@ export function wikiEntrypoint<Base extends EntryClass>(
 }
 
 export function wikiWorkflow<Base extends abstract new (...args: never[]) => { run(event: never, step: never): Promise<unknown> }>(
-  sentryOptions: SentryOptions,
+  sentryOptions: CloudflareSentryOptions,
   WorkflowClass: Base,
   operation: string,
 ): Base {

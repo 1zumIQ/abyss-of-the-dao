@@ -14,7 +14,11 @@ import {
   readWorkshopCleanupOutbox,
   type WorkshopCleanupOutboxRow,
 } from './outbox';
-import { WORKSHOP_CLEANUP_TOPIC_OWNERS, type WorkshopCleanupOutboxTopic } from './messages';
+import {
+  WORKSHOP_CLEANUP_TOPIC_OWNERS,
+  workshopQueueDelaySeconds,
+  type WorkshopCleanupOutboxTopic,
+} from './messages';
 
 export type WorkshopCleanupOutboxDelivery = Readonly<{
   withDatabase: WorkshopDatabaseExecutor;
@@ -26,17 +30,15 @@ export type WorkshopCleanupOutboxDelivery = Readonly<{
   reportFailure: WorkshopFailureReporter;
 }>;
 
-const MAX_QUEUE_DELAY_SECONDS = 24 * 60 * 60;
-
 type WorkshopCleanupOutboxPublishResult = Readonly<{
   status: 'sent' | 'missing';
   outboxId: string;
 }>;
 
+/** A first send of a due row carries no delay. */
 function queueDelaySeconds(availableAt: Date, now: Date): number | undefined {
-  const delay = Math.ceil((availableAt.getTime() - now.getTime()) / 1_000);
-  if (delay <= 0) return undefined;
-  return Math.min(MAX_QUEUE_DELAY_SECONDS, delay);
+  const delay = workshopQueueDelaySeconds(availableAt.getTime() - now.getTime());
+  return delay <= 0 ? undefined : delay;
 }
 
 function readOutbox(

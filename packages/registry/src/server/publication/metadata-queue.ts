@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { RegistryPublicationRequestKind } from './persistence';
+import type { RegistryPublicationFailureDataV1, RegistryPublicationRequestKind } from './persistence';
 
 export const REGISTRY_REDRIVE_PAGE_SIZE = 32;
 
@@ -23,7 +23,7 @@ export type RegistryQueueWriteResult =
       requestId: string;
       kind: RegistryPublicationRequestKind;
       cause: unknown;
-      failure: Readonly<{ code: string; phase: string; retryable: boolean }>;
+      failure: RegistryPublicationFailureDataV1;
     }>;
 
 export interface WorkshopRegistryQueueWriter {

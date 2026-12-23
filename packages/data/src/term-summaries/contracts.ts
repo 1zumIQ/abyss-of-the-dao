@@ -3,7 +3,12 @@ import {
   type SchemaEnvelope,
 } from '@daoyuan/schema/versioned-envelope';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
-import { wikiEntryKindSchema, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
+import {
+  wikiEntryKindSchema,
+  type WikiEntryKind,
+  characterTermRecordId,
+  LORE_TERM_RECORD_ID_PATTERN,
+} from '@daoyuan/content/wiki-dataset/identity';
 import { z } from 'zod';
 
 export const TERM_SUMMARY_SCHEMA_VERSION = 2 as const;
@@ -82,6 +87,13 @@ export const termSummaryFileCodec = createSingleVersionEnvelopeCodec({
   dataSchema: termSummaryDataSchema,
 });
 
+/** Whether a generated or manual summary may be shown: no baseline text and no recorded quality issue. */
+export function isPublishableTermSummary(
+  record: Pick<TermSummaryRecord, 'generatedBy' | 'qualityIssues'>,
+): boolean {
+  return record.generatedBy !== TERM_SUMMARY_GENERATED_BY_BASELINE && record.qualityIssues.length === 0;
+}
+
 /**
  * The published summary of one record: null when the file has none, and an
  * error when its record is not a usable generated or manual summary.
@@ -97,11 +109,7 @@ export function readValidatedTermSummary(
   if (
     record.kind !== kind
     || record.title !== title
-    || (
-      record.generatedBy !== TERM_SUMMARY_GENERATED_BY_LLM
-      && record.generatedBy !== TERM_SUMMARY_GENERATED_BY_MANUAL
-    )
-    || record.qualityIssues.length > 0
+    || !isPublishableTermSummary(record)
     || !record.summary
   ) {
     throw new Error(`Invalid ${kind} summary for ${file.version} ${title}`);
@@ -115,8 +123,8 @@ function validateTermSummaryRecordKeys(
 ): void {
   for (const [recordId, record] of Object.entries(records)) {
     const valid = record.kind === 'character'
-      ? recordId === `character:${record.title}`
-      : /^lore:[^:]+:\d+$/.test(recordId);
+      ? recordId === characterTermRecordId(record.title)
+      : LORE_TERM_RECORD_ID_PATTERN.test(recordId);
     if (!valid) {
       context.addIssue({
         code: 'custom',

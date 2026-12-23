@@ -30,12 +30,12 @@ export function createPublishedWorkshopTavernCoreCardSource(
       const { coreVersion, entries, preinstalledDlcs } = card;
       const pinned = { coreVersion, entries, preinstalledDlcs };
       const reader = options.originals;
-      if (reader === undefined || (targetIds !== 'all' && targetIds.size === 0)) return pinned;
+      if (reader === undefined || targetIds.size === 0) return pinned;
       // The reader never rejects: an unreadable document reads as no originals.
       const originals = yield* Effect.promise(() => reader.load({
         coreVersion: card.coreVersion,
         cardManifestHash,
-        entries: targetIds === 'all' ? card.entries : card.entries.filter(entry => targetIds.has(entry.entryId)),
+        entries: card.entries.filter(entry => targetIds.has(entry.entryId)),
       }));
       return { ...pinned, originals };
     }),

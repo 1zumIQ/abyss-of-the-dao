@@ -8,6 +8,7 @@ import {
   getDaoyuanWikiLegalDocument,
   DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  hasConsumerAuthorization,
 } from '@daoyuan/auth/contracts';
 import { AccountSettingsDialog } from '@daoyuan/ui/account-settings-dialog';
 import { useErrorReportingSettingsSection } from '@daoyuan/ui/error-reporting-settings';
@@ -70,8 +71,9 @@ export function CatalogAccountSettingsDialog({
   const imageSection = useImageSettingsSectionMetadata();
   const errorReportingSection = useErrorReportingSettingsSection(isWikiBrowserReportingAvailable());
   const { locale } = useLocale();
-  const hasApplauseAuthorization = settings.consumerAuthorizations.some(
-    (authorization) => authorization.consumerPolicyId === WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  const hasApplauseAuthorization = hasConsumerAuthorization(
+    settings.consumerAuthorizations,
+    WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   );
   const connected = Boolean(settings.session) || hasApplauseAuthorization;
   return (

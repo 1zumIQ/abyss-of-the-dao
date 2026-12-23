@@ -1,5 +1,8 @@
 import { MAX_REGISTRY_SEARCH_QUERY_CHARS } from './search-limits';
-import { registryArtifactDownloadPathSchemaV1 } from '@daoyuan/domain/registry/artifact-download';
+import {
+  registryArtifactDownloadApiPath,
+  registryArtifactDownloadPathSchemaV1,
+} from '@daoyuan/domain/registry/artifact-download';
 import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
 import { MAX_README_PREVIEW_BYTES } from '@daoyuan/domain/readme-preview/limits';
 import {
@@ -21,10 +24,8 @@ import {
   WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES,
   normalizedPrivateImageMetadataSchemaV1,
 } from '@daoyuan/domain/assets';
-import {
-  refineNormalizedImageBlobId,
-  workshopImageBlurDataUrlSchema,
-} from '@daoyuan/domain/normalized-image';
+import { refineNormalizedImageBlobId } from '@daoyuan/domain/normalized-image';
+import { imageBlurDataUrlSchema } from '@daoyuan/content/images';
 import {
   assetIdSchema,
   blobIdSchema,
@@ -36,25 +37,27 @@ import {
   assetPathSchemaV1,
   packageIdSchemaV1,
 } from '@daoyuan/domain/mod-content/primitives';
-import { normalizedTextSchema } from '@daoyuan/schema/text';
+import { normalizedTextSchema, compareBinaryText } from '@daoyuan/schema/text';
 import {
   dlcPackageSchemaV1,
   modPackageSchemaV1,
   packageTypeSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
-  semverRangeSchema,
 } from '@daoyuan/domain/mod-content/manifest';
+import { semverRangeSchema } from '@daoyuan/domain/mod-content/semver-policy';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryKindsAt,
   workshopEntryKindSchemaAt,
   workshopEntryKindShapeAt,
-  workshopEntryOrderGroupsAt,
   type WorkshopEntryContentVersion,
-  type WorkshopEntryKindAt,
 } from '@daoyuan/domain/entry-content';
-import { workshopEntryOrderGroup } from '@daoyuan/domain/entry-content/facts';
+import {
+  WORKSHOP_ENTRY_ORDER_GROUPS,
+  workshopEntryOrderGroup,
+  type WorkshopEntryOrderGroup,
+} from '@daoyuan/domain/entry-content/facts';
 import {
   workshopPackageTagIdSchema,
   workshopPackageTagsSchema,
@@ -67,18 +70,18 @@ import {
   DYMOD_MAX_README_BYTES,
   dymodArtifactByteLengthSchema,
 } from '@daoyuan/domain/dymod/build-profile';
-import {
-  dependencyDeclarationSchemaV1,
-  resolutionNodeIdSchemaV1,
-} from '@daoyuan/domain/resolution/contracts';
+import { dependencyDeclarationSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { resolverNodeIdSchema } from '@daoyuan/domain/card-manifest';
 import { DAOYUAN_CORE_ID, isHistoricalCardComponentId } from '@daoyuan/domain/resolution/historical-relations';
 import { workshopEntryPatchTargetSchema } from '@daoyuan/domain/entry-patch';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 
 import {
   registryReleaseReadmeRawPathSchemaV1,
 } from './routes';
-import { registryReleaseAvailabilitySchemaV1 } from '@daoyuan/domain/registry/snapshot';
+import {
+  registryReleaseAvailabilitySchemaV1,
+  type RegistryReleaseAvailability,
+} from '@daoyuan/domain/registry/snapshot';
 
 export const WorkshopRegistryProtocolSchemaVersion = 1 as const;
 export const WorkshopRegistryPackageListResponseSchemaVersion = 1 as const;
@@ -118,7 +121,7 @@ const addDuplicateIssues = <Value>(
   });
 };
 
-const addDescendingVersionIssues = <Value>(
+export const addDescendingVersionIssues = <Value>(
   values: readonly Value[],
   versionOf: (value: Value) => string,
   context: z.RefinementCtx,
@@ -133,20 +136,29 @@ const addDescendingVersionIssues = <Value>(
   });
 };
 
-export function isoInstantSortKey(value: string) {
+function isoInstantSortKey(value: string) {
   return {
     milliseconds: Date.parse(value),
     fraction: (value.match(/\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/u)?.[1].slice(3) ?? '').replace(/0+$/u, ''),
   };
 }
 
-export function compareIsoInstantKeys(left: ReturnType<typeof isoInstantSortKey>, right: ReturnType<typeof isoInstantSortKey>): number {
+function compareIsoInstantKeys(left: ReturnType<typeof isoInstantSortKey>, right: ReturnType<typeof isoInstantSortKey>): number {
   if (left.milliseconds !== right.milliseconds) return left.milliseconds < right.milliseconds ? -1 : 1;
   return left.fraction < right.fraction ? -1 : Number(left.fraction > right.fraction);
 }
 
-export function compareIsoInstants(left: string, right: string): number {
-  return compareIsoInstantKeys(isoInstantSortKey(left), isoInstantSortKey(right));
+/** A directory lists the newest latest release first, then ascending package IDs. */
+export function directoryOrderKey(packageId: string, latestPublishedAt: string) {
+  return { packageId, publishedAt: isoInstantSortKey(latestPublishedAt) };
+}
+
+export function compareDirectoryOrder(
+  left: ReturnType<typeof directoryOrderKey>,
+  right: ReturnType<typeof directoryOrderKey>,
+): number {
+  return compareIsoInstantKeys(right.publishedAt, left.publishedAt)
+    || compareBinaryText(left.packageId, right.packageId);
 }
 
 export const validatePackageType = (
@@ -193,24 +205,22 @@ export const validatePublisherProjection = (
   }
 };
 
+function normalizeSearchText(value: string): string {
+  return value.normalize('NFC').trim().replace(REGISTRY_SEARCH_WHITESPACE_PATTERN, ' ');
+}
+
 export const registrySearchQuerySchemaV1 = z.union([
   z.string().max(MAX_REGISTRY_SEARCH_QUERY_CHARS),
   z.null(),
 ]).transform((value) => {
   if (value === null) return null;
-  const normalized = value
-    .normalize('NFC')
-    .trim()
-    .replace(REGISTRY_SEARCH_WHITESPACE_PATTERN, ' ');
+  const normalized = normalizeSearchText(value);
   return normalized.length === 0 ? null : normalized;
 }).pipe(normalizedTextSchema.max(MAX_REGISTRY_SEARCH_QUERY_CHARS).nullable());
 
 export const registryTargetSearchQuerySchemaV1 = z.string()
   .max(MAX_REGISTRY_SEARCH_QUERY_CHARS)
-  .transform((value) => value
-    .normalize('NFC')
-    .trim()
-    .replace(REGISTRY_SEARCH_WHITESPACE_PATTERN, ' '))
+  .transform(normalizeSearchText)
   .pipe(normalizedTextSchema
     .min(2)
     .max(MAX_REGISTRY_SEARCH_QUERY_CHARS));
@@ -301,7 +311,7 @@ const publicThumbnailSchemaV1 = z.object({
   url: publicImageUrlSchemaV1,
   width: normalizedPrivateImageMetadataSchemaV1.shape.width,
   height: normalizedPrivateImageMetadataSchemaV1.shape.height,
-  blurDataURL: workshopImageBlurDataUrlSchema,
+  blurDataURL: imageBlurDataUrlSchema,
 });
 
 const publicDlcPackageListItemSchemaV1 = z.object({
@@ -319,7 +329,7 @@ export const publicPackageListItemSchemaV1 = z.discriminatedUnion('type', [
   publicModPackageListItemSchemaV1,
 ]);
 
-function addPackageListIssues(
+export function addPackageListIssues(
   items: readonly Readonly<{
     packageId: string;
     latestRelease: Readonly<{ publishedAt: string }>;
@@ -332,17 +342,9 @@ function addPackageListIssues(
     context,
     'Package list items must have unique package IDs',
   );
-  items.forEach((item, index) => {
-    if (index === 0) return;
-    const previous = items[index - 1];
-    const byPublishedAt = compareIsoInstants(
-      previous.latestRelease.publishedAt,
-      item.latestRelease.publishedAt,
-    );
-    if (
-      byPublishedAt > 0
-      || (byPublishedAt === 0 && previous.packageId < item.packageId)
-    ) return;
+  const keys = items.map(({ packageId, latestRelease }) => directoryOrderKey(packageId, latestRelease.publishedAt));
+  keys.forEach((key, index) => {
+    if (index === 0 || compareDirectoryOrder(keys[index - 1], key) < 0) return;
     context.addIssue({
       code: 'custom',
       path: [index],
@@ -357,11 +359,6 @@ export const packageListResponseDataSchemaV1 = z.object({
     .superRefine(addPackageListIssues),
   nextCursor: opaqueRegistryCursorSchemaV1.nullable(),
 });
-
-export const packageListResponseEnvelopeSchemaV1 = createEnvelopeSchema(
-  WorkshopRegistryPackageListResponseSchemaVersion,
-  packageListResponseDataSchemaV1,
-);
 
 const publicReleaseHistoryItemSchemaV1 = z.object({
   ...publicReleaseSummarySchemaV1.shape,
@@ -416,27 +413,19 @@ export const publicReleaseEntrySchema = z.discriminatedUnion('operation', [
 ]);
 
 /**
- * Release inventory order: the additions in the order groups of the entries'
- * entry-content version in turn, each group contiguous from ordinal 0, then
- * the replacements, which have no slot, by ascending binary entry ID.
+ * Inventory order: the additions in their order groups, each group
+ * contiguous by ordinal, then the replacements, which have no slot, by
+ * ascending binary entry ID. `fromStart` requires every group to begin at
+ * ordinal 0; a later page of the inventory may begin mid-group.
  */
-function addPublicReleaseEntryOrderIssues(
-  version: WorkshopEntryContentVersion,
-  entries: readonly Readonly<{ entryId: string; kind: WorkshopEntryKindAt<WorkshopEntryContentVersion> } & (
-    | { operation: 'add'; ordinal: number }
-    | { operation: 'replace' }
-  )>[],
-  context: z.RefinementCtx,
+export function addReleaseEntryOrderIssues(
+  entries: readonly z.infer<typeof publicReleaseEntrySchema>[],
+  fromStart: boolean,
   message: string,
+  context: z.RefinementCtx,
 ): void {
-  const groups: readonly string[] = workshopEntryOrderGroupsAt(version);
-  addDuplicateIssues(
-    entries,
-    ({ entryId }) => entryId,
-    context,
-    'Public release entry IDs must be unique',
-  );
-  const nextOrdinal = new Map<string, number>();
+  addDuplicateIssues(entries, ({ entryId }) => entryId, context, 'Release entry IDs must be unique');
+  const nextOrdinal = new Map<WorkshopEntryOrderGroup, number>();
   let currentGroup = 0;
   let previousReplacementId: string | null = null;
   entries.forEach((entry, index) => {
@@ -447,35 +436,27 @@ function addPublicReleaseEntryOrderIssues(
       previousReplacementId = entry.entryId;
       return;
     }
-    if (previousReplacementId !== null) {
-      context.addIssue({ code: 'custom', path: [index, 'operation'], message });
-    }
     const group = workshopEntryOrderGroup(entry.kind);
-    const groupIndex = groups.indexOf(group);
-    const ordinal = nextOrdinal.get(group) ?? 0;
-    if (groupIndex < currentGroup || entry.ordinal !== ordinal) {
-      context.addIssue({
-        code: 'custom',
-        path: [index, 'ordinal'],
-        message,
-      });
+    const groupIndex = WORKSHOP_ENTRY_ORDER_GROUPS.indexOf(group);
+    const ordinal = nextOrdinal.get(group);
+    if (
+      previousReplacementId !== null
+      || groupIndex < currentGroup
+      || (ordinal === undefined ? fromStart && entry.ordinal !== 0 : entry.ordinal !== ordinal)
+    ) {
+      context.addIssue({ code: 'custom', path: [index, 'ordinal'], message });
     }
     currentGroup = groupIndex;
-    nextOrdinal.set(group, ordinal + 1);
+    nextOrdinal.set(group, entry.ordinal + 1);
   });
 }
 
 /** Release entries of the current entry-content version, in inventory order. */
-function publicReleaseEntriesSchemaAt(version: typeof CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION) {
-  return z.array(publicReleaseEntrySchema)
-    .max(DYMOD_MAX_ARCHIVE_ENTRIES - 1)
-    .superRefine((entries, context) => addPublicReleaseEntryOrderIssues(
-      version,
-      entries,
-      context,
-      'Release entries must use contiguous order-group order',
-    ));
-}
+const publicReleaseEntriesSchema = z.array(publicReleaseEntrySchema)
+  .max(DYMOD_MAX_ARCHIVE_ENTRIES - 1)
+  .superRefine((entries, context) => addReleaseEntryOrderIssues(
+    entries, true, 'Release entries must use contiguous order-group order', context,
+  ));
 
 export const publicReleaseAssetSchemaV1 = z.object({
   assetId: assetIdSchema,
@@ -496,6 +477,31 @@ const publicReleaseArtifactSchemaV1 = z.object({
   contentType: z.literal(DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
   downloadUrl: registryArtifactDownloadPathSchemaV1.nullable(),
 });
+
+/** Where a release's artifact downloads: a yanked release offers none. */
+export function publicReleaseArtifactUrl(release: Readonly<{
+  packageId: string;
+  version: string;
+  availability: RegistryReleaseAvailability;
+}>): string | null {
+  return release.availability === 'available'
+    ? registryArtifactDownloadPathSchemaV1.parse(registryArtifactDownloadApiPath(release.packageId, release.version))
+    : null;
+}
+
+function addArtifactUrlIssues(
+  availability: RegistryReleaseAvailability,
+  url: string | null,
+  path: PropertyKey[],
+  context: z.RefinementCtx,
+): void {
+  if ((availability === 'available') === (url !== null)) return;
+  context.addIssue({
+    code: 'custom',
+    path,
+    message: 'Artifact download availability must match the release status',
+  });
+}
 
 const publicReleaseAssetsSchemaV1 = z.array(publicReleaseAssetSchemaV1)
   .max(MAX_PUBLIC_RELEASE_ASSET_ITEMS)
@@ -570,7 +576,7 @@ const MAX_PUBLIC_RELEASE_INELIGIBLE_COMPONENTS = 256;
  * stays listed with its signed relations and is never hidden or rewritten.
  */
 export const publicReleaseIneligibleComponentIdsSchema = z.array(
-  resolutionNodeIdSchemaV1.refine(isHistoricalCardComponentId, 'Only a card component can make a release ineligible'),
+  resolverNodeIdSchema.refine(isHistoricalCardComponentId, 'Only a card component can make a release ineligible'),
 ).max(MAX_PUBLIC_RELEASE_INELIGIBLE_COMPONENTS).superRefine((componentIds, context) => {
   componentIds.forEach((componentId, index) => {
     if (index === 0 || compareBinaryText(componentIds[index - 1], componentId) < 0) return;
@@ -609,17 +615,7 @@ const publicReleaseOverviewSchema = z.object({
   publishedAt: z.iso.datetime({ offset: true }),
 }).superRefine((release, context) => {
   validatePackageType(release, context);
-  const hasDownloadUrl = release.artifact.downloadUrl !== null;
-  if (
-    (release.availability === 'available' && !hasDownloadUrl)
-    || (release.availability === 'yanked' && hasDownloadUrl)
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['artifact', 'downloadUrl'],
-      message: 'Artifact download availability must match the release status',
-    });
-  }
+  addArtifactUrlIssues(release.availability, release.artifact.downloadUrl, ['artifact', 'downloadUrl'], context);
 });
 
 /** @alias An exact release detail shares the release overview shape. */
@@ -673,16 +669,11 @@ export const publicReleaseReadmeSourceSchemaV1 = z.object({
   readme: boundedPublicReadmeSchemaV1,
 });
 
-export const releaseReadmeResponseEnvelopeSchemaV1 = createEnvelopeSchema(
-  WorkshopRegistryProtocolSchemaVersion,
-  publicReleaseReadmeSchemaV1,
-);
-
 /** Release entries use the current entry-content version. */
 export const publicReleaseEntriesProjectionSchema = z.object({
   ...publicReleasePartitionIdentityShapeV1,
   contentVersion: z.literal(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
-  entries: publicReleaseEntriesSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
+  entries: publicReleaseEntriesSchema,
 });
 
 export const releaseEntriesResponseCodec = createCurrentVersionedEnvelopeCodec({
@@ -695,13 +686,8 @@ export const publicReleaseAssetsProjectionSchemaV1 = z.object({
   assets: publicReleaseAssetsSchemaV1,
 });
 
-export const releaseAssetsResponseEnvelopeSchemaV1 = createEnvelopeSchema(
-  WorkshopRegistryProtocolSchemaVersion,
-  publicReleaseAssetsProjectionSchemaV1,
-);
-
 export const publicReleaseRelationItemSchemaV1 = z.object({
-  targetId: resolutionNodeIdSchemaV1,
+  targetId: resolverNodeIdSchema,
   range: semverRangeSchema,
 });
 
@@ -712,7 +698,7 @@ export const publicReleaseRelationItemSchemaV1 = z.object({
  * conflict, reads as declared (`null`).
  */
 export const publicReleaseRelationProjectionItemSchema = publicReleaseRelationItemSchemaV1.extend({
-  interpretedTargetId: resolutionNodeIdSchemaV1.nullable(),
+  interpretedTargetId: resolverNodeIdSchema.nullable(),
 }).superRefine((item, context) => {
   if (item.interpretedTargetId === item.targetId) {
     context.addIssue({
@@ -790,17 +776,7 @@ export const publicReleaseRelationsProjectionSchema = z.object({
   truncated: z.boolean(),
   completeArtifactUrl: registryArtifactDownloadPathSchemaV1.nullable(),
 }).superRefine(addReleaseRelationPreviewIssues).superRefine((projection, context) => {
-  const hasArtifactUrl = projection.completeArtifactUrl !== null;
-  if (
-    (projection.availability === 'available' && !hasArtifactUrl)
-    || (projection.availability === 'yanked' && hasArtifactUrl)
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['completeArtifactUrl'],
-      message: 'Complete artifact availability must match the release status',
-    });
-  }
+  addArtifactUrlIssues(projection.availability, projection.completeArtifactUrl, ['completeArtifactUrl'], context);
 });
 
 export const releaseRelationsResponseCodec = createCurrentVersionedEnvelopeCodec({
@@ -838,11 +814,6 @@ export const packageDetailResponseCodec = createCurrentVersionedEnvelopeCodec({
 export const publicPublisherDetailSchemaV1 = z.object({
   ...publicPublisherSummarySchemaV1.shape,
 });
-
-export const publisherDetailResponseEnvelopeSchemaV1 = createEnvelopeSchema(
-  WorkshopRegistryProtocolSchemaVersion,
-  publicPublisherDetailSchemaV1,
-);
 
 const availableVersionsSchemaV1 = z.array(packageVersionSchema)
   .min(1)

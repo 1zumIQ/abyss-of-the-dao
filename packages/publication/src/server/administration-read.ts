@@ -1,6 +1,10 @@
 import 'server-only';
 
-import type { WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import {
+  WORKSHOP_READ_SNAPSHOT,
+  type WorkshopDatabaseExecutor,
+  type WorkshopDatabaseTransaction,
+} from '@daoyuan/database/workshop/contract';
 import * as Effect from 'effect/Effect';
 import { inTransaction, onDatabase, promiseFunction } from '@daoyuan/effect-kit/ports';
 
@@ -15,31 +19,13 @@ import type {
 } from './persistence';
 import {
   publicationError,
+  publicationPersistenceError,
 } from './publication-error';
 
 /** Test seam for the database environment; production uses the request environment. */
 type PublicationReadOptions = Readonly<{
   environment?: Readonly<Record<string, string | undefined>>;
 }>;
-
-function readFailure(code: string, phase?: 'decode_status', cause?: unknown): Error {
-  if (code === 'not_found') {
-    return publicationError('PUBLICATION_NOT_FOUND', {
-      classification: 'publication_terminated',
-      retryable: false,
-    });
-  }
-  if (code === 'data_integrity') {
-    return publicationError('PUBLICATION_INPUT_INVALID', {
-      classification: 'source_integrity',
-      retryable: false,
-    }, { phase, cause });
-  }
-  return publicationError('PUBLICATION_INFRASTRUCTURE_FAILED', {
-    classification: 'infrastructure',
-    retryable: true,
-  }, { phase, cause });
-}
 
 /** Administration reads of publication state over the platform's database. */
 export function createPublicationAdministrationReads(execute: WorkshopDatabaseExecutor) {
@@ -50,12 +36,12 @@ export function createPublicationAdministrationReads(execute: WorkshopDatabaseEx
     const result = yield* onDatabase(execute, (database) => inTransaction(
       database,
       (transaction: WorkshopDatabaseTransaction) => readStatus(transaction, releasePublicationId),
-      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+      WORKSHOP_READ_SNAPSHOT,
     ), environment).pipe(Effect.mapError((cause) => publicationError('PUBLICATION_INFRASTRUCTURE_FAILED', {
       classification: 'infrastructure',
       retryable: true,
     }, { cause, phase: 'read_status' })));
-    if (!result.ok) return yield* Effect.fail(readFailure(result.code, 'decode_status', result.cause));
+    if (!result.ok) return yield* Effect.fail(publicationPersistenceError(result, 'decode_status'));
     return result.value;
   });
 
@@ -67,7 +53,7 @@ export function createPublicationAdministrationReads(execute: WorkshopDatabaseEx
       database,
       (transaction: WorkshopDatabaseTransaction) => listOperations(transaction, query),
     ), environment);
-    if (!result.ok) return yield* Effect.fail(readFailure(result.code, undefined, result.cause));
+    if (!result.ok) return yield* Effect.fail(publicationPersistenceError(result));
     return result.value;
   });
 

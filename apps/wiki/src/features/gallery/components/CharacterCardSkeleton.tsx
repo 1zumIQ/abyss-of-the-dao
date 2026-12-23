@@ -1,13 +1,18 @@
+import type { CSSProperties } from 'react';
+
 import { LoadingSkeleton } from '@/shared/shell/LoadingSkeleton';
 
 interface CharacterCardSkeletonProps {
   index?: number;
+  /** Where the card stands in its grid's entrance, when it plays one. */
+  revealDelay?: string;
 }
 
-export function CharacterCardSkeleton({ index = 0 }: CharacterCardSkeletonProps) {
+export function CharacterCardSkeleton({ index = 0, revealDelay }: CharacterCardSkeletonProps) {
   return (
     <article
       className="c-character-card c-character-card--loading"
+      style={revealDelay ? { '--reveal-delay': revealDelay } as CSSProperties : undefined}
       data-testid="card-skeleton"
       aria-hidden="true"
     >

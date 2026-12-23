@@ -1,9 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { createOpeningDraft } from '@daoyuan/domain/opening/draft';
 import { getOpeningCardIdentity, validateOpeningRandomState } from '@daoyuan/card-data/opening';
 import { decodeFrozenBytes, safeDecodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import { OpeningStorageError, createOpeningDraftStore, openingDraftKey } from './chat-draft';
+import { createOpeningRecoveryStore } from './opening-recovery';
 import { decodeOpeningPresetImport, readLegacyOpeningPresets } from './legacy-presets';
 import type { CreatorMessageKey } from '../i18n';
 import { openingChatDraftCodec, openingCompletionCodec, openingOwnershipCodec, openingReplyReceiptCodec, openingSetupReceiptCodec } from './contracts';
@@ -16,7 +18,7 @@ const target = { avatar: 'same-name:card.png', chatId: 'chat:one' };
 const storageFailure = (code: OpeningStorageError['code']) => expect.objectContaining({ code });
 const schemaRejected = expect.objectContaining({ code: 'corrupt', cause: expect.objectContaining({ name: 'ZodError' }) });
 const presetFailure = (key: CreatorMessageKey) => expect.objectContaining({ key });
-afterEach(() => localStorage.clear());
+afterEach(() => { localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('chat-scoped drafts and read-only legacy import', () => {
   it.each([rawPendingV52, rawPendingV53])('reads frozen v1 pending for $data.pending.target.coreVersion without rewriting stored bytes', (fixture) => {
@@ -392,6 +394,13 @@ describe('draft storage failure evidence', () => {
     store.save(next);
     expect(store.hasExternalChange()).toBe(false);
     expect(store.load()).toEqual(next);
+  });
+  it.each([['QuotaExceededError', 'quota'], ['NS_ERROR_DOM_QUOTA_REACHED', 'quota'], ['InvalidStateError', 'unavailable']] as const)('classifies a recovery write refused with %s as %s', async (name, code) => {
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    const store = createOpeningRecoveryStore(window, 'chat');
+    await store.load();
+    vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementationOnce(() => { throw new DOMException('Refused', name); });
+    await expect(store.clear()).rejects.toMatchObject({ code });
   });
   it('keeps quota failures distinct from unavailable storage', () => {
     const full = new DOMException('Full', 'QuotaExceededError');

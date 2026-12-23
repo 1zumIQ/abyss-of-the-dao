@@ -5,9 +5,9 @@ import {
   getCatalogVersionRegistration,
   type ConcreteVersionKey,
 } from '@daoyuan/content/versioning';
-import { catalogDataPackageRoot, monorepoRoot } from '@daoyuan/data/paths';
+import { catalogDataCardSourcePath, catalogSeriesPath, monorepoRoot } from '@daoyuan/data/paths';
 
-import { loadExtractionConfig, type CompiledExtractionConfig } from '@daoyuan/data/extraction-config';
+import { loadExtractionConfig } from '@daoyuan/data/extraction-config';
 
 /**
  * Registered catalog source inputs and their Git provenance: the commit that
@@ -16,27 +16,15 @@ import { loadExtractionConfig, type CompiledExtractionConfig } from '@daoyuan/da
  */
 
 export function getSourcePathForVersion(version: ConcreteVersionKey): string {
-  const { sourceFile } = getCatalogVersionRegistration(version);
-  return path.join(catalogDataPackageRoot, sourceFile);
-}
-
-export function getImagesPathForVersion(version: ConcreteVersionKey): string {
-  return path.join(catalogDataPackageRoot, 'data', 'catalog', 'versions', version, 'images.json');
+  return catalogDataCardSourcePath(getCatalogVersionRegistration(version).coreVersion);
 }
 
 /** The inputs one version's own content comes from: its card and, when it reads one, its images snapshot. */
 export function catalogVersionSourceInputs(version: ConcreteVersionKey): string[] {
-  return sourceInputsForExtraction(version, loadExtractionConfig(version));
-}
-
-export function sourceInputsForExtraction(
-  version: ConcreteVersionKey,
-  { imageDiscovery }: CompiledExtractionConfig,
-): string[] {
   return [
     getSourcePathForVersion(version),
-    ...(imageDiscovery === 'images-json'
-      ? [getImagesPathForVersion(version)]
+    ...(loadExtractionConfig(version).imageDiscovery === 'images-json'
+      ? [catalogSeriesPath(version, 'images.json')]
       : []),
   ];
 }

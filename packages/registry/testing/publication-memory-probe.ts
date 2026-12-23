@@ -4,7 +4,6 @@ import { writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { workshopRegistryPublicationBusinessPort } from '@daoyuan/publication/server/registry-publication-business-port';
 import { projectPackageRelease } from '@daoyuan/publication/server/release-projector';
 import { registryAvailablePackageSchemaV6 } from '@daoyuan/domain/registry/snapshot';
 import { decodeReleaseDocumentWire, releaseDocumentCounts } from '@daoyuan/domain/registry/release-document';
@@ -31,7 +30,7 @@ async function buildAndProject(shape: Parameters<typeof createLargePublicationRe
   }
   sample('built');
   const compiled = readVerifiedPublicationArtifact(bytes, read.build.data, signatureVerifier);
-  const document = projectReleaseDocumentWireV1(read, workshopRegistryPublicationBusinessPort, compiled);
+  const document = projectReleaseDocumentWireV1(read, compiled);
   sample('projected');
   return { read, verified: encodeProjectedReleaseDocument(document) };
 }

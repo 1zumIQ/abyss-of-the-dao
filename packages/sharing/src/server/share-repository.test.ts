@@ -28,6 +28,7 @@ describe('Redis share repository', () => {
     const payload = {
       name: '林若悠',
       version: 'v51' as const,
+      rev: 1 as const,
       createdAt: '2026-06-08T00:00:00.000Z',
     };
 
@@ -54,6 +55,8 @@ describe('stored share payload parsing', () => {
     expect(parseStoredSharePayload(stored({ ...basePayload, createdAt: undefined }))).toBeNull();
     expect(parseStoredSharePayload(stored({ ...basePayload, name: '   ' }))).toBeNull();
     expect(parseStoredSharePayload(stored({ ...basePayload, version: 'latest' }))).toBeNull();
+    // No v2 writer ever left the version out.
+    expect(parseStoredSharePayload(stored(basePayload))).toBeNull();
   });
 
   it('returns a canonical bounded payload', () => {
@@ -95,6 +98,7 @@ describe('stored share payload parsing', () => {
     ).toEqual({
       name: '韩立',
       version: 'v52',
+      rev: 1,
       createdAt: '2026-06-08T00:00:00.000Z',
     });
   });
@@ -133,6 +137,7 @@ describe('stored share payload parsing', () => {
     expect(parseStoredSharePayload(JSON.parse(json))).toEqual({
       name: '韩立',
       version: 'v52',
+      rev: 1,
       ...(locale ? { locale } : {}),
       createdAt: '2026-06-08T00:00:00.000Z',
     });
@@ -144,10 +149,12 @@ describe('stored share payload parsing', () => {
       futureRoot: true,
       data: {
         name: '林若悠',
+        version: 'v51',
+        rev: 1,
         createdAt: '2026-06-08T00:00:00.000Z',
         futureData: true,
       },
-    })).toEqual({ name: '林若悠', createdAt: '2026-06-08T00:00:00.000Z' });
+    })).toEqual({ name: '林若悠', version: 'v51', rev: 1, createdAt: '2026-06-08T00:00:00.000Z' });
     expect(parseStoredSharePayload({
       schemaVersion: SHARE_SCHEMA_VERSION + 1,
       data: { name: '林若悠', createdAt: '2026-06-08T00:00:00.000Z' },

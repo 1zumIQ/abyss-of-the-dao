@@ -28,7 +28,6 @@ export type ReviewEntryModalProps = Readonly<{
  * the target's published images, which `detail` names without loading them.
  */
 export type ReviewEntryKind = Readonly<{
-  label: string;
   detail(entry: ReviewEntryBody, submissionId: string): ReactElement | null;
   modal(props: ReviewEntryModalProps): ReactElement | null;
 }>;

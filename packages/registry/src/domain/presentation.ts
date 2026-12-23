@@ -1,3 +1,4 @@
+import type { WorkshopRelationKind } from '@daoyuan/domain/mod-content/primitives';
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 
 import { interpretReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
@@ -11,10 +12,7 @@ import {
   workshopPackageTypeOf,
 } from '@daoyuan/content/workshop-identity';
 
-import {
-  packageListQueryCodec,
-  type PublicReleaseEntry,
-} from './contracts';
+import type { PackageListQueryScopeV1, PublicReleaseEntry } from './contracts';
 import {
   workshopPublisherPagePath,
 } from './routes';
@@ -25,7 +23,7 @@ import {
  * reading stands.
  */
 export function interpretedReleaseTarget(
-  kind: 'dependency' | 'conflict',
+  kind: WorkshopRelationKind,
   relation: ConsumerExactReleaseV1['relations']['dependencies'][number],
   coreVersion?: string | null,
 ) {
@@ -37,17 +35,13 @@ export function interpretedReleaseTarget(
   return interpreted!.targetIds.filter(id => id !== relation.targetId).join(', ');
 }
 
-export type PublicDirectoryQuery = ReturnType<
-  typeof packageListQueryCodec.decode
->['data'];
-
-const publishedDateFormatter = (locale: Locale) => new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
+const publishedDateFormatter = (locale: Locale) => new Intl.DateTimeFormat(locale, {
   dateStyle: 'medium',
   timeZone: 'Asia/Shanghai',
 });
 const publishedDateFormatters = { en: publishedDateFormatter('en'), zh: publishedDateFormatter('zh') };
 
-const compactPublishedDateFormatter = (locale: Locale) => new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
+const compactPublishedDateFormatter = (locale: Locale) => new Intl.DateTimeFormat(locale, {
   year: '2-digit',
   month: 'numeric',
   day: 'numeric',
@@ -55,18 +49,18 @@ const compactPublishedDateFormatter = (locale: Locale) => new Intl.DateTimeForma
 });
 const compactPublishedDateFormatters = { en: compactPublishedDateFormatter('en'), zh: compactPublishedDateFormatter('zh') };
 
-const compactCountFormatter = (locale: Locale) => new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
+const compactCountFormatter = (locale: Locale) => new Intl.NumberFormat(locale, {
   compactDisplay: 'short',
   maximumFractionDigits: 1,
   notation: 'compact',
 });
 const compactCountFormatters = { en: compactCountFormatter('en'), zh: compactCountFormatter('zh') };
 
-const fullCountFormatter = (locale: Locale) => new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US');
+const fullCountFormatter = (locale: Locale) => new Intl.NumberFormat(locale);
 const fullCountFormatters = { en: fullCountFormatter('en'), zh: fullCountFormatter('zh') };
 
 export function workshopDirectoryPath(
-  query: Pick<PublicDirectoryQuery, 'query' | 'type' | 'tag'>,
+  query: PackageListQueryScopeV1,
 ): Route {
   const search = new URLSearchParams();
   if (query.query) search.set('query', query.query);

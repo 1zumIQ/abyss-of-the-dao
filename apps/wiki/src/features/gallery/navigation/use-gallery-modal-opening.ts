@@ -7,7 +7,7 @@ import {
   type PortraitVariant,
 } from '@daoyuan/content/character/domain';
 import { withPortraitSearchParam } from '@daoyuan/content/character/routes';
-import { useModalInteractionActions } from '@/features/modal/navigation/ModalInteractionProvider';
+import { useModalInteractionActions, type ModalInteractionState } from '@/features/modal/navigation/ModalInteractionProvider';
 import { useRouteModalActions } from '@/features/modal/navigation/RouteModalCoordinator';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 import {
@@ -19,9 +19,12 @@ import {
 import { galleryCharacterPath, gallerySequenceEntry, gallerySourcePath, gallerySourceVersion } from '@/features/gallery/gallery-source';
 import type { PortraitPreferences } from '@/features/preferences/preferences';
 import type { DecodedImageHandoff } from '@/shared/character/portrait';
-import type { GalleryModalRouteScope } from "./gallery-modal-routes";
 
-const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+/** The background and interaction state every Modal opened from one gallery shares. */
+export type GalleryModalOrigin = Readonly<{
+  backgroundPath: Route;
+  context: Partial<ModalInteractionState>;
+}>;
 
 type UseGalleryModalOpeningInput = {
   source: GallerySource;
@@ -76,13 +79,6 @@ export function useGalleryModalOpening({
     () => filteredCharacters.map((character) => gallerySequenceEntry(source, character)),
     [filteredCharacters, source],
   );
-  const galleryModalRouteScope = useMemo<GalleryModalRouteScope>(() => ({
-    backgroundSearch: galleryBackgroundSearch,
-  }), [galleryBackgroundSearch]);
-  const getGalleryModalRouteScope = useCallback(
-    () => galleryModalRouteScope,
-    [galleryModalRouteScope],
-  );
   const resolveGalleryRoute = useCallback(
     (path: string) => resolveRootSlotModalRoute(path),
     [],
@@ -114,40 +110,27 @@ export function useGalleryModalOpening({
   // rerenders the grid. A committed ref keeps identity stable while reading fresh input.
   const latestOpeningInput = useRef({
     characterSequenceEntries,
-    galleryModalRouteScope,
+    galleryBackgroundSearch,
     portraitPreferences,
     source,
   });
-  useBrowserLayoutEffect(() => {
+  useLayoutEffect(() => {
     latestOpeningInput.current = {
       characterSequenceEntries,
-      galleryModalRouteScope,
+      galleryBackgroundSearch,
       portraitPreferences,
       source,
     };
   });
 
-  const selectCharacter = useCallback((
-    character: GalleryCharacter,
-    imageHandoff?: DecodedImageHandoff,
-  ) => {
-    const {
-      characterSequenceEntries,
-      galleryModalRouteScope,
-      portraitPreferences,
-      source,
-    } = latestOpeningInput.current;
-    const portraitVariant = galleryPortraitVariantForCharacter(character, portraitPreferences);
-    const portrait = galleryPortraitFor(character, portraitVariant);
-    const path = characterPathWithPortrait(source, character, portraitVariant);
-    const targetRoute = resolveGalleryRoute(path);
-    openRouteModal({
-      source: 'gallery',
-      targetRoute,
-      backgroundPath: `${gallerySourcePath(source)}${galleryModalRouteScope.backgroundSearch ?? ''}` as Route,
+  /** What a Modal opened from this gallery returns to and steps through. */
+  const galleryModalOrigin = useCallback(() => {
+    const { characterSequenceEntries, galleryBackgroundSearch, source } = latestOpeningInput.current;
+    return {
+      backgroundPath: `${gallerySourcePath(source)}${galleryBackgroundSearch ?? ''}` as Route,
       context: {
         variant: 'gallery',
-        backgroundSearch: galleryModalRouteScope.backgroundSearch,
+        backgroundSearch: galleryBackgroundSearch,
         closeToPath: undefined,
         closeStrategy: undefined,
         characterSequenceVersion: gallerySourceVersion(source) ?? undefined,
@@ -155,11 +138,26 @@ export function useGalleryModalOpening({
         shareLanding: undefined,
         resolveRoute: resolveGalleryRoute,
       },
+    } satisfies GalleryModalOrigin;
+  }, [resolveGalleryRoute]);
+
+  const selectCharacter = useCallback((
+    character: GalleryCharacter,
+    imageHandoff?: DecodedImageHandoff,
+  ) => {
+    const { portraitPreferences, source } = latestOpeningInput.current;
+    const portraitVariant = galleryPortraitVariantForCharacter(character, portraitPreferences);
+    const portrait = galleryPortraitFor(character, portraitVariant);
+    const path = characterPathWithPortrait(source, character, portraitVariant);
+    const targetRoute = resolveGalleryRoute(path);
+    openRouteModal({
+      targetRoute,
+      ...galleryModalOrigin(),
       openingImage: portrait ? { portrait, handoff: imageHandoff } : undefined,
       facts: source.kind === 'builtin' ? character : undefined,
       targetName: character.name,
     });
-  }, [openRouteModal, resolveGalleryRoute]);
+  }, [galleryModalOrigin, openRouteModal, resolveGalleryRoute]);
 
   const buildCharacterRouteTarget = useCallback((character: GalleryCharacter) => {
     const portraitVariant = galleryPortraitVariantForCharacter(character, portraitPreferences);
@@ -168,8 +166,7 @@ export function useGalleryModalOpening({
   }, [portraitPreferences, resolveGalleryRoute, source]);
 
   return {
-    characterSequenceEntries,
-    getGalleryModalRouteScope,
+    galleryModalOrigin,
     selectCharacter,
     buildCharacterRouteTarget,
     prefetchCharacterRoute: prefetchRouteModal,

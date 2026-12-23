@@ -5,8 +5,9 @@ import {
   type WorkshopEntryOrderingKey,
 } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopAuthoringEntryList } from '@daoyuan/editor/authoring/domain';
+import type { TavernJsonImportExistingEntry } from '@daoyuan/editor/domain/tavern-json-import';
 
-type EntryListItem = WorkshopAuthoringEntryList['entries'][number];
+export type EntryListItem = WorkshopAuthoringEntryList['entries'][number];
 
 type EntryOrderings<Value> = Readonly<Record<WorkshopEntryOrderingKey, Value>>;
 
@@ -50,4 +51,15 @@ export function entryOrdersEqual(left: EntryCollectionValue, right: EntryCollect
     left[key].length === right[key].length
     && left[key].every((entryId, index) => entryId === right[key][index])
   ));
+}
+
+/**
+ * What an import reads of the current entries. A replacement import removes
+ * every one; only additions hold a local ID a new entry can collide with.
+ */
+export function importExistingEntries(entries: readonly EntryListItem[]): TavernJsonImportExistingEntry[] {
+  return entries.map((entry) => ({
+    type: entry.type,
+    localId: entry.operation === 'add' ? entry.localId : null,
+  }));
 }

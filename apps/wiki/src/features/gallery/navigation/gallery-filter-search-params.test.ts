@@ -6,7 +6,6 @@ import {
   galleryFilterSearchParams,
   mergeGalleryFilterSearch,
 } from "./gallery-filter-search-params";
-import { buildGalleryModalBackgroundSearch } from "./gallery-modal-routes";
 
 const loadGalleryUrl = createLoader(galleryFilterSearchParams);
 const serializeGalleryUrl = createSerializer(galleryFilterSearchParams);
@@ -44,7 +43,6 @@ describe('Gallery filter search params', () => {
     const search = '?q=%E7%8E%89&searchMode=fulltext&gender=%E5%A5%B3&world=%E7%8E%84%E5%A4%A9%E7%95%8C&world=%E4%BB%99%E7%95%8C&realm=%E5%90%88%E4%BD%93%E6%9C%9F&affiliation=&favorites=true&sort=legacy';
 
     expect(backgroundSearchRoundTrip(search)).toBe(search);
-    expect(buildGalleryModalBackgroundSearch(search)).toBe(search);
   });
 
   it('reads comma lists and drops unknown values from preserved background searches', () => {

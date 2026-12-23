@@ -11,8 +11,14 @@ import {
   workshopPackages,
   workshopPackageVersionWorkflows,
 } from '@daoyuan/database/workshop/schema';
+import type { CreatedPackageDraft } from '@daoyuan/editor/authoring/domain';
+import { hasWorkshopPackageMutationCapability, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
+
+import type { PersistenceResult } from './persistence';
+
+type ActiveCreationReplay = Extract<WorkshopCreationReplay, { disposition: 'active' }>;
 
 type WorkshopCreationReplay =
   | Readonly<{
@@ -33,7 +39,7 @@ type WorkshopCreationReplay =
       baseVersion: string | null;
     }>;
 
-export const lockAndReadWorkshopCreationReplay = Effect.fn('editor.lock-and-read-workshop-creation-replay')(function* (
+const lockAndReadWorkshopCreationReplay = Effect.fn('editor.lock-and-read-workshop-creation-replay')(function* (
   transaction: WorkshopDatabaseTransaction,
   actorProfileId: string,
   clientRequestId: string,
@@ -127,5 +133,38 @@ export const lockAndReadWorkshopCreationReplay = Effect.fn('editor.lock-and-read
     draftId: row.draftId,
     baseReleaseId: row.baseReleaseId,
     baseVersion: row.baseVersion,
+  };
+});
+
+/**
+ * What a repeated creation command answers, or null for a first one. The
+ * caller holds the request's advisory lock afterwards, and checks that the
+ * replayed Draft has the release lineage its own command creates.
+ */
+export const replayWorkshopCreation = Effect.fn('editor.replay-workshop-creation')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  command: Readonly<{ actor: WorkshopActor; clientRequestId: string; creationCommandHash: string }>,
+): Effect.fn.Return<PersistenceResult<Readonly<{
+  created: CreatedPackageDraft;
+  lineage: Pick<ActiveCreationReplay, 'baseReleaseId' | 'baseVersion'>;
+}>> | null, unknown> {
+  const { actor } = command;
+  const replay = yield* lockAndReadWorkshopCreationReplay(transaction, actor.profileId, command.clientRequestId);
+  if (!replay) return null;
+  if (replay.commandHash !== command.creationCommandHash) return { ok: false, code: 'CREATE_REQUEST_CONFLICT' };
+  if (
+    replay.disposition === 'discarded'
+    || replay.deletedAt !== null
+    || !hasWorkshopPackageMutationCapability(actor, replay.packageType, replay.ownerProfileId, 'edit_owned_mod')
+  ) {
+    return { ok: false, code: 'PACKAGE_NOT_FOUND' };
+  }
+  const { packageRecordId, packageId, workItemId, draftId, baseReleaseId, baseVersion } = replay;
+  return {
+    ok: true,
+    value: {
+      created: { packageRecordId, packageId, workItemId, draftId, revision: 0 },
+      lineage: { baseReleaseId, baseVersion },
+    },
   };
 });

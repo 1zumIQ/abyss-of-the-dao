@@ -1,7 +1,7 @@
 import type {
   AuthAdapterFailure,
   AuthNavigation,
-  AuthSessionTransport,
+  AuthPlan,
   AuthSurface,
   AuthTerminalPresentation,
 } from './types';
@@ -10,7 +10,7 @@ type PresentationContext = Readonly<{
   operation?: 'logout';
   surface: AuthSurface;
   navigation: AuthNavigation | null;
-  session: AuthSessionTransport | null;
+  session: AuthPlan['session'] | null;
 }>;
 
 function presentCapabilityProbeFailure(

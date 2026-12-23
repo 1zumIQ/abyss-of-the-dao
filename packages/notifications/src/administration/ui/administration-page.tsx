@@ -1,9 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
-import { useSWRConfig } from 'swr';
 import { Plus } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
@@ -19,6 +18,7 @@ import { NotificationAdministrationClientError } from './client';
 import { useNotificationAdministration } from './host';
 import { accessFailureError, accessFailureOf, NOTIFICATION_LIST_PARAMETERS, type AccessFailure, type NotificationListTabs } from './list-state';
 import { MessageList } from './message-list';
+import { useRefreshNotificationLists } from './retraction';
 import { SenderList } from './sender-list';
 import { messages } from './messages';
 import './notification-management.css';
@@ -74,8 +74,8 @@ function NotificationManagement() {
   const copy = useTranslations(messages);
   const number = useAdministrationNumberFormat();
   const { client, host: { Frame, FailureDetails } } = useNotificationAdministration();
-  const { deleteNotification, loadNotification, failureDetails: notificationFailureDetails } = client;
-  const { mutate } = useSWRConfig();
+  const { deleteNotification, loadNotification } = client;
+  const refreshLists = useRefreshNotificationLists();
   const [{ tab, editor: editorParam, ...values }, setList] = useQueryStates(listParsers, { history: 'replace', shallow: true });
   const [editorState, setEditorState] = useState<AdminNotification | 'new' | null>(null);
   const editorKey = editorState === null ? null : editorState === 'new' ? 'new' : editorState.id;
@@ -99,12 +99,6 @@ function NotificationManagement() {
     setEditorState(next);
     void setList({ editor: next === 'new' ? 'new' : next.id });
   }
-
-  /** Every loaded list page refetches, so the counts in the tabs stay in step. */
-  const refreshLists = useCallback(
-    () => mutate((key) => Array.isArray(key) && key[0] === 'notification-administration'),
-    [mutate],
-  );
 
   function returnToList() {
     requestAnimationFrame(() => tabsRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus());
@@ -158,13 +152,13 @@ function NotificationManagement() {
       label={copy('tabs')}
       value={tab}
       tabs={[
-        { value: 'announcements', label: copy('tabAnnouncements'), count: number(counts.announcements ?? 0) },
-        { value: 'personal', label: copy('tabPersonal'), count: number(counts.personal ?? 0) },
+        { value: 'announcements', label: copy('tabAnnouncements'), count: number(counts.announcements) },
+        { value: 'personal', label: copy('tabPersonal'), count: number(counts.personal) },
         {
           value: 'senders',
           label: copy('tabSenders'),
-          count: counts.pausedSenders ? copy('pausedCount', { count: number(counts.pausedSenders) }) : number(counts.senders ?? 0),
-          attention: (counts.pausedSenders ?? 0) > 0,
+          count: counts.pausedSenders ? copy('pausedCount', { count: number(counts.pausedSenders) }) : number(counts.senders),
+          attention: counts.pausedSenders > 0,
         },
       ]}
       onChange={(next) => { setNotice(null); setOpeningError(null); void setList({ ...clearedFilters, tab: next === 'announcements' ? null : next }); }}
@@ -177,8 +171,6 @@ function NotificationManagement() {
   const deleteFailure = !(deleteError instanceof NotificationAdministrationClientError) ? 'deleteFailed'
     : conflict ? 'deleteConflict'
       : deleteError.outcomeUnknown ? 'deleteUnconfirmed' : 'deleteFailed';
-  const deleteDetails = notificationFailureDetails(deleteError);
-  const openingDetails = notificationFailureDetails(openingError);
   const url = { values, update: (change: Partial<Record<(typeof NOTIFICATION_LIST_PARAMETERS)[number], string | null>>) => { void setList(change); } };
   const showSender = (senderKey: string) => { setNotice(null); void setList({ ...clearedFilters, tab: 'personal', sender: senderKey }); };
   const listProps = { url, onShowSender: showSender, busy: opening, onOpen: (id: string, action: 'edit' | 'delete') => { void open(id, action); }, renderTabs, onAccessFailure: setListAccessFailure };
@@ -208,7 +200,7 @@ function NotificationManagement() {
     /> : <div className="c-notification-admin-page">
       {notice ? <p className="c-workshop-notice" data-tone="success" role="status">{notice === 'saved' ? copy('saved') : copy('deleted')}</p> : null}
       {openingError ? <p className="c-workshop-notice" data-tone="error" role="alert">{openingError instanceof NotificationAdministrationClientError && openingError.code === 'NOT_FOUND' ? copy('notFound') : copy('unavailable')}</p> : null}
-      {openingError && openingDetails ? <FailureDetails {...openingDetails} /> : null}
+      {openingError instanceof NotificationAdministrationClientError ? <FailureDetails failure={openingError} /> : null}
       {opening ? <p className="c-feedback-text" role="status">{copy('opening')}</p> : null}
       {tab === 'personal' ? <MessageList {...listProps} /> : tab === 'senders' ? <SenderList {...listProps} /> : <AnnouncementList {...listProps} />}
     </div>}
@@ -218,7 +210,7 @@ function NotificationManagement() {
         <DialogDescription>{copy('deleteDescription')}</DialogDescription>
         <p className="c-notification-management__target">{deleting?.title}</p>
         {deleteError ? <p className="c-feedback-text" data-tone="error" role="alert">{copy(deleteFailure)}</p> : null}
-        {deleteDetails ? <FailureDetails {...deleteDetails} /> : null}
+        {deleteError instanceof NotificationAdministrationClientError ? <FailureDetails failure={deleteError} /> : null}
         <div className="c-notification-management__actions">
           <Button variant="outline" disabled={deleteBusy} onClick={() => { setDeleting(null); setDeleteError(null); }}>{copy('cancel')}</Button>
           <Button variant="destructive" disabled={deleteBusy || conflict} onClick={() => { void remove(); }}>{copy(deleteBusy ? 'deleting' : 'delete')}</Button>

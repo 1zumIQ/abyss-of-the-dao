@@ -6,10 +6,10 @@ import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
-import { failureCauses } from '@daoyuan/monitoring/failure-facts';
+import { errorName, failureCauses, ownValue } from '@daoyuan/monitoring/failure-facts';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { readInvocationFacts, type InvocationFacts } from '@daoyuan/monitoring/invocation';
-import { parameterizedQueryMessage, redactUrlQueries } from '@daoyuan/monitoring/redaction';
+import { containsCredentialName, parameterizedQueryMessage, redactUrlQueries } from '@daoyuan/monitoring/redaction';
 import { isFrameworkControlFlow, traceOperation } from '@daoyuan/monitoring/tracing';
 
 export type FailurePhase = Readonly<{ phase: string; durationMs: number }>;
@@ -195,22 +195,10 @@ const MAX_COLLECTION_ITEMS = 50;
 const MAX_RELATED_FAILURES = 4;
 const ERROR_FIELDS: ReadonlySet<string> = new Set(['name', 'message', 'stack', 'cause']);
 const QUERY_ERROR_FIELDS: ReadonlySet<string> = new Set([...ERROR_FIELDS, 'params']);
-// Credentials stay out of telemetry; error details do not.
-const CREDENTIAL_KEY = /authorization|cookie|password|secret|token|api[-_]?key|credential|private[-_]?key|session[-_]?key|signature/iu;
 
 function ownBoolean(error: object, key: string): boolean | undefined {
-  const value: unknown = Object.getOwnPropertyDescriptor(error, key)?.value;
+  const value = ownValue(error, key);
   return typeof value === 'boolean' ? value : undefined;
-}
-
-/** Reads `name` without invoking user getters; DOMException exposes a native one. */
-function errorName(error: object): string {
-  if (typeof DOMException !== 'undefined' && error instanceof DOMException) return error.name;
-  for (let target: object | null = error; target !== null; target = Object.getPrototypeOf(target) as object | null) {
-    const property = Object.getOwnPropertyDescriptor(target, 'name');
-    if (property !== undefined) return 'value' in property && typeof property.value === 'string' ? property.value : 'Object';
-  }
-  return 'Object';
 }
 
 /** Redacts URL queries, then bounds the text. */
@@ -271,7 +259,7 @@ function ownProperties(
       if (count++ >= MAX_COLLECTION_ITEMS) break;
       const descriptor = Reflect.getOwnPropertyDescriptor(value, key);
       if (descriptor === undefined || !('value' in descriptor)) continue;
-      const item = CREDENTIAL_KEY.test(key) ? '[Redacted]' : jsonValue(descriptor.value, ancestors);
+      const item = containsCredentialName(key) ? '[Redacted]' : jsonValue(descriptor.value, ancestors);
       if (item !== undefined) properties[key] = item;
     }
   // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A throwing proxy inside a reported error keeps the properties read before it threw; reporting the proxy would recurse into this serializer.
@@ -279,24 +267,14 @@ function ownProperties(
   return properties;
 }
 
-/** An own data property, never a getter; a throwing proxy reads as absent. */
-function ownData(value: object, key: string): unknown {
-  try {
-    const descriptor = Reflect.getOwnPropertyDescriptor(value, key);
-    return descriptor !== undefined && 'value' in descriptor ? descriptor.value : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * The issues of a Zod error: Zod 4 marks its errors with an own `_zod`, Zod 3
  * by their name. Undefined for any other value.
  */
 function zodIssues(error: object): readonly unknown[] | undefined {
-  const issues = ownData(error, 'issues');
+  const issues = ownValue(error, 'issues');
   if (!Array.isArray(issues)) return undefined;
-  const internals = ownData(error, '_zod');
+  const internals = ownValue(error, '_zod');
   return (typeof internals === 'object' && internals !== null) || errorName(error) === 'ZodError'
     ? issues : undefined;
 }
@@ -308,10 +286,10 @@ function zodIssues(error: object): readonly unknown[] | undefined {
  */
 function zodIssue(issue: unknown): Record<string, unknown> {
   if (!isObject(issue)) return {};
-  const path = ownData(issue, 'path');
-  const code = ownData(issue, 'code');
-  const expected = ownData(issue, 'expected');
-  const message = ownData(issue, 'message');
+  const path = ownValue(issue, 'path');
+  const code = ownValue(issue, 'code');
+  const expected = ownValue(issue, 'expected');
+  const message = ownValue(issue, 'message');
   return {
     ...(Array.isArray(path) ? {
       path: path.slice(0, MAX_COLLECTION_ITEMS).map((segment: unknown) => (
@@ -359,13 +337,7 @@ function serializeValue(value: unknown, ancestors: readonly object[]): Serialize
     ? { issues: issues.slice(0, MAX_COLLECTION_ITEMS).map(zodIssue) }
     : ownProperties(value, nested, queryMessage === undefined ? ERROR_FIELDS : QUERY_ERROR_FIELDS);
   if (queryMessage !== undefined) properties.params = '[Redacted]';
-  let cause: unknown;
-  try {
-    const descriptor = Object.getOwnPropertyDescriptor(value, 'cause');
-    cause = descriptor !== undefined && 'value' in descriptor ? descriptor.value : undefined;
-  } catch {
-    cause = undefined;
-  }
+  const cause = ownValue(value, 'cause');
   return {
     name,
     message: loggedText(message),

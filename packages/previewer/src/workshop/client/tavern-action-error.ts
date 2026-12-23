@@ -1,5 +1,6 @@
 'use client';
 
+import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import { DEFAULT_LOCALE, defineMessages, translate, type Locale } from '@daoyuan/i18n/core';
 import {
   isWorkshopTavernLocalStateRefusal,
@@ -7,7 +8,6 @@ import {
   type WorkshopTavernConflictOrigin,
   type WorkshopTavernFailureDiagnostic,
 } from '@daoyuan/domain/tavern';
-import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 
 import {
   WorkshopTavernBridgeActionError,
@@ -18,8 +18,6 @@ import {
   workshopTavernApplyCompletion,
   type WorkshopTavernBridgeOperation,
 } from './errors';
-
-export type WorkshopTavernAction = WorkshopTavernBridgeOperation;
 
 const tavernActionMessages = defineMessages({
   en: {
@@ -461,7 +459,7 @@ function formatDiagnostic(
     : text('diagnosticField', { field: text(`field.${diagnostic.field}`) });
   const reason = diagnostic.reason === 'size-limit-exceeded'
     && (diagnostic.field === 'character-regex.find-regex' || diagnostic.field === 'character-regex.replace-string')
-    ? text('diagnosticReason', { reason: text('textSegmentLimit', { limit: WORKSHOP_TAVERN_READ_LIMITS.text }) })
+    ? text('diagnosticReason', { reason: text('textSegmentLimit', { limit: WORKSHOP_CONTENT_LIMITS.text }) })
     : diagnostic.reason === undefined ? '' : text('diagnosticReason', { reason: text(`reason.${diagnostic.reason}`) });
   const subject = diagnostic.packageId === undefined
     ? ''
@@ -571,7 +569,7 @@ function hostReadFailureMessageKey(
 
 /** Rendered where the failure is shown so the copy follows the viewer's locale. */
 export function presentWorkshopTavernActionError(
-  action: WorkshopTavernAction,
+  action: WorkshopTavernBridgeOperation,
   error: unknown,
   locale: Locale = DEFAULT_LOCALE,
 ): string {

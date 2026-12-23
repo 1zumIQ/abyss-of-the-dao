@@ -4,7 +4,6 @@ import {
 import { z } from 'zod';
 
 import {
-  WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS,
   projectReviewDiffDataTransport,
   reviewDiffDataTransportSchemaV2,
   type ReviewDiffDataV1,
@@ -13,10 +12,6 @@ import {
 import {
   workshopDraftIdSchema,
 } from '@daoyuan/editor/domain/contracts';
-
-/** Authoring and Review share the same bounded browser projection. */
-export const WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS =
-  WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS;
 
 /** Current response carries the entry-content tagged bounded diff. */
 export const workshopAuthoringDraftDiffTransportSchemaV2 = z.object({
@@ -31,7 +26,7 @@ export const workshopAuthoringDraftDiffTransportCodec = createCurrentVersionedEn
 });
 export const workshopAuthoringDraftDiffTransportResponseSchemaV2 = workshopAuthoringDraftDiffTransportCodec.currentSchema;
 
-/** The bounded diff projector validates the full diff; the transport schema bounds the result. */
+/** The diff engine validated the full diff; the transport schema bounds the result. */
 export function projectWorkshopAuthoringDraftDiffTransport(
   model: WorkshopAuthoringDraftDiffReadModelV1,
 ): WorkshopAuthoringDraftDiffTransport {

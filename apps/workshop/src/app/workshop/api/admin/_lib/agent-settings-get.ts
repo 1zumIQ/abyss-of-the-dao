@@ -5,13 +5,15 @@ import type { SchemaEnvelope } from '@daoyuan/schema/versioned-envelope';
 import { workshopValidatedBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
-import { hasNoQueryParameters, WORKSHOP_ADMIN_API_NO_STORE_HEADERS } from '@/app/workshop/api/_lib/http';
+import { WORKSHOP_ADMIN_API_NO_STORE_HEADERS } from '@/app/workshop/api/_lib/http';
 
 import { projectWorkshopPublisherAdminHttpError, workshopPublisherAdminHttpError } from './http';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { hasNoQueryParameters } from '@daoyuan/http/request-body';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 export function createAgentSettingsGet(options: Readonly<{
   requireAccess: (request: Request, identity: typeof workshopReadOnlyRequestIdentity) => Promise<unknown>;
@@ -21,7 +23,7 @@ export function createAgentSettingsGet(options: Readonly<{
 }>) {
   return function GET(request: Request): Promise<Response> {
     return runPromise(Effect.gen(function* () {
-      if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+      if (!isWorkshopZoneEnabled(process.env)) {
         return workshopPublisherAdminHttpError('NOT_FOUND');
       }
       if (request.method !== 'GET' || request.body !== null || !hasNoQueryParameters(request)) {

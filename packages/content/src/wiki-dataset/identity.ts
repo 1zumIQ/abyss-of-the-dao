@@ -8,9 +8,9 @@ import {
 } from '@daoyuan/content/workshop-identity';
 
 /**
- * Wiki content identity: the Dataset and entry IDs of the Dataset contract and
- * the one boundary that maps them to legacy numeric applause IDs. This module
- * carries no document schema, so browser code can import it alone.
+ * Wiki content identity: the Dataset, entry and search scope names of the
+ * Dataset contract. This module carries no document schema, so browser code
+ * can import it alone.
  * See docs/architecture/wiki-datasets-and-workshop-publishing.md, "IDs, routes
  * and applause compatibility".
  */
@@ -36,6 +36,11 @@ export type WikiEntryId = z.infer<typeof wikiEntryIdSchema>;
 export const WIKI_ENTRY_KINDS = ['character', 'lore'] as const;
 export type WikiEntryKind = typeof WIKI_ENTRY_KINDS[number];
 export const wikiEntryKindSchema = z.enum(WIKI_ENTRY_KINDS);
+
+/** The longest search scope name a catalog key admits. */
+export const WIKI_SEARCH_SCOPE_MAX_LENGTH = 32;
+/** Pattern source of a search scope name. */
+export const WIKI_SEARCH_SCOPE_SOURCE = `[a-z][a-z0-9-]{0,${WIKI_SEARCH_SCOPE_MAX_LENGTH - 1}}`;
 
 /** Content references always name their Dataset: numeric IDs repeat across builtin Datasets. */
 export const wikiEntryReferenceSchema = z.object({
@@ -65,14 +70,14 @@ export function builtinWikiEntryId(id: number): WikiEntryId {
   return `${BUILTIN_WIKI_ENTRY_ID_PREFIX}${id}`;
 }
 
-/** The record number of a builtin entry ID; null for a Workshop ID or any other text. */
+/**
+ * The record number of a builtin entry ID; null for a Workshop ID or any other
+ * text. A builtin character's number is its permanent applause ID, but Lore
+ * reuses the numbers: Lore `wiki:241` of v49-v51 is not character 241.
+ */
 export function builtinWikiEntryNumber(id: string): number | null {
   const match = BUILTIN_ENTRY_ID_PATTERN.exec(id);
   return match === null ? null : Number(match[1]);
-}
-
-export function builtinWikiEntryReference(versionKey: string, id: number): WikiEntryReference {
-  return { datasetId: builtinWikiDatasetId(versionKey), id: builtinWikiEntryId(id) };
 }
 
 /**
@@ -83,21 +88,16 @@ export function wikiEntryReferenceKey({ datasetId, id }: WikiEntryReference): st
   return `${datasetId} ${id}`;
 }
 
-export function sameWikiEntryReference(left: WikiEntryReference, right: WikiEntryReference): boolean {
-  return left.datasetId === right.datasetId && left.id === right.id;
+/**
+ * The ID of a builtin record in the term index and the committed term
+ * summaries, `character:<name>` or `lore:<category>:<record number>`.
+ */
+export function characterTermRecordId(name: string): string {
+  return `character:${name}`;
 }
 
-/**
- * The legacy applause boundary. A builtin character `wiki:<n>` is applause
- * character `<n>`, the permanent registry number it keeps in every game
- * version. The kind is required because Lore reuses the numbers: Lore
- * `wiki:241` of v49-v51 is not character 241. Workshop entries have no
- * applause identity and never borrow a same-name builtin's.
- */
-export function applauseCharacterIdOfEntry(
-  entry: Readonly<{ kind: WikiEntryKind; id: string }>,
-): number | null {
-  if (entry.kind !== 'character') return null;
-  const number = builtinWikiEntryNumber(entry.id);
-  return number !== null && number > 0 ? number : null;
+export function loreTermRecordId({ category, id }: Readonly<{ category: string; id: number }>): string {
+  return `lore:${category}:${id}`;
 }
+
+export const LORE_TERM_RECORD_ID_PATTERN = /^lore:[^:]+:\d+$/;

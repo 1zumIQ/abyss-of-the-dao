@@ -9,7 +9,7 @@ import {
   VERSION_LABELS,
 } from '@daoyuan/content/versioning';
 import { CatalogShellLoadingState } from '@/app/composition/CatalogRouteLoading';
-import { LoreIndexRouteContent } from '@/app/composition/lore/LoreIndexRouteContent';
+import { LoreCatalogContent } from '@/app/composition/lore/LoreCatalogContent';
 import { loreIndexPath } from '@daoyuan/content/lore/routes';
 import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/metadata';
 import * as Effect from 'effect/Effect';
@@ -60,7 +60,7 @@ export default function LorePage({ params }: { params: Promise<LoreIndexPagePara
 
     return (
       <Suspense fallback={<CatalogShellLoadingState section="lore" />}>
-        <LoreIndexRouteContent version={version} />
+        <LoreCatalogContent version={version} />
       </Suspense>
     );
   }));

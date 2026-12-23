@@ -43,6 +43,7 @@
     "./ui/display/RelationsPanel": "./src/ui/display/RelationsPanel.tsx",
     "./ui/display/ReplacementEntryView": "./src/ui/display/ReplacementEntryView.tsx",
     "./ui/display/ResolutionEvidence": "./src/ui/display/ResolutionEvidence.tsx",
+    "./ui/display/ReviewFeedbackItems": "./src/ui/display/ReviewFeedbackItems.tsx",
     "./ui/display/ReviewSection": "./src/ui/display/ReviewSection.tsx",
     "./ui/display/SeverityBadge": "./src/ui/display/SeverityBadge.tsx",
     "./ui/publication-operations": "./src/ui/publication-operations.tsx",

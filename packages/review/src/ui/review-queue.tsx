@@ -28,7 +28,8 @@ import {
   AdministrationToolbar,
 } from '@daoyuan/workshop-administration/ui/administration-list';
 import { DeskTypeFilter, DeskUnavailableRows } from './desk-list';
-import { formatAbsoluteTime, formatWaitingDuration } from './display/format';
+import { formatAbsoluteTime } from '@daoyuan/release-presentation/domain/format-time';
+import { formatWaitingDuration } from './display/format';
 
 type ReviewQueueProps = Readonly<{
   queue: ReviewQueueTransportV1;

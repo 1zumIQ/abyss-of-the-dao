@@ -8,8 +8,6 @@ import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   listWorkshopPackageReleaseGovernanceQuerySchemaV1,
   workshopModerationPackageRecordIdSchema,
-  workshopPackageReleaseGovernancePackageSchemaV1,
-  workshopPackageReleaseGovernanceReadModelSchemaV1,
   type WorkshopPackageReleaseGovernanceReadModelV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -39,14 +37,7 @@ export function readWorkshopPackageReleases(
       rawPackageRecordId,
     );
     const query = listWorkshopPackageReleaseGovernanceQuerySchemaV1.parse(rawQuery);
-    const result = yield* awaitPort(persistence.readPackageReleases(
-      transaction,
-      packageRecordId,
-      query,
-    ));
-    return result === null
-      ? null
-      : workshopPackageReleaseGovernanceReadModelSchemaV1.parse(result);
+    return yield* awaitPort(persistence.readPackageReleases(transaction, packageRecordId, query));
   }));
 }
 
@@ -66,10 +57,7 @@ export function readWorkshopPackageReleaseGovernancePackage(
     const packageRecordId = workshopModerationPackageRecordIdSchema.parse(
       rawPackageRecordId,
     );
-    const result = yield* awaitPort(persistence.readPackage(transaction, packageRecordId));
-    return result === null
-      ? null
-      : workshopPackageReleaseGovernancePackageSchemaV1.parse(result);
+    return yield* awaitPort(persistence.readPackage(transaction, packageRecordId));
   }));
 }
 

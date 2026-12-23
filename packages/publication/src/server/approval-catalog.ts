@@ -12,7 +12,7 @@ import { workshopApprovalCardManifests } from '@daoyuan/database/workshop/schema
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
-import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 
 import {
@@ -44,14 +44,14 @@ function approvalCatalogHash(catalog: TrustedCatalogSnapshotDataV2): string {
   const remembered = verifiedCatalogHashes.get(catalog);
   if (remembered !== undefined) return remembered;
   // The catalog is already validated; hash its envelope as the review froze it.
-  return canonicalJsonIdentity({
+  return canonicalJsonSha256({
     schemaVersion: trustedCatalogSnapshotCodec.schemaVersion,
     data: catalog,
-  }).sha256;
+  });
 }
 
 function verifiedCardManifest(row: ApprovalCardManifestRecord): TrustedCardManifestV1 {
-  if (canonicalJsonIdentity(row.manifestEnvelope).sha256 !== row.manifestHash) {
+  if (canonicalJsonSha256(row.manifestEnvelope) !== row.manifestHash) {
     throw new ApprovalCatalogIntegrityError('Approval CardManifest does not match its hash');
   }
   return deepFreeze(approvalCardManifestCodec.decode(row.manifestEnvelope).data);
@@ -70,7 +70,7 @@ export function approvalCatalogReference(catalog: TrustedCatalogSnapshotDataV2):
   const cardManifests = catalog.cardManifests.map((manifest) => {
     const manifestEnvelope = approvalCardManifestCodec.encode(manifest);
     return Object.freeze({
-      manifestHash: canonicalJsonIdentity(manifestEnvelope).sha256,
+      manifestHash: canonicalJsonSha256(manifestEnvelope),
       manifestEnvelope,
     });
   });

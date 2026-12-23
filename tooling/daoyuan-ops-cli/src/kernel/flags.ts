@@ -28,7 +28,8 @@ export type ParsedFlags =
   | Readonly<{ ok: true; input: Record<string, unknown> }>
   | Readonly<{ ok: false; issues: readonly FlagIssue[] }>;
 
-function kebab(key: string): string {
+/** The flag spelling of a camelCase input key. */
+export function kebab(key: string): string {
   return key.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`);
 }
 
@@ -119,7 +120,8 @@ export function parseFlags(tokens: readonly string[], input: z.ZodObject): Parse
   };
 }
 
-function quote(value: string): string {
+/** `value` as one shell word. */
+export function quote(value: string): string {
   return /^[\w@%+=:,./-]+$/u.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
 }
 

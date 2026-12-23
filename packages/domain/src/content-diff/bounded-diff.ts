@@ -5,10 +5,13 @@ import {
   assetIdSchema,
   assetPathSchemaV1,
   entryIdSchema,
+  stylePathSchemaV1,
+  displayTextSchema,
+  workshopRelationKindSchema,
 } from '@daoyuan/domain/mod-content/primitives';
-import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
-import { packageIdentitySchemaV1, semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
+import { packageIdentitySchemaV1 } from '@daoyuan/domain/mod-content/manifest';
+import { semverRangeSchema } from '@daoyuan/domain/mod-content/semver-policy';
 import {
   byWorkshopEntryContentVersion,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
@@ -18,7 +21,6 @@ import {
 } from '@daoyuan/domain/entry-content';
 
 import {
-  reviewDiffDataSchemaV1,
   reviewDiffSummarySchemaV1,
   type ReviewDiffDataV1,
   type ReviewAssetDiffV1,
@@ -26,6 +28,8 @@ import {
   type ReviewJsonValueChangeV1,
   type ReviewRelationDiffV1,
   type ReviewTextFileDiffV1,
+  assetChangeMatchesIdentity,
+  textFileChangeMatchesPositions,
 } from './diff';
 
 export const WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS = Object.freeze({
@@ -96,7 +100,7 @@ const reviewDiffBoundedSemverRangeSchema = semverRangeSchema
     ),
     'Diff SemVer range exceeds its transport byte budget',
   );
-const reviewDiffBoundedStylePathSchema = draftStylePathSchemaV1
+const reviewDiffBoundedStylePathSchema = stylePathSchemaV1
   .max(WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.stylePathBytes)
   .refine(
     (value) => hasTransportStringByteLength(
@@ -105,8 +109,7 @@ const reviewDiffBoundedStylePathSchema = draftStylePathSchemaV1
     ),
     'Diff style path exceeds its transport byte budget',
   );
-const reviewDiffBoundedAssetLabelSchema = normalizedTextSchema
-  .max(256)
+const reviewDiffBoundedAssetLabelSchema = displayTextSchema
   .refine(
     (value) => hasTransportStringByteLength(
       value,
@@ -152,7 +155,7 @@ const reviewEntryFieldChangeTransportSchemaV1 = z.object({
 
 const reviewRelationDiffTransportSchemaV1 = z.object({
   kind: z.enum(['added', 'removed', 'changed']),
-  relation: z.enum(['dependency', 'conflict']),
+  relation: workshopRelationKindSchema,
   targetId: reviewDiffBoundedRelationTextSchema,
   beforeRange: reviewDiffBoundedSemverRangeSchema.nullable(),
   afterRange: reviewDiffBoundedSemverRangeSchema.nullable(),
@@ -268,12 +271,7 @@ const reviewAssetDiffTransportSchemaV1 = z.discriminatedUnion('kind', [
     }
   }),
 ]).superRefine((change, context) => {
-  const identityMatches = change.kind === 'added'
-    ? change.after.assetId === change.assetId
-    : change.kind === 'removed'
-      ? change.before.assetId === change.assetId
-      : change.before.assetId === change.assetId && change.after.assetId === change.assetId;
-  if (!identityMatches) {
+  if (!assetChangeMatchesIdentity(change)) {
     context.addIssue({
       code: 'custom',
       path: ['assetId'],
@@ -296,12 +294,7 @@ const reviewTextFileDiffTransportSchemaV1 = z.object({
   beforeByteLength: z.number().int().nonnegative().safe(),
   afterByteLength: z.number().int().nonnegative().safe(),
 }).superRefine((change, context) => {
-  const validIndices = change.kind === 'added'
-    ? change.beforeIndex === null && change.afterIndex !== null
-    : change.kind === 'removed'
-      ? change.beforeIndex !== null && change.afterIndex === null
-      : change.beforeIndex !== null && change.afterIndex !== null;
-  if (!validIndices) {
+  if (!textFileChangeMatchesPositions(change)) {
     context.addIssue({
       code: 'custom',
       path: ['kind'],
@@ -512,13 +505,6 @@ function refineReviewDiffDataTransport(
   }
 }
 
-/**
- * Browser-safe diff metadata. Full before/after bodies remain server-only.
- * Shipped V1 names entry-content 1 kinds. The Review and Authoring diff
- * transports each own only the envelope around it.
- */
-export const reviewDiffDataTransportSchemaV1 = reviewDiffDataTransportShape(workshopEntryKindSchemaAt(1))
-  .superRefine(refineReviewDiffDataTransport);
 /**
  * V2 names its entry-content version (`contentVersion`) and the kinds of that
  * version; a reader rejects a version it does not know.
@@ -750,9 +736,8 @@ function projectTextFileChange(change: ReviewTextFileDiffV1) {
 }
 
 export function projectReviewDiffDataTransport(
-  raw: ReviewDiffDataV1,
+  diff: ReviewDiffDataV1,
 ): ReviewDiffDataTransport {
-  const diff = reviewDiffDataSchemaV1.parse(raw);
   const valueBudget: ValueProjectionBudget = { visibleCount: 0 };
   const valueChangeTotal = diff.packageChanges.length
     + diff.assetChanges.reduce(
@@ -826,9 +811,6 @@ export function projectReviewDiffDataTransport(
   });
 }
 
-export type ReviewDiffDataTransportV1 = z.infer<
-  typeof reviewDiffDataTransportSchemaV1
->;
 export type ReviewDiffDataTransport = z.infer<
   typeof reviewDiffDataTransportSchemaV2
 >;

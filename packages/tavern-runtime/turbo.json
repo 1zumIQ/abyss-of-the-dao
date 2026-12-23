@@ -33,6 +33,7 @@
         "$TURBO_ROOT$/packages/config/tsconfig/next.json",
         "$TURBO_ROOT$/apps/scripts/src/entrypoints/workshop-bootstrap.ts",
         "$TURBO_ROOT$/apps/scripts/src/entrypoints/workshop-controller.ts",
+        "$TURBO_ROOT$/apps/scripts/src/entrypoints/workshop-registration.ts",
         "$TURBO_ROOT$/packages/previewer/package.json",
         "$TURBO_ROOT$/packages/previewer/tsconfig.json",
         "$TURBO_ROOT$/packages/previewer/src/domain/tavern-apply-rejection.ts",

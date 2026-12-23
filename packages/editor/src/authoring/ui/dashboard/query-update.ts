@@ -1,13 +1,9 @@
-import type { WorkshopAuthoringDashboardQueryV1 } from '@daoyuan/editor/authoring/domain/dashboard-page';
+import {
+  AUTHORING_DASHBOARD_STAT_SELECTIONS,
+  type WorkshopAuthoringDashboardQueryV1,
+} from '@daoyuan/editor/authoring/domain/dashboard-page';
 
 type Query = WorkshopAuthoringDashboardQueryV1;
-
-// What each overview stat already selects, matching the server's filter semantics.
-const STAT_TYPES: Partial<Record<Query['stat'], Query['type']>> = { owned: 'mod', dlc: 'dlc' };
-const STAT_STAGES: Partial<Record<Query['stat'], readonly Query['stage'][]>> = {
-  drafts: ['draft', 'validating'],
-  review: ['awaiting_review'],
-};
 
 /**
  * Applies a filter change from the overview, the menu or the search, returning to the first page. A
@@ -16,8 +12,7 @@ const STAT_STAGES: Partial<Record<Query['stat'], readonly Query['stage'][]>> = {
  */
 export function updateDashboardQuery(query: Query, update: Partial<Query>): Query {
   const next = { ...query, ...update, offset: 0 };
-  const statType = STAT_TYPES[next.stat];
-  const statStages = STAT_STAGES[next.stat];
+  const { type: statType, stages: statStages } = next.stat === 'all' ? {} : AUTHORING_DASHBOARD_STAT_SELECTIONS[next.stat];
   const typeConflict = statType !== undefined && next.type !== 'all' && next.type !== statType;
   const stageConflict = statStages !== undefined && next.stage !== 'all' && !statStages.includes(next.stage);
   if (!typeConflict && !stageConflict) return next;

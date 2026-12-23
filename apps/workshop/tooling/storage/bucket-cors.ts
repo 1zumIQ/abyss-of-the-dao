@@ -4,20 +4,15 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
-import { previewOrigin } from '@daoyuan/cli/target';
+import type { BucketScope } from '@daoyuan/app-manifest/provisions';
+import { TARGET_SITE_ORIGINS, type CloudflareAccountCredentials, type Target } from '@daoyuan/cli/target';
+import { WRANGLER_ISOLATION, WRANGLER_LOG_DIRECTORY } from '@daoyuan/workers-builds/environment';
 import { z } from 'zod';
+
+import { WORKSHOP_BUCKET_NAMES } from './bucket-names';
 
 const execFileAsync = promisify(execFile);
 
-const bucketCorsTargetSchema = z.enum(['preview', 'production']);
-export type BucketCorsTarget = z.infer<typeof bucketCorsTargetSchema>;
-type BucketCorsScope = 'private' | 'public';
-
-/** The target account's Cloudflare credentials, as each environment file holds them. */
-const cloudflareCredentialsSchema = z.object({
-  CLOUDFLARE_ACCOUNT_ID: z.string().regex(/^[a-f0-9]{32}$/u),
-  CLOUDFLARE_API_TOKEN: z.string().min(1),
-});
 
 const corsRuleSchema = z.strictObject({
   allowed: z.strictObject({
@@ -33,12 +28,12 @@ const corsPolicySchema = z.strictObject({
 });
 
 export type BucketCorsPolicy = z.infer<typeof corsPolicySchema>;
-export type BucketCorsConfiguration = Readonly<{
+type BucketCorsConfiguration = Readonly<{
   bucketName: string;
   origins: readonly string[];
   policy: BucketCorsPolicy;
-  scope: BucketCorsScope;
-  target: BucketCorsTarget;
+  scope: BucketScope;
+  target: Target;
 }>;
 export type BucketCorsDependencies = Readonly<{
   readPolicy(): Promise<BucketCorsPolicy>;
@@ -47,19 +42,30 @@ export type BucketCorsDependencies = Readonly<{
 }>;
 /** What a sync observed: `current`, `drift` left in place, or `applied` and read back. */
 type BucketCorsSyncState = 'current' | 'drift' | 'applied';
-export type BucketCorsSyncResult = Readonly<{
-  target: BucketCorsTarget;
-  scope: BucketCorsScope;
+type BucketCorsSyncResult = Readonly<{
+  target: Target;
+  scope: BucketScope;
   bucketName: string;
   allowedOrigins: readonly string[];
   state: BucketCorsSyncState;
 }>;
 
-export function workshopBucketCorsOrigins(
-  target: BucketCorsTarget,
-): readonly string[] {
-  if (target === 'production') return ['https://daoyuan.mayuworld.com'];
-  return [previewOrigin(), 'http://127.0.0.1:3000', 'http://127.0.0.1:3001', 'http://localhost:3001'];
+function workshopBucketCorsOrigins(target: Target): readonly string[] {
+  const site = TARGET_SITE_ORIGINS[target];
+  if (target === 'production') return [site];
+  return [site, 'http://127.0.0.1:3000', 'http://127.0.0.1:3001', 'http://localhost:3001'];
+}
+
+/** What one Workshop bucket must allow: browser reads from the target's own site. */
+export function workshopBucketCorsConfiguration(scope: BucketScope, target: Target): BucketCorsConfiguration {
+  const origins = workshopBucketCorsOrigins(target);
+  return {
+    bucketName: WORKSHOP_BUCKET_NAMES[scope][target],
+    origins,
+    policy: { rules: [{ allowed: { methods: ['GET'], origins: [...origins] } }] },
+    scope,
+    target,
+  };
 }
 
 function fingerprint(policy: BucketCorsPolicy): string {
@@ -126,13 +132,9 @@ export function decodeWranglerCorsList(output: string): BucketCorsPolicy {
 
 /** A Wrangler process environment holding only the target account's credentials. */
 export function wranglerCliEnvironment(
-  values: Readonly<Record<string, string | undefined>>,
-  baseEnvironment: Readonly<Record<string, string | undefined>> = process.env,
+  { accountId, apiToken }: CloudflareAccountCredentials,
+  baseEnvironment: Readonly<Record<string, string | undefined>>,
 ): NodeJS.ProcessEnv {
-  const {
-    CLOUDFLARE_ACCOUNT_ID: accountId,
-    CLOUDFLARE_API_TOKEN: apiToken,
-  } = cloudflareCredentialsSchema.parse(values);
   const environment = { ...baseEnvironment } as NodeJS.ProcessEnv;
   for (const name of Object.keys(environment)) {
     if (name.startsWith('CLOUDFLARE_')) environment[name] = '';
@@ -140,9 +142,8 @@ export function wranglerCliEnvironment(
   return Object.assign(environment, {
     CLOUDFLARE_ACCOUNT_ID: accountId,
     CLOUDFLARE_API_TOKEN: apiToken,
-    CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
-    CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
-    WRANGLER_LOG_PATH: join(tmpdir(), 'daoyuan-wrangler-logs'),
+    ...WRANGLER_ISOLATION,
+    WRANGLER_LOG_PATH: WRANGLER_LOG_DIRECTORY,
   });
 }
 
@@ -150,7 +151,7 @@ export function wranglerCliEnvironment(
 export function createWranglerCorsDependencies(
   configuration: Pick<BucketCorsConfiguration, 'bucketName'>,
   options: Readonly<{
-    credentials: Readonly<Record<string, string | undefined>>;
+    credentials: CloudflareAccountCredentials;
     baseEnvironment: Readonly<Record<string, string | undefined>>;
     projectRoot: string;
     log(message: string): void;

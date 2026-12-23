@@ -1,10 +1,10 @@
-import * as ReactMarkdownModule from 'react-markdown';
-import type {
-  Components,
-  Options,
-  UrlTransform,
+import ReactMarkdown, {
+  defaultUrlTransform,
+  type Components,
+  type Options,
+  type UrlTransform,
 } from 'react-markdown';
-import * as remarkGfmModule from 'remark-gfm';
+import remarkGfm from 'remark-gfm';
 
 type MarkdownHeading = 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
 
@@ -22,23 +22,6 @@ export interface MarkdownProps {
   label?: string;
 }
 
-function unwrapDefault<Value>(value: unknown): Value {
-  let current = value;
-  while (current && typeof current === 'object' && 'default' in current) {
-    const next = (current as { default: unknown }).default;
-    if (next === current) break;
-    current = next;
-  }
-  return current as Value;
-}
-
-const ReactMarkdown = unwrapDefault<typeof ReactMarkdownModule.default>(
-  ReactMarkdownModule.default ?? ReactMarkdownModule,
-);
-const remarkGfm = unwrapDefault<typeof remarkGfmModule.default>(
-  remarkGfmModule.default ?? remarkGfmModule,
-);
-
 const markdownHeadingComponents: Pick<Components, MarkdownHeading> = {
   h1: 'h2',
   h2: 'h3',
@@ -48,7 +31,7 @@ const markdownHeadingComponents: Pick<Components, MarkdownHeading> = {
   h6: 'h6',
 };
 
-export const defaultMarkdownUrlTransform = ReactMarkdownModule.defaultUrlTransform;
+export const defaultMarkdownUrlTransform = defaultUrlTransform;
 
 /** Neutral DaoYuan Markdown structure; each surface still owns trust and business plugins. */
 export function Markdown({

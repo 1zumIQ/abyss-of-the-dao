@@ -2,10 +2,8 @@ import 'server-only';
 
 import { parseReleaseGovernanceQuery } from '@/app/workshop/_lib/governance-query';
 
-import { z } from 'zod';
 
 import {
-  workshopModerationPackageRecordIdSchema,
   workshopPackageReleaseGovernanceResponseCodec,
 } from '@daoyuan/workshop-governance/moderation/domain';
 import {
@@ -25,17 +23,15 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { createWorkshopModerationReader } from './reader';
 import {
   openWorkshopModerationRequest,
+  packageParametersSchema,
   respondWorkshopModerationRoute,
-  workshopModerationHttpError,
-  workshopModerationJsonResponse,
   type WorkshopModerationHandlerDependencies,
+  workshopModerationHttpError,
+  workshopModerationValidatedJsonResponse,
 } from './http';
 
 type DynamicParameters = Readonly<Record<string, string>>;
 
-const packageParametersSchema = z.object({
-  packageRecordId: workshopModerationPackageRecordIdSchema,
-});
 export function createReleaseGovernanceHandlers(
   dependencies: WorkshopModerationHandlerDependencies,
 ) {
@@ -72,7 +68,8 @@ export function createReleaseGovernanceHandlers(
             ),
           ));
           if (model === null) return workshopModerationHttpError('NOT_FOUND');
-          return workshopModerationJsonResponse(
+          // The persistence adapter validated the model it built.
+          return workshopModerationValidatedJsonResponse(
             workshopPackageReleaseGovernanceResponseCodec,
             model,
           );

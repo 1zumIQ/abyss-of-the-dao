@@ -86,8 +86,6 @@ describe('browser local Preview WASM resolver kernel', () => {
 
     expect(resolverWasm.initialize).toHaveBeenCalledTimes(2);
     expect(resolverWasm.solveJson).toHaveBeenCalledTimes(2);
-    expect(kernel.memoryByteLength())
-      .toBe(memory.buffer.byteLength);
   });
 
   it('initializes the disposable kernel from a provider-owned WASM URL', async () => {
@@ -154,7 +152,6 @@ describe('browser local Preview WASM resolver kernel', () => {
             kind: 'result',
             requestId: request.requestId,
             output,
-            memoryByteLength: 65_536,
           }),
         });
         for (const listener of this.messages) listener(event);
@@ -181,7 +178,6 @@ describe('browser local Preview WASM resolver kernel', () => {
     expect(workers[1]?.requests).toHaveLength(1);
     workers[1]?.resolveLatest({ status: 'newest' });
     await expect(newestSolve).resolves.toEqual({ status: 'newest' });
-    expect(subject.memoryByteLength()).toBe(65_536);
 
     const sequentialSolve = subject.solve(solverInput);
     expect(workers).toHaveLength(2);
@@ -247,10 +243,9 @@ describe('browser local Preview WASM resolver kernel', () => {
     const selected = subject.solve(solverInput);
     expect(workers).toHaveLength(3);
     // A reply from a failed Worker never settles a later selection.
-    workers[1]!.reply({ kind: 'result', requestId: workers[2]!.requests[0]!.requestId, output: { status: 'stale' }, memoryByteLength: 1 });
-    workers[2]!.reply({ kind: 'result', requestId: workers[2]!.requests[0]!.requestId, output: { status: 'resolved' }, memoryByteLength: 65_536 });
+    workers[1]!.reply({ kind: 'result', requestId: workers[2]!.requests[0]!.requestId, output: { status: 'stale' } });
+    workers[2]!.reply({ kind: 'result', requestId: workers[2]!.requests[0]!.requestId, output: { status: 'resolved' } });
     await expect(selected).resolves.toEqual({ status: 'resolved' });
-    expect(subject.memoryByteLength()).toBe(65_536);
   });
 
   it.each([

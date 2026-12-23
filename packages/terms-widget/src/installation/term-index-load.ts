@@ -5,7 +5,7 @@ import {
   withHostReadDeadline,
   type HostOperationScope,
 } from '@daoyuan/tavern-runtime/host-operations';
-import { z } from 'zod';
+import { schemaVersionLabel } from '@daoyuan/schema/versioned-envelope';
 
 const TERM_INDEX_FETCH_TIMEOUT_MS = 20_000;
 
@@ -77,7 +77,7 @@ export async function loadTermIndex(scope: HostOperationScope, indexUrl: string)
   try {
     return termIndexCodec.decode(response.persisted).data;
   } catch (error) {
-    const schemaVersion = persistedSchemaVersionLabel(response.persisted);
+    const schemaVersion = schemaVersionLabel(response.persisted);
     throw new TermIndexLoadError(
       'schema',
       indexUrl,
@@ -85,15 +85,4 @@ export async function loadTermIndex(scope: HostOperationScope, indexUrl: string)
       { cause: error, httpStatus: response.status },
     );
   }
-}
-
-const persistedSchemaVersionSchema = z.object({
-  schemaVersion: z.union([z.number(), z.string()]),
-});
-const persistedSchemaVersionPresenceSchema = z.object({ schemaVersion: z.unknown() });
-
-function persistedSchemaVersionLabel(value: unknown): string {
-  const parsed = persistedSchemaVersionSchema.safeParse(value);
-  if (parsed.success) return String(parsed.data.schemaVersion);
-  return persistedSchemaVersionPresenceSchema.safeParse(value).success ? 'invalid' : 'missing';
 }

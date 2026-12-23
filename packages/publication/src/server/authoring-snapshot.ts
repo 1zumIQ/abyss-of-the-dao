@@ -1,15 +1,13 @@
 import 'server-only';
 
+import type { PublicationEnvironment } from '@daoyuan/publication/domain/shared';
 import {
   submissionContentCodec,
   type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 
-import {
-  packageReleaseAuthoringSnapshotDataSchemaV3,
-  type PackageReleaseAuthoringSnapshotDataV3,
-} from '@daoyuan/domain/submission/published-authoring-snapshot';
+import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission/published-authoring-snapshot';
 import {
   type PublicationSourceLineageV1,
 } from '@daoyuan/publication/domain/build-plan';
@@ -33,10 +31,10 @@ export class PublicationAuthoringSnapshotError extends Error {
 export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
   releaseId: string;
   sourceLineage: PublicationSourceLineageV1;
-  environment: 'preview' | 'production';
+  environment: PublicationEnvironment;
   submissionContent: StoredSubmissionContentData;
   releaseAssets: Readonly<Record<string, NormalizedPrivateImageMetadataV1>>;
-}>): PackageReleaseAuthoringSnapshotDataV3 {
+}>): ReturnType<typeof packageReleaseAuthoringSnapshotCodec.encode> {
   const {
     releaseId,
     sourceLineage,
@@ -86,7 +84,7 @@ export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
       },
     )),
   });
-  return packageReleaseAuthoringSnapshotDataSchemaV3.parse({
+  return packageReleaseAuthoringSnapshotCodec.encode({
     releaseId,
     packageRecordId: sourceLineage.packageRecordId,
     packageId: sourceLineage.packageId,

@@ -15,14 +15,16 @@ import { workshopTaggedAuthoringEntryUnion } from '@daoyuan/domain/entry-content
 
 import {
   assertNoLegacyInlineEntryContent,
+  authoringDraftBasicSliceValueSchemaV1,
   authoringDraftDataSchema,
   authoringDraftDataSchemaV1,
   authoringDraftOpeningPresetsSliceValueSchemaV2,
+  authoringDraftRelationsSliceValueSchemaV1,
   draftEntrySchemaV1,
-  draftStylePathSchemaV1,
   type AuthoringDraftData,
   type AuthoringDraftEntry,
 } from './draft';
+import { stylePathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { entryIdSchema } from './primitives';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
 
@@ -47,7 +49,7 @@ const authoringDraftSliceAddressSchemaV1 = z.discriminatedUnion('kind', [
   }),
   z.strictObject({
     kind: z.literal('style'),
-    itemKey: draftStylePathSchemaV1,
+    itemKey: stylePathSchemaV1,
   }),
 ]);
 
@@ -83,18 +85,6 @@ export type AuthoringDraftSliceDataV1 = z.infer<
   typeof authoringDraftSliceDataSchemaV1
 >;
 
-const basicDraftSliceValueSchemaV1 = z.strictObject({
-  version: authoringDraftDataSchema.shape.version,
-  displayName: authoringDraftDataSchema.shape.displayName,
-  summary: authoringDraftDataSchema.shape.summary,
-  tags: authoringDraftDataSchema.shape.tags,
-});
-
-const relationsDraftSliceValueSchemaV1 = z.strictObject({
-  dependencies: authoringDraftDataSchema.shape.dependencies,
-  conflicts: authoringDraftDataSchema.shape.conflicts,
-});
-
 /**
  * Slice v3 entry and ordering values carry their own entry-content tag; the
  * opening preset order keeps its own slice.
@@ -105,7 +95,7 @@ const entryDraftSliceValueSchemaV4 = workshopTaggedAuthoringEntryUnion('draft');
 const orderingDraftSliceValueSchemaV3 = byWorkshopEntryContentVersion((version) => z.strictObject({
   contentVersion: z.literal(version),
   ...workshopEntryOrderingShapeAt(version),
-  styleOrder: z.array(draftStylePathSchemaV1),
+  styleOrder: z.array(stylePathSchemaV1),
 }));
 
 /**
@@ -167,14 +157,14 @@ export function parseAuthoringDraftSlice(
         kind: 'basic',
         itemKey: '',
         present: true,
-        value: basicDraftSliceValueSchemaV1.parse(data.value),
+        value: authoringDraftBasicSliceValueSchemaV1.parse(data.value),
       });
     case 'relations':
       return Object.freeze({
         kind: 'relations',
         itemKey: '',
         present: true,
-        value: relationsDraftSliceValueSchemaV1.parse(data.value),
+        value: authoringDraftRelationsSliceValueSchemaV1.parse(data.value),
       });
     case 'readme':
       return Object.freeze({

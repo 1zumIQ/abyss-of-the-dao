@@ -10,6 +10,7 @@ import {
 
 import { workshopRegistryMetadataQueueNames } from '@/platform/registry-metadata-queue-topology';
 
+import { MAINTENANCE_CRON, RECONCILIATION_CRON } from './cron-topology';
 import { WORKSHOP_CLEANUP_QUEUE_MAX_RETRIES, workshopCleanupQueueNames } from './cleanup-queue-topology';
 
 type QueueConfiguration = Readonly<{
@@ -17,11 +18,16 @@ type QueueConfiguration = Readonly<{
   consumers: readonly Readonly<{ queue: string; dead_letter_queue?: string; max_retries?: number }>[];
 }>;
 
-async function queueConfiguration(environment: 'preview' | 'production'): Promise<QueueConfiguration> {
+type WorkerConfiguration = Readonly<{
+  queues: QueueConfiguration;
+  triggers: Readonly<{ crons: readonly string[] }>;
+}>;
+
+async function workerConfiguration(environment: 'preview' | 'production'): Promise<WorkerConfiguration> {
   const source = parseJsonc(
     await readFile(new URL('../../../../wrangler.jsonc', import.meta.url), 'utf8'),
-  ) as { env: Record<string, { queues: QueueConfiguration }> };
-  return source.env[environment]!.queues;
+  ) as { env: Record<string, WorkerConfiguration> };
+  return source.env[environment]!;
 }
 
 describe('Workshop Queue topology', () => {
@@ -35,7 +41,7 @@ describe('Workshop Queue topology', () => {
   it.each(['preview', 'production'] as const)(
     'gives the %s consumers the delivery limits their failure reports count to',
     async (environment) => {
-      const { consumers } = await queueConfiguration(environment);
+      const { consumers } = (await workerConfiguration(environment)).queues;
       const names = workshopCleanupQueueNames[environment];
       const topics = Object.keys(names) as (keyof typeof names)[];
 
@@ -49,7 +55,7 @@ describe('Workshop Queue topology', () => {
   it.each(['preview', 'production'] as const)(
     'routes exactly the Queues the %s Worker consumes and produces',
     async (environment) => {
-      const { producers, consumers } = await queueConfiguration(environment);
+      const { producers, consumers } = (await workerConfiguration(environment)).queues;
       const routed = [
         ...Object.values(workshopCleanupQueueNames[environment]),
         workshopRegistryMetadataQueueNames[environment],
@@ -62,4 +68,11 @@ describe('Workshop Queue topology', () => {
       }
     },
   );
+});
+
+describe('Workshop Cron topology', () => {
+  it.each(['preview', 'production'] as const)('triggers exactly the passes the %s Worker runs', async (environment) => {
+    const { triggers } = await workerConfiguration(environment);
+    expect([...triggers.crons].sort()).toEqual([RECONCILIATION_CRON, MAINTENANCE_CRON].sort());
+  });
 });

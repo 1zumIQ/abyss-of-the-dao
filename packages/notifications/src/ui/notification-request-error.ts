@@ -1,6 +1,6 @@
 import type { FailureOutcome } from '@daoyuan/monitoring/failure-facts';
 import type { FailureReportInput } from '@daoyuan/monitoring/failure-report';
-import { requestFailureStage, type RequestFailureReason, type RequestFailureStage } from '@daoyuan/monitoring/request-failure';
+import { requestFailureOutcome, requestFailureStage, type RequestFailureReason, type RequestFailureStage } from '@daoyuan/monitoring/request-failure';
 import type { NotificationErrorCode } from '@daoyuan/notifications/contracts';
 import type { DiagnosticsUpload } from '@daoyuan/ui/diagnostics-upload';
 
@@ -56,23 +56,20 @@ export class NotificationRequestError extends Error {
     this.diagnosticId = this.failureId;
   }
 
+  /** The operation's name in uploaded events and copied reports, which support joins by it. */
+  get reportOperation(): `notifications_${NotificationRequestOperation}` {
+    return `notifications_${this.operation}`;
+  }
+
   /** A write's state effect in the words every failure record and copied report uses; `null` for a read. */
   get outcome(): FailureOutcome | null {
     return WRITE_OPERATIONS.has(this.operation) ? notificationWriteOutcome(this) : null;
   }
 }
 
-/**
- * Whether a failed write is known not to have been applied. A lost response,
- * an undecodable one or a server error does not prove that nothing changed.
- */
+/** Whether a failed write is known not to have been applied; an error of another kind proves nothing. */
 export function notificationWriteOutcome(error: unknown): Extract<FailureOutcome, 'rejected' | 'unknown'> {
-  return error instanceof NotificationRequestError
-    && error.reason === 'http-status'
-    && error.status !== null
-    && error.status < 500
-    ? 'rejected'
-    : 'unknown';
+  return error instanceof NotificationRequestError ? requestFailureOutcome(error.reason, error.status) : 'unknown';
 }
 
 /** Records unexpected failures; apps pass their consented browser reporter. */

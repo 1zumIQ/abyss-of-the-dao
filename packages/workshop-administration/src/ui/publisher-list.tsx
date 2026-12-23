@@ -54,7 +54,7 @@ export function PublisherList({
             ['all', translateCopy("publisherlist.all")],
             ['active', translateCopy("active")],
             ['banned', translateCopy("banned")],
-          ] as const).map(([value, label]) => ({ value, label, href: publisherAdministrationListRoute({ role: query.role, search: query.search, status: value }) }))}
+          ] as const).map(([value, label]) => ({ value, label, href: publisherAdministrationListRoute({ ...query, cursor: null, status: value }) }))}
           value={query.status}
         />
         <AdministrationFilter
@@ -63,7 +63,7 @@ export function PublisherList({
             ['all', translateCopy("publisherlist.all")],
             ['moderator', translateCopy("reviewer")],
             ['admin', translateCopy("administrator")],
-          ] as const).map(([value, label]) => ({ value, label, href: publisherAdministrationListRoute({ role: value, search: query.search, status: query.status }) }))}
+          ] as const).map(([value, label]) => ({ value, label, href: publisherAdministrationListRoute({ ...query, cursor: null, role: value }) }))}
           value={query.role}
         />
         <AdministrationResultCount count={publishers.items.length} />

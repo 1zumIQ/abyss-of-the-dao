@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { developmentPort, developmentZones } from '@daoyuan/config/development-ports';
 import { describe, expect, it } from 'vitest';
 
 const root = process.cwd();
@@ -84,5 +85,26 @@ describe('Node.js runtime guards', () => {
     expect(result.status, starter).toBe(1);
     expect(`${result.stdout}${result.stderr}`, starter)
       .toContain(`Workers Build requires Node.js ${expectedNodeVersion}. Found 0.0.0`);
+  });
+});
+
+describe('the background service script', () => {
+  const services = (offset: string, ...args: readonly string[]) => runProcess('env', [
+    `DAOYUAN_DEV_PORT_OFFSET=${offset}`, 'bash', 'tooling/agent-environment/services.sh', ...args,
+  ], root);
+
+  it('probes every zone at the port the launcher gives it', async () => {
+    const { status, stdout } = await services('20000', 'status');
+    expect(status).toBe(0);
+    const env = { DAOYUAN_DEV_PORT_OFFSET: '20000' };
+    expect(stdout.trim().split('\n').slice(1).map((line) => line.replace(/ (?:un)?(?:ready|available) /u, ' ')))
+      .toEqual(developmentZones.map((zone) => `${zone} http://127.0.0.1:${developmentPort(zone, env)}`));
+  });
+
+  it('refuses an offset the launcher refuses and an unknown zone before starting anything', async () => {
+    const [offset, zone] = await Promise.all([services('abc', 'start'), services('0', 'start', '--zone=nowhere')]);
+    expect([offset.status, zone.status]).toEqual([1, 1]);
+    expect(offset.stderr).toContain('DAOYUAN_DEV_PORT_OFFSET');
+    expect(zone.stderr).toContain('unknown zone: nowhere');
   });
 });

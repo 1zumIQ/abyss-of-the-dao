@@ -1,6 +1,6 @@
 'use client';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
@@ -52,6 +52,7 @@ import {
 import {
   useDraftDiffProjection,
 } from '../data/release-data';
+import { stageStepStates, type StageStepState } from '../../stage-progress';
 import {
   isAuthoringValidationCurrent,
   isAuthoringValidationRunActive,
@@ -97,8 +98,10 @@ function committedValidationOutcome(
   before: DraftSectionRead<ReleaseWorkflowValue>,
 ): DraftStructuralMutationResult | null {
   const run = read.value.validation;
-  const otherReleaseStateUnchanged = canonicalizeJson({ ...read.value, validation: null })
-    === canonicalizeJson({ ...before.value, validation: null });
+  const otherReleaseStateUnchanged = canonicalJsonEquals(
+    { ...read.value, validation: null },
+    { ...before.value, validation: null },
+  );
   return read.revision === before.revision
     && otherReleaseStateUnchanged
     && run?.purpose === 'draft_gate'
@@ -191,7 +194,7 @@ function releaseDescription(editor: WorkshopAuthoringEditorReadModelV1, locale: 
 }
 
 /* Publication steps: edit → review → publish. */
-type ReleaseStepState = 'done' | 'current' | 'failed' | 'todo';
+type ReleaseStepState = Exclude<StageStepState, 'pending'> | 'todo';
 
 export interface ReleaseStep {
   readonly id: 'edit' | 'review' | 'publish';
@@ -200,39 +203,37 @@ export interface ReleaseStep {
   readonly status: string;
 }
 
-export interface ReleaseStepsInput {
-  readonly submission: WorkshopAuthoringEditorReadModelV1['submission'];
-  readonly rejection: WorkshopAuthoringEditorReadModelV1['rejection'];
-  readonly publication: WorkshopAuthoringEditorReadModelV1['publication'];
-}
-
 export function releaseSteps(
-  input: ReleaseStepsInput,
+  { stage, rejection }: Pick<WorkshopAuthoringEditorReadModelV1, 'stage' | 'rejection'>,
   locale: Locale = DEFAULT_LOCALE,
 ): readonly ReleaseStep[] {
   const t = (key: keyof typeof messages.en) => translate(messages, locale, key);
-  const { submission, rejection, publication } = input;
-  const left = submission !== null || rejection !== null || publication !== null;
-  const edit: ReleaseStep = left
-    ? { id: 'edit', label: t('releasestep.edit'), state: 'done', status: t('releasestep.done') }
-    : { id: 'edit', label: t('releasestep.edit'), state: 'current', status: t('releasestep.inProgress') };
-  const reviewBase = { id: 'review', label: t('reviewstep.review') } as const;
-  const review: ReleaseStep = rejection
-    ? { ...reviewBase, state: 'failed', status: t('releasestep.rejected') }
-    : publication
-      ? { ...reviewBase, state: 'done', status: t('reviewstep.reviewApproved') }
-      : submission
-        ? { ...reviewBase, state: 'current', status: t('releasestep.inProgress') }
-        : { ...reviewBase, state: 'todo', status: t('publishstep.notStarted') };
-  const publishBase = { id: 'publish', label: t('publishstep.publish') } as const;
-  const publish: ReleaseStep = !publication
-    ? { ...publishBase, state: 'todo', status: t('publishstep.notStarted') }
-    : publication.status === 'pending' || publication.status === 'running'
-      ? { ...publishBase, state: 'current', status: t('releasestep.inProgress') }
-      : publication.status === 'failed'
-        ? { ...publishBase, state: 'failed', status: t('validationstatus.validationFailed') }
-        : { ...publishBase, state: 'done', status: t('statusCopy.published') };
-  return [edit, review, publish];
+  const step = (
+    id: ReleaseStep['id'],
+    state: StageStepState,
+    copy: Readonly<{ label: string; done: string; failed?: string }>,
+  ): ReleaseStep => ({
+    id,
+    label: copy.label,
+    state: state === 'pending' ? 'todo' : state,
+    status: {
+      pending: t('publishstep.notStarted'),
+      current: t('releasestep.inProgress'),
+      done: copy.done,
+      failed: copy.failed ?? '',
+    }[state],
+  });
+  const [edit, review, publish] = stageStepStates(stage);
+  // A revision keeps showing the rejection it answers, whatever its own stage.
+  return [
+    step('edit', rejection ? 'done' : edit, { label: t('releasestep.edit'), done: t('releasestep.done') }),
+    step('review', rejection ? 'failed' : review, {
+      label: t('reviewstep.review'), done: t('reviewstep.reviewApproved'), failed: t('releasestep.rejected'),
+    }),
+    step('publish', publish, {
+      label: t('publishstep.publish'), done: t('statusCopy.published'), failed: t('validationstatus.validationFailed'),
+    }),
+  ];
 }
 
 /** Validation and submission outcomes appear in the section title's status slot. */
@@ -445,11 +446,7 @@ export function VersionSubmissionWorkspace({
   const validating = pending === 'validation' || validationRunning;
   const submitDisabled = !editor.permissions.canSubmit || submissionLocked || !submitReady;
   const submitted = editor.submission !== null;
-  const steps = releaseSteps({
-    submission: editor.submission,
-    rejection: editor.rejection,
-    publication: editor.publication,
-  }, locale);
+  const steps = releaseSteps(editor, locale);
   const validationView = releaseValidationView(
     validationState.validation,
     validationState.validationUnavailable,

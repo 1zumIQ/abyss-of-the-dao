@@ -1,3 +1,4 @@
+import { isScriptless } from '../turbo-dry-run.ts';
 import type { PlanDryRunTask } from './plan.ts';
 
 type Workload = {
@@ -116,7 +117,7 @@ export function dryRunGroups(jobs: readonly Workload[]): Workload[][] {
 export function requestedTasks<T extends PlanDryRunTask>(
   targets: readonly string[], tasks: readonly T[], affected?: ReadonlySet<string>,
 ): T[] {
-  const executable = tasks.filter((task) => task.command !== '<NONEXISTENT>');
+  const executable = tasks.filter((task) => !isScriptless(task));
   return targets.flatMap((target) => {
     const selected = executable.filter(({ taskId }) => taskId === target || taskId.endsWith(`#${target}`));
     if (!selected.length) throw new Error(`No executable Turbo task for ${target}`);

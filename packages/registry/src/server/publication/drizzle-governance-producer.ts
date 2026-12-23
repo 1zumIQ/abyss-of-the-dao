@@ -1,7 +1,7 @@
 import type { RegistryReleasePackageAuthorityBase } from './persistence';
 import 'server-only';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import semver from 'semver';
 import { v7 as uuidV7 } from 'uuid';
@@ -23,10 +23,9 @@ import {
 } from '@daoyuan/domain/registry/snapshot';
 import {
   registryReleasePublishedPackageSchemaV2,
-  registrySnapshotPublicationSourceCodec,
+  yankRegistryRelease,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@daoyuan/registry/domain/snapshot-publication';
-import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
   WORKSHOP_PROFILE_ROW_LOCK,
   workshopPackageReleases,
@@ -55,27 +54,47 @@ import {
   type RegistryPublicationPersistence,
 } from './persistence';
 import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
+import { decodeStoredSource } from './drizzle-persistence-records';
+import { uuidV7Schema } from './persistence-inputs';
 
-const uuidV7Schema = z.uuidv7();
+/** Each release with its package ID and the artifact object it was published with. */
+function selectReleaseRows(transaction: WorkshopDatabaseTransaction, releaseIds: readonly string[]) {
+  return transaction.select({
+  releaseId: workshopPackageReleases.releaseId,
+  releasePublicationId: workshopPackageReleases.releasePublicationId,
+  packageRecordId: workshopPackageReleases.packageRecordId,
+  packageId: workshopPackages.packageId,
+  version: workshopPackageReleases.version,
+  displayName: workshopPackageReleases.displayName,
+  summary: workshopPackageReleases.summary,
+  tags: workshopPackageReleases.tags,
+  artifactPathname: workshopReleasePublicationObjects.pathname,
+  artifactSha256: workshopReleasePublicationObjects.sha256,
+  artifactByteLength: workshopReleasePublicationObjects.byteLength,
+  artifactStorageContentType: workshopReleasePublicationObjects.contentType,
+  publishedAt: workshopPackageReleases.publishedAt,
+  yankedAt: workshopPackageReleases.yankedAt,
+  availabilityRevision: workshopPackageReleases.availabilityRevision,
+  availabilityUpdatedAt: workshopPackageReleases.availabilityUpdatedAt,
+}).from(workshopPackageReleases).innerJoin(
+  workshopPackages,
+  eq(
+    workshopPackages.packageRecordId,
+    workshopPackageReleases.packageRecordId,
+  ),
+).innerJoin(
+  workshopReleasePublicationObjects,
+  eq(
+    workshopReleasePublicationObjects.objectId,
+    workshopPackageReleases.artifactObjectId,
+  ),
+).where(inArray(
+  workshopPackageReleases.releaseId,
+  releaseIds,
+)).orderBy(asc(workshopPackageReleases.releaseId));
+}
 
-type ReleaseRow = Readonly<{
-  releaseId: string;
-  releasePublicationId: string;
-  packageRecordId: string;
-  packageId: string;
-  version: string;
-  displayName: string;
-  summary: string;
-  tags: unknown;
-  artifactPathname: string;
-  artifactSha256: string;
-  artifactByteLength: number;
-  artifactStorageContentType: string;
-  publishedAt: Date;
-  yankedAt: Date | null;
-  availabilityRevision: number;
-  availabilityUpdatedAt: Date;
-}>;
+type ReleaseRow = Awaited<ReturnType<typeof selectReleaseRows>>[number];
 
 type FrozenReleaseSource = Extract<RegistrySnapshotPublicationSourceReadData, {
   kind: 'release_published';
@@ -105,18 +124,11 @@ function parseFrozenReleaseSource(
   envelope: unknown,
   expectedHash: string,
 ): FrozenReleaseSource {
-  try {
-    if (canonicalJsonSha256(envelope) !== expectedHash) {
-      throw new TypeError('Registry source hash mismatch');
-    }
-    const source = registrySnapshotPublicationSourceCodec.decode(envelope).data;
-    if (source.kind !== 'release_published') {
-      throw new TypeError('Registry source is not a release publication');
-    }
-    return source;
-  } catch (error) {
-    fail('data_integrity', 'Registry release source history is invalid', error);
+  const { source } = decodeStoredSource(envelope, expectedHash);
+  if (source.kind !== 'release_published') {
+    fail('data_integrity', 'Registry source history is not a release publication');
   }
+  return source;
 }
 
 /**
@@ -164,7 +176,7 @@ function projectCurrentRelease(
     || source.displayName !== row.displayName
     || source.summary !== row.summary
     || !tags.success
-    || requireCanonicalJson(source.tags) !== requireCanonicalJson(tags.data)
+    || !canonicalJsonEquals(source.tags, tags.data)
     || source.publishedAt !== row.publishedAt.toISOString()
     || ('pathname' in source.artifact
       && source.artifact.pathname !== row.artifactPathname)
@@ -182,15 +194,7 @@ function projectCurrentRelease(
   if (row.yankedAt.getTime() !== row.availabilityUpdatedAt.getTime()) {
     fail('data_integrity', 'Registry release availability time is invalid');
   }
-  return {
-    ...current,
-    availability: 'yanked',
-    artifact: {
-      sha256: source.artifact.sha256,
-      byteLength: source.artifact.byteLength,
-      mediaType: source.artifact.mediaType,
-    },
-  };
+  return yankRegistryRelease(current);
 }
 
 const releaseAddressSchema = z.strictObject({
@@ -200,10 +204,6 @@ const releaseAddressSchema = z.strictObject({
 
 export function createDrizzleRegistryAvailabilityAuthorityPersistence(
   environment: RegistryPublicationEnvironment,
-  publication: Pick<
-    RegistryPublicationPersistence<WorkshopDatabaseTransaction>,
-    'lockPackageWithdrawalReservation'
-  >,
 ): RegistryAvailabilityAuthorityPersistence<WorkshopDatabaseTransaction> {
   /**
    * Governance producers always enter the shared lock graph through the owner
@@ -284,7 +284,7 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
       workshopPublisherProfiles,
       eq(workshopPublisherProfiles.profileId, workshopPackages.ownerProfileId),
     ).where(eq(workshopPackages.packageRecordId, packageRecordId)).limit(1));
-    if (pkg === undefined || pkg.packageId === null) {
+    if (pkg === undefined) {
       fail('not_found', 'Registry package authority was not found');
     }
     if (
@@ -357,39 +357,7 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
     )).orderBy(asc(workshopPackageReleases.releaseId)).for('update'));
     const releases = lockedReleaseIds.length === 0
       ? []
-      : (yield* awaitPort(transaction.select({
-          releaseId: workshopPackageReleases.releaseId,
-          releasePublicationId: workshopPackageReleases.releasePublicationId,
-          packageRecordId: workshopPackageReleases.packageRecordId,
-          packageId: workshopPackages.packageId,
-          version: workshopPackageReleases.version,
-          displayName: workshopPackageReleases.displayName,
-          summary: workshopPackageReleases.summary,
-          tags: workshopPackageReleases.tags,
-          artifactPathname: workshopReleasePublicationObjects.pathname,
-          artifactSha256: workshopReleasePublicationObjects.sha256,
-          artifactByteLength: workshopReleasePublicationObjects.byteLength,
-          artifactStorageContentType: workshopReleasePublicationObjects.contentType,
-          publishedAt: workshopPackageReleases.publishedAt,
-          yankedAt: workshopPackageReleases.yankedAt,
-          availabilityRevision: workshopPackageReleases.availabilityRevision,
-          availabilityUpdatedAt: workshopPackageReleases.availabilityUpdatedAt,
-        }).from(workshopPackageReleases).innerJoin(
-          workshopPackages,
-          eq(
-            workshopPackages.packageRecordId,
-            workshopPackageReleases.packageRecordId,
-          ),
-        ).innerJoin(
-          workshopReleasePublicationObjects,
-          eq(
-            workshopReleasePublicationObjects.objectId,
-            workshopPackageReleases.artifactObjectId,
-          ),
-        ).where(inArray(
-          workshopPackageReleases.releaseId,
-          lockedReleaseIds.map(({ releaseId }) => releaseId),
-        )).orderBy(asc(workshopPackageReleases.releaseId))));
+      : (yield* awaitPort(selectReleaseRows(transaction, lockedReleaseIds.map(({ releaseId }) => releaseId))));
     if (releases.length === 0) return Object.freeze({ ...base, releases: Object.freeze([]) });
     const releaseIds = releases.map(({ releaseId }) => releaseId);
     const publicationIds = releases.map(({ releasePublicationId }) => releasePublicationId);
@@ -462,13 +430,6 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
     }
 
     const ledger = releases.map((release) => {
-      if (
-        release.artifactSha256 === null
-        || release.artifactByteLength === null
-        || release.artifactStorageContentType === null
-      ) {
-        fail('data_integrity', 'Registry release artifact authority is incomplete');
-      }
       const request = requestByReleaseId.get(release.releaseId);
       const object = objectByReleaseId.get(release.releaseId);
       const snapshot = request === undefined
@@ -501,13 +462,7 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
       ) {
         fail('data_integrity', 'Registry release ledger is incomplete');
       }
-      const row: ReleaseRow = {
-        ...release,
-        artifactSha256: release.artifactSha256,
-        artifactByteLength: release.artifactByteLength,
-        artifactStorageContentType: release.artifactStorageContentType,
-      };
-      return { row, request, object, generation: request.allocatedGeneration };
+      return { row: release, request, object, generation: request.allocatedGeneration };
     });
 
     // History is rebuilt from the newest succeeded release source, read after
@@ -612,13 +567,6 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
   const authority: RegistryAvailabilityAuthorityPersistence<
     WorkshopDatabaseTransaction
   > = {
-    lockPackageWithdrawalReservation(
-      transaction: WorkshopDatabaseTransaction,
-      input,
-    ) {
-      return publication.lockPackageWithdrawalReservation(transaction, input);
-    },
-
     readCurrentPackageAvailabilityTarget: promiseFunction(readPackageTarget),
     readCurrentReleasePackageAuthorityBase: promiseFunction(readPackageBase),
 
@@ -746,7 +694,6 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
         }
         const activeModPackages = ownedPackages.filter((pkg) => (
           pkg.publisherId === profile.publisherId
-          && pkg.packageId !== null
           && pkg.deletedAt === null
         ));
         if (activeModPackages.length === 0) return null;
@@ -803,10 +750,7 @@ export function createDrizzleRegistryAvailabilityGovernanceProducer(
   return createRegistryAvailabilityGovernanceProducer({
     environment: input.environment,
     publication: input.publication,
-    authority: createDrizzleRegistryAvailabilityAuthorityPersistence(
-      input.environment,
-      input.publication,
-    ),
+    authority: createDrizzleRegistryAvailabilityAuthorityPersistence(input.environment),
     generateId: input.generateId ?? uuidV7,
   });
 }

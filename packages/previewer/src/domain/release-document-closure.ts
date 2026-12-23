@@ -4,9 +4,11 @@ import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   REGISTRY_PREVIEW_MAX_RELEASES,
   assertRegistryPreviewClosureBudgetUsageV1,
+  type RegistryPreviewClosureBudgetUsageV1,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
   type RegistryAvailablePackageV6,
   type RegistryIndex,
+  type RegistryReleaseAvailability,
 } from '@daoyuan/domain/registry/snapshot';
 import {
   partitionPreviewReleaseEntries,
@@ -14,10 +16,10 @@ import {
   type LocalPreviewInstallableAddedEntryV1 as InstallableReleaseEntry,
 } from './release-entries';
 import { workshopReleaseInventoryEntryIds } from '@daoyuan/domain/entry-content/facts';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { workshopTavernReleaseCoordinateKeyV1 as createReleaseKey } from '@daoyuan/domain/tavern';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
+import { compareBinaryText } from '@daoyuan/schema/text';
 
 import { pinnedRegistryLookupV1, type VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 
@@ -41,19 +43,13 @@ export const localPreviewClosureBudgetNamesV1 = [
 export type LocalPreviewClosureBudgetNameV1 =
   typeof localPreviewClosureBudgetNamesV1[number];
 
-export type LocalPreviewClosureUsageV1 = Readonly<{
-  releases: number;
-  entries: number;
-  releaseDocumentBytes: number;
-}>;
-
 /**
  * Dimensions at or above the shared warning ratio. This is the water level for
  * one check: it changes no behavior, it only makes "nearly full" observable
  * instead of discovering the limit through a hard failure.
  */
 export function localPreviewClosureWatermarksV1(
-  usage: LocalPreviewClosureUsageV1,
+  usage: RegistryPreviewClosureBudgetUsageV1,
 ): readonly LocalPreviewClosureBudgetNameV1[] {
   return Object.freeze(localPreviewClosureBudgetNamesV1.filter((budgetName) => (
     usage[budgetName]
@@ -72,7 +68,7 @@ export type ExactReleaseDocumentBytesV1 = ExactPackageReleaseSelectionV1 & Reado
 }>;
 
 export type HydratedReleaseDocumentV1 = ExactPackageReleaseSelectionV1 & Readonly<{
-  availability: 'available' | 'yanked';
+  availability: RegistryReleaseAvailability;
   document: ReleaseDocument;
   /** Length of the exact Index-authenticated wire, available without copying it. */
   canonicalByteLength: number;
@@ -123,7 +119,7 @@ type HydratedReleaseDocumentClosureBaseV1 = Readonly<{
   }>;
   releases: readonly HydratedReleaseDocumentV1[];
   withdrawn: readonly WithdrawnReleaseDocumentGapV1[];
-  usage: LocalPreviewClosureUsageV1;
+  usage: RegistryPreviewClosureBudgetUsageV1;
 }>;
 
 export type HydratedReleaseDocumentClosureV1 =
@@ -162,7 +158,7 @@ type HydratableSelection = Readonly<{
   package: RegistryAvailablePackageV6;
   packageId: string;
   version: string;
-  availability: 'available' | 'yanked';
+  availability: RegistryReleaseAvailability;
 }>;
 
 function fail(reason: ReleaseDocumentClosureHydrationFailureReason): never {

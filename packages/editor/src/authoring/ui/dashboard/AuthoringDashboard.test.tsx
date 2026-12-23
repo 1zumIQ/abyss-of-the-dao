@@ -636,6 +636,28 @@ describe('AuthoringDashboard package actions', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: t('deleteWork2') })).not.toBeInTheDocument());
   });
 
+  it.each([
+    ['a rejected', rejectedPackage, true],
+    ['an awaiting-review', dashboardPackage({ stage: 'awaiting_review', isReadOnly: true, actions: [{ kind: 'review', draftId, submissionId }] }), true],
+    ['a published', publishedPackage, false],
+    ['an edited, already published', dashboardPackage({ latestRelease }), false],
+    // Only DLC managers may change a DLC.
+    ['another manager\'s', officialDlc, false],
+  ] as const)('offers deletion of %s work as the server allows it', async (_name, item, offered) => {
+    render(<DashboardHarness dashboard={dashboardOf(item)} />);
+    await openMenu(moreActions(item.displayName));
+    expect(screen.queryAllByRole('menuitem', { name: t('dashboardpackageactions.deleteWork') })).toHaveLength(offered ? 1 : 0);
+  });
+
+  it('offers no deletion of another author\'s work', async () => {
+    render(<DashboardHarness
+      dashboard={{ ...dashboardOf(dashboardPackage({})), permissions: { canCreateMod: true, canCreateDlc: true } }}
+      query={{ ...DEFAULT_AUTHORING_DASHBOARD_QUERY, ownership: 'others' }}
+    />);
+    await openMenu(moreActions('雪景增强'));
+    expect(screen.queryByRole('menuitem', { name: t('dashboardpackageactions.deleteWork') })).not.toBeInTheDocument();
+  });
+
   describe('an unconfirmed deletion', () => {
     const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
 
@@ -675,7 +697,7 @@ describe('AuthoringDashboard package actions', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: t('dashboardpackageactions.confirmDeletion') }));
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(t('dashboardpackageactions.theDraftWasDeletedButTheWorkListCould'));
+    expect(alert).toHaveTextContent(t('dashboardpackageactions.theWorkWasDeletedButTheWorkListCould'));
     const report = screen.getByText(/delete_unpublished_package/u);
     expect(report).toHaveTextContent('committed');
     expect(report).toHaveTextContent(packageId);

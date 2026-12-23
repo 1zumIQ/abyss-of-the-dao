@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   inspectRequestSession,
-  readPrimaryRequestSession,
   readRequestSession,
   toAuthSessionResponse,
 } from './session';
@@ -77,7 +76,6 @@ describe('Wiki Discord session adapter', () => {
       source: 'embed',
       session: { id: '987654321098765432' },
     });
-    await expect(readPrimaryRequestSession(fallbackRequest, config(), NOW)).resolves.toBeNull();
   });
 
   it('exposes the unauthenticated reason through the Wiki session inspector', async () => {

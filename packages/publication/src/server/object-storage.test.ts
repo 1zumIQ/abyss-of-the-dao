@@ -1,13 +1,16 @@
+import {
+  buildWorkshopDymodReleaseAssetPathnameV1,
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { createHash } from 'node:crypto';
 
 import { describe, expect, it, vi } from 'vitest';
 
 import {
   buildReleaseArtifactBlobPathname,
-  buildReleaseImageBlobPathname,
   type PutWorkshopBlobInput,
   type WorkshopBlobMetadata,
   type WorkshopBlobStorePort,
+  asServerOwnedPathname,
 } from '@daoyuan/blob/workshop';
 import { WorkshopBlobPreconditionFailedError } from '@daoyuan/blob/workshop/server/errors';
 
@@ -24,11 +27,11 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const bytes = Buffer.from('immutable publication object');
 const sha256 = createHash('sha256').update(bytes).digest('hex');
-const pathname = buildReleaseImageBlobPathname({
+const pathname = asServerOwnedPathname(buildWorkshopDymodReleaseAssetPathnameV1({
   packageRecordId,
   version: '1.0.0',
   sha256,
-});
+}));
 const url = `https://public.example/${pathname}`;
 const downloadUrl = `${url}?download=1`;
 
@@ -180,7 +183,7 @@ describe('publication object storage', () => {
     expect(fixture.put).toHaveBeenCalledTimes(1);
     expect(fixture.head).toHaveBeenCalledTimes(2);
     expect(fixture.get).toHaveBeenCalledTimes(1);
-    expect(verified.destination).toEqual({
+    expect(verified).toEqual({
       pathname,
       url,
       downloadUrl,
@@ -235,8 +238,7 @@ describe('publication object storage', () => {
       cacheControlMaxAge: 0,
     }));
     await expect(write(store)).resolves.toEqual({
-      metadata: head,
-      destination: { pathname, url, etag: head.etag, contentType: head.contentType, byteLength: bytes.byteLength },
+      pathname, url, etag: head.etag, contentType: head.contentType, byteLength: bytes.byteLength,
     });
     for (const changed of [{ etag: 'another-write' }, { url: `${url}?token=temporary` }]) {
       await expect(write({

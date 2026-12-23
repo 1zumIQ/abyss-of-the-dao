@@ -4,11 +4,11 @@ import { messages as loreMessages } from '../lore/messages';
 import { modalMessages } from '@daoyuan/modal/messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { ChevronUp, X } from 'lucide-react';
 import { useRouteModalOpeningState, type ModalOpeningImage } from '@/features/modal/navigation/RouteModalCoordinator';
 import { getModalMediaStyle, syncModalSummaryHeight } from '@daoyuan/modal/layout';
-import { deferModalCleanup, lockModalPageScrollWithReplayGuard, ModalFrameEnvelope, type DeferredModalCleanup } from '@daoyuan/modal/frame';
+import { ModalFrameEnvelope, useModalPageScrollLock } from '@daoyuan/modal/frame';
 import { hasImageDimensions } from '@daoyuan/ui/image';
 import { useImageComponents } from '@daoyuan/ui/image/components';
 import { LoadingSkeleton } from '@/shared/shell/LoadingSkeleton';
@@ -59,14 +59,7 @@ export function CharacterModalLoadingState({
     return () => observer?.disconnect();
   }, []);
 
-  const cleanupRef = useRef<DeferredModalCleanup | null>(null);
-
-  useEffect(() => {
-    const restorePageScroll = lockModalPageScrollWithReplayGuard(cleanupRef);
-    return () => {
-      deferModalCleanup(cleanupRef, restorePageScroll);
-    };
-  }, []);
+  useModalPageScrollLock();
 
   return (
     <ModalFrameEnvelope onDismiss={onCancel}>
@@ -200,14 +193,7 @@ export function LoreModalLoadingState({
   const t = useTranslations(loreMessages);
   const tModal = useTranslations(modalMessages);
   const label = t('loadingEntry');
-  const cleanupRef = useRef<DeferredModalCleanup | null>(null);
-
-  useEffect(() => {
-    const restorePageScroll = lockModalPageScrollWithReplayGuard(cleanupRef);
-    return () => {
-      deferModalCleanup(cleanupRef, restorePageScroll);
-    };
-  }, []);
+  useModalPageScrollLock();
 
   return (
     <ModalFrameEnvelope onDismiss={onCancel}>
@@ -246,7 +232,7 @@ export function LoreModalLoadingState({
               <LoadingSkeleton className="c-lore__sk c-lore__sk--badge" />
               <LoadingSkeleton className="c-lore__sk c-lore__sk--badge" />
             </div>
-            <div className="c-lore__keys">
+            <div className="c-lore-keys c-lore-keys--modal">
               <LoadingSkeleton className="c-lore__sk c-lore__sk--label" />
               <LoadingSkeleton className="c-lore__sk c-lore__sk--key" />
               <LoadingSkeleton className="c-lore__sk c-lore__sk--key c-lore__sk--key-wide" />

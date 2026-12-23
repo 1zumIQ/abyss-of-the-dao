@@ -3,10 +3,8 @@ import 'server-only';
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
 import {
   createNextVersionDraftBodySchemaV1,
-  createNextVersionDraftCommandSchemaV1,
   deleteUnpublishedPackageBodySchemaV1,
-  deleteUnpublishedPackageCommandSchemaV1,
-  workshopPackageRecordIdSchema,
+  workshopPackageLocatorSchema,
 } from '@daoyuan/editor/authoring/domain';
 import {
   createWorkshopNextVersionDraft,
@@ -15,7 +13,6 @@ import {
 import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import { workshopScriptReviewPackageDeletionParticipant } from '@/platform/script-review/package-deletion';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
-import { z } from 'zod';
 
 import {
   WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
@@ -28,10 +25,6 @@ import {
   type WorkshopSectionMutationHandlerDependencies,
 } from './section-mutation-executor';
 import { WORKSHOP_API_JSON_MAX_BYTES, WORKSHOP_API_NO_STORE_HEADERS } from '../../_lib/http';
-
-const packageParametersSchema = z.strictObject({
-  packageRecordId: workshopPackageRecordIdSchema,
-});
 
 export type WorkshopAuthoringHandlerDependencies = WorkshopSectionMutationHandlerDependencies
   & Readonly<{
@@ -54,8 +47,7 @@ export function createWorkshopAuthoringHttpHandlers(
       'POST',
       {
         bodySchema: createNextVersionDraftBodySchemaV1,
-        parametersSchema: packageParametersSchema,
-        commandSchema: createNextVersionDraftCommandSchemaV1,
+        parametersSchema: workshopPackageLocatorSchema,
         operation: 'create_next_version',
         maxBytes: WORKSHOP_API_JSON_MAX_BYTES,
         invoke: (actor, transaction, command) => createWorkshopNextVersionDraft(
@@ -77,8 +69,7 @@ export function createWorkshopAuthoringHttpHandlers(
       'DELETE',
       {
         bodySchema: deleteUnpublishedPackageBodySchemaV1,
-        parametersSchema: packageParametersSchema,
-        commandSchema: deleteUnpublishedPackageCommandSchemaV1,
+        parametersSchema: workshopPackageLocatorSchema,
         operation: 'delete_unpublished_package',
         maxBytes: WORKSHOP_API_JSON_MAX_BYTES,
         invoke: (actor, transaction, command) => deleteWorkshopUnpublishedPackage(

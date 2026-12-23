@@ -9,9 +9,9 @@ import {
 import type { EntryContentCreateAttachmentV1 } from '@daoyuan/domain/assets/entry-content';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import {
-  type TavernJsonImportEntryCandidateV2,
   type TavernJsonImportModeV1,
 } from '@daoyuan/editor/domain/tavern-json-import';
+import type { EditorImportCandidate } from '@daoyuan/editor/domain/kinds';
 import {
   workshopAuthoringEntryListCodec,
   workshopAuthoringEntryReadModelCodec,
@@ -85,7 +85,7 @@ export function importEntries(input: Readonly<{
   draftId: string;
   expectedRevision: number;
   mode: TavernJsonImportModeV1;
-  entries: readonly TavernJsonImportEntryCandidateV2[];
+  entries: readonly EditorImportCandidate[];
   resourceAttachments?: readonly EntryContentCreateAttachmentV1[];
 }>): Promise<DraftSectionSaveResult> {
   const { draftId, ...data } = input;

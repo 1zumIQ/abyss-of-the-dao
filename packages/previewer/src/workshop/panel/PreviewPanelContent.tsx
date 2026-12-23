@@ -1,5 +1,6 @@
 'use client';
 
+import type { ConfigurationSurface } from '@daoyuan/previewer/view-model';
 import { selectMessage } from '@daoyuan/i18n/core';
 import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
@@ -49,7 +50,7 @@ export interface PreviewPanelContentProps {
   onExpandedChange(expanded: boolean): void;
   preview: WorkshopPreviewContextValue;
   /** Where the card comes from: a file read on the configuration page, or Tavern's open character. */
-  surface?: 'file' | 'tavern';
+  surface?: ConfigurationSurface;
 }
 
 /** A search field whose results are open takes Escape for itself before the dock does. */

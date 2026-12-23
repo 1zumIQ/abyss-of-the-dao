@@ -562,10 +562,6 @@ describe('publication artifact builder', () => {
     await expect(runPromise(buildPublicationArtifact({
       ...input,
       trustedCatalog: driftedCatalog,
-      verificationContext: {
-        ...input.verificationContext,
-        trustedCatalog: driftedCatalog,
-      },
     }))).rejects.toBeInstanceOf(PublicationArtifactInputError);
   });
 });

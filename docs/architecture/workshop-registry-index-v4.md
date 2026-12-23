@@ -2,7 +2,7 @@
 
 Source ownership follows the [capability-package specification](./capability-package-boundaries.md): Domain owns wire models and deterministic encode/decode projections; Rules owns complete trust/closure judgments. The target `@daoyuan/registry` package owns the complete client session, queries, presentation, repositories, writer and metadata lifecycle. Workshop binds configured routes/runtime/provider inputs. Target ownership does not claim every source move is complete and leaves the historical bytes and deployment evidence below unchanged.
 
-Current wire writes strict canonical v4 while retaining one Index with cardManifests/packages/openingDirectory. Internal query/composition model remains complete v3 and is never directly serialized as new wire. encodeRegistryIndexWire uniquely projects; historical v3 schema stays literal 3 rather than following writer constant. Descriptor v1, CardManifest v1, RD v2, PublicationSource v3/database/HTTP DTO are unchanged.
+Current wire writes strict canonical v4 while retaining one Index with cardManifests/packages/openingDirectory. Internal query/composition model remains complete v3 and is never directly serialized as new wire. encodeVerifiedRegistryIndex uniquely projects; historical v3 schema stays literal 3 rather than following writer constant. Descriptor v1, CardManifest v1, RD v2, PublicationSource v3/database/HTTP DTO are unchanged.
 
 ## Representation and ownership
 

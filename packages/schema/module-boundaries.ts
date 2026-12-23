@@ -10,18 +10,21 @@ export default {
     grouping: 'file',
   },
   allowedEdges: {
+    'schema.canonical-cursor': ['schema.base64', 'schema.canonical-json'],
     'schema.canonical-json': ['schema.text'],
     'schema.canonical-json-identity': ['schema.canonical-json'],
-    'schema.workshop-runtime-environment': ['schema.runtime-environment'],
+    'schema.workshop-runtime-environment': ['schema.origin', 'schema.runtime-environment'],
   },
   entryFamilyTargets: {
     'schema-entry-family': [
       'schema.base64',
+      'schema.canonical-cursor',
       'schema.canonical-json',
       'schema.canonical-json-identity',
       'schema.deep-freeze',
       'schema.json-member',
       'schema.json-pointer',
+      'schema.origin',
       'schema.owned-bytes',
       'schema.platform-provider',
       'schema.runtime-environment',
@@ -30,6 +33,5 @@ export default {
       'schema.workshop-runtime-environment',
     ],
   },
-  srcTopLevelRoots: ['packages/schema/src'],
   strictSourceRoots: ['packages/schema/src'],
 } satisfies WorkspaceBoundaries;

@@ -1,32 +1,23 @@
-import type { Root } from 'mdast';
-import * as remarkGfmModule from 'remark-gfm';
-import * as remarkParseModule from 'remark-parse';
+import type { PhrasingContent, Root } from 'mdast';
+import remarkGfm from 'remark-gfm';
+import remarkParse from 'remark-parse';
 import { unified } from 'unified';
-import { visit } from 'unist-util-visit';
+import { SKIP, visit } from 'unist-util-visit';
 import { prepareTemplateMarkdown } from '@daoyuan/content/template-markdown';
 import { characterPath } from '@daoyuan/content/character/routes';
 import { loreEntryPath } from '@daoyuan/content/lore/routes';
-import type { CharacterTermLinkSource, LoreTermLinkSource } from '@daoyuan/content/terms/domain';
+import {
+  characterTerms,
+  loreTerms,
+  type CharacterTermLinkSource,
+  type LoreTermLinkSource,
+  type ResolvedTermMatch,
+  type TermResolutionCandidate,
+} from '@daoyuan/content/terms/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
+import { dedentCatalogBody, normalizeTypography } from './typography';
 
-function dedentCatalogBody(text: string): string {
-  let minIndent = Infinity;
-  for (const line of text.split('\n')) {
-    if (!line.trim()) continue;
-    const indent = line.match(/^[ \t\u00a0\u3000]*/u)![0].length;
-    if (indent === 0) return text;
-    minIndent = Math.min(minIndent, indent);
-  }
-  return Number.isFinite(minIndent)
-    ? text.replace(new RegExp(`^[ \\t\\u00a0\\u3000]{${minIndent}}`, 'gm'), '')
-    : text;
-}
-
-function normalizeTypography(text: string): string {
-  return text
-    .replace(/[\u00a0\u3000]/gu, ' ')
-    .replace(/\*\*([^\n*]*[^\s\n*]+[^\n*]*)\*\*([\u4e00-\u9fa5a-zA-Z0-9])/g, '**$1** $2');
-}
+const catalogMarkdown = unified().use(remarkParse).use(remarkGfm);
 
 function normalizeCatalogProse(text: string): string {
   let normalized = normalizeTypography(text);
@@ -85,19 +76,39 @@ export function prepareCatalogMarkdown(body: string): PreparedCatalogMarkdown {
   return prepared;
 }
 
-function unwrapDefault<Value>(value: unknown): Value {
-  let current = value;
-  while (current && typeof current === 'object' && 'default' in current) {
-    const next = (current as { default: unknown }).default;
-    if (next === current) break;
-    current = next;
-  }
-  return current as Value;
+/**
+ * A body as Markdown source for readers that take it as text, normalized as
+ * `prepareCatalogMarkdown` normalizes it but with its templates left in place.
+ */
+export function normalizeCatalogMarkdown(body: string): string {
+  return normalizeCatalogProse(dedentCatalogBody(body));
 }
 
-const remarkParse = unwrapDefault<typeof remarkParseModule.default>(remarkParseModule.default ?? remarkParseModule);
-const remarkGfm = unwrapDefault<typeof remarkGfmModule.default>(remarkGfmModule.default ?? remarkGfmModule);
-const catalogMarkdown = unified().use(remarkParse).use(remarkGfm);
+/** Turns each term the matcher finds in the document's text into a link. Text in an author's link keeps that link. */
+export function linkResolvedTerms<Candidate extends TermResolutionCandidate>(
+  tree: Root,
+  findMatches: (text: string) => readonly ResolvedTermMatch<Candidate>[],
+  urlOf: (match: ResolvedTermMatch<Candidate>) => string,
+): void {
+  visit(tree, (node, index, parent) => {
+    if (node.type === 'link' || node.type === 'linkReference') return SKIP;
+    if (node.type !== 'text' || !parent || index == null) return;
+    const matches = findMatches(node.value);
+    if (matches.length === 0) return;
+
+    const parts: PhrasingContent[] = [];
+    let lastIndex = 0;
+    for (const match of matches) {
+      if (match.start > lastIndex) parts.push({ type: 'text', value: node.value.slice(lastIndex, match.start) });
+      parts.push({ type: 'link', url: urlOf(match), children: [{ type: 'text', value: match.text }] });
+      lastIndex = match.end;
+    }
+    if (lastIndex < node.value.length) parts.push({ type: 'text', value: node.value.slice(lastIndex) });
+
+    parent.children.splice(index, 1, ...parts);
+    return [SKIP, index + parts.length];
+  });
+}
 
 const linkableText = new WeakMap<PreparedCatalogMarkdown, string>();
 
@@ -288,14 +299,14 @@ export function versionTermLinkSourcesInBody<
   return {
     characters: sourcesWithTermsIn<Character>(
       text, version, sources.characters, characterTries,
-      (character) => [character.name, ...character.aliases],
+      characterTerms,
       (character) => characterPath(version, character.name),
       ({ name, aliases }) => ({ name, aliases: [...aliases] }),
       (old, source) => 'name' in old && old.name === source.name && sameTerms(old.aliases, source.aliases),
     ),
     lore: sourcesWithTermsIn<Lore>(
       text, version, sources.lore, loreTries,
-      (entry) => [entry.title, ...entry.keys],
+      loreTerms,
       (entry) => loreEntryPath(version, entry),
       ({ title, id, category, keys }) => ({ title, id, category, keys: [...keys] }),
       (old, source) => 'title' in old && old.title === source.title && old.id === source.id

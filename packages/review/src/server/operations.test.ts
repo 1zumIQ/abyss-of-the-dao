@@ -7,6 +7,7 @@ import {
 } from '@daoyuan/publication/domain/build-plan';
 import {
   reviewDecisionReadModelSchemaV1,
+  reviewSubmissionEntryRawTransportCodec,
   WorkshopReviewError,
   type ReviewDecisionReadModelV1,
   type ReviewDecisionRequestCommandV1,
@@ -623,8 +624,10 @@ describe('Workshop review operations authorization', () => {
 
     await expect(review.listQueue(actor([]), null, queueQuery))
       .rejects.toMatchObject({ code: 'REVIEW_FORBIDDEN' });
-    await review.listQueue(actor(['moderator']), null, queueQuery);
-    await review.listQueue(actor(['admin']), null, queueQuery);
+    await expect(review.listQueue(actor(['moderator']), null, queueQuery))
+      .resolves.toMatchObject({ allowedPackageTypes: ['mod'] });
+    await expect(review.listQueue(actor(['admin']), null, queueQuery))
+      .resolves.toMatchObject({ allowedPackageTypes: ['mod', 'dlc'] });
     await expect(review.listQueue(actor(['admin'], { status: 'banned' }), null, queueQuery))
       .rejects.toMatchObject({ code: 'REVIEW_FORBIDDEN' });
     expect(seen).toEqual([['mod'], ['mod', 'dlc']]);
@@ -1270,7 +1273,7 @@ describe('Workshop review reads', () => {
           ) => {
             const outcome = await mutation(reviewer, null);
             if (outcome.status === 'rollback') throw outcome.error;
-            return { actor: reviewer, created: false, lookupKeyRotated: false, result: outcome.value };
+            return { actor: reviewer, result: outcome.value };
           },
         };
         return createWorkshopReviewDecisionSubmission({
@@ -1698,6 +1701,23 @@ describe('Workshop review of in-place replacements', () => {
         failure: { reason: 'text-base-mismatch', pointer: '/worldbook/content', baseVersion: '5.1.0' },
       },
     });
+  });
+
+  it('cuts a failure message to what the response carries', async () => {
+    const originals = createSubmissionOriginals([{ target, kind: 'worldbook', ownerVersion: '5.2.0', content: original }]);
+    const raw = await readRaw(withReplacement([
+      { op: 'add', path: `/worldbook/${'x'.repeat(600)}`, value: 1 },
+    ]), originals);
+
+    expect(raw).toMatchObject({
+      effect: {
+        failure: {
+          reason: 'content-invalid',
+          issues: [{ message: expect.stringMatching(/^Unrecognized key.{496}$/u) }],
+        },
+      },
+    });
+    expect(reviewSubmissionEntryRawTransportCodec.currentSchema.safeParse({ schemaVersion: 3, data: raw }).success).toBe(true);
   });
 
   it('lists a replacement in the version diff by its target', async () => {

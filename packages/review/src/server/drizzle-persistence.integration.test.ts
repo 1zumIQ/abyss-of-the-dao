@@ -2,7 +2,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Effect from 'effect/Effect';
 
-import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import { workshopActorSchema, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type {
   WorkshopCallerLockedRequestIdentity,
@@ -12,7 +12,12 @@ import type {
 } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 import { reviewFeedbackSchemaV1 } from '@daoyuan/review/domain/feedback';
-import { reviewDecidedItemSchemaV1, reviewDecisionReadModelSchemaV1 } from '@daoyuan/review/domain';
+import {
+  reviewDecidedItemSchemaV1,
+  reviewDecisionReadModelSchemaV1,
+  reviewSubmissionLineageSchemaV1,
+  type ReviewSubmissionLineageV1,
+} from '@daoyuan/review/domain';
 import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contracts';
 import {
   PUBLICATION_BUILD_PROFILE_V3,
@@ -39,7 +44,7 @@ import {
   encodeValidationSnapshot,
   encodeValidationExecutionReport,
 } from '@daoyuan/validation/server/canonical';
-import { createWorkshopValidationCatalogPort } from '@daoyuan/validation/server/catalog';
+import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
 import {
   storedReviewSnapshot,
   createReviewTestSnapshot as createValidValidationSnapshot,
@@ -72,7 +77,6 @@ import { eq, sql } from 'drizzle-orm';
 import {
   encodePublicationBuildPlan,
   encodeReviewDecisionDetails,
-  encodeReviewFeedback,
   hashPersistedReviewEnvelope,
 } from './canonical';
 import {
@@ -131,7 +135,7 @@ function createTestReviewDecisionOperation(
     decide: createWorkshopReviewDecisionOperation({
       readPersistence: persistence,
       decisionPersistence: persistence,
-      catalog: createWorkshopValidationCatalogPort(async () => snapshot.trustedCatalog.data),
+      catalog: createStaticWorkshopValidationCatalogPort(trustedCatalogSnapshotCodec.decode(snapshot.trustedCatalog).data),
       approvalPublicationPlan,
       ...(analysis ? { analysis } : {}),
       generateId: () => idsToGenerate.shift() ?? ids.decisionAudit,
@@ -420,35 +424,29 @@ async function lockFixtureSubmission(
   return locked.value;
 }
 
+const otherLineageId = '019b1022-8a8e-7a86-96e8-3d458ac3ffff';
+const driftHash = 'f'.repeat(64);
+
 async function persistApproval(
   approvalCardManifests: (
     stored: ReturnType<typeof approvalCatalogReference>['cardManifests'],
   ) => ReturnType<typeof approvalCatalogReference>['cardManifests'] = (stored) => stored,
+  lineageDrift: Partial<ReviewSubmissionLineageV1> = {},
 ) {
   const persistence = createTestReviewPersistence();
   return inTransaction(async (transaction) => {
     const target = await lockFixtureSubmission(persistence, transaction);
     const details = { outcome: 'approved' as const, note: 'Reviewed.' };
     const encoded = encodeReviewDecisionDetails(details);
-    const lineage = target.queueItem;
     const approval = approvalCatalogReference(trustedCatalogSnapshotCodec.decode(snapshot.trustedCatalog).data);
     const buildPlan = approvalPublicationPlan.createPlan({
       plannedReleaseId: ids.plannedRelease,
       sourceLineage: {
         releasePublicationId: ids.publication,
         approvalDecisionId: ids.decision,
-        submissionId: lineage.submissionId,
-        packageRecordId: lineage.packageRecordId,
-        workItemId: lineage.workItemId,
-        snapshotId: lineage.snapshotId,
-        snapshotHash: lineage.snapshotHash,
-        validationRunId: lineage.validationRunId,
-        rulesetVersion: lineage.rulesetVersion,
-        reportHash: lineage.reportHash,
-        contentHash: lineage.contentHash,
-        packageId: lineage.packageId,
-        version: lineage.version,
+        ...reviewSubmissionLineageSchemaV1.parse(target.queueItem),
         baseReleaseId: target.baseReleaseId,
+        ...lineageDrift,
       },
       approvalCatalogReference: approval.reference,
       approvalCatalogHash: approval.approvalCatalogHash,
@@ -470,7 +468,6 @@ async function persistApproval(
       details,
       detailsEnvelope: encoded.envelope,
       detailsHash: encoded.sha256,
-      feedback: [],
     });
   });
 }
@@ -488,7 +485,6 @@ async function persistRejection() {
       locator: { area: 'package', target: { kind: 'package' }, pointer: '/summary' },
       relatedLocators: [],
     });
-    const encodedFeedback = encodeReviewFeedback(feedback);
     const details = {
       outcome: 'rejected' as const,
       reason: 'The summary needs clarification.',
@@ -503,11 +499,6 @@ async function persistRejection() {
       details,
       detailsEnvelope: encoded.envelope,
       detailsHash: encoded.sha256,
-      feedback: [{
-        value: feedback,
-        envelope: encodedFeedback.envelope,
-        hash: encodedFeedback.sha256,
-      }],
     });
   });
 }
@@ -1064,6 +1055,44 @@ describe('Drizzle Workshop review persistence', () => {
     expect(fullReads[0]?.query).toMatch(/for update/iu);
   });
 
+  it('locks the reviewer and the MOD owner in one profile ID order before the package', async () => {
+    const queries: QueryLogEntry[] = [];
+    await expect(inLoggedTransaction(database, queries, (transaction) => (
+      createDrizzleWorkshopReviewDecisionPersistence().lockDecisionTarget(transaction, {
+        actor: reviewer,
+        submissionId: ids.submission,
+        expectedSnapshotHash: snapshotHash,
+      })
+    ))).resolves.toMatchObject({ ok: true, value: { modOwnerProfileStatus: 'active' } });
+
+    const locks = queries.filter(({ query }) => / for (?:no key )?update/iu.test(query));
+    expect(locks[0]?.query).toMatch(
+      /from "workshop_publisher_profiles".* order by "workshop_publisher_profiles"."profile_id" asc for no key update/iu,
+    );
+    expect(locks[0]?.params).toEqual(expect.arrayContaining([ids.reviewer, ids.owner]));
+    expect(locks.slice(1).map(({ query }) => /from "(\w+)"/iu.exec(query)?.[1])).toEqual([
+      'workshop_packages', 'workshop_package_version_workflows', 'workshop_submissions',
+    ]);
+  });
+
+  it('refuses a decision when the locked reviewer row is no valid actor', async () => {
+    // The columns admit no such value today; a newer migration can add a status this build does not know.
+    const parse = vi.spyOn(workshopActorSchema, 'parse').mockImplementationOnce(() => (
+      workshopActorSchema.shape.status.parse('unknown') as never
+    ));
+    try {
+      await expect(inTransaction((transaction) => (
+        createDrizzleWorkshopReviewDecisionPersistence().lockDecisionTarget(transaction, {
+          actor: reviewer,
+          submissionId: ids.submission,
+          expectedSnapshotHash: snapshotHash,
+        })
+      ))).resolves.toEqual({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
   it.each(['submission', 'snapshot'] as const)(
     'rejects a tampered %s envelope before any decision side effects',
     async (kind) => {
@@ -1146,7 +1175,7 @@ describe('Drizzle Workshop review persistence', () => {
       throw unavailable;
     });
     const step = createDrizzleWorkshopReviewDecisionStep({
-      catalog: createWorkshopValidationCatalogPort(async () => snapshot.trustedCatalog.data),
+      catalog: createStaticWorkshopValidationCatalogPort(trustedCatalogSnapshotCodec.decode(snapshot.trustedCatalog).data),
       entryContent: () => {
         throw new Error('These decisions never point into a Regex/script body');
       },
@@ -1182,6 +1211,19 @@ describe('Drizzle Workshop review persistence', () => {
         expectedSnapshotHash: snapshotHash,
       })
     ))).resolves.toMatchObject({ ok: false, code: 'SUBMISSION_NOT_FOUND' });
+  });
+
+  it.each([
+    ['whose role was revoked', { ...reviewer, profileId: ids.owner, publisherId: ownerPublisherId }, 'SUBMISSION_NOT_FOUND'],
+    ['whose publisher ID is not the locked profile\'s', { ...reviewer, publisherId: ownerPublisherId }, 'REVIEW_DATA_INTEGRITY_FAILED'],
+  ] as const)('refuses an actor %s', async (_case, actor, code) => {
+    await expect(inTransaction((transaction) => (
+      createDrizzleWorkshopReviewDecisionPersistence().lockDecisionTarget(transaction, {
+        actor,
+        submissionId: ids.submission,
+        expectedSnapshotHash: snapshotHash,
+      })
+    ))).resolves.toMatchObject({ ok: false, code });
   });
 
   it('replays an approved decision after its MOD owner becomes banned', async () => {
@@ -1438,6 +1480,16 @@ describe('Drizzle Workshop review persistence', () => {
         (select count(*)::int from workshop_approval_card_manifests) manifests
     `);
     expect(rows).toEqual([{ publications: 0, manifests: 0 }]);
+  });
+
+  it.each(Object.entries({
+    submissionId: otherLineageId, packageRecordId: otherLineageId, workItemId: otherLineageId, snapshotId: otherLineageId,
+    validationRunId: otherLineageId, snapshotHash: driftHash, reportHash: driftHash, contentHash: driftHash,
+    rulesetVersion: 'workshop-other', packageId: `mod:pub_v1_${'f'.repeat(32)}.other`, version: '9.9.9',
+  } satisfies ReviewSubmissionLineageV1))('refuses a plan whose %s is not the submission it approves', async (field, value) => {
+    await expect(persistApproval(undefined, { [field]: value })).resolves.toMatchObject({
+      ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED',
+    });
   });
 
   it('atomically persists approval, pending publication, audit, and workflow state', async () => {
@@ -1922,7 +1974,7 @@ describe('Workshop review decision analysis participant', () => {
 /** Review reads over the fixture, which has no Regex/script body to open. */
 function createTestReviewReads() {
   return createDrizzleWorkshopReviewReadOperations({
-    catalog: createWorkshopValidationCatalogPort(async () => snapshot.trustedCatalog.data),
+    catalog: createStaticWorkshopValidationCatalogPort(trustedCatalogSnapshotCodec.decode(snapshot.trustedCatalog).data),
     entryContent: () => ({
       read: async () => {
         throw new Error('These reads never open entry content');
@@ -2587,7 +2639,7 @@ describe('Workshop review decision submission', () => {
     async withCallerLockedMutationActor(_request, mutation) {
       const decision = await inTransaction(transaction => mutation(reviewer, transaction));
       if (decision.status === 'rollback') throw decision.error;
-      return { actor: reviewer, created: false, lookupKeyRotated: false, result: decision.value };
+      return { actor: reviewer, result: decision.value };
     },
   };
 

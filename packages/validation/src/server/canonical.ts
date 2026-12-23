@@ -1,8 +1,6 @@
 import 'server-only';
 
-import { timingSafeEqual } from 'node:crypto';
-
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 
@@ -23,7 +21,7 @@ import {
   validationExecutionReportCodec,
   completedValidationExecutionReportSchemaV1,
   failedValidationExecutionReportSchemaV1,
-  validationSnapshotMatchesRowLineage,
+  validationGateOf,
   type ValidationExecutionReportDataV1,
   type ValidationSnapshotRelationalLineage,
 } from '@daoyuan/validation/domain';
@@ -54,14 +52,6 @@ export class ValidationCanonicalError extends Error {
   }
 }
 
-function equalHash(actual: string, expected: string): boolean {
-  // Hex decoding would silently discard a trailing nibble or non-hex suffix.
-  const actualBytes = Buffer.from(actual);
-  const expectedBytes = Buffer.from(expected);
-  return actualBytes.byteLength === expectedBytes.byteLength
-    && timingSafeEqual(actualBytes, expectedBytes);
-}
-
 type EncodedValidationSnapshot = Readonly<{
   envelope: z.output<typeof validationSnapshotCodec.currentSchema>;
   canonicalJson: string;
@@ -73,7 +63,7 @@ function assertValidationSnapshotCatalogIdentity(
   envelope: EncodedValidationSnapshot['envelope'],
 ): void {
   const catalogHash = canonicalJsonSha256(envelope.data.trustedCatalog);
-  if (!equalHash(catalogHash, envelope.data.catalogHash)) {
+  if (catalogHash !== envelope.data.catalogHash) {
     throw new ValidationCanonicalError('CATALOG_HASH_MISMATCH');
   }
 }
@@ -105,7 +95,7 @@ export function decodeValidationSnapshot(
   // its resource references.
   const persistedIdentity = canonicalJsonIdentity(persisted);
   const marked = hasLegacyEntryContentMarkers(persisted);
-  if (!marked && !equalHash(persistedIdentity.sha256, expected.snapshotHash)) {
+  if (!marked && persistedIdentity.sha256 !== expected.snapshotHash) {
     throw new ValidationCanonicalError('SNAPSHOT_HASH_MISMATCH');
   }
   const payloadBytes = marked ? expected.payloadBytes : persistedIdentity.payloadBytes;
@@ -208,8 +198,24 @@ export const validationSnapshotIdentitySelection: ValidationSnapshotIdentitySele
   )) as ValidationSnapshotIdentitySelection
 );
 
+/** The snapshot row's own identity columns, which its envelope must repeat. */
+export const validationSnapshotLineageSelection = Object.freeze({
+  snapshotHash: workshopValidationSnapshots.snapshotHash,
+  packageRecordId: workshopValidationSnapshots.packageRecordId,
+  workItemId: workshopValidationSnapshots.workItemId,
+  draftId: workshopValidationSnapshots.draftId,
+  revision: workshopValidationSnapshots.revision,
+  sourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
+});
+
+/**
+ * Decodes the projected identity and keeps the invariant
+ * `decodeValidationSnapshotWithLineage` enforces while it holds the whole
+ * envelope: the envelope's identity copies equal their own row.
+ */
 export function decodeValidationSnapshotIdentity(
   row: ValidationSnapshotIdentityRow,
+  lineage: ValidationSnapshotRelationalLineage,
 ): ValidationSnapshotIdentity {
   const parsed = validationSnapshotIdentitySchema.safeParse(Object.fromEntries(
     validationSnapshotIdentityFields.map(({ key, rowKey }) => [key, row[rowKey]]),
@@ -217,20 +223,21 @@ export function decodeValidationSnapshotIdentity(
   if (!parsed.success) {
     throw new ValidationCanonicalError('SNAPSHOT_LINEAGE_MISMATCH', { cause: parsed.error });
   }
+  assertValidationSnapshotIdentityMatchesRow(parsed.data, lineage);
   return parsed.data;
 }
 
-
-/**
- * Keeps the invariant `decodeValidationSnapshotWithLineage` enforced while it
- * held the whole envelope: the envelope's identity copies equal their own row.
- * Callers that project the identity run this instead of relying on the body.
- */
-export function assertValidationSnapshotIdentityMatchesRow(
-  identity: ValidationSnapshotIdentity,
+function assertValidationSnapshotIdentityMatchesRow(
+  identity: ValidationSnapshotRelationalLineage,
   lineage: ValidationSnapshotRelationalLineage,
 ): void {
-  if (!validationSnapshotMatchesRowLineage(identity, lineage)) {
+  if (
+    identity.packageRecordId !== lineage.packageRecordId
+    || identity.workItemId !== lineage.workItemId
+    || identity.draftId !== lineage.draftId
+    || identity.revision !== lineage.revision
+    || identity.sourceDraftHash !== lineage.sourceDraftHash
+  ) {
     throw new ValidationCanonicalError('SNAPSHOT_LINEAGE_MISMATCH');
   }
 }
@@ -238,7 +245,7 @@ export function assertValidationSnapshotIdentityMatchesRow(
 const completedValidationReportMetadataSchemaV1 = z.object(
   completedValidationExecutionReportSchemaV1.shape,
 ).omit({ findings: true }).superRefine(({ summary }, context) => {
-  if (summary.gate !== (summary.errorCount === 0 ? 'passed' : 'blocked')) {
+  if (summary.gate !== validationGateOf(summary.errorCount)) {
     context.addIssue({
       code: 'custom',
       path: ['summary', 'gate'],
@@ -302,7 +309,7 @@ export function decodeValidationExecutionReport(
   expectedReportHash: string,
 ) {
   const { sha256: reportHash, payloadBytes } = canonicalJsonIdentity(persisted);
-  if (!equalHash(reportHash, expectedReportHash)) {
+  if (reportHash !== expectedReportHash) {
     throw new ValidationCanonicalError('REPORT_HASH_MISMATCH');
   }
   return Object.freeze({
@@ -332,7 +339,7 @@ export function encodeSubmissionReviewQueueSummary(
     version: content.package.version,
     displayName: content.package.displayName,
   }));
-  const canonicalJson = requireCanonicalJson(envelope);
+  const canonicalJson = canonicalizeJson(envelope);
   const payloadBytes = Buffer.byteLength(canonicalJson, 'utf8');
   if (payloadBytes > MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES) {
     throw new TypeError('Submission review queue summary exceeds its byte limit');

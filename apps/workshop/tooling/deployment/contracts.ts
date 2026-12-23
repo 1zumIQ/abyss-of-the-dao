@@ -2,14 +2,11 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import type { runCommand } from '@daoyuan/cli/command';
+import { targetSchema, type Target } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
 /** Cloudflare is Workshop's only platform; the explicit argument stays fail-closed. */
 const workshopPlatformProviderSchema = z.enum(['cloudflare']);
-export const workshopDeploymentTargetSchema = z.enum([
-  'preview',
-  'production',
-]);
 const workshopDeploymentActionSchema = z.enum([
   'build',
   'prepare',
@@ -21,9 +18,6 @@ const workshopDeploymentActionSchema = z.enum([
 export type WorkshopPlatformProvider = z.infer<
   typeof workshopPlatformProviderSchema
 >;
-export type WorkshopDeploymentTarget = z.infer<
-  typeof workshopDeploymentTargetSchema
->;
 type WorkshopDeploymentAction = z.infer<
   typeof workshopDeploymentActionSchema
 >;
@@ -31,7 +25,7 @@ type WorkshopDeploymentAction = z.infer<
 export type WorkshopDeploymentRequest = Readonly<{
   action: WorkshopDeploymentAction;
   provider: WorkshopPlatformProvider;
-  target: WorkshopDeploymentTarget | null;
+  target: Target | null;
 }>;
 
 export type WorkshopDeploymentContext = Readonly<{
@@ -44,15 +38,15 @@ export type WorkshopDeploymentContext = Readonly<{
 export type WorkshopDeploymentProvider = Readonly<{
   build: (
     context: WorkshopDeploymentContext,
-    target: WorkshopDeploymentTarget | null,
+    target: Target | null,
   ) => Promise<void>;
   prepare: (
     context: WorkshopDeploymentContext,
-    target: WorkshopDeploymentTarget,
+    target: Target,
   ) => Promise<void>;
   publish: (
     context: WorkshopDeploymentContext,
-    target: WorkshopDeploymentTarget,
+    target: Target,
     options: Readonly<{ dryRun: boolean }>,
   ) => Promise<void>;
 }>;
@@ -66,7 +60,7 @@ const deploymentConfigurationSha256Schema = z.string().regex(/^[a-f0-9]{64}$/u);
  */
 const deploymentManifestSchema = z.strictObject({
   provider: workshopPlatformProviderSchema,
-  target: workshopDeploymentTargetSchema,
+  target: targetSchema,
   buildConfigurationSha256: deploymentConfigurationSha256Schema.nullable(),
 });
 
@@ -99,7 +93,7 @@ export function resolveWorkshopDeploymentRequest(
     : arguments_[2];
   const target = rawTarget === undefined || rawTarget === ''
     ? null
-    : workshopDeploymentTargetSchema.safeParse(rawTarget);
+    : targetSchema.safeParse(rawTarget);
   if (target !== null && !target.success) invalidSelection('target');
 
   return Object.freeze({
@@ -112,7 +106,7 @@ export function resolveWorkshopDeploymentRequest(
 export async function writeWorkshopDeploymentManifest(
   path: string,
   provider: WorkshopPlatformProvider,
-  target: WorkshopDeploymentTarget,
+  target: Target,
   buildConfigurationSha256: string | null = null,
 ): Promise<void> {
   const data = deploymentManifestSchema.parse({
@@ -127,7 +121,7 @@ export async function writeWorkshopDeploymentManifest(
 export async function assertWorkshopDeploymentManifest(
   path: string,
   provider: WorkshopPlatformProvider,
-  target: WorkshopDeploymentTarget,
+  target: Target,
   buildConfigurationSha256: string | null = null,
 ): Promise<void> {
   let decoded: unknown;

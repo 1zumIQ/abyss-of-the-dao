@@ -4,9 +4,9 @@ import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/f
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
 
 import {
-  workshopAuthoringBasicValueSchemaV1,
-  type WorkshopAuthoringBasicValueV1,
-} from '@daoyuan/editor/domain/basic-value';
+  authoringDraftBasicSliceValueSchemaV1,
+  type AuthoringDraftBasicValue,
+} from '@daoyuan/domain/mod-content/draft';
 import {
   type WorkshopAuthoringEditorReadModelV1,
 } from '@daoyuan/editor/authoring/domain';
@@ -26,9 +26,9 @@ import {
 } from './workshop-draft-tools';
 import { workshopDraftWebMcpValueSchemas } from './draft-tool-contracts';
 
-type BasicValue = WorkshopAuthoringBasicValueV1;
+type BasicValue = AuthoringDraftBasicValue;
 
-const basicValueSchema = workshopAuthoringBasicValueSchemaV1;
+const basicValueSchema = authoringDraftBasicSliceValueSchemaV1;
 
 function editor(
   overrides: Partial<WorkshopAuthoringEditorReadModelV1> = {},

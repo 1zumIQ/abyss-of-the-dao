@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { retries } from '@daoyuan/config/testing/playwright';
+import { retries, trace } from '@daoyuan/config/testing/playwright';
 
 /**
  * Static-harness e2e config: no Next webServer (port 3000) dependency.
@@ -16,7 +16,7 @@ export default defineConfig({
   },
   fullyParallel: false,
   use: {
-    trace: 'retain-on-failure',
+    trace,
   },
   projects: [
     {

@@ -120,6 +120,49 @@ export function compareUtf16CodeUnits(left: string, right: string): number {
   return 0;
 }
 
+const UTF8_ENCODER = new TextEncoder();
+
+/** Orders text by its UTF-8 bytes, independent of process locale. */
+export function compareBinaryText(left: string, right: string): number {
+  if (left === right) return 0;
+
+  const length = Math.min(left.length, right.length);
+  for (let index = 0; index < length; index += 1) {
+    const a = left.charCodeAt(index);
+    const b = right.charCodeAt(index);
+    if (a === b) continue;
+    const previous = index === 0 ? 0 : left.charCodeAt(index - 1);
+    // Code units decide for BMP text; a differing or preceding surrogate needs the bytes.
+    return isHighSurrogate(a) || isLowSurrogate(a) || isHighSurrogate(b) || isLowSurrogate(b)
+      || isHighSurrogate(previous)
+      ? compareEncodedText(left, right)
+      : a - b;
+  }
+  // Even if the longer suffix completes a high surrogate, its scalar sorts
+  // after the shorter string's replacement character.
+  return left.length - right.length;
+}
+
+function compareEncodedText(left: string, right: string): number {
+  const leftBytes = UTF8_ENCODER.encode(left);
+  const rightBytes = UTF8_ENCODER.encode(right);
+  const length = Math.min(leftBytes.length, rightBytes.length);
+  for (let index = 0; index < length; index += 1) {
+    const difference = leftBytes[index]! - rightBytes[index]!;
+    if (difference !== 0) return difference;
+  }
+  return leftBytes.length - rightBytes.length;
+}
+
+/**
+ * The longest prefix that fits `maximum` UTF-8 bytes without splitting a code
+ * point. A lone surrogate counts as its three-byte replacement character.
+ */
+export function utf8Prefix(value: string, maximum: number): string {
+  const target = new Uint8Array(Math.min(value.length * 3, maximum));
+  return value.slice(0, UTF8_ENCODER.encodeInto(value, target).read);
+}
+
 /** The unit used by Zod string bounds, independent of UTF-8 byte budgets. */
 export const codePointLength = z.util.codePointLength;
 
@@ -134,4 +177,15 @@ export function truncateCodePoints(value: string, maximum: number): string {
     count++;
   }
   return value.slice(0, end);
+}
+
+/**
+ * Where to cut `value` to keep at most `maximum` UTF-16 code units without
+ * splitting a surrogate pair. A caller that adds an ellipsis reserves its room.
+ */
+export function codeUnitCut(value: string, maximum: number): number {
+  if (value.length <= maximum) return value.length;
+  return isHighSurrogate(value.charCodeAt(maximum - 1)) && isLowSurrogate(value.charCodeAt(maximum))
+    ? maximum - 1
+    : maximum;
 }

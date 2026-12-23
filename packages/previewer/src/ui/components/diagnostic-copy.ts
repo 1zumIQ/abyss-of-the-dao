@@ -7,6 +7,7 @@ import satisfies from 'semver/functions/satisfies';
 import {
   localPreviewDiagnosticCategoriesV1,
   localPreviewOverlayCopyStateV1,
+  type LocalPreviewAnalysis,
   type LocalPreviewDiagnosticOverlayItemV1,
   type LocalPreviewDiagnosticOverlayViewModelV1,
   type LocalPreviewGraphNodeViewModelV1,
@@ -43,10 +44,10 @@ type LocalPreviewDiagnosticGraph = Pick<
 
 export function getLocalPreviewDiagnosticOverlayCopy(
   overlay: LocalPreviewDiagnosticOverlayViewModelV1,
-  verdict: LocalPreviewGraphViewModelV1['verdict'],
+  analysis: LocalPreviewAnalysis,
   t: MessageTranslator,
 ): Readonly<{ title: string; description: string }> {
-  const state = localPreviewOverlayCopyStateV1(overlay, verdict);
+  const state = localPreviewOverlayCopyStateV1(overlay, analysis);
   return {
     title: t(`overlay.${state}.title`, { count: overlay.items.length }),
     description: t(`overlay.${state}.description`),

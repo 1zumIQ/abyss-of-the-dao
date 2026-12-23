@@ -6,7 +6,6 @@ import { ModalInteractionProvider, useModalInteractionActions, useModalInteracti
 import {
   RouteModalCoordinatorStateProvider,
   useRouteModalActions,
-  useRouteModalCoordinator,
   useRouteModalStatus,
 } from './RouteModalCoordinator';
 import { resolveRootSlotModalRoute } from './source-resolvers';
@@ -19,19 +18,26 @@ vi.mock('next/navigation', async () => {
 });
 
 const TARGET = '/v51/characters/Lin';
-const probe: { coordinator: ReturnType<typeof useRouteModalCoordinator> | null } = { coordinator: null };
+const probe: {
+  coordinator: ReturnType<typeof useRouteModalActions> | null;
+  status: Readonly<{ opening: boolean; active: boolean }> | null;
+} = { coordinator: null, status: null };
 
 function Probe() {
-  const coordinator = useRouteModalCoordinator();
+  const coordinator = useRouteModalActions();
+  const backgroundPath = useRouteModalStatus((status) => status.routeModalBackgroundPath);
+  const opening = useRouteModalStatus((status) => status.isRouteModalOpening);
+  const active = useRouteModalStatus((status) => status.hasActiveRouteModal);
   useEffect(() => {
     probe.coordinator = coordinator;
+    probe.status = { opening, active };
   });
-  return <output>{coordinator.routeModalBackgroundPath ?? 'none'}</output>;
+  return <output>{backgroundPath ?? 'none'}</output>;
 }
 
 /** A mounted route modal, as its shell reports itself to the coordinator. */
 function MountedModal() {
-  const { trackMountedRouteModal, completeRouteModalOpen } = useRouteModalCoordinator();
+  const { trackMountedRouteModal, completeRouteModalOpen } = useRouteModalActions();
   useEffect(() => {
     const untrack = trackMountedRouteModal(TARGET);
     completeRouteModalOpen(TARGET);
@@ -54,7 +60,6 @@ function renderCoordinator(children: ReactNode = null) {
 function open() {
   act(() => {
     probe.coordinator!.openRouteModal({
-      source: 'changelog',
       targetRoute: resolveRootSlotModalRoute(TARGET),
       backgroundPath: '/changelog',
       context: { variant: 'changelog' },
@@ -82,8 +87,7 @@ describe('the page a route modal is open over', () => {
         </RouteModalCoordinatorStateProvider>
       </ModalInteractionProvider>,
     );
-    expect(probe.coordinator!.isRouteModalOpening).toBe(false);
-    expect(probe.coordinator!.hasActiveRouteModal).toBe(true);
+    expect(probe.status).toEqual({ opening: false, active: true });
     expect(screen.getByRole('status')).toHaveTextContent('/changelog');
   });
 

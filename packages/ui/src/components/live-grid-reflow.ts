@@ -7,7 +7,7 @@ import { fork, liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { isAppEntranceActive } from '@daoyuan/ui/app-entrance';
 import { holdGridReflow } from '@daoyuan/ui/grid-reflow';
-import { Component, createElement, useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { Component, createElement, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 
 export type GridFrame = { x: number; y: number; width: number; height: number };
 export type GridMotion = { frame: GridFrame; animation: Animation };
@@ -21,10 +21,6 @@ export type GridTarget = {
 };
 const GRID_REFLOW_INTERVAL = 150;
 export const GRID_REFLOW_DURATION = 320;
-/** Web Animations API cannot read CSS variables, so retain one TypeScript easing literal here. Its CSS counterpart is --ease-standard in tokens.css. */
-const GRID_REFLOW_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
-
-const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 /** Shared resize cadence and scroll guard. Layout and visible-item ownership
  * stay with each grid; neither observer nor animation interrupts input. */
@@ -133,6 +129,8 @@ export function animateGridFrames(
   timing?: { delay: number; duration: number },
 ): void {
   const origin = grid.getBoundingClientRect();
+  // The Web Animations API takes no var(), so the token is read here, before any write.
+  const easing = getComputedStyle(grid).getPropertyValue('--ease-standard').trim() || 'ease-out';
   const changes = targets.flatMap(({ element, transformX, transformY, ...target }) => {
     const frame = { ...target, height: element.offsetHeight };
     const running = motions.get(element);
@@ -165,7 +163,7 @@ export function animateGridFrames(
     const animation = element.animate([
       { transform: `translate(${transformX + from.x - frame.x}px, ${transformY + from.y - frame.y}px) scale(${from.width / frame.width}, ${from.height / Math.max(1, frame.height)})` },
       { transform: `translate(${transformX}px, ${transformY}px) scale(1)` },
-    ], { duration: GRID_REFLOW_DURATION, easing: GRID_REFLOW_EASING, fill: 'both', ...timing });
+    ], { duration: GRID_REFLOW_DURATION, easing, fill: 'both', ...timing });
     motions.set(element, { frame, animation });
     fork(awaitPort(animation.finished).pipe(
       Effect.map(() => {
@@ -289,7 +287,7 @@ export function useGridReorderFlip({
     };
   };
 
-  useBrowserLayoutEffect(() => {
+  useLayoutEffect(() => {
     const baseline = baselineRef.current;
     baselineRef.current = null;
     const grid = gridRef.current;

@@ -634,6 +634,7 @@ describe('character creator redesigned workspace', () => {
     expect(modes.getByRole('button', { name: ccText('Easy') }).getAttribute('aria-pressed')).toBe('false');
     expect(document.getElementById(hard.getAttribute('aria-describedby')!)?.textContent)
       .toContain(ccText('{count} rolls', { count: openingModeRules('hard', DEFAULT_OPENING_CORE_VERSION).spiritRootRolls }));
+    expect(modes.getByText(ccText('Start as a mortal with five spirit root rolls and five fortune rolls. No companions.'))).toBeTruthy();
   });
 
   it('edits a long sheet field in the larger editor and keeps the text in the sheet', async () => {

@@ -1,3 +1,7 @@
+import {
+  buildWorkshopDymodReleaseAssetPathnameV1,
+  buildWorkshopDymodReleaseAssetPathnameV2,
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { builtinDlcDefinitions, BUNDLE_CORE_VERSION } from '@daoyuan/content/workshop-identity';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
@@ -26,9 +30,7 @@ import { submissionContentCodec, submissionContentEnvelopeSchemaV1 } from '@daoy
 import { legacyEntryContentMarker } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
   asServerOwnedPathname,
-  buildPackageImageBlobPathname,
   buildReleaseArtifactBlobPathname,
-  buildReleaseImageBlobPathname,
   type ServerOwnedBlobPathname,
 } from '@daoyuan/blob/workshop';
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
@@ -38,10 +40,8 @@ import {
   type QueryLogEntry,
   type ReturnedRowsEntry,
 } from '@daoyuan/database/testing/workshop/query-log';
-import {
-  classifyPublicationFailure,
-  projectPackageRelease,
-} from '@daoyuan/publication/server';
+import { classifyPublicationFailure } from './errors';
+import { projectPackageRelease } from './release-projector';
 import {
   createDrizzleWorkshopPublicationPersistence,
 } from '@daoyuan/publication/server/drizzle-persistence';
@@ -394,7 +394,7 @@ async function seedMixedFrozenAssetSources() {
         await transaction.update(databaseSchema.workshopPackageReleases)
           .set({ packageRecordId: ids.packageRecord })
           .where(eq(databaseSchema.workshopPackageReleases.releaseId, source.releaseId));
-        const pathname = buildReleaseImageBlobPathname({
+        const pathname = buildWorkshopDymodReleaseAssetPathnameV1({
           packageRecordId: ids.packageRecord, version: source.version,
           sha256: facts.metadata.sha256,
         });
@@ -1335,8 +1335,8 @@ describe('Drizzle Publication persistence', () => {
     await expect(createStepService(registryWithoutHandoff).registerAndClaimAttempt(initialPublicationAddress())).resolves.toEqual({ status: 'acquired' });
     await sealPublicationAssetLedger(facts, fence);
     const canonicalPathname = buildProfile === undefined
-      ? buildPackageImageBlobPathname({ packageRecordId: ids.packageRecord, sha256: facts.metadata.sha256 })
-      : buildReleaseImageBlobPathname({
+      ? buildWorkshopDymodReleaseAssetPathnameV2({ packageRecordId: ids.packageRecord, sha256: facts.metadata.sha256 })
+      : buildWorkshopDymodReleaseAssetPathnameV1({
           packageRecordId: ids.packageRecord,
           version: draft.version,
           sha256: facts.metadata.sha256,
@@ -1349,10 +1349,10 @@ describe('Drizzle Publication persistence', () => {
       rows: [{ pathname: canonicalPathname }],
     });
 
-    const sharedPathname = buildPackageImageBlobPathname({
+    const sharedPathname = buildWorkshopDymodReleaseAssetPathnameV2({
       packageRecordId: ids.packageRecord, sha256: facts.metadata.sha256,
     });
-    const releasePathname = buildReleaseImageBlobPathname({
+    const releasePathname = buildWorkshopDymodReleaseAssetPathnameV1({
       packageRecordId: ids.packageRecord, version: draft.version, sha256: facts.metadata.sha256,
     });
     await withReplicaFixtureWrites(testDatabase.database, async () => {
@@ -2598,7 +2598,7 @@ async function sealSharedImagePublication() {
   const fence = initialPublicationAddress();
   await observable.services.registerAndClaimAttempt(fence);
   await observable.services.buildAndPublishArtifact(fence);
-  const pathname = buildPackageImageBlobPathname({
+  const pathname = buildWorkshopDymodReleaseAssetPathnameV2({
     packageRecordId: ids.packageRecord,
     sha256: facts.metadata.sha256,
   });
@@ -2732,7 +2732,7 @@ describe('package-shared publication images', () => {
       expect.objectContaining({ object_id: second.objectId, pathname: first.pathname }),
     ]));
 
-    const releasePathname = buildReleaseImageBlobPathname({
+    const releasePathname = buildWorkshopDymodReleaseAssetPathnameV1({
       packageRecordId: ids.packageRecord, version: '0.9.0', sha256: facts.metadata.sha256,
     });
     const artifactPathname = buildReleaseArtifactBlobPathname({
@@ -2814,7 +2814,7 @@ describe('package-shared publication images', () => {
 
 /** A correctly classified integrity failure: the store held other bytes at a planned key. */
 const terminalIntegrityFailure = classifyPublicationFailure(
-  'artifact_write',
+  'artifact_build',
   new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT'),
 ).failure;
 const retryableFailure = {

@@ -10,9 +10,7 @@ import {
   cardSourceLocators,
   type ManagedEntryDefinitionV1,
 } from '@daoyuan/domain/card-manifest';
-import {
-  CARD_MANIFEST_CORE_VERSIONS,
-} from '@daoyuan/content/versioning/cards';
+import { CARD_MANIFEST_CORE_VERSIONS, type CardManifestCoreVersion } from '@daoyuan/content/versioning/cards';
 
 const V1_CARD_COMPONENT_IDS = [
   'daoyuan.core',
@@ -321,7 +319,6 @@ export const builtinEntryRegistrySchema = z.strictObject({
   });
 });
 
-export type CardManifestCoreVersion = z.infer<typeof coreVersionSchema>;
 export type V1CardComponentId = z.infer<typeof v1CardComponentIdSchema>;
 type BuiltinEntryRegistry = z.infer<typeof builtinEntryRegistrySchema>;
 type ReviewedBuiltinEntry = BuiltinEntryRegistry['entries'][number];
@@ -330,7 +327,7 @@ type ReviewedBuiltinEntryBinding = ReviewedBuiltinEntry['bindings'][number];
 /**
  * The JSON file is the reviewed, checked-in identity authority. Production
  * code never derives an entryId from a source name, numeric ID, UUID, or array
- * position. Candidate generation lives in a separate build-only script.
+ * position.
  */
 export const BUILTIN_ENTRY_REGISTRY = builtinEntryRegistrySchema.parse(
   reviewedRegistryJson,

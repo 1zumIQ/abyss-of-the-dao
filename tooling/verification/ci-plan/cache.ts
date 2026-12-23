@@ -25,10 +25,9 @@ import type { PlanDryRunTask } from './plan.ts';
  * - `invalid-signature`: the bytes do not match the signature key.
  * - `budget`: the batch's time budget ran out before the check finished.
  */
-export type Verdict = 'pr' | 'recorded' | 'promoted' | 'signed' | 'local' | 'absent' | 'forced' | 'unverifiable'
-  | 'expired' | 'download-error' | 'invalid-signature' | 'budget';
-const verdicts: readonly Verdict[] = ['pr', 'recorded', 'promoted', 'signed', 'local', 'absent', 'forced',
-  'unverifiable', 'expired', 'download-error', 'invalid-signature', 'budget'];
+const verdicts = ['pr', 'recorded', 'promoted', 'signed', 'local', 'absent', 'forced',
+  'unverifiable', 'expired', 'download-error', 'invalid-signature', 'budget'] as const;
+export type Verdict = typeof verdicts[number];
 
 export type TurboTask = PlanDryRunTask & {
   hash: string;

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { interpretReleaseDependencyTargetId, isHistoricalCardComponentId } from '@daoyuan/domain/resolution/historical-relations';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
+import { compareBinaryText } from '@daoyuan/schema/text';
 
 import {
   MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS,

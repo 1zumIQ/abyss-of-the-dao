@@ -1,3 +1,4 @@
+import type { RegistryReleaseAvailability } from '@daoyuan/domain/registry/snapshot';
 import { workshopScriptContent } from '@daoyuan/domain/tavern/helper-script';
 import { canonicalizeJson, canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { workshopContentNameSchema } from '@daoyuan/domain/dymod/content-text';
@@ -71,13 +72,6 @@ const localPreviewPackageContentStatuses = [
 type LocalPreviewPackageContentStatusV1 =
   typeof localPreviewPackageContentStatuses[number];
 
-const localPreviewPackageContentDiagnosticCodes = [
-  'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED',
-  'PACKAGE_RELEASE_ENTRY_CONTENT_UNVERIFIED',
-] as const;
-
-type LocalPreviewPackageContentDiagnosticV1 = z.output<typeof packageContentDiagnosticSchemaV1>;
-
 type LocatedPackageEntryContentV1 = Readonly<{
   source: InstalledPackageMarkerSourceV1;
   raw: LocalJsonObject;
@@ -119,7 +113,7 @@ type LocalPreviewPackageContentEntryStateV1 = Readonly<{
 export type LocalPreviewPackageContentStateV1 = Readonly<{
   packageId: string;
   version: string;
-  availability: 'available' | 'yanked';
+  availability: RegistryReleaseAvailability;
   entries: readonly LocalPreviewPackageContentEntryStateV1[];
 }>;
 
@@ -135,13 +129,7 @@ type LocalPreviewPackageBodyIntentProjectionV1 = Readonly<{
   }>[];
 }>;
 
-const packageContentDiagnosticSchemaV1 = z.object({
-  code: z.enum(localPreviewPackageContentDiagnosticCodes),
-  effect: z.enum(['warning', 'blocking']),
-});
-
 const packageContentInventoryEntrySchemaV1 = z.object({
-  detailId: entryIdSchema,
   entryId: entryIdSchema,
   kind: installableWorkshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   /** Entry display title: the release entry's Workshop label (workshopEntryLabel); may be empty. */
@@ -153,7 +141,6 @@ const packageContentInventoryEntrySchemaV1 = z.object({
   proposedEnabled: z.boolean().nullable(),
   defaultEnabled: z.boolean(),
   switchChangedFromActual: z.boolean(),
-  diagnostics: z.array(packageContentDiagnosticSchemaV1).max(1),
 });
 
 export type LocalPreviewPackageContentInventoryV1 = Readonly<{
@@ -617,20 +604,12 @@ export function projectLocalPreviewPackageBodyIntentV1(
   return deepFreezeLocalPreviewValue({ packageId: state.packageId, version: state.version, entries });
 }
 
-const inventoryDiagnostics = deepFreezeLocalPreviewValue({
-  exact: [],
-  unverified: [{ code: 'PACKAGE_RELEASE_ENTRY_CONTENT_UNVERIFIED', effect: 'blocking' }],
-  'modified-package-content': [{ code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED', effect: 'warning' }],
-} satisfies Record<LocalPreviewPackageContentStatusV1, LocalPreviewPackageContentDiagnosticV1[]>);
-
 function projectInventoryEntry(entry: LocalPreviewPackageContentEntryStateV1) {
-  const actualContentStatus = installedContentStatus(entry.actual);
   return {
-    detailId: entry.entryId,
     entryId: entry.entryId,
     kind: entry.kind,
     title: entry.title,
-    actualContentStatus,
+    actualContentStatus: installedContentStatus(entry.actual),
     proposedContentStatus: installedContentStatus(entry.proposed),
     canRestoreOriginal: canRestoreObservedContent(entry.proposed.contentStatus),
     contentChangedFromActual: entry.proposedBodyMode === 'restore-signed' && canRestoreObservedContent(entry.actual.contentStatus),
@@ -638,7 +617,6 @@ function projectInventoryEntry(entry: LocalPreviewPackageContentEntryStateV1) {
     proposedEnabled: entry.proposed.enabled,
     defaultEnabled: entry.defaultEnabled,
     switchChangedFromActual: entry.actual.enabled !== entry.proposed.enabled,
-    diagnostics: inventoryDiagnostics[actualContentStatus],
   };
 }
 
@@ -657,15 +635,6 @@ export function projectLocalPreviewPackageContentInventoryV1(
     availability: state.availability,
     entries: state.entries.map(projectInventoryEntry),
   });
-}
-
-/** Whether the projected package body differs from its captured actual body. */
-export function hasLocalPreviewPackageContentChangesV1(
-  inventory: LocalPreviewPackageContentInventoryV1,
-): boolean {
-  return inventory.entries.some(({ contentChangedFromActual }) => (
-    contentChangedFromActual
-  ));
 }
 
 /** Whether any package-content workspace value differs from captured actual. */

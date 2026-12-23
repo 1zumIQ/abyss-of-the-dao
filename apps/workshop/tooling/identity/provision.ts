@@ -14,7 +14,7 @@ import { assertWorkshopAdministratorTarget } from '../environment/workshop-comma
 
 /** Operator role grants against the Workshop database, for `db bootstrap-admin|grant-role`. */
 export const workshopIdentity = {
-  environment: (target, purpose, context) => workshopDatabaseEnvironment(target, `db:${purpose}`, context),
+  environment: workshopDatabaseEnvironment,
   async checkTarget(target, environment) {
     try {
       await assertWorkshopAdministratorTarget(target, environment);

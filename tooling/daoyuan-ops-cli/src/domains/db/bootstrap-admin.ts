@@ -9,7 +9,7 @@ export default defineOperation(dbBootstrapAdminContract, Effect.fn('ops-cli.db.b
   const { target, apply } = request;
   const identity = context.subject.provision;
   const environment = yield* step(context, 'resolve-connection', portStep(() => (
-    identity.environment(target, 'bootstrap-admin', provisionContext(context))
+    identity.environment(target, provisionContext(context))
   )));
   yield* step(context, 'check-read-write-target', portStep(() => identity.checkTarget(target, environment)));
   const result = yield* step(context, apply ? 'apply-bootstrap' : 'plan-bootstrap', portStep(() => (

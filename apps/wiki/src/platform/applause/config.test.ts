@@ -15,7 +15,7 @@ describe('applause runtime config', () => {
 
   it.each([undefined, '', 'test', 'Production'])('fails closed for environment %s', (environment) => {
     expect(() => readApplauseRankingEnvironment({
-      VERCEL_ENV: environment,
+      DAOYUAN_ENVIRONMENT: environment,
       NODE_ENV: 'production',
     })).toThrow(ApplauseConfigError);
   });
@@ -28,7 +28,7 @@ describe('applause runtime config', () => {
     Buffer.alloc(32).toString('base64url'),
   ])('rejects missing or invalid HMAC secret', (secret) => {
     expect(() => readApplauseRuntimeConfig({
-      VERCEL_ENV: 'development',
+      DAOYUAN_ENVIRONMENT: 'development',
       CONSUMER_SUBJECT_HMAC_SECRET: secret,
     })).toThrow(AuthConfigError);
   });

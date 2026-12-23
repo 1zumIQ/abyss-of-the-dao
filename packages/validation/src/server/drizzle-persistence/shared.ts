@@ -1,6 +1,7 @@
 import 'server-only';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import {
   submissionContentCodec,
@@ -9,9 +10,6 @@ import {
 import {
   type StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
-import {
-  type WorkshopValidationErrorCode,
-} from '@daoyuan/validation/domain';
 
 import {
   decodeValidationSnapshotWithLineage,
@@ -19,33 +17,15 @@ import {
 import type { ValidationDraftPort } from '../draft-port';
 import type {
   EncodedSubmissionContent,
-  ValidationPersistenceResult,
   VerifiedSubmissionContent,
 } from '../persistence';
-import {
-  encodeValidatedSnapshotSubmissionCandidate,
-} from '../submission-projection';
+import type { EncodedSubmissionCandidate } from '../submission-projection';
 
 export type DrizzleWorkshopValidationPersistenceOptions = Readonly<{
-  blobEnvironment: 'preview' | 'production';
+  blobEnvironment: PackageReleaseEnvironment;
   /** Authoring's Draft rows, which only Authoring queries. */
   drafts: ValidationDraftPort;
 }>;
-
-export const failure = <Value = never>(
-  code: WorkshopValidationErrorCode,
-  retryAfterSeconds?: number,
-  cause?: unknown,
-): ValidationPersistenceResult<Value> => ({
-  ok: false,
-  code,
-  ...(cause === undefined ? {} : { cause }),
-  ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
-});
-
-export function success<Value>(value: Value): ValidationPersistenceResult<Value> {
-  return { ok: true, value };
-}
 
 export function decodeSnapshotRow(
   row: Parameters<typeof decodeValidationSnapshotWithLineage>[1] & { contentEnvelope: unknown },
@@ -53,15 +33,10 @@ export function decodeSnapshotRow(
   return decodeValidationSnapshotWithLineage(row.contentEnvelope, row).envelope.data;
 }
 
-type ProjectedSubmissionCandidate = Extract<
-  ReturnType<typeof encodeValidatedSnapshotSubmissionCandidate>,
-  { success: true }
->;
-
 /** Keeps the run's frozen identity while comparing its content with the validated snapshot. */
 export function verifySubmissionCandidateProjection(
   candidate: Omit<EncodedSubmissionContent, 'assetIds'>,
-  projection: ProjectedSubmissionCandidate,
+  projection: EncodedSubmissionCandidate,
 ): VerifiedSubmissionContent | null {
   try {
     const stored = canonicalJsonIdentity(candidate.envelope);
@@ -73,8 +48,8 @@ export function verifySubmissionCandidateProjection(
       // stale here. A v4 candidate can still have an older entry-content tag.
       // Verify its exact wire shape before the reader upgrades or strips fields.
       const wire = submissionContentEnvelopeSchemaV4.parse(candidate.envelope);
-      if (requireCanonicalJson(wire) !== stored.canonicalJson
-        || requireCanonicalJson(submissionContentCodec.decode(wire)) !== projection.canonicalJson) {
+      if (canonicalizeJson(wire) !== stored.canonicalJson
+        || canonicalizeJson(submissionContentCodec.decode(wire)) !== projection.canonicalJson) {
         return null;
       }
     }

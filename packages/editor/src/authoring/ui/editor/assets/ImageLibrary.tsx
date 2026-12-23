@@ -14,7 +14,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -36,6 +35,7 @@ import {
   DropdownMenuTrigger,
 } from '@daoyuan/ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '@daoyuan/ui/popover';
+import { isTypingTarget, useSearchShortcut } from '@daoyuan/ui/search-shortcut';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@daoyuan/ui/tooltip';
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import type { WorkshopAuthoringAssetDescriptorV1 } from '@daoyuan/editor/authoring/domain';
@@ -102,11 +102,6 @@ function isViewScope(scope: ImageLibraryScope): scope is 'all' | 'new' | 'top' {
   return scope === 'all' || scope === 'new' || scope === 'top';
 }
 
-function isTyping(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement
-    && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
-}
-
 /** Images and styles · Images: folder rail, toolbar, folder groups and the inspector for the current image. */
 export function ImageLibrary({
   assets,
@@ -158,15 +153,7 @@ export function ImageLibrary({
   const uploadFolder = isViewScope(scope) ? 'assets' : scope;
 
   // "/" moves focus to the search field, as the hint inside it says.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return;
-      event.preventDefault();
-      searchRef.current?.focus();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, []);
+  useSearchShortcut(searchRef);
 
   function pickScope(next: ImageLibraryScope) {
     setScope(next);
@@ -230,7 +217,7 @@ export function ImageLibrary({
   }
 
   function handlePaste(event: ClipboardEvent<HTMLDivElement>) {
-    if (isTyping(event.target)) return;
+    if (isTypingTarget(event.target)) return;
     const files = Array.from(event.clipboardData.files);
     if (!canAct || files.length === 0) return;
     event.preventDefault();

@@ -38,3 +38,15 @@ export function findAccessibleParentWindow(
     return undefined;
   }
 }
+
+/**
+ * The page that renders the Tavern chat, as the window its document belongs to.
+ * Tavern Helper gives a script frame a proxy of that page as `window.parent`:
+ * it binds constructors, and when the frame unloads it reverts writes made
+ * through it and removes elements created through it. State shared by the page
+ * therefore goes to `document.defaultView`, never to the parent itself.
+ */
+export function findTavernPageWindow(sourceWindow: Window): Window | undefined {
+  const parent = findAccessibleParentWindow(sourceWindow, isTavernChatWindow);
+  return parent?.document?.defaultView ?? parent;
+}

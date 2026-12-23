@@ -11,6 +11,7 @@ import {
   DPOP_GRANT_TYPE,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+  publicP256JwkSchema,
 } from '@daoyuan/auth/contracts';
 import { CryptoOperationError } from '@daoyuan/crypto/errors';
 import { createFallbackDpopKeyMaterial } from './dpop-keys';
@@ -85,24 +86,24 @@ function legacyGrant(jkt: string, now = Date.now()): string {
   ].join('.');
 }
 
-async function credential(now = Date.now()): Promise<AuthDpopPersistentCredential> {
+async function credential(now = Date.now()) {
   const key = await nativeSubtleForTest().generateKey(
     { name: 'ECDSA', namedCurve: 'P-256' },
     false,
     ['sign', 'verify'],
   ) as CryptoKeyPair;
   const exported = await nativeSubtleForTest().exportKey('jwk', key.publicKey);
-  const publicJwk = {
+  const publicJwk = publicP256JwkSchema.parse({
     crv: exported.crv,
     kty: exported.kty,
     x: exported.x,
     y: exported.y,
-  };
+  });
   return {
     privateKey: key.privateKey,
     publicJwk,
     grant: grant(await thumbprint(publicJwk), now),
-  };
+  } satisfies AuthDpopPersistentCredential;
 }
 
 function openDatabase(
@@ -160,7 +161,7 @@ describe('persistent DPoP browser credential', () => {
         WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
       ],
     });
-    expect(decodeDpopPersistentState(state)?.state).toEqual(state);
+    expect(decodeDpopPersistentState(state)).toEqual(state);
     expect(decodeDpopPersistentState({ ...state, schemaVersion: 1 })).toBeNull();
     expect(decodeDpopGrantMetadata(legacyGrant(
       await thumbprint(value.publicJwk),
@@ -369,9 +370,11 @@ describe('persistent DPoP browser credential', () => {
     const insecureContextCrypto = () => vi.stubGlobal('crypto', {
       getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto),
     });
-    async function fallbackCredential(): Promise<AuthDpopPersistentCredential> {
+    async function fallbackCredential() {
       const material = await runPromise(createFallbackDpopKeyMaterial());
-      return { ...material, grant: grant(await thumbprint(material.publicJwk)) };
+      return {
+        ...material, grant: grant(await thumbprint(material.publicJwk)),
+      } satisfies AuthDpopPersistentCredential;
     }
     async function readRecord(factory: IDBFactory): Promise<Record<string, unknown>> {
       const database = await openDatabase(factory, DPOP_DATABASE_NAME, DPOP_DATABASE_VERSION, () => undefined);
@@ -445,7 +448,7 @@ describe('persistent DPoP browser credential', () => {
       await install(factory, await fallbackCredential());
       const fallback = await readRecord(factory);
       for (const record of [native, { ...native, credential: null }]) {
-        expect(decodeDpopPersistentState({ ...record, schemaVersion: 3 })?.state).toMatchObject({
+        expect(decodeDpopPersistentState({ ...record, schemaVersion: 3 })).toMatchObject({
           schemaVersion: 3, credential: record.credential === null ? null : { grant: expect.any(String) },
         });
       }

@@ -3,7 +3,7 @@ import {
   AUTH_FAILURE_ID_HEADER,
   DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
-  decodeDpopAttemptCreateResponse,
+  dpopAttemptCreateResponseCodec,
   encodeBoundDpopAttempt,
 } from '@daoyuan/auth/contracts';
 
@@ -49,7 +49,7 @@ function createRequest(body: unknown = ATTEMPT, attested = true): Request {
 
 describe('/api/auth/dpop/attempt', () => {
   beforeEach(() => {
-    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'production');
     vi.stubEnv('DAOYUAN_AUTH_SESSION_SECRET', Buffer.alloc(32, 3).toString('base64'));
     vi.stubEnv('DAOYUAN_AUTH_ORIGIN', 'https://daoyuan.mayuworld.com');
     vi.stubEnv('DAOYUAN_DISCORD_CLIENT_ID', '123456789012345678');
@@ -63,7 +63,7 @@ describe('/api/auth/dpop/attempt', () => {
 
   it('creates a no-store bound attempt without exposing policy controls in its URL', async () => {
     const response = await POST(createRequest());
-    const decoded = decodeDpopAttemptCreateResponse(await response.json());
+    const decoded = dpopAttemptCreateResponseCodec.decode(await response.json()).data;
 
     expect(response.status).toBe(201);
     expect(response.headers.get('cache-control')).toContain('no-store');

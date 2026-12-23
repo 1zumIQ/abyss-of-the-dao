@@ -62,7 +62,6 @@ export function buildFortuneData(source: unknown, generatedAt: Date, version: Co
   }
 
   return {
-    schemaVersion: 1,
     sourceVersion: version,
     generatedAt: generatedAt.toISOString(),
     stats: {

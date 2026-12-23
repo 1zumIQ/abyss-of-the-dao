@@ -10,11 +10,10 @@ import { createWorkshopPackage } from './create-package';
 import { uploadAndAttachImage } from './image-upload';
 import { createNextVersionDraft } from './packages';
 import { saveReadmeSection } from './readme';
-import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
+import { FAILURE_ID_HEADER, LEGACY_WORKSHOP_FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
-import { WORKSHOP_FAILURE_ID_HEADER } from '@daoyuan/workshop-observability/support';
 import { submitDraft } from './release';
 import { messages } from '../messages';
 import {
@@ -86,7 +85,7 @@ describe('Workshop authoring validation client', () => {
     'accepts an optional validated diagnostic header on a rejected submission: %s', async (header) => {
       vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
         schemaVersion: 1, data: { code: 'SOURCE_BINDING_INVALID', message: 'private source detail' },
-      }), { status: 422, headers: header ? { [WORKSHOP_FAILURE_ID_HEADER]: header } : {} }));
+      }), { status: 422, headers: header ? { [LEGACY_WORKSHOP_FAILURE_ID_HEADER]: header } : {} }));
       await expect(submitDraft(draftId, 7)).rejects.toMatchObject({
         name: 'WorkshopAuthoringApiError', status: 422, code: 'SOURCE_BINDING_INVALID',
         failureId: header === failureId ? failureId : null,
@@ -100,7 +99,7 @@ describe('Workshop authoring validation client', () => {
     [200, { schemaVersion: 1, data: {} }],
   ])('keeps unconfirmed HTTP %s outcomes uncertain with their diagnostic id', async (status, body) => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(body), {
-      status, headers: { [WORKSHOP_FAILURE_ID_HEADER]: failureId },
+      status, headers: { [LEGACY_WORKSHOP_FAILURE_ID_HEADER]: failureId },
     }));
     await expect(submitDraft(draftId, 7)).rejects.toMatchObject({
       name: 'DraftMutationRequestError', uncertain: true, failureId,
@@ -110,7 +109,7 @@ describe('Workshop authoring validation client', () => {
   it('retains diagnostics when reading an authoring section fails', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
       schemaVersion: 1, data: { code: 'SERVICE_UNAVAILABLE', message: 'private detail' },
-    }), { status: 503, headers: { [WORKSHOP_FAILURE_ID_HEADER]: failureId } }));
+    }), { status: 503, headers: { [LEGACY_WORKSHOP_FAILURE_ID_HEADER]: failureId } }));
     await expect(getBasicSection(draftId)).rejects.toMatchObject({ failureId, status: 503 });
   });
 
@@ -178,7 +177,7 @@ describe('Workshop authoring browser transport compatibility', () => {
   it('keeps the local edit retryable when draft integrity prevents a save', async () => {
     const request = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({
       schemaVersion: 1, data: { code: 'DRAFT_DATA_INVALID', message: 'Draft data unavailable' },
-    }, { status: 503, headers: { [WORKSHOP_FAILURE_ID_HEADER]: failureId } }));
+    }, { status: 503, headers: { [LEGACY_WORKSHOP_FAILURE_ID_HEADER]: failureId } }));
     const coordinator = new DraftMutationCoordinator({ draftId, revision: 7 });
     const saved = { revision: 7, value: 'Saved text' };
     coordinator.register('readme', saved, {
@@ -578,7 +577,7 @@ describe('Workshop authoring image upload preflight', () => {
   });
 
   // The shared header, then Workshop's original one that older Workers still send.
-  it.each([FAILURE_ID_HEADER, WORKSHOP_FAILURE_ID_HEADER])('cancels a deterministic normalization failure without rewriting it (%s)', async (failureIdHeader) => {
+  it.each([FAILURE_ID_HEADER, LEGACY_WORKSHOP_FAILURE_ID_HEADER])('cancels a deterministic normalization failure without rewriting it (%s)', async (failureIdHeader) => {
     installXhr((request) => {
       request.status = 422;
       request.responseHeaders.set(failureIdHeader, failureId);

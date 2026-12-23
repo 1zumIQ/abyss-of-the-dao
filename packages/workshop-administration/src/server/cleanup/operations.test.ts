@@ -40,8 +40,6 @@ function identity(
     readActor: vi.fn(async () => currentActor),
     withExistingActor: vi.fn(async (_request, callback) => ({
       actor: currentActor,
-      created: false as const,
-      lookupKeyRotated: false,
       result: await callback(currentActor, transaction),
     })),
     withMutationActor: vi.fn(async () => {
@@ -53,8 +51,6 @@ function identity(
       commit?.();
       return {
         actor: currentActor,
-        created: false,
-        lookupKeyRotated: false,
         result: decision.value,
       };
     }),
@@ -102,6 +98,29 @@ describe('Workshop cleanup administration request service', () => {
       name: 'WorkshopIdentityError',
       code: 'FORBIDDEN',
     } satisfies Partial<WorkshopIdentityError>);
+    expect(storage.listUploadCleanup).not.toHaveBeenCalled();
+  });
+
+  it('asks for sign-in without a session and forbids a verified operator without a Profile', async () => {
+    const token = Buffer.alloc(32, 1).toString('base64url');
+    const storage = persistence();
+    const service = createWorkshopCleanupAdministration({
+      identity: { ...identity(actor(['admin'])), withExistingActor: vi.fn(async () => null) },
+      persistence: storage,
+      deferOutbox: vi.fn(),
+    });
+    const list = (headers: Readonly<Record<string, string>>) => service.listUploadCleanup(
+      new Request('https://daoyuan.example/workshop/api/admin/uploads', { headers }),
+      { cursor: null, limit: 30 },
+      {
+        ...environment,
+        DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+        DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID: profileId,
+        DAOYUAN_WORKSHOP_OPERATOR_TOKEN: token,
+      },
+    );
+    await expect(list({ Authorization: 'Bearer wrong' })).rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED' });
+    await expect(list({ Authorization: `Bearer ${token}` })).rejects.toMatchObject({ code: 'FORBIDDEN' });
     expect(storage.listUploadCleanup).not.toHaveBeenCalled();
   });
 

@@ -14,16 +14,13 @@ import {
   trustedCatalogSnapshotDataSchemaV2,
   trustedPackageSchemaV2,
   type TrustedCardManifestV1,
-  type TrustedCatalogSnapshotDataV2,
   type TrustedPackageV2,
 } from '@daoyuan/domain/resolution/contracts';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
-
-import type { WorkshopTrustedPackageCatalogReadPort } from './trusted-package-catalog';
+import { compareBinaryText } from '@daoyuan/schema/text';
 
 /** Keep the full inventory. The pinned Manifest determines each entry's logical owner. */
 function projectPublishedCardManifest(
@@ -98,21 +95,4 @@ export function listTrustedCatalogPackages(
   return parsedPackageList.parse({
     packages: [...packages].sort((left, right) => compareBinaryText(left.id, right.id)),
   }).packages;
-}
-
-/**
- * Shared current-catalog composition for resolver consumers. Git owns the
- * CardManifest side; the supplied transaction owns the release snapshot.
- */
-export function createPublishedWorkshopTrustedCatalogLoader<Transaction>(
-  packages: WorkshopTrustedPackageCatalogReadPort<Transaction>,
-): (transaction: Transaction) => Promise<TrustedCatalogSnapshotDataV2> {
-  return (transaction) => runPromise(Effect.gen(function* () {
-    const cardManifests = yield* portStep(loadPublishedTrustedCardManifests);
-    const trustedPackages = yield* portStep(() => packages.loadTrustedPackages(transaction));
-    return {
-      cardManifests: [...cardManifests],
-      packages: listTrustedCatalogPackages(trustedPackages.map(parseTrustedCatalogPackage)),
-    };
-  }));
 }

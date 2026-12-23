@@ -6,12 +6,14 @@ import {
   WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE,
   requireWorkshopDeploymentEnvironment,
   type WorkshopRuntimeEnvironmentVariable,
+  type WorkshopDeploymentEnvironment,
 } from '@daoyuan/schema/workshop-runtime-environment';
+import { parseHttpsOrigin } from '@daoyuan/schema/origin';
 import {
   WorkshopBlobProviderConfigurationError,
 } from './errors';
 
-type WorkshopR2Environment = 'preview' | 'production';
+type WorkshopR2Environment = WorkshopDeploymentEnvironment;
 
 export type WorkshopR2RuntimeConfig = Readonly<{
   environment: WorkshopR2Environment;
@@ -36,17 +38,8 @@ type WorkshopR2ConfigurationVariable =
 
 const accountIdSchema = z.string().regex(/^[a-f0-9]{32}$/u);
 const credentialSchema = z.string().min(16).max(4_096).regex(/^\S+$/u);
-const originSchema = z.string().max(2_048).refine((value) => {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:'
-      && url.origin === value
-      && url.username === ''
-      && url.password === '';
-  } catch {
-    return false;
-  }
-}, 'Expected one canonical HTTPS origin');
+const originSchema = z.string().max(2_048)
+  .refine((value) => parseHttpsOrigin(value) !== null, 'Expected one canonical HTTPS origin');
 
 const workshopR2ConfigurationErrorIdentities = new WeakSet<object>();
 

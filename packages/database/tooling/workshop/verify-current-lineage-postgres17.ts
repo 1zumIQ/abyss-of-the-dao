@@ -35,19 +35,15 @@ import {
   startLocalPostgres17,
   stopLocalPostgres17,
 } from './local-postgres17';
-import type { WorkshopMigrationPlan } from './migration-contract';
+import { databaseJournalRowSchema, type WorkshopMigrationPlan } from './migration-contract';
 import { verifyPostgres17ConcurrentInvariants } from './postgres17-concurrency-suite';
-import { workshopMigrationTimeouts } from './safe-migration-runner';
+import { workshopMigrationSessionTimeouts, workshopMigrationTimeouts } from './safe-migration-runner';
 
 const currentDatabase = 'workshop_current';
 const replicaDatabase = 'workshop_current_replica';
-const migrationSchema = 'drizzle';
-const migrationTable = '__workshop_migrations';
 
 const migrationJournalRowSchema = z.object({
-  id: z.string().regex(/^[1-9][0-9]*$/u),
-  hash: z.string().regex(/^[0-9a-f]{64}$/u),
-  createdAt: z.string().regex(/^[1-9][0-9]*$/u),
+  ...databaseJournalRowSchema.shape,
   transactionId: z.string().regex(/^[1-9][0-9]*$/u),
 }).strict();
 const countSchema = z.object({
@@ -78,7 +74,7 @@ select
   hash,
   created_at::text as "createdAt",
   xmin::text as "transactionId"
-from ${migrationSchema}.${migrationTable} as migration_journal
+from drizzle.__workshop_migrations as migration_journal
 order by migration_journal.id
 `,
     `${database} migration journal query`,
@@ -125,7 +121,7 @@ async function applyPendingMigrations(
     containerId,
     database,
     `
-select to_regclass('${migrationSchema}.${migrationTable}') is not null as exists
+select to_regclass('drizzle.__workshop_migrations') is not null as exists
 `,
     `${database} migration journal existence query`,
   );
@@ -142,12 +138,10 @@ select to_regclass('${migrationSchema}.${migrationTable}') is not null as exists
       containerId,
       database,
       buildPostgres17MigrationApplyScript({
-        migrationSchema,
-        migrationTable,
         statements: migration.statements,
         hash: migration.hash,
         createdAt: String(migration.folderMillis),
-        timeouts: workshopMigrationTimeouts[migration.phase],
+        timeouts: { ...workshopMigrationSessionTimeouts, ...workshopMigrationTimeouts[migration.phase] },
       }),
       `${database} migration ${migration.tag}`,
     );

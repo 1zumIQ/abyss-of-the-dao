@@ -3,13 +3,12 @@
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 
-import { ChevronRight } from 'lucide-react';
-
 import {
   CONSUMER_RELEASE_STYLE_PAGE_ITEMS,
   type ConsumerReleaseStylePageV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
 import { formatBytes } from '@daoyuan/release-presentation/domain/format-bytes';
+import { ConsumerReleaseEntryButton } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseEntryButton';
 import { ConsumerReleaseInventoryPager } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseInventoryPager';
 
 export function StylesSection({
@@ -42,24 +41,15 @@ export function StylesSection({
       <ol className="c-pub-entry-list" aria-busy={pendingDetail}>
         {page.items.map((style) => (
           <li className="c-pub-entry" key={style.path}>
-              <button
-                className="c-pub-entry__trigger"
-                type="button"
-                aria-haspopup="dialog"
-                aria-disabled={pendingDetail || undefined}
-                onClick={() => {
-                  if (!pendingDetail) onDetailShow(style.path);
-                }}
-              >
-              <span className="c-pub-entry__label">{style.path}</span>
+            <ConsumerReleaseEntryButton
+              label={style.path}
+              pending={pendingDetail}
+              onShow={() => onDetailShow(style.path)}
+            >
               <small className="c-pub-entry__size">
                 {formatBytes(style.byteLength, locale)}
               </small>
-              <ChevronRight
-                aria-hidden="true"
-                className="c-pub-entry__chevron"
-              />
-            </button>
+            </ConsumerReleaseEntryButton>
           </li>
         ))}
       </ol>

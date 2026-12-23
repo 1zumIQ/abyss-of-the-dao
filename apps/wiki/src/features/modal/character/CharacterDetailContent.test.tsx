@@ -114,7 +114,6 @@ function ActivePortraitHarness({ variant }: { variant: PortraitVariant }) {
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v52', character: su }}
         characterLinks={characterLinks(su)}
-        favorite={false}
         activePortraitVariant={variant}
         onActivePortraitChange={reportActivePortrait}
       />
@@ -143,8 +142,6 @@ describe('CharacterDetailContent', () => {
     render(
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v51', character: handoffCharacter }}
-        favorite={false}
-        showDesktopActions={false}
         openingImage={{
           portrait: handoffPortrait,
           handoff: {
@@ -168,31 +165,22 @@ describe('CharacterDetailContent', () => {
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v51', character: lin }}
         characterLinks={characterLinks(lin, qiao)}
-        favorite={false}
-        showDesktopActions={false}
       />,
     );
 
     expect(screen.getByRole('heading', { name: '林若悠' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "Add 林若悠 to favorites" })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "Share" })).not.toBeInTheDocument();
   });
 
-  it('can render standalone-safe content without version or character link controls', () => {
+  it('can render standalone-safe content without version controls', () => {
     render(
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v51', character: lin }}
         characterLinks={characterLinks(lin, qiao)}
-        favorite={false}
-        showDesktopActions={false}
-        linkCharacters={false}
       />,
     );
 
     expect(screen.queryByRole('button', { name: "Detail version" })).not.toBeInTheDocument();
     expect(screen.getByText('5.1')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '乔梦玉' })).not.toBeInTheDocument();
-    expect(screen.getByText(/相关人物：乔梦玉/)).toBeInTheDocument();
   });
 
   it('renders every alias as a copy token in the facts panel', () => {
@@ -202,26 +190,21 @@ describe('CharacterDetailContent', () => {
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v51', character: { ...lin, aliases } }}
         characterLinks={characterLinks(lin)}
-        favorite={false}
-        showDesktopActions={false}
       />,
     );
 
     expect(aliases.map((alias) => screen.getByRole('button', { name: `Copy alias ${alias}` }))).toHaveLength(aliases.length);
   });
 
-  it('renders reusable character details with version, favorite, share, and links', async () => {
+  it('renders reusable character details with version and links', async () => {
     const user = userEvent.setup();
     const onVersionChange = vi.fn();
     const onNavigateCharacterLink = vi.fn();
-    const onToggleFavorite = vi.fn();
 
     render(
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v51', character: lin }}
         characterLinks={characterLinks(lin, qiao)}
-        favorite={false}
-        onToggleFavorite={onToggleFavorite}
         onVersionChange={onVersionChange}
         onNavigateCharacterLink={onNavigateCharacterLink}
       />,
@@ -230,11 +213,6 @@ describe('CharacterDetailContent', () => {
     expect(screen.getByRole('heading', { name: '林若悠' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', linPortrait.url);
     expect(screen.getByRole('button', { name: "Detail version" })).toHaveTextContent('5.1');
-    const favoriteButton = screen.getByRole('button', { name: "Add 林若悠 to favorites" });
-    expect(screen.getByRole('button', { name: "Share" })).toBeInTheDocument();
-
-    await user.click(favoriteButton);
-    expect(onToggleFavorite).toHaveBeenCalledWith('wiki:1');
 
     const characterLink = screen.getByRole('link', { name: '乔梦玉' });
     expect(characterLink).toHaveAttribute('href', '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
@@ -272,7 +250,6 @@ describe('CharacterDetailContent', () => {
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v51', character: { ...lin, rawText: '相关：东极青木域' } }}
         characterLinks={characterLinks(lin, su)}
-        favorite={false}
         onNavigateCharacterLink={onNavigateCharacterLink}
         onNavigateLoreLink={onNavigateLoreLink}
         loreLinks={[loreLink]}
@@ -307,9 +284,7 @@ describe('CharacterDetailContent', () => {
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v52', character: han }}
         characterLinks={characterLinks(han)}
-        favorite={false}
         activePortraitVariant="female"
-        sharePortraitVariant="female"
         onPortraitVariantChange={onPortraitVariantChange}
       />,
     );
@@ -330,7 +305,6 @@ describe('CharacterDetailContent', () => {
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v52', character: lin }}
         characterLinks={characterLinks(lin)}
-        favorite={false}
       />,
     );
 
@@ -346,9 +320,7 @@ describe('CharacterDetailContent', () => {
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v52', character: su }}
         characterLinks={characterLinks(su)}
-        favorite={false}
         activePortraitVariant="special"
-        sharePortraitVariant="special"
         onPortraitVariantChange={onPortraitVariantChange}
       />,
     );
@@ -369,7 +341,6 @@ describe('CharacterDetailContent', () => {
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v52', character: su }}
         characterLinks={characterLinks(su)}
-        favorite={false}
         activePortraitVariant="male"
         onPortraitVariantChange={onPortraitVariantChange}
       />,
@@ -389,16 +360,12 @@ describe('CharacterDetailContent', () => {
 
   it('renders numbered illustration buttons for characters with multiple default portraits', async () => {
     const user = userEvent.setup();
-    const onPortraitIndexChange = vi.fn();
 
     render(
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v52', character: su }}
         characterLinks={characterLinks(su)}
-        favorite={false}
         activePortraitVariant="male"
-        activePortraitIndex={0}
-        onPortraitIndexChange={onPortraitIndexChange}
       />,
     );
 
@@ -409,7 +376,8 @@ describe('CharacterDetailContent', () => {
 
     await user.click(buttons[1]);
 
-    expect(onPortraitIndexChange).toHaveBeenCalledWith(1);
+    expect(buttons[1]).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('img', { name: '苏千媚' })).toHaveAttribute('src', suSecondDefaultPortrait.url);
   });
 
   it('filters nai and real portraits independently before rendering controls', () => {
@@ -426,7 +394,6 @@ describe('CharacterDetailContent', () => {
     const { rerender } = render(
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v53', character: optInCharacter }}
-        favorite={false}
         excludedPortraitThemes={new Set(['nai', 'real'])}
       />,
     );
@@ -436,7 +403,6 @@ describe('CharacterDetailContent', () => {
     rerender(
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v53', character: optInCharacter }}
-        favorite={false}
         excludedPortraitThemes={new Set(['nai'])}
       />,
     );
@@ -445,25 +411,10 @@ describe('CharacterDetailContent', () => {
     rerender(
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v53', character: optInCharacter }}
-        favorite={false}
         excludedPortraitThemes={new Set()}
       />,
     );
     expect(screen.getAllByRole('button', { name: /portrait \d/ })).toHaveLength(3);
-  });
-
-  it('shows the indexed default portrait when an illustration is selected', () => {
-    render(
-      <CharacterDetailContent
-        entry={{ kind: 'builtin', version: 'v52', character: su }}
-        characterLinks={characterLinks(su)}
-        favorite={false}
-        activePortraitVariant="male"
-        activePortraitIndex={1}
-      />,
-    );
-
-    expect(screen.getByRole('img', { name: '苏千媚' })).toHaveAttribute('src', suSecondDefaultPortrait.url);
   });
 
   it('reports the reset portrait after switching variants from a non-first image', () => {
@@ -483,9 +434,7 @@ describe('CharacterDetailContent', () => {
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v52', character: su }}
         characterLinks={characterLinks(su)}
-        favorite={false}
         activePortraitVariant="male"
-        activePortraitIndex={0}
       />,
     );
 
@@ -501,9 +450,7 @@ describe('CharacterDetailContent', () => {
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v52', character: han }}
         characterLinks={characterLinks(han)}
-        favorite={false}
         activePortraitVariant="male"
-        activePortraitIndex={0}
       />,
     );
 
@@ -513,25 +460,15 @@ describe('CharacterDetailContent', () => {
   });
 
   it('keeps the outgoing portrait visible while the incoming one loads', () => {
-    const { rerender } = render(
+    render(
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v52', character: su }}
         characterLinks={characterLinks(su)}
-        favorite={false}
         activePortraitVariant="male"
-        activePortraitIndex={0}
       />,
     );
 
-    rerender(
-      <CharacterDetailContent
-        entry={{ kind: 'builtin', version: 'v52', character: su }}
-        characterLinks={characterLinks(su)}
-        favorite={false}
-        activePortraitVariant="male"
-        activePortraitIndex={1}
-      />,
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'portrait 2' }));
 
     // The outgoing portrait stays drawn for the crossfade, out of the accessibility tree.
     const leaving = [...screen.queryAllByRole('img', { hidden: true }), ...screen.queryAllByRole('presentation', { hidden: true })]
@@ -546,7 +483,6 @@ describe('CharacterDetailContent', () => {
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v52', character: su }}
         characterLinks={characterLinks(su)}
-        favorite={false}
         activePortraitVariant="special"
       />,
     );
@@ -561,8 +497,6 @@ describe('CharacterDetailContent', () => {
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v51', character: lin }}
         characterLinks={characterLinks(lin, qiao)}
-        favorite={false}
-        onToggleFavorite={vi.fn()}
         onVersionChange={vi.fn()}
         onNavigateCharacterLink={vi.fn()}
         shareLanding={{
@@ -589,7 +523,6 @@ describe('CharacterDetailContent', () => {
         <CharacterDetailContent
           entry={{ kind: 'builtin', version: 'v51', character: lin }}
           characterLinks={characterLinks(lin, qiao)}
-          favorite={false}
           shareLanding={{ name: '林若悠', version: 'v51', rev: 2, fragment: '身份：玉灵宫圣女' }}
         />
       </LocaleProvider>,
@@ -607,8 +540,6 @@ describe('CharacterDetailContent', () => {
         <CharacterDetailContent
           entry={{ kind: 'builtin', version: 'v51', character: lin }}
           characterLinks={characterLinks(lin, qiao)}
-          favorite={false}
-          showDesktopActions={false}
         />
       </SearchHighlightProvider>,
     );
@@ -624,7 +555,6 @@ describe('CharacterDetailContent', () => {
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v51', character: lin }}
         characterLinks={characterLinks(lin)}
-        favorite={false}
         shareLanding={{
           name: '林若悠',
           version: 'v49',
@@ -651,8 +581,6 @@ describe('CharacterDetailContent', () => {
           },
         }}
         characterLinks={characterLinks(lin, qiao)}
-        favorite={false}
-        onToggleFavorite={vi.fn()}
         onVersionChange={vi.fn()}
         onNavigateCharacterLink={vi.fn()}
         shareLanding={{
@@ -675,8 +603,6 @@ describe('CharacterDetailContent', () => {
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v51', character: lin }}
         characterLinks={characterLinks(lin, qiao)}
-        favorite={false}
-        onToggleFavorite={vi.fn()}
         onVersionChange={vi.fn()}
         onNavigateCharacterLink={vi.fn()}
         shareLanding={{
@@ -708,8 +634,6 @@ describe('CharacterDetailContent', () => {
           },
         }}
         characterLinks={characterLinks(lin, qiao)}
-        favorite={false}
-        onToggleFavorite={vi.fn()}
         onVersionChange={vi.fn()}
         onNavigateCharacterLink={vi.fn()}
         shareLanding={{

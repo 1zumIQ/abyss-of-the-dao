@@ -5,7 +5,7 @@ import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/co
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import type { ScriptReviewAttemptStatus, ScriptReviewFailureDataV1 } from '@daoyuan/script-review/domain/attempt';
 import { scriptReviewReportDataSchemaV1, type ScriptReviewReportDataV1 } from '@daoyuan/script-review/domain/report';
-import type { ScriptReviewReportAvailability } from '@daoyuan/script-review/domain/report-view';
+import type { ScriptReviewPresentationInput } from '@daoyuan/script-review/domain/report-view';
 import {
   bypassedScriptReviewReport,
   cleanScriptReviewReport,
@@ -21,7 +21,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { scriptReviewMessages, type ScriptReviewMessageKey } from './messages';
-import { ScriptReviewReportPanel } from './ReportPanel';
+import { ScriptReviewAnalysisReport } from './Panel';
 import { ScriptSourceProvider } from './ScriptSource';
 import { uiMessages } from '@daoyuan/ui/messages';
 
@@ -67,19 +67,19 @@ function factOf(container: HTMLElement, term: string): HTMLElement {
   return within(container).getAllByRole('definition')[index]!;
 }
 
-function present(report: ScriptReviewReportDataV1): ScriptReviewReportAvailability {
+function present(report: ScriptReviewReportDataV1): ScriptReviewPresentationInput['report'] {
   return { kind: 'present', report };
 }
 
 function renderPanel(
   locale: Locale,
   attempt: Readonly<{ status: ScriptReviewAttemptStatus; failure?: ScriptReviewFailureDataV1 }> | null,
-  report: ScriptReviewReportAvailability = { kind: 'none' },
+  report: ScriptReviewPresentationInput['report'] = { kind: 'none' },
 ) {
   act(() => setClientLocale(locale));
   render(
     <LocaleProvider>
-      <ScriptReviewReportPanel input={{
+      <ScriptReviewAnalysisReport input={{
         attempt: attempt === null ? null : { attemptId, status: attempt.status, failure: attempt.failure ?? null },
         report,
         scriptNames: { [badgeEntryId]: 'Round badge' },
@@ -94,7 +94,7 @@ function renderPanel(
   return { panel, section, message };
 }
 
-describe.each(['en', 'zh'] as const)('ScriptReviewReportPanel in %s', (locale) => {
+describe.each(['en', 'zh'] as const)('Script Review report panel in %s', (locale) => {
   it('says when no analysis is recorded', () => {
     const { panel, message } = renderPanel(locale, null);
     expect(panel).toHaveTextContent(message('state.noAttempt'));
@@ -259,7 +259,7 @@ describe.each(['en', 'zh'] as const)('ScriptReviewReportPanel in %s', (locale) =
   });
 });
 
-describe('ScriptReviewReportPanel system failures', () => {
+describe('Script Review report panel system failures', () => {
   it('uses a localized fallback for a new code and changes it with the active locale', () => {
     const diagnostic = 'Private English infrastructure diagnostic';
     const { panel } = renderPanel('zh', { status: 'failed', failure: {
@@ -302,7 +302,7 @@ describe('ScriptReviewReportPanel system failures', () => {
   });
 });
 
-describe('ScriptReviewReportPanel code blocks', () => {
+describe('Script Review report panel code blocks', () => {
   it('shows a multi-line snippet from its own lines, without an extra last line', () => {
     const report = withSnippet('first();\n\nthird();\n');
     const { panel, message } = renderPanel('en', { status: 'completed' }, present({
@@ -337,7 +337,7 @@ describe('ScriptReviewReportPanel code blocks', () => {
   });
 });
 
-describe('ScriptReviewReportPanel code context', () => {
+describe('Script Review report panel code context', () => {
   const source = ['// one', '// two', 'const payload = load();', '  eval(payload);', 'done();'].join('\n');
 
   function sourceReview(lineCount = 50, commentLines = [10, 35]) {
@@ -362,7 +362,7 @@ describe('ScriptReviewReportPanel code context', () => {
     render(
       <LocaleProvider>
         <ScriptSourceProvider read={read} submissionId={crypto.randomUUID()}>
-          <ScriptReviewReportPanel input={{ attempt: { attemptId, status: 'completed', failure: null }, report: present(report) }} />
+          <ScriptReviewAnalysisReport input={{ attempt: { attemptId, status: 'completed', failure: null }, report: present(report) }} />
         </ScriptSourceProvider>
       </LocaleProvider>,
     );
@@ -489,7 +489,7 @@ describe('ScriptReviewReportPanel code context', () => {
     const content = (id: string) => (
       <LocaleProvider>
         <ScriptSourceProvider read={read} submissionId={submissionId}>
-          <ScriptReviewReportPanel input={{
+          <ScriptReviewAnalysisReport input={{
             attempt: { attemptId: id, status: 'completed', failure: null },
             report: present({ ...review.report, attemptId: id }),
           }} />
@@ -505,7 +505,7 @@ describe('ScriptReviewReportPanel code context', () => {
   });
 });
 
-describe('ScriptReviewReportPanel cards', () => {
+describe('Script Review report panel cards', () => {
   it('separates risk classification and checks from the comments', () => {
     const { section, message } = renderPanel('en', { status: 'completed' }, present(completedScriptReviewReport()));
     const comments = section(message('comments.heading', { count: 5 }));
@@ -589,7 +589,7 @@ describe('ScriptReviewReportPanel cards', () => {
   });
 });
 
-describe('ScriptReviewReportPanel prose', () => {
+describe('Script Review report panel prose', () => {
   it('renders model prose without raw HTML, images or links outside the report', () => {
     const report = completedScriptReviewReport();
     const { section, message } = renderPanel('en', { status: 'completed' }, present({

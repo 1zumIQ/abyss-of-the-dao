@@ -7,6 +7,8 @@ import { DYMOD_MAX_ARTIFACT_BYTES } from '@daoyuan/domain/dymod/build-profile';
 import type { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
   artifactDownloadCapabilityResponseCodec,
+  REGISTRY_ARTIFACT_BYTE_LENGTH_HEADER,
+  REGISTRY_ARTIFACT_SHA256_HEADER,
   registryArtifactDownloadApiPath,
 } from '@daoyuan/domain/registry/artifact-download';
 import { REGISTRY_DISCOVERY_PATH_V1, REGISTRY_INDEX_MAX_CANONICAL_BYTES, REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/authority';
@@ -24,6 +26,7 @@ import * as Effect from 'effect/Effect';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import { contentDigest, type LocalRegexArtifact } from './artifact';
 
 /**
@@ -33,8 +36,6 @@ import { contentDigest, type LocalRegexArtifact } from './artifact';
  * and signed contents are checked by the shared transport verifier.
  */
 const DYMOD_KEYS_PATH = '/workshop/api/registry/dymod-keys';
-const ARTIFACT_SHA256_HEADER = 'X-Daoyuan-Artifact-SHA256';
-const ARTIFACT_BYTE_LENGTH_HEADER = 'X-Daoyuan-Artifact-Byte-Length';
 
 /** The current Registry snapshot does not list the release yet; a later snapshot may. */
 export class ReleaseNotListedError extends OperationOutcomeError {
@@ -93,7 +94,7 @@ export const readRegistryRelease = Effect.fn('ops-cli.creator.read-registry-rele
     yield* portStep(() => verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(decoded, {
       trustDomain: decoded.trustDomain,
       keyId: decoded.signature.keyId,
-      rawPublicKey: Uint8Array.from(Buffer.from(key.value, 'base64url')),
+      rawPublicKey: decodeCanonicalBase64Url(key.value)!,
     }));
     yield* Effect.try({ try: () => assertRegistrySnapshotDescriptorFreshAtV1(decoded, Date.now()), catch: (cause) => cause });
     return decoded;
@@ -136,8 +137,8 @@ export const readRegistryRelease = Effect.fn('ops-cli.creator.read-registry-rele
 const downloadArtifact = Effect.fn('ops-cli.creator.download-artifact')(function* (client: OperatorClient, recorded: RegistryRelease, signal: AbortSignal) {
   const path = registryArtifactDownloadApiPath(recorded.packageId, recorded.version);
   const headers = yield* awaitPort(client.head(path));
-  const headSha256 = headers.get(ARTIFACT_SHA256_HEADER);
-  const headByteLength = Number(headers.get(ARTIFACT_BYTE_LENGTH_HEADER));
+  const headSha256 = headers.get(REGISTRY_ARTIFACT_SHA256_HEADER);
+  const headByteLength = Number(headers.get(REGISTRY_ARTIFACT_BYTE_LENGTH_HEADER));
   if (headSha256 !== recorded.artifact.sha256 || headByteLength !== recorded.artifact.byteLength) {
     return yield* Effect.fail(failed(`The artifact route reports ${headSha256 ?? 'no'} SHA-256 and ${headByteLength} bytes, not the Registry's ${recorded.artifact.sha256} and ${recorded.artifact.byteLength}`));
   }

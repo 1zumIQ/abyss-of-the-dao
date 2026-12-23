@@ -1,18 +1,16 @@
 import 'server-only';
 
-import { z } from 'zod';
+import type { PublicationEnvironment } from '@daoyuan/publication/domain/shared';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
-import { WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE } from '@daoyuan/domain/normalized-image';
-import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
-  REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   blobCleanupObjectUrlV1,
   blobCleanupObjectDestinationSchemaV1,
   type BlobCleanupItemDataV1,
   type BlobCleanupObjectDestinationV1,
 } from '@daoyuan/publication/domain';
 import {
+  PUBLICATION_OBJECT_STORAGE,
   type PublicationFailureV1,
 } from '@daoyuan/publication/domain/shared';
 import {
@@ -22,13 +20,14 @@ import {
   type WorkshopBlobPlatformPort,
 } from '@daoyuan/blob/workshop';
 import {
+  isCanonicalWorkshopPrivateObjectUrl,
   workshopPublicDownloadUrl,
 } from '@daoyuan/domain/assets/object-url';
 
-import { portStep } from '@daoyuan/effect-kit/ports';
+import { portStep, withDeadlineSignal } from '@daoyuan/effect-kit/ports';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
-import * as Duration from 'effect/Duration';
+import { untilAborted } from '@daoyuan/effect-kit/dom';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 
@@ -38,22 +37,6 @@ import {
   PublicationObjectStorageError,
   readVerifiedPublicationSource,
 } from './object-storage';
-
-const workflowStatusSchema = z.enum([
-  'pending',
-  'running',
-  'completed',
-  'failed',
-  'cancelled',
-  'unknown',
-]);
-/** A Workflow run's cleanup-relevant status; `unknown` means the provider could not say yet, so cleanup keeps waiting. */
-export type PublicationCleanupWorkflowStatus = z.infer<typeof workflowStatusSchema>;
-const TERMINAL_WORKFLOW_STATUSES = new Set([
-  'completed',
-  'failed',
-  'cancelled',
-]);
 
 const CLEANUP_ITEM_TIMEOUT_MS = 45 * 1_000;
 const CLEANUP_ITEM_CONCURRENCY = 2;
@@ -84,7 +67,7 @@ type ItemUpdate = BatchUpdate & Readonly<{ cleanupItemId: string }>;
 
 export interface WorkshopPublicationCleanupRuntimePersistence<Transaction> {
   readBatch(transaction: Transaction, input: BatchUpdate & Readonly<{
-    environment: 'preview' | 'production';
+    environment: PublicationEnvironment;
     maxItems: number;
     maxWorkflowRuns: number;
   }>): Promise<PublicationCleanupWork>;
@@ -102,7 +85,8 @@ export interface WorkshopPublicationCleanupRuntimePersistence<Transaction> {
 }
 
 export type PublicationCleanupWorkflowStatusPort = Readonly<{
-  readStatus: (workflowRunId: string) => Promise<PublicationCleanupWorkflowStatus>;
+  /** Whether a run can no longer write; false while the provider cannot say, so cleanup keeps waiting. */
+  isTerminal: (workflowRunId: string) => Promise<boolean>;
 }>;
 
 type PublicationCleanupExecutionBudget = Readonly<{
@@ -208,11 +192,7 @@ function raceWithSignal<Result>(
   signal: AbortSignal,
 ): Effect.Effect<Result, unknown> {
   if (signal.aborted) return Effect.fail(signal.reason);
-  return Effect.raceFirst(portStep(operation), Effect.callback<never, PublicationCleanupDeadlineError>((resume) => {
-    const abort = () => resume(Effect.fail(new PublicationCleanupDeadlineError({ cause: signal.reason })));
-    signal.addEventListener('abort', abort, { once: true });
-    return Effect.sync(() => signal.removeEventListener('abort', abort));
-  }));
+  return untilAborted(portStep(operation), signal, () => new PublicationCleanupDeadlineError({ cause: signal.reason }));
 }
 
 function contentIdentity(item: BlobCleanupItemDataV1): Readonly<{
@@ -223,11 +203,7 @@ function contentIdentity(item: BlobCleanupItemDataV1): Readonly<{
   return Object.freeze({
     sha256: item.object.sha256,
     byteLength: item.object.byteLength,
-    contentType: item.object.kind === 'asset'
-      ? WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
-      : item.object.kind === 'artifact'
-        ? DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE
-        : REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
+    contentType: PUBLICATION_OBJECT_STORAGE[item.object.kind].contentType,
   });
 }
 
@@ -239,30 +215,17 @@ function recoveredDestination(
   const expectedPublicUrl = item.store === 'public'
     ? blobCleanupObjectUrlV1(item.publicOrigin, item.pathname)
     : null;
-  let privateUrlMatches = false;
-  try {
-    const url = new URL(metadata.url);
-    privateUrlMatches = url.protocol === 'https:'
-      && url.username === ''
-      && url.password === ''
-      && url.pathname === `/${item.pathname}`
-      && url.search === ''
-      && url.hash === ''
-      && url.toString() === metadata.url;
-  } catch {
-    privateUrlMatches = false;
-  }
   if (
     metadata.pathname !== item.pathname
     || metadata.size !== identity.byteLength
     || metadata.contentType !== identity.contentType
     || (
-      item.store === 'public'
-        ? (
+      expectedPublicUrl === null
+        ? !isCanonicalWorkshopPrivateObjectUrl(metadata.url, item.pathname)
+        : (
             metadata.url !== expectedPublicUrl
             || metadata.downloadUrl !== workshopPublicDownloadUrl(expectedPublicUrl)
           )
-        : !privateUrlMatches
     )
   ) {
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
@@ -291,15 +254,11 @@ export function createWorkshopPublicationCleanupService<Transaction>(
     operation: string,
     work: (signal: AbortSignal) => Effect.Effect<Result, Failure>,
   ): Effect.Effect<Result, Failure> {
-    return Effect.gen(function* () {
-      const deadline = new AbortController();
-      yield* Effect.forkScoped(Effect.sleep(Duration.millis(CLEANUP_ITEM_TIMEOUT_MS)).pipe(
-        Effect.andThen(Effect.sync(() => deadline.abort(
-          new PublicationCleanupItemTimedOut(operation, CLEANUP_ITEM_TIMEOUT_MS),
-        ))),
-      ));
-      return yield* work(deadline.signal);
-    }).pipe(Effect.scoped, Effect.withSpan(`publication.${operation}`));
+    return withDeadlineSignal(
+      CLEANUP_ITEM_TIMEOUT_MS,
+      () => new PublicationCleanupItemTimedOut(operation, CLEANUP_ITEM_TIMEOUT_MS),
+      work,
+    ).pipe(Effect.withSpan(`publication.${operation}`));
   }
 
   function settle<Result>(
@@ -393,8 +352,8 @@ export function createWorkshopPublicationCleanupService<Transaction>(
   ): Effect.fn.Return<WorkshopPublicationCleanupExecutionResult, unknown> {
     const polled = yield* withinItemDeadline('publication_cleanup_workflow_poll', signal => Effect.forEach(
       workflowRunIds,
-      (workflowRunId) => raceWithSignal(() => options.workflow.readStatus(workflowRunId), signal).pipe(
-        Effect.map((status) => TERMINAL_WORKFLOW_STATUSES.has(workflowStatusSchema.parse(status)) ? workflowRunId : null),
+      (workflowRunId) => raceWithSignal(() => options.workflow.isTerminal(workflowRunId), signal).pipe(
+        Effect.map((terminal) => terminal ? workflowRunId : null),
       ),
       { concurrency: CLEANUP_ITEM_CONCURRENCY },
     ));

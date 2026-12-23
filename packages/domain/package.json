@@ -24,7 +24,6 @@
     "./dymod/contracts": "./src/dymod/contracts.ts",
     "./dymod/identity-contracts": "./src/dymod/identity-contracts.ts",
     "./dymod/key-registry": "./src/dymod/key-registry.ts",
-    "./dymod/manifest-codec": "./src/dymod/manifest-codec.ts",
     "./dymod/manifest-wire": "./src/dymod/manifest-wire.ts",
     "./dymod/markdown-link-policy": "./src/dymod/markdown-link-policy.ts",
     "./dymod/media-types": "./src/dymod/media-types.ts",
@@ -95,7 +94,9 @@
     "./tavern/installation": "./src/tavern/installation.ts",
     "./tavern/read-limits": "./src/tavern/read-limits.ts",
     "./tavern/replacement-content": "./src/tavern/replacement-content.ts",
-    "./tavern/reporting": "./src/tavern/reporting.ts"
+    "./tavern/reporting": "./src/tavern/reporting.ts",
+    "./tavern/testing/snapshot-writers": "./src/tavern/testing/snapshot-writers.ts",
+    "./tavern/worldbook": "./src/tavern/worldbook.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",

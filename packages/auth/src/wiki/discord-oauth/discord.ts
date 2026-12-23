@@ -1,7 +1,7 @@
 import 'server-only';
 import * as Effect from 'effect/Effect';
 
-import { portStep } from '@daoyuan/effect-kit/ports';
+import { portStep, withExchangeSignal } from '@daoyuan/effect-kit/ports';
 
 import { z } from 'zod';
 import {
@@ -161,15 +161,9 @@ export function exchangeWithDiscord<Result>(
   read: (response: Response) => Effect.Effect<Result, unknown>,
   { timeoutMs = DISCORD_REQUEST_TIMEOUT_MS }: Readonly<{ timeoutMs?: number }> = {},
 ): Effect.Effect<Result, unknown> {
-  const exchange = Effect.suspend(() => {
-    // One signal covers the request and its body, so an interruption mid-body aborts the download.
-    const controller = new AbortController();
-    return portStep(() => fetchImpl(input, { ...init, signal: controller.signal })).pipe(
-      Effect.flatMap(read),
-      Effect.onInterrupt(() => Effect.sync(() => { controller.abort(); })),
-    );
-  });
-  return exchange.pipe(
+  return withExchangeSignal((signal) => (
+    portStep(() => fetchImpl(input, { ...init, signal })).pipe(Effect.flatMap(read))
+  )).pipe(
     Effect.timeoutOrElse({
       duration: timeoutMs,
       orElse: () => Effect.fail(new DiscordRequestTimedOut(request)),

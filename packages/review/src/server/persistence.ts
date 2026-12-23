@@ -1,7 +1,7 @@
 import 'server-only';
 
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
-import type { ReviewFeedbackV1 } from '@daoyuan/review/domain/feedback';
 import type {
   WorkshopActor,
   WorkshopProfileStatus,
@@ -28,6 +28,7 @@ import type {
   StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import type { FrozenPublicationPlan } from '@daoyuan/publication/domain/build-plan';
+import type { PublicationPublicStoreIdentity } from '@daoyuan/publication/domain/shared';
 import type { ApprovalCardManifestRecord } from '@daoyuan/publication/server/approval-catalog';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
@@ -124,15 +125,10 @@ export type PersistReviewDecisionRecord = Readonly<{
   details: ReviewDecisionDetailsDataV1;
   detailsEnvelope: unknown;
   detailsHash: string;
-  feedback: readonly Readonly<{
-    value: ReviewFeedbackV1;
-    envelope: unknown;
-    hash: string;
-  }>[];
 }>;
 
 export type ReviewAssetStorageSource = Readonly<{
-  environment: 'preview' | 'production';
+  environment: PackageReleaseEnvironment;
   blobId: string;
   sha256: string;
   mimeType: NormalizedPrivateImageMetadataV1['mimeType'];
@@ -152,7 +148,7 @@ export type ReviewAssetStorageSource = Readonly<{
       releaseId: string;
       assetId: string;
       access: 'public';
-      storeIdentity: 'workshop-blob-public' | 'workshop-preview-blob-public';
+      storeIdentity: PublicationPublicStoreIdentity;
       pathname: ServerOwnedBlobPathname;
       url: string;
       downloadUrl: string;

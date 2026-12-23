@@ -9,7 +9,8 @@ import {
   readDraftValidationFindings, readScriptReview, type DraftValidationFinding,
 } from '../client';
 import { workshopDraftGetContract } from '../contract';
-import { describeDraft, describeRun, operatorClient, requireRevision } from '../stages';
+import { operatorClient } from '../../auth/operator-client';
+import { describeDraft, describeRun, requireRevision } from '../stages';
 import { step } from '../../../kernel/step';
 
 export default defineOperation(workshopDraftGetContract, Effect.fn('ops-cli.workshop.draft.get')(function* (input, context) {

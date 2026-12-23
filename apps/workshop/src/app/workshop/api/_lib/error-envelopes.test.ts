@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { publicationError } from '@daoyuan/publication/server/publication-error';
 import { WorkshopCleanupAdministrationError } from '@daoyuan/workshop-administration/domain';
 import { WorkshopImageError } from '@daoyuan/domain/assets';
 import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
@@ -13,7 +14,6 @@ import {
 } from '@daoyuan/workshop-governance/moderation/domain';
 import { WorkshopReviewError } from '@daoyuan/review/domain';
 import { WorkshopValidationError } from '@daoyuan/validation/domain';
-import { WorkshopValidationAdmissionError } from '@daoyuan/validation/server/admission-error';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 
@@ -226,10 +226,6 @@ describe('cleanup administration errors', () => {
     expectEnvelope(workshopCleanupAdministrationHttpError(code), area, expected)
   ));
 
-  it('keeps an explicit status', () => (
-    expectEnvelope(workshopCleanupAdministrationHttpError('INVALID_REQUEST', 418), area, e(418, 'INVALID_REQUEST'))
-  ));
-
   it.each([
     ...domainRows('domain', (code: keyof typeof domain, message) => new WorkshopCleanupAdministrationError(code, message), domain),
     ...sharedRows(ADMIN_IDENTITY),
@@ -250,10 +246,6 @@ describe('publisher administration errors', () => {
 
   it.each(rows({ ...TRANSPORT, ...domain }))('renders %s', (code, expected) => (
     expectEnvelope(workshopPublisherAdminHttpError(code), area, expected)
-  ));
-
-  it('keeps an explicit status', () => (
-    expectEnvelope(workshopPublisherAdminHttpError('INVALID_REQUEST', 418), area, e(418, 'INVALID_REQUEST'))
   ));
 
   it.each([
@@ -282,10 +274,6 @@ describe('moderation errors', () => {
 
   it.each(rows({ ...TRANSPORT, ...domain }))('renders %s', (code, expected) => (
     expectEnvelope(workshopModerationHttpError(code), area, expected)
-  ));
-
-  it('keeps an explicit status', () => (
-    expectEnvelope(workshopModerationHttpError('INVALID_REQUEST', 418), area, e(418, 'INVALID_REQUEST'))
   ));
 
   it.each([
@@ -339,7 +327,7 @@ describe('assets errors', () => {
   };
 
   it.each(rows(TRANSPORT))('renders %s', (code, expected) => (
-    expectEnvelope(workshopAssetError(code, expected.status), area, expected)
+    expectEnvelope(workshopAssetError(code), area, expected)
   ));
 
   it.each([
@@ -395,7 +383,7 @@ describe('authoring errors', () => {
     DRAFT_DIFF_UNAVAILABLE: e(422, 'DRAFT_DIFF_UNAVAILABLE'),
     DRAFT_RESOLUTION_PREVIEW_UNAVAILABLE: e(422, 'DRAFT_RESOLUTION_PREVIEW_UNAVAILABLE'),
   }))('renders %s', (code, expected) => (
-    expectEnvelope(workshopAuthoringHttpError(code, expected.status), area, expected)
+    expectEnvelope(workshopAuthoringHttpError(code), area, expected)
   ));
 
   it.each(AUTHORING_PROJECTIONS)('projects %s', (_label, error, expected) => (
@@ -407,7 +395,7 @@ describe('draft assets errors', () => {
   const area: Area = { headers: API_HEADERS };
 
   it.each(rows(TRANSPORT))('renders %s', (code, expected) => (
-    expectEnvelope(workshopDraftAssetError(code, expected.status), area, expected)
+    expectEnvelope(workshopDraftAssetError(code), area, expected)
   ));
 
   it.each(AUTHORING_PROJECTIONS)('projects %s', (_label, error, expected) => (
@@ -471,8 +459,8 @@ describe('review errors', () => {
     expectEnvelope(workshopReviewHttpError(code), area, expected)
   ));
 
-  it('keeps an explicit status and outcome flag', () => (
-    expectEnvelope(workshopReviewHttpError('INVALID_REQUEST', 418, true), area, e(418, 'INVALID_REQUEST', { outcomeUnknown: true }))
+  it('renders the outcome flag', () => (
+    expectEnvelope(workshopReviewHttpError('INVALID_REQUEST', true), area, e(400, 'INVALID_REQUEST', { outcomeUnknown: true }))
   ));
 
   it.each([
@@ -494,8 +482,8 @@ describe('publications errors', () => {
     expectEnvelope(workshopPublicationHttpError(code), area, expected)
   ));
 
-  it('keeps an explicit status and outcome flag', () => (
-    expectEnvelope(workshopPublicationHttpError('INVALID_REQUEST', 418, true), area, e(418, 'INVALID_REQUEST', { outcomeUnknown: true }))
+  it('renders the outcome flag', () => (
+    expectEnvelope(workshopPublicationHttpError('INVALID_REQUEST', true), area, e(400, 'INVALID_REQUEST', { outcomeUnknown: true }))
   ));
 
   it.each([
@@ -503,8 +491,14 @@ describe('publications errors', () => {
       ['PUBLICATION_NOT_FOUND', e(404, 'NOT_FOUND')],
       ['PUBLICATION_STATE_CONFLICT', e(409, 'PUBLICATION_NOT_RETRYABLE')],
       ['PUBLICATION_FENCE_LOST', e(409, 'PUBLICATION_CONFLICT')],
-      ['OTHER', SERVICE_UNAVAILABLE],
-    ] as const).map(([code, expected]): ProjectionRow => [`domain ${code}`, coded(code), expected]),
+      ['PUBLICATION_INFRASTRUCTURE_FAILED', SERVICE_UNAVAILABLE],
+    ] as const).map(([code, expected]): ProjectionRow => [
+      `domain ${code}`,
+      publicationError(code, { classification: 'infrastructure', retryable: false }),
+      expected,
+    ]),
+    // Only the publication service's own error decides; another error with the same code is a fault.
+    ['foreign PUBLICATION_NOT_FOUND', coded('PUBLICATION_NOT_FOUND'), SERVICE_UNAVAILABLE] satisfies ProjectionRow,
     ...sharedRows(API_IDENTITY, true),
   ])('projects %s', (_label, error, expected) => (
     expectOutcome(projectWorkshopPublicationHttpError(error), area, expected)
@@ -519,11 +513,8 @@ describe('validation errors', () => {
     DRAFT_REVISION_CONFLICT: e(409, 'DRAFT_REVISION_CONFLICT'),
     VALIDATION_RUN_NOT_FOUND: e(404, 'VALIDATION_RUN_NOT_FOUND'),
     SOURCE_BINDING_INVALID: e(422, 'SOURCE_BINDING_INVALID'),
-    INHERITED_SOURCE_UNAVAILABLE: e(409, 'INHERITED_SOURCE_UNAVAILABLE'),
     CATALOG_SNAPSHOT_FAILED: e(503, 'CATALOG_SNAPSHOT_FAILED'),
     VALIDATION_INFRASTRUCTURE_FAILED: e(503, 'VALIDATION_INFRASTRUCTURE_FAILED'),
-    VALIDATION_RATE_LIMITED: e(429, 'VALIDATION_RATE_LIMITED'),
-    VALIDATION_CAPACITY_EXCEEDED: e(429, 'VALIDATION_CAPACITY_EXCEEDED'),
     VALIDATION_SNAPSHOT_QUOTA_EXCEEDED: e(409, 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED'),
     VALIDATION_BLOCKED: e(422, 'VALIDATION_BLOCKED'),
     VALIDATION_RUN_STALE: e(409, 'VALIDATION_RUN_STALE'),
@@ -535,18 +526,8 @@ describe('validation errors', () => {
     expectEnvelope(workshopValidationHttpError(code), area, expected)
   ));
 
-  it('keeps an explicit status', () => (
-    expectEnvelope(workshopValidationHttpError('INVALID_REQUEST', 418), area, e(418, 'INVALID_REQUEST'))
-  ));
-
-  // Admission waits round up to whole Retry-After seconds.
-  const retryAfter = { headers: { 'retry-after': '3' } };
-
   it.each([
     ...domainRows('domain', (code: keyof typeof domain, message) => new WorkshopValidationError(code, message), domain),
-    ['admission VALIDATION_RATE_LIMITED', new WorkshopValidationAdmissionError(2.5, 'VALIDATION_RATE_LIMITED'), e(429, 'VALIDATION_RATE_LIMITED', retryAfter)],
-    ['admission VALIDATION_CAPACITY_EXCEEDED', new WorkshopValidationAdmissionError(2.5, 'VALIDATION_CAPACITY_EXCEEDED'), e(429, 'VALIDATION_CAPACITY_EXCEEDED', retryAfter)],
-    ['admission VALIDATION_INFRASTRUCTURE_FAILED', new WorkshopValidationAdmissionError(2.5, 'VALIDATION_INFRASTRUCTURE_FAILED'), e(429, 'SERVICE_UNAVAILABLE', retryAfter)],
     ...sharedRows(API_IDENTITY),
   ] satisfies ProjectionRow[])('projects %s', (_label, error, expected) => (
     expectOutcome(projectWorkshopValidationHttpError(error), area, expected)

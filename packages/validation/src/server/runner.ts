@@ -14,10 +14,9 @@ import {
   type Ruleset,
   type RulesetResult,
 } from '@daoyuan/rule-engine/engine';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
   validationFindingSchemaV1,
   type ValidationFindingV1,
@@ -26,6 +25,8 @@ import {
   MAX_VALIDATION_REPORT_FINDINGS,
   completedValidationExecutionReportSchemaV1,
   validationExecutionReportDataSchemaV1,
+  validationReportLineage,
+  VALIDATION_DEADLINE_EXCEEDED_MESSAGE,
   type ValidationExecutionReportDataV1,
   type ValidationInfrastructureFailureV1,
 } from '@daoyuan/validation/domain';
@@ -56,6 +57,7 @@ import { verifyLegacyEntryContentRecord } from '@daoyuan/domain/submission/legac
 import { materializeValidationSnapshot } from '@daoyuan/domain/submission/materialize';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { compareBinaryText } from '@daoyuan/schema/text';
 
 const validationExecutionIdentitySchemaV1 = z.strictObject({
   validationRunId: z.uuidv7(),
@@ -206,8 +208,8 @@ function sortRuleFindings(findings: ValidationRuleFindingV1[]): ValidationRuleFi
   if (findings.length < 2) return findings;
   return findings.map(finding => ({
     finding,
-    locator: requireCanonicalJson(finding.locator),
-    related: requireCanonicalJson(finding.relatedLocators),
+    locator: canonicalizeJson(finding.locator),
+    related: canonicalizeJson(finding.relatedLocators),
   })).sort((left, right) => compareBinaryText(left.locator, right.locator)
     || compareBinaryText(left.finding.code, right.finding.code)
     || compareBinaryText(left.finding.message, right.finding.message)
@@ -220,20 +222,8 @@ type ReportSnapshotIdentity = Pick<
   'draftId' | 'revision' | 'sourceDraftHash' | 'catalogHash'
 >;
 
-function reportBase(
-  input: RunValidationRulesetInput,
-  snapshot: ReportSnapshotIdentity,
-) {
-  return {
-    validationRunId: input.validationRunId,
-    snapshotId: input.snapshotId,
-    draftId: snapshot.draftId,
-    revision: snapshot.revision,
-    sourceDraftHash: snapshot.sourceDraftHash,
-    snapshotHash: input.snapshotHash,
-    catalogHash: snapshot.catalogHash,
-    rulesetVersion: input.registry.rulesetVersion,
-  } as const;
+function reportBase(input: RunValidationRulesetInput, snapshot: ReportSnapshotIdentity) {
+  return validationReportLineage({ ...input, rulesetVersion: input.registry.rulesetVersion }, input.snapshotHash, snapshot);
 }
 
 function failedReport(
@@ -340,7 +330,7 @@ const executeRuleset = Effect.fn('validation.run-ruleset')(function* (
       yield* observeFailure(new ValidationRuleTimeoutError(), 'rule_execution_timed_out');
       return failedReport(input, snapshot, {
         code: 'rule_execution_timed_out',
-        message: 'The validation execution deadline was exceeded',
+        message: VALIDATION_DEADLINE_EXCEEDED_MESSAGE,
         retryable: true,
       });
     }
@@ -370,8 +360,6 @@ const executeRuleset = Effect.fn('validation.run-ruleset')(function* (
           throw new ValidationReportFindingLimitError();
         }
         findingCount += normalized.length;
-        // The persisted report has a stricter message contract than the rules.
-        for (const finding of normalized) validationFindingSchemaV1.shape.message.parse(finding.message);
         return normalized;
       },
       onRuleComplete: () => {

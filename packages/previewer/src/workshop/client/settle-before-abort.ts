@@ -2,7 +2,7 @@
 
 import * as Effect from 'effect/Effect';
 
-import { nextEvent } from '@daoyuan/effect-kit/dom';
+import { untilAborted } from '@daoyuan/effect-kit/dom';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 /**
@@ -19,16 +19,13 @@ export function settleBeforeAbort<T>(
     failureMessage: string;
   }>,
 ): Effect.Effect<T, Error> {
-  if (signal.aborted) return Effect.fail(options.abortReason(signal));
-  return Effect.raceFirst(
+  return untilAborted(
     awaitPort(operation).pipe(Effect.mapError((error) => (
       error instanceof Error
         ? error
         : new Error(options.failureMessage, { cause: error })
     ))),
-    Effect.flatMap(
-      nextEvent(signal, 'abort'),
-      () => Effect.fail(options.abortReason(signal)),
-    ),
+    signal,
+    options.abortReason,
   );
 }

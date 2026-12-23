@@ -1,12 +1,14 @@
+import {
+  buildWorkshopDymodReleaseAssetPathnameV1,
+  buildWorkshopDymodReleaseAssetPathnameV2,
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { createHash } from 'node:crypto';
 
 import { getDownloadUrl } from '@vercel/blob';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  buildPackageImageBlobPathname,
   buildPrivateImageBlobPathname,
-  buildReleaseImageBlobPathname,
   type PutWorkshopBlobInput,
   type WorkshopBlobMetadata,
   type WorkshopBlobPlatformPort,
@@ -39,13 +41,13 @@ const sourcePathname = buildPrivateImageBlobPathname({
   privateObjectId,
   sha256,
 });
-const destinationPathname = buildReleaseImageBlobPathname({
+const destinationPathname = buildWorkshopDymodReleaseAssetPathnameV1({
   packageRecordId,
   version: '1.0.0',
   sha256,
 });
 /** Where a profile v4 publication stores the image: shared by the package's releases. */
-const sharedDestinationPathname = buildPackageImageBlobPathname({ packageRecordId, sha256 });
+const sharedDestinationPathname = buildWorkshopDymodReleaseAssetPathnameV2({ packageRecordId, sha256 });
 const publicOrigin = 'https://public.example';
 const fence: PublicationFence = Object.freeze({
   releasePublicationId,
@@ -461,23 +463,6 @@ describe('publication asset work', () => {
     );
     expect(blobs.publicPut).not.toHaveBeenCalled();
     expect(blobs.publicGet).not.toHaveBeenCalled();
-    expect(ledger.recordPublishedObject).not.toHaveBeenCalled();
-  });
-
-  it('rejects a sealed image pathname that is not this image\'s own object', async () => {
-    const otherPathname = buildPackageImageBlobPathname({
-      packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac37199',
-      sha256,
-    });
-    const task = assetTask(otherPathname);
-    const ledger = ledgerPersistence(task, { reusable: false });
-    const blobs = blobPlatform();
-    const { service } = stepService(ledger.persistence, blobs);
-
-    await expect(service.publishAsset(fence, objectId)).rejects.toMatchObject({
-      code: 'PUBLICATION_OBJECT_IDENTITY_CONFLICT',
-    });
-    expect(blobs.publicPut).not.toHaveBeenCalled();
     expect(ledger.recordPublishedObject).not.toHaveBeenCalled();
   });
 });

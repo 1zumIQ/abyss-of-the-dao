@@ -10,7 +10,7 @@ import {
 
 import { createHash } from 'node:crypto';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
   workshopTavernApplyPlanSchemaV3,
 } from '@daoyuan/domain/tavern';
@@ -51,9 +51,6 @@ import {
   releaseAssetPathname,
   type PublicationImagePathnameVersion,
 } from '@daoyuan/publication/domain/shared';
-import {
-  workshopRegistryPublicationBusinessPort,
-} from '@daoyuan/publication/server/registry-publication-business-port';
 import {
   type PublicationFinalizationRead,
 } from '@daoyuan/publication/server/persistence';
@@ -96,7 +93,7 @@ function projectFixture(read: PublicationFinalizationRead) {
   const variant = fixtureVariants.find(({ plan: frozen }) => (
     frozen.buildProfile.contentCompiler.schemaVersion === profile.schemaVersion
   ))!;
-  return projectReleaseDocumentWireV1(read, workshopRegistryPublicationBusinessPort,
+  return projectReleaseDocumentWireV1(read,
     compileFixtureContent(variant, read.build.data.signedManifest.manifest.schemaVersion));
 }
 
@@ -507,9 +504,9 @@ async function signedProjectionFixture() {
         byteLength: built.artifactBytes.byteLength,
       },
     },
-  }, workshopRegistryPublicationBusinessPort,
+  },
   readVerifiedPublicationArtifact(built.artifactBytes, buildData, options.signatureVerifier));
-  const releaseDocumentBytes = new TextEncoder().encode(requireCanonicalJson(projected));
+  const releaseDocumentBytes = new TextEncoder().encode(canonicalizeJson(projected));
   const releaseDocumentSha256 = createHash('sha256')
     .update(releaseDocumentBytes)
     .digest('hex');
@@ -728,7 +725,7 @@ describe('ReleaseDocument publication projector', () => {
       ) ?? null,
     };
     const releaseDocumentBytes = new TextEncoder().encode(
-      requireCanonicalJson(rewrittenDocument),
+      canonicalizeJson(rewrittenDocument),
     );
     const releaseDocumentSha256 = createHash('sha256')
       .update(releaseDocumentBytes)
@@ -950,7 +947,7 @@ describe('ReleaseDocument publication projector', () => {
       inventoryHash, privateOrigin: 'https://private-workshop-store.example', etag: 'etag-artifact',
       writtenAt: times.written, verifiedAt: times.verified, builtAt: times.built,
     });
-    const projected = projectReleaseDocumentWireV1(read, workshopRegistryPublicationBusinessPort, compiled);
+    const projected = projectReleaseDocumentWireV1(read, compiled);
 
     expect(projected.schemaVersion).toBe(4);
     expect(releaseDocumentWireSchemaV4.parse(projected)).toEqual(projected);
@@ -965,7 +962,7 @@ describe('ReleaseDocument publication projector', () => {
       ...compiled,
       entries: { [replacementId]: { type: 'regex' as const, operation: 'replace' as const, target, patch: [{ ...patch[0], value: 'other' }] } },
     };
-    expect(() => projectReleaseDocumentWireV1(read, workshopRegistryPublicationBusinessPort, drifted))
+    expect(() => projectReleaseDocumentWireV1(read, drifted))
       .toThrow(RegistryReleaseDocumentProjectionError);
   });
 

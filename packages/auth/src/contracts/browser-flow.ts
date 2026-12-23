@@ -4,19 +4,14 @@ import {
   createUnversionedLegacySchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import {
-  AUTH_BROWSER_SCHEMA_VERSION,
-  authSessionResponseCodec,
-} from './browser-session';
+import { AUTH_BROWSER_SCHEMA_VERSION } from './browser-session';
+import { authRequestIdSchema, authSurfaceSchema, type AuthSurface } from './discord-navigation';
 import { z } from 'zod';
 
 export const AUTH_RESULT_CHANNEL_NAME = 'daoyuan:auth-result-channel';
 export const AUTH_SESSION_STORAGE_RESULT_KEY = 'daoyuan:auth-result';
 export const AUTH_PENDING_REDIRECT_STORAGE_KEY = 'daoyuan:auth-pending-redirect';
 export const AUTH_POPUP_MESSAGE_TYPE = 'daoyuan:discord-auth-result';
-
-const authSurfaceSchema = z.enum(['settings', 'prompt', 'embed']);
-const authRequestIdSchema = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/u);
 
 const authErrorCodeSchema = z.enum([
   'AUTH_UNAVAILABLE',
@@ -29,11 +24,6 @@ const authErrorResponseCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
   dataSchema: authErrorResponseDataSchema,
 });
-
-export const authHttpResponseSchema = z.union([
-  authSessionResponseCodec.currentSchema,
-  authErrorResponseCodec.currentSchema,
-]);
 
 const authResultMessageDataSchema = z.discriminatedUnion('ok', [
   z.object({
@@ -94,7 +84,6 @@ const embedBootstrapRequestCodec = createVersionedEnvelopeCodec({
 
 export type AuthErrorCode = z.infer<typeof authErrorCodeSchema>;
 export type AuthErrorResponse = z.infer<typeof authErrorResponseDataSchema>;
-export type AuthSurface = z.infer<typeof authSurfaceSchema>;
 export type AuthStatus = 'unknown' | 'loading' | 'authenticated' | 'unauthenticated' | 'error';
 export type AuthPromptReason = 'required' | 'expired';
 export type AuthResultMessage = z.infer<typeof authResultMessageDataSchema>;

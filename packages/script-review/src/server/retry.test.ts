@@ -74,7 +74,7 @@ function harness(options: Readonly<{
       const decision = await mutation(actor, 'transaction');
       if (decision.status === 'rollback') throw decision.error;
       committed.push(decision.value);
-      return { actor, created: false, lookupKeyRotated: false, result: decision.value };
+      return { actor, result: decision.value };
     },
   };
   const readAttempt = vi.fn(async () => options.after ?? { ok: true as const, value: attempt({}) });

@@ -112,6 +112,21 @@ export function createWebMcpTool<
   };
 }
 
+/** Reports one surface's failed registration, as the browser reports an uncaught error. */
+export function reportWebMcpRegistrationFailure(surface: string, error: unknown): void {
+  const reporter: unknown = Reflect.get(globalThis, 'reportError');
+  if (typeof reporter === 'function') {
+    Reflect.apply(reporter, globalThis, [error]);
+    return;
+  }
+  console.error(`[${surface}] WebMCP registration failed.`, error);
+}
+
+/**
+ * Registers the tools until `controller` aborts, and answers whether they are
+ * registered. A failed tool withdraws the others by aborting `controller` and
+ * rejects; an owner that aborts first only ends the registration.
+ */
 export function registerWebMcpTools(
   targetDocument: Document,
   tools: readonly WebMcpTool[],
@@ -123,16 +138,20 @@ export function registerWebMcpTools(
       return false;
     }
 
-    yield* Effect.gen(function* () {
+    return yield* Effect.gen(function* () {
       controller.signal.throwIfAborted();
       for (const tool of tools) {
         controller.signal.throwIfAborted();
         yield* portStep(() => modelContext.registerTool(tool, { signal: controller.signal }));
       }
+      return true;
     }).pipe(
       Effect.catchDefect(Effect.fail),
-      Effect.tapError((error) => Effect.sync(() => { controller.abort(error); })),
+      Effect.catch((error) => {
+        if (controller.signal.aborted) return Effect.succeed(false);
+        controller.abort(error);
+        return Effect.fail(error);
+      }),
     );
-    return true;
   }));
 }

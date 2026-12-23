@@ -15,7 +15,10 @@ const ScriptReviewReportSchemaVersion = 1 as const;
 export const SCRIPT_REVIEW_REPORT_MAX_BYTES = 2 * 1024 * 1024;
 export const SCRIPT_REVIEW_SNIPPET_MAX_BYTES = 4 * 1024;
 export const SCRIPT_REVIEW_REPORT_MAX_COMMENTS = 200;
-// Matches the Registry ReleaseDocument entry ceiling, so every script can be classified.
+/** The upstream models one report names as having answered. */
+export const SCRIPT_REVIEW_REPORT_MAX_RESOLVED_MODELS = 8;
+// At least the Registry ReleaseDocument entry ceiling, so every script can be classified. A stored
+// report keeps this v1 limit when that ceiling changes.
 const SCRIPT_REVIEW_MAX_CLASSIFIED_SCRIPTS = 4_096;
 const BYPASS_SCORE_TOLERANCE = 1e-9;
 // Only webcrack and its derived scan may be skipped as not useful, and
@@ -56,7 +59,7 @@ const configurationSchemaV1 = z.object({
      * from what `id` names, as a relay's alias does. An optional same-version
      * addition: a report without it records none, and an earlier reader drops it.
      */
-    resolvedIds: z.array(z.string().min(1).max(200)).min(1).max(8).optional(),
+    resolvedIds: z.array(z.string().min(1).max(200)).min(1).max(SCRIPT_REVIEW_REPORT_MAX_RESOLVED_MODELS).optional(),
   })).max(4),
   references: z.array(z.object({
     name: z.enum(['tavern-helper', 'project-documents']),
@@ -146,13 +149,17 @@ export const scriptReviewCommentSchema = z.object({
   evidence: z.enum(['demonstrated', 'hypothesis']),
 });
 
+/** Every comment risk level, strongest first. */
+export const SCRIPT_REVIEW_RISK_LEVELS = scriptReviewCommentSchema.shape.riskLevel.options;
+
 export const SCRIPT_REVIEW_OVERALL_REVIEW_MAX_LENGTH = 20_000;
 /** The Agent's overall review: the scripts' purposes, behavior, effects and conclusions. */
 export const scriptReviewOverallReviewSchema = z.string().min(1).max(SCRIPT_REVIEW_OVERALL_REVIEW_MAX_LENGTH);
 
 type StageOutcome = Readonly<{ outcome: z.infer<typeof stageOutcomeSchemaV1>['outcome'] }>;
 
-function incomplete({ outcome }: StageOutcome): boolean {
+/** Whether a stage's checks did not run to an end, which keeps the analysis incomplete. */
+export function scriptReviewStageIncomplete({ outcome }: StageOutcome): boolean {
   return outcome === 'failed' || outcome === 'not_attempted';
 }
 
@@ -165,7 +172,7 @@ export function scriptReviewPreAgentAnalysisComplete(
   stages: Readonly<Record<Exclude<ScriptReviewAnalysisStage, 'agent_review'>, StageOutcome>>,
 ): boolean {
   return scriptReviewAnalysisStageSchema.options
-    .every((stage) => stage === 'agent_review' || !incomplete(stages[stage]));
+    .every((stage) => stage === 'agent_review' || !scriptReviewStageIncomplete(stages[stage]));
 }
 
 /**
@@ -205,7 +212,7 @@ export const scriptReviewReportDataSchemaV1 = z.object({
     ? stages.agent_review.outcome === 'succeeded'
     : agent.kind === 'bypassed'
       ? stages.agent_review.outcome === 'not_applicable'
-      : incomplete(stages.agent_review);
+      : scriptReviewStageIncomplete(stages.agent_review);
   if (!agentStageMatches) issue('agent', 'Agent outcome must match the recorded agent_review stage');
   if (agent.kind === 'bypassed') {
     if (
@@ -266,5 +273,5 @@ export function scriptReviewAgentRouting(
 
 /** `completed` means every applicable stage finished, not that the scripts are proven safe. */
 export function scriptReviewReportIsComplete(report: ScriptReviewReportDataV1): boolean {
-  return !Object.values(report.stages).some(incomplete);
+  return !Object.values(report.stages).some(scriptReviewStageIncomplete);
 }

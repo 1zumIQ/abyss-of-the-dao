@@ -38,8 +38,8 @@ export const WIKI_ENTRY_REVISION_COMMAND_MAX_BYTES = 6 * WIKI_ENTRY_TEXT_MAX_COD
 export const wikiAuthoringUuidSchema = z.string().regex(WORKSHOP_UUID_PATTERN);
 const uuidSchema = wikiAuthoringUuidSchema;
 
-const visibilitySchema = z.enum(['listed', 'hidden']);
-const contentAuthorSchema = z.enum(['agent', 'human']);
+export const wikiEntryVisibilitySchema = z.enum(['listed', 'hidden']);
+export const wikiContentAuthorSchema = z.enum(['agent', 'human']);
 
 const releaseSchema = z.strictObject({
   releaseId: uuidSchema,
@@ -53,14 +53,14 @@ const revisionSchema = z.strictObject({
   title: z.string().nullable(),
   sourceReleaseId: uuidSchema,
   sourceVersion: z.string().min(1),
-  contentAuthor: contentAuthorSchema,
+  contentAuthor: wikiContentAuthorSchema,
   /** The human editor of the content; null for Agent content. */
   contentAuthorName: z.string().nullable(),
   contentModel: z.string().nullable(),
   contentWritingRuleRevision: z.string().nullable(),
   /** Who performed the operation; null for an automatic run. */
   actorName: z.string().nullable(),
-  visibility: visibilitySchema,
+  visibility: wikiEntryVisibilitySchema,
   createdAt: z.iso.datetime(),
 });
 export type WikiEntryRevisionView = z.infer<typeof revisionSchema>;
@@ -127,6 +127,16 @@ export const wikiEntryRevisionResponseSchema = z.strictObject({
 });
 export type WikiEntryRevisionContentView = z.infer<typeof wikiEntryRevisionResponseSchema>['data'];
 
+/** An entry's selected revision as a list shows it; the Wiki queues extend it. */
+export const wikiPackageEntryHeadSchema = z.strictObject({
+  revisionId: uuidSchema,
+  title: z.string().nullable(),
+  visibility: wikiEntryVisibilitySchema,
+  contentAuthor: wikiContentAuthorSchema,
+  /** False when the head was written against an older release. */
+  sourceCurrent: z.boolean(),
+});
+
 /**
  * A work's Wiki entries tab: the work as its versions page heads it, then the entries of its
  * highest available release. A first-party page projection (schema evolution §2.1): it changes
@@ -143,14 +153,7 @@ export const wikiPackageEntriesResponseSchema = z.strictObject({
       kind: wikiEntryKindSchema,
       /** The entry's name in that release; null when its document cannot be read now. */
       name: z.string().nullable(),
-      head: z.strictObject({
-        revisionId: uuidSchema,
-        title: z.string().nullable(),
-        visibility: visibilitySchema,
-        contentAuthor: contentAuthorSchema,
-        /** False when the head was written against an older release. */
-        sourceCurrent: z.boolean(),
-      }).nullable(),
+      head: wikiPackageEntryHeadSchema.nullable(),
     })),
   }),
 });
@@ -179,7 +182,7 @@ export const wikiEntryRevisionCommandSchema = z.strictObject({
       z.strictObject({ type: z.literal('save'), content: wikiEntryContentSchema }),
       z.strictObject({ type: z.literal('restore'), revisionId: uuidSchema }),
       z.strictObject({ type: z.literal('accept_generated_summary'), runId: uuidSchema }),
-      z.strictObject({ type: z.literal('set_visibility'), visibility: visibilitySchema }),
+      z.strictObject({ type: z.literal('set_visibility'), visibility: wikiEntryVisibilitySchema }),
     ]),
   }),
 });

@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import useSWR from 'swr';
 
 import { getEntryList } from '../../api/entries';
+import { authoringDataKeys } from '../../data-keys';
 import { entryListLabel } from '../entries/EntryOrderGroup';
 
 const NO_LABELS: ReadonlyMap<string, string> = new Map();
@@ -18,9 +19,7 @@ export function useReleaseEntryLabels(
   enabled: boolean,
 ): ReadonlyMap<string, string> {
   const { data } = useSWR(
-    enabled && revision !== null
-      ? ['workshop-data', 'authoring', 'release-entry-labels', draftId, revision] as const
-      : null,
+    enabled && revision !== null ? authoringDataKeys.releaseEntryLabels(draftId, revision) : null,
     () => getEntryList(draftId),
     { revalidateOnFocus: false, revalidateOnReconnect: false },
   );

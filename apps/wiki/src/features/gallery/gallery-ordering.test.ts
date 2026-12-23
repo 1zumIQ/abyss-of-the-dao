@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/applause/domain';
+import { APPLAUSE_FEATURED_TOP_LIMIT, type ApplauseFeaturedTop } from '@daoyuan/applause/domain';
 import type { RealmTier } from '@daoyuan/content/character/domain/contracts';
 import type { BuiltinGalleryCharacter } from '@/features/gallery/gallery';
 import {
@@ -38,6 +38,11 @@ const candidates = [
   character(6, '方晴', '化神期'),
 ];
 
+/** Last week's Top of these characters, in this order. */
+function previousTop(ids: readonly number[]): ApplauseFeaturedTop {
+  return { state: 'ready', source: 'previous', weekId: '2026-W30', characters: ids.map((characterId) => ({ characterId, week: 1 })) };
+}
+
 const completeCounts = new Map(candidates.map((item, index) => [item.id, index]));
 function options(overrides: Partial<GalleryOrderingOptions> = {}): GalleryOrderingOptions {
   return {
@@ -45,7 +50,7 @@ function options(overrides: Partial<GalleryOrderingOptions> = {}): GalleryOrderi
     searchActive: false,
     shuffleSeed: 0x1234_5678,
     weeklyRanking: { state: 'ready', counts: completeCounts },
-    featuredTop: { state: 'ready', source: 'previous', characterIds: [] },
+    featuredTop: previousTop([]),
     featuredColumnCount: 3,
     featureEnabled: true,
     ...overrides,
@@ -75,17 +80,13 @@ describe('gallery discovery ordering', () => {
     const randomOrder = orderGalleryCharacters(candidates, options({ featureEnabled: false }));
     const result = orderGalleryCharacters(candidates, options({
       weeklyRanking: { state: 'ready', counts },
-      featuredTop: {
-        state: 'ready',
-        source: 'previous',
-        characterIds: [2, 4, 5],
-      },
+      featuredTop: previousTop([2, 4, 5]),
       featuredColumnCount: 3,
     }));
 
     expect(ids(result).slice(0, 3)).toEqual([2, 4, 5]);
     expect(ids(result).slice(3)).toEqual(ids(randomOrder).filter((id) => !new Set([2, 4, 5]).has(id)));
-    expect(result.featuredRow).toEqual({ state: 'ready', count: 3, source: 'previous' });
+    expect(result.featuredRow).toEqual({ state: 'ready', count: 3 });
     expect(result.appliedMode).toBe('random');
   });
 
@@ -93,11 +94,7 @@ describe('gallery discovery ordering', () => {
     const zeroCounts = new Map(candidates.map((item) => [item.id, 0]));
     const result = orderGalleryCharacters(candidates, options({
       weeklyRanking: { state: 'ready', counts: zeroCounts },
-      featuredTop: {
-        state: 'ready',
-        source: 'previous',
-        characterIds: [5, 4, 3, 2, 1],
-      },
+      featuredTop: previousTop([5, 4, 3, 2, 1]),
       featuredColumnCount: 5,
     }));
 
@@ -108,7 +105,7 @@ describe('gallery discovery ordering', () => {
       '安宁',
       '白芷',
     ]);
-    expect(result.featuredRow).toEqual({ state: 'ready', count: 5, source: 'previous' });
+    expect(result.featuredRow).toEqual({ state: 'ready', count: 5 });
   });
 
   it('caps the SSR featured row at ten characters', () => {
@@ -118,16 +115,12 @@ describe('gallery discovery ordering', () => {
     const counts = new Map(manyCandidates.map((item, index) => [item.id, 100 - index]));
     const result = orderGalleryCharacters(manyCandidates, options({
       weeklyRanking: { state: 'ready', counts },
-      featuredTop: {
-        state: 'ready',
-        source: 'previous',
-        characterIds: manyCandidates.map(({ id }) => id),
-      },
+      featuredTop: previousTop(manyCandidates.map(({ id }) => id)),
       featuredColumnCount: 12,
     }));
 
     expect(result.featuredRow).toEqual({
-      state: 'ready', count: APPLAUSE_FEATURED_TOP_LIMIT, source: 'previous',
+      state: 'ready', count: APPLAUSE_FEATURED_TOP_LIMIT,
     });
     expect(ids(result).slice(0, APPLAUSE_FEATURED_TOP_LIMIT))
       .toEqual(manyCandidates.slice(0, APPLAUSE_FEATURED_TOP_LIMIT).map(({ id }) => id));
@@ -139,15 +132,11 @@ describe('gallery legacy ordering', () => {
   it('pins the shared weekly top row before the legacy tail', () => {
     const result = orderGalleryCharacters(candidates, options({
       mode: 'legacy',
-      featuredTop: {
-        state: 'ready',
-        source: 'previous',
-        characterIds: [5, 3, 1],
-      },
+      featuredTop: previousTop([5, 3, 1]),
     }));
 
     expect(ids(result)).toEqual([5, 3, 1, 2, 4, 6]);
-    expect(result.featuredRow).toEqual({ state: 'ready', count: 3, source: 'previous' });
+    expect(result.featuredRow).toEqual({ state: 'ready', count: 3 });
     expect(result.appliedMode).toBe('legacy');
   });
 
@@ -155,15 +144,11 @@ describe('gallery legacy ordering', () => {
     const result = orderGalleryCharacters(candidates, options({
       mode: 'legacy',
       weeklyRanking: { state: 'loading' },
-      featuredTop: {
-        state: 'ready',
-        source: 'previous',
-        characterIds: [5, 3, 1],
-      },
+      featuredTop: previousTop([5, 3, 1]),
     }));
 
     expect(ids(result)).toEqual([5, 3, 1, 2, 4, 6]);
-    expect(result.featuredRow).toEqual({ state: 'ready', count: 3, source: 'previous' });
+    expect(result.featuredRow).toEqual({ state: 'ready', count: 3 });
     expect(result.appliedMode).toBe('legacy');
   });
 
@@ -213,13 +198,9 @@ describe('gallery ranked ordering', () => {
   it('keeps the SSR featured row when ranking an unfiltered gallery', () => {
     const result = orderGalleryCharacters(candidates, options({
       mode: 'ranked',
-      featuredTop: {
-        state: 'ready',
-        source: 'previous',
-        characterIds: [6, 5, 4],
-      },
+      featuredTop: previousTop([6, 5, 4]),
     }));
-    expect(result.featuredRow).toEqual({ state: 'ready', count: 3, source: 'previous' });
+    expect(result.featuredRow).toEqual({ state: 'ready', count: 3 });
     expect(result.appliedMode).toBe('ranked');
   });
 
@@ -228,15 +209,11 @@ describe('gallery ranked ordering', () => {
     const result = orderGalleryCharacters(candidates, options({
       mode: 'ranked',
       weeklyRanking: { state: 'ready', counts },
-      featuredTop: {
-        state: 'ready',
-        source: 'previous',
-        characterIds: [5, 3, 1],
-      },
+      featuredTop: previousTop([5, 3, 1]),
     }));
 
     expect(ids(result)).toEqual([5, 3, 1, 2, 4, 6]);
-    expect(result.featuredRow).toEqual({ state: 'ready', count: 3, source: 'previous' });
+    expect(result.featuredRow).toEqual({ state: 'ready', count: 3 });
     expect(result.appliedMode).toBe('ranked');
   });
 
@@ -274,13 +251,9 @@ describe('weekly ranking readiness', () => {
   ])('renders the SSR top row while the weekly snapshot is %s', (weeklyRanking) => {
     const result = orderGalleryCharacters(candidates, options({
       weeklyRanking,
-      featuredTop: {
-        state: 'ready',
-        source: 'previous',
-        characterIds: [2, 4, 5],
-      },
+      featuredTop: previousTop([2, 4, 5]),
     }));
-    expect(result.featuredRow).toEqual({ state: 'ready', count: 3, source: 'previous' });
+    expect(result.featuredRow).toEqual({ state: 'ready', count: 3 });
     expect(ids(result).slice(0, 3)).toEqual([2, 4, 5]);
     expect(new Set(ids(result)).size).toBe(candidates.length);
     expect(result.appliedMode).toBe('random');
@@ -307,13 +280,9 @@ describe('weekly ranking readiness', () => {
   ])('still renders the SSR top row for a %s weekly snapshot', (weeklyRanking) => {
     const result = orderGalleryCharacters(candidates, options({
       weeklyRanking,
-      featuredTop: {
-        state: 'ready',
-        source: 'previous',
-        characterIds: [2, 4, 5],
-      },
+      featuredTop: previousTop([2, 4, 5]),
     }));
-    expect(result.featuredRow).toEqual({ state: 'ready', count: 3, source: 'previous' });
+    expect(result.featuredRow).toEqual({ state: 'ready', count: 3 });
     expect(ids(result).slice(0, 3)).toEqual([2, 4, 5]);
     expect(new Set(ids(result)).size).toBe(candidates.length);
     expect(result.appliedMode).toBe('random');
@@ -322,11 +291,7 @@ describe('weekly ranking readiness', () => {
   it('keeps the featured-row skeleton only while the column count is unknown', () => {
     const result = orderGalleryCharacters(candidates, options({
       weeklyRanking: { state: 'loading' },
-      featuredTop: {
-        state: 'ready',
-        source: 'previous',
-        characterIds: [2, 4, 5],
-      },
+      featuredTop: previousTop([2, 4, 5]),
       featuredColumnCount: undefined,
     }));
     expect(result.featuredRow).toEqual({ state: 'loading' });
@@ -365,13 +330,9 @@ describe('weekly ranking readiness', () => {
     const result = orderGalleryCharacters(candidates, options({
       mode: 'ranked',
       weeklyRanking: { state: 'loading' },
-      featuredTop: {
-        state: 'ready',
-        source: 'previous',
-        characterIds: [6, 5, 4],
-      },
+      featuredTop: previousTop([6, 5, 4]),
     }));
-    expect(result.featuredRow).toEqual({ state: 'ready', count: 3, source: 'previous' });
+    expect(result.featuredRow).toEqual({ state: 'ready', count: 3 });
     expect(ids(result).slice(0, 3)).toEqual([6, 5, 4]);
     expect(result.appliedMode).toBe('random');
   });

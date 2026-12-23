@@ -225,4 +225,21 @@ describe('Wiki Agent knowledge WebMCP', () => {
     expect(signals[0]?.aborted).toBe(true);
     expect(signals[1]).toBe(signals[0]);
   });
+
+  it('reports nothing when it unmounts in the middle of a registration', async () => {
+    const reportError = vi.fn();
+    vi.stubGlobal('reportError', reportError);
+    let finishFirst!: () => void;
+    const registerTool = vi.fn(() => new Promise<void>((resolve) => { finishFirst = resolve; }));
+    installModelContext(registerTool);
+
+    const view = render(<WikiAgentKnowledgeWebMcp enabled />);
+    await waitFor(() => expect(registerTool).toHaveBeenCalledOnce());
+    view.unmount();
+    finishFirst();
+    await new Promise((resolve) => { setTimeout(resolve); });
+
+    expect(registerTool).toHaveBeenCalledOnce();
+    expect(reportError).not.toHaveBeenCalled();
+  });
 });

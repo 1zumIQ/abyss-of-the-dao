@@ -1,17 +1,13 @@
-import type { WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
+import type { WikiDatasetEntrySummary, WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
+import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
 import { characterTermLink, loreTermLink, type CatalogTermLinks } from '@daoyuan/content/terms/domain';
 
 /** Another entry of the package that publishes an entry, as the entry's body links it. */
-type WorkshopPackageEntry = Readonly<{
-  id: string;
-  kind: WikiEntryKind;
-  title: string;
-  aliases: readonly string[];
-  /** A Lore entry's category. */
-  category?: string;
-}>;
+type WorkshopPackageEntry = ReadonlyData<
+  Pick<WikiDatasetEntrySummary, 'id' | 'kind' | 'title' | 'aliases' | 'category'>
+>;
 
 /** A Workshop entry as the entry Modals and pages show it: its document and the package that publishes it. */
 export type WorkshopEntryView<Kind extends WikiEntryKind = WikiEntryKind> = Readonly<{

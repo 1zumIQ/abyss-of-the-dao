@@ -9,6 +9,7 @@ import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
 } from '@daoyuan/workshop-governance/identity/domain';
 import { releasePublicationIdSchema } from '@daoyuan/publication/domain/release-publication';
+import { validationRunIdSchema } from '@daoyuan/validation/domain';
 import { z } from 'zod';
 
 import {
@@ -22,7 +23,6 @@ import {
 const timestampSchema = z.iso.datetime({ offset: true });
 const releaseIdSchema = z.uuidv7();
 const submissionIdSchema = z.uuidv7();
-const validationRunIdSchema = z.uuidv7();
 
 export const workshopAuthoringDashboardStageSchemaV1 = z.enum([
   'draft',
@@ -76,9 +76,12 @@ export const workshopAuthoringReleaseDescriptorSchemaV1 = z.strictObject({
   publishedAt: timestampSchema,
 });
 
-/** Latest rejection summary for a package card; the excerpt is truncated server-side. */
+/** The server cuts a rejection reason to this many code points for a package card. */
+export const WORKSHOP_DASHBOARD_REJECTION_EXCERPT_LENGTH = 280;
+
+/** Latest rejection summary for a package card. */
 const workshopAuthoringDashboardRejectionSchemaV1 = z.strictObject({
-  reasonExcerpt: z.string().min(1).max(280),
+  reasonExcerpt: z.string().min(1).max(WORKSHOP_DASHBOARD_REJECTION_EXCERPT_LENGTH),
   decidedAt: timestampSchema,
 });
 

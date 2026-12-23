@@ -25,7 +25,7 @@ import { TavernMigrationSection } from '../../../src/workshop/maintenance/Tavern
 
 import { createFixtureAppRouter } from '@daoyuan/config/testing/fixture-app-router';
 
-const SCENARIOS = ['healthy', 'broken', 'ambiguous', 'migrate', 'replace', 'unreadable', 'unsupported', 'connecting'] as const;
+const SCENARIOS = ['healthy', 'broken', 'ambiguous', 'migrate', 'replace', 'shared', 'unreadable', 'unsupported', 'connecting'] as const;
 type Scenario = typeof SCENARIOS[number];
 
 const SCENARIO_LABELS: Readonly<Record<Scenario, string>> = {
@@ -34,6 +34,7 @@ const SCENARIO_LABELS: Readonly<Record<Scenario, string>> = {
   ambiguous: 'Two books claim this card',
   migrate: 'New card version to migrate',
   replace: 'Copy alongside this card\u2019s installation',
+  shared: 'Books other cards link',
   unreadable: 'Unreadable book',
   unsupported: 'Old Tavern script',
   connecting: 'Still connecting',
@@ -198,6 +199,13 @@ function initialInspection(scenario: Scenario): WorkshopTavernInstallationInspec
         }),
         DETACHED,
       ], { currentCard: { displayName: 'Lin Yue (v52)', managedHandle: null, ownershipBlocked: false } });
+    case 'shared': {
+      const bound = record('current-0001');
+      return inspection([bound, ...Array.from({ length: 24 }, (_, index) => record(`123e4567-e89b-42d3-a456-4266141740${String(index).padStart(2, '0')}`, {
+        owner: { relation: 'current', displayName: 'Lin Yue', linkedByCurrentCard: true, linkingCardCount: 2 },
+        actions: [],
+      })), OTHER_CARD], { currentCard: { displayName: 'Lin Yue', managedHandle: bound.handle, ownershipBlocked: false } });
+    }
     case 'unreadable':
       return inspection([
         record('current-0001', { diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' } }),
@@ -231,7 +239,7 @@ function createFixtureStore(scenario: Scenario) {
         releaseId: 'fixture-release',
         generation: 1,
         dismissible: true,
-        ...(scenario === 'unsupported' ? {} : { installationMaintenance: true }),
+        ...(scenario === 'unsupported' ? {} : { installationMaintenance: true, installationReset: true }),
       };
   let current = initialInspection(scenario);
   let prepared: readonly { op: string; handle: string }[] = [];
@@ -258,6 +266,19 @@ function createFixtureStore(scenario: Scenario) {
         previewId: 'preview_fixture0001',
         planHash: 'c'.repeat(64),
         summary: { bind: count('bind'), unbind: count('unbind'), detach: count('detach'), delete: count('delete') },
+      };
+    },
+    prepareReset: async (inspectionId: string) => {
+      await delay(400);
+      const deleted = current.records.filter(({ owner, status }) => owner.relation === 'current' && status === 'bound' && owner.linkingCardCount === 1);
+      return {
+        inspectionId,
+        previewId: 'preview_fixture0002',
+        planHash: 'd'.repeat(64),
+        summary: {
+          worldbooks: deleted.length, worldbookNames: deleted.map(({ worldbookName }) => worldbookName),
+          coreWorldbookEntries: 2, coreRegexes: 0, coreScripts: 0, exclusiveRegexes: 1, exclusiveScripts: 1, coreRestoreAvailable: true,
+        },
       };
     },
     applyMaintenance: async (

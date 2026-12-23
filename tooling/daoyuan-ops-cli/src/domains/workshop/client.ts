@@ -1,4 +1,6 @@
+import { failed } from '@daoyuan/cli/operation';
 import { workshopTextPatchSchema, type WorkshopEntryEdits } from '@daoyuan/domain/entry-patch';
+import type { WorkshopDraftSection } from '@daoyuan/app-manifest/provisions';
 import type { OperatorClient } from '@daoyuan/cli/operator';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { begunEntryContentUploadSchemaV1, uploadedEntryContentSchemaV1 } from '@daoyuan/domain/assets/entry-content';
@@ -42,9 +44,8 @@ const draftDiffResponseSchema = envelope([2], z.object({
 // Keep the page projection local; the pure Rules leaf owns findings and locators.
 const validationFindingsResponseSchema = envelope([1], z.object({
   validationRunId: z.uuidv7(),
-  findings: z.array(validationFindingSchemaV1).max(100),
-  // @daoyuan/validation/domain `MAX_VALIDATION_REPORT_FINDINGS`.
-  total: z.number().int().nonnegative().safe().max(4_096),
+  findings: z.array(validationFindingSchemaV1),
+  total: z.number().int().nonnegative().safe(),
   nextOffset: revisionSchema.nullable(),
 }));
 
@@ -253,7 +254,7 @@ export const importDraftEntries = Effect.fn('ops-cli.workshop.import-draft-entri
   }))).data.data;
 });
 
-export const updateDraftSection = Effect.fn('ops-cli.workshop.update-draft-section')(function* (client: OperatorClient, draftId: string, section: 'basic' | 'relations', body: unknown) {
+export const updateDraftSection = Effect.fn('ops-cli.workshop.update-draft-section')(function* (client: OperatorClient, draftId: string, section: WorkshopDraftSection, body: unknown) {
   return (yield* awaitPort(client.json({
     method: 'PUT', path: `${draftPath(draftId)}/${section}`, body, schema: savedDraftResponseSchema,
   }))).data.data;
@@ -269,6 +270,29 @@ export type PublicationStatus = z.infer<typeof publicationResponseSchema>['data'
 
 export const readDraftEditor = Effect.fn('ops-cli.workshop.read-draft-editor')(function* (client: OperatorClient, draftId: string): Effect.fn.Return<DraftEditor, unknown> {
   return (yield* awaitPort(client.json({ path: `${draftPath(draftId)}/editor`, schema: editorResponseSchema }))).data.data;
+});
+
+/** The draft's editor, or null when the draft does not exist. */
+export const readDraftEditorIfPresent = Effect.fn('ops-cli.workshop.read-draft-editor-if-present')(function* (client: OperatorClient, draftId: string): Effect.fn.Return<DraftEditor | null, unknown> {
+  // One schema decodes every listed status, so the 404 body is told apart before the editor is decoded.
+  const response = yield* awaitPort(client.json({ path: `${draftPath(draftId)}/editor`, schema: z.unknown(), statuses: [200, 404] }));
+  if (response.status === 404) return null;
+  const editor = editorResponseSchema.safeParse(response.data);
+  if (!editor.success) return yield* Effect.fail(failed(`The editor of draft ${draftId} returned an unrecognized response`, { cause: editor.error }));
+  return editor.data.data;
+});
+
+export const unpublishedPackagePath = (packageRecordId: string) => `/workshop/api/authoring/packages/${segment(packageRecordId)}`;
+
+// @daoyuan/editor/authoring/domain `deletedUnpublishedPackageSchemaV1`.
+const deletedPackageResponseSchema = envelope([1], z.looseObject({ packageRecordId: z.string() }));
+
+/** Deletes a package that was never published; the server refuses any other. */
+export const deleteUnpublishedPackage = Effect.fn('ops-cli.workshop.delete-unpublished-package')(function* (client: OperatorClient, packageRecordId: string) {
+  yield* awaitPort(client.json({
+    method: 'DELETE', path: unpublishedPackagePath(packageRecordId),
+    body: { schemaVersion: 1, data: {} }, schema: deletedPackageResponseSchema,
+  }));
 });
 
 export const readDraftDiff = Effect.fn('ops-cli.workshop.read-draft-diff')(function* (client: OperatorClient, draftId: string) {
@@ -297,7 +321,7 @@ export const resetDraft = Effect.fn('ops-cli.workshop.reset-draft')(function* (c
 });
 
 /** @daoyuan/editor/authoring/domain section responses, envelope v1. */
-export const readDraftSection = Effect.fn('ops-cli.workshop.read-draft-section')(function* (client: OperatorClient, draftId: string, section: 'basic' | 'relations') {
+export const readDraftSection = Effect.fn('ops-cli.workshop.read-draft-section')(function* (client: OperatorClient, draftId: string, section: WorkshopDraftSection) {
   const path = `${draftPath(draftId)}/${section}`;
   if (section === 'basic') {
     return (yield* awaitPort(client.json({ path, schema: envelope([1], z.object({

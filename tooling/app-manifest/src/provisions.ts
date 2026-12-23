@@ -48,8 +48,6 @@ export interface WafEmergencyProvision {
   ): Promise<Readonly<{ changed: boolean }>>;
 }
 
-export type DatabasePurpose = 'preflight' | 'migrate' | 'verify-remote';
-
 export type MigrationJournal = Readonly<{ entryCount: number; waterline: Readonly<{ hash: string }> | null }>;
 
 export interface WikiHistoryProvision {
@@ -64,7 +62,7 @@ type MigrationPlan = readonly Readonly<{ tag: string; hash: string }>[];
 /** The CLI passes each App's opaque connection and complete plan back to their owner. */
 export interface DatabaseProvision<Connection = unknown, Plan extends MigrationPlan = MigrationPlan> {
   /** Resolves the connection for one target; blocks on missing or invalid configuration. */
-  connection(target: Target, purpose: DatabasePurpose, context: ProvisionContext): Promise<Connection>;
+  connection(target: Target, context: ProvisionContext): Promise<Connection>;
   preflight(target: Target, connection: Connection): Promise<Readonly<{
     data: Readonly<{ databaseName: string; roleName: string; journal: MigrationJournal; activity: unknown }>;
   }>>;
@@ -79,13 +77,12 @@ export interface DatabaseProvision<Connection = unknown, Plan extends MigrationP
 
 export const operatorGrantRoleSchema = z.enum(['admin', 'moderator']);
 type GrantRole = z.output<typeof operatorGrantRoleSchema>;
-export type IdentityPurpose = 'bootstrap-admin' | `grant-${GrantRole}`;
 
 type OperatorRequest = Readonly<{ target: Target; publisherId: string; apply: boolean }>;
 
 /** Operator role grants against the App database. */
 export interface IdentityProvision<Environment = unknown> {
-  environment(target: Target, purpose: IdentityPurpose, context: ProvisionContext): Promise<Environment>;
+  environment(target: Target, context: ProvisionContext): Promise<Environment>;
   /** Confirms the connection reaches the expected read-write target. */
   checkTarget(target: Target, environment: Environment): Promise<void>;
   bootstrapAdmin(
@@ -105,10 +102,13 @@ export interface StorageCredentials {
 
 export type StorageSyncResult = Readonly<{ state: string }>;
 
+export const bucketScopeSchema = z.enum(['private', 'public']);
+export type BucketScope = z.output<typeof bucketScopeSchema>;
+
 /** R2 bucket CORS policies, for `storage cors sync`. */
 export interface BucketCorsProvision extends StorageCredentials {
   sync(
-    request: Readonly<{ target: Target; bucket: 'private' | 'public'; apply: boolean; credentials: CloudflareAccountCredentials }>,
+    request: Readonly<{ target: Target; bucket: BucketScope; apply: boolean; credentials: CloudflareAccountCredentials }>,
     context: ProvisionContext,
   ): Promise<StorageSyncResult>;
 }
@@ -162,7 +162,8 @@ export interface CreatorProvision {
   }>>;
 }
 
-export type ScriptChannel = 'preview' | 'prod';
+export const scriptChannelSchema = z.enum(['preview', 'prod']);
+export type ScriptChannel = z.output<typeof scriptChannelSchema>;
 
 /** Scripts CDN builds, releases and Cache Rules, for the `scripts` commands. */
 export interface ScriptsProvision<Release = unknown> {
@@ -416,9 +417,12 @@ export interface CardVersionsProvision {
   validate(request: Readonly<{ coreVersion?: string }>, context: ProvisionContext): Promise<readonly VersionCheck[]>;
 }
 
+export const workshopDraftSectionSchema = z.enum(['basic', 'relations']);
+export type WorkshopDraftSection = z.output<typeof workshopDraftSectionSchema>;
+
 /** Native authoring formats parsed by Editor, without loading its graph in the CLI. */
 export interface WorkshopAuthoringProvision {
-  prepareUpdate(section: 'basic' | 'relations', value: unknown, expectedRevision: number): unknown;
+  prepareUpdate(section: WorkshopDraftSection, value: unknown, expectedRevision: number): unknown;
   prepareConversion(entry: unknown, targetType: 'worldbook' | 'character'): unknown;
   prepareImport(input: Readonly<{
     text: string;
@@ -462,6 +466,14 @@ export type WikiOperatorRun =
   | Readonly<{ task: 'publish' }>
   | Readonly<{ task: 'takedown'; entry: Readonly<{ packageId: string; entryId: string }> }>;
 
+/** What a reference export wrote. */
+export type WikiReferenceExport = Readonly<{
+  /** The reference tree's directory in the SDK checkout. */
+  directory: string;
+  files: number;
+  versions: readonly Readonly<{ version: string; characters: number; lore: number }>[];
+}>;
+
 /** Builtin Wiki Dataset production and selection and the Wiki SDK, for the `wiki` commands and `storage wiki-sdk publish`. */
 export interface WikiPublicationProvision<Database = unknown> extends StorageCredentials {
   /** How long retention keeps a key no retained catalog reaches, counted from its write time. */
@@ -501,11 +513,7 @@ export interface WikiPublicationProvision<Database = unknown> extends StorageCre
   exportReferences(
     request: Readonly<{ sdkDirectory: string }>,
     context: ProvisionContext,
-  ): Promise<Readonly<{
-    directory: string;
-    files: number;
-    versions: readonly Readonly<{ version: string; characters: number; lore: number }>[];
-  }>>;
+  ): Promise<WikiReferenceExport>;
   /** Plans, or with `apply` uploads, one Wiki SDK commit to the target's private bucket. */
   publishSdk(
     request: Readonly<{ target: Target; commit: string; apply: boolean }>,

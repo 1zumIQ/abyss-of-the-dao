@@ -8,23 +8,25 @@ import {
   type ResolvedTermMatcher,
   type TermResolutionCandidate,
 } from '@daoyuan/content/terms/domain';
+import { linkResolvedTerms } from '@daoyuan/content/terms/markdown-text';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { findSearchHighlightRanges } from '@daoyuan/search/query';
 
-export const CHARACTER_LINK_PROTOCOL = 'character://';
-export const LORE_LINK_PROTOCOL = 'lore://';
 export const SHARE_HIGHLIGHT_PROTOCOL = 'share-highlight://';
 export const TERM_LINK_PROTOCOL = 'term://';
 
+/** Whether a link was made by these plugins rather than written by the author. */
+export function isGeneratedLinkUrl(url: string): boolean {
+  return url.startsWith(TERM_LINK_PROTOCOL) || url.startsWith(SHARE_HIGHLIGHT_PROTOCOL);
+}
+
 export type MarkdownTermLink = CatalogTermLink;
 export type MarkdownTermCandidate = TermResolutionCandidate & {
-  linkKind: WikiEntryKind;
   link: MarkdownTermLink;
   badgeLabel: string;
 };
 
 export type BuildMarkdownTermMatcherInput = {
-  characterNames: readonly string[];
   locale?: Locale;
   characterLinks?: readonly MarkdownTermLink[];
   loreLinks?: readonly MarkdownTermLink[];
@@ -34,138 +36,51 @@ export type BuildMarkdownTermMatcherInput = {
 
 export function buildMarkdownTermCandidates(input: BuildMarkdownTermMatcherInput): MarkdownTermCandidate[] {
   return [
-    ...characterCandidates(input.characterLinks, input.characterNames, input.excludeCharacterTerms, input.locale ?? 'en'),
-    ...loreCandidates(input.loreLinks, input.excludeLoreTerms, input.locale ?? 'en'),
+    ...linkCandidates('character', input.characterLinks, input.excludeCharacterTerms, input.locale ?? 'en'),
+    ...linkCandidates('lore', input.loreLinks, input.excludeLoreTerms, input.locale ?? 'en'),
   ];
 }
 
 export function remarkResolvedTermLinks(matcher: ResolvedTermMatcher<MarkdownTermCandidate>): Plugin<[], Root, Root> {
   return () => (tree: Root) => {
-    visit(tree, (node, index, parent) => {
-      // Text anywhere inside an author's link keeps that link: no nested term links.
-      if (node.type === 'link' || node.type === 'linkReference') return SKIP;
-      if (node.type !== 'text' || !parent || index == null) return;
-      const matches = matcher.findMatches(node.value);
-      if (matches.length === 0) return;
-
-      const parts: PhrasingContent[] = [];
-      let lastIndex = 0;
-
-      for (const match of matches) {
-        if (match.start > lastIndex) {
-          parts.push({ type: 'text', value: node.value.slice(lastIndex, match.start) });
-        }
-        parts.push({
-          type: 'link',
-          url: `${TERM_LINK_PROTOCOL}${encodeURIComponent(match.primary.id)}?term=${encodeURIComponent(match.text)}`,
-          children: [{ type: 'text', value: match.text }],
-        });
-        lastIndex = match.end;
-      }
-
-      if (lastIndex < node.value.length) {
-        parts.push({ type: 'text', value: node.value.slice(lastIndex) });
-      }
-
-      parent.children.splice(index, 1, ...parts);
-      return [SKIP, index + parts.length];
-    });
+    linkResolvedTerms(tree, (text) => matcher.findMatches(text), (match) => (
+      `${TERM_LINK_PROTOCOL}${encodeURIComponent(match.primary.id)}?term=${encodeURIComponent(match.text)}`
+    ));
   };
 }
 
-function characterCandidates(
-  characterLinks: readonly MarkdownTermLink[] | undefined,
-  characterNames: readonly string[],
+function linkCandidates(
+  kind: WikiEntryKind,
+  links: readonly MarkdownTermLink[] = [],
   excludeTerms: ReadonlySet<string>,
   locale: Locale,
 ): MarkdownTermCandidate[] {
-  const candidates: MarkdownTermCandidate[] = [];
-
-  for (const link of characterLinks ?? []) {
-    const title = link.target?.kind === 'character' ? link.target.name : firstTerm(link.terms);
+  return links.flatMap((link): MarkdownTermCandidate[] => {
+    const { target } = link;
+    const lore = kind === 'lore' && target?.kind === 'lore' ? target.entry : undefined;
+    const title = lore?.title
+      ?? (kind === 'character' && target?.kind === 'character' ? target.name : firstTerm(link.terms));
     const terms = link.terms.map((term) => term.trim()).filter((term) => term && !excludeTerms.has(term));
-    if (!title || terms.length === 0) continue;
+    if (!title || terms.length === 0) return [];
 
-    candidates.push({
-      id: characterCandidateId(link, title),
-      kind: 'character',
-      linkKind: 'character',
+    return [{
+      // A link names its entry by its page: one href per entry, whatever source publishes it.
+      id: `${kind}:${encodeURIComponent(link.href || title)}`,
+      kind,
       title,
       terms,
       href: link.href,
-      priority: 10,
+      category: lore?.category,
       link,
-      badgeLabel: translate(markdownMessages, locale, 'character'),
-    });
-  }
-
-  if (candidates.length > 0) {
-    return candidates;
-  }
-
-  for (const name of characterNames) {
-    const cleaned = name.trim();
-    if (!cleaned || excludeTerms.has(cleaned)) continue;
-
-    candidates.push({
-      id: `character:${encodeURIComponent(cleaned)}`,
-      kind: 'character',
-      linkKind: 'character',
-      title: cleaned,
-      terms: [cleaned],
-      href: '',
-      priority: 10,
-      link: { terms: [cleaned], href: '' },
-      badgeLabel: translate(markdownMessages, locale, 'character'),
-    });
-  }
-
-  return candidates;
-}
-
-function loreCandidates(
-  loreLinks: readonly MarkdownTermLink[] | undefined,
-  excludeTerms: ReadonlySet<string>,
-  locale: Locale,
-): MarkdownTermCandidate[] {
-  const candidates: MarkdownTermCandidate[] = [];
-
-  for (const link of loreLinks ?? []) {
-    const title = link.target?.kind === 'lore' ? link.target.entry.title : firstTerm(link.terms);
-    const category = link.target?.kind === 'lore' ? link.target.entry.category : undefined;
-    const terms = link.terms.map((term) => term.trim()).filter((term) => term && !excludeTerms.has(term));
-    if (!title || terms.length === 0) continue;
-
-    candidates.push({
-      id: loreCandidateId(link, title),
-      kind: 'lore',
-      linkKind: 'lore',
-      title,
-      terms,
-      href: link.href,
-      category,
-      priority: 20,
-      link,
-      badgeLabel: category
-        ? translate(markdownMessages, locale, 'loreCategory', { category })
-        : translate(markdownMessages, locale, 'lore'),
-    });
-  }
-
-  return candidates;
+      badgeLabel: lore?.category
+        ? translate(markdownMessages, locale, 'loreCategory', { category: lore.category })
+        : translate(markdownMessages, locale, kind),
+    }];
+  });
 }
 
 function firstTerm(terms: readonly string[]): string {
   return terms.find((term) => term.trim())?.trim() ?? '';
-}
-
-/** A link names its entry by its page: one href per entry, whatever source publishes it. */
-function characterCandidateId(link: MarkdownTermLink, fallbackTitle: string): string {
-  return `character:${encodeURIComponent(link.href || fallbackTitle)}`;
-}
-
-function loreCandidateId(link: MarkdownTermLink, fallbackTitle: string): string {
-  return `lore:${encodeURIComponent(link.href || fallbackTitle)}`;
 }
 
 function stripShareFragmentMarkdown(text: string): string {
@@ -210,7 +125,7 @@ export function normalizeShareHighlightCandidates(fragment: string | undefined):
   return [uniqueSortedCandidates(exactCandidates), uniqueSortedCandidates(fallbackCandidates)].filter((group) => group.length > 0);
 }
 
-type ShareHighlightParent = {
+type HighlightParent = {
   type: string;
   children: PhrasingContent[];
 };
@@ -230,16 +145,10 @@ type SearchHighlightNode = PhrasingContent & {
 const SHARE_HIGHLIGHT_PARENT_TYPES = new Set(['paragraph', 'heading', 'strong', 'emphasis', 'delete']);
 const SEARCH_HIGHLIGHT_ROOT_TYPES = new Set(['paragraph', 'heading']);
 
-function isShareHighlightParent(node: unknown): node is ShareHighlightParent {
+function isHighlightParent(node: unknown, types: ReadonlySet<string>): node is HighlightParent {
   if (!node || typeof node !== 'object') return false;
   const candidate = node as { type?: unknown; children?: unknown };
-  return typeof candidate.type === 'string' && SHARE_HIGHLIGHT_PARENT_TYPES.has(candidate.type) && Array.isArray(candidate.children);
-}
-
-function isSearchHighlightRoot(node: unknown): node is ShareHighlightParent {
-  if (!node || typeof node !== 'object') return false;
-  const candidate = node as { type?: unknown; children?: unknown };
-  return typeof candidate.type === 'string' && SEARCH_HIGHLIGHT_ROOT_TYPES.has(candidate.type) && Array.isArray(candidate.children);
+  return typeof candidate.type === 'string' && types.has(candidate.type) && Array.isArray(candidate.children);
 }
 
 function clonePhrasingNode(node: PhrasingContent): PhrasingContent {
@@ -390,6 +299,31 @@ function findCandidateMatches(text: string, candidates: string[]): MarkdownHighl
   return matches;
 }
 
+/** `children` with each matched range of their `text` in its own node. */
+function wrapHighlightRanges(
+  children: PhrasingContent[],
+  text: string,
+  matches: readonly MarkdownHighlightRange[],
+  createNode: (children: PhrasingContent[]) => PhrasingContent,
+): PhrasingContent[] {
+  const parts: PhrasingContent[] = [];
+  const lengths: PhrasingLengths = new Map();
+  let rangeStart = 0;
+
+  for (const { start, end } of matches) {
+    appendPhrasingRange(parts, children, 0, rangeStart, start, 'closed', lengths);
+    const highlighted: PhrasingContent[] = [];
+    appendPhrasingRange(highlighted, children, 0, start, end, 'open', lengths);
+    parts.push(createNode(highlighted.length > 0
+      ? highlighted
+      : [{ type: 'text', value: text.slice(start, end) } satisfies Text]));
+    rangeStart = end;
+  }
+
+  appendPhrasingRange(parts, children, 0, rangeStart, text.length, 'closed', lengths);
+  return parts;
+}
+
 function createSearchHighlightNode(children: PhrasingContent[]): PhrasingContent {
   return {
     type: 'emphasis',
@@ -411,24 +345,7 @@ function highlightSearchSegment(
   const matches = findSearchHighlightRanges(text, searchQuery);
   if (matches.length === 0) return children;
 
-  const parts: PhrasingContent[] = [];
-  const lengths: PhrasingLengths = new Map();
-  let rangeStart = 0;
-
-  for (const match of matches) {
-    appendPhrasingRange(parts, children, 0, rangeStart, match.start, 'closed', lengths);
-    const highlightedChildren: PhrasingContent[] = [];
-    appendPhrasingRange(highlightedChildren, children, 0, match.start, match.end, 'open', lengths);
-    parts.push(createSearchHighlightNode(
-      highlightedChildren.length > 0
-        ? highlightedChildren
-        : [{ type: 'text', value: text.slice(match.start, match.end) } satisfies Text],
-    ));
-    rangeStart = match.end;
-  }
-
-  appendPhrasingRange(parts, children, 0, rangeStart, text.length, 'closed', lengths);
-  return parts;
+  return wrapHighlightRanges(children, text, matches, createSearchHighlightNode);
 }
 
 function hasLinkDescendant(node: PhrasingContent): boolean {
@@ -490,7 +407,7 @@ export function remarkShareHighlight(
       visit(tree, (node) => {
         if (hasMatch) return SKIP;
         if (node.type === 'link' || node.type === 'linkReference') return SKIP;
-        if (!isShareHighlightParent(node) || hasDirectLinkChild(node.children)) return;
+        if (!isHighlightParent(node, SHARE_HIGHLIGHT_PARENT_TYPES) || hasDirectLinkChild(node.children)) return;
         const text = node.children.map(phrasingText).join('');
         if (!candidates.some((candidate) => text.includes(candidate))) return;
         hasMatch = true;
@@ -507,37 +424,18 @@ export function remarkShareHighlight(
 
     visit(tree, (node) => {
       if (node.type === 'link' || node.type === 'linkReference') return SKIP;
-      if (!isShareHighlightParent(node) || hasDirectLinkChild(node.children)) return;
+      if (!isHighlightParent(node, SHARE_HIGHLIGHT_PARENT_TYPES) || hasDirectLinkChild(node.children)) return;
 
       const text = node.children.map(phrasingText).join('');
       const matches = findCandidateMatches(text, selectedShareCandidates);
 
       if (matches.length === 0) return;
 
-      const parts: PhrasingContent[] = [];
-      const lengths: PhrasingLengths = new Map();
-      let rangeStart = 0;
-
-      for (const match of matches) {
-        appendPhrasingRange(parts, node.children, 0, rangeStart, match.start, 'closed', lengths);
-        const highlightedChildren: PhrasingContent[] = [];
-        appendPhrasingRange(highlightedChildren, node.children, 0, match.start, match.end, 'open', lengths);
-        const children = highlightedChildren.length > 0
-          ? highlightedChildren
-          : [{ type: 'text', value: text.slice(match.start, match.end) } satisfies Text];
-        parts.push({
-          type: 'link',
-          url: insertedCommentButton
-            ? `${SHARE_HIGHLIGHT_PROTOCOL}text`
-            : `${SHARE_HIGHLIGHT_PROTOCOL}comment`,
-          children,
-        });
+      node.children = wrapHighlightRanges(node.children, text, matches, (children) => {
+        const url = `${SHARE_HIGHLIGHT_PROTOCOL}${insertedCommentButton ? 'text' : 'comment'}`;
         insertedCommentButton = true;
-        rangeStart = match.end;
-      }
-
-      appendPhrasingRange(parts, node.children, 0, rangeStart, text.length, 'closed', lengths);
-      node.children = parts;
+        return { type: 'link', url, children } as PhrasingContent;
+      });
       return SKIP;
     });
   };
@@ -548,44 +446,19 @@ export function remarkSearchHighlights(searchQuery: string): Plugin<[], Root, Ro
     if (!searchQuery.trim()) return;
 
     visit(tree, (node) => {
-      if (!isSearchHighlightRoot(node)) return;
+      if (!isHighlightParent(node, SEARCH_HIGHLIGHT_ROOT_TYPES)) return;
       node.children = highlightSearchChildren(node.children, searchQuery);
       return SKIP;
     });
   };
 }
 
-const SELECTED_FRAGMENT_MAX_LENGTH = 800;
-
+/** A selection's lines without their margins and blank lines; Sharing bounds its length. */
 export function normalizeSelectedFragment(text: string): string {
-  const normalized = text
+  return text
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean)
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-  return normalized.slice(0, codeUnitCutKeepingPairs(normalized, SELECTED_FRAGMENT_MAX_LENGTH)).trim();
-}
-
-/** Where to cut `text` to at most `maxLength` code units without splitting a surrogate pair. */
-function codeUnitCutKeepingPairs(text: string, maxLength: number): number {
-  if (text.length <= maxLength) return text.length;
-  const last = text.charCodeAt(maxLength - 1);
-  const next = text.charCodeAt(maxLength);
-  const splitsPair = last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
-  return splitsPair ? maxLength - 1 : maxLength;
-}
-
-export function linkMapFromTerms(links: readonly MarkdownTermLink[] | undefined): Map<string, MarkdownTermLink> {
-  const map = new Map<string, MarkdownTermLink>();
-  for (const link of links ?? []) {
-    for (const term of link.terms) {
-      if (term && !map.has(term)) {
-        map.set(term, link);
-      }
-    }
-  }
-  return map;
+    .join('\n');
 }

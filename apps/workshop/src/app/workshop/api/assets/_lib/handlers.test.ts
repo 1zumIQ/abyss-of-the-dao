@@ -365,7 +365,7 @@ describe('Workshop asset HTTP handlers', () => {
     expect(response.status).toBe(201);
     expectPrivateNoStore(response);
     await expectExactJsonResponse(response, begun);
-    expect(beginUpload).toHaveBeenCalledWith(request, beginCommand, environment);
+    expect(beginUpload).toHaveBeenCalledWith(request, beginCommand.data, environment);
   });
 
   it('strips additive begin command fields before the operation', async () => {
@@ -380,7 +380,7 @@ describe('Workshop asset HTTP handlers', () => {
     }));
 
     expect(response.status).toBe(201);
-    expect(beginUpload.mock.calls[0]?.[1]).toEqual(beginCommand);
+    expect(beginUpload.mock.calls[0]?.[1]).toEqual(beginCommand.data);
   });
 
   it.each([
@@ -413,7 +413,7 @@ describe('Workshop asset HTTP handlers', () => {
     await expectExactJsonResponse(response, cancelled);
     expect(cancelUpload).toHaveBeenCalledWith(
       expect.any(Request),
-      { schemaVersion: 1, data: { uploadIntentId } },
+      { uploadIntentId },
       environment,
     );
   });
@@ -474,7 +474,7 @@ describe('Workshop asset HTTP handlers', () => {
     expect(normalizedBody).toEqual(normalized);
     expect(normalizeUpload).toHaveBeenCalledWith(
       request,
-      { schemaVersion: 1, data: { uploadIntentId } },
+      { uploadIntentId },
       expect.any(Function),
       environment,
     );
@@ -494,13 +494,10 @@ describe('Workshop asset HTTP handlers', () => {
     expect(attachImage).toHaveBeenCalledWith(
       expect.any(Request),
       {
-        schemaVersion: 1,
-        data: {
-          draftId,
-          uploadIntentId,
-          expectedRevision: 0,
-          operation: { kind: 'create', label: 'Portrait', path: 'assets/portrait.webp' },
-        },
+        draftId,
+        uploadIntentId,
+        expectedRevision: 0,
+        operation: { kind: 'create', label: 'Portrait', path: 'assets/portrait.webp' },
       },
       environment,
     );
@@ -675,7 +672,7 @@ describe('Workshop asset HTTP handlers', () => {
     expect(response.headers.get('etag')).toBe('"asset-etag"');
     expect(getDraftAssetPreview).toHaveBeenCalledWith(
       request,
-      { schemaVersion: 1, data: { draftId, assetId, contentVersion } },
+      { draftId, assetId, contentVersion },
       environment,
     );
     const serializedHeaders = JSON.stringify(Object.fromEntries(response.headers));

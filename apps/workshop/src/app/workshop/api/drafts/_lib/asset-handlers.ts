@@ -2,15 +2,15 @@ import 'server-only';
 
 import {
   deleteDraftAssetBodySchemaV1,
-  deleteDraftAssetCommandSchemaV1,
   deleteDraftCoverBodySchemaV1,
-  deleteDraftCoverCommandSchemaV1,
   renameDraftAssetBodySchemaV1,
-  renameDraftAssetCommandSchemaV1,
+  type DeleteDraftAssetCommandV1,
+  type DeleteDraftCoverCommandV1,
 } from '@daoyuan/editor/domain/asset-mutations';
 import {
-  workshopDraftIdSchema,
+  workshopDraftAssetLocatorSchema,
   workshopDraftLocatorSchema,
+  type AuthoringMutationBody,
 } from '@daoyuan/editor/domain/contracts';
 import {
   deleteWorkshopDraftAsset,
@@ -21,20 +21,18 @@ import {
 } from '@daoyuan/editor/authoring/server/asset-mutations';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
-import { assetIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
+import { assembleAuthoringCommand } from '@/app/workshop/api/authoring/_lib/mutation-http';
 import { withFailurePhase } from '@daoyuan/monitoring/effect';
-import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
-  hasNoQueryParameters,
   parseWorkshopJson,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
-import { z } from 'zod';
+import type { z } from 'zod';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
@@ -49,11 +47,8 @@ import {
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
-
-const draftAssetParametersSchema = z.strictObject({
-  draftId: workshopDraftIdSchema,
-  assetId: assetIdSchema,
-});
+import { hasNoQueryParameters } from '@daoyuan/http/request-body';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 type DynamicParameters = Readonly<Record<string, string>>;
 
@@ -65,26 +60,10 @@ export type WorkshopDraftAssetHandlerDependencies = Readonly<{
 
 type DraftAssetReferences = Parameters<typeof renameWorkshopDraftAsset>[3];
 
+/** Every asset command names its asset, in the path or, for the cover, in the body. */
 type DraftAssetCommand = Readonly<{
   data: Readonly<{ draftId: string; assetId: string; expectedRevision: number }>;
 }>;
-
-function isWorkshopEnabled(
-  environment: Readonly<Record<string, string | undefined>>,
-): boolean {
-  return environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
-}
-
-function assembleCommand<Command>(
-  schema: z.ZodType<Command>,
-  body: Readonly<{ schemaVersion: 1; data: object }>,
-  locator: object,
-): Command {
-  return schema.parse({
-    schemaVersion: body.schemaVersion,
-    data: { ...body.data, ...locator },
-  });
-}
 
 export function createWorkshopDraftAssetHttpHandlers(
   dependencies: WorkshopDraftAssetHandlerDependencies,
@@ -92,9 +71,9 @@ export function createWorkshopDraftAssetHttpHandlers(
   const deferCleanupOutbox = dependencies.deferCleanupOutbox ?? deferWorkshopCleanupOutbox;
 
   function disabled(): Response | null {
-    return isWorkshopEnabled(dependencies.environment)
+    return isWorkshopZoneEnabled(dependencies.environment)
       ? null
-      : workshopDraftAssetError('NOT_FOUND', 404);
+      : workshopDraftAssetError('NOT_FOUND');
   }
 
   function assertMutationBoundary(request: Request, operation: string): Response | null {
@@ -105,7 +84,8 @@ export function createWorkshopDraftAssetHttpHandlers(
   }
 
   function mutateAsset<
-    Body extends Readonly<{ schemaVersion: 1; data: object }>,
+    Body extends AuthoringMutationBody,
+    Locator,
     Command extends DraftAssetCommand,
     Result,
   >(
@@ -113,9 +93,9 @@ export function createWorkshopDraftAssetHttpHandlers(
     params: Promise<DynamicParameters>,
     spec: Readonly<{
       operation: 'rename_draft_asset' | 'delete_draft_asset' | 'delete_draft_cover';
-      parametersSchema: z.ZodType<object>;
+      parametersSchema: z.ZodType<Locator>;
       bodySchema: z.ZodType<Body>;
-      commandSchema: z.ZodType<Command>;
+      assemble: (body: Body, locator: Locator) => Command;
       toPath: (command: Command) => string | null;
       invoke: (
         actor: WorkshopActor,
@@ -134,15 +114,13 @@ export function createWorkshopDraftAssetHttpHandlers(
       const denied = assertMutationBoundary(request, spec.operation);
       if (denied) return denied;
       const parameters = yield* readWorkshopRouteParameters(params, spec.parametersSchema);
-      if (!parameters) return workshopDraftAssetError('NOT_FOUND', 404);
+      if (!parameters) return workshopDraftAssetError('NOT_FOUND');
       if (!hasNoQueryParameters(request)) {
-        return workshopDraftAssetError('INVALID_REQUEST', 400);
+        return workshopDraftAssetError('INVALID_REQUEST');
       }
       const body = yield* parseWorkshopJson(request, spec.bodySchema).pipe(withFailurePhase('request_decode'));
-      if (!body.ok) return workshopDraftAssetError(body.code, body.status);
-      const command = runFailurePhaseSync('request_decode', () => assembleCommand(
-        spec.commandSchema, body.value, parameters,
-      ));
+      if (!body.ok) return workshopDraftAssetError(body.code);
+      const command = spec.assemble(body.value, parameters);
       const result = yield* portStep(() => mutateWorkshopDraftAsset(
         dependencies.requestIdentity,
         request,
@@ -178,9 +156,9 @@ export function createWorkshopDraftAssetHttpHandlers(
       params,
       {
         operation: 'rename_draft_asset',
-        parametersSchema: draftAssetParametersSchema,
+        parametersSchema: workshopDraftAssetLocatorSchema,
         bodySchema: renameDraftAssetBodySchemaV1,
-        commandSchema: renameDraftAssetCommandSchemaV1,
+        assemble: assembleAuthoringCommand,
         toPath: command => command.data.path,
         invoke: renameWorkshopDraftAsset,
         respond: result => workshopBrowserJsonResponse(
@@ -195,11 +173,11 @@ export function createWorkshopDraftAssetHttpHandlers(
       params,
       {
         operation: 'delete_draft_asset',
-        parametersSchema: draftAssetParametersSchema,
+        parametersSchema: workshopDraftAssetLocatorSchema,
         bodySchema: deleteDraftAssetBodySchemaV1,
-        commandSchema: deleteDraftAssetCommandSchemaV1,
+        assemble: assembleAuthoringCommand,
         toPath: () => null,
-        invoke: (actor, transaction, command, references) => deleteWorkshopDraftAsset(
+        invoke: (actor, transaction, command: DeleteDraftAssetCommandV1, references) => deleteWorkshopDraftAsset(
           actor, transaction, command, references,
         ),
         respond: deleted,
@@ -212,9 +190,9 @@ export function createWorkshopDraftAssetHttpHandlers(
         operation: 'delete_draft_cover',
         parametersSchema: workshopDraftLocatorSchema,
         bodySchema: deleteDraftCoverBodySchemaV1,
-        commandSchema: deleteDraftCoverCommandSchemaV1,
+        assemble: assembleAuthoringCommand,
         toPath: () => null,
-        invoke: (actor, transaction, command, references) => deleteWorkshopDraftCover(
+        invoke: (actor, transaction, command: DeleteDraftCoverCommandV1, references) => deleteWorkshopDraftCover(
           actor, transaction, command, references,
         ),
         respond: deleted,

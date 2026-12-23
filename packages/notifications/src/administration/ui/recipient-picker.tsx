@@ -7,7 +7,7 @@ import { X } from 'lucide-react';
 import * as Effect from 'effect/Effect';
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { NOTIFICATION_ADMIN_SEARCH_MAX_CHARS, NOTIFICATION_SEND_RECIPIENT_LIMIT } from '@daoyuan/notifications/contracts';
+import { NOTIFICATION_ADMIN_SEARCH_MAX_CHARS, NOTIFICATION_SEND_RECIPIENT_LIMIT, discordIdSchema } from '@daoyuan/notifications/contracts';
 
 import { AdministrationPersonCover, useAdministrationNumberFormat } from './administration-list';
 import { useNotificationAdministration } from './host';
@@ -16,7 +16,12 @@ import { messages } from './messages';
 /** A picked recipient: a profile found by name, or a Discord ID pasted as is. */
 export type PickedRecipient = Readonly<{ discordId: string; publisherId: string | null; displayName: string | null; username: string | null }>;
 
-const DISCORD_ID_LIST = /^\s*\d{17,20}(?:[\s,]+\d{17,20})*\s*$/u;
+/** The Discord IDs in pasted text, or null when it holds anything else. */
+function readDiscordIds(text: string): string[] | null {
+  const ids = text.trim().split(/[\s,]+/u);
+  return ids.every((id) => discordIdSchema.safeParse(id).success) ? ids : null;
+}
+
 /** How long typing pauses before the picker searches. */
 const SEARCH_DELAY_MILLISECONDS = 250;
 
@@ -43,7 +48,7 @@ export function RecipientPicker({ value, disabled, onChange }: Readonly<{
     [text],
   );
   const directory = useSWR(
-    search === '' || DISCORD_ID_LIST.test(search) ? null : ['notification-administration', 'recipients', search],
+    search === '' || readDiscordIds(search) !== null ? null : ['notification-administration', 'recipients', search],
     () => client.loadRecipients(search),
     { refreshInterval: 0, shouldRetryOnError: false, revalidateOnFocus: false, keepPreviousData: true },
   );
@@ -64,8 +69,9 @@ export function RecipientPicker({ value, disabled, onChange }: Readonly<{
   }
 
   function addPasted(raw: string): boolean {
-    if (!DISCORD_ID_LIST.test(raw)) return false;
-    add(raw.trim().split(/[\s,]+/u).map((discordId) => ({ discordId, publisherId: null, displayName: null, username: null })));
+    const ids = readDiscordIds(raw);
+    if (ids === null) return false;
+    add(ids.map((discordId) => ({ discordId, publisherId: null, displayName: null, username: null })));
     return true;
   }
 

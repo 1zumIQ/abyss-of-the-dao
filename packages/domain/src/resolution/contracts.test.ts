@@ -3,7 +3,6 @@ import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
   ResolverVersion,
-  resolverIssueCodeSchema,
   resolverIssueSchema,
   resolverRequestDataSchema,
   resolvedResponseDataSchema,
@@ -333,19 +332,19 @@ describe('resolver response contract', () => {
     };
     expect(resolverResponseDataSchema.safeParse(failed).success).toBe(true);
     // Resolver issues are persisted in validation results; their codes are a stored vocabulary.
-    expect(resolverIssueCodeSchema.options).toEqual([
-      'CORE_VERSION_UNSUPPORTED',
-      'REQUESTED_PACKAGE_UNAVAILABLE',
-      'PINNED_RELEASE_UNAVAILABLE',
-      'RETAINED_RELEASE_UNAVAILABLE',
-      'RELEASE_INELIGIBLE',
-      'PACKAGE_EXCLUDED',
-      'DEPENDENCY_TARGET_UNAVAILABLE',
-      'DEPENDENCY_RANGE_UNSATISFIED',
-      'NO_COMPATIBLE_RELEASE',
-      'NODE_CONFLICT',
-      'DEPENDENCY_CYCLE',
+    expect(resolverIssueSchema.options.map(({ shape }) => shape.code.value).sort()).toEqual([
       'CORE_UNREACHABLE',
+      'CORE_VERSION_UNSUPPORTED',
+      'DEPENDENCY_CYCLE',
+      'DEPENDENCY_RANGE_UNSATISFIED',
+      'DEPENDENCY_TARGET_UNAVAILABLE',
+      'NODE_CONFLICT',
+      'NO_COMPATIBLE_RELEASE',
+      'PACKAGE_EXCLUDED',
+      'PINNED_RELEASE_UNAVAILABLE',
+      'RELEASE_INELIGIBLE',
+      'REQUESTED_PACKAGE_UNAVAILABLE',
+      'RETAINED_RELEASE_UNAVAILABLE',
     ]);
   });
 });

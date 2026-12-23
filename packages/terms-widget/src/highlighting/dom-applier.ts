@@ -1,5 +1,6 @@
 import type { CommittedTermSpan } from './incremental-core';
 import {
+  encodeCandidateIds,
   TERM_CANDIDATE_IDS_ATTRIBUTE,
   TERM_ID_ATTRIBUTE,
   TERM_TAG,
@@ -28,7 +29,6 @@ type ApplyFailureResult = {
 export type ApplyResult =
   | {
     status: 'applied';
-    appliedSpanCount: number;
     /** Newly created dao-term elements from this apply (for stamp/enrichment). */
     createdTerms: Element[];
   }
@@ -40,12 +40,6 @@ export type ApplyCommittedSpansOptions = {
   spans: readonly CommittedTermSpan[];
   widgetId: string;
   budget?: Partial<HighlightSafetyBudget>;
-  /**
-   * When true (default), reuse live dao-term nodes that still match desired spans
-   * and only unwrap/insert the delta. Falls back to full unwrap+reapply when the
-   * planner cannot classify live terms safely.
-   */
-  preferDifferential?: boolean;
 };
 
 type StaticPoint = { node: Node; offset: number };
@@ -69,7 +63,7 @@ type RangeApplyOperation = {
 
 type ApplyOperation = TextNodeApplyOperation | RangeApplyOperation;
 type ApplyOperationResult =
-  | { status: 'applied'; appliedSpanCount: number }
+  | { status: 'applied' }
   | { status: 'reapply-needed'; reason: string }
   | { status: 'fallback-needed'; reason: string }
   | { status: 'skipped'; reason: string };
@@ -100,29 +94,23 @@ export function applyCommittedSpans(options: ApplyCommittedSpansOptions): ApplyR
     ...DEFAULT_HIGHLIGHT_SAFETY_BUDGET,
     ...options.budget,
   };
-  const preferDifferential = options.preferDifferential !== false;
+  const diff = planHighlightDiff({
+    liveTerms: collectWidgetTerms(options.root, options.widgetId),
+    snapshot: options.snapshot,
+    spans: options.spans,
+    widgetId: options.widgetId,
+  });
 
-  if (preferDifferential) {
-    const liveTerms = collectWidgetTerms(options.root, options.widgetId);
-    const diff = planHighlightDiff({
-      liveTerms,
+  if (diff.mode === 'differential') {
+    // Never escalate differential failure into same-snapshot full rebuild.
+    return applyDifferentialPlan({
+      root: options.root,
       snapshot: options.snapshot,
-      spans: options.spans,
       widgetId: options.widgetId,
+      budget,
+      remove: diff.remove,
+      insert: diff.insert,
     });
-
-    if (diff.mode === 'differential') {
-      // Never escalate differential failure into same-snapshot full rebuild.
-      return applyDifferentialPlan({
-        root: options.root,
-        snapshot: options.snapshot,
-        widgetId: options.widgetId,
-        budget,
-        remove: diff.remove,
-        insert: diff.insert,
-        keptCount: diff.keep.length,
-      });
-    }
   }
 
   return applyFullRebuild(options, budget);
@@ -135,10 +123,8 @@ function applyDifferentialPlan(args: {
   budget: HighlightSafetyBudget;
   remove: readonly Element[];
   insert: readonly CommittedTermSpan[];
-  keptCount: number;
 }): ApplyResult {
   let operations = 0;
-  const createdTerms: Element[] = [];
 
   // Unwrap only stale terms (budgeted). Kept terms stay in place.
   try {
@@ -155,13 +141,7 @@ function applyDifferentialPlan(args: {
     return { status: 'fallback-needed', reason: 'unwrap-failed', termsCleaned: true };
   }
 
-  if (args.insert.length === 0) {
-    return {
-      status: 'applied',
-      appliedSpanCount: args.keptCount,
-      createdTerms,
-    };
-  }
+  if (args.insert.length === 0) return { status: 'applied', createdTerms: [] };
 
   const planResult = planHighlightSpans(args.snapshot, args.insert);
   if (planResult.status !== 'ok') {
@@ -169,9 +149,19 @@ function applyDifferentialPlan(args: {
     return { ...planResult, termsCleaned: false };
   }
 
-  const applyOperations = createApplyOperations(args.snapshot, planResult.plans);
-  let inserted = 0;
+  return insertTerms(createApplyOperations(args.snapshot, planResult.plans), { ...args, operationsUsed: operations });
+}
 
+/** Runs the constructive inserts under what is left of the budget. A failed insert always ends without widget terms (I3). */
+function insertTerms(applyOperations: readonly ApplyOperation[], args: {
+  root: Element;
+  snapshot: NormalizedTextSnapshot;
+  widgetId: string;
+  budget: HighlightSafetyBudget;
+  operationsUsed: number;
+}): ApplyResult {
+  let operations = args.operationsUsed;
+  const createdTerms: Element[] = [];
   for (const operation of applyOperations) {
     const operationCost = applyOperationCost(operation);
     if (operations + operationCost > args.budget.maxApplyOperationsPerMessage) {
@@ -192,14 +182,9 @@ function applyDifferentialPlan(args: {
       return { ...operationResult, termsCleaned: true };
     }
     operations += operationCost;
-    inserted += operationResult.appliedSpanCount;
   }
 
-  return {
-    status: 'applied',
-    appliedSpanCount: args.keptCount + inserted,
-    createdTerms,
-  };
+  return { status: 'applied', createdTerms };
 }
 
 function applyFullRebuild(
@@ -212,15 +197,10 @@ function applyFullRebuild(
   }
   const applyOperations = createApplyOperations(options.snapshot, planResult.plans);
   let operations = 0;
-  const createdTerms: Element[] = [];
 
   // Constructive unwrap of existing terms (budgeted).
   try {
-    operations += unwrapWidgetTerms(
-      options.root,
-      options.widgetId,
-      budget.maxApplyOperationsPerMessage - operations,
-    );
+    operations = unwrapWidgetTerms(options.root, options.widgetId, budget.maxApplyOperationsPerMessage);
   } catch {
     forceCleanupWidgetTerms(options.root, options.widgetId);
     return { status: 'fallback-needed', reason: 'unwrap-failed', termsCleaned: true };
@@ -232,42 +212,9 @@ function applyFullRebuild(
     return { status: 'fallback-needed', reason: 'apply-budget-exceeded', termsCleaned: true };
   }
 
-  // Empty desired set: unwrap-only success.
-  if (options.spans.length === 0) {
-    return {
-      status: 'applied',
-      appliedSpanCount: 0,
-      createdTerms,
-    };
-  }
-
-  let applied = 0;
-  for (const operation of applyOperations) {
-    const operationCost = applyOperationCost(operation);
-    if (operations + operationCost > budget.maxApplyOperationsPerMessage) {
-      forceCleanupWidgetTerms(options.root, options.widgetId);
-      return { status: 'fallback-needed', reason: 'apply-budget-exceeded', termsCleaned: true };
-    }
-
-    const operationResult = applyOperation(operation, {
-      root: options.root,
-      snapshot: options.snapshot,
-      widgetId: options.widgetId,
-      createdTerms,
-    });
-    if (operationResult.status !== 'applied') {
-      forceCleanupWidgetTerms(options.root, options.widgetId);
-      return { ...operationResult, termsCleaned: true };
-    }
-    operations += operationCost;
-    applied += operationResult.appliedSpanCount;
-  }
-
-  return {
-    status: 'applied',
-    appliedSpanCount: applied,
-    createdTerms,
-  };
+  return insertTerms(applyOperations, {
+    root: options.root, snapshot: options.snapshot, widgetId: options.widgetId, budget, operationsUsed: operations,
+  });
 }
 
 function createApplyOperations(
@@ -404,7 +351,7 @@ function applyTextNodeOperation(
   }
 
   createdTerms.push(...newTerms);
-  return { status: 'applied', appliedSpanCount: operation.spans.length };
+  return { status: 'applied' };
 }
 
 function applyRangeOperation(
@@ -436,38 +383,10 @@ function applyRangeOperation(
       return { status: 'fallback-needed', reason: 'wrap-failed' };
     }
     options.createdTerms.push(term);
-    return { status: 'applied', appliedSpanCount: 1 };
+    return { status: 'applied' };
   } catch {
     return { status: 'fallback-needed', reason: 'wrap-exception' };
   }
-}
-
-/**
- * Sort comparator for apply: reverse absolute document order (descending).
- * Engine compareSpans is independent and remains for stable equality ordering.
- */
-export function compareSpansForApply(
-  snapshot: NormalizedTextSnapshot,
-  left: CommittedTermSpan,
-  right: CommittedTermSpan,
-): number {
-  const leftAbs = absoluteSpanStart(snapshot, left);
-  const rightAbs = absoluteSpanStart(snapshot, right);
-  if (rightAbs !== leftAbs) {
-    return rightAbs - leftAbs;
-  }
-  return right.end - left.end;
-}
-
-function absoluteSpanStart(
-  snapshot: NormalizedTextSnapshot,
-  span: CommittedTermSpan,
-): number {
-  const run = snapshot.matchableRuns.find((item) => item.id === span.runId);
-  if (!run) {
-    return span.start;
-  }
-  return run.start + span.start;
 }
 
 /**
@@ -494,30 +413,10 @@ export function unwrapWidgetTerms(
   return operations;
 }
 
-/**
- * Failure-path cleanup (I3):
- * 1) Unwrap the full already-collected term list with no constructive budget break.
- * 2) Second collect+unwrap under cleanupCeiling ≤ remaining.length (finite; no open-ended walk).
- */
-function forceCleanupWidgetTerms(
-  root: Document | DocumentFragment | Element,
-  widgetId?: string,
-): void {
-  const collected = collectWidgetTerms(root, widgetId);
-  for (let index = collected.length - 1; index >= 0; index -= 1) {
-    unwrapTermElement(collected[index]);
-  }
-
-  // Second pass under a finite ceiling if anything reappeared or was missed.
-  const remaining = collectWidgetTerms(root, widgetId);
-  if (remaining.length === 0) {
-    return;
-  }
-  const cleanupCeiling = Math.max(remaining.length, 1);
-  for (let index = remaining.length - 1, ops = 0; index >= 0 && ops < cleanupCeiling; index -= 1) {
-    unwrapTermElement(remaining[index]);
-    ops += 1;
-  }
+/** Failure-path cleanup (I3), without a constructive budget. The second pass takes terms that reappeared or were missed. */
+function forceCleanupWidgetTerms(root: Element, widgetId: string): void {
+  unwrapWidgetTerms(root, widgetId);
+  unwrapWidgetTerms(root, widgetId);
 }
 
 export function unwrapTermElement(termElement: Element): void {
@@ -562,9 +461,8 @@ function createTermElement(
   const term = ownerDocument.createElement(TERM_TAG);
   term.setAttribute(TERM_ID_ATTRIBUTE, span.recordId);
   term.setAttribute(WIDGET_ID_ATTRIBUTE, widgetId);
-  if (span.candidateIds && span.candidateIds.length > 1) {
-    term.setAttribute(TERM_CANDIDATE_IDS_ATTRIBUTE, span.candidateIds.join('\n'));
-  }
+  const candidateIds = encodeCandidateIds(span.candidateIds);
+  if (candidateIds !== null) term.setAttribute(TERM_CANDIDATE_IDS_ATTRIBUTE, candidateIds);
   return term;
 }
 

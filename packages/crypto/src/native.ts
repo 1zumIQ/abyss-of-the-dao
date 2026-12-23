@@ -1,3 +1,5 @@
+import { CryptoOperationError, type CryptoAlgorithm, type CryptoOperation } from '@daoyuan/crypto/errors';
+
 export type NativeSubtleMethod =
   | 'digest'
   | 'exportKey'
@@ -13,6 +15,17 @@ type CryptoScope = Readonly<{ crypto?: Crypto }>;
 export function nativeSubtle(method: NativeSubtleMethod): SubtleCrypto | undefined {
   const subtle = (globalThis as CryptoScope).crypto?.subtle;
   return typeof subtle?.[method] === 'function' ? subtle : undefined;
+}
+
+/** The method's native owner, for an operation without a fallback here; its absence is that operation's failure. */
+export function requireNativeSubtle(
+  method: NativeSubtleMethod,
+  algorithm: CryptoAlgorithm,
+  operation: CryptoOperation,
+): SubtleCrypto {
+  const subtle = nativeSubtle(method);
+  if (!subtle) throw new CryptoOperationError('CRYPTO_UNAVAILABLE', algorithm, operation);
+  return subtle;
 }
 
 /** Reports the runtime's own SubtleCrypto; an available fallback never makes this true. */

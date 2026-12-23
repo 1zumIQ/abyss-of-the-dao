@@ -12,9 +12,11 @@ vi.mock('@daoyuan/publication/server/canonical', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@daoyuan/publication/server/canonical')>();
   return {
     ...actual,
-    decodePersistedPublicationFailure: (...args: Parameters<typeof actual.decodePersistedPublicationFailure>) => {
+    decodeOptionalPersistedPublicationFailure: (
+      ...args: Parameters<typeof actual.decodeOptionalPersistedPublicationFailure>
+    ) => {
       failureDecodes.count += 1;
-      return actual.decodePersistedPublicationFailure(...args);
+      return actual.decodeOptionalPersistedPublicationFailure(...args);
     },
   };
 });

@@ -16,6 +16,7 @@ import {
   openingDirectorySchemaV1,
   type OpeningDirectoryV1,
 } from '@daoyuan/domain/opening/directory';
+import { parseHttpOrigin } from '@daoyuan/schema/origin';
 
 export type OpeningDirectoryClientState = Readonly<{
   status: 'idle' | 'loading' | 'ready' | 'access-required' | 'error';
@@ -71,11 +72,7 @@ export function createOpeningDirectoryClient({
 }>): OpeningDirectoryClient {
   const timers = chosenTimers ?? systemTimers;
   const probeTimers = chosenTimers === undefined ? {} : { timers: chosenTimers };
-  const originUrl = new URL(workshopOrigin);
-  if (!['https:', 'http:'].includes(originUrl.protocol)
-    || originUrl.origin !== workshopOrigin || originUrl.username || originUrl.password) {
-    throw new TypeError('Workshop origin is invalid');
-  }
+  if (parseHttpOrigin(workshopOrigin) === null) throw new TypeError('Workshop origin is invalid');
   let container: HTMLElement | undefined;
   let frame: HTMLIFrameElement | undefined;
   let nonce: string | undefined;

@@ -21,6 +21,9 @@ import type {
  * Everything here is locale-free; the UI names groups and items.
  */
 
+/** Where the page reads its configuration from: an imported card file, or the connected Tavern. */
+export type ConfigurationSurface = 'file' | 'tavern';
+
 /** The three kinds of item the rail counts: the card's one core, DLC and MODs. */
 export type ConfigurationItemTypeV1 = 'core' | 'dlc' | 'mod';
 
@@ -51,6 +54,8 @@ export type ConfigurationOverviewItemNodeV1 = Readonly<{
   reason: ConfigurationOverviewItemReasonV1;
   /** Items that declare a dependency on this one, in the whole graph. */
   dependentCount: number;
+  /** What the item requires that is not selected. */
+  missing: readonly ConfigurationMissingRequirementV1[];
 }>;
 
 export type ConfigurationGroupCountsV1 = Readonly<{
@@ -72,6 +77,8 @@ export type ConfigurationOverviewGroupNodeV1 = Readonly<{
   direct: boolean;
   memberNodeIds: readonly string[];
   counts: ConfigurationGroupCountsV1;
+  /** One tone for the group wherever it is drawn or listed. */
+  status: Extract<ConfigurationItemStatusV1, 'warning' | 'ok'>;
   publisherCount: number;
 }>;
 
@@ -141,23 +148,28 @@ export function configurationItemType(node: Pick<LocalPreviewGraphNodeViewModelV
   return node.packageType === 'mod' ? 'mod' : 'dlc';
 }
 
-function declaresBlockingUnresolved(
-  nodeId: string,
-  unresolved: ReadonlyMap<string, readonly LocalPreviewGraphUnresolvedRelationV1[]>,
-): boolean {
-  return (unresolved.get(nodeId) ?? []).some((relation) => (
-    relation.kind === 'dependency' && relation.ranges.proposed !== null && relation.attention !== 'none'
-  ));
+/** A requirement of the proposed version that is not selected; one only the installed version had needs nothing. */
+export type ConfigurationMissingRequirementV1 = LocalPreviewGraphUnresolvedRelationV1 & Readonly<{
+  ranges: Readonly<{ proposed: string }>;
+}>;
+
+export function isConfigurationMissingRequirement(
+  relation: LocalPreviewGraphUnresolvedRelationV1,
+): relation is ConfigurationMissingRequirementV1 {
+  return relation.kind === 'dependency' && relation.ranges.proposed !== null && relation.attention !== 'none';
+}
+
+/** Whether the item cannot stay as proposed: it conflicts, or something it needs is wrong. */
+export function configurationItemBlocked({ attention }: Pick<LocalPreviewGraphNodeViewModelV1, 'attention'>): boolean {
+  return attention === 'blocked' || attention === 'conflict';
 }
 
 function needsAction(
   node: LocalPreviewGraphNodeViewModelV1,
   unresolved: ReadonlyMap<string, readonly LocalPreviewGraphUnresolvedRelationV1[]>,
 ): boolean {
-  return node.blocked
-    || node.attention === 'blocked'
-    || node.attention === 'conflict'
-    || declaresBlockingUnresolved(node.nodeId, unresolved);
+  return configurationItemBlocked(node)
+    || (unresolved.get(node.nodeId) ?? []).some(isConfigurationMissingRequirement);
 }
 
 export function configurationItemChanged(node: LocalPreviewGraphNodeViewModelV1): boolean {
@@ -205,8 +217,14 @@ export function configurationItemStatuses(graph: ConfigurationGraphInput): Reado
 }
 
 export type ConfigurationChecksSummaryV1 = Readonly<{
-  /** What to resolve before saving: each blocking finding, plus each item needing action that no finding names. */
+  /** The blocking findings. */
+  blocked: readonly LocalPreviewDiagnosticOverlayViewModelV1['items'][number][];
+  /** The items needing action that no blocking finding names, in graph order. */
+  unnamed: readonly LocalPreviewGraphNodeViewModelV1[];
+  /** What to resolve before saving: the blocking findings and the unnamed items. */
   toResolve: number;
+  /** What the Checks tab counts: what to resolve, else every finding. */
+  badgeCount: number;
   /** Items needing nothing from the user. */
   needNothing: number;
   total: number;
@@ -214,7 +232,7 @@ export type ConfigurationChecksSummaryV1 = Readonly<{
   folded: boolean;
 }>;
 
-/** The counts the verdict and the Checks summary read: what to resolve, and how much needs nothing. */
+/** What Checks lists first and what its badge, the verdict and the summary count: one partition for all of them. */
 export function configurationChecksSummary(
   graph: ConfigurationGraphInput,
   overlay: Pick<LocalPreviewDiagnosticOverlayViewModelV1, 'items'>,
@@ -222,33 +240,40 @@ export function configurationChecksSummary(
 ): ConfigurationChecksSummaryV1 {
   const blocked = overlay.items.filter(({ severity }) => severity === 'blocked');
   const named = new Set(blocked.flatMap(({ nodeIds }) => nodeIds));
-  let action = 0;
-  let unnamed = 0;
-  for (const { nodeId } of graph.nodes) {
-    if (statuses.get(nodeId) !== 'action') continue;
-    action += 1;
-    if (!named.has(nodeId)) unnamed += 1;
-  }
+  const action = graph.nodes.filter(({ nodeId }) => statuses.get(nodeId) === 'action');
+  const unnamed = action.filter(({ nodeId }) => !named.has(nodeId));
+  const toResolve = blocked.length + unnamed.length;
   return {
-    toResolve: blocked.length + unnamed,
-    needNothing: graph.nodes.length - action,
+    blocked,
+    unnamed,
+    toResolve,
+    badgeCount: toResolve || overlay.items.length,
+    needNothing: graph.nodes.length - action.length,
     total: graph.nodes.length,
     folded: graph.nodes.length > DEFAULT_MINIMUM_FOLDED_NODES,
   };
 }
 
-type GraphIndex = Readonly<{
+export type ConfigurationGraphIndexV1 = Readonly<{
   nodesById: ReadonlyMap<string, LocalPreviewGraphNodeViewModelV1>;
   requirementsOf: ReadonlyMap<string, readonly string[]>;
   dependentsOf: ReadonlyMap<string, readonly string[]>;
   conflictsOf: ReadonlyMap<string, readonly string[]>;
+  /** The declared range between two items, by `configurationRangeKey`; a conflict's reads either way. */
+  ranges: ReadonlyMap<string, string>;
 }>;
 
-function indexGraph(graph: ConfigurationGraphInput): GraphIndex {
+export function configurationRangeKey(sourceId: string, targetId: string): string {
+  return `${sourceId}\u0000${targetId}`;
+}
+
+/** What each item builds on, what builds on it, what it conflicts with, and the ranges between them. */
+export function configurationGraphIndex(graph: Pick<ConfigurationGraphInput, 'nodes' | 'edges'>): ConfigurationGraphIndexV1 {
   const nodesById = new Map(graph.nodes.map((node) => [node.nodeId, node] as const));
   const requirementsOf = new Map<string, string[]>();
   const dependentsOf = new Map<string, string[]>();
   const conflictsOf = new Map<string, string[]>();
+  const ranges = new Map<string, string>();
   const pushed = new Map<Map<string, string[]>, Set<string>>();
   const push = (map: Map<string, string[]>, key: string, value: string) => {
     let seen = pushed.get(map);
@@ -265,15 +290,18 @@ function indexGraph(graph: ConfigurationGraphInput): GraphIndex {
   };
   for (const edge of graph.edges) {
     if (!nodesById.has(edge.sourceNodeId) || !nodesById.has(edge.targetNodeId)) continue;
+    const range = edgeRange(edge);
+    if (range !== null) ranges.set(configurationRangeKey(edge.sourceNodeId, edge.targetNodeId), range);
     if (edge.kind === 'dependency') {
       push(requirementsOf, edge.sourceNodeId, edge.targetNodeId);
       push(dependentsOf, edge.targetNodeId, edge.sourceNodeId);
     } else {
       push(conflictsOf, edge.sourceNodeId, edge.targetNodeId);
       push(conflictsOf, edge.targetNodeId, edge.sourceNodeId);
+      if (range !== null) ranges.set(configurationRangeKey(edge.targetNodeId, edge.sourceNodeId), range);
     }
   }
-  return { nodesById, requirementsOf, dependentsOf, conflictsOf };
+  return { nodesById, requirementsOf, dependentsOf, conflictsOf, ranges };
 }
 
 function edgeRange(edge: LocalPreviewGraphEdgeViewModelV1): string | null {
@@ -303,7 +331,7 @@ export function foldConfigurationGraph(
   const minimumFoldedNodes = options.minimumFoldedNodes ?? DEFAULT_MINIMUM_FOLDED_NODES;
   const hubMinimumDependents = options.hubMinimumDependents ?? DEFAULT_HUB_MINIMUM_DEPENDENTS;
   const pinned = new Set(options.pinnedNodeIds ?? []);
-  const index = indexGraph(graph);
+  const index = configurationGraphIndex(graph);
   const unresolved = unresolvedByDeclarer(graph);
   const statuses = new Map(graph.nodes.map((node) => [node.nodeId, statusOf(node, unresolved)] as const));
   const sortedNodes = [...graph.nodes].sort((left, right) => compareUtf16CodeUnits(left.nodeId, right.nodeId));
@@ -397,6 +425,7 @@ export function foldConfigurationGraph(
       status: statuses.get(node.nodeId) ?? 'ok',
       reason,
       dependentCount: dependentCount(node.nodeId),
+      missing: (unresolved.get(node.nodeId) ?? []).filter(isConfigurationMissingRequirement),
     });
   }
   const groups = [...groupDrafts.entries()]
@@ -429,6 +458,7 @@ export function foldConfigurationGraph(
         direct,
         memberNodeIds: draft.members,
         counts,
+        status: counts.mixed > 0 ? 'warning' : 'ok',
         publisherCount: publishers.size,
       };
     })
@@ -486,15 +516,15 @@ export function foldConfigurationGraph(
       });
     }
   }
-  const missing = new Map<string, { relation: LocalPreviewGraphUnresolvedRelationV1; requiredBy: Set<string>; ranges: Set<string> }>();
-  const sortedRelations = [...graph.unresolvedRelations].sort((left, right) => compareUtf16CodeUnits(left.relationId, right.relationId));
+  const missing = new Map<string, { relation: ConfigurationMissingRequirementV1; requiredBy: Set<string>; ranges: Set<string> }>();
+  const sortedRelations = graph.unresolvedRelations.filter(isConfigurationMissingRequirement).sort((left, right) => compareUtf16CodeUnits(left.relationId, right.relationId));
   for (const relation of sortedRelations) {
-    if (relation.kind !== 'dependency' || !reasons.has(relation.declaredByNodeId)) continue;
+    if (!reasons.has(relation.declaredByNodeId)) continue;
     if (index.nodesById.has(relation.targetNodeId)) continue;
-    const range = relation.ranges.proposed ?? relation.ranges.actual;
+    const range = relation.ranges.proposed;
     const entry = missing.get(relation.targetNodeId) ?? { relation, requiredBy: new Set(), ranges: new Set() };
     entry.requiredBy.add(relation.declaredByNodeId);
-    if (range !== null) entry.ranges.add(range);
+    entry.ranges.add(range);
     missing.set(relation.targetNodeId, entry);
     edges.push({
       id: `missing:${relation.relationId}`,
@@ -538,11 +568,11 @@ export function configurationNeighbourhood(
   nodeId: string,
   depth: ConfigurationFocusDepthV1,
 ): ConfigurationGraphInput {
-  const index = indexGraph(graph);
+  const index = configurationGraphIndex(graph);
   if (!index.nodesById.has(nodeId)) return { nodes: [], edges: [], unresolvedRelations: [] };
   const limit = depth === 'all' ? Number.POSITIVE_INFINITY : depth;
   const included = new Set<string>([nodeId]);
-  const walk = (neighbours: GraphIndex['requirementsOf']) => {
+  const walk = (neighbours: ConfigurationGraphIndexV1['requirementsOf']) => {
     let frontier = [nodeId];
     for (let step = 0; step < limit && frontier.length > 0; step += 1) {
       const next: string[] = [];

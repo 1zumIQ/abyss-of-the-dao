@@ -11,6 +11,8 @@ import type {
   ExternalAuthAttemptCreateResponse,
   ExternalAuthAttemptResultResponse,
   PendingAuthRedirect,
+  PublicEd25519Jwk,
+  PublicP256Jwk,
   ResolvedAuthResultMessage,
 } from '@daoyuan/auth/contracts';
 import type { AuthAdapterFailure } from './types';
@@ -26,10 +28,10 @@ type AuthEmptyHttpResult = AuthHttpResult<undefined>;
  * without native key operations; see the DPoP specification for its weaker protection.
  */
 export type AuthDpopKeyHandle =
-  | Readonly<{ privateKey: CryptoKey; publicJwk: JsonWebKey }>
-  | Readonly<{ privateKeySeed: Uint8Array<ArrayBuffer>; publicJwk: JsonWebKey }>;
+  | Readonly<{ privateKey: CryptoKey; publicJwk: PublicP256Jwk }>
+  | Readonly<{ privateKeySeed: Uint8Array<ArrayBuffer>; publicJwk: PublicEd25519Jwk }>;
 
-type AuthDpopKeyBinding = Readonly<{
+export type AuthDpopKeyBinding = Readonly<{
   key: AuthDpopKeyHandle;
   jkt: string;
 }>;
@@ -79,7 +81,6 @@ export type AuthDpopTokenExchangeResult =
   | Readonly<{ kind: 'success'; value: DpopTokenExchangeSuccess }>
   | Readonly<{
       kind: 'error';
-      status: number;
       error: DpopTokenExchangeError;
       retryAfterSeconds?: number;
       diagnostics?: AuthAdapterFailure['diagnostics'];
@@ -199,19 +200,6 @@ export type AuthLifecyclePort = Readonly<{
  */
 export type AuthClockPort = Readonly<{
   now(): number;
-  /**
-   * @deprecated Pass a `runner` to the facade instead. Given together with
-   * `clearTimeout` and no `runner`, these timers still run the facade's
-   * deadlines and delays.
-   */
-  setTimeout?(callback: () => void, delayMs: number): unknown;
-  /** @deprecated See `setTimeout`. */
-  clearTimeout?(timer: unknown): void;
-  /**
-   * @deprecated Pass a `runner` to the facade instead. Still used for poll
-   * delays when given, so callers that skip waits keep doing so.
-   */
-  delay?(delayMs: number, signal: AbortSignal): Promise<void>;
 }>;
 
 export type BrowserAuthPorts = Readonly<{

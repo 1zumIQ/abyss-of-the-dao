@@ -2,12 +2,11 @@ import { messages } from '@/app/composition/route-messages';
 import { parseLocale, translate } from '@daoyuan/i18n/core';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import { normalizeVersionKey, VERSION_LABELS } from '@daoyuan/content/versioning';
 import { LoreEntryPage } from '@/features/lore/LoreEntryPage';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@daoyuan/content/lore/routes';
 import {
-  absoluteAgentUrl,
+  agentMarkdownAlternate,
 } from '@/platform/publishing/server/agent-markdown-paths';
 import {
   loreMarkdownPath,
@@ -52,9 +51,7 @@ export function generateMetadata({ params }: { params: Promise<LoreEntryPagePara
     const page = localizedPageMetadata(
       loreEntryPath(version, data.entry),
       locale,
-      isAgentFriendlyEnabled(process.env)
-        ? { 'text/markdown': absoluteAgentUrl(loreMarkdownPath(version, data.entry)) }
-        : undefined,
+      agentMarkdownAlternate(loreMarkdownPath(version, data.entry)),
     );
     const description = (yield* portStep(() => wikiCatalog.findLoreSummary(version, data.entry)))
       ?? translate(messages, locale, 'loreEntryDescription', { p0: VERSION_LABELS[version], p1: data.entry.title, p2: data.entry.category });
@@ -96,7 +93,7 @@ export default function LoreEntryRoutePage({ params }: { params: Promise<LoreEnt
     return (
       <LoreEntryPage
         source={{ kind: 'builtin', version, entry: data.entry }}
-        entries={linkable.lore.map(({ id, category, title, keys }) => ({ id, category, title, keys }))}
+        entries={linkable.lore}
         characterLinks={linkable.characters.map(({ name, aliases }) => ({ name, aliases }))}
         previousEntry={data.previousEntry}
         nextEntry={data.nextEntry}

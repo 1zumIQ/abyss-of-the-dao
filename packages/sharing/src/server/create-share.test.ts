@@ -32,9 +32,7 @@ describe('createShareLink', () => {
       now: () => new Date('2026-06-08T00:00:00.000Z'),
       resolveSubject: resolveLin,
     })).resolves.toEqual({
-      id: 'created00001',
       url: 'https://example.test/share/created00001',
-      expiresInSeconds: 2_592_000,
     });
 
     expect(create).toHaveBeenCalledTimes(2);

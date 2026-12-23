@@ -1,4 +1,5 @@
 import * as Cause from 'effect/Cause';
+import type * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -109,9 +110,45 @@ export function awaitPort<A>(pending: A | PromiseLike<A>): Effect.Effect<A, unkn
     : Effect.succeed(pending);
 }
 
-function isPromiseLike<A>(value: A | PromiseLike<A>): value is PromiseLike<A> {
+/** Whether awaiting `value` would wait for it, so a caller can keep a plain result synchronous. */
+export function isPromiseLike<A>(value: A | PromiseLike<A>): value is PromiseLike<A> {
   return (typeof value === 'object' || typeof value === 'function') && value !== null
     && typeof (value as { then?: unknown }).then === 'function';
+}
+
+/**
+ * Several port calls under one signal, such as a request and the reading of
+ * its body. Interrupting the exchange, as `Effect.timeoutOrElse` around it
+ * does, aborts the signal, so a body that stalls after its headers stops with
+ * the request. A single call takes the signal of `portStep` instead.
+ */
+export function withExchangeSignal<A, E>(
+  exchange: (signal: AbortSignal) => Effect.Effect<A, E>,
+): Effect.Effect<A, E> {
+  return Effect.suspend(() => {
+    const controller = new AbortController();
+    return exchange(controller.signal).pipe(Effect.onInterrupt(() => Effect.sync(() => { controller.abort(); })));
+  });
+}
+
+/**
+ * Work whose platform calls stop at a deadline but which is itself awaited to
+ * its end, because it also settles state the signal does not cover. The signal
+ * aborts with `expired()` when `duration` passes on the running clock; `work`
+ * is never interrupted by it. The deadline ends with the work.
+ */
+export function withDeadlineSignal<A, E>(
+  duration: Duration.Input,
+  expired: () => unknown,
+  work: (signal: AbortSignal) => Effect.Effect<A, E>,
+): Effect.Effect<A, E> {
+  return Effect.scoped(Effect.gen(function* () {
+    const controller = new AbortController();
+    yield* Effect.forkScoped(Effect.sleep(duration).pipe(
+      Effect.andThen(Effect.sync(() => { controller.abort(expired()); })),
+    ));
+    return yield* work(controller.signal);
+  }));
 }
 
 /** An Effect operation as the Promise function a port declares. */

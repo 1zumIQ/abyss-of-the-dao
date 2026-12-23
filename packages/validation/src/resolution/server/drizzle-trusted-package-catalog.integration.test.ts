@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { PGlite, type Transaction } from '@electric-sql/pglite';
@@ -39,7 +39,6 @@ import {
 } from '@daoyuan/publication/domain/shared';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { createDrizzleWorkshopValidationCatalogPort } from '@daoyuan/validation/server/drizzle-catalog';
-import { createPublishedWorkshopValidationCatalogPort } from '@daoyuan/validation/server/published-catalog';
 import { inLoggedTransaction, type QueryLogEntry } from '@daoyuan/database/testing/workshop/query-log';
 import { freezeWorkshopMigrationLineage } from '@daoyuan/database/tooling/workshop/current-lineage-verifier';
 import { workshopMigrationsFolder } from '@daoyuan/database/tooling/workshop/migration-contract';
@@ -50,8 +49,6 @@ import {
   createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
-
-import { createDrizzleWorkshopTrustedPackageCatalogReadPort } from './drizzle-trusted-package-catalog';
 
 // Each PGlite database is its own catalog cache scope; in production the
 // provider derives the namespace from its database binding.
@@ -77,7 +74,7 @@ function uuid(suffix: number): string {
 }
 
 function canonicalJson(value: unknown): string {
-  return requireCanonicalJson(value);
+  return canonicalizeJson(value);
 }
 
 function canonicalHash(value: unknown): string {
@@ -527,10 +524,21 @@ afterEach(async () => {
   await testDatabase.close();
 });
 
+/** Reads every catalog row: a new cache scope holds nothing to reuse. */
+function uncachedCatalogPort() {
+  return createDrizzleWorkshopValidationCatalogPort(testCacheNamespace, {
+    WORKSHOP_TEST_DATABASE_NAMESPACE: randomUUID(),
+  });
+}
+
 describe('Drizzle trusted Workshop package catalog', () => {
+  async function readPackages() {
+    const catalog = await inTransaction((transaction) => uncachedCatalogPort().readCurrent(transaction));
+    return catalog.envelope.data.packages;
+  }
+
   it('batch-loads published, soft-deleted, and unpublished package visibility', async () => {
-    const port = createDrizzleWorkshopTrustedPackageCatalogReadPort();
-    const result = await inTransaction((transaction) => port.loadTrustedPackages(transaction));
+    const result = await readPackages();
     expect(result).toEqual([
       {
         availability: 'available',
@@ -582,7 +590,6 @@ describe('Drizzle trusted Workshop package catalog', () => {
   });
 
   it('projects release yank and restore without dropping immutable facts', async () => {
-    const port = createDrizzleWorkshopTrustedPackageCatalogReadPort();
     const yankedAt = '2026-07-19T02:00:00.000Z';
     await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.query(`
@@ -595,9 +602,7 @@ describe('Drizzle trusted Workshop package catalog', () => {
       `, [availableRelease.releaseId, yankedAt, profileId]);
     });
 
-    const yanked = await inTransaction((transaction) => (
-      port.loadTrustedPackages(transaction)
-    ));
+    const yanked = await readPackages();
     expect(yanked.find(({ id }) => id === packageId('available'))).toEqual(
       expect.objectContaining({
         availability: 'available',
@@ -623,9 +628,7 @@ describe('Drizzle trusted Workshop package catalog', () => {
       `, [availableRelease.releaseId, '2026-07-19T03:00:00.000Z']);
     });
 
-    const restored = await inTransaction((transaction) => (
-      port.loadTrustedPackages(transaction)
-    ));
+    const restored = await readPackages();
     expect(restored.find(({ id }) => id === packageId('available'))).toEqual(
       expect.objectContaining({
         releases: [expect.objectContaining({ availability: 'available' })],
@@ -657,10 +660,7 @@ describe('Drizzle trusted Workshop package catalog', () => {
       `, [availableRelease.releaseId, 'f'.repeat(64)]);
     });
 
-    const port = createDrizzleWorkshopTrustedPackageCatalogReadPort();
-    await expect(inTransaction((transaction) => (
-      port.loadTrustedPackages(transaction)
-    ))).resolves.toEqual(expect.arrayContaining([
+    await expect(readPackages()).resolves.toEqual(expect.arrayContaining([
       expect.objectContaining({
         id: packageId('available'),
         releases: [expect.objectContaining({ version: '1.0.0' })],
@@ -677,9 +677,7 @@ describe('Drizzle trusted Workshop package catalog', () => {
       `, [availableRelease.releaseId]);
     });
 
-    const port = createDrizzleWorkshopTrustedPackageCatalogReadPort();
-    const catalog = createPublishedWorkshopValidationCatalogPort(port.loadTrustedPackages);
-    await expect(inTransaction((transaction) => catalog.readCurrent(transaction)))
+    await expect(inTransaction((transaction) => uncachedCatalogPort().readCurrent(transaction)))
       .rejects.toMatchObject({ code: 'CATALOG_SNAPSHOT_FAILED' });
   });
 });
@@ -776,9 +774,7 @@ describe('current trusted catalog identity and reuse', () => {
       await transaction.exec(yankAvailableRelease);
     });
 
-    const uncached = createPublishedWorkshopValidationCatalogPort(
-      createDrizzleWorkshopTrustedPackageCatalogReadPort().loadTrustedPackages,
-    );
+    const uncached = uncachedCatalogPort();
     expect(observed).toEqual(await readCatalog(uncached));
     expect(observed.envelope.data.packages.find(({ id }) => id === packageId('available'))
       ?.releases).toMatchObject([{ availability: 'yanked' }]);
@@ -794,9 +790,7 @@ describe('current trusted catalog identity and reuse', () => {
     const current = await inLoggedTransaction(testDatabase.database, queries,
       (transaction) => port.readCurrent(transaction));
 
-    const uncached = createPublishedWorkshopValidationCatalogPort(
-      createDrizzleWorkshopTrustedPackageCatalogReadPort().loadTrustedPackages,
-    );
+    const uncached = uncachedCatalogPort();
     expect(current).toEqual(await readCatalog(uncached));
     const reads = queries.filter(({ query }) => query.startsWith('select'));
     expect(reads).toHaveLength(3);
@@ -812,7 +806,7 @@ describe('current trusted catalog identity and reuse', () => {
     queries.length = 0;
     const yanked = await inLoggedTransaction(testDatabase.database, queries,
       (transaction) => port.readCurrent(transaction));
-    expect(yanked).toEqual(await readCatalog(uncached));
+    expect(yanked).toEqual(await readCatalog(uncachedCatalogPort()));
     expect(queries.filter(({ query }) => query.startsWith('select'))).toHaveLength(2);
     expect(unchanged(yanked)?.releases).toMatchObject([{ availability: 'yanked' }]);
   });
@@ -831,9 +825,7 @@ describe('current trusted catalog identity and reuse', () => {
       [availableRelease.releaseId]);
     });
 
-    const uncached = createPublishedWorkshopValidationCatalogPort(
-      createDrizzleWorkshopTrustedPackageCatalogReadPort().loadTrustedPackages,
-    );
+    const uncached = uncachedCatalogPort();
     expect(await readCatalog(port)).toEqual(await readCatalog(uncached));
   });
 
@@ -855,9 +847,7 @@ describe('current trusted catalog identity and reuse', () => {
   it('preserves the complete catalog hash and uses one scalar read for an unchanged catalog', async () => {
     const queries: QueryLogEntry[] = [];
     const port = createDrizzleWorkshopValidationCatalogPort(testCacheNamespace, catalogEnvironment);
-    const uncached = createPublishedWorkshopValidationCatalogPort(
-      createDrizzleWorkshopTrustedPackageCatalogReadPort().loadTrustedPackages,
-    );
+    const uncached = uncachedCatalogPort();
     const expected = await readCatalog(uncached);
     const initial = await readCatalog(port);
     expect(initial).toEqual(expected);
@@ -1028,9 +1018,7 @@ describe('current trusted catalog identity and reuse', () => {
         migrationsSchema: 'drizzle', migrationsTable: '__workshop_migrations',
       });
       const port = createDrizzleWorkshopValidationCatalogPort(testCacheNamespace, catalogEnvironment);
-      const uncachedReader = createPublishedWorkshopValidationCatalogPort(
-        createDrizzleWorkshopTrustedPackageCatalogReadPort().loadTrustedPackages,
-      );
+      const uncachedReader = uncachedCatalogPort();
       // The reader needs the release-entry operation columns and the cache
       // its identity trigger; neither runs before the lineage completes.
       await expect(inLoggedTransaction(previousDatabase, [],

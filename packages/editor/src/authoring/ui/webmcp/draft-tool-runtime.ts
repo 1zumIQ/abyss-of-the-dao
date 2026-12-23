@@ -10,64 +10,22 @@ import type { WebMcpExecutionOptions } from '@daoyuan/webmcp/registration';
 import { z } from 'zod';
 
 import {
-  type AgentKnowledgeSearchPageInput,
-} from '@daoyuan/publishing/agent-knowledge/contracts';
-import {
   workshopAuthoringEntrySummarySchema,
   type WorkshopAuthoringEditorReadModelV1,
 } from '@daoyuan/editor/authoring/domain';
-import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryOrderingShapeAt,
 } from '@daoyuan/domain/entry-content';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
+import { untilAborted } from '@daoyuan/effect-kit/dom';
 
-import type { getAssets, getStyle, getStyleList } from '../api/assets';
-import type { getBasicSection } from '../api/basic';
-import type {
-  convertEntry,
-  createEntry,
-  deleteEntry,
-  getEntry,
-  getEntryList,
-  getEntrySource,
-  importEntries,
-  reorderEntries,
-  updateEntry,
-  updateEntryMetadata,
-} from '../api/entries';
-import type { getEditorShell } from '../api/editor-shell';
-import type { getOpeningPresets, saveOpeningPresets } from '../api/opening-presets';
-import type { getReadmeSection } from '../api/readme';
-import type {
-  getReplacementOriginal,
-  listReplacementTargets,
-} from '../api/replacements';
-import type {
-  getDraftResolutionPreview,
-  getRelationsSection,
-  saveRelationsSection,
-  searchRegistryTargets,
-} from '../api/relations';
-import type {
-  getDraftDiff,
-  getValidationRun,
-  startValidation,
-  submitDraft,
-} from '../api/release';
 import {
   presentWorkshopAuthoringFailure,
   WorkshopAuthoringApiError,
   WorkshopAuthoringValidationError,
 } from '../api/request';
-import type { getValidationFindings } from '../api/validation-findings';
-import type {
-  deleteAsset,
-  deleteCover,
-  renameAsset,
-} from '../api/assets';
 import { draftEditorPath, type DraftEditorSection } from '../routes';
 import type { DraftReleaseCommandResult } from '../state/release-command';
 import {
@@ -78,6 +36,7 @@ import {
   type DraftMutationCoordinator,
   type DraftStructuralOperation,
 } from '../state/draft-mutation-coordinator';
+import type { WorkshopDraftToolApi } from './draft-tool-api';
 import {
   type CurrentDraftSectionBinding,
   type CurrentDraftSectionTarget,
@@ -93,49 +52,6 @@ export const entryCollectionSchema = z.strictObject({
   entries: z.array(workshopAuthoringEntrySummarySchema),
   ...workshopEntryOrderingShapeAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
 });
-
-export interface WorkshopDraftToolApi {
-  getEditorShell: typeof getEditorShell;
-  getBasicSection: typeof getBasicSection;
-  getRelationsSection: typeof getRelationsSection;
-  saveRelationsSection: typeof saveRelationsSection;
-  getOpeningPresets: typeof getOpeningPresets;
-  saveOpeningPresets: typeof saveOpeningPresets;
-  getReadmeSection: typeof getReadmeSection;
-  getEntryList: typeof getEntryList;
-  getEntry: typeof getEntry;
-  getStyleList: typeof getStyleList;
-  getStyle: typeof getStyle;
-  getAssets: typeof getAssets;
-  getDraftDiff: typeof getDraftDiff;
-  getValidationRun: typeof getValidationRun;
-  getValidationFindings: typeof getValidationFindings;
-  searchRegistryTargets: typeof searchRegistryTargets;
-  getDraftResolutionPreview: typeof getDraftResolutionPreview;
-  createEntry: typeof createEntry;
-  importEntries: typeof importEntries;
-  updateEntryMetadata: typeof updateEntryMetadata;
-  getEntrySource: typeof getEntrySource;
-  convertEntry: typeof convertEntry;
-  deleteEntry: typeof deleteEntry;
-  reorderEntries: typeof reorderEntries;
-  getReplacementOriginal: typeof getReplacementOriginal;
-  listReplacementTargets: typeof listReplacementTargets;
-  updateEntry: typeof updateEntry;
-  renameAsset: typeof renameAsset;
-  deleteAsset: typeof deleteAsset;
-  deleteCover: typeof deleteCover;
-  startValidation: typeof startValidation;
-  submitDraft: typeof submitDraft;
-  searchWikiKnowledge: (
-    input: AgentKnowledgeSearchPageInput,
-    signal: AbortSignal,
-  ) => Promise<unknown>;
-  readWikiKnowledge: (
-    input: Readonly<{ canonicalPath: string }>,
-    signal: AbortSignal,
-  ) => Promise<unknown>;
-}
 
 export interface DraftToolRuntime {
   api: WorkshopDraftToolApi;
@@ -268,14 +184,7 @@ export function abortableRead<Value>(
   read: Promise<Value>,
   signal: AbortSignal,
 ): Effect.Effect<Value, unknown> {
-  return Effect.suspend(() => {
-    if (signal.aborted) return Effect.fail(invocationAborted());
-    return awaitPort(read).pipe(Effect.raceFirst(Effect.callback<never, DOMException>((resume) => {
-      const aborted = () => { resume(Effect.fail(invocationAborted())); };
-      signal.addEventListener('abort', aborted, { once: true });
-      return Effect.sync(() => { signal.removeEventListener('abort', aborted); });
-    })));
-  });
+  return untilAborted(awaitPort(read), signal, invocationAborted);
 }
 
 function invocationAborted(): DOMException {
@@ -411,5 +320,4 @@ export function invalidateRemovedTarget(
   }
 }
 
-export { draftStylePathSchemaV1 };
 export type { CurrentDraftSectionBinding, CurrentDraftSectionTarget };

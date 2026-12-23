@@ -15,8 +15,8 @@ import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
-
-export const WORKSHOP_REGISTRY_CURRENT_MAXIMUM_BYTES = 64 * 1_024;
+import { REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/authority';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 const WORKSHOP_REGISTRY_CURRENT_BODY_TIMEOUT_MS = 30_000;
 
@@ -60,7 +60,7 @@ export function createWorkshopRegistryCurrentPointerHttpHandlers(
 ) {
   function respond(request: Request, includeBody: boolean): Promise<Response> {
     return runPromise(Effect.gen(function* () {
-      if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+      if (!isWorkshopZoneEnabled(dependencies.environment)) {
         return emptyResponse(404);
       }
 
@@ -76,7 +76,7 @@ export function createWorkshopRegistryCurrentPointerHttpHandlers(
 
         const bytes = yield* portStep(() => readWorkshopBlobWithinLimit(
           pointer,
-          WORKSHOP_REGISTRY_CURRENT_MAXIMUM_BYTES,
+          REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
         ));
         const etag = strongEtag(bytes);
         const headers = {

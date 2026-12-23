@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import * as Effect from 'effect/Effect';
 
@@ -10,7 +11,7 @@ import { readInheritedReleaseContent, type InheritedReleaseAddress } from './rel
 export const loadInheritedReleaseValidationProjection = Effect.fn('validation.load-inherited-release-validation-projection')(function* (
   transaction: WorkshopDatabaseTransaction,
   input: InheritedReleaseAddress & Readonly<{
-    blobEnvironment: 'preview' | 'production';
+    blobEnvironment: PackageReleaseEnvironment;
     draft: Parameters<typeof projectInheritedReleaseValidationSources>[2];
   }>,
 ) {

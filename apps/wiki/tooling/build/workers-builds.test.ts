@@ -12,12 +12,10 @@ import {
   prepareWikiWorkersBuild,
   publishWikiWorkersBuild,
   recordDeployedWikiRelease,
-  resolveWikiWorkersBuildArtifactPath,
   wikiBrowserSentryEnabled,
   wikiServerSentryEnabled,
   wikiWorkersBuildCheckArguments,
   wikiWorkersBuildEnvironment,
-  wikiWorkersDeployArguments,
 } from './workers-builds';
 
 const BUILD_INPUT = Object.freeze({
@@ -150,15 +148,6 @@ describe('Wiki Workers Builds boundary', () => {
     expect(wikiServerSentryEnabled({ ...input, DAOYUAN_WIKI_SENTRY_ENABLED: 'TRUE' })).toBe(false);
   });
 
-  it('preserves dashboard runtime bindings for deploys and preview uploads', () => {
-    for (const action of ['deploy', 'upload'] as const) {
-      const arguments_ = wikiWorkersDeployArguments(action);
-      expect(arguments_).toContain('--keep-vars');
-      expect(arguments_).not.toContain('--strict');
-      expect(arguments_).not.toContain('--secrets-file');
-    }
-  });
-
   it('keeps test-only toolchains outside the hosted build', () => {
     expect(wikiWorkersBuildCheckArguments()).toEqual([
       'run',
@@ -166,14 +155,6 @@ describe('Wiki Workers Builds boundary', () => {
       'lint',
       '--filter=@daoyuan/wiki...',
     ]);
-  });
-
-  it('accepts Vinext sibling assets without allowing dist traversal', () => {
-    expect(resolveWikiWorkersBuildArtifactPath('../client', 'dist'))
-      .toMatch(/\/apps\/wiki\/dist\/client$/);
-    // Operator-facing error with no code.
-    expect(() => resolveWikiWorkersBuildArtifactPath('../../outside', 'dist'))
-      .toThrow('artifact path is invalid');
   });
 });
 

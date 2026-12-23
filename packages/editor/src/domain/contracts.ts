@@ -2,8 +2,7 @@ import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import { z } from 'zod';
 
 import { privateResourceErrors } from '@daoyuan/domain/assets';
-import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
-import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import { assetIdSchema, entryIdSchema, stylePathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
 export const WorkshopAuthoringCommandSchemaVersion = 1 as const;
 export const workshopDraftIdSchema = z.uuidv7();
@@ -22,8 +21,13 @@ export const workshopDraftStyleLocatorSchema = workshopDraftLocatorSchema.extend
   styleName: z.string().regex(/^[a-z][a-z0-9_-]*\.css$/u),
 }).transform(({ draftId, styleName }) => ({
   draftId,
-  path: draftStylePathSchemaV1.parse(`assets/${styleName}`),
+  path: stylePathSchemaV1.parse(`assets/${styleName}`),
 }));
+
+/** The asset a `/drafts/[draftId]/assets/[assetId]` route addresses. */
+export const workshopDraftAssetLocatorSchema = workshopDraftLocatorSchema.extend({
+  assetId: assetIdSchema,
+});
 
 export const draftRevisionShape = {
   ...workshopDraftLocatorSchema.shape,
@@ -31,7 +35,22 @@ export const draftRevisionShape = {
 } as const;
 
 export const draftMutationBodySchemaV1 = z.object({ expectedRevision: draftRevisionShape.revision });
-export const draftMutationAddressSchemaV1 = draftMutationBodySchemaV1.extend(workshopDraftLocatorSchema.shape);
+
+/** A command body envelope; each command's own schema owns its versions. */
+export type AuthoringMutationBody = Readonly<{ schemaVersion: number; data: object }>;
+
+/**
+ * The command a route runs: its checked request body plus the locator its path
+ * names. Both are parsed once, by the body schema and the locator schema.
+ */
+export type AuthoringCommandOf<Body extends AuthoringMutationBody, Locator> = Readonly<{
+  schemaVersion: Body['schemaVersion'];
+  data: Body['data'] & Locator;
+}>;
+
+/** The command of a route under one Draft, from its body schema; `Locator` when the path names more than the Draft. */
+export type OnDraft<Body extends z.ZodType<AuthoringMutationBody>, Locator = WorkshopDraftLocator> =
+  AuthoringCommandOf<z.infer<Body>, Locator>;
 
 export const savedAuthoringDraftSchemaV1 = z.object({
   ...draftRevisionShape,
@@ -41,47 +60,7 @@ export const savedAuthoringDraftSchemaV1 = z.object({
 
 export type SavedAuthoringDraft = z.infer<typeof savedAuthoringDraftSchemaV1>;
 
-const resourceErrorCodes = Object.keys(privateResourceErrors) as (keyof typeof privateResourceErrors)[];
-export const workshopAuthoringErrorCodeSchema = z.enum([
-  ...resourceErrorCodes,
-  'DRAFT_NOT_FOUND',
-  'DRAFT_NOT_EDITABLE',
-  'DRAFT_REVISION_CONFLICT',
-  'DRAFT_DATA_INVALID',
-  'ENTRY_NOT_FOUND',
-  'ENTRY_IDENTITY_CHANGED',
-  'ENTRY_CONVERSION_INVALID',
-  'ENTRY_ORDER_INVALID',
-  'ENTRY_CONTENT_RESOURCE_REQUIRED',
-  'SCRIPT_AUTHORING_UNAVAILABLE',
-  'UPLOAD_INTENT_NOT_FOUND',
-  'UPLOAD_INTENT_EXPIRED',
-  'UPLOAD_INTENT_STATE_CONFLICT',
-  'RELATION_TARGET_UNAVAILABLE',
-  'REPLACEMENT_ORIGINAL_UNAVAILABLE',
-  'REPLACEMENT_TARGET_INVALID',
-  'REPLACEMENT_PATCH_INVALID',
-  'STYLE_NOT_FOUND',
-  'STYLE_PATH_CONFLICT',
-  'STYLE_ORDER_INVALID',
-  'ASSET_NOT_FOUND',
-  'ASSET_PATH_CONFLICT',
-  'ASSET_REFERENCE_PARSE_FAILED',
-  'AUTHORING_SECTION_TOO_LARGE',
-  'MUTABLE_DRAFT_QUOTA_EXCEEDED',
-  'PACKAGE_NOT_FOUND',
-  'PACKAGE_RELEASE_NOT_FOUND',
-  'PACKAGE_RELEASE_DATA_INVALID',
-  'PACKAGE_WORKFLOW_ACTIVE',
-  'PACKAGE_ALREADY_PUBLISHED',
-  'PACKAGE_SLUG_CONFLICT',
-  'CREATE_REQUEST_CONFLICT',
-  'PROFILE_USAGE_NOT_FOUND',
-]);
-
-export type WorkshopAuthoringErrorCode = z.infer<typeof workshopAuthoringErrorCodeSchema>;
-
-/** The HTTP status and public message each authoring failure is answered with. */
+/** Every authoring failure, with the HTTP status and public message it is answered with. */
 export const workshopAuthoringErrorPresentation = {
   ...privateResourceErrors,
   DRAFT_NOT_FOUND: { status: 404, message: 'The requested Workshop draft does not exist' },
@@ -117,10 +96,15 @@ export const workshopAuthoringErrorPresentation = {
   PACKAGE_SLUG_CONFLICT: { status: 409, message: 'The Workshop package slug is already in use' },
   CREATE_REQUEST_CONFLICT: { status: 409, message: 'The Workshop creation request identity is already in use' },
   PROFILE_USAGE_NOT_FOUND: { status: 503, message: 'The Workshop publisher usage data is temporarily unavailable' },
-} as const satisfies Record<WorkshopAuthoringErrorCode, Readonly<{
+} as const satisfies Record<string, Readonly<{
   status: number;
   message: string;
 }>>;
+
+export type WorkshopAuthoringErrorCode = keyof typeof workshopAuthoringErrorPresentation;
+export const workshopAuthoringErrorCodeSchema = z.enum(
+  Object.keys(workshopAuthoringErrorPresentation) as WorkshopAuthoringErrorCode[],
+);
 
 /** A comparison operand: revisions, byte counts, item counts or content hashes, never content. */
 type WorkshopAuthoringCheckOperand = string | number | null;
@@ -138,7 +122,7 @@ export type WorkshopAuthoringCheck = Readonly<{
 // Some public conflicts also hide integrity failures, such as a generated identity collision
 // or an unavailable private image reported as an upload state conflict.
 const expectedAuthoringRejections = new Set<WorkshopAuthoringErrorCode>([
-  ...resourceErrorCodes,
+  ...Object.keys(privateResourceErrors) as (keyof typeof privateResourceErrors)[],
   'DRAFT_NOT_FOUND', 'DRAFT_NOT_EDITABLE', 'DRAFT_REVISION_CONFLICT',
   'ENTRY_NOT_FOUND', 'ENTRY_CONVERSION_INVALID', 'ENTRY_ORDER_INVALID', 'ENTRY_CONTENT_RESOURCE_REQUIRED',
   'SCRIPT_AUTHORING_UNAVAILABLE', 'UPLOAD_INTENT_NOT_FOUND', 'UPLOAD_INTENT_EXPIRED',

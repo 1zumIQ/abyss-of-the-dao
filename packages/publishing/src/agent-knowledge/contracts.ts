@@ -16,11 +16,10 @@ import { isAgentKnowledgeCanonicalPath } from './paths';
 
 export const AGENT_KNOWLEDGE_SCHEMA_VERSION = 1 as const;
 export const AGENT_KNOWLEDGE_SEARCH_PAGE_SCHEMA_VERSION = 2 as const;
-export const AGENT_KNOWLEDGE_SCOPES = [
-  'characters',
-  'lore',
-  'all',
-] as const;
+/** The kinds of entry a search covers, in the order results and continuations list them. */
+export const AGENT_KNOWLEDGE_ENTRY_SCOPES = ['characters', 'lore'] as const;
+export type AgentKnowledgeEntryScope = (typeof AGENT_KNOWLEDGE_ENTRY_SCOPES)[number];
+export const AGENT_KNOWLEDGE_SCOPES = [...AGENT_KNOWLEDGE_ENTRY_SCOPES, 'all'] as const;
 export const AGENT_KNOWLEDGE_DEFAULT_LIMIT = 5 as const;
 export const AGENT_KNOWLEDGE_MAX_LIMIT = 10 as const;
 export const AGENT_KNOWLEDGE_ERROR_CODES = [
@@ -159,6 +158,11 @@ export const agentKnowledgeErrorResponseCodec = createVersionedEnvelopeCodec({
 });
 
 export type AgentKnowledgeScope = (typeof AGENT_KNOWLEDGE_SCOPES)[number];
+
+export function agentKnowledgeEntryScopes(scope: AgentKnowledgeScope): readonly AgentKnowledgeEntryScope[] {
+  return scope === 'all' ? AGENT_KNOWLEDGE_ENTRY_SCOPES : [scope];
+}
+
 export type AgentKnowledgeErrorCode = (typeof AGENT_KNOWLEDGE_ERROR_CODES)[number];
 export type AgentKnowledgeSearchInput = z.output<typeof agentKnowledgeSearchInputSchema>;
 export type AgentKnowledgeSearchPageInput = z.output<typeof agentKnowledgeSearchPageInputSchema>;
@@ -193,12 +197,12 @@ const cursorDataSchema = z.object({
   offset: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   searchRevision: z.string().regex(/^sha256:[a-f0-9]{64}$/u),
   resources: z.array(z.object({
-    scope: z.enum(['characters', 'lore']),
+    scope: z.enum(AGENT_KNOWLEDGE_ENTRY_SCOPES),
     generatedAt: z.string().min(1).max(128),
     provider: z.enum(['orama', 'substring']),
   })).min(1).max(2),
 }).refine((value) => {
-  const scopes = value.scope === 'all' ? ['characters', 'lore'] : [value.scope];
+  const scopes = agentKnowledgeEntryScopes(value.scope);
   return value.offset % value.limit === 0
     && value.resources.length === scopes.length
     && value.resources.every((resource, index) => resource.scope === scopes[index]);

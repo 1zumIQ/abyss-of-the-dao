@@ -5,7 +5,8 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MessageCircle } from 'lucide-react';
-import { useSharingClient } from '@daoyuan/sharing/client';
+import { Button } from '@daoyuan/ui/button';
+import { getRootFontSize } from '@daoyuan/ui/grid-geometry';
 
 export function SharedFragmentHighlight({
   children,
@@ -19,7 +20,6 @@ export function SharedFragmentHighlight({
   withCommentButton: boolean;
 }) {
   const t = useTranslations(messages);
-  const { ButtonComponent: Button } = useSharingClient();
   const [isMessageOpen, setIsMessageOpen] = useState(false);
   const [popoverStyle, setPopoverStyle] = useState<CSSProperties | undefined>();
   const [popoverPlacement, setPopoverPlacement] = useState<'top' | 'bottom'>('top');
@@ -44,7 +44,7 @@ export function SharedFragmentHighlight({
 
       const buttonRect = button.getBoundingClientRect();
       const popoverRect = popover.getBoundingClientRect();
-      const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const rootFontSize = getRootFontSize();
       const margin = rootFontSize * 0.75;
       const gap = rootFontSize * 0.5;
       const viewport = window.visualViewport;

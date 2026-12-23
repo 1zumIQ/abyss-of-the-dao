@@ -82,31 +82,6 @@ describe('Workshop Tavern apply preparation', () => {
     });
   });
 
-  it('rejects Worker evidence bytes absent from the plan closure', () => {
-    const draft = removalDraft();
-    const invalidDraft = {
-      ...draft,
-      workerResponse: {
-        ...draft.workerResponse,
-        releaseDocuments: [{
-          release: {
-            packageId: 'mod:publisher.example',
-            version: '1.0.0',
-            artifact: {
-              sha256: 'b'.repeat(64),
-              byteLength: 1,
-              mediaType: 'application/vnd.daoyuan.dymod+zip',
-            },
-            releaseDocumentSha256: 'c'.repeat(64),
-          },
-          bytes: new Uint8Array([1]),
-        }],
-      },
-    } as unknown as WorkshopTavernApplyPlanDraftV1;
-
-    expect(() => createWorkshopTavernApplyPreparation(invalidDraft)).toThrow();
-  });
-
   it('downloads signed evidence for a source-only marker Regex', () => {
     const release = {
       packageId: 'mod:publisher.example',

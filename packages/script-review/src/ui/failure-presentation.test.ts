@@ -18,6 +18,16 @@ describe('analysis failure presentation', () => {
     expect(presentScriptReviewFailure(code, 'zh')).toMatch(chinese);
   });
 
+  it('names a reason for every analysis stage that keeps failing or returns an unusable result', () => {
+    const generic = presentScriptReviewFailure('SCRIPT_REVIEW_FUTURE_FAILURE', 'en');
+    for (const stage of ['PRECHECK', 'ORIGINAL_SCAN', 'DEOBFUSCATION', 'DERIVED_SCAN', 'CLASSIFICATION', 'AGENT_REVIEW']) {
+      expect(presentScriptReviewFailure(`SCRIPT_REVIEW_${stage}_FAILED`, 'en')).not.toBe(generic);
+      expect(presentScriptReviewFailure(`SCRIPT_REVIEW_${stage}_OUTPUT_INVALID`, 'en')).not.toBe(generic);
+    }
+    expect(presentScriptReviewFailure('SCRIPT_REVIEW_CLASSIFICATION_FAILED', 'en')).toMatch(/classification unavailable/iu);
+    expect(presentScriptReviewFailure('SCRIPT_REVIEW_PRECHECK_FAILED', 'zh')).toMatch(/无法读取或验证/u);
+  });
+
   it.each(['SCRIPT_REVIEW_FUTURE_FAILURE', 'constructor', '__proto__', 'Private internal diagnostic'])('does not turn unknown diagnostic %s into UI text', (code) => {
     expect(presentScriptReviewFailure(code, 'en')).toMatch(/did not complete/u);
     expect(presentScriptReviewFailure(code, 'zh')).toMatch(/步骤未完成/u);

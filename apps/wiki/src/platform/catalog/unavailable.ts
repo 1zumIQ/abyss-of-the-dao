@@ -3,10 +3,10 @@ import 'server-only';
 import { wikiDatasetKeyResource, WikiDatasetUnavailableError } from '@daoyuan/data/dataset-reader';
 import { defineMessages, translate, type Locale } from '@daoyuan/i18n/core';
 import { requestLocale } from '@daoyuan/i18n/routing';
+import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
 import {
   logWikiServerFailure,
   logWikiServerWarning,
-  WIKI_FAILURE_ID_HEADER,
 } from '@daoyuan/wiki-observability/server';
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
@@ -107,7 +107,7 @@ export function wikiDatasetUnavailableResponse(request: Request, failureId?: str
     'Retry-After': String(WIKI_DATASET_RETRY_AFTER_SECONDS),
     'X-Robots-Tag': 'noindex',
   });
-  if (failureId !== undefined) headers.set(WIKI_FAILURE_ID_HEADER, failureId);
+  if (failureId !== undefined) headers.set(FAILURE_ID_HEADER, failureId);
   if (!isDocumentRequest(request)) return new Response(null, { status: 503, headers });
 
   const locale = requestLocale(request);

@@ -15,10 +15,7 @@ import {
 import type {
   RegistrySnapshotPublicationSourceReadData,
 } from '@daoyuan/registry/domain/snapshot-publication';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
-  workshopPackageReleaseLineage,
-  workshopPackageReleases,
   workshopPackages,
   workshopRegistryObjects,
   workshopRegistryPublicationRequests,
@@ -35,10 +32,9 @@ import {
   nonterminalReleaseReadInputSchema,
 } from './persistence-inputs';
 import {
-  assertExactReleaseDocument,
+  assertExactObject,
   assertExactRequestReplay,
   assertSourceChangedAtMatchesSource,
-  asNonterminalReleaseRequest,
   canonicalEqual,
   decodeObjectRow,
   decodeHeadRow,
@@ -50,12 +46,14 @@ import {
   persistenceError,
   readRequestByIdempotencyKeyRow,
   readHeadRow,
+  readReleaseDocumentRow,
   readRequestRow,
+  registryObjectValues,
+  releaseDocumentIdentity,
   readSnapshotByRequestRow,
   releasePackageRelationIds,
   sourceLineage,
   sourcePackageId,
-  storeIdentity,
   type RequestRow,
 } from './drizzle-persistence-records';
 import {
@@ -64,10 +62,12 @@ import {
   type PrepareRegistryPublicationRequestInput,
   type PrepareRegistryPublicationRequestResult,
   type RegistryPublicationObjectRead,
-  type RegistryPublicationPersistence,
+  type RegistryPublicationEnvironment,
   type RegistryPublicationRequestRead,
+  type RegistryReleasePublicationRequestRead,
 } from './persistence';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { compareBinaryText } from '@daoyuan/schema/text';
 
 export const requireRunningRequest = Effect.fn('registry.publication.persistence.require-running-request')(function* (
   transaction: WorkshopDatabaseTransaction,
@@ -85,41 +85,26 @@ export const readReleaseDocumentObject = Effect.fn('registry.publication.persist
   requestId: string,
 ): Effect.fn.Return<RegistryPublicationObjectRead, unknown> {
   const request = decodeRequestRow((yield* requireRunningRequest(transaction, requestId)));
-  if (
-    request.kind !== 'release_published'
-    || request.source.kind !== 'release_published'
-    || request.releasePublicationId === null
-    || request.plannedReleaseId === null
-  ) {
+  if (request.kind !== 'release_published') {
     throw persistenceError(
       'state_conflict',
       'Registry request does not own a ReleaseDocument object',
     );
   }
-  const rows = yield* awaitPort(transaction.select().from(workshopRegistryObjects).where(and(
-    eq(workshopRegistryObjects.environment, request.environment),
-    eq(workshopRegistryObjects.trustDomain, request.trustDomain),
-    eq(workshopRegistryObjects.kind, 'release_document'),
-    eq(
-      workshopRegistryObjects.releasePublicationId,
-      request.releasePublicationId,
-    ),
-    eq(workshopRegistryObjects.plannedReleaseId, request.plannedReleaseId),
-  )).limit(2).for('update'));
-  if (rows.length === 0) {
+  const row = yield* readReleaseDocumentRow(
+    transaction,
+    request.environment,
+    request.plannedReleaseId,
+    'update',
+  );
+  if (row === null) {
     throw persistenceError(
       'data_integrity',
       'Registry request ReleaseDocument object is missing',
     );
   }
-  if (rows.length !== 1) {
-    throw persistenceError(
-      'data_integrity',
-      'Registry request owns multiple ReleaseDocument objects',
-    );
-  }
-  const object = decodeObjectRow(rows[0]!);
-  assertExactReleaseDocument(object, request.source, request.environment);
+  const object = decodeObjectRow(row);
+  assertExactObject(object, releaseDocumentIdentity(request.source, request.environment));
   return object;
 });
 
@@ -180,6 +165,21 @@ const lockRequestSourcePackages = Effect.fn('registry.publication.persistence.lo
   );
 });
 
+const requireExactReleaseDocument = Effect.fn('registry.publication.persistence.require-exact-release-document')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  source: RegistryReleasePublicationRequestRead['source'],
+  environment: RegistryPublicationEnvironment,
+): Effect.fn.Return<void, unknown> {
+  const row = yield* readReleaseDocumentRow(transaction, environment, source.plannedReleaseId);
+  if (row === null) {
+    throw persistenceError(
+      'object_conflict',
+      'Registry ReleaseDocument ledger does not hold the request\'s frozen document',
+    );
+  }
+  assertExactObject(decodeObjectRow(row), releaseDocumentIdentity(source, environment));
+});
+
 const readExactPreparedRequest = Effect.fn('registry.publication.persistence.read-exact-prepared-request')(function* (
   transaction: WorkshopDatabaseTransaction,
   input: z.output<typeof prepareInputSchema>,
@@ -202,33 +202,10 @@ const readExactPreparedRequest = Effect.fn('registry.publication.persistence.rea
     lineage,
   });
 
-  let releaseDocumentObject: RegistryPublicationObjectRead | null = null;
   if (normalized.source.kind === 'release_published') {
-    const [objectRow] = yield* awaitPort(transaction.select().from(workshopRegistryObjects)
-      .where(and(
-        eq(workshopRegistryObjects.environment, input.environment),
-        eq(workshopRegistryObjects.plannedReleaseId, normalized.source.plannedReleaseId),
-        eq(workshopRegistryObjects.kind, 'release_document'),
-      ))
-      .limit(1));
-    if (objectRow === undefined) {
-      throw persistenceError(
-        'object_conflict',
-        'Registry ReleaseDocument ledger is missing for an exact request replay',
-      );
-    }
-    releaseDocumentObject = decodeObjectRow(objectRow);
-    assertExactReleaseDocument(
-      releaseDocumentObject,
-      normalized.source,
-      input.environment,
-    );
+    yield* requireExactReleaseDocument(transaction, normalized.source, input.environment);
   }
-  return Object.freeze({
-    changed: false,
-    request,
-    releaseDocumentObject,
-  });
+  return Object.freeze({ changed: false, request });
 });
 
 export const lockNonterminalReleaseRequest = Effect.fn('registry.publication.persistence.lock-nonterminal-release-request')(function* (
@@ -259,16 +236,16 @@ export const lockNonterminalReleaseRequest = Effect.fn('registry.publication.per
       requestIds: Object.freeze(rows.map(({ requestId }) => requestId)),
     });
   }
-  return Object.freeze({
-    status: 'found',
-    request: asNonterminalReleaseRequest(decodeRequestRow(rows[0]!)),
-  });
+  const request = decodeRequestRow(rows[0]!);
+  if (request.kind !== 'release_published') {
+    throw persistenceError('data_integrity', 'Registry release request has another kind');
+  }
+  return Object.freeze({ status: 'found', request });
 });
 
 export const prepareRequest = Effect.fn('registry.publication.persistence.prepare-request')(function* (
   transaction: WorkshopDatabaseTransaction,
   inputValue: PrepareRegistryPublicationRequestInput,
-  publication: RegistryPublicationPersistence<WorkshopDatabaseTransaction>,
 ): Effect.fn.Return<PrepareRegistryPublicationRequestResult, unknown> {
   const input = parseInput(prepareInputSchema, inputValue);
   ensureExactEnvironment(input.environment, input.trustDomain);
@@ -299,10 +276,7 @@ export const prepareRequest = Effect.fn('registry.publication.persistence.prepar
   );
   if (replay !== null) return replay;
 
-  const authority = createDrizzleRegistryAvailabilityAuthorityPersistence(
-    input.environment,
-    publication,
-  );
+  const authority = createDrizzleRegistryAvailabilityAuthorityPersistence(input.environment);
   if (normalized.source.kind === 'release_published') {
     const source = normalized.source;
     const current = yield* readReleasePackageProjection(
@@ -311,20 +285,13 @@ export const prepareRequest = Effect.fn('registry.publication.persistence.prepar
         packageRecordId: source.package.packageRecordId,
         environment: input.environment,
       },
-      publication,
     );
-    if (current === null || current.availability !== 'available') {
+    if (current.availability !== 'available') {
       throw persistenceError(
         'state_conflict',
         'Registry release package authority is not currently available',
       );
     }
-    const currentPackage = {
-      packageRecordId: current.packageRecordId,
-      packageId: current.packageId,
-      type: current.type,
-      publisher: current.publisher,
-    };
     const normalizedTarget = registryAvailablePackageSchemaV6.parse(
       source.targetPackage,
     );
@@ -338,10 +305,10 @@ export const prepareRequest = Effect.fn('registry.publication.persistence.prepar
       );
     }
     const currentTarget = registryAvailablePackageSchemaV6.parse({
-      packageId: current.packageId,
-      type: current.type,
+      packageId: current.package.packageId,
+      type: current.package.type,
       availability: 'available',
-      publisher: current.publisher,
+      publisher: current.package.publisher,
       releases: [normalizedRelease, ...current.releases],
     });
     // Package authority (readPackageBase in drizzle-governance-producer.ts)
@@ -350,7 +317,7 @@ export const prepareRequest = Effect.fn('registry.publication.persistence.prepar
     // thumbnail or relations. This whole-target equality does, so narrowing it
     // requires revisiting that reader.
     if (
-      !canonicalEqual(source.package, currentPackage)
+      !canonicalEqual(source.package, current.package)
       || !canonicalEqual(
         source.publisherAuthority,
         current.publisherAuthority,
@@ -493,74 +460,6 @@ export const prepareRequest = Effect.fn('registry.publication.persistence.prepar
     }
   }
 
-  if (
-    normalized.source.kind === 'release_yanked'
-    || normalized.source.kind === 'release_restored'
-  ) {
-    const [lockedRelease] = yield* awaitPort(transaction.select({
-      releaseId: workshopPackageReleases.releaseId,
-    }).from(workshopPackageReleases).where(and(
-      eq(workshopPackageReleases.releaseId, normalized.source.releaseId),
-      eq(workshopPackageReleases.packageRecordId, lineage.packageRecordId!),
-    )).limit(1).for('share'));
-    const [release] = lockedRelease
-      ? (yield* awaitPort(transaction.select().from(workshopPackageReleaseLineage).where(eq(
-          workshopPackageReleaseLineage.releaseId,
-          lockedRelease.releaseId,
-        ))))
-      : [];
-    if (
-      release === undefined
-      || release.packageId !== normalized.source.packageId
-      || release.version !== normalized.source.version
-      || release.availabilityRevision !== normalized.source.availabilityRevision
-      || release.availabilityUpdatedAt.toISOString()
-        !== new Date(input.sourceChangedAt).toISOString()
-      || (normalized.source.kind === 'release_yanked') !== (release.yankedAt !== null)
-      || (
-        normalized.source.kind === 'release_restored'
-        && normalized.source.artifactPathname !== release.artifactPathname
-      )
-    ) {
-      throw persistenceError(
-        'state_conflict',
-        'Registry release availability source does not match current release facts',
-      );
-    }
-  }
-
-  if (
-    normalized.source.kind === 'package_withdrawn'
-    || normalized.source.kind === 'package_restored'
-  ) {
-    const [pkg] = yield* awaitPort(transaction.select({
-      packageId: workshopPackages.packageId,
-      deletedAt: workshopPackages.deletedAt,
-      availabilityRevision: workshopPackages.availabilityRevision,
-      availabilityUpdatedAt: workshopPackages.availabilityUpdatedAt,
-    }).from(workshopPackages).where(eq(
-      workshopPackages.packageRecordId,
-      normalized.source.packageRecordId,
-    )).limit(1).for('share'));
-    const withdrawn = normalized.source.kind === 'package_withdrawn';
-    if (
-      pkg === undefined
-      || pkg.packageId !== normalized.source.package.packageId
-      || pkg.availabilityRevision !== normalized.source.availabilityRevision
-      || pkg.availabilityUpdatedAt.toISOString()
-        !== normalized.source.availabilityUpdatedAt
-      || pkg.availabilityUpdatedAt.toISOString()
-        !== new Date(input.sourceChangedAt).toISOString()
-      || withdrawn !== (pkg.deletedAt !== null)
-      || withdrawn !== (normalized.source.package.availability === 'withdrawn')
-    ) {
-      throw persistenceError(
-        'state_conflict',
-        'Registry package availability source does not match current package facts',
-      );
-    }
-  }
-
   const insertedRequests = yield* awaitPort(transaction.insert(workshopRegistryPublicationRequests)
     .values({
       requestId: input.requestId,
@@ -603,53 +502,19 @@ export const prepareRequest = Effect.fn('registry.publication.persistence.prepar
     lineage,
   });
 
-  let releaseDocumentObject: RegistryPublicationObjectRead | null = null;
   let objectChanged = false;
   if (normalized.source.kind === 'release_published') {
-    const locator = normalized.source.release.releaseDocument;
     const insertedObjects = yield* awaitPort(transaction.insert(workshopRegistryObjects).values({
       objectId: input.releaseDocumentObjectId!,
-      environment: input.environment,
-      trustDomain: input.trustDomain,
-      storeIdentity: storeIdentity(input.environment),
-      kind: 'release_document',
-      releasePublicationId: normalized.source.releasePublicationId,
-      plannedReleaseId: normalized.source.plannedReleaseId,
-      pathname: locator.pathname,
-      canonicalSha256: locator.sha256,
-      canonicalByteLength: locator.byteLength,
-      representationSha256: locator.sha256,
-      representationByteLength: locator.byteLength,
-      mediaType: 'application/json',
-      contentEncoding: null,
+      ...registryObjectValues(releaseDocumentIdentity(normalized.source, input.environment)),
     }).onConflictDoNothing().returning({ objectId: workshopRegistryObjects.objectId }));
     objectChanged = insertedObjects.length === 1;
-
-    const [objectRow] = yield* awaitPort(transaction.select().from(workshopRegistryObjects)
-      .where(and(
-        eq(workshopRegistryObjects.environment, input.environment),
-        eq(workshopRegistryObjects.plannedReleaseId, normalized.source.plannedReleaseId),
-        eq(workshopRegistryObjects.kind, 'release_document'),
-      ))
-      .limit(1));
-    if (objectRow === undefined) {
-      throw persistenceError(
-        'object_conflict',
-        'Registry ReleaseDocument candidate conflicts with another stored identity',
-      );
-    }
-    releaseDocumentObject = decodeObjectRow(objectRow);
-    assertExactReleaseDocument(
-      releaseDocumentObject,
-      normalized.source,
-      input.environment,
-    );
+    yield* requireExactReleaseDocument(transaction, normalized.source, input.environment);
   }
 
   return Object.freeze({
     changed: insertedRequests.length === 1 || objectChanged,
     request,
-    releaseDocumentObject,
   });
 });
 

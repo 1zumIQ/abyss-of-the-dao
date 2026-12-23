@@ -4,6 +4,7 @@ import {
   type RuntimeEnvironment,
   type RuntimeEnvironmentVariable,
 } from '@daoyuan/schema/runtime-environment';
+import { parseHttpsOrigin, parseHttpsOrLoopbackOrigin } from '@daoyuan/schema/origin';
 
 export type AuthEnvironment = RuntimeEnvironment;
 
@@ -11,6 +12,9 @@ export type ConfigSchemaResult<TConfig, TVariable extends string> = Readonly<{
   config: TConfig | null;
   invalidVariables: readonly TVariable[];
 }>;
+
+/** How long a sign-in may take: the OAuth state and the Cookie that carries it expire together. */
+export const OAUTH_STATE_TTL_SECONDS = 10 * 60;
 
 export type AuthSessionRuntimeConfig = Readonly<{
   environment: AuthEnvironment;
@@ -46,27 +50,8 @@ function parseAuthOrigin(
   value: string | undefined,
   environment: AuthEnvironment | null,
 ): string | null {
-  if (!value || value.trim() !== value) return null;
-  try {
-    const url = new URL(value);
-    if (
-      url.origin !== value
-      || url.username
-      || url.password
-      || url.pathname !== '/'
-      || url.search
-      || url.hash
-    ) return null;
-    if (url.protocol === 'https:') return url.origin;
-    const isLoopback = url.hostname === '127.0.0.1'
-      || url.hostname === 'localhost'
-      || url.hostname === '[::1]';
-    return environment === 'development' && url.protocol === 'http:' && isLoopback
-      ? url.origin
-      : null;
-  } catch {
-    return null;
-  }
+  const url = environment === 'development' ? parseHttpsOrLoopbackOrigin(value) : parseHttpsOrigin(value);
+  return url?.origin ?? null;
 }
 
 export function parseAuthOriginRuntimeConfigSchema(

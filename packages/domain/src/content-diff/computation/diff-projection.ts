@@ -1,3 +1,4 @@
+import { projectedAssetSchemaV1, projectedEntrySchemaV1 } from '@daoyuan/domain/content-diff';
 import { workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
 import 'server-only';
 
@@ -6,21 +7,16 @@ import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts
 import { compareUtf16CodeUnits, normalizedTextSchema } from '@daoyuan/schema/text';
 
 import {
-  assetIdSchema,
-  assetPathSchemaV1,
-  blobIdSchema,
   entryIdSchema,
+  stylePathSchemaV1,
+  workshopRelationKindSchema,
+  type WorkshopRelationKind,
 } from '@daoyuan/domain/mod-content/primitives';
-import {
-  dlcPackageSchemaV1,
-  modPackageSchemaV1,
-  semverRangeSchema,
-} from '@daoyuan/domain/mod-content/manifest';
-import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import { dlcPackageSchemaV1, modPackageSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
+import { semverRangeSchema } from '@daoyuan/domain/mod-content/semver-policy';
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
-  workshopEntryKindSchemaAt,
   type WorkshopReleasedReplacementEntry,
   workshopEntryOrderGroupSchemaAt,
 } from '@daoyuan/domain/entry-content';
@@ -31,8 +27,6 @@ import {
 } from '@daoyuan/domain/entry-content/facts';
 import {
   isWorkshopEntryResourceReference,
-  workshopEntryResourceDiffContent,
-  type WorkshopEntryResourceReference,
   type PatchReference,
   type StoredResourceReference,
 } from '@daoyuan/domain/entry-content/resource';
@@ -40,36 +34,23 @@ import {
   submissionContentDataSchema,
   type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
+import { reviewEntryContent } from './entry-content';
 
 const reviewDiffRelationProjectionSchemaV1 = z.strictObject({
   relationId: z.string().min(1),
-  relation: z.enum(['dependency', 'conflict']),
+  relation: workshopRelationKindSchema,
   targetId: workshopNormalizedLabelSchema,
   range: semverRangeSchema,
 });
 
-const reviewDiffEntryProjectionSchemaV1 = z.strictObject({
-  entryId: entryIdSchema,
-  type: workshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
-  /**
-   * Absent for an addition. A replacement compares by its target and edits,
-   * including the signed text baseline and hunks.
-   */
-  operation: z.literal('replace').optional(),
-  content: z.json(),
+/** The entry a change shows, with the order it is compared by. */
+const reviewDiffEntryProjectionSchemaV1 = projectedEntrySchemaV1.extend({
   orderGroup: workshopEntryOrderGroupSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   order: z.number().int().nonnegative().safe(),
 });
 
-const reviewDiffAssetProjectionSchemaV1 = z.strictObject({
-  assetId: assetIdSchema,
-  label: workshopNormalizedLabelSchema,
-  path: assetPathSchemaV1,
-  blobId: blobIdSchema,
-});
-
 const reviewDiffStyleProjectionSchemaV1 = z.strictObject({
-  path: draftStylePathSchemaV1,
+  path: stylePathSchemaV1,
   content: normalizedTextSchema,
   order: z.number().int().nonnegative().safe(),
 });
@@ -89,7 +70,7 @@ export const reviewDiffProjectionSchemaV1 = z.strictObject({
   ]),
   relations: z.array(reviewDiffRelationProjectionSchemaV1),
   entries: z.array(reviewDiffEntryProjectionSchemaV1),
-  assets: z.array(reviewDiffAssetProjectionSchemaV1),
+  assets: z.array(projectedAssetSchemaV1),
   readme: normalizedTextSchema.nullable(),
   styles: z.array(reviewDiffStyleProjectionSchemaV1),
   openingPresets: openingPresetContentMapSchema.default({}),
@@ -98,7 +79,7 @@ export const reviewDiffProjectionSchemaV1 = z.strictObject({
 
 function projectRelations(
   relations: Readonly<Record<string, string>>,
-  relation: 'dependency' | 'conflict',
+  relation: WorkshopRelationKind,
 ) {
   return Object.entries(relations)
     .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
@@ -170,9 +151,7 @@ export function projectContentForReviewDiff(
         type: entry.type,
         // A Regex/script reference compares by its metadata and resource
         // identity, so a replacement shows without reading either resource.
-        content: isWorkshopEntryResourceReference(entry)
-          ? workshopEntryResourceDiffContent(entry as WorkshopEntryResourceReference)
-          : (entry as Readonly<{ content: ReviewDiffEntryProjectionV1['content'] }>).content,
+        content: reviewEntryContent(entry) as ReviewDiffEntryProjectionV1['content'],
         orderGroup: workshopEntryOrderGroup(entry.type),
         order,
       };
@@ -219,7 +198,4 @@ export function projectSubmissionForReviewDiff(
 export type ReviewDiffProjectionV1 = z.infer<typeof reviewDiffProjectionSchemaV1>;
 export type ReviewDiffEntryProjectionV1 = z.infer<
   typeof reviewDiffEntryProjectionSchemaV1
->;
-export type ReviewDiffAssetProjectionV1 = z.infer<
-  typeof reviewDiffAssetProjectionSchemaV1
 >;

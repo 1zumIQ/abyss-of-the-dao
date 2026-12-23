@@ -1,3 +1,4 @@
+import { createResolvedTermMatcher } from '@daoyuan/content/terms/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createWorkshopEntryIndexV1 } from '@daoyuan/domain/entry-index';
 
@@ -112,7 +113,7 @@ describe('Workshop term entry source', () => {
           id: `workshop:${packageId}:1.2.3:${characterEntryId}`,
           kind: 'character',
           title: '雪女',
-          terms: ['雪女', '雪姬'],
+          terms: ['雪女', '雪姬', '  雪女  ', '', '雪姬'],
           summary: '——「雪境奇谭」',
           href: exactReleaseHref,
           embedHref: `${workshopOrigin}/workshop/embed/packages/${encodeURIComponent(packageId)}/releases/1.2.3/entries/${characterEntryId}`,
@@ -130,6 +131,8 @@ describe('Workshop term entry source', () => {
         },
       ],
     });
+    // The matcher the overlay feeds trims, drops and deduplicates those terms.
+    expect(createResolvedTermMatcher(overlay.records).findMatches('雪姬 与雪女').map(({ text }) => text)).toEqual(['雪姬', '雪女']);
 
     window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
     await readsSettled(reads, 2);

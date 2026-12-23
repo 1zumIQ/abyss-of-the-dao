@@ -12,22 +12,23 @@ import {
   datasetLoreIndexCodec,
   type DatasetLoreIndex,
 } from '@daoyuan/data/artifacts';
+import { catalogSeriesPath } from '@daoyuan/data/paths';
 import { MAX_TERM_SUMMARY_CHARS, TERM_SUMMARY_PROMPT_VERSION } from './prompt';
 import {
   decodeTermSummaryFile,
   decodeTermSummaryFileJson,
   diagnoseTermSummary,
   encodeTermSummaryFile,
+  readCanonicalTermSummaryFile,
   readTermSummaryFile,
   TERM_SUMMARY_SCHEMA_VERSION,
-  termSummaryOutputPath,
   termSummarySourceHash,
   writeTermSummaryFile,
   type TermSummaryFile,
+  type TermSummaryRecord,
 } from './artifact';
 import {
   decodeOpenAiCompatibleSummaryResponse,
-  formatTermSummaryProgressLine,
   generateTermSummaries,
   loadDaoyuanToolingEnv,
   openAiCompatibleLlmClient,
@@ -35,6 +36,17 @@ import {
 } from './generate';
 
 const fixtureNow = new Date('2026-07-07T00:00:00.000Z');
+
+type GenerateOptions = Parameters<typeof generateTermSummaries>[0];
+
+function generate(options: Omit<GenerateOptions, 'canonicalOrigin' | 'assetOrigin' | 'appOrigin'>) {
+  return generateTermSummaries({
+    canonicalOrigin: 'https://daoyuan.invalid',
+    assetOrigin: 'https://assets.daoyuan.invalid',
+    appOrigin: 'https://daoyuan.invalid',
+    ...options,
+  });
+}
 
 describe('loadDaoyuanToolingEnv', () => {
   it('loads root .env.local before .env while preserving process overrides', () => {
@@ -209,7 +221,34 @@ function writeDataset(
 }
 
 function readSummaryFile(root: string, version: VersionKey): TermSummaryFile {
-  return readTermSummaryFile(termSummaryOutputPath(root, version));
+  return readTermSummaryFile(catalogSeriesPath(version, 'term-summaries.json', root));
+}
+
+/** Writes one version's file with a current record for each source. */
+function writeSummaries(
+  root: string,
+  version: VersionKey,
+  records: Record<string, Pick<TermSummaryRecord, 'summary' | 'generatedBy'> & {
+    source: Parameters<typeof termSummarySourceHash>[0];
+    locked?: true;
+  }>,
+): void {
+  writeTermSummaryFile(catalogSeriesPath(version, 'term-summaries.json', root), {
+    version,
+    promptVersion: TERM_SUMMARY_PROMPT_VERSION,
+    maxSummaryChars: MAX_TERM_SUMMARY_CHARS,
+    generatedAt: '2026-07-05T05:11:44.000Z',
+    records: Object.fromEntries(Object.entries(records).map(([id, { source, ...record }]) => [id, {
+      ...record,
+      kind: source.kind,
+      title: source.kind === 'character' ? source.value.name : source.value.title,
+      sourceHash: termSummarySourceHash(source),
+      promptVersion: TERM_SUMMARY_PROMPT_VERSION,
+      model: null,
+      updatedAt: '2026-07-05T05:11:44.000Z',
+      qualityIssues: [],
+    }])),
+  });
 }
 
 function sampleTermSummaryFile(): TermSummaryFile {
@@ -242,22 +281,20 @@ describe('generateTermSummaries without a provider', () => {
     const llmClient = vi.fn<TermSummaryLlmClient>();
     const actions: string[] = [];
     try {
-      const deferred = await generateTermSummaries({
+      const deferred = await generate({
         versions: ['v52'],
         datasetRoot,
         outputRoot,
         llmClient,
         generation: 'defer',
-        onProgress: (event) => {
-          if (event.type === 'record') actions.push(event.action);
-        },
+        onRecord: ({ action }) => actions.push(action),
       });
       expect(llmClient).not.toHaveBeenCalled();
       expect(actions).toEqual(['pending']);
       expect(deferred.versions[0]).toMatchObject({ changedCount: 0, skippedCount: 1 });
       expect(readSummaryFile(outputRoot, 'v52').records).toEqual({});
 
-      await generateTermSummaries({
+      await generate({
         versions: ['v52'],
         datasetRoot,
         outputRoot,
@@ -265,7 +302,7 @@ describe('generateTermSummaries without a provider', () => {
         generation: 'defer',
         reviewed: { 'character:苏灿灿': ' 散修少女，自称天命所归。 ' },
       });
-      const path = termSummaryOutputPath(outputRoot, 'v52');
+      const path = catalogSeriesPath('v52', 'term-summaries.json', outputRoot);
       expect(readSummaryFile(outputRoot, 'v52').records['character:苏灿灿']).toMatchObject({
         summary: '散修少女，自称天命所归。',
         generatedBy: 'manual',
@@ -275,15 +312,13 @@ describe('generateTermSummaries without a provider', () => {
       const bytes = fs.readFileSync(path, 'utf8');
 
       actions.length = 0;
-      await generateTermSummaries({
+      await generate({
         versions: ['v52'],
         datasetRoot,
         outputRoot,
         llmClient,
         generation: 'defer',
-        onProgress: (event) => {
-          if (event.type === 'record') actions.push(event.action);
-        },
+        onRecord: ({ action }) => actions.push(action),
       });
       expect(actions).toEqual(['skipped']);
       expect(fs.readFileSync(path, 'utf8')).toBe(bytes);
@@ -370,6 +405,19 @@ describe('term summary file codec', () => {
     })).toEqual(encoded);
   });
 
+  it('reads a committed file only in the bytes the writer gives it', () => {
+    const root = makeTempRoot();
+    const pathname = path.join(root, 'term-summaries.json');
+    try {
+      writeTermSummaryFile(pathname, sampleTermSummaryFile());
+      expect(readCanonicalTermSummaryFile(pathname)).toEqual(sampleTermSummaryFile());
+      fs.writeFileSync(pathname, JSON.stringify(encodeTermSummaryFile(sampleTermSummaryFile())));
+      expect(() => readCanonicalTermSummaryFile(pathname)).toThrow('not in its written form');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('rejects retired and future versions, invalid record ids, and malformed JSON', () => {
     const current = sampleTermSummaryFile();
 
@@ -405,54 +453,6 @@ describe('diagnoseTermSummary', () => {
 });
 
 describe('generateTermSummaries', () => {
-  it('writes no-llm baseline files from current term-index summaries', async () => {
-    const datasetRoot = makeTempRoot();
-    const outputRoot = makeTempRoot();
-    writeDataset(datasetRoot, 'v52');
-
-    try {
-      await generateTermSummaries({
-        versions: ['v52'],
-        noLlm: true,
-        datasetRoot,
-        outputRoot,
-        now: () => fixtureNow,
-      });
-
-      expect(JSON.parse(
-        fs.readFileSync(termSummaryOutputPath(outputRoot, 'v52'), 'utf8'),
-      )).toMatchObject({
-        schemaVersion: TERM_SUMMARY_SCHEMA_VERSION,
-        data: { version: 'v52' },
-      });
-      const file = readSummaryFile(outputRoot, 'v52');
-      expect(file).toMatchObject({
-        version: 'v52',
-        promptVersion: TERM_SUMMARY_PROMPT_VERSION,
-        maxSummaryChars: 36,
-        generatedAt: '2026-07-05T05:11:44.000Z',
-      });
-      expect(file.records['character:苏灿灿']).toMatchObject({
-        kind: 'character',
-        title: '苏灿灿',
-        summary: '天命中二病少女',
-        model: null,
-        generatedBy: 'no-llm-baseline',
-        updatedAt: '2026-07-05T05:11:44.000Z',
-        qualityIssues: [],
-      });
-      expect(file.records['lore:境界体系:10']).toMatchObject({
-        kind: 'lore',
-        title: '境界',
-        summary: '境界体系 · 境界体系用于描述修为层次。',
-        generatedBy: 'no-llm-baseline',
-      });
-    } finally {
-      fs.rmSync(datasetRoot, { recursive: true, force: true });
-      fs.rmSync(outputRoot, { recursive: true, force: true });
-    }
-  });
-
   it('uses a mocked LLM client and writes validated LLM summaries', async () => {
     const datasetRoot = makeTempRoot();
     const outputRoot = makeTempRoot();
@@ -463,7 +463,7 @@ describe('generateTermSummaries', () => {
     });
 
     try {
-      await generateTermSummaries({
+      await generate({
         versions: ['v52'],
         datasetRoot,
         outputRoot,
@@ -495,73 +495,6 @@ describe('generateTermSummaries', () => {
     }
   });
 
-  it('reports each processed record and refreshes the output file incrementally', async () => {
-    const datasetRoot = makeTempRoot();
-    const outputRoot = makeTempRoot();
-    writeDataset(datasetRoot, 'v52');
-    const llmClient = vi.fn<TermSummaryLlmClient>()
-      .mockResolvedValueOnce({ summary: '天命中二病少女', model: 'mock-model' })
-      .mockResolvedValueOnce({ summary: '修士修为阶位体系', model: 'mock-model' });
-    const recordEvents: Array<{ recordId: string; action: string; written: boolean }> = [];
-    const snapshots: TermSummaryFile[] = [];
-
-    try {
-      await generateTermSummaries({
-        versions: ['v52'],
-        datasetRoot,
-        outputRoot,
-        llmClient,
-        now: () => fixtureNow,
-        concurrency: 1,
-        progressiveWrite: true,
-        onProgress: (event) => {
-          if (event.type !== 'record') return;
-          recordEvents.push({
-            recordId: event.recordId,
-            action: event.action,
-            written: event.written,
-          });
-          snapshots.push(readSummaryFile(outputRoot, 'v52'));
-        },
-      });
-
-      expect(recordEvents).toEqual([
-        { recordId: 'character:苏灿灿', action: 'generated', written: true },
-        { recordId: 'lore:境界体系:10', action: 'generated', written: true },
-      ]);
-      expect(snapshots[0].records['character:苏灿灿']).toMatchObject({
-        summary: '天命中二病少女',
-        generatedBy: 'llm',
-      });
-      expect(snapshots[0].records['lore:境界体系:10']).toBeUndefined();
-      expect(snapshots[1].records['lore:境界体系:10']).toMatchObject({
-        summary: '修士修为阶位体系',
-        generatedBy: 'llm',
-      });
-    } finally {
-      fs.rmSync(datasetRoot, { recursive: true, force: true });
-      fs.rmSync(outputRoot, { recursive: true, force: true });
-    }
-  });
-
-  it('formats record progress as a single terminal line', () => {
-    expect(formatTermSummaryProgressLine({
-      type: 'record',
-      version: 'v52',
-      outputPath: '/tmp/v52.json',
-      recordId: 'character:苏灿灿',
-      kind: 'character',
-      title: '苏灿灿',
-      index: 1,
-      total: 2,
-      action: 'generated',
-      summary: '天命中二病少女',
-      changedCount: 1,
-      skippedCount: 0,
-      written: true,
-    })).toBe('v52 1/2 generated character 苏灿灿 -> 天命中二病少女 [written, changed=1, skipped=0]');
-  });
-
   it('retries invalid LLM summaries at most twice', async () => {
     const datasetRoot = makeTempRoot();
     const outputRoot = makeTempRoot();
@@ -572,7 +505,7 @@ describe('generateTermSummaries', () => {
       .mockResolvedValueOnce({ summary: '这是一段非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常长的描述', model: 'mock-model' });
 
     try {
-      await expect(generateTermSummaries({
+      await expect(generate({
         versions: ['v52'],
         datasetRoot,
         outputRoot,
@@ -590,130 +523,79 @@ describe('generateTermSummaries', () => {
     }
   });
 
-  it('skips valid locked summaries unless force-locked is enabled', async () => {
+  it('keeps a valid locked summary and refuses a stale one', async () => {
     const datasetRoot = makeTempRoot();
     const outputRoot = makeTempRoot();
     writeDataset(datasetRoot, 'v52', [baseCharacter], []);
-    await generateTermSummaries({
+    const locked = { summary: '天命中二病少女', generatedBy: 'manual', locked: true } as const;
+    const llmClient = vi.fn<TermSummaryLlmClient>();
+    const actions: string[] = [];
+    const run = () => generate({
       versions: ['v52'],
-      noLlm: true,
       datasetRoot,
       outputRoot,
+      llmClient,
       now: () => fixtureNow,
-    });
-    const file = readSummaryFile(outputRoot, 'v52');
-    file.records['character:苏灿灿'] = {
-      ...file.records['character:苏灿灿'],
-      generatedBy: 'manual',
-      locked: true,
-      summary: '天命中二病少女',
-      qualityIssues: [],
-    };
-    writeTermSummaryFile(termSummaryOutputPath(outputRoot, 'v52'), file);
-    const llmClient = vi.fn<TermSummaryLlmClient>().mockResolvedValue({
-      summary: '散修少女，自称天命所归。',
-      model: 'mock-model',
+      onRecord: ({ action }) => actions.push(action),
     });
 
     try {
-      await generateTermSummaries({
-        versions: ['v52'],
-        datasetRoot,
-        outputRoot,
-        llmClient,
-        now: () => fixtureNow,
+      writeSummaries(outputRoot, 'v52', {
+        'character:苏灿灿': { ...locked, source: { kind: 'character', value: baseCharacter } },
       });
-      expect(llmClient).not.toHaveBeenCalled();
+      await run();
+      expect(actions).toEqual(['locked']);
       expect(readSummaryFile(outputRoot, 'v52').records['character:苏灿灿'].summary).toBe('天命中二病少女');
 
-      await generateTermSummaries({
-        versions: ['v52'],
-        datasetRoot,
-        outputRoot,
-        llmClient,
-        forceLocked: true,
-        now: () => fixtureNow,
+      writeSummaries(outputRoot, 'v52', {
+        'character:苏灿灿': { ...locked, source: { kind: 'character', value: { ...baseCharacter, rawText: '旧设定。' } } },
       });
-      expect(llmClient).toHaveBeenCalledTimes(1);
-      expect(readSummaryFile(outputRoot, 'v52').records['character:苏灿灿'].summary).toBe('散修少女，自称天命所归。');
+      await expect(run()).rejects.toThrow('Locked summary is stale or invalid');
+      expect(llmClient).not.toHaveBeenCalled();
     } finally {
       fs.rmSync(datasetRoot, { recursive: true, force: true });
       fs.rmSync(outputRoot, { recursive: true, force: true });
     }
   });
 
-  it('ignores prior summaries, locks, and baseline context when requested', async () => {
+  it('reports what an LLM dry run would generate without calling the provider or writing', async () => {
     const datasetRoot = makeTempRoot();
     const outputRoot = makeTempRoot();
     writeDataset(datasetRoot, 'v52', [baseCharacter], []);
-    await generateTermSummaries({
-      versions: ['v52'],
-      noLlm: true,
-      datasetRoot,
-      outputRoot,
-      now: () => fixtureNow,
-    });
-    const file = readSummaryFile(outputRoot, 'v52');
-    file.records['character:苏灿灿'] = {
-      ...file.records['character:苏灿灿'],
-      generatedBy: 'manual',
-      locked: true,
-      summary: '人工锁定旧摘要',
-      qualityIssues: [],
-    };
-    writeTermSummaryFile(termSummaryOutputPath(outputRoot, 'v52'), file);
-    const llmClient = vi.fn<TermSummaryLlmClient>().mockResolvedValue({
-      summary: '散修少女，自称天命所归。',
-      model: 'mock-model',
-    });
+    const llmClient = vi.fn<TermSummaryLlmClient>();
+    const records: { recordId: string; action: string }[] = [];
 
     try {
-      await generateTermSummaries({
+      const result = await generate({
         versions: ['v52'],
         datasetRoot,
         outputRoot,
         llmClient,
-        ignoreExistingSummaries: true,
-        now: () => fixtureNow,
+        dryRun: true,
+        onRecord: (record) => records.push(record),
       });
-
-      expect(llmClient).toHaveBeenCalledTimes(1);
-      expect(llmClient).toHaveBeenCalledWith(expect.objectContaining({
-        existingSummary: '',
-      }));
-      expect(readSummaryFile(outputRoot, 'v52').records['character:苏灿灿']).toMatchObject({
-        summary: '散修少女，自称天命所归。',
-        generatedBy: 'llm',
-      });
+      expect(records).toEqual([{ recordId: 'character:苏灿灿', action: 'dry-run' }]);
+      expect(result.versions[0]).toMatchObject({ changedCount: 0, written: false });
+      expect(llmClient).not.toHaveBeenCalled();
+      expect(fs.existsSync(catalogSeriesPath('v52', 'term-summaries.json', outputRoot))).toBe(false);
     } finally {
       fs.rmSync(datasetRoot, { recursive: true, force: true });
       fs.rmSync(outputRoot, { recursive: true, force: true });
     }
   });
 
-  it('prefers the later version reuse candidate over the current-version baseline', async () => {
+  it('replaces a baseline record with the summary another version has for the same source', async () => {
     const datasetRoot = makeTempRoot();
     const outputRoot = makeTempRoot();
     writeDataset(datasetRoot, 'v49', [baseCharacter], []);
     writeDataset(datasetRoot, 'v52', [baseCharacter], []);
-    await generateTermSummaries({
-      versions: ['v49', 'v52'],
-      noLlm: true,
-      datasetRoot,
-      outputRoot,
-      now: () => fixtureNow,
+    const source = { kind: 'character', value: baseCharacter } as const;
+    writeSummaries(outputRoot, 'v49', {
+      'character:苏灿灿': { summary: '天命中二病少女', generatedBy: 'no-llm-baseline', source },
     });
-
-    const v52File = readSummaryFile(outputRoot, 'v52');
-    v52File.records['character:苏灿灿'] = {
-      ...v52File.records['character:苏灿灿'],
-      summary: '散修少女，自称天命所归。',
-      model: 'mock-model',
-      generatedBy: 'llm',
-      updatedAt: fixtureNow.toISOString(),
-      qualityIssues: [],
-    };
-    writeTermSummaryFile(termSummaryOutputPath(outputRoot, 'v52'), v52File);
+    writeSummaries(outputRoot, 'v52', {
+      'character:苏灿灿': { summary: '散修少女，自称天命所归。', generatedBy: 'llm', source },
+    });
 
     const llmClient = vi.fn<TermSummaryLlmClient>().mockResolvedValue({
       summary: '不应触发',
@@ -721,7 +603,7 @@ describe('generateTermSummaries', () => {
     });
 
     try {
-      await generateTermSummaries({
+      await generate({
         versions: ['v49'],
         datasetRoot,
         outputRoot,
@@ -745,19 +627,18 @@ describe('generateTermSummaries', () => {
     const datasetRoot = makeTempRoot();
     const outputRoot = makeTempRoot();
     writeDataset(datasetRoot, 'v52', [baseCharacter, secondCharacter], [baseLore, secondLore]);
-    await generateTermSummaries({
-      versions: ['v52'],
-      noLlm: true,
-      datasetRoot,
-      outputRoot,
-      now: () => fixtureNow,
+    writeSummaries(outputRoot, 'v52', {
+      'character:苏灿灿': { summary: '天命中二病少女', generatedBy: 'no-llm-baseline', source: { kind: 'character', value: baseCharacter } },
+      'character:海伊': { summary: '广寒宫弟子，寡言而谨慎。', generatedBy: 'llm', source: { kind: 'character', value: secondCharacter } },
+      'lore:境界体系:10': { summary: '修士修为阶位', generatedBy: 'llm', source: { kind: 'lore', value: baseLore } },
+      'lore:地点:27': { summary: '玄天界的大陆', generatedBy: 'no-llm-baseline', source: { kind: 'lore', value: secondLore } },
     });
     const llmClient = vi.fn<TermSummaryLlmClient>()
       .mockResolvedValueOnce({ summary: '散修少女，自称天命所归。', model: 'mock-model' })
       .mockResolvedValueOnce({ summary: '玄天界中央的人族大陆', model: 'mock-model' });
 
     try {
-      await generateTermSummaries({
+      await generate({
         versions: ['v52'],
         datasetRoot,
         outputRoot,
@@ -786,11 +667,11 @@ describe('generateTermSummaries', () => {
       });
       expect(file.records['character:海伊']).toMatchObject({
         summary: '广寒宫弟子，寡言而谨慎。',
-        generatedBy: 'no-llm-baseline',
+        updatedAt: '2026-07-05T05:11:44.000Z',
       });
       expect(file.records['lore:境界体系:10']).toMatchObject({
-        summary: '境界体系 · 境界体系用于描述修为层次。',
-        generatedBy: 'no-llm-baseline',
+        summary: '修士修为阶位',
+        updatedAt: '2026-07-05T05:11:44.000Z',
       });
     } finally {
       fs.rmSync(datasetRoot, { recursive: true, force: true });
@@ -804,7 +685,7 @@ describe('generateTermSummaries', () => {
     writeDataset(datasetRoot, 'v52');
 
     try {
-      await expect(generateTermSummaries({
+      await expect(generate({
         versions: ['v52'],
         datasetRoot,
         outputRoot,

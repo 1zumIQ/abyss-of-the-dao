@@ -1,15 +1,11 @@
 'use client';
 
-import type { Route } from 'next';
-
-import type {
-  ApplauseBoardPeriodArchive,
-  ApplauseBoardPeriodKind,
-} from '@daoyuan/applause/application';
+import type { ApplauseBoardPeriodArchive, ApplauseBoardPeriodKind } from '@/features/rankings/rankings-presentation';
+import { rankingsBoardPath } from '@/features/rankings/rankings-presentation';
 
 import { RankingsBoardMasthead } from "./RankingsBoardMasthead";
 import { RankingsMobileChrome } from "./RankingsMobileChrome";
-import { RankingsPeriodNav, type RankingsPeriodLatest } from "./RankingsPeriodNav";
+import { RankingsPeriodNav } from "./RankingsPeriodNav";
 
 /**
  * The rankings chrome, rendered by every rankings page around its board. The
@@ -19,12 +15,10 @@ import { RankingsPeriodNav, type RankingsPeriodLatest } from "./RankingsPeriodNa
  */
 export function RankingsBoardChrome({
   period,
-  latest,
   periods,
 }: {
   /** The board the page shows; none on the landing page. */
   period?: Readonly<{ kind: ApplauseBoardPeriodKind; periodId: string }>;
-  latest: RankingsPeriodLatest;
   periods: ApplauseBoardPeriodArchive;
 }) {
   const kind = period?.kind;
@@ -35,25 +29,24 @@ export function RankingsBoardChrome({
   const previousPeriodId = index > 0 ? ids[index - 1] : undefined;
   const nextPeriodId = index >= 0 && index < ids.length - 1 ? ids[index + 1] : undefined;
   // Only the newest yearly board is still open; every other period is closed.
-  const openYearId = periods.yearly[periods.yearly.length - 1];
+  const openYearId = periods.yearly.at(-1);
   const status = kind && periodId
     ? kind === 'yearly' && periodId === openYearId ? 'inProgress' : 'final'
     : undefined;
 
   return (
     <>
-      <RankingsMobileChrome latest={latest} />
+      <RankingsMobileChrome periods={periods} />
       <RankingsBoardMasthead status={status} />
       <RankingsPeriodNav
         active={kind ?? 'weekly'}
-        latest={latest}
         periods={periods}
         currentPeriodId={periodId}
         previousHref={kind && previousPeriodId
-          ? `/applause/rankings/${kind}/${previousPeriodId}` as Route
+          ? rankingsBoardPath(kind, previousPeriodId)
           : undefined}
         nextHref={kind && nextPeriodId
-          ? `/applause/rankings/${kind}/${nextPeriodId}` as Route
+          ? rankingsBoardPath(kind, nextPeriodId)
           : undefined}
       />
     </>

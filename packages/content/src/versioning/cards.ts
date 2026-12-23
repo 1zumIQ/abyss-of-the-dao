@@ -47,6 +47,10 @@ export const WORKSHOP_CHARACTER_POOL_CORE_VERSIONS = Object.freeze(
     .map(({ coreVersion }) => coreVersion),
 );
 
+export function isWorkshopCharacterPoolCoreVersion(coreVersion: string): coreVersion is WorkshopCharacterPoolCoreVersion {
+  return WORKSHOP_CHARACTER_POOL_CORE_VERSIONS.some((supported) => supported === coreVersion);
+}
+
 export const OPENING_CORE_VERSIONS = Object.freeze(
   VERSION_DEFINITIONS.cards
     .filter((card): card is Extract<RegisteredCardDefinition, { opening: true }> => card.opening)

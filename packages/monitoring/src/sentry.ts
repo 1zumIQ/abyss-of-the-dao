@@ -1,5 +1,5 @@
 import { hasNativeSubtleCrypto } from '@daoyuan/crypto/native';
-import { redactUrlQueries } from '@daoyuan/monitoring/redaction';
+import { endsWithCredentialName, redactUrlQueries } from '@daoyuan/monitoring/redaction';
 
 /** Canonical public HTTPS destination accepted by all Sentry reporting boundaries. */
 export function parseSentryDsn(value: unknown): string | null {
@@ -97,7 +97,6 @@ const MAX_DIAGNOSTIC_LABEL_CHARS = 4_096;
 const MAX_DIAGNOSTIC_COLLECTION_ITEMS = 50;
 const MAX_DIAGNOSTIC_NODES = 512;
 const MAX_DIAGNOSTIC_KEY_CHARS = 128;
-const CREDENTIAL_PROPERTY = /(?:authorization|cookie|password|secret|token|apikey|credential|privatekey|sessionkey|signature)$/iu;
 
 type DiagnosticBudget = { textChars: number; labelChars: number; nodes: number };
 
@@ -137,7 +136,7 @@ function redactValue(value: unknown, ancestors: readonly object[], budget: Diagn
     if (includedFields === MAX_DIAGNOSTIC_COLLECTION_ITEMS || budget.nodes === 0) break;
     if (key.length > MAX_DIAGNOSTIC_KEY_CHARS) continue;
     Object.defineProperty(result, key, { enumerable: true, configurable: true, writable: true,
-      value: CREDENTIAL_PROPERTY.test(key.replaceAll(/[-_]/gu, ''))
+      value: endsWithCredentialName(key)
         ? '[Redacted]' : redactValue(item, nested, budget),
     });
     includedFields += 1;

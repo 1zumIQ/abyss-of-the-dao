@@ -6,12 +6,12 @@ import {
   decodeCatalogSearchManifestResource
 } from '@daoyuan/data/search';
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
-import { catalogDataPath } from '@daoyuan/data/paths';
+import { catalogDataPackageRoot, generatedCatalogPath } from '@daoyuan/data/paths';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 
 async function readGeneratedSearchResource(version: ConcreteVersionKey, name: string) {
-  return Uint8Array.from(await fs.readFile(catalogDataPath('generated', 'catalog', version, 'search', `${name}.json`)));
+  return Uint8Array.from(await fs.readFile(generatedCatalogPath(catalogDataPackageRoot, version, 'search', `${name}.json`)));
 }
 
 async function loadManifest(version: ConcreteVersionKey) {

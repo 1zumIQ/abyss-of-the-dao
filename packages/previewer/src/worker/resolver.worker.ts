@@ -55,7 +55,6 @@ export function attachWorkshopResolverWorker(
           kind: 'result',
           requestId: request.requestId,
           output,
-          memoryByteLength: kernel.memoryByteLength(),
         }));
       },
       (error) => {

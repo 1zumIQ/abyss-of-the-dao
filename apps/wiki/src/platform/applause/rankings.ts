@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { ApplauseBoardPeriodKind } from '@daoyuan/applause/application';
+import type { ApplauseBoardPeriodKind } from '@/features/rankings/rankings-presentation';
 import { wikiCatalog } from '@/platform/catalog';
 import { createBoardPresentation } from '@/features/rankings/rankings-board-presentation';
 import { tryResolveRankingsBoard } from '@/features/rankings/rankings-board';

@@ -1,7 +1,7 @@
 import type { ReplacementTransition } from '@daoyuan/domain/tavern/installation';
 import type { PublishedReplacement } from '@daoyuan/domain/entry-content';
 import { workshopEntryKey } from '@daoyuan/content/workshop-identity';
-import { digestSha256 } from '@daoyuan/crypto/sha256';
+import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import type {
   WorkshopTavernApplyPlan,
   WorkshopTavernPlanReleaseV1,
@@ -27,6 +27,15 @@ export type PlanEntryIdentity = Readonly<
   Pick<WorkshopTavernPlanReleaseV1, 'packageId' | 'version' | 'artifactSha256'>
   & Pick<WorkshopTavernApplyPlan['source']['packages'][number]['entries'][number], 'entryId' | 'kind'>
 >;
+
+/** One entry's identity under the release that installs it. */
+export function planIdentity(
+  release: Pick<PlanEntryIdentity, 'packageId' | 'version' | 'artifactSha256'>,
+  { entryId, kind }: Pick<PlanEntryIdentity, 'entryId' | 'kind'>,
+): PlanEntryIdentity {
+  const { packageId, version, artifactSha256 } = release;
+  return { packageId, version, artifactSha256, entryId, kind };
+}
 
 export type LocatedLedgerEntry = WorkshopTavernInstallationLedger['packages'][number]['entries'][number]
   & Pick<PlanEntryIdentity, 'packageId' | 'version' | 'artifactSha256'>;
@@ -264,14 +273,9 @@ export function isControlEntry(entry: WorkshopTavernHostWorldbookEntry): boolean
   return controlEntryKindOf(entry.name) !== null;
 }
 
-export function bytesToHex(bytes: Uint8Array): string {
-  return [...bytes].map((value) => value.toString(16).padStart(2, '0')).join('');
-}
-
 /** SHA-256 of `bytes`, as lowercase hex. */
 export function sha256Hex(bytes: Uint8Array): Effect.Effect<string, unknown> {
-  return Effect.tryPromise({ try: () => digestSha256(bytes), catch: (cause) => cause })
-    .pipe(Effect.map((digest) => bytesToHex(new Uint8Array(digest))));
+  return Effect.tryPromise({ try: () => digestSha256Hex(bytes), catch: (cause) => cause });
 }
 
 /**

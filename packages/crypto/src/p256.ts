@@ -1,18 +1,12 @@
 import * as Effect from 'effect/Effect';
 
 import { CryptoOperationError, operationFailure, type CryptoOperation } from '@daoyuan/crypto/errors';
-import { nativeBufferInput, nativeSubtle, type NativeSubtleMethod } from '@daoyuan/crypto/native';
+import { nativeBufferInput, requireNativeSubtle, type NativeSubtleMethod } from '@daoyuan/crypto/native';
 
 // Native only: a P-256 private key is held as a nonextractable CryptoKey, which no JavaScript
 // implementation can reproduce, so these operations have no fallback.
 const KEY_ALGORITHM = { name: 'ECDSA', namedCurve: 'P-256' } as const;
 const SIGNATURE_ALGORITHM = { name: 'ECDSA', hash: 'SHA-256' } as const;
-
-function requireSubtle(method: NativeSubtleMethod, operation: CryptoOperation): SubtleCrypto {
-  const subtle = nativeSubtle(method);
-  if (!subtle) throw new CryptoOperationError('CRYPTO_UNAVAILABLE', 'P-256', operation);
-  return subtle;
-}
 
 /** One SubtleCrypto call; a missing method or its fault is the operation's classified failure. */
 function subtleStep<A>(
@@ -21,7 +15,7 @@ function subtleStep<A>(
   call: (subtle: SubtleCrypto) => PromiseLike<A>,
 ): Effect.Effect<A, CryptoOperationError> {
   return Effect.tryPromise({
-    try: () => call(requireSubtle(method, operation)),
+    try: () => call(requireNativeSubtle(method, 'P-256', operation)),
     catch: (error) => operationFailure(error, 'P-256', operation),
   });
 }

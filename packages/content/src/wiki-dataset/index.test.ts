@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 import {
   parseWikiDatasetKey,
@@ -84,7 +84,7 @@ describe('Wiki Dataset v1 resources', () => {
     expect(decoded.data).toMatchObject({
       facets: { gender: '男', world: '玄天界', realm: '金丹初期', realmTier: '金丹期', affiliation: '散修' },
     });
-    expect(requireCanonicalJson(wikiEntryDocumentCodec.encode(decoded.data))).toBe(facetCharacterV1);
+    expect(canonicalizeJson(wikiEntryDocumentCodec.encode(decoded.data))).toBe(facetCharacterV1);
   });
 
   it('rejects a future version and repeated manifest identities', () => {

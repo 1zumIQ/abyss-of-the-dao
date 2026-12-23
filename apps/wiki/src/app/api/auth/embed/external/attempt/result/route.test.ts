@@ -1,13 +1,14 @@
+import { createHash } from 'node:crypto';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DAOYUAN_WIKI_LEGAL_VERSION,
-  decodeExternalAuthAttemptResultResponse,
+  externalAuthAttemptResultResponseCodec,
   encodeExternalAuthAttemptResultRequest,
 } from '@daoyuan/auth/contracts';
 import { readAuthSessionRuntimeConfig } from '@/platform/auth/server';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 
-import { digestExternalAuthPollSecret } from '@daoyuan/auth/wiki/external-embed';
 
 const repository = vi.hoisted(() => ({
   create: vi.fn(),
@@ -31,6 +32,7 @@ import { POST } from './route';
 const URL = 'https://daoyuan.mayuworld.com/api/auth/embed/external/attempt/result';
 const ATTEMPT_ID = 'a'.repeat(32);
 const POLL_SECRET = 's'.repeat(43);
+const POLL_SECRET_DIGEST = createHash('sha256').update(POLL_SECRET).digest('hex');
 
 function resultRequest(secret = POLL_SECRET): Request {
   return new Request(URL, {
@@ -49,7 +51,7 @@ function resultRequest(secret = POLL_SECRET): Request {
 
 describe('/api/auth/embed/external/attempt/result', () => {
   beforeEach(() => {
-    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'production');
     vi.stubEnv('DAOYUAN_AUTH_SESSION_SECRET', Buffer.alloc(32, 3).toString('base64'));
   });
 
@@ -67,7 +69,7 @@ describe('/api/auth/embed/external/attempt/result', () => {
     }, config, DAOYUAN_WIKI_LEGAL_VERSION);
     const completed = {
       status: 'completed' as const,
-      secretDigest: digestExternalAuthPollSecret(POLL_SECRET),
+      secretDigest: POLL_SECRET_DIGEST,
       result: { ok: true as const, sessionToken: created.token },
     };
     repository.read.mockResolvedValueOnce(completed);
@@ -79,7 +81,7 @@ describe('/api/auth/embed/external/attempt/result', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toContain('no-store');
     expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
-    expect(decodeExternalAuthAttemptResultResponse(body)).toEqual({ status: 'succeeded' });
+    expect(externalAuthAttemptResultResponseCodec.decode(body).data).toEqual({ status: 'succeeded' });
     expect(JSON.stringify(body)).not.toContain(created.token);
     const setCookie = response.headers.get('set-cookie') ?? '';
     expect(setCookie).toContain(`${config.embedCookieName}=${created.token}`);
@@ -101,13 +103,13 @@ describe('/api/auth/embed/external/attempt/result', () => {
   it('keeps matching in-progress attempts pending without consuming them', async () => {
     repository.read.mockResolvedValueOnce({
       status: 'started',
-      secretDigest: digestExternalAuthPollSecret(POLL_SECRET),
+      secretDigest: POLL_SECRET_DIGEST,
     });
 
     const response = await POST(resultRequest());
 
     expect(response.status).toBe(200);
-    expect(decodeExternalAuthAttemptResultResponse(await response.json()))
+    expect(externalAuthAttemptResultResponseCodec.decode(await response.json()).data)
       .toEqual({ status: 'pending' });
     expect(repository.consume).not.toHaveBeenCalled();
     expect(response.headers.get('set-cookie')).toBeNull();
@@ -117,7 +119,7 @@ describe('/api/auth/embed/external/attempt/result', () => {
     using errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     repository.read.mockResolvedValueOnce({
       status: 'completed',
-      secretDigest: digestExternalAuthPollSecret(POLL_SECRET),
+      secretDigest: POLL_SECRET_DIGEST,
       result: { ok: false, error: 'failed' },
     });
 

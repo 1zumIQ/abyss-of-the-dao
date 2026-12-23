@@ -1,7 +1,6 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 
 import {
   WIKI_CATALOG_PROJECTION_REVISION_HEADER,
@@ -36,14 +35,11 @@ export function createWikiCatalogProjectionResource<Data>(
   data: Data,
 ): WikiCatalogProjectionResource<Data> {
   const envelope = encoder.encode(data);
-  const body = canonicalizeJson(envelope);
-  const revision: `sha256:${string}` = `sha256:${createHash('sha256')
-    .update(body, 'utf8')
-    .digest('hex')}`;
+  const { canonicalJson: body, sha256 } = canonicalJsonIdentity(envelope);
 
   return {
     envelope,
-    revision,
+    revision: `sha256:${sha256}`,
     body,
   };
 }

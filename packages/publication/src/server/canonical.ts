@@ -19,8 +19,8 @@ export function publicationCanonicalIdentity(value: unknown) {
   return Object.freeze({ sha256, payloadBytes });
 }
 
+/** The hashed members of a plan or build wire; its codec admits the version afterwards. */
 const publicationBuildPlanIdentityWireSchema = z.object({
-  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
   data: z.object({
     // Absent from a plan that names its CardManifests by stored hash; that
     // catalog's hash is verified when the plan's reader materializes it.
@@ -31,9 +31,6 @@ const publicationBuildPlanIdentityWireSchema = z.object({
 });
 
 const publicationBuildIdentityWireSchema = z.object({
-  schemaVersion: z.union([
-    z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6),
-  ]),
   data: z.object({
     buildPlan: z.unknown(),
     buildPlanHash: z.string(),
@@ -100,6 +97,15 @@ export function decodePersistedPublicationFailure(
   return publicationFailureCodec.decode(persisted);
 }
 
+/** Decodes a nullable failure column pair; its envelope and hash are present or absent together. */
+export function decodeOptionalPersistedPublicationFailure(persisted: unknown, expectedHash: string | null) {
+  if (persisted === null && expectedHash === null) return null;
+  if (persisted === null || expectedHash === null) {
+    throw new TypeError('Publication attempt failure identity is invalid');
+  }
+  return decodePersistedPublicationFailure(persisted, expectedHash);
+}
+
 /** Verifies the current plan and any embedded catalog before decoding. */
 export function decodePersistedPublicationBuildPlan(
   persisted: unknown,
@@ -120,7 +126,7 @@ export function decodePersistedPublicationBuild(
 }
 
 /** Bind nested original wire values, including additive fields, to the sealed build. */
-export function verifyPublicationBuildIdentities(persisted: unknown): void {
+function verifyPublicationBuildIdentities(persisted: unknown): void {
   const wire = publicationBuildIdentityWireSchema.parse(persisted);
   const buildPlanWire = requireCurrentBuildPlanWire(
     wire.data.buildPlan,

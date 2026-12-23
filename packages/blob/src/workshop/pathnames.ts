@@ -1,14 +1,13 @@
 import 'server-only';
 
 import {
-  buildWorkshopDymodReleaseAssetPathnameV1,
-  buildWorkshopDymodReleaseAssetPathnameV2,
   workshopDymodReleaseAssetDerivedPathnames,
   workshopDymodReleaseAssetOgPathname,
   workshopReleaseVersionSchema,
-  type WorkshopDymodReleaseAssetIdentityV1,
-  type WorkshopDymodReleaseAssetIdentityV2,
+  workshopReleaseArtifactPathname,
+  workshopReleaseDocumentPathname,
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
+import { WORKSHOP_UUID_V7_SOURCE } from '@daoyuan/content/workshop-identity';
 import { sha256Schema } from '@daoyuan/domain/mod-content/primitives';
 import { REGISTRY_CURRENT_PATHNAME_V1 } from '@daoyuan/domain/registry/authority';
 import { z } from 'zod';
@@ -55,8 +54,10 @@ export function asServerOwnedPathname(pathname: string): ServerOwnedBlobPathname
   return pathname as ServerOwnedBlobPathname;
 }
 
-const PRIVATE_IMAGE_PATH_REGEX =
-  /^packages\/([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/drafts\/([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/assets\/([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/([0-9a-f]{64})\.webp$/u;
+const PRIVATE_IMAGE_PATH_REGEX = new RegExp(
+  `^packages/(${WORKSHOP_UUID_V7_SOURCE})/drafts/(${WORKSHOP_UUID_V7_SOURCE})/assets/(${WORKSHOP_UUID_V7_SOURCE})/([0-9a-f]{64})\\.webp$`,
+  'u',
+);
 
 type ParsedPrivateImagePath = Readonly<z.output<typeof privateImagePathInputSchema>>;
 
@@ -106,10 +107,7 @@ export function buildRegistryCurrentBlobPathname(): ServerOwnedBlobPathname {
 export function buildRegistryReleaseDocumentBlobPathname(
   input: ReleasePathInput,
 ): ServerOwnedBlobPathname {
-  const { packageRecordId, version } = releasePathInputSchema.parse(input);
-  return asServerOwnedPathname(
-    `packages/${packageRecordId}/releases/${version}/release-document.json`,
-  );
+  return asServerOwnedPathname(workshopReleaseDocumentPathname(releasePathInputSchema.parse(input)));
 }
 
 /** Canonical draft bytes are immutable and content-addressed within their draft namespace. */
@@ -137,29 +135,6 @@ export function buildPrivateEntryContentBlobPathname(
 ): ServerOwnedBlobPathname {
   const { packageRecordId, sha256 } = privateEntryContentPathInputSchema.parse(input);
   return asServerOwnedPathname(`packages/${packageRecordId}/entry-content/${sha256}.json`);
-}
-
-/**
- * Release-keyed published image path (pathname V1) of the releases whose
- * signed manifest names it. New publications use the package image path.
- */
-export function buildReleaseImageBlobPathname(
-  input: WorkshopDymodReleaseAssetIdentityV1,
-): ServerOwnedBlobPathname {
-  return asServerOwnedPathname(
-    buildWorkshopDymodReleaseAssetPathnameV1(input),
-  );
-}
-
-/**
- * Published image path shared by every release of one package (pathname V2):
- * content-addressed within the package, so equal bytes are stored once per
- * package and environment and changed bytes get a new object.
- */
-export function buildPackageImageBlobPathname(
-  input: WorkshopDymodReleaseAssetIdentityV2,
-): ServerOwnedBlobPathname {
-  return asServerOwnedPathname(buildWorkshopDymodReleaseAssetPathnameV2(input));
 }
 
 /** The OG derivative beside a published image. */
@@ -219,8 +194,5 @@ export function buildWikiSdkPrefix(revision: string): ServerOwnedBlobPathname {
 
 /** Published artifact path required by the immutable release contract. */
 export function buildReleaseArtifactBlobPathname(input: ReleasePathInput): ServerOwnedBlobPathname {
-  const { packageRecordId, version } = releasePathInputSchema.parse(input);
-  return asServerOwnedPathname(
-    `packages/${packageRecordId}/releases/${version}/artifact.dymod`,
-  );
+  return asServerOwnedPathname(workshopReleaseArtifactPathname(releasePathInputSchema.parse(input)));
 }

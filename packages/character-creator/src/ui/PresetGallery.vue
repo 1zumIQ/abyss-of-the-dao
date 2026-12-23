@@ -3,7 +3,7 @@ import { ccText } from '../i18n';
 import { computed, ref } from 'vue';
 import ShowMore from './ShowMore.vue';
 import { usePaged } from './paged';
-import type { OpeningPresetData } from '@daoyuan/domain/opening/contracts';
+import { openingBody, type OpeningPresetData } from '@daoyuan/domain/opening/contracts';
 import { getOpeningDirectoryPreset } from '@daoyuan/domain/opening/directory';
 import type { OpeningDirectoryClientState } from '../directory/client';
 import { modeLabels, summarizeValue } from './fields';
@@ -32,7 +32,7 @@ function identityOf(preset: OpeningPresetData) {
   return [preset.values.protagonist?.name, preset.values.protagonist?.race, preset.values.protagonist?.gender, preset.values.protagonist?.realm].filter(Boolean).join(' · ');
 }
 function summaryOf(preset: OpeningPresetData) {
-  if (preset.values.opening) return preset.values.opening.kind === 'fixed' ? preset.values.opening.text : preset.values.opening.scene;
+  if (preset.values.opening) return openingBody(preset.values.opening);
   return preset.values.protagonist?.identity || preset.values.protagonist?.appearance
     || (preset.scope === 'partial' ? preset.values.companion?.backstory || preset.values.companion?.personality || '' : '');
 }

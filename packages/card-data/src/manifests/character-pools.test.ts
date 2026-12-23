@@ -6,7 +6,6 @@ import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
 import { decodeSourceBookEntries } from '@daoyuan/data/source-json';
 
 import {
-  WORKSHOP_CHARACTER_POOL_SLOTS,
   WORKSHOP_LEGACY_CHARACTER_POOLS_BY_CORE_VERSION,
   getWorkshopLegacyCharacterPools,
 } from '@daoyuan/card-data/character-pools';
@@ -29,15 +28,12 @@ describe('Workshop legacy character pools', () => {
   });
 
   it('publishes the exact eight-slot browser-safe pool for each supported core', () => {
-    expect(WORKSHOP_CHARACTER_POOL_SLOTS).toEqual(
-      WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(({ slot }) => slot),
-    );
     for (const coreVersion of WORKSHOP_CHARACTER_POOL_CORE_VERSIONS) {
       const pools = getWorkshopLegacyCharacterPools(coreVersion);
       expect(pools).toBe(
         WORKSHOP_LEGACY_CHARACTER_POOLS_BY_CORE_VERSION[coreVersion],
       );
-      expect(pools).toHaveLength(WORKSHOP_CHARACTER_POOL_SLOTS.length);
+      expect(pools).toHaveLength(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.length);
       expect(pools?.every((pool) => pool.length > 0)).toBe(true);
       expect(Object.isFrozen(pools)).toBe(true);
       expect(pools?.every(Object.isFrozen)).toBe(true);

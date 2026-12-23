@@ -2,6 +2,7 @@ import 'server-only';
 
 import { and, eq, sql } from 'drizzle-orm';
 
+import { workshopAssetId } from '@daoyuan/content/workshop-identity';
 import {
   publicationAttemptDataSchemaV1,
   type PublicationAttemptDataV1,
@@ -23,7 +24,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   decodePersistedPublicationBuildPlan,
-  decodePersistedPublicationFailure,
+  decodeOptionalPersistedPublicationFailure,
 } from '../canonical';
 import type {
   PublicationFence,
@@ -86,44 +87,35 @@ export type PublicationStateRow = Pick<PublicationRow, keyof typeof publicationS
 export type AttemptRow = typeof workshopPublicationAttempts.$inferSelect;
 export type ObjectRow = typeof workshopReleasePublicationObjectLineage.$inferSelect;
 
-type PublicationLineageColumns = Pick<PublicationRow,
-  | 'plannedReleaseId'
-  | 'releasePublicationId'
-  | 'approvalDecisionId'
-  | 'submissionId'
-  | 'packageRecordId'
-  | 'workItemId'
-  | 'snapshotId'
-  | 'snapshotHash'
-  | 'validationRunId'
-  | 'rulesetVersion'
-  | 'reportHash'
-  | 'contentHash'
-  | 'packageId'
-  | 'version'
-  | 'baseReleaseId'
->;
+type SourceLineage = FrozenPublicationPlan['sourceLineage'];
+
+/** Whether a row repeats exactly the approval lineage its plan froze. */
+export function sameSourceLineage(
+  row: Pick<PublicationRow, keyof SourceLineage>,
+  lineage: SourceLineage,
+): boolean {
+  return row.releasePublicationId === lineage.releasePublicationId
+    && row.approvalDecisionId === lineage.approvalDecisionId
+    && row.submissionId === lineage.submissionId
+    && row.packageRecordId === lineage.packageRecordId
+    && row.workItemId === lineage.workItemId
+    && row.snapshotId === lineage.snapshotId
+    && row.snapshotHash === lineage.snapshotHash
+    && row.validationRunId === lineage.validationRunId
+    && row.rulesetVersion === lineage.rulesetVersion
+    && row.reportHash === lineage.reportHash
+    && row.contentHash === lineage.contentHash
+    && row.packageId === lineage.packageId
+    && row.version === lineage.version
+    && row.baseReleaseId === lineage.baseReleaseId;
+}
 
 /** Whether a frozen plan names exactly the publication's relational approval lineage. */
 export function publicationPlanMatchesLineage(
-  row: PublicationLineageColumns,
+  row: Pick<PublicationRow, keyof SourceLineage | 'plannedReleaseId'>,
   plan: Pick<FrozenPublicationPlan, 'plannedReleaseId' | 'sourceLineage'>,
 ): boolean {
-  return row.plannedReleaseId === plan.plannedReleaseId
-    && row.releasePublicationId === plan.sourceLineage.releasePublicationId
-    && row.approvalDecisionId === plan.sourceLineage.approvalDecisionId
-    && row.submissionId === plan.sourceLineage.submissionId
-    && row.packageRecordId === plan.sourceLineage.packageRecordId
-    && row.workItemId === plan.sourceLineage.workItemId
-    && row.snapshotId === plan.sourceLineage.snapshotId
-    && row.snapshotHash === plan.sourceLineage.snapshotHash
-    && row.validationRunId === plan.sourceLineage.validationRunId
-    && row.rulesetVersion === plan.sourceLineage.rulesetVersion
-    && row.reportHash === plan.sourceLineage.reportHash
-    && row.contentHash === plan.sourceLineage.contentHash
-    && row.packageId === plan.sourceLineage.packageId
-    && row.version === plan.sourceLineage.version
-    && row.baseReleaseId === plan.sourceLineage.baseReleaseId;
+  return row.plannedReleaseId === plan.plannedReleaseId && sameSourceLineage(row, plan.sourceLineage);
 }
 
 export function decodePlanEnvelope(row: PublicationRow): PublicationPlanningRead['buildPlan'] {
@@ -146,14 +138,6 @@ export function decodePlan(row: PublicationRow) {
 }
 
 export function mapAttempt(row: AttemptRow): PublicationAttemptDataV1 {
-  if (
-    (row.failureEnvelope === null) !== (row.failureHash === null)
-  ) {
-    throw new TypeError('Publication attempt failure identity is invalid');
-  }
-  const failureEnvelope = row.failureEnvelope === null
-    ? null
-    : decodePersistedPublicationFailure(row.failureEnvelope, row.failureHash!);
   return publicationAttemptDataSchemaV1.parse({
     attemptId: row.attemptId,
     releasePublicationId: row.releasePublicationId,
@@ -163,7 +147,7 @@ export function mapAttempt(row: AttemptRow): PublicationAttemptDataV1 {
     createdAt: row.createdAt.toISOString(),
     startedAt: row.startedAt === null ? null : row.startedAt.toISOString(),
     finishedAt: row.finishedAt === null ? null : row.finishedAt.toISOString(),
-    failure: failureEnvelope,
+    failure: decodeOptionalPersistedPublicationFailure(row.failureEnvelope, row.failureHash),
   });
 }
 
@@ -210,7 +194,7 @@ function objectDescriptor(row: ObjectRow) {
   }
   return {
     kind: 'asset' as const,
-    assetId: `asset_${row.assetId}`,
+    assetId: workshopAssetId(row.assetId),
     normalizerVersion: row.normalizerVersion,
     blobId: row.blobId,
     sha256: row.sha256,

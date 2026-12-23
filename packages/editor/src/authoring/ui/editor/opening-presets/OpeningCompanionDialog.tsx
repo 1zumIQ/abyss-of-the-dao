@@ -2,8 +2,6 @@
 import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import {
-  OPENING_LINE_MAX_LENGTH,
-  OPENING_PARAGRAPH_MAX_LENGTH,
   type Companion,
 } from '@daoyuan/domain/opening/contracts';
 import { getCompanionFields } from '@daoyuan/release-presentation/domain/opening-preset-fields';
@@ -72,14 +70,14 @@ export function OpeningCompanionDialog({ value, index, count, disabled, idPrefix
             {lines.map((field) => (
               <div key={field.key} className="c-opening-field">
                 <label className="c-opening-label" htmlFor={id(field.key)}>{field.label}</label>
-                <Input id={id(field.key)} value={value[field.key] ?? ''} placeholder={placeholder(field)} disabled={disabled} {...codePointLimit(field.maxLength ?? OPENING_LINE_MAX_LENGTH)} onChange={(event) => change(field.key, event.currentTarget.value)} />
+                <Input id={id(field.key)} value={value[field.key] ?? ''} placeholder={placeholder(field)} disabled={disabled} {...codePointLimit(field.maxLength)} onChange={(event) => change(field.key, event.currentTarget.value)} />
               </div>
             ))}
           </div>
           {paragraphs.map((field) => (
             <div key={field.key} className="c-opening-field">
               <label className="c-opening-label" htmlFor={id(field.key)}>{field.label}</label>
-              <Textarea id={id(field.key)} className="c-opening-dialog__para" rows={2} value={value[field.key] ?? ''} placeholder={field.label} disabled={disabled} {...codePointLimit(OPENING_PARAGRAPH_MAX_LENGTH)} onChange={(event) => change(field.key, event.currentTarget.value)} />
+              <Textarea id={id(field.key)} className="c-opening-dialog__para" rows={2} value={value[field.key] ?? ''} placeholder={field.label} disabled={disabled} {...codePointLimit(field.maxLength)} onChange={(event) => change(field.key, event.currentTarget.value)} />
             </div>
           ))}
         </div>

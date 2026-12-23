@@ -3,10 +3,8 @@ import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent } from 'react';
-import type { Route } from 'next';
 import { Badge } from '@daoyuan/ui/badge';
-import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
-import { isWorkshopEntryPath, workshopRouteKindOfPath } from '@daoyuan/content/wiki-dataset/routes';
+import { isWorkshopEntryPath, parseBuiltinDetailPath, workshopRouteKindOfPath } from '@daoyuan/content/wiki-dataset/routes';
 import { LoadingSkeleton } from '@/shared/shell/LoadingSkeleton';
 import {
   isCurrentDocumentLocation,
@@ -21,20 +19,23 @@ import {
   replacePortraitSearchParam,
   resolvePortraitRouteStateFromLocation,
 } from '@daoyuan/content/character/routes';
-import type { CharacterTermLinkSource, LoreTermLinkSource } from '@daoyuan/content/terms/domain';
+import {
+  characterTerms,
+  type CharacterTermLinkSource,
+  type LoreTermLinkSource,
+} from '@daoyuan/content/terms/domain';
 import {
   characterEntryPortrait,
   characterEntryPortraitVariants,
   characterEntryTermLinks,
   characterEntryView,
   type CharacterEntry,
-  type CharacterNeighbour,
 } from '@/features/modal/character/character-entry';
 import { CharacterEntryFacts } from '@/features/modal/character/CharacterEntryFacts';
 import { CharacterGenderSymbol } from '@/shared/character/CharacterGenderSymbol';
 import { PortraitVariantToggle } from './PortraitVariantToggle';
 import { TextAvatar } from '@/shared/character/TextAvatar';
-import type { ListNeighbours } from '@/shared/catalog/list-neighbours';
+import type { CharacterNeighbour, ListNeighbours } from '@/shared/catalog/list-neighbours';
 import { MarkdownSection } from '@/shared/terms/MarkdownSection';
 import { messages as workshopMessages } from '@/shared/workshop/messages';
 import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
@@ -48,6 +49,8 @@ import { ApplauseButton, ApplauseStatsPopover } from '@daoyuan/applause/ui';
 import { useApplauseCharacterConsumer } from '@daoyuan/applause/client/provider';
 import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';
 import { useImageComponents } from '@daoyuan/ui/image/components';
+import { DetailBottomNavigation } from '@/shared/shell/DetailBottomNavigation';
+import { ReaderSeparator } from '@/shared/shell/ReaderSeparator';
 
 type StandaloneCharacterPageProps = {
   entry: CharacterEntry;
@@ -64,17 +67,12 @@ type StandaloneCharacterPageProps = {
 const EMPTY_LORE_ENTRIES: readonly LoreTermLinkSource[] = [];
 const EMPTY_CHARACTER_LINKS: readonly CharacterTermLinkSource[] = [];
 const NO_NEIGHBOURS: ListNeighbours<CharacterNeighbour> = { previous: null, next: null };
-const NO_CHARACTER_NAMES: string[] = [];
 
 /** A builtin or Workshop character detail page. */
 function isCharacterDetailPath(pathname: string): boolean {
   if (isWorkshopEntryPath(pathname)) return workshopRouteKindOfPath(pathname) === 'character';
-  const [version, section, name, ...rest] = pathname.split('/').filter(Boolean);
-  return section === 'characters'
-    && name !== undefined
-    && rest.length === 0
-    && version !== undefined
-    && normalizeVersionKey(version) !== undefined;
+  const route = parseBuiltinDetailPath(pathname);
+  return route?.kind === 'character' && normalizeVersionKey(route.version) !== undefined;
 }
 
 export function StandaloneCharacterPage(props: StandaloneCharacterPageProps) {
@@ -133,8 +131,8 @@ function StandaloneCharacterPageContent({
     [characterLinks, entry, loreEntriesForLinks],
   );
   const excludedNames = useMemo(
-    () => new Set([view.name, ...view.aliases.filter(Boolean)]),
-    [view.aliases, view.name],
+    () => new Set(characterTerms(view)),
+    [view],
   );
   const identityLabel = view.tagline || t('unknownIdentity');
 
@@ -302,15 +300,10 @@ function StandaloneCharacterPageContent({
             </div>
 
             <CharacterEntryFacts entry={entry} />
-            <div className="c-character-detail__separator" role="separator" aria-orientation="horizontal">
-              <div className="c-character-detail__separator-line" />
-              <span className="c-character-detail__separator-icon">✦</span>
-              <div className="c-character-detail__separator-line" />
-            </div>
+            <ReaderSeparator />
             <MarkdownSection
               sourceKind={entry.kind}
               value={view.body}
-              characterNames={NO_CHARACTER_NAMES}
               excludeNames={excludedNames}
               characterLinks={termLinks.characters}
               loreLinks={termLinks.lore}
@@ -318,40 +311,14 @@ function StandaloneCharacterPageContent({
               navigateTermHref={pushCharacterHref}
             />
 
-            {(prevChar || nextChar) && (
-              <div className="c-character-detail__bottom-nav" role="navigation" aria-label={t('characterNavigation')}>
-                {prevChar ? (
-                  <IntentPrefetchLink
-                    href={prevChar.path as Route}
-                    prefetchMode="full"
-                    className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--prev"
-                  >
-                    <span className="c-character-detail__bottom-nav-label">{t('previousCharacter')}</span>
-                    <span className="c-character-detail__bottom-nav-name">{prevChar.name}</span>
-                  </IntentPrefetchLink>
-                ) : (
-                  <div className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--disabled">
-                    <span className="c-character-detail__bottom-nav-label">{t('previousCharacter')}</span>
-                    <span className="c-character-detail__bottom-nav-name">{t('none')}</span>
-                  </div>
-                )}
-                {nextChar ? (
-                  <IntentPrefetchLink
-                    href={nextChar.path as Route}
-                    prefetchMode="full"
-                    className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--next"
-                  >
-                    <span className="c-character-detail__bottom-nav-label">{t('nextCharacter')}</span>
-                    <span className="c-character-detail__bottom-nav-name">{nextChar.name}</span>
-                  </IntentPrefetchLink>
-                ) : (
-                  <div className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--disabled">
-                    <span className="c-character-detail__bottom-nav-label">{t('nextCharacter')}</span>
-                    <span className="c-character-detail__bottom-nav-name">{t('none')}</span>
-                  </div>
-                )}
-              </div>
-            )}
+            <DetailBottomNavigation
+              label={t('characterNavigation')}
+              previousLabel={t('previousCharacter')}
+              nextLabel={t('nextCharacter')}
+              noneLabel={t('none')}
+              previous={prevChar && { name: prevChar.name, href: prevChar.path }}
+              next={nextChar && { name: nextChar.name, href: nextChar.path }}
+            />
           </section>
         </article>
       </div>

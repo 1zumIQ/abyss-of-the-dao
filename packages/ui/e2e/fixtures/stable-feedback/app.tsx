@@ -1,7 +1,9 @@
 import { createRoot } from 'react-dom/client';
+import { Checkbox } from '@daoyuan/ui/checkbox';
 import { Dialog, DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
+import { Separator } from '@daoyuan/ui/separator';
 
 const selectFixture = window.location.pathname === '/native-select';
 
@@ -12,6 +14,12 @@ createRoot(document.getElementById('root')!).render(
         <DialogTitle>Retract every message of this send?</DialogTitle>
       </DialogContent>
     </Dialog>
+  ) : window.location.pathname === '/state-variants' ? (
+    <main style={{ width: '18rem' }}>
+      <Checkbox aria-label="Chosen" defaultChecked />
+      <Checkbox aria-label="Not chosen" />
+      <Separator decorative={false} />
+    </main>
   ) : window.location.pathname === '/disclosure' ? (
     <main>
       <details className="c-disclosure">

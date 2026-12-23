@@ -1,11 +1,11 @@
 'use client';
 
 import useSWR from 'swr';
-import { Copy, Megaphone, Trash2 } from 'lucide-react';
+import { Megaphone, Trash2 } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
-import { writeClipboardText } from '@daoyuan/ui/clipboard';
 import { DropdownMenuItem } from '@daoyuan/ui/dropdown-menu';
+import { ListRowMenu, ListRowMenuCopy } from '@daoyuan/ui/list-controls';
 import { adminAnnouncementPollFilterSchema, type AdminAnnouncementPage, type AdminNotificationCursor } from '@daoyuan/notifications/contracts';
 
 import {
@@ -13,7 +13,6 @@ import {
   AdministrationDot,
   AdministrationFilter,
   AdministrationPager,
-  AdministrationRowMenu,
   AdministrationSearch,
   AdministrationTable,
   AdministrationToolbar,
@@ -54,6 +53,8 @@ export function AnnouncementList({ url, busy, onOpen, renderTabs, onAccessFailur
   );
   const filtered = search !== '' || polls !== 'all';
   const data = state.data;
+  // A failed refresh pauses the rows, so a menu left open must not act on them.
+  const paused = busy || state.error !== undefined;
 
   return <ListState
     state={state}
@@ -112,10 +113,10 @@ export function AnnouncementList({ url, busy, onOpen, renderTabs, onAccessFailur
                 <Button size="sm" variant="outline" disabled={busy} aria-label={`${copy('edit')}: ${announcement.title}`} onClick={() => onOpen(announcement.id, 'edit')}>
                   {copy('edit')}
                 </Button>
-                <AdministrationRowMenu label={copy('moreFor', { title: announcement.title })} disabled={busy}>
-                  <DropdownMenuItem onSelect={() => { void writeClipboardText(announcement.id, { operation: 'copy_notification_id' }); }}><Copy aria-hidden="true" />{copy('copyId')}</DropdownMenuItem>
+                <ListRowMenu label={copy('moreFor', { title: announcement.title })} disabled={paused}>
+                  <ListRowMenuCopy label={copy('copyId')} operation="copy_notification_id" value={announcement.id} />
                   <DropdownMenuItem data-tone="danger" onSelect={() => onOpen(announcement.id, 'delete')}><Trash2 aria-hidden="true" />{copy('delete')}</DropdownMenuItem>
-                </AdministrationRowMenu>
+                </ListRowMenu>
               </div>
             </td>
           </tr>)}

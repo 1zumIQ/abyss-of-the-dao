@@ -101,86 +101,140 @@ export function inspectWorkshopMarkdownResources(
   });
 }
 
-function assertPlainFunctionIdentifier(node: FunctionNode): void {
-  if (node.value.includes('\\') || node.unclosed) {
-    throw new TypeError('Workshop CSS resource syntax is unsupported');
-  }
-}
-
 function assertClosedValueNode(node: CssValueNode): void {
   if ('unclosed' in node && node.unclosed) {
     throw new TypeError('Workshop CSS resource syntax is unsupported');
   }
 }
 
-type CssDestination = Readonly<{ value: string | null }>;
+/** One resource a stylesheet loads. The value is null when its syntax names no fixed destination. */
+type WorkshopCssDestination = Readonly<{
+  value: string | null;
+  /** Rewrites the destination in place; null where there is nothing to rewrite. */
+  replace: ((replacement: string) => void) | null;
+}>;
 
-function functionArgumentDestination(node: FunctionNode): CssDestination {
-  if (node.nodes.length === 0) return { value: '' };
-  if (node.nodes.length === 1) {
-    const destination = node.nodes[0];
-    if (destination?.type === 'string' || destination?.type === 'word') {
-      if (destination.type === 'word' && /[()]/u.test(destination.value)) {
-        return { value: null };
-      }
-      if ('unclosed' in destination && destination.unclosed) {
-        throw new TypeError('Workshop CSS resource syntax is unsupported');
-      }
-      return { value: destination.value };
-    }
-    return { value: null };
+const UNRESOLVED_CSS_DESTINATION: WorkshopCssDestination = Object.freeze({ value: null, replace: null });
+
+function nodeDestination(node: CssValueNode & { value: string }): WorkshopCssDestination {
+  assertClosedValueNode(node);
+  return { value: node.value, replace: (replacement) => { node.value = replacement; } };
+}
+
+/**
+ * postcss-value-parser special-cases only lowercase url(), so the same bare
+ * destination can be represented either as one word or as contiguous
+ * word/div nodes. Treat the latter as one argument without falling back to
+ * raw-text matching, then normalize only that argument when rewriting.
+ */
+function functionArgumentDestination(node: FunctionNode): WorkshopCssDestination {
+  const [first] = node.nodes;
+  const last = node.nodes.at(-1);
+  if (!first || !last) return { value: '', replace: null };
+  if (first === last) {
+    if (first.type !== 'string' && first.type !== 'word') return UNRESOLVED_CSS_DESTINATION;
+    // Lowercase url() is tokenized in legacy URL mode by value-parser, so a
+    // nested var()/env()/attr() can surface as a truncated bare word instead
+    // of a FunctionNode. Unescaped parentheses are not valid in a bare CSS
+    // URL; reject them here instead of treating dynamic input as a path.
+    if (first.type === 'word' && /[()]/u.test(first.value)) return UNRESOLVED_CSS_DESTINATION;
+    return nodeDestination(first);
   }
   const contiguous = node.nodes.every((child, index, nodes) => (
     (child.type === 'word' || child.type === 'div')
     && (child.type !== 'div' || (child.before === '' && child.after === ''))
     && (index === 0 || nodes[index - 1]?.sourceEndIndex === child.sourceIndex)
   ));
-  return contiguous
-    ? { value: valueParser.stringify(node.nodes) }
-    : { value: null };
+  if (!contiguous) return UNRESOLVED_CSS_DESTINATION;
+  return {
+    value: valueParser.stringify(node.nodes),
+    replace(replacement) {
+      node.nodes.splice(0, node.nodes.length, {
+        type: 'word',
+        value: replacement,
+        sourceIndex: first.sourceIndex,
+        sourceEndIndex: last.sourceEndIndex,
+      });
+    },
+  };
 }
 
-function cssDestinations(node: FunctionNode): readonly CssDestination[] {
+function cssDestinations(node: FunctionNode): readonly WorkshopCssDestination[] {
   const name = node.value.toLowerCase();
-  if (name === 'url' || name === 'src') {
-    return [functionArgumentDestination(node)];
-  }
-  if (
-    name === 'image'
-    || name === 'image-set'
-    || name === '-webkit-image-set'
-  ) {
-    return node.nodes
-      .filter((child) => child.type === 'string')
-      .map((child) => ({ value: child.value }));
+  if (name === 'url' || name === 'src') return [functionArgumentDestination(node)];
+  if (name === 'image' || name === 'image-set' || name === '-webkit-image-set') {
+    return node.nodes.filter((child) => child.type === 'string').map(nodeDestination);
   }
   return [];
 }
 
-const dynamicFunctions = new Set(['attr', 'env', 'var']);
+const DYNAMIC_FUNCTIONS = new Set(['attr', 'env', 'var']);
 
-function inspectCssValue(
+/** Visits the destinations of one value; returns the value rewritten, or null when nothing was. */
+function walkCssValue(
   source: string,
   dynamicAllowed: boolean,
-  onDestination: (destination: CssDestination) => void,
-  onUnresolvedDynamic: () => void,
-): void {
-  valueParser(source).walk((node) => {
+  onDestination: (destination: WorkshopCssDestination) => void,
+): string | null {
+  const parsed = valueParser(source);
+  let changed = false;
+  parsed.walk((node) => {
     assertClosedValueNode(node);
     if (node.type !== 'function') return;
-    assertPlainFunctionIdentifier(node);
-    cssDestinations(node).forEach(onDestination);
-    if (!dynamicAllowed && dynamicFunctions.has(node.value.toLowerCase())) {
-      onUnresolvedDynamic();
+    if (node.value.includes('\\')) throw new TypeError('Workshop CSS resource syntax is unsupported');
+    for (const { value, replace } of cssDestinations(node)) {
+      onDestination({
+        value,
+        replace: replace && ((replacement) => {
+          replace(replacement);
+          changed = true;
+        }),
+      });
+    }
+    const name = node.value.toLowerCase();
+    if (!dynamicAllowed && DYNAMIC_FUNCTIONS.has(name)) {
+      onDestination(UNRESOLVED_CSS_DESTINATION);
       return false;
     }
-    if (
-      node.value.toLowerCase() === 'url'
-      || node.value.toLowerCase() === 'src'
-    ) {
-      return false;
+    // url()/src() own their complete argument. Do not emit a duplicate
+    // dynamic finding for url(var(...)); the null destination already
+    // represents the unresolved resource.
+    return name === 'url' || name === 'src' ? false : undefined;
+  });
+  return changed ? valueParser.stringify(parsed.nodes) : null;
+}
+
+/**
+ * The grammar of every resource a stylesheet loads, for inspection and for
+ * rewriting: at-rule parameters first, then declarations. A substitution
+ * function outside a custom property is an unresolved destination. `@import`
+ * is reported apart and never rewritten. Throws a TypeError for syntax that
+ * could hide a resource. The caller parses, so each keeps its own options.
+ */
+export function walkWorkshopCssResources(root: postcss.Root, visitor: Readonly<{
+  onImport?(rule: postcss.AtRule): void;
+  onDestination(destination: WorkshopCssDestination, node: postcss.AtRule | postcss.Declaration): void;
+}>): void {
+  root.walkAtRules((rule) => {
+    if (rule.name.includes('\\') || rule.params.includes('\\')) {
+      throw new TypeError('Workshop CSS resource syntax is unsupported');
     }
-    return undefined;
+  });
+  root.walkAtRules((rule) => {
+    if (rule.name.toLowerCase() === 'import') {
+      visitor.onImport?.(rule);
+      return;
+    }
+    const params = walkCssValue(rule.params, false, (destination) => visitor.onDestination(destination, rule));
+    if (params !== null) rule.params = params;
+  });
+  root.walkDecls((declaration) => {
+    const value = walkCssValue(
+      declaration.value,
+      declaration.prop.startsWith('--'),
+      (destination) => visitor.onDestination(destination, declaration),
+    );
+    if (value !== null) declaration.value = value;
   });
 }
 
@@ -197,45 +251,22 @@ function cssRange(
 export function inspectWorkshopCssResources(
   source: string,
 ): WorkshopCssResourceInspection {
-  const root = postcss.parse(source, { from: undefined });
   const references: WorkshopCssResourceInspection['references'][number][] = [];
   const importRanges: WorkshopResourceReferenceTextRange[] = [];
-  root.walkAtRules((rule) => {
-    if (rule.name.includes('\\') || rule.params.includes('\\')) {
-      throw new TypeError('Workshop CSS resource syntax is unsupported');
-    }
-    const textRange = cssRange(rule.source);
-    if (rule.name.toLowerCase() === 'import') {
+  // Without `map: false` PostCSS also reads an inline source map and refuses
+  // the stylesheet when that is malformed. The rewriter does not read it.
+  walkWorkshopCssResources(postcss.parse(source, { from: undefined }), {
+    onImport(rule) {
+      const textRange = cssRange(rule.source);
       if (textRange) importRanges.push(textRange);
-      return;
-    }
-    inspectCssValue(
-      rule.params,
-      false,
-      ({ value: destination }) => references.push({
+    },
+    onDestination({ value: destination }, node) {
+      const textRange = cssRange(node.source);
+      references.push({
         destination,
         ...(textRange === undefined ? {} : { textRange }),
-      }),
-      () => references.push({
-        destination: null,
-        ...(textRange === undefined ? {} : { textRange }),
-      }),
-    );
-  });
-  root.walkDecls((declaration) => {
-    const textRange = cssRange(declaration.source);
-    inspectCssValue(
-      declaration.value,
-      declaration.prop.startsWith('--'),
-      ({ value: destination }) => references.push({
-        destination,
-        ...(textRange === undefined ? {} : { textRange }),
-      }),
-      () => references.push({
-        destination: null,
-        ...(textRange === undefined ? {} : { textRange }),
-      }),
-    );
+      });
+    },
   });
   return Object.freeze({
     references: Object.freeze(references),

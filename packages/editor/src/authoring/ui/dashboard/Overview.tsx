@@ -5,7 +5,7 @@ import { memo } from 'react';
 import type {
   WorkshopAuthoringDashboardV1,
 } from '@daoyuan/editor/authoring/domain';
-import type { WorkshopAuthoringDashboardPageV1 } from '@daoyuan/editor/authoring/domain/dashboard-page';
+import type { AuthoringDashboardStat, WorkshopAuthoringDashboardPageV1 } from '@daoyuan/editor/authoring/domain/dashboard-page';
 
 import {
   StatIcon,
@@ -13,14 +13,12 @@ import {
 } from './Icons';
 import { QuotaMeter } from './QuotaMeter';
 
-export type DashboardStatFilter = 'owned' | 'dlc' | 'drafts' | 'review' | 'published';
-
 export interface OverviewProps {
-  activeStat: DashboardStatFilter | null;
+  activeStat: AuthoringDashboardStat | null;
   /** Null while another ownership scope's counts load. */
   counts: WorkshopAuthoringDashboardPageV1['counts'] | null;
   usage: WorkshopAuthoringDashboardV1['usage'];
-  onToggleStat: (stat: DashboardStatFilter) => void;
+  onToggleStat: (stat: AuthoringDashboardStat) => void;
 }
 
 export const Overview = memo(function Overview({
@@ -30,7 +28,7 @@ export const Overview = memo(function Overview({
   onToggleStat,
 }: OverviewProps) {
   const translateCopy = useTranslations(messages);
-  const items: readonly { key: DashboardStatFilter; label: string; icon: StatIconName; count: number | undefined }[] = [
+  const items: readonly { key: AuthoringDashboardStat; label: string; icon: StatIconName; count: number | undefined }[] = [
     { key: 'owned', label: 'MOD', icon: 'layers', count: counts?.modCount },
     { key: 'dlc', label: 'DLC', icon: 'puzzle', count: counts?.manageableDlcCount },
     { key: 'drafts', label: translateCopy('dashboardStatItems.drafting'), icon: 'file', count: counts?.mutableDraftCount },

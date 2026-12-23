@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { CLOUDFLARE_API_URL } from '@daoyuan/cli/cloudflare-api';
+import { readWranglerAuthToken } from '@daoyuan/cloudflare-waf/waf-client';
 import {
   termIndexCodec,
   type TermIndex,
@@ -17,11 +19,16 @@ import { ScriptPublishError, ScriptPublishProgress } from './script-publish-outc
 import {
   LATEST_CACHE_CONTROL,
   RELEASE_CACHE_CONTROL,
+  SCRIPT_BUNDLES,
+  SCRIPT_MANIFEST_FILE,
   createScriptReleaseId,
-  createScriptReleaseManifest,
-  trimScriptOrigin,
   decodeScriptReleaseManifestJson,
+  scriptLatestPrefix,
+  scriptPackagePaths,
+  scriptReleasePrefix,
   serializeScriptReleaseManifest,
+  serializeTermIndex,
+  trimScriptOrigin,
   type ScriptChannel,
   type ScriptReleaseManifest,
 } from './script-release-manifest';
@@ -33,15 +40,12 @@ import {
   type VerifyPublishedLatestPackage,
 } from '../cdn/script-cdn-delivery';
 import { REGION_MARKER_KEY, REGION_MARKER_CACHE_CONTROL } from '../cdn/script-cdn-region-rules';
-import { readWranglerAuthToken } from '../cdn/script-cloudflare-auth';
 import { assertTermWidgetLoaderVariant } from '../build/script-loader-variant';
-
-export { LATEST_CACHE_CONTROL, RELEASE_CACHE_CONTROL };
 
 const execFileAsync = promisify(execFile);
 const scriptsAppRoot = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
 const root = path.resolve(scriptsAppRoot, '../..');
-const DEFAULT_BUCKET = 'daoyuan';
+const BUCKET = 'daoyuan';
 const WRANGLER_RETRY_DELAYS_MS = [1_000, 2_000, 4_000] as const;
 
 type ScriptUpload = {
@@ -55,8 +59,6 @@ type PublishScriptArgs = {
   channel: ScriptChannel;
   appOrigin?: string;
   assetOrigin: string;
-  bucket: string;
-  zoneId?: string;
   releaseId?: string;
   gitSha?: string;
   allowDirty: boolean;
@@ -79,7 +81,7 @@ export type PublishScriptAssetsOptions = Partial<PublishScriptArgs> & {
   log?: (message: string) => void;
 };
 
-type LocalPackageFile = {
+type PackageFile = {
   relativePath: string;
   bytes: Buffer;
   contentType: ScriptUpload['contentType'];
@@ -87,14 +89,13 @@ type LocalPackageFile = {
 
 export async function publishScriptAssets(options: PublishScriptAssetsOptions): Promise<void> {
   const channel = options.channel ?? 'prod';
-  const bucket = options.bucket ?? DEFAULT_BUCKET;
   const environment = options.environment ?? process.env;
   const assetOrigin = trimScriptOrigin(options.assetOrigin ?? DEFAULT_SCRIPT_CDN_ORIGIN);
   const appOrigin = trimScriptOrigin(options.appOrigin ?? (
     channel === 'prod' ? DEFAULT_SCRIPT_PROD_APP_ORIGIN : ''
   ));
-  const uploadObject = options.uploadObject ?? ((upload) => defaultUploadObject(bucket, upload, environment));
-  const downloadObject = options.downloadObject ?? ((key) => defaultDownloadObject(bucket, key, environment));
+  const uploadObject = options.uploadObject ?? ((upload) => defaultUploadObject(upload, environment));
+  const downloadObject = options.downloadObject ?? ((key) => defaultDownloadObject(key, environment));
   const objectExists = options.objectExists ?? (async (key) => {
     try {
       await downloadObject(key);
@@ -104,12 +105,7 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
     }
   });
   const purgeLatestPrefix = options.purgeLatestPrefix ?? ((purgeChannel) => (
-    defaultPurgeLatestPrefix(
-      purgeChannel,
-      assetOrigin,
-      options.zoneId ?? environment.CLOUDFLARE_ZONE_ID,
-      environment,
-    )
+    defaultPurgeLatestPrefix(purgeChannel, assetOrigin, environment)
   ));
   const verifyLatestPackage = options.verifyLatestPackage ?? verifyPublishedLatestPackage;
   const log = options.log ?? ((message) => console.log(message));
@@ -150,24 +146,17 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
   const gitSha = options.gitSha ?? await (options.getGitSha ?? (() => defaultGitSha(environment)))();
   const releaseId = options.releaseId ?? createScriptReleaseId(options.now?.() ?? new Date(), gitSha);
   const packageRoot = getScriptOutputPaths(options.outputRoot ?? scriptsAppRoot, channel).channelRoot;
-  const files = readLocalPackageFiles(packageRoot);
-  const sourceManifest = readLocalManifest(packageRoot);
-  const manifest = createScriptReleaseManifest({
-    channel,
-    releaseId,
-    gitSha,
-    generatedAt: sourceManifest.generatedAt,
-    assetOrigin,
-    appOrigin,
-    includeApplause: sourceManifest.files.applause !== undefined,
-    includeWorkshop: sourceManifest.files.workshop !== undefined,
-    includeWorkshopSentry: sourceManifest.files.workshopSentry !== undefined,
-  });
-  const filesWithManifest = replaceManifestFile(
-    rewriteTermIndexFiles(files, { assetOrigin, appOrigin }),
+  // The package may be older than this checkout, so its own manifest names the
+  // files; publishing sets only the release identity and origins.
+  const manifest: ScriptReleaseManifest = {
+    ...readLocalManifest(packageRoot, channel), releaseId, gitSha, assetOrigin, appOrigin,
+  };
+  const files = await readPackageFiles(
     manifest,
+    async (relativePath) => fs.readFileSync(path.join(packageRoot, relativePath)),
+    (index) => rebaseTermIndex(index, { assetOrigin, appOrigin }),
   );
-  assertTermWidgetLoaderVariant(channel, filesWithManifest);
+  assertTermWidgetLoaderVariant(channel, files);
 
   const progress = new ScriptPublishProgress(channel, releaseId);
   try {
@@ -175,7 +164,7 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
     await uploadReleasePackage({
       channel,
       releaseId,
-      files: filesWithManifest,
+      files,
       uploadObject,
       dryRun,
       log,
@@ -191,7 +180,7 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
     });
     await uploadLatestPackage({
       channel,
-      files: filesWithManifest,
+      files,
       uploadObject,
       dryRun,
       log,
@@ -205,14 +194,14 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
       progress.enter('cdn_purge');
       await purgeLatestPrefix(channel);
       progress.enter('latest_verify');
-      await verifyLatestPackage({ assetOrigin, channel, files: filesWithManifest });
-      log(`[publish:script] verified ${assetOrigin}/scripts/${channel}/latest/`);
+      await verifyLatestPackage({ assetOrigin, channel, files });
+      log(`[publish:script] verified ${assetOrigin}/${scriptLatestPrefix(channel)}/`);
     }
   } catch (error) {
     throw new ScriptPublishError(progress, { cause: error });
   }
 
-  log(`[publish:script] ${channel} latest -> ${assetOrigin}/scripts/${channel}/latest/daoyuan-term-widget.min.js`);
+  log(`[publish:script] ${channel} latest -> ${assetOrigin}/${scriptLatestPrefix(channel)}/${SCRIPT_BUNDLES.loaderMin}`);
 }
 
 async function promoteRelease({
@@ -239,8 +228,8 @@ async function promoteRelease({
   progress: ScriptPublishProgress;
 }): Promise<void> {
   progress.enter('promote_read');
-  const releasePrefix = releaseObjectPrefix(channel, releaseId);
-  const manifestKey = `${releasePrefix}/manifest.json`;
+  const releasePrefix = scriptReleasePrefix(channel, releaseId);
+  const manifestKey = `${releasePrefix}/${SCRIPT_MANIFEST_FILE}`;
   if (!await objectExists(manifestKey)) {
     throw new Error(`Release manifest not found: ${manifestKey}`);
   }
@@ -252,20 +241,10 @@ async function promoteRelease({
       `Release manifest identity mismatch: expected ${channel}/${releaseId}, received ${manifest.channel}/${manifest.releaseId}`,
     );
   }
-  const relativePaths = manifestFilePaths(manifest);
-  const promotedFiles: LocalPackageFile[] = [];
-  for (const relativePath of relativePaths) {
-    const sourceKey = `${releasePrefix}/${relativePath}`;
-    const sourceBytes = relativePath === 'manifest.json'
-      ? manifestSource
-      : await downloadObject(sourceKey);
-    const bytes = normalizePromotedFile(relativePath, sourceBytes, manifest);
-    promotedFiles.push({ relativePath, bytes, contentType: contentTypeForPath(relativePath) });
-  }
-
-  assertTermWidgetLoaderVariant(channel, promotedFiles);
+  const files = await readPackageFiles(manifest, (relativePath) => downloadObject(`${releasePrefix}/${relativePath}`));
+  assertTermWidgetLoaderVariant(channel, files);
   await uploadLatestPackage({
-    channel, files: promotedFiles, uploadObject, dryRun, log, progress, promotedFrom: releasePrefix,
+    channel, files, uploadObject, dryRun, log, progress, promotedFrom: releasePrefix,
   });
 
   if (dryRun) {
@@ -278,12 +257,12 @@ async function promoteRelease({
     await verifyLatestPackage({
       assetOrigin: manifest.assetOrigin,
       channel,
-      files: promotedFiles,
+      files,
     });
-    log(`[publish:script] verified ${manifest.assetOrigin}/scripts/${channel}/latest/`);
+    log(`[publish:script] verified ${manifest.assetOrigin}/${scriptLatestPrefix(channel)}/`);
   }
 
-  log(`[publish:script] promoted ${releaseId} to scripts/${channel}/latest`);
+  log(`[publish:script] promoted ${releaseId} to ${scriptLatestPrefix(channel)}`);
 }
 
 async function uploadReleasePackage({
@@ -297,7 +276,7 @@ async function uploadReleasePackage({
 }: {
   channel: ScriptChannel;
   releaseId: string;
-  files: LocalPackageFile[];
+  files: PackageFile[];
   uploadObject: (upload: ScriptUpload) => Promise<void>;
   dryRun: boolean;
   log: (message: string) => void;
@@ -306,7 +285,7 @@ async function uploadReleasePackage({
   progress.release = { completed: 0, total: files.length };
   for (const file of files) {
     const upload: ScriptUpload = {
-      key: `${releaseObjectPrefix(channel, releaseId)}/${file.relativePath}`,
+      key: `${scriptReleasePrefix(channel, releaseId)}/${file.relativePath}`,
       bytes: file.bytes,
       contentType: file.contentType,
       cacheControl: RELEASE_CACHE_CONTROL,
@@ -332,7 +311,7 @@ async function verifyReleaseManifest({
   dryRun: boolean;
   log: (message: string) => void;
 }): Promise<void> {
-  const manifestKey = `${releaseObjectPrefix(channel, releaseId)}/manifest.json`;
+  const manifestKey = `${scriptReleasePrefix(channel, releaseId)}/${SCRIPT_MANIFEST_FILE}`;
   if (dryRun) {
     log(`[publish:script] dry run: would verify ${manifestKey}`);
     return;
@@ -352,7 +331,7 @@ async function uploadLatestPackage({
   promotedFrom,
 }: {
   channel: ScriptChannel;
-  files: LocalPackageFile[];
+  files: PackageFile[];
   uploadObject: (upload: ScriptUpload) => Promise<void>;
   dryRun: boolean;
   log: (message: string) => void;
@@ -376,7 +355,7 @@ async function uploadLatestPackage({
   progress.latest = { completed: 0, total: files.length };
   for (const file of files) {
     const upload: ScriptUpload = {
-      key: latestObjectKey(channel, file.relativePath),
+      key: `${scriptLatestPrefix(channel)}/${file.relativePath}`,
       bytes: file.bytes,
       contentType: file.contentType,
       cacheControl: LATEST_CACHE_CONTROL,
@@ -391,104 +370,73 @@ async function uploadLatestPackage({
   }
 }
 
-function readLocalPackageFiles(packageRoot: string): LocalPackageFile[] {
+/** The manifest a package was built with. */
+function readLocalManifest(packageRoot: string, channel: ScriptChannel): ScriptReleaseManifest {
   if (!fs.existsSync(packageRoot)) {
     throw new Error(`Script package not found: ${packageRoot}`);
   }
-
-  const manifest = readLocalManifest(packageRoot);
-  return manifestFilePaths(manifest).map((relativePath) => {
-    const pathname = path.join(packageRoot, relativePath);
-    return {
-      relativePath,
-      bytes: fs.readFileSync(pathname),
-      contentType: contentTypeForPath(relativePath),
-    };
-  });
-}
-
-function readLocalManifest(packageRoot: string): ScriptReleaseManifest {
-  const manifestPath = path.join(packageRoot, 'manifest.json');
+  const manifestPath = path.join(packageRoot, SCRIPT_MANIFEST_FILE);
   if (!fs.existsSync(manifestPath)) {
     throw new Error(`Script package manifest not found: ${manifestPath}`);
   }
-  return decodeScriptReleaseManifestJson(fs.readFileSync(manifestPath, 'utf8')).data;
+  const manifest = decodeScriptReleaseManifestJson(fs.readFileSync(manifestPath, 'utf8')).data;
+  if (manifest.channel !== channel) {
+    throw new Error(`Script package channel mismatch: expected ${channel}, received ${manifest.channel}`);
+  }
+  return manifest;
 }
 
-function replaceManifestFile(files: LocalPackageFile[], manifest: ScriptReleaseManifest): LocalPackageFile[] {
-  const manifestBytes = Buffer.from(serializeScriptReleaseManifest(manifest));
-  return files.map((file) => (
-    file.relativePath === 'manifest.json'
-      ? { ...file, bytes: manifestBytes }
-      : file
-  ));
-}
-
-function rewriteTermIndexFiles(
-  files: LocalPackageFile[],
-  {
-    assetOrigin,
-    appOrigin,
-  }: {
-    assetOrigin: string;
-    appOrigin: string;
-  },
-): LocalPackageFile[] {
-  return files.map((file) => (
-    isTermIndexFile(file.relativePath)
-      ? {
-        ...file,
-        bytes: Buffer.from(rewriteTermIndexJson(file.bytes.toString('utf8'), { assetOrigin, appOrigin })),
-      }
-      : file
-  ));
+/**
+ * The files a manifest names, in upload order, ending with that manifest. A
+ * file that is missing, or a term index holding another version than its path
+ * names, fails before anything is uploaded.
+ */
+async function readPackageFiles(
+  manifest: ScriptReleaseManifest,
+  read: (relativePath: string) => Promise<Buffer>,
+  rewriteTermIndex: (index: TermIndex) => TermIndex = (index) => index,
+): Promise<PackageFile[]> {
+  const files: PackageFile[] = [];
+  for (const relativePath of scriptPackagePaths(manifest)) {
+    const contentType = contentTypeForPath(relativePath);
+    if (relativePath === SCRIPT_MANIFEST_FILE) {
+      files.push({ relativePath, contentType, bytes: Buffer.from(serializeScriptReleaseManifest(manifest)) });
+      continue;
+    }
+    const source = await read(relativePath);
+    const bytes = isTermIndexFile(relativePath)
+      ? Buffer.from(serializeTermIndex(rewriteTermIndex(decodePackageTermIndex(relativePath, source, manifest))))
+      : source;
+    files.push({ relativePath, contentType, bytes });
+  }
+  return files;
 }
 
 function isTermIndexFile(relativePath: string): boolean {
   return relativePath.startsWith('term-index/') && relativePath.endsWith('.json');
 }
 
-function normalizePromotedFile(
-  relativePath: string,
-  sourceBytes: Buffer,
-  manifest: ScriptReleaseManifest,
-): Buffer {
-  if (relativePath === 'manifest.json') {
-    return Buffer.from(serializeScriptReleaseManifest(manifest));
+function decodePackageTermIndex(relativePath: string, source: Buffer, manifest: ScriptReleaseManifest): TermIndex {
+  const index = termIndexCodec.decodeJson(source.toString('utf8')).data;
+  const expected = relativePath === manifest.files.termIndexLatest
+    ? manifest.sourceVersion
+    : path.posix.basename(relativePath, '.json');
+  if (index.sourceVersion !== expected) {
+    throw new Error(`Script package term index mismatch: ${relativePath} holds ${index.sourceVersion}, its manifest expects ${expected}`);
   }
-  if (isTermIndexFile(relativePath)) {
-    return Buffer.from(normalizeTermIndexJson(sourceBytes.toString('utf8')));
-  }
-  return sourceBytes;
+  return index;
 }
 
-function rewriteTermIndexJson(
-  source: string,
-  {
+function rebaseTermIndex(
+  index: TermIndex,
+  { assetOrigin, appOrigin }: Pick<ScriptReleaseManifest, 'assetOrigin' | 'appOrigin'>,
+): TermIndex {
+  return {
+    ...index,
     assetOrigin,
     appOrigin,
-  }: {
-    assetOrigin: string;
-    appOrigin: string;
-  },
-): string {
-  const termIndex = termIndexCodec.decodeJson(source).data;
-  const rewritten: TermIndex = {
-    ...termIndex,
-    assetOrigin,
-    appOrigin,
-    records: termIndex.records.map((record) => rewriteTermIndexRecord(record, appOrigin)),
+    records: index.records.map((record) => rewriteTermIndexRecord(record, appOrigin)),
   };
-
-  return serializeTermIndex(rewritten);
-}
-
-function normalizeTermIndexJson(source: string): string {
-  return serializeTermIndex(termIndexCodec.decodeJson(source).data);
-}
-
-function serializeTermIndex(index: TermIndex): string {
-  return `${JSON.stringify(termIndexCodec.encode(index), null, 2)}\n`;
 }
 
 function rewriteTermIndexRecord(record: TermRecord, appOrigin: string): TermRecord {
@@ -507,44 +455,6 @@ function rebaseSameSiteUrl(value: string, appOrigin: string): string {
   } catch {
     return value;
   }
-}
-
-function manifestFilePaths(manifest: ScriptReleaseManifest): string[] {
-  const files = manifest.files;
-  const applauseFiles = files.applause && files.applauseMin
-    ? [files.applause, files.applauseMin]
-    : [];
-  const workshopFiles = files.workshop
-    && files.workshopMin
-    && files.workshopController
-    && files.workshopControllerMin
-    ? [
-      files.workshop,
-      files.workshopMin,
-      files.workshopController,
-      files.workshopControllerMin,
-      ...(files.workshopSentry ? [files.workshopSentry] : []),
-    ]
-    : [];
-  return [
-    files.loader,
-    files.loaderMin,
-    files.runtime,
-    files.runtimeMin,
-    ...applauseFiles,
-    ...workshopFiles,
-    files.termIndexLatest,
-    ...files.termIndexes,
-    'manifest.json',
-  ];
-}
-
-function releaseObjectPrefix(channel: ScriptChannel, releaseId: string): string {
-  return `scripts/${channel}/releases/${releaseId}`;
-}
-
-function latestObjectKey(channel: ScriptChannel, relativePath: string): string {
-  return `scripts/${channel}/latest/${relativePath}`;
 }
 
 function contentTypeForPath(relativePath: string): ScriptUpload['contentType'] {
@@ -569,7 +479,7 @@ async function defaultGitSha(environment: Environment): Promise<string> {
   return stdout.trim();
 }
 
-async function defaultUploadObject(bucket: string, upload: ScriptUpload, environment: Environment): Promise<void> {
+async function defaultUploadObject(upload: ScriptUpload, environment: Environment): Promise<void> {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-r2-'));
   const tmpPath = path.join(tmpDir, path.basename(upload.key));
   try {
@@ -579,7 +489,7 @@ async function defaultUploadObject(bucket: string, upload: ScriptUpload, environ
         'r2',
         'object',
         'put',
-        `${bucket}/${upload.key}`,
+        `${BUCKET}/${upload.key}`,
         '--file',
         tmpPath,
         '--content-type',
@@ -595,7 +505,7 @@ async function defaultUploadObject(bucket: string, upload: ScriptUpload, environ
   }
 }
 
-async function defaultDownloadObject(bucket: string, key: string, environment: Environment): Promise<Buffer> {
+async function defaultDownloadObject(key: string, environment: Environment): Promise<Buffer> {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-r2-'));
   const tmpPath = path.join(tmpDir, path.basename(key));
   try {
@@ -606,7 +516,7 @@ async function defaultDownloadObject(bucket: string, key: string, environment: E
           'r2',
           'object',
           'get',
-          `${bucket}/${key}`,
+          `${BUCKET}/${key}`,
           '--file',
           tmpPath,
           '--remote',
@@ -656,16 +566,16 @@ function isTransientWranglerError(error: unknown): boolean {
 async function defaultPurgeLatestPrefix(
   channel: ScriptChannel,
   assetOrigin: string,
-  zoneId: string | undefined,
   environment: Environment,
 ): Promise<void> {
+  const zoneId = environment.CLOUDFLARE_ZONE_ID;
   if (!zoneId) {
-    throw new Error('CDN purge requires --zone-id or CLOUDFLARE_ZONE_ID');
+    throw new Error('CDN purge requires CLOUDFLARE_ZONE_ID');
   }
 
-  const token = await readWranglerAuthToken({ repositoryRoot: root, environment });
+  const token = await readWranglerAuthToken('@daoyuan/scripts', environment);
   const prefix = createCloudflarePurgePrefix(assetOrigin, channel);
-  const response = await fetch(`https://api.cloudflare.com/client/v4/zones/${zoneId}/purge_cache`, {
+  const response = await fetch(`${CLOUDFLARE_API_URL}/zones/${zoneId}/purge_cache`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -676,12 +586,7 @@ async function defaultPurgeLatestPrefix(
     }),
   });
 
-  assertCloudflarePurgeSucceeded({
-    ok: response.ok,
-    status: response.status,
-    statusText: response.statusText,
-    body: await response.text(),
-  });
+  await assertCloudflarePurgeSucceeded(response);
 }
 
 function execWrangler(args: string[], environment: Environment) {

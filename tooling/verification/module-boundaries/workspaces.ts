@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { appImportPath, deriveAppEntries } from './app-entries.ts';
@@ -15,6 +15,7 @@ import type {
 } from './config.ts';
 import { selectEntryIds, type EntryPredicate, type RegisteredAreas } from './entry-selection.ts';
 import { derivePackageEntries, type PackageEntryDerivation } from './package-entries.ts';
+import { listWorkspaceDirs, workspacePatterns } from '../workspace-dirs.mjs';
 
 /**
  * Each workspace registers its own boundaries in a `module-boundaries.ts` file
@@ -78,13 +79,11 @@ export type WorkspaceBoundaries = {
     allowedRoots: readonly string[];
     forbiddenPackages?: readonly string[];
   }>[];
-  srcTopLevelRoots?: readonly string[];
   strictSourceRoots?: readonly string[];
   retiredSourceRoots?: readonly string[];
   /**
-   * Source roots the graph validator walks besides `src` and the
-   * `srcTopLevelRoots`, such as build tooling whose top level is not held to
-   * registered areas.
+   * Source roots the graph validator walks besides `src`, such as build
+   * tooling, generated sources or shared test support.
    */
   additionalSourceRoots?: readonly string[];
   /**
@@ -136,28 +135,6 @@ type LoadedWorkspace = {
 
 const defaultRepoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 
-/** The `packages` patterns of pnpm-workspace.yaml: a directory or `<parent>/*`. */
-function workspacePatterns(workspaceManifest: string): string[] {
-  const block = workspaceManifest.match(/^packages:\n((?:[ \t]+-[^\n]*\n)+)/mu)?.[1] ?? '';
-  return [...block.matchAll(/-\s*['"]?([^'"\n]+?)['"]?\s*$/gmu)].map((match) => match[1]);
-}
-
-/** Project-relative workspace directories, following pnpm-workspace.yaml. */
-export function listWorkspaceDirs(repoRoot = defaultRepoRoot): string[] {
-  const manifest = readFileSync(path.join(repoRoot, 'pnpm-workspace.yaml'), 'utf8');
-  return workspacePatterns(manifest).flatMap((pattern) => {
-    if (!pattern.endsWith('/*')) return [pattern];
-    const parent = pattern.slice(0, -2);
-    const absoluteParent = path.join(repoRoot, parent);
-    if (!existsSync(absoluteParent)) return [];
-    return readdirSync(absoluteParent, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => `${parent}/${entry.name}`);
-  })
-    .filter((dir) => existsSync(path.join(repoRoot, dir, 'package.json')))
-    .sort();
-}
-
 /**
  * The workspace directories among a tree's project-relative files, such as a
  * git revision's, matched as listWorkspaceDirs matches directories on disk.
@@ -177,9 +154,8 @@ export function workspaceDirsAmong(workspaceManifest: string, files: readonly st
  * The roots the graph validator walks, so that adding a workspace or a root
  * under `src` registers nothing outside that workspace; a root outside `src`
  * also needs a glob in the `validate:module-boundaries` inputs, which the
- * workspace boundary test checks. Production roots are every
- * workspace's `src`, the `srcTopLevelRoots` its registry names and its
- * `additionalSourceRoots`; tooling roots are each App's `tooling`, whose
+ * workspace boundary test checks. Production roots are every workspace's
+ * `src` and its `additionalSourceRoots`; tooling roots are each App's `tooling`, whose
  * imports of App sources are checked apart.
  */
 export async function loadGraphSourceRoots(
@@ -188,18 +164,15 @@ export async function loadGraphSourceRoots(
   const dirs = listWorkspaceDirs(repoRoot);
   const registered = new Map((await loadWorkspaces(repoRoot, dirs)).map(({ dir, boundaries }) => [
     dir,
-    [
-      ...boundaries.srcTopLevelRoots ?? [],
-      ...(boundaries.additionalSourceRoots ?? []).map((root) => {
-        if (!root.startsWith(`${dir}/`)) {
-          throw new Error(`${dir}/${workspaceBoundaryFile} additional source root ${root} is outside the workspace.`);
-        }
-        if (!existsSync(path.join(repoRoot, root))) {
-          throw new Error(`${dir}/${workspaceBoundaryFile} additional source root ${root} does not exist.`);
-        }
-        return root;
-      }),
-    ],
+    (boundaries.additionalSourceRoots ?? []).map((root) => {
+      if (!root.startsWith(`${dir}/`)) {
+        throw new Error(`${dir}/${workspaceBoundaryFile} additional source root ${root} is outside the workspace.`);
+      }
+      if (!existsSync(path.join(repoRoot, root))) {
+        throw new Error(`${dir}/${workspaceBoundaryFile} additional source root ${root} does not exist.`);
+      }
+      return root;
+    }),
   ]));
   const has = (dir: string, child: string) => existsSync(path.join(repoRoot, dir, child));
   const roots = [...new Set(dirs.flatMap((dir) => [
@@ -282,19 +255,36 @@ function directWorkspaceDependencyDirs(repoRoot: string, workspaceDir: string): 
   });
 }
 
+/**
+ * The default export of a workspace's root declaration file, or null when the
+ * workspace has none. `described` completes the error for a file that exports
+ * no object.
+ */
+export async function loadWorkspaceDeclaration<Declaration extends object>(
+  repoRoot: string,
+  dir: string,
+  fileName: string,
+  described: string,
+): Promise<Declaration | null> {
+  const file = path.join(repoRoot, dir, fileName);
+  if (!existsSync(file)) return null;
+  const module = await import(pathToFileURL(file).href) as { default?: Declaration };
+  if (!module.default || typeof module.default !== 'object') {
+    throw new Error(`${dir}/${fileName} must default-export ${described}.`);
+  }
+  return module.default;
+}
+
 async function loadWorkspaces(
   repoRoot: string,
   workspaceDirs: readonly string[],
 ): Promise<LoadedWorkspace[]> {
   const loaded: LoadedWorkspace[] = [];
   for (const dir of workspaceDirs) {
-    const file = path.join(repoRoot, dir, workspaceBoundaryFile);
-    if (!existsSync(file)) continue;
-    const module = await import(pathToFileURL(file).href) as { default?: WorkspaceBoundaries };
-    if (!module.default || typeof module.default !== 'object') {
-      throw new Error(`${dir}/${workspaceBoundaryFile} must default-export its workspace boundaries.`);
-    }
-    loaded.push({ dir, boundaries: module.default });
+    const boundaries = await loadWorkspaceDeclaration<WorkspaceBoundaries>(
+      repoRoot, dir, workspaceBoundaryFile, 'its workspace boundaries',
+    );
+    if (boundaries !== null) loaded.push({ dir, boundaries });
   }
   return loaded;
 }
@@ -308,7 +298,6 @@ function composeModuleBoundaryConfig(
   const privateAreas: PrivateAreaDefinition[] = [];
   const testSupportEntries: TestSupportEntryDefinition[] = [];
   const allowedEntryEdges: AllowedEntryEdge[] = [];
-  const srcTopLevelRoots: string[] = [];
   const strictSourceRoots: string[] = [];
   const retiredSourceRoots: string[] = [];
   const acyclicModuleRoots: string[] = [];
@@ -354,7 +343,6 @@ function composeModuleBoundaryConfig(
         importPath: entry.importPath ?? appImportPath(repoRoot, entry.entryFile),
       });
     }
-    srcTopLevelRoots.push(...(boundaries.srcTopLevelRoots ?? []).map((root) => owned(root, 'src root')));
     strictSourceRoots.push(...(boundaries.strictSourceRoots ?? []).map((root) => owned(root, 'strict root')));
     retiredSourceRoots.push(...(boundaries.retiredSourceRoots ?? []).map((root) => owned(root, 'retired root')));
     acyclicModuleRoots.push(...(boundaries.acyclicModuleRoots ?? []).map((root) => owned(root, 'acyclic root')));
@@ -470,7 +458,6 @@ function composeModuleBoundaryConfig(
   }
 
   return {
-    srcTopLevelRoots,
     strictSourceRoots,
     retiredSourceRoots,
     acyclicModuleRoots,

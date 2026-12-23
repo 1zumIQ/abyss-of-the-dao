@@ -150,7 +150,6 @@ describe('RankingsPeriodNav', () => {
     render(
       <RankingsPeriodNav
         active="weekly"
-        latest={{ weekly: '2026-W31', monthly: '2026-07', yearly: '2026' }}
         periods={{ weekly: ['2026-W30', '2026-W31'], monthly: ['2026-07'], yearly: ['2026'] }}
         currentPeriodId="2026-W31"
         previousHref={'/applause/rankings/weekly/2026-W30'}
@@ -177,7 +176,6 @@ describe('RankingsPeriodNav', () => {
     render(
       <RankingsPeriodNav
         active="weekly"
-        latest={{ weekly: '2026-W31' }}
         periods={{ weekly: ['2026-W31'], monthly: [], yearly: [] }}
         currentPeriodId="2026-W31"
       />,
@@ -190,7 +188,6 @@ describe('RankingsPeriodNav', () => {
     render(
       <RankingsPeriodNav
         active="yearly"
-        latest={{ yearly: '2026' }}
         periods={{ weekly: [], monthly: [], yearly: ['2026'] }}
       />,
     );
@@ -201,7 +198,6 @@ describe('RankingsPeriodNav', () => {
 });
 
 describe('RankingsBoardChrome', () => {
-  const latest = { weekly: '2026-W31', monthly: '2026-07', yearly: '2026' };
   const periods = {
     weekly: ['2026-W30', '2026-W31'],
     monthly: ['2026-06', '2026-07'],
@@ -209,7 +205,7 @@ describe('RankingsBoardChrome', () => {
   } as const;
 
   it('shows the active kind, period and chronological siblings of the board the page shows', () => {
-    render(<RankingsBoardChrome period={{ kind: 'weekly', periodId: '2026-W31' }} latest={latest} periods={periods} />);
+    render(<RankingsBoardChrome period={{ kind: 'weekly', periodId: '2026-W31' }} periods={periods} />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Rankings' })).toBeInTheDocument();
     expect(screen.getByText('Final results')).toBeInTheDocument();
@@ -223,7 +219,7 @@ describe('RankingsBoardChrome', () => {
   });
 
   it('exposes both siblings for a middle period of another kind', () => {
-    render(<RankingsBoardChrome period={{ kind: 'monthly', periodId: '2026-06' }} latest={latest} periods={periods} />);
+    render(<RankingsBoardChrome period={{ kind: 'monthly', periodId: '2026-06' }} periods={periods} />);
 
     expect(screen.getByRole('link', { name: 'Monthly' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('button', { name: /Select period/ })).toHaveTextContent('June 2026');
@@ -234,14 +230,14 @@ describe('RankingsBoardChrome', () => {
   });
 
   it('marks the open year as in progress', () => {
-    render(<RankingsBoardChrome period={{ kind: 'yearly', periodId: '2026' }} latest={latest} periods={periods} />);
+    render(<RankingsBoardChrome period={{ kind: 'yearly', periodId: '2026' }} periods={periods} />);
 
     expect(screen.getByText('In progress')).toBeInTheDocument();
     expect(screen.queryByText('Final results')).toBeNull();
   });
 
   it('falls back to the weekly board without siblings on a page that shows no board', () => {
-    render(<RankingsBoardChrome latest={latest} periods={periods} />);
+    render(<RankingsBoardChrome periods={periods} />);
 
     expect(screen.getByRole('link', { name: 'Weekly' })).toHaveAttribute('aria-current', 'page');
     expect(screen.queryByRole('link', { name: 'Previous period' })).toBeNull();
@@ -255,7 +251,6 @@ describe('RankingsPeriodPicker', () => {
     render(
       <RankingsPeriodNav
         active="weekly"
-        latest={{ weekly: '2026-W31' }}
         periods={{ weekly: ['2026-W30', '2026-W31'], monthly: [], yearly: ['2026'] }}
         currentPeriodId="2026-W30"
       />,
@@ -276,7 +271,6 @@ describe('RankingsPeriodPicker', () => {
     render(
       <RankingsPeriodNav
         active="monthly"
-        latest={{ monthly: '2026-08' }}
         periods={{ weekly: [], monthly: ['2026-07', '2026-08'], yearly: ['2026'] }}
         currentPeriodId="2026-07"
       />,
@@ -292,7 +286,6 @@ describe('RankingsPeriodPicker', () => {
     render(
       <RankingsPeriodNav
         active="monthly"
-        latest={{ monthly: '2026-08' }}
         periods={{ weekly: [], monthly: ['2026-07', '2026-08'], yearly: ['2026'] }}
         currentPeriodId="2026-08"
       />,

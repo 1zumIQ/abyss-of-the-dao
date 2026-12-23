@@ -11,9 +11,6 @@ import {
   projectWorkshopAuthorSubmitDraftOutcomeTransport,
   projectWorkshopAuthorValidationRunTransport,
 } from '@daoyuan/validation/server/author-transport';
-import {
-  WorkshopValidationAdmissionError,
-} from '@daoyuan/validation/server/admission-error';
 import { WORKSHOP_API_JSON_MAX_BYTES } from '@/app/workshop/api/_lib/http';
 import {
   collectFailureReports,
@@ -574,26 +571,6 @@ describe('Workshop validation HTTP handlers', () => {
     expect(response.status).toBe(status);
     expect(JSON.parse(text)).toMatchObject({ schemaVersion: 1, data: { code } });
     expect(text).not.toContain(privateMessage);
-  });
-
-  it('returns a bounded 429 admission response with retry guidance', async () => {
-    const handlers = handlersWith({
-      validateDraft: async () => {
-        throw new WorkshopValidationAdmissionError(59.2);
-      },
-    });
-
-    const response = await handlers.validateDraft(
-      jsonMutationRequest(draftValidationPath, command),
-      draftParameters(),
-    );
-
-    expect(response.status).toBe(429);
-    expect(response.headers.get('retry-after')).toBe('60');
-    await expect(response.json()).resolves.toMatchObject({
-      schemaVersion: 1,
-      data: { code: 'SERVICE_UNAVAILABLE' },
-    });
   });
 
   it.each([

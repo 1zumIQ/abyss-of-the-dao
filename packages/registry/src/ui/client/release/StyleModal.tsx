@@ -10,6 +10,7 @@ import type {
 } from '@daoyuan/registry/domain/release-document-presentation';
 import { formatBytes } from '@daoyuan/release-presentation/domain/format-bytes';
 
+import { EntryModalSummaryHead } from '@daoyuan/release-presentation/ui/EntryModalSummaryHead';
 import { ConsumerReleaseTextFragment } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseTextFragment';
 
 interface StyleModalProps {
@@ -40,12 +41,11 @@ export function StyleModal({
       dialogClassName="c-workshop-modal"
       summaryClassName="c-workshop-modal__summary"
       summary={(
-        <header className="c-workshop-modal__header">
-          <span className="c-workshop-modal__badge">{t("styles")}</span>
-          <h1 className="c-workshop-modal__title c-pub-style-modal__title">
-            {detail.path}
-          </h1>
-        </header>
+        <EntryModalSummaryHead
+          kindLabel={t("styles")}
+          title={detail.path}
+          titleClassName="c-pub-style-modal__title"
+        />
       )}
     >
       <ConsumerReleaseTextFragment

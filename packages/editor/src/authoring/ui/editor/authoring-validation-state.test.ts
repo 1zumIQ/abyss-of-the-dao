@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest';
 import type { WorkshopAuthorValidationRunTransportV1 } from '@daoyuan/validation/domain';
 
 import {
-  authoringValidationFromRun,
-  authoringValidationStaleReasons,
   isAuthoringValidationCurrent,
   isAuthoringValidationStale,
 } from './authoring-validation-state';
@@ -33,28 +31,22 @@ const completedRun: WorkshopAuthorValidationRunTransportV1 = {
 
 describe('authoring validation shared state', () => {
   it('invalidates a completed run immediately when the coordinator revision advances', () => {
-    const result = authoringValidationFromRun(completedRun);
-
-    expect(isAuthoringValidationCurrent(result.validation, 4)).toBe(true);
-    expect(isAuthoringValidationStale(result.validation, 4)).toBe(false);
-    expect(isAuthoringValidationCurrent(result.validation, 5)).toBe(false);
-    expect(isAuthoringValidationStale(result.validation, 5)).toBe(true);
-    expect(authoringValidationStaleReasons(result.validation, 5)).toEqual([
-      'revision_changed',
-    ]);
+    expect(isAuthoringValidationCurrent(completedRun, 4)).toBe(true);
+    expect(isAuthoringValidationStale(completedRun, 4)).toBe(false);
+    expect(isAuthoringValidationCurrent(completedRun, 5)).toBe(false);
+    expect(isAuthoringValidationStale(completedRun, 5)).toBe(true);
   });
 
   it('treats a server-reported stale run as stale even at the current revision', () => {
-    const stale = authoringValidationFromRun({
+    const stale: WorkshopAuthorValidationRunTransportV1 = {
       ...completedRun,
       matchesDraftRevision: false,
       staleReasons: ['revision_changed'],
       isStale: true,
       canSubmit: false,
-    });
+    };
 
-    expect(isAuthoringValidationCurrent(stale.validation, 4)).toBe(false);
-    expect(isAuthoringValidationStale(stale.validation, 4)).toBe(true);
-    expect(authoringValidationStaleReasons(stale.validation, 4)).toEqual(['revision_changed']);
+    expect(isAuthoringValidationCurrent(stale, 4)).toBe(false);
+    expect(isAuthoringValidationStale(stale, 4)).toBe(true);
   });
 });

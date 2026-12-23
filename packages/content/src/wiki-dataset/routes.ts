@@ -118,3 +118,30 @@ export function workshopRouteKindOfPath(pathname: string): WikiEntryKind | null 
 export function isWorkshopEntryPath(pathname: string): boolean {
   return WORKSHOP_ENTRY_PATH_PATTERN.test(pathname);
 }
+
+/** A builtin detail route's kind and raw, still encoded segments. */
+export type BuiltinDetailRoute =
+  | Readonly<{ kind: 'character'; version: string; name: string }>
+  | Readonly<{ kind: 'lore'; version: string; category: string; entry: string }>;
+
+/**
+ * Reads `/<version>/characters/<name>` or `/<version>/lore/<category>/<entry>`,
+ * the paths `characterPath` and `loreEntryPath` build. The version is whatever
+ * the first segment says; each reader accepts the versions it serves.
+ */
+export function parseBuiltinDetailPath(pathname: string): BuiltinDetailRoute | null {
+  const [root, version, section, ...segments] = pathname.split('/');
+  if (root !== '' || !version || segments.some((segment) => segment === '')) return null;
+  if (section === KIND_SEGMENT.character && segments.length === 1) {
+    return { kind: 'character', version, name: segments[0]! };
+  }
+  if (section === KIND_SEGMENT.lore && segments.length === 2) {
+    return { kind: 'lore', version, category: segments[0]!, entry: segments[1]! };
+  }
+  return null;
+}
+
+/** Whether a public pathname is a builtin detail route of a numbered version, published or not. */
+export function isBuiltinDetailPath(pathname: string): boolean {
+  return /^v\d+$/u.test(parseBuiltinDetailPath(pathname)?.version ?? '');
+}

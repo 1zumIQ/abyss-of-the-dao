@@ -1,10 +1,7 @@
-export type EmbedFrameFailureReason =
-  | 'missing-source'
-  | 'untrusted-source'
-  | 'region-unavailable'
-  | 'load-error'
-  | 'embed-error'
-  | 'load-timeout';
+import type { EmbedFrameFallbackReason } from '@daoyuan/embed/host/frame-copy';
+
+/** What the frame itself observes; incompatible messages are concluded from evidence later. */
+export type EmbedFrameFailureReason = Exclude<EmbedFrameFallbackReason, 'incompatible-messages'>;
 
 export type EmbedFrameState =
   | { kind: 'loading'; src: string }

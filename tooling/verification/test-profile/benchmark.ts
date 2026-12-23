@@ -4,7 +4,7 @@ import { availableParallelism, cpus, loadavg, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
-import { benchmarkResourceSummary, benchmarkRound, benchmarkSummary, type Round } from './benchmark-report.ts';
+import { benchmarkResourceSummary, benchmarkRound, benchmarkSummary, formatBenchmarkStats, type Round } from './benchmark-report.ts';
 
 const { values } = parseArgs({
   options: {
@@ -87,10 +87,6 @@ for (let round = 0; round <= runs; round += 1) {
 const metrics = benchmarkSummary(rounds);
 const resources = benchmarkResourceSummary(rounds);
 save('summary.json', { metrics, resources });
-const show = (stats: (typeof metrics)[number]['candidate']) =>
-  `${stats.median.toFixed(1)} [${stats.min.toFixed(1)}–${stats.max.toFixed(1)}]`;
-const showResource = (stats: (typeof resources)[number]['candidate']) =>
-  `${stats.median.toFixed(1)} [${stats.min.toFixed(1)}–${stats.max.toFixed(1)}]`;
 const summary = [
   '## Browser benchmarks', '', comparison, '',
   ...metadata.revisions.map(({ name, commit, dirty }) => `- ${name} \`${commit}\`${dirty ? ' (working tree changes)' : ''}`),
@@ -101,13 +97,13 @@ const summary = [
   '', '| Metric | CPU slowdown | Candidate target | Base | Candidate | Change | Candidate rounds above target |',
   '| --- | ---: | ---: | ---: | ---: | ---: | ---: |',
   ...metrics.map(({ suite, name, throttle, targetMs, base, candidate, deltaPercent }) =>
-    `| ${suite}/${name} | ${throttle}× | ${targetMs} | ${base ? show(base) : '—'} | ${show(candidate)} | ${deltaPercent === null ? '—' : `${deltaPercent.toFixed(1)}%`} | ${candidate.aboveTarget}/${runs} |`),
+    `| ${suite}/${name} | ${throttle}× | ${targetMs} | ${base ? formatBenchmarkStats(base) : '—'} | ${formatBenchmarkStats(candidate)} | ${deltaPercent === null ? '—' : `${deltaPercent.toFixed(1)}%`} | ${candidate.aboveTarget}/${runs} |`),
   '',
   '### Browser resources', '',
   'CPU is Chromium main-thread TaskDuration. Heap values are renderer JavaScript heap samples and include the observed peak during the interaction. Values are medians across measured rounds.',
   '', '| Resource | Base | Candidate | Change |', '| --- | ---: | ---: | ---: |',
   ...resources.map(({ name, base, candidate, deltaPercent }) =>
-    `| ${name} | ${base ? showResource(base) : '—'} | ${showResource(candidate)} | ${deltaPercent === null ? '—' : `${deltaPercent.toFixed(1)}%`} |`),
+    `| ${name} | ${base ? formatBenchmarkStats(base) : '—'} | ${formatBenchmarkStats(candidate)} | ${deltaPercent === null ? '—' : `${deltaPercent.toFixed(1)}%`} |`),
   '',
 ].join('\n');
 writeFileSync(join(directory, 'summary.md'), summary);

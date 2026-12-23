@@ -3,7 +3,7 @@ import 'server-only';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 
 import { createHash } from 'node:crypto';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { inspectDymodRawZipProfile } from '@daoyuan/domain/dymod/archive-profile';
 import { workshopReleaseDocumentEntrySchemaAt } from '@daoyuan/domain/dymod/contracts';
 import {
@@ -14,7 +14,7 @@ import {
 import { workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
 import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import type { DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
-import { normalizedTextSchema } from '@daoyuan/schema/text';
+import { normalizedTextSchema, compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import type { CompiledDymodContent } from '@daoyuan/domain/dymod/compiler';
 import type {
   PublicationFinalizationCheckpoint,
@@ -22,6 +22,7 @@ import type {
   PublicationFinalizationRead,
 } from './persistence';
 import type { PublicationBuildData } from '@daoyuan/publication/domain';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import { PublicationArtifactInputError } from './artifact-input-error';
 
 export type PublicationArtifactContent = Pick<CompiledDymodContent, 'entries' | 'readme' | 'styles'>;
@@ -52,7 +53,7 @@ export function readVerifiedPublicationArtifact(
       bytes.subarray(entry.dataOffset, entry.dataOffset + entry.byteLength),
     );
     if (manifestEntry?.path !== 'manifest.json'
-      || decode(manifestEntry) !== requireCanonicalJson(manifest)
+      || decode(manifestEntry) !== canonicalizeJson(manifest)
       || raw.entries.length !== manifest.payload.files.length + 1) {
       throw new PublicationArtifactInputError();
     }
@@ -79,7 +80,7 @@ export function readVerifiedPublicationArtifact(
         if (isWorkshopReplacementEntry(declaration)) {
           if (typeof body !== 'object') throw new PublicationArtifactInputError();
           const replacement = releaseEntry.parse({ ...body, ...declaration });
-          if (!isWorkshopReplacementEntry(replacement) || requireCanonicalJson(workshopReplacementDocument(replacement)) !== text) {
+          if (!isWorkshopReplacementEntry(replacement) || canonicalizeJson(workshopReplacementDocument(replacement)) !== text) {
             throw new PublicationArtifactInputError();
           }
           entries[indexed.entryId] = replacement;
@@ -87,7 +88,7 @@ export function readVerifiedPublicationArtifact(
         }
         // Check the body with its signed kind and default before adding a historical operation.
         const addition = releaseEntry.parse({ ...declaration, content: body });
-        if (isWorkshopReplacementEntry(addition) || requireCanonicalJson(addition.content) !== text) {
+        if (isWorkshopReplacementEntry(addition) || canonicalizeJson(addition.content) !== text) {
           throw new PublicationArtifactInputError();
         }
         entries[indexed.entryId] = { ...addition, operation: 'add' };
@@ -106,14 +107,14 @@ export function readVerifiedPublicationArtifact(
 
 /** Immutable identities sufficient to bind a projection to a later locked read. */
 export function publicationFinalizationIdentity(read: PublicationFinalizationIdentityFacts): string {
-  return createHash('sha256').update(requireCanonicalJson({
+  return canonicalJsonSha256({
     buildHash: read.build.hash,
     contentHash: read.submissionContent.hash,
     payloadBytes: read.submissionContent.payloadBytes,
     artifact: read.artifact,
-    assets: [...read.assets].sort((left, right) => left.objectId < right.objectId ? -1 : 1),
+    assets: [...read.assets].sort((left, right) => compareUtf16CodeUnits(left.objectId, right.objectId)),
     relationPackageRecords: read.relationPackageRecords,
-  })).digest('hex');
+  });
 }
 
 /**

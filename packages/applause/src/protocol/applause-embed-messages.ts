@@ -1,4 +1,5 @@
 import { createVersionedMessageCodec } from '@daoyuan/schema/versioned-envelope';
+import { applauseChannelIdSchema } from '@daoyuan/embed/protocol/regional-denial';
 import { z } from 'zod';
 
 const DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE = 'daoyuan-applause-host';
@@ -8,7 +9,6 @@ export const DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION = 3 as const;
 
 type ApplauseVersionPolicy = (version: string) => boolean;
 
-const channelIdSchema = z.string().regex(/^[a-z0-9_-]{16,128}$/iu);
 const ownerIdSchema = z.string().regex(/^[a-z0-9_-]{8,128}$/iu);
 const revisionSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const pointerIdSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -67,8 +67,7 @@ const hostGesturePayloadSchema = z.object({
   intent: applauseEmbedGestureIntentSchema,
   target: applauseEmbedTargetSchema.optional(),
 }).superRefine((payload, context) => {
-  const requiresTarget = payload.intent.kind === 'pointer-start'
-    || payload.intent.kind === 'key-start';
+  const requiresTarget = isApplauseGestureStart(payload.intent);
   if (requiresTarget && !payload.target) {
     context.addIssue({
       code: 'custom',
@@ -86,7 +85,7 @@ const hostGesturePayloadSchema = z.object({
 });
 
 const messageOwnerSchema = z.object({
-  channelId: channelIdSchema,
+  channelId: applauseChannelIdSchema,
   ownerId: ownerIdSchema,
   revision: revisionSchema,
 });
@@ -116,7 +115,7 @@ const applauseHostMessageDataSchema = z.discriminatedUnion('type', [
 
 const applauseEmbedMessageDataSchema = z.discriminatedUnion('type', [
   z.object({
-    channelId: channelIdSchema,
+    channelId: applauseChannelIdSchema,
     source: z.literal(DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE),
     type: z.literal('ready'),
   }),
@@ -169,6 +168,14 @@ const applauseEmbedMessageCodec = createVersionedMessageCodec({
 export type ApplauseEmbedTarget = z.infer<typeof applauseEmbedTargetSchema>;
 export type ApplauseEmbedAnchor = z.infer<typeof applauseEmbedAnchorSchema>;
 export type ApplauseEmbedGestureIntent = z.infer<typeof applauseEmbedGestureIntentSchema>;
+export type ApplauseGestureStart = Extract<ApplauseEmbedGestureIntent, { kind: 'pointer-start' | 'key-start' }>;
+
+export function isApplauseGestureStart(intent: ApplauseEmbedGestureIntent): intent is ApplauseGestureStart {
+  return intent.kind === 'pointer-start' || intent.kind === 'key-start';
+}
+
+/** What a trigger shows of its control: whether it signs in, is disabled, and how far a hold is. */
+export type ApplauseEmbedState = z.infer<typeof applauseEmbedStateSchema>;
 export type ApplauseEmbedSurface = z.infer<typeof applauseEmbedSurfaceSchema>;
 export type ApplauseHostMessage = z.infer<typeof applauseHostMessageDataSchema>;
 export type ApplauseEmbedMessage = z.infer<typeof applauseEmbedMessageDataSchema>;

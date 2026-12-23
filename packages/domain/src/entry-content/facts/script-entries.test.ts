@@ -4,7 +4,6 @@ import {
   requireNativeWorkshopEntry,
   UnmaterializedWorkshopEntryError,
   workshopScriptEntryIds,
-  workshopScriptEntrySources,
 } from '@daoyuan/domain/entry-content/facts';
 import { WORKSHOP_ENTRY_KINDS } from '@daoyuan/domain/entry-content/kinds';
 
@@ -23,19 +22,6 @@ describe('script entry IDs', () => {
   });
 });
 
-describe('script entry sources', () => {
-  it('pairs each script entry, sorted, with its authored code', () => {
-    expect(workshopScriptEntrySources({
-      zeta: { type: 'script', content: { content: 'render();' } },
-      alpha: { type: 'script', content: { content: '' } },
-      beta: { type: 'worldbook' },
-    })).toEqual([
-      { entryId: 'alpha', content: '' },
-      { entryId: 'zeta', content: 'render();' },
-    ]);
-  });
-});
-
 describe('native entry requirement', () => {
   const reference = {
     type: 'script',
@@ -48,11 +34,6 @@ describe('native entry requirement', () => {
     const native = { type: 'script', content: { content: 'render();' } } as const;
     expect(requireNativeWorkshopEntry(native, 'Test')).toBe(native);
     expect(() => requireNativeWorkshopEntry(reference as never, 'Test'))
-      .toThrow(UnmaterializedWorkshopEntryError);
-  });
-
-  it('fails script source analysis on an unmaterialized script', () => {
-    expect(() => workshopScriptEntrySources({ alpha: reference as never }))
       .toThrow(UnmaterializedWorkshopEntryError);
   });
 });

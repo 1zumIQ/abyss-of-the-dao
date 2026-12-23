@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 
 import { EntryImagesEditor } from './EntryImagesEditor';
+import { messages as assetMessages } from '../assets/messages';
+import { IMAGE_COMMENT_MAX_LENGTH } from '@daoyuan/content/images/limits';
 import { messages } from './messages';
 
 // Tooltips measure their trigger; jsdom has no ResizeObserver.
@@ -17,6 +19,8 @@ vi.stubGlobal('ResizeObserver', class {
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
+const tAssets = (key: keyof typeof assetMessages.en, parameters?: MessageParameters) =>
+  translate(assetMessages, 'en', key, parameters);
 
 type Images = ComponentProps<typeof EntryImagesEditor>['images'];
 
@@ -49,6 +53,16 @@ function Harness({
 }
 
 describe('EntryImagesEditor', () => {
+  it('counts an image note as its limit does, by characters', () => {
+    render(<Harness
+      initial={[{ assetId: null, theme: 'default', tags: [], comment: '雪😀𠮷' }]}
+      onImages={vi.fn()}
+      onQuickUpload={async () => uploadedId}
+    />);
+
+    expect(screen.getByText(t('fields.characterCount', { value1: '3', value2: String(IMAGE_COMMENT_MAX_LENGTH) }))).toBeInTheDocument();
+  });
+
   it.each([
     { assetId: null },
     { url: 'https://content.example/portrait.webp' },
@@ -124,7 +138,7 @@ describe('EntryImagesEditor', () => {
     expect(within(dialog).getByRole('option', { name: /first/u })).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(within(dialog).getByRole('option', { name: /third/u }));
     fireEvent.click(within(dialog).getByRole('option', { name: /second/u }));
-    fireEvent.click(within(dialog).getByRole('button', { name: t('fields.pickerAddMany', { value1: '2' }) }));
+    fireEvent.click(within(dialog).getByRole('button', { name: tAssets('imagepicker.addImages', { count: '2' }) }));
 
     expect(onImages).toHaveBeenLastCalledWith([
       { assetId: first, theme: 'default', tags: [] },

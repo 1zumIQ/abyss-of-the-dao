@@ -9,6 +9,7 @@ import { Archive, BookOpen, Eye, EyeOff, EyeClosed } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import {
+  WORKSHOP_MODERATION_REASON_MAX_LENGTH,
   workshopPackageReleaseModerationHttpResponseCodec,
 } from '@daoyuan/workshop-governance/moderation/domain';
 import { sendWorkshopMutation } from '@daoyuan/workshop-client/shell/client-http';
@@ -19,6 +20,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 import {
   buildPackageReleaseModerationMutation,
   releaseModerationTransition,
+  type ReleaseAvailability,
 } from './commands';
 import { AdministrationNotice } from './administration-notice';
 import { assertModerationMutationOutcome } from './moderation-mutation-outcome';
@@ -55,7 +57,7 @@ export function ReleaseModerationAction({
   version,
   work,
 }: Readonly<{
-  availability: 'available' | 'yanked';
+  availability: ReleaseAvailability;
   availabilityRevision: number;
   availabilityUpdatedAt: string;
   children?: (trigger: ReleaseModerationTrigger) => ReactNode;
@@ -188,6 +190,7 @@ export function ReleaseModerationAction({
         reasonDescription={translateCopy("packagemoderationaction.submissionChecksTheContentStateShownOnThisPage")}
         reasonId={reasonId}
         reasonLabel={withdrawing ? translateCopy("releasemoderationaction.withdrawalReason") : translateCopy("packagemoderationaction.restorationReason")}
+        reasonMaxLength={WORKSHOP_MODERATION_REASON_MAX_LENGTH}
         reasonPlaceholder={withdrawing
           ? translateCopy("releasemoderationaction.withdrawalPlaceholder")
           : translateCopy("releasemoderationaction.restorationPlaceholder")}

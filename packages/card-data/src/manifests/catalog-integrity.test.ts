@@ -9,8 +9,8 @@ import {
   CardManifestCatalogIntegrityError,
   CardManifestNameConflictError,
   createCardManifestExactNameIndex,
-  validateCardManifestCatalogIntegrity,
-  validateCardManifestCatalogTargetIntegrity,
+  validateCardManifestIntegrity,
+  validateCardManifestTargets,
 } from '@daoyuan/rules/card-manifest-integrity';
 import {
   cardManifestCodec,
@@ -83,11 +83,8 @@ function requireComponent(
 
 describe('CardManifest frozen-catalog integrity', () => {
   it('accepts a complete built-in graph', () => {
-    expect(validateCardManifestCatalogIntegrity(
-      V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data,
-    )).toEqual(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data);
-    expect(validateCardManifestCatalogIntegrity(reviewedV52Manifest()))
-      .toEqual(reviewedV52Manifest());
+    expect(() => validateCardManifestIntegrity(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data)).not.toThrow();
+    expect(() => validateCardManifestIntegrity(reviewedV52Manifest())).not.toThrow();
   });
 
   it.each([
@@ -178,7 +175,8 @@ describe('CardManifest frozen-catalog integrity', () => {
       ).conflicts = {};
     }],
     ['unsupported core version', (manifest: CardManifestDataV1) => {
-      manifest.coreVersion = '5.4.0';
+      // Registered without character pools, unlike the 5.2.0 it was read from.
+      manifest.coreVersion = '5.1.0';
     }],
   ] as const)(
     'rejects a Workshop character Regex catalog with %s',
@@ -186,7 +184,7 @@ describe('CardManifest frozen-catalog integrity', () => {
       const manifest = reviewedV52Manifest();
       mutate(manifest);
 
-      expect(() => validateCardManifestCatalogIntegrity(manifest))
+      expect(() => validateCardManifestIntegrity(manifest))
         .toThrow(CardManifestCatalogIntegrityError);
     },
   );
@@ -231,10 +229,10 @@ describe('CardManifest frozen-catalog integrity', () => {
       dependencies: { 'dlc:daoyuan.bridge': '^1.0.0' },
     });
 
-    expect(() => validateCardManifestCatalogIntegrity(manifest)).toThrow(
+    expect(() => validateCardManifestIntegrity(manifest)).toThrow(
       'Unknown dependency target dlc:daoyuan.bridge',
     );
-    expect(() => validateCardManifestCatalogIntegrity(
+    expect(() => validateCardManifestIntegrity(
       manifest,
       [bridgeNode],
     )).not.toThrow();
@@ -245,11 +243,8 @@ describe('CardManifest frozen-catalog integrity', () => {
       dependencies: { 'dlc:daoyuan.bridge': '^1.0.0' },
     });
 
-    expect(validateCardManifestCatalogTargetIntegrity(
-      manifest,
-      cyclicBridgeInventory,
-    ).manifest).toEqual(manifest);
-    expect(() => validateCardManifestCatalogIntegrity(
+    expect(() => validateCardManifestTargets(manifest, cyclicBridgeInventory)).not.toThrow();
+    expect(() => validateCardManifestIntegrity(
       manifest,
       cyclicBridgeInventory,
     )).toThrow('Resolver dependency cycle');
@@ -266,8 +261,7 @@ describe('CardManifest frozen-catalog integrity', () => {
       dependencies: { 'daoyuan.聚宝乾坤': '>=5.2.0 <6.0.0' },
     };
 
-    expect(validateCardManifestCatalogIntegrity(manifest, [componentDependentBridge]))
-      .toEqual(manifest);
+    expect(() => validateCardManifestIntegrity(manifest, [componentDependentBridge])).not.toThrow();
   });
 
   it('requires every dependency and conflict target to exist', () => {
@@ -275,7 +269,7 @@ describe('CardManifest frozen-catalog integrity', () => {
       conflicts: { 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.missing': '*' },
     });
 
-    expect(() => validateCardManifestCatalogIntegrity(manifest)).toThrow(
+    expect(() => validateCardManifestIntegrity(manifest)).toThrow(
       'Unknown conflict target mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.missing',
     );
   });
@@ -286,7 +280,7 @@ describe('CardManifest frozen-catalog integrity', () => {
     });
     const deadBridge = { ...bridgeNode, dependencies: {} };
 
-    expect(() => validateCardManifestCatalogIntegrity(
+    expect(() => validateCardManifestIntegrity(
       manifest,
       [deadBridge],
     )).toThrow('CardComponent daoyuan.聚宝乾坤 does not reach daoyuan.core');
@@ -297,7 +291,7 @@ describe('CardManifest frozen-catalog integrity', () => {
       dependencies: { 'dlc:daoyuan.bridge': '^1.0.0' },
     });
 
-    expect(() => validateCardManifestCatalogIntegrity(
+    expect(() => validateCardManifestIntegrity(
       manifest,
       cyclicBridgeInventory,
     )).toThrow(CardManifestCatalogIntegrityError);

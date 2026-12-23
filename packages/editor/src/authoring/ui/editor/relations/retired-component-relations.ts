@@ -1,3 +1,4 @@
+import type { AuthoringDraftRelationsValue } from '@daoyuan/domain/mod-content/draft';
 import {
   cardsAdmittedBy,
   DAOYUAN_CORE_ID,
@@ -6,17 +7,13 @@ import {
 } from '@daoyuan/domain/resolution/historical-relations';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 
-type RelationsValue = Readonly<{
-  dependencies: Readonly<Record<string, string>>;
-  conflicts: Readonly<Record<string, string>>;
-}>;
-type RelationKind = keyof RelationsValue;
+export type RelationKind = keyof AuthoringDraftRelationsValue;
 
 /** The official DLC that carries the Workshop character-pool Regex edits. */
 export const CHARACTER_POOL_DLC_ID = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId;
 
 /** The list a target is already declared in, if any: a target is a dependency or a conflict, never both. */
-export function declaredRelationKind(value: RelationsValue, targetId: string): RelationKind | null {
+export function declaredRelationKind(value: AuthoringDraftRelationsValue, targetId: string): RelationKind | null {
   if (Object.hasOwn(value.dependencies, targetId)) return 'dependencies';
   if (Object.hasOwn(value.conflicts, targetId)) return 'conflicts';
   return null;
@@ -48,7 +45,7 @@ export type RetiredComponentRelationFix =
   | Readonly<{ kind: 'review'; targetIds: readonly string[] }>;
 
 export function retiredComponentRelationFix(
-  value: RelationsValue,
+  value: AuthoringDraftRelationsValue,
   kind: RelationKind,
   componentId: string,
 ): RetiredComponentRelationFix {
@@ -66,10 +63,10 @@ export function retiredComponentRelationFix(
 
 /** The relations after replacing one retired component relation, when it has an equivalent target. */
 export function applyRetiredComponentRelationFix(
-  value: RelationsValue,
+  value: AuthoringDraftRelationsValue,
   kind: RelationKind,
   componentId: string,
-): RelationsValue {
+): AuthoringDraftRelationsValue {
   const fix = retiredComponentRelationFix(value, kind, componentId);
   const range = value[kind][componentId];
   if (fix.kind !== 'replace' || range === undefined) return value;

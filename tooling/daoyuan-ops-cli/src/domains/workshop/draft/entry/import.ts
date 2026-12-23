@@ -1,14 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { failed } from '@daoyuan/cli/operation';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { defineOperation } from '../../../../kernel/operation';
 import { cancelEntryUpload, draftAdditions, importDraftEntries, readDraftEditor, readDraftEntries, uploadNativeEntry } from '../../client';
 import { workshopDraftEntryImportContract } from '../../contract';
-import { operatorClient, requireRevision } from '../../stages';
+import { operatorClient } from '../../../auth/operator-client';
+import { requireEditableDraft } from '../../stages';
 import { step } from '../../../../kernel/step';
 
 export default defineOperation(workshopDraftEntryImportContract, Effect.fn('ops-cli.workshop.draft.entry.import')(function* (input, context) {
@@ -16,8 +16,7 @@ export default defineOperation(workshopDraftEntryImportContract, Effect.fn('ops-
   const revision = Number(input.expectedRevision);
   const editor = yield* step(context, 'read-draft', Effect.gen(function* () {
     const current = yield* readDraftEditor(client, input.draft);
-    requireRevision(current, revision, input.target);
-    if (!current.permissions.canEdit) return yield* Effect.fail(failed(`Draft ${input.draft} is not editable`));
+    requireEditableDraft(current, revision, input.target);
     return current;
   }));
   const entries = yield* step(context, 'read-entries', readDraftEntries(client, input.draft));

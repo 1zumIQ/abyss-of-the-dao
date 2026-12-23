@@ -11,6 +11,7 @@ import {
   enabledWorkshopEnvironment as environment,
   expectErrorEnvelope,
   expectPrivateNoStore,
+  fromForeignOrigin,
   inexactZoneFlagEnvironment,
   jsonMutationRequest,
   unobservedParams,
@@ -106,8 +107,6 @@ function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction>
       if (decision.status === 'rollback') throw decision.error;
       return {
         actor: moderator,
-        created: false,
-        lookupKeyRotated: false,
         result: decision.value,
       };
     }),
@@ -158,7 +157,6 @@ function handlers(
 ) {
   return createPackageModerationHandlers({
     requestIdentity: requestIdentity(),
-    evaluateMutationRequest: () => ({ ok: true }),
     environment,
     ...overrides,
     requirePrimarySession:
@@ -172,35 +170,28 @@ describe.each([
   ['softDeletePackage', () => deleteRequest()],
   ['restorePackage', () => restoreRequest({ malformed: true }, `${restorePath}?unexpected=1`)],
 ] as const)('Workshop moderation %s gates', (operation, buildRequest) => {
-  it('runs the exact zone gate before the browser-mutation gate or identity resolution', async () => {
+  it('runs the exact zone gate before input or identity resolution', async () => {
     const identity = requestIdentity();
-    const evaluateMutationRequest = vi.fn(() => ({ ok: true as const }));
     const request = buildRequest();
     const routeParams = unobservedParams();
 
     const response = await handlers({
       requestIdentity: identity,
-      evaluateMutationRequest,
       environment: { ...environment, ...inexactZoneFlagEnvironment },
     })[operation](request, routeParams);
 
     expect(response.status).toBe(404);
     expect(request.bodyUsed).toBe(false);
     expect(routeParams.then).not.toHaveBeenCalled();
-    expect(evaluateMutationRequest).not.toHaveBeenCalled();
     expect(identity.withCallerLockedMutationActor).not.toHaveBeenCalled();
   });
 
   it('hides a refused browser mutation before input or identity resolution', async () => {
     const identity = requestIdentity();
-    const evaluateMutationRequest = vi.fn(() => ({
-      ok: false as const,
-      reason: 'ORIGIN_FORBIDDEN' as const,
-    }));
-    const request = buildRequest();
+    const request = fromForeignOrigin(buildRequest());
     const routeParams = unobservedParams();
 
-    const response = await handlers({ requestIdentity: identity, evaluateMutationRequest })[operation](
+    const response = await handlers({ requestIdentity: identity })[operation](
       request,
       routeParams,
     );

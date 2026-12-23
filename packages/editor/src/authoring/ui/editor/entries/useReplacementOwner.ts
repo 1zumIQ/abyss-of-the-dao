@@ -6,8 +6,7 @@ import useSWR from 'swr';
 
 import { listReplacementTargets } from '../../api/replacements';
 import { authoringDataKeys } from '../../data-keys';
-import { useRegistryTargetSearch } from '../data/relations-data';
-import { targetLabel } from '../relations/CommonRelationShortcuts';
+import { targetLabel, useRelationTarget } from '../relations/CommonRelationShortcuts';
 import { useDraftRelations } from './useDraftRelations';
 
 /**
@@ -17,10 +16,7 @@ import { useDraftRelations } from './useDraftRelations';
  * dependency admits, else the latest.
  */
 export function useReplacementOwner(draftId: string, ownerId: string, locale: Locale) {
-  const search = useRegistryTargetSearch(ownerId);
-  const target = search.normalizedQuery === ownerId
-    ? search.data?.find((candidate) => candidate.targetId === ownerId)
-    : undefined;
+  const { search, target } = useRelationTarget(ownerId);
   const label = target === undefined ? ownerId : targetLabel(target, locale);
   const versions = target?.availableVersions ?? [];
   const relations = useDraftRelations(draftId);

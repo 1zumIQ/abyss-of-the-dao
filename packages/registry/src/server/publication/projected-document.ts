@@ -2,7 +2,7 @@ import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import 'server-only';
 
 import { createHash } from 'node:crypto';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import type { ReleaseDocumentPersistedWire } from '@daoyuan/domain/registry/release-document';
 import type { VerifiedRegistryCanonicalWireBytes } from '@daoyuan/domain/registry/snapshot';
 
@@ -27,7 +27,7 @@ const projectedReleaseDocuments = new WeakSet<object>();
 export function encodeProjectedReleaseDocument(
   wire: ReleaseDocumentPersistedWire,
 ): ProjectedReleaseDocument {
-  const bytes = Buffer.from(requireCanonicalJson(wire));
+  const bytes = Buffer.from(canonicalizeJson(wire));
   deepFreeze(wire);
   const projected = Object.freeze({
     wire,

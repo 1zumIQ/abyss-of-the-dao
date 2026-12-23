@@ -26,7 +26,6 @@ const bootstrapAdminInputSchema = z.strictObject({
 
 const failureMessages = {
   PROFILE_BANNED: 'The Workshop publisher profile is not active',
-  FORBIDDEN: 'An active Workshop administrator is required',
   TARGET_PROFILE_NOT_FOUND: 'The target Workshop publisher profile does not exist',
   BOOTSTRAP_ALREADY_COMPLETED: 'A Workshop administrator has already been granted',
 } as const satisfies Record<WorkshopRbacFailureCode, string>;

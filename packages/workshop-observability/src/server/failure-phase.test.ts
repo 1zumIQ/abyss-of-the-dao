@@ -150,6 +150,17 @@ describe('Workshop failure phase diagnostics', () => {
     expect(readWorkshopFailurePhase(tooDeep)).toEqual({ classification: 'unknown' });
   });
 
+  it('classifies a failure by its cause when an outer error refuses to be inspected', () => {
+    const serialization = Object.assign(new Error('could not serialize access'), { code: '40001' });
+    const hostile = new Proxy(new Error('wrapper', { cause: serialization }), {
+      getOwnPropertyDescriptor(target, key) {
+        if (key === 'code') throw new TypeError('descriptor trap');
+        return Reflect.getOwnPropertyDescriptor(target, key);
+      },
+    });
+    expect(readWorkshopFailurePhase(hostile)).toEqual({ classification: 'database_serialization', code: '40001' });
+  });
+
   it('retains annotations through wrapped causes and an existing domain mapping', () => {
     const original = new Error('private response content');
     recordFailurePhase(original, 'response_projection', 12);

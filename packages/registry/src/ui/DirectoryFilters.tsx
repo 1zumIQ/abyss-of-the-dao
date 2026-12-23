@@ -14,7 +14,6 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import type { PublicDirectoryQuery } from '@daoyuan/registry/domain/presentation';
 import type { PackageListQueryScopeV1 } from '@daoyuan/registry/domain/contracts';
 import { getWorkshopPackageTagDefinitions } from '@daoyuan/release-presentation/domain/package-tags';
 import { type WorkshopPackageTagId } from '@daoyuan/domain/dymod/package-tags';
@@ -45,7 +44,7 @@ function directoryTagIcon(id: string | null): LucideIcon {
 
 export function DirectoryFilters({ query, setTag, setType, links }: Readonly<{
   links?: ReactNode;
-  query: Pick<PublicDirectoryQuery, 'type' | 'tag'>;
+  query: Pick<PackageListQueryScopeV1, 'type' | 'tag'>;
   setTag: (tag: WorkshopPackageTagId | null) => void;
   setType: (type: PackageListQueryScopeV1['type']) => void;
 }>) {

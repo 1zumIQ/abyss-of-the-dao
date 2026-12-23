@@ -1,18 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import * as Effect from 'effect/Effect';
 
+import { renderOpeningArtifact } from '@daoyuan/card-data/opening/build';
 import {
-  writeOpeningArtifacts,
-  assertOpeningArtifactsCurrent,
-  renderOpeningArtifacts,
-} from '@daoyuan/card-data/opening/build';
-import {
-  writePublishedCardManifestModules,
-  assertPublishedCardManifestModulesCurrent,
   renderPublishedCardManifestArtifacts,
+  type PublishedCardManifestArtifact,
 } from '../manifests/build/generate-published-manifests';
 import { assertVersionDefinitionsValid } from '@daoyuan/data/version-definitions';
 
@@ -25,45 +21,50 @@ export type VersionArtifactState = Readonly<{
 
 /**
  * Every generated version artifact (Manifests, lazy loaders, character pools
- * and opening projections) compared with the bytes generation would write.
+ * and the opening projection) with the bytes generation would write.
  */
-export function planVersionArtifacts(): Promise<readonly VersionArtifactState[]> {
-    return runPromise(Effect.gen(function* () {
-    assertVersionDefinitionsValid();
-    const state = (target: string, contents: string) => (
-      !fs.existsSync(target) ? 'missing' as const : fs.readFileSync(target, 'utf8') === contents ? 'current' as const : 'stale' as const
-    );
-    return [
-      ...renderPublishedCardManifestArtifacts().map(({ path: target, label, coreVersion, contents }) => ({
-        path: target,
-        label,
-        ...(coreVersion ? { coreVersion } : {}),
-        state: state(target, contents),
-      })),
-      ...(yield* renderOpeningArtifacts()).map(([target, contents]) => ({
-        path: target,
-        label: `opening:${path.basename(target, '.json')}`,
-        state: state(target, contents),
-      })),
+const renderVersionArtifacts = Effect.fn('card-data.render-version-artifacts')(function* () {
+  assertVersionDefinitionsValid();
+  const opening = yield* renderOpeningArtifact();
+  const artifacts: PublishedCardManifestArtifact[] = [
+    ...renderPublishedCardManifestArtifacts(),
+    { ...opening, label: `opening:${path.basename(opening.path, '.json')}` },
   ];
-  }));
+  return artifacts;
+});
+
+function artifactState(target: string, contents: string): VersionArtifactState['state'] {
+  if (!fs.existsSync(target)) return 'missing';
+  return fs.readFileSync(target, 'utf8') === contents ? 'current' : 'stale';
 }
 
-/** Regenerates every version artifact from the registration and exact sources. */
+/** Every generated version artifact compared with the bytes generation would write. */
+export function planVersionArtifacts(): Promise<readonly VersionArtifactState[]> {
+  return runPromise(Effect.map(renderVersionArtifacts(), (artifacts) => artifacts.map(({ contents, ...artifact }) => ({
+    ...artifact,
+    state: artifactState(artifact.path, contents),
+  }))));
+}
+
+/** Regenerates every version artifact; nothing is written unless all of them render. */
 export function writeVersionArtifacts(): Promise<void> {
-  return runPromise(Effect.gen(function* () {
-    assertVersionDefinitionsValid();
-    writePublishedCardManifestModules();
-    yield* writeOpeningArtifacts();
+  return runPromise(Effect.map(renderVersionArtifacts(), (artifacts) => {
+    for (const { path: target, contents } of artifacts) {
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, contents, 'utf8');
+    }
   }));
 }
 
 /** The freshness gate builds run; generation is `daoyuan version generate --apply`. */
 export function assertVersionArtifactsCurrent(): Promise<void> {
   return runPromise(Effect.gen(function* () {
-    assertVersionDefinitionsValid();
-    assertPublishedCardManifestModulesCurrent();
-    yield* assertOpeningArtifactsCurrent();
+    const outdated = (yield* portStep(() => planVersionArtifacts())).filter(({ state }) => state !== 'current');
+    if (outdated.length > 0) {
+      return yield* Effect.fail(new Error(
+        `Game version artifacts are stale: ${outdated.map(({ label, state }) => `${label} (${state})`).join(', ')}`,
+      ));
+    }
   }));
 }
 

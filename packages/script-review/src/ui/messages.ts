@@ -260,13 +260,3 @@ export const scriptReviewMessages = defineMessages({
 });
 
 export type ScriptReviewMessageKey = keyof (typeof scriptReviewMessages)['en'];
-
-/** Labels for known classifier question IDs; other IDs show as recorded. */
-export const scriptReviewQuestionLabels: Readonly<Record<string, ScriptReviewMessageKey>> = {
-  remote_code: 'question.remote_code',
-  data_exfiltration: 'question.data_exfiltration',
-  data_tampering: 'question.data_tampering',
-  hidden_behavior: 'question.hidden_behavior',
-  interference: 'question.interference',
-  reviewer_manipulation: 'question.reviewer_manipulation',
-};

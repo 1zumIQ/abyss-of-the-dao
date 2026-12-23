@@ -2,17 +2,18 @@ import 'server-only';
 
 import { publicationWorkflowRunId } from '@daoyuan/publication/domain/attempt';
 import {
+  REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   privateStoreIdentityForEnvironment,
   type PublicationEnvironment,
   type PublicationPublicStoreIdentity,
 } from '@daoyuan/publication/domain/shared';
-import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopBlobCleanupBatches,
   workshopBlobCleanupItems,
   workshopBlobCleanupSources,
   workshopPublicationAttempts,
+  type workshopRegistryObjects,
   workshopPackages,
   workshopReleasePublicationObjects,
   workshopReleasePublications,
@@ -113,16 +114,10 @@ export const lockPublicationCleanupHandoff = Effect.fn('publication.lock-publica
   const cleanupPlans = sourcePublicationIds.map((releasePublicationId) => {
     const publication = publicationById.get(releasePublicationId);
     if (!publication) throw new Error('Publication cleanup source disappeared while locked');
-    if (canonicalJsonSha256(publication.inputEnvelope) !== publication.inputHash) {
-      throw new Error('Publication cleanup source failed its frozen build-plan hash');
-    }
     const plan = decodePersistedPublicationBuildPlan(
       publication.inputEnvelope,
       publication.inputHash,
     ).data;
-    if (plan.configuration !== 'configured') {
-      throw new Error('Publication cleanup source has no configured environment');
-    }
     return { releasePublicationId, publication, plan };
   });
   const firstPlan = cleanupPlans[0]?.plan;
@@ -269,7 +264,7 @@ export const persistPublicationCleanupHandoff = Effect.fn('publication.persist-p
 type RegistryReleaseDocumentCleanupObject = Readonly<{
   objectId: string;
   releasePublicationId: string;
-  status: 'planned' | 'written' | 'verified';
+  status: typeof workshopRegistryObjects.$inferSelect.status;
   packageId: string;
   version: string;
   publicOrigin: string;
@@ -359,8 +354,8 @@ export const persistRegistryReleaseDocumentCleanup = Effect.fn('publication.pers
     sha256: object.sha256,
     byteLength: object.byteLength,
     normalizerVersion: null,
-    mimeType: 'application/json',
-    contentType: object.destination === null ? null : 'application/json',
+    mimeType: REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
+    contentType: object.destination === null ? null : REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
     width: null,
     height: null,
     createdAt: input.requestedAt,

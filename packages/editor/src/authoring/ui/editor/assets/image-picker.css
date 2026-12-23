@@ -116,7 +116,7 @@
   width: 1.25rem;
   height: 1.25rem;
   place-items: center;
-  border-radius: var(--radius-sm, 0.25rem);
+  border-radius: var(--radius-sm);
   color: var(--text-faint);
   transition: transform 200ms cubic-bezier(0.2, 0, 0, 1), color 160ms ease, background-color 160ms ease;
 }
@@ -438,7 +438,7 @@ button.c-group__more:hover {
 
 .c-picker__check.is-on {
   border-color: var(--gold);
-  color: var(--primary-foreground, var(--bg));
+  color: var(--primary-foreground);
   background: var(--gold);
 }
 

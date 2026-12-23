@@ -1,7 +1,9 @@
 import 'server-only';
 
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
+import { workshopAssetUuid } from '@daoyuan/content/workshop-identity';
 import {
-  normalizedPrivateImageMetadataSchemaV1,
+  readNormalizedImageRow,
   sameNormalizedPrivateImageMetadata,
   type NormalizedPrivateImageMetadataV1,
 } from '@daoyuan/domain/assets';
@@ -39,6 +41,7 @@ import type {
   WorkshopReviewAssetPersistence,
 } from './persistence';
 import { projectReviewReleaseAssetStorageSource } from './release-asset-source';
+import { submissionWorkflowJoin } from './waiting-submissions';
 
 type ReviewReleaseAssetStorageSource = Extract<
   ReviewAssetStorageSource,
@@ -52,7 +55,7 @@ const readReleaseAssetSource = Effect.fn('review.read-release-asset-source')(fun
     releaseId: string;
     assetId: string;
     frozen: NormalizedPrivateImageMetadataV1 & Readonly<{
-      environment: 'preview' | 'production';
+      environment: PackageReleaseEnvironment;
     }>;
   }>,
 ): Effect.fn.Return<ReviewReleaseAssetStorageSource | null, unknown> {
@@ -88,10 +91,7 @@ const readFrozenAssetRow = Effect.fn('review.read-frozen-asset-row')(function* (
     eq(workshopValidationRuns.validationRunId, workshopSubmissions.validationRunId),
   ).innerJoin(
     workshopPackageVersionWorkflows,
-    and(
-      eq(workshopPackageVersionWorkflows.workItemId, workshopSubmissions.workItemId),
-      eq(workshopPackageVersionWorkflows.packageRecordId, workshopSubmissions.packageRecordId),
-    ),
+    submissionWorkflowJoin,
   ).leftJoin(
     workshopReleasePublications,
     eq(workshopReleasePublications.submissionId, workshopSubmissions.submissionId),
@@ -156,7 +156,7 @@ const readSubmissionAsset = Effect.fn('review.read-submission-asset')(function* 
   // A succeeded publication released the draft image into its release.
   if (row.publicationStatus === 'succeeded') return yield* releasedTo(row.plannedReleaseId);
 
-  const assetRecordId = assetId.slice('asset_'.length);
+  const assetRecordId = workshopAssetUuid(assetId);
   const [storage] = yield* awaitPort(transaction.select({
     referenceBlobId: workshopSubmissionPrivateImageReferences.blobId,
     privateObjectId: workshopPrivateImageObjects.privateObjectId,
@@ -190,16 +190,7 @@ const readSubmissionAsset = Effect.fn('review.read-submission-asset')(function* 
   if (storage.etag === null || storage.packageRecordId === null) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
   }
-  const storageMetadata = normalizedPrivateImageMetadataSchemaV1.safeParse({
-    normalizerVersion: storage.normalizerVersion,
-    blobId: storage.blobId,
-    sha256: storage.sha256,
-    mimeType: storage.mimeType,
-    width: storage.width,
-    height: storage.height,
-    byteLength: storage.byteLength,
-    blurDataURL: storage.blurDataURL,
-  });
+  const storageMetadata = readNormalizedImageRow(storage);
   if (
     storage.privateObjectId !== source.privateObjectId
     || storage.packageRecordId !== packageRecordId

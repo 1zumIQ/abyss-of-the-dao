@@ -2,7 +2,7 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 
 import {
   dymodManifestWireSchema,
@@ -11,7 +11,7 @@ import {
 import {
   type DymodContentCompilerProfile,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
+import { compareBinaryText } from '@daoyuan/schema/text';
 
 import {
   compileDymodContent,
@@ -54,9 +54,8 @@ export function requireSignedCompiledDymodContent(
       .sort((left, right) => compareBinaryText(left.path, right.path));
 
     if (
-      requireCanonicalJson(compiled.manifestPayloadSource)
-        !== requireCanonicalJson(signedSource)
-      || requireCanonicalJson(compiledFiles) !== requireCanonicalJson(expectedFiles)
+      !canonicalJsonEquals(compiled.manifestPayloadSource, signedSource)
+      || !canonicalJsonEquals(compiledFiles, expectedFiles)
     ) {
       throw new DymodSignedOutputClosureError();
     }

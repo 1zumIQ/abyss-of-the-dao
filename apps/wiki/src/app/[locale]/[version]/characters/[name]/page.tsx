@@ -1,17 +1,18 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import { VERSION_LABELS, normalizeVersionKey } from '@daoyuan/content/versioning';
 import { StandaloneCharacterPage } from '@/app/[locale]/[version]/characters/[name]/_components/StandaloneCharacterPage';
 import { characterPath, isCanonicalRouteName } from '@daoyuan/content/character/routes';
 import {
-  absoluteAgentUrl,
+  agentMarkdownAlternate,
 } from '@/platform/publishing/server/agent-markdown-paths';
 import {
   characterMarkdownPath,
 } from '@daoyuan/publishing/paths';
 import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/metadata';
 import { parseLocale } from '@daoyuan/i18n/core';
+import { SHARE_OG_IMAGE_SIZE } from '@daoyuan/sharing/domain';
+import { directShareOgImagePath, shareOgImagePathForLocale } from '@daoyuan/sharing/server/landing';
 import { getCharacterPageRouteData } from '@/shared/catalog/character-detail-projection';
 import { wikiCatalog } from '@/platform/catalog';
 import * as Effect from 'effect/Effect';
@@ -38,22 +39,23 @@ export function generateMetadata({ params }: { params: Promise<CharacterPagePara
     const version = normalizeVersionKey(rawVersion);
     if (!locale || !version) return {};
 
-    const resolution = yield* portStep(() => wikiCatalog.resolveCharacterRouteName(version, rawName));
-    if (!resolution) return {};
+    const character = yield* portStep(() => wikiCatalog.findDatasetCharacterByName(version, rawName));
+    if (!character) return {};
 
-    const description = yield* portStep(() => wikiCatalog.getCharacterTermSummary(version, resolution.character));
+    const description = yield* portStep(() => wikiCatalog.getCharacterTermSummary(version, character));
     const page = localizedPageMetadata(
-      characterPath(version, resolution.canonicalName),
+      characterPath(version, character.name),
       locale,
-      isAgentFriendlyEnabled(process.env)
-        ? { 'text/markdown': absoluteAgentUrl(characterMarkdownPath(version, resolution.canonicalName)) }
-        : undefined,
+      agentMarkdownAlternate(characterMarkdownPath(version, character.name)),
     );
-    const ogUrl = `/api/og?name=${encodeURIComponent(resolution.canonicalName)}&version=${version}&lang=${locale}`;
-    const socialTitle = formatWikiTitle(resolution.canonicalName);
+    const ogUrl = shareOgImagePathForLocale(
+      directShareOgImagePath({ name: character.name, version }),
+      locale,
+    );
+    const socialTitle = formatWikiTitle(character.name);
 
     return {
-      title: formatWikiTitle(resolution.canonicalName, VERSION_LABELS[version]),
+      title: formatWikiTitle(character.name, VERSION_LABELS[version]),
       description,
       alternates: page.alternates,
       openGraph: {
@@ -63,8 +65,7 @@ export function generateMetadata({ params }: { params: Promise<CharacterPagePara
         images: [
           {
             url: ogUrl,
-            width: 1200,
-            height: 630,
+            ...SHARE_OG_IMAGE_SIZE,
             alt: socialTitle,
           },
         ],
@@ -88,8 +89,8 @@ export default function CharacterPage({ params }: { params: Promise<CharacterPag
     const routeData = yield* portStep(() => getCharacterPageRouteData(wikiCatalog, version, rawName));
     if (!routeData) notFound();
 
-    if (routeData.matchedBy === 'alias' || !isCanonicalRouteName(rawName, routeData.canonicalName)) {
-      redirect(characterPath(version, routeData.canonicalName));
+    if (!isCanonicalRouteName(rawName, routeData.character.name)) {
+      redirect(characterPath(version, routeData.character.name));
     }
 
     return (

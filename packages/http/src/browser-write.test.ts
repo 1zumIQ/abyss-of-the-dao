@@ -48,8 +48,14 @@ describe('evaluateBrowserWriteOrigin', () => {
 
     expect(evaluateBrowserWriteOrigin(writeRequest({
       Origin: 'https://example.test',
+      'Sec-Fetch-Site': '',
+    }), allowed)).toEqual({ ok: false, reason: 'sec-fetch-site' });
+
+    expect(evaluateBrowserWriteOrigin(writeRequest({
+      Origin: 'https://example.test',
       'Sec-Fetch-Site': 'same-origin',
     }), allowed).ok).toBe(true);
+    expect(evaluateBrowserWriteOrigin(writeRequest({ Origin: 'https://example.test' }), allowed).ok).toBe(true);
   });
 
   it('reads the trusted origins only for a well-formed Origin', () => {

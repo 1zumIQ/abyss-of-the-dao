@@ -10,19 +10,14 @@ import {
 } from '@/platform/cloudflare-queue-api';
 import { workshopRegistryMetadataQueueNames } from '@/platform/registry-metadata-queue-topology';
 
-function configuration() {
-  return {
-    accountId: process.env.DAOYUAN_WORKSHOP_DEVELOPMENT_QUEUE_ACCOUNT_ID ?? '',
-    apiToken: process.env.DAOYUAN_WORKSHOP_DEVELOPMENT_QUEUE_API_TOKEN ?? '',
-  };
-}
+import { readDevelopmentQueueConfiguration } from './queue-configuration';
 
 export function sendWorkshopRegistryMetadataQueueMessage(
   message: RegistryMetadataQueueMessageV1,
   options: WorkshopCloudflareQueueSendOptions = {},
 ): Promise<void> {
   return sendWorkshopCloudflareQueueMessage(
-    configuration(),
+    readDevelopmentQueueConfiguration(),
     workshopRegistryMetadataQueueNames.preview,
     message,
     options,

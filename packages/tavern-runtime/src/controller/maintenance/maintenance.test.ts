@@ -15,11 +15,11 @@ import type {
   WorkshopTavernAdapter,
   WorkshopTavernAdapterEffect,
   WorkshopTavernCharacterBindings,
-  WorkshopTavernCharacterLinks,
   WorkshopTavernInstallationScan,
   WorkshopTavernOwnershipScan,
   WorkshopTavernWorldbookProjection,
 } from '../../adapters';
+import type { WorkshopTavernCharacterLinks } from '../../shared/read-bridge';
 import { createSillyTavernWorkshopAdapter, WorkshopTavernMutationConflictError } from '../../adapters';
 import {
   WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
@@ -33,10 +33,13 @@ import { WorkshopTavernHostError } from '../../host-operations/errors';
 import { createWorkshopTavernOwnerBridge } from '../../entrypoint/owner-bridge';
 import { createOwnerHost, jsonResponse, type HostResponse } from '../../entrypoint/__fixtures__/owner-host';
 
+import { readWorkshopTavernRuntimeContent } from '../inventory';
 import { inspectCurrentCardOwnership } from './classify';
 import * as Effect from 'effect/Effect';
 import { fromAsync } from '../../shared/__fixtures__/from-async';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
+import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
 
 const channelId = 'channel_0123456789';
 const sessionNonce = 'session_0123456789';
@@ -58,7 +61,9 @@ function binding(installationId: string, characterId: string): WorkshopTavernHos
   });
 }
 
-function ledger(installationId: string): WorkshopTavernHostWorldbookEntry {
+type LedgerPackages = Extract<Parameters<typeof createWorkshopTavernControlEntry>[2], { packages: unknown }>['packages'];
+
+function ledger(installationId: string, entries: LedgerPackages[number]['entries'] = []): WorkshopTavernHostWorldbookEntry {
   return createWorkshopTavernControlEntry('ledger', 1, {
     kind: 'installation-ledger',
     installationId,
@@ -72,7 +77,7 @@ function ledger(installationId: string): WorkshopTavernHostWorldbookEntry {
       version: '1.0.0',
       artifactSha256: 'a'.repeat(64),
       releaseDocumentSha256: 'b'.repeat(64),
-      entries: [],
+      entries,
     }],
     replacements: [],
   });
@@ -86,6 +91,15 @@ function userEntry(uid: number, content: string): WorkshopTavernHostWorldbookEnt
 function rawFingerprint(entries: readonly WorkshopTavernHostWorldbookEntry[]): string {
   return canonicalizeJson({
     entries: Object.fromEntries(entries.map((entry) => [String(entry.uid), { comment: entry.name, content: entry.content }])),
+  });
+}
+
+function controlsOf(entries: readonly WorkshopTavernHostWorldbookEntry[]) {
+  return entries.flatMap((entry) => {
+    const kind = entry.name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME
+      ? 'binding' as const
+      : entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME ? 'ledger' as const : null;
+    return kind === null ? [] : [{ kind, status: 'valid' as const, entry: structuredClone(entry) }];
   });
 }
 
@@ -144,7 +158,9 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
         cardName: 'Alice',
         bindings: structuredClone(this.bindings),
         worldbookNames: [...this.books.keys()],
-        ownershipWorldbooks: [],
+        ownershipWorldbooks: [...this.books]
+          .filter(([name]) => !this.unreadable.has(name))
+          .map(([name, entries]) => ({ name, controls: controlsOf(entries) })),
       };
     });
   }
@@ -169,12 +185,7 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
           : {
               name,
               status: 'read' as const,
-              controls: entries.flatMap((entry) => {
-                const kind = entry.name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME
-                  ? 'binding' as const
-                  : entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME ? 'ledger' as const : null;
-                return kind === null ? [] : [{ kind, status: 'valid' as const, entry: structuredClone(entry) }];
-              }),
+              controls: controlsOf(entries),
             })),
         omittedBookCount: 0,
       };
@@ -273,11 +284,6 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
    throw new Error('unused'); 
     });
   }
-  readCharacterRegexes(): WorkshopTavernAdapterEffect<never> {
-    return fromAsync(async () => {
-   throw new Error('unused'); 
-    });
-  }
   captureCharacterScripts(): WorkshopTavernAdapterEffect<never> {
     return fromAsync(async () => {
    throw new Error('unused'); 
@@ -293,10 +299,8 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
    throw new Error('unused'); 
     });
   }
-  readEnvironment(): WorkshopTavernAdapterEffect<never> {
-    return fromAsync(async () => {
-   throw new Error('unused'); 
-    });
+  readEnvironment(): Effect.Effect<never> {
+    return Effect.die(new Error('unused'));
   }
   mutateCharacterRegexes(): WorkshopTavernAdapterEffect<never> {
     return fromAsync(async () => {
@@ -325,7 +329,7 @@ function frame() {
   return { source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId, sessionNonce } as const;
 }
 
-async function connect(adapter: WorkshopTavernAdapter) {
+async function connect(adapter: WorkshopTavernAdapter, timers?: TimerPort) {
   let next = 0;
   const controller = new WorkshopTavernController({
     adapter,
@@ -334,6 +338,7 @@ async function connect(adapter: WorkshopTavernAdapter) {
     sessionNonce,
     releaseId: 'local-test',
     generation: 1,
+    ...(timers === undefined ? {} : { timers }),
     createOpaqueId: () => `opaque_${String(++next).padStart(8, '0')}`,
   });
   const emitted: WorkshopTavernHostMessage[] = [];
@@ -425,6 +430,249 @@ it('resets a current-card Workshop book with a damaged Ledger', async () => {
   expect(adapter.books.has(names.a)).toBe(false);
   expect(adapter.bindings.additional).toEqual([]);
   expect(adapter.calls).toEqual(['rebind', `delete:${names.a}`]);
+});
+
+/** Alice's claimed, linked book installs one Regex and one script; she also has one of each of her own. */
+function installedCard() {
+  const adapter = new MaintenanceAdapter();
+  const installed = { regex: '11111111-2222-4333-8444-555555555555', script: '0b9cf35f-0a1e-4bb4-9e2d-1f6d1c2c7f4a' };
+  const own = { regex: '21111111-2222-4333-8444-555555555555', script: '1b9cf35f-0a1e-4bb4-9e2d-1f6d1c2c7f4a' };
+  let regexes = [installed.regex, own.regex].map((id) => ({ id, scriptName: id === own.regex ? 'Mine' : '[MOD][One][1.0.0][mod:pub.one#0123456789abcdef][entry_one]', enabled: true }));
+  let scripts = [installed.script, own.script].map((id) => ({ id, name: 'Script', content: 'start()', enabled: true }));
+  adapter.books.set(names.a, [binding(ids.a, 'alice.png'), ledger(ids.a, [
+    { entryId: 'regex-entry', kind: 'regex', regexId: installed.regex },
+    { entryId: 'script-entry', kind: 'script', scriptId: installed.script },
+  ])]);
+  adapter.bindings = { primary: null, additional: [names.a] };
+  Object.assign(adapter, {
+    captureCharacterRegexes: () => Effect.sync(() => ({
+      target: { avatar: adapter.characterId, sessionIndex: 0 }, regexes, rawRegexes: regexes, unusableItems: [],
+      byId: new Map(regexes.map((regex) => [regex.id, { regex, raw: regex }])),
+    })),
+    captureCharacterScripts: () => Effect.sync(() => ({
+      target: { avatar: adapter.characterId, sessionIndex: 0 }, rawTrees: scripts, unusableItems: [],
+      trees: scripts.map((script) => ({ kind: 'script', script })), synchronized: true, activationSafe: true,
+      hostScriptIds: [], hostScriptIdsComplete: true,
+    })),
+    mutateCharacterRegexes: ({ removals }: { removals: { expected: { id: string } }[] }) => Effect.sync(() => {
+      regexes = regexes.filter(({ id }) => !removals.some(({ expected }) => expected.id === id));
+    }),
+    mutateCharacterScripts: ({ removals }: { removals: string[] }) => Effect.sync(() => {
+      scripts = scripts.filter(({ id }) => !removals.includes(id));
+    }),
+  });
+  return { adapter, own, extensions: () => ({ regexes: regexes.map(({ id }) => id), scripts: scripts.map(({ id }) => id) }) };
+}
+
+it.each([
+  ['deletes', 'no other card links it', () => {}, false],
+  ['keeps', 'one other card links it', (adapter: MaintenanceAdapter) => { adapter.cards.set('bob.png', { name: 'Bob', links: [names.a] }); }, true],
+  ['keeps', 'other cards\' links are unknown', (adapter: MaintenanceAdapter) => {
+    adapter.describeCharacterLinks = () => Effect.fail(new Error('Settings read failed'));
+  }, true],
+] as const)('reset %s a claimed book when %s, and takes it off this card either way', async (_verb, _reason, arrange, kept) => {
+  const { adapter, own, extensions } = installedCard();
+  arrange(adapter);
+  const harness = await connect(adapter);
+  const current = await harness.inspect('action_shared_reset_inspect');
+  const prepared = await harness.send({ type: 'prepare-reset', actionId: 'action_shared_reset_prepare', inspectionId: current.inspectionId });
+  if (prepared.type !== 'reset-prepared') throw new TypeError(`Unexpected ${JSON.stringify(prepared)}`);
+  // The page names the kept books: this card's inspected books that the plan does not list.
+  expect(prepared.summary).toMatchObject({ worldbookNames: kept ? [] : [names.a], exclusiveRegexes: 1, exclusiveScripts: 1 });
+  expect(extensions().regexes).toHaveLength(2);
+
+  const result = await harness.apply(prepared, 'action_shared_reset_apply');
+  if (result.type !== 'maintenance-result') throw new TypeError(`Unexpected ${JSON.stringify(result)}`);
+  expect(result.inspection.records.map(({ worldbookName }) => worldbookName)).toEqual(kept ? [names.a] : []);
+  expect(adapter.books.has(names.a)).toBe(kept);
+  expect(adapter.bindings).toEqual({ primary: null, additional: [] });
+  expect(extensions()).toEqual({ regexes: [own.regex], scripts: [own.script] });
+  // A kept book gives up only its claim: the Ledger stays, and the card's runtime reads again.
+  if (kept) expect(adapter.books.get(names.a)?.map(({ name }) => name)).toEqual([WORKSHOP_TAVERN_LEDGER_ENTRY_NAME]);
+  expect(result.inspection.currentCard).toMatchObject({ ownershipBlocked: false, managedHandle: null });
+  expect(await runPromise(readWorkshopTavernRuntimeContent(adapter))).toMatchObject({ entities: [], worldbookNames: [] });
+});
+
+async function resetCurrentCard(adapter: MaintenanceAdapter) {
+  const harness = await connect(adapter);
+  const current = await harness.inspect('action_mixed_reset_inspect');
+  const prepared = await harness.send({ type: 'prepare-reset', actionId: 'action_mixed_reset_prepare', inspectionId: current.inspectionId });
+  if (prepared.type !== 'reset-prepared') throw new TypeError(`Unexpected ${JSON.stringify(prepared)}`);
+  return { prepared, apply: () => harness.apply(prepared, 'action_mixed_reset_apply') };
+}
+
+/** Both books claim Alice; Bob alone links the first and Alice alone the second. */
+function sharedThenExclusive() {
+  const adapter = new MaintenanceAdapter();
+  adapter.books.set(names.a, [binding(ids.a, 'alice.png'), ledger(ids.a), userEntry(7, 'mine')]);
+  adapter.books.set(names.b, [binding(ids.b, 'alice.png'), ledger(ids.b)]);
+  adapter.bindings = { primary: null, additional: [names.b] };
+  adapter.cards.set('bob.png', { name: 'Bob', links: [names.a] });
+  return adapter;
+}
+
+it('applies an unchanged reset that keeps one book and deletes a later one', async () => {
+  const adapter = sharedThenExclusive();
+  const { prepared, apply } = await resetCurrentCard(adapter);
+  expect(prepared.summary.worldbookNames).toEqual([names.b]);
+
+  expect(await apply()).toMatchObject({ type: 'maintenance-result', inspection: { currentCard: { ownershipBlocked: false } } });
+  expect(adapter.calls).toEqual([`detach:${names.a}`, 'rebind', `delete:${names.b}`]);
+  expect(adapter.books.get(names.a)?.map(({ name }) => name)).toEqual([WORKSHOP_TAVERN_LEDGER_ENTRY_NAME, 'User entry 7']);
+  expect(adapter.cards.get('bob.png')?.links).toEqual([names.a]);
+  await expect(runPromise(readWorkshopTavernRuntimeContent(adapter))).resolves.toMatchObject({ entities: [] });
+});
+
+it.each([
+  ['its links', (adapter: MaintenanceAdapter) => { adapter.cards.set('bob.png', { name: 'Bob', links: [] }); }],
+  ['a kept book', (adapter: MaintenanceAdapter) => { adapter.books.get(names.a)!.push(userEntry(8, 'added since')); }],
+] as const)('refuses a prepared reset before writing when %s changed', async (_what, change) => {
+  const adapter = sharedThenExclusive();
+  const { apply } = await resetCurrentCard(adapter);
+  change(adapter);
+  expect(await apply()).toMatchObject({ type: 'failure', code: 'stale', partial: false });
+  expect(adapter.calls).toEqual([]);
+});
+
+it.each([
+  ['the host cannot rewrite it', (adapter: MaintenanceAdapter) => {
+    adapter.installationMaintenance = { ...adapter.installationMaintenance, detachWorldbookBinding: false };
+  }],
+  // The host removes every Binding of a book at once.
+  ['it also holds another card\'s claim', (adapter: MaintenanceAdapter) => {
+    adapter.books.get(names.a)!.push({ ...binding(ids.a, 'bob.png'), uid: 9 });
+  }],
+] as const)('reports a reset as incomplete when a kept book still claims the card because %s', async (_reason, arrange) => {
+  const errors = captureConsoleErrors();
+  const adapter = sharedThenExclusive();
+  arrange(adapter);
+  const before = structuredClone(adapter.books.get(names.a));
+  const { apply } = await resetCurrentCard(adapter);
+  expect(await apply()).toMatchObject({
+    type: 'failure', partial: true,
+    diagnostic: { stage: 'apply-final-verification', field: 'repair-target', reason: 'repair-postcondition' },
+  });
+  // Everything that could be cleaned up is, and the kept book is untouched.
+  expect(adapter.calls).toEqual(['rebind', `delete:${names.b}`]);
+  expect(adapter.books.get(names.a)).toEqual(before);
+  expect(errors).toHaveBeenCalled();
+});
+
+it('reports a reset as incomplete when detaching a kept book changes more than its claim', async () => {
+  captureConsoleErrors();
+  const adapter = sharedThenExclusive();
+  adapter.detachDropsLedger = true;
+  const { apply } = await resetCurrentCard(adapter);
+  expect(await apply()).toMatchObject({ type: 'failure', partial: true, diagnostic: { reason: 'repair-postcondition' } });
+});
+
+it('reports nothing written when the confirming read of a global reset fails or finds a change', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  for (const [answer, code] of [
+    [Effect.fail(new Error('Read failed')), 'write-failed'],
+    [Effect.succeed({ planHash: 'e'.repeat(64), summary: new MaintenanceAdapter().globalResetSummary }), 'stale'],
+  ] as const) {
+    const adapter = new MaintenanceAdapter();
+    adapter.installationGlobalReset = true;
+    const harness = await connect(adapter);
+    const prepared = await harness.send({ type: 'prepare-global-reset', actionId: `action_global_${code}_prepare` });
+    if (prepared.type !== 'global-reset-prepared') throw new TypeError(`Unexpected ${prepared.type}`);
+    adapter.prepareGlobalReset = () => answer;
+    expect(await harness.apply(prepared, `action_global_${code}_apply`)).toMatchObject({
+      type: 'failure', code, partial: false, diagnostic: { stage: 'apply-preflight' },
+      evidence: { persistence: { completion: 'not-submitted', writes: [] } },
+    });
+    expect(adapter.calls).toEqual([]);
+  }
+});
+
+it('gives the writes of a 350-card global reset their full budget after slow reads', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const clock = createVirtualTimers();
+  const host = createOwnerHost({ timers: clock.port });
+  const cards = new Map(Array.from({ length: 350 }, (_, index) => {
+    const avatar = index === 0 ? 'alice.png' : `card-${index}.png`;
+    return [avatar, { avatar, name: avatar, data: { name: avatar, extensions: {} as Record<string, unknown> } }] as const;
+  }));
+  host.page.characterId = 'alice.png';
+  host.page.characterName = 'Alice';
+  host.page.bindings = { primary: null, additional: [] };
+  host.page.listedWorldbooks = [];
+  Object.assign(host.context, { characterId: 0, characters: [...cards.values()] });
+  const startedAt = clock.port.now();
+  const writes: number[] = [];
+  let reads = 0;
+  host.hooks.respond = ({ pathname, body }) => {
+    if (pathname === '/api/characters/all') return jsonResponse([...cards.values()]);
+    if (pathname === '/api/characters/get') {
+      // 350 reads take 105 seconds, longer than one write step may run.
+      reads += 1;
+      clock.advance(300);
+      return jsonResponse(cards.get((body as { avatar_url: string }).avatar_url));
+    }
+    if (pathname === '/api/characters/merge-attributes') {
+      writes.push(clock.port.now() - startedAt);
+      clock.advance(100);
+      return jsonResponse({});
+    }
+    return undefined;
+  };
+  const owner = createSillyTavernWorkshopAdapter(
+    createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule, { timers: clock.port }),
+    { timers: clock.port },
+  );
+  const harness = await connect(owner, clock.port);
+  const prepared = await harness.send({ type: 'prepare-global-reset', actionId: 'action_global_large_prepare' });
+  if (prepared.type !== 'global-reset-prepared') throw new TypeError(`Unexpected ${JSON.stringify(prepared)}`);
+  reads = 0;
+  await harness.apply(prepared, 'action_global_large_apply');
+  expect(writes).toHaveLength(350);
+  expect(reads).toBeGreaterThanOrEqual(350);
+  // Every write went out inside the 60 seconds that began with the first one.
+  expect(writes.at(-1)! - writes[0]!).toBeLessThan(60_000);
+});
+
+it('reads a finished global reset once more when its inspection fails, and replays the recorded result', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const adapter = new MaintenanceAdapter();
+  adapter.installationGlobalReset = true;
+  const harness = await connect(adapter);
+  const prepared = await harness.send({ type: 'prepare-global-reset', actionId: 'action_global_retry_prepare' });
+  if (prepared.type !== 'global-reset-prepared') throw new TypeError(`Unexpected ${prepared.type}`);
+  const scan = adapter.scanInstallations.bind(adapter);
+  let reads = 0;
+  adapter.scanInstallations = () => { reads += 1; return reads === 1 ? Effect.fail(new Error('Read failed')) : scan(); };
+  expect((await harness.apply(prepared, 'action_global_retry_apply')).type).toBe('maintenance-result');
+  expect(reads).toBe(2);
+  expect((await harness.apply(prepared, 'action_global_retry_apply')).type).toBe('maintenance-result');
+  expect(adapter.calls).toEqual(['global-reset']);
+});
+
+it('names the write when a global reset fails after submission', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const adapter = new MaintenanceAdapter();
+  adapter.installationGlobalReset = true;
+  adapter.applyGlobalReset = () => Effect.fail(new Error('Tavern stopped answering'));
+  const harness = await connect(adapter);
+  const prepared = await harness.send({ type: 'prepare-global-reset', actionId: 'action_global_fail_prepare' });
+  if (prepared.type !== 'global-reset-prepared') throw new TypeError(`Unexpected ${prepared.type}`);
+  expect(await harness.apply(prepared, 'action_global_fail_apply')).toMatchObject({
+    type: 'failure', diagnostic: { stage: 'apply-write', field: 'worldbook-bindings' },
+  });
+});
+
+it('retires a prepared reset when another repair is prepared', async () => {
+  const adapter = new MaintenanceAdapter();
+  adapter.books.set(names.a, [binding(ids.a, 'alice.png')]);
+  adapter.bindings = { primary: null, additional: [names.a] };
+  adapter.installationGlobalReset = true;
+  const harness = await connect(adapter);
+  const current = await harness.inspect('action_retire_inspect');
+  const reset = await harness.send({ type: 'prepare-reset', actionId: 'action_retire_reset', inspectionId: current.inspectionId });
+  if (reset.type !== 'reset-prepared') throw new TypeError(`Unexpected ${reset.type}`);
+  await harness.send({ type: 'prepare-global-reset', actionId: 'action_retire_global' });
+  expect(await harness.apply(reset, 'action_retire_apply')).toMatchObject({ type: 'failure', code: 'stale' });
+  expect(adapter.calls).toEqual([]);
 });
 
 it('prepares and applies the independent all-character factory reset', async () => {

@@ -1,4 +1,7 @@
-import { WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN } from '@daoyuan/content/workshop-identity/release-object-pathname';
+import {
+  WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN,
+  workshopReleaseDocumentPathname,
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { z } from 'zod';
 
 import {
@@ -10,12 +13,18 @@ import {
 } from '@daoyuan/domain/normalized-image';
 import { assetIdSchema, sha256Schema } from '@daoyuan/domain/mod-content/primitives';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
+import {
+  isCanonicalWorkshopObjectUrl,
+  isCanonicalWorkshopPrivateObjectUrl,
+} from '@daoyuan/domain/assets/object-url';
 
 import {
   publicationArtifactObjectDescriptorSchema,
 } from './object-ledger';
 import { releasePublicationIdSchema } from './release-publication';
 import {
+  PUBLICATION_OBJECT_STORAGE,
+  REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   blobCleanupBatchIdSchema,
   blobCleanupItemIdSchema,
   publicationEnvironmentSchema,
@@ -33,8 +42,6 @@ import {
   isReleaseAssetPathname,
   releaseArtifactPathname,
 } from './shared';
-
-export const REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE = 'application/json' as const;
 
 const registryReleaseDocumentPathnameSchema = z.string().regex(
   WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN,
@@ -160,7 +167,7 @@ export const blobCleanupItemDataSchemaV1 = z.discriminatedUnion('status', [
       )
     : item.pathname === (item.object.kind === 'artifact'
       ? releaseArtifactPathname(item.owner.packageRecordId, item.owner.version)
-      : `packages/${item.owner.packageRecordId}/releases/${item.owner.version}/release-document.json`);
+      : workshopReleaseDocumentPathname(item.owner));
   if (!pathnameMatchesIdentity) {
     context.addIssue({
       code: 'custom',
@@ -179,10 +186,9 @@ export const blobCleanupItemDataSchemaV1 = z.discriminatedUnion('status', [
       message: 'Only publication objects carry publication build identities',
     });
   }
+  const storage = PUBLICATION_OBJECT_STORAGE[item.object.kind];
   if (
-    (item.object.kind === 'artifact'
-      ? item.store !== 'private'
-      : item.store !== 'public')
+    item.store !== storage.store
     || item.storeIdentity !== publicationStoreIdentityForEnvironment(
       item.environment,
       item.store,
@@ -195,23 +201,13 @@ export const blobCleanupItemDataSchemaV1 = z.discriminatedUnion('status', [
     });
   }
   if (item.destination !== null) {
-    const actualUrl = new URL(item.destination.url);
-    const expectedContentType = item.object.kind === 'asset'
-      ? WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
-      : item.object.kind === 'artifact'
-        ? DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE
-        : REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE;
+    const urlMatches = item.destination.store === 'private'
+      ? isCanonicalWorkshopPrivateObjectUrl
+      : isCanonicalWorkshopObjectUrl;
     if (
       item.destination.store !== item.store
-      || actualUrl.pathname !== `/${item.pathname}`
-      || item.destination.contentType !== expectedContentType
-      || (
-        item.destination.store === 'public'
-        && !publicationDownloadUrlMatchesObjectUrl(
-          item.destination.url,
-          item.destination.downloadUrl,
-        )
-      )
+      || !urlMatches(item.destination.url, item.pathname)
+      || item.destination.contentType !== storage.contentType
     ) {
       context.addIssue({
         code: 'custom',

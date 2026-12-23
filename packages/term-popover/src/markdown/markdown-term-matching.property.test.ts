@@ -13,7 +13,6 @@ const linkArb = fc.record({
 
 // A small pool of shared arrays, so later inputs reuse earlier cache entries.
 const poolArb = fc.record({
-  names: fc.array(fc.array(termArb, { maxLength: 3 }), { minLength: 1, maxLength: 3 }),
   links: fc.array(fc.array(linkArb, { maxLength: 3 }), { minLength: 1, maxLength: 3 }),
   excludes: fc.array(fc.array(termArb, { maxLength: 2 }), { minLength: 1, maxLength: 3 }),
 });
@@ -37,8 +36,6 @@ describe('markdownTermMatching cache', () => {
         poolArb,
         fc.array(fc.record({
           locale: fc.constantFrom(...SUPPORTED_LOCALES),
-          linkCharacters: fc.boolean(),
-          names: fc.nat(),
           characterLinks: fc.option(fc.nat(), { nil: undefined }),
           loreLinks: fc.option(fc.nat(), { nil: undefined }),
           excludeNames: fc.nat(),
@@ -50,8 +47,6 @@ describe('markdownTermMatching cache', () => {
             const excludeNames = pick(pool.excludes, request.excludeNames);
             const input: MarkdownTermMatchingInput = {
               locale: request.locale,
-              linkCharacters: request.linkCharacters,
-              characterNames: pick(pool.names, request.names),
               characterLinks: request.characterLinks === undefined ? undefined : pick(pool.links, request.characterLinks),
               loreLinks: request.loreLinks === undefined ? undefined : pick(pool.links, request.loreLinks),
               excludeNames: request.excludeNamesAsSet ? new Set(excludeNames) : excludeNames,

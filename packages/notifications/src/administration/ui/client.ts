@@ -4,7 +4,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import type { FailureOutcome } from '@daoyuan/monitoring/failure-facts';
 import { readFailureIdHeader, readRayIdHeader } from '@daoyuan/monitoring/failure-reference';
-import { readResponseJson, requestFailureStage, type RequestFailureReason, type RequestFailureStage } from '@daoyuan/monitoring/request-failure';
+import { readResponseJson, requestFailureOutcome, requestFailureStage, type RequestFailureReason, type RequestFailureStage } from '@daoyuan/monitoring/request-failure';
 import { observeRequestLifetime } from '@daoyuan/monitoring/request-lifetime';
 import {
   adminAnnouncementPageCodec,
@@ -13,7 +13,8 @@ import {
   pauseSenderCommandCodec,
   adminNotificationCodec,
   deleteNotificationResultCodec,
-  formatAdminNotificationCursor,
+  encodeAdminAnnouncementQuery,
+  encodeAdminMessageQuery,
   notificationErrorCodec,
   notificationRecipientDirectoryCodec,
   notificationSendResultCodec,
@@ -21,16 +22,15 @@ import {
   retractNotificationsResultCodec,
   type AdminAnnouncementPage,
   type AdminAnnouncementQuery,
-  type AdminMessageFilter,
   type AdminMessageList,
+  type AdminMessageListQuery,
   type AdminNotification,
-  type AdminNotificationCursor,
+  type NotificationAdministrationOperation,
   type NotificationErrorCode,
   type PauseSenderCommand,
   type RetractNotificationsCommand,
 } from '@daoyuan/notifications/contracts';
 import type {
-  NotificationAdministrationFailureDetails,
   NotificationAdministrationFailureFacts,
   NotificationAdministrationHost,
 } from './host-contract';
@@ -48,12 +48,18 @@ export class NotificationAdministrationClientError extends Error implements Noti
     options?: ErrorOptions,
     readonly failureId: string | null = null,
     readonly status: number | null = null,
-    readonly outcomeUnknown = false,
+    /** The request writes, so a failure may leave its effect unknown. */
+    private readonly mutates = false,
     readonly reason: RequestFailureReason = status === null ? 'request-failed' : 'http-status',
   ) {
     super(code, options);
     this.name = 'NotificationAdministrationClientError';
     this.stage = requestFailureStage(reason);
+  }
+
+  /** The write may have been applied; a read never leaves this open. */
+  get outcomeUnknown(): boolean {
+    return this.mutates && requestFailureOutcome(this.reason, this.status) === 'unknown';
   }
 }
 
@@ -62,13 +68,13 @@ export type NotificationAdministrationClient = ReturnType<typeof createNotificat
 /** The administration API client over the delivery's path and failure reporting. */
 export function createNotificationAdministrationClient(host: Pick<
   NotificationAdministrationHost,
-  'apiPath' | 'describeFailure' | 'recordFailure'
+  'apiPath' | 'recordFailure'
 >) {
   const base = host.apiPath;
 
   /** `operation` is the server record's name for the request, which its failure report carries too. */
   function exchange<Result>(
-    operation: `notifications_${string}`,
+    operation: `notifications_${NotificationAdministrationOperation}`,
     path: string,
     decode: (raw: unknown) => Result,
     method = 'GET',
@@ -105,27 +111,25 @@ export function createNotificationAdministrationClient(host: Pick<
       const failed = (
         code: NotificationErrorCode,
         reason: RequestFailureReason,
-        outcomeUnknown: boolean,
         cause?: unknown,
       ) => fail(new NotificationAdministrationClientError(
-        code, cause === undefined ? undefined : { cause }, failureId, response.status, mutating && outcomeUnknown, reason,
+        code, cause === undefined ? undefined : { cause }, failureId, response.status, mutating, reason,
       ), { requestId });
-      const unknownAfterResponse = response.ok || response.status >= 500;
       const raw = yield* readResponseJson(response).pipe(Effect.catch(({ reason, cause }) => (
         // An error status stays the answer; the unreadable body is only its cause.
-        failed('UNAVAILABLE', response.ok ? reason : 'http-status', unknownAfterResponse, cause)
+        failed('UNAVAILABLE', response.ok ? reason : 'http-status', cause)
       )));
       const error = notificationErrorCodec.currentSchema.safeParse(raw);
-      if (error.success) return yield* failed(error.data.data.code, 'http-status', response.status >= 500);
-      if (!response.ok) return yield* failed('UNAVAILABLE', 'http-status', unknownAfterResponse, error.error);
+      if (error.success) return yield* failed(error.data.data.code, 'http-status');
+      if (!response.ok) return yield* failed('UNAVAILABLE', 'http-status', error.error);
       return yield* Effect.try({ try: () => decode(raw), catch: (cause) => cause }).pipe(
-        Effect.catch((cause) => failed('UNAVAILABLE', 'response-incompatible', true, cause)),
+        Effect.catch((cause) => failed('UNAVAILABLE', 'response-incompatible', cause)),
       );
     });
   }
 
   function request<Result>(
-    operation: `notifications_${string}`,
+    operation: `notifications_${NotificationAdministrationOperation}`,
     path: string,
     decode: (raw: unknown) => Result,
     method?: string,
@@ -134,27 +138,15 @@ export function createNotificationAdministrationClient(host: Pick<
     return runPromise(exchange(operation, path, decode, method, command));
   }
 
-  /** A list URL that names only the parameters away from their defaults. */
-  function listPath(path: string, parameters: Readonly<Record<string, string | null>>, cursor: AdminNotificationCursor | null): string {
-    const search = new URLSearchParams();
-    for (const [name, value] of Object.entries(parameters)) if (value !== null) search.set(name, value);
-    if (cursor) search.set('cursor', formatAdminNotificationCursor(cursor));
-    const query = search.toString();
-    return query === '' ? path : `${path}?${query}`;
+  function listPath(path: string, parameters: URLSearchParams): string {
+    return parameters.size === 0 ? path : `${path}?${parameters}`;
   }
 
   function loadAnnouncements(query: AdminAnnouncementQuery): Promise<AdminAnnouncementPage> {
-    const path = listPath(base, { q: query.search === '' ? null : query.search, polls: query.polls === 'all' ? null : query.polls }, query.cursor);
-    return request('notifications_announcements', path, (raw) => adminAnnouncementPageCodec.decode(raw).data);
+    return request('notifications_announcements', listPath(base, encodeAdminAnnouncementQuery(query)), (raw) => adminAnnouncementPageCodec.decode(raw).data);
   }
-  function loadMessages(query: AdminMessageFilter & Readonly<{ cursor: AdminNotificationCursor | null }>): Promise<AdminMessageList> {
-    const path = listPath(`${base}/messages`, {
-      q: query.search === '' ? null : query.search,
-      sender: query.sender,
-      sent: query.sent === 'all' ? null : query.sent,
-      read: query.read === 'any' ? null : query.read,
-    }, query.cursor);
-    return request('notifications_messages', path, (raw) => adminMessageListCodec.decode(raw).data);
+  function loadMessages(query: AdminMessageListQuery): Promise<AdminMessageList> {
+    return request('notifications_messages', listPath(`${base}/messages`, encodeAdminMessageQuery(query)), (raw) => adminMessageListCodec.decode(raw).data);
   }
   function retractNotifications(command: RetractNotificationsCommand) {
     return request('notifications_retract', `${base}/retractions`, (raw) => retractNotificationsResultCodec.decode(raw).data, 'POST', retractNotificationsCommandCodec.encode(command));
@@ -192,11 +184,6 @@ export function createNotificationAdministrationClient(host: Pick<
     )));
   }
 
-  /** Copyable facts of a failed notification request, as the delivery filed it. */
-  function failureDetails(error: unknown): NotificationAdministrationFailureDetails | null {
-    return error instanceof NotificationAdministrationClientError ? host.describeFailure(error) : null;
-  }
-
   return Object.freeze({
     loadAnnouncements,
     loadMessages,
@@ -208,6 +195,5 @@ export function createNotificationAdministrationClient(host: Pick<
     loadRecipients,
     editNotification,
     deleteNotification,
-    failureDetails,
   });
 }

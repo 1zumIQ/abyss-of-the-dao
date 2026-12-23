@@ -44,12 +44,7 @@ export function probeWikiCommunityReadiness(
       catch: (error) => new WikiReadinessError({ stage: 'config', reason: 'invalid-config' }, { cause: error }),
     });
 
-    yield* portStep(() => probeWikiRedisReadiness(redisConfig, {
-      operationDeadlineMs: REDIS_READINESS_DEADLINE_MS,
-      retry: { retries: 0 },
-      enableAutoPipelining: false,
-      enableTelemetry: false,
-    })).pipe(Effect.mapError((error) => {
+    yield* portStep(() => probeWikiRedisReadiness(redisConfig, REDIS_READINESS_DEADLINE_MS)).pipe(Effect.mapError((error) => {
       const mapped = new WikiReadinessError({
         stage: 'redis-probe',
         reason: readInterruption(error) ?? 'provider-unavailable',

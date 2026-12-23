@@ -25,7 +25,8 @@ import {
   AdministrationStackRow,
 } from '@daoyuan/workshop-administration/ui/administration-list';
 import { DeskTypeFilter, DeskUnavailableRows } from './desk-list';
-import { formatAbsoluteTime, formatRelativeTime } from './display/format';
+import { reviewDecisionBadgeVariant } from './display/decision-badge';
+import { formatAbsoluteTime, formatRelativeTime } from '@daoyuan/release-presentation/domain/format-time';
 
 /**
  * The desk's Decided tab: the last thirty days of decisions, newest first, each with its work,
@@ -42,9 +43,11 @@ export function ReviewDecisions({
 }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
-  const outcome = (item: ReviewDecidedItemV1) => item.outcome === 'approved'
-    ? <Badge variant="success">{translateCopy('reviewdecisions.approved')}</Badge>
-    : <Badge variant="destructive">{translateCopy('reviewdecisions.rejected')}</Badge>;
+  const outcome = (item: ReviewDecidedItemV1) => (
+    <Badge variant={reviewDecisionBadgeVariant(item.outcome)}>
+      {translateCopy(item.outcome === 'approved' ? 'reviewdecisions.approved' : 'reviewdecisions.rejected')}
+    </Badge>
+  );
   const publisherName = (item: ReviewDecidedItemV1) => (
     item.publisher ? item.publisher.displayName : translateCopy('reviewqueue.official')
   );

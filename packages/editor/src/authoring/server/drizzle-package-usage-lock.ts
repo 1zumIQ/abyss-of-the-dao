@@ -1,19 +1,17 @@
 import 'server-only';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { workshopProfileUsage } from '@daoyuan/database/workshop/schema';
 import {
-  workshopPrivateImageObjects,
-  workshopProfileUsage,
-} from '@daoyuan/database/workshop/schema';
-import { asc, eq, inArray } from 'drizzle-orm';
+  lockUsageLedgers,
+  readPackageUsageProfileIds,
+  type LockedUsageLedger,
+} from '@daoyuan/assets/server/drizzle-persistence-primitives';
+import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-type LockedWorkshopPackageUsage = Readonly<{
-  unpublishedContentBytes: number;
-  unpublishedPrivateBlobBytes: number;
-  privateBlobReservedBytes: number;
-}>;
+type LockedWorkshopPackageUsage = Omit<LockedUsageLedger, 'profileId'>;
 
 /**
  * Locks every profile usage row that package deletion can update through FK cascade triggers.
@@ -24,29 +22,9 @@ export const lockWorkshopPackageUsage = Effect.fn('editor.lock-workshop-package-
   packageRecordId: string,
   requiredProfileIds: readonly string[] = [],
 ): Effect.fn.Return<ReadonlyMap<string, LockedWorkshopPackageUsage> | null, unknown> {
-  const owners = yield* awaitPort(transaction
-    .selectDistinct({ profileId: workshopPrivateImageObjects.ownerProfileId })
-    .from(workshopPrivateImageObjects)
-    .where(eq(workshopPrivateImageObjects.packageRecordId, packageRecordId)));
-  const profileIds = [...new Set([
-    ...requiredProfileIds,
-    ...owners.map(({ profileId }) => profileId),
-  ])].sort();
-  if (profileIds.length === 0) return new Map();
-
-  const usageRows = yield* awaitPort(transaction
-    .select({
-      profileId: workshopProfileUsage.profileId,
-      unpublishedContentBytes: workshopProfileUsage.unpublishedContentBytes,
-      unpublishedPrivateBlobBytes: workshopProfileUsage.unpublishedPrivateBlobBytes,
-      privateBlobReservedBytes: workshopProfileUsage.privateBlobReservedBytes,
-    })
-    .from(workshopProfileUsage)
-    .where(inArray(workshopProfileUsage.profileId, profileIds))
-    .orderBy(asc(workshopProfileUsage.profileId))
-    .for('update'));
-  if (usageRows.length !== profileIds.length) return null;
-  return new Map(usageRows.map(({ profileId, ...usage }) => [profileId, usage]));
+  const profileIds = yield* readPackageUsageProfileIds(transaction, packageRecordId, requiredProfileIds);
+  const ledgers = yield* lockUsageLedgers(transaction, profileIds);
+  return ledgers.size === profileIds.length ? ledgers : null;
 });
 
 /**

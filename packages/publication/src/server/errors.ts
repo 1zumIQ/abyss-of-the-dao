@@ -19,6 +19,7 @@ import { isUpstreamWorkshopFailure } from '@daoyuan/workshop-observability/serve
 
 import {
   PUBLICATION_WORKFLOW_RETRY_AFTER_MAX_MILLISECONDS,
+  type ClassifiedPublicationWorkflowFailure,
 } from '@daoyuan/publication/domain';
 import {
   publicationFailureDataSchemaV1,
@@ -37,27 +38,18 @@ import {
 } from './publication-error';
 
 export type PublicationExecutionPhase =
-  | 'workflow_start'
   | 'claim'
   | 'asset_copy'
   | 'artifact_build'
-  | 'artifact_write'
   | 'finalization'
   | 'cleanup';
-
-export type ClassifiedPublicationFailure = Readonly<{
-  failure: PublicationFailureV1;
-  retryAfterMs?: number;
-}>;
 
 function classificationForPhase(
   phase: PublicationExecutionPhase,
 ): PublicationFailureV1['classification'] {
   switch (phase) {
-    case 'workflow_start': return 'workflow_start';
     case 'asset_copy': return 'object_write';
     case 'artifact_build': return 'artifact_build';
-    case 'artifact_write': return 'object_write';
     case 'finalization': return 'finalization';
     case 'cleanup': return 'cleanup';
     case 'claim': return 'infrastructure';
@@ -129,7 +121,7 @@ function imageProviderFailure(error: PublicationImageProviderError): Publication
 export function classifyPublicationFailure(
   phase: PublicationExecutionPhase,
   error: unknown,
-): ClassifiedPublicationFailure {
+): ClassifiedPublicationWorkflowFailure {
   if (error instanceof WorkshopPublicationError) {
     return Object.freeze({
       failure: publicationFailureDataSchemaV1.parse(error.failure),
@@ -268,14 +260,10 @@ export function classifyPublicationFailure(
 
   return Object.freeze({
     failure: safeFailure(
-      phase === 'workflow_start'
-        ? 'PUBLICATION_WORKFLOW_START_FAILED'
-        : 'PUBLICATION_INFRASTRUCTURE_FAILED',
+      'PUBLICATION_INFRASTRUCTURE_FAILED',
       classificationForPhase(phase),
       true,
-      phase === 'workflow_start'
-        ? 'The publication workflow could not be started'
-        : 'Publication infrastructure is temporarily unavailable',
+      'Publication infrastructure is temporarily unavailable',
     ),
   });
 }

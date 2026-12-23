@@ -50,7 +50,6 @@ function createRegistrySession() {
     status: 'ready',
     failureReason: null,
     registrySnapshotSource: 'current',
-    readOnly: false,
     consumerRegistry: {
       query: () => new Promise((resolve, reject) => { queries.push({ resolve, reject }); }),
     },
@@ -60,6 +59,7 @@ function createRegistrySession() {
       return new Promise<boolean>((resolve) => { pendingRetry = resolve; });
     },
     copyPinnedBytesForPreview: vi.fn(),
+    cardManifest: vi.fn(),
   };
   return session;
 }
@@ -93,7 +93,7 @@ function directoryPage(name: string, version: string): ConsumerDirectoryPageV1 {
 const encodedPage = (name: string, version = '1.0.0') => consumerDirectoryPageCodec.encode(directoryPage(name, version));
 const directoryResult = (name: string): WorkshopConsumerRegistryQueryResultV1 => ({
   kind: 'directory',
-  projection: encodedPage(name, '2.0.0'),
+  projection: directoryPage(name, '2.0.0'),
 });
 
 const directoryQuery = (query: string | null): WorkshopConsumerRegistryQueryV1 => ({
@@ -187,7 +187,7 @@ describe('pinned consumer projection after a Registry Index is pinned', () => {
   it('keeps the pinned Registry projection, read-only, after the snapshot expires on the same route', async () => {
     const { result, rerender } = await pinRoute({ initialProjection: encodedPage('Server Alpha'), query: allQuery, routeKey: 'directory:all' });
 
-    registry.update({ readOnly: true, status: 'expired' });
+    registry.update({ status: 'expired' });
     rerender({ initialProjection: encodedPage('Server Gamma', '3.0.0'), query: allQuery, routeKey: 'directory:all' });
     await act(async () => registry.fail());
 
@@ -206,13 +206,13 @@ describe('pinned consumer projection after a Registry Index is pinned', () => {
   });
 
   it.each([
-    { readOnly: true, interactive: false },
-    { readOnly: false, interactive: true },
-  ])('follows the session read-only flag ($readOnly) on a settled mount', async ({ readOnly, interactive }) => {
+    { status: 'expired', interactive: false },
+    { status: 'ready', interactive: true },
+  ] as const)('is interactive on a settled mount only while the session is ready ($status)', async ({ status, interactive }) => {
     const props = { initialProjection: encodedPage('Server Alpha'), query: allQuery, routeKey: 'directory:shared' };
     const { result, rerender } = await pinRoute(props);
 
-    registry.update({ readOnly });
+    registry.update({ status });
     rerender(props);
 
     expect(result.current.interactive).toBe(interactive);

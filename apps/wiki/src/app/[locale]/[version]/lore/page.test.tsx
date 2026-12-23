@@ -11,8 +11,8 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   notFound: () => notFoundMock(),
 }); });
 
-vi.mock('@/app/composition/lore/LoreIndexRouteContent', () => ({
-  LoreIndexRouteContent: (props: { version: string }) => (
+vi.mock('@/app/composition/lore/LoreCatalogContent', () => ({
+  LoreCatalogContent: (props: { version: string }) => (
     loreIndexRouteContentMock(props)
   ),
 }));

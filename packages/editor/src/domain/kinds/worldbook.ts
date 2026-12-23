@@ -1,5 +1,7 @@
 import { truncateCodePoints } from '@daoyuan/schema/text';
 import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
+import type { draftWorldbookEntrySchemaV1 } from '@daoyuan/domain/entry-content/draft-content';
+import type { z } from 'zod';
 
 import type { EditorEntryKind } from './behavior';
 import { blankEntity, entitySummary, nextAvailableWorldbookLocalId } from './entity';
@@ -14,7 +16,10 @@ export function deriveTavernWorldbookImportDisplayName(comment: string): string 
   return truncateCodePoints(comment.trim(), IMAGE_NAME_MAX_LENGTH).trimEnd();
 }
 
-// Tavern JSON field of each Draft Worldbook field, for import findings.
+type WorldbookDraft = z.output<typeof draftWorldbookEntrySchemaV1>;
+
+// Tavern JSON field of each Draft Worldbook field, for import findings. The
+// importer sets `use_regex` itself, so it has no source.
 const WORLD_ENTRY_SOURCE_FIELDS: Readonly<Record<string, string>> = {
   id: 'uid',
   keys: 'key',
@@ -26,7 +31,7 @@ const WORLD_ENTRY_SOURCE_FIELDS: Readonly<Record<string, string>> = {
   insertion_order: 'order',
   enabled: 'disable',
   position: 'position',
-};
+} satisfies Record<Exclude<keyof WorldbookDraft, 'use_regex' | 'extensions'>, string>;
 
 const WORLD_EXTENSION_SOURCE_FIELDS: Readonly<Record<string, string>> = {
   position: 'position',
@@ -60,7 +65,7 @@ const WORLD_EXTENSION_SOURCE_FIELDS: Readonly<Record<string, string>> = {
   match_creator_notes: 'matchCreatorNotes',
   triggers: 'triggers',
   ignore_budget: 'ignoreBudget',
-};
+} satisfies Record<keyof WorldbookDraft['extensions'], string>;
 
 export const worldbookEditorKind: EditorEntryKind<'worldbook'> = {
   requiresScriptEditing: false,

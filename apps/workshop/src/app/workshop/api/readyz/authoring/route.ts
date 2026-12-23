@@ -1,11 +1,9 @@
 import { createProductionReadinessHandler } from '@daoyuan/monitoring/server';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
-import {
-  isWorkshopMonitoringEnabled,
-} from '@/platform/monitoring/enablement';
 import {
   probeWorkshopAuthoringReadiness,
 } from '@/platform/monitoring/readiness';
@@ -19,7 +17,7 @@ export const GET = createProductionReadinessHandler({
   component: 'workshop-authoring',
   zone: 'workshop',
   cdnHeaders: createWorkshopProviderCacheHeaders('no-store'),
-  isEnabled: isWorkshopMonitoringEnabled,
+  isEnabled: isWorkshopZoneEnabled,
   probe: probeWorkshopAuthoringReadiness,
   onProbeFailure: (error, request) => reportWorkshopFailure(error, {
     boundary: 'readiness',

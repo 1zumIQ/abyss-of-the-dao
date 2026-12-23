@@ -38,11 +38,11 @@ beforeEach(() => {
     status: 'ready',
     failureReason: null,
     registrySnapshotSource: 'current',
-    readOnly: false,
     consumerRegistry: { query: vi.fn() },
     releaseContent: { matchesEntries, open: vi.fn(), query: vi.fn() },
     retry: vi.fn(),
     copyPinnedBytesForPreview: vi.fn(),
+    cardManifest: vi.fn(),
   };
 });
 

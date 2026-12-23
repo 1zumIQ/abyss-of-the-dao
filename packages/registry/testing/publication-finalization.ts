@@ -6,10 +6,10 @@ import { publicationBuildCodec, publicationObjectLedgerSchema } from '@daoyuan/p
 import { publicationBuildPlanCodec, type FrozenPublicationPlan } from '@daoyuan/publication/domain/build-plan';
 import { releaseArtifactPathname } from '@daoyuan/publication/domain/shared';
 import type { PublicationFinalizationRead } from '@daoyuan/publication/server/persistence';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 export function canonicalIdentity(value: unknown) {
-  const json = requireCanonicalJson(value);
+  const json = canonicalizeJson(value);
   return { hash: createHash('sha256').update(json).digest('hex'), bytes: Buffer.byteLength(json) };
 }
 

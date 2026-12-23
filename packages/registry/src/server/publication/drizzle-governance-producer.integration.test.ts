@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -26,7 +26,6 @@ import {
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { createDrizzleRegistryAvailabilityAuthorityPersistence } from './drizzle-governance-producer';
-import { createDrizzleRegistryPublicationPersistence } from './drizzle-persistence';
 
 const ids = {
   profile: '019b1022-8a8e-7a86-96e8-3d458ac37101',
@@ -147,7 +146,7 @@ type PublishedReleaseIds = Readonly<Record<
 
 function canonicalSha256(value: unknown): string {
   return createHash('sha256')
-    .update(requireCanonicalJson(value), 'utf8')
+    .update(canonicalizeJson(value), 'utf8')
     .digest('hex');
 }
 
@@ -263,11 +262,7 @@ function nextPublishedRelease(
 }
 
 let testDatabase: WorkshopPGliteTestDatabase;
-const publication = createDrizzleRegistryPublicationPersistence();
-const authority = createDrizzleRegistryAvailabilityAuthorityPersistence(
-  'preview',
-  publication,
-);
+const authority = createDrizzleRegistryAvailabilityAuthorityPersistence('preview');
 
 async function inTransaction<Value>(
   operation: (transaction: WorkshopDatabaseTransaction) => Promise<Value>,

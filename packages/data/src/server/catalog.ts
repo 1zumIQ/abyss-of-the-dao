@@ -1,12 +1,13 @@
 import 'server-only';
 
 import {
-  CHARACTER_DATA_SCHEMA_VERSION,
   type CharacterData,
+  findCharacterByNameOrAlias,
 } from '@daoyuan/content/character/domain';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { LORE_CATEGORIES, loreIndexEntry, type LoreIndexData, type LoreRecord } from '@daoyuan/content/lore/domain';
 import type { ConcreteVersionKey, VersionKey } from '@daoyuan/content/versioning';
+import { characterTermRecordId, loreTermRecordId } from '@daoyuan/content/wiki-dataset/identity';
 import type {
   CatalogChangelogArtifactEntry,
   DatasetCharacterFile,
@@ -22,11 +23,9 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { readValidatedTermSummary, type TermSummaryFile } from '../term-summaries/contracts';
 
 /**
- * The low-level catalog reads the Wiki renders from. The generated catalog
- * compiled into a deployment and the published Wiki Datasets both implement
- * it; callers choose a source explicitly and pass it to the derived reads
- * below. Every read decodes its bytes and checks their identity, and an
- * implementation never substitutes one source for another.
+ * The low-level catalog reads the Wiki renders from. The published Wiki
+ * Datasets implement it; callers pass a source to the derived reads below.
+ * Every read decodes its bytes and checks their identity.
  */
 export type CatalogSource = Readonly<{
   /** The cross-version changelog, newest version first. */
@@ -47,19 +46,12 @@ export function loadCharacterDataset(source: CatalogSource, version: VersionKey)
       portStep(() => source.loadDatasetCharacter(version, entry.id)).pipe(Effect.map((file) => file.character))
     ), { concurrency: 'unbounded' });
     return {
-      schemaVersion: CHARACTER_DATA_SCHEMA_VERSION,
       sourceVersion: version,
       generatedAt: index.generatedAt,
       stats: index.stats,
       characters,
     };
   }));
-}
-
-/** An alias never takes a character's canonical name, even if it occurs earlier in the index. */
-export function findIndexedCharacter(index: DatasetIndex, name: string) {
-  return index.characters.find((entry) => entry.name === name)
-    ?? index.characters.find((entry) => entry.aliases.includes(name));
 }
 
 /** Names and aliases use the index's canonical identity. */
@@ -72,13 +64,16 @@ export function findCharacterByName(
     const name = rawName.trim();
     if (!name) return null;
     const index = yield* portStep(() => source.loadDatasetIndex(version));
-    const entry = findIndexedCharacter(index, name);
+    const entry = findCharacterByNameOrAlias(index.characters, name);
     return entry ? (yield* portStep(() => source.loadDatasetCharacter(version, entry.id))).character : null;
   }));
 }
 
 /** The content category order is shared by browsing and public knowledge results. */
-export function loadLoreCatalogIndex(source: CatalogSource, version: VersionKey): Promise<LoreIndexData> {
+export function loadLoreCatalogIndex(
+  source: Pick<CatalogSource, 'loadLoreIndex'>,
+  version: VersionKey,
+): Promise<LoreIndexData> {
   return runPromise(Effect.gen(function* () {
     const index = yield* portStep(() => source.loadLoreIndex(version));
     const entries = index.entries.map(loreIndexEntry);
@@ -101,7 +96,7 @@ export function loadCharacterTermSummary(
 
     const summary = readValidatedTermSummary(
       (yield* portStep(() => source.loadTermSummaryFile(version))),
-      `character:${name}`,
+      characterTermRecordId(name),
       'character',
       name,
     );
@@ -124,7 +119,7 @@ export function findLoreTermSummary(
 
     return readValidatedTermSummary(
       (yield* portStep(() => source.loadTermSummaryFile(version))),
-      `lore:${entry.category}:${entry.id}`,
+      loreTermRecordId(entry),
       'lore',
       normalizedTitle,
     );

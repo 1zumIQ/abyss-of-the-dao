@@ -9,6 +9,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import {
+  AGENT_COMMAND_OUTPUT_MAX_BYTES,
   AGENT_ANALYSIS_ROOTS,
   AGENT_DOCUMENT_PAGE_BYTES,
   AGENT_SANDBOX_SDK_ROOT,
@@ -45,8 +46,6 @@ const IMAGE = 'script-review';
 export const SANDBOX_USER = '1000:1000';
 const BOOTSTRAP_TIMEOUT_MS = 4 * 60_000;
 const SETUP_TIMEOUT_MS = 60_000;
-/** Each command's output joins the model's context, so a few verbose ones must not overflow it. */
-const COMMAND_OUTPUT_MAX_BYTES = 32 * 1024;
 /** How long past its own deadline a command may outlive `timeout`, which sends SIGKILL 5 seconds after SIGTERM. */
 const COMMAND_KILL_MARGIN_MS = 10_000;
 /** The exit status of `timeout` when its deadline passed. */
@@ -125,7 +124,7 @@ function collectOutput(
   return Effect.gen(function* () {
     const decoder = new TextDecoder();
     let output = '';
-    let remaining = COMMAND_OUTPUT_MAX_BYTES;
+    let remaining = AGENT_COMMAND_OUTPUT_MAX_BYTES;
     let truncated = false;
     for (;;) {
       const { done, value } = yield* Effect.tryPromise({

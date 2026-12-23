@@ -1,3 +1,4 @@
+import { registryContentUrl } from '@daoyuan/domain/registry/authority';
 import { readFailureFault } from '@daoyuan/monitoring/failure-facts';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 
@@ -5,11 +6,10 @@ import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   RegistryClientProfileLimitExceededError,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
-  registryPackageById,
-  registryReleaseByVersion,
   type RegistryAvailablePackageV6,
   registryReleaseRuntimeEntryCount,
 } from '@daoyuan/domain/registry/snapshot';
+import { findVisiblePackage, findVisibleRelease } from '@daoyuan/registry/domain/visible-release';
 import {
   releaseDocumentMatchesEntryQuery,
   consumerReleaseContentViewSchemaV1,
@@ -229,11 +229,8 @@ implements WorkshopConsumerReleaseContentSessionPort {
         : { kind: 'join', pending: existing };
     }
 
-    const workshopPackage = registryPackageById(this.#handle.index, packageId);
-    if (!workshopPackage || workshopPackage.availability !== 'available') {
-      throw new WorkshopConsumerReleaseContentError('RELEASE_NOT_FOUND');
-    }
-    const release = registryReleaseByVersion(workshopPackage, version);
+    const workshopPackage = findVisiblePackage(this.#handle.index, packageId);
+    const release = workshopPackage && findVisibleRelease(workshopPackage, version, 'listed');
     if (!release) {
       throw new WorkshopConsumerReleaseContentError('RELEASE_NOT_FOUND');
     }
@@ -252,14 +249,11 @@ implements WorkshopConsumerReleaseContentSessionPort {
     }
     this.#evictForReservation(release.releaseDocument.byteLength);
 
-    const url = new URL(
-      release.releaseDocument.pathname,
+    const url = registryContentUrl(
       this.#handle.descriptor.contentBaseUrl,
-    ).toString();
-    if (
-      url !== `${this.#handle.descriptor.contentBaseUrl}`
-        + release.releaseDocument.pathname
-    ) {
+      release.releaseDocument.pathname,
+    );
+    if (url === null) {
       throw new WorkshopConsumerReleaseContentError('INTERNAL');
     }
 
@@ -631,15 +625,6 @@ implements WorkshopConsumerReleaseContentSessionPort {
   }
 
   #evictForReservation(byteLength: number): void {
-    if (
-      !Number.isSafeInteger(byteLength)
-      || byteLength < 1
-      || byteLength > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES
-    ) {
-      throw new WorkshopConsumerReleaseContentError(
-        'CLIENT_PROFILE_LIMIT_EXCEEDED',
-      );
-    }
     while (
       this.#cachedBytes + this.#pendingBytes + byteLength
         > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES
@@ -660,11 +645,6 @@ implements WorkshopConsumerReleaseContentSessionPort {
   }
 
   #cacheDocument(key: string, cached: CachedReleaseDocument): void {
-    if (cached.byteLength > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES) {
-      throw new WorkshopConsumerReleaseContentError(
-        'CLIENT_PROFILE_LIMIT_EXCEEDED',
-      );
-    }
     this.#evictCached(key);
     while (
       this.#cache.size >= MAX_CACHED_RELEASE_DOCUMENTS

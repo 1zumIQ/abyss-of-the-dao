@@ -11,7 +11,8 @@ import {
 
 import { replacementOwnerIssue, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
-import { analyzeSelectedDependencyGraph, compareBinaryText, type SelectedResolutionNode } from './graph';
+import { compareBinaryText } from '@daoyuan/schema/text';
+import { analyzeSelectedDependencyGraph, type SelectedResolutionNode } from './graph';
 import { DAOYUAN_CORE_ID } from './historical-relations';
 
 /** One entry of an exact selected owner: an addition, or a patch of another entry. */

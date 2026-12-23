@@ -324,11 +324,11 @@ function installSuccessfulApi(env: FakeClientEnvironment, initialWeek = 10) {
 describe('ApplauseStore', () => {
 
   it.each([
-    ['weekly', "Couldn’t load weekly rankings. Try again later."],
-    ['full', "Couldn’t load rankings. Try again later."],
+    ['weekly', 'weeklyRankingsFailed'],
+    ['full', 'rankingsFailed'],
   ] as const)('describes a failed %s ranking request as a ranking read failure', async (
     ranking,
-    message,
+    messageKey,
   ) => {
     const env = new FakeClientEnvironment();
     env.fetchMock.mockResolvedValue(new Response('unavailable', { status: 503 }));
@@ -337,7 +337,7 @@ describe('ApplauseStore', () => {
     if (ranking === 'weekly') await store.ensureWeeklyRanking();
     else await store.ensureRankings();
 
-    expect(store.getGlobalSnapshot().notice?.message).toBe(message);
+    expect(store.getGlobalSnapshot().notice?.messageKey).toBe(messageKey);
   });
 
   it('shows an immediate optimistic increment and flushes after 1s', async () => {
@@ -871,7 +871,7 @@ describe('ApplauseStore', () => {
       optimisticDelta: 0,
       writeDisabled: true,
     });
-    expect(store.getGlobalSnapshot().notice?.message).toBe("Too fast. Try again later.");
+    expect(store.getGlobalSnapshot().notice?.messageKey).toBe('applauseTooFast');
     store.applaud(character.characterId);
     expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(0);
     await env.advance(2000);
@@ -1126,7 +1126,6 @@ describe('ApplauseStore', () => {
     expect(env.fetchMock).toHaveBeenCalledTimes(1);
     resolveWeekly?.(jsonResponse(weeklyBody(5, new Date(env.wall).toISOString()), 200, { Age: '8' }));
     await Promise.all([firstRead, secondRead]);
-    expect(store.getWeeklyRankingSnapshot().freshDeadlineMono).toBe(292_000);
     await env.advance(2_999);
     await store.ensureWeeklyRanking();
     expect(env.fetchMock).toHaveBeenCalledTimes(1);
@@ -1160,9 +1159,10 @@ describe('ApplauseStore', () => {
   });
 
   it.each([
-    ['5', '3', 292_000],
-    ['not-an-integer', '1', 299_000],
-  ] as const)('keeps origin age %s and CDN age %s as metadata without implicit refresh', async (originAge, cdnAge, deadline) => {
+    ['5', '3'],
+    ['not-an-integer', '1'],
+    ['200', '99'],
+  ] as const)('accepts origin age %s and CDN age %s within the budget without implicit refresh', async (originAge, cdnAge) => {
     const env = new FakeClientEnvironment();
     env.fetchMock.mockResolvedValue(jsonResponse(
       weeklyBody(5, new Date(env.wall).toISOString()), 200,
@@ -1170,12 +1170,23 @@ describe('ApplauseStore', () => {
     ));
     const store = authenticatedStore(env.value);
     await store.ensureWeeklyRanking();
-    expect(store.getWeeklyRankingSnapshot().freshDeadlineMono).toBe(deadline);
+    expect(store.getWeeklyRankingSnapshot().state).toBe('ready');
     await env.advance(APPLAUSE_FULL_CHAIN_FRESH_MS + 1);
     await store.ensureWeeklyRanking();
     expect(env.fetchMock).toHaveBeenCalledTimes(1);
     void store.refreshWeeklyRanking();
     expect(env.fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects a read whose origin and CDN ages together spend the freshness budget', async () => {
+    const env = new FakeClientEnvironment();
+    env.fetchMock.mockResolvedValue(jsonResponse(
+      weeklyBody(5, new Date(env.wall).toISOString()), 200,
+      { Age: '100', [APPLAUSE_ORIGIN_AGE_HEADER]: '200' },
+    ));
+    const store = authenticatedStore(env.value);
+    await store.ensureWeeklyRanking();
+    expect(store.getWeeklyRankingSnapshot()).toEqual({ state: 'failed', refreshing: false });
   });
 
   it.each(['weekly', 'full'] as const)('accepts %s asOf inside the response Date second despite clock skew', async (scope) => {
@@ -1315,7 +1326,6 @@ describe('ApplauseStore', () => {
     await store.ensureRankings();
     const weeklyRankingBefore = store.getWeeklyRankingSnapshot();
     const rankingBefore = store.getRankingSnapshot();
-    const freshBefore = weeklyRankingBefore.freshDeadlineMono;
     const boundaryBefore = weeklyRankingBefore.boundaryDeadlineMono;
     expect(weeklyRankingBefore.rankings?.get(character.characterId)).toMatchObject({
       count: 10,
@@ -1341,7 +1351,6 @@ describe('ApplauseStore', () => {
       rank: 1,
       badgeTier: 'rank-1',
     });
-    expect(weeklyAfter.freshDeadlineMono).toBe(freshBefore);
     expect(weeklyAfter.boundaryDeadlineMono).toBe(boundaryBefore);
     expect(weeklyAfter.authorityAtMs).toBeGreaterThanOrEqual(weeklyRankingBefore.authorityAtMs!);
 
@@ -1355,7 +1364,6 @@ describe('ApplauseStore', () => {
       count: 11,
       rank: 1,
     });
-    expect(rankingAfter.freshDeadlineMono).toBe(rankingBefore.freshDeadlineMono);
   });
 
   it('retains a valid full snapshot while a stale refresh fails', async () => {
@@ -1533,13 +1541,12 @@ describe('ApplauseStore', () => {
   });
 
 
-  it('requests full rankings on each completed consumer registration without polling between opens', async () => {
+  it('requests full rankings on each open without polling between opens', async () => {
     const env = new FakeClientEnvironment();
     const authorityAt = new Date(env.wall).toISOString();
     env.fetchMock.mockImplementation(async () => jsonResponse(rankingBody(10, authorityAt)));
     const store = authenticatedStore(env.value);
-    const closeFirst = store.registerRankingConsumer();
-    await env.flush();
+    await store.ensureRankings();
 
     const rankingGetCount = () => env.fetchMock.mock.calls.filter(([input]) => (
       String(input) === '/api/v1/characters/applause/rankings'
@@ -1548,14 +1555,11 @@ describe('ApplauseStore', () => {
 
     await env.advance(APPLAUSE_FULL_CHAIN_FRESH_MS * 2);
     expect(rankingGetCount()).toBe(1);
-    closeFirst();
 
-    const closeSecond = store.registerRankingConsumer();
-    await env.flush();
+    await store.ensureRankings();
     expect(rankingGetCount()).toBe(2);
     await env.advance(APPLAUSE_FULL_CHAIN_FRESH_MS * 2);
     expect(rankingGetCount()).toBe(2);
-    closeSecond();
   });
 
   it('only refreshes a same-week snapshot through the explicit weekly refresh entrypoint', async () => {
@@ -1638,9 +1642,7 @@ describe('ApplauseStore', () => {
     await env.flush();
 
     await env.advance(5_000);
-    const stopRankings = store.registerRankingConsumer();
-    await env.flush();
-    stopRankings();
+    await store.ensureRankings();
 
     const weeklyGetCount = () => env.fetchMock.mock.calls.filter(([input, init]) => (
       String(input) === '/api/v1/characters/applause/rankings/weekly'
@@ -1658,8 +1660,7 @@ describe('ApplauseStore', () => {
     env.wall = Date.parse('2026-07-10T15:59:55.000Z');
     installSuccessfulApi(env, 10);
     const store = authenticatedStore(env.value);
-    const cleanup = store.registerRankingConsumer();
-    await env.flush();
+    await store.ensureRankings();
 
     const rankingGetCount = () => env.fetchMock.mock.calls.filter(([input, init]) => (
       String(input) === '/api/v1/characters/applause/rankings'
@@ -1669,7 +1670,6 @@ describe('ApplauseStore', () => {
 
     await env.advance(APPLAUSE_FULL_CHAIN_FRESH_MS + 1);
     expect(rankingGetCount()).toBe(1);
-    cleanup();
   });
 
   it('invalidates the old week and performs one boundary refresh for mounted weekly consumers', async () => {
@@ -1744,7 +1744,7 @@ describe('ApplauseStore', () => {
     ));
     const store = authenticatedStore(env.value);
     const cleanupLifecycle = store.startLifecycle();
-    const cleanupConsumer = store.registerCharacterConsumer(character.characterId);
+    const cleanupConsumer = store.registerWeeklyConsumer();
     await env.flush();
 
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
@@ -2265,7 +2265,7 @@ describe('ApplauseStore daily quota', () => {
       quotaExhausted: true,
       writeDisabled: false,
     });
-    expect(store.getGlobalSnapshot().notice?.message).toBe("Daily applause used up. Come back tomorrow.");
+    expect(store.getGlobalSnapshot().notice?.messageKey).toBe('dailyApplauseExhausted');
     await env.advance(3_000);
     expect(postsOf(env)).toHaveLength(0);
 
@@ -2309,7 +2309,7 @@ describe('ApplauseStore daily quota', () => {
       writeDisabled: false,
     });
     expect(store.getQuotaSnapshot()).toMatchObject({ state: 'exhausted', remaining: 0 });
-    expect(store.getGlobalSnapshot().notice?.message).toBe("Daily applause used up. Come back tomorrow.");
+    expect(store.getGlobalSnapshot().notice?.messageKey).toBe('dailyApplauseExhausted');
   });
 
   it('does not cancel an in-flight POST when quota GET reaches zero, but drops later pending work', async () => {
@@ -2387,7 +2387,7 @@ describe('ApplauseStore daily quota', () => {
       writeDisabled: false,
       writeDisabledUntilMono: 0,
     });
-    expect(store.getGlobalSnapshot().notice?.message).toBe("Daily applause used up. Come back tomorrow.");
+    expect(store.getGlobalSnapshot().notice?.messageKey).toBe('dailyApplauseExhausted');
   });
 
   it('keeps a failed daily GET marker across refresh without retrying it', async () => {

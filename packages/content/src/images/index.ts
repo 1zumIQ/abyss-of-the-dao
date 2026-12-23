@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   IMAGE_COMMENT_MAX_LENGTH,
   IMAGE_NAME_MAX_LENGTH,
+  IMAGE_BLUR_DATA_URL_MAX_LENGTH,
 } from './limits';
 
 export const IMAGE_INDEX_SCHEMA_VERSION = 2 as const;
@@ -20,15 +21,28 @@ export const imageCommentSchema = z.string()
 
 export const imageUrlSchema = z.string().regex(/^https:\/\/[^\s|]+$/u);
 
-export const imageSchemaV2 = z.strictObject({
-  url: imageUrlSchema,
+/** What an author says about an image, in a source index and on the managed image made from it. */
+const imageMetadataShape = {
   theme: imageNameSchema,
   tags: z.array(imageNameSchema).refine(
     (tags) => new Set(tags).size === tags.length,
     'Image tags must be unique',
   ),
   comment: imageCommentSchema.optional(),
+};
+
+export const imageSchemaV2 = z.strictObject({
+  url: imageUrlSchema,
+  ...imageMetadataShape,
 });
+
+/** The placeholder every image normalizer writes: a bounded Base64 WebP data URL. */
+export const imageBlurDataUrlSchema = z.string()
+  .max(IMAGE_BLUR_DATA_URL_MAX_LENGTH)
+  .regex(
+    /^data:image\/webp;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u,
+    'Image blurDataURL must be a Base64-encoded WebP data URL',
+  );
 
 const positiveSafeIntegerSchema = z.number().int().safe().positive();
 
@@ -39,24 +53,15 @@ export const managedImageSizeSchema = z.object({
 
 export const managedImageAssetSchema = z.strictObject({
   url: z.string().url(),
-  width: positiveSafeIntegerSchema,
-  height: positiveSafeIntegerSchema,
+  ...managedImageSizeSchema.shape,
   blurDataURL: z.string().regex(/^data:image\/webp;base64,/u),
   og: z.strictObject({
     url: z.string().url(),
-    width: positiveSafeIntegerSchema,
-    height: positiveSafeIntegerSchema,
+    ...managedImageSizeSchema.shape,
   }),
 });
 
-export const managedImageSchema = managedImageAssetSchema.extend({
-  theme: imageNameSchema,
-  tags: z.array(imageNameSchema).refine(
-    (tags) => new Set(tags).size === tags.length,
-    'Image tags must be unique',
-  ),
-  comment: imageCommentSchema.optional(),
-});
+export const managedImageSchema = managedImageAssetSchema.extend(imageMetadataShape);
 
 /**
  * The Open Graph derivative of a managed image, stated once. Builtin's `sharp`

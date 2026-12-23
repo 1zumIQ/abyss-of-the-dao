@@ -45,6 +45,7 @@
     "@daoyuan/app-manifest": "workspace:*",
     "@daoyuan/cli": "workspace:*",
     "@daoyuan/config": "workspace:*",
+    "@daoyuan/embed": "workspace:*",
     "@next/env": "catalog:",
     "@playwright/test": "catalog:",
     "dotenv": "catalog:",

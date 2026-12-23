@@ -71,15 +71,16 @@ describe('script release manifest codec', () => {
         termIndexes: ['../manifest.json', 'term-index/v52.json'],
       },
     })).toThrow();
-    expect(() => createScriptReleaseManifest({
-      channel: 'preview',
-      releaseId: 'local',
-      gitSha: 'local',
-      generatedAt: '2026-07-16T15:30:22.000Z',
-      assetOrigin: 'https://preview.scripts.example.com',
-      appOrigin: 'https://preview.example.com',
-      includeWorkshop: false,
-      includeWorkshopSentry: true,
+    expect(() => serializeScriptReleaseManifest({
+      ...currentManifest,
+      files: { ...currentManifest.files, workshopController: undefined },
+    })).toThrow('must declare all Workshop files');
+    expect(() => serializeScriptReleaseManifest({
+      ...currentManifest,
+      files: {
+        ...currentManifest.files,
+        workshop: undefined, workshopMin: undefined, workshopController: undefined, workshopControllerMin: undefined,
+      },
     })).toThrow('Sentry files require Workshop files');
   });
 });

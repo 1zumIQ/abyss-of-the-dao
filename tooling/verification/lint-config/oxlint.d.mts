@@ -9,7 +9,6 @@ export type OxlintConfig = Readonly<{
   jsPlugins: ReadonlyArray<Readonly<{ name: string; specifier: string }>>;
 }> & Readonly<Record<string, unknown>>;
 
-export function workspaceOf(relativePath: string, repoRoot?: string, patterns?: readonly string[]): string;
 export function readWorkspaceOverrides(dir: string, repoRoot?: string): OxlintOverride[];
 export function composeOxlintConfig(workspaces: Iterable<string>, repoRoot?: string, sharedConfig?: string): OxlintConfig;
 export function withOxlintConfig<T>(

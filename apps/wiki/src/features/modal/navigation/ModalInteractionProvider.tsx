@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import { createExternalStore, useExternalStoreSelector, type ExternalStore } from './external-store';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
@@ -8,7 +8,6 @@ import type { ModalCharacterSequenceEntry } from '@/features/modal/navigation/ch
 import type { ModalRouteResolver } from '@/features/modal/navigation/route-types';
 
 type ModalInteractionVariant = 'gallery' | 'changelog' | 'rankings';
-type ModalCloseStrategy = 'history-first' | 'replace';
 
 export type ModalInteractionState = {
   variant: ModalInteractionVariant;
@@ -16,7 +15,8 @@ export type ModalInteractionState = {
   /** The gallery mounted behind a gallery modal, which a character's facts filter in place. */
   galleryPath?: string;
   closeToPath?: import('next').Route;
-  closeStrategy?: ModalCloseStrategy;
+  /** Closing steps back through history before it falls back to `closeToPath`; without it `closeToPath` comes first. */
+  closeStrategy?: 'history-first';
   characterSequenceEntries: readonly ModalCharacterSequenceEntry[];
   characterSequenceVersion?: VersionKey;
   shareLanding?: ShareLandingPayload;
@@ -28,17 +28,15 @@ export type ModalInteractionState = {
 };
 
 type ModalInteractionActions = {
-  setModalInteractionState: (
-    next: ModalInteractionState | ((previous: ModalInteractionState) => ModalInteractionState)
-  ) => void;
   patchModalInteractionState: (
     patch: Partial<ModalInteractionState> | ((previous: ModalInteractionState) => Partial<ModalInteractionState>)
   ) => void;
 };
 
-type ModalInteractionContextValue = ModalInteractionActions & {
+type ModalInteractionContextValue = Readonly<{
+  actions: ModalInteractionActions;
   store: ExternalStore<ModalInteractionState>;
-};
+}>;
 
 const defaultModalInteractionState: ModalInteractionState = {
   variant: 'gallery',
@@ -67,16 +65,17 @@ function createModalInteractionContextValue(
 
   return {
     store,
-    setModalInteractionState: store.set,
-    patchModalInteractionState: (patch) => {
-      store.set((previous) => {
-        const resolvedPatch = typeof patch === 'function' ? patch(previous) : patch;
-        if (!hasModalInteractionPatchChanges(previous, resolvedPatch)) return previous;
-        return {
-          ...previous,
-          ...resolvedPatch,
-        };
-      });
+    actions: {
+      patchModalInteractionState: (patch) => {
+        store.set((previous) => {
+          const resolvedPatch = typeof patch === 'function' ? patch(previous) : patch;
+          if (!hasModalInteractionPatchChanges(previous, resolvedPatch)) return previous;
+          return {
+            ...previous,
+            ...resolvedPatch,
+          };
+        });
+      },
     },
   };
 }
@@ -105,20 +104,14 @@ export function ModalInteractionProvider({
 function useModalInteractionValue(): ModalInteractionContextValue {
   const value = useContext(ModalInteractionContext);
   if (!value) {
-    throw new Error('useModalInteraction must be used within ModalInteractionProvider');
+    throw new Error('Modal interaction hooks must be used within ModalInteractionProvider');
   }
   return value;
 }
 
-const selectState = (state: ModalInteractionState) => state;
-
-/** The stable setters, without subscribing to the state. */
+/** The stable setter, without subscribing to the state. */
 export function useModalInteractionActions(): ModalInteractionActions {
-  const { setModalInteractionState, patchModalInteractionState } = useModalInteractionValue();
-  return useMemo(
-    () => ({ setModalInteractionState, patchModalInteractionState }),
-    [patchModalInteractionState, setModalInteractionState],
-  );
+  return useModalInteractionValue().actions;
 }
 
 /**
@@ -127,16 +120,6 @@ export function useModalInteractionActions(): ModalInteractionActions {
  */
 export function useModalInteractionSelector<S>(selector: (state: ModalInteractionState) => S): S {
   return useExternalStoreSelector(useModalInteractionValue().store, selector);
-}
-
-/** The whole state with the setters; re-renders on every change. */
-export function useModalInteraction() {
-  const { store, setModalInteractionState, patchModalInteractionState } = useModalInteractionValue();
-  const state = useExternalStoreSelector(store, selectState);
-  return useMemo(
-    () => ({ state, setModalInteractionState, patchModalInteractionState }),
-    [patchModalInteractionState, setModalInteractionState, state],
-  );
 }
 
 const NO_STORE = createExternalStore<ModalInteractionState | null>(null);
@@ -150,11 +133,7 @@ export function useOptionalModalInteractionSelector<S>(selector: (state: ModalIn
   return useExternalStoreSelector<ModalInteractionState | null, S>(value?.store ?? NO_STORE, selector);
 }
 
-/** The stable setters, or null outside the provider tree. */
+/** The stable setter, or null outside the provider tree. */
 export function useOptionalModalInteractionActions(): ModalInteractionActions | null {
-  const value = useContext(ModalInteractionContext);
-  return useMemo(
-    () => (value ? { setModalInteractionState: value.setModalInteractionState, patchModalInteractionState: value.patchModalInteractionState } : null),
-    [value],
-  );
+  return useContext(ModalInteractionContext)?.actions ?? null;
 }

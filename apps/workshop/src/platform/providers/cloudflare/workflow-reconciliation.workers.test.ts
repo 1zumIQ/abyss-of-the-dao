@@ -61,6 +61,7 @@ vi.mock('@daoyuan/wiki-authoring/server/generation-runs', () => ({
 }));
 vi.mock('@/platform/database', () => ({
   withWorkshopDb: async (operation: (database: unknown) => unknown) => operation({}),
+  createWorkshopTransactionRunner: () => async (operation: (transaction: unknown) => unknown) => operation({}),
 }));
 
 const unlimited = new AbortController().signal;

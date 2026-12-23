@@ -9,7 +9,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Client } from 'pg';
 import { v7 as uuidv7 } from 'uuid';
 
-import { deriveDiscordSubjectKeyCandidates, derivePublisherId } from '@daoyuan/workshop-governance/identity/server';
+import { deriveDiscordSubjectKeys, derivePublisherId } from '@daoyuan/workshop-governance/identity/server';
 import { readWorkshopIdentityKeyConfig } from '@daoyuan/workshop-governance/identity/server/config';
 import { WORKSHOP_PUBLISHER_STATUS_AUDIT_EVENT_TYPE, workshopPublisherAdministrationAuditCodec } from '@daoyuan/workshop-governance/identity/domain';
 import { workshopProfileUsage, workshopPublisherProfiles, workshopRoleGrants, workshopSecurityAuditEvents } from '@daoyuan/database/workshop/schema';
@@ -81,14 +81,14 @@ export async function createNotificationTestAccounts() {
   async function create(admin: boolean): Promise<NotificationTestAccount> {
     const subject = admin ? subjects.admin : subjects.member;
     const username = `notification_test_${subject.slice(-8)}`;
-    const candidate = deriveDiscordSubjectKeyCandidates(subject, identityKeys)[0]!;
+    const { active: discordSubjectKey } = deriveDiscordSubjectKeys(subject, identityKeys);
     const publisherId = derivePublisherId(subject, identityKeys);
     const session = await createDiscordSessionToken({
       id: subject, username, displayName: username, avatarHash: null,
     }, config, DAOYUAN_WIKI_LEGAL_VERSION);
     const profileId = await database.transaction(async (transaction) => {
       const [existing] = await transaction.select().from(workshopPublisherProfiles)
-        .where(eq(workshopPublisherProfiles.discordSubjectKey, candidate.discordSubjectKey));
+        .where(eq(workshopPublisherProfiles.discordSubjectKey, discordSubjectKey));
       if (existing && (existing.publisherId !== publisherId || existing.lastKnownUsername !== username)) {
         throw new Error('Notification fixture identity does not match its existing Preview profile.');
       }
@@ -98,7 +98,7 @@ export async function createNotificationTestAccounts() {
       } else {
         await transaction.insert(workshopPublisherProfiles).values({
           profileId: id,
-          discordSubjectKey: candidate.discordSubjectKey,
+          discordSubjectKey,
           publisherId,
           lastKnownUsername: username,
           lastKnownDisplayName: username,

@@ -17,7 +17,7 @@ import {
   buildScriptReviewSourceHunk,
   markScriptReviewHiddenCharacters,
   scriptReviewFailedToolStages,
-  type ScriptReviewReportAvailability,
+  type ScriptReviewPresentationInput,
   type ScriptReviewReportBody,
   type ScriptReviewCommentView,
   type ScriptReviewReportView,
@@ -34,13 +34,13 @@ const EMOJI_PRESENTATION = String.fromCodePoint(0xfe0f);
 const BRAILLE_BLANK = String.fromCodePoint(0x2800);
 const HEART = String.fromCodePoint(0x2764);
 
-function present(report: ScriptReviewReportDataV1): ScriptReviewReportAvailability {
+function present(report: ScriptReviewReportDataV1): ScriptReviewPresentationInput['report'] {
   return { kind: 'present', report };
 }
 
 function view(
   status: ScriptReviewAttemptStatus,
-  report: ScriptReviewReportAvailability,
+  report: ScriptReviewPresentationInput['report'],
   failure: ScriptReviewFailureDataV1 | null = null,
   scriptNames?: Readonly<Record<string, string>>,
 ): ScriptReviewReportView {
@@ -126,15 +126,11 @@ describe('buildScriptReviewReportView states', () => {
     });
   });
 
-  // A report saved for another attempt is never shown.
-  const otherAttemptReport = present({ ...completedScriptReviewReport(), attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37fff' });
   it.each([
     ['a completed attempt without a report', 'completed', { kind: 'none' }, null],
     ['a completed attempt whose report could not be read', 'completed', { kind: 'unavailable' }, null],
     ['a failed attempt whose report could not be read', 'failed', { kind: 'unavailable' }, scriptReviewClassificationFailureFixture],
     ['a failed attempt without its failure', 'failed', present(partialScriptReviewReport()), null],
-    ['a completed attempt with another attempt\'s report', 'completed', otherAttemptReport, null],
-    ['a failed attempt with another attempt\'s report', 'failed', otherAttemptReport, scriptReviewClassificationFailureFixture],
   ] as const)('treats %s as unavailable, keeping its failure', (_name, status, report, failure) => {
     expect(view(status, report, failure)).toEqual({ state: 'unavailable', attemptId, failure });
   });

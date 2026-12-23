@@ -157,26 +157,6 @@ const localPreviewDiagnosticMessageKeys = {
     title: "current_character_exceeds_safe_check_limits",
     description: "tavern_parsing_and_writing_will_not_continue",
   },
-  TAVERN_EXTENSION_MISSING: {
-    title: "required_character_card_plugin_missing",
-    description: "install_the_plugins_declared_by_the_character_card_in_sillytavern_firs",
-  },
-  TAVERN_EXTENSION_DISABLED: {
-    title: "required_character_card_plugin_disabled",
-    description: "enable_the_required_plugin_in_sillytavern_first",
-  },
-  TAVERN_EXTENSION_VERSION_UNSUPPORTED: {
-    title: "plugin_version_incompatible",
-    description: "update_or_replace_it_with_a_version_supported_by_the_character_card",
-  },
-  TAVERN_RUNTIME_VERSION_UNVERIFIED: {
-    title: "sillytavern_version_cannot_be_verified",
-    description: "version_information_has_not_finished_loading_so_compatibility_cannot_b",
-  },
-  TAVERN_RUNTIME_VERSION_UNSUPPORTED: {
-    title: "sillytavern_version_unsupported",
-    description: "update_to_a_sillytavern_version_supported_by_workshop_and_retry",
-  },
   TAVERN_REGEX_EXTENSION_DISABLED: {
     title: "character_regex_will_not_run",
     description: "enable_the_regex_extension_in_sillytavern_first",
@@ -241,25 +221,13 @@ const localPreviewDiagnosticMessageKeys = {
     title: "enabled_content_conflicts",
     description: "review_the_highlighted_graph_relations",
   },
-  CORE_INCOMPATIBLE: {
-    title: "incompatible_with_the_current_character_card_version",
-    description: "choose_another_extension_version_or_update_the_character_card",
-  },
   UNAVAILABLE_PACKAGE_RELEASE: {
     title: "selection_includes_unavailable_versions",
     description: "remove_withdrawn_or_delisted_versions",
   },
-  PREPARED_ENTRY_NOT_UNIQUE: {
-    title: "entries_to_adjust_cannot_be_determined",
-    description: "resolve_duplicate_or_similar_content_first",
-  },
   MODIFIED_LOCAL_CONTENT: {
     title: "extension_content_has_local_modifications",
     description: "these_modifications_are_retained_and_can_be_reviewed_in_the_adjustment",
-  },
-  SOFT_CONTENT_CONFLICT: {
-    title: "some_content_may_interact",
-    description: "you_can_continue_using_it_verify_the_effects_in_sillytavern",
   },
   EXTERNAL_SCOPE_UNVERIFIED: {
     title: "verify_the_effects_in_sillytavern",

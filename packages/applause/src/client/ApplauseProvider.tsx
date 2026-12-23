@@ -198,8 +198,7 @@ export function useApplauseRanking(): ApplauseRankingSnapshot {
 export function useApplauseRankingConsumer(enabled: boolean): void {
   const store = useApplauseStore();
   useEffect(() => {
-    if (!enabled) return undefined;
-    return store.registerRankingConsumer();
+    if (enabled) void store.ensureRankings();
   }, [enabled, store]);
 }
 
@@ -212,8 +211,8 @@ export function useApplauseRankingConsumer(enabled: boolean): void {
 export function useApplauseCharacterConsumer(characterId: number, enabled = true): void {
   const store = useApplauseStore();
   useEffect(() => {
-    if (!enabled) return undefined;
-    return store.registerCharacterConsumer(characterId);
+    // Registering again for another character retries a failed weekly read.
+    return enabled ? store.registerWeeklyConsumer() : undefined;
   }, [characterId, enabled, store]);
 }
 
@@ -223,7 +222,7 @@ function ApplauseNoticeBridge({ onNotice }: { onNotice?: (message: ReactNode) =>
   useEffect(() => {
     if (!notice || notice.id === lastNoticeIdRef.current) return;
     lastNoticeIdRef.current = notice.id;
-    onNotice?.(<LocalizedMessage message={selectMessage(messages, notice.messageKey ?? 'noticeFallback')} />);
+    onNotice?.(<LocalizedMessage message={selectMessage(messages, notice.messageKey)} />);
   }, [notice, onNotice]);
 
   return null;

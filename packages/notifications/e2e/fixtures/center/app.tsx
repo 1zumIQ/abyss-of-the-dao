@@ -63,7 +63,7 @@ const client: NotificationsClient = {
   items, detail, unreadCount: items.length, countLoaded: true,
   hasMore: false, loading: false, loadingMore: false, error: undefined,
   detailLoading: false, detailError: undefined, authRejected: false,
-  loadMore: async () => undefined, refresh: async () => undefined,
+  now: Date.now, loadMore: async () => undefined, refresh: async () => undefined,
   subscribeArrivals: () => () => undefined, canDismiss: () => true, vote: async () => undefined,
   rereadDetail: async () => true, acknowledge: async () => undefined,
   dismiss: async () => undefined, restore: async () => undefined,
@@ -80,7 +80,7 @@ const unused = () => null;
 const administrationHost: NotificationAdministrationHost = {
   apiPath: '/api/admin/notifications', Frame: unused, Loading: unused, Drawer: unused, DataFailure: unused,
   StaleData: unused, FailureDetails: unused, useSessionKey: () => null,
-  describeFailure: () => ({}), recordFailure: () => undefined,
+  recordFailure: () => undefined,
 };
 
 function Fixture() {
@@ -113,7 +113,7 @@ function Fixture() {
       <NotificationPreview title="Illustration examples" body="" polls={[{
         id: 'examples', question: 'Choose an illustration', type: 'single',
         options: [{ id: 'shapes', label: 'Examples', images }],
-      }]} imageText={{ shapes: images.map((image) => image.src).join('\n') }} />
+      }]} />
     </main>;
   }
   if (mode !== 'list') {

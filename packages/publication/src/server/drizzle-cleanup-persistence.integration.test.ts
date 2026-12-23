@@ -21,7 +21,8 @@ const sourcePackageRecordId = '01890d57-02d8-7cc1-98a1-000000000002';
 const sourceReleasePublicationId = '01890d57-02d8-7cc1-98a1-000000000003';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const publicOrigin = 'https://workshop-preview.public.blob.example.test';
-const privateOrigin = 'https://workshop-preview.private.blob.example.test';
+/** Private provider URLs name the bucket before the object. */
+const privateOrigin = 'https://account.r2.cloudflarestorage.com/workshop-preview-private';
 const pageSize = 4;
 const baseTime = Date.parse('2030-01-01T00:00:00.000Z');
 

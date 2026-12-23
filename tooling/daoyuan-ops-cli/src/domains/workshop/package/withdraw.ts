@@ -6,7 +6,7 @@ import { defineOperation } from '../../../kernel/operation';
 import { step } from '../../../kernel/step';
 import { workshopPackageWithdrawContract } from '../package-contract';
 import { readPackageGovernance, withdrawPackage } from '../package-client';
-import { operatorClient } from '../stages';
+import { operatorClient } from '../../auth/operator-client';
 
 export default defineOperation(workshopPackageWithdrawContract, Effect.fn('ops-cli.workshop.package.withdraw')(function* (input, context) {
   const client = yield* operatorClient(input.target, context);

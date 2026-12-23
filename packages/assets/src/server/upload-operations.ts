@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import * as Effect from 'effect/Effect';
 
 import {
@@ -39,7 +40,7 @@ export type WorkshopImageUploadOperations = Readonly<{
 
 type CreateWorkshopImageUploadOperationsOptions<Transaction> = AssetRequestOptions<Transaction> & Readonly<{
   persistence: WorkshopImageUploadPersistence<Transaction>;
-  environment: 'preview' | 'production';
+  environment: PackageReleaseEnvironment;
 }>;
 
 function projectBegunUpload(intent: PersistedUploadIntent): BegunImageUploadV1 {
@@ -75,10 +76,10 @@ export function createWorkshopImageUploadOperations<Transaction>(
     const createdAt = now();
     const prepared = Object.freeze({
       environment: deploymentEnvironment,
-      draftId: command.data.draftId,
-      clientRequestId: command.data.clientRequestId,
-      declaredByteLength: command.data.declaredByteLength,
-      declaredMediaType: command.data.declaredMediaType,
+      draftId: command.draftId,
+      clientRequestId: command.clientRequestId,
+      declaredByteLength: command.declaredByteLength,
+      declaredMediaType: command.declaredMediaType,
       uploadIntentId: generateId(),
       privateObjectId: generateId(),
       // The quota covers stored bytes: the source is read into memory and

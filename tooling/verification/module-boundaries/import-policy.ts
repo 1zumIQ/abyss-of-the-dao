@@ -7,51 +7,30 @@
  * never missed by the other.
  */
 
-type PolicyArea = {
+import type { ForbiddenImport, ModuleBoundaryConfig, ModuleRuntimeKind } from './config.ts';
+
+/** One registered area with its normalized root and public entry files. */
+export type SourceArea = {
   id: string;
   sourceRoot: string;
+  runtimeKind: ModuleRuntimeKind;
   publicEntries?: readonly {
     entryFile: string;
     importPath: string;
   }[];
 };
 
-export type ImportPolicyConfig = {
-  strictSourceRoots: readonly string[];
-  publicEntries: readonly {
-    id: string;
-    sourceRoot: string;
-    entryFile: string;
-    importPath: string;
-    additionalEntries?: readonly {
-      entryFile: string;
-      importPath: string;
-    }[];
-  }[];
-  privateAreas: readonly {
-    id: string;
-    sourceRoot: string;
-  }[];
-  testSupportEntries: readonly {
-    id: string;
-    entryFile: string;
-    importPath: string;
-  }[];
-  allowedEntryEdges: readonly {
-    from: string;
-    to: string;
-  }[];
-  allowedEntryFamilies: readonly {
-    id: string;
-    sourceIds: readonly string[];
-    targetIds: readonly string[];
-  }[];
-  forbiddenImports?: readonly {
-    sourceRoot: string;
-    packageName: string;
-    declaredBy: string;
-  }[];
-};
+/** The part of the registry the per-import rules read. */
+export type ImportPolicyConfig = Pick<
+  ModuleBoundaryConfig,
+  | 'strictSourceRoots'
+  | 'publicEntries'
+  | 'privateAreas'
+  | 'testSupportEntries'
+  | 'allowedEntryEdges'
+  | 'allowedEntryFamilies'
+  | 'forbiddenImports'
+>;
 
 export type ImportPolicyContext = {
   sourcePath: string;
@@ -77,8 +56,8 @@ export type ImportPolicyVerdict =
   | { allowed: false; rule: ImportPolicyRuleId; detail: string };
 
 export type ImportPolicy = {
-  areas: readonly PolicyArea[];
-  areaOf: (file: string) => PolicyArea | undefined;
+  areas: readonly SourceArea[];
+  areaOf: (file: string) => SourceArea | undefined;
   strictSourceRoots: readonly string[];
   allowedEdges: ReadonlySet<string>;
   allowedEntryFamilies: readonly {
@@ -86,31 +65,39 @@ export type ImportPolicy = {
     targetIds: ReadonlySet<string>;
   }[];
   testSupportEntries: ReadonlyMap<string, { entryFile: string }>;
-  forbiddenImports: readonly {
-    sourceRoot: string;
-    packageName: string;
-    declaredBy: string;
-  }[];
+  forbiddenImports: readonly ForbiddenImport[];
 };
 
-export function buildImportPolicy(config: ImportPolicyConfig): ImportPolicy {
-  const areas = [
+/** A public entry's own file and its additional ones. */
+export function publicEntriesOf(entry: ModuleBoundaryConfig['publicEntries'][number]) {
+  return [{
+    entryFile: entry.entryFile,
+    importPath: entry.importPath,
+  }, ...(entry.additionalEntries ?? [])];
+}
+
+/** Areas ordered most specific first, so findArea returns a file's owner. */
+export function createSourceAreas(config: Pick<ModuleBoundaryConfig, 'publicEntries' | 'privateAreas'>): SourceArea[] {
+  return [
     ...config.publicEntries.map((entry) => ({
       id: entry.id,
       sourceRoot: normalizeProjectPath(entry.sourceRoot),
-      publicEntries: [{
-        entryFile: normalizeProjectPath(entry.entryFile),
-        importPath: entry.importPath,
-      }, ...(entry.additionalEntries ?? []).map((additional) => ({
-        entryFile: normalizeProjectPath(additional.entryFile),
-        importPath: additional.importPath,
-      }))],
+      runtimeKind: entry.runtimeKind,
+      publicEntries: publicEntriesOf(entry).map((publicEntry) => ({
+        entryFile: normalizeProjectPath(publicEntry.entryFile),
+        importPath: publicEntry.importPath,
+      })),
     })),
     ...config.privateAreas.map((area) => ({
       id: area.id,
       sourceRoot: normalizeProjectPath(area.sourceRoot),
+      runtimeKind: area.runtimeKind,
     })),
   ].sort((left, right) => right.sourceRoot.length - left.sourceRoot.length);
+}
+
+export function buildImportPolicy(config: ImportPolicyConfig): ImportPolicy {
+  const areas = createSourceAreas(config);
   return {
     areas,
     areaOf: createAreaLookup(areas),
@@ -261,7 +248,7 @@ function isEntryRelationAllowed(
 function validateExternalConsumer(
   targetPath: string,
   specifier: string,
-  targetArea: PolicyArea | undefined,
+  targetArea: SourceArea | undefined,
 ): ImportPolicyVerdict {
   if (!targetArea) {
     return denied('unowned-source', `External consumer imports unowned source path ${targetPath}.`);
@@ -275,7 +262,7 @@ function validateExternalConsumer(
 function validateExactPublicEntry(
   targetPath: string,
   specifier: string,
-  targetArea: PolicyArea,
+  targetArea: SourceArea,
 ): ImportPolicyVerdict {
   const publicEntries = targetArea.publicEntries;
   if (!publicEntries) return { allowed: true };
@@ -296,7 +283,7 @@ function denied(rule: ImportPolicyRuleId, detail: string): ImportPolicyVerdict {
   return { allowed: false, rule, detail };
 }
 
-export function createAreaLookup<T extends PolicyArea>(areas: readonly T[]) {
+export function createAreaLookup<T extends Pick<SourceArea, 'sourceRoot'>>(areas: readonly T[]) {
   const roots = new Map<string, number>();
   areas.forEach(({ sourceRoot }, index) => {
     if (!roots.has(sourceRoot)) roots.set(sourceRoot, index);
@@ -315,8 +302,13 @@ export function createAreaLookup<T extends PolicyArea>(areas: readonly T[]) {
   };
 }
 
-export function findArea<T extends PolicyArea>(file: string, areas: readonly T[]): T | undefined {
-  return areas.find((area) => file === area.sourceRoot || file.startsWith(`${area.sourceRoot}/`));
+/** Whether `file` is `root` itself or lies below it. */
+export function isUnderRoot(file: string, root: string): boolean {
+  return file === root || file.startsWith(`${root}/`);
+}
+
+export function findArea<T extends Pick<SourceArea, 'sourceRoot'>>(file: string, areas: readonly T[]): T | undefined {
+  return areas.find((area) => isUnderRoot(file, area.sourceRoot));
 }
 
 function isSameNonStrictPackageSource(
@@ -338,23 +330,16 @@ function packageSourceRoot(file: string): string | null {
 }
 
 function isUnderAnyRoot(file: string, roots: readonly string[]): boolean {
-  return roots.some((root) => file === root || file.startsWith(`${root}/`));
+  return roots.some((root) => isUnderRoot(file, root));
 }
 
 function logicalModuleScope(file: string): string | null {
   const source = sourcePathParts(file);
   if (!source) return null;
   const { root, parts } = source;
-  if (parts[0] === 'modules' && parts[1] === 'catalog' && parts[2]) {
-    return [...root, ...parts.slice(0, 3)].join('/');
-  }
-  if (parts[0] === 'modules' && parts[1] === 'auth') {
-    return [...root, 'modules', 'auth'].join('/');
-  }
   if ((parts[0] === 'platform' || parts[0] === 'shared') && parts[1]) {
     return [...root, ...parts.slice(0, 2)].join('/');
   }
-  if (parts[0] === 'generated') return [...root, 'generated'].join('/');
 
   const directoryParts = parts.slice(0, -1);
   if (directoryParts.at(-1) === '__tests__') directoryParts.pop();
@@ -370,7 +355,7 @@ function sourcePathParts(file: string): { root: string[]; parts: string[] } | nu
   return null;
 }
 
-function appSourceRoot(file: string): string | null {
+export function appSourceRoot(file: string): string | null {
   const normalized = normalizeProjectPath(file);
   if (normalized === 'src/app' || normalized.startsWith('src/app/')) return 'src/app';
   const match = normalized.match(/^(apps\/[^/]+\/src)(?:\/|$)/u);

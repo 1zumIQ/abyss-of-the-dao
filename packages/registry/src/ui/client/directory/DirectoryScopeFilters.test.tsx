@@ -254,7 +254,7 @@ describe('useDirectoryScope', () => {
       [false, 'no_favorited_content_yet'],
       [true, 'no_favorited_content_under_the_current_filters'],
     ] as const)('describes an empty favorited scope (filters active: %s)', (filtersActive, title) => {
-      expect(directoryScopeEmptyState('favorited', 'all', undefined, filtersActive)).toEqual({
+      expect(directoryScopeEmptyState('favorited', 'all', t, filtersActive)).toEqual({
         title: t(title),
         description: t('select_the_star_on_a_work_to_keep_it_here'),
       });

@@ -1,6 +1,5 @@
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
-import { z } from 'zod';
-import type { OpeningCoreVersion } from '@daoyuan/content/versioning/cards';
+import { registeredCardByName, type OpeningCoreVersion } from '@daoyuan/content/versioning/cards';
 import { openingModeRules, type OpeningIssue } from '@daoyuan/rules/opening';
 import {
   openingFortuneKey,
@@ -9,7 +8,6 @@ import {
 } from '@daoyuan/domain/opening/draft';
 import type { OpeningIssueCode } from '@daoyuan/domain/opening/issues';
 import rawSnapshot from './builtin-data.json' with { type: 'json' };
-import rawCardIdentities from './card-identities.json' with { type: 'json' };
 import {
   openingCompanionCategory,
   openingSourceDataSchema,
@@ -18,19 +16,12 @@ import {
   type OpeningSourceFortune,
 } from '@daoyuan/card-data/opening/contracts';
 
-export { OPENING_CREATOR_GREETING } from '@daoyuan/card-data/opening/contracts';
-
 const snapshots = new Map<OpeningCoreVersion, ReturnType<typeof indexOpeningData>>();
-const cardIdentities = z.array(z.object({
-  coreVersion: openingCoreVersionSchema,
-  formalName: z.string().min(1), aliases: z.array(z.string().min(1)),
-}).strict()).parse(rawCardIdentities);
-
-/** Soft version identity from reviewed names; component classification is not an opening identity. */
+/** Soft version identity from registered names; component classification is not an opening identity. */
 export function getOpeningCardIdentity(name: unknown): { coreVersion: OpeningCoreVersion } | null {
   if (typeof name !== 'string') return null;
-  const identity = cardIdentities.find((entry) => entry.formalName === name || entry.aliases.includes(name));
-  return identity ? { coreVersion: identity.coreVersion } : null;
+  const coreVersion = openingCoreVersionSchema.safeParse(registeredCardByName(name)?.coreVersion);
+  return coreVersion.success ? { coreVersion: coreVersion.data } : null;
 }
 
 /** Extracted source data only. No Workshop candidate can enter these pools. */

@@ -233,6 +233,17 @@ describe('MobileShell page registrations', () => {
     expect(line).toHaveTextContent(/2 to resolve.*Expired/);
     expect(line).not.toHaveTextContent('Connection expired');
   });
+
+  it('shortens the page status beside a session status', async () => {
+    renderShell(<>
+      <MobileShellStatus label="Saved a minute ago" shortLabel="Saved" />
+      <MobileShellSession control={closeControl} menuItem={closeItem} status={{ label: 'Tavern' }} />
+    </>);
+    await settle();
+    const line = within(screen.getByRole('banner')).getByRole('status');
+    expect(line).toHaveTextContent(/Saved.*Tavern/);
+    expect(line).not.toHaveTextContent('Saved a minute ago');
+  });
 });
 
 describe('MobileShell slot bar', () => {

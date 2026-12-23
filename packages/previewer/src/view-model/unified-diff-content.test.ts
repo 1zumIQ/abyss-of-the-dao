@@ -33,8 +33,6 @@ function unchangedDiff(): LocalPreviewDiffV1 {
         change: 'unchanged',
         beforeEnabled: true,
         afterEnabled: true,
-        beforeDefaultEnabled: true,
-        afterDefaultEnabled: true,
       }],
     }],
     summary: {
@@ -55,7 +53,6 @@ function restoredContent(): LocalPreviewPackageContentInventoryV1 {
     version: VERSION,
     availability: 'available',
     entries: [{
-      detailId: ENTRY_ID,
       entryId: ENTRY_ID,
       kind: 'worldbook',
       title: 'Markdown 渲染测试条目',
@@ -67,10 +64,6 @@ function restoredContent(): LocalPreviewPackageContentInventoryV1 {
       proposedEnabled: true,
       defaultEnabled: true,
       switchChangedFromActual: false,
-      diagnostics: [{
-        code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED',
-        effect: 'warning',
-      }],
     }],
   };
 }
@@ -100,8 +93,6 @@ describe('local preview unified content diff', () => {
             change: 'content-changed',
             beforeEnabled: false,
             afterEnabled: false,
-            beforeDefaultEnabled: false,
-            afterDefaultEnabled: false,
           }],
         }],
         summary: {
@@ -122,7 +113,6 @@ describe('local preview unified content diff', () => {
         nodeId: 'core:daoyuan.core',
         kind: 'core',
         label: { kind: 'core' },
-        status: { kind: 'entries-adjusted' },
         entryGroups: [{
           groupId: 'content-changed',
           items: [{ entryId: 'daoyuan.regex.pool_1', beforeEnabled: false, afterEnabled: false }],
@@ -145,7 +135,6 @@ describe('local preview unified content diff', () => {
       groupId: 'settings-changed',
       items: [{
         ownerId: PACKAGE_ID,
-        status: { kind: 'entries-adjusted' },
         entryGroups: [{
           groupId: 'enabled-changed',
           items: [{

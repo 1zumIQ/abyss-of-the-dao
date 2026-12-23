@@ -46,7 +46,7 @@ export default {
       'i18n.react',
       'shared-auth.contracts',
     ],
-    'applause.protocol': ['cache.live-stats', 'content.character.registry', 'applause.domain'],
+    'applause.protocol': ['cache.live-stats', 'content.character.registry', 'applause.domain', 'embed.protocol'],
     'applause.rank-badge': ['applause.domain', 'i18n.core'],
     'applause.server': [
       'applause.application',
@@ -88,7 +88,6 @@ export default {
       'i18n.core',
       'shared-auth.external-auth-host',
       'embed.host',
-      'applause.domain',
       'applause.protocol',
       'embed.protocol',
     ],
@@ -114,6 +113,7 @@ export default {
       'applause.protocol',
       'applause.ui',
       'shared-auth.wiki-client',
+      'embed.protocol',
     ],
   },
   entryClosures: [
@@ -137,6 +137,5 @@ export default {
       'applause.server.redis.scripts',
     ],
   },
-  srcTopLevelRoots: ['packages/applause/src'],
   strictSourceRoots: ['packages/applause/src'],
 } satisfies WorkspaceBoundaries;

@@ -11,6 +11,7 @@ import { fork } from "@daoyuan/effect-kit/run"
 
 import { useTranslations } from "@daoyuan/i18n/react"
 import { Button } from "@daoyuan/ui/button"
+import { writeClipboardText } from "@daoyuan/ui/clipboard"
 import { cn } from "@daoyuan/ui/cn"
 import { uiMessages } from "@daoyuan/ui/messages"
 
@@ -86,15 +87,6 @@ function CodeBlockCopyButton({
   const [copied, setCopied] = React.useState(false)
   const resetCopied = useTimerSlot()
 
-  React.useEffect(() => {
-    if (!copied) {
-      return
-    }
-
-    resetCopied.arm(2000, () => setCopied(false))
-    return () => resetCopied.clear()
-  }, [copied, resetCopied])
-
   return (
     <>
       <Button
@@ -106,11 +98,12 @@ function CodeBlockCopyButton({
         className={cn(className)}
         onClick={(event) => {
           onClick?.(event)
-          fork(portStep(() => navigator.clipboard.writeText(value)).pipe(
-            Effect.map(() => setCopied(true)),
-            // A refused clipboard write leaves the button in its copy state, which is the feedback; the browser's refusal is not a failure to report.
-            Effect.ignore,
-          ))
+          fork(Effect.map(portStep(() => writeClipboardText(value, { operation: "copy-code-block" })), (result) => {
+            // When every copy method fails the button stays in its copy state, which is the feedback.
+            if (!result.ok) return
+            setCopied(true)
+            resetCopied.arm(2000, () => setCopied(false))
+          }))
         }}
         {...props}
       >

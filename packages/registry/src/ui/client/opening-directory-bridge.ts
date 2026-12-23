@@ -5,6 +5,7 @@ import { dpopTokenExchangeErrorCodec } from '@daoyuan/auth/contracts';
 import { createLifetime, type Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import {
+  OPENING_DIRECTORY_MAX_RETRY_AFTER_SECONDS,
   encodeOpeningDirectoryBridgeMessage,
   openingDirectoryBridgeMessageSchemaV1,
   openingDirectoryHttpErrorCodec,
@@ -12,9 +13,11 @@ import {
   type OpeningDirectoryErrorEvidence,
 } from '@daoyuan/domain/opening/bridge';
 import { OPENING_DIRECTORY_MAX_BYTES } from '@daoyuan/domain/opening/directory';
+import { registryOpeningDirectoryApiPath } from '@daoyuan/registry/domain/routes';
 import { readFailureIdHeader } from '@daoyuan/monitoring/failure-reference';
-
-import { portCall } from './effect-port';
+import { readRegistryResponseBytesWithinLimit, RegistryResponseReadError } from '@daoyuan/registry/client/bounded-response';
+import { parseHttpOrigin } from '@daoyuan/schema/origin';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 export class OpeningDirectoryBridgeError extends Error {
   constructor(
@@ -41,7 +44,7 @@ function failureIdOf(headers: Headers): string | undefined {
 
 function retryAfterSeconds(headers: Headers): number | undefined {
   const value = headers.get('retry-after');
-  return value !== null && /^\d{1,5}$/u.test(value) ? Math.min(Number(value), 86_400) : undefined;
+  return value !== null && /^\d{1,5}$/u.test(value) ? Math.min(Number(value), OPENING_DIRECTORY_MAX_RETRY_AFTER_SECONDS) : undefined;
 }
 
 // Preview reads through the consumer credential exchange, which refuses a
@@ -51,60 +54,23 @@ function isConsumerAuthorizationDenial(body: string): boolean {
   return decoded.success && decoded.data.data.error === 'consumer-not-authorized';
 }
 
-/**
- * Cancels a body read without making its failure wait for transport cleanup:
- * the read's own outcome stands, and a failed cancel adds nothing to it.
- */
-function cancelQuietly(cancel: () => PromiseLike<void>): Effect.Effect<void> {
-  return Effect.forkDetach(
-    // The read already failed or was stopped; its cancel's outcome changes nothing.
-    Effect.ignore(portCall(() => cancel())),
-    { startImmediately: true },
-  ).pipe(Effect.asVoid);
-}
-
-function releaseQuietly(reader: ReadableStreamDefaultReader<Uint8Array>): void {
-  try {
-    reader.releaseLock();
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- an interrupted pending read releases its lock after cancellation settles
-  } catch {}
-}
-
 const readUtf8Response = Effect.fn('registry.opening-directory.read-text')(function* (
   response: Response,
   maximumBytes: number,
 ): Effect.fn.Return<string, unknown> {
-  const body = response.body;
-  if (body === null) return yield* Effect.fail(new OpeningDirectoryBridgeError('invalid-directory'));
-  const length = response.headers.get('content-length');
-  if (length !== null && (!/^\d+$/u.test(length) || Number(length) > maximumBytes)) {
-    yield* cancelQuietly(() => body.cancel());
-    return yield* Effect.fail(new OpeningDirectoryBridgeError('invalid-directory'));
-  }
-  const reader = body.getReader();
-  const decoder = new TextDecoder('utf-8', { fatal: true });
-  const decode = (bytes?: Uint8Array, stream = false) => Effect.try({
-    try: () => decoder.decode(bytes, { stream }),
+  if (response.body === null) return yield* Effect.fail(new OpeningDirectoryBridgeError('invalid-directory'));
+  const bytes = yield* portStep((signal) => readRegistryResponseBytesWithinLimit(response, maximumBytes, signal)).pipe(
+    Effect.mapError((error) => {
+      if (!(error instanceof RegistryResponseReadError)) return error;
+      // A transfer that broke off says nothing about the directory; it stays a transport failure.
+      if (error.reason === 'response-interrupted') return error.cause ?? error;
+      return new OpeningDirectoryBridgeError('invalid-directory', undefined, { cause: error });
+    }),
+  );
+  return yield* Effect.try({
+    try: () => new TextDecoder('utf-8', { fatal: true }).decode(bytes),
     catch: (cause) => new OpeningDirectoryBridgeError('invalid-directory', undefined, { cause }),
   });
-  const text: string[] = [];
-  let byteLength = 0;
-  return yield* Effect.gen(function* (): Effect.fn.Return<string, unknown> {
-    while (true) {
-      const result = yield* portCall(() => reader.read());
-      if (result.done) break;
-      byteLength += result.value.byteLength;
-      if (byteLength > maximumBytes) return yield* Effect.fail(new OpeningDirectoryBridgeError('invalid-directory'));
-      text.push(yield* decode(result.value, true));
-    }
-    text.push(yield* decode());
-    return text.join('');
-  }).pipe(
-    Effect.catchDefect(Effect.fail),
-    Effect.tapError(() => cancelQuietly(() => reader.cancel())),
-    Effect.onInterrupt(() => cancelQuietly(() => reader.cancel())),
-    Effect.ensuring(Effect.sync(() => releaseQuietly(reader))),
-  );
 });
 
 /**
@@ -115,7 +81,7 @@ export const readOpeningDirectory = Effect.fn('registry.opening-directory.read')
   fetcher: typeof fetch,
   callerSignal?: AbortSignal,
 ): Effect.fn.Return<string, unknown> {
-  const response = yield* portCall((signal) => fetcher('/workshop/api/registry/opening-directory', {
+  const response = yield* portStep((signal) => fetcher(registryOpeningDirectoryApiPath, {
     credentials: 'same-origin', cache: 'no-store', signal: callerSignal ?? signal,
   }));
   if (!response.ok) {
@@ -167,9 +133,7 @@ export function installOpeningDirectoryBridge(
   let read: Lifetime | null = null;
   function onMessage(event: MessageEvent<unknown>) {
     if (lifetime.closed || event.source !== frame.parent) return;
-    let origin: URL;
-    try { origin = new URL(event.origin); } catch { return; }
-    if (!['https:', 'http:'].includes(origin.protocol) || origin.origin !== event.origin
+    if (parseHttpOrigin(event.origin) === null
       || (parentOrigin !== null && parentOrigin !== event.origin)) return;
     const parsed = openingDirectoryBridgeMessageSchemaV1.safeParse(event.data);
     if (!parsed.success || parsed.data.data.type !== 'load') return;
@@ -183,7 +147,7 @@ export function installOpeningDirectoryBridge(
     read = current;
     const respond = (data: Parameters<typeof encodeOpeningDirectoryBridgeMessage>[0]) => {
       if (!lifetime.closed && activeKey === key) frame.parent.postMessage(
-        encodeOpeningDirectoryBridgeMessage(data), origin.origin,
+        encodeOpeningDirectoryBridgeMessage(data), event.origin,
       );
     };
     if (accessError) { respond({ type: 'error', nonce, requestId, code: accessError, reason: 'access-gate' }); return; }

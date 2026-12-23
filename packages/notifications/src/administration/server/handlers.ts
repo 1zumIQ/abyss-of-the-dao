@@ -4,9 +4,7 @@ import {
   NOTIFICATION_ERROR_HTTP_STATUS,
   adminAnnouncementPageCodec,
   adminAnnouncementQueryCodec,
-  adminAnnouncementQuerySchema,
   NOTIFICATION_ADMIN_RECIPIENT_SEARCH_LIMIT,
-  adminMessageFilterSchema,
   adminMessageListCodec,
   adminSenderListCodec,
   pauseSenderCommandCodec,
@@ -22,15 +20,17 @@ import {
   retractNotificationsRequestCodec,
   retractNotificationsResultCodec,
   adminNotificationCodec,
-  createNotificationCommandCodec,
   deleteNotificationCommandCodec,
   deleteNotificationResultCodec,
   editNotificationCommandCodec,
   notificationErrorCodec,
   notificationIdSchema,
-  parseAdminNotificationCursor,
+  notificationRecipientRoleSchema,
+  decodeAdminAnnouncementQuery,
+  decodeAdminMessageQuery,
   type AdminMessageFilter,
-  type AdminNotificationCursor,
+  type NotificationAdministrationBackend,
+  type NotificationAdministrationOperation,
   type NotificationErrorCode,
   type NotificationRecipientRole,
   type NotificationSender,
@@ -42,27 +42,13 @@ import type { z } from 'zod';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import type { FailureOutcome } from '@daoyuan/monitoring/failure-facts';
+import { hasNoQueryParameters, hasNoRequestBody } from '@daoyuan/http/request-body';
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
 // Covers the bounded text fields even when JSON escapes each UTF-16 code unit,
 // including the maximum poll/option structure, without changing other APIs.
 const NOTIFICATION_ADMIN_JSON_MAX_BYTES = 1024 * 1024;
-
-/** The Worker's administration entrypoint; every argument and result is a versioned envelope. */
-export type NotificationAdministrationBackend = Readonly<{
-  announcements(query: unknown): Promise<unknown>;
-  messages(query: unknown): Promise<unknown>;
-  get(id: string): Promise<unknown>;
-  send(request: unknown): Promise<unknown>;
-  retract(request: unknown): Promise<unknown>;
-  senders(): Promise<unknown>;
-  pauseSender(command: unknown): Promise<unknown>;
-  edit(id: string, command: unknown): Promise<unknown>;
-  remove(id: string, command: unknown): Promise<unknown>;
-}>;
-
-export type NotificationAdministrationOperation = 'announcements' | 'messages' | 'recipients' | 'senders' | 'get' | 'create' | 'send' | 'edit' | 'remove' | 'retract' | 'pause_sender';
 
 /** A person administration names: the profile behind a Discord account. */
 export type NotificationPerson = Readonly<NotificationRecipientDirectory['people'][number]>;
@@ -105,7 +91,17 @@ export type NotificationAdministrationDependencies = Readonly<{
   requireAccess(request: Request, environment: Environment): Promise<void>;
   /** The delivery's verdict on an access rejection; anything else is a storage failure. */
   classifyAccessFailure(error: unknown): 'UNAUTHENTICATED' | 'FORBIDDEN' | null;
-  evaluateMutation(request: Request, environment: Environment): Readonly<{ ok: true }> | Readonly<{ ok: false; reason: string }>;
+  /**
+   * The delivery's browser-write boundary, which reports a configuration no
+   * write can pass. Null lets the write go on; otherwise the response built
+   * with `errorResponse`, which hides a refused origin as a missing endpoint.
+   */
+  rejectMutation(
+    request: Request,
+    environment: Environment,
+    operation: NotificationAdministrationFailureReport['operation'],
+    errorResponse: (code: 'NOT_FOUND' | 'UNAVAILABLE') => Response,
+  ): Response | null;
   parseJson<Value>(request: Request, schema: z.ZodType<Value>, options: Readonly<{ maxBytes: number }>): Promise<Readonly<{ ok: true; value: Value }> | Readonly<{ ok: false }>>;
   /** Encodes a validated JSON body with the given status and headers. */
   json<Value>(schema: z.ZodType<Value>, value: Value, init: Readonly<{ status?: number; headers: Readonly<Record<string, string>> }>): Response;
@@ -119,14 +115,6 @@ export type NotificationAdministrationDependencies = Readonly<{
   people: NotificationPeopleDirectory;
   backend: NotificationAdministrationBackend;
 }>;
-
-function hasNoQueryParameters(request: Request): boolean {
-  return [...new URL(request.url).searchParams].length === 0;
-}
-function hasNoRequestBody(request: Request): boolean {
-  const length = request.headers.get('content-length');
-  return request.body === null && !request.headers.has('transfer-encoding') && (length === null || /^\s*0\s*$/u.test(length));
-}
 
 type StoredResultCodec = Readonly<{ currentSchema: z.ZodType; decode(value: unknown): unknown }>;
 
@@ -237,8 +225,8 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
     const handled = Effect.gen(function* () {
       if (!dependencies.isEnabled(environment)) return notificationAdministrationError('NOT_FOUND');
       if (mutation) {
-        const boundary = dependencies.evaluateMutation(request, environment);
-        if (!boundary.ok) return notificationAdministrationError(boundary.reason === 'CONFIGURATION_INVALID' ? 'UNAVAILABLE' : 'NOT_FOUND');
+        const denied = dependencies.rejectMutation(request, environment, `notifications_${operation}`, notificationAdministrationError);
+        if (denied) return denied;
       }
       stage = 'notification_access';
       yield* portStep(() => dependencies.requireAccess(request, environment));
@@ -262,40 +250,25 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
 
   const isNotificationId = (id: string) => notificationIdSchema.safeParse(id).success;
 
-  /** A list query: only the named parameters, each at most once, and no body. */
-  function readListQuery(request: Request, names: readonly string[]): Readonly<Record<string, string>> | null {
-    const search = new URL(request.url).searchParams;
-    if (!hasNoRequestBody(request) || [...search.keys()].some((key) => !names.includes(key) || search.getAll(key).length > 1)) return null;
-    return Object.fromEntries(search);
-  }
-
-  function readCursor(raw: string | undefined): AdminNotificationCursor | null | undefined {
-    return raw === undefined ? null : parseAdminNotificationCursor(raw) ?? undefined;
+  /** A list's parameters, or null when the read carries a body. */
+  function listParameters(request: Request): URLSearchParams | null {
+    return hasNoRequestBody(request) ? new URL(request.url).searchParams : null;
   }
 
   return {
     announcements: (request: Request) => execute(request, 'announcements', (call) => Effect.gen(function* () {
-      const parameters = readListQuery(request, ['q', 'polls', 'cursor']);
-      const cursor = readCursor(parameters?.cursor);
-      const query = parameters && cursor !== undefined
-        ? adminAnnouncementQuerySchema.safeParse({ search: parameters.q ?? '', polls: parameters.polls ?? 'all', cursor })
-        : null;
-      if (!query?.success) return invalidRequest();
-      const command = adminAnnouncementQueryCodec.encode(query.data);
+      const parameters = listParameters(request);
+      const query = parameters && decodeAdminAnnouncementQuery(parameters);
+      if (!query) return invalidRequest();
+      const command = adminAnnouncementQueryCodec.encode(query);
       return storedResponse(yield* call(undefined, () => backend.announcements(command)), adminAnnouncementPageCodec);
     })),
     messages: (request: Request) => execute(request, 'messages', (call) => Effect.gen(function* () {
-      const parameters = readListQuery(request, ['q', 'sender', 'sent', 'read', 'cursor']);
-      const cursor = readCursor(parameters?.cursor);
-      if (!parameters || cursor === undefined) return invalidRequest();
-      const filter = adminMessageFilterSchema.safeParse({
-        search: parameters.q ?? '',
-        sender: parameters.sender ?? null,
-        sent: parameters.sent ?? 'all',
-        read: parameters.read ?? 'any',
-      });
-      if (!filter.success) return invalidRequest();
-      const query = adminMessageQueryCodec.encode({ ...yield* resolveSelection(filter.data), cursor });
+      const parameters = listParameters(request);
+      const listed = parameters && decodeAdminMessageQuery(parameters);
+      if (!listed) return invalidRequest();
+      const { cursor, ...filter } = listed;
+      const query = adminMessageQueryCodec.encode({ ...yield* resolveSelection(filter), cursor });
       const raw = yield* call(undefined, () => backend.messages(query));
       return yield* projectedResponse(raw, adminMessagePageCodec, adminMessageListCodec.currentSchema, (page) => Effect.gen(function* () {
         const ids = [...new Set(page.items.flatMap((item) => item.recipientDiscordId === null ? [] : [item.recipientDiscordId]))];
@@ -311,20 +284,21 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
     })),
     /** People to address by name or @username, each role's size, and who the form sends as. */
     recipients: (request: Request) => execute(request, 'recipients', () => Effect.gen(function* () {
-      const parameters = readListQuery(request, ['q']);
-      if (!parameters) return invalidRequest();
-      const parsed = adminNotificationSearchSchema.safeParse(parameters.q ?? '');
+      const parameters = listParameters(request);
+      if (!parameters || [...parameters.keys()].some((name) => name !== 'q') || parameters.size > 1) return invalidRequest();
+      const parsed = adminNotificationSearchSchema.safeParse(parameters.get('q') ?? '');
       if (!parsed.success) return invalidRequest();
       const search = parsed.data;
-      const [found, moderators, admins, sender] = yield* Effect.all([
+      const [found, roles, sender] = yield* Effect.all([
         search === '' ? Effect.succeed([]) : portStep(() => people.search(search)),
-        portStep(() => people.roleMembers('moderator')),
-        portStep(() => people.roleMembers('admin')),
+        Effect.forEach(notificationRecipientRoleSchema.options, (role) => (
+          Effect.map(portStep(() => people.roleMembers(role)), (members) => [role, members.length] as const)
+        ), { concurrency: 'unbounded' }),
         portStep(() => dependencies.readSender(request, environment)),
       ], { concurrency: 'unbounded' });
       return dependencies.json(notificationRecipientDirectoryCodec.currentSchema, notificationRecipientDirectoryCodec.encode({
         people: found.slice(0, NOTIFICATION_ADMIN_RECIPIENT_SEARCH_LIMIT),
-        roles: { moderator: moderators.length, admin: admins.length },
+        roles: Object.fromEntries(roles) as NotificationRecipientDirectory['roles'],
         sender,
       }), { headers: noStoreHeaders });
     })),
@@ -344,7 +318,7 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
       return storedResponse(yield* call(content.batchId, () => backend.send(send)), notificationSendResultCodec);
     })),
     senders: (request: Request) => execute(request, 'senders', (call) => Effect.gen(function* () {
-      if (!readListQuery(request, [])) return invalidRequest();
+      if (!hasNoQueryParameters(request) || !hasNoRequestBody(request)) return invalidRequest();
       return storedResponse(yield* call(undefined, () => backend.senders()), adminSenderListCodec);
     })),
     /** Pauses or resumes one sender and answers with the updated list. */
@@ -365,23 +339,6 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
     get: (request: Request, id: string) => execute(request, 'get', (call) => Effect.gen(function* () {
       if (!isNotificationId(id) || !hasNoQueryParameters(request) || !hasNoRequestBody(request)) return invalidRequest();
       return storedResponse(yield* call(id, () => backend.get(id)), adminNotificationCodec);
-    })),
-    /** The shipped single-notice publish, sent as a one-recipient batch under its own ID. */
-    create: (request: Request) => execute(request, 'create', (call) => Effect.gen(function* () {
-      const command = yield* readCommand(request, createNotificationCommandCodec.currentSchema, NOTIFICATION_ADMIN_JSON_MAX_BYTES);
-      if (!command) return invalidRequest();
-      const { notificationId, audience, ...content } = command.data;
-      const sender = yield* portStep(() => dependencies.readSender(request, environment));
-      const send = notificationSendRequestCodec.encode({
-        ...content,
-        batchId: notificationId,
-        sender,
-        audience: audience.type === 'global' ? audience : { type: 'people', recipientDiscordIds: [audience.recipientDiscordId] },
-      });
-      const raw = yield* call(notificationId, () => backend.send(send));
-      return yield* projectedResponse(raw, notificationSendResultCodec, adminNotificationCodec.currentSchema, (result) => (
-        Effect.sync(() => adminNotificationCodec.encode(result.first))
-      ));
     })),
     edit: (request: Request, id: string) => execute(request, 'edit', (call) => Effect.gen(function* () {
       if (!isNotificationId(id)) return invalidRequest();

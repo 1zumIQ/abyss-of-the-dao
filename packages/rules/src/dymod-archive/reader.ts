@@ -6,13 +6,10 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 
-import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals, canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import type { DymodManifestWire } from '@daoyuan/domain/dymod/manifest-wire';
 import { dymodKeyIdSchema } from '@daoyuan/domain/mod-content/manifest';
-import {
-  dymodManifestCodec,
-  migrateVerifiedDymodManifest,
-} from '@daoyuan/domain/dymod/manifest-codec';
+import { dymodManifestWireSchema } from '@daoyuan/domain/dymod/manifest-wire';
 
 import {
   assertDymodArtifactSize,
@@ -111,7 +108,7 @@ function decodeCanonicalManifest(bytes: Uint8Array, build?: SignedBuild): DymodM
   }
   let wireManifest;
   try {
-    wireManifest = dymodManifestCodec.decodeWireJson(json);
+    wireManifest = dymodManifestWireSchema.parse(JSON.parse(json));
   } catch (error) {
     throw new DymodArchiveError(
       'MANIFEST_INVALID',
@@ -119,7 +116,7 @@ function decodeCanonicalManifest(bytes: Uint8Array, build?: SignedBuild): DymodM
       { cause: error },
     );
   }
-  if (requireCanonicalJson(wireManifest) !== json) {
+  if (canonicalizeJson(wireManifest) !== json) {
     throw new DymodArchiveError(
       'MANIFEST_NOT_CANONICAL',
       'manifest.json must use RFC 8785 canonical JSON bytes',
@@ -193,8 +190,7 @@ export function verifyDymodArchiveSnapshot(
       verifyManifestSignature(manifest, options.signatureVerifier);
       return manifest;
     }, options.signal);
-    // Closure is dispatched on the verified historical wire version. Only
-    // after those bytes pass do we migrate to the current in-memory model.
+    // Closure is dispatched on the verified historical wire version.
     assertFileInventory(wireManifest, extracted);
     const context = parseVerificationContext(options.verificationContext);
     if (!build || (build.context !== context && !canonicalJsonEquals(build.context, context))) {
@@ -206,7 +202,7 @@ export function verifyDymodArchiveSnapshot(
     ));
     return Object.freeze({
       artifactSha256,
-      manifest: deepFreeze(migrateVerifiedDymodManifest(wireManifest)),
+      manifest: deepFreeze(wireManifest),
       files: Object.freeze(files),
     });
   }).pipe(

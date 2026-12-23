@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { isCardOwner } from '@daoyuan/content/workshop-identity';
+import { isCardOwner, workshopAssetUuid } from '@daoyuan/content/workshop-identity';
 
 import {
   deleteDraftAsset,
@@ -33,6 +33,7 @@ import {
 import { scheduleAssetGcCleanup, schedulePublicationCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import {
   hasWorkshopPackageMutationCapability,
+  unpublishedContentCharge,
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
 } from '@daoyuan/workshop-governance/identity/domain';
 import type {
@@ -48,7 +49,6 @@ import type {
 import {
   workshopAuthoringDrafts,
   workshopDraftPrivateImageReferences,
-  workshopPackageCreationIntents,
   workshopPackageReleaseAuthoringSnapshots,
   workshopPackageReleases,
   workshopPackages,
@@ -76,7 +76,8 @@ import {
 } from './drizzle-package-usage-lock';
 import type { UnpublishedPackageDeletionParticipant } from './package-deletion-participant';
 import { readPackageReleaseDraft } from './release-draft';
-import { lockAndReadWorkshopCreationReplay } from './drizzle-creation-replay';
+import { replayWorkshopCreation } from './drizzle-creation-replay';
+import { insertCreatedDraft } from './drizzle-initial-draft';
 
 const failure = (code: PersistenceFailure['code'], cause?: unknown): PersistenceFailure => ({
   ok: false, code, ...(cause === undefined ? {} : { cause }),
@@ -116,41 +117,16 @@ export const persistNextVersionDraft = Effect.fn('editor.persist-next-version-dr
   record: CreateNextVersionDraftRecord,
 ): Effect.fn.Return<PersistenceResult<CreatedNextVersionDraft>, unknown> {
   return yield* inTransaction(transaction, (savepoint) => Effect.gen(function* () {
-    const replay = yield* lockAndReadWorkshopCreationReplay(
-      savepoint,
-      record.actor.profileId,
-      record.clientRequestId,
-    );
+    const replay = yield* replayWorkshopCreation(savepoint, record);
     if (replay) {
-      if (replay.commandHash !== record.creationCommandHash) {
-        return failure('CREATE_REQUEST_CONFLICT');
-      }
-      if (replay.disposition === 'discarded') return failure('PACKAGE_NOT_FOUND');
-      if (replay.baseReleaseId === null || replay.baseVersion === null) {
+      if (!replay.ok) return replay;
+      const { created, lineage: { baseReleaseId, baseVersion } } = replay.value;
+      if (baseReleaseId === null || baseVersion === null) {
         throw new Error('Workshop next-version creation replay has no release lineage');
-      }
-      if (
-        replay.deletedAt !== null
-        || !hasWorkshopPackageMutationCapability(
-          record.actor,
-          replay.packageType,
-          replay.ownerProfileId,
-          'edit_owned_mod',
-        )
-      ) {
-        return failure('PACKAGE_NOT_FOUND');
       }
       return {
         ok: true as const,
-        value: {
-          packageRecordId: replay.packageRecordId,
-          packageId: replay.packageId,
-          workItemId: replay.workItemId,
-          draftId: replay.draftId,
-          revision: 0 as const,
-          baseReleaseId: replay.baseReleaseId,
-          baseVersion: packageVersionSchema.parse(replay.baseVersion),
-        },
+        value: { ...created, baseReleaseId, baseVersion: packageVersionSchema.parse(baseVersion) },
       };
     }
     /*
@@ -290,42 +266,13 @@ export const persistNextVersionDraft = Effect.fn('editor.persist-next-version-dr
       }
     }
 
-    yield* awaitPort(savepoint.insert(workshopPackageVersionWorkflows).values({
-      workItemId: record.workItemId,
-      packageRecordId: record.packageRecordId,
+    yield* insertCreatedDraft(savepoint, {
+      ...record,
+      target: lockedPackage,
       baseReleaseId: release.releaseId,
-      status: 'draft',
-      createdByProfileId: record.actor.profileId,
-    }));
-    yield* awaitPort(savepoint.insert(workshopAuthoringDrafts).values({
-      draftId: record.draftId,
-      workItemId: record.workItemId,
-      revision: 0,
-      contentEnvelope: encodedDraft.envelope,
-      contentHash: encodedDraft.contentHash,
-      payloadBytes: encodedDraft.payloadBytes,
-      baseContentHash: encodedDraft.contentHash,
-      basePayloadBytes: encodedDraft.payloadBytes,
-      createdByProfileId: record.actor.profileId,
-      updatedByProfileId: record.actor.profileId,
-    }));
-    yield* awaitPort(savepoint.insert(workshopPackageCreationIntents).values({
-      createdByProfileId: record.actor.profileId,
-      clientRequestId: record.clientRequestId,
-      commandHash: record.creationCommandHash,
-      packageRecordId: record.packageRecordId,
-      workItemId: record.workItemId,
-    }));
-    yield* awaitPort(savepoint.insert(workshopUnpublishedQuotaAllocations).values({
-      packageRecordId: record.packageRecordId,
-      workItemId: record.workItemId,
-      contentOwnerProfileId: lockedPackage.packageType === 'mod'
-        ? lockedPackage.ownerProfileId
-        : null,
-      contentBytes: lockedPackage.packageType === 'mod'
-        ? encodedDraft.payloadBytes
-        : 0,
-    }));
+      profileId: record.actor.profileId,
+      encodedDraft,
+    });
 
     // The new Draft inherits the release's resource bindings by reference;
     // no content is fetched or uploaded.
@@ -352,7 +299,7 @@ export const persistDraftAssetMutation = Effect.fn('editor.persist-draft-asset-m
   transaction: WorkshopDatabaseTransaction,
   record: MutateDraftAssetRecord,
 ): Effect.fn.Return<PersistenceResult<PersistedDraftAssetMutation>, unknown> {
-  const assetRecordId = record.assetId.slice('asset_'.length);
+  const assetRecordId = workshopAssetUuid(record.assetId);
   let gcHandoffs: readonly Readonly<{
     privateObjectId: string;
     availableAt: Date;
@@ -586,11 +533,12 @@ export const persistUnpublishedPackageDeletion = Effect.fn('editor.persist-unpub
     workshopUnpublishedQuotaAllocations.packageRecordId,
     record.packageRecordId,
   )).for('update'));
+  if (!allocation) return failure('DRAFT_DATA_INVALID');
+  // The MOD's owner is the actor, as checked above.
+  const charge = unpublishedContentCharge(lookup, allocation.contentBytes);
   if (
-    !allocation
-    || (lookup.packageType === 'mod'
-      ? allocation.contentOwnerProfileId !== record.actor.profileId
-      : allocation.contentOwnerProfileId !== null || allocation.contentBytes !== 0)
+    allocation.contentOwnerProfileId !== charge.contentOwnerProfileId
+    || allocation.contentBytes !== charge.contentBytes
   ) {
     return failure('DRAFT_DATA_INVALID');
   }

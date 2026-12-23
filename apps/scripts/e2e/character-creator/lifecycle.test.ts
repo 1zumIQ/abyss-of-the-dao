@@ -142,6 +142,16 @@ afterAll(async () => {
 });
 
 describe('Tavern fixture lifecycle', () => {
+  it('refuses a manifest whose directories are not a disposable fixture\'s', async () => {
+    const { status } = await createFixtureOnEphemeralPort(await sources());
+    const manifest: unknown = JSON.parse(await readFile(status.manifestPath, 'utf8'));
+    const refused = path.join(workspace, 'refused.json');
+    for (const change of [{ root: workspace, runtime: path.join(workspace, 'runtime'), data: path.join(workspace, 'data') }, { data: workspace }]) {
+      await writeFile(refused, JSON.stringify(Object.assign({}, manifest, change)));
+      await expect(fixtureStatus(refused)).rejects.toThrow('Expected an isolated opening fixture.');
+    }
+  });
+
   it('runs independent fixtures side by side, restarts one with its data and cleans only that one', async () => {
     const input = await sources();
     const { status: first, port: firstPort } = await createFixtureOnEphemeralPort(input);

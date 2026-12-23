@@ -6,10 +6,12 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
+import { uiMessages } from '@daoyuan/ui/messages';
 
 import { ReleaseImageGallery } from './ReleaseImageGallery';
 
 const t = (key: keyof typeof releasePresentationMessages.en) => translate(releasePresentationMessages, 'en', key);
+const ui = (key: keyof typeof uiMessages.en) => translate(uiMessages, 'en', key);
 
 const images = [
   {
@@ -80,16 +82,16 @@ describe('ReleaseImageGallery lightbox', () => {
     render(<ReleaseImageGallery images={[...images]} />);
     const dialog = openAt('插图');
 
-    fireEvent.click(within(dialog).getByRole('button', { name: t('next_image') }));
+    fireEvent.click(within(dialog).getByRole('button', { name: ui('nextImage') }));
 
     expect(dialog).toHaveAccessibleName('封底');
-    expect(within(dialog).getByRole('button', { name: t('next_image') })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: ui('nextImage') })).toBeDisabled();
   });
 
   it('keeps focus in the dialog when the focused button reaches the last image', async () => {
     render(<ReleaseImageGallery images={[...images]} />);
     const dialog = openAt('插图');
-    const next = within(dialog).getByRole('button', { name: t('next_image') });
+    const next = within(dialog).getByRole('button', { name: ui('nextImage') });
     next.focus();
 
     fireEvent.keyDown(next, { key: 'ArrowRight' });
@@ -106,7 +108,7 @@ describe('ReleaseImageGallery lightbox', () => {
     render(<ReleaseImageGallery images={[...images]} />);
     const dialog = openAt('封底');
 
-    fireEvent.click(within(dialog).getByRole('button', { name: t('previous_image') }));
+    fireEvent.click(within(dialog).getByRole('button', { name: ui('previousImage') }));
 
     expect(dialog).toHaveAccessibleName('插图');
   });
@@ -116,7 +118,7 @@ describe('ReleaseImageGallery lightbox', () => {
 
     const dialog = openAt('封面');
 
-    expect(within(dialog).getByRole('button', { name: t('previous_image') })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: ui('previousImage') })).toBeDisabled();
   });
 
   it.each([
@@ -175,7 +177,7 @@ describe('ReleaseImageGallery lightbox', () => {
     const dialog = openAt('封面');
 
     expect(dialog).toHaveAccessibleName('封面');
-    expect(within(dialog).queryByRole('button', { name: t('next_image') })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: ui('nextImage') })).not.toBeInTheDocument();
   });
 });
 
@@ -190,15 +192,15 @@ describe('ReleaseImageGallery unloaded slots', () => {
   });
 
   it.each([
-    ['封面', '1 / 3', 'next_image'],
-    ['封底', '3 / 3', 'previous_image'],
+    ['封面', '1 / 3', 'nextImage'],
+    ['封底', '3 / 3', 'previousImage'],
   ] as const)('keeps %s from navigating into the unloaded neighbour', (label, position, blocked) => {
     render(<ReleaseImageGallery images={withUnreadMiddle} />);
 
     const dialog = openAt(label);
 
     expect(within(dialog).getByText(position)).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: t(blocked) })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: ui(blocked) })).toBeDisabled();
   });
 
   it('closes from the close button', () => {

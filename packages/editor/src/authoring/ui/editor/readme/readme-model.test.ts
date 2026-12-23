@@ -93,6 +93,7 @@ describe('Insert image filters', () => {
     expect(filterInsertableImages(assets, ' SMI ', 'all', inReadme)).toEqual([smile]);
     expect(filterInsertableImages(assets, 'places', 'all', inReadme)).toEqual([gate]);
     expect(filterInsertableImages(assets, 'places', 'new', inReadme)).toEqual([]);
+    expect(filterInsertableImages(assets, `${smile.label} assets/char`, 'all', inReadme)).toEqual([smile]);
   });
 });
 

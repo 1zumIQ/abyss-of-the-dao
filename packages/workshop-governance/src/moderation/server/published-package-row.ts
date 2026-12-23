@@ -4,27 +4,12 @@ import {
   hasWorkshopCapability,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { lockWorkshopActorWithProfile } from '@daoyuan/workshop-governance/identity/server/actor-profile-lock';
 import { workshopPackages } from '@daoyuan/database/workshop/schema';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
-
-export type WorkshopPackageModerationRow = Readonly<{
-  packageRecordId: string;
-  packageId: string | null;
-  packageType: WorkshopPackageType;
-  ownerProfileId: string | null;
-  firstPublishedAt: Date | null;
-  deletedAt: Date | null;
-  deletedByProfileId: string | null;
-  availabilityRevision: number;
-  availabilityUpdatedAt: Date;
-  createdAt: Date;
-  updatedAt: Date;
-}>;
 
 export const packageModerationRowProjection = Object.freeze({
   packageRecordId: workshopPackages.packageRecordId,
@@ -36,9 +21,14 @@ export const packageModerationRowProjection = Object.freeze({
   deletedByProfileId: workshopPackages.deletedByProfileId,
   availabilityRevision: workshopPackages.availabilityRevision,
   availabilityUpdatedAt: workshopPackages.availabilityUpdatedAt,
-  createdAt: workshopPackages.createdAt,
   updatedAt: workshopPackages.updatedAt,
 });
+
+type PackageRow = typeof workshopPackages.$inferSelect;
+export type WorkshopPackageModerationRow = Readonly<
+  Pick<PackageRow, Exclude<keyof typeof packageModerationRowProjection, 'packageType'>>
+  & { packageType: PackageRow['type'] }
+>;
 
 type LockedPublishedPackage =
   | Readonly<{ status: 'found'; row: WorkshopPackageModerationRow }>
@@ -60,13 +50,12 @@ export const lockPublishedPackage = Effect.fn('governance.lock-published-package
   const [hint] = yield* awaitPort(transaction.select({
     packageType: workshopPackages.type,
     ownerProfileId: workshopPackages.ownerProfileId,
-    packageId: workshopPackages.packageId,
     firstPublishedAt: workshopPackages.firstPublishedAt,
   }).from(workshopPackages).where(eq(
     workshopPackages.packageRecordId,
     packageRecordId,
   )));
-  if (!hint || hint.firstPublishedAt === null || hint.packageId === null) {
+  if (!hint || hint.firstPublishedAt === null) {
     return Object.freeze({ status: 'not_found' });
   }
   if (
@@ -88,7 +77,7 @@ export const lockPublishedPackage = Effect.fn('governance.lock-published-package
     .where(eq(workshopPackages.packageRecordId, packageRecordId))
     .for('update'));
 
-  if (!row || row.firstPublishedAt === null || row.packageId === null) {
+  if (!row || row.firstPublishedAt === null) {
     return Object.freeze({ status: 'not_found' });
   }
   if (

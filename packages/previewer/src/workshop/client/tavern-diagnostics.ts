@@ -36,6 +36,7 @@ import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernBridgeTransportError,
   WorkshopTavernSessionTerminatedError,
+  isWorkshopTavernBridgeError,
   isWorkshopTavernFinalReadbackDrift,
   isWorkshopTavernMutationOperation,
   workshopTavernApplyCompletion,
@@ -237,11 +238,7 @@ function workshopTavernClientFailureContext(
   operation: WorkshopTavernClientFailureOperation,
   connectedRelease?: string,
 ): WorkshopClientFailureContext {
-  const stated = error instanceof WorkshopTavernBridgeActionError
-    || error instanceof WorkshopTavernBridgeTransportError
-    || error instanceof WorkshopTavernSessionTerminatedError
-    ? error
-    : undefined;
+  const stated = isWorkshopTavernBridgeError(error) ? error : undefined;
   const completion = readOperations.has(operation) ? null : knownWriteCompletion(error);
   const outcome: WorkshopFailureOutcome | null = completion === null
     ? null

@@ -9,9 +9,6 @@ import {
 
 import { messages } from '@/app/workshop/_lib/application-messages';
 import { ConsumerPackagePage } from '@daoyuan/registry/ui/client/ConsumerPackagePage';
-import {
-  readWorkshopRuntimeEnvironment,
-} from '@daoyuan/schema/workshop-runtime-environment';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -46,10 +43,7 @@ export function generateMetadata({ params }: PackagePageProps): Promise<Metadata
     const { detail } = projection.data;
     const latestRelease = detail.latestRelease;
     return createWorkshopPageMetadata(
-      {
-        publicSiteOrigin: process.env.PUBLIC_SITE_ORIGIN,
-        runtimeEnvironment: readWorkshopRuntimeEnvironment(process.env) ?? undefined,
-      },
+      process.env.PUBLIC_SITE_ORIGIN,
       workshopPackagePagePath(detail.packageId),
       locale,
       {

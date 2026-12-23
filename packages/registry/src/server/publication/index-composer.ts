@@ -2,12 +2,13 @@ import 'server-only';
 
 import { isCardOwner } from '@daoyuan/content/workshop-identity';
 
-import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals, canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import semver from 'semver';
 import { z } from 'zod';
 
 import { publishedCardManifestSchema, type PublishedCardManifest } from '@daoyuan/domain/card-manifest';
 import { workshopEntryKindsAt } from '@daoyuan/domain/entry-content';
+import { registryEntryCountKey } from '@daoyuan/domain/registry/release-document';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   encodeRegistryIndexWireAt,
@@ -30,13 +31,13 @@ import {
 import { identifyOpeningDirectory, openingDirectoryLocator, type VerifiedOpeningDirectoryV1 } from '@daoyuan/domain/registry/opening-directory';
 import {
   registrySnapshotPublicationSourceCodec,
+  yankRegistryRelease,
   type RegistryPackageRestoredMutationV5,
   type RegistryPackageWithdrawnMutationV2,
   type RegistryPublisherProfileChangedMutationV2,
   type RegistryReleasePublishedMutationV5,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@daoyuan/registry/domain/snapshot-publication';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
   diffRegistryIndexProjections,
   unchangedRegistryIndexProjections,
@@ -46,6 +47,9 @@ import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { compareBinaryText } from '@daoyuan/schema/text';
+
+const EMPTY_OPENING_DIRECTORY = { schemaVersion: 1, data: { sources: [], presets: [], atoms: {} } };
 
 const registryReleaseExecutionIdentitySchemaV1 = z.strictObject({
   releasePublicationId: z.uuidv7(),
@@ -204,13 +208,6 @@ function createBootstrapIndex(
   }
 }
 
-function requirePreviousIndex(
-  base: RegistryIndexCompositionBaseV1,
-): RegistryIndex {
-  if (base.kind !== 'previous') fail('mutation-requires-previous-index');
-  return base.verifiedIndex.current;
-}
-
 function parsePackageRecordId(release: RegistryAvailablePackageV6['releases'][number]): string {
   const locator = parseRegistryReleaseLocatorPathnameV1(
     release.releaseDocument.pathname,
@@ -245,19 +242,18 @@ function assertPackageRecordNotOwnedByAnotherPackage(
   }
 }
 
-function convergePublisherProjection(
+/** Every available MOD package of one publisher shows the same current name and avatar. */
+function applyPublisher(
   index: RegistryIndex,
-  mutation: RegistryReleasePublishedMutationV5,
+  publisher: RegistryPublisherProfileChangedMutationV2['publisher'],
 ): RegistryIndex {
-  const incoming = mutation.package.publisher;
-  if (incoming === null) return index;
   return {
     ...index,
     packages: index.packages.map((pkg): RegistryPackageV6 => (
       pkg.availability === 'available'
       && pkg.type === 'mod'
-      && pkg.publisher.publisherId === incoming.publisherId
-        ? { ...pkg, publisher: incoming }
+      && pkg.publisher.publisherId === publisher.publisherId
+        ? { ...pkg, publisher }
         : pkg
     )),
   };
@@ -283,7 +279,8 @@ function overlayReleasePublished(
 ): RegistryIndex {
   // Submission admits no card-owned identity. The signed Index never carries a new one.
   if (isCardOwner(mutation.package.packageId)) fail('release-package-record-mismatch');
-  const converged = convergePublisherProjection(previous, mutation);
+  const { publisher } = mutation.package;
+  const converged = publisher === null ? previous : applyPublisher(previous, publisher);
   const targetPackage = mutation.targetPackage;
   const packages = [...converged.packages];
   const packageIndex = packages.findIndex(
@@ -379,15 +376,7 @@ function overlayReleaseAvailability(
       ...existingPackage,
       releases: existingPackage.releases.map((candidate, index) => (
         index === releaseIndex
-          ? {
-              ...release,
-              availability: 'yanked' as const,
-              artifact: {
-                sha256: release.artifact.sha256,
-                byteLength: release.artifact.byteLength,
-                mediaType: release.artifact.mediaType,
-              },
-            }
+          ? yankRegistryRelease(release)
           : candidate
       )),
     };
@@ -477,21 +466,6 @@ function overlayPackageTargetState(
   return { ...previous, packages };
 }
 
-function overlayPublisherProfile(
-  previous: RegistryIndex,
-  mutation: RegistryPublisherProfileChangedMutationV2,
-): RegistryIndex {
-  const packages = previous.packages.map((pkg): RegistryPackageV6 => {
-    if (
-      pkg.availability !== 'available'
-      || pkg.type !== 'mod'
-      || pkg.publisher.publisherId !== mutation.publisherId
-    ) return pkg;
-    return { ...pkg, publisher: mutation.publisher };
-  });
-  return { ...previous, packages };
-}
-
 function assertReleaseExecutionIdentity(
   expectedInput: RegistryReleaseExecutionIdentityV1 | null,
   source: RegistrySnapshotPublicationSourceReadData,
@@ -530,7 +504,7 @@ function overlayMutation(
     case 'package_restored':
       return overlayPackageTargetState(previous, source);
     case 'publisher_profile_changed':
-      return overlayPublisherProfile(previous, source);
+      return applyPublisher(previous, source.publisher);
   }
 }
 
@@ -556,7 +530,7 @@ const verifyComposedIndex = Effect.fn('registry.publication.verify-composed-inde
  * registered Index projections instead.
  */
 function asEntryContentV1Index(index: RegistryIndex) {
-  const historicalCounts = new Set(workshopEntryKindsAt(1).map((kind) => `${kind}Entries`));
+  const historicalCounts = new Set<string>(workshopEntryKindsAt(1).map(registryEntryCountKey));
   return {
     ...index,
     packages: index.packages.map(pkg => pkg.availability === 'withdrawn' ? pkg : {
@@ -577,7 +551,7 @@ function materializeRegistryIndex(
   expectedIdentity?: Pick<RegistryCanonicalIdentity, 'sha256' | 'byteLength'>,
 ): Effect.Effect<VerifiedRegistryIndex, RegistryIndexCompositionError> {
   return Effect.suspend(() => {
-    const canonical = new TextEncoder().encode(requireCanonicalJson(buildInput()));
+    const canonical = new TextEncoder().encode(canonicalizeJson(buildInput()));
     return awaitPort(verifyRegistryIndexCanonicalBytes(canonical, expectedIdentity));
   }).pipe(
     Effect.catchDefect(Effect.fail),
@@ -604,7 +578,7 @@ export function composeRegistryBootstrapBaseV1(
 ): Promise<RegistryIndexBootstrapBaseV1> {
   return runPromise(Effect.gen(function* () {
     const bootstrapIndex = createBootstrapIndex(input);
-    const directory = yield* awaitPort(identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}}));
+    const directory = yield* awaitPort(identifyOpeningDirectory(EMPTY_OPENING_DIRECTORY));
     const verifiedIndex = yield* encodeVerifiedIndex({
       ...bootstrapIndex,
       openingDirectory: openingDirectoryLocator(directory),
@@ -657,12 +631,7 @@ export function composeRegistryIndexPublicationV1(
     ) {
       fail('bootstrap-only-supports-release-published');
     }
-    const previous = (
-      source.kind === 'release_published'
-      || source.kind === 'card_manifests_changed'
-    )
-      ? input.base.verifiedIndex.current
-      : requirePreviousIndex(input.base);
+    const previous = input.base.verifiedIndex.current;
     const target = overlayMutation(previous, source);
     const change = input.base.kind === 'previous' ? diffRegistryIndexProjections(previous, target) : null;
     const sourceVersion = z.object({ schemaVersion: z.number() }).parse(input.sourceEnvelope).schemaVersion;
@@ -690,7 +659,7 @@ export function composeRegistryIndexPublicationV1(
     }
     const resolved: ResolvedOpeningDirectoryV1 = input.resolveOpeningDirectory
       ? (yield* awaitPort(input.resolveOpeningDirectory(target, change === null ? null : { index: previous, change })))
-      : { directory: yield* awaitPort(identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}})), stored: false };
+      : { directory: yield* awaitPort(identifyOpeningDirectory(EMPTY_OPENING_DIRECTORY)), stored: false };
     const openingDirectory = resolved.directory;
     if (!input.resolveOpeningDirectory && target.packages.some(pkg => pkg.availability === 'available' && pkg.releases.some(release => release.counts.openingPresets > 0))) fail('composed-index-invalid');
     if (input.frozenIndexIdentity !== undefined) {

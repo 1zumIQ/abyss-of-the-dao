@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CatalogVersionRegistration } from '@daoyuan/content/versioning';
 import type { VersionDefinitions } from '@daoyuan/content/versioning/card-identity';
+import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
 import {
   validateCatalogVersions,
   validateGeneratedCoverage,
@@ -14,8 +15,8 @@ import {
 
 const roots: string[] = [];
 const registry: CatalogVersionRegistration[] = [
-  { key: 'v49', label: '4.9', coreVersion: '4.9.0', sourceFile: 'data/cards/4.9.0/source.json' },
-  { key: 'v50', label: '5.0', coreVersion: '5.0.0', sourceFile: 'data/cards/5.0.0/source.json' },
+  { key: 'v49', label: '4.9', coreVersion: '4.9.0' },
+  { key: 'v50', label: '5.0', coreVersion: '5.0.0' },
 ];
 const policy: VersionDefinitions['catalogPolicy'] = {
   published: ['v49', 'v50'],
@@ -30,10 +31,10 @@ afterEach(() => {
 function createProject(): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'catalog-versions-'));
   roots.push(root);
-  for (const { key, coreVersion, sourceFile } of registry) {
+  for (const { key, coreVersion } of registry) {
     const versionRoot = path.join(root, 'data', 'catalog', 'versions', key);
     fs.mkdirSync(versionRoot, { recursive: true });
-    const sourcePath = path.join(root, sourceFile);
+    const sourcePath = catalogDataCardSourcePath(coreVersion, root);
     fs.mkdirSync(path.dirname(sourcePath), { recursive: true });
     fs.writeFileSync(sourcePath, `${JSON.stringify({
       data: { name: `《道渊》v${coreVersion}` },
@@ -45,29 +46,8 @@ function createProject(): string {
     path.join(root, 'data/catalog/extraction-settings.json'),
     `${JSON.stringify({ $schema: 2, $all: { imageDiscovery: 'legacy' } })}\n`,
   );
-  writeManifests(root, registry.map(({ key }) => key));
   fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
   return root;
-}
-
-function writeManifests(root: string, keys: readonly string[]): void {
-  const properties = keys.map((key) => `  ${key}: () => Promise.resolve({}),`).join('\n');
-  const generatedRoot = path.join(root, 'generated', 'catalog');
-  fs.mkdirSync(generatedRoot, { recursive: true });
-  fs.writeFileSync(
-    path.join(generatedRoot, 'index-manifest.ts'),
-    `export const datasetIndexLoaders = {\n${properties}\n};\n`,
-  );
-  fs.writeFileSync(
-    path.join(generatedRoot, 'manifest.ts'),
-    [
-      'datasetCharacterLoaders',
-      'datasetLoreIndexLoaders',
-      'datasetLoreLoaders',
-      'datasetFortuneIndexLoaders',
-      'termSummaryLoaders',
-    ].map((name) => `export const ${name} = {\n${properties}\n};`).join('\n'),
-  );
 }
 
 describe('Catalog version validator', () => {
@@ -76,7 +56,7 @@ describe('Catalog version validator', () => {
     expect(validateCatalogVersions({ projectRoot: root, registry, policy })).toEqual([]);
   });
 
-  it('rejects duplicate identity and source paths plus invalid ordering', () => {
+  it('rejects duplicate identity plus invalid ordering', () => {
     const root = createProject();
     const invalid = [
       registry[1]!,
@@ -85,7 +65,6 @@ describe('Catalog version validator', () => {
         key: 'v50',
         label: '5.0',
         coreVersion: '5.0.0',
-        sourceFile: 'data/cards/4.9.0/../5.0.0/source.json',
       },
     ];
     const errors = validateRegistryAndPolicy(root, invalid, policy);
@@ -93,7 +72,6 @@ describe('Catalog version validator', () => {
       expect.stringContaining('Registry key is duplicated'),
       expect.stringContaining('Registry label is duplicated'),
       expect.stringContaining('Registry core version is duplicated'),
-      expect.stringContaining('Registry source path is duplicated'),
       expect.stringContaining('ordered old-to-new'),
     ]));
   });
@@ -169,23 +147,6 @@ describe('Catalog version validator', () => {
     ], policy)).toContain('Registry key is invalid: ../v50');
   });
 
-  it('rejects source files outside the fixed cards root and absolute paths', () => {
-    const root = createProject();
-    for (const sourceFile of [
-      'data/cards/../catalog/outside.json',
-      'data/cards-other/source.json',
-      '../outside.json',
-      path.join(root, 'data/cards/4.9.0/source.json'),
-    ]) {
-      expect(validateRegistryAndPolicy(root, [
-        { ...registry[0]!, sourceFile },
-        registry[1]!,
-      ], policy)).toEqual(expect.arrayContaining([
-        expect.stringContaining('source file must be package-relative within data/cards'),
-      ]));
-    }
-  });
-
   it('rejects policy keys that are unknown, out of order, or not published', () => {
     const root = createProject();
     expect(validateRegistryAndPolicy(root, registry, {
@@ -249,15 +210,13 @@ describe('Catalog version validator', () => {
     expect(validateImageDiscoveryInputs(root, registry)).toEqual([]);
   });
 
-  it('requires every generated loader manifest to cover Registry exactly', () => {
+  it('requires the generated directories to cover Registry exactly', () => {
     const root = createProject();
-    writeManifests(root, ['v49']);
-    expect(validateGeneratedCoverage(root, registry)).toEqual(expect.arrayContaining([
-      expect.stringContaining('datasetIndexLoaders is missing: v50'),
-      expect.stringContaining('datasetCharacterLoaders is missing: v50'),
-      expect.stringContaining('datasetFortuneIndexLoaders is missing: v50'),
-      expect.stringContaining('termSummaryLoaders is missing: v50'),
-    ]));
+    fs.renameSync(path.join(root, 'generated/catalog/v50'), path.join(root, 'generated/catalog/v99'));
+    expect(validateGeneratedCoverage(root, registry)).toEqual([
+      'Generated Catalog directory is missing Registry version: v50',
+      'Generated Catalog directory is not a Registry version: v99',
+    ]);
   });
 
   it('rejects duplicated full version maps and version-number capability decisions', () => {

@@ -20,7 +20,8 @@ export const configurationMapPhoneGeometry: ConfigurationMapGeometry = Object.fr
   rowGap: 14,
 });
 
-const PADDING = 16;
+/** The blank edge around the laid-out cards. */
+export const CONFIGURATION_MAP_PADDING = 16;
 /** Lines turn this far before the card they enter. */
 const ELBOW = 22;
 
@@ -202,13 +203,13 @@ export function layoutConfigurationMap(
   columns.forEach((ids, columnIndex) => {
     if (!ids) return;
     const columnHeight = ids.length * nodeHeight + (ids.length - 1) * ROW_GAP;
-    const top = PADDING + (contentHeight - columnHeight) / 2;
+    const top = CONFIGURATION_MAP_PADDING + (contentHeight - columnHeight) / 2;
     ids.forEach((id, row) => {
       positions.set(id, {
         id,
         column: columnIndex,
         row,
-        x: PADDING + columnIndex * (nodeWidth + COLUMN_GAP),
+        x: CONFIGURATION_MAP_PADDING + columnIndex * (nodeWidth + COLUMN_GAP),
         y: top + row * (nodeHeight + ROW_GAP),
       });
     });
@@ -247,7 +248,7 @@ export function layoutConfigurationMap(
   return {
     nodes: positions,
     edges: routes,
-    width: PADDING * 2 + columns.length * nodeWidth + Math.max(0, columns.length - 1) * COLUMN_GAP,
-    height: PADDING * 2 + contentHeight,
+    width: CONFIGURATION_MAP_PADDING * 2 + columns.length * nodeWidth + Math.max(0, columns.length - 1) * COLUMN_GAP,
+    height: CONFIGURATION_MAP_PADDING * 2 + contentHeight,
   };
 }

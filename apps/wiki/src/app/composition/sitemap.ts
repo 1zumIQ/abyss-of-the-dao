@@ -10,7 +10,7 @@ import { WIKI_ENTRY_KINDS, type WikiEntryKind } from '@daoyuan/content/wiki-data
 import { workshopEntryPath, workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from '@daoyuan/i18n/core';
 import { localeAlternates } from '@daoyuan/i18n/routing';
-import { fortuneIndexPath } from '@/features/fortune/routes';
+import { fortuneIndexPath } from '@/shared/routing/catalog-list-path';
 import { resolveMetadataBaseUrl } from '@/platform/publishing/server/site-url';
 import {
   loadPublishedVersionKeys,

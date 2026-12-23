@@ -11,6 +11,7 @@ import {
   resetArtifactSearchProvider,
   type ArtifactSearchProvider,
 } from '@daoyuan/search/artifacts-provider';
+import type { CatalogSearchArtifactKind } from '@daoyuan/search/resource';
 export type { ArtifactSearchProvider as WikiCatalogSearchProvider } from '@daoyuan/search/artifacts-provider';
 
 import type { CatalogSearchSession } from './search-session';
@@ -28,7 +29,7 @@ function createBrowserResourceReader(
   identity: CatalogSearchIdentity,
   token: string,
 ) {
-  return (kind: 'manifest' | 'orama' | 'legacy', scope: string): Promise<Uint8Array<ArrayBuffer>> => runPromise(Effect.gen(function* () {
+  return (kind: 'manifest' | CatalogSearchArtifactKind, scope: string): Promise<Uint8Array<ArrayBuffer>> => runPromise(Effect.gen(function* () {
     const resource = kind === 'manifest' ? kind : `${scope}.${kind}` as const;
     const response = yield* portStep(() => fetch(catalogSearchResourcePath(identity.sourceVersion, resource, token), { credentials: 'omit' }));
     if (response.status === 410) {

@@ -76,6 +76,21 @@ describe('authenticated exact-byte Registry resource reader', () => {
     })).resolves.toEqual(decoded);
   });
 
+  it('reads a cross-origin body whose hidden encoding explains its shorter declared length', async () => {
+    const decoded = new Uint8Array([1, 2, 3, 4]);
+    // CORS hides Content-Encoding, so the reader sees only the compressed length.
+    const crossOrigin = () => Object.defineProperty(
+      exactResponse(decoded, 'application/json', { 'Content-Length': '2' }), 'type', { value: 'cors' },
+    );
+    const read = (byteLength: number) => readWorkshopAuthenticatedExactResourceBytes({
+      url: 'https://workshop-content.example/release.json', byteLength,
+    }, { fetch: async () => crossOrigin(), signal: new AbortController().signal });
+
+    await expect(read(4)).resolves.toEqual(decoded);
+    // The received length still decides.
+    await expect(read(3)).rejects.toBeInstanceOf(WorkshopAuthenticatedResourceReadError);
+  });
+
   it('cancels a rejected representation body without awaiting cleanup', async () => {
     const cancelled = vi.fn(() => new Promise<void>(() => undefined));
     const response = new Response(new ReadableStream<Uint8Array>({

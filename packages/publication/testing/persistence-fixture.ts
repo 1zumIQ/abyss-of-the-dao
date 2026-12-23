@@ -1,7 +1,9 @@
-import { promiseFunction } from '@daoyuan/effect-kit/ports';
+import {
+  buildWorkshopDymodReleaseAssetPathnameV2,
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { createHash, generateKeyPairSync } from 'node:crypto';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { expect } from 'vitest';
 import { notInArray, sql } from 'drizzle-orm';
 import { getDownloadUrl } from '@vercel/blob';
@@ -41,12 +43,12 @@ import {
   validationSnapshotDataSchemaV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import {
-  buildPackageImageBlobPathname,
   buildPrivateImageBlobPathname,
   type PutWorkshopBlobInput,
   type WorkshopBlobMetadata,
   type WorkshopBlobPlatformPort,
   type WorkshopBlobStorePort,
+  asServerOwnedPathname,
 } from '@daoyuan/blob/workshop';
 import {
   withReplicaFixtureWrites,
@@ -84,10 +86,9 @@ import {
 import {
   type SealPublicationBuildRecord,
 } from '@daoyuan/publication/server/persistence';
+import { PublicationImageVerificationError } from '@daoyuan/publication/server/image-verifier-error';
+import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
 import type { PublicationRegistryHandoff } from '@daoyuan/publication/server/registry-handoff';
-import {
-  verifyNormalizedPublicationImage,
-} from '@daoyuan/publication/server';
 
 const ids = {
   profile: '019b1022-8a8e-7a86-96e8-3d458ac38101',
@@ -156,12 +157,12 @@ function publicationFixtureUuid(value: number): string {
 
 function canonicalHash(value: unknown): string {
   return createHash('sha256')
-    .update(requireCanonicalJson(value), 'utf8')
+    .update(canonicalizeJson(value), 'utf8')
     .digest('hex');
 }
 
 function canonicalBytes(value: unknown): number {
-  return Buffer.byteLength(requireCanonicalJson(value), 'utf8');
+  return Buffer.byteLength(canonicalizeJson(value), 'utf8');
 }
 
 function worldbook() {
@@ -1480,7 +1481,7 @@ async function seedStoredSharedImage(
   const origin = options.publicOrigin ?? publicOrigin;
   const packageRecordId = options.packageRecordId ?? ids.packageRecord;
   const sha256 = options.sha256 ?? facts.metadata.sha256;
-  const pathname = buildPackageImageBlobPathname({ packageRecordId, sha256 });
+  const pathname = asServerOwnedPathname(buildWorkshopDymodReleaseAssetPathnameV2({ packageRecordId, sha256 }));
   const url = `${origin}/${pathname}`;
   const stored = Object.freeze({
     objectId,
@@ -1648,9 +1649,13 @@ function createObservableStepService(options: StepServiceOptions) {
       options.onCryptoResolve?.();
       return { manifestSigner, signatureVerifier };
     } },
-    // Node tests verify frozen bytes with the Sharp reference verifier;
-    // Workers verify them through the Images binding.
-    verifyImage: promiseFunction(verifyNormalizedPublicationImage),
+    // The Worker also decodes the image through the Images binding, with its own tests in apps/workshop.
+    verifyImage: async (bytes, metadata) => {
+      const { byteLength, sha256 } = normalizedPrivateImageMetadataSchemaV1.parse(metadata);
+      if (bytes.byteLength !== byteLength || createHash('sha256').update(bytes).digest('hex') !== sha256) {
+        throw new PublicationImageVerificationError();
+      }
+    },
     generateId: () => {
       const id = generatedIds.shift();
       if (!id) throw new Error('Publication integration ID sequence exhausted');
@@ -1733,10 +1738,10 @@ function withMaximumAssetInventory(
     return {
       objectId: publicationFixtureUuid(0x5000 + ordinal),
       ordinal,
-      pathname: buildPackageImageBlobPathname({
+      pathname: asServerOwnedPathname(buildWorkshopDymodReleaseAssetPathnameV2({
         packageRecordId: lineage.packageRecordId,
         sha256,
-      }),
+      })),
       object: {
         kind: 'asset',
         assetId: `asset_${assetId}`,

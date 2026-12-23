@@ -16,7 +16,7 @@ import { useAdministrationSearch } from '../administration-list';
 import { PackageGovernance } from '../package-governance';
 import { AdministrationDataState } from './AdministrationDataState';
 import { useAdministrationPackages } from './hooks';
-import { administrationDataInvalidations } from './keys';
+import { administrationDataKeys } from './keys';
 
 export function PackagesData({
   query,
@@ -25,30 +25,16 @@ export function PackagesData({
   const reload = useWorkshopDataReload();
   const pages = useCursorPages({
     initial: { packages: query.cursor },
-    hrefFor: (cursors) => packageGovernanceRoute({
-      cursor: cursors.packages,
-      deletion: query.deletion,
-      packageType: query.packageType,
-      search: query.search,
-    }),
+    hrefFor: (cursors) => packageGovernanceRoute({ ...query, cursor: cursors.packages }),
   });
   const search = useAdministrationSearch({
-    hrefFor: (text) => packageGovernanceRoute({
-      deletion: query.deletion,
-      packageType: query.packageType,
-      search: text,
-    }),
+    hrefFor: (text) => packageGovernanceRoute({ ...query, cursor: null, search: text }),
     label: translateCopy("administrationpackagesdata.searchWorks"),
     placeholder: translateCopy("administrationpackagesdata.searchTitlePublisherOrPackageId"),
     value: query.search,
   });
-  const state = useAdministrationPackages({ ...query, cursor: pages.cursors.packages });
-  const returnTo = packageGovernanceRoute({
-    cursor: pages.cursors.packages,
-    deletion: query.deletion,
-    packageType: query.packageType,
-    search: query.search,
-  });
+  const current = { ...query, cursor: pages.cursors.packages };
+  const state = useAdministrationPackages(current);
 
   return (
     <AdministrationPage
@@ -60,7 +46,7 @@ export function PackagesData({
       <AdministrationDataState
         loadingDescription={translateCopy("administrationpackagesdata.loadingPublishedContentAndListingStatus")}
         loadingTitle={translateCopy("administrationpackagesdata.loadingWorks")}
-        returnTo={returnTo}
+        returnTo={packageGovernanceRoute(current)}
         stale={{
           subject: translateCopy('administrationstaledata.list'),
           description: translateCopy('administrationstaledata.unlistingIsPaused'),
@@ -70,12 +56,7 @@ export function PackagesData({
         {(packages, actionsDisabled) => (
           <PackageGovernance
             actionsDisabled={actionsDisabled}
-            onReadModelChanged={() => reload(
-              administrationDataInvalidations.packageChanged({
-                ...query,
-                cursor: pages.cursors.packages,
-              }),
-            )}
+            onReadModelChanged={() => reload([administrationDataKeys.packages(current)])}
             packages={packages}
             pager={pages.pager('packages', {
               caption: translateCopy("administrationpackagesdata.newestFirstPerPage", { count: query.limit }),

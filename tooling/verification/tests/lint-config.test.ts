@@ -5,8 +5,8 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { workspacePatterns } from '../lint-baseline/baseline.mjs';
-import { composeOxlintConfig, readWorkspaceOverrides, withOxlintConfig, workspaceOf } from '../lint-config/oxlint.mjs';
+import { composeOxlintConfig, readWorkspaceOverrides, withOxlintConfig } from '../lint-config/oxlint.mjs';
+import { readWorkspacePatterns, workspaceOf } from '../workspace-dirs.mjs';
 
 const repositoryRoot = path.resolve('.');
 const oxlint = path.resolve('tooling/verification/node_modules/.bin/oxlint');
@@ -96,7 +96,7 @@ describe('workspace Oxlint overrides', () => {
 
   it('names the workspace that contains a path, the directory itself included', () => {
     const root = fixtureRepo({});
-    const patterns = workspacePatterns(root);
+    const patterns = readWorkspacePatterns(root);
 
     expect(workspaceOf('packages/finished', root, patterns)).toBe('packages/finished');
     expect(workspaceOf('packages/finished/src/a.ts', root, patterns)).toBe('packages/finished');
@@ -146,7 +146,7 @@ describe('workspace Oxlint overrides', () => {
 describe('the shared Oxlint configuration', () => {
   type Override = { files: string[]; rules?: Record<string, unknown> };
   const shared = JSON.parse(readFileSync(path.join(repositoryRoot, '.oxlintrc.json'), 'utf8')) as { overrides: Override[] };
-  const patterns = workspacePatterns(repositoryRoot);
+  const patterns = readWorkspacePatterns(repositoryRoot);
   // The literal segments before a glob's first wildcard name the workspace it is confined to, if any.
   const confinedTo = (glob: string) => {
     const segments = glob.split('/');

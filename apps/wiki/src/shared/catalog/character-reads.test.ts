@@ -1,16 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createCatalogReader } from './reader';
-import { generatedCatalogSource } from '@daoyuan/data/server';
+import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
 import type { CatalogSource } from '@daoyuan/data/server/catalog';
 
 const {
   findDatasetCharacterByName,
-  getAllKnownCharacterLinks,
   getCharacterNavigationEntries,
   getCharacterRouteContext,
   getCharacterVersionAvailability,
   getVersionDataset,
-  resolveCharacterRouteName,
 } = createCatalogReader({ source: generatedCatalogSource, assetOrigin: () => null });
 
 describe('character query', () => {
@@ -37,24 +35,11 @@ describe('character query', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('rejects non-published versions', async () => {
-    await expect(getVersionDataset('latest')).rejects.toThrow('Invalid version');
-    await expect(resolveCharacterRouteName('bad', '林若悠')).rejects.toThrow('Invalid version');
-  });
-
   it('resolves names and aliases to the canonical character', async () => {
-    await expect(resolveCharacterRouteName('v51', '林若悠')).resolves.toMatchObject({
-      canonicalName: '林若悠',
-      matchedBy: 'name',
-    });
-    await expect(resolveCharacterRouteName('v51', '玉灵宫圣女')).resolves.toMatchObject({
-      canonicalName: '林若悠',
-      matchedBy: 'alias',
-    });
-    await expect(findDatasetCharacterByName('v51', '玉灵宫圣女')).resolves.toMatchObject({
-      name: '林若悠',
-    });
-    await expect(resolveCharacterRouteName('v51', '不存在的人物')).resolves.toBeNull();
+    await expect(findDatasetCharacterByName('v51', '林若悠')).resolves.toMatchObject({ name: '林若悠' });
+    await expect(findDatasetCharacterByName('v51', '玉灵宫圣女')).resolves.toMatchObject({ name: '林若悠' });
+    await expect(findDatasetCharacterByName('v51', '%20%E7%8E%89%E7%81%B5%E5%AE%AB%E5%9C%A3%E5%A5%B3')).resolves.toMatchObject({ name: '林若悠' });
+    await expect(findDatasetCharacterByName('v51', '不存在的人物')).resolves.toBeNull();
   });
 
   it('exposes character-owned navigation and published availability projections', async () => {
@@ -63,15 +48,8 @@ describe('character query', () => {
 
     await expect(getCharacterVersionAvailability('玉灵宫圣女')).resolves.toMatchObject({
       canonicalName: '林若悠',
-      matchedBy: 'alias',
       versions: expect.arrayContaining(['v51']),
     });
-
-    const links = await getAllKnownCharacterLinks();
-    expect(links).toContainEqual(expect.objectContaining({
-      name: '林若悠',
-      aliases: expect.arrayContaining(['玉灵宫圣女']),
-    }));
   });
 
   it('gives names priority over aliases and keeps different permanent IDs out of the same version list', async () => {
@@ -91,7 +69,7 @@ describe('character query', () => {
     };
     const reader = createCatalogReader({ source, assetOrigin: () => null, publishedVersions: async () => ['v51', 'v53'] });
     await expect(reader.getCharacterVersionAvailability('River')).resolves.toEqual({
-      canonicalName: 'River', matchedBy: 'name', versions: ['v53'], aliases: ['Stream'],
+      canonicalName: 'River', versions: ['v53'], aliases: ['Stream'],
     });
     const index = await source.loadDatasetIndex('v53');
     const character = await reader.findDatasetCharacterByName('v53', 'River');
@@ -112,8 +90,7 @@ describe('character query', () => {
 
   it('composes the character-owned route context for scene projections', async () => {
     await expect(getCharacterRouteContext('v51', '玉灵宫圣女')).resolves.toMatchObject({
-      canonicalName: '林若悠',
-      matchedBy: 'alias',
+      character: expect.objectContaining({ name: '林若悠' }),
       versionsWithCharacter: expect.arrayContaining(['v51']),
       charactersForNavigation: expect.arrayContaining([
         expect.objectContaining({ name: '林若悠' }),
@@ -147,12 +124,12 @@ describe('character query', () => {
     });
 
     // generateMetadata and the page resolve the same route in one request.
-    const [metadataResolution, context] = await Promise.all([
-      reader.resolveCharacterRouteName('v51', '林若悠'),
+    const [metadataCharacter, context] = await Promise.all([
+      reader.findDatasetCharacterByName('v51', '林若悠'),
       reader.getCharacterRouteContext('v51', '林若悠'),
     ]);
 
-    expect(metadataResolution?.canonicalName).toBe('林若悠');
+    expect(metadataCharacter?.name).toBe('林若悠');
     expect(context?.versionsWithCharacter).toEqual(['v51', 'v53']);
     expect(reads.filter((read) => read === 'index:v51')).toHaveLength(1);
     expect(reads.filter((read) => read === 'index:v53')).toHaveLength(1);

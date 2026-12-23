@@ -2,38 +2,27 @@
 
 import { messages } from "./messages";
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import type { Locale } from '@daoyuan/i18n/core';
 
-import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 
-import { getApplausePeriodEndMs, getBeijingPeriods } from '@daoyuan/applause/domain';
+import { getApplauseMonthId, getApplauseWeekMonday, getBeijingPeriods } from '@daoyuan/applause/domain';
 import { Popover, PopoverContent, PopoverTrigger } from '@daoyuan/ui/popover';
+import { rankingsBoardPath } from '@/features/rankings/rankings-presentation';
 
-import type {
-  ApplauseBoardPeriodArchive,
-  ApplauseBoardPeriodKind,
-} from '@daoyuan/applause/application';
+import type { ApplauseBoardPeriodArchive, ApplauseBoardPeriodKind } from '@/features/rankings/rankings-presentation';
 
 import { usePeriodLabels } from "./usePeriodLabels";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000;
-const INTL_LOCALES: Record<Locale, string> = { en: 'en-US', zh: 'zh-CN' };
 
 type MonthCursor = { year: number; month: number };
 
-/** Monday of an ISO week id, as a UTC-midnight calendar date. */
-function weekMonday(id: string): Date {
-  const endMs = getApplausePeriodEndMs('week', id) ?? 0;
-  return new Date(endMs + BEIJING_OFFSET_MS - 7 * DAY_MS);
-}
-
 /** Calendar month a week belongs to: the month holding its Thursday, as in ISO 8601. */
 function weekMonth(id: string): MonthCursor {
-  const thursday = new Date(weekMonday(id).getTime() + 3 * DAY_MS);
+  // The archive lists only real weeks.
+  const thursday = new Date((getApplauseWeekMonday(id)?.getTime() ?? 0) + 3 * DAY_MS);
   return { year: thursday.getUTCFullYear(), month: thursday.getUTCMonth() };
 }
 
@@ -67,15 +56,12 @@ function shiftMonth({ year, month }: MonthCursor, delta: number): MonthCursor {
 export function RankingsPeriodPicker({
   kind,
   periods,
-  latestPeriodId,
   currentPeriodId,
 }: {
   /** Board kind whose periods are offered (the active kind). */
   kind: ApplauseBoardPeriodKind;
   /** Ascending period ids per kind; the last yearly id is the open year. */
   periods: ApplauseBoardPeriodArchive;
-  /** Newest reachable period of `kind`, ringed and offered in the footer. */
-  latestPeriodId?: string;
   /** Period id of the current page, shown in the trigger and filled in the grid. */
   currentPeriodId?: string;
 }) {
@@ -89,26 +75,23 @@ export function RankingsPeriodPicker({
   const ids = periods[kind];
   const available = useMemo(() => new Set(ids), [ids]);
   const current = currentPeriodId && available.has(currentPeriodId) ? currentPeriodId : undefined;
-  const anchorId = current ?? latestPeriodId ?? ids[ids.length - 1];
+  const latestPeriodId = ids.at(-1);
+  const anchorId = current ?? latestPeriodId;
 
   const [monthCursor, setMonthCursor] = useState<MonthCursor>(() => (
     kind === 'weekly' && anchorId ? weekMonth(anchorId) : { year: 0, month: 0 }
   ));
   const [yearCursor, setYearCursor] = useState(() => Number(anchorId?.slice(0, 4) ?? 0));
 
-  const formats = useMemo(() => {
-    const intlLocale = INTL_LOCALES[locale];
-    return {
-      monthTitle: new Intl.DateTimeFormat(intlLocale, { year: 'numeric', month: 'long', timeZone: 'UTC' }),
-      monthShort: new Intl.DateTimeFormat(intlLocale, { month: 'short', timeZone: 'UTC' }),
-      weekday: new Intl.DateTimeFormat(intlLocale, { weekday: 'narrow', timeZone: 'UTC' }),
-      day: new Intl.DateTimeFormat(intlLocale, { day: 'numeric', timeZone: 'UTC' }),
-    };
-  }, [locale]);
+  const formats = useMemo(() => ({
+    monthShort: new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }),
+    weekday: new Intl.DateTimeFormat(locale, { weekday: 'narrow', timeZone: 'UTC' }),
+    day: new Intl.DateTimeFormat(locale, { day: 'numeric', timeZone: 'UTC' }),
+  }), [locale]);
 
   const select = (id: string) => {
     setOpen(false);
-    if (id !== currentPeriodId) router.push(`/applause/rankings/${kind}/${id}` as Route);
+    if (id !== currentPeriodId) router.push(rankingsBoardPath(kind, id));
   };
 
   const cellState = (id: string) => ({
@@ -127,7 +110,7 @@ export function RankingsPeriodPicker({
   if (kind === 'weekly' && ids.length > 0) {
     const first = weekMonth(ids[0]);
     const last = weekMonth(ids[ids.length - 1]);
-    heading = formats.monthTitle.format(new Date(Date.UTC(monthCursor.year, monthCursor.month, 1)));
+    heading = labelOf('monthly', getApplauseMonthId(monthCursor.year, monthCursor.month + 1)).title;
     previousLabel = t('previousMonth');
     nextLabel = t('nextMonth');
     if (compareCursor(monthCursor, first) > 0) previous = () => setMonthCursor(shiftMonth(monthCursor, -1));
@@ -177,7 +160,7 @@ export function RankingsPeriodPicker({
     body = (
       <div className="c-rankings-picker__grid" role="group" aria-label={heading}>
         {Array.from({ length: 12 }, (_, month) => {
-          const id = `${yearCursor}-${String(month + 1).padStart(2, '0')}`;
+          const id = getApplauseMonthId(yearCursor, month + 1);
           return (
             <button
               key={id}

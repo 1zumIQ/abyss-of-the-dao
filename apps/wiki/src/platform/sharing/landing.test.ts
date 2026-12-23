@@ -16,7 +16,7 @@ describe('Wiki share landing navigation', () => {
 
     expect(result).toMatchObject({
       kind: 'ready',
-      version: 'v49',
+      shareLanding: { name: '林若悠', version: 'v49' },
       backgroundVersion: DEFAULT_VERSION_KEY,
       modalClosePath: `/${DEFAULT_VERSION_KEY}`,
     });
@@ -31,9 +31,6 @@ describe('Wiki share landing navigation', () => {
   });
 
   it('keeps invalid shares out of the modal navigation flow', async () => {
-    expect(await resolveCachedDirectShareLanding('name=missing')).toEqual({
-      kind: 'invalid',
-      reason: 'version-required',
-    });
+    expect(await resolveCachedDirectShareLanding('name=missing')).toEqual({ kind: 'invalid' });
   });
 });

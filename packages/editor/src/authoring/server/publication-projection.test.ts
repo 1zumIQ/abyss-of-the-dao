@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
 
 import { publicationFailureCodec } from '@daoyuan/publication/domain/shared';
@@ -12,7 +12,7 @@ import {
 
 function canonicalHash(value: unknown): string {
   return createHash('sha256')
-    .update(requireCanonicalJson(value), 'utf8')
+    .update(canonicalizeJson(value), 'utf8')
     .digest('hex');
 }
 

@@ -3,14 +3,9 @@
  * keyed as it is. The catalog is not a public entry of the package, so it is
  * mirrored here the way `./app-copy` mirrors other private catalogs.
  */
-const markdownMessages = {
+import { catalog } from './app-copy';
+
+export const termPopoverMarkdown = catalog({
   openEntry: 'Open entry',
   loreCategory: 'Lore - {category}',
-} as const;
-
-export function termPopoverMarkdown(
-  key: keyof typeof markdownMessages,
-  parameters: Readonly<Record<string, string>> = {},
-): string {
-  return markdownMessages[key].replace(/\{(\w+)\}/gu, (match, name: string) => parameters[name] ?? match);
-}
+});

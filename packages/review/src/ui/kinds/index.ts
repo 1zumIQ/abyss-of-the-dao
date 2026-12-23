@@ -7,7 +7,6 @@ import { scriptReviewKind } from './script';
 import { worldbookReviewKind } from './worldbook';
 
 export type { ReviewEntryKind } from './behavior';
-export { ModalSummaryHead } from './modal-summary-head';
 
 /** Per-kind entry labels, detail views and modals, in entry group order. */
 const REVIEW_ENTRY_KINDS = {

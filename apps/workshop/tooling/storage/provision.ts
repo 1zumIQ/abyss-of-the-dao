@@ -8,9 +8,7 @@ import {
 import type { BucketCorsProvision, ProvisionContext } from '@daoyuan/app-manifest/provisions';
 
 import { readCloudflareEnvironment } from '../environment/cloudflare-environment';
-import { createWranglerCorsDependencies, syncBucketCors } from './bucket-cors';
-import { privateBucketCorsPolicy, privateBucketCorsTarget } from './sync-private-bucket-cors';
-import { publicBucketCorsPolicy, publicBucketCorsTarget } from './sync-public-bucket-cors';
+import { createWranglerCorsDependencies, syncBucketCors, workshopBucketCorsConfiguration } from './bucket-cors';
 
 const DEPLOYMENT_ENV_FILE = 'DAOYUAN_WORKSHOP_DEPLOYMENT_ENV_FILE';
 
@@ -46,14 +44,9 @@ export async function workshopCloudflareCredentials(
 export const workshopBucketCors = {
   credentials: workshopCloudflareCredentials,
   async sync({ target, bucket, apply, credentials }, context) {
-    const selected = bucket === 'private' ? privateBucketCorsTarget(target) : publicBucketCorsTarget(target);
-    const configuration = {
-      ...selected,
-      policy: bucket === 'private' ? privateBucketCorsPolicy(target) : publicBucketCorsPolicy(target),
-      scope: bucket,
-    };
+    const configuration = workshopBucketCorsConfiguration(bucket, target);
     const dependencies = createWranglerCorsDependencies(configuration, {
-      credentials: { CLOUDFLARE_ACCOUNT_ID: credentials.accountId, CLOUDFLARE_API_TOKEN: credentials.apiToken },
+      credentials,
       baseEnvironment: context.environment,
       projectRoot: context.workspaceRoot,
       log: context.log,

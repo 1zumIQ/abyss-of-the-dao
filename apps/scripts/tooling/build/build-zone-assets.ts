@@ -3,13 +3,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  SCRIPT_CHANNELS,
   buildScriptAssets,
   getScriptOutputPaths,
   type BuildScriptAssetsOptions,
-  type ScriptChannel,
 } from './build-script-assets';
-import { loadScriptsToolingEnv } from '../env/load-env';
+import { loadScriptsToolingEnv, scriptsToolingEnvMode } from '../env/load-env';
+import { SCRIPT_CHANNELS, type ScriptChannel } from '../release/script-release-manifest';
 
 const projectRoot = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
 
@@ -102,9 +101,7 @@ async function main(): Promise<void> {
   const trustedChannel = trustedScriptChannelForDeployment(
     deploymentEnvironment,
   );
-  loadScriptsToolingEnv(
-    trustedChannel === 'prod' ? 'production' : 'development',
-  );
+  loadScriptsToolingEnv(scriptsToolingEnvMode(trustedChannel));
   await buildZoneAssets({ deploymentEnvironment });
 }
 

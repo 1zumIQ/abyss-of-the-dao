@@ -4,6 +4,7 @@ import { z } from 'zod';
 import {
   AgentBudgetExhaustedError,
   agentConversationFailure,
+  agentPromptTimeout,
   agentPromptTimedOut,
   runAgentConversation,
   type AgentAnswerVerdict,
@@ -317,5 +318,18 @@ describe('agentConversationFailure', () => {
   it('leaves every other error to the caller', () => {
     expect(agentConversationFailure(new Error('database is down'))).toBeNull();
     expect(agentConversationFailure('ThinkPromptError')).toBeNull();
+  });
+});
+
+describe('agentPromptTimeout', () => {
+  it.each([
+    [1, 30, '1 minute'],
+    [0, 30, '1 minute'],
+    [Number.NaN, 30, '1 minute'],
+    [12.9, 30, '12 minutes'],
+    [45, 30, '30 minutes'],
+    [45, 120, '45 minutes'],
+  ])('waits %d minutes within a maximum of %d as %s', (minutes, maximum, duration) => {
+    expect(agentPromptTimeout(minutes, maximum)).toBe(duration);
   });
 });

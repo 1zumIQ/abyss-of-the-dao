@@ -28,8 +28,9 @@ export default defineOperation(deployRollbackContract, Effect.fn('ops-cli.deploy
       const workspace = relative(context.repositoryRoot, context.workspaceRoot);
       yield* awaitPort(requireTargetEnvironmentFile({ workspaceRoot: context.workspaceRoot, workspace, kind: 'cloudflare', target }));
     }
+    // An empty variable falls through to the file, as for every other account credential.
     return context.environment.CLOUDFLARE_ACCOUNT_ID
-      ?? (yield* awaitPort(readTargetEnvironmentFile(context.workspaceRoot, 'cloudflare', target)))?.CLOUDFLARE_ACCOUNT_ID;
+      || (yield* awaitPort(readTargetEnvironmentFile(context.workspaceRoot, 'cloudflare', target)))?.CLOUDFLARE_ACCOUNT_ID;
   }));
   yield* step(context, 'apply-rollback', portStep(() => runCommand(
     join(context.workspaceRoot, 'node_modules/.bin/wrangler'),

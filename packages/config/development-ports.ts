@@ -14,6 +14,8 @@ const DEVELOPMENT_INSPECTOR_PORTS = Object.freeze({
 });
 
 export type DevelopmentZone = keyof typeof DEVELOPMENT_PORTS;
+/** Every local zone, in port order. */
+export const developmentZones = Object.keys(DEVELOPMENT_PORTS) as readonly DevelopmentZone[];
 export type InspectedDevelopmentZone = keyof typeof DEVELOPMENT_INSPECTOR_PORTS;
 
 const MAXIMUM_DEVELOPMENT_PORT = 65_535;

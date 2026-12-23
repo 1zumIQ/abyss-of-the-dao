@@ -50,23 +50,18 @@ export type WorkshopSearchEntry = Pick<
   'id' | 'kind' | 'title' | 'aliases' | 'keywords' | 'summary'
 > & Readonly<{ category?: string; facets?: WikiCharacterFacets; extras?: Readonly<Record<string, string>> }>;
 
-type ArtifactReference = Readonly<{
-  scope: string;
-  kind: WikiDatasetSearchReference['kind'];
-  revision: string;
-}>;
-export type WorkshopSearchArtifact = ArtifactReference & Readonly<{ bytes: string }>;
+export type WorkshopSearchArtifact = WikiDatasetSearchReference & Readonly<{ bytes: string }>;
 
 export type WorkshopSearch = Readonly<{
   /** Bytes of the search manifest. */
   manifest: string;
   searchRevision: `sha256:${string}`;
   failures: readonly string[];
-  artifacts: readonly ArtifactReference[];
+  artifacts: readonly WikiDatasetSearchReference[];
 }>;
 
-function artifactReference(scope: string, kind: CatalogSearchArtifactKind, sha256: string): ArtifactReference {
-  return { scope, kind: WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT[kind], revision: sha256.slice('sha256:'.length) };
+function artifactReference(scope: string, kind: CatalogSearchArtifactKind, sha256: string): WikiDatasetSearchReference {
+  return { scope, kind: WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT[kind], resource: sha256.slice('sha256:'.length) };
 }
 
 /** What a reader searches a list by; entry bodies stay out. */

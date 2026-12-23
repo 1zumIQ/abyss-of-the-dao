@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { CATALOG_SEARCH_LIMITS, searchDocumentsCodec, searchManifestCodec, validateSearchDocumentClosure } from '@daoyuan/search/contracts';
-import { decodeCatalogSearchManifestResource, hashSearchResourceBytes } from '@daoyuan/search/resource';
+import { CATALOG_SEARCH_FORMAT, CATALOG_SEARCH_LIMITS, searchDocumentsCodec, searchManifestCodec, validateSearchDocumentClosure } from '@daoyuan/search/contracts';
+import { decodeCatalogSearchManifestResource, hashSearchResourceBytes, verifyCatalogSearchArtifactBytes } from '@daoyuan/search/resource';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 const policy = { manifest: searchManifestCodec, documents: searchDocumentsCodec, validateDocumentKeys: (_scope: string, documents: readonly { key: string }[], keys: ReadonlySet<string>) => validateSearchDocumentClosure(documents, keys) };
@@ -18,6 +18,33 @@ describe('Catalog search resource identity', () => {
     expect(native).toBe(`sha256:${createHash('sha256').update(bytes).digest('hex')}`);
     vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
     await expect(runPromise(hashSearchResourceBytes(bytes))).resolves.toBe(native);
+  });
+});
+
+describe('Catalog search artifact bytes', () => {
+  const bytes = new TextEncoder().encode('{}');
+  const sha256 = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+  const manifest = searchManifestCodec.encode({
+    sourceVersion: 'v52',
+    generatedAt: '2026-01-01T00:00:00.000Z',
+    format: CATALOG_SEARCH_FORMAT,
+    searchRevision: revision,
+    scopes: { lore: { documentCount: 0, documentSetHash: revision, artifacts: { orama: { sha256 }, legacy: { sha256: revision } } } },
+  });
+
+  it('admits exactly the bytes the manifest binds', async () => {
+    await expect(runPromise(verifyCatalogSearchArtifactBytes('lore', 'orama', bytes, manifest)))
+      .resolves.toMatchObject({ sha256 });
+  });
+
+  it.each([
+    ['lore', 'legacy', bytes, 'mismatched'],
+    ['lore', 'legacy', new Uint8Array(CATALOG_SEARCH_LIMITS.artifactBytes.legacy + 1), 'over-budget'],
+    ['characters', 'orama', bytes, 'not-listed'],
+    ['constructor', 'orama', bytes, 'not-listed'],
+  ] as const)('refuses %s.%s bytes that are %s', async (scope, kind, input, fault) => {
+    await expect(runPromise(verifyCatalogSearchArtifactBytes(scope, kind, input, manifest)))
+      .rejects.toMatchObject({ fault, resourceBytes: input.byteLength });
   });
 });
 

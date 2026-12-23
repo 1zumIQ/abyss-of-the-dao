@@ -27,11 +27,11 @@ function registrySession(): WorkshopConsumerRegistryContextValue {
     status: 'ready',
     failureReason: null,
     registrySnapshotSource: 'current',
-    readOnly: false,
     consumerRegistry: { query: vi.fn() },
     releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
     retry: vi.fn(),
     copyPinnedBytesForPreview: vi.fn(),
+    cardManifest: vi.fn(),
   };
 }
 

@@ -15,7 +15,7 @@ import {
   applyImageAssetManifest,
   buildChangelog,
 } from './build-data';
-import { getImagesPathForVersion, getSourcePathForVersion } from '@daoyuan/data/catalog-sources';
+import { catalogVersionSourceInputs } from '@daoyuan/data/catalog-sources';
 import type {
   ExtractedCharacterData,
   ExtractedCharacterRecord,
@@ -64,7 +64,6 @@ function data(
   record = character(),
 ): ExtractedCharacterData {
   return {
-    schemaVersion: 4,
     sourceVersion: version,
     generatedAt,
     stats: {
@@ -81,7 +80,6 @@ function data(
 
 function loreData(entries: LoreRecord[] = []): LoreData {
   return {
-    schemaVersion: 2,
     sourceVersion: 'v53',
     generatedAt,
     stats: {
@@ -177,12 +175,11 @@ function imageManifest(entries: ImageAssetManifest['entries']): ImageAssetManife
 
 describe('deterministic build helpers', () => {
   it('selects exact source and image inputs for each series', () => {
-    expect(path.relative(process.cwd(), getSourcePathForVersion('v53')).replaceAll(path.sep, '/'))
-      .toBe('data/cards/5.3.0/source.json');
-    expect(path.relative(process.cwd(), getSourcePathForVersion('v54')).replaceAll(path.sep, '/'))
-      .toBe('data/cards/5.4.2/source.json');
-    expect(path.relative(process.cwd(), getImagesPathForVersion('v53')).replaceAll(path.sep, '/'))
-      .toBe('data/catalog/versions/v53/images.json');
+    const inputs = (version: ConcreteVersionKey) => catalogVersionSourceInputs(version)
+      .map((pathname) => path.relative(process.cwd(), pathname).replaceAll(path.sep, '/'));
+    expect(inputs('v52')).toEqual(['data/cards/5.2.0/source.json']);
+    expect(inputs('v53')).toEqual(['data/cards/5.3.0/source.json', 'data/catalog/versions/v53/images.json']);
+    expect(inputs('v54')[0]).toBe('data/cards/5.4.2/source.json');
   });
 });
 

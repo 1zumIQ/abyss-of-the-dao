@@ -14,6 +14,7 @@ import {
   getDaoyuanWikiLegalDocument,
   DAOYUAN_WIKI_LEGAL_VERSION,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+  hasConsumerAuthorization,
 } from '@daoyuan/auth/contracts';
 import { LegalConsent } from '@daoyuan/ui/legal-consent';
 import { useRouter } from 'next/navigation';
@@ -78,8 +79,9 @@ export function LoginAction({
   const [legalAccepted, setLegalAccepted] = useState(false);
   const safeReturnTo = normalizeWorkshopReturnTo(returnTo);
   const pending = isBrowserAuthLoginPending(snapshot.flow);
-  const consumerConnected = !snapshot.session && snapshot.consumerAuthorizations.some(
-    (authorization) => authorization.consumerPolicyId === WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+  const consumerConnected = !snapshot.session && hasConsumerAuthorization(
+    snapshot.consumerAuthorizations,
+    WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   );
   const loginGeneration = useRef<number | undefined>(undefined);
 

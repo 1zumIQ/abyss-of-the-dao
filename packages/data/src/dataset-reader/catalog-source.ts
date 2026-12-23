@@ -25,15 +25,12 @@ import {
   WikiDatasetUnavailableError,
   type PinnedWikiCatalog,
   type PinnedWikiDataset,
+  type StoredTextCodec,
   type WikiDatasetReader,
 } from './reader';
 
-type EnvelopeCodec<Data> = Readonly<{
-  safeDecodeJson(raw: string): { success: true; data: { data: Data } } | { success: false; error: unknown };
-}>;
-
 /** One decoder per resource name: decoded values are memoized by name and revision. */
-function envelopeDecoder<Data>(codec: EnvelopeCodec<Data>, label: string): (text: string) => Data {
+function envelopeDecoder<Data>(codec: StoredTextCodec<Data>, label: string): (text: string) => Data {
   return (text) => {
     const decoded = codec.safeDecodeJson(text);
     if (!decoded.success) throw new Error(`Invalid ${label}`, { cause: decoded.error });

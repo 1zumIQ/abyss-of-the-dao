@@ -2,13 +2,18 @@ import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { openingDirectoryCodec, openingDirectorySchemaV1, type OpeningDirectoryV1 } from '@daoyuan/domain/opening/directory';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+import {
+  openingDirectoryCodec,
+  openingDirectorySchemaV1,
+  type OpeningDirectoryV1,
+  OPENING_DIRECTORY_MAX_BYTES,
+} from '@daoyuan/domain/opening/directory';
 
 import { registryOpeningDirectoryPathnameV1 } from '@daoyuan/domain/registry/authority';
 import { registryVisibleRelease, type RegistryIndex, type RegistryPackageV6 } from '@daoyuan/domain/registry/snapshot';
 
 import {
-  OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
   registryOpeningDirectoryLocatorSchemaV1,
   authenticateRegistryCanonicalWireBytes,
   encodeRegistryCanonicalJson,
@@ -21,7 +26,7 @@ export type VerifiedOpeningDirectoryV1 = VerifiedRegistryCanonicalWireBytes<Open
 
 /** Checks the length and SHA-256 now; the synchronous `decode` verifies the rest. */
 export function authenticateOpeningDirectoryCanonicalBytes(bytes: Uint8Array, expectedIdentity?: Readonly<{sha256: string; byteLength: number}>): Promise<AuthenticatedRegistryWireBytes<VerifiedOpeningDirectoryV1>> {
-  return authenticateRegistryCanonicalWireBytes({ lineage: 'opening-directory', currentSchemaVersion: 1, schema: openingDirectorySchemaV1, bytes, expectedIdentity, maxCanonicalByteLength: OPENING_DIRECTORY_MAX_CANONICAL_BYTES });
+  return authenticateRegistryCanonicalWireBytes({ lineage: 'opening-directory', currentSchemaVersion: 1, schema: openingDirectorySchemaV1, bytes, expectedIdentity, maxCanonicalByteLength: OPENING_DIRECTORY_MAX_BYTES });
 }
 
 export function verifyOpeningDirectoryCanonicalBytes(bytes: Uint8Array, expectedIdentity?: Readonly<{sha256: string; byteLength: number}>): Promise<VerifiedOpeningDirectoryV1> {
@@ -45,7 +50,7 @@ export function verifyWriterOpeningDirectoryCanonicalBytes(
     schema: openingDirectoryCodec.currentSchema,
     bytes,
     expectedIdentity,
-    maxCanonicalByteLength: OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
+    maxCanonicalByteLength: OPENING_DIRECTORY_MAX_BYTES,
   });
 }
 
@@ -75,4 +80,31 @@ export function selectOpeningDirectoryReleases(index: RegistryIndex) {
     const selected = selectOpeningDirectoryRelease(pkg);
     return selected === null ? [] : [selected];
   });
+}
+
+type SelectedOpeningRelease = NonNullable<ReturnType<typeof selectOpeningDirectoryRelease>>;
+
+/** Whether a directory source and its preset count state what the Index states of the selected release. */
+export function openingDirectorySourceMatches(
+  source: Pick<OpeningDirectoryV1['data']['sources'][number], 'packageId' | 'version' | 'displayName'> | undefined,
+  presetCount: number,
+  { pkg, release }: SelectedOpeningRelease,
+): boolean {
+  return source?.packageId === pkg.packageId
+    && source.version === release.version
+    && source.displayName === release.displayName
+    && presetCount === release.counts.openingPresets;
+}
+
+/** Whether a directory carries exactly the selected releases, in the package order its writer gives them. */
+export function openingDirectoryMatchesReleases(
+  { data: { sources, presets } }: OpeningDirectoryV1,
+  selected: readonly SelectedOpeningRelease[],
+): boolean {
+  if (sources.length !== selected.length) return false;
+  const counts = sources.map(() => 0);
+  for (const { source } of presets) counts[source]! += 1;
+  return [...selected]
+    .sort(({ pkg: left }, { pkg: right }) => compareUtf16CodeUnits(left.packageId, right.packageId))
+    .every((entry, index) => openingDirectorySourceMatches(sources[index], counts[index]!, entry));
 }

@@ -3,7 +3,7 @@
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ApplauseRankingsBoardData } from '@daoyuan/applause/application';
+import type { ApplauseRankingsBoardData } from '@/features/rankings/rankings-presentation';
 
 const tryResolveRankingsBoardMock = vi.hoisted(() => vi.fn());
 const tryResolveBoardPresentationMock = vi.hoisted(() => vi.fn());
@@ -36,10 +36,8 @@ function mockBoardReady() {
       { characterId: 3, name: '丙', count: 0 },
     ],
   }));
-  tryResolveBoardPresentationMock.mockImplementation(async (board: ApplauseRankingsBoardData) => ({
-    period: board.period,
-    periodId: board.periodId,
-    entries: board.entries
+  tryResolveBoardPresentationMock.mockImplementation(async (board: ApplauseRankingsBoardData) => (
+    board.entries
       .filter((entry) => entry.count > 0)
       .map((entry, index) => ({
         rank: index + 1,
@@ -48,8 +46,8 @@ function mockBoardReady() {
         count: entry.count,
         formattedCount: String(entry.count),
         href: `/v53/characters/${encodeURIComponent(entry.name)}`,
-      })),
-  }));
+      }))
+  ));
 }
 
 describe('weekly rankings board page', () => {

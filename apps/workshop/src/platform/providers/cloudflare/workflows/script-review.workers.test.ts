@@ -1,7 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThinkWorkflowStep } from '@cloudflare/think/workflows';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
-import { classifyScriptReviewRequest, SCRIPT_REVIEW_RISK_QUESTIONS } from '@daoyuan/script-review/workflow/classifier';
+import { classifyScriptReview, SCRIPT_REVIEW_RISK_QUESTIONS } from '@daoyuan/script-review/workflow/classifier';
 
 import {
   WorkshopScriptReviewWorkflow,
@@ -113,10 +114,10 @@ it('classifies through the environment\'s own AI Gateway', async () => {
   await createWorkflow({ AI: ai, SCRIPT_REVIEW_AI_GATEWAY_ID: 'review-team-gateway' })
     .run(event, createStep() as unknown as ThinkWorkflowStep);
   const runtime = mocks.runtime.mock.calls[0]![0] as ScriptReviewRuntime;
-  await expect(classifyScriptReviewRequest(runtime.classifier, {
+  await expect(runPromise(classifyScriptReview(runtime.classifier, {
     attemptId, entryId: 'entry_019b1022-8a8e-7a86-96e8-3d458ac32001',
     request: { input: [{ role: 'user', content: [] }], questions: SCRIPT_REVIEW_RISK_QUESTIONS },
-  })).resolves.toMatchObject({ kind: 'refused' });
+  }))).resolves.toMatchObject({ kind: 'refused' });
   expect(ai.run).toHaveBeenCalledExactlyOnceWith('openai/decisions', expect.anything(), expect.objectContaining({
     gateway: expect.objectContaining({ id: 'review-team-gateway' }),
   }));

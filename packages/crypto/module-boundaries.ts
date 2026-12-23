@@ -10,6 +10,9 @@ export default {
     skip: (key) => key.startsWith('./testing/'),
     grouping: 'file',
   },
+  privateAreas: [
+    { id: 'crypto.prime-order', sourceRoot: 'packages/crypto/src/prime-order.ts', runtimeKind: 'browser-safe' },
+  ],
   testSupportEntries: [
     {
       id: 'crypto.test.native-subtle',
@@ -18,11 +21,11 @@ export default {
     },
   ],
   allowedEdges: {
-    'crypto.ed25519': ['crypto.errors', 'crypto.native'],
-    'crypto.ed25519-keys': ['crypto.errors'],
+    'crypto.ed25519': ['crypto.errors', 'crypto.native', 'crypto.prime-order'],
+    'crypto.ed25519-keys': ['crypto.errors', 'crypto.prime-order'],
+    'crypto.native': ['crypto.errors'],
     'crypto.p256': ['crypto.errors', 'crypto.native'],
     'crypto.sha256': ['crypto.errors', 'crypto.native'],
   },
-  srcTopLevelRoots: ['packages/crypto/src'],
   strictSourceRoots: ['packages/crypto/src'],
 } satisfies WorkspaceBoundaries;

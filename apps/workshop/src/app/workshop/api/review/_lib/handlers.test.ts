@@ -171,8 +171,6 @@ beforeEach(() => {
     try {
       return {
         actor,
-        created: false,
-        lookupKeyRotated: false,
         result: await operation(actor, transaction),
       };
     } finally {
@@ -191,8 +189,6 @@ beforeEach(() => {
     transaction.active = false;
     return {
       actor,
-      created: false,
-      lookupKeyRotated: false,
       result: outcome.value,
     };
   });
@@ -398,12 +394,6 @@ describe('Workshop review HTTP handlers', () => {
       request(`/workshop/api/review/submissions/${ids.submissionId}/entries/${ids.entryId}`),
       entryParams,
     );
-    const head = await workshopReviewReadHttpHandlers.getSubmissionEntry(
-      request(`/workshop/api/review/submissions/${ids.submissionId}/entries/${ids.entryId}`, {
-        method: 'HEAD',
-      }),
-      Promise.resolve({ submissionId: ids.submissionId, entryId: ids.entryId }),
-    );
 
     expect(await readme.text()).toBe('# Snow');
     expect(readme.headers.get('content-security-policy')).toContain("default-src 'none'");
@@ -411,9 +401,7 @@ describe('Workshop review HTTP handlers', () => {
       schemaVersion: 3,
       data: { contentVersion: 2, entryId: ids.entryId, type: 'worldbook', content: { name: 'Snow' } },
     });
-    expect(head.status).toBe(200);
-    expect(await head.text()).toBe('');
-    expect(mocks.withReadOnlyActor).toHaveBeenCalledTimes(3);
+    expect(mocks.withReadOnlyActor).toHaveBeenCalledTimes(2);
   });
 
 });

@@ -1,19 +1,21 @@
 import 'server-only';
 
-import { getReviewSubmissionCommandSchemaV1 } from '@daoyuan/review/domain';
+import { reviewSubmissionParametersSchema } from '@daoyuan/review/domain';
 import { scriptReviewAnalysisViewCodec } from '@daoyuan/script-review/domain/analysis-view';
 import {
   scriptReviewRetryCommandSchemaV1,
   scriptReviewRetryResponseSchemaV1,
 } from '@daoyuan/script-review/domain/transport';
-import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import {
+  workshopBrowserJsonResponse,
+  workshopValidatedBrowserJsonResponse,
+} from '@daoyuan/workshop-client/server/browser-json';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 import { requirePrimaryAdministrationSession } from '@daoyuan/workshop-administration/server/access-policy';
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
 import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
-  hasNoQueryParameters,
   parseWorkshopJson,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
@@ -35,10 +37,11 @@ import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { hasNoQueryParameters } from '@daoyuan/http/request-body';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 type DynamicParameters = Readonly<Record<string, string | string[]>>;
 
-const submissionParametersSchema = getReviewSubmissionCommandSchemaV1.shape.data;
 const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
 
 /**
@@ -52,7 +55,7 @@ export function workshopScriptReviewAnalysisHttpHandler(
   params: Promise<DynamicParameters>,
 ): Promise<Response> {
   return runPromise(Effect.gen(function* () {
-    const parameters = yield* portStep(() => readRoute(params, submissionParametersSchema));
+    const parameters = yield* portStep(() => readRoute(params, reviewSubmissionParametersSchema));
     if (parameters instanceof Response) return parameters;
     if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
     if (!(yield* portStep(() => evaluateWorkshopScriptReviewAvailability()))) return workshopReviewHttpError('NOT_FOUND');
@@ -65,8 +68,7 @@ export function workshopScriptReviewAnalysisHttpHandler(
         ));
         return yield* portStep(() => readWorkshopScriptReviewAnalysisFacts(actor, transaction, submission));
       }))));
-      return workshopBrowserJsonResponse(
-        scriptReviewAnalysisViewCodec.currentSchema,
+      return workshopValidatedBrowserJsonResponse(
         scriptReviewAnalysisViewCodec.encode((yield* portStep(() => presentWorkshopScriptReviewAnalysis(facts)))),
         { headers: WORKSHOP_API_NO_STORE_HEADERS },
       );
@@ -81,7 +83,7 @@ export function workshopScriptReviewRetryHttpHandler(
 ): Promise<Response> {
   return runPromise(Effect.gen(function* () {
     if (
-      process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'
+      !isWorkshopZoneEnabled(process.env)
       || !(yield* portStep(() => evaluateWorkshopScriptReviewAvailability()))
     ) {
       return workshopScriptReviewHttpError('NOT_FOUND');
@@ -90,7 +92,7 @@ export function workshopScriptReviewRetryHttpHandler(
       request, process.env, 'script_review', 'retry_script_review', workshopScriptReviewHttpError,
     );
     if (rejected) return rejected;
-    const parameters = yield* readWorkshopRouteParameters(params, submissionParametersSchema);
+    const parameters = yield* readWorkshopRouteParameters(params, reviewSubmissionParametersSchema);
     if (!parameters) return workshopScriptReviewHttpError('NOT_FOUND');
     if (request.method !== 'POST' || !hasNoQueryParameters(request)) {
       return workshopScriptReviewHttpError('INVALID_REQUEST');
@@ -99,7 +101,7 @@ export function workshopScriptReviewRetryHttpHandler(
       // Retrying is administration, which never accepts the embed-session fallback.
       yield* portStep(() => requirePrimaryAdministrationSession(request, process.env));
       const body = yield* parseWorkshopJson(request, scriptReviewRetryCommandSchemaV1);
-      if (!body.ok) return workshopScriptReviewHttpError(body.code, body.status);
+      if (!body.ok) return workshopScriptReviewHttpError(body.code);
       const result = yield* portStep(() => retryWorkshopScriptReview(
         requestIdentity,
         request,

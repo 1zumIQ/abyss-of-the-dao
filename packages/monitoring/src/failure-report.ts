@@ -1,4 +1,13 @@
-import { failureLabel, type FailureOutcome } from '@daoyuan/monitoring/failure-facts';
+import {
+  errorName,
+  failureLabel,
+  isHttpStatus,
+  ownValue,
+  PLACEHOLDER_FAILURE_ID,
+  RAY_ID,
+  RENDER_DIGEST,
+  type FailureOutcome,
+} from '@daoyuan/monitoring/failure-facts';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 
 /**
@@ -7,7 +16,8 @@ import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
  * same way and searches the reference in Sentry and Workers Logs. It never
  * carries an error message, response body or user content: only audited
  * labels, IDs, numbers and the names, codes and Zod issue paths of the cause
- * chain. Browser-safe and dependency-free, so widget bundles can share it.
+ * chain. Browser-safe and without a schema
+ * library, so widget bundles can share it.
  */
 
 /** A fact the owning surface adds after the shared fields, such as `Package`. */
@@ -79,10 +89,6 @@ export const FAILURE_REPORT_LABELS = Object.freeze({
 
 /** A failure ID, or the 32-digit host trace a Tavern surface prints as one. */
 const FAILURE_ID = /^[0-9a-f]{32}$|^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
-const PLACEHOLDER_FAILURE_ID = '00000000-0000-4000-8000-000000000000';
-const RAY_ID = /^[0-9a-f]{16}(?:-[A-Z]{3})?$/u;
-/** A React render digest: unsigned 32-bit decimal, as `renderDigestSchema` in `/failure-reference` reads it. */
-const RENDER_DIGEST = /^[0-9]{1,10}$/u;
 const FACT_LABEL = /^[A-Z][A-Za-z0-9 ()-]{0,47}$/u;
 const ERROR_NAME = /^[A-Za-z_$][A-Za-z0-9_$.]{0,63}$/u;
 const PATH_KEY = /^[A-Za-z_$][A-Za-z0-9_$-]{0,47}$/u;
@@ -106,10 +112,6 @@ function factValue(value: unknown): string | null {
   return label(value);
 }
 
-function httpStatus(value: unknown): string | null {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 100 && value <= 599 ? String(value) : null;
-}
-
 function utcTime(value: unknown): string | null {
   const time = value instanceof Date ? value.getTime() : value;
   if (typeof time !== 'number' || !Number.isFinite(time)) return null;
@@ -120,32 +122,14 @@ function utcTime(value: unknown): string | null {
   }
 }
 
-/** Reads an own data property without running getters a hostile or cross-realm value may define. */
-function own(value: object, key: string): unknown {
+/** The error's name when it is an identifier; anything else, or a value that cannot be inspected, is an `Object`. */
+function reportedName(value: object): string {
   try {
-    const descriptor = Object.getOwnPropertyDescriptor(value, key);
-    return descriptor !== undefined && 'value' in descriptor ? descriptor.value : undefined;
+    const name = errorName(value);
+    return ERROR_NAME.test(name) ? name : 'Object';
   } catch {
-    return undefined;
+    return 'Object';
   }
-}
-
-/** Reads `name`, which errors usually inherit from their prototype, without invoking accessors. */
-function errorName(value: object): string | null {
-  try {
-    let target: object | null = value;
-    for (let depth = 0; target !== null && depth < 8; depth += 1) {
-      const descriptor = Object.getOwnPropertyDescriptor(target, 'name');
-      if (descriptor !== undefined) {
-        return 'value' in descriptor && typeof descriptor.value === 'string' && ERROR_NAME.test(descriptor.value)
-          ? descriptor.value
-          : null;
-      }
-      target = Object.getPrototypeOf(target) as object | null;
-    }
-  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A revoked proxy or exotic error has no readable name; the copied report omits the name rather than failing to format.
-  } catch {}
-  return null;
 }
 
 function zodPath(path: unknown): string {
@@ -160,12 +144,12 @@ function zodPath(path: unknown): string {
 }
 
 function zodIssues(value: object): string | null {
-  const issues = own(value, 'issues');
+  const issues = ownValue(value, 'issues');
   if (!Array.isArray(issues) || issues.length === 0) return null;
   const parts = issues.slice(0, MAX_ZOD_ISSUES).map((issue: unknown) => {
     if (typeof issue !== 'object' || issue === null) return 'issue';
-    const code = label(own(issue, 'code'));
-    return `${zodPath(own(issue, 'path'))} ${code ?? 'issue'}`;
+    const code = label(ownValue(issue, 'code'));
+    return `${zodPath(ownValue(issue, 'path'))} ${code ?? 'issue'}`;
   });
   const more = issues.length - parts.length;
   return `${parts.join('; ')}${more > 0 ? `; +${more} more` : ''}`;
@@ -179,8 +163,8 @@ function describeLink(value: unknown): string {
   if (typeof value !== 'object' || value === null) {
     return value === undefined || value === null ? `non-error (${String(value)})` : `non-error (${typeof value})`;
   }
-  const name = errorName(value) ?? 'Object';
-  const code = own(value, 'code');
+  const name = reportedName(value);
+  const code = ownValue(value, 'code');
   const codeLabel = typeof code === 'number' && Number.isSafeInteger(code) ? String(code) : label(code);
   const issues = zodIssues(value);
   return [name, codeLabel === null ? null : `[${codeLabel}]`, issues === null ? null : `(${issues})`]
@@ -200,7 +184,7 @@ export function summarizeFailureCauses(error: unknown): string[] {
     links.push(describeLink(current));
     if (typeof current !== 'object' || current === null) break;
     seen.add(current);
-    const next = own(current, 'cause');
+    const next = ownValue(current, 'cause');
     if (next === undefined || seen.has(next)) break;
     current = next;
   }
@@ -239,7 +223,7 @@ export function formatFailureReport(input: FailureReportInput): string {
   push('component', label(input.component));
   push('code', label(input.code));
   push('outcome', label(input.outcome));
-  push('httpStatus', httpStatus(input.httpStatus));
+  push('httpStatus', isHttpStatus(input.httpStatus) ? String(input.httpStatus) : null);
   push('serverFailureId', serverFailureId === reference ? null : serverFailureId);
   push('rayId', typeof input.rayId === 'string' && RAY_ID.test(input.rayId) ? input.rayId : null);
   push('actionId', label(input.actionId));

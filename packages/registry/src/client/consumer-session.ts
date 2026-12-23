@@ -1,5 +1,5 @@
 export {
   createBrowserWorkshopConsumerRegistrySession,
   createWorkshopConsumerRegistrySession,
-  readWorkshopRegistryCardManifest,
+  INITIAL_CONSUMER_REGISTRY_SNAPSHOT,
 } from './consumer-registry-session';

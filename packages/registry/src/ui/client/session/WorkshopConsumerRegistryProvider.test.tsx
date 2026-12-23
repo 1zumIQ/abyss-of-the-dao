@@ -13,6 +13,7 @@ import type { EffectRunner } from '@daoyuan/effect-kit/run';
 import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 
+import type { PublishedCardManifest } from '@daoyuan/domain/card-manifest';
 import type {
   WorkshopConsumerRegistrySessionPort,
   WorkshopConsumerRegistrySessionSnapshot,
@@ -28,13 +29,11 @@ const LOADING: WorkshopConsumerRegistrySessionSnapshot = Object.freeze({
   status: 'loading',
   failureReason: null,
   registrySnapshotSource: null,
-  readOnly: true,
 });
 const CURRENT: WorkshopConsumerRegistrySessionSnapshot = Object.freeze({
   status: 'ready',
   failureReason: null,
   registrySnapshotSource: 'current',
-  readOnly: false,
 });
 const LAST_KNOWN_GOOD: WorkshopConsumerRegistrySessionSnapshot = Object.freeze({
   ...CURRENT,
@@ -68,6 +67,7 @@ function fakeSession(initial: WorkshopConsumerRegistrySessionSnapshot) {
       },
       retry: async () => true,
       copyPinnedBytesForPreview: vi.fn(),
+      cardManifest: vi.fn(async (_coreVersion: string): Promise<PublishedCardManifest | null> => null),
     } satisfies WorkshopConsumerRegistrySessionPort,
   };
   return fake;
@@ -134,14 +134,14 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
     expect(factory.sessions[0]?.connected).toBe(false);
   });
 
-  it('publishes the session status, snapshot source and read-only state', () => {
+  it('publishes the session status and snapshot source', () => {
     const factory = sessionFactory();
     const view = renderRegistry({ createSession: factory.createSession });
-    expect(view.result.current).toMatchObject({ status: 'loading', readOnly: true, registrySnapshotSource: null });
+    expect(view.result.current).toMatchObject({ status: 'loading', registrySnapshotSource: null });
 
     factory.sessions[0]?.publish(CURRENT);
 
-    expect(view.result.current).toMatchObject({ status: 'ready', readOnly: false, registrySnapshotSource: 'current' });
+    expect(view.result.current).toMatchObject({ status: 'ready', registrySnapshotSource: 'current' });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -190,6 +190,17 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
     expect(factory.sessions[0]).toMatchObject({ connects: 1, disconnects: 1 });
   });
 
+  it('reads a card manifest without a mounted connection, then releases the session', async () => {
+    const factory = sessionFactory();
+    const view = renderRegistry({ createSession: factory.createSession, autoConnect: false });
+    expect(factory.sessions).toHaveLength(0);
+
+    await act(async () => { expect(await view.result.current.cardManifest('5.7.0')).toBeNull(); });
+
+    expect(factory.sessions[0]?.port.cardManifest).toHaveBeenCalledExactlyOnceWith('5.7.0');
+    expect(factory.sessions[0]).toMatchObject({ connects: 1, disconnects: 1 });
+  });
+
   it('publishes a changed failure identity even when the failure status and reason are unchanged', () => {
     const firstId = '69a0ae69-c45e-4e80-9e12-06e81c594f08';
     const nextId = 'cd8d11b8-32c3-4834-9d40-dbb828695e0b';
@@ -198,7 +209,6 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
       failureReason: 'DESCRIPTOR_SOURCE_UNAVAILABLE',
       failure: { failureId: firstId },
       registrySnapshotSource: null,
-      readOnly: true,
     };
     const factory = sessionFactory(failed);
     const view = renderRegistry({ createSession: factory.createSession });

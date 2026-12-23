@@ -15,6 +15,7 @@ import { createWorkshopImageAssetMaintenanceOperations } from '@daoyuan/assets/s
 import { drizzleDraftAdmission } from '@daoyuan/editor/authoring/server/drizzle-draft-admission';
 import { attachWorkshopDraftEntryContent } from '@daoyuan/editor/authoring/server/prepared-entry-content';
 import { createWorkshopPackageDraft } from '@daoyuan/editor/authoring/server/package-create';
+import { deleteWorkshopUnpublishedPackage } from '@daoyuan/editor/authoring/server/package-mutations';
 import {
   importWorkshopDraftEntries,
   type WorkshopDraftImportEntryContent,
@@ -28,9 +29,13 @@ import {
 } from '@daoyuan/domain/assets';
 import { WORKSHOP_ENTRY_CONTENT_UPLOAD_DEADLINE_MS as UPLOAD_LIFETIME_MS } from '@daoyuan/domain/assets/entry-content';
 import { parseTavernJsonImport } from '@daoyuan/editor/domain/tavern-json-import';
+import {
+  createDrizzleCleanupAdministrationPersistence,
+} from '@daoyuan/workshop-administration/server/cleanup/drizzle-persistence';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { v7 as uuidV7 } from 'uuid';
 
+import { workshopCleanupAdministrationCollaborators } from '@/app/workshop/_lib/cleanup-administration-runtime';
 import {
   createFixedActorRequestIdentity,
   seedWorkshopAccounts,
@@ -69,6 +74,12 @@ beforeEach(async () => {
       publisherId: adminPublisherId,
       lastKnownUsername: 'admin',
       lastKnownDisplayName: 'Admin',
+      roleGrants: [{
+        roleGrantId: '019b1022-8a8e-7a86-96e8-3d458ac37022',
+        role: 'admin',
+        grantSource: 'bootstrap',
+        grantedByProfileId: null,
+      }],
     },
   ]);
   const authoringIds = [packageRecordId, workItemId, draftId][Symbol.iterator]();
@@ -156,26 +167,17 @@ function createTestOperations(options: Readonly<{
   const request = () => new Request('https://workshop.example/workshop/api/assets/entry-content');
 
   async function upload(bytes: Uint8Array, resourceKind: 'regex' | 'script' = 'regex') {
-    const begun = await operations.beginUpload(request(), {
-      schemaVersion: 1,
-      data: { draftId, clientRequestId: uuidV7(), resourceKind, declaredByteLength: bytes.byteLength },
-    });
-    const uploaded = await operations.uploadContent(request(), {
-      schemaVersion: 1,
-      data: { uploadIntentId: begun.data.uploadIntentId },
-    }, () => ({ byteLength: bytes.byteLength, readBytes: async () => bytes }));
+    const begun = await operations.beginUpload(request(), { draftId, clientRequestId: uuidV7(), resourceKind, declaredByteLength: bytes.byteLength });
+    const uploaded = await operations.uploadContent(request(), { uploadIntentId: begun.data.uploadIntentId }, () => ({ byteLength: bytes.byteLength, readBytes: async () => bytes }));
     return uploaded.data;
   }
 
   async function attach(
     uploadIntentId: string,
     expectedRevision: number,
-    operation: Parameters<typeof operations.attachContent>[1]['data']['operation'],
+    operation: Parameters<typeof operations.attachContent>[1]['operation'],
   ) {
-    return (await operations.attachContent(request(), {
-      schemaVersion: 1,
-      data: { draftId, uploadIntentId, expectedRevision, operation },
-    })).data;
+    return (await operations.attachContent(request(), { draftId, uploadIntentId, expectedRevision, operation })).data;
   }
 
   return { operations, maintenance, upload, attach, puts, deferredCleanups, blob, request };
@@ -232,10 +234,7 @@ describe('Regex/script entry-content resources on the asset lifecycle', () => {
       update workshop_profile_usage set unpublished_private_blob_bytes = $2 where profile_id = $1
     `, [profileId, stored]);
     const attempts = await Promise.allSettled((['regex', 'script'] as const).map(resourceKind => (
-      test.operations.beginUpload(test.request(), {
-        schemaVersion: 1,
-        data: { draftId, clientRequestId: uuidV7(), resourceKind, declaredByteLength: available },
-      })
+      test.operations.beginUpload(test.request(), { draftId, clientRequestId: uuidV7(), resourceKind, declaredByteLength: available })
     )));
     expect(attempts.filter(result => result.status === 'fulfilled')).toHaveLength(1);
     expect(attempts.find(result => result.status === 'rejected')).toMatchObject({
@@ -297,10 +296,7 @@ describe('Regex/script entry-content resources on the asset lifecycle', () => {
   it('releases a reused upload reservation once when it expires before settlement commits', async () => {
     const live = createTestOperations();
     const first = await live.upload(nativeRegex('r+'));
-    const other = await live.operations.beginUpload(live.request(), {
-      schemaVersion: 1,
-      data: { draftId, clientRequestId: uuidV7(), resourceKind: 'regex', declaredByteLength: 64 },
-    });
+    const other = await live.operations.beginUpload(live.request(), { draftId, clientRequestId: uuidV7(), resourceKind: 'regex', declaredByteLength: 64 });
     // The locked intent read sees a live deadline; every later clock read in
     // the transaction is a day ahead, so expiry lands before the ready update.
     await testDatabase.database.exec(`
@@ -327,14 +323,8 @@ describe('Regex/script entry-content resources on the asset lifecycle', () => {
       },
     });
     const body = nativeRegex('r+');
-    const begun = await expiring.operations.beginUpload(expiring.request(), {
-      schemaVersion: 1,
-      data: { draftId, clientRequestId: uuidV7(), resourceKind: 'regex', declaredByteLength: body.byteLength },
-    });
-    await expect(errorCode(expiring.operations.uploadContent(expiring.request(), {
-      schemaVersion: 1,
-      data: { uploadIntentId: begun.data.uploadIntentId },
-    }, () => ({ byteLength: body.byteLength, readBytes: async () => body })))).resolves.toBe('UPLOAD_INTENT_EXPIRED');
+    const begun = await expiring.operations.beginUpload(expiring.request(), { draftId, clientRequestId: uuidV7(), resourceKind: 'regex', declaredByteLength: body.byteLength });
+    await expect(errorCode(expiring.operations.uploadContent(expiring.request(), { uploadIntentId: begun.data.uploadIntentId }, () => ({ byteLength: body.byteLength, readBytes: async () => body })))).resolves.toBe('UPLOAD_INTENT_EXPIRED');
 
     expect(await intent(begun.data.uploadIntentId)).toMatchObject({
       state: 'failed',
@@ -508,6 +498,52 @@ describe('Regex/script entry-content resources on the asset lifecycle', () => {
     expect(await objects()).toEqual([expect.objectContaining({ state: 'active', reference_count: 1 })]);
   });
 
+  it('keeps cleanup administration from collecting an object a ready upload still holds', async () => {
+    let currentTime = new Date();
+    const test = createTestOperations({ now: () => currentTime });
+    const first = await test.upload(nativeRegex('h+'));
+    const created = await test.attach(first.uploadIntentId, 0, {
+      kind: 'create', name: 'First', enabled: true, localId: null,
+    });
+    const holder = await test.upload(nativeRegex('h+'));
+    expect(holder).toMatchObject({ reused: true });
+    const replacement = await test.upload(nativeRegex('i+'));
+    await test.attach(replacement.uploadIntentId, 1, { kind: 'replace', entryId: created.entryId });
+    const [held] = await objects();
+    expect(held).toMatchObject({ state: 'active', reference_count: 0 });
+
+    const administration = createDrizzleCleanupAdministrationPersistence(workshopCleanupAdministrationCollaborators);
+    const overdueObjects = () => inTransaction(async (transaction) => (
+      await administration.listPrivateObjectCleanup(transaction, 'preview', currentTime, { cursor: null, limit: 30 })
+    ).items.map((item) => item.privateObjectId));
+    const reprocess = () => inTransaction((transaction) => (
+      administration.reprocessPrivateObjectCleanup(transaction, held!.private_object_id, {
+        actor: adminActor,
+        clientRequestId: uuidV7(),
+        outboxId: uuidV7(),
+        environment: 'preview',
+        now: currentTime,
+      })
+    ));
+    currentTime = new Date(currentTime.getTime() + 60_000);
+    await expect(overdueObjects()).resolves.toEqual([]);
+    await expect(reprocess()).rejects.toMatchObject({ code: 'CLEANUP_STATE_CONFLICT' });
+    await expect(test.attach(holder.uploadIntentId, 2, {
+      kind: 'create', name: 'Second', enabled: true, localId: null,
+    })).resolves.toMatchObject({ status: 'attached' });
+    expect((await objects())[0]).toMatchObject({ state: 'active', reference_count: 1 });
+  });
+
+  it('collects every object of a deleted package, including one a ready upload reused', async () => {
+    const test = createTestOperations();
+    await test.upload(nativeRegex('j+'));
+    expect(await test.upload(nativeRegex('j+'))).toMatchObject({ reused: true });
+    await inTransaction((transaction) => deleteWorkshopUnpublishedPackage(actor, transaction, {
+      schemaVersion: 1, data: { packageRecordId },
+    }));
+    expect(await objects()).toEqual([expect.objectContaining({ state: 'pending_delete', reference_count: 0 })]);
+  });
+
   it('collects a reused object when the reusing upload is the last holder to expire', async () => {
     let currentTime = new Date();
     const test = createTestOperations({ now: () => currentTime });
@@ -552,15 +588,9 @@ describe('Regex/script entry-content resources on the asset lifecycle', () => {
 
   it('enforces the script flag and keeps image normalization away from JSON intents', async () => {
     const closed = createTestOperations({ scriptAuthoringEnabled: false });
-    await expect(errorCode(closed.operations.beginUpload(closed.request(), {
-      schemaVersion: 1,
-      data: { draftId, clientRequestId: uuidV7(), resourceKind: 'script', declaredByteLength: 10 },
-    }))).resolves.toBe('SCRIPT_AUTHORING_UNAVAILABLE');
+    await expect(errorCode(closed.operations.beginUpload(closed.request(), { draftId, clientRequestId: uuidV7(), resourceKind: 'script', declaredByteLength: 10 }))).resolves.toBe('SCRIPT_AUTHORING_UNAVAILABLE');
 
-    const begun = await closed.operations.beginUpload(closed.request(), {
-      schemaVersion: 1,
-      data: { draftId, clientRequestId: uuidV7(), resourceKind: 'regex', declaredByteLength: 10 },
-    });
+    const begun = await closed.operations.beginUpload(closed.request(), { draftId, clientRequestId: uuidV7(), resourceKind: 'regex', declaredByteLength: 10 });
     expect(await usage()).toMatchObject({ private_blob_reserved_bytes: 10 });
     const normalization = createDrizzleWorkshopImageNormalizationPersistence(drizzleDraftAdmission);
     await expect(inTransaction((transaction) => normalization.authorizeNormalization(transaction, {

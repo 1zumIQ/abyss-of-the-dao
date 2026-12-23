@@ -1,7 +1,6 @@
 import 'server-only';
 
 import {
-  boundDpopAttemptCodec,
   type BoundDpopAttemptEnvelope,
   DPOP_GRANT_TYPE,
 } from '@daoyuan/auth/contracts';
@@ -12,12 +11,11 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { DPOP_PERSISTENT_CONSUMER_POLICY_IDS } from './consumer-registry';
 
 export const mintDpopConsumerGrant = Effect.fn('auth.mint-dpop-consumer-grant')(function* (
-  attemptValue: BoundDpopAttemptEnvelope,
+  attempt: BoundDpopAttemptEnvelope,
   subject: string,
   config: DpopTokenKeyConfig,
   now: Date = new Date(),
 ): Effect.fn.Return<string, unknown> {
-  const attempt = boundDpopAttemptCodec.decode(attemptValue);
   const claims = createDpopGrantClaims({
     subject,
     jkt: attempt.data.jkt,

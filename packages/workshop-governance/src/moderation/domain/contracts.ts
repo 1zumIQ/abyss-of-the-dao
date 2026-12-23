@@ -6,7 +6,13 @@ import { z } from 'zod';
 
 import { normalizedTextSchema } from '@daoyuan/schema/text';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
-import { workshopProfileIdSchema } from '@daoyuan/workshop-governance/identity/domain';
+import {
+  isAvailableRevision,
+  workshopPackageAvailabilityRevisionSchema,
+  workshopPackageAvailabilitySchema,
+  workshopPackageAvailabilityUpdatedAtSchema,
+  workshopProfileIdSchema,
+} from '@daoyuan/workshop-governance/identity/domain';
 
 export const WorkshopModerationHttpErrorSchemaVersion = 1 as const;
 const WorkshopPackageAvailabilityCommandSchemaVersion = 1 as const;
@@ -17,17 +23,6 @@ export const WORKSHOP_MODERATION_REASON_MAX_LENGTH = 1_000;
 export const workshopModerationPackageRecordIdSchema = z.uuidv7();
 export const workshopModerationMutationIdSchema = z.uuidv7();
 const workshopModerationAuditEventIdSchema = z.uuidv7();
-export const workshopPackageAvailabilitySchema = z.enum([
-  'available',
-  'withdrawn',
-]);
-export const workshopPackageAvailabilityRevisionSchema = z.number()
-  .int()
-  .nonnegative()
-  .safe();
-export const workshopPackageAvailabilityUpdatedAtSchema = z.iso.datetime({
-  offset: true,
-});
 export const workshopModerationReasonSchema = normalizedTextSchema
   .min(1)
   .max(WORKSHOP_MODERATION_REASON_MAX_LENGTH)
@@ -73,20 +68,23 @@ export const restoreWorkshopPackageCommandCodec = createCurrentVersionedEnvelope
   dataSchema: restoreWorkshopPackageCommandDataSchemaV1,
 });
 
-type AvailabilityState = Readonly<{
-  availability: 'available' | 'withdrawn';
-  availabilityRevision: number;
-  availabilityUpdatedAt: string;
-  deletedAt: string | null;
-  updatedAt: string;
-}>;
+const packageAvailabilityShape = {
+  availability: workshopPackageAvailabilitySchema,
+  availabilityRevision: workshopPackageAvailabilityRevisionSchema,
+  availabilityUpdatedAt: workshopPackageAvailabilityUpdatedAtSchema,
+  deletedAt: z.iso.datetime({ offset: true }).nullable(),
+  updatedAt: z.iso.datetime({ offset: true }),
+} as const;
+
+type AvailabilityState = Readonly<z.infer<z.ZodObject<typeof packageAvailabilityShape>>>;
 
 type AvailabilityStateIssue = Readonly<{
   path: string[];
   message: string;
 }>;
 
-function representsSameInstant(left: string, right: string): boolean {
+/** Availability tokens name instants: one may be written with another offset or precision. */
+export function representsSameInstant(left: string, right: string): boolean {
   return Date.parse(left) === Date.parse(right);
 }
 
@@ -101,7 +99,7 @@ function collectAvailabilityStateIssues(
       message: 'Workshop package availability and deletion state must agree',
     });
   }
-  if ((state.availabilityRevision % 2 === 0) !== !withdrawn) {
+  if (isAvailableRevision(state.availabilityRevision) === withdrawn) {
     issues.push({
       path: ['availabilityRevision'],
       message: 'Available package revisions must be even and withdrawn revisions odd',
@@ -137,12 +135,8 @@ function addAvailabilityStateIssues(
 export const workshopPackageModerationStateSchemaV1 = z.object({
   packageRecordId: workshopModerationPackageRecordIdSchema,
   packageId: packageIdSchemaV1,
-  availability: workshopPackageAvailabilitySchema,
-  availabilityRevision: workshopPackageAvailabilityRevisionSchema,
-  availabilityUpdatedAt: workshopPackageAvailabilityUpdatedAtSchema,
-  deletedAt: z.iso.datetime({ offset: true }).nullable(),
+  ...packageAvailabilityShape,
   deletedByProfileId: workshopProfileIdSchema.nullable(),
-  updatedAt: z.iso.datetime({ offset: true }),
 }).superRefine((state, context) => {
   addAvailabilityStateIssues(state, context);
   if (
@@ -167,11 +161,7 @@ export const workshopPackageModerationMutationSchemaV1 = z.object({
 const workshopPackageModerationHttpStateSchemaV1 = z.object({
   packageRecordId: workshopModerationPackageRecordIdSchema,
   packageId: packageIdSchemaV1,
-  availability: workshopPackageAvailabilitySchema,
-  availabilityRevision: workshopPackageAvailabilityRevisionSchema,
-  availabilityUpdatedAt: workshopPackageAvailabilityUpdatedAtSchema,
-  deletedAt: z.iso.datetime({ offset: true }).nullable(),
-  updatedAt: z.iso.datetime({ offset: true }),
+  ...packageAvailabilityShape,
 }).superRefine((state, context) => {
   addAvailabilityStateIssues(state, context);
 });
@@ -189,32 +179,16 @@ export const workshopPackageModerationHttpResponseCodec =
     dataSchema: workshopPackageModerationHttpMutationSchemaV1,
   });
 
+/** The response state's schema has no operator profile, so parsing drops it. */
 export function projectWorkshopPackageModerationHttpMutation(
   mutation: WorkshopPackageModerationMutationV1,
 ): WorkshopPackageModerationHttpMutationV1 {
-  return workshopPackageModerationHttpMutationSchemaV1.parse({
-    sourceCommandSchemaVersion: mutation.sourceCommandSchemaVersion,
-    mutationId: mutation.mutationId,
-    changed: mutation.changed,
-    state: {
-      packageRecordId: mutation.state.packageRecordId,
-      packageId: mutation.state.packageId,
-      availability: mutation.state.availability,
-      availabilityRevision: mutation.state.availabilityRevision,
-      availabilityUpdatedAt: mutation.state.availabilityUpdatedAt,
-      deletedAt: mutation.state.deletedAt,
-      updatedAt: mutation.state.updatedAt,
-    },
-  });
+  return workshopPackageModerationHttpMutationSchemaV1.parse(mutation);
 }
 
 const workshopModerationAuditStateSchemaV1 = z.object({
-  availability: workshopPackageAvailabilitySchema,
-  availabilityRevision: workshopPackageAvailabilityRevisionSchema,
-  availabilityUpdatedAt: workshopPackageAvailabilityUpdatedAtSchema,
-  deletedAt: z.iso.datetime({ offset: true }).nullable(),
+  ...packageAvailabilityShape,
   deletedByProfileId: workshopProfileIdSchema.nullable(),
-  updatedAt: z.iso.datetime({ offset: true }),
 }).superRefine((state, context) => {
   addAvailabilityStateIssues(state, context);
   if (

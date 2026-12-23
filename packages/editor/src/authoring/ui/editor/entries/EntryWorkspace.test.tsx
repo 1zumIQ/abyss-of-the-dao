@@ -34,11 +34,14 @@ import { AutosaveStatus } from '../AutosaveStatus';
 import { EntryWorkspace } from './EntryWorkspace';
 import { EntryEditor } from './EntryEditor';
 import { TooltipProvider } from '@daoyuan/ui/tooltip';
+import { messages as assetMessages } from '../assets/messages';
 import { messages } from './messages';
 import { forgetRememberedState } from '@daoyuan/workshop-client/shell/use-remembered-state';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
+const tAssets = (key: keyof typeof assetMessages.en, parameters?: MessageParameters) =>
+  translate(assetMessages, 'en', key, parameters);
 const tAuthoring = (key: keyof typeof authoringMessages.en, parameters?: MessageParameters) =>
   translate(authoringMessages, 'en', key, parameters);
 // The Workshop shell catalog owns ConfirmDialog's default cancel label.
@@ -327,7 +330,7 @@ function entrySelectionButton(label: string): HTMLButtonElement {
 
 const scriptRowName = (label: string) => label;
 
-const nameField = () => screen.getByRole('textbox', { name: t('entryeditor.worldbookName') });
+const nameField = () => screen.getByRole('textbox', { name: t('fields.name') });
 const saveNow = () => screen.getByRole('button', { name: t('autosavestatus.saveChangesNow') });
 /** A row's reorder grip; Alt+Arrow keys on it move the entry one place. */
 const grip = (label: string, hidden = false) => screen.getByRole('button', {
@@ -522,7 +525,7 @@ describe('EntryWorkspace bulk deletion', () => {
 
       await user.click(bulkSelection());
 
-      expect(screen.queryByRole('textbox', { name: t('entryeditor.worldbookName') })).not.toBeInTheDocument();
+      expect(screen.queryByRole('textbox', { name: t('fields.name') })).not.toBeInTheDocument();
       expect(new URL(window.location.href).searchParams.has('entry')).toBe(false);
     });
 
@@ -684,7 +687,7 @@ describe('EntryWorkspace character switches', () => {
     renderWorkspace({ initialEntry: characterB('雪') });
     const rankings = screen.getByRole('switch', { name: t('fields.beautyRankings') });
     const encounters = screen.getByRole('switch', { name: t('fields.automaticEncounters') });
-    const enabled = screen.getByRole('switch', { name: t('worldbookfields.enableEntry') });
+    const enabled = screen.getByRole('switch', { name: t('fields.enabled') });
     expect(rankings).toBeChecked();
     expect(encounters).toBeChecked();
     await user.click(rankings);
@@ -704,13 +707,13 @@ describe('EntryWorkspace entry fields', () => {
       feedback: [{ entryId: entryA, pointer: '/content/worldbook/content', message: '正文资源引用无效' }],
       initialEntry: worldbookA(),
     });
-    const views = screen.getByRole('group', { name: t('worldbookfields.injectedContentView') });
+    const views = screen.getByRole('group', { name: t('fields.contentView') });
     fireEvent.click(within(views).getByRole('button', { name: markdownPreviewView }));
-    await screen.findByLabelText(t('worldbookfields.injectedContentMarkdownPreview'));
+    await screen.findByLabelText(t('fields.contentPreview'));
 
     fireEvent.click(screen.getByRole('button', { name: '正文资源引用无效' }));
 
-    const source = await screen.findByLabelText(t('worldbookfields.injectedContent'));
+    const source = await screen.findByLabelText(t('fields.content'));
     await waitFor(() => expect(source).toHaveFocus());
     expect(within(views).getByRole('button', { name: markdownSourceView })).toHaveAttribute('aria-pressed', 'true');
   });
@@ -731,18 +734,27 @@ describe('EntryWorkspace entry fields', () => {
   });
 
   it.each([
-    ['worldbook', 'entryeditor.worldbookName', () => worldbookA()],
-    ['character', 'entryeditor.characterName', () => characterB()],
-  ] as const)('leaves an unchanged %s name saved after blur', async (_kind, label, fixture) => {
+    ['worldbook', () => worldbookA()],
+    ['character', () => characterB()],
+  ] as const)('leaves an unchanged %s name saved after blur', async (_kind, fixture) => {
     renderWorkspace({ initialEntry: fixture() });
 
-    const name = screen.getByRole('textbox', { name: t(label) });
+    const name = nameField();
     fireEvent.focus(name);
     fireEvent.blur(name);
 
     expect(screen.queryByRole('button', { name: t('autosavestatus.saveChangesNow') })).not.toBeInTheDocument();
     await clock.advance(10_000);
     expect(api.updateEntry).not.toHaveBeenCalled();
+  });
+
+  it('finds an entry by its ID and ignores spaces around the search', () => {
+    renderWorkspace({ initialEntry: worldbookA() });
+
+    fireEvent.change(search(), { target: { value: ` ${entryA} ` } });
+
+    expect(entrySelectionButton('A')).toBeInTheDocument();
+    expect(screen.queryByText('Regex A')).not.toBeInTheDocument();
   });
 
   it('keeps unsaved selected content while searching and filtering the entry browser', async () => {
@@ -886,7 +898,7 @@ describe('EntryWorkspace entry fields', () => {
 
   describe('character names', () => {
     const invalidNameIssue = () => presentFindingCode('character_name_contains_forbidden_character', 'en');
-    const characterName = () => screen.getByRole('textbox', { name: t('entryeditor.characterName') });
+    const characterName = () => screen.getByRole('textbox', { name: t('fields.name') });
 
     async function enterName(user: ReturnType<typeof userEvent.setup>, value: string) {
       await user.clear(characterName());
@@ -1036,7 +1048,7 @@ describe('EntryWorkspace entry images', () => {
   async function addUploadedImage(file = new File(['portrait'], 'portrait.png', { type: 'image/png' })) {
     preparePortraitUpload();
     fireEvent.click(addImage());
-    fireEvent.drop(await screen.findByRole('button', { name: new RegExp(escapeRegExp(t('fields.pickerDrop')), 'u') }), {
+    fireEvent.drop(await screen.findByRole('button', { name: new RegExp(escapeRegExp(tAssets('imagepicker.dropImages')), 'u') }), {
       dataTransfer: { files: [file] },
     });
     await waitFor(() => expect(imageCard(1)).toBeInTheDocument());
@@ -1263,7 +1275,7 @@ describe('EntryWorkspace ordering coordination', () => {
     await waitFor(() => expect(savedStatus()).toBeInTheDocument());
 
     await act(async () => staleRead.resolve(entryReadModel(entryC, 'C', 1)));
-    await user.type(await screen.findByRole('textbox', { name: t('entryeditor.worldbookName') }), ' edited');
+    await user.type(await screen.findByRole('textbox', { name: t('fields.name') }), ' edited');
     await user.click(saveNow());
 
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
@@ -1553,7 +1565,7 @@ function renderSingleCharacter(editable = true) {
 }
 
 describe('EntryEditor single character', () => {
-  const characterName = () => screen.getByRole('textbox', { name: t('entryeditor.characterName') });
+  const characterName = () => screen.getByRole('textbox', { name: t('fields.name') });
   const primaryKeywords = () => screen.getByRole('textbox', { name: t('fields.addPrimaryKeyword') });
   const content = () => screen.getByRole('textbox', { name: t('fields.content') });
   const addImage = () => screen.getByRole('button', { name: t('fields.addImage') });
@@ -1589,7 +1601,7 @@ describe('EntryEditor single character', () => {
   });
 
   it.each([
-    ['entry ID', () => screen.queryByText(t('entryeditor.entryId'))],
+    ['entry ID', () => screen.queryByRole('button', { name: t('head.copyEntryId') })],
     ['entry menu', () => screen.queryByRole('button', { name: /^More actions for /u })],
     ['secondary keywords', () => screen.queryByRole('textbox', { name: t('fields.addSecondaryKeyword') })],
     ['entry note', () => screen.queryByRole('textbox', { name: t('fields.nameNote') })],

@@ -121,10 +121,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     )),
     readMaintenanceBase: promiseFunction(metadata.readMaintenanceBase),
     prepareMaintenanceRequest: promiseFunction(metadata.prepareMaintenanceRequest),
-    classifyFailure: (_phase: unknown, error: unknown) => classifyRegistryPublicationFailure(
-      options.publicationBusiness,
-      error,
-    ),
+    classifyFailure: (_phase: unknown, error: unknown) => classifyRegistryPublicationFailure(error),
     resolveConsumerCacheInvalidation: cacheInvalidation.resolveConsumerCacheInvalidation,
   });
 }

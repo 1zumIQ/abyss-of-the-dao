@@ -222,7 +222,7 @@ function release(
   dependencies: Readonly<Record<string, string>>,
   conflicts: Readonly<Record<string, string>> = {},
 ) {
-  return { version, displayName: `Release ${version}`, dependencies, conflicts };
+  return { version, displayName: `Release ${version}`, contentVersion: 1, counts: { worldbookEntries: 1 }, dependencies, conflicts };
 }
 
 function verifiedIndex(): VerifiedPinnedRegistryIndexV1 {
@@ -508,16 +508,6 @@ describe('local preview UI view models', () => {
             : item),
         }).success).toBe(false);
       }
-      const historical = {
-        ...graph,
-        nodes: graph.nodes.map(({ availableUpdateVersion: _update, statusLabels, ...rest }) => ({
-          ...rest,
-          statusLabels: statusLabels.filter((label) => label !== 'update-available'),
-        })),
-      };
-      expect(localPreviewGraphViewModelSchemaV1.parse(historical).nodes.every(
-        (item) => item.availableUpdateVersion === null,
-      )).toBe(true);
     }
   });
 
@@ -529,7 +519,8 @@ describe('local preview UI view models', () => {
 
     expect(graph.nodes.map(({ ownerId }) => ownerId)).not.toContain(REMOVED_ID);
     expect(graph.nodes.some(({ kind }) => kind !== 'core' && kind !== 'package')).toBe(false);
-    expect(graph.summary).toMatchObject({ packagesToInstall: 1, packagesToUninstall: 1 });
+    expect(unified.groups.map(({ groupId, items }) => [groupId, items.map(({ ownerId }) => ownerId)]))
+      .toEqual(expect.arrayContaining([['added', [ADDED_ID]], ['removed', [REMOVED_ID]]]));
     expect(graph.nodes.find(({ ownerId }) => ownerId === CORE_ID)).toMatchObject({
       nodeId: `core:${CORE_ID}`,
       kind: 'core',
@@ -550,7 +541,6 @@ describe('local preview UI view models', () => {
         ownerId: REMOVED_ID,
         kind: 'package',
         beforeVersion: '1.0.0',
-        status: { kind: 'removed' },
       }),
     ]);
     // The core's own entry switch is a settings change of the core, never a removal.
@@ -627,7 +617,7 @@ describe('local preview UI view models', () => {
       ranges: { actual: null, proposed: '>=5.2.0 <6.0.0' },
       attention: 'blocked',
     })]);
-    expect(graph.nodes.find(({ ownerId }) => ownerId === CHARACTER_PACKAGE_ID)).toMatchObject({ blocked: true });
+    expect(graph.nodes.find(({ ownerId }) => ownerId === CHARACTER_PACKAGE_ID)).toMatchObject({ attention: 'blocked' });
   });
 
   it('keeps the core and package roots with conflicts between visible endpoints', () => {
@@ -715,7 +705,7 @@ describe('local preview UI view models', () => {
     expect(graph.nodes.find(({ ownerId }) => ownerId === ADDED_ID)).toMatchObject({
       membership: { actual: false, proposed: true },
       change: 'added',
-      statusTokens: expect.arrayContaining(['proposed', 'added', 'blocked']),
+      attention: 'blocked',
       statusLabels: expect.arrayContaining(['installation-prepared', 'action-required']),
     });
     expect(graph.nodes.find(({ ownerId }) => ownerId === REMOVED_ID)).toBeUndefined();
@@ -724,7 +714,6 @@ describe('local preview UI view models', () => {
       change: 'version-changed',
       hardPinned: true,
       attention: 'conflict',
-      blocked: true,
     });
     expect(graph.nodes.find(({ ownerId }) => ownerId === CORE_ID)).toMatchObject({
       membership: { actual: true, proposed: true },
@@ -747,7 +736,6 @@ describe('local preview UI view models', () => {
       version: '1.0.0',
       availability: 'available',
       entries: [{
-        detailId: ENTRY_OLD,
         entryId: ENTRY_OLD,
         kind: 'regex',
         title: '上下文测试正则',
@@ -759,10 +747,6 @@ describe('local preview UI view models', () => {
         proposedEnabled: true,
         defaultEnabled: true,
         switchChangedFromActual: false,
-        diagnostics: [{
-          code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED',
-          effect: 'warning',
-        }],
       }],
     };
     const contentVerdict: LocalPreviewVerdictResultV1 = {
@@ -967,7 +951,7 @@ describe('local preview UI view models', () => {
         verification: 'core-unverified',
         attention: 'warning',
       });
-      expect(graph.nodes[0]).toMatchObject({ attention: 'warning', blocked: false });
+      expect(graph.nodes[0]).toMatchObject({ attention: 'warning' });
       expect(JSON.stringify(graph.nodes[0]!.label)).not.toContain(CONTEXT_ID);
     },
   );
@@ -1211,7 +1195,7 @@ describe('local preview UI view models', () => {
       ...resolved,
       overlay: {
         ...overlay,
-        highlightedNodeIds: ['package:missing'],
+        minimumConflict: { explicit: true, nodeIds: ['package:missing'], edgeIds: [], unresolvedRelationIds: [] },
       },
     })).toThrow();
     const nodeGroup = unified.groups.find(({ items }) => items.length > 0);
@@ -1267,7 +1251,6 @@ describe('local preview UI view models', () => {
           hasChanges: false,
           changedNodes: 0,
           changedEntries: 0,
-          unchangedNodes: graph.nodes.length,
         },
       },
     })).toThrow();

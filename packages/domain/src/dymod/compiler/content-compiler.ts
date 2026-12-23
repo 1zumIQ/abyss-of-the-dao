@@ -2,24 +2,21 @@ import 'server-only';
 
 import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/domain/dymod/markdown-link-policy';
 import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/domain/dymod/release-root-policy';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
   WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES,
 } from '@daoyuan/domain/assets';
-import { WORKSHOP_DYMOD_LIMITS, type WorkshopReleaseDocument } from '@daoyuan/domain/dymod/contracts';
+import { workshopReleaseImagesWithinLimits, type WorkshopReleaseDocument } from '@daoyuan/domain/dymod/contracts';
 import {
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   isNormalizedImageBlobId,
 } from '@daoyuan/domain/normalized-image';
 import {
-  projectPublishedWorldbookEntityV1,
   tryResolvePackageResourceReference,
   WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,
 } from '@daoyuan/domain/mod-content';
-import { normalizedTextSchema } from '@daoyuan/schema/text';
+import { normalizedTextSchema, compareBinaryText } from '@daoyuan/schema/text';
 import {
   lowerWorkshopEntryOrdering,
   lowestWorkshopEntryContentVersion,
@@ -29,6 +26,7 @@ import {
   workshopEntryOrders,
   isExactWorkshopOrder,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  workshopEntryContentSchemaAt,
 } from '@daoyuan/domain/entry-content';
 import { workshopReplacementDocument, type WorkshopEntryPatch } from '@daoyuan/domain/entry-patch';
 import {
@@ -39,7 +37,7 @@ import {
   workshopEntryArchivePath,
   workshopEntryDefaultEnabled,
 } from '@daoyuan/domain/entry-content/facts';
-import { lowerDownlevelExactly, lowestRepresentableDownlevel } from '@daoyuan/schema/versioned-envelope';
+import { lowerDownlevelExactly } from '@daoyuan/schema/versioned-envelope';
 import {
   inspectCssResourceReferences,
   inspectMarkdownResourceReferences,
@@ -66,14 +64,11 @@ import {
   dymodManifestPayloadSourceSchemaV3,
   readBackDymodManifestPayloadSource,
   type DymodManifestWire,
+  type DymodManifestPayloadSourceDownlevel,
 } from '@daoyuan/domain/dymod/manifest-wire';
 import { manifestPayloadSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
-  submissionContentDataSchemaV1,
-  submissionContentDataSchemaV2,
   submissionContentDataSchema,
-  legacySubmissionContentCodecV3,
   type SubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 
@@ -82,12 +77,9 @@ const UTF8_ENCODER = new TextEncoder();
 
 const verifiedPublicBlobsSchemaV1 = manifestPayloadSchemaV1.shape.blobs;
 
+/** The last check of the content before it is signed, whatever its caller has already parsed. */
 const compileDymodContentInputSchema = z.strictObject({
-  submissionContent: z.union([
-    submissionContentDataSchema,
-    submissionContentDataSchemaV2.transform((data) => legacySubmissionContentCodecV3.decode({ schemaVersion: 2, data }).data),
-    submissionContentDataSchemaV1.extend({ openingPresets: z.never().optional() }).transform((data) => legacySubmissionContentCodecV3.decode({ schemaVersion: 1, data }).data),
-  ]),
+  submissionContent: submissionContentDataSchema,
   verifiedPublicBlobs: verifiedPublicBlobsSchemaV1,
 });
 
@@ -144,10 +136,8 @@ function assertOrdering(content: SubmissionContentData): void {
   for (const [key, { entryIds }] of workshopEntryOrders(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, content.entries)) {
     if (!isExactWorkshopOrder(content.ordering[key], entryIds)) throw new DymodContentCompilerError('ORDERING_INVALID');
   }
-  if (
-    !isExactWorkshopOrder(content.ordering.styleOrder, Object.keys(content.styles))
-    || !isExactWorkshopOrder(content.ordering.openingPresetOrder, Object.keys(content.openingPresets))
-  ) {
+  // The submission schema already ties openingPresetOrder to its presets.
+  if (!isExactWorkshopOrder(content.ordering.styleOrder, Object.keys(content.styles))) {
     throw new DymodContentCompilerError('ORDERING_INVALID');
   }
 }
@@ -218,27 +208,6 @@ function buildAssetClosure(
   }
 
   return Object.freeze({ assetsById, assetsByPath, blobsById });
-}
-
-function assertPublicBlobReleaseLimits(publicBlobs: readonly VerifiedPublicBlob[]): void {
-  const distinctBlobBytes = new Map<string, number>();
-  for (const blob of publicBlobs) {
-    if (!distinctBlobBytes.has(blob.blobId)) {
-      distinctBlobBytes.set(blob.blobId, blob.byteLength);
-    }
-  }
-  if (
-    publicBlobs.length > WORKSHOP_DYMOD_LIMITS.imageCount
-    || publicBlobs.some((blob) => (
-      blob.width > WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
-      || blob.height > WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
-      || blob.byteLength > WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
-    ))
-    || [...distinctBlobBytes.values()].reduce((sum, byteLength) => sum + byteLength, 0)
-      > WORKSHOP_DYMOD_LIMITS.releaseImageBytes
-  ) {
-    throw new DymodContentCompilerError('CONTENT_LIMIT_EXCEEDED');
-  }
 }
 
 function resolveAssetDestination(
@@ -373,26 +342,16 @@ function compileAddition(
       referencedAssetIds,
       maxBytes,
     );
-    const projection = projectPublishedWorldbookEntityV1(
-      {
-        ...entry.content,
-        worldbook: {
-          ...entry.content.worldbook,
-          content: compiledContent,
-        },
-      },
-      (assetId) => {
+    const content = workshopEntryContentSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, 'published', entry.type).parse({
+      ...entry.content,
+      worldbook: { ...entry.content.worldbook, content: compiledContent },
+      images: entry.content.images.map(({ assetId, ...metadata }) => {
         const asset = assetsById.get(assetId);
-        if (asset === undefined) {
-          throw new DymodContentCompilerError('ASSET_CLOSURE_INVALID');
-        }
-        return asset.url;
-      },
-    );
-    projection.referencedAssetIds.forEach((assetId) => referencedAssetIds.add(assetId));
-    const content = 'injection' in entry.content && entry.content.injection !== undefined
-      ? { ...projection.content, injection: entry.content.injection }
-      : projection.content;
+        if (asset === undefined) throw new DymodContentCompilerError('ASSET_CLOSURE_INVALID');
+        referencedAssetIds.add(assetId);
+        return { url: asset.url, ...metadata };
+      }),
+    });
     return { ...entry, defaultEnabled, content };
   } catch (error) {
     if (error instanceof DymodContentCompilerError) throw error;
@@ -402,7 +361,7 @@ function compileAddition(
 
 function canonicalJsonBytes(value: unknown): Uint8Array {
   try {
-    return UTF8_ENCODER.encode(requireCanonicalJson(value));
+    return UTF8_ENCODER.encode(canonicalizeJson(value));
   } catch (error) {
     throw new DymodContentCompilerError('CONTENT_SERIALIZATION_FAILED', { cause: error });
   }
@@ -428,7 +387,7 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: Dym
     throw new DymodContentCompilerError('INPUT_INVALID', { cause: parsed.error });
   }
   const { submissionContent: content, verifiedPublicBlobs } = parsed.data;
-  assertPublicBlobReleaseLimits(verifiedPublicBlobs);
+  if (!workshopReleaseImagesWithinLimits(verifiedPublicBlobs)) throw new DymodContentCompilerError('CONTENT_LIMIT_EXCEEDED');
   assertOrdering(content);
   if (manifestVersion === 1 && (Object.keys(content.openingPresets).length !== 0
     || content.ordering.openingPresetOrder.length !== 0)) {
@@ -566,42 +525,25 @@ function resolveContentCompilerProfile(
 }
 
 /**
- * Profile v3 compiles the current Manifest v3 and emits the lowest registered
- * version that represents it exactly: Manifest v2 for entry-content 1. Sealed
- * replay passes the recorded version, which must still represent it exactly.
- */
-function compileProfileV3(rawInput: CompileDymodContentInput, manifestVersion?: 2 | 3): CompiledDymodContent {
-  const compiled = compileContent(rawInput, 3);
-  if (manifestVersion === 3) return compiled;
-  const source = compiled.manifestPayloadSource;
-  const reference = readBackDymodManifestPayloadSource(source);
-  if (!reference.success) throw new DymodContentCompilerError('INPUT_INVALID');
-  const lowered = manifestVersion === 2
-    ? lowerDownlevelExactly(dymodManifestPayloadSourceDownlevelV2, source, readBackDymodManifestPayloadSource, reference.data)
-    : lowestRepresentableDownlevel([dymodManifestPayloadSourceDownlevelV2], source, readBackDymodManifestPayloadSource, reference.data);
-  if (!lowered.success) {
-    if (manifestVersion === 2) throw new DymodContentCompilerError('INPUT_INVALID');
-    return compiled;
-  }
-  return Object.freeze({ ...compiled, manifestVersion: 2, manifestPayloadSource: Object.freeze(lowered.data) });
-}
-
-/**
- * Profile v4 compiles the current Manifest v4, whose images are package-keyed,
- * and emits the lowest registered version that represents it exactly: v2 or v3
- * when the release publishes no image. Sealed replay passes the recorded
+ * Profiles from v3 compile their own Manifest version and emit the lowest
+ * registered version that represents it exactly. Profile v3 lowers to v2 for
+ * entry-content 1; profile v4, whose images are package-keyed, lowers to v2 or
+ * v3 when the release publishes no image. Sealed replay passes the recorded
  * version, which must still represent it exactly.
  */
-function compileProfileV4(rawInput: CompileDymodContentInput, manifestVersion?: 2 | 3 | 4): CompiledDymodContent {
-  const compiled = compileContent(rawInput, 4);
-  if (manifestVersion === 4) return compiled;
+function compileTaggedProfile<Current extends 3 | 4>(
+  rawInput: CompileDymodContentInput,
+  current: Current,
+  downlevels: readonly DymodManifestPayloadSourceDownlevel[],
+  recorded: number | undefined,
+): CompiledDymodContent {
+  const compiled = compileContent(rawInput, current);
+  if (recorded === current) return compiled;
   const source = compiled.manifestPayloadSource;
   const reference = readBackDymodManifestPayloadSource(source);
   if (!reference.success) throw new DymodContentCompilerError('INPUT_INVALID');
-  const downlevel = dymodManifestPayloadSourceDownlevelFromV4.filter(({ schemaVersion }) => (
-    manifestVersion === undefined || schemaVersion === manifestVersion
-  ));
-  for (const version of downlevel) {
+  for (const version of downlevels) {
+    if (recorded !== undefined && version.schemaVersion !== recorded) continue;
     const lowered = lowerDownlevelExactly(version, source, readBackDymodManifestPayloadSource, reference.data);
     if (!lowered.success) continue;
     return Object.freeze({
@@ -610,7 +552,7 @@ function compileProfileV4(rawInput: CompileDymodContentInput, manifestVersion?: 
       manifestPayloadSource: Object.freeze(lowered.data),
     }) as CompiledDymodContent;
   }
-  if (manifestVersion !== undefined) throw new DymodContentCompilerError('INPUT_INVALID');
+  if (recorded !== undefined) throw new DymodContentCompilerError('INPUT_INVALID');
   return compiled;
 }
 
@@ -634,13 +576,13 @@ export function compileDymodContent(
   const { manifestVersion } = options;
   if (profile.schemaVersion === 4) {
     if (manifestVersion === 1) throw new DymodContentCompilerError('CONTENT_COMPILER_PROFILE_UNSUPPORTED');
-    return compileProfileV4(rawInput, manifestVersion);
+    return compileTaggedProfile(rawInput, 4, dymodManifestPayloadSourceDownlevelFromV4, manifestVersion);
   }
   // Only profile v4 names images by package-shared pathnames, in Manifest v4.
   if (manifestVersion === 4) throw new DymodContentCompilerError('CONTENT_COMPILER_PROFILE_UNSUPPORTED');
   if (profile.schemaVersion === 3) {
     if (manifestVersion === 1) throw new DymodContentCompilerError('CONTENT_COMPILER_PROFILE_UNSUPPORTED');
-    return compileProfileV3(rawInput, manifestVersion);
+    return compileTaggedProfile(rawInput, 3, [dymodManifestPayloadSourceDownlevelV2], manifestVersion);
   }
   // Profile v1 produced Manifest v1 and v2; profile v2 produced Manifest v2.
   const version = manifestVersion ?? profile.schemaVersion;
@@ -677,7 +619,7 @@ export function checkDymodContentWriterLimits(submissionContent: SubmissionConte
     byteLength: source.byteLength,
   }));
   try {
-    assertPublicBlobReleaseLimits(verifiedPublicBlobs);
+    if (!workshopReleaseImagesWithinLimits(verifiedPublicBlobs)) throw new DymodContentCompilerError('CONTENT_LIMIT_EXCEEDED');
   } catch {
     return 'undetermined';
   }

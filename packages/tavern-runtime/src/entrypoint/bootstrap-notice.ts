@@ -1,4 +1,4 @@
-import { findAccessibleParentWindow, isTavernChatWindow } from '@daoyuan/embed/host/parent-window';
+import { findTavernPageWindow } from '@daoyuan/embed/host/parent-window';
 import { connectTavernFrame } from '../host-operations/tavern-frame';
 import { tavernText } from '../messages';
 import { readHostFailureReason } from '../host-operations/report';
@@ -33,7 +33,7 @@ export function showWorkshopBootstrapFailure(
     const report = bootstrapFailureReport(failure, reference);
     const copy = (): void => {
       // The click lands on the Tavern page, which holds the gesture's activation.
-      const page = findAccessibleParentWindow(source, isTavernChatWindow)?.document.defaultView ?? source;
+      const page = findTavernPageWindow(source) ?? source;
       void copyWorkshopTavernFailureReport(page, report)
         .then((copied) => {
           if (copied) {

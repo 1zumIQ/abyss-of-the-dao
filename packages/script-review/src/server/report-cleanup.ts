@@ -57,12 +57,7 @@ const deleteReport = Effect.fn('script-review.report-cleanup.delete')(function* 
   item: ScriptReviewReportCleanupItem,
 ) {
   // The store's failures keep their identity: the cleanup classifies them by class and reports them as raised.
-  yield* deleteScriptReviewReport(store, {
-    packageRecordId: item.packageRecordId,
-    attemptId: item.attemptId,
-    submissionId: item.submissionId,
-    report: item.report,
-  }).pipe(Effect.timeoutOrElse({
+  yield* deleteScriptReviewReport(store, item).pipe(Effect.timeoutOrElse({
     duration: DELETE_TIMEOUT,
     orElse: () => Effect.fail(new ScriptReviewReportDeleteTimedOut()),
   }));

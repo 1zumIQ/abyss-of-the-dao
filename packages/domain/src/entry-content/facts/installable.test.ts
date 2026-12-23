@@ -6,10 +6,7 @@ import {
   installableWorkshopEntryKindsAt,
   workshopEntryKindsAt,
 } from '@daoyuan/domain/entry-content';
-import {
-  isWorkshopInstallableEntry,
-  workshopInstallableEntries,
-} from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopInstallableEntry } from '@daoyuan/domain/entry-content/facts';
 import { WORKSHOP_ENTRY_KIND_FACTS, WORKSHOP_ENTRY_KINDS } from '@daoyuan/domain/entry-content/kinds';
 
 describe('installable entry kinds', () => {
@@ -22,14 +19,7 @@ describe('installable entry kinds', () => {
     }
   });
 
-  it('keeps exactly the entries of installable kinds, in key order', () => {
-    const entries = Object.fromEntries(WORKSHOP_ENTRY_KINDS.map((type, index) => [
-      `entry-${String(index)}`,
-      { type },
-    ]));
-    const installable = WORKSHOP_ENTRY_KINDS.filter((kind) => WORKSHOP_ENTRY_KIND_FACTS[kind].installable);
-
-    expect(workshopInstallableEntries(entries).map(([, { type }]) => type)).toEqual(installable);
+  it('reads an entry as installable exactly when its kind is', () => {
     for (const type of WORKSHOP_ENTRY_KINDS) {
       expect(isWorkshopInstallableEntry({ type })).toBe(WORKSHOP_ENTRY_KIND_FACTS[type].installable);
     }

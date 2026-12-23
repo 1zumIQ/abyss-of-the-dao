@@ -4,12 +4,13 @@ import { promisify } from 'node:util';
 
 import { blocked } from '@daoyuan/cli/operation';
 import { requireCloudflareZoneId } from '@daoyuan/cli/target';
+import { createCloudflareWafSyncDependencies } from '@daoyuan/cloudflare-waf/sync';
+import { readWranglerAuthToken } from '@daoyuan/cloudflare-waf/waf-client';
 import type { ProvisionContext, ReleaseContext, ScriptsProvision } from '@daoyuan/app-manifest/provisions';
 
 import { buildScriptAssets, getScriptOutputPaths } from '../build/build-script-assets';
-import { readWranglerAuthToken } from '../cdn/script-cloudflare-auth';
 import { DEFAULT_SCRIPT_CDN_ORIGIN } from '../cdn/script-cdn-delivery';
-import { createCloudflareDependencies, syncScriptCdnCacheRules } from '../cdn/sync-script-cdn-cache';
+import { syncScriptCdnCacheRules } from '../cdn/sync-script-cdn-cache';
 import { readScriptsToolingEnv, scriptsToolingEnvMode } from '../env/load-env';
 import { releaseEnvFiles } from '../env/release-env';
 import { publishScriptAssets } from './publish-script-assets';
@@ -45,7 +46,6 @@ function scriptReleaseDependencies(context: ReleaseContext): ScriptReleaseDepend
         maxBuffer,
       });
       if (stderr) context.log(stderr);
-      return {};
     },
     publishAssets: (options) => publishScriptAssets({
       ...options,
@@ -98,7 +98,7 @@ export const scripts = {
     const environment = toolingEnvironment(context);
     const zone = requireCloudflareZoneId(zoneId, environment);
     try {
-      return { zoneId: zone, token: await readWranglerAuthToken({ repositoryRoot: context.repositoryRoot, environment }) };
+      return { zoneId: zone, token: await readWranglerAuthToken('@daoyuan/scripts', environment) };
     } catch {
       throw blocked('Cloudflare authentication is unavailable: run wrangler login or set CLOUDFLARE_API_TOKEN', {
         missing: ['CLOUDFLARE_API_TOKEN'],
@@ -108,6 +108,9 @@ export const scripts = {
   syncCacheRules: ({ apply, zoneId, token }, context) => syncScriptCdnCacheRules(
     apply,
     DEFAULT_SCRIPT_CDN_ORIGIN,
-    createCloudflareDependencies(zoneId, { token: Promise.resolve(token), log: context.log }),
+    {
+      ...createCloudflareWafSyncDependencies(zoneId, '@daoyuan/scripts', Promise.resolve(token)),
+      log: context.log,
+    },
   ),
 } satisfies ScriptsProvision<ReleaseScriptArgs>;

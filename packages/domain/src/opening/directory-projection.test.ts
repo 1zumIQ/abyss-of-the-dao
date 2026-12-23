@@ -64,6 +64,23 @@ describe('opening publication and author-preview projection', () => {
     }
     expect(openingDirectorySchemaV1.safeParse({ ...valid, schemaVersion: 2 }).success).toBe(false);
   });
+  it('measures a preset body without its directory coordinate against the preset size limit', () => {
+    const directory = buildOpeningDirectory([release()]);
+    const [preset] = directory.data.presets;
+    const { source: _source, ...body } = preset!;
+    const withClothing = (bytes: number) => {
+      const companions = Array.from({ length: Math.ceil(bytes / 2_000) }, (_, index) => ({
+        name: `甲${String(index)}`, clothing: 'x'.repeat(2_000),
+      }));
+      return { ...directory, data: { ...directory.data, presets: [{ ...body, source: 0, values: { ...body.values, companions } }, directory.data.presets[1]] } };
+    };
+    const sizeIssue = { path: ['data', 'presets', 0], message: 'Preset content exceeds 256 KiB' };
+
+    expect(openingDirectorySchemaV1.safeParse(withClothing(300 * 1_024)).error?.issues)
+      .toContainEqual(expect.objectContaining(sizeIssue));
+    expect(openingDirectorySchemaV1.safeParse(withClothing(200 * 1_024)).error?.issues)
+      .not.toContainEqual(expect.objectContaining(sizeIssue));
+  });
   it('injects trusted source identity, sorts sources deterministically and validates release ordering', () => {
     const first = release();
     const second = { ...release(), packageId: packageId.replace('.openings', '.zeta'), version: '2.0.0' };

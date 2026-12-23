@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  applauseCharacterIdOfEntry,
   builtinWikiEntryId,
   builtinWikiEntryNumber,
-  builtinWikiEntryReference,
   WIKI_ENTRY_KINDS,
   wikiEntryIdSchema,
   wikiEntryReferenceKey,
@@ -32,15 +30,6 @@ describe('Wiki entry identity', () => {
   });
 
   it('keys references by Dataset and entry', () => {
-    expect(wikiEntryReferenceKey(builtinWikiEntryReference('v55', 241))).toBe('builtin:v55 wiki:241');
-    expect(wikiEntryReferenceKey(builtinWikiEntryReference('v51', 241)))
-      .not.toBe(wikiEntryReferenceKey(builtinWikiEntryReference('v55', 241)));
-  });
-
-  it('maps only builtin characters to applause character IDs', () => {
-    expect(applauseCharacterIdOfEntry({ kind: 'character', id: 'wiki:241' })).toBe(241);
-    expect(applauseCharacterIdOfEntry({ kind: 'lore', id: 'wiki:241' })).toBeNull();
-    expect(applauseCharacterIdOfEntry({ kind: 'character', id: workshopEntryId })).toBeNull();
-    expect(applauseCharacterIdOfEntry({ kind: 'character', id: 'wiki:0' })).toBeNull();
+    expect(wikiEntryReferenceKey({ datasetId: 'builtin:v55', id: 'wiki:241' })).toBe('builtin:v55 wiki:241');
   });
 });

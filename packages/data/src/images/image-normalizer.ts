@@ -4,7 +4,6 @@ import { createHash } from 'node:crypto';
 
 import sharp, {
   type Metadata,
-  type Sharp,
   type SharpOptions,
   type WebpOptions,
 } from 'sharp';
@@ -30,11 +29,6 @@ export type StaticWebpNormalizationProfile = Readonly<{
   blurDataURLMaxLength: number;
 }>;
 
-export type SharpOperationRunner = <Result>(
-  pipeline: Sharp,
-  operation: () => Promise<Result>,
-) => Promise<Result>;
-
 export type NormalizedStaticWebp = Readonly<{
   bytes: Buffer;
   metadata: Readonly<{
@@ -47,22 +41,17 @@ export type NormalizedStaticWebp = Readonly<{
   }>;
 }>;
 
-const runDirectly: SharpOperationRunner = (_pipeline, operation) => operation();
-
 export function inspectStaticImage(
   sourceBytes: Uint8Array,
   decodeOptions: SharpOptions,
-  run: SharpOperationRunner = runDirectly,
 ): Promise<Metadata> {
-  const pipeline = sharp(sourceBytes, decodeOptions);
-  return run(pipeline, () => pipeline.metadata());
+  return sharp(sourceBytes, decodeOptions).metadata();
 }
 
 export function normalizeStaticWebp(
   sourceBytes: Uint8Array,
   profile: StaticWebpNormalizationProfile,
   decodeOptions: SharpOptions,
-  run: SharpOperationRunner = runDirectly,
 ): Promise<NormalizedStaticWebp> {
   return runPromise(Effect.gen(function* () {
     // Sharp removes source metadata unless keepMetadata()/withMetadata() is used.
@@ -71,13 +60,10 @@ export function normalizeStaticWebp(
       animated: false,
     }).autoOrient();
 
-    const imagePipeline = oriented.clone()
+    const image = yield* awaitPort(oriented.clone()
       .resize(profile.image.resize)
-      .webp(profile.image.webp);
-    const image = yield* awaitPort(run(
-      imagePipeline,
-      () => imagePipeline.toBuffer({ resolveWithObject: true }),
-    ));
+      .webp(profile.image.webp)
+      .toBuffer({ resolveWithObject: true }));
     if (
       image.info.format !== 'webp'
       || image.info.width === undefined
@@ -86,13 +72,10 @@ export function normalizeStaticWebp(
       return yield* Effect.fail(new Error('Image normalization did not produce a valid static WebP'));
     }
 
-    const lqipPipeline = oriented.clone()
+    const lqip = yield* awaitPort(oriented.clone()
       .resize(profile.lqip.resize)
-      .webp(profile.lqip.webp);
-    const lqip = yield* awaitPort(run(
-      lqipPipeline,
-      () => lqipPipeline.toBuffer({ resolveWithObject: true }),
-    ));
+      .webp(profile.lqip.webp)
+      .toBuffer({ resolveWithObject: true }));
     if (
       lqip.info.format !== 'webp'
       || lqip.info.width === undefined

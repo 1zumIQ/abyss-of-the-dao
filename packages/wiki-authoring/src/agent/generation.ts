@@ -9,11 +9,14 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   agentBudgetExhausted,
   agentConversationFailure,
+  agentPromptTimeout,
   runAgentConversation,
   type AgentAnswerVerdict,
   type AgentConversationBudget,
   type AgentConversationFailure,
   type AgentConversationStep,
+  type AgentStepPolicy,
+  type AgentWorkflowStep,
 } from '@daoyuan/agent-runtime/conversation';
 import type { AgentDuration } from '@daoyuan/agent-runtime/model-retry';
 import {
@@ -25,10 +28,7 @@ import {
 import { NO_AGENT_MODEL_USAGE, readAgentModelUsage, type AgentModelUsage } from '@daoyuan/agent-runtime/usage';
 import type { AgentWorkspaceFile } from '@daoyuan/agent-runtime/workspace';
 import type { ManagedImage } from '@daoyuan/content/images';
-import {
-  WORKSHOP_RELEASE_ENTRY_ID_PREFIX,
-  WORKSHOP_UUID_PATTERN,
-} from '@daoyuan/content/workshop-identity';
+import { WORKSHOP_UUID_PATTERN, workshopEntryId } from '@daoyuan/content/workshop-identity';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -270,7 +270,7 @@ export type WikiGenerationStartRuntime = Readonly<{
 function workflowStep<A>(
   step: WikiGenerationStep,
   name: string,
-  policy: WikiGenerationStepPolicy,
+  policy: AgentStepPolicy,
   body: Effect.Effect<A, unknown>,
 ): Effect.Effect<A, unknown> {
   return portStep((signal) => step.do(name, policy, () => runPromise(body, { signal })));
@@ -505,19 +505,9 @@ export function startWikiGeneration(
 
 // --- Running a lane ---
 
-export type WikiGenerationStepPolicy = Readonly<{
-  retries: Readonly<{ limit: number; delay: AgentDuration; backoff: 'exponential' }>;
-  timeout: AgentDuration;
-}>;
-
-/** The durable step surface a lane sequences; the App adapts its Workflow step to it. */
-export type WikiGenerationStep = Readonly<{
-  do<Result>(name: string, policy: WikiGenerationStepPolicy, callback: () => Promise<Result>): Promise<Result>;
+/** The durable step surface a lane sequences, which also waits between attempts. */
+export type WikiGenerationStep = AgentWorkflowStep & Readonly<{
   sleep(name: string, duration: AgentDuration): Promise<void>;
-  prompt<Schema extends z.ZodObject>(
-    name: string,
-    options: Readonly<{ prompt: string; output: Schema; timeout: AgentDuration }>,
-  ): Promise<z.infer<Schema>>;
 }>;
 
 /** What a lane's Agent is prepared with before its first group. */
@@ -687,7 +677,7 @@ const POLICIES = {
   // A release published moments ago may not be readable yet; the retries wait for it.
   prepare: { retries: { limit: 4, delay: '30 seconds', backoff: 'exponential' }, timeout: '15 minutes' },
   stage: { retries: { limit: 2, delay: '30 seconds', backoff: 'exponential' }, timeout: '15 minutes' },
-} as const satisfies Record<string, WikiGenerationStepPolicy>;
+} as const satisfies Record<string, AgentStepPolicy>;
 
 /** Image preparation stops at a batch; a lane repeats it this many times at most. */
 const IMAGE_PREPARATION_ROUNDS = 40;
@@ -717,11 +707,6 @@ function selectionOutcome(
     case 'not_found': return { entryId, status: 'failed', reason: 'not_found' };
     case 'rejected': return { entryId, status: 'failed', reason: result.reason };
   }
-}
-
-function promptTimeout(minutes: number): AgentDuration {
-  const bounded = Math.min(Math.max(Math.trunc(minutes) || 1, 1), WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES);
-  return bounded === 1 ? '1 minute' : `${bounded} minutes`;
 }
 
 type Prepared = Readonly<{
@@ -829,7 +814,7 @@ export function runWikiGenerationLane(
           const problems = (check.refused.get(entryId) ?? []).slice(0, RETURNED_PROBLEMS_PER_ENTRY);
           byEntry.set(entryId, { entryId, status: 'refused', problems });
         } else {
-          const source = document === null ? null : wikiSourceEntry(document, `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`);
+          const source = document === null ? null : wikiSourceEntry(document, workshopEntryId(entryId));
           if (source === null) {
             byEntry.set(entryId, { entryId, status: 'failed', reason: 'not_found' });
             continue;
@@ -928,7 +913,7 @@ export function runWikiGenerationLane(
         if (document === null) return yield* Effect.fail(new Error(`Release ${input.version} of ${input.packageId} is not available`));
         const outcomes: WikiGenerationEntryOutcome[] = [];
         for (const entryId of laneEntryIds) {
-          const source = wikiSourceEntry(document, `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`);
+          const source = wikiSourceEntry(document, workshopEntryId(entryId));
           if (source === null) continue;
           const outcome = yield* portStep(() => runtime.refreshImages({
             runId: input.runId,
@@ -1044,7 +1029,7 @@ export function runWikiGenerationLane(
           do: (name, callback) => step.do(`${label}: ${name}`, POLICIES.stage, callback),
           prompt: (name, { timeoutMinutes, ...prompt }) => step.prompt(`${label}: ${name}`, {
             ...prompt,
-            timeout: promptTimeout(timeoutMinutes),
+            timeout: agentPromptTimeout(timeoutMinutes, WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES),
           }),
         };
         const outcomes = yield* portStep((signal) => runAgentConversation<typeof wikiGroupAnswerSchema, WikiGenerationEntryOutcome[]>(conversationStep, {

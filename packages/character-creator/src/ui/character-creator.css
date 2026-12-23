@@ -44,7 +44,7 @@
    (menu select, search, sheet cell) overrides them without fighting the selector list. */
 .cc-root :where(input:not([type="radio"], [type="checkbox"], [type="file"]), textarea, select):where(:not(.cc-cell__input, .cc-editor-panel__text)) {
   appearance: none; inline-size: 100%; min-inline-size: 0; min-block-size: 2.25rem;
-  border: 1px solid var(--input, var(--line-strong)); background: var(--panel-soft); color: var(--text);
+  border: 1px solid var(--input); background: var(--panel-soft); color: var(--text);
   border-radius: var(--radius-md); padding: .375rem .75rem; box-shadow: none;
 }
 .cc-root :where(input, textarea, select):where(:not(.cc-cell__input, .cc-editor-panel__text)):hover:enabled { border-color: color-mix(in srgb, var(--text) 28%, var(--line-strong)); }
@@ -71,7 +71,7 @@
 .cc-root .cc-button:active:enabled { transform: scale(.96); }
 .cc-root .cc-button--primary { color: var(--primary-foreground); background: var(--gold); border-color: var(--gold); }
 .cc-root .cc-button--primary:hover:enabled { background: var(--gold-bright); border-color: var(--gold-bright); }
-.cc-root :is(.cc-button--outline, .cc-button--quiet) { border-color: var(--button-border, var(--line-strong)); background: transparent; }
+.cc-root :is(.cc-button--outline, .cc-button--quiet) { border-color: var(--button-border); background: transparent; }
 .cc-root :is(.cc-button--outline, .cc-button--quiet):hover:enabled { background: var(--accent); }
 .cc-root .cc-button--quiet { color: var(--text-muted); }
 .cc-root .cc-button--ghost { background: transparent; color: var(--text-muted); }
@@ -279,7 +279,7 @@ section.cc-panel__editor { display: flex; flex-direction: column; gap: .5rem; }
 /* Details break between their parts, not inside a word; only a word longer than the whole line breaks where it
    must, so it stays inside the item. */
 :is(.cc-row__meta, .cc-fortune__kind, .cc-companion__meta) { min-inline-size: 0; color: var(--text-faint); font: 400 var(--text-xs)/1.4 var(--cc-sans); letter-spacing: 0; overflow-wrap: anywhere; word-break: keep-all; }
-.cc-fortune__kind { color: var(--chart-3, var(--info)); }
+.cc-fortune__kind { color: var(--chart-3); }
 .cc-fortune--true .cc-fortune__kind, .cc-chosen__item .cc-fortune__kind { color: var(--gold); }
 :is(.cc-row__text, .cc-fortune__text) { grid-column: 1 / -1; grid-row: 2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text-muted); font-size: var(--text-xs); line-height: 1.65; }
 :is(.cc-row--open .cc-row__text, .cc-fortune--open .cc-fortune__text) { display: block; overflow: visible; color: var(--text); font-size: var(--text-sm); line-height: 1.75; white-space: pre-wrap; }
@@ -417,8 +417,8 @@ section.cc-panel__editor { display: flex; flex-direction: column; gap: .5rem; }
 .cc-pending h2 { margin-block-end: .25rem; }
 .cc-pending__status { margin-block-start: .75rem; }
 .cc-editor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; margin-block-start: 1rem; }
-.cc-root .cc-error { color: var(--destructive, var(--warning)); margin-block-start: .5rem; font-size: var(--text-xs); }
-.cc-feedback { padding: .75rem .875rem; border: 1px solid color-mix(in srgb, var(--destructive, var(--warning)) 30%, var(--line)); border-radius: var(--radius-md); background: var(--panel-soft); font-size: var(--text-sm); }
+.cc-root .cc-error { color: var(--destructive); margin-block-start: .5rem; font-size: var(--text-xs); }
+.cc-feedback { padding: .75rem .875rem; border: 1px solid color-mix(in srgb, var(--destructive) 30%, var(--line)); border-radius: var(--radius-md); background: var(--panel-soft); font-size: var(--text-sm); }
 .cc-feedback ul { margin-block-start: .375rem; padding-inline-start: 1.125rem; color: var(--text-muted); font-size: var(--text-xs); }
 .cc-failure__outcome { margin-block-start: .375rem; font-size: var(--text-xs); }
 .cc-failure__reference { display: flex; flex-wrap: wrap; gap: .25rem .5rem; margin-block-start: .375rem; font-size: var(--text-xs); }
@@ -481,14 +481,6 @@ section.cc-panel__editor { display: flex; flex-direction: column; gap: .5rem; }
 .cc-value-field dd { min-inline-size: 0; font-size: var(--text-sm); }
 .cc-value-field .cc-prose { line-height: 1.7; }
 .cc-value-toggle { margin-block-start: .375rem; }
-.cc-meta { justify-content: flex-start; gap: .125rem .375rem; font-size: .75rem; }
-.cc-value-fields { display: flex; flex-wrap: wrap; gap: .375rem 1rem; margin-block-start: .5rem !important; }
-.cc-value-field { display: flex; flex-wrap: wrap; align-items: baseline; gap: .375rem; min-inline-size: 0; max-inline-size: 100%; }
-.cc-value-field--wide { display: block; flex-basis: 100%; margin-block-start: .25rem; }
-.cc-value-field dt { flex: 0 0 auto; color: var(--text-faint); font-size: .75rem; }
-.cc-value-field--wide dt { margin-block-end: .125rem; }
-.cc-value-field dd { min-inline-size: 0; font-size: var(--text-sm); }
-.cc-value-field .cc-prose { line-height: 1.7; }
 .cc-root .cc-value-disclosure summary { display: block; min-block-size: 0; padding: 0; list-style: none; }
 .cc-value-disclosure summary::-webkit-details-marker { display: none; }
 .cc-value-disclosure__preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; color: var(--text); line-height: 1.7; }
@@ -497,7 +489,7 @@ section.cc-panel__editor { display: flex; flex-direction: column; gap: .5rem; }
 .cc-value-disclosure__collapse { display: none; }
 .cc-value-disclosure[open] .cc-value-disclosure__preview, .cc-value-disclosure[open] .cc-value-disclosure__expand { display: none; }
 .cc-value-disclosure[open] .cc-value-disclosure__collapse { display: inline-flex; }
-.cc-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem .625rem; color: var(--text-muted); font-size: var(--text-xs); }
+.cc-meta { display: flex; justify-content: flex-start; flex-wrap: wrap; align-items: baseline; gap: .125rem .625rem; color: var(--text-muted); font-size: var(--text-xs); }
 .cc-meta a { display: inline; }
 .cc-meta__label { flex: 0 0 auto; }
 .cc-meta__value { color: var(--text); }
@@ -553,7 +545,7 @@ section.cc-panel__editor { display: flex; flex-direction: column; gap: .5rem; }
 .cc-dialog-section .cc-field { margin-block-start: 1rem; }
 .cc-file-input { display: flex; flex-direction: column; gap: .5rem; margin-block: 1rem; }
 .cc-file-input input { min-inline-size: 0; max-inline-size: 100%; color: var(--text-muted); }
-.cc-file-input input::file-selector-button { min-block-size: 2rem; padding: 0 .875rem; border: 1px solid var(--button-border, var(--line-strong)); border-radius: var(--radius-full); color: var(--text); background: transparent; font: inherit; cursor: pointer; margin-inline-end: .75rem; }
+.cc-file-input input::file-selector-button { min-block-size: 2rem; padding: 0 .875rem; border: 1px solid var(--button-border); border-radius: var(--radius-full); color: var(--text); background: transparent; font: inherit; cursor: pointer; margin-inline-end: .75rem; }
 .cc-import-item { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: .875rem; border-block-start: 1px solid var(--line); }
 .cc-import-item .cc-button { flex-shrink: 0; }
 

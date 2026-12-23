@@ -17,11 +17,10 @@ import {
   type WorkshopAuthoringCommand,
 } from '@daoyuan/editor/authoring/server/section-commands';
 
-import type { AuthoringMutationBody } from './mutation-http';
 import { createWorkshopSectionMutationExecutor } from './section-mutation-executor';
 
 /** One of the commands a table of cases runs, whatever its contract. */
-type SectionCommand = WorkshopAuthoringCommand<AuthoringMutationBody>;
+type SectionCommand = WorkshopAuthoringCommand;
 
 const operations = vi.hoisted(() => ({
   updateBasic: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').updateWorkshopDraftBasic>(),
@@ -72,7 +71,7 @@ function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction>
   return {
     readActor: vi.fn(async () => actor),
     async withExistingActor(_request, callback) {
-      return { actor, created: false, lookupKeyRotated: false, result: await callback(actor, transaction) };
+      return { actor, result: await callback(actor, transaction) };
     },
     async withMutationActor<Result>(
       _request: Request,
@@ -80,7 +79,7 @@ function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction>
     ) {
       const decision = await mutation(actor, transaction);
       if (decision.status === 'rollback') throw decision.error;
-      return { actor, created: false, lookupKeyRotated: false, result: decision.value };
+      return { actor, result: decision.value };
     },
   };
 }

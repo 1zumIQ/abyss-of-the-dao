@@ -51,16 +51,12 @@ function mutationIdentity(): WorkshopRequestIdentity<typeof transaction> {
       if (decision.status === 'rollback') throw decision.error;
       return {
         actor,
-        created: false,
-        lookupKeyRotated: false,
         result: decision.value,
       };
     },
     async withExistingActor(_request, callback) {
       return {
         actor,
-        created: false,
-        lookupKeyRotated: false,
         result: await callback(actor, transaction),
       };
     },
@@ -114,13 +110,10 @@ describe('Workshop image asset operations', () => {
       generateId: () => expiryOutboxId,
     });
     const command: AttachNormalizedImageCommandV1 = {
-      schemaVersion: 1,
-      data: {
-        draftId,
-        uploadIntentId,
-        expectedRevision: 2,
-        operation: { kind: 'replace', assetId },
-      },
+      draftId,
+      uploadIntentId,
+      expectedRevision: 2,
+      operation: { kind: 'replace', assetId },
     };
 
     await operations.attachImage(request, command, environment);
@@ -148,13 +141,10 @@ describe('Workshop image asset operations', () => {
     );
 
     const response = await operations.beginUpload(request, {
-      schemaVersion: 1,
-      data: {
-        draftId,
-        clientRequestId,
-        declaredByteLength: 128,
-        declaredMediaType: 'image/png',
-      },
+      draftId,
+      clientRequestId,
+      declaredByteLength: 128,
+      declaredMediaType: 'image/png',
     }, environment);
 
     expect(beginUpload).toHaveBeenCalledWith(transaction, expect.objectContaining({
@@ -195,10 +185,7 @@ describe('Workshop image asset operations', () => {
       blobPlatform,
     });
 
-    await expect(operations.getPrivatePreview(request, {
-      schemaVersion: 1,
-      data: { privateObjectId },
-    }, environment)).rejects.toEqual(expect.objectContaining({
+    await expect(operations.getPrivatePreview(request, { privateObjectId }, environment)).rejects.toEqual(expect.objectContaining({
       code: 'PRIVATE_IMAGE_NOT_FOUND',
     } satisfies Partial<WorkshopImageError>));
     expect(get).not.toHaveBeenCalled();

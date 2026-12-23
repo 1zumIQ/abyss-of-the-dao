@@ -3,7 +3,6 @@ import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts
 import {
   addReleaseEntryIssues,
   type ReleaseDocumentRefinementInput,
-  workshopPackageOrderingSchemaAt,
   workshopReleaseAssetShapeV1,
   workshopReleaseDocumentFieldsV1,
   normalizeWorkshopReleaseDocument,
@@ -27,14 +26,12 @@ import {
   workshopEntryKindsAt,
   type WorkshopEntryContentVersion,
   type WorkshopEntryKind,
+  workshopPackageOrderingSchemaAt,
 } from '@daoyuan/domain/entry-content';
 import { lowerDownlevelExactly, type DownlevelVersion } from '@daoyuan/schema/versioned-envelope';
 
-import {
-  ReleaseDocumentSchemaVersion,
-  addRegistryRelationIssues,
-  registryRelationMapSchemaV1,
-} from './snapshot-common';
+import { ReleaseDocumentSchemaVersion, addRegistryRelationIssues } from './snapshot-common';
+import { relationMapSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 import {
   workshopDymodReleaseAssetPathnameSchemaV2,
   readWorkshopDymodReleaseAssetIdentity,
@@ -68,8 +65,8 @@ function addReleaseDocumentAssetIssues(
 
 const releaseDocumentObjectBaseShape = {
   ...workshopReleaseDocumentFieldsV1,
-  dependencies: registryRelationMapSchemaV1,
-  conflicts: registryRelationMapSchemaV1,
+  dependencies: relationMapSchemaV1,
+  conflicts: relationMapSchemaV1,
   entries: z.record(entryIdSchema, workshopReleaseDocumentEntrySchemaV1)
     .refine(
       (entries) => Object.keys(entries).length > 0,
@@ -232,8 +229,6 @@ export const releaseDocumentPersistedWireSchema = createRegistryLosslessCanonica
   { maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES },
 );
 
-/** Entries representable by the shipped v1/v2 contracts; they never include scripts. */
-export type ReleaseDocumentEntryV1 = z.infer<typeof workshopReleaseDocumentEntrySchemaV1>;
 export type ReleaseDocumentWireV1 = z.infer<typeof releaseDocumentWireSchemaV1>;
 /**
  * A verified ReleaseDocument read as current: every entry ordering present,

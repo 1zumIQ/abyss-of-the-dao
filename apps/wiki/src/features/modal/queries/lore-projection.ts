@@ -20,20 +20,21 @@ export type ModalLoreRouteData = {
 
 export function getModalLoreRouteData(
   catalog: CatalogReader,
-  versionValue: unknown,
+  version: VersionKey,
   rawCategory: string,
   rawEntry: string,
 ): Promise<ModalLoreRouteData | null> {
   return runPromise(Effect.gen(function* () {
-    const loreData = yield* portStep(() => catalog.getLoreEntryData(versionValue, rawCategory, rawEntry));
+    const loreData = yield* portStep(() => catalog.getLoreEntryData(version, rawCategory, rawEntry));
     if (!loreData) return null;
-    const characterLinks = yield* portStep(() => catalog.getAllKnownCharacterLinks());
+    // As on the entry's page, the body links its own version's characters.
+    const characters = yield* portStep(() => catalog.getCharacterNavigationEntries(version));
 
     return {
-      version: loreData.version,
+      version,
       entry: loreData.entry,
       loreEntries: loreData.entries,
-      characterLinks,
+      characterLinks: characters.map(({ name, aliases }) => ({ name, aliases })),
     };
   }));
 }

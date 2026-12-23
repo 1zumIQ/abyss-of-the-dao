@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { ScriptReviewScriptSource } from '@daoyuan/script-review/server/persistence';
-
 import { readScriptReviewStageSources, readScriptReviewSubject } from './script-sources';
 import type { ScriptReviewStageInput } from './stages';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -18,36 +16,39 @@ const input: ScriptReviewStageInput = {
 function reader(read: unknown) {
   const opened = vi.fn(async () => ({ ok: true, value: async () => read }) as never);
   return {
-    persistence: { readSubmissionScripts: opened, readSubmissionReviewSubject: opened },
+    persistence: { readSubmissionReviewSubject: opened },
     runTransaction: <Result>(operation: (transaction: string) => Promise<Result>) => operation('transaction'),
   };
 }
 
-const sources: readonly ScriptReviewScriptSource[] = [
-  { entryId: added, content: 'render();' },
-  { entryId: replacement, content: 'patched();' },
-];
+const script = { name: 'Round counter', enabled: true, info: '', buttons: { enabled: false, buttons: [] }, data: {} };
+const subject = {
+  summary: 'A small package.',
+  readme: null,
+  scripts: [{ entryId: added, content: 'render();', ...script }, { entryId: replacement, content: 'patched();', ...script }],
+};
 
 describe('Script Review stage sources', () => {
   it('returns sources that cover every script entry, replacements included', async () => {
-    await expect(runPromise(readScriptReviewStageSources(reader({ ok: true, value: sources }), input)))
-      .resolves.toEqual({ ok: true, value: sources });
+    await expect(runPromise(readScriptReviewStageSources(reader({ ok: true, value: subject }), input))).resolves.toEqual({
+      ok: true,
+      value: [{ entryId: added, content: 'render();' }, { entryId: replacement, content: 'patched();' }],
+    });
   });
 
   it('refuses sources that omit a replacement the precheck verified', async () => {
-    await expect(runPromise(readScriptReviewStageSources(reader({ ok: true, value: [sources[0]] }), input)))
-      .resolves.toMatchObject({ ok: false, failure: { code: 'SCRIPT_REVIEW_SOURCE_UNAVAILABLE' } });
-    const subject = { summary: '', readme: null, scripts: [{ entryId: added }] };
-    await expect(runPromise(readScriptReviewSubject(reader({ ok: true, value: subject }), input)))
-      .resolves.toMatchObject({ ok: false, failure: { code: 'SCRIPT_REVIEW_SOURCE_UNAVAILABLE' } });
+    const incomplete = reader({ ok: true, value: { ...subject, scripts: subject.scripts.slice(0, 1) } });
+    const refused = { ok: false, reason: 'source_unavailable', failure: { code: 'SCRIPT_REVIEW_SOURCE_UNAVAILABLE' } };
+    await expect(runPromise(readScriptReviewStageSources(incomplete, input))).resolves.toMatchObject(refused);
+    await expect(runPromise(readScriptReviewSubject(incomplete, input))).resolves.toMatchObject(refused);
   });
 
   it.each([
-    ['replacement_original_unavailable', 'SCRIPT_REVIEW_REPLACEMENT_ORIGINAL_UNAVAILABLE'],
-    ['replacement_patch_invalid', 'SCRIPT_REVIEW_REPLACEMENT_PATCH_INVALID'],
-    ['data_integrity', 'SCRIPT_REVIEW_SOURCE_UNAVAILABLE'],
-  ] as const)('names a %s read as its finite failure', async (code, failureCode) => {
+    ['replacement_original_unavailable', 'replacement_original_unavailable', 'SCRIPT_REVIEW_REPLACEMENT_ORIGINAL_UNAVAILABLE'],
+    ['replacement_patch_invalid', 'replacement_patch_invalid', 'SCRIPT_REVIEW_REPLACEMENT_PATCH_INVALID'],
+    ['data_integrity', 'source_unavailable', 'SCRIPT_REVIEW_SOURCE_UNAVAILABLE'],
+  ] as const)('names a %s read by its recorded reason and finite failure', async (code, reason, failureCode) => {
     await expect(runPromise(readScriptReviewSubject(reader({ ok: false, code }), input)))
-      .resolves.toMatchObject({ ok: false, failure: { code: failureCode } });
+      .resolves.toMatchObject({ ok: false, reason, failure: { code: failureCode } });
   });
 });

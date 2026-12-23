@@ -25,6 +25,7 @@ import {
   type WorkshopConsumerReleaseContentClient,
 } from '@daoyuan/registry/client';
 import { formatBytes } from '@daoyuan/release-presentation/domain/format-bytes';
+import { uiMessages } from '@daoyuan/ui/messages';
 import { entryKindLabelForLocale, regexPlacementLabelsForLocale } from '@daoyuan/registry/domain/presentation';
 import type {
   ConsumerReleaseContentV1,
@@ -466,7 +467,7 @@ describe('ReleaseShowcase image assets', () => {
 
     expect(lightbox).toHaveAccessibleName('Asset 50');
     expect(within(lightbox).getByRole('img', { name: 'Asset 50' })).toBeInTheDocument();
-    expect(within(lightbox).getByRole('button', { name: t('next_image') })).toBeDisabled();
+    expect(within(lightbox).getByRole('button', { name: translate(uiMessages, 'en', 'nextImage') })).toBeDisabled();
     expect(within(assets).queryByRole('button', { name: NEXT_PAGE })).not.toBeInTheDocument();
   });
 });

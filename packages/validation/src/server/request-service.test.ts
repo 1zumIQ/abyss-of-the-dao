@@ -169,8 +169,6 @@ function requestIdentity(): WorkshopRequestIdentity<typeof transaction> {
     async withExistingActor(_request, callback) {
       return {
         actor,
-        created: false,
-        lookupKeyRotated: false,
         result: await callback(actor, transaction),
       };
     },
@@ -179,8 +177,6 @@ function requestIdentity(): WorkshopRequestIdentity<typeof transaction> {
       if (decision.status === 'rollback') throw decision.error;
       return {
         actor,
-        created: false,
-        lookupKeyRotated: false,
         result: decision.value,
       };
     },

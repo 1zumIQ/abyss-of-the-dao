@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ccText } from '../i18n';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import type { OpeningCoreVersion } from '@daoyuan/content/versioning/cards';
 import type { Companion, Fortune, Technique } from '@daoyuan/domain/opening/contracts';
 import type { OpeningDraft } from '@daoyuan/domain/opening/draft';
+import { openingModeRules } from '@daoyuan/rules/opening';
 import CcIcon from './CcIcon.vue';
 import FortuneBoard from './FortuneBoard.vue';
 import ItemEditorDialog from './ItemEditorDialog.vue';
@@ -13,6 +14,7 @@ import { presetTitleFor } from './fields';
 type Kind = 'techniques' | 'fortunes';
 const props = defineProps<{ draft: OpeningDraft; version: OpeningCoreVersion; disabled: boolean }>();
 const emit = defineEmits<{ add: [kind: Kind, item: Technique | Fortune]; replace: [kind: Kind, index: number, item: Technique | Fortune]; remove: [kind: Kind, index: number]; field: [field: 'protagonist.techniques' | 'protagonist.fortunes']; random: [draft: OpeningDraft, rolled: boolean, picked?: { name: string; selected: boolean }]; error: [error: unknown] }>();
+const rules = computed(() => openingModeRules(props.draft.mode));
 const editor = ref<{ kind: Kind; index?: number } | null>(null);
 /** One row at a time opens to its full description. */
 const openRow = ref<string | null>(null);
@@ -49,7 +51,7 @@ function meta(kind: Kind, item: Technique | Fortune) {
     :key="kind"
   >
     <section
-      v-if="kind === 'techniques' || draft.mode === 'simple' || draft.protagonist.fortunes.length"
+      v-if="kind === 'techniques' || rules.manualFortunes || draft.protagonist.fortunes.length"
       class="cc-panel"
       :aria-labelledby="`cc-${kind}-heading`"
     >
@@ -70,7 +72,7 @@ function meta(kind: Kind, item: Technique | Fortune) {
         />
       </div>
       <p
-        v-if="kind === 'fortunes' && draft.mode !== 'simple'"
+        v-if="kind === 'fortunes' && !rules.manualFortunes"
         class="cc-panel__note"
       >
         {{ ccText('This mode uses the original fortune rolls above. Added fortunes are skipped.') }}
@@ -131,7 +133,7 @@ function meta(kind: Kind, item: Technique | Fortune) {
         </div>
       </article>
       <button
-        v-if="kind === 'techniques' || draft.mode === 'simple'"
+        v-if="kind === 'techniques' || rules.manualFortunes"
         type="button"
         class="cc-add-row"
         :disabled="disabled"

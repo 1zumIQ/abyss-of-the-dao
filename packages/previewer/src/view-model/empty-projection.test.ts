@@ -28,9 +28,6 @@ describe('dependency-light empty local preview projection', () => {
         state: 'no-verdict',
         items: [],
         minimumConflict: null,
-        highlightedNodeIds: [],
-        highlightedEdgeIds: [],
-        highlightedUnresolvedRelationIds: [],
       },
     });
   });

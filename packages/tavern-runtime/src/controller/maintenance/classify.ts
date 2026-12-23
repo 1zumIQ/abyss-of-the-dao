@@ -1,19 +1,20 @@
-import type {
-  WorkshopTavernFailureDiagnostic,
-  WorkshopTavernInstallationOwnerV1,
-  WorkshopTavernInstallationReasonV1,
-  WorkshopTavernInstallationRecordActionV1,
-  WorkshopTavernInstallationStatusV1,
+import {
+  workshopTavernOwnerConcernsCurrentCard,
+  type WorkshopTavernFailureDiagnostic,
+  type WorkshopTavernInstallationOwnerV1,
+  type WorkshopTavernInstallationReasonV1,
+  type WorkshopTavernInstallationRecordActionV1,
+  type WorkshopTavernInstallationStatusV1,
 } from '@daoyuan/domain/tavern';
 
 import type {
   WorkshopTavernCharacterBindings,
-  WorkshopTavernCharacterLinks,
   WorkshopTavernInstallationScan,
   WorkshopTavernInstallationScanBook,
 } from '../../adapters';
+import type { WorkshopTavernCharacterLinks } from '../../shared/read-bridge';
 import {
-  WORKSHOP_TAVERN_WORLD_BOOK_PREFIX,
+  isWorkshopWorldbookName,
   workshopTavernCharacterLinkKey,
   type WorkshopTavernInstallationLedger,
 } from '../../domain';
@@ -42,6 +43,8 @@ export type ClassifiedInstallationRecord = Readonly<{
   /** The valid Binding's character, when the book has one valid control pair. */
   claimantId: string | null;
   ledger: WorkshopTavernInstallationLedger | null;
+  /** Every card's links are known and no other card links it, so deleting it cannot reach another card. */
+  exclusiveToCurrentCard: boolean;
   diagnostic?: WorkshopTavernFailureDiagnostic;
   actions: readonly WorkshopTavernInstallationRecordActionV1[];
 }>;
@@ -82,7 +85,7 @@ export function inspectCurrentCardOwnership(input: Readonly<{
   const unreadable = new Set(input.books.flatMap((book) => book.status === 'unreadable' ? [book.name] : []));
   // A capture fails on these links before it decides ownership.
   const linkBlocked = input.bindings.additional.some((name) => (
-    name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX) && (!existing.has(name) || unreadable.has(name))
+    isWorkshopWorldbookName(name) && (!existing.has(name) || unreadable.has(name))
   ));
   const ownership = inspectManagedWorldbook({
     characterId: input.characterId,
@@ -170,7 +173,7 @@ function classifyContext(observation: MaintenanceObservation): ClassifyContext {
   return {
     observation,
     scan,
-    currentLinks: new Set(scan.bindings.additional.filter((name) => name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX))),
+    currentLinks: new Set(scan.bindings.additional.filter(isWorkshopWorldbookName)),
     cardsByKey: new Map(links.cards.map((card) => [card.characterKey, card])),
     otherLinkers,
   };
@@ -307,6 +310,10 @@ function danglingDrafts(context: ClassifyContext): Draft[] {
     });
 }
 
+function isExclusive(context: ClassifyContext, draft: Draft): boolean {
+  return context.observation.links.complete && draft.linkedByOtherCards === 0;
+}
+
 /**
  * The repairs offered on one record. Each mirrors what the current card's
  * ownership postcondition needs: a claim of the current card is bound or
@@ -331,8 +338,7 @@ function recordActions(
     draft.kind === 'book'
     && draft.status !== 'unreadable'
     && context.observation.canDeleteWorldbooks
-    && context.observation.links.complete
-    && draft.linkedByOtherCards === 0
+    && isExclusive(context, draft)
     && !draft.primaryLink
   ) {
     actions.push('delete');
@@ -366,12 +372,13 @@ export function classifyInstallations(observation: MaintenanceObservation): Inst
     const diagnostic = record.diagnostic ?? links.diagnostic;
     return {
       ...record,
+      exclusiveToCurrentCard: isExclusive(context, draft),
       ...(diagnostic === undefined ? {} : { diagnostic }),
       actions,
     };
   });
   const relevant = (record: ClassifiedInstallationRecord) => (
-    record.owner.linkedByCurrentCard || record.owner.relation === 'current'
+    workshopTavernOwnerConcernsCurrentCard(record.owner)
   );
   const ownership = inspectCurrentCardOwnership(scan, observation.readControls);
   return {

@@ -65,7 +65,6 @@ export const ACTIVE_APPLAUSE_CHARACTERS = Object.freeze(
 
 const charactersById = new Map(APPLAUSE_CHARACTERS.map((character) => [character.characterId, character]));
 const charactersByName = new Map(APPLAUSE_CHARACTERS.map((character) => [character.name, character]));
-const publishedActiveIds = new Set(ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => characterId));
 
 export function getApplauseCharacterById(characterId: number): ApplauseCharacterIdentity | undefined {
   return charactersById.get(characterId);
@@ -78,7 +77,5 @@ export function getApplauseCharacterByName(name: string): ApplauseCharacterIdent
 
 export function getActiveApplauseCharacterById(characterId: number): ApplauseCharacterIdentity | undefined {
   const character = getApplauseCharacterById(characterId);
-  return character?.status === 'active' && publishedActiveIds.has(characterId)
-    ? character
-    : undefined;
+  return character?.status === 'active' ? character : undefined;
 }

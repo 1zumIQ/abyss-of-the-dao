@@ -8,7 +8,6 @@ import {
   workshopTavernVerificationPlan,
   workshopTavernEvidenceReleaseKeyV1,
   type WorkshopTavernApplyPlan,
-  type WorkshopTavernPlanReleaseV1,
 } from '@daoyuan/domain/tavern';
 import { findReplacementMismatch, missingReplacementProvider } from '@daoyuan/domain/entry-patch';
 import { isWorkshopEntityEntryKind, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
@@ -30,7 +29,7 @@ import {
   observedRegexEvidence,
   targetMaterializationFailure,
   entryKey,
-  type PlanEntryIdentity,
+  planIdentity,
   type ResolvedWorldbookEntry,
   type ResolvedRegexEntry,
   type ResolvedScriptEntry,
@@ -99,22 +98,6 @@ function assertSourceReplacements(capture: CaptureRecord, plan: WorkshopTavernAp
     return replacementFailure('replacement-content-mismatch', 'Plan source omits an installed replacement provider',
       missing.record.target, { contributors: [missing.ref] });
   }
-}
-
-function planIdentity(
-  release: WorkshopTavernPlanReleaseV1,
-  entry: Readonly<{
-    entryId: string;
-    kind: PlanEntryIdentity['kind'];
-  }>,
-): PlanEntryIdentity {
-  return {
-    packageId: release.packageId,
-    version: release.version,
-    artifactSha256: release.artifactSha256,
-    entryId: entry.entryId,
-    kind: entry.kind,
-  };
 }
 
 export function materializeApplySource(

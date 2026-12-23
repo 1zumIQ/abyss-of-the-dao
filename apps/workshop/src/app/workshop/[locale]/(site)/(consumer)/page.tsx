@@ -5,9 +5,6 @@ import { Suspense } from 'react';
 import { ConsumerDirectoryPageFallback } from '@daoyuan/registry/ui/client/directory/ConsumerDirectoryPage';
 import { messages } from '@/app/workshop/_lib/application-messages';
 
-import {
-  readWorkshopRuntimeEnvironment,
-} from '@daoyuan/schema/workshop-runtime-environment';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -23,10 +20,7 @@ export function generateMetadata({ params }: {
   return runPromise(Effect.gen(function* () {
     const locale = parseLocale((yield* portStep(() => params)).locale) ?? DEFAULT_LOCALE;
     return createWorkshopPageMetadata(
-      {
-        publicSiteOrigin: process.env.PUBLIC_SITE_ORIGIN,
-        runtimeEnvironment: readWorkshopRuntimeEnvironment(process.env) ?? undefined,
-      },
+      process.env.PUBLIC_SITE_ORIGIN,
       '/workshop',
       locale,
       {

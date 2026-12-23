@@ -1,4 +1,5 @@
 import {
+  encodeCandidateIds,
   TERM_CANDIDATE_IDS_ATTRIBUTE,
   TERM_ID_ATTRIBUTE,
   WIDGET_ID_ATTRIBUTE,
@@ -119,7 +120,7 @@ export function planHighlightDiff(options: PlanHighlightDiffOptions): HighlightD
   for (const span of desired) {
     let matched: Element | undefined;
     const sameIdentity = liveTermsByIdentity.get(
-      termIdentityKey(span.recordId, spanCandidateIdsAttribute(span), span.text),
+      termIdentityKey(span.recordId, encodeCandidateIds(span.candidateIds), span.text),
     ) ?? [];
     for (const term of sameIdentity) {
       if (usedTerms.has(term)) {
@@ -234,16 +235,9 @@ export function termMatchesSpan(
 ): boolean {
   return term.getAttribute(WIDGET_ID_ATTRIBUTE) === widgetId
     && term.getAttribute(TERM_ID_ATTRIBUTE) === span.recordId
-    && term.getAttribute(TERM_CANDIDATE_IDS_ATTRIBUTE) === spanCandidateIdsAttribute(span)
+    && term.getAttribute(TERM_CANDIDATE_IDS_ATTRIBUTE) === encodeCandidateIds(span.candidateIds)
     && term.textContent === span.text
     && termOwnsSpanText(snapshot, span, term);
-}
-
-/** The candidate ids attribute a term carries for a span: only an ambiguous span has one. */
-function spanCandidateIdsAttribute(span: CommittedTermSpan): string | null {
-  return span.candidateIds && span.candidateIds.length > 1
-    ? span.candidateIds.join('\n')
-    : null;
 }
 
 function termIdentityKey(recordId: string | null, candidateIds: string | null, text: string | null): string {

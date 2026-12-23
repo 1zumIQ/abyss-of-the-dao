@@ -11,7 +11,6 @@ import {
 import { workshopValidatedBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
-  hasNoQueryParameters,
   parseWorkshopJson,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
@@ -36,6 +35,8 @@ import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { hasNoQueryParameters } from '@daoyuan/http/request-body';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 // The route is the sole source of the draft ID for validation and submission.
 const draftMutationBodySchemaV1 = validateDraftCommandSchemaV1.extend({
@@ -56,7 +57,7 @@ export function createWorkshopValidationHttpHandlers(
   function mutate(request: Request, params: Promise<DynamicParameters>, operation: 'validate_draft' | 'submit_draft') {
     return runPromise(Effect.gen(function* () {
       const { environment } = dependencies;
-      if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') return workshopValidationHttpError('NOT_FOUND');
+      if (!isWorkshopZoneEnabled(environment)) return workshopValidationHttpError('NOT_FOUND');
       const denied = rejectWorkshopBrowserMutation(
         request, environment, 'validation', operation, workshopValidationHttpError,
       );
@@ -66,7 +67,7 @@ export function createWorkshopValidationHttpHandlers(
       if (!parameters) return workshopValidationHttpError('NOT_FOUND');
       if (!hasNoQueryParameters(request)) return workshopValidationHttpError('INVALID_REQUEST');
       const body = yield* parseWorkshopJson(request, draftMutationBodySchemaV1);
-      if (!body.ok) return workshopValidationHttpError(body.code, body.status);
+      if (!body.ok) return workshopValidationHttpError(body.code);
 
       return yield* portStep(() => respondWorkshopRoute('validation', Effect.gen(function* () {
         const command = { schemaVersion: body.value.schemaVersion, data: { ...body.value.data, draftId: parameters.draftId } };

@@ -2,9 +2,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ConcreteVersionKey as VersionKey } from '@daoyuan/content/versioning';
+import { generatedCatalogPath } from '@daoyuan/data/paths';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import type { TermRecord } from '@daoyuan/content/terms/index';
+import { characterTermRecordId, loreTermRecordId } from '@daoyuan/content/wiki-dataset/identity';
 import type { VersionedEnvelopeDecoder } from '@daoyuan/schema/versioned-envelope';
 
 import {
@@ -13,14 +15,13 @@ import {
   datasetLoreFileCodec,
   datasetLoreIndexCodec,
 } from '@daoyuan/data/artifacts';
+import { schemaVersionLabel } from '@daoyuan/schema/versioned-envelope';
 import {
   MAX_TERM_SUMMARY_CHARS,
   TERM_SUMMARY_PROMPT_VERSION,
 } from './prompt';
 import {
   TERM_SUMMARY_GENERATED_BY_BASELINE,
-  TERM_SUMMARY_GENERATED_BY_LLM,
-  TERM_SUMMARY_GENERATED_BY_MANUAL,
   termSummaryFileCodec,
   type TermSummaryEnvelope,
   type TermSummaryFile,
@@ -37,21 +38,17 @@ export type SourceRecord =
 
 /** Read the generated catalog records and their source timestamp from the same decoded indexes. */
 export function readTermCatalog(version: VersionKey, datasetRoot: string) {
-  const characterIndex = readVersionedArtifact(datasetPath(datasetRoot, version, 'index.json'), version, datasetIndexCodec);
-  const loreIndex = readVersionedArtifact(datasetPath(datasetRoot, version, 'lore', 'index.json'), version, datasetLoreIndexCodec);
+  const characterIndex = readVersionedArtifact(generatedCatalogPath(datasetRoot, version, 'index.json'), version, datasetIndexCodec);
+  const loreIndex = readVersionedArtifact(generatedCatalogPath(datasetRoot, version, 'lore', 'index.json'), version, datasetLoreIndexCodec);
   return {
     generatedAt: new Date(Math.max(Date.parse(characterIndex.generatedAt), Date.parse(loreIndex.generatedAt))).toISOString(),
     characters: characterIndex.characters.map(({ id }) => readVersionedArtifact(
-      datasetPath(datasetRoot, version, 'characters', `${id}.json`), version, datasetCharacterCodec,
+      generatedCatalogPath(datasetRoot, version, 'characters', `${id}.json`), version, datasetCharacterCodec,
     ).character),
     loreEntries: loreIndex.entries.map(({ id }) => readVersionedArtifact(
-      datasetPath(datasetRoot, version, 'lore', `${id}.json`), version, datasetLoreFileCodec,
+      generatedCatalogPath(datasetRoot, version, 'lore', `${id}.json`), version, datasetLoreFileCodec,
     ).entry),
   };
-}
-
-function datasetPath(datasetRoot: string, version: VersionKey, ...segments: string[]): string {
-  return path.join(datasetRoot, 'generated', 'catalog', version, ...segments);
 }
 
 function readVersionedArtifact<Data extends { sourceVersion: VersionKey }>(
@@ -71,10 +68,6 @@ function readVersionedArtifact<Data extends { sourceVersion: VersionKey }>(
     );
   }
   return decoded.data;
-}
-
-export function termSummaryOutputPath(outputRoot: string, version: VersionKey): string {
-  return path.join(outputRoot, 'data', 'catalog', 'versions', version, 'term-summaries.json');
 }
 
 export function termSummarySourceHash(source: SourceRecord): string {
@@ -138,12 +131,6 @@ export function validateTermSummaryFile({
     if (summaryRecord.generatedBy === TERM_SUMMARY_GENERATED_BY_BASELINE) {
       throw new Error(`baseline term summary rejected: ${version} ${record.id} ${record.title}`);
     }
-    if (
-      summaryRecord.generatedBy !== TERM_SUMMARY_GENERATED_BY_LLM
-      && summaryRecord.generatedBy !== TERM_SUMMARY_GENERATED_BY_MANUAL
-    ) {
-      throw new Error(`invalid term summary generator: ${version} ${record.id} ${record.title}`);
-    }
     if (summaryRecord.qualityIssues.length > 0) {
       throw new Error(
         `invalid term summary quality issues: ${version} ${record.id} ${record.title} ${summaryRecord.qualityIssues.join(', ')}`,
@@ -155,7 +142,7 @@ export function validateTermSummaryFile({
         `invalid term summary: ${version} ${record.id} ${record.title} ${diagnosticIssues.join(', ')}`,
       );
     }
-    summaries[record.id] = summaryRecord.summary.trim();
+    summaries[record.id] = summaryRecord.summary;
   }
 
   return summaries;
@@ -220,24 +207,34 @@ export function readTermSummaryFile(pathname: string): TermSummaryFile {
   return decodeTermSummaryFileJson(fs.readFileSync(pathname, 'utf8')).data;
 }
 
+/** A committed summary file, which must hold exactly the bytes `writeTermSummaryFile` would write. */
+export function readCanonicalTermSummaryFile(pathname: string): TermSummaryFile {
+  const file = readTermSummaryFile(pathname);
+  if (fs.readFileSync(pathname, 'utf8') !== serializeTermSummaryFile(file)) {
+    throw new Error(`Term summary file is not in its written form: ${pathname}`);
+  }
+  return file;
+}
+
 export function writeTermSummaryFile(outputPath: string, file: TermSummaryFile): void {
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   fs.writeFileSync(outputPath, serializeTermSummaryFile(file), 'utf8');
 }
 
-function sourceRecordsById(
+/** The enabled records of a version by their term record ID. */
+export function sourceRecordsById(
   characters: readonly CharacterRecord[],
   loreEntries: readonly LoreRecord[],
 ): Map<string, SourceRecord> {
   const sources = new Map<string, SourceRecord>();
   for (const character of characters) {
     if (character.enabled) {
-      sources.set(`character:${character.name}`, { kind: 'character', value: character });
+      sources.set(characterTermRecordId(character.name), { kind: 'character', value: character });
     }
   }
   for (const entry of loreEntries) {
     if (entry.enabled) {
-      sources.set(`lore:${entry.category}:${entry.id}`, { kind: 'lore', value: entry });
+      sources.set(loreTermRecordId(entry), { kind: 'lore', value: entry });
     }
   }
   return sources;
@@ -305,16 +302,6 @@ export function sortRecordMap(records: Record<string, TermSummaryRecord>): Recor
     sorted[key] = records[key];
   }
   return sorted;
-}
-
-function schemaVersionLabel(value: unknown): string {
-  if (!value || typeof value !== 'object' || !('schemaVersion' in value)) {
-    return 'missing';
-  }
-  const schemaVersion = value.schemaVersion;
-  return typeof schemaVersion === 'number' || typeof schemaVersion === 'string'
-    ? String(schemaVersion)
-    : 'invalid';
 }
 
 const recordIdCollator = new Intl.Collator('zh-Hans-CN');

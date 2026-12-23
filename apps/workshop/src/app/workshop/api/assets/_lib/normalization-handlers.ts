@@ -15,7 +15,7 @@ import { normalizeWorkshopImage } from '#workshop/provider/image-normalizer';
 import {
   createWorkshopBlobPlatform,
 } from '#workshop/provider/blob';
-import { withWorkshopDb } from '@/platform/database';
+import { createWorkshopTransactionRunner } from '@/platform/database';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { withFailurePhase } from '@daoyuan/monitoring/effect';
 
@@ -31,10 +31,7 @@ export const workshopAssetNormalizeUploadHandler =
       requestIdentity: createWorkshopRegistryBackedRequestIdentity(),
       blobPlatform: createWorkshopBlobPlatform(),
       normalizeImage: normalizeWorkshopImage,
-      runTransaction: operation => withWorkshopDb(
-        database => database.transaction(operation),
-        process.env,
-      ),
+      runTransaction: createWorkshopTransactionRunner(process.env),
       deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, process.env),
       runStage: (stage, operation) => withFailurePhase(operation, stage),
       // The settlement failure becomes the HTTP failure, whose phase names the

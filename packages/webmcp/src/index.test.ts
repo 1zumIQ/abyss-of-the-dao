@@ -266,7 +266,7 @@ describe('registerWebMcpTools', () => {
     controller.abort();
     finishFirstRegistration?.();
 
-    await expect(registration).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(registration).resolves.toBe(false);
     expect(attemptedTools).toEqual(['one']);
   });
 });

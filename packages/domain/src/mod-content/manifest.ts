@@ -1,5 +1,5 @@
 import semver from 'semver';
-import { replacementOwnerPolicy } from '@daoyuan/domain/entry-content/facts';
+import { requiresExactReplacementOwner } from '@daoyuan/domain/entry-content/facts';
 import { z } from 'zod';
 import {
   WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH,
@@ -9,12 +9,13 @@ import {
 import {
   workshopDymodManifestPayloadSchemaV1,
   workshopDymodManifestSchemaV1,
-  workshopDymodManifestSchemaV2 as dymodManifestSchemaV2,
-  workshopDymodManifestSchemaV3 as dymodManifestSchemaV3,
-  workshopDymodManifestSchemaV4 as dymodManifestSchemaV4,
+  type workshopDymodManifestSchemaV2,
+  type workshopDymodManifestSchemaV3,
+  type workshopDymodManifestSchemaV4,
 } from '@daoyuan/domain/dymod/contracts';
 
 import { packageIdentitySchemaV1 } from './primitives';
+import { semverRangeSchema } from './semver-policy';
 
 export {
   dlcPackageSchemaV1,
@@ -23,9 +24,6 @@ export {
   packageVersionSchema,
   publisherIdSchema,
 } from './primitives';
-export { dymodManifestSchemaV2, dymodManifestSchemaV3, dymodManifestSchemaV4 };
-
-export const DymodManifestSchemaVersion = 4 as const;
 
 /** The local name that ends a package's name, which versioned schemas never bounded. */
 export const packageLocalNameSchema = z.string().regex(WORKSHOP_PACKAGE_LOCAL_NAME_PATTERN);
@@ -40,24 +38,16 @@ export function replacementOwnerVersion(versions: readonly string[], range: stri
   return range ? semver.maxSatisfying([...versions], range) : null;
 }
 
-export { replacementOwnerPolicy, type ReplacementOwnerPolicy } from '@daoyuan/domain/entry-content/facts';
-
 function isExactOwnerVersion(value: string): boolean {
   return semver.valid(value) !== null;
 }
 
 export function replacementOwnerNeedsPin(
-  entry: Parameters<typeof replacementOwnerPolicy>[0],
+  entry: Parameters<typeof requiresExactReplacementOwner>[0],
   range: string,
 ): boolean {
-  return replacementOwnerPolicy(entry).kind === 'exact-version-required'
-    && !isExactOwnerVersion(range);
+  return requiresExactReplacementOwner(entry) && !isExactOwnerVersion(range);
 }
-
-export const semverRangeSchema = z.string().min(1).refine(
-  (value) => semver.validRange(value) !== null,
-  'Expected a valid SemVer range',
-);
 
 export const packageTypeSchemaV1 = z.enum(WORKSHOP_PACKAGE_TYPES);
 
@@ -87,26 +77,21 @@ export const manifestPayloadSchemaV1 = z.strictObject({
   })),
 });
 
-export const dymodManifestSchemaV1 = z.strictObject({
+/**
+ * The shape of Manifest v1 alone. Signed bytes are read with the schemas of
+ * `dymod/manifest-wire`, which also refuse keys that Zod cannot preserve.
+ */
+export const historicalManifestShapeSchemaV1 = z.strictObject({
   schemaVersion: z.literal(1),
   payload: manifestPayloadSchemaV1,
   signature: dymodSignatureSchemaV1,
 });
 
-export type DymodManifestV1 = z.infer<typeof dymodManifestSchemaV1>;
+export type DymodManifestV1 = z.infer<typeof historicalManifestShapeSchemaV1>;
 export type ManifestPayloadV1 = z.infer<typeof manifestPayloadSchemaV1>;
 export type PackageIdentityV1 = z.infer<typeof packageIdentitySchemaV1>;
-export type DymodManifestV2 = z.infer<typeof dymodManifestSchemaV2>;
+export type DymodManifestV2 = z.infer<typeof workshopDymodManifestSchemaV2>;
 export type ManifestPayloadV2 = DymodManifestV2['payload'];
-export type DymodManifestV3 = z.infer<typeof dymodManifestSchemaV3>;
+export type DymodManifestV3 = z.infer<typeof workshopDymodManifestSchemaV3>;
 export type ManifestPayloadV3 = DymodManifestV3['payload'];
-export type DymodManifestV4 = z.infer<typeof dymodManifestSchemaV4>;
-export type ManifestPayloadV4 = DymodManifestV4['payload'];
-
-export const dymodManifestWireSchema = z.discriminatedUnion('schemaVersion', [
-  dymodManifestSchemaV1,
-  dymodManifestSchemaV2,
-  dymodManifestSchemaV3,
-  dymodManifestSchemaV4,
-]);
-export type DymodManifestWire = z.infer<typeof dymodManifestWireSchema>;
+export type DymodManifestV4 = z.infer<typeof workshopDymodManifestSchemaV4>;

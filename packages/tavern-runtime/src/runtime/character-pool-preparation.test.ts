@@ -112,6 +112,18 @@ describe('effective character-pool slots', () => {
     ])).toEqual({ coreVersion: '5.3.0', slotIndexes: [1, 6] });
   });
 
+  it('reads a stored switch as SillyTavern does: only a truthy one stops the Regex', () => {
+    const { disabled: _disabled, ...withoutSwitch } = generatedRegex('5.3.0', 5);
+    expect(effectiveCharacterPoolSlots([
+      generatedRegex('5.3.0', 0, { disabled: null }),
+      generatedRegex('5.3.0', 1, { disabled: 0 }),
+      generatedRegex('5.3.0', 2, { disabled: undefined }),
+      withoutSwitch,
+      generatedRegex('5.3.0', 3, { disabled: 1 }),
+      generatedRegex('5.3.0', 4, { disabled: 'yes' }),
+    ])).toEqual({ coreVersion: '5.3.0', slotIndexes: [0, 1, 2, 5] });
+  });
+
   it('recognizes cards that installed an earlier replacement', () => {
     const superseded = "<%= (await window.parent.__DaoyuanWorkshopRuntime__.characters.randLegacy({ coreVersion: '5.4.2', chatId, turn: lastMessageId }))?.[3] ?? '' %>";
 

@@ -16,12 +16,13 @@ import { useMemo } from 'react';
 import {
   modalCharacterAssetCodec,
   modalLinksAssetCodec,
-  type WikiCatalogAssetReference,
+  type ModalCharacterAssetRouteResolution,
 } from '@/features/modal/assets/contracts';
 import {
   formatWikiCatalogAssetFailure,
   useWikiCatalogAssetFailureDiagnostic,
   wikiCatalogAssetFailureHandle,
+  type WikiCatalogAssetResource,
 } from './asset-failure-diagnostic';
 import { useWikiCatalogAssetData } from '@/shared/catalog/use-wiki-catalog-data';
 import { type WikiCatalogDataError } from '@/shared/catalog/http';
@@ -35,23 +36,13 @@ import type { CharacterEntry } from './character-entry';
 import { resolveModalSurface, type ModalSurfaceName } from '../modal-surface';
 import { ModalSearchHighlightProvider } from '../ModalSearchHighlightProvider';
 
-type ModalCharacterRouteViewData =
-  | {
-    kind: 'missing-in-version';
-    canonicalName: string;
-    versionsWithCharacter: VersionKey[];
-    aliases?: readonly string[];
-  }
-  | {
-    kind: 'found';
-    canonicalName: string;
-    characterAsset: WikiCatalogAssetReference;
-    linksAsset: WikiCatalogAssetReference;
-  };
+/** What the route resolved, without the version the view takes apart; Omit per member keeps the union. */
+type WithoutVersion<Resolution> = Resolution extends unknown ? Omit<Resolution, 'version'> : never;
+type ModalCharacterRouteViewData = WithoutVersion<ModalCharacterAssetRouteResolution>;
 
 type FailedCharacterAsset = Readonly<{
   error: WikiCatalogDataError;
-  resource: 'character' | 'links';
+  resource: WikiCatalogAssetResource;
 }>;
 
 /**

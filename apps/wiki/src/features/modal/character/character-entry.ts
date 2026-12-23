@@ -157,6 +157,3 @@ export function characterEntrySequenceEntry(entry: CharacterEntry): ModalCharact
     ? { version: entry.version, name: entry.character.name }
     : { workshopEntryId: entry.workshop.document.id };
 }
-
-/** A character beside the entry in its list, which the page's bottom bar links. */
-export type CharacterNeighbour = Readonly<{ name: string; path: string }>;

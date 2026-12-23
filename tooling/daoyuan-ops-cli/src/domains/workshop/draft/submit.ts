@@ -1,7 +1,8 @@
 import { defineOperation } from '../../../kernel/operation';
 import { readDraftEditor } from '../client';
 import { workshopDraftSubmitContract } from '../contract';
-import { describeDraft, operatorClient, requireRevision, submitRevision } from '../stages';
+import { operatorClient } from '../../auth/operator-client';
+import { describeDraft, requireRevision, submitRevision } from '../stages';
 import * as Effect from 'effect/Effect';
 import { step } from '../../../kernel/step';
 

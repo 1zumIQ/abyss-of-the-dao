@@ -11,7 +11,6 @@
     "./findings": "./src/findings/index.ts",
     "./findings/locators": "./src/findings/locators.ts",
     "./findings/presentation": "./src/findings/presentation.ts",
-    "./manifest-semantics": "./src/manifest-semantics/index.ts",
     "./opening": "./src/opening/index.ts",
     "./submission": "./src/submission/index.ts",
     "./submission/findings": "./src/submission/findings.ts",

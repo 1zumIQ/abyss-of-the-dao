@@ -177,6 +177,13 @@ function descriptor(generation: string) {
 let testDatabase: WorkshopPGliteTestDatabase;
 const persistence = createDrizzleRegistryPublicationPersistence();
 
+async function readObjects(kind: 'index' | 'release_document') {
+  return (await testDatabase.database.query(`
+    select object_id, status, canonical_sha256 from workshop_registry_objects
+    where kind = $1 order by object_id
+  `, [kind])).rows;
+}
+
 async function inTransaction<Value>(
   operation: (transaction: WorkshopDatabaseTransaction) => Promise<Value>,
 ): Promise<Value> {
@@ -401,12 +408,12 @@ describe('Drizzle Registry publication persistence', () => {
         kind: 'release_published',
         status: 'pending',
       },
-      releaseDocumentObject: {
-        objectId: ids.document1,
-        status: 'planned',
-        canonicalSha256: releaseDocumentSha256,
-      },
     });
+    await expect(readObjects('release_document')).resolves.toEqual([{
+      object_id: ids.document1,
+      status: 'planned',
+      canonical_sha256: releaseDocumentSha256,
+    }]);
 
     const replay = await inTransaction(
       (transaction) => persistence.prepareRequest(transaction, {
@@ -417,7 +424,7 @@ describe('Drizzle Registry publication persistence', () => {
     );
     expect(replay.changed).toBe(false);
     expect(replay.request.requestId).toBe(ids.request1);
-    expect(replay.releaseDocumentObject?.objectId).toBe(ids.document1);
+    await expect(readObjects('release_document')).resolves.toMatchObject([{ object_id: ids.document1 }]);
 
     const changedSource = structuredClone(releaseSource);
     if (changedSource.data.kind !== 'release_published') throw new Error('Expected release fixture');
@@ -563,8 +570,8 @@ describe('Drizzle Registry publication persistence', () => {
     expect(replay).toMatchObject({
       changed: false,
       request: { requestId: ids.request1 },
-      releaseDocumentObject: { objectId: ids.document1 },
     });
+    await expect(readObjects('release_document')).resolves.toMatchObject([{ object_id: ids.document1 }]);
 
     await expect(inTransaction(
       (transaction) => persistence.prepareRequest(transaction, releaseRequestInput(
@@ -878,8 +885,9 @@ describe('Drizzle Registry publication persistence', () => {
     const rebased = await startRequest(ids.request1);
     expect(BigInt(rebased.allocatedGeneration)).toBeGreaterThan(BigInt(second.allocatedGeneration));
     await expect(inTransaction(transaction => persistence.readSnapshotByRequest(transaction, ids.request1))).resolves.toBeNull();
-    await expect(inTransaction(transaction => persistence.readObject(transaction, ids.index1)))
-      .resolves.toMatchObject({ status: 'verified' });
+    await expect(readObjects('index')).resolves.toContainEqual(
+      expect.objectContaining({ object_id: ids.index1, status: 'verified' }),
+    );
   });
 
   it('finalizes post-CAS from the reconciliation state its transaction already read', async () => {
@@ -1003,9 +1011,10 @@ describe('Drizzle Registry publication persistence', () => {
       state: 'ready_for_finalize',
       head: null,
       snapshot: { snapshotId: ids.snapshot1, status: 'ready' },
-      indexObject: { status: 'verified' },
-      releaseDocumentObject: { objectId: ids.document1, status: 'verified' },
     });
+    await expect(readObjects('index')).resolves.toMatchObject([{ status: 'verified' }]);
+    await expect(readObjects('release_document')).resolves
+      .toMatchObject([{ object_id: ids.document1, status: 'verified' }]);
 
     await testDatabase.database.exec('set session_replication_role = replica');
     try {

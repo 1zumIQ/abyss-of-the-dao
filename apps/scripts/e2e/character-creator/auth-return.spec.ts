@@ -8,7 +8,8 @@ import { openingDirectoryBridgeMessageSchemaV1, type OpeningDirectoryBridgeMessa
 import { authSessionResponseCodec } from '@daoyuan/auth/contracts';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
-import { loadFixtureManifest, type FixtureManifest } from './fixture';
+import type { OpeningFixtureManifest } from '@daoyuan/character-creator/opening-fixture-testing';
+import { loadFixtureManifest } from './fixture';
 
 const workshop = 'http://127.0.0.1:18766';
 const bridgePath = '/workshop/embed/opening-presets';
@@ -20,7 +21,7 @@ const metricsSchema = z.object({
   sessionReads: z.number(), authTransitions: z.number(),
   fixture: z.object({ kind: z.literal('local-signed-publication'), authMode: z.literal(true) }),
 });
-let fixture: FixtureManifest;
+let fixture: OpeningFixtureManifest;
 
 test.beforeAll(async () => {
   if (!process.env.OPENING_TAVERN_FIXTURE) throw new Error('Set OPENING_TAVERN_FIXTURE to the current isolated fixture.json.');
@@ -50,7 +51,7 @@ async function creatorFrame(page: Page): Promise<Frame> {
   return result;
 }
 
-async function prepareAuthChat(page: Page, card: FixtureManifest['cards'][number]): Promise<string> {
+async function prepareAuthChat(page: Page, card: OpeningFixtureManifest['cards'][number]): Promise<string> {
   const identity = await page.request.get(`${fixture.url}/opening-e2e/identity.json`);
   expect(await identity.json()).toEqual({ kind: fixture.kind, instanceId: fixture.instanceId });
   const chats = path.join(fixture.data, 'default-user/chats', card.avatar.replace(/\.png$/u, ''));

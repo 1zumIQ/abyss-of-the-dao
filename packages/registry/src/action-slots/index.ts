@@ -1,10 +1,10 @@
 import type { ComponentType, ReactNode } from 'react';
 
 import type { WorkshopRegistrySnapshotFailureReason } from '@daoyuan/domain/registry/consumer-failure';
-import type { ConsumerDirectoryItemV1 } from '@daoyuan/registry/domain/public-index-query';
+import type { ConsumerDirectoryItemV1, ConsumerExactReleaseV1 } from '@daoyuan/registry/domain/public-index-query';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
-type ConsumerRegistryProjectionStatus =
+export type ConsumerRegistryProjectionStatus =
   | 'loading'
   | 'ready'
   | 'failed'
@@ -33,7 +33,7 @@ type ConsumerExactReleaseActionProps = Readonly<{
   latest?: boolean;
   packageId: string;
   version: string;
-  availability: 'available' | 'yanked';
+  availability: ConsumerExactReleaseV1['availability'];
   interactive: boolean;
 }>;
 

@@ -18,12 +18,7 @@ import type {
   Strong,
 } from 'mdast';
 import type { Plugin } from 'unified';
-import {
-  CHARACTER_LINK_PROTOCOL,
-  LORE_LINK_PROTOCOL,
-  SHARE_HIGHLIGHT_PROTOCOL,
-  TERM_LINK_PROTOCOL,
-} from './markdown-term-links';
+import { isGeneratedLinkUrl } from './markdown-term-links';
 
 const COPY_NODE_ID_ATTR = 'data-markdown-copy-node-id';
 const BLOCK_SEPARATOR = '\n\n';
@@ -255,15 +250,6 @@ function selectionPointCoordinate(
   return Math.min(record.end, Math.max(record.start, record.start + localOffset));
 }
 
-function generatedLinkUrl(url: string): boolean {
-  return (
-    url.startsWith(CHARACTER_LINK_PROTOCOL)
-    || url.startsWith(LORE_LINK_PROTOCOL)
-    || url.startsWith(TERM_LINK_PROTOCOL)
-    || url.startsWith(SHARE_HIGHLIGHT_PROTOCOL)
-  );
-}
-
 function sliceRoot(state: MarkdownSelectionCopyState, selection: CopyRange): Root | null {
   const root = state.root;
   if (!root) return null;
@@ -314,7 +300,7 @@ function sliceRoot(state: MarkdownSelectionCopyState, selection: CopyRange): Roo
       case 'link': {
         const children = slicePhrasingChildren(node.children);
         if (!children.length) return [];
-        if (generatedLinkUrl(node.url)) return children;
+        if (isGeneratedLinkUrl(node.url)) return children;
         return [{ ...node, children } satisfies Link];
       }
       case 'image': {
@@ -409,7 +395,7 @@ function serializeInline(children: readonly PhrasingContent[]): string {
       case 'delete':
         return `~~${serializeInline(child.children)}~~`;
       case 'link':
-        return generatedLinkUrl(child.url) ? serializeInline(child.children) : serializeLink(child);
+        return isGeneratedLinkUrl(child.url) ? serializeInline(child.children) : serializeLink(child);
       case 'image':
         return child.url ? `![${child.alt ?? ''}](${child.url})` : (child.alt ?? '');
       default:

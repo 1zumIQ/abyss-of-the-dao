@@ -14,11 +14,9 @@ import {
   type WorkshopDatabaseSessionFactory,
 } from '@daoyuan/database/workshop/contract';
 import {
+  resolveWorkshopDatabaseEnvironment,
   WorkshopDatabaseConfigurationError,
 } from '@daoyuan/database/workshop/contract';
-import {
-  resolveWorkshopProviderDatabaseConfig,
-} from './database-config';
 
 type WorkshopPgClientFactory = (config: ClientConfig) => Client;
 
@@ -49,13 +47,13 @@ function resolveHyperdriveConnectionString(
 export function resolveWorkshopDatabaseCacheNamespace(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): string {
-  const config = resolveWorkshopProviderDatabaseConfig(environment);
+  const databaseEnvironment = resolveWorkshopDatabaseEnvironment(environment);
   if (!env.WORKSHOP_DATABASE) {
-    throw new WorkshopDatabaseConfigurationError(config.environment, 'WORKSHOP_DATABASE');
+    throw new WorkshopDatabaseConfigurationError(databaseEnvironment, 'WORKSHOP_DATABASE');
   }
   // Hyperdrive connection strings contain generated hosts and credentials.
   // Database identity/revision, read in the transaction, completes this key.
-  return `cloudflare:${config.environment}:WORKSHOP_DATABASE`;
+  return `cloudflare:${databaseEnvironment}:WORKSHOP_DATABASE`;
 }
 
 export function createCloudflareWorkshopDatabaseSessionFactory(
@@ -64,11 +62,11 @@ export function createCloudflareWorkshopDatabaseSessionFactory(
 ): WorkshopDatabaseSessionFactory {
   return function openCloudflareWorkshopDatabaseSession(environment) {
     return runPromise(Effect.gen(function* () {
-      const config = resolveWorkshopProviderDatabaseConfig(environment);
+      const databaseEnvironment = resolveWorkshopDatabaseEnvironment(environment);
       const connectionString = resolveHyperdriveConnectionString(resolveBinding());
       if (!connectionString) {
         return yield* Effect.fail(new WorkshopDatabaseConfigurationError(
-          config.environment,
+          databaseEnvironment,
           'WORKSHOP_DATABASE',
         ));
       }

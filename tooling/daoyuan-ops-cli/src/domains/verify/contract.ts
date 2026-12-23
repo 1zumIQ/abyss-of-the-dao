@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { switchFlag } from '@daoyuan/cli/operation';
 
 import { defineOperationContract, eachWorker, inCli, inProvision } from '../../kernel/operation';
+import { candidateCommitSchema } from '../deploy/contract';
 import { acceptanceIdSchema } from '../acceptance/store';
 import { SUITE_NAMES } from '../acceptance/suites';
 
@@ -64,7 +65,7 @@ export const verifySuiteContract = defineOperationContract({
     acceptance: acceptanceIdSchema.describe('Acceptance record (daoyuan acceptance start) that names the candidate and target'),
     suite: z.enum(SUITE_NAMES as [string, ...string[]]).describe('Suite to run'),
     target: targetSchema,
-    candidate: z.string().regex(/^[0-9a-f]{7,40}$/iu).describe('Candidate commit; must match the acceptance record'),
+    candidate: candidateCommitSchema.describe('Candidate commit; must match the acceptance record'),
     draft: z.uuidv7().optional().describe('creator-publication: Workshop draft ID'),
     entryId: z.string().min(1).optional().describe('creator-publication: platform Regex entry ID'),
     fixture: z.string().min(1).optional().describe('tavern-native: fixture.json of the isolated Tavern'),

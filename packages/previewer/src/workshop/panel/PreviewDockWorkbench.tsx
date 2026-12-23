@@ -1,10 +1,6 @@
 'use client';
 
-import { useTranslations } from '@daoyuan/i18n/react';
-import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
-
-import { useMemo } from 'react';
-
+import type { ConfigurationSurface } from '@daoyuan/previewer/view-model';
 import { ConfigurationWorkbench } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
 import type {
   WorkshopPreviewContextValue,
@@ -13,11 +9,10 @@ import type {
 
 import { useConfigurationSession } from './configuration-session';
 import { PanelActions } from './PanelActions';
-import { workshopPreviewHeaderStats } from './presentation';
 
 export interface PreviewDockWorkbenchProps {
   preview: WorkshopPreviewContextValue;
-  surface: 'file' | 'tavern';
+  surface: ConfigurationSurface;
   /** Each new value opens Checks: the dock frame's verdict pill. */
   checksRequest: number;
   onRepairFeedback(outcome: WorkshopPreviewRepairOutcome): void;
@@ -28,13 +23,7 @@ export interface PreviewDockWorkbenchProps {
  * laid out from the dock's own width. The dock frame draws the verdict and the adjustment actions.
  */
 export function PreviewDockWorkbench({ preview, surface, checksRequest, onRepairFeedback }: PreviewDockWorkbenchProps) {
-  const t = useTranslations(localPreviewMessages);
-  const { card, projection } = preview.state;
-  const headerStats = useMemo(
-    () => workshopPreviewHeaderStats(card, projection.packages, projection.diff.summary.changedNodes, t),
-    [card, projection.packages, projection.diff.summary.changedNodes, t],
-  );
-  const session = useConfigurationSession(preview, { busy: false, headerStats });
+  const session = useConfigurationSession(preview, { busy: false });
   return (
     <ConfigurationWorkbench
       {...session}

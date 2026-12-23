@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AUTH_FAILURE_ID_HEADER,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
-  decodeDpopTokenExchangeError,
-  decodeDpopTokenExchangeSuccess,
+  dpopTokenExchangeErrorCodec,
+  dpopTokenExchangeSuccessCodec,
   encodeDpopTokenExchangeRequest,
   type DpopTokenExchangeError,
 } from '@daoyuan/auth/contracts';
@@ -38,7 +38,7 @@ function request(body: unknown = encodeDpopTokenExchangeRequest({
 
 describe('/api/auth/dpop/token', () => {
   beforeEach(() => {
-    vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'preview');
     vi.stubEnv('DAOYUAN_AUTH_SESSION_SECRET', Buffer.alloc(32, 3).toString('base64'));
     vi.stubEnv('DAOYUAN_AUTH_ORIGIN', 'https://preview.daoyuan.example');
   });
@@ -62,7 +62,7 @@ describe('/api/auth/dpop/token', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toContain('no-store');
     expect(response.headers.get('set-cookie')).toBeNull();
-    expect(decodeDpopTokenExchangeSuccess(await response.json())).toEqual({
+    expect(dpopTokenExchangeSuccessCodec.decode(await response.json()).data).toEqual({
       consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
       tokenType: 'DPoP',
       accessToken: 'access.payload.signature',
@@ -78,7 +78,7 @@ describe('/api/auth/dpop/token', () => {
     });
     const unsupported = await POST(request({ ...current, schemaVersion: 99 }));
     expect(unsupported.status).toBe(400);
-    expect(decodeDpopTokenExchangeError(await unsupported.json()))
+    expect(dpopTokenExchangeErrorCodec.decode(await unsupported.json()).data)
       .toEqual({ error: 'invalid-request' });
     expect(exchange).not.toHaveBeenCalled();
 
@@ -86,13 +86,13 @@ describe('/api/auth/dpop/token', () => {
     oversizedRequest.headers.set('Content-Length', '9000');
     const oversized = await POST(oversizedRequest);
     expect(oversized.status).toBe(400);
-    expect(decodeDpopTokenExchangeError(await oversized.json()))
+    expect(dpopTokenExchangeErrorCodec.decode(await oversized.json()).data)
       .toEqual({ error: 'invalid-request' });
     expect(exchange).not.toHaveBeenCalled();
 
     const accepted = await POST(request(current));
     expect(accepted.status).toBe(401);
-    expect(decodeDpopTokenExchangeError(await accepted.json()))
+    expect(dpopTokenExchangeErrorCodec.decode(await accepted.json()).data)
       .toEqual({ error: 'reauth-required' });
   });
 
@@ -118,7 +118,7 @@ describe('/api/auth/dpop/token', () => {
       expect(JSON.parse(String(output.mock.calls[0]?.[0]))).toMatchObject({ event: 'auth_request_failure', operation: 'exchange_dpop_token', stage: 'exchange' });
     } else expect(output).not.toHaveBeenCalled();
     expect(response.headers.get('cache-control')).toContain('no-store');
-    expect(decodeDpopTokenExchangeError(await response.json())).toEqual({ error });
+    expect(dpopTokenExchangeErrorCodec.decode(await response.json()).data).toEqual({ error });
     expect(response.headers.get('retry-after')).toBe(
       error === 'rate-limited' ? '19' : null,
     );

@@ -27,6 +27,18 @@ export const WORKSHOP_ADMIN_API_NO_STORE_HEADERS = Object.freeze({
   'Cross-Origin-Resource-Policy': 'same-origin',
 } satisfies Readonly<Record<string, string>>);
 
+/** Author content served as a document runs no script and is unreadable from other origins. */
+export const WORKSHOP_UNTRUSTED_SOURCE_HEADERS = Object.freeze({
+  'Content-Security-Policy': "default-src 'none'; sandbox",
+  'Cross-Origin-Resource-Policy': 'same-origin',
+} satisfies Readonly<Record<string, string>>);
+
+/** Private author content no cache may keep. */
+export const WORKSHOP_PRIVATE_SOURCE_HEADERS = Object.freeze({
+  ...WORKSHOP_API_NO_STORE_HEADERS,
+  ...WORKSHOP_UNTRUSTED_SOURCE_HEADERS,
+} satisfies Readonly<Record<string, string>>);
+
 export const WORKSHOP_API_JSON_MAX_BYTES = 64 * 1024;
 
 export type WorkshopJsonParseOptions = Readonly<{
@@ -67,7 +79,7 @@ export type WorkshopApiTransportErrors = Readonly<Record<
   WorkshopApiErrorMapping
 >>;
 
-export const WORKSHOP_API_TRANSPORT_ERROR_STATUSES = Object.freeze({
+const WORKSHOP_API_TRANSPORT_ERROR_STATUSES = Object.freeze({
   INVALID_REQUEST: 400,
   PAYLOAD_TOO_LARGE: 413,
   UNSUPPORTED_MEDIA_TYPE: 415,
@@ -136,8 +148,8 @@ export type ParsedWorkshopJson<Value> =
   | Readonly<{ ok: true; value: Value }>
   | Readonly<{
     ok: false;
+    /** The area's error table owns its status. */
     code: WorkshopApiJsonErrorCode;
-    status: 400 | 413 | 415;
   }>;
 
 function hasSupportedJsonContentType(value: string | null): boolean {
@@ -243,19 +255,19 @@ export function parseWorkshopJson<Value>(
     }
     if (!hasIdentityContentEncoding(request.headers.get('content-encoding'))
       || !hasSupportedJsonContentType(request.headers.get('content-type'))) {
-      return { ok: false, code: 'UNSUPPORTED_MEDIA_TYPE', status: 415 };
+      return { ok: false, code: 'UNSUPPORTED_MEDIA_TYPE' };
     }
     if (contentLengthExceedsLimit(request.headers.get('content-length'), maxBytes)) {
-      return { ok: false, code: 'PAYLOAD_TOO_LARGE', status: 413 };
+      return { ok: false, code: 'PAYLOAD_TOO_LARGE' };
     }
 
     const body = yield* readBoundedUtf8Body(request, maxBytes);
-    if (body === 'too-large') return { ok: false, code: 'PAYLOAD_TOO_LARGE', status: 413 };
-    if (body === null || body === 'malformed') return { ok: false, code: 'INVALID_REQUEST', status: 400 };
+    if (body === 'too-large') return { ok: false, code: 'PAYLOAD_TOO_LARGE' };
+    if (body === null || body === 'malformed') return { ok: false, code: 'INVALID_REQUEST' };
     const json = yield* Effect.result(Effect.try({ try: (): unknown => JSON.parse(body), catch: (cause) => cause }));
-    if (Result.isFailure(json)) return { ok: false, code: 'INVALID_REQUEST', status: 400 };
+    if (Result.isFailure(json)) return { ok: false, code: 'INVALID_REQUEST' };
     const parsed = schema.safeParse(json.success);
-    return parsed.success ? { ok: true, value: parsed.data } : { ok: false, code: 'INVALID_REQUEST', status: 400 };
+    return parsed.success ? { ok: true, value: parsed.data } : { ok: false, code: 'INVALID_REQUEST' };
   }).pipe(Effect.withSpan('workshop.http.parse-json'));
 }
 
@@ -272,14 +284,4 @@ export function readWorkshopRouteParameters<Parameters>(
     const parsed = schema.safeParse(value);
     return parsed.success ? parsed.data : null;
   }));
-}
-
-export function hasNoQueryParameters(request: Request): boolean {
-  return new URL(request.url).searchParams.size === 0;
-}
-
-export function hasNoRequestBody(request: Request): boolean {
-  if (request.body !== null || request.headers.has('transfer-encoding')) return false;
-  const contentLength = request.headers.get('content-length');
-  return contentLength === null || /^\s*0\s*$/u.test(contentLength);
 }

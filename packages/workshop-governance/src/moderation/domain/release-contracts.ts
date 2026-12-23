@@ -3,14 +3,18 @@ import { z } from 'zod';
 
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
-import { workshopProfileIdSchema } from '@daoyuan/workshop-governance/identity/domain';
+import {
+  isAvailableRevision,
+  workshopPackageAvailabilityRevisionSchema,
+  workshopPackageAvailabilityUpdatedAtSchema,
+  workshopProfileIdSchema,
+} from '@daoyuan/workshop-governance/identity/domain';
 
 import {
   workshopModerationMutationIdSchema,
   workshopModerationPackageRecordIdSchema,
   workshopModerationReasonSchema,
-  workshopPackageAvailabilityRevisionSchema,
-  workshopPackageAvailabilityUpdatedAtSchema,
+  representsSameInstant,
 } from './contracts';
 
 /** Independent wire lineages. Each starts at V1 and evolves separately. */
@@ -79,10 +83,6 @@ type ReleaseAvailabilityIssue = Readonly<{
   message: string;
 }>;
 
-function representsSameInstant(left: string, right: string): boolean {
-  return Date.parse(left) === Date.parse(right);
-}
-
 function collectReleaseAvailabilityIssues(
   state: ReleaseAvailabilityProjection,
 ): readonly ReleaseAvailabilityIssue[] {
@@ -107,7 +107,7 @@ function collectReleaseAvailabilityAuditIssues(
       message: 'Release availability and yank state must agree',
     });
   }
-  if ((state.availabilityRevision % 2 === 0) !== !yanked) {
+  if (isAvailableRevision(state.availabilityRevision) === yanked) {
     issues.push({
       path: ['availabilityRevision'],
       message: 'Available release revisions must be even and yanked revisions odd',
@@ -187,24 +187,11 @@ export const workshopPackageReleaseModerationHttpResponseCodec =
     dataSchema: workshopPackageReleaseModerationHttpMutationSchemaV1,
   });
 
+/** The response state's schema has no operator profile, so parsing drops it. */
 export function projectWorkshopPackageReleaseModerationHttpMutation(
   mutation: WorkshopPackageReleaseModerationMutationV1,
 ): WorkshopPackageReleaseModerationHttpMutationV1 {
-  return workshopPackageReleaseModerationHttpMutationSchemaV1.parse({
-    mutationId: mutation.mutationId,
-    changed: mutation.changed,
-    state: {
-      packageRecordId: mutation.state.packageRecordId,
-      packageId: mutation.state.packageId,
-      releaseId: mutation.state.releaseId,
-      version: mutation.state.version,
-      publishedAt: mutation.state.publishedAt,
-      availability: mutation.state.availability,
-      availabilityRevision: mutation.state.availabilityRevision,
-      availabilityUpdatedAt: mutation.state.availabilityUpdatedAt,
-      yankedAt: mutation.state.yankedAt,
-    },
-  });
+  return workshopPackageReleaseModerationHttpMutationSchemaV1.parse(mutation);
 }
 
 const workshopPackageReleaseModerationAuditStateSchemaV1 = z.object({

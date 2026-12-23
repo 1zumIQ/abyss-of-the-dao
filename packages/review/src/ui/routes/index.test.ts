@@ -8,9 +8,13 @@ import {
 
 import {
   reviewDecisionsPagePath,
+  reviewPublicationAttemptsApiPath,
+  reviewSubmissionAssetPreviewApiPath,
+  reviewSubmissionDecisionsApiPath,
+  reviewSubmissionReadmeApiPath,
+  reviewSubmissionStyleApiPath,
   reviewDeskViewPath,
   reviewPublicationPagePath,
-  reviewQueueFilterPath,
   reviewQueuePagePath,
   reviewSubmissionDiffApiPath,
   reviewSubmissionEntryApiPath,
@@ -50,12 +54,11 @@ describe('review ui routes', () => {
     expect(url.searchParams.get('cursor')).toMatch(/^[A-Za-z0-9_-]+$/u);
     expect(url.searchParams.get('limit')).toBe('60');
     expect(url.searchParams.get('lane')).toBe('scripts');
-    expect(reviewQueueFilterPath('all')).toBe('/workshop/review');
-    expect(reviewQueueFilterPath('mod')).toBe('/workshop/review?packageType=mod');
   });
 
   it('constructs desk tab and decided routes that keep the type filter', () => {
     expect(reviewDeskViewPath('waiting', 'all')).toBe('/workshop/review');
+    expect(reviewDeskViewPath('waiting', 'mod')).toBe('/workshop/review?packageType=mod');
     expect(reviewDeskViewPath('publishing', 'mod')).toBe('/workshop/review?view=publishing&packageType=mod');
     const decided = new URL(reviewDecisionsPagePath({
       schemaVersion: WorkshopReviewProtocolSchemaVersion,
@@ -96,6 +99,17 @@ describe('review ui routes', () => {
     expect(reviewSubmissionEntryApiPath(ids.submission, ids.entry)).toBe(
       `/workshop/api/review/submissions/${ids.submission}/entries/${ids.entry}`,
     );
+  });
+
+  it('constructs the routes a submission\'s content, decision and publication attempts use', () => {
+    const submission = `/workshop/api/review/submissions/${ids.submission}`;
+    const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789a10';
+    expect(reviewSubmissionAssetPreviewApiPath(ids.submission, assetId)).toBe(`${submission}/assets/${assetId}/preview`);
+    expect(reviewSubmissionReadmeApiPath(ids.submission)).toBe(`${submission}/readme`);
+    expect(reviewSubmissionStyleApiPath(ids.submission, 'assets/theme.css')).toBe(`${submission}/styles/assets/theme.css`);
+    expect(reviewSubmissionDecisionsApiPath(ids.submission)).toBe(`${submission}/decisions`);
+    expect(reviewPublicationAttemptsApiPath(ids.publication))
+      .toBe(`/workshop/api/review/publications/${ids.publication}/attempts`);
   });
 
   it('parses only exact section-specific page query shapes', () => {

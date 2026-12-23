@@ -1,7 +1,5 @@
 import 'server-only';
 
-import { Buffer } from 'node:buffer';
-
 import * as Effect from 'effect/Effect';
 import { cache } from 'react';
 
@@ -37,10 +35,10 @@ import { assertRegistrySnapshotDescriptorFreshAtV1, RegistrySnapshotFreshnessErr
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { loadWorkshopModalEntryWithDependencies } from '@daoyuan/registry/server/modal-entry';
 import type { WorkshopPreviewEntryIdentity } from '@daoyuan/registry/domain/preview-route';
+import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 
 const WORKSHOP_MATERIALIZED_REGISTRY_ENVIRONMENT_VARIABLES = Object.freeze({
   publicBlobOrigin: 'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
-  publicKeyRegistry: 'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
   deployment: WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE,
 } as const);
 
@@ -55,19 +53,6 @@ class WorkshopMaterializedRegistryRuntimeConfigurationError extends Error {
   constructor(readonly variableName: WorkshopMaterializedRegistryEnvironmentVariable, options?: ErrorOptions) {
     super('Workshop materialized Registry runtime configuration is invalid', options);
     this.name = 'WorkshopMaterializedRegistryRuntimeConfigurationError';
-  }
-}
-
-function decodeRawPublicKey(value: string): Uint8Array {
-  try {
-    const bytes = Buffer.from(value, 'base64url');
-    if (bytes.byteLength !== 32) throw new TypeError('Invalid public key');
-    return Uint8Array.from(bytes);
-  } catch (error) {
-    throw new WorkshopMaterializedRegistryRuntimeConfigurationError(
-      WORKSHOP_MATERIALIZED_REGISTRY_ENVIRONMENT_VARIABLES.publicKeyRegistry,
-      { cause: error },
-    );
   }
 }
 
@@ -94,18 +79,15 @@ export function resolveWorkshopMaterializedRegistryConfiguration(
       publicBlobVariable,
     );
   }
+  // The reader refuses keys of another trust domain.
   const publicKeys = readDymodPublicKeyRegistry(environment).data;
-  if (publicKeys.trustDomain !== trustDomain) {
-    throw new WorkshopMaterializedRegistryRuntimeConfigurationError(
-      WORKSHOP_MATERIALIZED_REGISTRY_ENVIRONMENT_VARIABLES.publicKeyRegistry,
-    );
-  }
   return Object.freeze({
     trustDomain,
     publicOrigin: contentBaseUrl.data.slice(0, -1),
     keys: Object.freeze(Object.entries(publicKeys.keys).map(([keyId, key]) => Object.freeze({
       keyId,
-      rawPublicKey: decodeRawPublicKey(key.value),
+      // The registry codec already checked that each value is one canonical 32-byte key.
+      rawPublicKey: decodeCanonicalBase64Url(key.value)!,
     }))),
   });
 }

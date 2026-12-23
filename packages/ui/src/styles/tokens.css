@@ -88,19 +88,7 @@
   --border: var(--line);
   --input: rgba(255, 255, 255, 0.15);
   --ring: rgba(228, 200, 120, 0.5);
-  --chart-1: var(--gold);
-  --chart-2: var(--jade);
   --chart-3: #b8a6d9;
-  --chart-4: #c88964;
-  --chart-5: var(--red);
-  --sidebar: var(--panel);
-  --sidebar-foreground: var(--text);
-  --sidebar-primary: var(--gold);
-  --sidebar-primary-foreground: #15110a;
-  --sidebar-accent: rgba(255, 255, 255, 0.06);
-  --sidebar-accent-foreground: var(--text);
-  --sidebar-border: var(--line);
-  --sidebar-ring: var(--ring);
 
   /* Design-system scales shared by Wiki and Workshop. They share names with Tailwind's theme
      namespaces, so shared components' utilities (text-sm, rounded-lg, shadow-md) follow them in
@@ -192,37 +180,15 @@
   --shadow-surface-hover: 0 1rem 2.25rem color-mix(in srgb, var(--shadow-color) 26%, transparent);
   --modal-backdrop: rgba(36, 35, 31, 0.4);
   --radius: 0.5rem;
-  --background: var(--bg);
-  --foreground: var(--text);
-  --card: var(--panel);
-  --card-foreground: var(--text);
   --popover: #fcfbf7;
-  --popover-foreground: var(--text);
-  --primary: var(--gold);
   --primary-foreground: #faf7ec;
   --secondary: rgba(76, 122, 94, 0.13);
   --secondary-foreground: #2f4a3a;
   --muted: rgba(82, 79, 68, 0.06);
-  --muted-foreground: var(--text-muted);
   --accent: rgba(156, 123, 44, 0.12);
-  --accent-foreground: var(--text);
-  --destructive: var(--red);
-  --border: var(--line);
   --input: rgba(82, 79, 68, 0.18);
   --ring: rgba(156, 123, 44, 0.48);
-  --chart-1: var(--gold);
-  --chart-2: var(--jade);
   --chart-3: #7a6ba8;
-  --chart-4: #b06a45;
-  --chart-5: var(--red);
-  --sidebar: #f0efea;
-  --sidebar-foreground: var(--text);
-  --sidebar-primary: var(--gold);
-  --sidebar-primary-foreground: #faf7ec;
-  --sidebar-accent: rgba(82, 79, 68, 0.08);
-  --sidebar-accent-foreground: var(--text);
-  --sidebar-border: var(--line);
-  --sidebar-ring: var(--ring);
 
   /* Neutral shadows on paper; the larger --radius above scales the whole radius ladder. */
   --shadow-sm: 0 0.0625rem 0.125rem rgba(102, 98, 90, 0.08);

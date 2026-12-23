@@ -14,7 +14,17 @@ import { traceOperation } from '@daoyuan/monitoring/tracing';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-type PublicationWorkflowFailureClassifier<Phase> = Readonly<{
+export type PublicationWorkflowOperationContext = Readonly<{
+  /** The Workflow instance, reported with failures of this attempt. */
+  executionId: string;
+  /** The release publication, when the run's durable input names one. */
+  workItemId?: string;
+  attempt: number;
+  /** The Workflow step will not retry this attempt. */
+  finalAttempt: boolean;
+}>;
+
+export type PublicationWorkflowFailureClassifier<Phase> = Readonly<{
   classifyFailure(
     phase: Phase,
     error: unknown,
@@ -38,18 +48,11 @@ function classifyPublicationWorkflowOperationFailure<Phase>(
   return classified.success ? classified.data : null;
 }
 
-type PublicationWorkflowOperationOptions<Value, Phase> = Readonly<{
+type PublicationWorkflowOperationOptions<Value, Phase> = PublicationWorkflowOperationContext & Readonly<{
   service: PublicationWorkflowFailureClassifier<Phase>;
   phase: Phase;
   valueSchema: z.ZodType<Value>;
   operation: () => Promise<unknown>;
-  attempt: number;
-  /** Provider execution identity, reported with failures of this attempt. */
-  executionId?: string;
-  /** The release publication the step works on. */
-  workItemId?: string;
-  /** The Workflow step will not retry this attempt. */
-  finalAttempt: boolean;
 }>;
 
 /**
@@ -93,7 +96,7 @@ function operationFailureOutcome<Value, Phase extends PublicationWorkflowOperati
     operation,
     attempt: options.attempt,
     terminal: level === 'error',
-    ...(options.executionId === undefined ? {} : { executionId: options.executionId }),
+    executionId: options.executionId,
     ...(options.workItemId === undefined ? {} : { workItemId: options.workItemId }),
     ...(classified === undefined ? {} : {
       retryable: classified.failure.retryable,

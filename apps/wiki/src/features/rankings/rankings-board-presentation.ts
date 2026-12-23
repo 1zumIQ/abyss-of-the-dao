@@ -5,10 +5,7 @@ import type { CharacterRecord } from '@daoyuan/content/character/domain/contract
 import { characterPath } from '@daoyuan/content/character/routes';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 
-import type {
-  ApplauseRankingsBoardData,
-} from '@daoyuan/applause/application';
-import type { RankingsBoardPresentation } from '@/features/rankings/rankings-presentation';
+import type { ApplauseRankingsBoardData, RankingsBoardPresentationEntry } from '@/features/rankings/rankings-presentation';
 import {
   toWikiPortraitSource,
 } from '@/shared/character/portrait';
@@ -41,7 +38,7 @@ export function createBoardPresentation(catalog: Pick<CatalogReader, 'getVersion
    */
   const tryResolveBoardPresentation = Effect.fn('wiki.rankings.resolve-board-presentation')(function* (
     board: ApplauseRankingsBoardData,
-  ): Effect.fn.Return<RankingsBoardPresentation, unknown> {
+  ): Effect.fn.Return<RankingsBoardPresentationEntry[], unknown> {
     const characters = yield* loadPresentationCharacters().pipe(
       // Enrichment is optional: any other catalog failure shows names and links only.
       Effect.catchIf((error) => !isWikiDatasetUnavailableError(error), () => Effect.succeed(undefined)),
@@ -49,32 +46,28 @@ export function createBoardPresentation(catalog: Pick<CatalogReader, 'getVersion
 
     const weeklyPortraitTag = board.period === 'weekly' ? `WIKI-${board.periodId}` : undefined;
 
-    return {
-      period: board.period,
-      periodId: board.periodId,
-      entries: board.entries
-        .filter(({ count }) => count > 0)
-        .map((entry, index) => {
-          const character = characters?.get(entry.characterId);
-          const portrait = character
-            ? toWikiPortraitSource(
-              (weeklyPortraitTag
-                ? character.images?.find((image) => image.tags.includes(weeklyPortraitTag))
-                : undefined) ?? characterPrimaryPortraitFor(character),
-            )
-            : undefined;
-          return {
-            rank: index + 1,
-            characterId: entry.characterId,
-            name: entry.name,
-            count: entry.count,
-            formattedCount: countFormatter.format(entry.count),
-            href: characterPath(DEFAULT_VERSION_KEY, entry.name),
-            ...(portrait ? { portrait } : {}),
-            ...(character?.affiliation ? { affiliation: character.affiliation } : {}),
-          };
-        }),
-    };
+    return board.entries
+      .filter(({ count }) => count > 0)
+      .map((entry, index) => {
+        const character = characters?.get(entry.characterId);
+        const portrait = character
+          ? toWikiPortraitSource(
+            (weeklyPortraitTag
+              ? character.images?.find((image) => image.tags.includes(weeklyPortraitTag))
+              : undefined) ?? characterPrimaryPortraitFor(character),
+          )
+          : undefined;
+        return {
+          rank: index + 1,
+          characterId: entry.characterId,
+          name: entry.name,
+          count: entry.count,
+          formattedCount: countFormatter.format(entry.count),
+          href: characterPath(DEFAULT_VERSION_KEY, entry.name),
+          ...(portrait ? { portrait } : {}),
+          ...(character?.affiliation ? { affiliation: character.affiliation } : {}),
+        };
+      });
   });
 
   return Object.freeze({ tryResolveBoardPresentation: promiseFunction(tryResolveBoardPresentation) });

@@ -1,4 +1,5 @@
 import { mixUint32 } from '@daoyuan/ui/stable-random';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 /** Browser-only display ordering; it does not change Registry queries, cursors,
  * or signed snapshot bytes. */
@@ -31,12 +32,6 @@ function seededPackageScore(seed: number, packageId: string): number {
   return mixUint32((seed >>> 0) ^ (hash >>> 0));
 }
 
-/** Binary identity comparison provides a stable collision fallback without ICU. */
-function comparePackageIds(left: string, right: string): number {
-  if (left === right) return 0;
-  return left < right ? -1 : 1;
-}
-
 /** A seed and package ID determine each score; binary ID order breaks ties.
  * Input order and filtering do not change surviving items relative to each other.
  * Pagination preserves existing relative order but can insert earlier cards,
@@ -52,7 +47,7 @@ function orderedByStableRandom<Item extends { packageId: string }>(
 
   return [...items].sort((left, right) => {
     const scoreDelta = (scores.get(left.packageId) ?? 0) - (scores.get(right.packageId) ?? 0);
-    return scoreDelta !== 0 ? scoreDelta : comparePackageIds(left.packageId, right.packageId);
+    return scoreDelta !== 0 ? scoreDelta : compareUtf16CodeUnits(left.packageId, right.packageId);
   });
 }
 

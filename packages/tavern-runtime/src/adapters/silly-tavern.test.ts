@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
@@ -87,6 +88,10 @@ function characterRegexCapture(rawRegexes: readonly unknown[]) {
     target: { sessionIndex: 2, avatar: 'character.png' },
     rawRegexes,
   };
+}
+
+async function readRegexes(adapter: ReturnType<typeof createSillyTavernWorkshopAdapter>) {
+  return (await runPromise(adapter.captureCharacterRegexes())).regexes;
 }
 
 function createHost(
@@ -666,7 +671,7 @@ describe('SillyTavern Workshop adapter', () => {
       }]),
     });
 
-    await expect(runPromise(adapter.readCharacterRegexes())).resolves.toEqual([{
+    await expect(readRegexes(adapter)).resolves.toEqual([{
       id: 'LEGACY-IMPORTED-ID',
       scriptName: 'Locally edited Regex',
       enabled: true,
@@ -710,7 +715,7 @@ describe('SillyTavern Workshop adapter', () => {
 
   it('captures character Regex replacement text through the read text boundary', async () => {
     const diagnosedReplacementLength = 656_257;
-    const textLimit = WORKSHOP_TAVERN_READ_LIMITS.text;
+    const textLimit = WORKSHOP_CONTENT_LIMITS.text;
     const adapter = createSillyTavernWorkshopAdapter({
       ...createHost({ Current: [] }),
       captureWorkshopCharacterRegexes: () => characterRegexCapture([
@@ -727,7 +732,7 @@ describe('SillyTavern Workshop adapter', () => {
       ]),
     });
 
-    const regexes = await runPromise(adapter.readCharacterRegexes());
+    const regexes = await readRegexes(adapter);
 
     expect(regexes.map((regex) => regex.replaceString.length)).toEqual([
       diagnosedReplacementLength,
@@ -747,7 +752,7 @@ describe('SillyTavern Workshop adapter', () => {
         getWorkshopPresetRegexes: () => regexes,
       });
       const observed = scope === 'character'
-        ? await runPromise(adapter.readCharacterRegexes())
+        ? await readRegexes(adapter)
         : (await runPromise(scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes())).locators;
 
       expect(observed.map(({ id }) => id)).toEqual(regexes.map(({ id }) => id));
@@ -772,7 +777,7 @@ describe('SillyTavern Workshop adapter', () => {
       await expect(runPromise<unknown, unknown>(scope === 'worldbook'
         ? adapter.readWorldbook('Current')
         : scope === 'character'
-          ? adapter.readCharacterRegexes()
+          ? adapter.captureCharacterRegexes()
           : scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes()))
         .rejects.toMatchObject({ diagnostic: {
           stage: 'content-projection', reason: 'size-limit-exceeded',
@@ -781,9 +786,9 @@ describe('SillyTavern Workshop adapter', () => {
   );
 
   it('reads large disabled worldbook observations while rejecting oversized control entries', async () => {
-    const content = 'x'.repeat(WORKSHOP_TAVERN_READ_LIMITS.text);
-    const keys = Array.from({ length: WORKSHOP_TAVERN_READ_LIMITS.keywords }, (_, index) => (
-      `${index}`.padEnd(WORKSHOP_TAVERN_READ_LIMITS.keyword, 'k')
+    const content = 'x'.repeat(WORKSHOP_CONTENT_LIMITS.text);
+    const keys = Array.from({ length: WORKSHOP_CONTENT_LIMITS.keywords }, (_, index) => (
+      `${index}`.padEnd(WORKSHOP_CONTENT_LIMITS.keyword, 'k')
     ));
     const adapter = createSillyTavernWorkshopAdapter(createHost({
       Current: [rawWorldbookEntry({
@@ -815,7 +820,7 @@ describe('SillyTavern Workshop adapter', () => {
       ['人物详情：辟易川', 1_945],
       ['半步超脱', 1_746],
       ['人物详情：卡斯蒂利亚_哈布斯堡', 1_045],
-      ['边界', WORKSHOP_TAVERN_READ_LIMITS.name],
+      ['边界', WORKSHOP_CONTENT_LIMITS.name],
     ].map(([title, length]) => `${title}${metadata(Number(length) - String(title).length)}`);
     const writes: unknown[] = [];
     const adapter = createSillyTavernWorkshopAdapter({
@@ -833,7 +838,7 @@ describe('SillyTavern Workshop adapter', () => {
 
   it('rejects a Worldbook title above the observed name limit', async () => {
     const adapter = createSillyTavernWorkshopAdapter(createHost({
-      Current: [rawWorldbookEntry({ name: 'x'.repeat(WORKSHOP_TAVERN_READ_LIMITS.name + 1) })],
+      Current: [rawWorldbookEntry({ name: 'x'.repeat(WORKSHOP_CONTENT_LIMITS.name + 1) })],
     }));
 
     await expect(runPromise(adapter.readWorldbook('Current'))).rejects.toMatchObject({ diagnostic: {
@@ -928,7 +933,7 @@ describe('SillyTavern Workshop adapter', () => {
     async (rawField, diagnosticField) => {
       const privatePrefix = 'secret正文';
       const overLimitText = privatePrefix + 'x'.repeat(
-        WORKSHOP_TAVERN_READ_LIMITS.text + 1 - privatePrefix.length,
+        WORKSHOP_CONTENT_LIMITS.text + 1 - privatePrefix.length,
       );
       const adapter = createSillyTavernWorkshopAdapter({
         ...createHost({ Current: [] }),
@@ -939,7 +944,7 @@ describe('SillyTavern Workshop adapter', () => {
         }]),
       });
 
-      const error = await runPromise(adapter.readCharacterRegexes()).catch(
+      const error = await readRegexes(adapter).catch(
         (reason: unknown) => reason,
       );
 
@@ -964,7 +969,7 @@ describe('SillyTavern Workshop adapter', () => {
       }]),
     });
 
-    const error = await runPromise(adapter.readCharacterRegexes()).catch(
+    const error = await readRegexes(adapter).catch(
       (reason: unknown) => reason,
     );
 
@@ -990,7 +995,7 @@ describe('SillyTavern Workshop adapter', () => {
       }]),
     });
 
-    const error = await runPromise(adapter.readCharacterRegexes()).catch(
+    const error = await readRegexes(adapter).catch(
       (reason: unknown) => reason,
     );
 
@@ -1292,7 +1297,7 @@ describe('SillyTavern Workshop adapter', () => {
       }]),
     });
 
-    await expect(runPromise(adapter.readCharacterRegexes())).rejects.toMatchObject({
+    await expect(readRegexes(adapter)).rejects.toMatchObject({
       diagnostic: {
         stage: 'content-projection',
         field: 'character-regex.placement',
@@ -1443,7 +1448,7 @@ describe('SillyTavern Workshop adapter', () => {
         getWorkshopPresetRegexes: () => raw,
       });
       const observed = scope === 'character'
-        ? await runPromise(adapter.readCharacterRegexes())
+        ? await readRegexes(adapter)
         : (await runPromise(scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes())).locators;
 
       // Its engine skips a script whose `disabled` is truthy.

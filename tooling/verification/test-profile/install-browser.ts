@@ -1,10 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { availableParallelism, cpus, loadavg, totalmem } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
-import { browserResources, formatBenchmarkRange as format } from './benchmark-report.ts';
+import { browserResources, formatBenchmarkRange as format, hostEvidence } from './benchmark-report.ts';
 
 const sampleSchema = z.looseObject({
   operationMs: z.number().nonnegative(),
@@ -91,6 +90,7 @@ const timestamp = new Date().toISOString().replaceAll(/[:.]/gu, '-');
 const directory = resolve(values['output-dir'] ?? join(root, '.daoyuan/benchmarks', `install-${timestamp}-${values.node}`));
 mkdirSync(directory, { recursive: true });
 const commit = git('rev-parse', 'HEAD');
+const host = hostEvidence();
 const evidence: InstallEvidence[] = [];
 
 for (let run = 1; run <= runs; run += 1) {
@@ -142,11 +142,7 @@ const metadata = {
   freshTavernPerRun: !existing,
   withCardRegexes: values['with-card-regexes'] ?? false,
   trace: false,
-  platform: `${process.platform} ${process.arch}`,
-  cpu: cpus()[0]?.model ?? null,
-  availableParallelism: availableParallelism(),
-  totalMemoryMiB: Math.round(totalmem() / 1024 / 1024),
-  loadAverageAtStart: loadavg(),
+  ...host,
   dataNode: process.env.DAOYUAN_BENCHMARK_DATA_NODE ?? values.node,
   dataSnapshot: process.env.DAOYUAN_BENCHMARK_DATA_SNAPSHOT ?? null,
   coverage: {

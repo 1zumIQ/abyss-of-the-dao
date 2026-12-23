@@ -2,7 +2,7 @@ import 'server-only';
 
 import { captureException, withScope } from '@sentry/core';
 import { readFailurePhase, readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
-import { FAILURE_ID_HEADER, readRenderDigest } from '@daoyuan/monitoring/failure-reference';
+import { readRenderDigest } from '@daoyuan/monitoring/failure-reference';
 import { failureFingerprint } from '@daoyuan/monitoring/failure-grouping';
 import { recordServerFailure, type ServerFailureFacts } from '@daoyuan/monitoring/failure-record';
 
@@ -10,12 +10,6 @@ import {
   isDownstreamRenderCancellation,
   readResponseLifecycle,
 } from '@daoyuan/monitoring/response-lifecycle';
-
-/**
- * Response header carrying `failureId` on a Wiki 5xx: the shared DaoYuan
- * failure header that Auth, Workshop and the Notification Worker also send.
- */
-export const WIKI_FAILURE_ID_HEADER = FAILURE_ID_HEADER;
 
 /**
  * The owner's facts of a Wiki failure record (`event`, `operation`, `stage`,

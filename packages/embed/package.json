@@ -16,6 +16,7 @@
     "./host/window-module": "./src/host/window-module.ts",
     "./protocol/host-theme": "./src/protocol/host-theme.ts",
     "./protocol/messages": "./src/protocol/embed-messages.ts",
+    "./protocol/regional-availability": "./src/protocol/regional-availability.ts",
     "./protocol/regional-denial": "./src/protocol/regional-denial.ts",
     "./protocol/theme": "./src/protocol/embed-theme.ts"
   },

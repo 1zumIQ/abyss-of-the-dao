@@ -4,11 +4,12 @@ import { describe, expect, it } from 'vitest';
 import {
   AUTH_RETURN_TO_MAX_CHARS,
   DAOYUAN_WIKI_LEGAL_VERSION,
-  decodeDiscordAuthStartRequest,
+  discordAuthStartRequestCodec,
   encodeDiscordAuthStartRequest,
   isExternalAuthEmbedReturnTo,
   normalizeAuthReturnTo,
   type DiscordAuthStartRequest,
+  isDpopConsumerRequest,
 } from '@daoyuan/auth/contracts';
 import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { embedProbeCookieName } from '@daoyuan/auth/wiki/session';
@@ -18,7 +19,6 @@ import {
   DPOP_PROOF_REPLAY_TTL_SECONDS,
   WIKI_APPLAUSE_CONSUMER_POLICY,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
-  matchesDpopConsumerResource,
 } from '@daoyuan/auth/server/dpop-consumer';
 
 /**
@@ -50,11 +50,14 @@ describe('Auth returnTo safety & DPoP consumer resource/replay invariants', () =
           fc.constantFrom('', '#section'),
         )
         .map(([segments, search, hash]) => `/${segments.join('/')}${search}${hash}`),
+      fc
+        .tuple(fc.constantFrom('/.//', '/..//', '/a/..//', '/./'), safeSegmentArb)
+        .map(([prefix, host]) => `${prefix}${host}`),
     );
 
     fc.assert(
       fc.property(adversarialArb, (raw) => {
-        const normalized = normalizeAuthReturnTo(raw, 'https://daoyuan.mayuworld.com');
+        const normalized = normalizeAuthReturnTo(raw);
         if (normalized === null) return;
 
         expect(normalized.startsWith('/')).toBe(true);
@@ -64,7 +67,7 @@ describe('Auth returnTo safety & DPoP consumer resource/replay invariants', () =
         expect(new URL(normalized, 'https://daoyuan.mayuworld.com').origin).toBe(
           'https://daoyuan.mayuworld.com',
         );
-        expect(normalizeAuthReturnTo(normalized, 'https://daoyuan.mayuworld.com')).toBe(normalized);
+        expect(normalizeAuthReturnTo(normalized)).toBe(normalized);
       }),
       { numRuns: 250, seed: 20261220 },
     );
@@ -94,21 +97,21 @@ describe('Auth returnTo safety & DPoP consumer resource/replay invariants', () =
           const artifactPath = `/workshop/api/registry/packages/${packageId}/releases/${version}/artifact`;
           const upper = method.toUpperCase();
           expect(
-            matchesDpopConsumerResource(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY, method, artifactPath),
+            isDpopConsumerRequest(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY.id, method, artifactPath),
           ).toBe(upper === 'GET' || upper === 'HEAD');
 
           // Query strings and fragments are forbidden on artifact download endpoints.
           expect(
-            matchesDpopConsumerResource(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY, 'GET', `${artifactPath}?foo=1`),
+            isDpopConsumerRequest(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY.id, 'GET', `${artifactPath}?foo=1`),
           ).toBe(false);
           expect(
-            matchesDpopConsumerResource(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY, 'GET', `${artifactPath}#frag`),
+            isDpopConsumerRequest(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY.id, 'GET', `${artifactPath}#frag`),
           ).toBe(false);
 
           // Path traversal must never pass.
           expect(
-            matchesDpopConsumerResource(
-              WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
+            isDpopConsumerRequest(
+              WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY.id,
               'GET',
               `/workshop/api/registry/packages/${packageId}/releases/../${version}/artifact`,
             ),
@@ -122,7 +125,7 @@ describe('Auth returnTo safety & DPoP consumer resource/replay invariants', () =
   it.each([
     ['POST', '/api/v1/characters/applause?x=1', false],
   ] as const)('checks the Applause DPoP query policy for %s %s', (method, resource, expected) => {
-    expect(matchesDpopConsumerResource(WIKI_APPLAUSE_CONSUMER_POLICY, method, resource)).toBe(expected);
+    expect(isDpopConsumerRequest(WIKI_APPLAUSE_CONSUMER_POLICY.id, method, resource)).toBe(expected);
   });
 });
 
@@ -175,7 +178,7 @@ describe('Auth start, external return path and embed probe Cookie contracts', ()
           }
           expect(embedAllowed).toBe(true);
           expect(normalized).not.toBeNull();
-          expect(decodeDiscordAuthStartRequest(JSON.parse(JSON.stringify(encoded)))).toEqual({
+          expect(discordAuthStartRequestCodec.decode(JSON.parse(JSON.stringify(encoded))).data).toEqual({
             ...request,
             returnTo: normalized,
           });

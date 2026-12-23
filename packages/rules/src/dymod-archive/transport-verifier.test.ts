@@ -29,7 +29,7 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
 } from '@daoyuan/domain/normalized-image';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { buildDymodArchive, type BuildDymodArchiveInput } from './builder';
@@ -47,7 +47,7 @@ import {
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
   encodeRegistryCanonicalJson,
-  encodeRegistryIndexWire,
+  encodeVerifiedRegistryIndex,
   decodeRegistryIndexWire,
   registryIndexWireSchemaV2,
 } from '@daoyuan/domain/registry/snapshot';
@@ -95,7 +95,7 @@ function sha256(bytes: Uint8Array): string {
 }
 
 function canonicalBytes(value: unknown): Uint8Array {
-  return encoder.encode(requireCanonicalJson(value));
+  return encoder.encode(canonicalizeJson(value));
 }
 
 function registry(
@@ -1202,7 +1202,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     const index = JSON.parse(new TextDecoder().decode(fixture.registrySnapshot.indexBytes));
     index.packages[0].releases[0].dependencies = { [dlc.packageId]: dlc.version };
     index.packages[0].releases[0].counts.dependencies = 1;
-    const indexBytes = canonicalBytes(encodeRegistryIndexWire(decodeRegistryIndexWire(index)));
+    const indexBytes = (await encodeVerifiedRegistryIndex(decodeRegistryIndexWire(index))).identity.bytes;
     const registrySnapshot = await bindRegistryIndexBytes(fixture.registrySnapshot, indexBytes);
     const plan = preservationPlan();
     plan.registry.indexSha256 = sha256(indexBytes);
@@ -1357,7 +1357,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     let registrySnapshot = authority.transfer;
     if (version === 4) {
       const historicalWire: unknown = JSON.parse(new TextDecoder().decode(registrySnapshot.indexBytes));
-      const compactBytes = canonicalBytes(encodeRegistryIndexWire(decodeRegistryIndexWire(historicalWire)));
+      const compactBytes = (await encodeVerifiedRegistryIndex(decodeRegistryIndexWire(historicalWire))).identity.bytes;
       registrySnapshot = await bindRegistryIndexBytes(registrySnapshot, compactBytes);
       plan.registry = { ...plan.registry, indexSha256: sha256(compactBytes) };
     }
@@ -1397,9 +1397,9 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
         })),
       })),
     } as typeof current;
-    const wire = encodeRegistryIndexWire(withThumbnail);
-    expect(wire.schemaVersion).toBe(6);
-    const indexBytes = canonicalBytes(wire);
+    const encoded = await encodeVerifiedRegistryIndex(withThumbnail);
+    expect(encoded.sourceSchemaVersion).toBe(6);
+    const indexBytes = encoded.identity.bytes;
     const registrySnapshot = await bindRegistryIndexBytes(authority.transfer, indexBytes);
     const plan = structuredClone(fixture.plan);
     plan.registry = { ...authority.identity, indexSha256: sha256(indexBytes) };

@@ -10,7 +10,8 @@ import * as Effect from 'effect/Effect';
 
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import type { WorkshopTavernAction } from '@daoyuan/previewer/workshop/client/tavern-action-error';
+import { isSameBridgeSession } from '@daoyuan/previewer/workshop/client/bridge-session';
+import type { WorkshopTavernMaintenanceOperation } from '@daoyuan/previewer/workshop/client/errors';
 import {
   activateBrowserWorkshopTavernBridgeForDocument,
   getBrowserWorkshopTavernBridgeClient,
@@ -32,6 +33,11 @@ export type WorkshopMaintenanceIntent =
   | Readonly<{ kind: 'reset' }>
   | Readonly<{ kind: 'global-reset' }>;
 
+type PreparedMaintenance =
+  | WorkshopTavernPreparedMaintenanceV1
+  | WorkshopTavernPreparedResetV1
+  | WorkshopTavernPreparedGlobalResetV1;
+
 type WorkshopMaintenanceOperation =
   | Readonly<{ status: 'idle' }>
   | Readonly<{ status: 'inspecting' }>
@@ -39,17 +45,17 @@ type WorkshopMaintenanceOperation =
   | Readonly<{
       status: 'prepared';
       intent: WorkshopMaintenanceIntent;
-      prepared: WorkshopTavernPreparedMaintenanceV1 | WorkshopTavernPreparedResetV1 | WorkshopTavernPreparedGlobalResetV1;
+      prepared: PreparedMaintenance;
     }>
   | Readonly<{
       status: 'applying';
       intent: WorkshopMaintenanceIntent;
-      prepared: WorkshopTavernPreparedMaintenanceV1 | WorkshopTavernPreparedResetV1 | WorkshopTavernPreparedGlobalResetV1;
+      prepared: PreparedMaintenance;
       phase: WorkshopTavernApplyPhaseV1 | null;
     }>;
 
 type WorkshopMaintenanceFailure = Readonly<{
-  action: Extract<WorkshopTavernAction, 'inspect' | 'prepare-maintenance' | 'prepare-reset' | 'prepare-global-reset' | 'apply-maintenance'>;
+  action: WorkshopTavernMaintenanceOperation;
   error: unknown;
   diagnostic: WorkshopLocalPreviewFailureDetails;
 }>;
@@ -90,19 +96,6 @@ function isWorking(operation: WorkshopMaintenanceOperation): boolean {
   return operation.status === 'inspecting' || operation.status === 'preparing' || operation.status === 'applying';
 }
 
-function sameBridgeSession(left: WorkshopTavernBridgeState, right: WorkshopTavernBridgeState): boolean {
-  return left.status === 'ready'
-    && right.status === 'ready'
-    && left.releaseId === right.releaseId
-    && left.generation === right.generation;
-}
-
-/**
- * Inspection and repair state for the Settings dialog. It outlives the
- * dialog so a repair in flight keeps its terminal, and it drops every handle
- * when the session changes, another mutation ends or the host accepts a cancel.
- */
-
 /**
  * Runs a bridge command and hands its outcome to the store: `onSuccess`, or
  * `onFailure` when the command or `onSuccess` failed, then `onSettled`.
@@ -122,6 +115,11 @@ function runBridgeCall<A>(
   ));
 }
 
+/**
+ * Inspection and repair state for the Settings dialog. It outlives the
+ * dialog so a repair in flight keeps its terminal, and it drops every handle
+ * when the session changes, another mutation ends or the host accepts a cancel.
+ */
 export function createWorkshopTavernMaintenanceStore(
   bridge: WorkshopTavernBridgeClient,
   options: Readonly<{ activateBridge?: () => void }> = {},
@@ -155,7 +153,7 @@ export function createWorkshopTavernMaintenanceStore(
       publish({ bridge: next });
       return;
     }
-    if (sameBridgeSession(state.bridge, next)) {
+    if (state.bridge.status === 'ready' && isSameBridgeSession(next, state.bridge)) {
       publish({ bridge: next });
       return;
     }
@@ -166,6 +164,24 @@ export function createWorkshopTavernMaintenanceStore(
     publish({
       operation: IDLE,
       failure: Object.freeze({ action, error, diagnostic: reportWorkshopTavernActionFailure(error, action) }),
+    });
+  }
+
+  /** Prepares one repair; a reply superseded by a newer action publishes nothing. */
+  function startPreparation(
+    intent: WorkshopMaintenanceIntent,
+    action: WorkshopMaintenanceFailure['action'],
+    call: () => Promise<PreparedMaintenance>,
+  ): Promise<void> {
+    if (isWorking(state.operation)) return Promise.resolve();
+    const current = ++generation;
+    publish({ operation: Object.freeze({ status: 'preparing', intent }), failure: null, completed: null });
+    return runBridgeCall(call, (prepared) => {
+      if (current !== generation) return;
+      publish({ operation: Object.freeze({ status: 'prepared', intent, prepared }) });
+    }, (error) => {
+      if (current !== generation) return;
+      fail(action, error);
     });
   }
 
@@ -207,45 +223,24 @@ export function createWorkshopTavernMaintenanceStore(
       });
     },
     prepare(intent, repairs): Promise<void> {
-      const inspection = state.inspection;
-      if (inspection === null || isWorking(state.operation)) return Promise.resolve();
-      const current = ++generation;
-      publish({ operation: Object.freeze({ status: 'preparing', intent }), failure: null, completed: null });
-      return runBridgeCall(() => bridge.prepareMaintenance(inspection.inspectionId, repairs), (prepared) => {
-        if (current !== generation) return;
-        publish({ operation: Object.freeze({ status: 'prepared', intent, prepared }) });
-      }, (error) => {
-        if (current !== generation) return;
-        fail('prepare-maintenance', error);
-      });
+      const { inspection } = state;
+      if (inspection === null) return Promise.resolve();
+      return startPreparation(intent, 'prepare-maintenance', () => (
+        bridge.prepareMaintenance(inspection.inspectionId, repairs)
+      ));
     },
     prepareReset(manifest?: unknown): Promise<void> {
-      const inspection = state.inspection;
-      if (inspection === null || isWorking(state.operation)) return Promise.resolve();
-      const current = ++generation;
-      const intent: WorkshopMaintenanceIntent = { kind: 'reset' };
-      publish({ operation: Object.freeze({ status: 'preparing', intent }), failure: null, completed: null });
-      return runBridgeCall(() => bridge.prepareReset(inspection.inspectionId, manifest), (prepared) => {
-        if (current !== generation) return;
-        publish({ operation: Object.freeze({ status: 'prepared', intent, prepared }) });
-      }, (error) => {
-        if (current !== generation) return;
-        fail('prepare-reset', error);
-      });
+      const { inspection } = state;
+      if (inspection === null) return Promise.resolve();
+      return startPreparation({ kind: 'reset' }, 'prepare-reset', () => (
+        bridge.prepareReset(inspection.inspectionId, manifest)
+      ));
     },
-    prepareGlobalReset(): Promise<void> {
-      if (isWorking(state.operation)) return Promise.resolve();
-      const current = ++generation;
-      const intent: WorkshopMaintenanceIntent = { kind: 'global-reset' };
-      publish({ operation: Object.freeze({ status: 'preparing', intent }), failure: null, completed: null });
-      return runBridgeCall(() => bridge.prepareGlobalReset(), (prepared) => {
-        if (current !== generation) return;
-        publish({ operation: Object.freeze({ status: 'prepared', intent, prepared }) });
-      }, (error) => {
-        if (current !== generation) return;
-        fail('prepare-global-reset', error);
-      });
-    },
+    prepareGlobalReset: () => startPreparation(
+      { kind: 'global-reset' },
+      'prepare-global-reset',
+      () => bridge.prepareGlobalReset(),
+    ),
     apply(): Promise<void> {
       const operation = state.operation;
       if (operation.status !== 'prepared') return Promise.resolve();
@@ -266,7 +261,8 @@ export function createWorkshopTavernMaintenanceStore(
         fail('apply-maintenance', error);
       }, () => {
         // A session change deferred while the apply ran takes effect now.
-        if (!sameBridgeSession(session, bridge.getSnapshot())) reset(bridge.getSnapshot());
+        const next = bridge.getSnapshot();
+        if (session.status !== 'ready' || !isSameBridgeSession(next, session)) reset(next);
       });
     },
     discardPrepared(): void {

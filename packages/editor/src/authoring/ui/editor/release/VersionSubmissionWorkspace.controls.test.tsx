@@ -805,7 +805,7 @@ describe('VersionSubmissionWorkspace release command failures', () => {
       server.fail(route, failure);
       await click(button());
     }
-    const rateLimited = { status: 429, code: 'VALIDATION_RATE_LIMITED', failureId, retryAfterSeconds: 60 } as const;
+    const rateLimited = { status: 429, code: 'RATE_LIMITED', failureId, retryAfterSeconds: 60 } as const;
     const integrity = { status: 422, code: 'SOURCE_BINDING_INVALID', failureId } as const;
 
     it('keeps the action available after a rate-limited admission without leaking its detail', async () => {
@@ -820,7 +820,7 @@ describe('VersionSubmissionWorkspace release command failures', () => {
       await renderAndFail(rateLimited);
 
       const report = failureReport(await openNoticeDetails());
-      expect(report).toHaveTextContent('VALIDATION_RATE_LIMITED');
+      expect(report).toHaveTextContent('RATE_LIMITED');
       expect(report).toHaveTextContent(operation);
     });
 

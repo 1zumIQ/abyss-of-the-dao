@@ -15,6 +15,7 @@ import type {
 } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import {
   reviewSubmissionIdSchema,
+  reviewSubmissionLineageSchemaV1,
   type ReviewDecisionCommandV1,
   type ReviewDecisionReadModelV1,
   type ReviewDecisionRequestCommandV1,
@@ -37,7 +38,6 @@ import {
 } from './approval-publication';
 import {
   encodeReviewDecisionDetails,
-  encodeReviewFeedback,
   encodePublicationBuildPlan,
 } from './canonical';
 import { submissionApprovalCatalog } from './current-publication-policy';
@@ -256,14 +256,6 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
             feedback,
           };
       const encodedDetails = encodeReviewDecisionDetails(details);
-      const encodedFeedback = feedback.map((value) => {
-        const encoded = encodeReviewFeedback(value);
-        return Object.freeze({
-          value,
-          envelope: encoded.envelope,
-          hash: encoded.sha256,
-        });
-      });
       const decisionId = generateId();
       const auditEventId = generateId();
       const publication = approvalCatalog === null
@@ -272,23 +264,12 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
             const releasePublicationId = generateId();
             const plannedReleaseId = generateId();
             const initialAttemptId = generateId();
-            const lineage = target.queueItem;
             const buildPlan = options.approvalPublicationPlan.createPlan({
               plannedReleaseId,
               sourceLineage: {
                 releasePublicationId,
                 approvalDecisionId: decisionId,
-                submissionId: lineage.submissionId,
-                packageRecordId: lineage.packageRecordId,
-                workItemId: lineage.workItemId,
-                snapshotId: lineage.snapshotId,
-                snapshotHash: lineage.snapshotHash,
-                validationRunId: lineage.validationRunId,
-                rulesetVersion: lineage.rulesetVersion,
-                reportHash: lineage.reportHash,
-                contentHash: lineage.contentHash,
-                packageId: lineage.packageId,
-                version: lineage.version,
+                ...reviewSubmissionLineageSchemaV1.parse(target.queueItem),
                 baseReleaseId: target.baseReleaseId,
               },
               approvalCatalogReference: approvalCatalog.reference,
@@ -314,7 +295,6 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
           details,
           detailsEnvelope: encodedDetails.envelope,
           detailsHash: encodedDetails.sha256,
-          feedback: encodedFeedback,
         }))),
       );
       // Only a fresh decision joins the participant; replays returned above.

@@ -30,7 +30,7 @@ export function getWorkshopAuthoringDashboardPage(request: Request): Promise<Res
     const rejected = preflightAuthoringRead(request, process.env, true);
     if (rejected) return rejected;
     const query = readDashboardQuery(request);
-    if (!query) return workshopAuthoringHttpError('INVALID_REQUEST', 400);
+    if (!query) return workshopAuthoringHttpError('INVALID_REQUEST');
 
     return yield* portStep(() => respondAuthoringRead('get_dashboard_page', request, () => runPromise(Effect.gen(function* () {
       const outcome = yield* portStep(() => workshopReadOnlyRequestIdentity.withReadOnlyActor(
@@ -40,10 +40,10 @@ export function getWorkshopAuthoringDashboardPage(request: Request): Promise<Res
       ));
       if (!outcome) {
         if (!(yield* portStep(() => hasWorkshopSession(request, process.env)))) {
-          return workshopAuthoringHttpError('AUTHENTICATION_REQUIRED', 401);
+          return workshopAuthoringHttpError('AUTHENTICATION_REQUIRED');
         }
         if (query.ownership === 'others') {
-          return workshopAuthoringHttpError('FORBIDDEN', 403);
+          return workshopAuthoringHttpError('FORBIDDEN');
         }
         return workshopAuthoringReadResponse('Dashboard page', createUnprovisionedAuthoringDashboardPage(query));
       }

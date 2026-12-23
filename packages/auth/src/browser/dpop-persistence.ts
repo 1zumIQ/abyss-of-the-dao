@@ -1,10 +1,13 @@
 import * as Effect from 'effect/Effect';
 
 import {
+  authTokenIssuer,
   dpopGrantMetadata,
   dpopGrantClaimsSchema,
   dpopGrantHeaderSchema,
   dpopCompactJwtSchema,
+  publicEd25519JwkSchema,
+  publicP256JwkSchema,
   type DpopGrantMetadata,
 } from '@daoyuan/auth/contracts';
 import { supportsEd25519KeyGeneration } from '@daoyuan/crypto/ed25519-keys';
@@ -16,16 +19,14 @@ import {
   type DownlevelReadBack,
   type DownlevelVersion,
 } from '@daoyuan/schema/versioned-envelope';
+import { runtimeEnvironmentSchema } from '@daoyuan/schema/runtime-environment';
 import { v4 as uuidv4 } from 'uuid';
 import { z } from 'zod';
 
 import {
   dpopJwkThumbprint,
-  publicEd25519JwkSchema,
-  publicP256JwkSchema,
   verifyFallbackDpopKeyPairing,
   verifyNativeDpopKeyPairing,
-  type PublicDpopJwk,
 } from './dpop-keys';
 import type {
   AuthDpopPersistentCredential,
@@ -44,6 +45,35 @@ const DPOP_FALLBACK_SEED_BYTES = 32;
 const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
 
 const generationSchema = z.string().uuid();
+const dpopStateV2Schema = z.strictObject({
+  schemaVersion: z.literal(2),
+  generation: generationSchema,
+  credential: z.strictObject({
+    privateKey: z.custom<CryptoKey>(isSigningPrivateKey),
+    publicJwk: publicP256JwkSchema,
+    grant: z.string(),
+  }).nullable(),
+});
+const dpopCredentialSchema = z.union([
+  z.strictObject({
+    privateKey: z.custom<CryptoKey>(isSigningPrivateKey),
+    publicJwk: publicP256JwkSchema,
+    grant: z.string(),
+  }),
+  z.strictObject({
+    privateKeySeed: z.custom<Uint8Array<ArrayBuffer>>(isFallbackSeed),
+    publicJwk: publicEd25519JwkSchema,
+    grant: z.string(),
+  }),
+]);
+const dpopPersistentStateSchema = z.discriminatedUnion('schemaVersion', [
+  dpopStateV2Schema,
+  z.strictObject({
+    schemaVersion: z.literal(DPOP_STATE_SCHEMA_VERSION),
+    generation: generationSchema,
+    credential: dpopCredentialSchema.nullable(),
+  }),
+]);
 // A build that reads only version 2 would erase any other record, so version 2 stays registered for
 // every state it can represent. It cannot represent a fallback key, which such a build could not use
 // anyway because it requires native SubtleCrypto.
@@ -53,20 +83,12 @@ const dpopStateDownlevelV2: DownlevelVersion<
   Readonly<{ schemaVersion: 2 }>
 > = {
   schemaVersion: 2,
-  schema: z.strictObject({
-    schemaVersion: z.literal(2),
-    generation: generationSchema,
-    credential: z.strictObject({
-      privateKey: z.custom<CryptoKey>(isSigningPrivateKey),
-      publicJwk: publicP256JwkSchema,
-      grant: z.string(),
-    }).nullable(),
-  }),
+  schema: dpopStateV2Schema,
   lower: (state) => ({ schemaVersion: 2, ...state }),
 };
 // Stored credentials can belong to any known environment. Only the server authenticates a grant.
 const dpopGrantPayloadSchema = dpopGrantClaimsSchema.extend({
-  iss: z.enum(['daoyuan:development', 'daoyuan:preview', 'daoyuan:production']),
+  iss: z.enum(runtimeEnvironmentSchema.options.map(authTokenIssuer)),
 });
 
 export type { DpopGrantMetadata };
@@ -75,24 +97,12 @@ type PersistentAdapterOptions = Readonly<{
   indexedDB?: IDBFactory;
 }>;
 
-type DecodedPersistentState = Readonly<{
-  state: AuthDpopPersistentState;
-  publicJwk: PublicDpopJwk | null;
-}>;
-
 class DpopStorageError extends Error {}
 class DpopDatabaseOpenError extends DpopStorageError {}
 class DpopDatabaseStructureError extends DpopDatabaseOpenError {}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function exactKeys(value: Record<string, unknown>, expected: readonly string[]): boolean {
-  const actual = Object.keys(value).sort();
-  const sortedExpected = [...expected].sort();
-  return actual.length === sortedExpected.length
-    && actual.every((key, index) => key === sortedExpected[index]);
 }
 
 function isSigningPrivateKey(value: unknown): value is CryptoKey {
@@ -136,75 +146,26 @@ export function decodeDpopGrantMetadata(
   return header.success && payload.success ? dpopGrantMetadata(payload.data) : null;
 }
 
-export function decodeDpopPersistentState(
-  value: unknown,
-): DecodedPersistentState | null {
-  if (
-    !isRecord(value)
-    || !exactKeys(value, ['schemaVersion', 'generation', 'credential'])
-    || !generationSchema.safeParse(value.generation).success
-  ) return null;
-  const generation = value.generation as string;
-  const schemaVersion = value.schemaVersion;
-  if (schemaVersion !== dpopStateDownlevelV2.schemaVersion && schemaVersion !== DPOP_STATE_SCHEMA_VERSION) {
-    return null;
+export function decodeDpopPersistentState(value: unknown): AuthDpopPersistentState | null {
+  const parsed = dpopPersistentStateSchema.safeParse(value);
+  if (!parsed.success) return null;
+  const { credential } = parsed.data;
+  if (credential) {
+    Object.freeze(credential.publicJwk);
+    Object.freeze(credential);
   }
-  if (value.credential === null) {
-    return {
-      state: Object.freeze({ schemaVersion, generation, credential: null }),
-      publicJwk: null,
-    };
-  }
-  if (!isRecord(value.credential) || typeof value.credential.grant !== 'string') return null;
-  if (exactKeys(value.credential, ['privateKey', 'publicJwk', 'grant'])) {
-    if (!isSigningPrivateKey(value.credential.privateKey)) return null;
-    const publicJwk = publicP256JwkSchema.safeParse(value.credential.publicJwk);
-    if (!publicJwk.success) return null;
-    return {
-      state: Object.freeze({
-        schemaVersion,
-        generation,
-        credential: Object.freeze({
-          privateKey: value.credential.privateKey,
-          publicJwk: Object.freeze({ ...publicJwk.data }),
-          grant: value.credential.grant,
-        }),
-      }),
-      publicJwk: publicJwk.data,
-    };
-  }
-  if (
-    schemaVersion !== DPOP_STATE_SCHEMA_VERSION
-    || !exactKeys(value.credential, ['privateKeySeed', 'publicJwk', 'grant'])
-    || !isFallbackSeed(value.credential.privateKeySeed)
-  ) return null;
-  const publicJwk = publicEd25519JwkSchema.safeParse(value.credential.publicJwk);
-  if (!publicJwk.success) return null;
-  return {
-    state: Object.freeze({
-      schemaVersion,
-      generation,
-      credential: Object.freeze({
-        privateKeySeed: value.credential.privateKeySeed,
-        publicJwk: Object.freeze({ ...publicJwk.data }),
-        grant: value.credential.grant,
-      }),
-    }),
-    publicJwk: publicJwk.data,
-  };
+  return Object.freeze(parsed.data);
 }
 
 const validateCredential = Effect.fn('auth.dpop-storage.validate-credential')(function* (
   credential: AuthDpopPersistentCredential,
-  publicJwk: PublicDpopJwk,
 ): Effect.fn.Return<boolean, unknown> {
   const metadata = decodeDpopGrantMetadata(credential.grant);
-  if (!metadata || metadata.jkt !== (yield* dpopJwkThumbprint(publicJwk))) return false;
+  if (!metadata || metadata.jkt !== (yield* dpopJwkThumbprint(credential.publicJwk))) return false;
   if ('privateKeySeed' in credential) {
-    return publicJwk.kty === 'OKP' && (yield* verifyFallbackDpopKeyPairing(credential.privateKeySeed, publicJwk));
+    return yield* verifyFallbackDpopKeyPairing(credential.privateKeySeed, credential.publicJwk);
   }
-  if (publicJwk.kty !== 'EC') return false;
-  return yield* verifyNativeDpopKeyPairing(credential.privateKey, publicJwk).pipe(
+  return yield* verifyNativeDpopKeyPairing(credential.privateKey, credential.publicJwk).pipe(
     // A native key this context cannot sign or verify with is not a usable credential.
     Effect.orElseSucceed(() => false),
   );
@@ -356,7 +317,7 @@ function useDatabase<T>(
 const readBackDpopState: DownlevelReadBack = (wire) => {
   const decoded = decodeDpopPersistentState(wire);
   if (!decoded) return { success: false };
-  const { generation, credential } = decoded.state;
+  const { generation, credential } = decoded;
   return { success: true, data: { generation, credential } };
 };
 
@@ -388,7 +349,7 @@ function repairRecord(
           currentDecoded !== null
           && (
             observedDecoded === null
-            || currentDecoded.state.generation !== observedDecoded.state.generation
+            || currentDecoded.generation !== observedDecoded.generation
           )
         );
     if (recordChanged && currentDecoded) return { value: null };
@@ -406,21 +367,11 @@ const readPersistentState = Effect.fn('auth.dpop-storage.read')(function* (
     // A nonsecure frame can share storage with a secure page. It cannot use a native key, and that
     // says nothing about the credential, so it must not erase it.
     if (
-      decoded?.state.credential
-      && 'privateKey' in decoded.state.credential
+      decoded?.credential
+      && 'privateKey' in decoded.credential
       && !hasNativeKeyValidation()
     ) return yield* Effect.fail(new DpopStorageError('DPoP native credential unavailable in this context'));
-    const valid = decoded !== null && (
-      decoded.state.credential === null
-      || (
-        decoded.publicJwk !== null
-        && (yield* validateCredential(
-          decoded.state.credential,
-          decoded.publicJwk,
-        ))
-      )
-    );
-    if (valid && decoded) return decoded.state;
+    if (decoded && (decoded.credential === null || (yield* validateCredential(decoded.credential)))) return decoded;
     const repaired = yield* repairRecord(factory, raw);
     if (repaired) return repaired;
   }
@@ -443,8 +394,8 @@ function mutatePersistentState(
       if (!decoded) return { abort: true };
       if (
         mutation.expectedGeneration !== undefined
-        && decoded.state.generation !== mutation.expectedGeneration
-      ) return { value: { kind: 'superseded', state: decoded.state } };
+        && decoded.generation !== mutation.expectedGeneration
+      ) return { value: { kind: 'superseded', state: decoded } };
       const state = encodeDpopState(mutation.credential === null
         ? null
         : Object.freeze({ ...mutation.credential }));
@@ -496,16 +447,12 @@ export function createDefaultDpopStoragePort(
       if (!factory || !isSupported(factory)) {
         return Promise.resolve(storageFailure());
       }
-      const publicJwk = ('privateKeySeed' in credential ? publicEd25519JwkSchema : publicP256JwkSchema)
-        .safeParse(credential.publicJwk);
       return runPromise(Effect.gen(function* () {
         if (
           !generationSchema.safeParse(expectedGeneration).success
-          || !('privateKeySeed' in credential
-            ? isFallbackSeed(credential.privateKeySeed)
-            : hasNativeKeyValidation() && isSigningPrivateKey(credential.privateKey))
-          || !publicJwk.success
-          || !(yield* validateCredential(credential, publicJwk.data))
+          || !dpopCredentialSchema.safeParse(credential).success
+          || ('privateKey' in credential && !hasNativeKeyValidation())
+          || !(yield* validateCredential(credential))
         ) return storageFailure();
         return yield* mutatePersistentState(factory, {
           expectedGeneration,

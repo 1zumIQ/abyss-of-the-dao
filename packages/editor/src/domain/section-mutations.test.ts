@@ -11,16 +11,15 @@ import {
   deleteDraftStyle,
   reorderDraftStyles,
   updateDraftBasic,
-  updateDraftBasicCommandSchemaV1,
+  updateDraftBasicBodySchemaV1,
   updateDraftOpeningPresets,
-  updateDraftOpeningPresetsCommandSchemaV2,
+  updateDraftOpeningPresetsBodySchemaV2,
   updateDraftReadme,
   updateDraftRelations,
-  updateDraftRelationsCommandSchemaV1,
+  updateDraftRelationsBodySchemaV1,
   updateDraftStyle,
 } from './section-mutations';
 
-const draftId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const presetId = 'entry_01890d57-02d8-7cc1-98a1-123456789abd';
 const otherPresetId = 'entry_01890d57-02d8-7cc1-98a1-123456789abe';
 const openingPresets = {
@@ -33,11 +32,10 @@ const openingPresets = {
 
 describe('Draft section mutation contracts', () => {
   it('strips additive V1 fields and rejects future command versions', () => {
-    expect(updateDraftBasicCommandSchemaV1.parse({
+    expect(updateDraftBasicBodySchemaV1.parse({
       schemaVersion: 1,
       additiveEnvelopeField: true,
       data: {
-        draftId,
         expectedRevision: 3,
         version: '1.1.0',
         displayName: 'Snow',
@@ -48,7 +46,6 @@ describe('Draft section mutation contracts', () => {
     })).toEqual({
       schemaVersion: 1,
       data: {
-        draftId,
         expectedRevision: 3,
         version: '1.1.0',
         displayName: 'Snow',
@@ -56,10 +53,9 @@ describe('Draft section mutation contracts', () => {
         tags: ['story', 'visual'],
       },
     });
-    expect(updateDraftBasicCommandSchemaV1.safeParse({
+    expect(updateDraftBasicBodySchemaV1.safeParse({
       schemaVersion: 2,
       data: {
-        draftId,
         expectedRevision: 3,
         version: '1.1.0',
         displayName: 'Snow',
@@ -92,15 +88,15 @@ describe('Draft section mutation contracts', () => {
   it('updates opening presets with the V2 command while preserving other Draft sections', () => {
     const command = {
       schemaVersion: 2,
-      data: { draftId, expectedRevision: 3, openingPresets, openingPresetOrder: [presetId] },
+      data: { expectedRevision: 3, openingPresets, openingPresetOrder: [presetId] },
     };
-    const parsed = updateDraftOpeningPresetsCommandSchemaV2.parse({
+    const parsed = updateDraftOpeningPresetsBodySchemaV2.parse({
       ...command,
       additiveEnvelopeField: true,
       data: { ...command.data, additiveDataField: true },
     });
     expect(parsed).toEqual(command);
-    expect(updateDraftOpeningPresetsCommandSchemaV2.safeParse({
+    expect(updateDraftOpeningPresetsBodySchemaV2.safeParse({
       ...command,
       schemaVersion: 3,
     }).success).toBe(false);
@@ -125,9 +121,9 @@ describe('Draft section mutation contracts', () => {
     { openingPresetOrder: [otherPresetId] },
     { openingPresetOrder: [presetId, otherPresetId] },
   ])('rejects a preset order that does not exactly cover the collection: $openingPresetOrder', ({ openingPresetOrder }) => {
-    expect(updateDraftOpeningPresetsCommandSchemaV2.safeParse({
+    expect(updateDraftOpeningPresetsBodySchemaV2.safeParse({
       schemaVersion: 2,
-      data: { draftId, expectedRevision: 3, openingPresets, openingPresetOrder },
+      data: { expectedRevision: 3, openingPresets, openingPresetOrder },
     }).success).toBe(false);
   });
 
@@ -136,7 +132,6 @@ describe('Draft section mutation contracts', () => {
       schemaVersion: 1,
       additiveEnvelopeField: true,
       data: {
-        draftId,
         expectedRevision: 3,
         version: '1.1.0',
         displayName,
@@ -146,13 +141,12 @@ describe('Draft section mutation contracts', () => {
       },
     });
 
-    expect(updateDraftBasicCommandSchemaV1.parse(command(
+    expect(updateDraftBasicBodySchemaV1.parse(command(
       't'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH),
       's'.repeat(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH),
     ))).toEqual({
       schemaVersion: 1,
       data: {
-        draftId,
         expectedRevision: 3,
         version: '1.1.0',
         displayName: 't'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH),
@@ -160,21 +154,20 @@ describe('Draft section mutation contracts', () => {
         tags: ['story'],
       },
     });
-    expect(updateDraftBasicCommandSchemaV1.safeParse(command(
+    expect(updateDraftBasicBodySchemaV1.safeParse(command(
       't'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH + 1),
       'Summary',
     )).success).toBe(false);
-    expect(updateDraftBasicCommandSchemaV1.safeParse(command(
+    expect(updateDraftBasicBodySchemaV1.safeParse(command(
       'Title',
       's'.repeat(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH + 1),
     )).success).toBe(false);
   });
 
   it('allows the first dependency and conflict keys to be added and removed', () => {
-    const command = updateDraftRelationsCommandSchemaV1.parse({
+    const command = updateDraftRelationsBodySchemaV1.parse({
       schemaVersion: 1,
       data: {
-        draftId,
         expectedRevision: 0,
         dependencies: { 'dlc:daoyuan.snow': '^1.0.0' },
         conflicts: { 'mod:pub_v1_0123456789abcdef0123456789abcdef.storm': '*' },

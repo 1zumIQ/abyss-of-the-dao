@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { z } from 'zod';
-import { identifyRegistryIndex } from '@daoyuan/domain/registry/snapshot';
+import type { encodeVerifiedRegistryIndex } from '@daoyuan/domain/registry/snapshot';
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from '@daoyuan/registry/server/publication/signer';
 import { dymodTestPublicKeyValue, dymodTestSigningKeyId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import type { CompiledDymodContent } from '@daoyuan/domain/dymod/compiler';
@@ -35,8 +35,7 @@ export function createInstallRegistrySigner(name: string) {
     [keyId]: key(z.string().parse(publicKey.export({ format: 'jwk' }).x)),
     [dymodTestSigningKeyId]: key(dymodTestPublicKeyValue),
   };
-  return async (index: Parameters<typeof identifyRegistryIndex>[0], now: number) => {
-    const { sha256, byteLength, bytes } = await identifyRegistryIndex(index);
+  return ({ sha256, byteLength, bytes }: Awaited<ReturnType<typeof encodeVerifiedRegistryIndex>>['identity'], now: number) => {
     const signed = signer.sign({
       trustDomain: 'preview', generation: '1', createdAtEpochMilliseconds: now - 1000,
       contentBaseUrl, indexIdentity: { sha256, byteLength },

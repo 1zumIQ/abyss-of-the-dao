@@ -10,7 +10,7 @@ import {
   type SearchOptions,
 } from '@daoyuan/search/provider';
 import type { SearchDocumentSource } from '@daoyuan/search/document';
-import type { SearchMatchTier } from '@daoyuan/search/ranking';
+import { CATALOG_SEARCH_MATCH_TIER, type SearchMatchTier } from '@daoyuan/search/ranking';
 
 export type SubstringSearchMatch<TKey extends string> = Readonly<{
   key: TKey;
@@ -87,77 +87,23 @@ export function buildSearchText(parts: readonly (string | null | undefined)[]): 
     .toLocaleLowerCase('zh-CN');
 }
 
-type SearchableDocument = Pick<SearchDocumentSource, 'title' | 'aliases' | 'keywords'>;
-
-/** A document's searched texts, lowercased as every query compares them. */
-type NormalizedDocumentText = Readonly<{
-  /** The title lowercased for substring priority. */
-  lowerTitle: string;
-  /** Aliases then keywords, as `buildSearchText` joins them. */
-  lowerImportant: string;
-}>;
-
-const normalizedTexts = new WeakMap<readonly SearchableDocument[], readonly NormalizedDocumentText[]>();
-
 /**
- * The normalized texts of each document, by index. A provider searches the
- * same immutable document list on every keystroke, so each list is normalized
- * once instead of per query.
+ * Each document's aliases and keywords as one text, by index. A provider
+ * searches the same immutable document list on every keystroke, so each list
+ * is joined once instead of per query.
  */
-function normalizedDocumentTexts(
-  documents: readonly SearchableDocument[],
-): readonly NormalizedDocumentText[] {
-  let texts = normalizedTexts.get(documents);
+const importantTexts = new WeakMap<readonly SearchDocumentSource[], readonly string[]>();
+
+function importantTextsOf(documents: readonly SearchDocumentSource[]): readonly string[] {
+  let texts = importantTexts.get(documents);
   if (!texts) {
-    texts = documents.map((document) => ({
-      lowerTitle: document.title.toLocaleLowerCase('zh-CN'),
-      lowerImportant: buildSearchText([...document.aliases, ...document.keywords]),
-    }));
-    normalizedTexts.set(documents, texts);
+    texts = documents.map(({ aliases, keywords }) => [...aliases, ...keywords].join('\n'));
+    importantTexts.set(documents, texts);
   }
   return texts;
 }
 
-export function matchesSearchText(searchText: string, normalizedQuery: string): boolean {
-  return !normalizedQuery || searchText.includes(normalizedQuery);
-}
-
-export function searchMatchPriority(
-  normalizedQuery: string,
-  {
-    primaryText,
-    importantParts = [],
-    fullText,
-  }: {
-    primaryText: string;
-    importantParts?: readonly (string | null | undefined)[];
-    fullText?: string;
-  },
-): number {
-  if (!normalizedQuery) return 0;
-
-  return normalizedTextPriority(
-    normalizedQuery,
-    primaryText.toLocaleLowerCase('zh-CN'),
-    () => buildSearchText(importantParts),
-    fullText,
-  );
-}
-
-/** `searchMatchPriority` for a non-empty query over already lowercased texts. */
-function normalizedTextPriority(
-  normalizedQuery: string,
-  normalizedPrimary: string,
-  importantText: () => string,
-  fullText: string | undefined,
-): number {
-  if (normalizedPrimary === normalizedQuery) return 1;
-  if (normalizedPrimary.includes(normalizedQuery)) return 2;
-  if (importantText().includes(normalizedQuery)) return 3;
-  if (fullText && matchesSearchText(fullText, normalizedQuery)) return 4;
-  return 5;
-}
-
+/** The documents whose text holds the query. A search document's text is already normalized as queries are. */
 export function matchCatalogSearchDocumentsSubstring(
   documents: readonly SearchDocumentSource[],
   query: string,
@@ -166,34 +112,13 @@ export function matchCatalogSearchDocumentsSubstring(
   const normalizedQuery = normalizeSearchQuery(query);
   if (!normalizedQuery) return [];
 
-  const matches: SubstringSearchMatch<string>[] = [];
-  const texts = normalizedDocumentTexts(documents);
-  const includeContent = options?.includeContent !== false;
-  documents.forEach((document, index) => {
-    // The document's texts are normalized once per list, not per query.
-    const { lowerTitle, lowerImportant } = texts[index];
-    const priority = normalizedTextPriority(
-      normalizedQuery,
-      lowerTitle,
-      () => lowerImportant,
-      includeContent ? document.content : undefined,
-    );
-    switch (priority) {
-      case 1:
-        matches.push({ key: document.key, matchTier: 0, score: 0 });
-        break;
-      case 2:
-        matches.push({ key: document.key, matchTier: 1, score: 2 });
-        break;
-      case 3:
-        matches.push({ key: document.key, matchTier: 1, score: 1 });
-        break;
-      case 4:
-        matches.push({ key: document.key, matchTier: 3, score: 0 });
-        break;
-      default:
-        break;
-    }
+  const important = importantTextsOf(documents);
+  return documents.flatMap(({ key, title, content }, index): SubstringSearchMatch<string>[] => {
+    if (title === normalizedQuery) return [{ key, matchTier: CATALOG_SEARCH_MATCH_TIER.titleExact, score: 0 }];
+    if (title.includes(normalizedQuery)) return [{ key, matchTier: CATALOG_SEARCH_MATCH_TIER.important, score: 2 }];
+    if (important[index]!.includes(normalizedQuery)) return [{ key, matchTier: CATALOG_SEARCH_MATCH_TIER.important, score: 1 }];
+    return options?.includeContent !== false && content.includes(normalizedQuery)
+      ? [{ key, matchTier: CATALOG_SEARCH_MATCH_TIER.content, score: 0 }]
+      : [];
   });
-  return matches;
 }

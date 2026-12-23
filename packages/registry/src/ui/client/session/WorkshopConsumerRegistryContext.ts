@@ -3,28 +3,14 @@
 import { createContext, useContext } from 'react';
 
 import type {
-  WorkshopConsumerRegistryClient,
-  WorkshopConsumerRegistryPinnedBytesV1,
-  WorkshopConsumerRegistrySessionStatus,
-  WorkshopConsumerRegistrySnapshotSourceV1,
-  WorkshopConsumerReleaseContentClient,
+  WorkshopConsumerRegistrySessionPort,
+  WorkshopConsumerRegistrySessionSnapshot,
 } from '@daoyuan/registry/client';
-import type {
-  WorkshopRegistrySnapshotFailureReason,
-} from '@daoyuan/domain/registry/consumer-failure';
-import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
-export type WorkshopConsumerRegistryContextValue = Readonly<{
-  status: WorkshopConsumerRegistrySessionStatus;
-  failureReason: WorkshopRegistrySnapshotFailureReason | null;
-  failure?: WorkshopFailureDetailsData | null;
-  registrySnapshotSource: WorkshopConsumerRegistrySnapshotSourceV1 | null;
-  readOnly: boolean;
-  consumerRegistry: WorkshopConsumerRegistryClient;
-  releaseContent: WorkshopConsumerReleaseContentClient;
-  retry(): Promise<boolean>;
-  copyPinnedBytesForPreview(): Promise<WorkshopConsumerRegistryPinnedBytesV1>;
-}>;
+export type WorkshopConsumerRegistryContextValue = WorkshopConsumerRegistrySessionSnapshot & Pick<
+  WorkshopConsumerRegistrySessionPort,
+  'consumerRegistry' | 'releaseContent' | 'retry' | 'copyPinnedBytesForPreview' | 'cardManifest'
+>;
 
 export const WorkshopConsumerRegistryContext =
   createContext<WorkshopConsumerRegistryContextValue | null>(null);

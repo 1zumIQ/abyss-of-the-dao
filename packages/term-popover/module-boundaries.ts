@@ -18,6 +18,7 @@ export default {
       'content.terms.markdown-text',
       'content.wiki-dataset',
       'modal.frame',
+      'modal.vertical-cover',
       'search.query',
       'term-popover.element',
       'ui.markdown',
@@ -28,6 +29,5 @@ export default {
     'i18n-core-entry-family': ['term-popover.element', 'term-popover.markdown'],
     'i18n-react-entry-family': ['term-popover.markdown'],
   },
-  srcTopLevelRoots: ['packages/term-popover/src'],
   strictSourceRoots: ['packages/term-popover/src'],
 } satisfies WorkspaceBoundaries;

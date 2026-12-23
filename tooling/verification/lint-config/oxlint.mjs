@@ -22,30 +22,13 @@ import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'n
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { workspacePatterns } from '../lint-baseline/baseline.mjs';
+import { readWorkspacePatterns, workspaceOf } from '../workspace-dirs.mjs';
 
 const sharedConfigFileName = '.oxlintrc.json';
 const workspaceOverridesFileName = 'oxlint-overrides.json';
 
 const defaultRepoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const overrideKeys = new Set(['files', 'excludeFiles', 'rules']);
-
-/**
- * The workspace directory that contains a repository-relative POSIX path, the
- * directory itself included, or `.` for paths outside every workspace.
- */
-export function workspaceOf(relativePath, repoRoot = defaultRepoRoot, patterns = workspacePatterns(repoRoot)) {
-  const segments = relativePath.split('/');
-  for (const pattern of patterns) {
-    const parts = pattern.split('/');
-    if (segments.length < parts.length) continue;
-    const candidate = parts.map((part, index) => (part === '*' ? segments[index] : part));
-    if (!candidate.every((part, index) => part === segments[index])) continue;
-    const dir = candidate.join('/');
-    if (existsSync(path.join(repoRoot, dir, 'package.json'))) return dir;
-  }
-  return '.';
-}
 
 function checkPattern(pattern, source) {
   if (typeof pattern !== 'string' || pattern === '') throw new Error(`${source}: each glob must be a non-empty string.`);
@@ -120,7 +103,7 @@ export function composeOxlintConfig(workspaces, repoRoot = defaultRepoRoot, shar
  * of the tree being linted, and removed afterwards.
  */
 export function withOxlintConfig({ paths, repoRoot = defaultRepoRoot, directory = repoRoot }, run) {
-  const patterns = workspacePatterns(repoRoot);
+  const patterns = readWorkspacePatterns(repoRoot);
   const workspaces = [...new Set(paths.map((file) => workspaceOf(file, repoRoot, patterns)))]
     .filter((dir) => dir !== '.' && existsSync(path.join(repoRoot, dir, workspaceOverridesFileName)));
   // Oxlint resolves its working directory through symlinks, including temporary index snapshots.

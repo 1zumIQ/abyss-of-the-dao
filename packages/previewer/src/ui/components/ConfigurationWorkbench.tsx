@@ -9,7 +9,10 @@ import { localPreviewExplorerMessages } from '@daoyuan/previewer/ui/explorer-mes
 import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
 
 import { cn } from '@daoyuan/ui/cn';
+import { getRootFontSize } from '@daoyuan/ui/grid-geometry';
 import { animateGridReflow } from '@daoyuan/ui/grid-reflow';
+import { isSearchShortcut } from '@daoyuan/ui/search-shortcut';
+import { useMediaQuery } from '@daoyuan/ui/use-media-query';
 import { IdCard } from 'lucide-react';
 import {
   useCallback,
@@ -18,7 +21,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type DragEvent,
   type KeyboardEvent,
   type ReactNode,
@@ -27,8 +29,11 @@ import {
 import { flushSync } from 'react-dom';
 
 import {
+  type ConfigurationSurface,
   configurationCategories,
   configurationChecksSummary,
+  configurationGraphIndex,
+  configurationRangeKey,
   configurationEntryTitlesFromDiff,
   configurationItemStatuses,
   configurationItemType,
@@ -49,7 +54,7 @@ import {
   type LocalPreviewBundle,
   type LocalPreviewDiagnosticOverlayViewModelV1,
   type ConfigurationItemStatusV1,
-  type LocalPreviewGraphEdgeViewModelV1,
+  type LocalPreviewAnalysis,
   type LocalPreviewGraphNodeViewModelV1,
   type LocalPreviewGraphViewModelV1,
   type LocalPreviewInteractionNodeV1,
@@ -70,8 +75,8 @@ import {
   type ConfigurationSearchScopeFilter,
 } from './configuration/ConfigurationBrowseRail';
 import { ConfigurationCategoryList, type ConfigurationListRow } from './configuration/ConfigurationCategoryList';
-import { Button } from '@daoyuan/ui/button';
 import {
+  AdjustmentActions,
   ConfigurationChecksPane,
   ConfigurationDetails,
   ConfigurationInspector,
@@ -80,7 +85,7 @@ import {
   type ConfigurationInspectorSelection,
   type ConfigurationInspectorTab,
 } from './configuration/ConfigurationInspector';
-import { ConfigurationMap, type ConfigurationMapStat } from './configuration/ConfigurationMap';
+import { ConfigurationMap, ConfigurationMapStats, type ConfigurationMapStat } from './configuration/ConfigurationMap';
 
 import {
   ConfigurationPhone,
@@ -118,8 +123,7 @@ function useWidthAtLeast(ref: RefObject<HTMLElement | null>, rem: number, enable
     const element = ref.current;
     if (!enabled || !element) return;
     const measure = () => {
-      const rootSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      setWide(element.getBoundingClientRect().width >= rem * rootSize);
+      setWide(element.getBoundingClientRect().width >= rem * getRootFontSize());
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
@@ -128,25 +132,6 @@ function useWidthAtLeast(ref: RefObject<HTMLElement | null>, rem: number, enable
     return () => observer.disconnect();
   }, [enabled, ref, rem]);
   return wide;
-}
-
-function subscribeMedia(query: string) {
-  return (onChange: () => void) => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => undefined;
-    const media = window.matchMedia(query);
-    media.addEventListener('change', onChange);
-    return () => media.removeEventListener('change', onChange);
-  };
-}
-
-/** Whether a media query matches; the server and environments without matchMedia take `fallback`. */
-export function useConfigurationMediaQuery(query: string, fallback: boolean): boolean {
-  const subscribe = useMemo(() => subscribeMedia(query), [query]);
-  return useSyncExternalStore(
-    subscribe,
-    () => (typeof window.matchMedia === 'function' ? window.matchMedia(query).matches : fallback),
-    () => fallback,
-  );
 }
 
 /** The file picker's part on the empty canvas: its own Select JSON file and the drop it takes. */
@@ -175,7 +160,7 @@ function EmptyCanvas({
   surface,
   file,
   task,
-}: Readonly<{ surface: 'file' | 'tavern'; file?: ConfigurationEmptyCanvasFile; task?: ReactNode }>) {
+}: Readonly<{ surface: ConfigurationSurface; file?: ConfigurationEmptyCanvasFile; task?: ReactNode }>) {
   const t = useTranslations(configurationWorkbenchMessages);
   const [dragging, setDragging] = useState(false);
   const depth = useRef(0);
@@ -244,10 +229,6 @@ function listRowEnd(node: LocalPreviewGraphNodeViewModelV1, status: Configuratio
   return node.availableUpdateVersion !== null && version ? `${version} ↑` : version;
 }
 
-function edgeRange(edge: LocalPreviewGraphEdgeViewModelV1): string | null {
-  return edge.declarations.proposed[0]?.range ?? edge.declarations.actual[0]?.range ?? null;
-}
-
 type Selection =
   | Readonly<{ kind: 'item'; id: string; entryId?: string | undefined }>
   | Readonly<{ kind: 'group'; id: string; group: ConfigurationOverviewGroupNodeV1 }>
@@ -286,7 +267,7 @@ type DetailProps = Pick<
   | 'applyPackageContentAction'
   | 'applySwitchAction'
   | 'checking'
-  | 'loadEntryContentDetail'
+  | 'entryContent'
   | 'restoreReplacementTargets'
   | 'revision'
   | 'setPackageIntent'
@@ -308,6 +289,8 @@ const publisherLabelCollator = new Intl.Collator();
 export interface ConfigurationWorkbenchProps extends DetailProps {
   bundles?: readonly LocalPreviewBundle[];
   poolNotice?: ReactNode;
+  /** The session's own word on the check: a recheck keeps the graph's last verdict and findings. */
+  analysis: LocalPreviewAnalysis;
   graph: LocalPreviewGraphViewModelV1;
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
   diff: LocalPreviewUnifiedDiffViewModelV1;
@@ -335,7 +318,7 @@ export interface ConfigurationWorkbenchProps extends DetailProps {
    */
   breakpoints?: 'viewport' | 'container';
   /** Where the card comes from, which words the empty canvas. */
-  surface?: 'file' | 'tavern';
+  surface?: ConfigurationSurface;
   /** The desktop workbench from 40rem; on phones the map fills the page and sheets rise over it. */
   layout?: 'desktop' | 'phone';
   /** The phone page's shell registrations: its status line and ⋯ menu. */
@@ -354,11 +337,6 @@ export interface ConfigurationWorkbenchProps extends DetailProps {
   emptyCanvas?: ConfigurationEmptyCanvasFile;
   /** In Tavern, the page task the empty canvas offers before a character is read. */
   emptyCanvasTask?: ReactNode;
-}
-
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 }
 
 /**
@@ -388,7 +366,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   const explorerT = useTranslations(localPreviewExplorerMessages);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const containerBreakpoints = breakpoints === 'container' && !phone;
-  const wideViewport = useConfigurationMediaQuery(WIDE_RAIL_QUERY, true);
+  const wideViewport = useMediaQuery(WIDE_RAIL_QUERY, true);
   const wideBody = useWidthAtLeast(bodyRef, WIDE_RAIL_WIDTH_REM, containerBreakpoints);
   const wideRail = containerBreakpoints ? wideBody : wideViewport;
   const [railPreference, setRailPreference] = useState<boolean | null>(null);
@@ -460,38 +438,14 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     const node = nodesById.get(nodeId);
     return node !== undefined && configurationItemType(node) === 'core';
   }, [nodesById]);
-  const relations = useMemo(() => {
-    const requirements = new Map<string, string[]>();
-    const dependents = new Map<string, string[]>();
-    const conflicts = new Map<string, string[]>();
-    // Declared ranges by dependent and requirement; a conflict's either way.
-    const ranges = new Map<string, string>();
-    const push = (map: Map<string, string[]>, key: string, value: string) => {
-      const values = map.get(key);
-      if (values === undefined) map.set(key, [value]);
-      else values.push(value);
-    };
-    for (const edge of graph.edges) {
-      const range = edgeRange(edge);
-      if (range !== null) ranges.set(`${edge.sourceNodeId}\u0000${edge.targetNodeId}`, range);
-      if (edge.kind === 'dependency') {
-        push(requirements, edge.sourceNodeId, edge.targetNodeId);
-        push(dependents, edge.targetNodeId, edge.sourceNodeId);
-      } else {
-        push(conflicts, edge.sourceNodeId, edge.targetNodeId);
-        push(conflicts, edge.targetNodeId, edge.sourceNodeId);
-        if (range !== null) ranges.set(`${edge.targetNodeId}\u0000${edge.sourceNodeId}`, range);
-      }
-    }
-    return { requirements, dependents, conflicts, ranges };
-  }, [graph.edges]);
+  const relations = useMemo(() => configurationGraphIndex(graph), [graph]);
   const rangeOf = useCallback((sourceId: string, targetId: string) => (
-    relations.ranges.get(`${sourceId}\u0000${targetId}`) ?? null
+    relations.ranges.get(configurationRangeKey(sourceId, targetId)) ?? null
   ), [relations]);
   const none: readonly string[] = useMemo(() => [], []);
-  const requirementsOf = useCallback((id: string) => relations.requirements.get(id) ?? none, [none, relations]);
-  const dependentsOf = useCallback((id: string) => relations.dependents.get(id) ?? none, [none, relations]);
-  const conflictsOf = useCallback((id: string) => relations.conflicts.get(id) ?? none, [none, relations]);
+  const requirementsOf = useCallback((id: string) => relations.requirementsOf.get(id) ?? none, [none, relations]);
+  const dependentsOf = useCallback((id: string) => relations.dependentsOf.get(id) ?? none, [none, relations]);
+  const conflictsOf = useCallback((id: string) => relations.conflictsOf.get(id) ?? none, [none, relations]);
 
   const statuses = useMemo(() => configurationItemStatuses(graph), [graph]);
   const overview = useMemo(() => foldConfigurationGraph(graph), [graph]);
@@ -650,7 +604,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   useEffect(() => {
     if (!hasCard) return;
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) return;
+      if (!isSearchShortcut(event)) return;
       event.preventDefault();
       focusSearch();
     };
@@ -664,7 +618,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
       return {
         end: t('search.groupEnd'),
         sub: group ? `${configurationGroupFacts(group, t)} · ${t('search.openToList')}` : t('search.groupHit'),
-        status: group && group.counts.mixed > 0 ? 'warning' as const : 'ok' as const,
+        status: group?.status ?? 'ok' as const,
       };
     }
     const node = nodesById.get(hit.targetId);
@@ -738,7 +692,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
           id: group.id,
           name: groupTitle(group),
           by: '',
-          status: group.counts.mixed > 0 ? 'warning' : 'ok',
+          status: group.status,
           type: 'group',
           end: String(group.memberNodeIds.length),
           hasUpdate: group.counts.updates > 0,
@@ -913,21 +867,21 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
           ) : null}
           category={categoryList}
           checks={{
-            count: configurationChecksSummary(graph, overlay).toResolve || overlay.items.length,
+            count: configurationChecksSummary(graph, overlay, statuses).badgeCount,
             adjustments: diff.summary.changedNodes,
             actions: props.checksActions,
             adjustmentActions: (
-              <>
-                <Button disabled={props.mutationDisabled || props.undoDepth === 0} onClick={props.onUndo} size="sm" type="button" variant="ghost">
-                  {props.undoDepth > 0 ? t('adjustments.undo', { count: props.undoDepth }) : t('adjustments.undoNone')}
-                </Button>
-                <Button disabled={props.mutationDisabled || props.undoDepth === 0} onClick={props.onResetAll} size="sm" type="button" variant="ghost">
-                  {t('adjustments.reset')}
-                </Button>
-              </>
+              <AdjustmentActions
+                mutationDisabled={props.mutationDisabled}
+                onResetAll={props.onResetAll}
+                onUndo={props.onUndo}
+                undoDepth={props.undoDepth}
+                variant="ghost"
+              />
             ),
             checks: (
               <ConfigurationChecksPane
+                analysis={props.analysis}
                 dependentsOf={dependentsOf}
                 graph={graph}
                 labelOf={labelOf}
@@ -959,7 +913,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
                 hasCard={hasCard}
                 isCore={isCore}
                 labelOf={labelOf}
-                loadEntryContentDetail={props.loadEntryContentDetail}
+                entryContent={props.entryContent}
                 loadNodeDetail={recordingLoadNodeDetail}
                 restoreReplacementTargets={props.restoreReplacementTargets}
                 drawnGroupId={drawnGroup?.id ?? null}
@@ -1076,17 +1030,12 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
               <h2 className={styles.crumbs} id="configuration-map-title">{t('map.dependencies')}</h2>
               <span className={styles.head__meta}>{t('map.metaWhole', { items: 0 })}</span>
             </div>
-            {stats && stats.length > 0 ? (
-              <dl className={styles.stats}>
-                {stats.map((stat) => (
-                  <div data-empty={(stat.empty ?? stat.value === '0') || undefined} key={stat.id}><dt>{stat.label}</dt><dd>{stat.value}</dd></div>
-                ))}
-              </dl>
-            ) : null}
+            <ConfigurationMapStats stats={stats} />
             <EmptyCanvas file={props.emptyCanvas} surface={surface} task={props.emptyCanvasTask} />
           </section>
         )}
         <ConfigurationInspector
+          analysis={props.analysis}
           applyPackageContentAction={props.applyPackageContentAction}
           applySwitchAction={applySwitchAction}
           checking={props.checking}
@@ -1098,7 +1047,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
           hasCard={hasCard}
           isCore={isCore}
           labelOf={labelOf}
-          loadEntryContentDetail={props.loadEntryContentDetail}
+          entryContent={props.entryContent}
           loadNodeDetail={recordingLoadNodeDetail}
           restoreReplacementTargets={props.restoreReplacementTargets}
           drawnGroupId={drawnGroup?.id ?? null}

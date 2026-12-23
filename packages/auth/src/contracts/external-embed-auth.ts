@@ -1,6 +1,7 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { canonicalIsoTimestampSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
+import { isWorkshopPath } from './discord-navigation';
 import { daoyuanWikiLegalVersionSchema } from './legal';
 
 export const EXTERNAL_AUTH_SCHEMA_VERSION = 2 as const;
@@ -24,10 +25,7 @@ export const externalAuthEmbedReturnToSchema = z.string()
     ) return false;
     try {
       const url = new URL(value, EXTERNAL_AUTH_RETURN_TO_BASE);
-      const allowedPath = url.pathname.startsWith('/embed/')
-        || url.pathname === '/workshop'
-        || url.pathname.startsWith('/workshop/');
-      return allowedPath
+      return (url.pathname.startsWith('/embed/') || isWorkshopPath(url.pathname))
         && url.origin === EXTERNAL_AUTH_RETURN_TO_BASE
         && `${url.pathname}${url.search}${url.hash}` === value;
     } catch {
@@ -160,12 +158,6 @@ export function encodeExternalAuthAttemptCreateResponse(value: ExternalAuthAttem
   return externalAuthAttemptCreateResponseCodec.encode(value);
 }
 
-export function decodeExternalAuthAttemptCreateResponse(
-  value: unknown,
-): ExternalAuthAttemptCreateResponse | null {
-  return decodedData(externalAuthAttemptCreateResponseCodec.safeDecode(value));
-}
-
 export function encodeExternalAuthAttemptResultRequest(value: ExternalAuthAttemptResultRequest) {
   return externalAuthAttemptResultRequestCodec.encode(value);
 }
@@ -178,12 +170,6 @@ export function decodeExternalAuthAttemptResultRequest(
 
 export function encodeExternalAuthAttemptResultResponse(value: ExternalAuthAttemptResultResponse) {
   return externalAuthAttemptResultResponseCodec.encode(value);
-}
-
-export function decodeExternalAuthAttemptResultResponse(
-  value: unknown,
-): ExternalAuthAttemptResultResponse | null {
-  return decodedData(externalAuthAttemptResultResponseCodec.safeDecode(value));
 }
 
 export function encodeExternalAuthHostCapability(value: ExternalAuthHostCapability) {

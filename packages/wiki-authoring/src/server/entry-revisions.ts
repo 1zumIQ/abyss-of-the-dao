@@ -4,10 +4,8 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { ZodError } from 'zod';
 
 import type { ManagedImage } from '@daoyuan/content/images';
-import {
-  normalizeWikiCharacterFacets,
-  type WikiCharacterFacetField,
-} from '@daoyuan/content/wiki-dataset/character-facets';
+import { normalizeWikiCharacterFacets } from '@daoyuan/content/wiki-dataset/character-facets';
+import type { WikiEntryContent } from '@daoyuan/content/wiki-dataset/entry-content';
 import {
   wikiEntryDocumentCodec,
   type WikiEntryCitation,
@@ -26,6 +24,7 @@ import {
   workshopPackageReleaseEntries,
   workshopPackageReleases,
 } from '@daoyuan/database/workshop/schema';
+import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { inTransaction, portStep } from '@daoyuan/effect-kit/ports';
@@ -52,43 +51,11 @@ import {
  * and "Revisions, editing and provenance".
  */
 
-type WikiEntryText = Readonly<{
-  title: string;
-  aliases: readonly string[];
-  keywords: readonly string[];
-  summary: string;
-  /** Markdown in the authored language. */
-  body: string;
-}>;
-
-/**
- * What an editor writes. Identity, images and sources are attached by the
- * operation, which also stores facets in their normalized form.
- */
-export type WikiEntryContent = WikiEntryText & (
-  | Readonly<{
-    kind: 'character';
-    /** Facet values as written; an empty or "unknown" value leaves the facet out. */
-    facets: Readonly<Partial<Record<WikiCharacterFacetField, string>>>;
-    /** Properties the facets do not cover. */
-    extras?: Readonly<Record<string, string>>;
-  }>
-  | Readonly<{ kind: 'lore'; category: string }>
-);
-
-export type WikiEntryRevision = Readonly<{
-  revisionId: string;
-  entryId: string;
-  parentRevisionId: string | null;
-  sourceReleaseId: string;
-  contentAuthor: 'agent' | 'human';
-  contentAuthorProfileId: string | null;
-  contentModel: string | null;
-  contentWritingRuleRevision: string | null;
-  actorProfileId: string | null;
-  visibility: 'listed' | 'hidden';
-  createdAt: Date;
-}>;
+/** A revision without its document. */
+export type WikiEntryRevision = Readonly<Pick<
+  typeof wikiEntryRevisions.$inferSelect,
+  keyof typeof wikiEntryRevisionColumns
+>>;
 
 export type WikiRevisionRejection =
   /** The operation ID already names a revision of another entry. */
@@ -151,19 +118,20 @@ export type WikiEntryInitialSource = Readonly<{
 }>;
 
 type HeadRow = WikiEntryRevision & Readonly<{ document: unknown; sourceMaterialHash: string | null }>;
-type NewRevision = Readonly<{
-  sourceReleaseId: string;
-  document: unknown;
-  contentAuthor: 'agent' | 'human';
-  contentAuthorProfileId: string | null;
-  contentModel: string | null;
-  contentWritingRuleRevision: string | null;
-  /** What the Agent read of the entry, for Agent content; human content records none. */
-  sourceMaterialHash?: string | null;
-  visibility: 'listed' | 'hidden';
-  /** Why an editor hid the entry; only a hide records one. */
-  visibilityReason?: string | null;
-}>;
+/** What an operation decides of its revision; it names the source and author whatever they are. */
+type NewRevision = Readonly<
+  Pick<
+    typeof wikiEntryRevisions.$inferSelect,
+    | 'sourceReleaseId' | 'document' | 'visibility'
+    | 'contentAuthor' | 'contentAuthorProfileId' | 'contentModel' | 'contentWritingRuleRevision'
+  > & Partial<Pick<
+    typeof wikiEntryRevisions.$inferSelect,
+    /** What the Agent read of the entry, for Agent content; human content records none. */
+    | 'sourceMaterialHash'
+    /** Why an editor hid the entry; only a hide records one. */
+    | 'visibilityReason'
+  >>
+>;
 type Unselected = Exclude<WikiRevisionOutcome | WikiImageRefreshOutcome, { status: 'selected' }>;
 type BuildRevision = (head: HeadRow | null, transaction: WorkshopDatabaseTransaction) => Effect.Effect<NewRevision, unknown>;
 
@@ -206,13 +174,13 @@ function decodeDocument(revisionId: string, document: unknown): WikiEntryDocumen
  * every writer's content becomes a document, so the same value is stored the
  * same way whoever wrote it; empty extras are left out.
  */
-function documentText(content: WikiEntryContent) {
+function documentText(content: ReadonlyData<WikiEntryContent>) {
   if (content.kind === 'lore') return content;
   const { extras, ...text } = content;
   return {
     ...text,
     facets: normalizeWikiCharacterFacets(content.facets),
-    ...(extras === undefined || Object.keys(extras).length === 0 ? {} : { extras }),
+    ...(Object.keys(extras).length === 0 ? {} : { extras }),
   };
 }
 
@@ -346,7 +314,7 @@ const initialSource = Effect.fn('wiki-authoring.initial-source')(function* (
 export function saveWikiEntryRevision(
   database: WorkshopDatabase,
   input: WikiRevisionOperation & Readonly<{
-    content: WikiEntryContent;
+    content: ReadonlyData<WikiEntryContent>;
     initial?: WikiEntryInitialSource;
   }>,
 ): Promise<WikiRevisionOutcome> {
@@ -426,7 +394,7 @@ export function restoreWikiEntryRevision(
 export function setWikiEntryVisibility(
   database: WorkshopDatabase,
   input: WikiRevisionOperation & Readonly<{
-    visibility: 'listed' | 'hidden';
+    visibility: typeof wikiEntryRevisions.$inferSelect.visibility;
     /** Why the editor hides the entry, kept on the hiding revision. */
     reason?: string;
   }>,
@@ -451,7 +419,7 @@ export function setWikiEntryVisibility(
 type GeneratedWikiDocumentInput = Readonly<{
   entryId: string;
   releaseId: string;
-  content: WikiEntryContent;
+  content: ReadonlyData<WikiEntryContent>;
   images: readonly ManagedImage[];
   related: readonly WikiEntryCitation[];
 }>;

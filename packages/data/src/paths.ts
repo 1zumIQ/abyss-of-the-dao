@@ -14,6 +14,28 @@ export function catalogDataPath(...segments: string[]): string {
 }
 
 /** Absolute path to the fixed source bytes for one exact game/card version. */
-export function catalogDataCardSourcePath(coreVersion: string): string {
-  return catalogDataPath(cardSourceFile(coreVersion));
+export function catalogDataCardSourcePath(coreVersion: string, root = catalogDataPackageRoot): string {
+  return path.join(root, cardSourceFile(coreVersion));
+}
+
+/** An input every series shares: overrides, extraction settings, the image manifest and the pinyin dictionary. */
+export function catalogInputPath(
+  file: 'character-overrides.json' | 'extraction-settings.json' | 'image-assets.json' | 'search-pinyin-dictionary.json',
+  root = catalogDataPackageRoot,
+): string {
+  return path.join(root, 'data', 'catalog', file);
+}
+
+/** One of a series' own committed inputs. */
+export function catalogSeriesPath(
+  series: string,
+  file: 'images.json' | 'term-summaries.json' | 'cover.png',
+  root = catalogDataPackageRoot,
+): string {
+  return path.join(root, 'data', 'catalog', 'versions', series, file);
+}
+
+/** A path in the generated catalog; staging builds and tests pass their own output root. */
+export function generatedCatalogPath(root: string, ...segments: string[]): string {
+  return path.join(root, 'generated', 'catalog', ...segments);
 }

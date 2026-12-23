@@ -27,24 +27,25 @@ import {
   trustedCatalogSnapshotEnvelopeSchemaV1,
 } from '@daoyuan/domain/resolution/contracts';
 
+import { packageReleaseEnvironmentSchema } from '@daoyuan/domain/mod-content/release-identity';
+
 import { readLegacyEntryContentRecord } from './legacy-entry-content-storage';
 
 /** Frozen input of one submission validation: the Draft, its asset evidence and the trusted catalog. */
 export const ValidationSnapshotSchemaVersion = 4 as const;
 
-const blobEnvironmentSchema = z.enum(['preview', 'production']);
 const normalizedImageMetadataShape = normalizedPrivateImageMetadataSchemaV1.shape;
 
 const privateAssetSourceSchemaV1 = z.strictObject({
   kind: z.literal('draft_private'),
-  environment: blobEnvironmentSchema,
+  environment: packageReleaseEnvironmentSchema,
   privateObjectId: z.uuidv7(),
   ...normalizedImageMetadataShape,
 });
 
 const inheritedAssetSourceSchemaV1 = z.strictObject({
   kind: z.literal('inherited_release'),
-  environment: blobEnvironmentSchema,
+  environment: packageReleaseEnvironmentSchema,
   releaseId: z.uuidv7(),
   assetId: assetIdSchema,
   ...normalizedImageMetadataShape,

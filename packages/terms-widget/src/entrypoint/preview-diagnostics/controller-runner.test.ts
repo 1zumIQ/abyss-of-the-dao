@@ -3,15 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 
 const seams = vi.hoisted(() => ({
+  findPage: vi.fn(),
   findParent: vi.fn(),
   installCleanup: vi.fn(),
   load: vi.fn(),
   mountView: vi.fn(),
 }));
 
-vi.mock('@daoyuan/embed/host/parent-window', () => ({
+vi.mock('@daoyuan/embed/host/parent-window', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/embed/host/parent-window')>(),
   findAccessibleParentWindow: seams.findParent,
-  isTavernChatWindow: () => true,
+  findTavernPageWindow: seams.findPage,
 }));
 vi.mock('../loader-core', () => ({ loadTermWidget: seams.load }));
 vi.mock('./view', () => ({
@@ -30,6 +32,7 @@ beforeEach(() => {
   retry = undefined;
   dispose = undefined;
   states = [];
+  seams.findPage.mockReturnValue(undefined);
   seams.findParent.mockReturnValue(undefined);
   seams.installCleanup.mockImplementation((_window: Window, cleanup: () => void) => { dispose = cleanup; });
   seams.mountView.mockImplementation(async ({ onRetry }: { onRetry: () => void | Promise<void> }) => {
@@ -67,6 +70,22 @@ function pendingIndexProbes(): AbortSignal[] {
 }
 
 describe('runPreviewTermWidgetLoader', () => {
+  it('keeps the panel on the Tavern page and ends it with the script frame that opened it', async () => {
+    const source = document.createElement('iframe');
+    document.body.append(source);
+    const sourceWindow = source.contentWindow!;
+    seams.findPage.mockReturnValue(window);
+    seams.load.mockResolvedValueOnce(undefined);
+    await runPreviewTermWidgetLoader({ ...loaderOptions, sourceWindow });
+    expect(seams.mountView).toHaveBeenCalledWith(expect.objectContaining({ targetWindow: window }));
+    expect(seams.installCleanup).toHaveBeenCalledWith(window, expect.any(Function));
+    const view = await seams.mountView.mock.results[0]!.value as { dispose: ReturnType<typeof vi.fn> };
+    expect(view.dispose).not.toHaveBeenCalled();
+    sourceWindow.dispatchEvent(new Event('pagehide'));
+    expect(view.dispose).toHaveBeenCalledOnce();
+    source.remove();
+  });
+
   it('records the failed initial load and coalesces retry clicks into one settled loader run', async () => {
     const unavailable = new Error('runtime unavailable');
     seams.load.mockRejectedValueOnce(unavailable);

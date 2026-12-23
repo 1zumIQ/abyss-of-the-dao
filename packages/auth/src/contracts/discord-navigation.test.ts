@@ -8,8 +8,8 @@ import {
   AUTH_RETURN_TO_MAX_SEARCH_CHARS,
   DISCORD_AUTH_START_SCHEMA_VERSION,
   authReturnToPathSchema,
-  decodeDiscordAuthStartRequest,
-  decodeDiscordAuthStartResponse,
+  discordAuthStartRequestCodec,
+  discordAuthStartResponseCodec,
   encodeDiscordAuthStartRequest,
   encodeDiscordAuthStartResponse,
   normalizeAuthReturnTo,
@@ -28,7 +28,7 @@ describe('browser-safe Discord auth navigation', () => {
     ['/workshop/admin/packages/01890d57-02d8-7cc1-98a1-123456789a02', '/workshop/admin/packages/01890d57-02d8-7cc1-98a1-123456789a02'],
     ['/workshop/admin/../review', '/workshop/review'],
   ])('canonicalizes the same-origin path %s', (input, expected) => {
-    expect(normalizeAuthReturnTo(input, 'https://daoyuan.example')).toBe(expected);
+    expect(normalizeAuthReturnTo(input)).toBe(expected);
   });
 
   it('preserves pathname, search, and hash from a browser location', () => {
@@ -56,18 +56,14 @@ describe('browser-safe Discord auth navigation', () => {
     `/workshop/review?query=${'q'.repeat(AUTH_RETURN_TO_MAX_SEARCH_CHARS)}`,
     `/workshop/review#${'h'.repeat(AUTH_RETURN_TO_MAX_HASH_CHARS)}`,
     `/workshop/review?query=${'q'.repeat(AUTH_RETURN_TO_MAX_CHARS)}`,
+    // URL parsing drops the tab, which leaves a scheme-relative address.
+    '/\t/daoyuan.example/workshop',
+    // Removing dot segments can expose one too.
+    '/.//evil.example',
+    '/workshop/..//evil.example/workshop',
   ])('rejects unsafe or oversized return path %s', (input) => {
-    expect(normalizeAuthReturnTo(input, 'https://daoyuan.example')).toBeNull();
+    expect(normalizeAuthReturnTo(input)).toBeNull();
     expect(authReturnToPathSchema.safeParse(input).success).toBe(false);
-  });
-
-  it.each([
-    'https://daoyuan.example/',
-    'https://user@daoyuan.example',
-    'https://daoyuan.example/path',
-    'javascript:alert(1)',
-  ])('rejects a non-canonical auth origin %s', (origin) => {
-    expect(normalizeAuthReturnTo('/workshop/review', origin)).toBeNull();
   });
 
   it('encodes one explicit current-version consent request', () => {
@@ -89,11 +85,11 @@ describe('browser-safe Discord auth navigation', () => {
         legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       },
     });
-    expect(decodeDiscordAuthStartRequest(request)).toEqual(request.data);
+    expect(discordAuthStartRequestCodec.decode(request).data).toEqual(request.data);
     const response = encodeDiscordAuthStartResponse({
       authorizeUrl: 'https://discord.com/oauth2/authorize?state=current',
     });
-    expect(decodeDiscordAuthStartResponse(response)).toEqual(response.data);
+    expect(discordAuthStartResponseCodec.decode(response).data).toEqual(response.data);
   });
 
   it('validates request identity and embedded popup coupling', () => {
@@ -118,7 +114,7 @@ describe('browser-safe Discord auth navigation', () => {
       requestId: 'short',
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     })).toThrow();
-    expect(decodeDiscordAuthStartRequest({
+    expect(discordAuthStartRequestCodec.safeDecode({
       schemaVersion: DISCORD_AUTH_START_SCHEMA_VERSION,
       data: {
         surface: 'prompt',
@@ -126,7 +122,7 @@ describe('browser-safe Discord auth navigation', () => {
         returnTo: '/v52',
         legalVersion: '2026-01-01',
       },
-    })).toBeNull();
+    }).success).toBe(false);
   });
 });
 
@@ -137,7 +133,7 @@ describe('frozen Discord auth start bytes', () => {
     // The start envelope has shipped only schemaVersion 1; freezing its bytes
     // keeps request/response field additions from rejecting in-flight pages.
     expect(decodeFrozenBytes(
-      { decode: decodeDiscordAuthStartRequest },
+      { decode: (value: unknown) => discordAuthStartRequestCodec.decode(value).data },
       '{"schemaVersion":1,"data":{"surface":"embed","mode":"popup","returnTo":"/embed/v52/characters/example","requestId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","legalVersion":"2026-08-28"}}',
     )).toEqual({
       surface: 'embed',
@@ -148,13 +144,13 @@ describe('frozen Discord auth start bytes', () => {
     });
 
     expect(decodeFrozenBytes(
-      { decode: decodeDiscordAuthStartResponse },
+      { decode: (value: unknown) => discordAuthStartResponseCodec.decode(value).data },
       '{"schemaVersion":1,"data":{"authorizeUrl":"https://discord.com/oauth2/authorize?state=frozen"}}',
     )).toEqual({ authorizeUrl: 'https://discord.com/oauth2/authorize?state=frozen' });
   });
 
   it('rejects future-version start envelopes', () => {
-    expect(decodeDiscordAuthStartRequest({
+    expect(discordAuthStartRequestCodec.safeDecode({
       schemaVersion: DISCORD_AUTH_START_SCHEMA_VERSION + 1,
       data: {
         surface: 'embed',
@@ -163,10 +159,10 @@ describe('frozen Discord auth start bytes', () => {
         requestId: FROZEN_REQUEST_ID,
         legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       },
-    })).toBeNull();
-    expect(decodeDiscordAuthStartResponse({
+    }).success).toBe(false);
+    expect(discordAuthStartResponseCodec.safeDecode({
       schemaVersion: DISCORD_AUTH_START_SCHEMA_VERSION + 1,
       data: { authorizeUrl: 'https://discord.com/oauth2/authorize' },
-    })).toBeNull();
+    }).success).toBe(false);
   });
 });

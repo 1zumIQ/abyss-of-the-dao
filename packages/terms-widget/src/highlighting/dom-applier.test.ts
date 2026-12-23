@@ -1,6 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { compareSpansForApply, unwrapTermElement, unwrapWidgetTerms } from './dom-applier';
-import type { CommittedTermSpan } from './incremental-core';
+import { unwrapTermElement, unwrapWidgetTerms } from './dom-applier';
 import type { NormalizedTextSnapshot } from './normalized-text-snapshot';
 import {
   advance,
@@ -169,28 +168,6 @@ describe('dom-applier', () => {
     }
   });
 
-  it('sorts apply order by absolute document offset, not runId lexicography', () => {
-    const root = mountMessage('甲<br>乙');
-    const extracted = snapshotOf(root);
-
-    // Fabricate multi-run spans with lexicographically inverted run ids.
-    const left: CommittedTermSpan = { runId: 'run-10', start: 0, end: 1, text: '甲', recordId: 'a' };
-    const right: CommittedTermSpan = { runId: 'run-2', start: 0, end: 1, text: '乙', recordId: 'b' };
-
-    // Patch snapshot run ids so absolute offsets still resolve.
-    const snapshot: NormalizedTextSnapshot = {
-      ...extracted,
-      matchableRuns: extracted.matchableRuns.map((run, index) => ({
-        ...run,
-        id: index === 0 ? 'run-10' : 'run-2',
-      })),
-    };
-
-    // Descending absolute offset: run-2 (乙, later in doc) before run-10 (甲).
-    expect(compareSpansForApply(snapshot, left, right)).toBeGreaterThan(0);
-    expect(compareSpansForApply(snapshot, right, left)).toBeLessThan(0);
-  });
-
   it('completes failure cleanup even when constructive budget is tight', () => {
     const root = mountMessage('林雪林雪');
     const { snapshot, advanced } = highlight(root, matcher);
@@ -243,7 +220,6 @@ describe('dom-applier', () => {
       aggregateText: '境界体系',
       segments: [segment('境界', 0, firstNode!), segment('体系', 2, secondNode!)],
       matchableRuns: [{ id: 'run-0', text: '境界体系', start: 0, end: 4, segmentIndexes: [0, 1] }],
-      versionToken: 'stale',
     };
 
     const applied = apply(root, staleSnapshot, [

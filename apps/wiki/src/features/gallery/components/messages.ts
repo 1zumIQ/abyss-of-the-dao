@@ -64,7 +64,6 @@ export const messages = defineMessages({
     refreshPage: "Refresh page",
     clearFilters: "Clear filters",
     previousWeekTop: "Last week’s top {p0}",
-    currentWeekTop: "This week’s top {p0}",
     featuredCharacterCount: "{p0}, {p1} characters",
   },
   zh: {
@@ -130,7 +129,6 @@ export const messages = defineMessages({
     refreshPage: "刷新页面",
     clearFilters: "清除筛选",
     previousWeekTop: "上周 Top {p0}",
-    currentWeekTop: "本周 Top {p0}",
     featuredCharacterCount: "{p0}，共 {p1} 位人物",
   },
 });

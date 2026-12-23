@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { NO_AGENT_MODEL_USAGE } from '@daoyuan/agent-runtime/usage';
 import type { ScriptReviewAgentRuntime } from '@daoyuan/script-review/workflow/agent-stage';
-import type { ScriptReviewStepPolicy, ScriptReviewWorkflowStep } from '@daoyuan/script-review/workflow/analysis';
+import type { AgentStepPolicy, AgentWorkflowStep } from '@daoyuan/agent-runtime/conversation';
 import { SCRIPT_REVIEW_MODELS } from '@daoyuan/script-review/workflow/classifier';
 import { SCRIPT_REVIEW_TOOLS, type ScriptReviewDerivedViewStore } from '@daoyuan/script-review/workflow/sandbox';
 
@@ -49,7 +49,7 @@ beforeEach(() => {
 
 const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac37201';
 const run = { payload: { schemaVersion: 1, data: { attemptId } }, workflowRunId: `script-review-${attemptId}` };
-const policy: ScriptReviewStepPolicy = {
+const policy: AgentStepPolicy = {
   retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' },
   timeout: '1 minute',
 };
@@ -100,7 +100,7 @@ function createRuntime() {
 it('hands the durable input, its run ID and the Workflow step to the analysis core', async () => {
   const outcome = { attemptId, status: 'failed' };
   const output = z.object({ reviewed: z.boolean() });
-  mocks.analyse.mockImplementation(async (_run: unknown, step: ScriptReviewWorkflowStep) => {
+  mocks.analyse.mockImplementation(async (_run: unknown, step: AgentWorkflowStep) => {
     // The second step must be able to run before the first one has finished.
     let finishFirst!: (value: string) => void;
     const pending = new Promise<string>((resolve) => { finishFirst = resolve; });

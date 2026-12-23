@@ -22,6 +22,8 @@ export default {
   privateAreas: [
     // The server archive verifier and the browser transport use the same strict ZIP reader.
     { id: 'rules.dymod-archive.zip', sourceRoot: 'packages/rules/src/dymod-archive/zip', runtimeKind: 'browser-safe' },
+    // Manifest relationships over the entry documents the archive decoded.
+    { id: 'rules.manifest-semantics', sourceRoot: 'packages/rules/src/manifest-semantics', runtimeKind: 'browser-safe' },
     // Per-kind content validation, installability and publication constraints.
     { id: 'rules.entry.kinds', sourceRoot: 'packages/rules/src/entry/kinds', runtimeKind: 'browser-safe' },
     // Per-kind Tavern projection and installability.
@@ -44,7 +46,7 @@ export default {
       'domain.mod-content',
       'rules.tavern-projection',
     ],
-    'rules.findings': ['domain.mod-content', 'i18n.core', 'domain.dymod', 'schema.json-pointer', 'schema.text'],
+    'rules.findings': ['domain.mod-content', 'i18n.core', 'domain.dymod', 'schema.json-pointer'],
     'rules.manifest-semantics': [
       'content.workshop-identity',
       'domain.dymod',
@@ -72,15 +74,18 @@ export default {
       'rules.entry',
       'rules.findings',
       'schema.json-pointer',
+      'schema.text',
     ],
     'rules.card-manifest-integrity': [
+      'content.versioning',
       'content.workshop-identity',
       'domain.card-manifest',
       'domain.tavern',
       'domain.mod-content',
       'domain.resolution',
+      'schema.text',
     ],
-    'rules.opening': ['domain.opening'],
+    'rules.opening': ['content.versioning', 'domain.opening'],
     'rules.tavern-apply': ['domain.dymod', 'domain.tavern', 'rules.tavern-apply.kinds', 'rules.tavern-projection'],
     'rules.tavern-apply.kinds': [
       'content.workshop-identity',
@@ -95,7 +100,7 @@ export default {
       'rule-engine.engine',
       'rules.tavern-projection.kinds',
     ],
-    'rules.tavern-projection.kinds': ['domain.entry-content', 'domain.tavern', 'schema.canonical-json'],
+    'rules.tavern-projection.kinds': ['domain.dymod', 'domain.entry-content', 'domain.tavern', 'schema.canonical-json'],
     'rules.dymod-archive.zip': ['domain.dymod', 'effect-kit.ports'],
     'rules.transport': [
       'domain.card-manifest',
@@ -130,17 +135,16 @@ export default {
       'domain.dymod.signing',
       'domain.entry-content.facts',
       'domain.mod-content',
-      'domain.normalized-image',
       'domain.resolution',
       'rules.manifest-semantics',
       'schema.canonical-json',
       'schema.deep-freeze',
+      'schema.origin',
       'schema.text',
     ],
   },
   entryFamilies: {
     'entry-kind-behavior': ['rules.entry.kinds', 'rules.tavern-apply.kinds', 'rules.tavern-projection.kinds'],
   },
-  srcTopLevelRoots: ['packages/rules/src'],
   strictSourceRoots: ['packages/rules/src'],
 } satisfies WorkspaceBoundaries;

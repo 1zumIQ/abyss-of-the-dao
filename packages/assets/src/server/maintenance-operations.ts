@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import type { WorkshopTransactionRunner } from '@daoyuan/database/workshop/contract';
 
 import * as Effect from 'effect/Effect';
@@ -38,7 +39,7 @@ export type WorkshopImageAssetMaintenanceOperations = Readonly<{
 type CreateWorkshopImageAssetMaintenanceOptions<Transaction> = AssetMutationOptions & Readonly<{
   persistence: WorkshopImageMaintenancePersistence<Transaction>;
   privateStore: WorkshopBlobStorePort<'private'>;
-  environment: 'preview' | 'production';
+  environment: PackageReleaseEnvironment;
   runTransaction: WorkshopTransactionRunner<Transaction>;
   /** Runs the deletion check's deadline; tests pass a runner with a virtual clock. */
   runner?: EffectRunner;

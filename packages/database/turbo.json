@@ -43,7 +43,6 @@
         "tooling/workshop/pinned-consolidation-source.ts",
         "tooling/workshop/catalog-runtime-provenance.ts",
         "tooling/workshop/database-catalog.ts",
-        "tooling/workshop/database-catalog-reference.ts",
         "tooling/workshop/database-consolidation-reference.ts",
         "tooling/workshop/database-consolidation-reference.json",
         "$TURBO_ROOT$/packages/config/package.json",

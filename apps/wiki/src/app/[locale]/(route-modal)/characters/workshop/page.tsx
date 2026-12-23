@@ -32,7 +32,7 @@ export function generateMetadata({ params }: { params: Promise<WorkshopListRoute
  */
 export default function WorkshopCharacterGalleryPage() {
   return runPromise(Effect.gen(function* () {
-    yield* portStep(() => wikiWorkshopDatasets.requireIndex('character'));
+    yield* portStep(() => wikiWorkshopDatasets.findIndex('character'));
 
     return (
       <Suspense fallback={<GalleryLoadingState />}>

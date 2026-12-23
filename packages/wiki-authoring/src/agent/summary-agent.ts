@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { AttemptAgent, type AttemptAgentDelivery } from '@daoyuan/agent-runtime/attempt-agent';
 import type { AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
 import { readAgentSdkManifest } from '@daoyuan/agent-runtime/published-sdk';
-import { AGENT_COMMAND_TOOL } from '@daoyuan/agent-runtime/sandbox';
+import { AGENT_COMMAND_OUTPUT_MAX_BYTES, AGENT_COMMAND_TOOL } from '@daoyuan/agent-runtime/sandbox';
 import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
 import { AGENT_TRUSTED_ROOT } from '@daoyuan/agent-runtime/workspace';
 import * as Effect from 'effect/Effect';
@@ -198,8 +198,8 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
         'Runs bash in the run\'s sandbox (default /workspace/sdk), where the Wiki SDK is unpacked with its builtin reference files. '
           + (this.usesDocumentReader
             ? 'For regex searches with context, use rg on an absolute SDK path. Use workspace grep on /workspace/source and /workspace/trusted. '
-              + 'Open documents with read(path). Command output is limited to 32 KiB.'
-            : 'Returns combined output up to 32 KiB; truncated output is incomplete, so read a long file by ranges.'),
+              + `Open documents with read(path). Command output is limited to ${AGENT_COMMAND_OUTPUT_MAX_BYTES / 1024} KiB.`
+            : `Returns combined output up to ${AGENT_COMMAND_OUTPUT_MAX_BYTES / 1024} KiB; truncated output is incomplete, so read a long file by ranges.`),
       ),
       ...(this.usesDocumentReader ? this.documentTools(WIKI_SOURCE_ROOT) : {
         [WIKI_SOURCE_READ_TOOL]: tool({
