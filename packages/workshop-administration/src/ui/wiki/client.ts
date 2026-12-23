@@ -125,9 +125,11 @@ export function requestWikiGeneration(command: WikiGenerationCommand['data'], op
   }));
 }
 
+export const WIKI_RUN_RETRY_REPORT: WorkshopRequestReport = { subsystem: 'administration', operation: 'retry_wiki_generation_run' };
+
 export function retryWikiRun(runId: string, operationId: string): Promise<WikiGenerationView> {
   return envelopeData(sendWorkshopMutation({
-    report: { subsystem: 'administration', operation: 'retry_wiki_generation_run' },
+    report: WIKI_RUN_RETRY_REPORT,
     pathname: `${API_ROOT}/runs/${runId}/retry`,
     body: {},
     idempotencyKey: operationId,

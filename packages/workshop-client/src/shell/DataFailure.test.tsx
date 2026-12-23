@@ -314,6 +314,21 @@ describe('DataFailure', () => {
     });
   });
 
+  it('shows the facts of another client’s failure that the page supplies', () => {
+    renderFailure({ error: new Error('stand-in'), details: { failureId: FAILURE_ID, code: 'NOTIFICATIONS_UNAVAILABLE' } });
+
+    expect(screen.getByText(new RegExp(FAILURE_ID, 'u'))).toHaveTextContent('NOTIFICATIONS_UNAVAILABLE');
+  });
+
+  it.each([
+    ['a page older than the server', new WorkshopDataError('response-incompatible', 'incompatible', 200), true],
+    ['an unavailable server', new WorkshopDataError('http-status', 'unavailable', 503), false],
+  ])('offers a page reload only to %s', (_failure, error, reload) => {
+    renderFailure({ error });
+
+    expect(screen.queryAllByRole('button', { name: t('failurestate.reloadPage') })).toHaveLength(reload ? 1 : 0);
+  });
+
   it('adds the page context to a recoverable failure and retries through the shared action', () => {
     const retry = vi.fn();
     renderFailure({

@@ -25,7 +25,7 @@ import {
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
-import { AdministrationNotice, type AdministrationNoticeState } from './administration-notice';
+import { AdministrationNotice, reloadedAdministrationNotice, type AdministrationNoticeState } from './administration-notice';
 
 /**
  * A lane's own reprocess response codec. Lanes answer at different schema
@@ -113,8 +113,10 @@ export function CleanupReprocessAction({
           : response.data.result === 'already_scheduled' ? 'resultmessages.thisCleanupTaskHasAlreadyBeenRescheduled'
             : 'resultmessages.reprocessingScheduled');
         const refreshed = yield* portStep(() => refreshWorkshopProjection(onReadModelChanged));
-        setMessage(refreshed ? { text: committedMessage, tone: 'success' }
-          : { text: selectMessage(messages, 'cleanupreprocessaction.theLatestStateCouldNotBeLoadedReloadThe'), tone: 'error' });
+        setMessage(reloadedAdministrationNotice(refreshed, { text: committedMessage, tone: 'success' }, {
+          reloadFailed: selectMessage(messages, 'cleanupreprocessaction.theLatestStateCouldNotBeLoadedReloadThe'),
+          report,
+        }));
       }).pipe(
         Effect.catch((error) => Effect.gen(function* () {
           if (!(error instanceof WorkshopMutationError && error.outcomeUnknown)) {

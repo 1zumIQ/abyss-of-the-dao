@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { workshopDataMismatch } from '@daoyuan/workshop-client/data';
 import { reviewDataKeys } from '@daoyuan/review/ui/data/keys';
 import { reviewPublicationApiPath } from '@daoyuan/review/ui/routes';
 import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
@@ -74,7 +75,7 @@ function createRetryApi() {
 function PublicationView() {
   const { data } = useSWR(reviewDataKeys.publication(releasePublicationId), async () => {
     const response = await fetch(reviewPublicationApiPath(releasePublicationId));
-    if (!response.ok) throw new Error(`Publication read failed with ${response.status}`);
+    if (!response.ok) throw workshopDataMismatch('Publication unavailable', { subsystem: 'review', operation: 'get_publication' });
     return response.json();
   });
   return data ? <p>{publicationShown}</p> : null;

@@ -3,7 +3,7 @@
 import {
   createBrowserAuthFacade,
   type BrowserAuthFacade,
-  type AuthMessageKey,
+  type BrowserAuthConsumerResult,
   type BrowserAuthSnapshot,
 } from '@daoyuan/auth/browser';
 import {
@@ -46,7 +46,7 @@ export type WorkshopAuthDialogState =
       kind: 'consumer';
       consumerPolicyId: ConsumerPolicyId;
       returnTo: string;
-      initialErrorKey?: AuthMessageKey;
+      initialError?: Extract<BrowserAuthConsumerResult, { kind: 'failure' }>;
     }>;
 
 export type WorkshopBrowserAuthContextValue = Readonly<{
@@ -159,8 +159,8 @@ export function WorkshopBrowserAuthProvider({
       },
     };
     activeConsumerRequest.current = request;
-    fork(portStep(() => facade.requireConsumer(consumerPolicyId)).pipe(Effect.match({
-      onSuccess: (outcome) => {
+    fork(portStep(() => facade.requireConsumer(consumerPolicyId)).pipe(
+      Effect.map((outcome) => {
         if (activeConsumerRequest.current !== request) return;
         if (outcome.kind === 'authorized' || outcome.kind === 'superseded') {
           activeConsumerRequest.current = null;
@@ -174,17 +174,17 @@ export function WorkshopBrowserAuthProvider({
           kind: 'consumer',
           consumerPolicyId,
           returnTo,
-          ...(outcome.kind === 'failure'
-            ? { initialErrorKey: outcome.presentation.messageKey }
-            : {}),
+          ...(outcome.kind === 'failure' ? { initialError: outcome } : {}),
         });
-      },
-      onFailure: () => {
+      }),
+      // The facade answers its own failures, so a rejection is a bug: the waiting action is refused
+      // and the page's error handler reports it.
+      Effect.tapError(() => Effect.sync(() => {
         if (activeConsumerRequest.current !== request) return;
         activeConsumerRequest.current = null;
         request.resolve(false);
-      },
-    })));
+      })),
+    ));
     return promise;
   }, [facade]);
 

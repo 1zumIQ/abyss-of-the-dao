@@ -298,7 +298,7 @@ describe('Review desk Waiting read interrupted before a response', () => {
 
     reply = ok(queue(8));
     const attemptsBeforeRetry = attempts;
-    fireEvent.click(within(note.closest('p')!).getByRole('button', { name: shell('stalenote.retry') }));
+    fireEvent.click(within(note.closest<HTMLElement>('.c-workshop-note')!).getByRole('button', { name: shell('stalenote.retry') }));
 
     expect(await deskTabs().findByRole('link', { name: tabName(tu('desktabs.waiting'), '8') })).toBeVisible();
     await waitFor(() => expect(screen.queryByText(description, { exact: false })).not.toBeInTheDocument());

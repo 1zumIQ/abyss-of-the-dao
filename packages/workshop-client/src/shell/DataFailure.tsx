@@ -5,12 +5,12 @@ import { CircleAlert, FileQuestion, ShieldCheck } from 'lucide-react';
 import { messages } from './messages';
 
 
+import type { AuthAdapterFailure } from '@daoyuan/auth/browser';
 import { notFound } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import {
   workshopDataFailureKind,
-  WorkshopDataError,
   type WorkshopDataFailureKind,
 } from '@daoyuan/workshop-client/data';
 import { Button } from '@daoyuan/ui/button';
@@ -20,17 +20,18 @@ import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { fork } from '@daoyuan/effect-kit/run';
 
+import { workshopAuthFailureDetails } from './auth-failure-reporting';
 import { LoginAction } from './LoginAction';
 import { useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
 import { workshopDataFailureDetails } from './client-http';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import { FailureDetails } from './FailureDetails';
 
-type ReconciliationState =
-  | 'checking'
-  | 'mismatch'
-  | 'session-unavailable'
-  | 'unauthenticated';
+type ReconciliationState = Readonly<
+  | { status: 'checking' | 'mismatch' | 'unauthenticated' }
+  /** The session could not be read; `failure` says why when the auth client could. */
+  | { status: 'session-unavailable'; failure?: AuthAdapterFailure }
+>;
 
 export type DataFailureProps = Readonly<{
   error: unknown;
@@ -122,7 +123,7 @@ function AuthenticationFailure({
   const retryRef = useRef(onRetry);
   const facadeRef = useRef(facade);
   const [reconciliation, setReconciliation] =
-    useState<ReconciliationState>('checking');
+    useState<ReconciliationState>({ status: 'checking' });
   // The account the forced check runs for, once the browser reports it signed in. The check itself
   // reports loading and then the same account again, so it must outlive status changes and
   // re-renders; it runs once per account and ends only on unmount or when another account
@@ -132,7 +133,7 @@ function AuthenticationFailure({
   const account = snapshot.status === 'authenticated' ? snapshot.session?.sessionKey ?? '' : null;
   if (account !== null && account !== checkedAccount) {
     setCheckedAccount(account);
-    setReconciliation('checking');
+    setReconciliation({ status: 'checking' });
   }
 
   useEffect(() => {
@@ -145,30 +146,39 @@ function AuthenticationFailure({
     const check = fork(Effect.gen(function* () {
       const result = yield* portStep(() => facadeRef.current.loadSession({ force: true }));
       if (result.kind === 'unauthenticated') {
-        setReconciliation('unauthenticated');
+        setReconciliation({ status: 'unauthenticated' });
         return;
       }
       if (result.kind !== 'authenticated') {
-        setReconciliation('session-unavailable');
+        setReconciliation({
+          status: 'session-unavailable',
+          ...(result.kind === 'failure' ? { failure: result.failure } : {}),
+        });
         return;
       }
       yield* portStep(() => retryRef.current()).pipe(
         // A failed retry is the out-of-sync state set next; the retried read keeps its own error and response detail stays private.
         Effect.ignore,
       );
-      setReconciliation('mismatch');
-    }).pipe(Effect.catch(() => Effect.sync(() => setReconciliation('session-unavailable')))));
+      setReconciliation({ status: 'mismatch' });
+    }).pipe(
+      // The auth client answers its own failures, so a rejection is a bug the page's error handler reports.
+      Effect.tapError(() => Effect.sync(() => setReconciliation({ status: 'session-unavailable' }))),
+    ));
     return () => {
       check.interruptUnsafe();
     };
   }, [checkedAccount]);
 
   const unauthenticated = snapshot.status === 'unauthenticated'
-    || reconciliation === 'unauthenticated';
+    || reconciliation.status === 'unauthenticated';
   // The out-of-sync and could-not-be-confirmed states below; otherwise the check is still running.
-  const signInConcluded = reconciliation === 'mismatch'
+  const signInConcluded = reconciliation.status === 'mismatch'
     || snapshot.status === 'error'
-    || reconciliation === 'session-unavailable';
+    || reconciliation.status === 'session-unavailable';
+  const sessionFailure = reconciliation.status === 'session-unavailable' && reconciliation.failure !== undefined
+    ? workshopAuthFailureDetails(reconciliation.failure)
+    : null;
   let title: string;
   let description: string;
   let action: ReactNode;
@@ -179,7 +189,7 @@ function AuthenticationFailure({
     action = (
       <LoginAction returnTo={returnTo} />
     );
-  } else if (reconciliation === 'mismatch') {
+  } else if (reconciliation.status === 'mismatch') {
     title = translateCopy("workshopauthenticationfailure.signInStateIsOutOfSync");
     description = translateCopy("workshopauthenticationfailure.theBrowserShowsAConnectionButTheServerDid");
     action = (
@@ -199,7 +209,7 @@ function AuthenticationFailure({
     );
   } else if (
     snapshot.status === 'error'
-    || reconciliation === 'session-unavailable'
+    || reconciliation.status === 'session-unavailable'
   ) {
     title = translateCopy("workshopauthenticationfailure.signInStateCouldNotBeConfirmed");
     description = translateCopy("workshopauthenticationfailure.theSignInServiceDidNotReturnAUsable");
@@ -223,8 +233,8 @@ function AuthenticationFailure({
       description={description}
       // Signing in is the whole answer, and a check in progress has nothing to report yet;
       // a sign-in that could not be confirmed or is out of sync keeps its diagnostics.
-      diagnostics={!unauthenticated && signInConcluded && error instanceof WorkshopDataError
-        ? <FailureDetails {...details ?? workshopDataFailureDetails(error)} line />
+      diagnostics={!unauthenticated && signInConcluded
+        ? <FailureDetails {...sessionFailure ?? details ?? workshopDataFailureDetails(error)} line />
         : null}
       headingLevel={headingLevel}
       icon={<ShieldCheck />}
@@ -329,11 +339,19 @@ export function DataFailure({
     description = usesFallbackCopy
       ? contextDescription ?? copy.description
       : contextDescription ? <>{copy.description} {contextDescription}</> : copy.description;
-    action = (
-      <Button onClick={() => { void onRetry(); }} type="button">
+    // A page older than the server gets the same answer again, so it leads with its own reload; two
+    // reads that only disagree, which look the same here, are settled by reading again.
+    const outdated = copyKind === 'contract';
+    action = <>
+      {outdated ? (
+        <Button onClick={() => { window.location.reload(); }} type="button">
+          {translateCopy("failurestate.reloadPage")}
+        </Button>
+      ) : null}
+      <Button onClick={() => { void onRetry(); }} type="button" variant={outdated ? 'outline' : 'default'}>
         {translateCopy("failurestate.tryAgain")}
       </Button>
-    );
+    </>;
   }
 
   return (
@@ -342,7 +360,7 @@ export function DataFailure({
         action={action}
         description={description}
         // A refusal says who can help; a failure carries the line support needs.
-        diagnostics={kind !== 'forbidden' && error instanceof WorkshopDataError
+        diagnostics={kind !== 'forbidden'
           ? <FailureDetails {...details ?? workshopDataFailureDetails(error)} line />
           : null}
         headingLevel={headingLevel}
