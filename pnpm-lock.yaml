@@ -4182,6 +4182,9 @@ importers:
       '@daoyuan/modal':
         specifier: workspace:*
         version: link:../modal
+      '@daoyuan/monitoring':
+        specifier: workspace:*
+        version: link:../monitoring
       '@daoyuan/redis':
         specifier: workspace:*
         version: link:../redis

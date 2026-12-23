@@ -10,10 +10,10 @@ import {
 import { ogFontUrl, OG_FONT_WEIGHTS } from '@/platform/fonts/config';
 import { getRequestOrigin } from '@/platform/http/server';
 import { createWikiProviderCacheHeaders } from '#wiki/provider/cache-headers';
+import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 import { parseWikiProviderFontOriginConfig } from '#wiki/provider/fonts';
 import { defaultShareStore } from './share-store';
 import { wikiCatalog } from '@/platform/catalog';
-import { logWikiServerWarning } from '@daoyuan/wiki-observability/server';
 import * as Effect from 'effect/Effect';
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
@@ -49,7 +49,7 @@ const loadBundledOgFonts = Effect.fn('wiki.og.load-bundled-fonts')(function* ():
     const url = ogFontUrl(origin, weight);
     const response = yield* portStep(() => fetch(url));
     if (!response.ok) {
-      return yield* Effect.fail(new Error(`Failed to fetch font from ${url}: ${response.statusText}`));
+      return yield* Effect.fail(new Error(`OG font ${url} answered ${response.status}`));
     }
     return {
       name: OG_FONT_NAME,
@@ -79,7 +79,15 @@ export function createOgHandler({
     store,
     findCharacter: wikiCatalog.findDatasetCharacterByName,
     resolveOrigin: getRequestOrigin,
-    reportRejection: (reason) => logWikiServerWarning({ event: 'share_og_rejected', operation: 'render_share_og', reason }),
+    reportRejection: (reason) => logWikiServerFailure({
+      event: 'share_og_rejected',
+      operation: 'render_share_og',
+      reason,
+    }, undefined, 'warning'),
+    reportFailure: (error) => logWikiServerFailure({
+      event: 'wiki_share_og_failure',
+      operation: 'render_share_og',
+    }, error),
     siteName: WIKI_SITE_NAME,
     siteAvatarUrl: wikiAvatarUrl,
     responseHeaders: {

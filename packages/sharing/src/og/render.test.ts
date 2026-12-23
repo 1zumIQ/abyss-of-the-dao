@@ -111,6 +111,7 @@ describe('OG image language', () => {
       reportRejection: () => {},
       siteName,
       siteAvatarUrl: 'data:image/png;base64,test',
+      reportFailure: (error) => { throw error; },
       responseHeaders: { success: {}, error: {} },
     });
     const response = await handler.GET(new Request(url, { headers }));

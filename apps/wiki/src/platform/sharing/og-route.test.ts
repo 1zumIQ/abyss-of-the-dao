@@ -93,7 +93,12 @@ describe('OG route', () => {
       expect(response.status).toBe(500);
       expect(response.headers.get('Cache-Control')).toBe('no-store');
       expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
-      expect(log).toHaveBeenCalledWith(error);
+      expect(log).toHaveBeenCalledOnce();
+      expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toMatchObject({
+        event: 'wiki_share_og_failure',
+        failureId: response.headers.get('X-DaoYuan-Failure-Id'),
+        stage: 'sharing.og.load-fonts',
+      });
     } finally {
       log.mockRestore();
     }
