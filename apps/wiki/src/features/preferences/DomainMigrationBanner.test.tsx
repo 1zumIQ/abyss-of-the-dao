@@ -148,7 +148,7 @@ describe('DomainMigrationBanner', () => {
     await user.click(await screen.findByRole('button', { name: /Migrate and visit/ }));
 
     expect(navigate).not.toHaveBeenCalled();
-    expect(await screen.findByRole('status')).toHaveTextContent(/favorites exceed the transfer limit/);
+    expect(await screen.findByRole('status')).toHaveTextContent(/50-favorite limit/);
   });
 
   it('uses downgraded reminder actions after migration was started', async () => {

@@ -22,7 +22,7 @@ export const messages = defineMessages({
     unknownIdentity: "身份未知",
     characterDetailPage: "{p0} 详情页",
     characterPortrait: "{p0} 立绘",
-    characterProperties: "角色属性",
+    characterProperties: "人物属性",
     unknownWorld: "未知世界",
     characterNavigation: "人物导航",
     previousCharacter: "上一位",

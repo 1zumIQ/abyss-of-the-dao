@@ -49,8 +49,8 @@ type DirectoryCatalog = Pick<CatalogSource, 'loadDatasetIndex' | 'loadLoreIndex'
 
 type VersionDirectory = Readonly<{ siteUrl: URL; catalog: DirectoryCatalog; version: VersionKey }>;
 
-const KIND_TITLE = { character: 'Workshop characters', lore: 'Workshop Lore' } as const satisfies Record<WikiEntryKind, string>;
-const WORKSHOP_TITLE = 'Community Wiki';
+const KIND_TITLE = { character: 'Workshop characters', lore: 'Workshop lore' } as const satisfies Record<WikiEntryKind, string>;
+const WORKSHOP_TITLE = 'Workshop entries';
 
 /** A path's Markdown representation as a link. */
 const documentLink = (label: string, page: `/${string}`, description?: string): MarkdownLink => (
@@ -133,14 +133,14 @@ export function renderSiteDirectory({ siteUrl, catalog, versions, currentVersion
       description: [
         ...(version === currentVersion ? ['current edition'] : []),
         `characters: ${published.characters.length}`,
-        `Lore entries: ${published.loreCount}`,
+        `lore entries: ${published.loreCount}`,
         ...(published.fortuneCount > 0 ? [`fortunes: ${published.fortuneCount}`] : []),
       ].join(', '),
     })), { concurrency: 'unbounded' });
     const community = workshopCounts(workshop);
     return markdownDocument({
       siteUrl,
-      title: 'Daoyuan Wiki',
+      title: 'DaoYuan WIKI',
       canonicalPath: MARKDOWN_ROOT_PATH,
       frontmatter: [{ type: 'directory' }],
       parts: [
@@ -150,7 +150,7 @@ export function renderSiteDirectory({ siteUrl, catalog, versions, currentVersion
         linkList(siteUrl, editions),
         ...(community === null ? [] : [
           '## Community content',
-          'Wiki entries published with Workshop packages. They belong to no game version.',
+          'WIKI entries published with Workshop works. Independent of game versions.',
           linkList(siteUrl, [documentLink(WORKSHOP_TITLE, WORKSHOP_WIKI_PATH, community)]),
         ]),
       ],
@@ -165,7 +165,7 @@ export function renderSiteDirectory({ siteUrl, catalog, versions, currentVersion
 /** `/md/<version>`: what one edition publishes. */
 export function renderVersionDirectory({ siteUrl, catalog, version }: VersionDirectory): Promise<MarkdownDocument> {
   return runPromise(Effect.map(readVersion(catalog, version), (published) => versionDirectory(siteUrl, version, {
-    title: 'Daoyuan Wiki',
+    title: 'DaoYuan WIKI',
     canonicalPath: versionPath(version),
     parts: [
       linkList(siteUrl, [
@@ -297,7 +297,7 @@ function workshopCounts(indexes: WikiWorkshopIndexes): string | null {
   return groups.length === 0 ? null : [
     `packages: ${groups.length}`,
     `characters: ${indexes.characters?.characters.length ?? 0}`,
-    `Lore entries: ${indexes.lore?.lore.length ?? 0}`,
+    `lore entries: ${indexes.lore?.lore.length ?? 0}`,
   ].join(', ');
 }
 
@@ -327,7 +327,7 @@ export function renderWorkshopDirectory({ siteUrl, workshop, kind }: Readonly<{
     canonicalPath: kind === undefined ? WORKSHOP_WIKI_PATH : workshopListPath(kind),
     frontmatter: [{ type: 'directory', source: 'workshop' }],
     parts: [
-      'Wiki entries published with Workshop packages. They belong to no game version.',
+      'WIKI entries published with Workshop works. Independent of game versions.',
       ...(kind === undefined ? [linkList(siteUrl, WIKI_ENTRY_KINDS.map((entryKind) => documentLink(
         KIND_TITLE[entryKind],
         workshopListPath(entryKind),
@@ -369,7 +369,7 @@ export function renderAgentMarkdownSitemap(
   );
   return runPromise(Effect.gen(function* () {
     const sections: string[] = [
-      '# Daoyuan Markdown Sitemap',
+      '# DaoYuan Markdown Sitemap',
       linkList(siteUrl, [{ ...ROOT_LINK, description: 'the same documents by directory' }]),
     ];
 

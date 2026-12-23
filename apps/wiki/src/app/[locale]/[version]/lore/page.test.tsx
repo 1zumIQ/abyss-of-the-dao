@@ -66,7 +66,7 @@ describe('lore index route', () => {
   ])('generates $locale metadata for the lore index at its language address', async ({ locale, title, description, canonical }) => {
     const metadata = await generateMetadata({ params: Promise.resolve({ locale, version: 'v51' }) });
 
-    expect(metadata.title).toBe(`${title} - 5.1 - Daoyuan WIKI`);
+    expect(metadata.title).toBe(`${title} - 5.1 - DaoYuan WIKI`);
     expect(metadata.description).toContain(description);
     expect(metadata.alternates?.canonical).toBe(canonical);
     expect(metadata.alternates?.languages).toEqual({ en: '/v51/lore', zh: '/zh/v51/lore', 'x-default': '/v51/lore' });

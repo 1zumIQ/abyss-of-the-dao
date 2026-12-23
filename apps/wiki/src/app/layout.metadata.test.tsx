@@ -16,7 +16,7 @@ it('localizes the root description without changing the site identity', async ()
   const english = await generateMetadata({ params: Promise.resolve({ locale: 'en' }) });
   const chinese = await generateMetadata({ params: Promise.resolve({ locale: 'zh' }) });
 
-  expect(english.description).toContain('Explore Daoyuan');
+  expect(english.description).toContain('Browse DaoYuan');
   expect(chinese.description).toContain('浏览《道渊》');
   expect(chinese.title).toBe(english.title);
   expect(chinese.metadataBase).toEqual(english.metadataBase);
@@ -26,7 +26,7 @@ it('uses the shared metadata base and the generated favicon assets', async () =>
   const metadata = await generateMetadata({ params: Promise.resolve({ locale: 'en' }) });
 
   expect(metadata.metadataBase).toEqual(resolveMetadataBaseUrl());
-  expect(metadata.title).toBe('Daoyuan WIKI');
+  expect(metadata.title).toBe('DaoYuan WIKI');
   expect(metadata.icons).toMatchObject({
     icon: '/favicon.ico',
     apple: '/apple-touch-icon.png',
@@ -40,6 +40,6 @@ it.each([
 ])('describes %s documents to Open Graph without an address every page would inherit', async (locale, ogLocale, alternateLocale) => {
   const metadata = await generateMetadata({ params: Promise.resolve({ locale }) });
 
-  expect(metadata.openGraph).toEqual({ siteName: 'Daoyuan WIKI', locale: ogLocale, alternateLocale });
+  expect(metadata.openGraph).toEqual({ siteName: 'DaoYuan WIKI', locale: ogLocale, alternateLocale });
   expect(metadata.alternates).toBeUndefined();
 });

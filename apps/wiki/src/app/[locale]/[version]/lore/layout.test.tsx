@@ -21,7 +21,7 @@ describe('lore route layout', () => {
       params: Promise.resolve({ version: 'v52' }),
     })}</LocaleProvider>);
 
-    expect(screen.getByRole('link', { name: "Daoyuan WIKI" })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: "DaoYuan WIKI" })).toBeInTheDocument();
     expect(screen.getByRole('main', { name: "Lore" })).toBeInTheDocument();
     expect(screen.getByText('Lore content')).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();

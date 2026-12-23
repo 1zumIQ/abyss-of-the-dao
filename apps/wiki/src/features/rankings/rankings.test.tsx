@@ -132,7 +132,7 @@ describe('RankingsBoard', () => {
       expect.stringContaining('乙'),
       expect.stringContaining('丙'),
     ]);
-    const standings = screen.getByRole('region', { name: 'Standings' });
+    const standings = screen.getByRole('region', { name: 'Other rankings' });
     expect(within(standings).getByText('5 characters ranked')).toBeInTheDocument();
     expect(within(standings).getAllByRole('listitem')).toHaveLength(2);
   });
