@@ -419,6 +419,7 @@ function DoctorView({
   onDelete(record: WorkshopTavernInstallationRecordV1, repairs: readonly WorkshopTavernMaintenanceRepairV1[] | null): void;
   t: Translate;
 }>) {
+  const { locale } = useLocale();
   const cardName = inspection.currentCard.displayName;
   const name = useId();
   const keepOptions = doctor.options.filter(({ kind }) => kind === 'keep');
@@ -432,7 +433,7 @@ function DoctorView({
       ? t('doctor.reconnectDescription', { name: recordTitle(single.keep, cardName, t) })
       : doctor.strayLinks.length > 0 ? t('doctor.removeLinksDescription', { count: doctor.strayLinks.length }) : null,
     doctor.brokenClaims.length > 0 ? t('doctor.releaseClaimsDescription', { count: doctor.brokenClaims.length }) : null,
-  ].filter((part) => part !== null).join(' ');
+  ].filter((part) => part !== null).join(locale === 'zh' ? '' : ' ');
 
   return (
     <>

@@ -129,7 +129,7 @@ describe('local preview diagnostic evidence', () => {
       'WORKSHOP_TAVERN_APPLY_PLAN_PRESERVED_REGEX_ID_MISMATCH',
       ' package',
       'entry_regex',
-      'Regex ID',
+      locale === 'en' ? 'Regex ID' : '正则 ID',
     ]) expect(regexText).toContain(value);
     // The extension by its own name, not its whole package ID.
     expect(regexText).not.toContain('dlc:publisher.package');
@@ -192,7 +192,7 @@ describe('local preview diagnostic evidence', () => {
     // Only the kind differs, and the entry is named rather than equal counts.
     expect(text).toContain(locale === 'en'
       ? 'Entry kind differs: entry_lore (expected worldbook entry, found Regex).'
-      : '条目类型不符：entry_lore（应为世界书词条，实际为Regex）。');
+      : '条目类型不符：entry_lore（应为世界书条目，实际为正则）。');
     // At most four IDs per fact; the rest are counted, including those omitted upstream.
     expect(text).toContain('entry_d');
     expect(text).not.toContain('entry_e');
@@ -423,7 +423,7 @@ describe('local preview diagnostic evidence', () => {
         failures: [{ declaration: contributor, failure: { reason, pointer: '/worldbook/content', baseVersion: '5.1.0' } }],
       }] }).REPLACEMENT_PATCH_INVALID?.details,
     );
-    expect(text('text-base-mismatch')).toContain('Could not verify the original body at v5.1.0');
+    expect(text('text-base-mismatch')).toContain('Can’t verify the original text at v5.1.0');
     expect(text('text-alignment-limit')).toContain('Changes since v5.1.0 exceed the automatic comparison limit');
     expect(text('text-patch-invalid')).toContain('The change does not apply to the published original');
     expect(text('text-patch-invalid')).not.toContain('5.1.0');
@@ -432,6 +432,6 @@ describe('local preview diagnostic evidence', () => {
       status: 'conflict', content: null,
       conflicts: [{ pointer: '/worldbook/content', baseVersion: '5.1.0', line: 2, contributors: [contributor] }],
     }] }).REPLACEMENT_CONFLICT?.details);
-    expect(conflict).toContain('Could not merge edits from v5.1.0 with changes by the owner');
+    expect(conflict).toContain('Edits made for v5.1.0 conflict with newer changes');
   });
 });

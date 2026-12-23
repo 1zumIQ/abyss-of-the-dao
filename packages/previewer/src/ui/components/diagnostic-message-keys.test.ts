@@ -17,7 +17,7 @@ describe('local preview diagnostic copy', () => {
   it('explains that incomplete installation content is restored after confirming the proposal', () => {
     const { title, description } = copy({ code: 'TAVERN_INSTALLATION_RECOVERY_REQUIRED' });
     expect(title).toContain("Installed content incomplete");
-    expect(description).toContain("before applying");
+    expect(description).toContain("before saving");
     expect(description).toContain("will be restored");
     expect(description).not.toMatch(/previous.*unfinished/i);
   });

@@ -130,7 +130,7 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       target: 'action',
       error: { code: 'preset-only-package', category: 'action', retryable: false },
     });
-    expect(text(current)).toContain("opening settings");
+    expect(text(current)).toContain("opening creator");
     expect(current.report).toBeNull();
   });
 
@@ -186,9 +186,9 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
     // The overlay renders the same keys for the same rejection.
     expect(notice).toContain(shared('diagnostic.detail.tavernApplyReason.preserved-regex-id-mismatch'));
     expect(notice).toContain(shared('diagnostic.detail.tavernApplyEntry', {
-      packageId: 'dlc:daoyuan.notice', entryId: 'entry_notice',
+      package: 'dlc:daoyuan.notice', entryId: 'entry_notice',
     }).trim());
-    expect(notice).toMatch(locale === 'en' ? /was not modified/u : /未被修改/u);
+    expect(notice).toMatch(locale === 'en' ? /wasn’t modified/u : /未被修改/u);
     expect(result.ui?.error).toMatchObject({
       packageId: 'dlc:daoyuan.notice',
       entryId: 'entry_notice',

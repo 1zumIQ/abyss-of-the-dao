@@ -42,7 +42,7 @@ describe('Tavern action failure presentation', () => {
       },
     });
     const message = presentWorkshopTavernActionError('apply-maintenance', timeout);
-    expect(message).toContain('Reopen Workshop and read the character to verify before applying again');
+    expect(message).toContain('Reopen Workshop and read the character to verify before saving again');
     expect(message).not.toContain('another save is blocked');
   });
 
@@ -74,12 +74,12 @@ describe('Tavern action failure presentation', () => {
 
     const english = presentWorkshopTavernActionError('capture', failure);
     expect(english).toMatch(/faulty third-party entry/);
-    expect(english).toMatch(/did not come from DaoYuan Workshop or the Wiki/);
+    expect(english).toMatch(/Check the script or plugin/);
     expect(english).not.toContain('cannot be read safely');
 
     const chinese = presentWorkshopTavernActionError('capture', failure, 'zh');
-    expect(chinese).toContain('第三方写入的错误条目');
-    expect(chinese).toContain('并非来自道渊工坊或 Wiki');
+    expect(chinese).toContain('异常的第三方条目');
+    expect(chinese).toContain('检查添加或修改它的脚本或插件');
   });
 
   it.each([
@@ -144,8 +144,8 @@ describe('Tavern action failure presentation', () => {
       new WorkshopTavernBridgeActionError('host-incompatible', false, {
         stage: 'artifact-verification', field: 'registry-snapshot',
       }));
-    expect(message).toContain("runtime could not complete security verification");
-    expect(message).toContain("Nothing was applied");
+    expect(message).toContain("Security verification failed in Tavern");
+    expect(message).toContain("Nothing was saved");
     expect(message).toMatch(/retry/i);
   });
 
@@ -162,11 +162,11 @@ describe('Tavern action failure presentation', () => {
     expect(presentWorkshopTavernActionError('prepare',
       new WorkshopTavernBridgeActionError('verification-failed', false, {
         stage: 'artifact-verification', field: 'artifacts',
-      }))).toContain("Installation content or plan failed validation");
+      }))).toContain("Validation failed; nothing was saved");
     expect(presentWorkshopTavernActionError('capture',
       new WorkshopTavernBridgeActionError('host-incompatible', false, {
         stage: 'content-projection',
-      }))).toContain("Tavern data cannot be read safely");
+      }))).toContain("Can’t read Tavern data safely");
   });
 
   it('still reports validation faults and failures after writing', () => {
@@ -226,7 +226,7 @@ describe('Tavern action failure presentation', () => {
       expect(message).toContain('dlc:publisher.package');
       expect(message).toContain('entry_regex');
     }
-    expect(preserved).toContain(locale === 'en' ? 'Regex to keep is missing' : '缺少要保留的 Regex');
+    expect(preserved).toContain(locale === 'en' ? 'Regex to keep is missing' : '缺少要保留的正则');
   });
 
   it('separates a final readback mismatch from a readback that never compared', () => {
@@ -291,7 +291,7 @@ describe('Tavern action failure presentation', () => {
       },
       verification: { status: 'mismatch', slot: 'managed-worldbook' },
     }), 'partially-written', /saved state differs from the installation target/i],
-    ['apply', new WorkshopTavernBridgeTransportError('apply', 'not-delivered'), 'not-modified', /did not finish/i],
+    ['apply', new WorkshopTavernBridgeTransportError('apply', 'not-delivered'), 'not-modified', /didn’t finish/i],
   ] as const)('keeps the %s guidance and copied outcome %#', (action, error, outcome, guidance) => {
     expect(workshopTavernStateChange(error)).toBe(outcome);
     expect(presentWorkshopTavernActionError(action, error)).toMatch(guidance);
@@ -312,8 +312,8 @@ describe('Tavern local-state refusal guidance', () => {
 
   it.each([
     { reason: 'character-scripts-namesake', locale: 'en', change: 'Update Tavern Helper or rename one of the characters' },
-    { reason: 'character-scripts-namesake', locale: 'zh', change: '请更新 Tavern Helper 或重命名其中一个角色' },
-    { reason: 'character-regexes-unsynchronized', locale: 'en', change: 'Save the character or reload Tavern' },
+    { reason: 'character-scripts-namesake', locale: 'zh', change: '请更新酒馆助手或重命名其中一个角色' },
+    { reason: 'character-regexes-unsynchronized', locale: 'en', change: 'Save the character or refresh Tavern' },
     { reason: 'character-regexes-unsynchronized', locale: 'zh', change: '请保存角色或刷新酒馆' },
   ] as const)('names the change that ends a $reason refusal in $locale instead of a retry', ({ reason, locale, change }) => {
     const message = presentWorkshopTavernActionError('apply', refusal(reason), locale);
@@ -351,7 +351,7 @@ describe('Tavern binding refusal guidance', () => {
   const alone = new WorkshopTavernBridgeActionError('stale', false, binding);
 
   it.each([
-    { locale: 'en', reload: 'reload Tavern', notWritten: 'binding was not written' },
+    { locale: 'en', reload: 'refresh Tavern', notWritten: 'binding was not written' },
     { locale: 'zh', reload: '刷新酒馆', notWritten: '绑定未写入' },
   ] as const)('asks for a Tavern reload when a refused binding repeats in $locale', ({ locale, reload, notWritten }) => {
     const partial = presentWorkshopTavernActionError('apply', afterWrites, locale);
@@ -371,7 +371,7 @@ describe('Tavern binding refusal guidance', () => {
   });
 
   it.each([
-    { locale: 'en', reload: /reload Tavern/iu, wait: /wait until Tavern finishes saving/iu },
+    { locale: 'en', reload: /refresh Tavern/iu, wait: /wait until Tavern finishes saving/iu },
     { locale: 'zh', reload: /刷新酒馆/u, wait: /等待酒馆保存完成/u },
   ] as const)('tells a pending save from an unconfirmed one by the host\'s named guard in $locale', ({ locale, reload, wait }) => {
     // Waiting ends a pending save; only a reload ends one whose outcome is unknown.
@@ -388,7 +388,7 @@ describe('Tavern binding refusal guidance', () => {
   });
 
   it.each([
-    { locale: 'en', reload: /reload Tavern/iu, wait: /wait until Tavern finishes saving/iu },
+    { locale: 'en', reload: /refresh Tavern/iu, wait: /wait until Tavern finishes saving/iu },
     { locale: 'zh', reload: /刷新酒馆/u, wait: /等待酒馆保存完成/u },
   ] as const)('keeps the named guidance when a refusal wrote nothing, as in a repair, in $locale', ({ locale, reload, wait }) => {
     const firstWrite = (origin: 'settings-save-pending' | 'settings-save-indeterminate') => (
@@ -411,7 +411,7 @@ describe('Tavern binding refusal guidance', () => {
   });
 
   it.each([
-    { locale: 'en', reload: /reload Tavern/iu, notWritten: /nothing was written|was not written/iu },
+    { locale: 'en', reload: /refresh Tavern/iu, notWritten: /nothing was written|was not written/iu },
     { locale: 'zh', reload: /刷新酒馆/u, notWritten: /未写入/u },
   ] as const)('never calls a write refused after its submission unwritten in $locale', ({ locale, reload, notWritten }) => {
     // The binding was read back; then a settings request it overlapped lost its response.
@@ -498,7 +498,7 @@ describe('Tavern write completion from host v8 evidence', () => {
     for (const error of [partialUnknown, unknown]) {
       const message = presentWorkshopTavernActionError('apply', error);
       expect(message).toMatch(/is unknown/i);
-      expect(message).toMatch(/verify before applying again/i);
+      expect(message).toMatch(/verify before saving again/i);
       expect(message).not.toMatch(/^.*\bRetry\b/u);
     }
     expect(presentWorkshopTavernActionError('apply', partialUnknown)).toContain('1 of 2 writes confirmed');
@@ -603,15 +603,15 @@ describe('Tavern write completion from host v8 evidence', () => {
 describe('Tavern installation maintenance failure presentation', () => {
   it('asks for a script update when the host cannot maintain installations', () => {
     const local = new WorkshopTavernBridgeTransportError('inspect', 'unsupported');
-    expect(presentWorkshopTavernActionError('inspect', local)).toMatch(/DaoYuan Tavern script cannot inspect or repair/);
-    expect(presentWorkshopTavernActionError('inspect', local, 'zh')).toContain('道渊酒馆脚本不支持');
+    expect(presentWorkshopTavernActionError('inspect', local)).toMatch(/DaoYuan script needs an update/);
+    expect(presentWorkshopTavernActionError('inspect', local, 'zh')).toContain('道渊脚本需要更新');
     expect(shouldReportWorkshopTavernActionError(local)).toBe(false);
     expect(workshopTavernStateChange(local)).toBe('not-modified');
 
     const host = new WorkshopTavernBridgeActionError('host-incompatible', false, {
       stage: 'installation-maintenance', reason: 'host-capability-unavailable',
     });
-    expect(presentWorkshopTavernActionError('inspect', host)).toMatch(/DaoYuan Tavern script cannot inspect or repair/);
+    expect(presentWorkshopTavernActionError('inspect', host)).toMatch(/DaoYuan script needs an update/);
   });
 
   it('names the maintenance stage, fields and reasons in both locales', () => {
@@ -619,7 +619,7 @@ describe('Tavern installation maintenance failure presentation', () => {
       stage: 'installation-maintenance', field: 'repair-target', reason: 'inspection-expired',
     });
     const english = presentWorkshopTavernActionError('prepare-maintenance', expired);
-    expect(english).toMatch(/^Repair preparation failed: the installation list is outdated/);
+    expect(english).toMatch(/^Repair preparation failed: The installation list is outdated/);
     expect(english).toContain('Workshop installation maintenance');
     expect(english).toContain('Repair target');
     expect(presentWorkshopTavernActionError('prepare-maintenance', expired, 'zh')).toContain('工坊安装维护');
@@ -648,11 +648,11 @@ describe('Tavern installation maintenance failure presentation', () => {
       stage: 'target-materialization', field: 'replacements', reason: 'replacement-content-mismatch',
     });
     expect(presentWorkshopTavernActionError('prepare', mismatch)).toMatch(/read the character again/iu);
-    expect(presentWorkshopTavernActionError('prepare', mismatch, 'zh')).toContain('重新读取角色卡');
+    expect(presentWorkshopTavernActionError('prepare', mismatch, 'zh')).toContain('重新读取角色');
     const unsupported = new WorkshopTavernBridgeActionError('input-invalid', false, {
       stage: 'plan-validation', reason: 'plan-unsupported',
     });
-    expect(presentWorkshopTavernActionError('prepare', unsupported, 'zh')).toContain('较早的工坊页面');
+    expect(presentWorkshopTavernActionError('prepare', unsupported, 'zh')).toContain('检测到工坊已更新');
   });
 
   it('treats a repair interrupted by the session as possibly written', () => {
@@ -742,7 +742,7 @@ describe('Worldbook cache conflict presentation and diagnostics', () => {
   });
 
   it.each([
-    { locale: 'en', saved: 'saved target', notWritten: 'nothing was written', partial: '1 of 2 writes confirmed', recovery: 'reload Tavern' },
+    { locale: 'en', saved: 'saved target', notWritten: 'nothing was written', partial: '1 of 2 writes confirmed', recovery: 'refresh Tavern' },
     { locale: 'zh', saved: '已保存内容', notWritten: '未写入任何修改', partial: '2 次写入中已确认 1 次', recovery: '刷新酒馆' },
   ] as const)('explains cache recovery and partial writes in $locale', ({ locale, saved, notWritten, partial, recovery }) => {
     const before = presentWorkshopTavernActionError('apply', preflightConflict, locale);
@@ -772,9 +772,9 @@ describe('Worldbook cache conflict presentation and diagnostics', () => {
     const english = presentWorkshopTavernActionError('apply', error);
     expect(english).toContain('(Workshop worldbook) was not applied');
     expect(english).toMatch(/earlier write \(main worldbook entry switches\).*unknown/u);
-    expect(english).toContain('reload Tavern');
+    expect(english).toContain('refresh Tavern');
     const chinese = presentWorkshopTavernActionError('apply', error, 'zh');
-    expect(chinese).toMatch(/先前的写入（主世界书词条开关）是否生效未知/u);
+    expect(chinese).toMatch(/先前的写入（主世界书条目开关）是否生效未知/u);
     expect(chinese).toContain('（工坊世界书）未生效');
     expect(chinese).toContain('刷新酒馆');
   });
@@ -838,7 +838,7 @@ describe('Worldbook cache conflict presentation and diagnostics', () => {
   });
 
   it.each([
-    { locale: 'en', field: 'Character scripts', saved: 'saved target', recovery: 'reload Tavern', partial: /changed partially/giu },
+    { locale: 'en', field: 'Character scripts', saved: 'saved target', recovery: 'refresh Tavern', partial: /changed partially/giu },
     { locale: 'zh', field: '角色脚本', saved: '已保存内容', recovery: '刷新酒馆', partial: /可能已部分改变/gu },
   ] as const)('uses target-neutral guidance for script cache refusals and states a partial change once in $locale',
     ({ locale, field, saved, recovery, partial }) => {

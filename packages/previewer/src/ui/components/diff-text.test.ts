@@ -34,8 +34,8 @@ describe('adjustment words', () => {
   });
 
   it.each([
-    ['en', 'Not installed → v2.0.0', 'Will uninstall v1.0.0'],
-    ['zh', '未安装 → v2.0.0', '将卸载 v1.0.0'],
+    ['en', 'Not installed → v2.0.0', 'Uninstall v1.0.0'],
+    ['zh', '未安装 → v2.0.0', '卸载 v1.0.0'],
   ] as const)('words an installation and an uninstallation, never an activation, in %s', (locale, installing, uninstalling) => {
     const added = { ...versionChange, groupId: 'added' as const, beforeVersion: null };
     const removed = { ...versionChange, groupId: 'removed' as const, afterVersion: null };
