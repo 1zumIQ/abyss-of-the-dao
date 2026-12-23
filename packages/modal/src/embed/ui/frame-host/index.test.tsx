@@ -16,7 +16,7 @@ import {
 
 import { EmbedFrameHost } from './index';
 
-const src = '/embed/characters/workshop/0198c0de-0000-7000-8000-000000000001';
+const src = '/embed/vws/characters/0198c0de-0000-7000-8000-000000000001';
 const clock = installEffectTestClock();
 
 function renderHost() {
@@ -101,7 +101,7 @@ describe('EmbedFrameHost', () => {
     const postMessage = vi.spyOn(frame.contentWindow!, 'postMessage');
 
     post(createEmbedReadyMessage(), frame.contentWindow);
-    post(createEmbedRouteChangeMessage('/characters/workshop/0198c0de-0000-7000-8000-000000000001'), frame.contentWindow);
+    post(createEmbedRouteChangeMessage('/vws/characters/0198c0de-0000-7000-8000-000000000001'), frame.contentWindow);
 
     expect(postMessage).toHaveBeenCalledWith(
       encodeDaoyuanEmbedMessage(createEmbedFocusRequestMessage()),

@@ -1,9 +1,10 @@
 /**
  * Wiki routes of Workshop Datasets. Schema-free, so the request proxy and
- * browser code can import it alone. Each entry kind has one list of every
- * public Workshop entry across packages, which a link may narrow to one
- * package with a query parameter, and detail routes under that list that
- * carry the bare entry UUID, because a Workshop entry ID is globally unique.
+ * browser code can import it alone. `/vws` names the Workshop as a source
+ * beside the builtin versions; it is no version. Under it each entry kind has
+ * one list of every public Workshop entry across packages, which a link may
+ * narrow to one package with a query parameter, and detail routes that carry
+ * the bare entry UUID, because a Workshop entry ID is globally unique.
  * No Wiki route lies in another zone's URL space or begins with the
  * Workshop base path, which Workshop's Worker routes claim
  * (`@daoyuan/content/zones`). Link to Workshop's own package page,
@@ -12,6 +13,7 @@
  * docs/architecture/wiki-datasets-and-workshop-publishing.md.
  */
 
+import type { VersionKey } from '@daoyuan/content/versioning';
 import {
   WORKSHOP_UUID_PATTERN,
   WORKSHOP_UUID_SOURCE,
@@ -23,10 +25,16 @@ import type { WikiEntryKind } from './identity';
 const KIND_SEGMENT = { character: 'characters', lore: 'lore' } as const satisfies Record<WikiEntryKind, string>;
 type KindSegment = typeof KIND_SEGMENT[WikiEntryKind];
 
-/** The path segment that separates Workshop routes from builtin ones. */
-const WORKSHOP_SEGMENT = 'workshop';
+/** The Workshop source's home, and the prefix of every one of its Wiki pages. */
+export const WORKSHOP_WIKI_PATH = '/vws';
+const KIND_SEGMENT_SOURCE = `(?:${Object.values(KIND_SEGMENT).join('|')})`;
 const WORKSHOP_ENTRY_PATH_PATTERN = new RegExp(
-  `^/(?:${Object.values(KIND_SEGMENT).join('|')})/${WORKSHOP_SEGMENT}/${WORKSHOP_UUID_SOURCE}$`,
+  `^${WORKSHOP_WIKI_PATH}/${KIND_SEGMENT_SOURCE}/${WORKSHOP_UUID_SOURCE}$`,
+  'u',
+);
+/** Pages, embeds, Modal transport and Markdown as published before the source had a prefix of its own. */
+const LEGACY_WORKSHOP_PATH_PATTERN = new RegExp(
+  `^(?<transport>/(?:embed|modal|md))?/(?<kind>${KIND_SEGMENT_SOURCE})/workshop(?<rest>[/.].*)?$`,
   'u',
 );
 
@@ -39,16 +47,18 @@ export const WORKSHOP_LIST_PACKAGE_PARAM = 'package';
 /** A HEAD request answers 204 while the Wiki serves Workshop pages. */
 export const WORKSHOP_WIKI_VISIBILITY_PATH = '/api/v1/workshop-wiki/visibility';
 
-/** The list of every public Workshop entry of a kind: `/characters/workshop` or `/lore/workshop`. */
-export function workshopListPath(kind: WikiEntryKind): `/${KindSegment}/workshop` {
-  return `/${KIND_SEGMENT[kind]}/${WORKSHOP_SEGMENT}`;
+type WorkshopListPath = `${typeof WORKSHOP_WIKI_PATH}/${KindSegment}`;
+
+/** The list of every public Workshop entry of a kind: `/vws/characters` or `/vws/lore`. */
+export function workshopListPath(kind: WikiEntryKind): WorkshopListPath {
+  return `${WORKSHOP_WIKI_PATH}/${KIND_SEGMENT[kind]}`;
 }
 
 /** The list of a kind with its package filter preselected to one package. */
 export function workshopListPathOfPackage(
   kind: WikiEntryKind,
   packageId: string,
-): `/${KindSegment}/workshop?${string}` {
+): `${WorkshopListPath}?${string}` {
   return `${workshopListPath(kind)}?${WORKSHOP_LIST_PACKAGE_PARAM}=${encodeURIComponent(packageId)}`;
 }
 
@@ -64,11 +74,11 @@ export function parseWorkshopEntrySegment(segment: string): `workshop:${string}`
   return WORKSHOP_UUID_PATTERN.test(segment) ? `${WORKSHOP_WIKI_ID_PREFIX}${segment}` : null;
 }
 
-/** A detail route below its kind's list: `/characters/workshop/<uuid>` or `/lore/workshop/<uuid>`. */
+/** A detail route below its kind's list: `/vws/characters/<uuid>` or `/vws/lore/<uuid>`. */
 export function workshopEntryPath(
   kind: WikiEntryKind,
   entryId: string,
-): `/${KindSegment}/workshop/${string}` {
+): `${WorkshopListPath}/${string}` {
   const uuid = entryUuid(entryId);
   if (uuid === null) throw new RangeError(`Not a Workshop Wiki entry ID: ${entryId}`);
   return `${workshopListPath(kind)}/${uuid}`;
@@ -95,12 +105,17 @@ export function workshopEntryEditionPath(
  */
 export const WIKI_EMBED_PATH_PREFIX = '/embed';
 
-/** A detail route's embed: `/embed/characters/workshop/<uuid>` or `/embed/lore/workshop/<uuid>`. */
+/** A detail route's embed: `/embed/vws/characters/<uuid>` or `/embed/vws/lore/<uuid>`. */
 export function workshopEntryEmbedPath(
   kind: WikiEntryKind,
   entryId: string,
-): `${typeof WIKI_EMBED_PATH_PREFIX}/${KindSegment}/workshop/${string}` {
+): `${typeof WIKI_EMBED_PATH_PREFIX}${WorkshopListPath}/${string}` {
   return `${WIKI_EMBED_PATH_PREFIX}${workshopEntryPath(kind, entryId)}`;
+}
+
+/** Whether a public pathname is the Workshop source's home or lies below it. */
+export function isWorkshopWikiPath(pathname: string): boolean {
+  return pathname === WORKSHOP_WIKI_PATH || pathname.startsWith(`${WORKSHOP_WIKI_PATH}/`);
 }
 
 /**
@@ -108,11 +123,33 @@ export function workshopEntryEmbedPath(
  * section of the Wiki a Workshop page belongs to. Null for any other path.
  */
 export function workshopRouteKindOfPath(pathname: string): WikiEntryKind | null {
-  const [segment, workshop] = pathname.split('/').filter(Boolean);
-  if (workshop !== WORKSHOP_SEGMENT) return null;
+  if (!isWorkshopWikiPath(pathname)) return null;
+  const segment = pathname.split('/')[2];
   const kinds = Object.keys(KIND_SEGMENT) as WikiEntryKind[];
   return kinds.find((kind) => KIND_SEGMENT[kind] === segment) ?? null;
 }
+
+/**
+ * The current path of a Workshop route published as `/<kind>/workshop`, with
+ * its embed, Modal or Markdown transport named. Null for any other path.
+ * Links in the wild keep the old form, so this reader has no end date.
+ */
+export function readLegacyWorkshopPath(pathname: string): { transport: string; path: string } | null {
+  const groups = LEGACY_WORKSHOP_PATH_PATTERN.exec(pathname)?.groups;
+  if (!groups) return null;
+  return {
+    transport: groups.transport ?? '',
+    path: `${WORKSHOP_WIKI_PATH}/${groups.kind}${groups.rest ?? ''}`,
+  };
+}
+
+/** An entry another one cites, as a link to its own page. */
+export type WikiCitedEntryLink = Readonly<{
+  title: string;
+  path: `/${string}`;
+  /** The game version of a builtin entry, which tells same-name entries of two versions apart. */
+  version?: VersionKey;
+}>;
 
 /** Whether a public pathname is a Workshop detail route. */
 export function isWorkshopEntryPath(pathname: string): boolean {
@@ -127,11 +164,12 @@ export type BuiltinDetailRoute =
 /**
  * Reads `/<version>/characters/<name>` or `/<version>/lore/<category>/<entry>`,
  * the paths `characterPath` and `loreEntryPath` build. The version is whatever
- * the first segment says; each reader accepts the versions it serves.
+ * the first segment says, except the Workshop source, which is no version;
+ * each reader accepts the versions it serves.
  */
 export function parseBuiltinDetailPath(pathname: string): BuiltinDetailRoute | null {
   const [root, version, section, ...segments] = pathname.split('/');
-  if (root !== '' || !version || segments.some((segment) => segment === '')) return null;
+  if (root !== '' || !version || isWorkshopWikiPath(pathname) || segments.some((segment) => segment === '')) return null;
   if (section === KIND_SEGMENT.character && segments.length === 1) {
     return { kind: 'character', version, name: segments[0]! };
   }

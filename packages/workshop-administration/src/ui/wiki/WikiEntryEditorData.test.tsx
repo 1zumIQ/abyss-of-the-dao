@@ -320,8 +320,8 @@ describe('Wiki entry editor', () => {
   });
 
   it.each([
-    ['lore', `/lore/workshop/${entryId}`],
-    ['character', `/characters/workshop/${entryId}`],
+    ['lore', `/vws/lore/${entryId}`],
+    ['character', `/vws/characters/${entryId}`],
   ] as const)('links a live %s entry to its Workshop detail route on the Wiki', async (kind, href) => {
     stubServer({ reads: [{ ...view(headId), kind }] });
     renderEditor();
