@@ -612,7 +612,10 @@ function helperIdentifiesCharacter(
 ): boolean | undefined {
   try {
     return readHelperCharacterKey(frame, state) !== null;
-  } catch { return undefined; }
+  } catch {
+    // Undefined is documented above: the owner's write decides and names this failure.
+    return undefined;
+  }
 }
 
 /**
@@ -625,6 +628,7 @@ function helperHoldsStoredScripts(frame: TavernFrame, stored: readonly unknown[]
   try {
     active = frame.readScriptTrees('character');
   } catch {
+    // An unreadable store confirms nothing, as documented above.
     return false;
   }
   return Array.isArray(active) && sameCharacterScriptsIgnoringRuntimeState(active, stored);

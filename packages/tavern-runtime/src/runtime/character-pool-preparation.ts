@@ -72,8 +72,26 @@ const tavernRegexSchema = z.object({
 const activatedEntrySchema = z.object({
   world: z.string(),
   uid: z.number().int().nonnegative(),
-  content: z.string().trim().min(1),
+  content: z.string(),
 });
+
+/**
+ * Why a generation goes on without a confirmed selection: its Regex carry
+ * templates of several cores, or World Info reported entries this runtime
+ * cannot read.
+ */
+export class CharacterPoolDegradedError extends Error {
+  readonly _tag = 'CharacterPoolDegradedError';
+
+  constructor(
+    readonly reason: 'core-versions-conflict' | 'activated-entries-invalid',
+    readonly facts: Readonly<Record<string, unknown>>,
+    options?: ErrorOptions,
+  ) {
+    super(`Character pool preparation is degraded: ${reason}`, options);
+    this.name = 'CharacterPoolDegradedError';
+  }
+}
 
 function confirmedSelection(
   selection: LegacyCharacterSelection,
@@ -109,7 +127,10 @@ const slotByReplaceString = new Map(
  */
 export function effectiveCharacterPoolSlots(
   regexes: readonly unknown[],
-): Readonly<{ coreVersion: string; slotIndexes: readonly number[] }> | null {
+):
+  | Readonly<{ status: 'ready'; coreVersion: string; slotIndexes: readonly number[] }>
+  | Readonly<{ status: 'none' }>
+  | Readonly<{ status: 'conflict'; coreVersions: readonly string[] }> {
   const coreVersions = new Set<string>();
   const slotIndexes = new Set<number>();
   for (const value of regexes) {
@@ -128,8 +149,10 @@ export function effectiveCharacterPoolSlots(
     slotIndexes.add(slot.slotIndex);
   }
   const [coreVersion] = coreVersions;
-  if (coreVersions.size !== 1 || coreVersion === undefined) return null;
+  if (coreVersion === undefined) return { status: 'none' };
+  if (coreVersions.size > 1) return { status: 'conflict', coreVersions: [...coreVersions].sort() };
   return Object.freeze({
+    status: 'ready',
     coreVersion,
     slotIndexes: Object.freeze([...slotIndexes].sort((left, right) => left - right)),
   });
@@ -265,7 +288,11 @@ export function connectCharacterPoolPreparation(
     const state = generationStateSchema.parse(host.readCharacterPoolGeneration());
     if (state === null || !state.regexExecutionAllowed) return;
     const slots = effectiveCharacterPoolSlots(state.regexes);
-    if (slots === null) return;
+    if (slots.status === 'none') return;
+    if (slots.status === 'conflict') {
+      report(new CharacterPoolDegradedError('core-versions-conflict', { coreVersions: slots.coreVersions }));
+      return;
+    }
     const selection = yield* select({
       coreVersion: slots.coreVersion,
       chatId: state.chatId,
@@ -305,11 +332,14 @@ export function connectCharacterPoolPreparation(
     }
     if (host.onWorldInfoActivated) {
       subscriptions.push(host.onWorldInfoActivated((entries) => {
-        if (retained === null || !Array.isArray(entries)) return;
-        const activated = entries.flatMap((entry) => {
-          const parsed = activatedEntrySchema.safeParse(entry);
-          return parsed.success ? [parsed.data] : [];
-        });
+        if (retained === null) return;
+        const rows: readonly unknown[] = Array.isArray(entries) ? entries : [entries];
+        const readable = rows.flatMap((entry) => activatedEntrySchema.safeParse(entry).data ?? []);
+        if (readable.length < rows.length) {
+          report(new CharacterPoolDegradedError('activated-entries-invalid', { invalid: rows.length - readable.length }));
+        }
+        // An entry that renders to nothing puts no character in the prompt.
+        const activated = readable.filter(({ content }) => content.trim() !== '');
         retained.selection = confirmedSelection(retained.candidates, retained.characters, activated);
       }));
     }

@@ -1,8 +1,8 @@
 import { registeredCardByName } from '@daoyuan/content/versioning/cards';
 import { effectiveBuiltinDlcs, hasFullBuiltinDlcs } from '@daoyuan/content/workshop-identity';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
-import { cardBundles, bundleUid, compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
-import { workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
+import { cardBundles, bundleUid, compileDirectory, directoryRowIssues, directoryUids } from '@daoyuan/card-data/bundles';
+import { readsWorkshopDirectories, workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
 import {
   workshopWorldbookTitle,
   parseWorkshopManagedEntryMarkerV1,
@@ -208,6 +208,16 @@ export function inspectManagedWorldbook(
     diagnostics,
     ownershipBlocked,
   };
+}
+
+/** What a book that already has an installation's name says about its owner. */
+export function nameHolderEvidence(
+  book: WorkshopTavernOwnershipScan['ownershipWorldbooks'][number],
+  { characterId, bindings }: Pick<WorkshopTavernOwnershipScan, 'characterId' | 'bindings'>,
+): WorkshopTavernOwnershipEvidence['candidates'][number] {
+  const controls = evaluateWorkshopWorldbookControls(book, characterId);
+  const bound = bindings.additional.includes(book.name);
+  return { ...workshopWorldbookOwnershipEvidence(controls, bound), reasons: workshopWorldbookOwnershipReasons(controls, bound) };
 }
 
 export function inventoryMaps(ledger: WorkshopTavernInstallationLedger) {
@@ -490,22 +500,65 @@ export function inspectInstallationInventory(
   return { code: 'installation-drift', ...(worldbook.unmanaged && { unmanagedWorldbookEntries: worldbook.unmanaged }) };
 }
 
+type RuntimeEntitiesInvalidReason =
+  /** More than one book, or none exactly, proves it belongs to this card. */
+  | 'ownership-ambiguous'
+  /** This card's Workshop book is not linked to it. */
+  | 'managed-worldbook-unbound'
+  /** The Workshop book does not hold exactly what its Ledger records. */
+  | 'worldbook-inventory-mismatch'
+  /** A stored entry has no matching release, kind, name or images in the Ledger. */
+  | 'entity-inventory-mismatch';
+
+/** Ownership facts without the books' names. */
+type OwnershipFacts = Readonly<{ candidates: number; reasons: readonly string[] }>;
+
+function ownershipFacts(notices: readonly WorkshopTavernSnapshotKnownNoticeV1[]): OwnershipFacts {
+  const evidence = notices.flatMap(({ ownership }) => ownership ?? []);
+  return {
+    candidates: evidence.reduce((total, item) => total + item.candidates.length + item.omittedCandidateCount, 0),
+    reasons: [...new Set(evidence.flatMap(({ candidates }) => candidates.flatMap(({ reasons }) => reasons)))],
+  };
+}
+
 export class WorkshopTavernRuntimeEntitiesInvalidError extends Error {
   readonly _tag = 'WorkshopTavernRuntimeEntitiesInvalidError';
-  readonly reason = 'runtime-entities-invalid';
 
-  constructor(options?: ErrorOptions) {
+  constructor(readonly reason: RuntimeEntitiesInvalidReason, readonly ownership?: OwnershipFacts, options?: ErrorOptions) {
     super('Workshop Tavern runtime entities are invalid', options);
     this.name = 'WorkshopTavernRuntimeEntitiesInvalidError';
   }
 }
+
+/** One directory as the signed controllers read it, or why they show the original text. */
+type WorkshopDirectoryResolution =
+  | Readonly<{ status: 'filtered'; text: string }>
+  | Readonly<{
+      status: 'unfiltered';
+      reason: 'primary-worldbook-missing' | 'entry-missing' | 'entry-repeated' | 'entry-retitled';
+    }>
+  /** Controlled names that no row of the directory lists, or that several do. */
+  | Readonly<{ status: 'unfiltered'; reason: 'rows-invalid'; missingRows: number; repeatedRows: number }>;
+
+/**
+ * A card whose signed controllers read their directories from this runtime.
+ * `not-injected` names why the installed state does not support them; every
+ * directory is then unfiltered.
+ */
+export type WorkshopDirectories =
+  | Readonly<{ status: 'injected'; resolutions: Readonly<Record<WorkshopDirectory, WorkshopDirectoryResolution>> }>
+  | Readonly<{
+      status: 'not-injected';
+      reason: 'card-unrecognized' | 'managed-worldbook-missing' | 'injection-unrecorded' | 'injection-version-mismatch';
+    }>;
 
 export type WorkshopTavernRuntimeContent = Readonly<{
   binding: Readonly<{ characterId: string; primary: string | null; additional: readonly string[] }>;
   entities: readonly WorkshopRuntimeEntity[];
   /** Only enabled entries supply candidates or World Info scan keys. */
   builtins: ReadonlyMap<number, BuiltinCharacter>;
-  directories?: Readonly<Record<WorkshopDirectory, string | null>>;
+  /** Absent for a card without the signed controllers, which reads its own directories. */
+  directories?: WorkshopDirectories;
   worldbookNames: readonly string[];
 }>;
 
@@ -531,19 +584,23 @@ const readRuntimeContent = Effect.fn('tavern.runtime-content.read')(function* (
   const scan = yield* reader.scanOwnership();
   const ownership = inspectManagedWorldbook(scan);
   if (ownership.ownershipBlocked) {
-    return yield* Effect.fail(new WorkshopTavernRuntimeEntitiesInvalidError());
+    return yield* Effect.fail(new WorkshopTavernRuntimeEntitiesInvalidError(
+      'ownership-ambiguous', ownershipFacts(ownership.diagnostics),
+    ));
   }
   const managed = ownership.managed;
   const primary = scan.bindings.primary === null || isPrimaryWorldbookMissing(scan, managed?.name)
     ? null
     : yield* readCharacterWorldbook(reader, scan.bindings.primary, managed?.name);
   if (managed !== null && !managed.bound) {
-    return yield* Effect.fail(new WorkshopTavernRuntimeEntitiesInvalidError());
+    return yield* Effect.fail(new WorkshopTavernRuntimeEntitiesInvalidError(
+      'managed-worldbook-unbound', ownershipFacts(ownership.diagnostics),
+    ));
   }
   const worldbook = managed === null ? null : yield* reader.readWorldbook(managed.name, { observationOnly: true });
   const inventory = managed === null ? null : inventoryMaps(managed.ledger);
   if (worldbook !== null && inventory !== null && !inspectWorldbookInventory(worldbook, inventory).exact) {
-    return yield* Effect.fail(new WorkshopTavernRuntimeEntitiesInvalidError());
+    return yield* Effect.fail(new WorkshopTavernRuntimeEntitiesInvalidError('worldbook-inventory-mismatch'));
   }
   return projectRuntimeContent(scan, primary, managed, worldbook, inventory);
 }, thrownAsFailure);
@@ -595,8 +652,9 @@ function projectRuntimeContent(
     ...(primary === null ? [] : [primary.name]),
     ...(managed === null ? [] : [managed.name]),
   ];
+  const directories = resolveDirectories(card, primary, managed, builtins);
   if (!managed) {
-    return { binding, entities: [], builtins, worldbookNames };
+    return { binding, entities: [], ...(directories && { directories }), builtins, worldbookNames };
   }
   // The runtime reader validates these; successful apply already verified its capture.
   const { entries, releases } = inventoryIndex!;
@@ -614,7 +672,7 @@ function projectRuntimeContent(
       || inventory.displayName === null
       || inventory.images === null
     ) {
-      throw new WorkshopTavernRuntimeEntitiesInvalidError();
+      throw new WorkshopTavernRuntimeEntitiesInvalidError('entity-inventory-mismatch');
     }
     entities.push(Object.freeze({
       packageId: identity.packageId,
@@ -630,29 +688,57 @@ function projectRuntimeContent(
       ...(inventory.kind === 'character' && inventory.injection !== undefined && { injection: inventory.injection }),
     }));
   }
-  const injected = card && hasFullBuiltinDlcs(card.coreVersion) && workshopDirectoryController.controllers.every(({ entryId }) =>
-    managed.ledger.replacements.some(({ target, ownerVersion, declarations }) =>
-      target.entryId === entryId && ownerVersion === card.coreVersion
-      && declarations.some(item => item.packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId)));
-  const directoryEntries = injected && primary ? indexPrimaryEntries(primary) : null;
-  function directory(kind: WorkshopDirectory) {
-    const entry = directoryEntries?.get(directoryUids[kind]);
-    return entry && workshopWorldbookTitle(entry.name) === workshopDirectoryController.names[kind]
-      ? compileDirectory(kind, entry.content)?.(builtins) ?? null
-      : null;
-  }
   entities.sort(compareWorkshopEntryIdentity);
   return {
     binding,
     entities: Object.freeze(entities),
-    ...(injected && { directories: {
-      factions: directory('factions'),
-      characters: directory('characters'),
-      immortalCharacters: directory('immortalCharacters'),
-    } }),
+    ...(directories && { directories }),
     builtins,
     worldbookNames,
   };
+}
+
+/**
+ * What the signed controllers' directory reads return. They are expected when
+ * the Ledger records them or the primary Worldbook holds them, so a renamed
+ * card or a lost Workshop book is named rather than read as an ordinary card.
+ */
+function resolveDirectories(
+  card: ReturnType<typeof registeredCardByName>,
+  primary: WorkshopTavernWorldbookProjection | null,
+  managed: Pick<ManagedWorldbook, 'ledger'> | null,
+  builtins: ReadonlyMap<number, BuiltinCharacter>,
+): WorkshopDirectories | undefined {
+  const { controllers, names } = workshopDirectoryController;
+  const recorded = controllers.map(({ entryId }) => (managed?.ledger.replacements ?? []).find(({ target, declarations }) => (
+    target.entryId === entryId
+    && declarations.some(({ packageId }) => packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId)
+  )));
+  if (!recorded.some(Boolean) && !primary?.entries.some(({ content }) => readsWorkshopDirectories(content))) return undefined;
+  const reason = !card ? 'card-unrecognized'
+    : !managed ? 'managed-worldbook-missing'
+      : !recorded.every(Boolean) ? 'injection-unrecorded'
+        : !hasFullBuiltinDlcs(card.coreVersion) || recorded.some((item) => item?.ownerVersion !== card.coreVersion)
+          ? 'injection-version-mismatch' : undefined;
+  if (reason) return { status: 'not-injected', reason };
+
+  const entries = primary && indexPrimaryEntries(primary);
+  const resolve = (kind: WorkshopDirectory): WorkshopDirectoryResolution => {
+    if (!entries) return { status: 'unfiltered', reason: 'primary-worldbook-missing' };
+    const entry = entries.get(directoryUids[kind]);
+    if (!entry) return { status: 'unfiltered', reason: entry === null ? 'entry-repeated' : 'entry-missing' };
+    if (workshopWorldbookTitle(entry.name) !== names[kind]) return { status: 'unfiltered', reason: 'entry-retitled' };
+    const filter = compileDirectory(kind, entry.content);
+    if (filter) return { status: 'filtered', text: filter(builtins) };
+    const rows = directoryRowIssues(kind, entry.content);
+    const missingRows = rows.filter(({ lines }) => lines.length === 0).length;
+    return { status: 'unfiltered', reason: 'rows-invalid', missingRows, repeatedRows: rows.length - missingRows };
+  };
+  return { status: 'injected', resolutions: {
+    factions: resolve('factions'),
+    characters: resolve('characters'),
+    immortalCharacters: resolve('immortalCharacters'),
+  } };
 }
 
 function appendSource(

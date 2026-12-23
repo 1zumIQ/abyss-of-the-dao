@@ -1,6 +1,6 @@
 import { injectionForCard, injectionId, cardBundles } from '@daoyuan/content/workshop-identity';
 import { builtinInstallationIssue, matchesBuiltinBinding, type CardBuiltinEntry, type CardManifestData } from '@daoyuan/domain/card-manifest';
-import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import type { CardOriginalsLoad } from '@daoyuan/card-data/card-originals';
 import { registeredCardByName } from '@daoyuan/content/versioning/cards';
 import { workshopWorldbookTitle, type WorkshopTavernApplyPlan, type WorkshopTavernObservedRegexV1 } from '@daoyuan/domain/tavern';
 import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
@@ -19,11 +19,12 @@ export type WorkshopTavernPinnedCard = Readonly<Pick<CardManifestData, 'preinsta
   coreVersion: string;
   entries: readonly CardBuiltinEntry[];
   /**
-   * Verified published originals by stable entry ID. A built-in target takes
-   * its original from here; one without falls back to its captured record,
-   * which stands for the original only while it is unmodified.
+   * The read of the published originals, by stable entry ID. A built-in
+   * target takes its original from here; one without falls back to its
+   * captured record, which stands for the original only while it is
+   * unmodified. Absent when nothing was read: no reader, or no targets.
    */
-  originals?: ReadonlyMap<string, WorkshopEntryPatchJson>;
+  originals?: CardOriginalsLoad;
 }>;
 
 /** One capture's native records, each located only while its ID is unique. */

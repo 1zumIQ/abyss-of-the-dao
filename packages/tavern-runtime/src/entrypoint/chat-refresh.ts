@@ -4,6 +4,7 @@ import * as Schedule from 'effect/Schedule';
 
 import { fork, type EffectRunner } from '@daoyuan/effect-kit/run';
 
+import { WorkshopTavernHostError } from '../host-operations/errors';
 import { findSillyTavernScriptUrl, type TavernFrame } from '../host-operations/tavern-frame';
 import { isHostRecord } from '../host-operations/values';
 import { tavernText } from '../messages';
@@ -50,6 +51,8 @@ export function createWorkshopChatRefresh(
   frame: TavernFrame,
   loadScript: SillyTavernScriptLoader,
   runner: EffectRunner,
+  /** Receives a failed manual refresh, which has no caller of its own. */
+  onManualFailure: (error: unknown) => void,
 ): WorkshopChatRefresh {
   let ownReload: ChatIdentity | null = null;
   const readChat = (): ChatIdentity => Object.freeze({
@@ -91,10 +94,8 @@ export function createWorkshopChatRefresh(
         escapeHtml: true,
         preventDuplicates: true,
         onclick: () => {
-          fork(reload(chat).pipe(
-            // A failed manual reload offers the notice again; the first failure was already reported.
-            Effect.ignore,
-          ), { runner });
+          // A failed manual reload offers the notice again and is a failure of its own.
+          fork(reload(chat), { runner, onFailure: ({ primary }) => { onManualFailure(primary?.error); } });
         },
       });
       // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Toastr is a host plugin that may be absent or broken; the notice is best effort and the caller reports the reload failure.
@@ -126,7 +127,9 @@ export function createWorkshopChatRefresh(
     const wait = yield* waitForChatSave(() => script?.isChatSaving === true, chat);
     if (wait === 'timed-out') {
       offerReload(chat);
-      return;
+      return yield* Effect.fail(new WorkshopTavernHostError(
+        'host-operation-timeout', 'SillyTavern was still saving the chat, so it was not refreshed',
+      ));
     }
     if (wait === 'chat-changed' || !isCurrent(chat)) return;
     const allowedBefore = allowsCardRegexes(chat.characterId);

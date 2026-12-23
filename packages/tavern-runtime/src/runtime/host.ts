@@ -51,6 +51,7 @@ import {
   WorkshopTavernController,
   WorkshopTavernRuntimeEntitiesInvalidError,
   readWorkshopTavernRuntimeContent,
+  type WorkshopDirectories,
   type WorkshopTavernCoreCardSource,
   type WorkshopTavernRuntimeContent,
 } from '../controller';
@@ -103,8 +104,10 @@ import {
 } from './content';
 import {
   connectCharacterPoolPreparation,
+  CharacterPoolDegradedError,
   type CharacterPoolPreparation,
 } from './character-pool-preparation';
+import { createDegradationNotices, type DegradationNotices } from './degradation-notices';
 import { notifyWorkshopEntryIndexStateChanged } from './entry-index-state';
 import {
   DaoyuanWorkshopApiError,
@@ -118,6 +121,7 @@ import {
   type WorkshopTavernFailurePresentation,
   type WorkshopTavernFailureOperation,
 } from './console-diagnostics';
+import { readHostFailureReason } from '../host-operations/report';
 import { createHostOperationScope, createRandomHexToken, type HostOperationScope } from '../host-operations/scope';
 import { hostCall, thrownAsFailure, untilAborted } from '../shared/host-effect';
 import {
@@ -208,9 +212,8 @@ type ContentRuntimeAttemptResult =
       primary: string | null;
       directories?: WorkshopTavernRuntimeContent['directories'];
     }>
-  | Readonly<{
-      status: 'invalid' | 'read-failed' | 'superseded' | 'api-stale';
-    }>;
+  | Readonly<{ status: 'invalid' | 'read-failed'; error: unknown }>
+  | Readonly<{ status: 'superseded' | 'api-stale' }>;
 
 type ContentRuntimeAttempt = Readonly<{
   /** Waits for the attempt's result; never fails. */
@@ -268,6 +271,7 @@ type HostState = {
   theme: EmbedTheme;
   themeObserved: boolean;
   contentRuntime: WorkshopContentRuntime;
+  notices: DegradationNotices;
   runtime: DaoyuanWorkshopRuntime | null;
   publicApi: DaoyuanWorkshopPublicApi;
   contentRuntimeAttempt: ContentRuntimeAttempt;
@@ -639,6 +643,14 @@ function describeWorkshopBrowserCapabilities(capabilities: EmbedCapabilities): s
   return missing.length === 0 ? tavernText("All available") : tavernText("Missing {capabilities}", { capabilities: missing.join(', ') });
 }
 
+/** Only a page that never finished loading points at the network. */
+function connectionFailureText({ code, reason }: WorkshopTavernFailurePresentation): string {
+  if (code !== 'frame-startup-failed') return tavernText("The local controller connection failed. Please reload.");
+  return reason === 'bridge-activation-failed'
+    ? tavernText("Workshop loaded but could not start its Tavern connection. Please reload.")
+    : tavernText("Workshop did not finish loading. Check your connection, then reload.");
+}
+
 function showConnectionFailure(
   modal: ModalElements,
   failure: WorkshopTavernFailurePresentation,
@@ -646,9 +658,7 @@ function showConnectionFailure(
 ): void {
   showRecovery(
     modal,
-    failure.code === 'frame-startup-failed'
-      ? tavernText("Workshop did not finish loading. Check your connection, then reload.")
-      : tavernText("The local controller connection failed. Please reload."),
+    connectionFailureText(failure),
     tavernText("Reload"),
   );
   const capabilities = describeWorkshopBrowserCapabilities(
@@ -1149,7 +1159,7 @@ function activateBridge(state: HostState, bridge: unknown): void {
         const candidates = directoryScanRows(lore);
         if (!candidates.length) return;
         return runPromise(Effect.map(awaitCurrentContentRuntimeResult(state), result => {
-          if (result.status !== 'available' || !result.directories || !result.primary || bridge !== state.bridge) return;
+          if (result.status !== 'available' || result.directories?.status !== 'injected' || !result.primary || bridge !== state.bridge) return;
           // Disable scan-local copies. The native cache and getwi still see the original records.
           for (const { entries, index, entry } of candidates) {
             if (entry.world === result.primary && entries[index] === entry) entries[index] = { ...entry, disable: true };
@@ -1171,7 +1181,7 @@ function activateBridge(state: HostState, bridge: unknown): void {
     settleContentRuntimeAttempt(
       state,
       attempt,
-      Object.freeze({ status: 'read-failed' }),
+      Object.freeze({ status: 'read-failed', error }),
     );
     return;
   }
@@ -1183,7 +1193,13 @@ function activateBridge(state: HostState, bridge: unknown): void {
         () => state.contentRuntime.characters.randLegacy(seed),
       ),
       state.contentRuntime.scanTerms,
-      (error, operation) => failHostOperation(operation ?? 'character pool preparation', error),
+      (error, operation) => {
+        if (error instanceof CharacterPoolDegradedError) {
+          state.notices.warn(
+            `character pool ${error.reason}`, 'The character pool is not prepared', { reason: error.reason, ...error.facts },
+          );
+        } else failHostOperation(operation ?? 'character pool preparation', error);
+      },
       (names) => state.contentRuntime.characterEntries(names),
       state.runner,
     );
@@ -1226,21 +1242,15 @@ const refreshContentRuntime = Effect.fn('tavern.runtime.refresh-content')(functi
   if (Result.isFailure(read)) {
     const error = read.failure;
     state.contentRuntime.clear();
-    if (error instanceof WorkshopTavernRuntimeEntitiesInvalidError) {
-      settleContentRuntimeAttempt(
-        state,
-        attempt,
-        Object.freeze({ status: 'invalid' }),
-      );
-      operation.end();
-      return;
-    }
+    const invalid = error instanceof WorkshopTavernRuntimeEntitiesInvalidError;
     settleContentRuntimeAttempt(
       state,
       attempt,
-      Object.freeze({ status: 'read-failed' }),
+      Object.freeze({ status: invalid ? 'invalid' : 'read-failed', error }),
     );
-    operation.fail(error);
+    // The same installation stays invalid on every refresh until the user repairs it.
+    if (invalid && !state.notices.changed('content', { reason: error.reason, ...error.ownership })) operation.end();
+    else operation.fail(error);
     return;
   }
   publishContentRuntime(state, attempt, read.success);
@@ -1266,6 +1276,41 @@ function directoryScanRows(lore: unknown) {
   return rows;
 }
 
+/**
+ * Says why disabled factions or characters may reach the prompt. A host
+ * without the World Info hook cannot isolate the original directories; a
+ * changed installation or directory entry cannot be filtered.
+ */
+function noteDirectories(state: HostState, { builtins, directories }: WorkshopTavernRuntimeContent): void {
+  const isolated = directories?.status !== 'injected'
+    || lifecycleBridge(state.bridge).onWorldInfoEntriesLoaded !== undefined
+    || !Object.values(directoryUids).some((uid) => builtins.has(uid));
+  for (const [facts, message] of [
+    [isolated ? null : { reason: 'isolation-hook-missing' }, 'The original directories cannot be isolated.'],
+    [unfilteredDirectories(directories), "The card's directories cannot be filtered."],
+  ] as const) {
+    if (!state.notices.changed(message, facts)) continue;
+    console.warn(`[DaoYuan Workshop] ${message}`, facts);
+    try {
+      connectTavernFrame(window).toast('warning', tavernText(message), tavernText('DaoYuan Workshop'), { preventDuplicates: true });
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Toastr is a host plugin that may be absent or broken; the Console line above says the same.
+    } catch {
+      // A page without toasts still has the Console line.
+    }
+  }
+}
+
+function unfilteredDirectories(directories: WorkshopDirectories | undefined) {
+  if (directories === undefined) return null;
+  if (directories.status === 'not-injected') return { reason: directories.reason };
+  const unfiltered = Object.entries(directories.resolutions).flatMap(([directory, resolution]) => {
+    if (resolution.status === 'filtered') return [];
+    const { status: _status, ...facts } = resolution;
+    return [{ directory, ...facts }];
+  });
+  return unfiltered.length === 0 ? null : { reason: 'directory-unfiltered', directories: unfiltered };
+}
+
 function publishContentRuntime(
   state: HostState,
   attempt: ContentRuntimeAttempt,
@@ -1273,21 +1318,18 @@ function publishContentRuntime(
 ): boolean {
   const { operation } = attempt;
   try {
-    if (content.directories && ((!lifecycleBridge(state.bridge).onWorldInfoEntriesLoaded
-      && Object.values(directoryUids).some(uid => content.builtins.has(uid)))
-      || Object.values(content.directories).includes(null))) {
-      const warning = tavernText('Unfiltered directories may appear.');
-      try {
-        connectTavernFrame(window).toast('warning', warning, tavernText('DaoYuan Workshop'), { preventDuplicates: true });
-      } catch {
-        console.warn(warning);
-      }
-    }
+    state.notices.changed('content', null);
+    state.notices.changed('character pool content', null);
+    noteDirectories(state, content);
     const snapshot = state.contentRuntime.replaceContent(
       content.entities,
       state.registration.workshopOrigin,
       content.builtins,
     );
+    const { images } = snapshot;
+    if (images.status === 'invalid') {
+      state.notices.warn('images', 'The image index is unavailable', { reason: images.error.reason, fields: images.error.fields });
+    } else state.notices.changed('images', null);
     const worldbookNames = new Set(content.worldbookNames);
     if (content.binding.primary) worldbookNames.add(content.binding.primary);
     state.contentWorldbookNames = worldbookNames;
@@ -1305,7 +1347,7 @@ function publishContentRuntime(
     settleContentRuntimeAttempt(
       state,
       attempt,
-      Object.freeze({ status: 'invalid' }),
+      Object.freeze({ status: 'invalid', error }),
     );
     operation.fail(error);
     return false;
@@ -1334,7 +1376,14 @@ function selectCharacters<T>(
       const attempt = state.contentRuntimeAttempt;
       const result = yield* attempt.completion;
       if (attempt !== state.contentRuntimeAttempt) continue;
-      if (result.status !== 'available') return null;
+      if (result.status !== 'available') {
+        if (result.status === 'invalid' || result.status === 'read-failed') {
+          state.notices.warn('character pool content', 'The character pool has no content to select from', {
+            reason: 'content-unavailable', content: result.status,
+          });
+        }
+        return null;
+      }
       const selected = yield* select();
       if (attempt === state.contentRuntimeAttempt) return selected;
     }
@@ -2346,7 +2395,12 @@ function createRuntime(
 ): DaoyuanWorkshopRuntime {
   const registration = normalizeWorkshopTavernRegistration(initial);
   const themeObserver = getHostThemeObserver(document);
-  const contentRuntime = createWorkshopContentRuntime();
+  const notices = createDegradationNotices();
+  const contentRuntime = createWorkshopContentRuntime((cause) => {
+    notices.warn('character pool digest', 'The character pool cannot select', {
+      reason: 'digest-failed', cause: readHostFailureReason(cause),
+    });
+  });
   function open(): void {
     if (state.disposed) return;
     if (!state.modal || state.modal.root.hidden) {
@@ -2356,12 +2410,14 @@ function createRuntime(
   }
   // The public API and the character API answer scripts with Promises.
   const run = <A>(effect: Effect.Effect<A, unknown>): Promise<A> => runPromise(effect, { runner });
+  const failureCause = (result: object) => 'error' in result ? { cause: result.error } : undefined;
   const getEntry = () => run(awaitCurrentContentRuntimeResult(state).pipe(Effect.flatMap((result) => {
     if (result.status === 'available') return Effect.succeed(result.snapshot.entries);
     return Effect.fail(new DaoyuanWorkshopApiError(
       result.status === 'invalid'
         ? 'WORKSHOP_ENTRIES_INVALID'
         : result.status === 'read-failed' ? 'WORKSHOP_ENTRIES_READ_FAILED' : 'WORKSHOP_API_STALE',
+      failureCause(result),
     ));
   })));
   const getImages = () => run(awaitCurrentContentRuntimeResult(state).pipe(Effect.flatMap((result) => {
@@ -2370,17 +2426,23 @@ function createRuntime(
       if (images.status === 'available') return Effect.succeed(images.value);
       return Effect.fail(new DaoyuanWorkshopApiError(
         images.status === 'empty' ? 'WORKSHOP_IMAGES_EMPTY' : 'WORKSHOP_IMAGES_INVALID',
+        failureCause(images),
       ));
     }
     return Effect.fail(new DaoyuanWorkshopApiError(
       result.status === 'invalid'
         ? 'WORKSHOP_IMAGES_INVALID'
         : result.status === 'read-failed' ? 'WORKSHOP_IMAGES_READ_FAILED' : 'WORKSHOP_API_STALE',
+      failureCause(result),
     ));
   })));
-  const directory = (kind: keyof NonNullable<WorkshopTavernRuntimeContent['directories']>) =>
-    run(Effect.map(awaitCurrentContentRuntimeResult(state), result =>
-      result.status === 'available' ? result.directories?.[kind] ?? null : null));
+  // Signed templates read the original directory for null, so why it is null stays on this side.
+  const directory = (kind: WorkshopDirectory) =>
+    run(Effect.map(awaitCurrentContentRuntimeResult(state), (result) => {
+      if (result.status !== 'available' || result.directories?.status !== 'injected') return null;
+      const resolution = result.directories.resolutions[kind];
+      return resolution.status === 'filtered' ? resolution.text : null;
+    }));
   const characters: WorkshopCharacters = Object.freeze({
     rand: (seed) => run(selectCharacters(state, () => contentRuntime.characters.rand(seed))),
     // A prepared generation keeps the names its World Info scan already saw,
@@ -2422,6 +2484,7 @@ function createRuntime(
     theme: themeObserver.getTheme(),
     themeObserved: false,
     contentRuntime,
+    notices,
     runtime: null,
     publicApi,
     contentRuntimeAttempt: createContentRuntimeAttempt(),

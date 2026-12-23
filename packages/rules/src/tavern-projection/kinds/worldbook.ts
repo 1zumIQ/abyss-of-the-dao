@@ -221,7 +221,8 @@ function restoreWorldbookSource(
 ): WorkshopDymodWorldbookEntryV1 {
   const parsed = worldbookFieldsSchemaV2.safeParse(rawFields);
   if (!parsed.success || typeof parsed.data.useGroupScoring !== 'boolean') {
-    throw new WorkshopTavernOriginalUnrepresentableError('worldbook');
+    // A group scoring that follows the global setting is valid Tavern content, so it has no parse error.
+    throw new WorkshopTavernOriginalUnrepresentableError('worldbook', { cause: parsed.error });
   }
   const fields = parsed.data;
   const candidate = workshopDymodWorldbookEntrySchemaV1.safeParse({
@@ -230,7 +231,7 @@ function restoreWorldbookSource(
     comment: identity.comment,
     enabled: identity.enabled,
   });
-  if (!candidate.success) throw new WorkshopTavernOriginalUnrepresentableError('worldbook');
+  if (!candidate.success) throw new WorkshopTavernOriginalUnrepresentableError('worldbook', { cause: candidate.error });
   const facts = prepareWorldbookProjection(candidate.data, kind);
   assertSameTavernProjection(
     'worldbook',
@@ -260,7 +261,7 @@ function restoreEntitySource(
     worldbook,
     images: [],
   });
-  if (!entity.success) throw new WorkshopTavernOriginalUnrepresentableError('worldbook');
+  if (!entity.success) throw new WorkshopTavernOriginalUnrepresentableError('worldbook', { cause: entity.error });
   return entity.data;
 }
 

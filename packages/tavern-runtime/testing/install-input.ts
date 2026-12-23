@@ -65,10 +65,10 @@ export function capturedCreatorOriginals(
     async load(card) {
       const regex = pristine();
       const entry = card.entries.find(({ entryId }) => entryId === target.entryId);
-      if (regex === null || entry === undefined) return new Map();
+      if (regex === null || entry === undefined) return { status: 'loaded', originals: new Map() };
       const content = projectTavernOriginalToWorkshopEntryContent({ kind: 'regex', tavernRegex: { ...regex, enabled: entry.defaultEnabled } });
       const verified = await verifyCardOriginal(entry, { status: 'available', kind: 'regex', content: content as unknown as Record<string, never> }, digestSha256Hex);
-      return verified === null ? new Map() : new Map([[target.entryId, verified]]);
+      return { status: 'loaded', originals: verified === null ? new Map() : new Map([[target.entryId, verified]]) };
     },
   };
 }

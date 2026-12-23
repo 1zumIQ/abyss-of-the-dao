@@ -150,6 +150,10 @@ const notices: Record<
     title: "Tavern character refresh unavailable",
     message: "Workshop cannot access character refresh. Check Tavern version compatibility and whether its scripts loaded successfully.",
   },
+  'character-refresh-load-failed': {
+    title: "Tavern character refresh unavailable",
+    message: "Tavern’s own script could not be loaded. Check your connection, save your work, and refresh the Tavern page.",
+  },
   'character-refresh-timeout': {
     title: "Tavern connection timed out",
     message: "Character refresh did not become available within 20 seconds. Check Tavern script loading, save your work, and refresh the Tavern page to retry.",

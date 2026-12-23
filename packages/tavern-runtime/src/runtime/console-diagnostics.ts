@@ -84,6 +84,7 @@ function safeErrorLabel(error: Error): string {
     const message = typeof error.message === 'string' ? error.message : '';
     return message === '' ? name : `${name}: ${message}`;
   } catch {
+    // An error that hides its text is still named an error.
     return 'Error';
   }
 }
@@ -92,6 +93,7 @@ function safeEventLabel(event: Event): string {
   try {
     return `Event: ${event.type || '(unknown type)'}`;
   } catch {
+    // An event that hides its type is still named an event.
     return 'Event';
   }
 }
@@ -229,6 +231,7 @@ export async function copyWorkshopTavernFailureReport(ownerWindow: Window, repor
     await clipboard.writeText(report);
     return true;
   } catch {
+    // The browser refused the copy, as documented above.
     return false;
   }
 }

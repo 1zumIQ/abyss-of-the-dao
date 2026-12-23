@@ -12,6 +12,7 @@ import {
 } from '@daoyuan/domain/tavern';
 
 import { WorkshopTavernHostError } from '../host-operations/errors';
+import { createFailureTally } from '../host-operations/failure-tally';
 import type { CharacterRegexSwitch } from '../shared/character-bridge';
 import type { TavernFrame } from '../host-operations/tavern-frame';
 import {
@@ -69,16 +70,17 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
   readRoster: () => Effect.Effect<unknown, unknown>,
   migration?: boolean,
 ): Effect.fn.Return<WorkshopTavernCharacterLinks, unknown> {
+  // The page is told the first failure. The Console lists them all when there are more.
   let diagnostic: WorkshopTavernFailureDiagnostic | undefined;
-  const describeFailure = (error: unknown): WorkshopTavernFailureDiagnostic => ({
-    stage: 'ownership-scan',
-    field: 'worldbook-bindings',
-    ...diagnoseTavernHostFailure(error),
-  });
+  const tally = createFailureTally();
+  const failed = (step: string, error: unknown) => {
+    tally.add(step, error);
+    diagnostic ??= { stage: 'ownership-scan', field: 'worldbook-bindings', ...diagnoseTavernHostFailure(error) };
+  };
   const records = yield* readSettings().pipe(
     Effect.flatMap((settings) => Effect.try({ try: () => projectPersistedCharacterLinks(settings), catch: (error) => error })),
     Effect.catch((error) => Effect.sync((): ReturnType<typeof projectPersistedCharacterLinks> => {
-      diagnostic = describeFailure(error);
+      failed('settings-read', error);
       return [];
     })),
   );
@@ -92,14 +94,17 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
     for (const name of worldbookNames) link(characterKey, name);
   }
   const limit = WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards;
-  const invalid = () => {
-    diagnostic ??= { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'character-response-invalid' };
+  const invalid = (step: string) => {
+    failed(step, new WorkshopTavernHostError('character-response-invalid', 'SillyTavern character data is invalid'));
+  };
+  const oversized = (step: string) => {
+    failed(step, new WorkshopTavernHostError('size-limit-exceeded', 'Too many cards to read'));
   };
   const candidates = new Map<string, CardRow>();
   function discover(row: unknown, durable: boolean) {
     const avatar = isRecord(row) ? row.avatar : undefined;
     if (!isRecord(row) || typeof avatar !== 'string' || !workshopTavernCharacterIdSchema.safeParse(avatar).success) {
-      invalid();
+      invalid('roster-row');
       return;
     }
     if (candidates.has(avatar)) return;
@@ -113,12 +118,12 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
   yield* readRoster().pipe(
     Effect.flatMap((roster) => Effect.try({
       try: () => {
-        if (!Array.isArray(roster)) invalid();
+        if (!Array.isArray(roster)) invalid('roster-read');
         else for (const row of roster) discover(row, true);
       },
       catch: (error) => error,
     })),
-    Effect.catch((error) => Effect.sync(() => { diagnostic ??= describeFailure(error); })),
+    Effect.catch((error) => Effect.sync(() => { failed('roster-read', error); })),
   );
   // Stock filters cards it failed to process out of /all. A known page avatar
   // missing there still needs an addressed, durable read.
@@ -128,9 +133,7 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
   }
   const missing = [...candidates].filter(([, card]) => card.primary === undefined);
   const concurrency = 4;
-  if (missing.length > limit) {
-    diagnostic ??= { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'size-limit-exceeded' };
-  }
+  if (missing.length > limit) oversized('character-read');
   const fallback = missing.slice(0, limit);
   const readFallback = ([avatar, card]: readonly [string, CardRow]) => readCharacter(avatar).pipe(
     Effect.flatMap((row) => Effect.try({
@@ -140,13 +143,13 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
         }
         card.primary = readCharacterPrimaryWorldbook(row);
         card.regexes = readCharacterRegexes(row);
-        if (card.primary === undefined) invalid();
+        if (card.primary === undefined) invalid('character-read');
         const name = cardNameSchema.safeParse(row.name);
         if (name.success) card.displayName = name.data;
       },
       catch: (error) => error,
     })),
-    Effect.catch((error) => Effect.sync(() => { diagnostic ??= describeFailure(error); })),
+    Effect.catch((error) => Effect.sync(() => { failed('character-read', error); })),
   );
   // One batch at a time, as SillyTavern's own character loads go.
   for (let i = 0; i < fallback.length; i += concurrency) {
@@ -154,7 +157,7 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
   }
   for (const [avatar, { displayName, primary }] of candidates) {
     const key = workshopTavernCharacterLinkKey(avatar);
-    if (loaded.has(key)) invalid();
+    if (loaded.has(key)) invalid('character-key-repeated');
     else loaded.set(key, { characterId: avatar, displayName });
     if (typeof primary === 'string') link(key, primary);
   }
@@ -165,13 +168,15 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
     worldbookNames: [...new Set(worldbookNames)],
   });
   const linked = [...linkedNames].map(([characterKey, worldbookNames]) => card(characterKey, worldbookNames));
-  const listedLinks = linked.slice(0, WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards);
+  const listedLinks = linked.slice(0, limit);
   const listed = new Set(listedLinks.map(({ characterKey }) => characterKey));
   const requested = [...new Set(characterIds.map(workshopTavernCharacterLinkKey))]
     .filter((key) => !listed.has(key))
     .map((key) => card(key, linkedNames.get(key) ?? []));
-  if (linked.length > WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards) {
-    diagnostic ??= { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'size-limit-exceeded' };
+  if (linked.length > limit) oversized('linked-cards');
+  const failures = tally.rows();
+  if (failures.reduce((total, { count }) => total + count, 0) > 1) {
+    console.warn('[DaoYuan Workshop] Several reads of card links failed.', failures);
   }
   // Only an adapter that reads `coreVersion` asks for migration cards: those
   // released before it never send `migration`, and earlier bridges ignore it.

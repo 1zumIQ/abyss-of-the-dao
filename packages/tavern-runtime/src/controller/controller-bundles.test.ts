@@ -15,12 +15,19 @@ import * as Effect from 'effect/Effect';
 import { expect, it } from 'vitest';
 
 import {
-  apply, applyPreparedMessage, capture, capturedSourcePackages, capturedSourceReplacements, createHarness, currentPlan, failureReports,
+  apply, applyOutdated, capture, capturedSourcePackages, capturedSourceReplacements, createHarness, currentPlan, failureReports,
   fixtureRelease, indexSha256, managedLedger, packageId, plan, planRelease, prepare, recordedMembership, registerSignedPatch, removalPlan, resetControllerFixtures,
 } from './__fixtures__/controller';
 import { createWorkshopContentRuntime } from '../runtime/content';
 import { FakeAdapter } from './__fixtures__/fake-adapter';
-import { readWorkshopTavernRuntimeContent } from './inventory';
+import { readWorkshopTavernRuntimeContent, type WorkshopDirectories, type WorkshopTavernRuntimeContent } from './inventory';
+
+/** The filtered text, or the reason the original directory shows. */
+function directoryText({ directories }: WorkshopTavernRuntimeContent, kind: keyof Extract<WorkshopDirectories, { status: 'injected' }>['resolutions']) {
+  if (directories?.status !== 'injected') return directories?.reason;
+  const resolution = directories.resolutions[kind];
+  return resolution.status === 'filtered' ? resolution.text : resolution.reason;
+}
 
 async function bundleHarness(useDefaults = false) {
   resetControllerFixtures();
@@ -59,7 +66,7 @@ async function bundleHarness(useDefaults = false) {
     worldbooks: [{ name, entries: modified }], regexes,
   };
   const harness = createHarness(adapter, {
-    coreCardSource: { resolve: () => Effect.succeed({ ...core.card, originals }) },
+    coreCardSource: { resolve: () => Effect.succeed({ ...core.card, originals: { status: 'loaded', originals } }) },
   });
   return { harness, adapter, name, primary, modified, installedIds, injection, originals, bundleIds, regexMembers };
 }
@@ -146,16 +153,16 @@ it('applies the unified injection to the original 5.7.0 bindings across removal 
     expect(runtime.entities).toEqual([]);
     expect([...bundleIds].filter(uid => runtime.builtins.has(uid))).toHaveLength(installed ? bundleIds.size : 0);
     if (installed) {
-      expect(runtime.directories?.immortalCharacters).toEqual(primary.find(entry => entry.uid === 5)!.content);
-      expect(runtime.directories?.characters).toEqual(primary.find(entry => entry.uid === 36)!.content);
-      expect(runtime.directories?.factions).toEqual(primary.find(entry => entry.uid === 24)!.content);
+      expect(directoryText(runtime, 'immortalCharacters')).toEqual(primary.find(entry => entry.uid === 5)!.content);
+      expect(directoryText(runtime, 'characters')).toEqual(primary.find(entry => entry.uid === 36)!.content);
+      expect(directoryText(runtime, 'factions')).toEqual(primary.find(entry => entry.uid === 24)!.content);
     } else {
-      expect(runtime.directories?.immortalCharacters).toContain('玖柒');
-      expect(runtime.directories?.immortalCharacters).not.toMatch(/南可熙|李未晞|檀虹羽/u);
-      expect(runtime.directories?.characters).toContain('广寒宫');
-      expect(runtime.directories?.characters).not.toMatch(/桃幽|万金柝|金玉满|公孙清|顶尖商会势力关键人物|苏半夏|洛挽心|叶云娇|白祈昼/u);
-      expect(runtime.directories?.factions).toContain('，暗藏斩仙盟反抗势力');
-      expect(runtime.directories?.factions).not.toMatch(/- (桃花宗|星道宗|万宝楼|黑金阁):/u);
+      expect(directoryText(runtime, 'immortalCharacters')).toContain('玖柒');
+      expect(directoryText(runtime, 'immortalCharacters')).not.toMatch(/南可熙|李未晞|檀虹羽/u);
+      expect(directoryText(runtime, 'characters')).toContain('广寒宫');
+      expect(directoryText(runtime, 'characters')).not.toMatch(/桃幽|万金柝|金玉满|公孙清|顶尖商会势力关键人物|苏半夏|洛挽心|叶云娇|白祈昼/u);
+      expect(directoryText(runtime, 'factions')).toContain('，暗藏斩仙盟反抗势力');
+      expect(directoryText(runtime, 'factions')).not.toMatch(/- (桃花宗|星道宗|万宝楼|黑金阁):/u);
     }
   }
 });
@@ -358,7 +365,7 @@ it('restores one unpatched directory in place, keeping its switch, metadata and 
   edit('Edited after Preview');
   adapter.calls.length = 0;
   const { previewId } = await prepare(harness, stale);
-  await harness.send(applyPreparedMessage(previewId, 'action_apply_stale_restore'));
+  expect(await applyOutdated(harness, previewId, 'action_apply_stale_restore')).toMatchObject({ reason: 'source-state-changed' });
   expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'stale' });
   expect(adapter.calls).toEqual([]);
 
@@ -366,6 +373,49 @@ it('restores one unpatched directory in place, keeping its switch, metadata and 
   expect(adapter.state.worldbooks).toEqual(expected);
   // The next capture reads the original back from the host and needs no restore.
   await prepare(harness, await proposal(false));
+});
+
+it('names every reason a card shows its original directories', async () => {
+  const fixture = await bundleHarness(true);
+  const { adapter, harness, name, installedIds, injection } = fixture;
+  const { replacements } = await injectionPatches(fixture);
+  const read = async () => (await runPromise(readWorkshopTavernRuntimeContent(adapter))).directories;
+  expect(await read()).toBeUndefined();
+
+  const snapshot = await capture(harness);
+  const side = { packages: [], cardRegexes: [], primaryWorldbooks: [] };
+  await apply(harness, currentPlan({
+    kind: 'source-target', snapshotId: snapshot.snapshotId,
+    registry: { trustDomain: 'preview', generation: '1', indexSha256 }, evidence: [],
+    source: { ...side, ...recordedMembership(snapshot), replacements: capturedSourceReplacements(snapshot) },
+    target: { ...side, coreVersion: BUNDLE_CORE_VERSION, installedBuiltinDlcs: [...installedIds, injection.packageId].sort(), replacements },
+  }), 'install_injection');
+  const installed = adapter.state;
+  const managedName = installed.bindings.additional[0]!;
+  const primaryEntries = (change: (entries: typeof fixture.primary) => typeof fixture.primary) => ({
+    ...installed, worldbooks: installed.worldbooks.map(book => book.name === name ? { ...book, entries: change([...book.entries]) } : book),
+  });
+  const characters = installed.worldbooks.find(book => book.name === name)!.entries.find(entry => entry.uid === 36)!;
+  const withCharacters = (change: Partial<typeof characters>) =>
+    primaryEntries(entries => entries.map(entry => entry.uid === 36 ? { ...entry, ...change } : entry));
+  const row = characters.content.split('\n').find(line => line.includes('桃幽'))!;
+
+  for (const [state, expected] of [
+    [{ ...installed, cardName: 'Renamed card' }, { status: 'not-injected', reason: 'card-unrecognized' }],
+    [{
+      ...installed, bindings: { ...installed.bindings, additional: [] },
+      worldbooks: installed.worldbooks.filter(book => book.name !== managedName),
+    }, { status: 'not-injected', reason: 'managed-worldbook-missing' }],
+    [primaryEntries(entries => entries.filter(entry => entry.uid !== 36)), { characters: { reason: 'entry-missing' } }],
+    [withCharacters({ name: 'My characters' }), { characters: { reason: 'entry-retitled' } }],
+    [withCharacters({ content: characters.content.replace(row, '') }), { characters: { reason: 'rows-invalid', missingRows: 1, repeatedRows: 0 } }],
+    [withCharacters({ content: characters.content.replace(row, `${row}\n${row}`) }), { characters: { reason: 'rows-invalid', missingRows: 0, repeatedRows: 1 } }],
+  ] satisfies readonly (readonly [typeof installed, object])[]) {
+    adapter.state = state;
+    expect(await read()).toMatchObject('status' in expected ? expected : {
+      status: 'injected', resolutions: { factions: { status: 'filtered' }, characters: { status: 'unfiltered', ...expected.characters } },
+    });
+  }
 });
 
 it('checks retained local directories but accepts a provider removal that restores the readable original', async () => {
@@ -418,5 +468,5 @@ it('checks retained local directories but accepts a provider removal that restor
     type: 'failure', diagnostic: { reason: 'replacement-patch-invalid', entryId: target.entryId },
   });
   await apply(harness, await proposal(false), 'remove_directory_provider');
-  expect((await runPromise(readWorkshopTavernRuntimeContent(adapter))).directories?.factions).toBe(original.worldbook.content);
+  expect(directoryText(await runPromise(readWorkshopTavernRuntimeContent(adapter)), 'factions')).toBe(original.worldbook.content);
 });

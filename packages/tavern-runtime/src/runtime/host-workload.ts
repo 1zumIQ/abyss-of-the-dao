@@ -33,7 +33,12 @@ function record(value: unknown): RecordValue | undefined {
 }
 
 function read<Value>(operation: () => Value): Value | null {
-  try { return operation(); } catch { return null; }
+  try {
+    return operation();
+  } catch {
+    // Null marks a workload fact this page does not state.
+    return null;
+  }
 }
 
 function label(value: unknown): string | null {

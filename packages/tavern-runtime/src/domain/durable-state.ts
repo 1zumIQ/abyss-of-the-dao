@@ -338,6 +338,7 @@ function fitsControlEntryBudget(value: unknown): boolean {
     return utf8Encoder.encode(JSON.stringify(value)).byteLength
       <= CONTROL_ENTRY_EXTRA_MAX_BYTES;
   } catch {
+    // A value that is not JSON has no size a control entry can hold.
     return false;
   }
 }

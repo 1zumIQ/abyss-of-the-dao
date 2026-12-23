@@ -128,6 +128,45 @@ describe('Workshop owner bridge installation maintenance', () => {
     }
   });
 
+  it('names what a global reset could not read and what it left behind', async () => {
+    const book = `${prefix}global`;
+    const card = { avatar: 'alice.png', name: 'Alice', data: { extensions: { world: book } } };
+    const page = tavernPage({
+      roster: [card, { avatar: 'gone.png', name: 'Gone' }], characters: [card], persistedCharacters: { 'alice.png': card },
+      worldbooks: { [book]: { entries: {} } },
+    });
+    const respond = page.host.hooks.respond!;
+    page.host.hooks.respond = (request) => request.pathname === '/api/characters/merge-attributes'
+      ? { ok: false, status: 500 } : respond(request);
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { planHash, summary } = await (page.bridge.prepareWorkshopGlobalReset as () => Promise<{ planHash: string; summary: object }>)();
+    const unread = { step: 'character-read', reason: 'host-http-error', count: 1 };
+    expect(summary).toMatchObject({ failures: 1 });
+    expect(consoleWarn).toHaveBeenCalledExactlyOnceWith(expect.any(String), [unread]);
+    await expect((page.bridge.applyWorkshopGlobalReset as (hash: string) => Promise<void>)(planHash)).rejects.toMatchObject({
+      reason: 'readback-mismatch',
+      cause: { reason: 'host-http-error', providerStatus: 404 },
+      failedSteps: [unread, { step: 'character-write', reason: 'host-http-error', count: 1 }],
+    });
+    // A failed card does not stop the rest of the reset.
+    expect(page.worldbooks.has(book)).toBe(false);
+  });
+
+  it('does not report additional bindings as reset when the page cannot save them', async () => {
+    const book = `${prefix}global`;
+    const card = { avatar: 'alice.png', name: 'Alice', data: { extensions: {} } };
+    const page = tavernPage({
+      charLore: [{ name: 'alice', extraBooks: [book] }],
+      roster: [card], characters: [card], persistedCharacters: { 'alice.png': card }, worldbooks: {},
+    });
+    const respond = page.host.hooks.respond!;
+    page.host.hooks.respond = (request) => request.pathname === '/api/characters/merge-attributes' ? jsonResponse({}) : respond(request);
+    const { planHash } = await (page.bridge.prepareWorkshopGlobalReset as () => Promise<{ planHash: string }>)();
+    await expect((page.bridge.applyWorkshopGlobalReset as (hash: string) => Promise<void>)(planHash)).rejects.toMatchObject({
+      reason: 'readback-mismatch', cause: { reason: 'host-capability-unavailable' },
+    });
+  });
+
   it('describes every card\'s saved Workshop links and the requested cards', async () => {
     const { bridge } = tavernPage({
       charLore: [
@@ -268,6 +307,7 @@ describe('Workshop owner bridge installation maintenance', () => {
         'bob.png': { data: { extensions: { world: `${prefix}b` } } },
       },
     });
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await expect((page.bridge.describeWorkshopCharacterLinks as (input: unknown) => Promise<unknown>)(
       { characterIds: [] },
     )).resolves.toEqual({
@@ -278,6 +318,11 @@ describe('Workshop owner bridge installation maintenance', () => {
       complete: false,
       diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-http-error', providerStatus: 404 },
     });
+    // The page names the first failure; the Console counts them all, without card names.
+    expect(consoleWarn.mock.calls.map(([, rows]) => rows)).toEqual([[
+      { step: 'character-read', reason: 'host-http-error', count: 1 },
+      { step: 'character-read', reason: 'character-response-invalid', count: 1 },
+    ]]);
   });
 
   it('keeps primary links when saved settings cannot be read', async () => {
