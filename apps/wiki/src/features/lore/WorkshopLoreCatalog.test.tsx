@@ -138,7 +138,7 @@ beforeEach(() => {
   for (const mock of Object.values(router)) mock.mockReset();
   searchMocks.get.mockReturnValue({ search: searchMocks.search, preload: searchMocks.preload });
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
-  window.history.replaceState(null, '', '/lore/workshop');
+  window.history.replaceState(null, '', '/vws/lore');
 });
 
 afterEach(async () => {
@@ -157,12 +157,12 @@ describe('Workshop Lore on the builtin Lore pages', () => {
     expect(within(properties).getByText(t('entryCount', { count: 3 }))).toBeInTheDocument();
     expect(categoryCards()).toEqual([['Places / Cities', 1], ['Factions', 2]]);
     expect(within(reader()).getByRole('link', { name: 'Places / Cities' }))
-      .toHaveAttribute('href', '/lore/workshop?category=Places+%2F+Cities');
+      .toHaveAttribute('href', '/vws/lore?category=Places+%2F+Cities');
     expect(within(reader()).getByRole('link', { name: 'Merchant Guild' }))
-      .toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(8)}`);
+      .toHaveAttribute('href', `/vws/lore/${workshopEntryUuid(8)}`);
     // "Sky City" is an entry and a package: the directory links both.
     expect(within(directory()).getAllByRole('link', { name: 'Sky City' }).map((link) => link.getAttribute('href')))
-      .toEqual([`/lore/workshop?package=${encodeURIComponent(MOD_PACKAGE_ID)}`, `/lore/workshop/${workshopEntryUuid(3)}`]);
+      .toEqual([`/vws/lore?package=${encodeURIComponent(MOD_PACKAGE_ID)}`, `/vws/lore/${workshopEntryUuid(3)}`]);
     // The catalog publishes no Workshop search: no search box, here or in the mobile chrome.
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: t('searchLore') })).not.toBeInTheDocument();
@@ -172,7 +172,7 @@ describe('Workshop Lore on the builtin Lore pages', () => {
     renderCatalog();
 
     fireEvent.click(within(reader()).getByRole('link', { name: 'Factions' }));
-    expect(window.location.pathname).toBe('/lore/workshop');
+    expect(window.location.pathname).toBe('/vws/lore');
     expect(new URLSearchParams(window.location.search).get('category')).toBe('Factions');
     expect(within(reader()).getByRole('heading', { level: 1, name: 'Factions' })).toBeInTheDocument();
     const entries = within(reader()).getByLabelText(t('categoryEntries', { p0: 'Factions' }));
@@ -187,7 +187,7 @@ describe('Workshop Lore on the builtin Lore pages', () => {
   });
 
   it('narrows to the package a link names, and offers every package in the directory', () => {
-    window.history.replaceState(null, '', `/lore/workshop?package=${encodeURIComponent(MOD_PACKAGE_ID)}`);
+    window.history.replaceState(null, '', `/vws/lore?package=${encodeURIComponent(MOD_PACKAGE_ID)}`);
     renderCatalog();
 
     expect(categoryCards()).toEqual([['Factions', 1]]);
@@ -195,7 +195,7 @@ describe('Workshop Lore on the builtin Lore pages', () => {
     expect(within(packages).getByRole('link', { name: 'Sky City', current: true })).toBeInTheDocument();
     // A category link keeps the package.
     expect(within(reader()).getByRole('link', { name: 'Factions' }))
-      .toHaveAttribute('href', `/lore/workshop?package=${encodeURIComponent(MOD_PACKAGE_ID)}&category=Factions`);
+      .toHaveAttribute('href', `/vws/lore?package=${encodeURIComponent(MOD_PACKAGE_ID)}&category=Factions`);
 
     fireEvent.click(within(packages).getByRole('link', { name: t('allPackages') }));
     expect(window.location.search).toBe('');
@@ -203,7 +203,7 @@ describe('Workshop Lore on the builtin Lore pages', () => {
   });
 
   it('ignores a package and a category the list does not name', () => {
-    window.history.replaceState(null, '', '/lore/workshop?package=dlc%3Aunknown.package&category=Moons');
+    window.history.replaceState(null, '', '/vws/lore?package=dlc%3Aunknown.package&category=Moons');
     renderCatalog();
 
     expect(within(reader()).getByRole('heading', { level: 1, name: t('lore') })).toBeInTheDocument();
@@ -231,7 +231,7 @@ describe('Workshop Lore on the builtin Lore pages', () => {
     expect(within(results).getAllByRole('link').map((link) => link.textContent)).toEqual(['Merchant Guild', 'Sky City']);
     expect(within(results).getByRole('link', { name: 'Sky City' })).toHaveAttribute(
       'href',
-      `/lore/workshop/${workshopEntryUuid(3)}?q=Sky`,
+      `/vws/lore/${workshopEntryUuid(3)}?q=Sky`,
     );
     // A result card names the category, then the package.
     expect(within(entryCard(results, 'Merchant Guild')).getByText('Factions Sky City')).toBeInTheDocument();
@@ -256,7 +256,7 @@ describe('Workshop Lore on the builtin Lore pages', () => {
 
 describe('a Workshop Lore entry page', () => {
   beforeEach(() => {
-    window.history.replaceState(null, '', `/lore/workshop/${workshopEntryUuid(2)}`);
+    window.history.replaceState(null, '', `/vws/lore/${workshopEntryUuid(2)}`);
   });
 
   it('renders the entry beside the Workshop Lore directory, the entry and its category marked current', async () => {
@@ -303,8 +303,8 @@ describe('a Workshop Lore entry page', () => {
     renderEntry();
 
     fireEvent.click(await within(directory()).findByRole('link', { name: /^Places \/ Cities/u }));
-    expect(router.push).toHaveBeenCalledWith('/lore/workshop?category=Places+%2F+Cities');
-    expect(window.location.pathname).toBe(`/lore/workshop/${workshopEntryUuid(2)}`);
+    expect(router.push).toHaveBeenCalledWith('/vws/lore?category=Places+%2F+Cities');
+    expect(window.location.pathname).toBe(`/vws/lore/${workshopEntryUuid(2)}`);
   });
 
   it('shows the entry while the directory loads, and offers to load a directory that failed again', async () => {

@@ -38,6 +38,8 @@ type WikiRouteHeaderProps = {
 } & (
   | { version: VersionKey; section: WikiMainSection; breadcrumbs?: never }
   | { version?: VersionKey; section: 'lore'; breadcrumbs?: never }
+  /** The Workshop source's home, which is in no section. */
+  | { version?: never; section: null; breadcrumbs?: never }
   | { version?: never; section: 'character'; breadcrumbs: readonly BreadcrumbEntry[] }
 );
 

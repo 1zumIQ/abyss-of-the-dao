@@ -99,7 +99,7 @@ describe('agent Markdown rendering', () => {
     expect(markdown).not.toContain('description:');
   });
 
-  it('links character and lore terms with absolute URLs while preserving links and code', async () => {
+  it('links character and lore terms to their Markdown while preserving links and code', async () => {
     const { markdown } = await renderCharacterMarkdown({
       siteUrl: SITE_URL,
       version: 'v52',
@@ -109,8 +109,8 @@ describe('agent Markdown rendering', () => {
       loreEntriesForLinks: [realmLore],
     });
 
-    expect(markdown).toContain('[顾长枫](https://dao.example.com/v52/characters/%E9%A1%BE%E9%95%BF%E6%9E%AB)');
-    expect(markdown).toContain('[境界](https://dao.example.com/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C)');
+    expect(markdown).toContain('[顾长枫](https://dao.example.com/md/v52/characters/%E9%A1%BE%E9%95%BF%E6%9E%AB)');
+    expect(markdown).toContain('[境界](https://dao.example.com/md/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C)');
     expect(markdown).toContain('[顾长枫](https://author.example/link)');
     expect(markdown).toContain('`境界`');
   });
@@ -150,8 +150,8 @@ describe('agent Markdown rendering', () => {
       ],
     });
 
-    expect(markdown).toContain('[东极青木域](https://dao.example.com/v52/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F)');
-    expect(markdown).not.toContain('[东极青木域](https://dao.example.com/v52/characters/%E8%8B%8F%E7%90%89%E7%92%83)');
+    expect(markdown).toContain('[东极青木域](https://dao.example.com/md/v52/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F)');
+    expect(markdown).not.toContain('[东极青木域](https://dao.example.com/md/v52/characters/%E8%8B%8F%E7%90%89%E7%92%83)');
   });
 
   it('omits empty fields but preserves explicit unknown values', async () => {
@@ -213,9 +213,9 @@ describe('agent Markdown rendering', () => {
     expect(markdown).not.toContain('entryId');
     expect(markdown).not.toContain('previous');
     expect(markdown).not.toContain('next');
-    expect(markdown).toContain('[林若悠](https://dao.example.com/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0)');
-    expect(markdown).toContain('[神识](https://dao.example.com/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/14-%E7%A5%9E%E8%AF%86)');
-    expect(markdown).not.toContain('[境界](https://dao.example.com/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C)');
+    expect(markdown).toContain('[林若悠](https://dao.example.com/md/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0)');
+    expect(markdown).toContain('[神识](https://dao.example.com/md/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/14-%E7%A5%9E%E8%AF%86)');
+    expect(markdown).not.toContain('[境界](https://dao.example.com/md/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C)');
   });
 
   it('renders slash-containing lore canonicals with stable route encoding', async () => {
@@ -270,8 +270,8 @@ describe('Workshop entry Markdown', () => {
 
     expect(markdown).toContain('type: "lore"');
     expect(markdown).toContain('source: "workshop"');
-    expect(markdown).toContain(`canonical: "https://dao.example.com/lore/workshop/${uuid}"`);
-    expect(markdown).toContain('packageUrl: "https://dao.example.com/lore/workshop?package=dlc%3Adaoyuan.template_character"');
+    expect(markdown).toContain(`canonical: "https://dao.example.com/vws/lore/${uuid}"`);
+    expect(markdown).toContain('packageUrl: "https://dao.example.com/vws/lore?package=dlc%3Adaoyuan.template_character"');
     expect(markdown).toContain('workshopUrl: "https://dao.example.com/workshop/packages/dlc%3Adaoyuan.template_character"');
     expect(markdown).toContain('sourceVersion: "1.2.0"');
     expect(markdown).toContain('category: "Factions"');
@@ -281,6 +281,20 @@ describe('Workshop entry Markdown', () => {
     expect(markdown).toContain('## Entry\n\nThe **sect** keeps [its own link](https://author.example/sect).');
     expect(markdown).toContain('林若悠 is not linked here.');
     expect(markdown).not.toContain('/characters/%E6%9E%97');
+  });
+
+  it('links the entries it cites and the groups it belongs to as Markdown', () => {
+    const { markdown } = renderWorkshopEntryMarkdown({
+      siteUrl: SITE_URL,
+      packageId: 'dlc:daoyuan.template_character',
+      packageTitle: 'Template Characters',
+      document: { ...common, kind: 'lore', category: 'Factions' },
+      citations: [{ title: '林若悠', path: '/v52/characters/lin', version: 'v52' }],
+    });
+
+    expect(markdown).toContain('- [林若悠](https://dao.example.com/md/v52/characters/lin): edition ');
+    expect(markdown).toContain('(https://dao.example.com/md/vws#dlc%3Adaoyuan.template_character)');
+    expect(markdown).toContain('(https://dao.example.com/md/vws/lore)');
   });
 
   it('keeps the code samples of a Workshop body as written', () => {
@@ -343,6 +357,7 @@ describe('Workshop entry Markdown', () => {
     const markdown = await renderAgentMarkdownSitemap(SITE_URL, {
       loadDatasetIndex: async () => { throw new Error('no builtin version is listed'); },
       loadLoreIndex: async () => { throw new Error('no builtin version is listed'); },
+      loadFortuneIndex: async () => { throw new Error('no builtin version is listed'); },
     }, [], {
       characters: {
         packages,
@@ -360,16 +375,17 @@ describe('Workshop entry Markdown', () => {
       },
     });
 
-    expect(markdown).toContain('## Workshop characters\n\n- [Workshop characters](https://dao.example.com/characters/workshop)');
+    expect(markdown).toContain('## Workshop characters\n\n- [Workshop characters](https://dao.example.com/vws/characters)');
     expect(markdown).toContain([
       '### Template Characters',
       '',
-      '- [Package characters](https://dao.example.com/characters/workshop?package=dlc%3Adaoyuan.template_character): dlc:daoyuan.template_character',
-      `- [Lin](https://dao.example.com/characters/workshop/${uuid})`,
+      '- [Package characters](https://dao.example.com/vws/characters?package=dlc%3Adaoyuan.template_character): dlc:daoyuan.template_character',
+      '',
+      `- [Lin](https://dao.example.com/vws/characters/${uuid}): [Markdown](https://dao.example.com/md/vws/characters/${uuid})`,
     ].join('\n'));
-    expect(markdown).toContain('## Workshop Lore\n\n- [Workshop Lore](https://dao.example.com/lore/workshop)');
-    expect(markdown).toContain('- [Package Lore](https://dao.example.com/lore/workshop?package=dlc%3Adaoyuan.template_character)');
-    expect(markdown).toContain('#### Factions\n\n- [Sky Sect](https://dao.example.com/lore/workshop/0198c0de-0000-7000-8000-000000000002)');
+    expect(markdown).toContain('## Workshop Lore\n\n- [Workshop Lore](https://dao.example.com/vws/lore)');
+    expect(markdown).toContain('- [Package Lore](https://dao.example.com/vws/lore?package=dlc%3Adaoyuan.template_character)');
+    expect(markdown).toContain('#### Factions\n\n- [Sky Sect](https://dao.example.com/vws/lore/0198c0de-0000-7000-8000-000000000002)');
     expect(markdown).not.toContain('/packages/');
   });
 
@@ -377,6 +393,7 @@ describe('Workshop entry Markdown', () => {
     const markdown = await renderAgentMarkdownSitemap(SITE_URL, {
       loadDatasetIndex: async () => { throw new Error('no builtin version is listed'); },
       loadLoreIndex: async () => { throw new Error('no builtin version is listed'); },
+      loadFortuneIndex: async () => { throw new Error('no builtin version is listed'); },
     }, [], { characters: null, lore: null });
 
     expect(markdown).not.toContain('Workshop');

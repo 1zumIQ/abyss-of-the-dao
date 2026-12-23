@@ -8,6 +8,8 @@ import CharacterPage, { generateMetadata } from './page';
 
 // Alias redirects and not-found names are shared with the Modal and embed routes: see character-detail-routes.test.tsx.
 
+// An async server component, which the client renderer cannot resolve; PageSources.test.tsx covers it.
+vi.mock('@/app/composition/PageSources', () => ({ PageSources: () => null }));
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   useParams: vi.fn(() => ({})),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
@@ -21,7 +23,7 @@ describe('character detail route', () => {
   });
 
   it('renders a canonical character route as a standalone detail page', async () => {
-    render(await CharacterPage({ params: Promise.resolve({ version: 'v51', name: '林若悠' }) }));
+    render(await CharacterPage({ params: Promise.resolve({ locale: 'en', version: 'v51', name: '林若悠' }) }));
 
     expect(await screen.findByRole('heading', { name: '林若悠', level: 1 })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

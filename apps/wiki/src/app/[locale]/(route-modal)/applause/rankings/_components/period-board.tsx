@@ -8,7 +8,8 @@ import { notFound } from 'next/navigation';
 import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
-import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/metadata';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
 import {
   enumerateMonthlyBoardParams,
   enumerateWeeklyBoardParams,

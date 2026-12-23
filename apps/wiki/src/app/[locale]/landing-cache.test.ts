@@ -138,8 +138,8 @@ it.each([
 });
 
 it.each([
-  ['/', 'Accept, Cookie, Accept-Language'],
-  ['/zh', null],
+  ['/', 'Cookie, Accept-Language, Accept'],
+  ['/zh', 'Accept'],
 ])('never stores the redirect of %s and varies it by what chose it', async (path, vary) => {
   const response = await fixture().request(path);
 

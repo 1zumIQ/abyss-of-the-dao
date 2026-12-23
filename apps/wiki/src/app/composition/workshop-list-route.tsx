@@ -8,7 +8,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-/** Route params of `/characters/workshop` and `/lore/workshop`. */
+/** Route params of `/vws` and the lists below it. */
 export type WorkshopListRouteParams = { locale: string };
 
 export function workshopListRouteMetadata(

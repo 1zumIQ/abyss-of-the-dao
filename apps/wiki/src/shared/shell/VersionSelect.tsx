@@ -9,11 +9,11 @@ import { useWorkshopWikiVisibility } from '@daoyuan/content/wiki-dataset/visibil
 import { workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
 import { Button } from '@daoyuan/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@daoyuan/ui/collapsible';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@daoyuan/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@daoyuan/ui/dropdown-menu';
 
 const messages = defineMessages({
-  en: { history: 'Older versions', latest: 'Latest', current: 'Current', workshop: 'Workshop characters' },
-  zh: { history: '历史版本', latest: '最新', current: '当前', workshop: '工坊人物' },
+  en: { versions: 'Game versions', community: 'Community', history: 'Older versions', latest: 'Latest', current: 'Current', workshop: 'Workshop characters' },
+  zh: { versions: '游戏版本', community: '社区', history: '历史版本', latest: '最新', current: '当前', workshop: '工坊人物' },
 });
 
 type VersionChoiceProps = {
@@ -42,6 +42,7 @@ function VersionMenuItems({ version, onVersionChange, availableVersions }: Versi
 
   return (
     <DropdownMenuRadioGroup value={version ?? ''} onValueChange={(value) => onVersionChange(value as VersionKey)}>
+      <DropdownMenuLabel>{t('versions')}</DropdownMenuLabel>
       {visible.map(renderVersion)}
       {older.length > 0 ? (
         <Collapsible className="mt-1 border-t border-border pt-1">
@@ -67,6 +68,7 @@ function WorkshopGalleryItem({ current }: { current: boolean }) {
   if (!visible) return null;
   return (
     <div className="mt-1 border-t border-border pt-1">
+      <DropdownMenuLabel>{t('community')}</DropdownMenuLabel>
       <DropdownMenuItem asChild>
         <Link href={workshopListPath('character')} aria-current={current ? 'page' : undefined}>
           <Package aria-hidden="true" />

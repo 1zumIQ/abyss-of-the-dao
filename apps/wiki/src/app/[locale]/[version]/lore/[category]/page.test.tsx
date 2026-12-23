@@ -6,6 +6,8 @@ const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
 }));
 
+// An async server component, which the client renderer cannot resolve; PageSources.test.tsx covers it.
+vi.mock('@/app/composition/PageSources', () => ({ PageSources: () => null }));
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   notFound: () => notFoundMock(),
 }); });
@@ -17,7 +19,7 @@ describe('lore category route', () => {
 
 
   it('renders a category page with entry summaries', async () => {
-    render(await LoreCategoryRoutePage({ params: Promise.resolve({ version: 'v51', category: '境界体系' }) }));
+    render(await LoreCategoryRoutePage({ params: Promise.resolve({ locale: 'en', version: 'v51', category: '境界体系' }) }));
 
     expect(screen.getByRole('heading', { name: '境界体系', level: 1 })).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: '境界' }).some((link) => (
@@ -28,7 +30,7 @@ describe('lore category route', () => {
 
   it('returns not found for non-canonical categories', async () => {
     await expect(
-      LoreCategoryRoutePage({ params: Promise.resolve({ version: 'v51', category: '不存在分类' }) }),
+      LoreCategoryRoutePage({ params: Promise.resolve({ locale: 'en', version: 'v51', category: '不存在分类' }) }),
     ).rejects.toThrow('NEXT_NOT_FOUND');
   });
 

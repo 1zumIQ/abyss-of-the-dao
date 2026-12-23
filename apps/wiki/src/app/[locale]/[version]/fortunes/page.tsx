@@ -3,6 +3,7 @@ import { parseLocale, selectMessage, translate } from '@daoyuan/i18n/core';
 import { LocalizedMessage } from '@daoyuan/i18n/react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { PageSources } from '@/app/composition/PageSources';
 import { Badge } from '@daoyuan/ui/badge';
 import { FortuneCountBadge } from '@/app/[locale]/[version]/fortunes/_components/FortuneCountBadge';
 import { FortuneDirectory } from '@/app/[locale]/[version]/fortunes/_components/FortuneDirectory';
@@ -10,8 +11,9 @@ import { FortuneGallery } from '@/app/[locale]/[version]/fortunes/_components/Fo
 import { FortunePageProvider } from '@/app/[locale]/[version]/fortunes/_components/FortunePageProvider';
 import { getFortuneSummaryData } from '@/features/fortune/data';
 import { PUBLISHED_VERSION_KEYS, normalizeVersionKey, VERSION_LABELS } from '@daoyuan/content/versioning';
-import { fortuneIndexPath } from '@/shared/routing/catalog-list-path';
-import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/metadata';
+import { fortuneIndexPath } from '@daoyuan/content/fortune/routes';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
 import { loadCatalogSearchSession } from '@/platform/catalog';
 import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
 import * as Effect from 'effect/Effect';
@@ -55,9 +57,9 @@ export function generateMetadata({ params }: { params: Promise<FortunePageParams
   }));
 }
 
-export default function FortunePage({ params }: { params: Promise<FortunePageParams> }) {
+export default function FortunePage({ params }: { params: Promise<FortunePageParams & { locale: string }> }) {
   return runPromise(Effect.gen(function* () {
-    const { version: rawVersion } = yield* portStep(() => params);
+    const { locale, version: rawVersion } = yield* portStep(() => params);
     const version = normalizeVersionKey(rawVersion);
     if (!version) notFound();
     const [initialData, searchSession] = yield* Effect.all([
@@ -93,6 +95,7 @@ export default function FortunePage({ params }: { params: Promise<FortunePagePar
               </FortunePageProvider>
             </CatalogSearchSessionProvider>
           </article>
+          <PageSources locale={locale} page={fortuneIndexPath(version)} section="fortune" version={version} />
         </div>
       </main>
     );

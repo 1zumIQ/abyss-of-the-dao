@@ -10,7 +10,7 @@ import {
   workshopEntryPath,
   workshopListPath,
 } from '@daoyuan/content/wiki-dataset/routes';
-import { workshopEntryMarkdownPath } from '@daoyuan/publishing/paths';
+import { markdownPath } from '@daoyuan/publishing/paths';
 import {
   appRouteHasMainTreeLoadingBoundary,
   appRouter,
@@ -20,7 +20,7 @@ import {
 
 /**
  * Workshop routes sit beside builtin `/{version}` routes under the locale:
- * static `characters` and `lore` segments next to the dynamic `[version]`.
+ * the static `vws` segment next to the dynamic `[version]`.
  * This scans the real app directory with vinext's own route graph and
  * matcher, so a collision or a changed precedence fails here.
  */
@@ -47,7 +47,11 @@ describe('Workshop Dataset route precedence', () => {
     ['/en/v55/lore', '/[locale]/[version]/lore/page.tsx', { version: 'v55' }],
     ['/en/v55/characters/Lin', '/[locale]/[version]/characters/[name]/page.tsx', { version: 'v55', name: 'Lin' }],
     ['/en/embed/v55/characters/Lin', '/[locale]/embed/[version]/characters/[name]/page.tsx', { version: 'v55' }],
+    ['/md', '/md/route.ts', {}],
+    ['/md/v55', '/md/[version]/route.ts', { version: 'v55' }],
+    ['/md/v55/characters', '/md/[version]/characters/route.ts', { version: 'v55' }],
     ['/md/v55/characters/Lin', '/md/[version]/characters/[name]/route.ts', { version: 'v55' }],
+    ['/md/v55/fortunes/true', '/md/[version]/fortunes/[category]/route.ts', { version: 'v55', category: 'true' }],
     // Junk that the static segments do not complete still reaches the version
     // routes, whose compiled static params reject it without storing a 404;
     // a path below `/packages` reaches the catch-all: the Wiki has no package route.
@@ -66,20 +70,22 @@ describe('Workshop Dataset route precedence', () => {
     expect(resolved?.params).toMatchObject(params);
   });
 
-  it('routes /en/characters/workshop to the Workshop gallery page', () => {
-    expect(resolve('/en/characters/workshop')?.file).toBe('/[locale]/(route-modal)/characters/workshop/page.tsx');
+  it('routes /en/vws/characters to the Workshop gallery page', () => {
+    expect(resolve('/en/vws/characters')?.file).toBe('/[locale]/(route-modal)/vws/characters/page.tsx');
   });
 
   it.each([
-    ['/en/lore/workshop', '/[locale]/lore/workshop/page.tsx'],
-    [`/en/characters/workshop/${entry}`, '/[locale]/characters/workshop/[entryId]/page.tsx'],
-    [`/en/lore/workshop/${entry}`, '/[locale]/lore/workshop/[entryId]/page.tsx'],
-    [`/en/embed/characters/workshop/${entry}`, '/[locale]/embed/characters/workshop/[entryId]/page.tsx'],
-    [`/en/embed/lore/workshop/${entry}`, '/[locale]/embed/lore/workshop/[entryId]/page.tsx'],
-    [`/md/characters/workshop/${entry}`, '/md/characters/workshop/[entryId]/route.ts'],
-    [`/md/lore/workshop/${entry}`, '/md/lore/workshop/[entryId]/route.ts'],
-    [`/md/negotiated/characters/workshop/${entry}`, '/md/negotiated/characters/workshop/[entryId]/route.ts'],
-    [`/md/negotiated/lore/workshop/${entry}`, '/md/negotiated/lore/workshop/[entryId]/route.ts'],
+    ['/en/vws', '/[locale]/vws/page.tsx'],
+    ['/en/vws/lore', '/[locale]/vws/lore/page.tsx'],
+    ['/md/vws', '/md/vws/route.ts'],
+    ['/md/vws/characters', '/md/vws/characters/route.ts'],
+    ['/md/vws/lore', '/md/vws/lore/route.ts'],
+    [`/en/vws/characters/${entry}`, '/[locale]/vws/characters/[entryId]/page.tsx'],
+    [`/en/vws/lore/${entry}`, '/[locale]/vws/lore/[entryId]/page.tsx'],
+    [`/en/embed/vws/characters/${entry}`, '/[locale]/embed/vws/characters/[entryId]/page.tsx'],
+    [`/en/embed/vws/lore/${entry}`, '/[locale]/embed/vws/lore/[entryId]/page.tsx'],
+    [`/md/vws/characters/${entry}`, '/md/vws/characters/[entryId]/route.ts'],
+    [`/md/vws/lore/${entry}`, '/md/vws/lore/[entryId]/route.ts'],
     [`/api/v1/workshop-search/lore.orama.${token}.json`, '/api/v1/workshop-search/[resource]/route.ts'],
   ])('routes %s to its Workshop route, above no loading boundary', (url, file) => {
     const resolved = resolve(url);
@@ -95,7 +101,7 @@ describe('Workshop Dataset route precedence', () => {
     expect(resolve(`/en${list}`)?.file).toMatch(new RegExp(`^/\\[locale\\](?:/\\(route-modal\\))?${list}/page\\.tsx$`, 'u'));
     expect(resolve(`/en${workshopEntryPath(kind, entryId)}`)?.file).toBe(`/[locale]${list}/[entryId]/page.tsx`);
     expect(resolve(`/en${workshopEntryEmbedPath(kind, entryId)}`)?.file).toBe(`/[locale]/embed${list}/[entryId]/page.tsx`);
-    expect(resolve(workshopEntryMarkdownPath(kind, entryId))?.file).toBe(`/md${list}/[entryId]/route.ts`);
+    expect(resolve(markdownPath(workshopEntryPath(kind, entryId)))?.file).toBe(`/md${list}/[entryId]/route.ts`);
     const edition = resolve(workshopEntryEditionPath(kind, entryId, '1.0.0'));
     expect(edition?.file).toBe('/api/v1/workshop-entries/[kind]/[entryId]/releases/[version]/route.ts');
     expect(edition?.params).toMatchObject({ kind, entryId: entry, version: '1.0.0' });
@@ -108,14 +114,15 @@ describe('Workshop Dataset route precedence', () => {
         .toContain(`/[locale]/(route-modal)/@modal/modal${workshopListPath(kind)}/[entryId]/page.tsx`);
     }
 
-    const gallery = resolve('/en/characters/workshop');
+    const gallery = resolve('/en/vws/characters');
     const intercepted = gallery?.route.parallelSlots
       .flatMap(({ interceptingRoutes }) => interceptingRoutes.map(({ targetPattern }) => targetPattern));
     expect(intercepted).toEqual(expect.arrayContaining([
-      '/:locale/characters/workshop/:entryId',
-      '/:locale/lore/workshop/:entryId',
+      '/:locale/vws/lore/:entryId',
       '/:locale/:version/characters/:name',
     ]));
+    // Interception gives a static segment no precedence, so one page intercepts characters of every source.
+    expect(intercepted).not.toContain('/:locale/vws/characters/:entryId');
   });
 
   it('generates no Wiki route under the Workshop Worker prefix', () => {

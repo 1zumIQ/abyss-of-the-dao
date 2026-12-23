@@ -8,6 +8,8 @@ const notFoundMock = vi.hoisted(() => vi.fn(() => {
 }));
 const getFortuneSummaryDataMock = vi.hoisted(() => vi.fn());
 
+// An async server component, which the client renderer cannot resolve; PageSources.test.tsx covers it.
+vi.mock('@/app/composition/PageSources', () => ({ PageSources: () => null }));
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   notFound: () => notFoundMock(),
 }); });
@@ -49,7 +51,7 @@ describe('fortune route page', () => {
 
 
   it('renders server-provided fortune data on the first render', async () => {
-    const page = await FortunePage({ params: Promise.resolve({ version: 'v52' }) });
+    const page = await FortunePage({ params: Promise.resolve({ locale: 'en', version: 'v52' }) });
     render(
       <MobileShell tabs={[]} title="气运库" linkComponent={TestLink}>
         {page}
@@ -67,7 +69,7 @@ describe('fortune route page', () => {
   });
 
   it('returns not found for invalid versions', async () => {
-    await expect(FortunePage({ params: Promise.resolve({ version: 'latest' }) })).rejects.toThrow('NEXT_NOT_FOUND');
+    await expect(FortunePage({ params: Promise.resolve({ locale: 'en', version: 'latest' }) })).rejects.toThrow('NEXT_NOT_FOUND');
   });
 
   it('generates metadata for the fortune gallery', async () => {

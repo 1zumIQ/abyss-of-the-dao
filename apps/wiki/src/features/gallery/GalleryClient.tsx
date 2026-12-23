@@ -68,6 +68,8 @@ import { consumeShareModalPendingTarget } from '@/features/modal/share-landing/s
 import { getCatalogSearchProgress } from '@/shared/search/use-catalog-search';
 
 export interface GalleryClientProps {
+  /** What follows the gallery on the page. */
+  children?: ReactNode;
   initialData: GalleryData;
   /** The version's weekly rankings; a gallery without applause links none. */
   rankingsHref?: Route;
@@ -132,6 +134,7 @@ function GalleryClientContent({
   initialData,
   rankingsHref,
   initialShareToastMessage,
+  children,
 }: GalleryClientProps) {
   const t = useTranslations(messages);
   const searchModes = useGallerySearchModes();
@@ -522,6 +525,7 @@ function GalleryClientContent({
           )}
         </div>
       </div>
+      {children}
     </GalleryPageRoot>
   );
 }

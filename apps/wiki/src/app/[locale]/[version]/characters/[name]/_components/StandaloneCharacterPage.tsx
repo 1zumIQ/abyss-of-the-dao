@@ -2,7 +2,7 @@
 import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 
-import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { Badge } from '@daoyuan/ui/badge';
 import { isWorkshopEntryPath, parseBuiltinDetailPath, workshopRouteKindOfPath } from '@daoyuan/content/wiki-dataset/routes';
 import { LoadingSkeleton } from '@/shared/shell/LoadingSkeleton';
@@ -62,6 +62,8 @@ type StandaloneCharacterPageProps = {
    * version's order, or a Workshop character's in the Workshop character index.
    */
   neighbours?: ListNeighbours<CharacterNeighbour>;
+  /** What follows the character on the page. */
+  children?: ReactNode;
 };
 
 const EMPTY_LORE_ENTRIES: readonly LoreTermLinkSource[] = [];
@@ -100,6 +102,7 @@ function StandaloneCharacterPageContent({
   characterLinks = EMPTY_CHARACTER_LINKS,
   loreEntriesForLinks = EMPTY_LORE_ENTRIES,
   neighbours = NO_NEIGHBOURS,
+  children,
   workshopRelease,
 }: StandaloneCharacterPageProps & {
   /** The release switch of a Workshop character, which stands for its source badge. */
@@ -321,6 +324,7 @@ function StandaloneCharacterPageContent({
             />
           </section>
         </article>
+        {children}
       </div>
     </main>
   );

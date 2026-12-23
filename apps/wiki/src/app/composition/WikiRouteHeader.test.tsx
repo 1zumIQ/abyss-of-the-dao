@@ -44,13 +44,13 @@ describe('WikiRouteHeader leading slot and rankings view', () => {
   });
 
   it('keeps the character and lore menu links inside the current Workshop catalog', () => {
-    mockUsePathname.mockReturnValue('/characters/workshop/01a04d3f-43fe-73fc-bd69-390b062cee25');
+    mockUsePathname.mockReturnValue('/vws/characters/01a04d3f-43fe-73fc-bd69-390b062cee25');
     render(<WikiRouteHeader section="character" breadcrumbs={[{ label: 'Workshop characters' }, { label: '林若悠' }]} />);
     const header = within(topbar());
     expect(header.getByRole('link', { name: 'Back to WIKI home' })).toBeInTheDocument();
     fireEvent.click(header.getByRole('button', { name: /Switch section/ }));
-    expect(screen.getByRole('link', { name: 'Characters', current: 'page' })).toHaveAttribute('href', '/characters/workshop');
-    expect(screen.getByRole('link', { name: 'Lore' })).toHaveAttribute('href', '/lore/workshop');
+    expect(screen.getByRole('link', { name: 'Characters', current: 'page' })).toHaveAttribute('href', '/vws/characters');
+    expect(screen.getByRole('link', { name: 'Lore' })).toHaveAttribute('href', '/vws/lore');
   });
 
   it('leaves the leading slot to the sidebar toggle where a directory has one', () => {

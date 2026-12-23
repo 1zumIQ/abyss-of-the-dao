@@ -38,7 +38,7 @@ The "registered and published" rule lists a builtin version only when the deploy
 
 Public catalog routes are stored for a year and kept fresh by the [page refresh](./wiki-datasets-and-workshop-publishing.md#page-refresh). Parameters from a compiled domain keep `dynamicParams = false` with compiled `generateStaticParams` (versions; versions and Lore categories), so other values are rejected without being stored. Detail routes render on demand without static params and answer an unknown entry with `notFound()`, stored as a `404` on pages until the catalog change that publishes the entry purges it; a route handler's thrown `notFound()` is never stored. A known domain value is checked with `notFoundOutsideRouteDomain`, which zeroes the cache life before `notFound()`, wherever vinext does not enforce it: vinext enforces `dynamicParams = false` only when the last dynamic segment of the route declares static params, never for route handlers. Two exceptions keep a page's `notFound()` out of a Suspense boundary, where it would stream a stored `200`: the Lore category layout checks the category against the catalog before its boundary, and the Lore entry page, which renders inside that boundary, keeps `dynamicParams = false` with static params that read the request's catalog; vinext evaluates them on every uncached request, so a new entry is accepted at once and an unknown one is a `404` that is never stored.
 
-Workshop Datasets have their own routes, read through [`wikiWorkshopDatasets`](../../apps/wiki/src/platform/catalog/workshop-datasets.ts): `/characters/workshop/<entryId>` and `/lore/workshop/<entryId>`, and their Markdown, embed and Modal forms under the existing prefixes ([path helpers](../../packages/content/src/wiki-dataset/routes.ts)). A segment that cannot be an entry UUID answers a `404` that is never stored. An unknown entry, an entry the manifest no longer lists and a character URL of a Lore entry answer a stored `404`. Their Markdown routes are rendered per request and never stored: a route handler's `404` is not stored, so a stored copy of an entry that left its Dataset would never be replaced (observed on Preview). Every page is `force-static` with the one-year lifetime, has no static params and no loading boundary but the Workshop gallery's own (inside its page, after its reads), and reads the request's catalog, the Dataset manifest and (for a detail route) the catalog's Workshop entry index before it renders, so unusable bytes are the same `503`. The shared Workshop lists live at `/characters/workshop` and `/lore/workshop`. Markdown negotiation covers both detail paths. Both sitemaps list the Workshop lists and every published Workshop entry. A [build test](../../apps/wiki/tooling/build/vinext/workshop-route-precedence.test.ts) holds vinext's route matching: the static `characters` and `lore` segments beside `[version]` change no builtin route, the Wiki has no package route, and no Wiki route begins with `/workshop`.
+Workshop Datasets have their own routes, read through [`wikiWorkshopDatasets`](../../apps/wiki/src/platform/catalog/workshop-datasets.ts): `/vws/characters/<entryId>` and `/vws/lore/<entryId>`, and their Markdown, embed and Modal forms under the existing prefixes ([path helpers](../../packages/content/src/wiki-dataset/routes.ts)). A segment that cannot be an entry UUID answers a `404` that is never stored. An unknown entry, an entry the manifest no longer lists and a character URL of a Lore entry answer a stored `404`. Their Markdown routes are rendered per request and never stored: a route handler's `404` is not stored, so a stored copy of an entry that left its Dataset would never be replaced (observed on Preview). Every page is `force-static` with the one-year lifetime, has no static params and no loading boundary but the Workshop gallery's own (inside its page, after its reads), and reads the request's catalog, the Dataset manifest and (for a detail route) the catalog's Workshop entry index before it renders, so unusable bytes are the same `503`. The Workshop home is `/vws` and the shared lists are `/vws/characters` and `/vws/lore`; `vws` names a source, never a version. Both sitemaps list the home, the lists and every published Workshop entry. [Addresses of before `/vws`](#workshop-addresses-of-before-vws) keep working. A [build test](../../apps/wiki/tooling/build/vinext/workshop-route-precedence.test.ts) holds vinext's route matching: the static `vws` segment beside `[version]` changes no builtin route, the Wiki has no package route, and no Wiki route begins with `/workshop`.
 
 This depends on vinext behaviour that no patch carries: outside a "use cache" scope `cacheLife()` sets the request's cache life, and the page cache finalizer stores no render whose revalidate is `0`, including a streamed `200` and a `notFound()` render; under `dynamic = 'force-static'` vinext ignores `connection()`, `headers()` and `unstable_noStore()`, so segment config cannot express this. A vinext upgrade re-verifies it on a built Preview Worker with an empty Dataset namespace: Gallery (`/v55`) answered twice is `503` both times and never `X-Vinext-Cache: HIT`, and `/v99/characters/<name>` answered twice is a `404` without a `HIT`.
 
@@ -57,7 +57,9 @@ background state and portrait display choices stay with the browser. Before fram
 routing, the Worker canonicalizes only this internal transport to a full RSC request,
 removing inherited interception, mounted-slot and navigation-state selectors and
 recomputing `_rsc`. Locale cookies, credentials and other request headers remain.
-Wiki Worker selects the negotiated Markdown handler before framework routing, so it can reuse that handler's cache without mixing HTML, Markdown or RSC. Negotiated responses keep Vary: Accept.
+The Worker selects a page's Markdown document before framework routing
+([Markdown documents](#markdown-documents)), so HTML, Markdown and RSC never share a
+stored response.
 
 The existing completed-response admission, private/dynamic vetoes, locale identity,
 tagging and ISR regeneration remain authoritative. Other routes retain vinext's
@@ -79,6 +81,44 @@ publication calls; since #1249 those pages stay stored across unrelated
 Lore directory and search changes, so fewer of them are filled again. Revisit admission only with a measurement of how often the second part
 is read before invalidation or a version switch, separating first fills,
 later hits and refills after a purge.
+
+### Markdown documents
+
+Every public Wiki page with catalog content has one Markdown document at `/md` plus the page's own path. An agent, a script or a person reads the archive from `/md` or `/llms.txt` by following links, without headers, scripts or JSON endpoints.
+
+| Page | Document | Stored |
+| --- | --- | --- |
+| `/` | `/llms.txt`, the reading guide | one build |
+| none | `/md`, the sources: every edition and the Workshop | yes, one variant for each state of the browsing flag |
+| `/{version}` | `/md/{version}` | yes |
+| none | `/md/{version}/characters` | yes |
+| `/{version}/characters/{name}` | `/md/{version}/characters/{name}` | yes |
+| `/{version}/lore`, `/{version}/lore/{category}`, `/{version}/lore/{category}/{entry}` | the same path under `/md` | yes |
+| `/{version}/fortunes` | `/md/{version}/fortunes` | yes |
+| `/{version}/fortunes` | `/md/{version}/fortunes/{category}`, the category's fortunes in full | yes |
+| `/vws`, `/vws/{characters\|lore}`, `/vws/{characters\|lore}/{entryId}` | the same path under `/md` | never |
+
+[`markdownPathOfPage`](../../apps/wiki/src/platform/publishing/markdown-pages.ts) is the one rule that maps a page to its document. The Worker negotiates by it, the proxy varies by it, and page metadata, the `Link` response header and the page footer advertise it. [`@daoyuan/publishing/markdown`](../../packages/publishing/README.md) owns what a document says. A document links other documents, and names its HTML page as the canonical address in its text and its `Link` header. Documents have one language, because an entry has one text, so a page answers with the same document in every locale.
+
+**Negotiation.** A `GET` or `HEAD` of a page whose `Accept` prefers `text/markdown` is dispatched to the document's own route, so the negotiated and the direct read share one stored response. The negotiated answer adds `Vary: Accept`, and its redirects point at the page in the requested locale. RSC requests never negotiate.
+
+**Conditional requests.** A stored document answers `If-None-Match` from the Response Store's own validator. That validator is stored with the bytes and changes when a refresh renders different ones, so it covers related targets, templates and the site origin without a second hash. vinext stores a handler's `GET` alone, so the Worker reads a document's `HEAD` as its stored `GET` and drops the body: both methods answer with the same headers and the same `304`. A `304` on a stored hit saves the transfer. The rendering was already saved by the hit, with or without the validator. A request that sends `Cache-Control: no-cache`, as Node's `fetch` does beside `If-None-Match`, gets the full response. Workshop documents are rendered per request and never confirmed.
+
+In the built-cache acceptance, one character page is 177 KB of uncompressed HTML and 2.5 KB as a document. The largest `v56` directory is a fortune category of 37 KB, so directories are not paged.
+
+**Visibility.** The [browsing flag](./wiki-datasets-and-workshop-publishing.md#workshop-gallery-resources) is read before the Response Store, for current, former, localized, negotiated, embed and Modal addresses. While it is off or unreadable, each of them is an uncached `404`, whatever validator the request holds, and `/md` and both sitemaps answer with their builtin-only variants. `/llms.txt` names no Workshop address. `DAOYUAN_ENABLE_AGENT_FRIENDLY=false` closes every document and stops negotiation, `Link` headers and footer links.
+
+**Verification.** A [link walk](../../apps/wiki/src/app/md/markdown-walk.test.ts) follows links alone from `/md` through the real handlers to every entry of an edition. The [built-cache acceptance](../../apps/wiki/tooling/testing/run-built-cache-acceptance.ts) reads the built Worker: interleaved HTML and Markdown, `304`s, a closed flag, a withdrawn entry, a changed directory and an unrelated edition that keeps its stored documents.
+
+#### Workshop addresses of before `/vws`
+
+Workshop entries were first published at `/characters/workshop[/{entryId}]` and `/lore/workshop[/{entryId}]`. The Worker boundary maps those paths once, after the visibility check, through [`readLegacyWorkshopPath`](../../packages/content/src/wiki-dataset/routes.ts); no route, link or cache key uses them.
+
+- A page redirects to its current address with its locale and query. The redirect is a `307` until a rollback of this release is no longer planned, and may then become a `308`.
+- An embed, Modal or `/md` request is answered in place, because its client waits for that response. Workshop pages already open in a browser hold such addresses.
+- Links outside the site keep the old form, so the reader has no end date.
+
+**Release and rollback.** Workshop links to and embeds the Wiki's addresses. Release the Wiki first, because it serves both forms, and Workshop after it. Roll back in the opposite order: Workshop first, then the Wiki. A Wiki of before `/vws` answers the new addresses with a `404`, so a rollback of the Wiki alone breaks Workshop's links and embeds. Neither step migrates data or purges anything: no published value holds a Wiki address, and each Worker version starts with an empty Response Store namespace. To withdraw the documents alone, build with `DAOYUAN_ENABLE_AGENT_FRIENDLY=false`; to withdraw community pages alone, turn the browsing flag off.
 
 ### 6.1 Image delivery
 
