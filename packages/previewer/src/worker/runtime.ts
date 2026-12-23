@@ -838,7 +838,9 @@ export class WorkshopPreviewWorkerRuntime {
         originals.map(({ entryId }) => entryId));
       this.#assertCommitFence(request, epoch, registry);
       if (!core || originals.some(({ entryId }) => core.original(entryId) === null)) {
-        throw new PackageSelectionError(core?.unavailable ? 'original-unreachable' : 'original-unavailable');
+        throw core?.unavailable
+          ? new PackageSelectionError('original-unreachable', { failureId: core.unavailable.failureId })
+          : new PackageSelectionError('original-unavailable');
       }
       const edited = new Set(core.modifiedEntries());
       if (originals.some(({ entryId }) => !edited.has(entryId))) throw new PackageSelectionError('target-not-restorable');
