@@ -37,10 +37,10 @@ describe('lore category route', () => {
   it('generates category metadata', async () => {
     const metadata = await generateMetadata({ params: Promise.resolve({ locale: 'en', version: 'v51', category: '境界体系' }) });
 
-    expect(metadata.title).toBe('境界体系 - 5.1 - Daoyuan WIKI');
-    expect(metadata.description).toBe("Daoyuan 5.1 境界体系 directory with 25 lore entries.");
+    expect(metadata.title).toBe('境界体系 - 5.1 - DaoYuan WIKI');
+    expect(metadata.description).toBe("DaoYuan 5.1 境界体系 directory with 25 lore entries.");
     expect(metadata.alternates?.canonical).toBe('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
-    expect(metadata.openGraph?.title).toBe('境界体系 - Daoyuan WIKI');
+    expect(metadata.openGraph?.title).toBe('境界体系 - DaoYuan WIKI');
     expect(metadata.openGraph?.url).toBe('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
   });
 });

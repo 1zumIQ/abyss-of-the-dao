@@ -105,7 +105,7 @@ describe('version app routes', () => {
       },
     );
 
-    expect(await screen.findByText("Daoyuan character catalog")).toBeInTheDocument();
+    expect(await screen.findByText("DaoYuan character catalog")).toBeInTheDocument();
     expect((await screen.findAllByTestId(/^character-card-/)).length).toBeGreaterThan(0);
   });
 
@@ -124,7 +124,7 @@ describe('version app routes', () => {
   });
 
   it.each([
-    ['en', 'Character catalog - 5.1', 'Daoyuan version 5.1'],
+    ['en', 'Character catalog - 5.1', 'DaoYuan version 5.1'],
     ['zh', '人物小全 - 5.1', '《道渊》5.1 版本'],
   ])('tells the %s gallery of one edition from another edition and language', async (locale, title, description) => {
     const metadata = await generateMetadata({ params: Promise.resolve({ locale, version: 'v51' }) });

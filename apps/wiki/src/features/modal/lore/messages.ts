@@ -4,10 +4,10 @@ import { defineMessages } from '@daoyuan/i18n/core';
 export const messages = defineMessages({
   en: {
     entryArtwork: "{title} artwork",
-    loadingEntry: "Loading entry",
+    loadingEntry: "Loading entry…",
   },
   zh: {
     entryArtwork: "{title} 配图",
-    loadingEntry: "正在读取词条",
+    loadingEntry: "正在加载词条…",
   },
 });

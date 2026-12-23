@@ -213,7 +213,7 @@ describe('modal character static asset route view', () => {
       .mockReturnValueOnce({ data: undefined, error: undefined, mutate: linksMutate });
     render(<ModalCharacterRouteView version="v53" data={foundData} />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Couldn\'t read the details. Try again later.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t read the details. Try again later.');
     // Diagnostics sit below the panel's actions, in the shared disclosure.
     fireEvent.click(screen.getByText('Diagnostics'));
     fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostics' }));

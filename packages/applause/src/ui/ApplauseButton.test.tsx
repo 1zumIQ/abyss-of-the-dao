@@ -569,7 +569,7 @@ describe('ApplauseButton', () => {
     await waitFor(() => {
       expect(feedback()).toHaveTextContent('…');
     });
-    expect(screen.getByText("Applause unconfirmed; it may not have counted")).toBeInTheDocument();
+    expect(screen.getByText("Applause unconfirmed. Check the count before retrying.")).toBeInTheDocument();
     expect(warn.mock.calls.map(([line]) => line)).toEqual(['[applause] Sending applause failed.']);
   });
 

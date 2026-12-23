@@ -402,7 +402,7 @@ describe('FortuneGallery', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '机缘' }));
 
-    expect(await screen.findByText("Couldn't load the effect.")).toBeInTheDocument();
+    expect(await screen.findByText("Couldn’t load the effect.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: "Reload" }));
 
     expect(await screen.findByText('更容易撞见高阶机缘。')).toBeInTheDocument();
@@ -435,7 +435,7 @@ describe('FortuneGallery', () => {
     await renderFortunePage(fetchMock);
 
     fireEvent.click(screen.getByRole('button', { name: '机缘' }));
-    expect(await screen.findByText("Couldn't load the effect.")).toBeInTheDocument();
+    expect(await screen.findByText("Couldn’t load the effect.")).toBeInTheDocument();
 
     fireEvent.change(screen.getAllByRole('searchbox', { name: "Search fortunes" })[0], {
       target: { value: '稳定' },

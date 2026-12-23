@@ -2,14 +2,14 @@ import { defineMessages } from '@daoyuan/i18n/core';
 
 export const chromeMessages = defineMessages({
   en: {
-    brand: 'Daoyuan WIKI', daoyuan: 'Daoyuan',
+    brand: 'DaoYuan WIKI', daoyuan: 'DaoYuan',
     characters: 'Characters', lore: 'Lore', fortunes: 'Fortunes', changelog: 'Changelog', rankings: 'Rankings',
     workshop: 'Workshop', settings: 'Settings', catalog: 'Catalog', images: 'Images',
     returnToCharacters: 'Back to characters', backToWikiHome: 'Back to WIKI home',
     expandDirectory: 'Expand sidebar', collapseDirectory: 'Collapse sidebar',
     wikiNavigation: 'Main navigation', mobileNavigation: 'Mobile navigation',
-    searchCharacters: 'Search characters', searchPlaceholder: 'Search characters, aliases, factions, lore',
-    applause: 'Applause', refreshedDaily: 'Refreshes daily',
+    searchCharacters: 'Search characters', searchPlaceholder: 'Search characters, factions, lore',
+    applause: 'Daily applause quota', refreshedDaily: 'Refreshes daily',
     avatar: '{name}’s Discord avatar',
     continueLogin: 'Continue with Discord', continueAfterAuthorization: 'Authorized. Continue',
     applauseAvailable: 'You can now applaud.',
@@ -24,8 +24,8 @@ export const chromeMessages = defineMessages({
     returnToCharacters: '返回人物小全', backToWikiHome: '返回 WIKI 首页',
     expandDirectory: '展开侧栏', collapseDirectory: '收起侧栏',
     wikiNavigation: "主导航", mobileNavigation: '移动端导航',
-    searchCharacters: "搜索人物", searchPlaceholder: '搜索人物、别名、宗门或设定',
-    applause: '赞数', refreshedDaily: '每日刷新',
+    searchCharacters: "搜索人物", searchPlaceholder: '人物、宗门或设定',
+    applause: '今日点赞额度', refreshedDaily: '每日刷新',
     avatar: '{name} 的 Discord 头像',
     continueLogin: '继续 Discord 登录', continueAfterAuthorization: '已授权，继续',
     applauseAvailable: '现在可以点赞。',

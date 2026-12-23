@@ -6,13 +6,13 @@ export const messages = defineMessages({
     nextCharacterButton: "Next character",
     characterDetails: "Character details",
     cancelOpeningDetails: "Cancel",
-    readingCharacterDetails: "Loading details",
+    readingCharacterDetails: "Loading details…",
   },
   zh: {
-    previousCharacterButton: "上一个角色",
-    nextCharacterButton: "下一个角色",
+    previousCharacterButton: "上一位人物",
+    nextCharacterButton: "下一位人物",
     characterDetails: "人物详情",
     cancelOpeningDetails: "取消",
-    readingCharacterDetails: "详情加载中",
+    readingCharacterDetails: "详情加载中…",
   },
 });

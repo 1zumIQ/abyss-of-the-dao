@@ -32,7 +32,7 @@ export const messages = defineMessages({
     abilities: "能力",
     biography: "生平",
     characterLoreUpdated: "人物设定更新",
-    characterArtworkUpdated: "人物原画更新:",
+    characterArtworkUpdated: "人物原画更新：",
     viewInVersion: "查看 {p0} 版本",
     previousArtwork: "旧版原画",
     newArtwork: "新版原画",

@@ -24,7 +24,7 @@ describe('share route error states', () => {
 
     render(<ShareError error={error} unstable_retry={retryMock} />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't open this share link");
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn’t open this share link");
     await user.click(await screen.findByText('Diagnostics'));
     expect(screen.getByText(/Diagnostic ID: [0-9a-f-]{36}/u)).toBeInTheDocument();
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('render_share failed'), error);

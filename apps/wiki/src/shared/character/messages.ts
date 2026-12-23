@@ -28,7 +28,7 @@ export const messages = defineMessages({
     male: "男",
     female: "女",
     intersex: "双性",
-    malePortraitVariant: "性别：男，可切换女性画像",
+    malePortraitVariant: "性别：男，可切换女版立绘",
     genderValue: "性别：{p0}",
     expand: "展开",
     collapse: "收起",
@@ -44,7 +44,7 @@ export const messages = defineMessages({
     copyAliasHint: "复制别名",
     aliasCopied: "已复制",
     showAllAliases: "显示全部 {p0} 个别名",
-    filterGallery: "在图鉴中筛选 {p0}",
+    filterGallery: "在人物小全中筛选 {p0}",
     filtered: "已筛选",
   },
 });

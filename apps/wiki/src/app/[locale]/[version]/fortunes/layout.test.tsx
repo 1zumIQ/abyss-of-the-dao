@@ -17,7 +17,7 @@ describe('fortune route layout', () => {
       params: Promise.resolve({ version: 'v52' }),
     }));
 
-    expect(screen.getByRole('link', { name: "Daoyuan WIKI" })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: "DaoYuan WIKI" })).toBeInTheDocument();
     expect(screen.getByText('Fortune content')).toBeInTheDocument();
   });
 });

@@ -739,7 +739,7 @@ describe('CharacterModalShell', () => {
 
     expandDetailsAfterTransition();
 
-    fireEvent.click(screen.getByRole('button', { name: "View comment" }));
+    fireEvent.click(screen.getByRole('button', { name: "View message" }));
     expect(screen.getByText('这段很关键')).toBeInTheDocument();
 
     content.scrollTop = 1;

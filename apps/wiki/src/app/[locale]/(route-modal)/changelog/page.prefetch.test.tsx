@@ -64,7 +64,7 @@ describe('Changelog route chrome', () => {
     expect(screen.getByRole('link', { name: "Characters" }))
       .not.toHaveAttribute('aria-current');
 
-    expect(screen.getByRole('link', { name: "Daoyuan Workshop" })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: "DaoYuan Workshop" })).toHaveAttribute(
       'href',
       '/workshop',
     );

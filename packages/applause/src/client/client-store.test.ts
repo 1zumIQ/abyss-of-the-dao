@@ -744,8 +744,8 @@ describe('ApplauseStore', () => {
 
     expect(store.getGlobalSnapshot().notice?.id).toBe(firstNotice);
     expect(failures).toEqual([
-      { messageKey: 'applauseFailed', message: 'Applause failed', writes: [{ characterId: character.characterId, sequence: 1 }] },
-      { messageKey: 'applauseFailed', message: 'Applause failed', writes: [{ characterId: character.characterId, sequence: 2 }] },
+      { messageKey: 'applauseFailed', message: 'Applause failed. Try again.', writes: [{ characterId: character.characterId, sequence: 1 }] },
+      { messageKey: 'applauseFailed', message: 'Applause failed. Try again.', writes: [{ characterId: character.characterId, sequence: 2 }] },
     ]);
   });
 
@@ -773,8 +773,8 @@ describe('ApplauseStore', () => {
       cause: listenerFailure,
     }));
     expect(failures).toEqual([
-      { messageKey: 'applauseFailed', message: 'Applause failed', writes: [{ characterId: character.characterId, sequence: 1 }] },
-      { messageKey: 'applauseFailed', message: 'Applause failed', writes: [{ characterId: character.characterId, sequence: 2 }] },
+      { messageKey: 'applauseFailed', message: 'Applause failed. Try again.', writes: [{ characterId: character.characterId, sequence: 1 }] },
+      { messageKey: 'applauseFailed', message: 'Applause failed. Try again.', writes: [{ characterId: character.characterId, sequence: 2 }] },
     ]);
     expect(store.getGlobalSnapshot().notice?.messageKey).toBe('applauseFailed');
   });

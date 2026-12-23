@@ -75,7 +75,7 @@ describe('fortune route page', () => {
   it('generates metadata for the fortune gallery', async () => {
     const metadata = await generateMetadata({ params: Promise.resolve({ locale: 'en', version: 'v52' }) });
 
-    expect(metadata.title).toBe('Fortune library - 5.2 - Daoyuan WIKI');
+    expect(metadata.title).toBe('Fortune library - 5.2 - DaoYuan WIKI');
     expect(metadata.alternates?.canonical).toBe('/v52/fortunes');
     expect(metadata.openGraph?.url).toBe('/v52/fortunes');
   });

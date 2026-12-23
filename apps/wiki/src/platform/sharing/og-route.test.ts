@@ -309,7 +309,7 @@ describe('OG route', () => {
 
     expect(response.status).toBe(200);
     expect(renderedText).toContain("Share expired");
-    expect(renderedText).toContain('Visit Daoyuan WIKI');
+    expect(renderedText).toContain('Visit DaoYuan WIKI');
     expect(imageSources).toContain('data:image/png;base64,test');
   });
 

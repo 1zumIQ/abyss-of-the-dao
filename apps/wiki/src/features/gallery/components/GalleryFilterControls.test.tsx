@@ -14,7 +14,7 @@ describe('GalleryFilterControls', () => {
     const user = userEvent.setup();
     render(<StatefulControls />);
     await user.click(screen.getByRole('tab', { name: 'Sect / faction' }));
-    const search = screen.getByRole('searchbox', { name: 'Find a sect or faction' });
+    const search = screen.getByRole('searchbox', { name: 'Search sects or factions' });
     await user.type(search, '广寒宫');
     await user.click(screen.getByRole('button', { name: '广寒宫', exact: true }));
     expect(screen.getByRole('button', { name: '广寒宫', exact: true })).toHaveAttribute('aria-pressed', 'false');

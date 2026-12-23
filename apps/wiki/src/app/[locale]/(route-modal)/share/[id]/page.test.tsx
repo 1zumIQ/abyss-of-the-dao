@@ -81,8 +81,8 @@ describe('/share/[id] page', () => {
   });
 
   it.each([
-    ['en', '林若悠 lore excerpt - Daoyuan WIKI', '/share/frag123xyz', 'en_US', 'zh_CN'],
-    ['zh', '林若悠 设定片段 - Daoyuan WIKI', '/zh/share/frag123xyz', 'zh_CN', 'en_US'],
+    ['en', '林若悠 lore excerpt - DaoYuan WIKI', '/share/frag123xyz', 'en_US', 'zh_CN'],
+    ['zh', '林若悠 设定片段 - DaoYuan WIKI', '/zh/share/frag123xyz', 'zh_CN', 'en_US'],
   ])('generates %s short-share metadata without exposing stored message or fragment text', async (
     locale,
     title,
@@ -113,7 +113,7 @@ describe('/share/[id] page', () => {
         url: pageUrl,
         locale: ogLocale,
         alternateLocale: [alternateOgLocale],
-        siteName: "Daoyuan WIKI",
+        siteName: "DaoYuan WIKI",
         title,
         description: readyResult.description,
         images: [
@@ -146,7 +146,7 @@ describe('/share/[id] page', () => {
       params: Promise.resolve({ locale: 'en', id: 'frag123xyz' }),
     }));
 
-    await screen.findByText("Daoyuan character catalog");
+    await screen.findByText("DaoYuan character catalog");
     expect(pushMock).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(window.location.pathname).toBe('/share/frag123xyz');
