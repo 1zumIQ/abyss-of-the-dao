@@ -8,7 +8,7 @@ const fallback = 'presentreviewdecisionfailure.theReviewDecisionDidNotCompleteRe
 
 describe('review action failure presentation', () => {
   it.each([
-    ['REVIEW_OWNER_INELIGIBLE', 409, /author can't publish/u, /没有发布资格/u],
+    ['REVIEW_OWNER_INELIGIBLE', 409, /author can’t publish/u, /没有发布资格/u],
     ['REVIEW_DEPENDENCY_INVALID', 422, /Latest checks failed/u, /最新检查/u],
     ['REVIEW_FEEDBACK_LOCATOR_INVALID', 422, /feedback location/u, /反馈位置/u],
     ['PUBLICATION_NOT_RETRYABLE', 409, /Retry not allowed/u, /不允许重试/u],

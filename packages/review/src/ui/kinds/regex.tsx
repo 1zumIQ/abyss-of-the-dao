@@ -28,7 +28,7 @@ const PLACEMENT_LABEL_KEYS = {
 function regexPlacements(regex: RegexEntryV1, locale: Locale): string {
   return regex.placement
     .map((placement) => translate(detailMessages, locale, PLACEMENT_LABEL_KEYS[placement]))
-    .join('、');
+    .join(locale === 'zh' ? '、' : ', ');
 }
 
 function RegexEntryContent({

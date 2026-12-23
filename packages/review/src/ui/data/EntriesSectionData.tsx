@@ -109,7 +109,7 @@ export function EntriesSectionData({
                       {reviewEntryKindLabel(type, locale)}
                     </h3>
                     <span className="c-pub-entry-group__count">
-                      {groupItems.length} {translateCopy("reviewentriessectiondata.items")}</span>
+                      {groupItems.length} {translateCopy(groupItems.length === 1 ? "reviewentriessectiondata.itemsOne" : "reviewentriessectiondata.items")}</span>
                   </div>
                   <ol className="c-pub-entry-list">
                     {groupItems.map((entry) => (
