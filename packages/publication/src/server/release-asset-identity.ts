@@ -73,7 +73,6 @@ export function projectVerifiedPackageReleaseAssetIdentity(input: Readonly<{
   const metadata = readNormalizedImageRow(persisted);
   if (!metadata.success || !sameNormalizedPrivateImageMetadata(frozen, metadata.data)) return null;
   let pathname: ServerOwnedBlobPathname;
-  let url: string;
   try {
     pathname = asServerOwnedPathname(releaseAssetPathname(
       input.expectedPathnameVersion,
@@ -81,10 +80,11 @@ export function projectVerifiedPackageReleaseAssetIdentity(input: Readonly<{
       persisted.version,
       metadata.data.sha256,
     ));
-    url = publicationObjectUrl(input.expectedPublicOrigin, pathname);
   } catch {
+    // The stored row's version or digest names no object, so nothing proves the image is this release's.
     return null;
   }
+  const url = publicationObjectUrl(input.expectedPublicOrigin, pathname);
   const storeIdentity = publicStoreIdentityForEnvironment(input.expectedEnvironment);
   const downloadUrl = publicationObjectDownloadUrlSchema.safeParse(persisted.downloadUrl);
   const etag = publicationEtagSchema.safeParse(persisted.etag);

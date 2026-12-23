@@ -1,8 +1,0 @@
-{
-  "daoyuan-errors/no-defect-as-failure": {
-    "src/server/object-storage.ts": 2
-  },
-  "daoyuan-errors/no-silent-swallow": {
-    "src/server/release-asset-identity.ts": 1
-  }
-}
