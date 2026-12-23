@@ -12,10 +12,6 @@
     "src/authoring/ui/editor/entries/entry-import.ts": 2,
     "src/authoring/ui/editor/release/VersionSubmissionWorkspace.tsx": 4,
     "src/authoring/ui/state/draft-editor-provider.tsx": 1,
-    "src/authoring/ui/state/draft-mutation-coordinator.ts": 5,
     "src/authoring/ui/webmcp/draft-tool-runtime.ts": 1
-  },
-  "daoyuan-errors/no-silent-swallow": {
-    "src/authoring/ui/state/draft-mutation-coordinator.ts": 2
   }
 }

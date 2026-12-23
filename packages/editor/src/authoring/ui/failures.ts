@@ -1,4 +1,8 @@
 'use client';
+import * as Effect from 'effect/Effect';
+
+import { declareFailures } from '@daoyuan/effect-kit/ports';
+import { failWithRaisedDefects } from '@daoyuan/effect-kit/run';
 import { messages } from './messages';
 import { translate, DEFAULT_LOCALE, type Locale, type LocalizedMessages } from '@daoyuan/i18n/core';
 import {
@@ -317,6 +321,49 @@ export function isAuthoringRequestFailure(error: unknown): error is AuthoringReq
     || error instanceof WorkshopDataError;
 }
 
+/**
+ * Failures the Draft coordinator already answered: it showed them as a
+ * section's error or a blocked Draft, or it raised them as bugs. Marked when
+ * answered, so a later edit to the section cannot change it.
+ */
+const answeredFailures = new WeakSet<object>();
+
+export function markFailureAnswered<Failure>(error: Failure): Failure {
+  if (typeof error === 'object' && error !== null) answeredFailures.add(error);
+  return error;
+}
+
+/** Whether the coordinator answered this rejection, or the failure it wraps, before raising it. */
+export function isFailureAnswered(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  return answeredFailures.has(error)
+    || (error instanceof Error && typeof error.cause === 'object' && error.cause !== null && answeredFailures.has(error.cause));
+}
+
+export function isAbort(error: unknown): error is DOMException {
+  return error instanceof DOMException && error.name === 'AbortError';
+}
+
+/** The failures an authoring action can end with by design. Anything else a client or a store raises is a bug. */
+export function declareAuthoringFailure(raised: unknown): Error | undefined {
+  return raised instanceof Error && (
+    isAuthoringRequestFailure(raised)
+    || raised instanceof DraftMutationObservationError
+    || raised instanceof DraftStructuralReloadError
+    || raised instanceof WorkshopAuthoringValidationError
+    || isAbort(raised)
+    || isFailureAnswered(raised)
+  ) ? raised : undefined;
+}
+
+/**
+ * For an action that shows its failure and rejects nothing. A bug is shown
+ * like any other failure and also raised, because no request client filed it.
+ */
+export function settleAuthoringFailures<A, R>(action: Effect.Effect<A, unknown, R>): Effect.Effect<A, unknown, R> {
+  return failWithRaisedDefects(declareFailures(action, declareAuthoringFailure));
+}
+
 /** The shared transport facts of an authoring request failure; local failures have none. */
 function authoringFailureFacts(error: unknown): WorkshopMutationFailureFacts | null {
   if (!isAuthoringRequestFailure(error)) return null;
@@ -350,8 +397,9 @@ export function workshopAuthoringFailureDetails(error: unknown, operation: strin
   if (error instanceof DraftRevisionConflictError && isAuthoringRequestFailure(error.cause)) {
     return workshopAuthoringFailureDetails(error.cause, operation);
   }
+  // The failed read behind a committed action holds the reference its server recorded.
   const facts = error instanceof DraftStructuralReloadError
-    ? { code: error.code, status: null }
+    ? { status: null, ...authoringFailureFacts(error.cause), code: error.code }
     : authoringFailureFacts(error);
   if (facts === null) return null;
   return workshopClientFailureDetails(error, workshopRequestFailureContext(error, { subsystem: 'authoring', operation }, {
