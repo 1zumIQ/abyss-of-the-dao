@@ -653,13 +653,15 @@ Scripts on Vercel also reads `VERCEL_ENV`.
 
 ## Agent-friendly Markdown
 
-`DAOYUAN_ENABLE_AGENT_FRIENDLY` controls character and lore Markdown, content
-negotiation and agent discovery at build time. This public flag accepts lowercase
+`DAOYUAN_ENABLE_AGENT_FRIENDLY` controls the Wiki's
+[Markdown documents](./docs/architecture/wiki-cloudflare-runtime.md#markdown-documents),
+content negotiation, the links pages give to their documents and agent
+discovery at build time. This public flag accepts lowercase
 `true` or `false` and defaults to `true`.
 
 | Environment | Set explicitly | Result |
 | --- | --- | --- |
-| Preview | `false` | `/md/...`, `/sitemap.md` and `/llms.txt` return `404`. Detail URLs stop negotiating Markdown. |
+| Preview | `false` | `/md/...`, `/sitemap.md` and `/llms.txt` return `404`. Pages stop negotiating Markdown and linking to it. |
 | Production | `true` | Markdown and agent discovery are enabled. |
 
 ## Game version maintenance
