@@ -81,7 +81,7 @@ export const messages = defineMessages({
     moreFor: 'More for {title}', copyId: 'Copy notification ID', copied: 'Copied',
     unknownRecipient: 'Unknown recipient',
     emptyAnnouncementsTitle: 'No announcements yet', emptyAnnouncementsHint: 'Publish an announcement or poll for all signed-in users.',
-    emptyPersonalTitle: 'No personal notifications', emptyPersonalHint: 'Personal notifications appear here.',
+    emptyPersonalTitle: 'No personal notifications', emptyPersonalHint: 'Messages sent to specific people or roles appear here.',
     emptyFiltered: 'Nothing matches this search or filter.',
     byline: 'by {name}', bylineEdited: 'by {name} · edited',
     searchPersonal: 'Search personal notifications', searchPersonalPlaceholder: 'Recipient, @username, or title',
