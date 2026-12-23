@@ -105,7 +105,7 @@ export const scriptReviewMessages = defineMessages({
     'question.reviewer_manipulation': 'Reviewer manipulation',
     'checks.heading': 'Checks',
     'checks.summary': '{finished} of {total} finished',
-    'flow.decision': 'Review exemption rule',
+    'flow.decision': 'Review rule',
     'flow.scoreHelp': 'Score = 1 − highest risk. Agent review is skipped only when earlier checks are complete and the score exceeds the threshold.',
     'flow.decided': 'Decided',
     'flow.decisionScore': 'Review exemption score {score}, threshold {threshold}',

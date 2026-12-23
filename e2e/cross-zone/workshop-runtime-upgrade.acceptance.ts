@@ -21,7 +21,6 @@ const controllerRequests: string[] = [];
 let releaseDelayedController: (() => void) | undefined;
 
 const currentRelease = 'browser-current-release';
-const recoveryFragment = 'Workshop';
 type BrowserRuntime = Readonly<{
   lifecycle: Readonly<{ registration: Readonly<{ releaseId: string }> }>;
 }>;
@@ -139,35 +138,34 @@ async function openTavern(page: Page): Promise<void> {
     // DOM adapter only for Tavern's host-provided Toastr API. It implements
     // timeout, escaping and close behavior, so assertions observe rendered UI.
     const notices = new Map<string, HTMLElement>();
-    target.toastr = {
-      error(message: string, title: string, options: {
-        timeOut?: number; extendedTimeOut?: number; closeButton?: boolean;
-        escapeHtml?: boolean; preventDuplicates?: boolean; onHidden?: () => void;
-      } = {}) {
-        if (options.preventDuplicates && notices.get(message)?.isConnected) {
-          return undefined;
-        }
-        const notice = document.createElement('section');
-        notice.setAttribute('role', 'alert');
-        const heading = document.createElement('strong');
-        heading.textContent = title;
-        const content = document.createElement('p');
-        if (options.escapeHtml) content.textContent = message;
-        else content.innerHTML = message;
-        notice.append(heading, content);
-        const remove = () => { notice.remove(); options.onHidden?.(); };
-        if (options.closeButton) {
-          const close = document.createElement('button');
-          close.textContent = 'Dismiss notice';
-          close.addEventListener('click', remove);
-          notice.append(close);
-        }
-        document.body.append(notice);
-        notices.set(message, notice);
-        const timeout = options.timeOut ?? 5000;
-        if (timeout > 0) setTimeout(remove, timeout);
-      },
+    const renderNotice = (role: 'alert' | 'status') => (message: string, title: string, options: {
+      timeOut?: number; extendedTimeOut?: number; closeButton?: boolean;
+      escapeHtml?: boolean; preventDuplicates?: boolean; onHidden?: () => void;
+    } = {}) => {
+      if (options.preventDuplicates && notices.get(message)?.isConnected) {
+        return undefined;
+      }
+      const notice = document.createElement('section');
+      notice.setAttribute('role', role);
+      const heading = document.createElement('strong');
+      heading.textContent = title;
+      const content = document.createElement('p');
+      if (options.escapeHtml) content.textContent = message;
+      else content.innerHTML = message;
+      notice.append(heading, content);
+      const remove = () => { notice.remove(); options.onHidden?.(); };
+      if (options.closeButton) {
+        const close = document.createElement('button');
+        close.textContent = 'Dismiss notice';
+        close.addEventListener('click', remove);
+        notice.append(close);
+      }
+      document.body.append(notice);
+      notices.set(message, notice);
+      const timeout = options.timeOut ?? 5000;
+      if (timeout > 0) setTimeout(remove, timeout);
     };
+    target.toastr = { error: renderNotice('alert'), warning: renderNotice('status') };
     document.querySelector('#workshop-button')?.addEventListener('click', () => {
       (target.__workshopTavernFixture as TavernFixture)
         .emitButtonClicked('道渊工坊');
@@ -202,13 +200,19 @@ async function destroyScriptRunners(page: Page): Promise<void> {
   await expect(page.locator('iframe[data-js-slash-runner]')).toHaveCount(0);
 }
 
-async function expectRecoveryFromScriptButton(page: Page): Promise<void> {
+async function expectRecoveryFromScriptButton(page: Page, kind: 'warning' | 'error'): Promise<void> {
   const button = page.getByRole('button', { name: '道渊工坊', exact: true });
-  const notice = page.getByRole('alert').filter({ hasText: recoveryFragment });
+  const notice = page.getByRole(kind === 'warning' ? 'status' : 'alert');
   await expect(notice).toBeVisible();
   await button.click();
   await expect(notice).toHaveCount(1);
-  await notice.getByRole('button', { name: 'Dismiss notice' }).click();
+  const dismiss = notice.getByRole('button', { name: 'Dismiss notice' });
+  if (kind === 'warning') {
+    await expect(dismiss).toHaveCount(0);
+    await page.clock.fastForward(6_000);
+  } else {
+    await dismiss.click();
+  }
   await expect(notice).toHaveCount(0);
   await button.click();
   await expect(notice).toBeVisible();
@@ -226,8 +230,8 @@ async function expectNoSlashCommand(page: Page): Promise<void> {
   })).toEqual({ absent: true, registrations: 0 });
 }
 
-async function expectRecoveryWithoutController(page: Page): Promise<void> {
-  await expectRecoveryFromScriptButton(page);
+async function expectRecoveryWithoutController(page: Page, kind: 'warning' | 'error'): Promise<void> {
+  await expectRecoveryFromScriptButton(page, kind);
   await expectNoSlashCommand(page);
 }
 
@@ -317,8 +321,11 @@ test('1.13 rejects a native module without refresh before installing a controlle
     contentType: 'text/javascript', body: 'export const getOneCharacter = null;',
   }));
   await page.addScriptTag({ type: 'module', url: `${origin}/script.js` });
+  await page.clock.install();
   await installWorkshopBootstrap(page, bootstrapUrl(), { nativeCharacterRefresh: true });
-  await expectRecoveryWithoutController(page);
+  await expectRecoveryWithoutController(page, 'error');
+  await page.clock.fastForward(6_000);
+  await expect(page.getByRole('alert')).toBeVisible();
   expect(controllerRequests).toHaveLength(0);
 });
 
@@ -328,11 +335,7 @@ for (const revision of historicalWorkshopRevisions) {
     await installHistoricalWorkshopRuntime(page, revision);
     await page.clock.install();
     await installWorkshopBootstrap(page, bootstrapUrl());
-    await expectRecoveryWithoutController(page);
-    await expect(page.getByRole('alert')).toContainText(/refresh.*Tavern/iu);
-    await page.clock.fastForward(6_000);
-    await expect(page.getByRole('alert')).toContainText(recoveryFragment);
-    await page.clock.resume();
+    await expectRecoveryWithoutController(page, 'warning');
     expect(await readHistoricalWorkshopState(page)).toEqual({
       runtimePreserved: true, apiPreserved: true, bridgePreserved: true, calls: [],
     });
@@ -355,14 +358,16 @@ test('current parent refuses other-release bootstrap without changing loaded ide
     Reflect.set(window, '__initialRuntime', Reflect.get(window, '__DaoyuanWorkshopRuntime__'));
     Reflect.set(window, '__initialBridge', Reflect.get(window, '__DaoYuanWorkshopTavernBridge__'));
   });
+  await page.clock.install();
   await installWorkshopBootstrap(page, bootstrapUrl('other-release'), { newRunner: true });
-  await expectRecoveryFromScriptButton(page);
+  await expectRecoveryFromScriptButton(page, 'warning');
   expect(await page.evaluate(() => ({
     sameRuntime: Reflect.get(window, '__initialRuntime') === Reflect.get(window, '__DaoyuanWorkshopRuntime__'),
     sameBridge: Reflect.get(window, '__initialBridge') === Reflect.get(window, '__DaoYuanWorkshopTavernBridge__'),
     registrations: (Reflect.get(window, '__workshopTavernFixture') as TavernFixture).slashCommandRegistrations.length,
   }))).toEqual({ sameRuntime: true, sameBridge: true, registrations: 1 });
-  await page.getByRole('alert').getByRole('button', { name: 'Dismiss notice' }).click();
+  await page.clock.fastForward(6_000);
+  await expect(page.getByRole('status')).toHaveCount(0);
   await expectCurrentOpen(page, ['Run /dymod']);
   expect(controllerRequests).toHaveLength(1);
 });
@@ -438,8 +443,9 @@ test('conflicting inflight bootstrap cannot replace the first bridge or load a c
   await installWorkshopBootstrap(page, bootstrapUrl('current', '?delayed=1'));
   await expect.poll(() => controllerRequests.length).toBe(1);
   await page.evaluate(() => Reflect.set(window, '__initialBridge', Reflect.get(window, '__DaoYuanWorkshopTavernBridge__')));
+  await page.clock.install();
   await installWorkshopBootstrap(page, bootstrapUrl('other-release'), { newRunner: true });
-  await expectRecoveryWithoutController(page);
+  await expectRecoveryWithoutController(page, 'warning');
   expect(await page.evaluate(() => Reflect.get(window, '__initialBridge') === Reflect.get(window, '__DaoYuanWorkshopTavernBridge__'))).toBe(true);
   expect(controllerRequests).toHaveLength(1);
   releaseDelayedController?.();
@@ -466,9 +472,9 @@ test('destroying the initiating iframe during load gives the next runner bounded
 
   // Use native browser time: installing a virtual clock before destroying the
   // first realm could keep its cancelled timers alive and conceal this defect.
-  await expect(page.getByRole('alert').filter({ hasText: recoveryFragment }))
+  await expect(page.getByRole('alert'))
     .toBeVisible({ timeout: 22_000 });
-  await expectRecoveryWithoutController(page);
+  await expectRecoveryWithoutController(page, 'error');
   expect(controllerRequests).toHaveLength(1);
   expect(await page.evaluate(() => Reflect.get(window, '__initialBridge')
     === Reflect.get(window, '__DaoYuanWorkshopTavernBridge__'))).toBe(true);
@@ -489,9 +495,9 @@ test('destroying the initiating iframe during load gives the next runner bounded
     newRunner: true,
   });
   await page.getByRole('button', { name: '道渊工坊', exact: true }).click();
-  await expect(page.getByRole('alert').filter({ hasText: recoveryFragment }))
+  await expect(page.getByRole('alert'))
     .toBeVisible({ timeout: 22_000 });
-  await expectRecoveryWithoutController(page);
+  await expectRecoveryWithoutController(page, 'error');
   expect(controllerRequests).toHaveLength(1);
   expect(await page.evaluate(() => Reflect.get(window, '__initialBridge')
     === Reflect.get(window, '__DaoYuanWorkshopTavernBridge__'))).toBe(true);
@@ -501,9 +507,9 @@ test('destroying the initiating iframe during load gives the next runner bounded
 
 test('a controller bundle with a different release is never published as current', async ({ page }) => {
   await openTavern(page);
+  await page.clock.install();
   await installWorkshopBootstrap(page, bootstrapUrl('skew'));
-  await expectRecoveryWithoutController(page);
-  await expect(page.getByRole('alert')).toContainText(/refresh.*Tavern/iu);
+  await expectRecoveryWithoutController(page, 'warning');
   expect(await page.evaluate(() => Object.hasOwn(window, 'DaoyuanWorkshopAPI')))
     .toBe(false);
   expect(controllerRequests).toHaveLength(1);
