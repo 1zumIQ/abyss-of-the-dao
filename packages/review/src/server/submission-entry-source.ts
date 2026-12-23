@@ -10,7 +10,7 @@ import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 
 import type { ReviewQueueItemV1 } from '@daoyuan/review/domain';
 import * as Effect from 'effect/Effect';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import type { ReviewSubmissionRead } from './persistence';
 import { reviewFailure } from './review-access';
@@ -47,14 +47,13 @@ export const readNativeSubmissionEntries = Effect.fn('review.read-native-submiss
   )));
   if (onlyInline(selected)) return selected;
   return yield* Effect.gen(function* () {
-    const resolver = yield* awaitPort(entryContent(submission.queueItem.packageRecordId));
+    const resolver = yield* portStep(() => entryContent(submission.queueItem.packageRecordId));
     const { storedContent } = submission;
-    if (!(yield* awaitPort(verifyLegacyEntryContentRecord(storedContent.envelope, storedContent, resolver, canonicalJsonIdentity)))) {
-      throw new Error('Frozen submission content does not match its recorded identity');
+    if (!(yield* portStep(() => verifyLegacyEntryContentRecord(storedContent.envelope, storedContent, resolver, canonicalJsonIdentity)))) {
+      return yield* Effect.fail(new Error('Frozen submission content does not match its recorded identity'));
     }
     return yield* materializeSubmittedEntries(selected, submission.content.contentVersion, resolver);
   }).pipe(
-    Effect.catchDefect(Effect.fail),
     Effect.mapError((cause) => reviewFailure('REVIEW_DATA_INTEGRITY_FAILED', undefined, { cause })),
   );
 });

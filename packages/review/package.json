@@ -80,6 +80,7 @@
     "@daoyuan/workshop-administration": "workspace:*",
     "@daoyuan/workshop-client": "workspace:*",
     "@daoyuan/workshop-governance": "workspace:*",
+    "@daoyuan/workshop-observability": "workspace:*",
     "drizzle-orm": "catalog:",
     "effect": "catalog:",
     "lucide-react": "catalog:",
