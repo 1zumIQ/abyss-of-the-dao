@@ -60,7 +60,7 @@ describe('PackageWikiLink', () => {
 
     await act(async () => { finish(published()); });
     expect(await screen.findByRole('link', { name: linkName }))
-      .toHaveAttribute('href', `/characters/workshop?package=${encodeURIComponent(packageId)}`);
+      .toHaveAttribute('href', `/vws/characters?package=${encodeURIComponent(packageId)}`);
   });
 
   it.each([
@@ -93,9 +93,9 @@ describe('PackageWikiLink', () => {
 
 describe('release entry previews', () => {
   it.each([
-    ['1.2.0', character, `/embed/characters/workshop/${character}`, lore],
-    ['1.1.0', lore, `/embed/lore/workshop/${lore}`, character],
-    ['1.3.0', character, `/embed/characters/workshop/${character}`, lore],
+    ['1.2.0', character, `/embed/vws/characters/${character}`, lore],
+    ['1.1.0', lore, `/embed/vws/lore/${lore}`, character],
+    ['1.3.0', character, `/embed/vws/characters/${character}`, lore],
   ])('embeds entries with matching content on release %s', async (version, included, href, changed) => {
     serveWiki(published());
     const { result } = renderHook(() => useWikiEntryEmbed(packageId, version), { wrapper });
@@ -110,7 +110,7 @@ describe('release entry previews', () => {
     } }));
     const { result, rerender } = renderHook((version: string) => useWikiEntryEmbed(packageId, version),
       { wrapper, initialProps: '1.2.0' });
-    await waitFor(() => expect(result.current(`entry_${character}`)).toBe(`/embed/characters/workshop/${character}`));
+    await waitFor(() => expect(result.current(`entry_${character}`)).toBe(`/embed/vws/characters/${character}`));
     expect(result.current('entry_0198c0de-0000-7000-8000-000000000009')).toBeNull();
     rerender('1.3.0');
     expect(result.current(`entry_${character}`)).toBeNull();
@@ -127,7 +127,7 @@ describe('release entry previews', () => {
     }), { wrapper });
     const id = `entry_${character}`;
     expect(result.current.resolve(id)).toBeNull();
-    await waitFor(() => expect(result.current.resolve(id)).toBe(`/embed/characters/workshop/${character}`));
+    await waitFor(() => expect(result.current.resolve(id)).toBe(`/embed/vws/characters/${character}`));
 
     makeUnavailable();
     await act(async () => { await result.current.revalidate(() => true); });
