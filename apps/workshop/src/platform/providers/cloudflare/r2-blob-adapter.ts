@@ -42,6 +42,7 @@ function bodySize(body: WorkshopBlobBody): number {
   return body.byteLength;
 }
 
+/** A write outside its own contract is the caller's bug, a defect that no step retries. */
 function admitWrite(input: PutWorkshopBlobInput): Effect.Effect<void, unknown> {
   const size = bodySize(input.body);
   if (
@@ -50,13 +51,13 @@ function admitWrite(input: PutWorkshopBlobInput): Effect.Effect<void, unknown> {
     || size <= 0
     || size > input.maximumSizeInBytes
   ) {
-    return Effect.fail(new WorkshopBlobProtocolError('request', 'write_size_invalid'));
+    return Effect.die(new WorkshopBlobProtocolError('request', 'write_size_invalid'));
   }
   if (
     input.expectedSha256 !== undefined
     && !/^[0-9a-f]{64}$/u.test(input.expectedSha256)
   ) {
-    return Effect.fail(new WorkshopBlobProtocolError('request', 'digest_malformed'));
+    return Effect.die(new WorkshopBlobProtocolError('request', 'digest_malformed'));
   }
   return input.signal?.aborted ? Effect.fail(input.signal.reason) : Effect.void;
 }

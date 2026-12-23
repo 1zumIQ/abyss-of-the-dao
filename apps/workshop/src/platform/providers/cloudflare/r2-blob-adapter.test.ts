@@ -13,6 +13,7 @@ import {
   WorkshopBlobPreconditionFailedError,
 } from '@daoyuan/blob/workshop/server/errors';
 import type { WorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
+import { readFailureKind } from '@daoyuan/effect-kit/failure-run';
 import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 
 const config = Object.freeze({
@@ -342,7 +343,7 @@ describe('Workshop R2 Blob adapter', () => {
         checksums: checksums('cd'.repeat(32)),
         httpMetadata: { contentType: 'image/webp' },
       })),
-    }))).rejects.toMatchObject({ boundary: 'provider', reason: 'checksum_mismatch' });
+    }))).rejects.toSatisfy((error) => readFailureKind(error) === 'failure' && (error as { reason: string }).reason === 'checksum_mismatch');
   });
 
   it('maps immutable conflicts and rejects oversized bodies before R2 I/O', async () => {
@@ -367,7 +368,7 @@ describe('Workshop R2 Blob adapter', () => {
       contentType: 'application/json',
       cacheControlMaxAge: 60,
       maximumSizeInBytes: 4,
-    })).rejects.toMatchObject({ boundary: 'request', reason: 'write_size_invalid' });
+    })).rejects.toSatisfy((error) => readFailureKind(error) === 'defect' && (error as { reason: string }).reason === 'write_size_invalid');
     expect(put).toHaveBeenCalledOnce();
   });
 
