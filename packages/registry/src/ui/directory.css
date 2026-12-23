@@ -887,7 +887,10 @@
 
   /* The design's sort capsule: 7.5rem for its three icon options. */
   .c-icon-segment.c-directory-sort--desktop {
-    width: 7.5rem;
+    --sort-option-size: calc((7.5rem - var(--sort-control-border-width) * 2) / 3);
+    --sort-icon-size: 0.875rem;
+    /* Its options set the width, so the track can grow around a blocked ranking's action. */
+    width: auto;
   }
 
   /* Sort icons rest a little smaller and softer than the chosen one, as the scope's icons do. */
@@ -1605,11 +1608,188 @@
 }
 
 .c-directory-sort {
+  --sort-icon-size: 0.8125rem;
+  --sort-mark-size: 1.25rem;
+  --sort-mark-gap: 0.25rem;
+
   margin-inline-start: auto;
   max-width: 100%;
 }
 
 .c-directory-sort--mobile { display: none; }
+
+.c-directory-sort__group {
+  z-index: 1;
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  height: 100%;
+  gap: 0;
+}
+
+.c-directory-sort--desktop .c-icon-segment__option {
+  flex: none;
+  width: var(--sort-option-size);
+  transition:
+    color 160ms ease,
+    background-color 160ms ease,
+    opacity 160ms ease,
+    width var(--segment-control-move) var(--segment-control-ease);
+}
+
+/* A chosen ranking that cannot take effect: the gold pill turns to an outlined warning that spans the download
+   option and its action, so the state reads by fill and glyph, not by hue alone. Height, inset and timing stay the
+   segment's own. */
+.c-directory-sort[data-ranking]::before {
+  left: calc(var(--sort-option-size) * 2 + var(--sort-control-inset));
+  width: calc(100% - var(--sort-option-size) * 2 - var(--sort-control-inset) * 2);
+  background: color-mix(in srgb, var(--warning) 13%, var(--background));
+  box-shadow: inset 0 0 0 0.0625rem color-mix(in srgb, var(--warning) 52%, transparent);
+  transform: none;
+}
+
+.c-directory-sort::before {
+  transition:
+    transform var(--segment-control-move) var(--segment-control-ease),
+    left var(--segment-control-move) var(--segment-control-ease),
+    width var(--segment-control-move) var(--segment-control-ease),
+    background-color var(--segment-control-move) ease,
+    box-shadow var(--segment-control-move) ease,
+    opacity 180ms ease;
+}
+
+/* The download icon keeps its place; the warning follows it, then one small gap before the action. */
+.c-directory-sort[data-ranking] .c-icon-segment__option[data-state="on"] {
+  display: flex;
+  flex: none;
+  width: calc((var(--sort-option-size) + var(--sort-icon-size)) / 2 + var(--sort-mark-size) + var(--sort-mark-gap));
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0;
+  padding-inline-start: calc((var(--sort-option-size) - var(--sort-icon-size)) / 2);
+  color: var(--warning);
+}
+
+.c-directory-sort__mark {
+  display: flex;
+  color: var(--warning);
+}
+
+.c-directory-sort[data-ranking] .c-directory-sort__mark {
+  width: var(--sort-mark-size);
+  justify-content: flex-end;
+}
+
+.c-directory-sort .c-directory-sort__mark svg {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  opacity: 1;
+  transform: none;
+}
+
+/* While another sort is chosen the list is in the right order, so the warning is only a mark on the icon's corner. */
+.c-directory-sort:not([data-ranking]) .c-directory-sort__mark {
+  position: absolute;
+  inset-block-start: calc(50% - 0.75rem);
+  inset-inline-start: calc(50% + 0.125rem);
+  border-radius: 50%;
+  background: var(--background);
+}
+
+.c-directory-sort:not([data-ranking]) .c-directory-sort__mark svg {
+  width: 0.625rem;
+  height: 0.625rem;
+}
+
+/* The action opens from nothing, as the track grows around it. */
+.c-directory-sort__slot {
+  z-index: 1;
+  display: grid;
+  flex: none;
+  height: 100%;
+  grid-template-columns: 1fr;
+  padding-inline-end: calc(var(--sort-control-inset) * 2);
+  transition:
+    grid-template-columns var(--segment-control-move) var(--segment-control-ease),
+    opacity 160ms ease;
+}
+
+@starting-style {
+  .c-directory-sort__slot {
+    grid-template-columns: 0fr;
+    opacity: 0;
+  }
+}
+
+/* A small pill inside the warning one; its hit area is the full height of the track. */
+.c-directory-sort__action {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3125rem;
+  padding: 0 0.625rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-full);
+  color: var(--text);
+  background: none;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.c-directory-sort__action::before {
+  position: absolute;
+  z-index: -1;
+  inset-block: calc(var(--sort-control-inset) * 2);
+  inset-inline: 0;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--warning) 24%, transparent);
+  content: "";
+  transition: background-color 160ms ease;
+}
+
+.c-directory-sort__action svg {
+  flex: none;
+  width: 0.8125rem;
+  height: 0.8125rem;
+  color: var(--warning);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .c-directory-sort__action:hover::before {
+    background: color-mix(in srgb, var(--warning) 38%, transparent);
+  }
+}
+
+.c-directory-sort__action:focus-visible {
+  outline: none;
+}
+
+.c-directory-sort__action:focus-visible::before {
+  outline: 0.125rem solid var(--ring);
+}
+
+.c-directory-sort__action[aria-disabled="true"] {
+  color: var(--text-muted);
+  cursor: progress;
+}
+
+.c-directory-sort__action[aria-disabled="true"]::before {
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-directory-sort::before,
+  .c-directory-sort .c-icon-segment__option,
+  .c-directory-sort__slot {
+    transition: none;
+  }
+}
 
 @media (width <= 40rem) {
   .c-directory-sort--mobile {
@@ -1620,6 +1800,20 @@
   }
   .c-directory-sort--mobile [data-slot="toggle-group-item"] {
     flex: 1;
+  }
+  /* The menu's track is a fixed width: the options give way and the action takes the rest. */
+  .c-directory-sort--mobile[data-ranking] {
+    --sort-option-size: 3.25rem;
+  }
+  .c-directory-sort--mobile[data-ranking] .c-directory-sort__group {
+    flex: none;
+  }
+  .c-directory-sort--mobile[data-ranking] [data-slot="toggle-group-item"]:not([data-state="on"]) {
+    flex: none;
+    width: var(--sort-option-size);
+  }
+  .c-directory-sort--mobile .c-directory-sort__slot {
+    flex: 1 1 auto;
   }
   .c-pub-list-head--gallery:has(.c-directory-sort--desktop) { display: none; }
 }

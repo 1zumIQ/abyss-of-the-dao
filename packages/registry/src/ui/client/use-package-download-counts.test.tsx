@@ -182,6 +182,19 @@ describe('package download count hooks', () => {
     });
   });
 
+  it('reports a retry in progress until it answers', async () => {
+    const answer = deferResponse();
+    endpoint.reply(() => new Response(null, { status: 404 }), () => answer.promise);
+    const view = renderHook(() => usePackageDownloadCounts([alpha]), { wrapper: createWrapper() });
+    await waitFor(() => expect(view.result.current).toMatchObject({ failed: true, retrying: false }));
+
+    await act(async () => { view.result.current.retry(); });
+    expect(view.result.current).toMatchObject({ failed: true, retrying: true });
+    answer.resolve(countResponse([alpha]));
+
+    await waitFor(() => expect(view.result.current).toMatchObject({ failed: false, retrying: false }));
+  });
+
   describe('shared reads', () => {
     it('reads each package once across overlapping selections, without credentials', async () => {
       const wrapper = createWrapper();

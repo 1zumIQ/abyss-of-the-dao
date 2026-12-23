@@ -152,6 +152,8 @@ export function usePackageDownloadCounts(packageIds: readonly string[]): Readonl
   counts: ReadonlyMap<string, number> | null;
   /** A count request failed; retry reads the failed packages again. */
   failed: boolean;
+  /** A read is running again after a failure; `failed` stays set until it answers. */
+  retrying: boolean;
   /**
    * Every package has been read, and a successful read omitted at least one: the current Registry no longer lists
    * it. Reading the same pinned selection again cannot recover; only a fresh Registry generation can.
@@ -173,7 +175,7 @@ export function usePackageDownloadCounts(packageIds: readonly string[]): Readonl
 
   // SWR supplies the focus/reconnect and retry lifecycle. Values and flights
   // live in the generation's per-ID cache, shared across all selections.
-  const { mutate } = useSWR(
+  const { mutate, isValidating } = useSWR(
     cache && ids.length > 0 ? ['workshop-registry-download-counts', cache.id, ids] : null,
     () => cache?.revalidate(ids, now, runner),
     { ...retryConfiguration, dedupingInterval: 0 },
@@ -195,6 +197,7 @@ export function usePackageDownloadCounts(packageIds: readonly string[]): Readonl
 
   return {
     counts,
+    retrying: failed && isValidating,
     failed: failed || (cache === null && registry.status === 'failed'),
     unlisted,
     retry: () => {

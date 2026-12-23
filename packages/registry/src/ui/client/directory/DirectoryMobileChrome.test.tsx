@@ -11,10 +11,11 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
 import type { PublicDirectorySort } from '@daoyuan/registry/domain/directory-sort';
 import { registryMessages } from '@daoyuan/registry/messages';
 import {
@@ -50,6 +51,16 @@ const registry: WorkshopConsumerRegistryContextValue = {
   cardManifest: vi.fn(),
 };
 
+const listedWork: PublicPackageListItemV1 = {
+  packageId: 'dlc:daoyuan.listed',
+  type: 'dlc',
+  publisher: null,
+  thumbnail: null,
+  latestRelease: {
+    version: '1.0.0', displayName: 'Listed work', summary: 'Summary', tags: [], publishedAt: '2026-09-18T00:00:00.000Z',
+  },
+} as PublicPackageListItemV1;
+
 function SortMenuHarness() {
   const [sort, setSort] = useState<PublicDirectorySort>('latest');
   return <DirectorySortMenuProvider>
@@ -57,6 +68,18 @@ function SortMenuHarness() {
     <ConsumerPackageDirectory items={[]} sort={sort} onSortChange={setSort}
       title={t('public_content')} titleId="sort-test-title" />
   </DirectorySortMenuProvider>;
+}
+
+/** The Registry session failed, so no download count can be read. */
+function BlockedRankingHarness({ retry }: Readonly<{ retry: () => Promise<boolean> }>) {
+  const session = useMemo(() => ({ ...registry, status: 'failed' as const, retry }), [retry]);
+  return <WorkshopConsumerRegistryContext.Provider value={session}>
+    <DirectorySortMenuProvider>
+      <DirectoryMobileChrome />
+      <ConsumerPackageDirectory items={[listedWork]} sort="downloads" onSortChange={() => undefined}
+        title={t('public_content')} titleId="sort-test-title" />
+    </DirectorySortMenuProvider>
+  </WorkshopConsumerRegistryContext.Provider>;
 }
 
 function ScopeMenuHarness() {
@@ -133,6 +156,19 @@ describe('DirectoryMobileChrome menu', () => {
     const reopened = await openMenu();
 
     expect(within(reopened).getByRole('radio', { name: t('sort_by_downloads') })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('names a blocked download ranking under the page title and recovers it from there', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+    const retry = vi.fn(async () => true);
+    renderInShell(<BlockedRankingHarness retry={retry} />);
+    const topBar = within(screen.getByRole('banner'));
+    expect(topBar.getByRole('status')).toHaveTextContent(t('download_counts_failed'));
+
+    fireEvent.click(topBar.getByRole('button', { name: t('retry_download_counts') }));
+
+    await waitFor(() => expect(retry).toHaveBeenCalledOnce());
+    vi.unstubAllGlobals();
   });
 
   it('offers the installed and favorited scopes and retains the choice when the menu reopens', async () => {
