@@ -17,7 +17,7 @@ import type {
 import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
-import { runServerEffect } from '@daoyuan/monitoring/effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import type {
   MaterializedRegistrySnapshot,
@@ -121,7 +121,7 @@ export function loadVerifiedMaterializedReleaseDocument(
   admission: 'listed' | 'available' = 'listed',
   evidence?: MaterializedReleaseDocumentEvidence,
 ): Promise<VerifiedMaterializedReleaseDocumentV1> {
-  return runServerEffect(readVerifiedMaterializedReleaseDocument(
+  return runPromise(readVerifiedMaterializedReleaseDocument(
     snapshot, rawPackageId, rawVersion, fetchBytes, admission, evidence,
   ));
 }

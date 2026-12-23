@@ -59,8 +59,8 @@ import type {
 } from './persistence';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import * as Effect from 'effect/Effect';
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 import { awaitPort, withLent } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   publicationCanonicalIdentity,
 } from './canonical';
@@ -222,13 +222,13 @@ export function createWorkshopPublicationStepService<Transaction>(
   // of retrying it.
   const stepService = Object.freeze<WorkshopPublicationWorkflowStepService>({
     registerAndClaimAttempt(address) {
-      return runServerEffect(runPersistenceOperation(
+      return runPromise(runPersistenceOperation(
         (transaction) => awaitPort(persistence.claimAttempt(transaction, address)),
       ));
     },
 
     listUnverifiedAssetObjectIds(fence) {
-      return runServerEffect(Effect.gen(function* () {
+      return runPromise(Effect.gen(function* () {
         // Images an earlier release of this package already stored are settled
         // here, in the same transaction, so they need no asset step at all.
         const objectIds = yield* runPersistenceOperation((transaction) => Effect.gen(function* () {
@@ -240,14 +240,14 @@ export function createWorkshopPublicationStepService<Transaction>(
     },
 
     publishAsset(fence, objectId) {
-      return runServerEffect(Effect.gen(function* () {
+      return runPromise(Effect.gen(function* () {
         yield* publishAssetObject(fence, objectId);
         return { verifiedCount: 1 };
       }));
     },
 
     buildAndPublishArtifact(fence) {
-      return runServerEffect(Effect.gen(function* () {
+      return runPromise(Effect.gen(function* () {
         const existing = yield* runPersistenceOperation(
           (transaction) => awaitPort(persistence.readSealedBuild(transaction, fence)),
         );
@@ -375,7 +375,7 @@ export function createWorkshopPublicationStepService<Transaction>(
     },
 
     recordExecutionFailure(record) {
-      return runServerEffect(runPersistenceOperation(
+      return runPromise(runPersistenceOperation(
         (transaction) => awaitPort(persistence.recordFailure(transaction, {
           releasePublicationId: record.address.releasePublicationId,
           attemptId: record.address.attemptId,

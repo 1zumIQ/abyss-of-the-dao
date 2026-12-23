@@ -4,8 +4,7 @@ import * as Exit from 'effect/Exit';
 import type * as Fiber from 'effect/Fiber';
 
 import { reportDefect } from '@daoyuan/effect-kit/defect';
-import { causeReport, distinctFailures, type CauseReport } from '@daoyuan/effect-kit/failure';
-import { recordFailureSpans } from '@daoyuan/effect-kit/failure-spans';
+import { causeReport, distinctFailures, recordReport, type CauseReport } from '@daoyuan/effect-kit/failure';
 
 /**
  * What runs an Effect for an imperative owner: `Effect.run*` in production and
@@ -29,19 +28,7 @@ export type RunPromiseOptions = Readonly<{
   /** Aborting interrupts the run; its finalizers complete before the Promise rejects. */
   signal?: AbortSignal;
   runner?: EffectRunner;
-  /**
-   * Keeps what a reporter reads with the run's failures before the Promise
-   * rejects. The default remembers each failure's span names for
-   * `readFailureSpans`; a server boundary also keeps the failure's kind.
-   */
-  recordFailures?: (report: CauseReport) => void;
 }>;
-
-function recordSpans(report: CauseReport): void {
-  for (const failure of [report.primary, ...report.others]) {
-    if (failure !== undefined) recordFailureSpans(failure.error, failure.spans);
-  }
-}
 
 function interruption(signal: AbortSignal | undefined): unknown {
   if (signal?.aborted === true) return signal.reason;
@@ -50,17 +37,18 @@ function interruption(signal: AbortSignal | undefined): unknown {
 
 /**
  * Runs an Effect for a caller that awaits a Promise. It rejects with the
- * failure as raised (class, `code` and `cause` intact), remembers the span
- * names for `readFailureSpans`, and reports interruption the way the platform
- * does: the signal's own reason, or an `AbortError`.
+ * failure as raised (class, `code` and `cause` intact), keeps its kind, spans
+ * and the run's other failures with it for `@daoyuan/effect-kit/failure-run`,
+ * and reports interruption the way the platform does: the signal's own
+ * reason, or an `AbortError`.
  */
 export async function runPromise<A, E>(effect: Effect.Effect<A, E>, options: RunPromiseOptions = {}): Promise<A> {
-  const { signal, runner = liveRunner, recordFailures = recordSpans } = options;
+  const { signal, runner = liveRunner } = options;
   const exit = await runner.runPromiseExit(effect, signal === undefined ? undefined : { signal });
   if (Exit.isSuccess(exit)) return exit.value;
   const report = causeReport(exit.cause);
   if (report.primary === undefined) throw interruption(signal);
-  recordFailures(report);
+  recordReport(report);
   throw report.primary.error;
 }
 
@@ -105,7 +93,7 @@ export function fork<A, E>(effect: Effect.Effect<A, E>, options: ForkOptions = {
     if (Exit.isSuccess(exit)) return;
     const report = causeReport(exit.cause);
     if (report.primary === undefined) return;
-    for (const failure of [report.primary, ...report.others]) recordFailureSpans(failure.error, failure.spans);
+    recordReport(report);
     onFailure(report, exit.cause);
   });
   return fiber;

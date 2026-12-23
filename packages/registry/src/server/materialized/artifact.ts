@@ -7,10 +7,10 @@ import {
   assertRegistrySnapshotDescriptorFreshAtV1,
 } from '@daoyuan/domain/registry/snapshot';
 import type { RegistryArtifactIdentityV1 } from '@daoyuan/domain/registry/snapshot';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import * as Effect from 'effect/Effect';
 
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import type { PrivateArtifactFactV1 } from '../private-artifact-fact';
 import type {
@@ -86,7 +86,7 @@ export function createMaterializedArtifactAdmissionLoader(
 ): MaterializedArtifactAdmissionLoader {
   const now = options.now ?? Date.now;
 
-  return (input) => runServerEffect(Effect.tryPromise({
+  return (input) => runPromise(Effect.tryPromise({
     try: () => options.loadSnapshot(),
     catch: (cause) => cause,
   }).pipe(

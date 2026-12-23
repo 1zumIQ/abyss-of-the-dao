@@ -9,9 +9,9 @@ import type {
 } from '@daoyuan/database/workshop/contract';
 import * as Effect from 'effect/Effect';
 
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import { onDatabase, portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 type RegistryReadinessDatabaseRow = Readonly<{
   snapshotId: string;
@@ -78,7 +78,7 @@ export function createDrizzleRegistryReadinessDatabasePort(
 ): WorkshopRegistryReadinessDatabasePort {
   return Object.freeze({
     environment,
-    readState: ({ generation }) => runServerEffect(onDatabase(execute, (database) => portStep(
+    readState: ({ generation }) => runPromise(onDatabase(execute, (database) => portStep(
       () => database.execute<RegistryReadinessDatabaseRow>(sql`
         select
           snapshot.snapshot_id as "snapshotId",

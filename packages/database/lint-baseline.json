@@ -1,6 +1,5 @@
 {
-  "daoyuan-errors/no-defect-as-failure": {
-    "src/workshop/cleanup-outbox/publisher.ts": 1,
-    "src/workshop/cleanup-outbox/reconciliation.ts": 1
+  "daoyuan-errors/no-silent-swallow": {
+    "testing/workshop/snapshot-cache.ts": 1
   }
 }

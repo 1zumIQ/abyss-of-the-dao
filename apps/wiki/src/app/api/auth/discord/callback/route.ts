@@ -1,9 +1,9 @@
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { NextRequest, NextResponse } from 'next/server';
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 import { completeDiscordOAuthCallback } from '@daoyuan/auth/wiki/discord-oauth';
 import { derivePseudonymousConsumerSubject } from '@daoyuan/auth/server/dpop-consumer';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   authServiceUnavailable,
   clearOAuthStateCookie,
@@ -12,7 +12,7 @@ import {
   setAuthCookie,
 } from '@/platform/auth/server';
 import { AUTH_NO_STORE_HEADERS } from '@/platform/auth/server/response';
-import { logWikiServerFailure, logWikiServerWarning } from '@daoyuan/wiki-observability/server';
+import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 import {
   createRuntimeDpopAttemptRepository,
   createRuntimeEmbedGrantRepository,
@@ -37,7 +37,7 @@ const completeCallback = Effect.fn('wiki.auth.discord-callback')(function* (requ
     createEmbedGrantRepository: () => createRuntimeEmbedGrantRepository(config.environment),
     resolveDpopSubject: discordId => derivePseudonymousConsumerSubject(discordId, readConsumerSubjectRuntimeConfig()),
     reportFailure: logWikiServerFailure,
-    reportWarning: logWikiServerWarning,
+    reportWarning: (facts) => { logWikiServerFailure(facts, undefined, 'warning'); },
     noStoreHeaders: AUTH_NO_STORE_HEADERS,
   }));
   const response = new NextResponse(result.response.body, {
@@ -50,7 +50,7 @@ const completeCallback = Effect.fn('wiki.auth.discord-callback')(function* (requ
 });
 
 export function GET(request: NextRequest): Promise<Response> {
-  return runServerEffect(completeCallback(request).pipe(
+  return runPromise(completeCallback(request).pipe(
     Effect.catchTag('DiscordOAuthConfigInvalid', ({ cause }) => Effect.sync(() => {
       const failureId = logWikiServerFailure({
         event: 'oauth_callback_failure', stage: 'config', reason: 'invalid-config',

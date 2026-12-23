@@ -118,6 +118,7 @@ function utcTime(value: unknown): string | null {
   try {
     return `${new Date(time).toISOString().slice(0, 19)}Z`;
   } catch {
+    // A time outside the range of a Date has no ISO form; the report omits the line.
     return null;
   }
 }
@@ -128,6 +129,7 @@ function reportedName(value: object): string {
     const name = errorName(value);
     return ERROR_NAME.test(name) ? name : 'Object';
   } catch {
+    // As documented: a value that cannot be inspected is an `Object`.
     return 'Object';
   }
 }

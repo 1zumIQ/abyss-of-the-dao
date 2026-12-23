@@ -21,9 +21,9 @@ import type { WorkshopMaterializedRegistryRuntime } from './materialized/read-ru
 import type { MaterializedRegistrySnapshot } from './materialized/registry-reader';
 import * as Effect from 'effect/Effect';
 
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 type WorkshopModalEntryProjection = Readonly<{
   asset: WorkshopModalAssetEnvelopeV4;
@@ -93,5 +93,5 @@ export function loadWorkshopModalEntryWithDependencies(
   params: WorkshopPreviewEntryIdentity,
   dependencies: WorkshopModalEntryDependencies,
 ): Promise<WorkshopModalEntryProjection | null> {
-  return runServerEffect(loadModalEntry(params, dependencies));
+  return runPromise(loadModalEntry(params, dependencies));
 }

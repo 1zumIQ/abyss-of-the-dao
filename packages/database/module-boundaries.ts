@@ -60,6 +60,7 @@ export default {
       'database.workshop.contract',
       'effect-kit.ports',
       'effect-kit.run',
+      'monitoring.effect',
       'database.workshop.schema',
       'schema.versioned-envelope',
       'workshop-observability.failure',

@@ -77,6 +77,7 @@ function normalizeErrorProjection(
     if (normalizedCause === null) return null;
     return Object.freeze({ ...parsed.data, cause: normalizedCause });
   } catch {
+    // Null is the refusal: the reporter then writes the original exception as an internal failure.
     return null;
   }
 }
@@ -150,6 +151,7 @@ export function createSanitizedWorkshopFailure(
       ? Object.freeze(parsed.data)
       : null;
   } catch {
+    // Null is the refusal: the reporter then writes the original exception as an internal failure.
     return null;
   }
 }

@@ -23,5 +23,11 @@
     "src/server/readiness/registry-readiness.ts": 1,
     "src/ui/client/directory/use-directory-collection.ts": 1,
     "src/ui/client/use-package-download-counts.ts": 1
+  },
+  "daoyuan-errors/no-silent-swallow": {
+    "src/client/lkg-cache.ts": 1,
+    "src/client/snapshot-client.ts": 1,
+    "src/server/readiness/registry-readiness.ts": 1,
+    "src/ui/client/favorites/use-favorite-packages.ts": 2
   }
 }

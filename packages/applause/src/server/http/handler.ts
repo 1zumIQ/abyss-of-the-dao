@@ -86,7 +86,8 @@ type HandlerDependencies = {
   getRuntimeServices: () => ApplauseRuntimeServices;
   now: () => Date;
   random: () => number;
-  logFailure: (record: ApplauseFailureLog, error?: unknown) => void;
+  /** An exhausted quota is a `warning` sample; a failed service is an `error`. */
+  logFailure: (record: ApplauseFailureLog, error?: unknown, level?: 'error' | 'warning') => void;
   /** Admits a browser write; the deployment decides which origins it trusts. */
   isAttestedBrowserWrite: (request: Request) => boolean;
   /** The deployment's CDN directives for a shared Cache-Control value. */
@@ -161,7 +162,7 @@ function report(
     ...(reason ? { reason } : {}),
   };
   if (errorCode !== 'SERVICE_UNAVAILABLE') {
-    deps.logFailure(record, error);
+    deps.logFailure(record, error, 'warning');
     return;
   }
   const suppressedRecords = deps.allowServiceFailureLog(record);

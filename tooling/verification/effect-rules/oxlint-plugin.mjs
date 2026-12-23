@@ -642,7 +642,7 @@ const noAsyncOutsideEffect = {
       if (!node.async) return;
       const parent = node.parent;
       // Next.js requires every export of a `'use server'` module to be an async
-      // function; its body still delegates to Effect (`runServerEffect`).
+      // function; its body still delegates to Effect (`runPromise`).
       if (serverActions && isExportedFunction(node)) return;
       // `Effect.tryPromise(async (signal) => …)`, `Effect.promise(async () => …)`
       if (isForeignPromiseCall(parent, bindings, sourceCode) && parent.arguments.includes(node)) return;

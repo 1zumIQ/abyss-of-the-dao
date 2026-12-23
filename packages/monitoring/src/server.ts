@@ -105,6 +105,7 @@ function hasCanonicalRequestShape(request: Request): boolean {
       && !request.headers.has('content-length')
       && !request.headers.has('transfer-encoding');
   } catch {
+    // A request whose URL cannot be parsed is not the canonical one; the route answers it as unknown.
     return false;
   }
 }

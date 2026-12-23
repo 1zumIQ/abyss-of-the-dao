@@ -229,6 +229,7 @@ export function enrichWorkshopFailureContext(
       },
     };
   } catch {
+    // An error that cannot be inspected adds no diagnostics; it is reported with the owner's own context.
     return original;
   }
 }

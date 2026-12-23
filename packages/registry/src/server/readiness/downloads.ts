@@ -5,9 +5,9 @@ import { sql } from 'drizzle-orm';
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
 import * as Effect from 'effect/Effect';
 
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import { onDatabase, portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import type { MaterializedRegistrySnapshot } from '../materialized/registry-reader';
 import {
@@ -67,5 +67,5 @@ export function probeRepresentativePrivateArtifact(
   snapshot: MaterializedRegistrySnapshot,
   execute: WorkshopDatabaseExecutor,
 ): Promise<void> {
-  return runServerEffect(representativePrivateArtifactProbe(snapshot, execute));
+  return runPromise(representativePrivateArtifactProbe(snapshot, execute));
 }

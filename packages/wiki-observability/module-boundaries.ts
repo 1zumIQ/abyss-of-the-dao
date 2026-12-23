@@ -25,7 +25,6 @@ export default {
     'wiki-observability.sentry': ['monitoring.failure-reference', 'monitoring.recorded-failures', 'monitoring.sentry'],
     'wiki-observability.server': [
       'monitoring.failure-grouping',
-      'monitoring.failure-phase',
       'monitoring.failure-record',
       'monitoring.failure-reference',
       'monitoring.response-lifecycle',

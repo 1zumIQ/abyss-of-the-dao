@@ -5,5 +5,9 @@
     "src/browser/facade.ts": 9,
     "src/wiki/discord-oauth/callback.ts": 1,
     "src/wiki/discord-oauth/start.ts": 1
+  },
+  "daoyuan-errors/no-silent-swallow": {
+    "src/browser/default-adapters.ts": 5,
+    "src/wiki/discord-oauth/start-request.ts": 1
   }
 }

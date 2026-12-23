@@ -7,9 +7,9 @@ import {
 
 import * as Effect from 'effect/Effect';
 
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { artifactDownloadStep, type ArtifactDownloadStepClock } from './artifact-download-diagnostics';
 
@@ -135,7 +135,7 @@ export function createArtifactDownloadService(options: Readonly<{
   });
 
   return Object.freeze({
-    preflight: (input) => runServerEffect(preflight(input)),
-    issue: (input) => runServerEffect(issue(input)),
+    preflight: (input) => runPromise(preflight(input)),
+    issue: (input) => runPromise(issue(input)),
   });
 }

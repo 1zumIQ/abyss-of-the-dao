@@ -8,7 +8,6 @@ import { createHash } from 'node:crypto';
 import * as Effect from 'effect/Effect';
 import semver from 'semver';
 
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import {
   parseRegistryReleaseLocatorPathnameV1,
@@ -26,6 +25,7 @@ import {
 } from '@daoyuan/registry/domain/snapshot-publication';
 import { verifyOpeningDirectoryCanonicalBytes } from '@daoyuan/domain/registry/opening-directory';
 import { REGISTRY_DISCOVERY_PATH_V1, REGISTRY_INDEX_MAX_CANONICAL_BYTES, REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/authority';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { composeRegistryIndexPublicationV1 } from './index-composer';
 
 const CURRENT_URL = `https://daoyuan.mayuworld.com${REGISTRY_DISCOVERY_PATH_V1}`;
@@ -39,7 +39,7 @@ type Sample = Readonly<{ wallMs: number; cpuMs: number }>;
 
 /** One read, its body included, within `READ_TIMEOUT_MS`. */
 function fetchBytesWithinLimit(url: string, maxBytes: number): Promise<Uint8Array> {
-  return runServerEffect(Effect.tryPromise({
+  return runPromise(Effect.tryPromise({
     try: (signal) => readBytesWithinLimit(url, maxBytes, signal),
     catch: (cause) => cause,
   }).pipe(Effect.timeoutOrElse({

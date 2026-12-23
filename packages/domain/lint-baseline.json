@@ -1,5 +1,14 @@
 {
   "daoyuan-errors/no-defect-as-failure": {
     "src/dymod/archive/container.ts": 1
+  },
+  "daoyuan-errors/no-silent-swallow": {
+    "src/assets/webp-profile.ts": 1,
+    "src/content-diff/computation/release-baseline.ts": 1,
+    "src/dymod/compiler/content-compiler.ts": 1,
+    "src/entry-patch/contracts.ts": 1,
+    "src/resolution/solver.ts": 1,
+    "src/tavern/contracts.ts": 1,
+    "src/tavern/helper-script.ts": 1
   }
 }

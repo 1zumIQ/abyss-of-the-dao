@@ -75,6 +75,7 @@ export function createBrowserFailureChannel<Failure>(
     try {
       return options.isRecordedElsewhere?.(error) === true;
     } catch {
+      // When in doubt the failure is sent: a duplicate report costs less than a lost one.
       return false;
     }
   };
@@ -107,6 +108,7 @@ export function createBrowserFailureChannel<Failure>(
       if (failure === null) return undefined;
       const attempt = reporter(failure, error);
       if (attempt === undefined) return undefined;
+      // The reporter is the channel a failed delivery would go through; the caller shows the outcome.
       const delivery = runPromise(awaitPort(attempt).pipe(Effect.orElseSucceed(() => 'rejected' as const)));
       if (key !== null) deliveries.set(key, delivery);
       return delivery;

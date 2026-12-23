@@ -16,7 +16,7 @@ import {
   type WikiCatalogPointerAdvanceResult,
 } from '@daoyuan/content/wiki-dataset';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { logWikiServerFailure, logWikiServerWarning } from '@daoyuan/wiki-observability/server';
+import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 
 import { WIKI_CATALOG_POINTER_NAME } from '../wiki-datasets';
 import {
@@ -188,12 +188,12 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
         const outcome = state.catalog === to ? 'current' : 'conflict';
         if (yield* this.#restoreAlarm()) {
           const { pending, settling } = this.#state;
-          logWikiServerWarning({
+          logWikiServerFailure({
             event: 'wiki_catalog_pointer_alarm_restored',
             operation: 'restore_wiki_catalog_pointer_alarm',
             stage: pending === null ? 'settle' : 'refresh',
             scope: (pending ?? settling?.target ?? ALL).kind,
-          });
+          }, undefined, 'warning');
         }
         return answer(outcome);
       }

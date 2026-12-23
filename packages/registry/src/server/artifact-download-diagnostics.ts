@@ -2,7 +2,7 @@ import 'server-only';
 
 import * as Effect from 'effect/Effect';
 
-import { runServerEffect } from '@daoyuan/monitoring/effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 
 type DownloadPhase = 'limiter' | 'file-check' | 'signing' | 'counting';
@@ -59,7 +59,7 @@ export function runArtifactDownloadStep<T>(
   diagnostics?: ArtifactDownloadStepError['diagnostics'],
   now: ArtifactDownloadStepClock = monotonicMillis,
 ): Promise<T> {
-  return runServerEffect(artifactDownloadStep(
+  return runPromise(artifactDownloadStep(
     phase,
     Effect.tryPromise({ try: operation, catch: (cause) => cause }),
     diagnostics,

@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import { describe, expect, it } from 'vitest';
 
 import { WorkshopBlobRateLimitedError } from '@daoyuan/blob/workshop/server/errors';
-import { runServerEffect } from '@daoyuan/monitoring/effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { PublicationImageProviderError } from './image-verifier-error';
 import { classifyPublicationFailure } from './errors';
 import { PublicationObjectStorageError } from './object-storage';
@@ -46,7 +46,7 @@ describe('publication failure boundary', () => {
 
   it('stops on a defect no classifier recognizes instead of retrying it', async () => {
     const defect = new TypeError(`Cannot read properties of undefined token=${privateProviderToken}`);
-    await runServerEffect(Effect.die(defect)).catch(() => undefined);
+    await runPromise(Effect.die(defect)).catch(() => undefined);
 
     const classified = classifyPublicationFailure('artifact_build', defect);
 
@@ -64,8 +64,8 @@ describe('publication failure boundary', () => {
   it('keeps retrying an upstream outage and a declared provider failure', async () => {
     const reset = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
     const provider = new Error('R2 put failed: InternalError (10001)');
-    await runServerEffect(Effect.die(reset)).catch(() => undefined);
-    await runServerEffect(Effect.fail(provider)).catch(() => undefined);
+    await runPromise(Effect.die(reset)).catch(() => undefined);
+    await runPromise(Effect.fail(provider)).catch(() => undefined);
 
     expect(classifyPublicationFailure('asset_copy', reset).failure).toMatchObject({
       code: 'PUBLICATION_INFRASTRUCTURE_FAILED',

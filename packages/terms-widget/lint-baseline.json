@@ -1,0 +1,9 @@
+{
+  "daoyuan-errors/no-silent-swallow": {
+    "src/adapters/silly-tavern/message-binding-resolver.ts": 1,
+    "src/adapters/silly-tavern/scan-eligibility.ts": 2,
+    "src/entrypoint/preview-diagnostics/model.ts": 1,
+    "src/entrypoint/workshop-entry-source.ts": 1,
+    "src/highlighting/dom-applier.ts": 1
+  }
+}

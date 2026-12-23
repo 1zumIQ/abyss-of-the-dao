@@ -6,7 +6,7 @@ import type { RuntimeCache } from '@daoyuan/cache/contracts';
 import * as Effect from 'effect/Effect';
 
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { runServerEffect, withFailurePhase } from '@daoyuan/monitoring/effect';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
@@ -281,7 +281,7 @@ export function createDownloadRankingService(options: Readonly<{
   });
 
   return Object.freeze({
-    readPage: ({ pageNumber, pageSize }) => runServerEffect(Effect.gen(function* () {
+    readPage: ({ pageNumber, pageSize }) => runPromise(Effect.gen(function* () {
       if (
         !Number.isSafeInteger(pageNumber)
         || pageNumber < 1
@@ -309,7 +309,7 @@ export function createDownloadRankingService(options: Readonly<{
       });
       return Object.freeze({ data, cache });
     })),
-    readPackage: (packageId) => runServerEffect(Effect.gen(function* () {
+    readPackage: (packageId) => runPromise(Effect.gen(function* () {
       const cache = yield* loadSnapshot();
       const downloadCount = cache.snapshot.visiblePackageCounts[packageId];
       if (downloadCount === undefined) {
@@ -324,7 +324,7 @@ export function createDownloadRankingService(options: Readonly<{
         cache,
       });
     })),
-    readPackages: (packageIds) => runServerEffect(Effect.gen(function* () {
+    readPackages: (packageIds) => runPromise(Effect.gen(function* () {
       if (
         packageIds.length < 1
         || packageIds.length > PackageDownloadCountsMaxItems

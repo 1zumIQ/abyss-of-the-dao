@@ -6,7 +6,6 @@ import { requestLocale } from '@daoyuan/i18n/routing';
 import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
 import {
   logWikiServerFailure,
-  logWikiServerWarning,
 } from '@daoyuan/wiki-observability/server';
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
@@ -136,7 +135,7 @@ function answerUnavailable(
   startedAt: number,
   now: () => number,
 ): Response {
-  logWikiServerWarning({
+  logWikiServerFailure({
     event: 'wiki_dataset_unavailable',
     ...(unavailable.failureId === undefined ? {} : { failureId: unavailable.failureId }),
     method: request.method,
@@ -144,7 +143,7 @@ function answerUnavailable(
     resource: publishedResourceOf(unavailable.key),
     ...(unavailable.key === undefined ? {} : { key: unavailable.key }),
     elapsedMs: now() - startedAt,
-  });
+  }, undefined, 'warning');
   return wikiDatasetUnavailableResponse(request, unavailable.failureId);
 }
 

@@ -42,7 +42,7 @@ import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-co
 import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
-import { runServerEffect } from '@daoyuan/monitoring/effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { createMaterializedRegistryQuery, type MaterializedRegistryQuery } from './query';
 import {
@@ -232,7 +232,7 @@ export function createMaterializedRegistryPublicReader(
 
   // The Index query throws its refusals, so a throw of these reads is a failure.
   const run = <A>(read: Effect.Effect<A, unknown>): Promise<A> => (
-    runServerEffect(read.pipe(Effect.catchDefect(Effect.fail)))
+    runPromise(read.pipe(Effect.catchDefect(Effect.fail)))
   );
   // The Index query's directory reads are Promise ports shared with the Workshop app.
   const fromQueryPort = <A>(read: (current: MaterializedRegistryQuery) => Promise<A>): Promise<A> => run(
@@ -241,7 +241,7 @@ export function createMaterializedRegistryPublicReader(
   const fromRelease = <A>(
     input: ReleaseInput,
     project: (release: VerifiedRelease) => A,
-  ): Promise<A> => runServerEffect(Effect.map(verifiedRelease(input), project));
+  ): Promise<A> => runPromise(Effect.map(verifiedRelease(input), project));
 
   return Object.freeze({
     listPackages: (query) => fromQueryPort((current) => current.listPackages(query)),

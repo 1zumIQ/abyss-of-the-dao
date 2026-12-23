@@ -2,7 +2,6 @@ import 'server-only';
 import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import * as Effect from 'effect/Effect';
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import type { DymodPublicKeyRegistryDataV1 } from '@daoyuan/domain/dymod/key-registry';
@@ -32,6 +31,7 @@ import {
 import {
   isCanonicalWorkshopPrivateObjectUrl,
 } from '@daoyuan/domain/assets/object-url';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import type {
   WorkshopRegistryReadinessDatabasePort,
@@ -368,5 +368,5 @@ export function probeWorkshopRegistryReadiness(
       ? error
       : readinessError('Workshop Registry readiness verification failed', { cause: error })),
   );
-  return runServerEffect(probe, runner === undefined ? {} : { runner });
+  return runPromise(probe, runner === undefined ? {} : { runner });
 }

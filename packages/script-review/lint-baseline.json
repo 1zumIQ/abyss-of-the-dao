@@ -7,5 +7,8 @@
     "src/server/retry.ts": 1,
     "src/workflow/analysis.ts": 5,
     "src/workflow/classification-stage.ts": 1
+  },
+  "daoyuan-errors/no-silent-swallow": {
+    "src/sandbox/runner.ts": 1
   }
 }

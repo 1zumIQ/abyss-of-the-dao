@@ -1,4 +1,4 @@
-import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
+import { readFailureSpans } from '@daoyuan/effect-kit/failure-run';
 import { readFailureFacts, type FailureOutcome } from '@daoyuan/monitoring/failure-facts';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { daoyuanFailureTags, WORKSHOP_FAILURE_TAGS } from '@daoyuan/monitoring/failure-reference';

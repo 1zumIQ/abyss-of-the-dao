@@ -6,7 +6,7 @@
   "exports": {
     "./run": "./src/run.ts",
     "./failure": "./src/failure.ts",
-    "./failure-spans": "./src/failure-spans.ts",
+    "./failure-run": "./src/failure-run.ts",
     "./defect": "./src/defect.ts",
     "./lifetime": "./src/lifetime.ts",
     "./timers": "./src/timers.ts",

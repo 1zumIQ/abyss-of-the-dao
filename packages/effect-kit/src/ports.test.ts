@@ -20,7 +20,7 @@ import {
   type TransactionalDatabase,
 } from '@daoyuan/effect-kit/ports';
 import { causeReport } from '@daoyuan/effect-kit/failure';
-import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
+import { readFailureSpans } from '@daoyuan/effect-kit/failure-run';
 import { fork, runPromise } from '@daoyuan/effect-kit/run';
 import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 

@@ -26,9 +26,9 @@ import {
 } from '@daoyuan/publication/domain/shared';
 import * as Effect from 'effect/Effect';
 
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const privateArtifactFactSchemaV1 = z.strictObject({
   packageId: packageIdSchemaV1,
@@ -125,5 +125,5 @@ const selectPrivateArtifactFact = Effect.fn('registry.private-artifact-fact.read
 }, Effect.catchDefect(Effect.fail));
 
 export const readDrizzlePrivateArtifactFact: PrivateArtifactFactReader = (transaction, input) => (
-  runServerEffect(selectPrivateArtifactFact(transaction, input))
+  runPromise(selectPrivateArtifactFact(transaction, input))
 );

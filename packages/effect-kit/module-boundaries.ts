@@ -6,7 +6,8 @@ export default {
     grouping: 'file',
   },
   allowedEdges: {
-    'effect-kit.run': ['effect-kit.defect', 'effect-kit.failure', 'effect-kit.failure-spans'],
+    'effect-kit.failure': ['effect-kit.failure-run'],
+    'effect-kit.run': ['effect-kit.defect', 'effect-kit.failure'],
     'effect-kit.timer-runner': ['effect-kit.run', 'effect-kit.timer-port'],
     'effect-kit.timers': ['effect-kit.defect', 'effect-kit.run', 'effect-kit.timer-port'],
     'effect-kit.lifetime': ['effect-kit.defect', 'effect-kit.dom', 'effect-kit.failure', 'effect-kit.run', 'effect-kit.timers'],
@@ -24,8 +25,8 @@ export default {
       forbiddenPackages: ['effect'],
     },
     {
-      entry: 'effect-kit.failure-spans',
-      allowedRoots: ['packages/effect-kit/src/failure-spans.ts'],
+      entry: 'effect-kit.failure-run',
+      allowedRoots: ['packages/effect-kit/src/failure-run.ts'],
       forbiddenPackages: ['effect'],
     },
     {

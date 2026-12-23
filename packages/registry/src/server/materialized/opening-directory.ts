@@ -20,7 +20,7 @@ import type {
 import * as Effect from 'effect/Effect';
 
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
-import { runServerEffect } from '@daoyuan/monitoring/effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { createColdReadLeases } from './cold-read-lease';
 
@@ -155,5 +155,5 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
     return directory.identity.canonicalJson;
   }, Effect.catchDefect(Effect.fail));
 
-  return () => runServerEffect(read(), runOptions);
+  return () => runPromise(read(), runOptions);
 }

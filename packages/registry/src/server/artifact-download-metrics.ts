@@ -11,7 +11,6 @@ import type { RedisStore } from '@daoyuan/redis/server';
 import * as Effect from 'effect/Effect';
 
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 
@@ -248,7 +247,7 @@ export function createRedisArtifactDownloadCounts(options: Readonly<{
   }, Effect.catchDefect(Effect.fail));
 
   return Object.freeze({
-    record: (input: ArtifactDownloadCountInput) => runServerEffect(record(input)),
-    readSnapshot: () => runServerEffect(readSnapshot()),
+    record: (input: ArtifactDownloadCountInput) => runPromise(record(input)),
+    readSnapshot: () => runPromise(readSnapshot()),
   });
 }
