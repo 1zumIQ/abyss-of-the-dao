@@ -15,6 +15,7 @@ import {
   uploadSentrySourceMaps,
   writeSentryBuildMetadata,
 } from '@daoyuan/cli/sentry';
+import { InvalidDeploymentInputError, invalidInputVariables } from '@daoyuan/cli/target';
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import { withoutBuildCacheCredentials, workersBuildCache } from '@daoyuan/workers-builds/cache';
 import { assertWorkersBuildNodeRuntime } from '@daoyuan/workers-builds/node-runtime';
@@ -67,12 +68,12 @@ export function parseWikiWorkersBuildInput(
   input.NEXT_PUBLIC_LEGACY_ORIGINS ??= '';
   input.APPLAUSE_ALLOWED_ORIGINS ??= '';
   const parsed = buildInputSchema.safeParse(input);
-  if (
-    !parsed.success
-    || parsed.data.NEXT_PUBLIC_SITE_URL
-      !== parsed.data.NEXT_PUBLIC_CANONICAL_ORIGIN
-  ) {
-    throw new Error('Invalid Wiki Workers Builds input');
+  if (!parsed.success) {
+    throw new InvalidDeploymentInputError('Wiki Workers Builds', invalidInputVariables(parsed.error), { cause: parsed.error });
+  }
+  // A Wiki build serves exactly its canonical origin.
+  if (parsed.data.NEXT_PUBLIC_SITE_URL !== parsed.data.NEXT_PUBLIC_CANONICAL_ORIGIN) {
+    throw new InvalidDeploymentInputError('Wiki Workers Builds', ['NEXT_PUBLIC_SITE_URL', 'NEXT_PUBLIC_CANONICAL_ORIGIN']);
   }
   return parsed.data;
 }

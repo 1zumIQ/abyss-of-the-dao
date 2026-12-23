@@ -2,7 +2,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
 import * as Effect from 'effect/Effect';
-import { parse as parseJsonc } from 'jsonc-parser';
+import { parse as parseJsonc, printParseErrorCode, type ParseError } from 'jsonc-parser';
 import { z } from 'zod';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -26,17 +26,29 @@ export function generatedWranglerConfigPath(projectRoot: string): string {
   return resolve(projectRoot, 'dist/server/wrangler.json');
 }
 
+function isMissing(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException).code === 'ENOENT';
+}
+
 const generatedWranglerConfig = Effect.fn('workers-builds.read-generated-config')(function* (
   artifact: WorkersBuildArtifact,
 ): Effect.fn.Return<GeneratedWranglerConfig, unknown> {
-  const source = yield* portStep(() => readFile(generatedWranglerConfigPath(artifact.projectRoot), 'utf8'));
-  const errors: Array<{ error: number; offset: number; length: number }> = [];
+  const source = yield* portStep(() => readFile(generatedWranglerConfigPath(artifact.projectRoot), 'utf8'), (cause) => new Error(
+    `Generated ${artifact.label} Workers Builds configuration is unavailable${isMissing(cause) ? ': the build did not write it' : ''}`,
+    { cause },
+  ));
+  const errors: ParseError[] = [];
   const decoded: unknown = parseJsonc(source, errors, { allowTrailingComma: true });
-  const parsed = generatedWranglerConfigSchema.safeParse(decoded);
-  if (errors.length > 0 || !parsed.success) {
-    return yield* Effect.fail(new Error(`Generated ${artifact.label} Workers Builds configuration is invalid`));
+  const [syntaxError] = errors;
+  if (syntaxError) {
+    return yield* Effect.fail(new Error(
+      `Generated ${artifact.label} Workers Builds configuration is invalid: ${printParseErrorCode(syntaxError.error)} at offset ${syntaxError.offset}`,
+    ));
   }
-  return parsed.data;
+  return yield* Effect.try({
+    try: () => generatedWranglerConfigSchema.parse(decoded),
+    catch: (cause) => new Error(`Generated ${artifact.label} Workers Builds configuration is invalid`, { cause }),
+  });
 });
 
 export function readGeneratedWranglerConfig(
@@ -91,15 +103,20 @@ export function assertWorkersBuildArtifact(
       ] as const,
       catch: (error) => error,
     });
+    const unavailable = (reason: string, cause?: unknown) => new Error(
+      `Generated ${artifact.label} Workers Builds artifact is unavailable: ${reason}`,
+      { cause },
+    );
+    const entry = (part: string, path: string) => portStep(() => stat(path), (cause) => unavailable(
+      `the ${part} ${isMissing(cause) ? 'is missing' : 'cannot be read'}`,
+      cause,
+    ));
     const [main, assets] = yield* Effect.all([
-      portStep(() => stat(mainPath)),
-      portStep(() => stat(assetsPath)),
-    ], { concurrency: 'unbounded' }).pipe(Effect.mapError((cause) => (
-      new Error(`Generated ${artifact.label} Workers Builds artifact is unavailable`, { cause })
-    )));
-    if (!main.isFile() || !assets.isDirectory()) {
-      return yield* Effect.fail(new Error(`Generated ${artifact.label} Workers Builds artifact is unavailable`));
-    }
+      entry('Worker entry', mainPath),
+      entry('asset directory', assetsPath),
+    ], { concurrency: 'unbounded' });
+    if (!main.isFile()) return yield* Effect.fail(unavailable('the Worker entry is not a file'));
+    if (!assets.isDirectory()) return yield* Effect.fail(unavailable('the asset directory is not a directory'));
   }));
 }
 
