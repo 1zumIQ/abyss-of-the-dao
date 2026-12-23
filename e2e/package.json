@@ -28,6 +28,7 @@
     "@daoyuan/embed": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/modal": "workspace:*",
+    "@daoyuan/notifications": "workspace:*",
     "@daoyuan/previewer": "workspace:*",
     "@daoyuan/registry": "workspace:*",
     "@daoyuan/schema": "workspace:*",

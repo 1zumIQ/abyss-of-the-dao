@@ -1371,6 +1371,9 @@ importers:
       '@daoyuan/modal':
         specifier: workspace:*
         version: link:../packages/modal
+      '@daoyuan/notifications':
+        specifier: workspace:*
+        version: link:../packages/notifications
       '@daoyuan/previewer':
         specifier: workspace:*
         version: link:../packages/previewer
