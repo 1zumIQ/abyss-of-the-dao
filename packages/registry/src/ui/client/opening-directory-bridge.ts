@@ -81,7 +81,7 @@ const readUtf8Response = Effect.fn('registry.opening-directory.read-text')(funct
  * Reads the opening directory through Workshop. A caller's `signal` is handed
  * to `fetcher` as is; without one, interrupting the read aborts it.
  */
-export const readOpeningDirectory = Effect.fn('registry.opening-directory.read')(function* (
+const readOpeningDirectory = Effect.fn('registry.opening-directory.read')(function* (
   fetcher: typeof fetch,
   callerSignal?: AbortSignal,
 ): Effect.fn.Return<string, unknown> {

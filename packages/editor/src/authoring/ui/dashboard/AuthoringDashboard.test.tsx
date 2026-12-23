@@ -691,6 +691,8 @@ describe('AuthoringDashboard package actions', () => {
 
   it('reports a committed deletion whose list refresh failed as committed', async () => {
     projection.refreshFails = true;
+    // The list read that failed is reported beside the committed deletion.
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     render(<DashboardHarness dashboard={dashboardOf(dashboardPackage({}))} />);
     const dialog = await openDeleteDialog();
 
@@ -701,6 +703,7 @@ describe('AuthoringDashboard package actions', () => {
     const report = screen.getByText(/delete_unpublished_package/u);
     expect(report).toHaveTextContent('committed');
     expect(report).toHaveTextContent(packageId);
+    expect(reported).toHaveBeenCalledOnce();
   });
 
   describe.each([
