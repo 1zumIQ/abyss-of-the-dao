@@ -1,5 +1,6 @@
 import 'server-only';
 
+import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
 import { z } from 'zod';
@@ -1088,7 +1089,7 @@ export function runWikiGenerationLane(
       );
     }
 
-    const recordInterruption = Effect.fn('wiki-authoring.record-lane-interruption')(function* (error: unknown) {
+    const recordInterruption = Effect.fn('wiki-authoring.record-lane-interruption')(function* () {
       // The run's record must not wait on entries this lane will never settle.
       yield* workflowStep(step, 'record interruption', POLICIES.persistence, Effect.gen(function* () {
         yield* portStep(() => runtime.failPending({ runId: input.runId, lane: input.lane, reason: 'interrupted' }));
@@ -1107,7 +1108,6 @@ export function runWikiGenerationLane(
         startedAt,
         finishedAt: spent?.finishedAt ?? runtime.now(),
       });
-      return yield* Effect.fail(error);
     });
 
     const releaseAgent = workflowStep(step, 'release agent', POLICIES.persistence, Effect.gen(function* () {
@@ -1119,9 +1119,8 @@ export function runWikiGenerationLane(
     );
 
     return yield* runLane.pipe(
-      // A throw in the lane's own code is a failure too: it is recorded like any other.
-      Effect.catchDefect(Effect.fail),
-      Effect.catch(recordInterruption),
+      // A throw in the lane's own code interrupts it too, and leaves as the bug it is.
+      Effect.tapCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.void : recordInterruption())),
       Effect.ensuring(releaseAgent),
     );
   }));

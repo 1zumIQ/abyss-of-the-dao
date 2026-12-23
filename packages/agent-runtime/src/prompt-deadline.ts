@@ -6,6 +6,7 @@ import type { z } from 'zod';
 import { agentPromptTimedOut } from '@daoyuan/agent-runtime/conversation';
 import type { AgentDuration } from '@daoyuan/agent-runtime/model-retry';
 import * as Effect from 'effect/Effect';
+import { recordFailureRun } from '@daoyuan/effect-kit/failure-run';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
@@ -66,9 +67,11 @@ export function promptWithDeadline<Schema extends z.ZodObject>(
         if (!agentPromptTimedOut(error) || now() < deadline) return Effect.void;
         const { submissionId } = error as Error & Readonly<{ submissionId: string }>;
         return portStep(() => agent.cancelSubmission(submissionId, AGENT_PROMPT_DEADLINE_REASON)).pipe(
-          // Think's own cancel-on-timeout drops this failure too: the caller settles Think's timeout either way
-          // and cannot act on a cancellation that failed, even one that threw before it returned.
-          Effect.ignore,
+          // The caller settles Think's timeout either way. A cancellation that failed leaves the
+          // submission running, so its error goes with the timeout for the caller's report.
+          Effect.catch((cancelError) => Effect.sync(() => {
+            recordFailureRun(error, { kind: 'failure', related: [cancelError] });
+          })),
         );
       }),
     );

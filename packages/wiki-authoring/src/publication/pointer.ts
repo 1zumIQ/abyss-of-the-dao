@@ -49,7 +49,7 @@ export function createWikiCatalogPointerPort(service: WikiCatalogPointerService)
         const json = yield* portStep(() => service.read());
         if (json === null) return null;
         const decoded = wikiCurrentPointerCodec.safeDecodeJson(json);
-        if (!decoded.success) return yield* Effect.fail(new Error('The Wiki answered an invalid catalog pointer'));
+        if (!decoded.success) return yield* Effect.fail(new Error('The Wiki answered an invalid catalog pointer', { cause: decoded.error }));
         return decoded.data.data.catalog;
       }));
     },
@@ -57,7 +57,7 @@ export function createWikiCatalogPointerPort(service: WikiCatalogPointerService)
       return runPromise(Effect.gen(function* () {
         const answer = yield* portStep(() => service.advance(wikiCatalogPointerAdvanceCodec.encodeJson({ from, to })));
         const decoded = wikiCatalogPointerAdvanceResultCodec.safeDecodeJson(answer);
-        if (!decoded.success) return yield* Effect.fail(new Error('The Wiki answered an invalid catalog pointer advance'));
+        if (!decoded.success) return yield* Effect.fail(new Error('The Wiki answered an invalid catalog pointer advance', { cause: decoded.error }));
         const { outcome, catalog } = decoded.data.data;
         if (outcome === 'conflict') return yield* Effect.fail(new WikiCatalogPointerConflictError(catalog));
       }));

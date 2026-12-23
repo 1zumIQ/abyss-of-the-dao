@@ -935,7 +935,9 @@ whose `wiki.image.source_fetch` and `wiki.image.source_body` phase durations are
 measured on the same clock. Sandbox failures are tagged: `SandboxProcessFailed`
 (`reason` `exec_rejected`, `output_missing`, `output_read_failed`,
 `exit_unknown`), `SandboxSetupFailed` (`step`, `reason` `exited` or `timed_out`,
-`exitCode`), `SandboxDocumentOperationFailed` and `SandboxUnavailable`
+`exitCode`), `SandboxDocumentOperationFailed` (`stage` `document_read` or
+`document_search`, `reason` `exited`, `timed_out` or `output_truncated`) and
+`SandboxUnavailable`
 (`image_not_configured`, `archive_missing`, `container_stopped`).
 
 **What the Workers now record.** `@daoyuan/monitoring/invocation` gives each
