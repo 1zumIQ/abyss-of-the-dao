@@ -34,6 +34,7 @@ import {
   saveRelationsSection,
   type AuthoringRelationTarget,
 } from '../../api/relations';
+import { AuthoringFailureReport } from '../../components/AuthoringFailureReport';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
 import {
   useAutosave,
@@ -649,6 +650,7 @@ export function RelationsEditor({
               ) : searchMessage ? (
                 <div className="c-relations-search-error">
                   <p className="c-relations-hint is-error" id="relation-search-error" role="alert">{searchMessage}</p>
+                  <AuthoringFailureReport error={searchState.error} operation="list_targets" />
                   <Button
                     onClick={() => { retryRead(() => searchState.mutate()); }}
                     size="sm"

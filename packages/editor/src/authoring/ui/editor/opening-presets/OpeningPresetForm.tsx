@@ -29,7 +29,7 @@ import {
   OpeningCompanionList,
   OpeningFortuneFields,
   OpeningTechniqueFields,
-  type CompanionSource,
+  type CompanionEntryNames, type CompanionSource,
 } from './OpeningListFields';
 import { OpeningCharacterFields, OpeningCurrentCompanionFields } from './OpeningTextFields';
 import { messages } from './messages';
@@ -93,7 +93,7 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
   /** The preset's own mode, or for a partial combination, which has none, the mode its preview uses. */
   mode: Mode;
   onPreviewMode: (mode: Mode) => void;
-  entryNames: readonly string[] | null;
+  entryNames: CompanionEntryNames;
   otherCompanions: readonly CompanionSource[];
   onLoadEntries: () => void;
 }>) {

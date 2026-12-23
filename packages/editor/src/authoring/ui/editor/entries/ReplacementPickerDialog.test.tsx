@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +9,7 @@ import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import type { RegistryTarget } from '@daoyuan/registry/domain/contracts';
 
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { messages } from './messages';
 import type { EntryListItem } from './entry-collection';
 import { ReplacementPickerDialog } from './ReplacementPickerDialog';
@@ -73,6 +74,21 @@ function renderPicker(props: Partial<Parameters<typeof ReplacementPickerDialog>[
 }
 
 describe('ReplacementPickerDialog', () => {
+  it('tells a failed package search from one without matches', async () => {
+    api.searchRegistryTargets.mockRejectedValue(new WorkshopDataError('request-failed', 'offline'));
+    renderPicker();
+    await clock.advance(500);
+
+    const alert = await screen.findByRole('alert');
+    expect(screen.queryByText(t('replacementpicker.noOwners'))).toBeNull();
+
+    api.searchRegistryTargets.mockResolvedValue([core()]);
+    fireEvent.click(within(alert).getByRole('button', { name: t('replacemententry.retry') }));
+
+    expect(await screen.findByRole('button', { name: /DaoYuan Core/u })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('chooses a core entry of an exact version by its stable identity', async () => {
     // No typing delays: only the search debounce runs on the Effect test clock.
     const user = userEvent.setup({ delay: null });

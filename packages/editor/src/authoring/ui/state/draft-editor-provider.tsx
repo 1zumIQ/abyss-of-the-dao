@@ -30,7 +30,11 @@ import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 import { fork, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
-import { isWorkshopDataPaused } from '@daoyuan/workshop-client/data';
+import {
+  isRetryableWorkshopDataError,
+  isWorkshopDataPaused,
+  workshopDataMismatch,
+} from '@daoyuan/workshop-client/data';
 import type { WorkshopAuthorValidationRunTransportV1 } from '@daoyuan/validation/domain';
 import {
   sessionHistoryMarker,
@@ -40,6 +44,8 @@ import {
 } from '@daoyuan/workshop-client/browser/session-history';
 
 import { getEditorShell } from '../api/editor-shell';
+import { authoring } from '../api/request';
+import { VALIDATION_POLL_MAX_ERRORS } from '../editor/data/validation-polling';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import { DraftWebMcpProvider } from '../webmcp/DraftWebMcpProvider';
 import { reportDraftNavigationReplayFailure } from './unanswered-failures';
@@ -159,9 +165,6 @@ function savePendingSections(coordinator: DraftMutationCoordinator): Effect.Effe
   });
 }
 
-/** A shared read's failure reaches every caller that joins it. */
-function callersReceiveFailure(): void {}
-
 const PUBLICATION_POLL_INTERVAL = '5 seconds';
 
 /**
@@ -179,18 +182,23 @@ const waitForCanceledNavigationToSettle: Effect.Effect<void> = Effect.callback<v
 /**
  * Refreshes the editor in the background. A failed read keeps the read model
  * the author already sees, and focus, reconnecting and the next publication
- * poll each read again, so the failure needs nothing more here.
+ * poll each read again. The lifecycle store counts it for the publication card.
  */
 function refreshInBackground(refreshEditor: () => Promise<unknown>): Effect.Effect<void> {
   // The author keeps the read model on screen, and the next trigger reads again.
   return Effect.tryPromise(() => refreshEditor()).pipe(Effect.catch(() => Effect.void));
 }
 
+/** Reads of the editor that failed since the last one that succeeded. */
+type EditorReadFailure = Readonly<{ error: unknown; consecutive: number }>;
+
 type DraftEditorContextValue = Readonly<{
   coordinator: DraftMutationCoordinator;
   editor: WorkshopAuthoringEditorReadModelV1 | null;
   replaceEditor: (editor: WorkshopAuthoringEditorReadModelV1) => boolean;
   refreshEditor: (fresh?: boolean) => Promise<WorkshopAuthoringEditorReadModelV1>;
+  publicationReadFailure: Readonly<{ error: unknown }> | null;
+  retryPublicationRead: () => void;
   applyReleaseCommand: (result: DraftReleaseCommandResult) => void;
   /** The validation run returned by the latest committed release command. */
   committedValidationRun: Readonly<{ run: WorkshopAuthorValidationRunTransportV1 }> | null;
@@ -206,6 +214,7 @@ const DraftEditorContext = createContext<DraftEditorContextValue | null>(null);
 class DraftEditorLifecycleStore {
   readonly #draftId: string;
   #editor: WorkshopAuthoringEditorReadModelV1 | null;
+  #readFailure: EditorReadFailure | null = null;
   #refreshGeneration = 0;
   readonly #runner: EffectRunner;
   #refresh: Readonly<{
@@ -226,6 +235,8 @@ class DraftEditorLifecycleStore {
 
   readonly getSnapshot = () => this.#editor;
 
+  readonly getReadFailure = () => this.#readFailure;
+
   readonly subscribe = (listener: () => void) => {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
@@ -235,10 +246,25 @@ class DraftEditorLifecycleStore {
     let refresh = this.#refresh;
     if (fresh || !refresh || refresh.generation !== this.#refreshGeneration) {
       const generation = ++this.#refreshGeneration;
-      // Every caller of this read joins it and receives its failure.
-      const request = fork(portStep(() => getEditorShell(this.#draftId)), {
+      const request = fork(portStep(() => getEditorShell(this.#draftId)).pipe(
+        Effect.filterOrFail(
+          (next) => next.draft.draftId === this.#draftId,
+          () => workshopDataMismatch(
+            'The editor read answered with another Draft',
+            authoring('get_editor_shell'),
+            { code: 'DRAFT_IDENTITY_MISMATCH' },
+          ),
+        ),
+        Effect.tap(() => Effect.sync(() => { this.#setReadFailure(null); })),
+      ), {
         runner: this.#runner,
-        onFailure: callersReceiveFailure,
+        // Every caller of this read joins it and receives its failure too.
+        onFailure: ({ primary }) => {
+          this.#setReadFailure({
+            error: primary?.error,
+            consecutive: (this.#readFailure?.consecutive ?? 0) + 1,
+          });
+        },
       });
       request.addObserver(() => {
         if (this.#refresh?.generation === generation) this.#refresh = null;
@@ -254,10 +280,19 @@ class DraftEditorLifecycleStore {
     }))), { runner: this.#runner });
   }
 
+  #setReadFailure(failure: EditorReadFailure | null): void {
+    if (failure === this.#readFailure) return;
+    this.#readFailure = failure;
+    this.#emit();
+  }
+
   replace(
     next: WorkshopAuthoringEditorReadModelV1,
     expectedRevision: number,
   ): boolean {
+    if (next.draft.draftId !== this.#draftId) {
+      throw new Error('The editor page passed another Draft to this provider');
+    }
     this.#refreshGeneration += 1;
     return this.#replaceCurrent(next, expectedRevision);
   }
@@ -266,9 +301,6 @@ class DraftEditorLifecycleStore {
     next: WorkshopAuthoringEditorReadModelV1,
     expectedRevision: number,
   ): boolean {
-    if (next.draft.draftId !== this.#draftId) {
-      throw new Error('Draft editor refresh returned a different Draft identity');
-    }
     if (next.draft.revision !== expectedRevision) return false;
     this.#editor = next;
     this.#emit();
@@ -339,6 +371,21 @@ export function DraftEditorProvider({
     () => coordinator.getSnapshot().revision,
     fresh,
   ), [coordinator, editorLifecycle]);
+  const readFailure = useSyncExternalStore(
+    editorLifecycle.subscribe,
+    editorLifecycle.getReadFailure,
+    editorLifecycle.getReadFailure,
+  );
+  const publicationPending = currentEditor?.stage === 'approved' || currentEditor?.stage === 'publishing';
+  // One lost read is made up by the next poll; a failure that repeats, or that
+  // reading again cannot fix, leaves the author with an outdated status.
+  const publicationReadFailure = publicationPending && readFailure !== null
+    && (readFailure.consecutive >= VALIDATION_POLL_MAX_ERRORS || !isRetryableWorkshopDataError(readFailure.error))
+    ? readFailure
+    : null;
+  const retryPublicationRead = useCallback(() => {
+    fork(refreshInBackground(refreshEditor), { runner });
+  }, [refreshEditor, runner]);
   const { mutate } = useSWRConfig();
   const [committedValidationRun, setCommittedValidationRun] = useState<
     DraftEditorContextValue['committedValidationRun']
@@ -445,6 +492,8 @@ export function DraftEditorProvider({
     editor: currentEditor,
     replaceEditor,
     refreshEditor,
+    publicationReadFailure,
+    retryPublicationRead,
     applyReleaseCommand,
     committedValidationRun,
     shouldDiscardOnUnmount,
@@ -459,8 +508,10 @@ export function DraftEditorProvider({
     currentEditor,
     discardAndReload,
     prepareProtectedNavigation,
+    publicationReadFailure,
     refreshEditor,
     replaceEditor,
+    retryPublicationRead,
     savePendingChanges,
     shouldDiscardOnUnmount,
   ]);
@@ -488,7 +539,6 @@ export function DraftEditorProvider({
 
   // Publication runs on the server; poll until its stage settles, one read at
   // a time, five seconds after the previous read finished.
-  const publicationPending = currentEditor?.stage === 'approved' || currentEditor?.stage === 'publishing';
   useScopedEffect(() => {
     if (!publicationPending) return Effect.void;
     return Effect.sleep(PUBLICATION_POLL_INTERVAL).pipe(
@@ -528,14 +578,10 @@ export function DraftEditorProvider({
     };
     /** Ends a held navigation: its failure is reported, and the guard opens again. */
     const settleHeldNavigation = (replay: Effect.Effect<void, unknown>) => {
-      fork(replay.pipe(
-        Effect.catchDefect(Effect.fail),
-        Effect.catch((error) => Effect.sync(() => { reportDraftNavigationReplayFailure(error); })),
-        Effect.ensuring(Effect.sync(() => {
-          navigationPending.current = false;
-          setFlushPendingNavigation(false);
-        })),
-      ), { runner });
+      fork(replay.pipe(Effect.ensuring(Effect.sync(() => {
+        navigationPending.current = false;
+        setFlushPendingNavigation(false);
+      }))), { runner, onFailure: ({ primary }) => { reportDraftNavigationReplayFailure(primary?.error); } });
     };
 
     const navigation = browserNavigation(window);
@@ -815,6 +861,9 @@ export function useDraftEditorLifecycle() {
     editor: context.editor,
     replaceEditor: context.replaceEditor,
     refreshEditor: context.refreshEditor,
+    /** Set while a publication runs and its status cannot be read. */
+    publicationReadFailure: context.publicationReadFailure,
+    retryPublicationRead: context.retryPublicationRead,
     applyReleaseCommand: context.applyReleaseCommand,
   } as const;
 }

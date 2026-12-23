@@ -33,10 +33,10 @@ export function useDraftResolutionPreviewProjection(
     () => runPromise(Effect.gen(function* () {
       const preview = yield* awaitPort(getDraftResolutionPreview(draftId));
       if (preview.revision !== revision) {
-        throw workshopDataMismatch(
+        return yield* Effect.fail(workshopDataMismatch(
           translate(messages, 'en', "usedraftresolutionpreviewprojection.theDraftVersionForTheDependencyPreviewHasChanged"),
           authoring('get_resolution_preview'),
-        );
+        ));
       }
       return preview;
     })),
@@ -45,9 +45,11 @@ export function useDraftResolutionPreviewProjection(
       revalidateOnReconnect: false,
     },
   );
+  const error: unknown = state.error;
   return {
     ...state,
-    data: shouldWithdrawWorkshopData(state.error) ? undefined : state.data,
+    error,
+    data: shouldWithdrawWorkshopData(error) ? undefined : state.data,
   };
 }
 
@@ -70,9 +72,11 @@ export function useRegistryTargetSearch(query: string) {
     () => searchRegistryTargets(debounced),
     { keepPreviousData: false },
   );
+  const error: unknown = state.error;
   return {
     ...state,
-    data: shouldWithdrawWorkshopData(state.error) ? undefined : state.data,
+    error,
+    data: shouldWithdrawWorkshopData(error) ? undefined : state.data,
     normalizedQuery,
     isLoading: normalizedQuery !== '' && (!ready || state.isLoading),
   };

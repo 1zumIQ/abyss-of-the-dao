@@ -19,10 +19,11 @@ export function useReplacementOwner(draftId: string, ownerId: string, locale: Lo
   const { search, target } = useRelationTarget(ownerId);
   const label = target === undefined ? ownerId : targetLabel(target, locale);
   const versions = target?.availableVersions ?? [];
-  const relations = useDraftRelations(draftId);
+  const declarations = useDraftRelations(draftId);
+  const { relations } = declarations;
   const declaredRange = relations?.dependencies[ownerId];
   const baseline = replacementOwnerVersion(versions, declaredRange);
-  return { versions, label, search, relations, declaredRange, baseline, defaultVersion: baseline ?? versions[0] ?? null };
+  return { versions, label, search, declarations, relations, declaredRange, baseline, defaultVersion: baseline ?? versions[0] ?? null };
 }
 
 /**
