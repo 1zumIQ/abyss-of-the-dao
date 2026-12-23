@@ -130,6 +130,7 @@ function isGitTrackedSourceFile(pathname: string): boolean {
     });
     return true;
   } catch {
+    // Git exits with an error for an untracked file, and without a repository nothing is tracked.
     return false;
   }
 }
