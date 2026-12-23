@@ -1451,6 +1451,6 @@ describe('ConfigurationWorkbench item details', () => {
     select(QINGYUN);
     await act(async () => loads[0]!.reject());
     expect(screen.getByRole('alert')).toHaveTextContent(graphT('details_temporarily_unavailable'));
-    expect(screen.getByRole('button', { name: 'Copy error' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy diagnostics' })).toBeInTheDocument();
   });
 });

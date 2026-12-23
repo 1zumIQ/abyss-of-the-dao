@@ -17,6 +17,7 @@ const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
 /** Copy owned by @daoyuan/ui's diagnostics disclosure, whose catalog isn't exported. */
 const diagnosticsCopy = {
   summary: 'Diagnostics',
+  sendAutomatically: 'Auto-send error reports',
   copy: 'Copy diagnostics',
   copied: /copied.*copy diagnostics/iu,
 } as const;
@@ -105,7 +106,7 @@ describe('Workshop failure details', () => {
       </DiagnosticsUploadAvailability>);
       fireEvent.click(screen.getByText(diagnosticsCopy.summary, { selector: 'summary' }));
 
-      await act(async () => { fireEvent.click(screen.getByRole('switch', { name: diagnosticsCopy.summary })); });
+      await act(async () => { fireEvent.click(screen.getByRole('switch', { name: diagnosticsCopy.sendAutomatically })); });
       await act(async () => { await Promise.resolve(); });
 
       expect(upload).toHaveBeenCalledOnce();

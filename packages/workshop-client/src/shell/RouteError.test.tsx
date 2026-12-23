@@ -78,7 +78,7 @@ describe('Workshop route error reporting', () => {
     renderRouteError(serverRenderedError());
 
     await openDiagnostics();
-    fireEvent.click(screen.getByRole('switch', { name: 'Diagnostics' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Auto-send error reports' }));
 
     expect(await screen.findByText(/already recorded/iu)).toBeTruthy();
     expect(reporter).not.toHaveBeenCalled();
@@ -91,7 +91,7 @@ describe('Workshop route error reporting', () => {
 
     await openDiagnostics();
     expect(await screen.findByText(/Diagnostic ID: [0-9a-f-]{36}/u)).toBeTruthy();
-    fireEvent.click(screen.getByRole('switch', { name: 'Diagnostics' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Auto-send error reports' }));
 
     await vi.waitFor(() => expect(reporter).toHaveBeenCalledTimes(1));
   });

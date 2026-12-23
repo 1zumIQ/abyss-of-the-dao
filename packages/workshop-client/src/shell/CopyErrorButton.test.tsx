@@ -9,8 +9,8 @@ const nextFailureId = '725f2d27-bf41-4b29-9e11-dc02b01b9794';
 
 /** Copy owned by @daoyuan/ui's diagnostics button, whose catalog isn't exported. */
 const copyErrorCopy = {
-  copy: 'Copy error',
-  copied: /copied.*copy error/iu,
+  copy: 'Copy diagnostics',
+  copied: /copied.*copy diagnostics/iu,
 } as const;
 
 describe('Workshop copy error button', () => {

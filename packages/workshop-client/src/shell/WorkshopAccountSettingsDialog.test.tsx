@@ -42,12 +42,13 @@ const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
 /** Copy owned by @daoyuan/ui's account settings and error reporting sections, whose catalogs aren't exported. */
 const settingsCopy = {
   account: 'Account',
+  autoSendErrorReports: 'Auto-send error reports',
   connected: 'Connected',
   diagnostics: 'Diagnostics',
   language: 'Language',
   reportContents: /stack traces.*Tavern versions.*may be private/u,
-  reportingUnavailable: 'Reporting unavailable',
-  retryLogout: 'Retry',
+  reportingUnavailable: 'Error reporting unavailable',
+  retryLogout: 'Retry sign-out',
   sections: 'Settings sections',
   settingNotSaved: 'Couldn’t save setting',
   signIn: 'Sign in with Discord',
@@ -76,7 +77,7 @@ async function openAccountError(): Promise<void> {
 
 async function openDiagnostics(): Promise<HTMLElement> {
   fireEvent.click(screen.getByRole('button', { name: settingsCopy.diagnostics }));
-  return screen.getByRole('switch', { name: settingsCopy.diagnostics });
+  return screen.getByRole('switch', { name: settingsCopy.autoSendErrorReports });
 }
 
 type AuthPorts = NonNullable<BrowserAuthFacadeOptions['ports']>;

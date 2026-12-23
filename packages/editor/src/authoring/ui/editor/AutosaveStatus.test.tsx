@@ -236,7 +236,7 @@ describe('AutosaveStatus failure send', () => {
     const details = await screen.findByRole('dialog', { name: t('autosavestatus.saveDidNotComplete') });
     fireEvent.click(within(details).getByText(diagnostics, { selector: 'summary' }));
 
-    await act(async () => { fireEvent.click(within(details).getByRole('switch', { name: diagnostics })); });
+    await act(async () => { fireEvent.click(within(details).getByRole('switch', { name: 'Auto-send error reports' })); });
 
     expect(details).toHaveTextContent(failureId);
     await waitFor(() => expect(reporter.reports.at(-1)?.failure).toMatchObject({

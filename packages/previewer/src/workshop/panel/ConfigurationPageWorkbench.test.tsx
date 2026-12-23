@@ -180,7 +180,7 @@ describe('ConfigurationPageWorkbench on the desktop', () => {
     render(<>{result.current.poolNotice}</>);
     expect(screen.getAllByRole('status').map((line) => line.textContent))
       .toEqual(expect.arrayContaining([t('pool.fallback'), t('originals.unavailable')]));
-    expect(screen.getAllByRole('button', { name: 'Copy error' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Copy diagnostics' })).toHaveLength(1);
   });
 
   it('marks the card and core stats empty until they are known', () => {

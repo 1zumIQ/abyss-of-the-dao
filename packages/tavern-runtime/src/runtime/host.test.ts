@@ -1968,7 +1968,7 @@ describe('Workshop Tavern parent host', () => {
     const statusFrame = modal.querySelector<HTMLIFrameElement>(
       'iframe[title="DaoYuan service status"]',
     );
-    const ipCheck = modal.querySelector<HTMLImageElement>('img[alt="ip-check"]');
+    const ipCheck = modal.querySelector<HTMLImageElement>('img[alt="Current IP address"]');
     expect(statusFrame?.src).toBe(
       'https://status.daoyuan.mayuworld.com/badge?theme=light',
     );

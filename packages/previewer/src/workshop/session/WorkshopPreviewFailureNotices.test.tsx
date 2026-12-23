@@ -69,7 +69,7 @@ describe('Workshop preview failure feedback', () => {
     renderWithNotices(notices(unavailable, { ...actionError, failureId: actionFailureId }));
     // The copy button's name belongs to @daoyuan/ui's diagnostics catalog, which the package keeps private.
     await act(async () => {
-      fireEvent.click(within(toast()!).getByRole('button', { name: 'Copy error', hidden: true }));
+      fireEvent.click(within(toast()!).getByRole('button', { name: 'Copy diagnostics', hidden: true }));
     });
     expect(writeText).toHaveBeenCalledOnce();
     const copied = writeText.mock.calls[0]![0];
@@ -90,7 +90,7 @@ describe('Workshop preview failure feedback', () => {
         {notices(idle, { ...actionError, details: { failureId: actionFailureId, upload } })}
       </DiagnosticsUploadAvailability></ToastProvider>);
 
-      await act(async () => { fireEvent.click(within(toast()!).getByRole('switch', { name: 'Diagnostics', hidden: true })); });
+      await act(async () => { fireEvent.click(within(toast()!).getByRole('switch', { name: 'Auto-send error reports', hidden: true })); });
       await act(async () => { await Promise.resolve(); });
 
       expect(upload).toHaveBeenCalledOnce();

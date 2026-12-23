@@ -127,7 +127,7 @@ describe('ConsumerMissingContent', () => {
         'Code: WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE',
       ]) expect(report).toHaveTextContent(line);
 
-      await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'Diagnostics' })); });
+      await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'Auto-send error reports' })); });
       await act(async () => { await Promise.resolve(); });
 
       expect(reporter.reports).toHaveLength(1);

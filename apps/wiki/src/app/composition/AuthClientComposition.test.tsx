@@ -993,7 +993,7 @@ describe('AuthProvider', () => {
       blockedOpen.mockRestore();
       blockedDelete.mockRestore();
       await userEvent.click(screen.getByRole('button', { name: 'View Account error' }));
-      await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Retry sign-out' }));
       await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
       await expectSignedOutOfDpop();
     });
@@ -1101,7 +1101,7 @@ describe('AuthProvider', () => {
       });
 
       expect(await screen.findByText(
-        /Update it or your system/u,
+        /Update TauriTavern or your system/u,
       )).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: chrome('signInToViewNotifications') })).toBeInTheDocument();
       expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated');

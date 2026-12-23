@@ -40,7 +40,7 @@ const t = (key: keyof typeof packageInstallMessages.en, parameters?: MessagePara
 
 const close = translate(uiMessages, 'en', 'close');
 // The copy button's catalog is private to @daoyuan/ui's diagnostics component.
-const copyError = 'Copy error';
+const copyError = 'Copy diagnostics';
 
 const failurePresentation = { title: 'Directory unavailable fixture', description: 'Directory content could not be verified fixture' };
 
