@@ -13,14 +13,15 @@ import { createWorkshopBlobReadPlatform } from '#workshop/provider/blob-read';
 const reader = createScriptReviewAnalysisReader({
   attempts: createDrizzleScriptReviewAttemptPersistence(),
   evidence: createDrizzleScriptReviewDecisionEvidencePersistence(),
-  onReportUnavailable(error, attempt) {
+  onUnavailable(error, { part, attemptId, submissionId }) {
     reportWorkshopFailure(error, {
       level: 'warning',
       boundary: 'next-request',
       subsystem: 'script_review',
-      operation: 'read_script_review_report',
-      actionId: attempt.attemptId,
-      workItemId: attempt.submissionId,
+      operation: part === 'report' ? 'read_script_review_report' : 'read_script_review_facts',
+      stage: part,
+      ...(attemptId === undefined ? {} : { actionId: attemptId }),
+      workItemId: submissionId,
     });
   },
 });

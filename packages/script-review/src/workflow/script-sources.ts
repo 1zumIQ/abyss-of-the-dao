@@ -9,6 +9,7 @@ import type {
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
+import { reportScriptReviewStageFailure, ScriptReviewStageIncident } from './stage-incident';
 import {
   SCRIPT_REVIEW_REPLACEMENT_ORIGINAL_UNAVAILABLE,
   SCRIPT_REVIEW_REPLACEMENT_PATCH_INVALID,
@@ -52,7 +53,17 @@ function coversVerifiedScripts(
     && scripts.every(({ entryId }, index) => entryId === input.scriptEntryIds[index]);
 }
 
-function unread(code: ScriptReviewPersistenceFailureCode | 'source_unavailable'): SourceUnread {
+/**
+ * The finite failure a stage returns for a source it could not read. What the
+ * read answered is recorded here, since the stage's step output keeps only
+ * the finite failure.
+ */
+function unread(
+  input: ScriptReviewStageInput,
+  code: ScriptReviewPersistenceFailureCode | 'scripts_changed',
+  cause?: unknown,
+): SourceUnread {
+  reportScriptReviewStageFailure(new ScriptReviewStageIncident('source', code, { cause }), input);
   const reason = code === 'replacement_original_unavailable' || code === 'replacement_patch_invalid'
     ? code
     : 'source_unavailable';
@@ -70,10 +81,10 @@ export const readScriptReviewSubject = Effect.fn('script-review.read-subject')(f
       { submissionId: input.submissionId, expectedSnapshotHash: input.snapshotHash },
     )
   )));
-  if (!opened.ok) return unread(opened.code);
+  if (!opened.ok) return unread(input, opened.code, opened.cause);
   const read = yield* portStep(() => opened.value());
-  if (!read.ok) return unread(read.code);
-  return coversVerifiedScripts(read.value.scripts, input) ? { ok: true, value: read.value } : unread('source_unavailable');
+  if (!read.ok) return unread(input, read.code, read.cause);
+  return coversVerifiedScripts(read.value.scripts, input) ? { ok: true, value: read.value } : unread(input, 'scripts_changed');
 });
 
 /**

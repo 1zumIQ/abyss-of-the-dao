@@ -33,7 +33,6 @@ import type {
   ScriptReviewAnalysisRun,
   ScriptReviewAttempt,
   ScriptReviewAttemptPersistence,
-  ScriptReviewPersistenceFailureCode,
   ScriptReviewPersistenceResult,
   ScriptReviewReportDescriptor,
   SettleScriptReviewAttemptRecord,
@@ -52,6 +51,7 @@ import * as Fiber from 'effect/Fiber';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 
 import {
   buildScriptReviewClassification,
@@ -141,20 +141,11 @@ const FAILURES = {
   reportWriteFailed: failure('SCRIPT_REVIEW_REPORT_WRITE_FAILED', true, 'The analysis report could not be saved'),
 } as const;
 
-function stageError(stage: ScriptReviewAnalysisStage): ScriptReviewStageFailure {
-  return failure(
-    scriptReviewStageFailureCode(stage, 'FAILED'),
-    true,
-    `The ${STAGE_LABELS[stage]} could not be completed`,
-  );
-}
-
-function stageOutputInvalid(stage: ScriptReviewAnalysisStage): ScriptReviewStageFailure {
-  return failure(
-    scriptReviewStageFailureCode(stage, 'OUTPUT_INVALID'),
-    false,
-    `The ${STAGE_LABELS[stage]} returned invalid results`,
-  );
+/** What the attempt records for a stage that failed instead of returning its own failure. */
+function stageFailure(stage: ScriptReviewAnalysisStage, error: unknown): ScriptReviewStageFailure {
+  return error instanceof ScriptReviewStageOutputInvalid
+    ? failure(scriptReviewStageFailureCode(stage, 'OUTPUT_INVALID'), false, `The ${STAGE_LABELS[stage]} returned invalid results`)
+    : failure(scriptReviewStageFailureCode(stage, 'FAILED'), true, `The ${STAGE_LABELS[stage]} could not be completed`);
 }
 
 type StageResult<Output> = ScriptReviewOptionalStageResult<Output> | ScriptReviewNotAttempted;
@@ -166,9 +157,6 @@ const BYPASSED: ScriptReviewNotAttempted = Object.freeze({
   detail: 'Bypassed by an administrator',
   failure: failure('SCRIPT_REVIEW_STAGE_BYPASSED', true, 'Bypassed by an administrator'),
 });
-type Persisted<Value> =
-  | Readonly<{ ok: true; value: Value }>
-  | Readonly<{ ok: false; code: ScriptReviewPersistenceFailureCode }>;
 type SavedReport =
   | Readonly<{ report: ScriptReviewReportDescriptor; failure: null }>
   | Readonly<{ report: null; failure: ScriptReviewStageFailure }>;
@@ -195,11 +183,6 @@ function agentConfigurationValid(configuration: ScriptReviewAgentConfiguration):
     : scriptReviewStageFailureSchema.safeParse(configuration.failure).success;
 }
 
-/** Workflow step output is serialized, so a persistence cause stays in this invocation. */
-function withoutCause<Value>(result: ScriptReviewPersistenceResult<Value>): Persisted<Value> {
-  return result.ok ? result : { ok: false, code: result.code };
-}
-
 /**
  * The attempt a `start analysis` step recorded, which a replayed run reads
  * back. Outputs recorded before retries named their initiator and bypassed
@@ -216,26 +199,47 @@ function replayedAttempt(recorded: RecordedAttempt): ScriptReviewAttempt {
   };
 }
 
-/** A stage result as recorded, or `null` when the stage broke its output contract. */
+/** A stage, or the recorded output a replay read back, that broke its contract. The reason names the broken part. */
+class ScriptReviewStageOutputInvalid extends Error {
+  readonly _tag = 'ScriptReviewStageOutputInvalid';
+
+  constructor(
+    readonly reason: 'failure_invalid' | 'detail_invalid' | 'output_mismatch' | 'output_malformed' | 'configuration_invalid',
+    options?: ErrorOptions,
+  ) {
+    super('Script Review stage output is invalid', options);
+    this.name = 'ScriptReviewStageOutputInvalid';
+  }
+}
+
+/** A stage result as recorded; it throws when the stage broke its output contract. */
 function acceptStageResult<Output, Accepted>(
   result: StageResult<Output>,
   accept: (output: Output) => Accepted | null,
-): StageAttempt<Accepted> | null {
-  if (result.outcome === 'failed') {
-    return scriptReviewStageFailureSchema.safeParse(result.failure).success ? result : null;
+): StageAttempt<Accepted> {
+  if ((result.outcome === 'failed' || result.outcome === 'not_attempted')
+    && !scriptReviewStageFailureSchema.safeParse(result.failure).success) {
+    throw new ScriptReviewStageOutputInvalid('failure_invalid');
   }
-  if (result.outcome === 'not_attempted') {
-    return scriptReviewStageDetailSchema.safeParse(result.detail).success
-      && scriptReviewStageFailureSchema.safeParse(result.failure).success
-      ? result
-      : null;
+  if (result.outcome === 'failed') return result;
+  if ((result.outcome === 'not_attempted' || result.detail !== undefined)
+    && !scriptReviewStageDetailSchema.safeParse(result.detail).success) {
+    throw new ScriptReviewStageOutputInvalid('detail_invalid');
   }
-  if (result.detail !== undefined && !scriptReviewStageDetailSchema.safeParse(result.detail).success) {
-    return null;
-  }
-  if (result.outcome === 'not_applicable') return result;
+  if (result.outcome !== 'succeeded') return result;
   const output = accept(result.output);
-  return output === null ? null : { ...result, output };
+  if (output === null) throw new ScriptReviewStageOutputInvalid('output_mismatch');
+  return { ...result, output };
+}
+
+/** Runs a check over output of unknown shape; a check that throws on it rejects it too. */
+function checkStageOutput<Accepted>(check: () => Accepted): Effect.Effect<Accepted, ScriptReviewStageOutputInvalid> {
+  return Effect.try({
+    try: check,
+    catch: (cause) => (cause instanceof ScriptReviewStageOutputInvalid
+      ? cause
+      : new ScriptReviewStageOutputInvalid('output_malformed', { cause })),
+  });
 }
 
 function recordOf(result: StageAttempt<unknown>): ScriptReviewStageRecord {
@@ -384,8 +388,20 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
       name: string,
       span: 'start' | 'settle',
       operation: (transaction: Transaction) => Promise<ScriptReviewPersistenceResult<Value>>,
-    ): Effect.Effect<Persisted<Value>, unknown> {
-      return durable(name, POLICIES.persistence, { span, phase: span }, Effect.map(portStep(() => runTransaction(operation)), withoutCause));
+    ): Effect.Effect<ScriptReviewPersistenceResult<Value>, unknown> {
+      return Effect.suspend(() => {
+        // Step output is serialized, so a refusal's cause is known only to the invocation that ran the step.
+        let cause: unknown;
+        const body = Effect.map(portStep(() => runTransaction(operation)), (result): ScriptReviewPersistenceResult<Value> => {
+          if (result.ok) return result;
+          cause = result.cause;
+          return { ok: false, code: result.code };
+        });
+        return Effect.map(
+          durable(name, POLICIES.persistence, { span, phase: span }, body),
+          (result) => (result.ok ? result : { ...result, cause }),
+        );
+      });
     }
 
     const started = yield* persist('start analysis', 'start', (transaction) => (
@@ -393,7 +409,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
     ));
     if (!started.ok) {
       // A replayed or competing run must not analyse or settle an attempt it does not own.
-      reportFailure(new Error('Script Review analysis attempt was not started'), 'start', {
+      reportFailure(new Error('Script Review analysis attempt was not started', { cause: started.cause }), 'start', {
         code: started.code, level: 'warning',
       });
       return Object.freeze({ attemptId: analysisRun.attemptId, status: 'rejected' as const });
@@ -401,6 +417,18 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
     const attempt = replayedAttempt(started.value);
     subject.workItemId = attempt.submissionId;
     spanAttributes = { ...spanAttributes, 'daoyuan.work_item_id': attempt.submissionId };
+
+    /**
+     * Settles whatever ended a step early, a bug included, as the outcome
+     * `settle` records, so the attempt always reaches settlement. `settle`
+     * reports the failure.
+     */
+    function settleFailure<Result, Settled>(
+      body: Effect.Effect<Result, unknown>,
+      settle: (error: unknown) => Settled,
+    ): Effect.Effect<Result | Settled> {
+      return body.pipe(failWithRecordedDefects, Effect.catch((error) => Effect.sync(() => settle(error))));
+    }
 
     /**
      * Runs one stage to its final outcome, mapping accepted output; `accept`
@@ -412,26 +440,12 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
       runStage: Effect.Effect<StageResult<Output>, unknown>,
       accept: (output: Output) => Accepted | null,
     ): Effect.Effect<StageAttempt<Accepted>> {
-      return runStage.pipe(
-        Effect.map((result): StageAttempt<Accepted> => {
-          let accepted: StageAttempt<Accepted> | null = null;
-          try {
-            accepted = acceptStageResult(result, accept);
-          // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a check that throws on malformed output rejects that output too, and the rejection is reported below under its stage
-          } catch {
-            // See the directive above.
-          }
-          if (accepted === null) {
-            reportFailure(new Error('Script Review stage output is invalid'), stage);
-            return { outcome: 'failed', failure: stageOutputInvalid(stage) };
-          }
-          return accepted;
-        }),
-        Effect.catchDefect(Effect.fail),
-        Effect.catch((error) => Effect.sync((): StageAttempt<Accepted> => {
+      return settleFailure(
+        Effect.flatMap(runStage, (result) => checkStageOutput(() => acceptStageResult(result, accept))),
+        (error): ScriptReviewStageFailed => {
           reportFailure(error, stage);
-          return { outcome: 'failed', failure: stageError(stage) };
-        })),
+          return { outcome: 'failed', failure: stageFailure(stage, error) };
+        },
       );
     }
 
@@ -460,23 +474,18 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
      * never fails: a failed snapshot leaves the Agent unavailable.
      */
     function configureAgent(stageInput: ScriptReviewStageInput): Effect.Effect<ScriptReviewAgentConfiguration> {
-      return durable(
+      return settleFailure(durable(
         'snapshot agent settings',
         POLICIES.persistence,
         { span: 'agent_settings', phase: 'agent_review' },
         portStep(() => stages.configureAgent(stageInput)),
-      ).pipe(
-        Effect.map((configuration): ScriptReviewAgentConfiguration => {
-          if (agentConfigurationValid(configuration)) return configuration;
-          reportFailure(new Error('Script Review agent configuration is invalid'), 'agent_review');
-          return { kind: 'unavailable', failure: stageOutputInvalid('agent_review') };
-        }),
-        Effect.catchDefect(Effect.fail),
-        Effect.catch((error) => Effect.sync((): ScriptReviewAgentConfiguration => {
-          reportFailure(error, 'agent_review');
-          return { kind: 'unavailable', failure: stageError('agent_review') };
-        })),
-      );
+      ).pipe(Effect.flatMap((configuration) => checkStageOutput(() => {
+        if (!agentConfigurationValid(configuration)) throw new ScriptReviewStageOutputInvalid('configuration_invalid');
+        return configuration;
+      }))), (error): ScriptReviewAgentConfiguration => {
+        reportFailure(error, 'agent_review');
+        return { kind: 'unavailable', failure: stageFailure('agent_review', error) };
+      });
     }
 
     const deobfuscateAndScan = Effect.fn('script-review.analysis.deobfuscate-and-scan')(function* (
@@ -694,15 +703,12 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
           }),
         ),
       );
-      return yield* durable('save report', POLICIES.report, {
+      return yield* settleFailure(durable('save report', POLICIES.report, {
         span: 'save_report', phase: 'report', code: FAILURES.reportWriteFailed.code,
-      }, written).pipe(
-        Effect.catchDefect(Effect.fail),
-        Effect.catch((error) => Effect.sync((): SavedReport => {
-          reportFailure(error, 'report', { code: FAILURES.reportWriteFailed.code });
-          return { report: null, failure: FAILURES.reportWriteFailed };
-        })),
-      );
+      }, written), (error): SavedReport => {
+        reportFailure(error, 'report', { code: FAILURES.reportWriteFailed.code });
+        return { report: null, failure: FAILURES.reportWriteFailed };
+      });
     });
 
     const analysis = yield* analyse;
@@ -715,13 +721,10 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
     const releaseAttemptAgent = Effect.suspend(() => {
       const { releaseAgent } = options;
       if (releaseAgent === undefined) return Effect.void;
-      return durable('release agent', POLICIES.persistence, {
+      // The outcome is persisted; leftover Agent state only costs storage.
+      return settleFailure(durable('release agent', POLICIES.persistence, {
         span: 'release_agent', phase: 'release', level: 'warning',
-      }, portStep(() => releaseAgent())).pipe(
-        Effect.catchDefect(Effect.fail),
-        // The outcome is persisted; leftover Agent state only costs storage.
-        Effect.catch((error) => Effect.sync(() => reportFailure(error, 'release', { level: 'warning' }))),
-      );
+      }, portStep(() => releaseAgent())), (error) => reportFailure(error, 'release', { level: 'warning' }));
     });
 
     /**
@@ -731,24 +734,21 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
      */
     function discardOrphanedReport(report: ScriptReviewReportDescriptor | null): Effect.Effect<void> {
       if (report === null) return Effect.void;
-      return durable('discard orphaned report', POLICIES.report, {
+      return settleFailure(durable('discard orphaned report', POLICIES.report, {
         span: 'discard_report', phase: 'discard', level: 'warning',
       }, deleteScriptReviewReport(options.reportStore, {
         packageRecordId: attempt.packageRecordId,
         attemptId: attempt.attemptId,
         submissionId: attempt.submissionId,
         report,
-      })).pipe(
-        Effect.catchDefect(Effect.fail),
-        Effect.catch((error) => Effect.sync(() => reportFailure(error, 'discard', { level: 'warning' }))),
-      );
+      })), (error) => reportFailure(error, 'discard', { level: 'warning' }));
     }
 
     const settled = yield* persist('settle analysis', 'settle', (transaction) => (
       persistence.settleAttempt(transaction, settlement)
     ));
     if (!settled.ok) {
-      reportFailure(new Error('Script Review analysis attempt was not settled'), 'settle', {
+      reportFailure(new Error('Script Review analysis attempt was not settled', { cause: settled.cause }), 'settle', {
         code: settled.code,
         level: 'warning',
       });

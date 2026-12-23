@@ -265,21 +265,18 @@ const readSubmittedScriptEntries = Effect.fn('script-review.read-submitted-scrip
   const { entryContent } = readers;
   if (!entryContent) return failure('data_integrity', new Error('Script Review cannot read entry content resources'));
   const materialized = yield* Effect.gen(function* () {
-    const resolver = entryContent(packageRecordId);
+    const resolver = yield* portStep(() => entryContent(packageRecordId));
     if (!(yield* portStep(() => verifyLegacyEntryContentRecord(stored.envelope, stored, resolver, canonicalJsonIdentity)))) {
-      throw new Error('Frozen submission content does not match its recorded identity');
+      return yield* Effect.fail(new Error('Frozen submission content does not match its recorded identity'));
     }
     return yield* materializeSubmittedEntries(scriptEntries, content.contentVersion, resolver);
-  }).pipe(Effect.catchDefect(Effect.fail), Effect.result);
+  }).pipe(Effect.result);
   if (materialized._tag === 'Failure') return failure('data_integrity', materialized.failure);
   const entries = materialized.success;
   for (const [id, entry] of Object.entries(entries)) {
     if (isWorkshopScriptEntry(entry) && !isWorkshopReplacementEntry(entry)) scripts[id] = entry;
   }
-  const patched = yield* readScriptReviewReplacementBodies(submissionId, { entries }, readers.replacementOriginals?.()).pipe(
-    Effect.catchDefect(Effect.fail),
-    Effect.catch((cause) => Effect.succeed(failure<Readonly<Record<string, ScriptReviewScriptBody>>>('data_integrity', cause))),
-  );
+  const patched = yield* readScriptReviewReplacementBodies(submissionId, { entries }, readers.replacementOriginals?.());
   if (!patched.ok) return patched;
   for (const [entryId, body] of Object.entries(patched.value)) scripts[entryId] = { type: 'script', content: body };
   return Object.freeze({ ok: true, value: { content, scripts } });
