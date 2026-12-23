@@ -197,12 +197,17 @@ describe('the shared Oxlint configuration', () => {
     expect(widened, 'Fix the code, or switch the rules off for the one file that cannot use Effect').toEqual([]);
   });
 
-  it('keeps no baseline for the finished Effect rules', () => {
+  it('keeps no baseline for the finished rules', () => {
+    const finishedRules = shared.overrides.flatMap(({ rules = {} }) => Object.entries(rules)
+      .filter(([, setting]) => Array.isArray(setting) && (setting[1] as { baseline?: boolean } | undefined)?.baseline === false)
+      .map(([rule]) => rule));
+    expect(finishedRules).toEqual(expect.arrayContaining(['daoyuan-errors/no-defect-as-failure', 'daoyuan-errors/no-silent-swallow']));
+
     const recorded = workspaces.flatMap((dir) => {
       const file = path.join(repositoryRoot, dir, 'lint-baseline.json');
       if (!existsSync(file)) return [];
       const baseline = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
-      return Object.keys(baseline).filter((rule) => effectRules.includes(rule)).map((rule) => `${dir}: ${rule}`);
+      return Object.keys(baseline).filter((rule) => finishedRules.includes(rule)).map((rule) => `${dir}: ${rule}`);
     });
 
     expect(recorded).toEqual([]);

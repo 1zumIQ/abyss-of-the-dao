@@ -6,10 +6,10 @@
  * to catch clauses that bind nothing, and to promise rejection handlers
  * (`.catch(fn)` and `.then(onFulfilled, fn)`).
  *
- * `no-silent-swallow` is a ratchet (see ../lint-baseline/baseline.mjs) against
- * catch blocks and rejection handlers that discard a failure.
- * `no-defect-as-failure` is a ratchet against Effect code that hides a bug
- * among its failures, `map-error-keeps-cause` keeps a mapped failure's cause,
+ * `no-silent-swallow` rejects catch blocks and rejection handlers that discard a
+ * failure. `no-defect-as-failure` rejects Effect code that hides a bug among its
+ * failures. Both were ratchets (see ../lint-baseline/baseline.mjs) and still take
+ * their `baseline` option; `map-error-keeps-cause` keeps a mapped failure's cause,
  * and `explained-effect-discard` asks why an Effect loses one.
  */
 import {
