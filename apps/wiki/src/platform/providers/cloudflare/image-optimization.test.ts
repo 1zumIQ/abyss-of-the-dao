@@ -207,12 +207,12 @@ describe('Cloudflare Wiki image optimization', () => {
       {
         event: 'wiki_image_failure', app: 'wiki', failureId: expect.any(String), operation: 'optimize_image',
         stage: 'source_response', ...image,
-        providerStatus: 503, rejection: 'status', contentType: null,
+        providerStatus: 503, rejection: 'status', contentType: null, suppressedRecords: 0,
       },
       {
         event: 'wiki_image_failure', app: 'wiki', failureId: expect.any(String), operation: 'optimize_image',
         stage: 'source_response', ...image,
-        providerStatus: 200, rejection: 'content_type', contentType: 'text/html',
+        providerStatus: 200, rejection: 'content_type', contentType: 'text/html', suppressedRecords: 0,
       },
       {
         event: 'wiki_image_failure', app: 'wiki', failureId: expect.any(String), operation: 'optimize_image',
@@ -233,15 +233,19 @@ describe('Cloudflare Wiki image optimization', () => {
     const fetchSource = vi.fn();
     vi.stubGlobal('fetch', fetchSource);
     const provider = imageEnvironment();
-    const response = await handleWikiImageOptimization(
+    const request = () => handleWikiImageOptimization(
       imageRequest({ width: '750' }),
       { ...provider.environment, DAOYUAN_ASSET_ORIGIN: undefined },
     );
+    const response = await request();
     expect(response?.status).toBe(503);
     expect(fetchSource).not.toHaveBeenCalled();
     const [record] = errors.mock.calls.map(([line]) => JSON.parse(String(line)) as { failureId: string });
-    expect(record).toMatchObject({ event: 'wiki_image_failure', stage: 'config', width: 750 });
+    expect(record).toMatchObject({ event: 'wiki_image_failure', stage: 'config', width: 750, invalidVariables: ['DAOYUAN_ASSET_ORIGIN'] });
     expect(response?.headers.get('X-DaoYuan-Failure-Id')).toBe(record?.failureId);
+    // Every image fails the same way, so the next answer names the same record.
+    expect((await request())?.headers.get('X-DaoYuan-Failure-Id')).toBe(record?.failureId);
+    expect(errors).toHaveBeenCalledOnce();
     errors.mockRestore();
   });
 

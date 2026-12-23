@@ -208,6 +208,7 @@ describe('Gallery data projection', () => {
   });
 
   it('renders an unavailable featured Top N instead of failing when the featured row fails', async () => {
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     readWeekly.mockRejectedValue(new Error('Applause read failed'));
     const { loadVersionGalleryData } = await import('./gallery-data');
     const data = await loadVersionGalleryData('v51');
@@ -215,6 +216,7 @@ describe('Gallery data projection', () => {
     expect(data.source).toEqual({ kind: 'builtin', version: 'v51' });
     expect(data.characters.length).toBeGreaterThan(0);
     expect(data.featuredTop).toEqual({ state: 'unavailable' });
+    expect(warnings).toHaveBeenCalledOnce();
   });
 
   it('reads the current dataset on every render, so a failed read is retried, and preserves the featured row', async () => {

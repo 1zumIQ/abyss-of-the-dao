@@ -49,6 +49,7 @@ export default {
       'effect-kit.ports',
       'effect-kit.run',
       'data.search',
+      'monitoring.failure-reference',
       'content.lore.domain',
       'publishing.agent-knowledge-contracts',
       'content.character.domain',

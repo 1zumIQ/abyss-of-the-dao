@@ -19,7 +19,7 @@ import type { CatalogSearchDocument } from '@daoyuan/search/contracts';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import {
   runSearch,
-  searchUnavailableReason,
+  searchUnavailable,
   sharedSearchLoad,
   type SearchOutcome,
   type SearchProvider,
@@ -293,10 +293,7 @@ export function createOramaSearchProvider<
           hits: [...bestByKey.values()],
         };
       }).pipe(
-        Effect.catch((error) => Effect.succeed<SearchOutcome<TKey, TProvider>>({
-          status: 'unavailable',
-          reason: searchUnavailableReason(error),
-        })),
+        Effect.catch((error) => Effect.succeed(searchUnavailable(error))),
       ), signal);
     },
   });

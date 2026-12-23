@@ -560,7 +560,7 @@ describe('Workshop search', () => {
         [`${shards[0]}.legacy`]: 503,
         ...(expired ? { [`${shards[2]}.orama`]: 410 } : {}),
       });
-      expect(result).toEqual({ status: 'unavailable', reason });
+      expect(result).toMatchObject({ status: 'unavailable', reason });
     });
 
     it('serves only the published leaves for the partitioned kind', async () => {

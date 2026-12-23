@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 
+import { recordFailureRun } from '@daoyuan/effect-kit/failure-run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import type { CatalogSearchEngine, SearchHit } from '@daoyuan/search/ranking';
@@ -27,7 +28,7 @@ import {
   runSearch,
   SearchResourceUnavailableError,
   searchStep,
-  searchUnavailableReason,
+  searchUnavailable,
   sharedSearchLoad,
   type SearchProvider,
 } from '@daoyuan/search/provider';
@@ -93,6 +94,7 @@ export function getArtifactSearchProvider({
   revision,
   resources,
   policy,
+  onDegrade,
 }: Readonly<{
   cacheNamespace: 'browser' | 'server';
   identity: SearchArtifactIdentity;
@@ -100,6 +102,8 @@ export function getArtifactSearchProvider({
   revision: `sha256:${string}`;
   resources: VerifiedSearchArtifacts;
   policy: SearchArtifactPolicy;
+  /** Hears why a scope is searched by substring instead of its index, once per loaded provider. */
+  onDegrade?(error: unknown): void;
 }>): ArtifactSearchProvider {
   const cacheKey = providerCacheKey(cacheNamespace, identity, revision);
   const expectedKeys = new Set(expectedKeysInput);
@@ -121,7 +125,7 @@ export function getArtifactSearchProvider({
     return manifest;
   }), forget);
   function leaf(scope: string, keys: ReadonlySet<string>): ArtifactSearchProvider {
-    return createArtifactLeaf(scope, keys, ensureManifest, resources, policy, forget);
+    return createArtifactLeaf(scope, keys, ensureManifest, resources, policy, forget, onDegrade);
   }
   const provider = policy.documentScope ? createPartitionedProvider(() => Effect.gen(function* () {
     const manifest = yield* Fiber.join(ensureManifest());
@@ -153,10 +157,6 @@ function createPartitionedProvider(
   forget: () => void,
 ): ArtifactSearchProvider {
   const leaves = sharedSearchLoad(load, forget);
-  const unavailable = (error: unknown): Effect.Effect<CatalogSearchOutcome> => Effect.succeed({
-    status: 'unavailable',
-    reason: searchUnavailableReason(error),
-  });
   return {
     preload() {
       // Warm the first shard; a full query loads the remainder with bounded concurrency.
@@ -169,10 +169,10 @@ function createPartitionedProvider(
     search(query, signal, options) {
       return runSearch(Effect.gen(function* (): Effect.fn.Return<CatalogSearchOutcome, unknown> {
         const providers = yield* Fiber.join(leaves()).pipe(Effect.result);
-        if (providers._tag === 'Failure') return yield* unavailable(providers.failure);
+        if (providers._tag === 'Failure') return searchUnavailable(providers.failure);
         // One shard answers as itself, its failure included.
         if (providers.success.length === 1) return yield* searchStep(providers.success[0]!, query, options);
-        return yield* searchShards(providers.success, query, options).pipe(Effect.catch(unavailable));
+        return yield* searchShards(providers.success, query, options).pipe(Effect.catch((error) => Effect.succeed(searchUnavailable(error))));
       }), signal);
     },
   };
@@ -186,7 +186,7 @@ function searchShards(
   return Effect.gen(function* () {
     const hits: SearchHit<string, CatalogSearchEngine>[] = [];
     let provider: CatalogSearchEngine = 'orama';
-    let failed = false;
+    const failures: unknown[] = [];
     for (let offset = 0; offset < providers.length; offset += 2) {
       const results = yield* Effect.forEach(
         providers.slice(offset, offset + 2),
@@ -197,7 +197,7 @@ function searchShards(
         if (result.status === 'unavailable') {
           // A later leaf may still establish that the whole catalog has expired.
           if (result.reason === 'stale-resource') return result;
-          failed = true;
+          failures.push(result.error);
           continue;
         }
         if (result.provider === 'substring') provider = 'substring';
@@ -205,7 +205,11 @@ function searchShards(
         for (const hit of result.hits) hits.push({ ...hit, score: 0 });
       }
     }
-    if (failed) return { status: 'unavailable', reason: 'provider-failed' };
+    if (failures.length > 0) {
+      const [error, ...related] = failures;
+      recordFailureRun(error, { kind: 'failure', related });
+      return searchUnavailable(error);
+    }
     return { status: 'success', provider, hits };
   });
 }
@@ -217,6 +221,7 @@ function createArtifactLeaf(
   resources: VerifiedSearchArtifacts,
   policy: SearchArtifactPolicy,
   forget: () => void,
+  onDegrade: ((error: unknown) => void) | undefined,
 ): ArtifactSearchProvider {
   const primary = createOramaSearchProvider({
     provider: 'orama',
@@ -267,7 +272,7 @@ function createArtifactLeaf(
       Effect.map((documents) => matchCatalogSearchDocumentsSubstring(documents, query, options)),
     ),
   });
-  return createFallbackSearchProvider({ primary, fallback });
+  return createFallbackSearchProvider({ primary, fallback, onDegrade });
 }
 
 export function resetArtifactSearchProvider(

@@ -3344,6 +3344,9 @@ importers:
       '@daoyuan/effect-kit':
         specifier: workspace:*
         version: link:../effect-kit
+      '@daoyuan/monitoring':
+        specifier: workspace:*
+        version: link:../monitoring
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema

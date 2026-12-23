@@ -92,6 +92,8 @@ describe('version app routes', () => {
   });
 
   it('renders the version gallery from server data', async () => {
+    // These pages read no configured Applause store, so each render notes the missing rankings.
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     renderWithProviders(
       await VersionGallery({ version: 'v51' }),
       {

@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { useTranslations } from '@daoyuan/i18n/react';
+import { reportWikiClientFailure } from '@daoyuan/wiki-observability/client';
 import { logoutMessages } from './messages';
 import { useAuth } from '@daoyuan/auth/wiki/client';
 import styles from './logout-control.module.css';
@@ -22,7 +23,11 @@ export function LogoutControl() {
     return runPromise(portStep(() => logout()).pipe(
       Effect.match({
         onSuccess: (cleared) => setState(cleared ? 'success' : 'error'),
-        onFailure: () => setState('error'),
+        // A refused sign-out resolves to false, so a rejection is unexpected.
+        onFailure: (error) => {
+          setState('error');
+          reportWikiClientFailure(error, { operation: 'auth_logout' });
+        },
       }),
     ));
   }

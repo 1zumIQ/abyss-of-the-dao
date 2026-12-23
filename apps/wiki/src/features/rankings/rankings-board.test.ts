@@ -104,13 +104,22 @@ describe('rankings board resolvers', () => {
     expect(board?.entries[0].count).toBe(4);
   });
 
-  it('resolves runtime or repository failures to undefined instead of throwing', async () => {
+  it('leaves the board out when its read fails: a warning for an outage, an error for a bug', async () => {
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const weekly = (readWeekly: () => Promise<never>) => tryResolveRankingsBoard('weekly', '2026-W31', () => ({
+      repository: { readPeriodRankings: async () => new Map() },
+      rankingSnapshots: { readWeekly },
+    }));
+
     await expect(tryResolveRankingsBoard('weekly', '2026-W31', () => {
       throw new Error('Applause runtime is not configured');
     })).resolves.toBeUndefined();
-    await expect(tryResolveRankingsBoard('weekly', '2026-W31', () => ({
-      repository: { readPeriodRankings: async () => new Map() },
-      rankingSnapshots: { readWeekly: async () => { throw new Error('Redis unavailable'); } },
-    }))).resolves.toBeUndefined();
+    await expect(weekly(async () => { throw new Error('Redis unavailable'); })).resolves.toBeUndefined();
+    expect(warnings).toHaveBeenCalledOnce();
+    expect(errors).not.toHaveBeenCalled();
+
+    await expect(weekly(async () => ({}) as never)).resolves.toBeUndefined();
+    expect(errors).toHaveBeenCalledOnce();
   });
 });

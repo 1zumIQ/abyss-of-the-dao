@@ -355,6 +355,7 @@ describe('Wiki provider leaf contracts', () => {
   });
 
   it('answers 502 without caching when the scripts upstream fetch fails', async () => {
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', 'true');
     vi.stubEnv('SCRIPTS_ZONE_ORIGIN', 'http://localhost:3002');
     vi.stubGlobal('fetch', vi.fn(async () => {
@@ -367,5 +368,6 @@ describe('Wiki provider leaf contracts', () => {
 
     expect(response.status).toBe(502);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(warnings).toHaveBeenCalledOnce();
   });
 });

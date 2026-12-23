@@ -43,6 +43,8 @@ export type AgentKnowledgeSearchSources = Readonly<{
     getLoreIndexData(version: VersionKey): Promise<LoreIndexData>;
   }>;
   searchAssets: CatalogSearchAssets;
+  /** Hears why a scope is searched by substring instead of its index. */
+  onDegrade?: (error: unknown) => void;
 }>;
 
 type SearchCandidate = Readonly<{
@@ -54,6 +56,8 @@ type SearchCandidate = Readonly<{
 type ScopeKnowledge = Readonly<{ generatedAt: string; candidates: readonly SearchCandidate[] }>;
 
 export class WikiAgentKnowledgeSearchInvalidCursorError extends Error {
+  readonly _tag = 'WikiAgentKnowledgeSearchInvalidCursorError';
+
   constructor(options?: ErrorOptions) {
     super('Invalid Wiki knowledge search continuation', options);
     this.name = 'WikiAgentKnowledgeSearchInvalidCursorError';
@@ -61,6 +65,7 @@ export class WikiAgentKnowledgeSearchInvalidCursorError extends Error {
 }
 
 export class WikiAgentKnowledgeSearchUnavailableError extends Error {
+  readonly _tag = 'WikiAgentKnowledgeSearchUnavailableError';
   readonly reason: SearchUnavailableReason;
 
   constructor(reason: SearchUnavailableReason, options?: ErrorOptions) {
@@ -148,7 +153,7 @@ const searchScope = Effect.fn('publishing.search-scope')(function* (
   const provider = yield* portStep(() => getServerCatalogSearchProvider(sources.searchAssets, {
     sourceVersion: input.version,
     scope,
-  }, candidates.map(({ key }) => key), request));
+  }, candidates.map(({ key }) => key), request, sources.onDegrade));
   const outcome = yield* portStep(() => provider.search(
     input.query,
     request?.signal ?? new AbortController().signal,
@@ -169,14 +174,10 @@ const searchCatalogKnowledge = Effect.fn('publishing.search-catalog-knowledge')(
     (scope) => searchScope(sources, scope, input, request),
     { concurrency: 'unbounded' },
   );
-  const unavailable = scopeResults.find(
-    ({ outcome }) => outcome.status === 'unavailable'
-      && outcome.reason === 'stale-resource',
-  ) ?? scopeResults.find(({ outcome }) => outcome.status === 'unavailable');
-  if (unavailable?.outcome.status === 'unavailable') {
-    throw new WikiAgentKnowledgeSearchUnavailableError(
-      unavailable.outcome.reason,
-    );
+  const unavailable = scopeResults.flatMap(({ outcome }) => (outcome.status === 'unavailable' ? [outcome] : []));
+  const refused = unavailable.find(({ reason }) => reason === 'stale-resource') ?? unavailable[0];
+  if (refused) {
+    return yield* Effect.fail(new WikiAgentKnowledgeSearchUnavailableError(refused.reason, { cause: refused.error }));
   }
 
   const candidates = scopeResults.flatMap(({ candidates: items }) => items);
@@ -222,14 +223,14 @@ function searchKnowledgePage(
   return runPromise(Effect.gen(function* () {
     let cursor: AgentKnowledgeSearchCursor | undefined;
     if (input.cursor !== undefined) {
-      try {
-        cursor = decodeAgentKnowledgeSearchCursor(input.cursor);
-      } catch {
-        // eslint-disable-next-line daoyuan-errors/caught-error-cause -- decode errors can quote the cursor, which carries the reader's search query.
-        throw new WikiAgentKnowledgeSearchInvalidCursorError();
-      }
+      const encoded = input.cursor;
+      cursor = yield* Effect.try({
+        try: () => decodeAgentKnowledgeSearchCursor(encoded),
+        // oxlint-disable-next-line daoyuan-errors/map-error-keeps-cause -- decode errors can quote the cursor, which carries the reader's search query.
+        catch: () => new WikiAgentKnowledgeSearchInvalidCursorError(),
+      });
       if (!matchesAgentKnowledgeSearchCursor(cursor, input)) {
-        throw new WikiAgentKnowledgeSearchInvalidCursorError();
+        return yield* Effect.fail(new WikiAgentKnowledgeSearchInvalidCursorError());
       }
     }
     const [{ results, resources }, searchRevision] = yield* Effect.all([
@@ -240,11 +241,11 @@ function searchKnowledgePage(
       cursor.searchRevision !== searchRevision
       || JSON.stringify(cursor.resources) !== JSON.stringify(resources)
     )) {
-      throw new WikiAgentKnowledgeSearchUnavailableError('stale-resource');
+      return yield* Effect.fail(new WikiAgentKnowledgeSearchUnavailableError('stale-resource'));
     }
     const offset = cursor?.offset ?? 0;
     if (cursor && offset >= results.length) {
-      throw new WikiAgentKnowledgeSearchInvalidCursorError();
+      return yield* Effect.fail(new WikiAgentKnowledgeSearchInvalidCursorError());
     }
     const nextOffset = offset + input.limit;
     return agentKnowledgeSearchPageResponseCodec.encode({

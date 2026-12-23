@@ -128,7 +128,6 @@ const verifyManifestBytes = Effect.fn('wiki.catalog-search.verify-manifest-bytes
     bytes,
     catalogSearchPolicyOf(source),
   ).pipe(
-    Effect.catchDefect(Effect.fail),
     Effect.match({
       onSuccess: (manifest): ManifestVerification => ({ verified: true, manifest }),
       onFailure: (error): ManifestVerification => ({ verified: false, error }),
@@ -258,7 +257,6 @@ const decodedSearchArtifact = Effect.fn('wiki.catalog-search.decoded-artifact')(
     artifact.manifest,
     catalogSearchPolicyOf(search.source),
   ).pipe(
-    Effect.catchDefect(Effect.fail),
     Effect.mapError((error) => unusable(search, 'search', 'undecodable', `Unusable ${scope}.${kind} search artifact`, error)),
   );
 });

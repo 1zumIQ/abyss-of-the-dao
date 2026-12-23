@@ -827,6 +827,8 @@ describe('AuthProvider', () => {
      * round trip is unavailable, so login falls back to a persistent DPoP authorization.
      */
     async function authorizeApplauseWithDpop() {
+      // The store these cases build answers its quota read with an outage.
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       pathname = '/embed/applause';
       window.history.replaceState(null, '', pathname);
       const parent = { postMessage: vi.fn() } as unknown as Window;

@@ -72,8 +72,10 @@ describe('internal page refresh route', () => {
   });
 
   it('rejects a malformed target without purging', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect((await post('not json')).status).toBe(400);
     expect((await post({ kind: 'transitions', transitions: [] })).status).toBe(400);
+    expect(errors).toHaveBeenCalledTimes(2);
     expect(GET().status).toBe(405);
     expect(mocks.revalidateTag).not.toHaveBeenCalled();
   });
