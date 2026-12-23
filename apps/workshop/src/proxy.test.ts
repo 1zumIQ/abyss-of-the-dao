@@ -290,7 +290,7 @@ describe('Workshop hidden locale routing', () => {
     expect(gate.readAccess).not.toHaveBeenCalled();
   });
 
-  it.each(['/workshop/api/auth/session', '/workshop/authoring-guide.md', '/workshop/mvu-fields.md', '/workshop-static/registry/v1/current.json'])('keeps %s at its nonlocalized path', async (pathname) => {
+  it.each(['/workshop/api/auth/session', '/workshop/authoring-guide.md', '/workshop/mvu-fields.md', '/workshop/sitemap.xml', '/workshop-static/registry/v1/current.json'])('keeps %s at its nonlocalized path', async (pathname) => {
     const gate = localizedProxy({ kind: 'unauthenticated' });
     const response = await gate.proxy(workshopRequest(pathname, { headers: { 'Accept-Language': 'zh' } }));
 
@@ -314,6 +314,7 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop/create', true],
     ['/workshop/authoring-guide.md', true],
     ['/workshop/mvu-fields.md', true],
+    ['/workshop/sitemap.xml', true],
     ['/workshop/api/registry/packages', false],
     [WORKSHOP_HEALTHZ_PATH, true],
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, true],
@@ -333,6 +334,7 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop', 'GET', 'user'],
     ['/workshop/authoring-guide.md', 'GET', 'public-reference-read'],
     ['/workshop/mvu-fields.md', 'GET', 'public-reference-read'],
+    ['/workshop/sitemap.xml', 'GET', 'public-reference-read'],
     ['/workshop/embed/packages/example/releases/1.0.0/entries/example', 'GET', 'consumer-preview-shell'],
     ['/workshop/api/admin/packages', 'POST', 'user'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'GET', 'registry-artifact-consumer'],
@@ -827,8 +829,8 @@ describe('registered artifact consumer ingress', () => {
   });
 });
 
-describe('public authoring references', () => {
-  for (const pathname of ['/workshop/authoring-guide.md', '/workshop/mvu-fields.md']) {
+describe('public reference documents', () => {
+  for (const pathname of ['/workshop/authoring-guide.md', '/workshop/mvu-fields.md', '/workshop/sitemap.xml']) {
     it.each(['GET', 'HEAD'])(`admits anonymous %s ${pathname} without Auth or flag I/O`, async (method) => {
       const proxy = createWorkshopAccessProxy({
         environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
@@ -854,6 +856,7 @@ describe('public authoring references', () => {
   it.each([
     ['/workshop/authoring-guide.md', 'POST'],
     ['/workshop/mvu-fields.md', 'POST'],
+    ['/workshop/sitemap.xml', 'POST'],
     ['/workshop/private.md', 'GET'],
     ['/workshop/mvu-fields.md/private', 'GET'],
     ['/workshop/authoring-guide.md.bak', 'GET'],

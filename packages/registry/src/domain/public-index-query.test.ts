@@ -248,6 +248,12 @@ describe('consumer Registry Index projections', () => {
     const second = await query.getConsumerDirectoryPage(directoryQuery(first.nextCursor));
     expect(second.items).toHaveLength(1);
     expect(second.nextCursor).toBeNull();
+    // The unpaged inventory lists the same packages in the same order.
+    expect(query.listDirectory()).toEqual([...first.items, ...second.items].map(({ packageId, publisher, latestRelease }) => ({
+      packageId,
+      publisherId: publisher?.publisherId ?? null,
+      latestPublishedAt: latestRelease.publishedAt,
+    })));
   });
 
   it('preserves case-insensitive Registry substring search through the shared provider', async () => {

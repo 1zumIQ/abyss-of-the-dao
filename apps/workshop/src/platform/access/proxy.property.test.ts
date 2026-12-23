@@ -122,6 +122,7 @@ describe('Workshop access route classification', () => {
       '/workshop/embed/packages/p/releases/1.0.0/entries/e',
       '/workshop/authoring-guide.md',
       '/workshop/mvu-fields.md',
+      '/workshop/sitemap.xml',
     ];
     for (const pathname of fixedPaths) {
       for (const method of METHODS) {

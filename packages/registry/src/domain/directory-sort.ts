@@ -53,7 +53,7 @@ function orderedByStableRandom<Item extends { packageId: string }>(
 
 /** Latest preserves Registry cursor order; random uses a stable seeded order;
  * downloads sorts by count with Registry order for ties. Missing seed/counts
- * preserves source order until the final presentation can be shown. */
+ * preserves source order: the document's first page, or a list that cannot be ranked. */
 export function orderDirectoryItems<Item extends { packageId: string }>(
   items: readonly Item[],
   sort: PublicDirectorySort,

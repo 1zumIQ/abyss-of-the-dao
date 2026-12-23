@@ -2,7 +2,6 @@
 
 import { translate } from '@daoyuan/i18n/core';
 import { render, screen } from '@testing-library/react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
@@ -77,7 +76,7 @@ describe('directory order reveal', () => {
     expect(exitingSkeleton()).not.toBeInTheDocument();
   });
 
-  it('skips the skeleton entirely on pure client mounts with the seed already present', () => {
+  it('skips the skeleton entirely on pure client mounts with the order already settled', () => {
     renderReveal(false);
 
     expect(screen.getByText('grid content')).toBeVisible();
@@ -131,14 +130,5 @@ describe('directory order reveal', () => {
     await endRevealWindow(1);
 
     expect(exitingSkeleton()).not.toBeInTheDocument();
-  });
-
-  it('ships the skeleton and a hidden grid in the SSR markup', () => {
-    const markup = renderToStaticMarkup(reveal(true));
-
-    render(<div dangerouslySetInnerHTML={{ __html: markup }} />);
-
-    expect(screen.getByRole('status')).toBeVisible();
-    expect(screen.getByText('grid content')).not.toBeVisible();
   });
 });

@@ -9,7 +9,7 @@ import {
 
 import { messages } from '@/app/workshop/_lib/application-messages';
 
-import WorkshopDirectoryPage, * as workshopDirectoryRoute from './(consumer)/page';
+import * as workshopDirectoryRoute from './(consumer)/page';
 import { WorkshopDirectoryProjection } from '../../_components/WorkshopDirectoryProjection';
 import PackagePage, * as packageRoute from './(consumer)/packages/[packageId]/page';
 import ExactReleasePage, * as exactReleaseRoute from './(consumer)/packages/[packageId]/releases/[version]/page';
@@ -55,17 +55,19 @@ describe('Workshop public page routes', () => {
   });
 
   it.each([
-    { path: '/workshop', route: workshopDirectoryRoute, staticParams: undefined },
-    { path: '/workshop/packages/:packageId', route: packageRoute, staticParams: [] },
+    // A list's URL state would otherwise bail its stored document out to client rendering.
+    { path: '/workshop', route: workshopDirectoryRoute, dynamic: 'force-static', staticParams: undefined },
+    { path: '/workshop/packages/:packageId', route: packageRoute, dynamic: undefined, staticParams: [] },
     {
       path: '/workshop/packages/:packageId/releases/:version',
       route: exactReleaseRoute,
+      dynamic: undefined,
       staticParams: [],
     },
-    { path: '/workshop/publishers/:publisherId', route: publisherRoute, staticParams: [] },
-  ])('declares a one-year ISR fallback for $path', ({ route, staticParams }) => {
+    { path: '/workshop/publishers/:publisherId', route: publisherRoute, dynamic: 'force-static', staticParams: [] },
+  ])('declares a one-year ISR fallback for $path', ({ route, dynamic, staticParams }) => {
     expect(route.revalidate).toBe(31_536_000);
-    expect('dynamic' in route).toBe(false);
+    expect('dynamic' in route ? route.dynamic : undefined).toBe(dynamic);
     expect('generateStaticParams' in route ? route.generateStaticParams() : undefined)
       .toEqual(staticParams);
   });
@@ -106,12 +108,6 @@ describe('Workshop public page routes', () => {
 
     expect(routeState.loadDirectory).toHaveBeenCalledWith(null, 'all', null, null);
     expect(routeState.notFound).not.toHaveBeenCalled();
-  });
-
-  it('delivers the directory shell before the Registry read starts', () => {
-    expect(WorkshopDirectoryPage()).not.toBeInstanceOf(Promise);
-
-    expect(routeState.loadDirectory).not.toHaveBeenCalled();
   });
 
   it('terminates a missing directory projection with notFound', async () => {

@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
 import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
-import { Suspense } from 'react';
 
 import { ConsumerDirectoryPageFallback } from '@daoyuan/registry/ui/client/directory/ConsumerDirectoryPage';
 import { messages } from '@/app/workshop/_lib/application-messages';
 
+import { NavigationSuspense } from '@daoyuan/ui/navigation-suspense';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -12,6 +12,9 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { WorkshopDirectoryProjection } from '../../../_components/WorkshopDirectoryProjection';
 import { createWorkshopPageMetadata } from '../../../_lib/workshop-metadata';
 
+// The document renders the default query, so the list's URL state cannot bail
+// it out to client rendering.
+export const dynamic = 'force-static';
 export const revalidate = 31_536_000;
 
 export function generateMetadata({ params }: {
@@ -32,13 +35,13 @@ export function generateMetadata({ params }: {
 }
 
 /**
- * The page shell returns at once: the directory chrome is the Suspense fallback, and the default projection's
- * Registry read streams inside the boundary. Cloudflare retains the rendered projection as long-lived ISR.
+ * The document carries the default projection's first page in Registry order; Cloudflare retains it as long-lived
+ * ISR. A client navigation shows the directory chrome while that render arrives.
  */
 export default function WorkshopDirectoryPage() {
   return (
-    <Suspense fallback={<ConsumerDirectoryPageFallback />}>
+    <NavigationSuspense fallback={<ConsumerDirectoryPageFallback />}>
       <WorkshopDirectoryProjection />
-    </Suspense>
+    </NavigationSuspense>
   );
 }

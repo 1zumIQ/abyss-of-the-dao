@@ -1,5 +1,6 @@
 'use client';
 
+import { DocumentLink } from '@daoyuan/ui/document-link';
 import { truncateCodePoints } from '@daoyuan/schema/text';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
@@ -40,7 +41,7 @@ type WorkshopModalImage = WorkshopModalSourceImage & Readonly<{
 function WorkshopDetailAction({ detailHref, className = '' }: { detailHref: string; className?: string }) {
   const t = useTranslations(registryMessages);
   return (
-    <a
+    <DocumentLink
       className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-workshop-modal__detail-action ${className}`.trim()}
       href={detailHref}
       target="_blank"
@@ -49,7 +50,7 @@ function WorkshopDetailAction({ detailHref, className = '' }: { detailHref: stri
       title={t("view_this_version_in_workshop")}
     >
       <ExternalLink aria-hidden="true" />
-    </a>
+    </DocumentLink>
   );
 }
 
