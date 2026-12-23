@@ -1,6 +1,6 @@
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -14,7 +14,7 @@ afterEach(async () => { await rm(root, { recursive: true, force: true }); });
 
 const WRANGLER = 'apps/wiki/node_modules/.bin/wrangler';
 
-/** Checks a repository whose provider tools are the given stand-in scripts; a tool left out is not installed. */
+/** Checks a repository whose provider tools are the given stand-in scripts; a tool left out is not installed, whatever the host has. */
 async function checkWith(tools: Readonly<{ gh?: string; wrangler?: string }>, environment: Readonly<Record<string, string>> = {}) {
   for (const [path, script] of [['bin/gh', tools.gh], [WRANGLER, tools.wrangler]] as const) {
     if (script === undefined) continue;
@@ -24,7 +24,7 @@ async function checkWith(tools: Readonly<{ gh?: string; wrangler?: string }>, en
   }
   const { context, steps } = await createTestCapabilityContext({}, {
     repositoryRoot: root,
-    environment: { PATH: [join(root, 'bin'), '/bin'].join(delimiter), ...environment },
+    environment: { PATH: join(root, 'bin'), ...environment },
   });
   return { steps, result: await runPromise(check.run({}, context)) };
 }
