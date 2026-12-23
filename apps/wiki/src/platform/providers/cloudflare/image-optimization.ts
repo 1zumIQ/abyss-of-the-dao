@@ -20,7 +20,7 @@ import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
 
 import { parseBareHttpOriginConfig } from '@/platform/assets/config';
 import { contentLengthExceedsLimit, readBoundedRequestBody } from '@daoyuan/http/request-body';
-import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
+import { logWikiServerFailure, logWikiServerWarning } from '@daoyuan/wiki-observability/server';
 import { catalogImagePathFromCloudflareSource } from '@/platform/image';
 import { portStep, withDeadlineSignal } from '@daoyuan/effect-kit/ports';
 
@@ -133,40 +133,28 @@ function workshopImagePathFromCloudflareSource(source: string): string | null {
   return workshopDymodReleaseAssetPathnameSchema.safeParse(pathname).success ? `/${pathname}` : null;
 }
 
-function parseImageRequest(url: URL): Readonly<{
-  assetPath: string;
-  width: number;
-}> | null {
-  const keys = [...url.searchParams.keys()];
-  if (keys.some((key) => key !== 'url' && key !== 'w' && key !== 'q')) return null;
+/**
+ * Why an image URL is not one the Wiki publishes: which part differs, never its
+ * value. `encoding` is a published image spelled differently, such as with a
+ * decoded source, which would fill a second cache entry for the same bytes.
+ */
+type ImageRequestRejection = 'parameters' | 'quality' | 'source' | 'width' | 'encoding';
 
-  const sources = url.searchParams.getAll('url');
-  const widths = url.searchParams.getAll('w');
-  const qualities = url.searchParams.getAll('q');
+function parseImageRequest(url: URL): Readonly<{ assetPath: string; width: number }> | ImageRequestRejection {
+  const { url: source, w, q, ...others } = Object.fromEntries(url.searchParams);
   if (
-    sources.length !== 1
-    || widths.length !== 1
-    || qualities.length !== 1
-    || qualities[0] !== String(CLOUDFLARE_IMAGE_QUALITY)
+    source === undefined || w === undefined || q === undefined
+    || Object.keys(others).length > 0 || url.searchParams.size !== 3
   ) {
-    return null;
+    return 'parameters';
   }
-
-  const source = sources[0]!;
+  if (q !== String(CLOUDFLARE_IMAGE_QUALITY)) return 'quality';
   const assetPath = catalogImagePathFromCloudflareSource(source)
     ?? workshopImagePathFromCloudflareSource(source);
-  const requestedWidth = parseRequestedWidth(widths[0]!);
-  const width = normalizeCloudflareImageWidth(requestedWidth);
-  const canonicalUrl = buildCloudflareImageUrl(source, requestedWidth);
-  if (
-    !assetPath
-    || width === null
-    || width !== requestedWidth
-    || canonicalUrl !== `${url.pathname}${url.search}`
-  ) {
-    return null;
-  }
-
+  if (!assetPath) return 'source';
+  const width = parseRequestedWidth(w);
+  if (normalizeCloudflareImageWidth(width) !== width) return 'width';
+  if (buildCloudflareImageUrl(source, width) !== `${url.pathname}${url.search}`) return 'encoding';
   return { assetPath, width };
 }
 
@@ -176,7 +164,10 @@ export function resolveWikiImageOptimizationRequest(
   const url = new URL(request.url);
   if (!isPrivateImageRequest(url)) return undefined;
   if (request.method !== 'GET') return errorResponse(405, 'Method Not Allowed', 'GET');
-  return parseImageRequest(url) ?? errorResponse(400, 'Invalid image request');
+  const image = parseImageRequest(url);
+  if (typeof image !== 'string') return image;
+  logWikiServerWarning({ event: 'wiki_image_rejected', operation: 'optimize_image', reason: image });
+  return errorResponse(400, 'Invalid image request');
 }
 
 function upstreamImageRequest(assetOrigin: string, assetPath: string, signal: AbortSignal): Request {

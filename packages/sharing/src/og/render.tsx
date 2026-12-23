@@ -100,6 +100,8 @@ export type ShareOgHandlerOptions = {
   loadFonts: () => Promise<ImageResponseFont[]>;
   findCharacter(version: VersionKey, name: string): Promise<CharacterRecord | null>;
   resolveOrigin(request: Request): string;
+  /** Records a request answered 400, for its operators to count. */
+  reportRejection(reason: ShareOgRejection): void;
   siteName: string;
   siteAvatarUrl: string;
   responseHeaders: Readonly<{
@@ -651,12 +653,21 @@ function linesReferToSameFragment(fragmentLine: string, sourceLine: string): boo
   return shorter.length >= 4 && longer.includes(shorter);
 }
 
+const OG_REJECTIONS = {
+  missing_version: 'Version is required',
+  invalid_version: 'Invalid version',
+  missing_name: 'Name is required',
+} as const;
+
+/** What a direct image request lacks, never what it asked for. */
+export type ShareOgRejection = keyof typeof OG_REJECTIONS;
+
 /** A direct image's payload, null for a blank name, or what its request lacks. */
-function directOgPayload(query: URLSearchParams): ShareLandingPayload | string | null {
+function directOgPayload(query: URLSearchParams): ShareLandingPayload | ShareOgRejection | null {
   const version = query.get('version');
-  if (!version) return 'Version is required';
-  if (!normalizeVersionKey(version)) return 'Invalid version';
-  if (!query.get('name')) return 'Name is required';
+  if (!version) return 'missing_version';
+  if (!normalizeVersionKey(version)) return 'invalid_version';
+  if (!query.get('name')) return 'missing_name';
   return normalizeShareLandingPayload(shareQueryPayload(query));
 }
 
@@ -694,7 +705,10 @@ export function createShareOgHandler(options: ShareOgHandlerOptions) {
         }
 
         const direct = storedPayload ? null : directOgPayload(query);
-        if (typeof direct === 'string') return ogErrorResponse(direct, 400);
+        if (typeof direct === 'string') {
+          options.reportRejection(direct);
+          return ogErrorResponse(OG_REJECTIONS[direct], 400);
+        }
         const subject = storedPayload
           ? yield* storedShare(storedPayload, findCharacter)
           : direct && { payload: direct, character: yield* portStep(() => findCharacter(direct.version, direct.name)) };
