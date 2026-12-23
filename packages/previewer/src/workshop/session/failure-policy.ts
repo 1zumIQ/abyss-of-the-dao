@@ -330,14 +330,12 @@ function presentationForWorkerFailure(
   failure: WorkshopPreviewWorkerFailure,
   registryFailureReason: WorkshopRegistrySnapshotFailureReason | null = null,
 ): WorkshopPreviewUiError {
-  if (
-    failure.category === 'action'
-    && failure.code === 'PACKAGE_SELECTION_INVALID'
-    && failure.reason
-  ) {
-    return failure.reason === 'original-unavailable'
-      ? WORKSHOP_PREVIEW_UI_ERRORS.originalUnavailable
-      : WORKSHOP_PREVIEW_UI_ERRORS.presetOnlyPackage;
+  if (failure.category === 'action' && failure.reason === 'preset-only-package') {
+    return WORKSHOP_PREVIEW_UI_ERRORS.presetOnlyPackage;
+  }
+  if (failure.category === 'action'
+    && (failure.reason === 'original-unavailable' || failure.reason === 'original-unreachable')) {
+    return WORKSHOP_PREVIEW_UI_ERRORS.originalUnavailable;
   }
   if (
     failure.category === 'action'
@@ -435,9 +433,7 @@ function dispositionForWorkerFailure(
   );
   return failure.category === 'resolver'
     || failure.category === 'internal'
-    || (failure.code === 'RELEASE_DOCUMENT_CLOSURE_INVALID'
-      && failure.diagnostic?.stage === 'release-document-load'
-      && error.cause !== undefined)
+    || (failure.code === 'RELEASE_DOCUMENT_CLOSURE_INVALID' && error.cause !== undefined)
     ? reportableDisposition(error, presentation)
     : uiOnlyDisposition(presentation, failure.category === 'registry' ? 'registry' : 'action');
 }

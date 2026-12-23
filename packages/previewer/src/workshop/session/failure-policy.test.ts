@@ -34,9 +34,10 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
   it.each([
     ['RELEASE_DOCUMENT_CLOSURE_INVALID', 'release-document-load', true, true],
     ['RELEASE_DOCUMENT_CLOSURE_INVALID', 'release-document-load', false, false],
-    ['RELEASE_DOCUMENT_CLOSURE_INVALID', 'automatic-check', true, false],
+    // The Worker sends its exception when it verified the closure itself.
+    ['RELEASE_DOCUMENT_CLOSURE_INVALID', 'automatic-check', true, true],
     ['CLIENT_PROFILE_LIMIT_EXCEEDED', 'release-document-load', true, false],
-  ] as const)('reports only caught document I/O for %s at %s with cause %s', (code, stage, hasCause, reportable) => {
+  ] as const)('reports only caught document failures for %s at %s with cause %s', (code, stage, hasCause, reportable) => {
     const failure = new WorkshopPreviewWorkerActionError({
       category: 'action', code, stage: null, diagnostic: { stage },
     }, hasCause ? { cause: new TypeError('Release document fetch failed') } : undefined);

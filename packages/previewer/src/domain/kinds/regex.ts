@@ -62,7 +62,7 @@ function capturedTavernRegex(
  * A built-in Regex's published original, read exactly as the Tavern host
  * reads it: the `tavernRegex` its CardManifest states, else the captured
  * Regex while it still hashes to the published behavior, restored by the
- * Rules inverse projection. A value no Entry Content projects to has none.
+ * Rules inverse projection.
  */
 function builtinRegexOriginal(
   entry: PreviewerBuiltinEntry,
@@ -73,6 +73,7 @@ function builtinRegexOriginal(
   try {
     return projectTavernOriginalToWorkshopEntryContent({ kind: 'regex', tavernRegex }) as WorkshopEntryPatchJson;
   } catch {
+    // Content no Entry Content projects to has no original.
     return null;
   }
 }

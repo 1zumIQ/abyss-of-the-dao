@@ -1,7 +1,7 @@
 import { commitProposalAction } from '../../../testing/proposal-actions';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { initSync, solve_json as solveJson } from '@daoyuan/previewer/resolver-wasm';
@@ -250,6 +250,18 @@ describe('local PubGrub resolver adapter', () => {
       expect(result.status).not.toBe('resolved');
       expect(result.packages).toEqual([]);
     }
+  });
+
+  it.each([
+    ['compilation-failed', request({ packages: [], coreVersion: '9.9.9' })],
+    ['request-invalid', { ...request({ packages: [] }), coreVersion: 1 } as unknown as LocalPreviewResolutionRequestV1],
+  ])('leaves the check incomplete and says the solver never ran: %s', async (reason, input) => {
+    const reportIncompleteCheck = vi.fn();
+    const subject = createLocalPreviewResolverV1({ registryIndex: pinnedIndex([]), kernel: kernel(), reportIncompleteCheck });
+    expect(await subject.resolve(input)).toMatchObject({ status: 'incomplete', diagnosticCodes: ['RESOLUTION_RESULT_INVALID'] });
+    expect(reportIncompleteCheck).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ _tag: 'LocalPreviewSolverInputError', reason, cause: expect.any(Error) }),
+    );
   });
 
   it('reads a historical card-component dependency as a dependency on the core', async () => {

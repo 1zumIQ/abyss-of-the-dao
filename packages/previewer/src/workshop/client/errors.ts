@@ -9,7 +9,7 @@ import type {
 
 import type { WorkshopPreviewImportStage } from '@daoyuan/previewer/domain/errors';
 
-import type { WorkshopPreviewWorkerFailure } from '@daoyuan/previewer/worker/protocol';
+import type { WorkshopPreviewIncompleteCheck, WorkshopPreviewWorkerFailure } from '@daoyuan/previewer/worker/protocol';
 import type {
   WorkshopLocalPreviewDetailErrorCode,
 } from '@daoyuan/previewer/worker/detail-protocol';
@@ -430,6 +430,17 @@ export class WorkshopPreviewWorkerActionError extends Error {
   }
 }
 
+/** A check the Worker's code could not finish; its preview state stays usable. */
+export class WorkshopPreviewIncompleteCheckError extends Error {
+  readonly _tag = 'WorkshopPreviewIncompleteCheckError' as const;
+  readonly code = 'WORKSHOP_PREVIEW_CHECK_INCOMPLETE' as const;
+
+  constructor(readonly reason: WorkshopPreviewIncompleteCheck['reason'], options?: ErrorOptions) {
+    super('Workshop preview check stayed incomplete', options);
+    this.name = 'WorkshopPreviewIncompleteCheckError';
+  }
+}
+
 export class WorkshopPreviewWorkerProtocolError extends Error {
   readonly _tag = 'WorkshopPreviewWorkerProtocolError' as const;
   readonly stage = 'worker-communication' as const;
@@ -493,6 +504,8 @@ export class WorkshopTavernApplyPlanError extends Error {
   readonly evidenceOmission: NonNullable<WorkshopTavernApplyWorkerError['evidenceOmission']> | null;
   /** The Worker's own record of an unexpected failure; null for an expected rejection. */
   readonly failureId: string | null;
+  /** The rejection's reason, else the code that says why no plan was drafted. */
+  readonly reason: string;
 
   constructor(
     readonly workerCode: WorkshopTavernApplyWorkerError['code'],
@@ -506,6 +519,7 @@ export class WorkshopTavernApplyPlanError extends Error {
   ) {
     super('Workshop Tavern apply plan could not be created', options);
     this.name = 'WorkshopTavernApplyPlanError';
+    this.reason = workerReason ?? workerCode;
     this.failureId = options?.failureId ?? null;
     this.subject = options?.subject ?? null;
     this.evidence = options?.evidence ?? null;

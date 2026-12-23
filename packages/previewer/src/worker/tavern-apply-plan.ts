@@ -1240,6 +1240,7 @@ function isEvidenceReleaseAvailable(
     requireEvidenceRelease(input, release);
     return true;
   } catch {
+    // The probe asks whether the requirement holds; a release that fails it is simply no evidence.
     return false;
   }
 }

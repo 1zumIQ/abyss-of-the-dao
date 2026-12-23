@@ -1,9 +1,10 @@
 import { injectionId, isCardOwner } from '@daoyuan/content/workshop-identity';
+import type { CardOriginalsLoadError, WorkshopCardOriginalsReader } from '@daoyuan/card-data/card-originals';
 import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
 import { planCharacterPool } from '@daoyuan/previewer/domain/character-pool';
 import { RegistryClientProfileLimitExceededError } from '@daoyuan/domain/registry/snapshot';
 import { createLocalPreviewCoreReplacementSource, historicalInjectionCandidates } from '@daoyuan/previewer/domain/core-originals';
-import { cardEntryOwner, matchesCardReplacement, type CardBuiltinEntry, type SourceContentHash } from '@daoyuan/domain/card-manifest';
+import { cardEntryOwner, matchesCardReplacement } from '@daoyuan/domain/card-manifest';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import { decodeWorkshopTavernSnapshotBytes, type WorkshopTavernSnapshot } from '@daoyuan/domain/tavern';
@@ -58,7 +59,7 @@ import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerStateResponse,
-  type WorkshopPreviewPackageIntentDirection,
+  type WorkshopPreviewIncompleteCheck,
   type WorkshopPreviewWorkerRequest,
   type WorkshopPreviewWorkerResponse,
   type WorkshopPreviewWorkerViewState,
@@ -76,7 +77,6 @@ import {
 } from './runtime-actual-state';
 import { respondToLocalPreviewDetailRequest } from './runtime-detail';
 import {
-  OriginalUnavailableError,
   PackageSelectionError,
   RegistryAcceptanceError,
   RegistryNotReadyError,
@@ -106,6 +106,7 @@ import {
   executeWorkshopPreviewPackageIntents,
   type PendingProposalCommit,
   type ProposalOutcome,
+  withPoolFallback,
 } from './runtime-proposal';
 import {
   acceptWorkshopPreviewRegistrySnapshot,
@@ -143,21 +144,14 @@ import {
 } from './tavern-apply-protocol';
 
 import type { WorkshopPreviewWorkerFailureReporter } from './failure-reporter';
+import { projectWorkshopWorkerException } from './worker-exception';
 export type { WorkshopPreviewWorkerRegistryAcceptancePort } from './runtime-registry';
 export type { WorkshopPreviewWorkerFailureReporter } from './failure-reporter';
 
 type WorkerExecutionOutcome = ProposalOutcome | WorkshopPreviewReleaseDocumentFetchPlan;
 
-/**
- * Port: the built-in originals an exact card's originals document proves
- * against its manifest, by stable entry ID. It never rejects; a document that
- * cannot be read yields none, and the next import asks again.
- */
-export type WorkshopPreviewCoreOriginalsReader = (card: Readonly<{
-  coreVersion: string;
-  cardManifestHash: SourceContentHash;
-  entries: readonly CardBuiltinEntry[];
-}>) => Promise<ReadonlyMap<string, WorkshopEntryPatchJson>>;
+/** Port: the originals of an exact card's requested built-in entries. It never rejects. */
+export type WorkshopPreviewCoreOriginalsReader = WorkshopCardOriginalsReader['load'];
 
 type WorkshopPreviewWorkerRuntimeOptions = Readonly<{
   postMessage(message: unknown, transfer?: readonly Transferable[]): void;
@@ -219,6 +213,8 @@ export class WorkshopPreviewWorkerRuntime {
   >();
   #actualReleases: ReadonlyMap<string, string> = new Map();
   readonly #seenActionIds = new Set<string>();
+  /** What the current action's checks could not finish; sent once with its state. */
+  #incompleteCheck: WorkshopPreviewIncompleteCheck | undefined;
   constructor(options: WorkshopPreviewWorkerRuntimeOptions) {
     this.#postMessage = options.postMessage;
     this.#acceptRegistrySnapshotBytes = options.acceptRegistrySnapshotBytes;
@@ -361,7 +357,7 @@ export class WorkshopPreviewWorkerRuntime {
       projectingResult = true;
       const state = this.#createViewState(
         false,
-        outcome.packageIntentDirection ?? null,
+        outcome,
       );
       projectingResult = false;
       if (this.#expiry.hasExpired()) {
@@ -373,6 +369,7 @@ export class WorkshopPreviewWorkerRuntime {
         kind: 'state',
         sessionRevision: request.sessionRevision,
         actionId: request.actionId,
+        ...(this.#incompleteCheck && { incompleteCheck: this.#incompleteCheck }),
         state,
       });
       if (request.kind === 'import-card' || request.kind === 'import-tavern-snapshot') {
@@ -514,6 +511,8 @@ export class WorkshopPreviewWorkerRuntime {
   #prepareAction(request: WorkshopPreviewWorkerRequest): void {
     this.#resolverKernel.cancelCurrent?.();
     this.#expiry.expireIfNecessary();
+    // A document reply continues the action that solved.
+    if (!('requestId' in request)) this.#incompleteCheck = undefined;
     if (this.#readOnly) return;
     if (!('requestId' in request)) this.#pendingHydration = null;
   }
@@ -629,12 +628,18 @@ export class WorkshopPreviewWorkerRuntime {
     }>,
     actionEpoch: number,
   ): Promise<void> {
-    if (this.#registry !== null) throw new RegistryAcceptanceError();
+    if (this.#registry !== null) throw new RegistryAcceptanceError({ cause: new Error('A Registry snapshot was already accepted') });
     this.#registryAttempted = true;
     const accepted = await acceptWorkshopPreviewRegistrySnapshot(request, {
       acceptRegistrySnapshotBytes: this.#acceptRegistrySnapshotBytes,
       resolverKernel: this.#resolverKernel,
-      reportFailure: this.#reportFailure,
+      reportIncompleteCheck: (error) => {
+        this.#incompleteCheck = {
+          failureId: this.#recordFailure(error, 'preview_resolver_input'),
+          reason: error.reason,
+          exception: projectWorkshopWorkerException(error),
+        };
+      },
       now: this.#now,
       isCancelled: () => this.#disposed || this.#readOnly,
     });
@@ -746,8 +751,12 @@ export class WorkshopPreviewWorkerRuntime {
 
   async #hydrateProposal(request: WorkshopPreviewWorkerRequest, pending: PendingProposalCommit, epoch: number): Promise<WorkerExecutionOutcome> {
     if (pending.result.status !== 'resolved') {
-      return this.#commitProposalAction(pending, pending.fallback
-        ?? evaluateProposal(pending, null, this.#replacements.core, this.#replacements.installed));
+      if (!pending.fallback) {
+        return this.#commitProposalAction(pending, evaluateProposal(pending, null, this.#replacements.core, this.#replacements.installed));
+      }
+      // Only an unfinished solve is a failure; an unsatisfiable change simply does not apply.
+      return this.#commitProposalAction(pending, pending.result.status === 'incomplete'
+        ? withPoolFallback(pending.fallback, { reason: 'resolution-incomplete' }) : pending.fallback);
     }
     const { hydration, fetchPlan } = this.#prepareReleaseDocumentSelections(request, pending.result.packages, epoch, pending);
     if (fetchPlan.resources.length) return fetchPlan;
@@ -766,7 +775,8 @@ export class WorkshopPreviewWorkerRuntime {
     this.#replacements = { ...this.#replacements, core: candidate.core };
     return {
       kind: 'state',
-      packageIntentDirection: action.mutation.kind === 'intents' ? action.mutation.direction : null,
+      ...(action.mutation.kind === 'intents'
+        ? { packageIntentDirection: action.mutation.direction, skippedIntents: action.mutation.skipped } : {}),
       analysis: candidate.switchAction ? undefined : candidate.analysis,
     };
   }
@@ -818,7 +828,7 @@ export class WorkshopPreviewWorkerRuntime {
     const keys = request.targets.map((target) => localPreviewReplacementTargetKey(target));
     const originals = request.targets.filter((_, index) => view?.restorable.has(keys[index]!));
     if (!view || keys.some((key) => !view.restorable.has(key) && !canRestoreObservedContent(view.observed.get(key)))) {
-      throw new PackageSelectionError();
+      throw new PackageSelectionError('target-not-restorable');
     }
     const previous = this.#replacements.restores;
     if (keys.every((key) => previous.has(key))) return;
@@ -827,9 +837,11 @@ export class WorkshopPreviewWorkerRuntime {
       const core = await this.#resolveCore(this.#binding, this.#snapshot, null, this.#replacements.core, undefined,
         originals.map(({ entryId }) => entryId));
       this.#assertCommitFence(request, epoch, registry);
-      if (!core || originals.some(({ entryId }) => core.original(entryId) === null)) throw new OriginalUnavailableError();
+      if (!core || originals.some(({ entryId }) => core.original(entryId) === null)) {
+        throw new PackageSelectionError(core?.unavailable ? 'original-unreachable' : 'original-unavailable');
+      }
       const edited = new Set(core.modifiedEntries());
-      if (originals.some(({ entryId }) => !edited.has(entryId))) throw new PackageSelectionError();
+      if (originals.some(({ entryId }) => !edited.has(entryId))) throw new PackageSelectionError('target-not-restorable');
       this.#replacements = { ...this.#replacements, core };
     }
     this.#undo.push(Object.freeze({ kind: 'replacement-restore', previousRestores: previous }));
@@ -940,11 +952,13 @@ export class WorkshopPreviewWorkerRuntime {
     try {
       result = await this.#readProposalEvidence(request, pending, documents);
     } catch (error) {
-      const unavailable = error instanceof RegistryClientProfileLimitExceededError
-        || (error instanceof ReleaseDocumentClosureHydrationError && error.reason === 'document-verification-failed');
-      if (!proposal?.fallback || !unavailable) throw error;
+      const limited = error instanceof RegistryClientProfileLimitExceededError;
+      const unverified = error instanceof ReleaseDocumentClosureHydrationError && error.reason === 'document-verification-failed';
+      if (!proposal?.fallback || !(limited || unverified)) throw error;
       this.#assertCommitFence(request, sessionEpoch, registry);
-      return this.#commitProposalAction(proposal, proposal.fallback);
+      return this.#commitProposalAction(proposal, withPoolFallback(proposal.fallback, limited
+        ? { reason: 'size-limit-exceeded' }
+        : { reason: 'document-verification-failed', failureId: this.#recordFailure(error, 'preview_optional_pool') }));
     }
     this.#assertCommitFence(request, sessionEpoch, registry);
     if ('kind' in result) return result;
@@ -1001,8 +1015,12 @@ export class WorkshopPreviewWorkerRuntime {
             coreVersion, entries, cardManifestHash: await card.loadCardManifestHash(),
           });
           this.#assertCommitFence(request, sessionEpoch, registry);
+          if (read.status === 'unavailable') {
+            core = { ...core, unavailable: this.#originalsUnavailable(read.error) };
+            continue;
+          }
           for (const { entryId } of entries) {
-            const original = read.get(entryId);
+            const original = read.originals.get(entryId);
             if (original !== undefined) retained.set(entryId, original);
           }
         }
@@ -1075,14 +1093,28 @@ export class WorkshopPreviewWorkerRuntime {
     }
     for (const id of current?.verified.keys() ?? []) targets.delete(id);
     if (!targets.size) return current ?? createLocalPreviewCoreReplacementSource(binding, snapshot);
-    const originals = await this.#readCoreOriginals({
+    const read = await this.#readCoreOriginals({
       coreVersion: binding.coreVersion,
       cardManifestHash: binding.cardManifestHash,
       entries: binding.manifest.entries.filter(entry => targets.has(entry.entryId)),
     });
-    if (current && !originals.size) return current;
+    if (read.status === 'unavailable') {
+      return createLocalPreviewCoreReplacementSource(binding, snapshot,
+        current?.verified, current?.history, this.#originalsUnavailable(read.error));
+    }
+    const { originals } = read;
+    if (current && !current.unavailable && !originals.size) return current;
     return createLocalPreviewCoreReplacementSource(binding, snapshot,
       current ? new Map([...current.verified, ...originals]) : originals, current?.history);
+  }
+
+  /** Unread originals leave the preview usable, so the outage is a fact of the card, not a failed action. */
+  #originalsUnavailable(error: CardOriginalsLoadError) {
+    return { reason: error.reason, failureId: this.#recordFailure(error, 'preview_card_originals') };
+  }
+
+  #recordFailure(error: Error, operation: string): string {
+    return this.#reportFailure(error, { subsystem: 'session', operation });
   }
 
   #rebuildActualStateAndContent(bound?: ReturnType<typeof bindInstalledReplacements>): void {
@@ -1137,7 +1169,7 @@ export class WorkshopPreviewWorkerRuntime {
 
   #createViewState(
     checking: boolean,
-    packageIntentDirection: WorkshopPreviewPackageIntentDirection | null = null,
+    outcome: ProposalOutcome | null = null,
   ): WorkshopPreviewWorkerViewState {
     const state = createWorkshopPreviewViewState({
       ...this.#projectionState(),
@@ -1145,7 +1177,8 @@ export class WorkshopPreviewWorkerRuntime {
       baseline: this.#baseline,
       undoDepth: this.#undo.length,
       lastStableProjection: this.#lastStableProjection,
-    }, this.#projections, checking, packageIntentDirection);
+      originalsUnavailable: this.#replacements.core?.unavailable ?? undefined,
+    }, this.#projections, checking, outcome);
     if (!checking) this.#lastStableProjection = state.projection;
     return state;
   }

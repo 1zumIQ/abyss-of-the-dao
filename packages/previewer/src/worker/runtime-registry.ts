@@ -14,10 +14,9 @@ import type { VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pi
 import {
   createLocalPreviewResolverV1,
 } from '@daoyuan/previewer/domain/resolver/adapter';
-import type { LocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/resolver/kernel';
+import type { LocalPreviewIncompleteCheckError, LocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/resolver/kernel';
 import { RegistrySnapshotFreshnessError } from '@daoyuan/domain/registry/snapshot';
 import type { RegistrySnapshotDescriptorWireV1 } from '@daoyuan/domain/registry/authority';
-import type { WorkshopPreviewWorkerFailureReporter } from './failure-reporter';
 
 import { RegistryAcceptanceError, RegistryNotReadyError } from './runtime-errors';
 import type { ActivePackageIntent } from '@daoyuan/previewer/domain/package-intent';
@@ -72,7 +71,7 @@ type WorkshopPreviewRegistryAcceptanceContext = Readonly<{
   now(): number;
   /** Read by the resolver while it solves, not at acceptance time. */
   isCancelled: () => boolean;
-  reportFailure: WorkshopPreviewWorkerFailureReporter;
+  reportIncompleteCheck(error: LocalPreviewIncompleteCheckError): void;
 }>;
 
 /**
@@ -99,12 +98,7 @@ export async function acceptWorkshopPreviewRegistrySnapshot(
       registryIndex: accepted.index,
       kernel: context.resolverKernel,
       isCancelled: context.isCancelled,
-      reportSolverRejection: (error) => {
-        context.reportFailure(error, {
-          subsystem: 'session',
-          operation: 'preview_resolver_input',
-        });
-      },
+      reportIncompleteCheck: context.reportIncompleteCheck,
     });
     cardManifestCatalog = prepareLocalCardManifestCatalogV1(accepted.index);
   } catch (error) {
