@@ -1,21 +1,22 @@
 import { describe, expect, it } from 'vitest';
 
-import { presentScriptReviewFailure } from './failure-presentation';
+import { messages, presentScriptReviewFailure } from './failure-presentation';
 
 describe('analysis failure presentation', () => {
   it.each([
-    ['SCRIPT_REVIEW_AGENT_SETTINGS_INVALID', /configuration/iu, /配置/u],
-    ['SCRIPT_REVIEW_CLASSIFICATION_TIMEOUT', /time/iu, /超时/u],
-    ['SCRIPT_REVIEW_CLASSIFIER_UNAVAILABLE', /classification unavailable/iu, /风险分类不可用/u],
-    ['SCRIPT_REVIEW_REPORT_WRITE_FAILED', /report/iu, /报告/u],
-    ['SCRIPT_REVIEW_JS_X_RAY_PARSE_FAILED', /parse/iu, /解析/u],
-    ['SCRIPT_REVIEW_STAGE_BYPASSED', /skipped/iu, /跳过/u],
-    ['SCRIPT_REVIEW_AGENT_BUDGET_EXHAUSTED', /budget/iu, /预算/u],
-    ['SCRIPT_REVIEW_REPLACEMENT_ORIGINAL_UNAVAILABLE', /target of an in-place replacement/iu, /原位替换的目标条目/u],
-    ['SCRIPT_REVIEW_REPLACEMENT_PATCH_INVALID', /in-place replacement’s patch/iu, /原位替换的补丁/u],
-  ] as const)('localizes the known system diagnostic %s', (code, english, chinese) => {
-    expect(presentScriptReviewFailure(code, 'en')).toMatch(english);
-    expect(presentScriptReviewFailure(code, 'zh')).toMatch(chinese);
+    ['SCRIPT_REVIEW_AGENT_SETTINGS_INVALID', 'configuration'],
+    ['SCRIPT_REVIEW_CLASSIFICATION_TIMEOUT', 'timeout'],
+    ['SCRIPT_REVIEW_CLASSIFIER_UNAVAILABLE', 'classifier'],
+    ['SCRIPT_REVIEW_REPORT_WRITE_FAILED', 'report'],
+    ['SCRIPT_REVIEW_JS_X_RAY_PARSE_FAILED', 'parse'],
+    ['SCRIPT_REVIEW_STAGE_BYPASSED', 'bypassed'],
+    ['SCRIPT_REVIEW_AGENT_BUDGET_EXHAUSTED', 'budget'],
+    ['SCRIPT_REVIEW_REPLACEMENT_ORIGINAL_UNAVAILABLE', 'replacementOriginal'],
+    ['SCRIPT_REVIEW_REPLACEMENT_PATCH_INVALID', 'replacementPatch'],
+  ] as const)('localizes the known system diagnostic %s', (code, key) => {
+    for (const locale of ['en', 'zh'] as const) {
+      expect(presentScriptReviewFailure(code, locale)).toBe(messages[locale][key]);
+    }
   });
 
   it('names a reason for every analysis stage that keeps failing or returns an unusable result', () => {

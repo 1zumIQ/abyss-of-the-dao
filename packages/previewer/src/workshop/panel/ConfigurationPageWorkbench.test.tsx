@@ -11,7 +11,7 @@ import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages'
 import { localPreviewWorkspaceMessages } from '@daoyuan/previewer/ui/workspace-messages';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
-import { uiMessages } from '@daoyuan/ui/messages';
+import { diagnosticsMessages, uiMessages } from '@daoyuan/ui/messages';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { ToastProvider } from '@daoyuan/ui/toast';
 
@@ -180,7 +180,7 @@ describe('ConfigurationPageWorkbench on the desktop', () => {
     render(<>{result.current.poolNotice}</>);
     expect(screen.getAllByRole('status').map((line) => line.textContent))
       .toEqual(expect.arrayContaining([t('pool.fallback'), t('originals.unavailable')]));
-    expect(screen.getAllByRole('button', { name: 'Copy diagnostics' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: diagnosticsMessages.en.copyDiagnostics })).toHaveLength(1);
   });
 
   it('marks the card and core stats empty until they are known', () => {

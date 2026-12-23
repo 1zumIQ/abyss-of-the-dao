@@ -68,6 +68,7 @@ export type ApplauseActionFailureKey = (typeof APPLAUSE_ACTION_FAILURE_KEYS)[num
 
 export type ApplauseNotice = {
   id: number;
+  retryAfterSeconds?: number;
   messageKey: ApplauseActionFailureKey | 'weeklyRankingsFailed' | 'rankingsFailed';
 };
 
@@ -84,9 +85,8 @@ export type ApplauseWriteRef = Readonly<{
  * One action outcome per occurrence, unlike notices, which repeat at most once
  * per dedupe window. `writes` names the applause it concerns.
  */
-export type ApplauseActionFailure = Readonly<{
+export type ApplauseActionFailure = Readonly<Pick<ApplauseNotice, 'retryAfterSeconds'> & {
   messageKey: ApplauseActionFailureKey;
-  message: string;
   writes: readonly ApplauseWriteRef[];
 }>;
 

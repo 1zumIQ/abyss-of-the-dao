@@ -2,6 +2,8 @@ import { defineMessages } from '@daoyuan/i18n/core';
 
 export const messages = defineMessages({
   en: {
+    showResultOne: "Show fortune ({count})",
+    visibleFortuneCountOne: "Showing {p0} / {p1} fortune",
     showResults: "Show fortunes ({count})",
     trueFortunes: 'True fortunes',
     standardFortunes: 'Standard fortunes',
@@ -14,6 +16,7 @@ export const messages = defineMessages({
     jiuqiFortunes: 'Jiuqi companions',
     companionSearch: 'Search names, effects or spirit roots',
     oneUse: 'Single use',
+    fortuneOne: "fortune",
     fortunes: "fortunes",
     loadingSearchData: "Loading search data",
     updatingResults: "Updating results",
@@ -49,6 +52,8 @@ export const messages = defineMessages({
     fortuneList: "Fortune list",
   },
   zh: {
+    showResultOne: "查看气运（{count}）",
+    visibleFortuneCountOne: "显示 {p0} / {p1} 条气运",
     showResults: "查看气运（{count}）",
     trueFortunes: '真气运',
     standardFortunes: '普通气运',
@@ -61,6 +66,7 @@ export const messages = defineMessages({
     jiuqiFortunes: '玖柒伴生气运',
     companionSearch: '搜索名称、效果或灵根',
     oneUse: '仅限一次',
+    fortuneOne: "条气运",
     fortunes: "条气运",
     loadingSearchData: "搜索加载中",
     updatingResults: "结果更新中",

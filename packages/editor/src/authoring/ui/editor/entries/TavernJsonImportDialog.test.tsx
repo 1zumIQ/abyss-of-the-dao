@@ -333,7 +333,7 @@ describe('TavernJsonImportDialog', () => {
         code: 'json-syntax',
         textRange: { start: { line: 2, column: 15 } },
       }, 'en'));
-      expect(within(row).getByText(t('tavernimport.statusNotImported'))).toBeInTheDocument();
+      expect(within(row).getByText(t('tavernimport.statusBlocked'))).toBeInTheDocument();
       expect(screen.getByRole('alert')).toHaveTextContent(t('tavernimport.blockedText'));
       expect(screen.getByRole('button', { name: t('tavernimport.confirmAppend', { value1: 0 }) })).toBeDisabled();
     });

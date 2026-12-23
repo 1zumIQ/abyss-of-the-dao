@@ -3,7 +3,7 @@ import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
 import { defineMessages, translate, translateDiagnosticCode, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import type { ValidationLocatorV1 } from './index';
 
-const copy = defineMessages({
+export const copy = defineMessages({
   en: {
     fallback: 'Fix the content at the indicated location.',
     script_syntax_invalid: 'The script has a JavaScript syntax error. Syntax analysis is incomplete.',

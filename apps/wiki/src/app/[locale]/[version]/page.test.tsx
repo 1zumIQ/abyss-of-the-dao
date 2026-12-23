@@ -1,3 +1,7 @@
+import { translate } from '@daoyuan/i18n/core';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { messages as routeCopy } from '@/app/composition/route-messages';
+import { messages as galleryCopy } from '@/features/gallery/gallery-client-messages';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('next/cache', () => import('vinext/shims/cache'));
 import { provider } from '@/tooling/testing/render-with-providers';
@@ -105,7 +109,7 @@ describe('version app routes', () => {
       },
     );
 
-    expect(await screen.findByText("DaoYuan character catalog")).toBeInTheDocument();
+    expect(await screen.findByText(galleryCopy.en.daoyuanCharacterCatalog)).toBeInTheDocument();
     expect((await screen.findAllByTestId(/^character-card-/)).length).toBeGreaterThan(0);
   });
 
@@ -124,13 +128,12 @@ describe('version app routes', () => {
   });
 
   it.each([
-    ['en', 'Character catalog - 5.1', 'DaoYuan version 5.1'],
-    ['zh', '人物图鉴 - 5.1', '《道渊》5.1 版本'],
-  ])('tells the %s gallery of one edition from another edition and language', async (locale, title, description) => {
+    'en' as const, 'zh' as const,
+  ])('tells the %s gallery of one edition from another edition and language', async (locale) => {
     const metadata = await generateMetadata({ params: Promise.resolve({ locale, version: 'v51' }) });
 
-    expect(metadata.title).toContain(title);
-    expect(metadata.description).toContain(description);
+    expect(metadata.title).toBe(formatWikiTitle(galleryCopy[locale].characterCatalog, '5.1'));
+    expect(metadata.description).toBe(translate(routeCopy, locale, 'galleryDescription', { p0: '5.1' }));
     expect(metadata.openGraph).toMatchObject({ title: metadata.title, description: metadata.description });
   });
 

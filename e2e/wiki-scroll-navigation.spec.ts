@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
-import { wikiGallery, wikiGalleryState } from './fixtures/app-copy';
+import { wikiGallery, wikiGalleryState, wikiRoute } from './fixtures/app-copy';
 import { waitForSettledPage } from './fixtures/settle';
 
 const defaultGalleryPath = `/${DEFAULT_VERSION_KEY}`;
@@ -217,7 +217,7 @@ test('closing a Gallery route modal preserves the visible character position', a
   await page.goto('/v53');
   await expect(page.getByRole('link').and(page.locator('[href^="/v53/characters/"]')).first()).toBeVisible();
   // SSR links appear before the entrance finishes measuring the virtual grid.
-  await expect(page.getByRole('progressbar', { name: 'Loading Daoyuan WIKI', exact: true })).toBeHidden();
+  await expect(page.getByRole('progressbar', { name: wikiRoute('loadingSite'), exact: true })).toBeHidden();
   await page.evaluate(() => {
     document.documentElement.style.scrollBehavior = 'auto';
     window.scrollTo({ top: 5_000, left: 0, behavior: 'instant' });

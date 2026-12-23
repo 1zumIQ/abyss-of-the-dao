@@ -42,7 +42,7 @@ const CHINESE_EMBED_FRAME_COPY: EmbedFrameCopy = {
     'load-error': '浏览器无法加载页面。',
     'embed-error': '页面加载出错，请重试。',
     'load-timeout': '页面未能及时响应。',
-    'incompatible-messages': '当前版本无法加载此页面，请更新后重试。',
+    'incompatible-messages': '嵌入页面与当前应用版本不兼容，请更新应用后重新打开。',
   },
 };
 
@@ -65,7 +65,7 @@ const DEFAULT_EMBED_FRAME_COPY: EmbedFrameCopy = {
     'load-error': 'The browser couldn’t load the page.',
     'embed-error': 'The page failed to load. Retry.',
     'load-timeout': 'The page didn’t respond in time.',
-    'incompatible-messages': 'This version can’t display the page. Update and retry.',
+    'incompatible-messages': 'The embedded page and its host use incompatible versions. Update the host and reopen the page.',
   },
 };
 

@@ -111,7 +111,7 @@ function ConsumerPreview({ entry, request, sessionRevision, publicPreview }: Pre
     </EmbedModalBridge>
   );
   if (current.kind === 'directory') return null;
-  const login = !publicPreview && (current.kind === 'login' || current.kind === 'denied');
+  const login = !publicPreview && current.kind === 'login';
   return <EmbedStatus
     details={current.kind === 'loading' || login ? undefined : <FailureDetails {...current.failure} />}
     canonicalPath={canonicalPath}
@@ -119,10 +119,13 @@ function ConsumerPreview({ entry, request, sessionRevision, publicPreview }: Pre
     busy={current.kind === 'loading'}
     icon={current.kind === 'loading' ? undefined : login ? <LockKeyhole strokeWidth={1.5} /> : current.kind === 'missing' ? <FileQuestion strokeWidth={1.5} /> : <CircleAlert strokeWidth={1.5} />}
     tone={current.kind === 'error' ? 'error' : 'neutral'}
-    title={current.kind === 'loading' ? t("loading_preview") : login ? current.kind === 'login' ? t("sign_in_to_continue_previewing") : t("this_account_has_no_access") : current.kind === 'missing' ? t("content_unavailable") : t("preview_temporarily_unavailable")}
-    description={login ? t("sign_in_with_discord_to_continue_previewing") : t("previews_contain_only_published_content_currently_available")}
+    title={current.kind === 'loading' ? t("loading_preview") : login ? t("sign_in_to_continue_previewing") : current.kind === 'denied' ? t("this_account_has_no_access") : current.kind === 'missing' ? t("content_unavailable") : t("preview_temporarily_unavailable")}
+    description={current.kind === 'denied' ? t("preview_access_denied")
+      : current.kind === 'error' ? t("preview_load_failed")
+        : login ? t("sign_in_with_discord_to_continue_previewing")
+          : t("previews_contain_only_published_content_currently_available")}
     action={login ? <LoginAction returnTo={canonicalPath}>{t("sign_in_with_discord")}</LoginAction>
-      : current.kind === 'error' || (publicPreview && (current.kind === 'login' || current.kind === 'denied')) ? <Button type="button" onClick={() => setRetry(value => value + 1)}>{t("try_again")}</Button> : undefined}
+      : current.kind === 'error' || (publicPreview && current.kind === 'login') ? <Button type="button" onClick={() => setRetry(value => value + 1)}>{t("try_again")}</Button> : undefined}
   />;
 }
 

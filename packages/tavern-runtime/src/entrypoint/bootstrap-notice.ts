@@ -18,7 +18,7 @@ export type WorkshopBootstrapFailureReference = Readonly<{
 
 /**
  * JS-Slash-Runner exposes the host's Toastr in its script iframe; a missing
- * one shows nothing. The notice names the failure ID and copies the report
+ * one shows nothing. Unexpected failures name the failure ID and copy the report
  * when clicked. Toastr hides it after that click, so a denied clipboard
  * leaves a persistent warning that repeats the ID.
  */
@@ -28,13 +28,17 @@ export function showWorkshopBootstrapFailure(
   reference: WorkshopBootstrapFailureReference,
 ): void {
   try {
-    const { title, message } = describeWorkshopBootstrapFailure(failure);
+    const reason = readHostFailureReason(failure);
+    const { title, message } = describeWorkshopBootstrapFailure(reason);
     const frame = connectTavernFrame(source);
-    const report = bootstrapFailureReport(failure, reference);
+    if (reason === 'legacy' || reason === 'disposing' || reason === 'different-release') {
+      frame.toast('warning', message, title, { escapeHtml: true, preventDuplicates: true });
+      return;
+    }
     const copy = (): void => {
       // The click lands on the Tavern page, which holds the gesture's activation.
       const page = findTavernPageWindow(source) ?? source;
-      void copyWorkshopTavernFailureReport(page, report)
+      void copyWorkshopTavernFailureReport(page, bootstrapFailureReport(failure, reference))
         .then((copied) => {
           if (copied) {
             frame.toast('success', tavernText("Details copied."), title, { escapeHtml: true });
@@ -56,10 +60,13 @@ export function showWorkshopBootstrapFailure(
         // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The click only presents the copy result; the failure itself was already reported under this ID before the notice showed.
         .catch(() => undefined);
     };
-    frame.toast('error', `${message} ${tavernText(
-      "If Workshop still does not open, report failure ID {failureId}. Click this notice to copy its details.",
-      { failureId: reference.failureId },
-    )}`, title, {
+    const copyHint = reason === 'helper-api-missing' || reason === 'host-api-missing' || reason === 'browser-capabilities-missing'
+      ? tavernText("Copy diagnostics")
+      : tavernText(
+          "If Workshop still does not open, report failure ID {failureId}. Click this notice to copy its details.",
+          { failureId: reference.failureId },
+        );
+    frame.toast('error', `${message} ${copyHint}`, title, {
       timeOut: 0,
       extendedTimeOut: 0,
       closeButton: true,
@@ -194,13 +201,11 @@ const notices: Record<
 
 const noticesByReason = new Map(Object.entries(notices));
 
-function describeWorkshopBootstrapFailure(failure: unknown): FailureNotice {
+function describeWorkshopBootstrapFailure(reason: string): FailureNotice {
   // The reason the event and the copied report carry; one this release has no notice for escalates.
-  const notice = noticesByReason.get(readHostFailureReason(failure)) ?? notices.unknown;
+  const notice = noticesByReason.get(reason) ?? notices.unknown;
   return {
     title: tavernText(notice.title),
-    message: tavernText(notice.message, {
-      capability: readMissingCapability(failure) ?? tavernText("Unknown"),
-    }),
+    message: tavernText(notice.message),
   };
 }

@@ -147,7 +147,7 @@ const migrationErrorMessages = defineMessages({
     migration_storage_unavailable: 'Storage is unavailable. Allow site storage and try again.',
     migration_storage_not_saved: 'Favorites could not be saved. Check browser storage and try again.',
     migration_favorites_unreadable: 'Couldn’t read saved favorites, so nothing was imported. They are unchanged.',
-    unknown_migration_error: 'Migration failed. Try again.',
+    unknown_migration_error: 'Couldn’t migrate preferences. Check your current settings before retrying.',
   },
   zh: {
     enter_migration_code: '请输入迁移码。',
@@ -165,7 +165,7 @@ const migrationErrorMessages = defineMessages({
     migration_storage_unavailable: '浏览器存储不可用，请允许本站存储后重试。',
     migration_storage_not_saved: '收藏保存失败，请检查浏览器存储权限后重试。',
     migration_favorites_unreadable: '无法读取已保存的收藏，未导入任何内容，原收藏未改动。',
-    unknown_migration_error: '迁移失败，请重试。',
+    unknown_migration_error: '偏好设置迁移失败，请核对当前设置后重试。',
   },
 });
 

@@ -2,7 +2,7 @@ import { defineMessages } from '@daoyuan/i18n/core';
 
 export const messages = defineMessages({
   en: {
-    title: 'Notifications', lead: 'Announcements to everyone, and one-to-one messages from people, agents, and workflows.',
+    title: 'Notifications', lead: 'Manage announcements and messages for selected recipients.',
     loading: 'Loading…',
     previous: 'Previous page', next: 'Next page', edit: 'Edit', editAnnouncement: 'Edit: {title}',
     notificationTitle: 'Title', body: 'Body', preview: 'Preview', audience: 'Audience', global: 'All signed-in users', personal: 'Specific recipients',
@@ -39,7 +39,7 @@ export const messages = defineMessages({
     publishAnnouncement: 'Publish announcement',
     sendsAs: 'Sends as {name} ({kind}). Appears immediately in recipients’ notifications.',
     noRecipients: 'Add at least one recipient.',
-    senderPaused: 'Your sending is paused. Resume it under Senders to send again.',
+    senderPaused: 'This sender is paused. Check its status under Senders.',
     tabSenders: 'Senders', pausedCount: '{count} paused',
     sendersHint: 'Pausing blocks new sends immediately; existing messages stay until retracted.',
     lastWeekColumn: 'Last 7 days', lastSentColumn: 'Last sent', statusColumn: 'Status',
@@ -103,7 +103,7 @@ export const messages = defineMessages({
     retractUnconfirmed: 'Couldn’t confirm whether all notifications were retracted. Try again, or refresh to check.',
   },
   zh: {
-    title: '通知', lead: '面向所有人的公告，以及来自成员、Agent 和工作流的一对一消息。',
+    title: '通知', lead: '管理全站公告和定向通知。',
     loading: '加载中…',
     previous: '上一页', next: '下一页', edit: '编辑', editAnnouncement: '编辑：{title}',
     notificationTitle: '标题', body: '正文', preview: '预览', audience: '接收范围', global: '所有已登录用户', personal: '个人通知',
@@ -140,7 +140,7 @@ export const messages = defineMessages({
     publishAnnouncement: '发布公告',
     sendsAs: '以 {name}（{kind}）发送，接收者立即在通知中心收到。',
     noRecipients: '请至少添加一位接收者。',
-    senderPaused: '你的发送已暂停，请在「发送方」中恢复后再发送。',
+    senderPaused: '此发送方已暂停，请在「发送方」中查看状态。',
     tabSenders: '发送方', pausedCount: '{count} 个已暂停',
     sendersHint: '暂停后立即停止发送新消息，已发送消息保留至撤回。',
     lastWeekColumn: '最近 7 天', lastSentColumn: '最近发送', statusColumn: '状态',

@@ -155,6 +155,13 @@ describe('consumer preview login and request lifecycle', () => {
     expect(entryHeading()).not.toBeInTheDocument();
   });
 
+  it('does not start a sign-in loop for a forbidden preview', async () => {
+    reply(new Response(null, { status: 403 }));
+    render(<WorkshopConsumerPreview entry={entry} />);
+    expect(await screen.findByRole('heading', { name: t('this_account_has_no_access') })).toBeVisible();
+    expect(screen.queryByRole('button', { name: t('sign_in_with_discord') })).not.toBeInTheDocument();
+  });
+
   it('offers the server failure ID of a failed read beside its retry', async () => {
     const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
     reply(new Response(null, { status: 503, headers: { 'X-DaoYuan-Failure-Id': failureId } }));

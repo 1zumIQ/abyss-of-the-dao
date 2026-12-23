@@ -1,7 +1,8 @@
 'use client';
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { defineMessages, parseLocale } from '@daoyuan/i18n/core';
+import { accountSettingsMessages } from '@daoyuan/ui/messages';
+import { parseLocale } from '@daoyuan/i18n/core';
 
 import {
   CircleCheck,
@@ -28,49 +29,6 @@ import {
   LegalConsent,
   LegalDocumentLink,
 } from '@daoyuan/ui/legal-consent';
-
-const accountSettingsMessages = defineMessages({
-  en: {
-    connectingDiscord: 'Connecting…',
-    signIn: 'Sign in with {provider}',
-    settings: 'Settings',
-    account: 'Account',
-    accountOverview: 'Overview',
-    connected: 'Connected',
-    loading: 'Loading account…',
-    logout: 'Sign out',
-    retryLogout: 'Retry sign-out',
-    sections: 'Settings sections',
-    providerAccount: '{provider} account',
-    loggingOut: 'Signing out…',
-    language: 'Language',
-    displayLanguage: 'Language',
-    english: 'English',
-    chinese: '中文',
-    browserLanguageDefault: 'Defaults to browser language. Saved in this browser.',
-    interfacePreferences: 'Interface',
-  },
-  zh: {
-    connectingDiscord: '正在连接…',
-    signIn: '使用 {provider} 登录',
-    settings: '设置',
-    account: '账户',
-    accountOverview: '概览',
-    connected: '已连接',
-    loading: '正在加载账户…',
-    logout: '退出登录',
-    retryLogout: '重试退出',
-    sections: '设置分区',
-    providerAccount: '{provider} 账户',
-    loggingOut: '正在退出…',
-    language: '语言',
-    displayLanguage: '语言',
-    english: 'English',
-    chinese: '中文',
-    browserLanguageDefault: '默认跟随浏览器语言，选择后保存在此浏览器。',
-    interfacePreferences: '界面',
-  },
-});
 
 export type AccountSettingsIdentity = Readonly<{
   identityKey: string;

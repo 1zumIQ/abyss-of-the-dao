@@ -1,3 +1,4 @@
+import { getAuthMessage } from '@daoyuan/auth/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { IDBFactory } from 'fake-indexeddb';
@@ -57,7 +58,7 @@ import {
   getDiscordLoginDisclosure,
 } from '@daoyuan/auth/contracts';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { uiMessages } from '@daoyuan/ui/messages';
+import { accountSettingsMessages, uiMessages } from '@daoyuan/ui/messages';
 import { AuthClientComposition } from './AuthClientComposition';
 import { authPromptMessages } from './auth-prompt-messages';
 import { chromeMessages } from './chrome-messages';
@@ -992,7 +993,7 @@ describe('AuthProvider', () => {
       blockedOpen.mockRestore();
       blockedDelete.mockRestore();
       await userEvent.click(screen.getByRole('button', { name: 'View Account error' }));
-      await userEvent.click(screen.getByRole('button', { name: 'Retry sign-out' }));
+      await userEvent.click(screen.getByRole('button', { name: accountSettingsMessages.en.retryLogout }));
       await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
       await expectSignedOutOfDpop();
     });
@@ -1100,7 +1101,7 @@ describe('AuthProvider', () => {
       });
 
       expect(await screen.findByText(
-        /Update TauriTavern or your system/u,
+        getAuthMessage('tauriSessionStorageFailed'),
       )).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: chrome('signInToViewNotifications') })).toBeInTheDocument();
       expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated');

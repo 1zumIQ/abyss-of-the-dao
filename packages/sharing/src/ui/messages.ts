@@ -1,3 +1,5 @@
+'use client';
+
 import { defineMessages } from '@daoyuan/i18n/core';
 import { DEFAULT_SHARE_MESSAGE } from '@daoyuan/sharing/domain';
 

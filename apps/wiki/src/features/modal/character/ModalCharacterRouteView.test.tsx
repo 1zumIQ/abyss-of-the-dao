@@ -1,3 +1,5 @@
+import { messages as modalCopy } from '@/features/modal/messages';
+import { diagnosticsMessages, diagnosticsUploadMessages } from '@daoyuan/ui/messages';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
@@ -213,10 +215,10 @@ describe('modal character static asset route view', () => {
       .mockReturnValueOnce({ data: undefined, error: undefined, mutate: linksMutate });
     render(<ModalCharacterRouteView version="v53" data={foundData} />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t read the details. Try again later.');
+    expect(screen.getByRole('alert')).toHaveTextContent(modalCopy.en.characterDetailsUnreadable);
     // Diagnostics sit below the panel's actions, in the shared disclosure.
-    fireEvent.click(screen.getByText('Diagnostics'));
-    fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostics' }));
+    fireEvent.click(screen.getByText(diagnosticsMessages.en.diagnostics));
+    fireEvent.click(screen.getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics }));
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
     const report = String(writeText.mock.calls[0]?.[0]);
     expect(report).toContain('Operation: catalog_asset_read');
@@ -262,11 +264,10 @@ describe('modal character static asset route view', () => {
   });
 
   describe('copied report and per-failure send', () => {
-    /** Copy owned by @daoyuan/ui's diagnostics disclosure, whose catalog isn't exported. */
     const diagnosticsCopy = {
-      summary: 'Diagnostics',
-      sendAutomatically: 'Auto-send error reports',
-      copy: 'Copy diagnostics',
+      summary: diagnosticsMessages.en.diagnostics,
+      sendAutomatically: diagnosticsUploadMessages.en.sendAutomatically,
+      copy: diagnosticsMessages.en.copyDiagnostics,
     } as const;
     const serverFailureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
     const rayId = '8f2a1b3c4d5e6f70-SJC';

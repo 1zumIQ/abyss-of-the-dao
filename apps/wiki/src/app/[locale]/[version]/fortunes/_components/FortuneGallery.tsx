@@ -147,7 +147,7 @@ export function FortuneGallery() {
         title={t('fortuneCategories')}
         description={search.status === 'error'
           ? t('searchIndexFailed')
-          : searchProgressLabel ?? t('visibleFortuneCount', { p0: filtered.length, p1: data.stats.fortuneCount })}
+          : searchProgressLabel ?? t(data.stats.fortuneCount === 1 ? 'visibleFortuneCountOne' : 'visibleFortuneCount', { p0: filtered.length, p1: data.stats.fortuneCount })}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           returnFocusRef.current?.();
@@ -155,7 +155,7 @@ export function FortuneGallery() {
         }}
         footer={<>
           <Button type="button" variant="outline" disabled={!canResetFilters} onClick={resetFilters}>{t('resetFilters')}</Button>
-          <DrawerClose asChild><Button>{t('showResults', { count: filtered.length })}</Button></DrawerClose>
+          <DrawerClose asChild><Button>{t(filtered.length === 1 ? 'showResultOne' : 'showResults', { count: filtered.length })}</Button></DrawerClose>
         </>}
       >
         <div className="c-fortune-mobile-menu">

@@ -1,3 +1,5 @@
+import { translate } from '@daoyuan/i18n/core';
+import { messages as fortuneCopy } from './messages';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { VersionKey } from '@daoyuan/content/versioning';
@@ -199,7 +201,7 @@ describe('FortuneGallery', () => {
     fireEvent.pointerDown(screen.getByRole('button', { name: "Open filters and settings" }), { button: 0, ctrlKey: false });
     const filterActions = await screen.findByRole('group', { name: "Filter actions" });
     fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
-    expect(await screen.findByText("Showing 1 / 3 fortunes")).toBeInTheDocument();
+    expect(await screen.findByText(translate(fortuneCopy, 'en', 'visibleFortuneCount', { p0: 1, p1: 3 }))).toBeInTheDocument();
   });
 
   it('keeps the full fortune grid visible while the first search loads', async () => {
@@ -402,7 +404,7 @@ describe('FortuneGallery', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '机缘' }));
 
-    expect(await screen.findByText("Couldn’t load the effect.")).toBeInTheDocument();
+    expect(await screen.findByText(fortuneCopy.en.fortuneEffectFailed)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: "Reload" }));
 
     expect(await screen.findByText('更容易撞见高阶机缘。')).toBeInTheDocument();
@@ -435,7 +437,7 @@ describe('FortuneGallery', () => {
     await renderFortunePage(fetchMock);
 
     fireEvent.click(screen.getByRole('button', { name: '机缘' }));
-    expect(await screen.findByText("Couldn’t load the effect.")).toBeInTheDocument();
+    expect(await screen.findByText(fortuneCopy.en.fortuneEffectFailed)).toBeInTheDocument();
 
     fireEvent.change(screen.getAllByRole('searchbox', { name: "Search fortunes" })[0], {
       target: { value: '稳定' },
@@ -461,7 +463,7 @@ describe('FortuneGallery', () => {
     });
     fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
     expect(
-      await screen.findByText("Showing 1 / 3 fortunes"),
+      await screen.findByText(translate(fortuneCopy, 'en', 'visibleFortuneCount', { p0: 1, p1: 3 })),
     ).toBeInTheDocument();
   });
 
@@ -513,7 +515,7 @@ describe('FortuneGallery', () => {
     const categories = await screen.findByRole('dialog', { name: "Fortune categories" });
     fireEvent.click(within(categories).getByRole('button', { name: /Female-oriented/u }));
     expect(within(categories).getByRole('button', { name: /Female-oriented/u })).toHaveAttribute('aria-current', 'true');
-    fireEvent.click(within(categories).getByRole('button', { name: /^Show fortunes/u }));
+    fireEvent.click(within(categories).getByRole('button', { name: translate(fortuneCopy, 'en', 'showResults', { count: 0 }) }));
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: "Fortune categories" })).not.toBeInTheDocument();
     });

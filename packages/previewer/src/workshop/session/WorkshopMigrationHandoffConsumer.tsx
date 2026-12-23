@@ -45,7 +45,7 @@ export const workshopMigrationHandoffMessages = defineMessages({
     blocked: 'Extensions not copied',
     'blocked.session-changed': 'The character or session changed. Restart from Settings › Migration.',
     'blocked.read-failed': 'Couldn’t read the character. Read it again, then restart from Settings › Migration.',
-    'blocked.card-unsupported': 'Workshop doesn’t support this card.',
+    'blocked.card-unsupported': 'This card can’t be used for migration. Check the card and its version.',
   },
   zh: {
     copying: '正在从 {source} 复制',
@@ -67,7 +67,7 @@ export const workshopMigrationHandoffMessages = defineMessages({
     blocked: '未复制扩展',
     'blocked.session-changed': '角色或会话已变化，请从「设置 › 迁移」重新开始。',
     'blocked.read-failed': '无法读取当前角色，请重新读取后从「设置 › 迁移」重新开始。',
-    'blocked.card-unsupported': '工坊不支持此角色卡。',
+    'blocked.card-unsupported': '此角色卡无法用于迁移，请检查所选角色卡及其版本。',
   },
 });
 

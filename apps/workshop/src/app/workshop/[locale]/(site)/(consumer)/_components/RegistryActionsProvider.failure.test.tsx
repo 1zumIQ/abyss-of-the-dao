@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { diagnosticsMessages } from '@daoyuan/ui/messages';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
@@ -107,7 +108,6 @@ it('keeps server-rendered directory content browsable and read-only when Registr
 
   const alert = await screen.findByRole('alert');
   expect(screen.getByRole('heading', { name: t('public_directory'), level: 1 })).toBeInTheDocument();
-  // PackageIntentActions' catalog is not exported by @daoyuan/previewer.
   expect(alert).toHaveTextContent('Installation adjustments paused');
   expect(screen.getByRole('heading', { name: /可浏览的首屏内容/ })).toBeVisible();
   await waitFor(() => expect(screen.queryByText(t('arranging_directory_content'))).not.toBeInTheDocument());
@@ -126,16 +126,15 @@ it.each([
   const alert = await screen.findByRole('alert');
   const displayedId = serverReported ? failureId : session.getSnapshot().failure?.failureId;
   expect(displayedId).toEqual(expect.any(String));
-  // The shared diagnostics catalog is private to @daoyuan/ui.
   const detailsScope = content === 'server'
     ? within(screen.getByRole('alertdialog', { hidden: true }))
     : within(alert);
   if (content === 'missing') {
-    fireEvent.click(detailsScope.getByText('Diagnostics'));
+    fireEvent.click(detailsScope.getByText(diagnosticsMessages.en.diagnostics));
   }
   await act(async () => {
     fireEvent.click(detailsScope.getByRole('button', {
-      name: 'Copy diagnostics',
+      name: diagnosticsMessages.en.copyDiagnostics,
       hidden: true,
     }));
   });

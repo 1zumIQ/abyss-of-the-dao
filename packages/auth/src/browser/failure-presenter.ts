@@ -244,7 +244,7 @@ export function presentAuthFailure(
       return {
         severity: 'error',
         messageKey: 'permissionMissing',
-        actions: ['restart-login'],
+        actions: ['none'],
       };
     case 'resource-unauthorized':
       return {
