@@ -3,7 +3,7 @@ import 'server-only';
 import { characterPath } from '@daoyuan/content/character/routes';
 import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
 import { loreEntryPath } from '@daoyuan/content/lore/routes';
-import { isRegisteredVersionKey } from '@daoyuan/content/versioning';
+import { normalizeVersionKey } from '@daoyuan/content/versioning';
 import type {
   WikiWorkshopCharacterIndex,
   WikiWorkshopLoreIndex,
@@ -68,15 +68,16 @@ export function workshopCharacterNeighbours(
 /**
  * A cited entry as a link to its own page: a Workshop entry's detail route,
  * or a builtin entry's route in the game version its Dataset describes. None
- * for a builtin Dataset of a version this deployment does not register.
+ * for a builtin Dataset of a version this deployment does not publish: a
+ * Dataset can be produced and cited before its version is.
  */
 function citationLink({ presentation, summary }: WorkshopCitedEntry): WikiCitedEntryLink | null {
   if (presentation.kind === 'workshop') {
     return { title: summary.title, path: workshopEntryPath(summary.kind, summary.id) };
   }
-  const { version } = presentation;
+  const version = normalizeVersionKey(presentation.version);
   const number = builtinWikiEntryNumber(summary.id);
-  if (!isRegisteredVersionKey(version) || number === null) return null;
+  if (version === undefined || number === null) return null;
   if (summary.kind === 'character') return { title: summary.title, version, path: characterPath(version, summary.title) };
   const category = LORE_CATEGORIES.find((candidate) => candidate === summary.category);
   return category === undefined ? null : {
