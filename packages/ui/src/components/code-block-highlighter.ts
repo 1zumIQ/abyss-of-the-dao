@@ -5,6 +5,7 @@ import { createHighlighterCore, type HighlighterCore } from 'shiki/core';
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 export type CodeBlockHighlightToken = Readonly<{
   content: string;
@@ -21,11 +22,14 @@ let highlighter: Promise<HighlighterCore> | undefined;
 
 function getHighlighter(): Promise<HighlighterCore> {
   // eslint-disable-next-line daoyuan-isolate/settled-isolate-state -- loaded only by a browser effect's dynamic import, never during a server render.
-  highlighter ??= createHighlighterCore({
+  highlighter ??= runPromise(portStep(() => createHighlighterCore({
     themes: [import('shiki/themes/github-light.mjs'), import('shiki/themes/github-dark.mjs')],
     langs: [import('shiki/langs/javascript.mjs')],
     engine: createJavaScriptRegexEngine({ forgiving: true }),
-  });
+  })).pipe(
+    // A chunk that failed to load once must not keep every later code block plain.
+    Effect.tapError(() => Effect.sync(() => { highlighter = undefined; })),
+  ));
   return highlighter;
 }
 

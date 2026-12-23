@@ -1,8 +1,5 @@
 {
   "daoyuan-effect/no-patched-time": {
     "src/components/toast.test.tsx": 7
-  },
-  "daoyuan-errors/no-silent-swallow": {
-    "src/clipboard.ts": 1
   }
 }
