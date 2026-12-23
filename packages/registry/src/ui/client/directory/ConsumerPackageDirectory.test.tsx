@@ -4,6 +4,7 @@ import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubInertResizeObserver } from '@daoyuan/config/testing/resize-observer';
 import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
 import { AppEntranceBootstrap, AppEntranceOverlay } from '@daoyuan/ui/app-entrance';
 import { useDocumentShuffleSeed } from '@daoyuan/ui/use-document-shuffle-seed';
@@ -135,11 +136,7 @@ async function renderDirectory(sort: 'random' | 'downloads' | 'latest', collecti
 
 beforeEach(() => {
   installSynchronousAnimationFrame();
-  vi.stubGlobal('ResizeObserver', class {
-    observe(): void {}
-    unobserve(): void {}
-    disconnect(): void {}
-  });
+  stubInertResizeObserver();
   registry = {
     status: 'ready',
     failureReason: null,
@@ -302,7 +299,7 @@ describe('consumer package directory partial download ranking', () => {
     await renderDirectory('downloads', {}, [withdrawn, ...items]);
 
     // Reading the same counts again cannot help, so the action refreshes instead of retrying.
-    expect(screen.getByRole('tooltip')).toHaveTextContent(t('some_works_changed_after_this_page_loaded'));
+    expect(screen.getByRole('tooltip')).toHaveTextContent(t('the_list_is_out_of_date'));
     expect(screen.getByRole('button', { name: t('refresh_page') })).toBeEnabled();
     expect(screen.queryByRole('button', { name: t('retry_download_counts') })).not.toBeInTheDocument();
     // Registry order, not a ranking that counts the withdrawn work as zero downloads.
@@ -314,10 +311,10 @@ describe('consumer package directory partial download ranking', () => {
 
     const onRetry = vi.fn();
     await renderDirectory('downloads', { failed: true, onRetry }, [withdrawn, ...items]);
-    expect(screen.getByRole('tooltip')).toHaveTextContent(t('some_works_could_not_be_loaded'));
+    expect(screen.getByRole('tooltip')).toHaveTextContent(t('some_works_did_not_load'));
     expect(cardTitles()).toEqual([withdrawn.latestRelease.displayName, cardTitle]);
 
-    fireEvent.click(retryButton());
+    fireEvent.click(screen.getByRole('button', { name: t('retry_loading') }));
 
     expect(onRetry).toHaveBeenCalledOnce();
   });
@@ -325,14 +322,14 @@ describe('consumer package directory partial download ranking', () => {
   it('offers no action while the page recovers the collection elsewhere', async () => {
     await renderDirectory('downloads', { failed: true });
 
-    expect(screen.getByRole('tooltip')).toHaveTextContent(t('some_works_could_not_be_loaded'));
-    expect(screen.queryByRole('button', { name: t('retry_download_counts') })).not.toBeInTheDocument();
+    expect(screen.getByRole('tooltip')).toHaveTextContent(t('some_works_did_not_load'));
+    expect(screen.queryByRole('button', { name: t('retry_loading') })).not.toBeInTheDocument();
   });
 
   it('keeps the works in Registry order after a failed count request until a retry can rank them', async () => {
     serveCounts('fail');
     await renderDirectory('downloads', {}, [withdrawn, ...items]);
-    expect(screen.getByRole('tooltip')).toHaveTextContent(t('could_not_load_download_counts'));
+    expect(screen.getByRole('tooltip')).toHaveTextContent(t('download_counts_did_not_load'));
     expect(cardTitles()).toEqual([withdrawn.latestRelease.displayName, cardTitle]);
     serveCounts('serve', { [items[0].packageId]: 5, [withdrawn.packageId]: 0 });
 

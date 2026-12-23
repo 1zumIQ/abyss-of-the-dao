@@ -19,7 +19,7 @@ import {
   type PublicDirectorySort,
 } from '@daoyuan/registry/domain/directory-sort';
 
-import { DIRECTORY_RANKING_FAILURES, type DirectoryRanking } from './use-directory-ranking';
+import type { DirectoryRanking } from './use-directory-ranking';
 
 type DirectorySortOption = Readonly<{ label: keyof typeof registryMessages.en; hint: keyof typeof registryMessages.en; Icon: LucideIcon }>;
 
@@ -33,9 +33,6 @@ const DIRECTORY_SORT_OPTIONS = {
   downloads: { label: "sort_by_downloads", hint: "highest_download_counts_first", Icon: Download },
 } satisfies Record<PublicDirectorySort, DirectorySortOption>;
 
-const SETTLED: DirectoryRanking = { state: 'settled', failure: null };
-const ANNOUNCED_TIP_MS = 5_000;
-
 /**
  * The directory's sort segments. The download option also carries its ranking's state: when a chosen ranking
  * cannot take effect, its gold pill turns to an outlined warning that holds the recovery action, and a tooltip
@@ -46,7 +43,7 @@ export function DirectorySortControl({
   onSortChange,
   downloadsDisabled = false,
   downloadsHint,
-  ranking = SETTLED,
+  ranking = { state: 'settled' },
   mobile = false,
 }: Readonly<{
   sort: PublicDirectorySort;
@@ -60,20 +57,20 @@ export function DirectorySortControl({
 }>) {
   const t = useTranslations(registryMessages);
   const activeIndex = Math.max(0, publicDirectorySorts.indexOf(sort));
-  const failure = ranking.failure === null ? null : DIRECTORY_RANKING_FAILURES[ranking.failure];
-  const blocked = sort === 'downloads' && failure !== null;
-  const retrying = ranking.state === 'retrying';
-  const { onRecover } = ranking;
+  const reason = 'reason' in ranking ? ranking.reason : null;
+  const blocked = ranking.state === 'blocked';
+  const action = blocked ? ranking.action : null;
+  const retrying = blocked && ranking.retrying;
 
-  // `announced` is the tooltip opening by itself, once, when the chosen ranking fails.
+  // `announced` is the tooltip opening by itself, once, when the chosen ranking becomes blocked.
   const [tip, setTip] = useState<'closed' | 'announced' | 'open'>('closed');
-  const [announced, setAnnounced] = useState(false);
-  if (blocked !== announced) {
-    setAnnounced(blocked);
+  const [wasBlocked, setWasBlocked] = useState(false);
+  if (blocked !== wasBlocked) {
+    setWasBlocked(blocked);
     setTip(blocked ? 'announced' : 'closed');
   }
   useScopedEffect(() => (tip === 'announced'
-    ? Effect.sleep(ANNOUNCED_TIP_MS).pipe(Effect.andThen(Effect.sync(() => setTip('closed'))))
+    ? Effect.sleep('5 seconds').pipe(Effect.andThen(Effect.sync(() => setTip('closed'))))
     : undefined), [tip]);
   // This control is hidden on phones, where a tooltip would have nothing to point at.
   const phone = useMediaQuery('(max-width: 40rem)', false);
@@ -97,14 +94,14 @@ export function DirectorySortControl({
           icons={{ sort: <Download />, sorted: <Check /> }}
         />
       )}
-      {failure ? <span className="c-directory-sort__mark" aria-hidden="true"><TriangleAlert /></span> : null}
+      {reason ? <span className="c-directory-sort__mark" aria-hidden="true"><TriangleAlert /></span> : null}
     </>
   );
 
   return (
     <div
       className={`c-icon-segment c-directory-sort c-directory-sort--${mobile ? 'mobile' : 'desktop'} c-app-entrance__segments`}
-      data-ranking={blocked ? ranking.state : undefined}
+      data-blocked={blocked || undefined}
       style={{
         '--sort-control-count': publicDirectorySorts.length,
         '--sort-control-index': activeIndex,
@@ -141,8 +138,8 @@ export function DirectorySortControl({
           return (
             <TooltipProvider key={value}>
               <Tooltip
-                open={failure !== null && !disabled && !phone && tip !== 'closed'}
-                onOpenChange={(open) => setTip(open && failure !== null ? 'open' : 'closed')}
+                open={reason !== null && !phone && tip !== 'closed'}
+                onOpenChange={(open) => setTip(open ? 'open' : 'closed')}
                 disableHoverableContent
               >
                 {/* The trigger is the inner element so the toggle's own data-state wins over the tooltip's. */}
@@ -150,7 +147,7 @@ export function DirectorySortControl({
                   {...option}
                   ref={downloadsRef}
                   asChild
-                  title={failure && !disabled ? undefined : option.title}
+                  title={reason && !disabled ? undefined : option.title}
                   onClick={(event) => {
                     if (!blocked) return;
                     // Keeps the tooltip's own click handler from closing what a tap just asked to read.
@@ -160,11 +157,9 @@ export function DirectorySortControl({
                 >
                   <TooltipTrigger>{downloadsIcon}</TooltipTrigger>
                 </ToggleGroupItem>
-                {failure ? (
+                {reason ? (
                   <TooltipContent side="bottom">
-                    <TooltipDetails title={t(retrying ? 'loading_download_counts' : failure.title)}>
-                      {t(blocked ? failure.detail : 'choose_this_sort_to_retry')}
-                    </TooltipDetails>
+                    <TooltipDetails title={t(reason.title)}>{t(reason.detail)}</TooltipDetails>
                   </TooltipContent>
                 ) : null}
               </Tooltip>
@@ -172,7 +167,7 @@ export function DirectorySortControl({
           );
         })}
       </ToggleGroup>
-      {blocked && onRecover ? (
+      {action ? (
         <span className="c-directory-sort__slot" onMouseEnter={openTip}>
           <button
             type="button"
@@ -185,7 +180,7 @@ export function DirectorySortControl({
             }}
             onClick={() => {
               openTip();
-              if (!retrying) onRecover();
+              if (!retrying) action.onSelect();
             }}
             onFocus={() => {
               actionFocused.current = true;
@@ -193,7 +188,7 @@ export function DirectorySortControl({
             }}
           >
             {retrying ? <LoadingIcon /> : <RotateCw aria-hidden="true" />}
-            {t(failure.action)}
+            {t(action.label)}
           </button>
         </span>
       ) : null}

@@ -62,11 +62,6 @@ interface ConsumerPackageDirectoryProps<
   renderStatus?: (item: Item) => ReactNode;
 }
 
-/** A fresh document pins the current Registry, whose works all have counts. */
-function reloadPage(): void {
-  window.location.reload();
-}
-
 /**
  * The consumer directory owns composition: the same items determine batched download counts, sorting, empty
  * state, and the virtual masonry gallery.
@@ -116,10 +111,13 @@ export function ConsumerPackageDirectory<
   const collectionPending = collectionLoading || collectionFailed;
   // Download ranking needs the complete directory and every count; missing counts cannot be ranked as zero.
   const rankingPending = sort === 'downloads' && (!countsComplete || collectionPending);
-  // Waiting cannot complete this ranking: a read failed, or the counts leave out works the current Registry no
-  // longer lists. Keep the works browsable in Registry order while the sort control says so.
-  const rankingBlocked = rankingPending
-    && (countsFailed || collectionFailed || (countsUnlisted && !collectionLoading));
+  // Waiting cannot complete a ranking after a failed read, or when the counts leave out works the current Registry
+  // no longer lists. The works stay browsable in Registry order while the sort control says so. Failed counts are
+  // worth marking there under any sort.
+  const rankingFailure = countsFailed && !countsComplete ? 'counts'
+    : sort !== 'downloads' ? null
+      : collectionFailed ? 'collection'
+        : countsUnlisted && !collectionLoading ? 'unlisted' : null;
   const sortedItems = useDirectorySortedItems(items, sort, rankingPending ? null : downloadCounts);
   const provisional = useProvisionalDirectoryOrder();
   // Stable random ordering applies to any subset, but newly collected entries
@@ -128,7 +126,7 @@ export function ConsumerPackageDirectory<
   const insertionPending = sort === 'random' && collectionLoading;
   // While the display order can still complete, keep the grid mounted but hidden under its skeleton.
   // The provisional order is the document's readable first page: no wait hides it.
-  const displayPending = !provisional && (insertionPending || (rankingPending && !rankingBlocked));
+  const displayPending = !provisional && (insertionPending || (rankingPending && rankingFailure === null));
   // The first screen is ready when the arranged grid or settled empty state can show. Visible count or
   // collection failures release a pending site preloader so their retry controls stay reachable.
   useAppEntranceReadiness({
@@ -136,18 +134,17 @@ export function ConsumerPackageDirectory<
     failed: collectionFailed || (rankingPending && countsFailed),
   });
 
-  // Counts failing is worth marking on the download option even while another sort is chosen.
-  const rankingFailure = rankingBlocked
-    ? countsFailed ? 'counts' : collectionFailed ? 'collection' : 'unlisted'
-    : countsFailed && !countsComplete ? 'counts' : null;
   const ranking = useDirectoryRanking({
-    active: sort === 'downloads',
+    chosen: sort === 'downloads',
     pending: rankingPending,
     failure: rankingFailure,
-    retrying: rankingFailure === 'counts' && countsRetrying,
-    onRecover: rankingFailure === 'counts' ? retryCounts
-      : rankingFailure === 'collection' ? onRetryCollection
-        : reloadPage,
+    retrying: countsRetrying,
+    recoveries: {
+      counts: retryCounts,
+      collection: onRetryCollection,
+      // A fresh document pins the current Registry, whose works all have counts.
+      unlisted: () => window.location.reload(),
+    },
   });
 
   const grid = (
@@ -209,7 +206,7 @@ export function ConsumerPackageDirectory<
         {lead ? <div className="c-pub-list-head__controls">{listControls}</div> : listControls}
       </div>
       <DirectorySortMenuContent><DirectorySortControl {...sortControlProps} mobile /></DirectorySortMenuContent>
-      <DirectoryRankingStatus active={sort === 'downloads'} ranking={ranking} />
+      <DirectoryRankingStatus ranking={ranking} />
       {filters}
       {status}
       {content}

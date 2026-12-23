@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { stubInertResizeObserver } from '@daoyuan/config/testing/resize-observer';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import {
@@ -13,7 +14,7 @@ import {
 } from '@testing-library/react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
 import type { PublicDirectorySort } from '@daoyuan/registry/domain/directory-sort';
@@ -159,16 +160,16 @@ describe('DirectoryMobileChrome menu', () => {
   });
 
   it('names a blocked download ranking under the page title and recovers it from there', async () => {
-    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+    stubInertResizeObserver();
+    onTestFinished(() => { vi.unstubAllGlobals(); });
     const retry = vi.fn(async () => true);
     renderInShell(<BlockedRankingHarness retry={retry} />);
     const topBar = within(screen.getByRole('banner'));
-    expect(topBar.getByRole('status')).toHaveTextContent(t('download_counts_failed'));
+    expect(topBar.getByRole('status')).toHaveTextContent(t('download_counts_did_not_load'));
 
     fireEvent.click(topBar.getByRole('button', { name: t('retry_download_counts') }));
 
     await waitFor(() => expect(retry).toHaveBeenCalledOnce());
-    vi.unstubAllGlobals();
   });
 
   it('offers the installed and favorited scopes and retains the choice when the menu reopens', async () => {
