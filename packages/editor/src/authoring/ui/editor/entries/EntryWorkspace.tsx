@@ -567,7 +567,9 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
           kind: 'delete',
           messageKey: reloadFailed
             ? "entryworkspace.deletionCompletedButTheEntryListCouldNotBe"
-            : "entryworkspace.deletedEntries",
+            : entryIds.length === 1
+              ? "entryworkspace.deletedEntriesOne"
+              : "entryworkspace.deletedEntries",
           parameters: { value1: entryIds.length },
         });
       }).pipe(
@@ -732,10 +734,15 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const countLabel = (shown: number, total: number) => (filterActive
     ? translateCopy('browser.countOf', { value1: String(shown), value2: String(total) })
     : String(total));
-  const footLeft = translateCopy(entriesWithIssues === 1 ? 'browser.footOne' : 'browser.footOther', {
-    value1: String(entries.length),
-    value2: String(entriesWithIssues),
-  });
+  const footLeft = translateCopy(
+    entries.length === 1
+      ? entriesWithIssues === 1 ? 'browser.footSingleOne' : 'browser.footSingleOther'
+      : entriesWithIssues === 1 ? 'browser.footOne' : 'browser.footOther',
+    {
+      value1: String(entries.length),
+      value2: String(entriesWithIssues),
+    },
+  );
   const footRight = view === 'order' ? translateCopy('browser.reorderHint') : translateCopy('browser.reorderInOrderView');
 
   return (
@@ -922,7 +929,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
               options={[['order', translateCopy('browser.order')], ['grouped', translateCopy('browser.grouped')]]}
               onChange={setView}
             />
-            <Tip content={onlyIssues ? translateCopy('browser.onlyIssuesOn') : translateCopy('browser.onlyIssuesOff', { value1: String(entriesWithIssues) })}>
+            <Tip content={onlyIssues ? translateCopy('browser.onlyIssuesOn') : translateCopy(entriesWithIssues === 1 ? 'browser.onlyIssuesOffOne' : 'browser.onlyIssuesOff', { value1: String(entriesWithIssues) })}>
               <button
                 type="button"
                 className="c-filter-chip c-filter-chip--error"
@@ -937,7 +944,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                 <i />{entriesWithIssues}
               </button>
             </Tip>
-            <Tip content={onlyChanges ? translateCopy('browser.onlyChangesOn') : translateCopy('browser.onlyChangesOff', { value1: String(replacements) })}>
+            <Tip content={onlyChanges ? translateCopy('browser.onlyChangesOn') : translateCopy(replacements === 1 ? 'browser.onlyChangesOffOne' : 'browser.onlyChangesOff', { value1: String(replacements) })}>
               <button
                 type="button"
                 className="c-filter-chip c-filter-chip--gold"
@@ -973,7 +980,9 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
             <span className="c-range" role="status">
               {filterActive
                 ? translateCopy('browser.countOf', { value1: String(visibleEntries.length), value2: String(entries.length) })
-                : translateCopy('browser.entriesCount', { value1: String(entries.length) })}
+                : entries.length === 1
+                  ? translateCopy('browser.entriesCountOne')
+                  : translateCopy('browser.entriesCount', { value1: String(entries.length) })}
             </span>
           </div>
           <div className="c-list-wrap">
@@ -1123,9 +1132,9 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
           if (target && !target.disabled) target.focus({ preventScroll: true });
           else document.getElementById('entry-browser')?.focus({ preventScroll: true });
         }}
-        title={translateCopy("entryworkspace.deleteTheSelectedEntries", { value1: String(selectedBatchIds.length) })}
+        title={translateCopy(selectedBatchIds.length === 1 ? "entryworkspace.deleteTheSelectedEntriesOne" : "entryworkspace.deleteTheSelectedEntries", { value1: String(selectedBatchIds.length) })}
         description={translateCopy("entryworkspace.deletionCannotBeUndoneAndOnlyAffectsTheCurrent")}
-        confirmLabel={translateCopy("entryworkspace.deleteEntries", { value1: String(selectedBatchIds.length) })}
+        confirmLabel={translateCopy(selectedBatchIds.length === 1 ? "entryworkspace.deleteEntriesOne" : "entryworkspace.deleteEntries", { value1: String(selectedBatchIds.length) })}
         destructive
         busy={batchDisabled || selectedBatchIds.length === 0}
         onConfirm={() => void removeBatchEntries()}

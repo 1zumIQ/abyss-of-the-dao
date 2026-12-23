@@ -9,6 +9,7 @@ import { translate, type Locale } from '@daoyuan/i18n/core';
 
 import type { WorkshopAuthoringDraftDiffTransport } from '@daoyuan/editor/authoring/domain';
 
+import { formatBytes } from '../assets/asset-files';
 import { entryTypeLabel } from '../entries/kinds';
 import { messages } from './messages';
 
@@ -64,7 +65,7 @@ function packageFieldLabel(pointer: string, locale: Locale): string {
 
 function byteText(bytes: number, locale: Locale): string {
   return translate(messages, locale, 'releasechanges.bytes', {
-    value1: bytes.toLocaleString(locale),
+    value1: formatBytes(bytes),
   });
 }
 
@@ -121,7 +122,7 @@ function entryRows(
     const parts = [entryTypeLabel(type, locale)];
     if (change.kind === 'changed') {
       if (change.fieldChangeCount > 0) {
-        parts.push(translate(messages, locale, 'releasechanges.fieldsChanged', {
+        parts.push(translate(messages, locale, change.fieldChangeCount === 1 ? 'releasechanges.fieldsChangedOne' : 'releasechanges.fieldsChanged', {
           value1: String(change.fieldChangeCount),
         }));
       }
