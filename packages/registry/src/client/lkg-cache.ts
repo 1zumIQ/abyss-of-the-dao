@@ -53,6 +53,40 @@ type WorkshopRegistryLkgStoredBytes = Readonly<{
 
 type WorkshopRegistryLkgWrite = WorkshopRegistryLkgStoredBytes;
 
+/**
+ * Why the last-known-good copy was not read or written. `cache-busy` and
+ * `cache-unavailable` are the browser's own refusals, such as a lock another
+ * tab holds, a full quota or a private window; the others are faults.
+ */
+export class WorkshopRegistryCacheError extends Error {
+  readonly _tag = 'WorkshopRegistryCacheError' as const;
+
+  constructor(
+    readonly reason: 'cache-busy' | 'cache-unavailable' | 'cache-corrupt' | 'cache-unverified' | 'cache-write-failed',
+    options?: ErrorOptions,
+  ) {
+    super('Workshop Registry cache could not be used', options);
+    this.name = 'WorkshopRegistryCacheError';
+  }
+
+  /** The browser refused its storage; nothing is wrong with what it holds. */
+  get refusedByBrowser(): boolean {
+    return this.reason === 'cache-busy' || this.reason === 'cache-unavailable';
+  }
+}
+
+export function asWorkshopRegistryCacheError(
+  error: unknown,
+  fault: WorkshopRegistryCacheError['reason'],
+): WorkshopRegistryCacheError {
+  if (error instanceof WorkshopRegistryCacheError) return error;
+  // Cache Storage and Web Locks refuse with a DOMException.
+  return new WorkshopRegistryCacheError(
+    error instanceof DOMException ? 'cache-unavailable' : fault,
+    { cause: error },
+  );
+}
+
 const CACHE_KEY_ORIGIN = 'https://workshop-registry-cache.invalid';
 const POINTER_MAX_BYTES = 4 * 1_024;
 const utf8Encoder = new TextEncoder();
@@ -126,12 +160,13 @@ export function getBrowserWorkshopRegistryCacheStorage(): WorkshopRegistryCacheS
         name,
         { mode: 'exclusive', ifAvailable: true },
         async (lock) => {
-          if (!lock) throw new Error('Workshop Registry cache is busy');
+          if (!lock) throw new WorkshopRegistryCacheError('cache-busy');
           return await task();
         },
       ),
     });
   } catch {
+    // Some browsers throw instead of leaving the API out; both mean no cache.
     return null;
   }
 }
@@ -151,7 +186,8 @@ function withDedicatedCacheLock<Output>(
 
 /**
  * Reads only the dedicated public Registry cache. The caller must fully verify
- * both byte chains again before treating the result as last-known-good.
+ * both byte chains again before treating the result as last-known-good. Null
+ * means nothing was cached; a copy that cannot be read is cleared and fails.
  */
 export async function readWorkshopRegistryLkgBytes(
   storage: WorkshopRegistryCacheStorage,
@@ -198,10 +234,10 @@ export async function readWorkshopRegistryLkgBytes(
       ]);
       await keepOnlyCurrentObjects(cache, trustDomain, pointer);
       return Object.freeze({ pointer, descriptorBytes, indexBytes });
-    } catch {
-      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- an unreadable cache is not served whether or not clearing it succeeds; every LKG is verified again before use
+    } catch (error) {
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- an unreadable cache is not served whether or not clearing it succeeds; the read's own failure is thrown below
       await clearDedicatedCache(cache).catch(() => undefined);
-      return null;
+      throw asWorkshopRegistryCacheError(error, 'cache-corrupt');
     }
   });
 }

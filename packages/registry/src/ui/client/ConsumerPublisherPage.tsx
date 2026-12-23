@@ -1,7 +1,6 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { Button } from '@daoyuan/ui/button';
 import { registryMessages } from '@daoyuan/registry/messages';
 
 import { useCallback, useMemo } from 'react';
@@ -31,6 +30,7 @@ import { useDirectoryQueryState, useDirectorySortState } from './directory/use-d
 import { useDirectoryCollection } from './directory/use-directory-collection';
 import { useDirectoryEntrySearch } from './directory/use-directory-entry-search';
 import { DirectoryEntrySearchStatus } from './directory/DirectoryEntrySearchStatus';
+import { DirectoryLoadFailure } from './directory/DirectoryLoadFailure';
 import { DirectoryFilterChips, hasDirectoryFilters, useDirectoryEmptyAction } from './directory/DirectoryFilterChips';
 
 type ConsumerPublisherPageProps = Readonly<{
@@ -64,7 +64,7 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
   )), [collection.items, query.tag, query.type]);
   const { searchMode } = useDirectorySearchMode();
   const entrySearch = useDirectoryEntrySearch(items, query.query, searchMode === 'detailed');
-  const { scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems, updatableCount } = useDirectoryScope(
+  const { scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems, updatableCount, favoritesStatus } = useDirectoryScope(
     entrySearch.items,
     installedPackageIds,
     isPackageUpdatable,
@@ -81,7 +81,7 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
     <DirectoryPackageStatus item={item} interactive={pinned.interactive} />
   ), [DirectoryPackageStatus, pinned.interactive]);
   const filtersActive = hasDirectoryFilters(query);
-  const scopeEmpty = directoryScopeEmptyState(scope, installedScope, t, filtersActive);
+  const scopeEmpty = directoryScopeEmptyState(scope, installedScope, t, filtersActive, favoritesStatus);
   const hasActiveFilters = filtersActive || scope !== 'all';
   // The sidebar no longer carries a reset; chips and the empty state offer it, as on the public directory.
   const filterControls = { query, setQuery, setType, setTag };
@@ -107,9 +107,9 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
         interactive={pinned.interactive} onRetry={pinned.retry} status={pinned.status} />
       <ConsumerPackageDirectory status={<DirectoryEntrySearchStatus search={entrySearch} />} items={visibleItems} sort={sort}
         onSortChange={setSort}
-        emptyPending={collection.loading || collection.failed || collection.unavailable || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
+        emptyPending={collection.loading || collection.failure !== null || collection.unavailable || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
         collectionLoading={collection.loading}
-        collectionFailed={collection.failed || collection.unavailable}
+        collectionFailed={collection.failure !== null || collection.unavailable}
         headingActions={<DirectoryScopeFilters
           scope={scope}
           installedScope={installedScope}
@@ -124,7 +124,8 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
         emptyIcon={scope === 'favorited' ? Star : undefined}
         emptyAction={emptyAction}
         loadStatus={collection.loading ? <p role="status" className="c-directory-load-status">{t("loading_more_packages")}</p>
-          : collection.failed ? <div role="alert">{t("remaining_packages_temporarily_unavailable")}<Button type="button" variant="outline" onClick={collection.retry}>{t("retry_loading")}</Button></div>
+          : collection.failure ? <DirectoryLoadFailure failure={collection.failure} message={t("remaining_packages_temporarily_unavailable")}
+            onRetry={collection.retry} retryLabel={t("retry_loading")} />
           : null}
         showPublisher={false}
         renderAction={renderDirectoryAction}

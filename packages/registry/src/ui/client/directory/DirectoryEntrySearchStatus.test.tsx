@@ -11,7 +11,7 @@ import { DirectoryEntrySearchStatus } from './DirectoryEntrySearchStatus';
 const t = (key: keyof typeof registryMessages.en, parameters?: MessageParameters) =>
   translate(registryMessages, 'en', key, parameters);
 
-const searching = { loading: true, retrying: false, checked: 2, total: 9, failed: 0, retry: () => undefined };
+const searching = { loading: true, retrying: false, checked: 2, total: 9, failed: 0, failure: null, retry: () => undefined };
 
 describe('DirectoryEntrySearchStatus', () => {
   it('shows progress without a retry while searching', () => {
@@ -25,8 +25,10 @@ describe('DirectoryEntrySearchStatus', () => {
 
   it('reports failures after the search and retries them on request', () => {
     const retry = vi.fn();
-    render(<DirectoryEntrySearchStatus search={{ ...searching, loading: false, checked: 9, failed: 1, retry }} />);
-    expect(screen.getByRole('status')).toHaveTextContent(t('some_entries_could_not_be_searched'));
+    const failure = { operation: 'load_release_document', packageId: 'dlc:daoyuan.item1', reason: 'http-status' };
+    render(<DirectoryEntrySearchStatus search={{ ...searching, loading: false, checked: 9, failed: 1, failure, retry }} />);
+    expect(screen.getAllByRole('status')[0]).toHaveTextContent(t('some_entries_could_not_be_searched'));
+    expect(screen.getByText(/Package: dlc:daoyuan\.item1/u)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: t('retry_failed_items') }));
 

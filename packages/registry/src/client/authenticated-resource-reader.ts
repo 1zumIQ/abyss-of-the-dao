@@ -1,3 +1,4 @@
+import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -180,9 +181,10 @@ const readExactResponseBytes = Effect.fn('registry.read-exact-response-bytes')(f
     }
   });
   yield* readChunks.pipe(
-    Effect.catchDefect(Effect.fail),
-    Effect.tapError((error) => cancelReaderQuietly(reader, error)),
-    Effect.onInterrupt(() => cancelReaderQuietly(reader, interruptionReason(signal))),
+    Effect.onError((cause) => cancelReaderQuietly(
+      reader,
+      Cause.hasInterruptsOnly(cause) ? interruptionReason(signal) : Cause.squash(cause),
+    )),
     Effect.mapError((error) => (error instanceof WorkshopAuthenticatedResourceReadError
       ? error
       : bodyFailure('response-interrupted', offset, { cause: error }))),
@@ -215,8 +217,13 @@ export const readAuthenticatedExactResource = Effect.fn('registry.read-authentic
 ): Effect.fn.Return<Uint8Array, unknown> {
   const { signal } = options;
   return yield* Effect.gen(function* (): Effect.fn.Return<Uint8Array, unknown> {
-    const resource = assertWorkshopAuthenticatedExactResource(rawResource);
-    const fetchResource = resolveFetch(options.fetch);
+    const { resource, fetchResource } = yield* Effect.try({
+      try: () => ({
+        resource: assertWorkshopAuthenticatedExactResource(rawResource),
+        fetchResource: resolveFetch(options.fetch),
+      }),
+      catch: (cause) => cause,
+    });
     if (signal?.aborted === true) return yield* Effect.fail(signal.reason);
     const response = yield* Effect.tryPromise({
       try: (interrupted) => fetchResource(resource.url, {
@@ -235,7 +242,6 @@ export const readAuthenticatedExactResource = Effect.fn('registry.read-authentic
     }).pipe(Effect.tapError((error) => Effect.sync(() => cancelResponseBodyBestEffort(response, error))));
     return yield* readExactResponseBytes(response, resource.byteLength, signal);
   }).pipe(
-    Effect.catchDefect(Effect.fail),
     Effect.mapError((error) => {
       if (signal?.aborted === true) return error;
       if (error instanceof WorkshopAuthenticatedResourceReadError) return error;

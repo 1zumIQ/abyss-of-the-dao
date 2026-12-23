@@ -19,6 +19,7 @@ import {
   type DaoyuanEmbedMessage,
 } from '@daoyuan/embed/protocol/messages';
 import { modalMessages } from '@daoyuan/modal/messages';
+import { RegistryClientProfileLimitExceededError } from '@daoyuan/domain/registry/snapshot';
 import type { ConsumerRegistryActions } from '@daoyuan/registry/action-slots';
 import {
   WorkshopConsumerReleaseContentError as ReleaseContentError,
@@ -397,6 +398,17 @@ describe('ReleaseShowcase loading', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(t('release_content_temporarily_unavailable'));
     expect(document.body).not.toHaveTextContent('private transport detail');
+  });
+
+  it('shows which client budget refused the release in its copyable details', async () => {
+    content.openFailures.push(new ReleaseContentError('CLIENT_PROFILE_LIMIT_EXCEEDED', {
+      cause: new RegistryClientProfileLimitExceededError('releaseDocumentBytes', 20, 10),
+    }));
+    renderShowcase();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('CLIENT_PROFILE_LIMIT_EXCEEDED');
+    expect(alert).toHaveTextContent('releaseDocumentBytes');
   });
 
   it('shows the release after a retry succeeds', async () => {

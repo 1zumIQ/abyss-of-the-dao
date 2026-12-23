@@ -21,6 +21,8 @@ const directoryBytes = z.string().max(OPENING_DIRECTORY_MAX_BYTES).refine(
 /**
  * Optional failure evidence added after v1 shipped. Older peers omit it and
  * ignore it; an unrecognized value is dropped instead of rejecting the reply.
+ * `failureId` is the server's, or the one this page reported a failure under
+ * that no response explained.
  */
 export const openingDirectoryErrorReasonSchema = z.enum([
   'http-status', 'transport', 'timeout', 'response-body', 'access-gate',

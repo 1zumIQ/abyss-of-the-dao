@@ -21,11 +21,12 @@ import {
   registryContentUrl,
 } from '@daoyuan/domain/registry/authority';
 
-import type { WorkshopConsumerRegistrySnapshotSourceV1 } from './consumer-contracts';
 import {
+  asWorkshopRegistryCacheError,
   getBrowserWorkshopRegistryCacheStorage,
   readWorkshopRegistryLkgBytes,
   writeWorkshopRegistryLkgBytes,
+  type WorkshopRegistryCacheError,
   type WorkshopRegistryCacheStorage,
   type WorkshopRegistryLkgPointer,
 } from './lkg-cache';
@@ -65,8 +66,14 @@ export type WorkshopRegistrySnapshotHandle = Readonly<{
 
 export type WorkshopRegistrySnapshotAcceptance = Readonly<{
   handle: WorkshopRegistrySnapshotHandle;
-  source: WorkshopConsumerRegistrySnapshotSourceV1;
-}>;
+}> & (
+  | Readonly<{ source: 'current' }>
+  /** The verified cached copy, served because checking the current one failed. */
+  | Readonly<{
+    source: 'last-known-good';
+    refreshFailure: WorkshopRegistrySnapshotUnavailableError;
+  }>
+);
 
 export type WorkshopRegistrySnapshotClient = Readonly<{
   /** One-shot per tab session. A second call returns the same fixed handle. */
@@ -83,6 +90,8 @@ export type WorkshopRegistrySnapshotClientOptions = Readonly<{
   currentUrl: string;
   fetch?: WorkshopRegistryFetch;
   cacheStorage?: WorkshopRegistryCacheStorage | null;
+  /** Receives a cached copy that could not be read, verified or written. It never changes what `load` answers. */
+  onCacheFailure?: (failure: WorkshopRegistryCacheError) => void;
   now?: () => number;
   /**
    * Runs the network deadline. This client stays Effect-free because the
@@ -184,8 +193,9 @@ function createSnapshotHandle(
           observedAtEpochMilliseconds,
         );
         return true;
-      } catch {
-        return false;
+      } catch (error) {
+        if (error instanceof RegistrySnapshotFreshnessError) return false;
+        throw error;
       }
     },
     assertFreshAt(observedAtEpochMilliseconds: number): void {
@@ -313,6 +323,7 @@ async function tryReadVerifiedLkg(
   observedAt: number,
   trustRoot: StableWorkshopRegistryBuildTrustRoot,
   signal: AbortSignal,
+  onCacheFailure: (failure: WorkshopRegistryCacheError) => void,
 ): Promise<VerifiedCachedSnapshot | null> {
   if (signal.aborted) {
     throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED');
@@ -340,12 +351,16 @@ async function tryReadVerifiedLkg(
       stored.pointer.descriptorSha256 !== snapshot.descriptorSha256
       || stored.pointer.indexSha256 !== snapshot.handle.identity.indexSha256
     ) {
-      return null;
+      throw new TypeError('Registry cache pointer names other content');
     }
     return Object.freeze({ snapshot, pointer: stored.pointer });
   } catch (error) {
     if (signal.aborted) {
       throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED', { cause: error });
+    }
+    // A copy whose signed validity ended is ordinary; the network answers instead.
+    if (!(error instanceof RegistrySnapshotFreshnessError)) {
+      onCacheFailure(asWorkshopRegistryCacheError(error, 'cache-unverified'));
     }
     return null;
   }
@@ -533,6 +548,7 @@ function pointerForAcceptedSnapshot(
 async function persistVerifiedSnapshotBestEffort(
   storage: WorkshopRegistryCacheStorage | null,
   snapshot: VerifiedSnapshotBytes,
+  onCacheFailure: (failure: WorkshopRegistryCacheError) => void,
 ): Promise<void> {
   try {
     if (!storage) return;
@@ -546,8 +562,10 @@ async function persistVerifiedSnapshotBestEffort(
         indexBytes: snapshot.indexBytes,
       },
     );
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- LKG persistence is a best-effort cache and never changes the already accepted in-memory snapshot
-  } catch {}
+  } catch (error) {
+    // The accepted in-memory snapshot stands without its cached copy.
+    onCacheFailure(asWorkshopRegistryCacheError(error, 'cache-write-failed'));
+  }
 }
 
 function resolveFetch(fetchOption: WorkshopRegistryFetch | undefined): WorkshopRegistryFetch {
@@ -600,6 +618,7 @@ export function createWorkshopRegistrySnapshotClient(
   const storage = options.cacheStorage === undefined
     ? getBrowserWorkshopRegistryCacheStorage()
     : options.cacheStorage;
+  const onCacheFailure = options.onCacheFailure ?? (() => undefined);
   const lifetimeController = new AbortController();
   const lifetimeSignal = lifetimeController.signal;
 
@@ -614,6 +633,7 @@ export function createWorkshopRegistrySnapshotClient(
       observedAt,
       trustRoot,
       lifetimeSignal,
+      onCacheFailure,
     );
     try {
       const current = await fetchCurrentSnapshot(
@@ -630,24 +650,22 @@ export function createWorkshopRegistrySnapshotClient(
       }
       current.snapshot.handle.assertFreshAt(requireObservedAt(now));
       if (!current.reusedFromLkg) {
-        void persistVerifiedSnapshotBestEffort(storage, current.snapshot);
+        void persistVerifiedSnapshotBestEffort(storage, current.snapshot, onCacheFailure);
       }
       return Object.freeze({ handle: current.snapshot.handle, source: 'current' });
     } catch (error) {
       if (lifetimeSignal.aborted) {
         throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED', { cause: error });
       }
-      if (cached) {
-        try {
-          cached.snapshot.handle.assertFreshAt(requireObservedAt(now));
-          return Object.freeze({
-            handle: cached.snapshot.handle,
-            source: 'last-known-good',
-          });
-          // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- an expired LKG is not served; the network failure below is thrown instead
-        } catch {}
+      const refreshFailure = classifySnapshotFailure(error);
+      if (cached?.snapshot.handle.isFreshAt(requireObservedAt(now))) {
+        return Object.freeze({
+          handle: cached.snapshot.handle,
+          source: 'last-known-good',
+          refreshFailure,
+        });
       }
-      throw classifySnapshotFailure(error);
+      throw refreshFailure;
     }
   };
 

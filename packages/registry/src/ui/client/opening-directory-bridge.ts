@@ -1,4 +1,3 @@
-import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
 import { dpopTokenExchangeErrorCodec } from '@daoyuan/auth/contracts';
@@ -18,24 +17,29 @@ import { readFailureIdHeader } from '@daoyuan/monitoring/failure-reference';
 import { readRegistryResponseBytesWithinLimit, RegistryResponseReadError } from '@daoyuan/registry/client/bounded-response';
 import { parseHttpOrigin } from '@daoyuan/schema/origin';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { recordWorkshopRequestFailure } from '@daoyuan/workshop-client/data';
+import { workshopClientFailureDetails } from '@daoyuan/workshop-observability/browser-reporter';
 
 export class OpeningDirectoryBridgeError extends Error {
+  readonly _tag = 'OpeningDirectoryBridgeError' as const;
+  readonly reason: string;
+  declare readonly httpStatus?: number;
+
   constructor(
     readonly code: OpeningDirectoryErrorCode,
     readonly evidence: OpeningDirectoryErrorEvidence = { reason: 'response-body' },
     options?: ErrorOptions,
   ) {
     super(code, options); this.name = 'OpeningDirectoryBridgeError';
+    this.reason = evidence.reason ?? code;
+    if (evidence.httpStatus !== undefined) this.httpStatus = evidence.httpStatus;
   }
 }
 
 /** How long the bridge waits for one directory read before answering the parent with a timeout. */
 const OPENING_DIRECTORY_LOAD_TIMEOUT_MILLISECONDS = 35_000;
 
-/** A directory read that outlasted its deadline; it never crosses to the parent. */
-class OpeningDirectoryLoadTimedOut extends Data.TaggedError('OpeningDirectoryLoadTimedOut')<{
-  readonly timeoutMs: number;
-}> {}
+const DIRECTORY_REPORT = { subsystem: 'registry', operation: 'read_opening_directory' } as const;
 
 // The server's correlation header; only a valid UUID crosses to the parent.
 function failureIdOf(headers: Headers): string | undefined {
@@ -116,13 +120,35 @@ export function fetchOpeningDirectory(signal: AbortSignal, fetcher: typeof fetch
   return runPromise(readOpeningDirectory(fetcher, signal), { signal });
 }
 
+/**
+ * Files a failed read once and answers what the parent may know of it: fixed
+ * codes and the failure ID under which the read was reported, here or by the
+ * server. A refusal the parent recovers from, such as a missing sign-in, is
+ * only named.
+ */
+function filedEvidence(error: OpeningDirectoryBridgeError): OpeningDirectoryErrorEvidence {
+  const { code, evidence } = error;
+  recordWorkshopRequestFailure(error, DIRECTORY_REPORT, {
+    endpoint: registryOpeningDirectoryApiPath,
+    status: evidence.httpStatus ?? null,
+    code,
+    failureId: evidence.failureId ?? null,
+  });
+  const failureId = evidence.failureId ?? workshopClientFailureDetails(error, DIRECTORY_REPORT).failureId;
+  return { ...evidence, ...(failureId === null ? {} : { failureId }) };
+}
+
 /** The same bounded read handshake serves the data page and its access gate. */
 export function installOpeningDirectoryBridge(
   frame: Window,
   load: (signal: AbortSignal) => Promise<string> = fetchOpeningDirectory,
   accessError?: OpeningDirectoryErrorCode,
-  /** Runs the read deadline; tests pass a runner with a virtual clock. */
-  { runner = liveRunner }: Readonly<{ runner?: EffectRunner }> = {},
+  { runner = liveRunner, onSettled }: Readonly<{
+    /** Runs the read deadline; tests pass a runner with a virtual clock. */
+    runner?: EffectRunner;
+    /** Receives how the current read ended: null, or the failure already filed. */
+    onSettled?: (failure: OpeningDirectoryBridgeError | null) => void;
+  }> = {},
 ): () => void {
   if (frame.parent === frame) return () => undefined;
   // The bridge's listener and its current read end with it; each read has
@@ -152,27 +178,26 @@ export function installOpeningDirectoryBridge(
     };
     if (accessError) { respond({ type: 'error', nonce, requestId, code: accessError, reason: 'access-gate' }); return; }
     // The deadline interrupts the read, which aborts its request and body.
-    current.await(Effect.tryPromise({ try: (signal) => load(signal), catch: (cause) => cause }).pipe(
+    current.await(portStep((signal) => load(signal)).pipe(
       Effect.timeoutOrElse({
         duration: OPENING_DIRECTORY_LOAD_TIMEOUT_MILLISECONDS,
-        orElse: () => Effect.fail(new OpeningDirectoryLoadTimedOut({ timeoutMs: OPENING_DIRECTORY_LOAD_TIMEOUT_MILLISECONDS })),
+        orElse: () => Effect.fail(new OpeningDirectoryBridgeError('unavailable', { reason: 'timeout' })),
       }),
       Effect.withSpan('registry.opening-directory-bridge.load'),
     ), (outcome) => {
       if (outcome.kind === 'succeeded') {
         respond({ type: 'result', nonce, requestId, directoryBytes: outcome.value });
+        onSettled?.(null);
         return;
       }
-      const { error } = outcome;
+      // A failure the read does not state itself is the network's.
+      const error = outcome.error instanceof OpeningDirectoryBridgeError ? outcome.error
+        : new OpeningDirectoryBridgeError('unavailable', { reason: 'transport' }, { cause: outcome.error });
       // Only fixed codes and correlation cross to the parent; the error itself stays here.
-      if (error instanceof OpeningDirectoryLoadTimedOut) {
-        respond({ type: 'error', nonce, requestId, code: 'unavailable', reason: 'timeout' });
-        if (activeKey === key) activeKey = null;
-      } else if (error instanceof OpeningDirectoryBridgeError) {
-        respond({ type: 'error', nonce, requestId, code: error.code, ...error.evidence });
-      } else {
-        respond({ type: 'error', nonce, requestId, code: 'unavailable', reason: 'transport' });
-      }
+      respond({ type: 'error', nonce, requestId, code: error.code, ...filedEvidence(error) });
+      // The parent may ask for a read that timed out again.
+      if (error.evidence.reason === 'timeout' && activeKey === key) activeKey = null;
+      onSettled?.(error);
     });
   }
   lifetime.listen(frame, 'message', onMessage);

@@ -7,6 +7,7 @@ import {
   decodeStoredFavoritePackages,
   encodeFavoritePackages,
 } from '@daoyuan/registry/domain/favorite-packages';
+import type { registryMessages } from '@daoyuan/registry/messages';
 
 /**
  * `loading` until the client reads storage (the server and hydration render
@@ -34,6 +35,7 @@ function readRaw(): string | null | undefined {
   try {
     return window.localStorage.getItem(FAVORITE_PACKAGES_STORAGE_KEY);
   } catch {
+    // The browser refuses its storage here; the star says so and stays off.
     return undefined;
   }
 }
@@ -90,6 +92,7 @@ export function setFavoritePackage(packageId: string, favorite: boolean): boolea
   try {
     window.localStorage.setItem(FAVORITE_PACKAGES_STORAGE_KEY, encodeFavoritePackages(next));
   } catch {
+    // Storage is full or refused; the caller tells the user the favorite was not saved.
     return false;
   }
   for (const listener of [...listeners]) listener();
@@ -108,6 +111,14 @@ export function useIsFavoritePackage(packageId: string): boolean {
     () => getSnapshot().packageIds.has(packageId),
     () => false,
   );
+}
+
+/** Why this browser keeps no favorites, or null while it can. Favorites never reach a server. */
+export function favoritesBlockedMessage(
+  status: FavoritePackagesStatus,
+): Extract<keyof typeof registryMessages.en, 'saved_favorites_in_this_browser_could_not_be_read' | 'favorites_need_browser_storage_which_is_unavailable_here'> | null {
+  if (status === 'unreadable') return 'saved_favorites_in_this_browser_could_not_be_read';
+  return status === 'unavailable' ? 'favorites_need_browser_storage_which_is_unavailable_here' : null;
 }
 
 export function useFavoritePackagesStatus(): FavoritePackagesStatus {

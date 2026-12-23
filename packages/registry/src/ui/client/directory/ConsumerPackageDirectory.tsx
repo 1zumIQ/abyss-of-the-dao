@@ -12,6 +12,7 @@ import { DirectorySortMenuContent } from './DirectorySortMenuSlot';
 import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
 import type { PublicDirectorySort } from '@daoyuan/registry/domain/directory-sort';
 
+import { DirectoryLoadFailure } from './DirectoryLoadFailure';
 import { DirectorySortControl } from './DirectorySortControl';
 import { DirectoryOrderReveal } from './DirectoryOrderReveal';
 import { useDirectorySortedItems, useProvisionalDirectoryOrder } from './use-directory-sort';
@@ -97,6 +98,7 @@ export function ConsumerPackageDirectory<
   const {
     counts: downloadCounts,
     failed: countsFailed,
+    failure: countsFailure,
     unlisted: countsUnlisted,
     retry: retryCounts,
   } = usePackageDownloadCounts(packageIds);
@@ -126,9 +128,8 @@ export function ConsumerPackageDirectory<
   });
 
   const rankingNotice = !rankingBlocked ? null : countsFailed
-    ? <div role="alert" className="c-directory-load-status">
-        {t("download_counts_failed_to_load")}<Button type="button" variant="outline" onClick={retryCounts}>{t("retry_download_counts")}</Button>
-      </div>
+    ? <DirectoryLoadFailure failure={countsFailure} message={t("download_counts_failed_to_load")}
+        onRetry={retryCounts} retryLabel={t("retry_download_counts")} />
     : <p role="status" className="c-directory-load-status">
         {t(collectionFailed
           ? "some_works_failed_to_load_so_the_directory_keeps_its_default_order"

@@ -23,6 +23,7 @@ import {
   type WorkshopConsumerRegistryContextValue,
 } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 
+import { registryQueryFailure } from '../../../testing/registry-query-failure';
 import {
   usePinnedDirectoryProjection,
   usePinnedPublisherProjection,
@@ -42,7 +43,7 @@ function createRegistrySession() {
     value: {} as WorkshopConsumerRegistryContextValue,
     get pendingQueries() { return queries.length; },
     answer(result: WorkshopConsumerRegistryQueryResultV1) { queries.pop()!.resolve(result); },
-    fail() { queries.pop()!.reject(new Error('Registry unavailable')); },
+    fail() { queries.pop()!.reject(registryQueryFailure()); },
     settleRetry(succeeded: boolean) { pendingRetry?.(succeeded); pendingRetry = null; },
     update(changes: Partial<WorkshopConsumerRegistryContextValue>) { session.value = { ...session.value, ...changes }; },
   };
@@ -173,6 +174,25 @@ describe('pinned consumer projection before a Registry Index is pinned', () => {
 
     expect(result.current.status).toBe('failed');
     expect(registry.pendingQueries).toBe(0);
+  });
+});
+
+describe('pinned consumer projection without a server projection', () => {
+  it('shows a failed query as a failure with a retry, not as missing content', async () => {
+    const { result } = renderDirectory({ initialProjection: null, query: allQuery, routeKey: 'directory:missing' });
+
+    await act(async () => registry.fail());
+
+    expect(result.current).toMatchObject({
+      status: 'failed', source: 'none', unavailable: true,
+      failure: { operation: 'query_consumer_registry' },
+    });
+
+    act(() => result.current.retry());
+    expect(result.current).toMatchObject({ status: 'loading', unavailable: false });
+    await act(async () => registry.settleRetry(true));
+    await act(async () => registry.answer(directoryResult('Recovered Registry')));
+    expect(shownName(result.current.projection)).toBe('Recovered Registry');
   });
 });
 

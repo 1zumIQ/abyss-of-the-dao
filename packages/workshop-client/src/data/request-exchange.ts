@@ -155,6 +155,10 @@ export function exchangeWorkshopJson<Value, Rejection, Failure>(input: Readonly<
   rejection: z.ZodType<Rejection>;
   /** Error statuses whose body may be a real outcome. Only a body `response` accepts is one. */
   outcomeStatuses?: readonly number[];
+  /** Sends the request, for a read that carries its own credentials; the page's `fetch` otherwise. */
+  fetch?: typeof fetch;
+  /** The endpoint refuses with a status alone, so a 4xx without the envelope is still its own answer. */
+  bodilessRefusals?: boolean;
   report: WorkshopRequestReport;
   fail: (failure: WorkshopExchangeFailure<Rejection>) => Readonly<{
     error: Failure;
@@ -165,7 +169,7 @@ export function exchangeWorkshopJson<Value, Rejection, Failure>(input: Readonly<
 }>): Effect.Effect<Value, Failure> {
   const endpoint = requestEndpoint(input.target);
   const exchanged = Effect.gen(function* () {
-    const observed = yield* Effect.promise(() => observeRequestLifetime(() => fetch(input.target, input.init)));
+    const observed = yield* Effect.promise(() => observeRequestLifetime(() => (input.fetch ?? fetch)(input.target, input.init)));
     if (observed.status === 'rejected') {
       return yield* Effect.fail<WorkshopExchangeFailure<Rejection>>({
         reason: 'request-failed',
@@ -218,7 +222,7 @@ export function exchangeWorkshopJson<Value, Rejection, Failure>(input: Readonly<
       code: code ?? null,
       ...(outcome === undefined ? {} : { outcome }),
       cancelled: input.init.signal?.aborted === true,
-      unrecognized: failure.status !== null && failure.rejection === null,
+      unrecognized: failure.status !== null && failure.rejection === null && input.bodilessRefusals !== true,
     });
     return Effect.fail(error);
   })));

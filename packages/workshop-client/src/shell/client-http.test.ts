@@ -303,6 +303,19 @@ describe('Workshop shell mutation HTTP errors', () => {
       expect(reporter.reports).toHaveLength(reported ? 1 : 0);
     });
 
+    it('takes a bare 4xx for the answer of an endpoint that refuses with a status alone', async () => {
+      const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+      setWorkshopClientRemoteReporter(reporter);
+      const send = vi.fn(async () => new Response(null, { status: 404 }));
+
+      await expect(requestWorkshopData('/workshop/api/preview', z.unknown(), { subsystem: 'registry', operation: 'read_entry_preview' }, {
+        fetch: send, bodilessRefusals: true,
+      })).rejects.toMatchObject({ reason: 'http-status', status: 404 });
+
+      expect(send).toHaveBeenCalledOnce();
+      expect(reporter.reports).toEqual([]);
+    });
+
     it('stays quiet when the caller or the page gives the request up', async () => {
       const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
       setWorkshopClientRemoteReporter(reporter);

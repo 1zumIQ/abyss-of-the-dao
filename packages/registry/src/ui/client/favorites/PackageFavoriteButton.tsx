@@ -8,6 +8,7 @@ import { Button } from '@daoyuan/ui/button';
 import { useToast } from '@daoyuan/ui/toast';
 
 import {
+  favoritesBlockedMessage,
   setFavoritePackage,
   useFavoritePackagesStatus,
   useIsFavoritePackage,
@@ -31,11 +32,7 @@ export function PackageFavoriteButton({
   const label = favorite
     ? t("remove_value_from_favorites", { value1: displayName })
     : t("add_value_to_favorites", { value1: displayName });
-  const blockedReason = status === 'unreadable'
-    ? t("saved_favorites_in_this_browser_could_not_be_read")
-    : status === 'unavailable'
-      ? t("favorites_need_browser_storage_which_is_unavailable_here")
-      : null;
+  const blocked = favoritesBlockedMessage(status);
   return (
     <Button
       className="c-pub-favorite"
@@ -44,11 +41,11 @@ export function PackageFavoriteButton({
       type="button"
       aria-pressed={favorite}
       aria-label={label}
-      title={blockedReason ?? label}
+      title={blocked === null ? label : t(blocked)}
       disabled={status !== 'ready'}
       onClick={() => {
         if (!setFavoritePackage(packageId, !favorite)) {
-          showToast({ message: t("favorite_could_not_be_saved"), tone: 'error' });
+          showToast({ message: t("favorite_could_not_be_saved"), description: t("favoritesStayInThisBrowser"), tone: 'error' });
         }
       }}
     >

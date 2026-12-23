@@ -102,7 +102,8 @@ export function requestWorkshopData<Value>(
   pathname: string,
   schema: z.ZodType<Value>,
   report: WorkshopRequestReport,
-  options?: Pick<RequestInit, 'cache' | 'credentials' | 'signal'>,
+  options?: Pick<RequestInit, 'cache' | 'credentials' | 'signal'>
+    & Pick<Parameters<typeof exchangeWorkshopJson>[0], 'fetch' | 'bodilessRefusals'>,
 ): Promise<Value> {
   return runPromise(exchangeWorkshopJson({
     target: pathname,
@@ -114,6 +115,8 @@ export function requestWorkshopData<Value>(
     },
     response: schema,
     rejection: workshopDataErrorEnvelopeSchema,
+    ...(options?.fetch === undefined ? {} : { fetch: options.fetch }),
+    ...(options?.bodilessRefusals === undefined ? {} : { bodilessRefusals: options.bodilessRefusals }),
     report,
     fail: (failure) => {
       const error = readError(failure);
