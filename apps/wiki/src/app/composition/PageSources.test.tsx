@@ -1,3 +1,4 @@
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import { render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { SWRConfig } from 'swr';
@@ -13,7 +14,11 @@ vi.mock('@/platform/catalog', () => ({ loadPublishedVersionKeys: async () => ['v
 
 /** Renders the footer with a browser that has not asked about Workshop browsing before. */
 async function show(props: ComponentProps<typeof PageSources>) {
-  render(<SWRConfig value={{ provider: () => new Map() }}>{await PageSources(props)}</SWRConfig>);
+  render(
+    <LocaleProvider initialLocale={props.locale} localeAddress="">
+      <SWRConfig value={{ provider: () => new Map() }}>{await PageSources(props)}</SWRConfig>
+    </LocaleProvider>,
+  );
 }
 
 /** Every link the footer shows, by address. */

@@ -3,6 +3,7 @@
 import type { Route } from 'next';
 import { ArrowUpRight } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
+import { DocumentLink } from '@daoyuan/ui/document-link';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import { workshopListPathOfPackage } from '@daoyuan/content/wiki-dataset/routes';
 import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
@@ -38,12 +39,12 @@ export function WorkshopProvenance({
         <dt>{t('package')}</dt>
         <dd>
           {openInNewTab ? (
-            <a className="c-workshop-provenance__package-name" href={packageList} {...newTab}>{packageTitle}</a>
+            <DocumentLink className="c-workshop-provenance__package-name" href={packageList} {...newTab}>{packageTitle}</DocumentLink>
           ) : (
             <IntentPrefetchLink className="c-workshop-provenance__package-name" href={packageList as Route} prefetchMode="full">{packageTitle}</IntentPrefetchLink>
           )}
           {/* Workshop's own package page belongs to the Workshop Worker: a plain document link. */}
-          <a
+          <DocumentLink
             className="c-workshop-provenance__open"
             href={workshopPackagePagePath(packageId)}
             aria-label={t('openInWorkshop')}
@@ -51,7 +52,7 @@ export function WorkshopProvenance({
             {...newTab}
           >
             <ArrowUpRight aria-hidden="true" />
-          </a>
+          </DocumentLink>
         </dd>
       </div>
       {release !== undefined ? (
@@ -68,7 +69,7 @@ export function WorkshopProvenance({
               {citations.map(({ title, path, version }) => (
                 <li key={path}>
                   {openInNewTab ? (
-                    <a href={path} {...newTab}>{title}{version === undefined ? null : <span>{version}</span>}</a>
+                    <DocumentLink href={path} {...newTab}>{title}{version === undefined ? null : <span>{version}</span>}</DocumentLink>
                   ) : (
                     <IntentPrefetchLink href={path as Route} prefetchMode="full">
                       {title}

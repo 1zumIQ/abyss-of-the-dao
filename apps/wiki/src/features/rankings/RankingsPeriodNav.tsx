@@ -4,7 +4,7 @@ import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 import { rankingsBoardPath } from '@/features/rankings/rankings-presentation';
 import type { Route } from 'next';
-import Link from 'next/link';
+import { PageLink } from '@daoyuan/ui/page-link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 
@@ -60,7 +60,7 @@ export function RankingsPeriodNav({
             );
           }
           return (
-            <Link
+            <PageLink
               key={kind}
               href={rankingsBoardPath(kind, latestPeriodId)}
               prefetch={false}
@@ -68,7 +68,7 @@ export function RankingsPeriodNav({
               className="c-rankings-board__kind"
             >
               {t(label)}
-            </Link>
+            </PageLink>
           );
         })}
       </div>
@@ -111,7 +111,7 @@ function PeriodStep({
     return <span className="c-rankings-board__step" aria-hidden="true">{icon}</span>;
   }
   return (
-    <Link
+    <PageLink
       href={href}
       prefetch={false}
       className="c-rankings-board__step"
@@ -120,6 +120,6 @@ function PeriodStep({
       title={label}
     >
       {icon}
-    </Link>
+    </PageLink>
   );
 }

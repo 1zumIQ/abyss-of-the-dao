@@ -1,6 +1,5 @@
 import { messages } from '@/app/composition/route-messages';
 import { parseLocale, translate } from '@daoyuan/i18n/core';
-import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { PageSources } from '@/app/composition/PageSources';
@@ -14,6 +13,7 @@ import { LoreCatalogContent } from '@/app/composition/lore/LoreCatalogContent';
 import { loreIndexPath } from '@daoyuan/content/lore/routes';
 import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
+import { NavigationSuspense } from '@daoyuan/ui/navigation-suspense';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -62,9 +62,9 @@ export default function LorePage({ params }: { params: Promise<LoreIndexPagePara
 
     return (
       <>
-        <Suspense fallback={<CatalogShellLoadingState section="lore" />}>
+        <NavigationSuspense fallback={<CatalogShellLoadingState section="lore" />}>
           <LoreCatalogContent version={version} />
-        </Suspense>
+        </NavigationSuspense>
         <PageSources locale={locale} page={loreIndexPath(version)} section="lore" version={version} />
       </>
     );

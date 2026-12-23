@@ -927,53 +927,22 @@
   min-height: 0;
 }
 
-.c-character-virtual-grid__row {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  transform: translateY(var(--virtual-row-start));
-  will-change: transform;
-}
-
 /* Stable card hosts keep images and controls mounted when row membership changes. */
 .c-character-virtual-grid__item,
-.c-character-virtual-grid__featured-group.c-character-virtual-grid__featured-group--virtual {
+.c-character-virtual-grid__featured-group {
   position: absolute;
   top: 0;
   left: 0;
+}
+
+/* Server markup has no measured columns: its hosts flow in the responsive grid. */
+.l-character-grid > .c-character-virtual-grid__item {
+  position: static;
 }
 
 /* No card's content lays out another; the inline transform already makes each host a stacking context. */
 .c-character-virtual-grid__item {
   contain: layout style;
-}
-
-.c-character-virtual-grid__row-grid {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(var(--virtual-grid-columns), var(--virtual-card-width, minmax(0, 1fr)));
-  gap: var(--character-grid-gap);
-}
-
-.c-character-virtual-grid__row-grid--loading {
-  pointer-events: none;
-}
-
-.c-character-virtual-grid__row-grid--unmeasured {
-  grid-template-columns: repeat(auto-fill, minmax(var(--character-grid-card-min), 1fr));
-  grid-template-rows: auto;
-  grid-auto-flow: column;
-  grid-auto-columns: var(--character-grid-card-min);
-  overflow: clip;
-  overflow-clip-margin: 0.5rem;
-}
-
-.c-character-virtual-grid__row-grid--featured {
-  /* In-flow chrome only. Row-to-row pitch uses --character-grid-gap. */
-  padding-block:
-    var(--featured-row-padding-block-start)
-    var(--featured-row-padding-block-end);
 }
 
 .c-character-virtual-grid__featured-group::before {
@@ -1196,7 +1165,6 @@
 }
 
 .c-character-virtual-grid__featured-group {
-  position: relative;
   display: grid;
   grid-template-columns: repeat(var(--featured-columns), minmax(0, 1fr));
   gap: var(--character-grid-gap);

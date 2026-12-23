@@ -4,7 +4,7 @@ import { LocalizedMessage } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { StatePanel } from '@daoyuan/ui/state-panel';
 import { FileQuestion } from 'lucide-react';
-import Link from 'next/link';
+import { PageLink } from '@daoyuan/ui/page-link';
 
 import { DEFAULT_VERSION_KEY, versionPath } from '@daoyuan/content/versioning';
 
@@ -19,7 +19,7 @@ export function VersionNotFound({
         description={<LocalizedMessage message={selectMessage(messages, 'notFoundDescription')} />}
         action={(
           <Button asChild>
-            <Link href={versionPath(DEFAULT_VERSION_KEY)}><LocalizedMessage message={selectMessage(messages, 'returnToDefaultVersion')} /></Link>
+            <PageLink href={versionPath(DEFAULT_VERSION_KEY)}><LocalizedMessage message={selectMessage(messages, 'returnToDefaultVersion')} /></PageLink>
           </Button>
         )}
       />
