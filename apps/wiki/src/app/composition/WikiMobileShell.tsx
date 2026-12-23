@@ -13,7 +13,7 @@ import { useMemo, type ReactNode } from 'react';
 
 import { normalizeVersionKey } from '@daoyuan/content/versioning';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import { workshopRouteKindOfPath } from '@daoyuan/content/wiki-dataset/routes';
+import { isWorkshopWikiPath, workshopRouteKindOfPath } from '@daoyuan/content/wiki-dataset/routes';
 import { ZONE_PATHS } from '@daoyuan/content/zones';
 import {
   MobileShell,
@@ -85,8 +85,9 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
   const section = resolveWikiMobileSection(wikiPathname);
   // Rankings keep the character section's chrome, but no tab claims them.
   const onRankings = wikiPathname.split('/').filter(Boolean)[0] === 'applause';
-  // Inside the Workshop source, the character and Lore tabs stay in it.
-  const inWorkshop = workshopRouteKindOfPath(wikiPathname) !== null;
+  // Inside the Workshop source, the character and Lore tabs stay in it; its home is in neither.
+  const inWorkshop = isWorkshopWikiPath(wikiPathname);
+  const hasChrome = section !== undefined || inWorkshop;
   const version: VersionKey = useMemo(() => {
     const firstSegment = wikiPathname.split('/').filter(Boolean)[0];
     return normalizeVersionKey(firstSegment) ?? defaultVersion;
@@ -132,11 +133,11 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
       brand={t('brand')}
       brandMarkSrc="/daoyuan-logo.png"
       title={section ? t(SECTION_TABS[section].key) : t('catalog')}
-      scrollToTop={section !== undefined}
+      scrollToTop={hasChrome}
       menuFooterItems={menuFooterItems}
       menuBadgeCount={notificationUnreadCount}
       linkComponent={WikiMobileShellLink}
-      hideChrome={section === undefined}
+      hideChrome={!hasChrome}
       navigationLabel={t('mobileNavigation')}
     >
       {children}

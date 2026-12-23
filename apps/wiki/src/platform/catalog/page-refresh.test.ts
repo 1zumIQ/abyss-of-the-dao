@@ -39,7 +39,7 @@ const DIRECTORY = '/api/v1/workshop-lore/directory';
 
 /** The pages of one Workshop entry: its page, embed and Modal transport. */
 function entryPages(kind: 'characters' | 'lore', index: number): string[] {
-  const path = `/${kind}/workshop/${workshopEntryUuid(index)}`;
+  const path = `/vws/${kind}/${workshopEntryUuid(index)}`;
   return [path, `/embed${path}`, `/modal${path}`];
 }
 
@@ -57,7 +57,7 @@ beforeEach(() => {
 });
 
 describe('planWikiPageRefresh', () => {
-  it('refreshes a changed package, both lists and the sitemaps, and keeps other packages', async () => {
+  it('refreshes a changed package, the home, both lists and the discovery documents, and keeps other packages', async () => {
     const before = publishWorkshopDatasets(memory, [template(lin, sect), mod(yun, gate)]);
     const edited = { ...sect, body: 'Founded in the first age.' };
     const after = publishWorkshopDatasets(memory, [template(lin, edited), mod(yun, gate)]);
@@ -67,8 +67,9 @@ describe('planWikiPageRefresh', () => {
     expect(result.kind).toBe('scoped');
     if (result.kind !== 'scoped') return;
     expect(result.pages).toEqual(expect.arrayContaining([
-      '/characters/workshop',
-      '/lore/workshop',
+      '/vws',
+      '/vws/characters',
+      '/vws/lore',
       ...entryPages('characters', 1),
       ...entryPages('lore', 2),
     ]));
@@ -76,6 +77,7 @@ describe('planWikiPageRefresh', () => {
       expect(result.pages).not.toContain(page);
     }
     expect(result.routes).toEqual(expect.arrayContaining([
+      '/md',
       '/sitemap.xml',
       '/sitemap.md',
       `/api/v1/workshop-entries/lore/${workshopEntryUuid(2)}/releases/1.2.0`,
@@ -117,12 +119,13 @@ describe('planWikiPageRefresh', () => {
     expect(result).toEqual({
       kind: 'scoped',
       pages: [
-        '/characters/workshop',
+        '/vws',
+        '/vws/characters',
         ...entryPages('characters', 3),
-        '/lore/workshop',
+        '/vws/lore',
         ...entryPages('lore', 4),
       ].sort(),
-      routes: expect.arrayContaining([DIRECTORY, '/sitemap.md', '/sitemap.xml']),
+      routes: expect.arrayContaining([DIRECTORY, '/md', '/sitemap.md', '/sitemap.xml']),
     });
   });
 
@@ -143,8 +146,9 @@ describe('planWikiPageRefresh', () => {
     expect(result.kind).toBe('scoped');
     if (result.kind !== 'scoped') return;
     expect(result.pages).toEqual(expect.arrayContaining([
-      '/characters/workshop',
-      '/lore/workshop',
+      '/vws',
+      '/vws/characters',
+      '/vws/lore',
       ...entryPages('characters', 1),
       ...entryPages('lore', 2),
     ]));
@@ -190,8 +194,8 @@ describe('planWikiPageRefresh', () => {
 
     await expect(plan(before, after)).resolves.toEqual({
       kind: 'scoped',
-      pages: ['/characters/workshop', '/lore/workshop'],
-      routes: [DIRECTORY, '/sitemap.md', '/sitemap.xml'],
+      pages: ['/vws', '/vws/characters', '/vws/lore'],
+      routes: [DIRECTORY, '/md', '/sitemap.md', '/sitemap.xml'],
     });
   });
 

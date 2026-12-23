@@ -32,7 +32,7 @@ describe('the Modal character sequence', () => {
 
   it('opens a Workshop entry by its route, and a builtin character in the portrait variant named', () => {
     expect(modalCharacterSequencePath({ workshopEntryId: SU }, 'female'))
-      .toBe('/characters/workshop/0198c0de-0000-7000-8000-000000000004');
+      .toBe('/vws/characters/0198c0de-0000-7000-8000-000000000004');
     expect(modalCharacterSequencePath({ version: 'v51', name: '乔梦玉' }, 'female'))
       .toBe('/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89?portrait=female');
   });

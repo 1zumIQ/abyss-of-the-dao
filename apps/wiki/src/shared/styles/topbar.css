@@ -175,8 +175,10 @@
     padding-block-end: var(--grid-sidebar-gutter);
   }
 
+  /* The panel takes the free space, not the page's links below it. */
   :is(.c-lore-page, .c-fortune-page) > .c-character-detail__stage {
     flex: 1;
+    grid-template-rows: 1fr;
   }
 
   .c-lore-page__shell, .c-fortune-page__shell {

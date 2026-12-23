@@ -37,19 +37,26 @@ const onDemandRoutes: Record<string, () => Promise<SegmentModule>> = {
   embedLore: () => import('./[locale]/embed/[version]/lore/[category]/[entry]/page'),
   markdownCharacter: () => import('./md/[version]/characters/[name]/route'),
   markdownLore: () => import('./md/[version]/lore/[category]/[entry]/route'),
-  negotiatedCharacter: () => import('./md/negotiated/[version]/characters/[name]/route'),
-  negotiatedLore: () => import('./md/negotiated/[version]/lore/[category]/[entry]/route'),
+  markdownVersion: () => import('./md/[version]/route'),
+  markdownCharacters: () => import('./md/[version]/characters/route'),
+  markdownLoreIndex: () => import('./md/[version]/lore/route'),
+  markdownLoreCategory: () => import('./md/[version]/lore/[category]/route'),
+  markdownFortunes: () => import('./md/[version]/fortunes/route'),
+  markdownFortuneCategory: () => import('./md/[version]/fortunes/[category]/route'),
   // Workshop content has no compiled domain: lists and details alike render on demand.
-  workshopGallery: () => import('./[locale]/(route-modal)/characters/workshop/page'),
-  workshopLoreList: () => import('./[locale]/lore/workshop/page'),
-  workshopCharacter: () => import('./[locale]/characters/workshop/[entryId]/page'),
-  workshopLore: () => import('./[locale]/lore/workshop/[entryId]/page'),
-  embedWorkshopCharacter: () => import('./[locale]/embed/characters/workshop/[entryId]/page'),
-  embedWorkshopLore: () => import('./[locale]/embed/lore/workshop/[entryId]/page'),
+  workshopHome: () => import('./[locale]/vws/page'),
+  workshopGallery: () => import('./[locale]/(route-modal)/vws/characters/page'),
+  workshopLoreList: () => import('./[locale]/vws/lore/page'),
+  workshopCharacter: () => import('./[locale]/vws/characters/[entryId]/page'),
+  workshopLore: () => import('./[locale]/vws/lore/[entryId]/page'),
+  embedWorkshopCharacter: () => import('./[locale]/embed/vws/characters/[entryId]/page'),
+  embedWorkshopLore: () => import('./[locale]/embed/vws/lore/[entryId]/page'),
 };
 
 const directoryRoutes: Record<string, () => Promise<SegmentModule>> = {
   changelog: () => import('./[locale]/(route-modal)/changelog/page'),
+  markdownRoot: () => import('./md/route'),
+  builtinMarkdownRoot: () => import('./api/internal/builtin/md/route'),
   markdownSitemap: () => import('./sitemap.md/route'),
   sitemap: () => import('./sitemap'),
 };
@@ -57,15 +64,14 @@ const directoryRoutes: Record<string, () => Promise<SegmentModule>> = {
 const modalSlots: Record<string, () => Promise<SegmentModule>> = {
   interceptedCharacter: () => import('./[locale]/(route-modal)/@modal/(.)[version]/characters/[name]/page'),
   interceptedLore: () => import('./[locale]/(route-modal)/@modal/(.)[version]/lore/[category]/[entry]/page'),
-  interceptedWorkshopCharacter: () => import('./[locale]/(route-modal)/@modal/(.)characters/workshop/[entryId]/page'),
-  interceptedWorkshopLore: () => import('./[locale]/(route-modal)/@modal/(.)lore/workshop/[entryId]/page'),
+  interceptedWorkshopLore: () => import('./[locale]/(route-modal)/@modal/(.)vws/lore/[entryId]/page'),
 };
 
 const modalTransport: Record<string, () => Promise<SegmentModule>> = {
   modalCharacter: () => import('./[locale]/(route-modal)/@modal/modal/[version]/characters/[name]/page'),
   modalLore: () => import('./[locale]/(route-modal)/@modal/modal/[version]/lore/[category]/[entry]/page'),
-  modalWorkshopCharacter: () => import('./[locale]/(route-modal)/@modal/modal/characters/workshop/[entryId]/page'),
-  modalWorkshopLore: () => import('./[locale]/(route-modal)/@modal/modal/lore/workshop/[entryId]/page'),
+  modalWorkshopCharacter: () => import('./[locale]/(route-modal)/@modal/modal/vws/characters/[entryId]/page'),
+  modalWorkshopLore: () => import('./[locale]/(route-modal)/@modal/modal/vws/lore/[entryId]/page'),
 };
 
 /**
@@ -73,10 +79,11 @@ const modalTransport: Record<string, () => Promise<SegmentModule>> = {
  * Workshop entry that left its Dataset would stay. These render per request.
  */
 const perRequestRoutes: Record<string, () => Promise<SegmentModule>> = {
-  markdownWorkshopCharacter: () => import('./md/characters/workshop/[entryId]/route'),
-  markdownWorkshopLore: () => import('./md/lore/workshop/[entryId]/route'),
-  negotiatedWorkshopCharacter: () => import('./md/negotiated/characters/workshop/[entryId]/route'),
-  negotiatedWorkshopLore: () => import('./md/negotiated/lore/workshop/[entryId]/route'),
+  markdownWorkshopCharacter: () => import('./md/vws/characters/[entryId]/route'),
+  markdownWorkshopLore: () => import('./md/vws/lore/[entryId]/route'),
+  markdownWorkshop: () => import('./md/vws/route'),
+  markdownWorkshopCharacters: () => import('./md/vws/characters/route'),
+  markdownWorkshopLoreList: () => import('./md/vws/lore/route'),
 };
 
 describe('catalog route segment config', () => {

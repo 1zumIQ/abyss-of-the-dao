@@ -280,7 +280,7 @@ describe('Gallery application integration', () => {
     await userEvent.setup().click(getVersionButton());
 
     const choices = within(screen.getByRole('menu')).getAllByRole('menuitem');
-    expect(choices.some((item) => item.getAttribute('href') === '/characters/workshop')).toBe(status === 204);
+    expect(choices.some((item) => item.getAttribute('href') === '/vws/characters')).toBe(status === 204);
   });
 
   it('does not prefetch route data during passive gallery render', async () => {
@@ -770,7 +770,7 @@ describe('Gallery with the Workshop source', () => {
   beforeEach(async () => {
     pushMock.mockClear();
     replaceMock.mockClear();
-    await startQueryStateNavigation('/characters/workshop');
+    await startQueryStateNavigation('/vws/characters');
     window.localStorage.clear();
     window.sessionStorage.clear();
     searchMocks.get.mockReset().mockReturnValue({ preload: searchMocks.preload, search: searchMocks.search });
@@ -797,14 +797,14 @@ describe('Gallery with the Workshop source', () => {
   });
 
   it('opens a card\'s Workshop entry in the route Modal over the Workshop gallery, which steps through the filtered cards', async () => {
-    window.history.replaceState({}, '', '/characters/workshop?gender=%E7%94%B7');
+    window.history.replaceState({}, '', '/vws/characters?gender=%E7%94%B7');
     renderGallery({ initialData: workshopData, searchSession: null, rankingsHref: undefined, showModalInteractionSnapshot: true });
 
     const link = await screen.findByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: 'Su' }) });
-    expect(link).toHaveAttribute('href', `/characters/workshop/${workshopEntryUuid(4)}`);
+    expect(link).toHaveAttribute('href', `/vws/characters/${workshopEntryUuid(4)}`);
     fireEvent.click(link);
 
-    expect(pushMock).toHaveBeenCalledWith(`/modal/characters/workshop/${workshopEntryUuid(4)}`, MODAL_NAVIGATION_OPTIONS);
+    expect(pushMock).toHaveBeenCalledWith(`/modal/vws/characters/${workshopEntryUuid(4)}`, MODAL_NAVIGATION_OPTIONS);
     const state = JSON.parse(screen.getByTestId('modal-interaction-snapshot').textContent ?? '{}') as {
       backgroundSearch?: string;
       characterSequenceEntries?: unknown[];
@@ -825,7 +825,7 @@ describe('Gallery with the Workshop source', () => {
     const versionButton = await screen.findByRole('button', { name: 'Version' });
     expect(versionButton).toHaveTextContent('Workshop characters');
     await user.click(versionButton);
-    expect(await screen.findByRole('menuitem', { current: 'page' })).toHaveAttribute('href', '/characters/workshop');
+    expect(await screen.findByRole('menuitem', { current: 'page' })).toHaveAttribute('href', '/vws/characters');
     const latest = VERSION_SELECTOR_ORDER[0]!;
     await user.click(screen.getByRole('menuitemradio', { name: VERSION_LABELS[latest] }));
 
@@ -834,7 +834,7 @@ describe('Gallery with the Workshop source', () => {
 
   it('filters by package, preselecting the package a link names and ignoring one the gallery does not list', async () => {
     const user = userEvent.setup();
-    window.history.replaceState({}, '', `/characters/workshop?package=${encodeURIComponent(MOD_PACKAGE_ID)}`);
+    window.history.replaceState({}, '', `/vws/characters?package=${encodeURIComponent(MOD_PACKAGE_ID)}`);
     const { unmount } = renderWorkshopGallery();
 
     await waitFor(() => expect(shownCharacters()).toEqual(['Mayor']));
@@ -846,7 +846,7 @@ describe('Gallery with the Workshop source', () => {
     await waitFor(() => expect(new URLSearchParams(window.location.search).has('package')).toBe(false));
     unmount();
 
-    window.history.replaceState({}, '', '/characters/workshop?package=dlc%3Adaoyuan.unknown');
+    window.history.replaceState({}, '', '/vws/characters?package=dlc%3Adaoyuan.unknown');
     renderWorkshopGallery();
     await waitFor(() => expect(shownCharacters()).toEqual(['Lin', 'Su', 'Mayor']));
   });
@@ -892,7 +892,7 @@ describe('Gallery with the Workshop source', () => {
   });
 
   it('opens a link to a custom Workshop world and offers that world in the filter', async () => {
-    window.history.replaceState({}, '', `/characters/workshop?world=${encodeURIComponent('魔界')}`);
+    window.history.replaceState({}, '', `/vws/characters?world=${encodeURIComponent('魔界')}`);
     renderWorkshopGallery({ ...workshopData, characters: [{ ...lin, world: '魔界' }, su, mayor] });
 
     await waitFor(() => expect(shownCharacters()).toEqual(['Lin']));
@@ -903,12 +903,12 @@ describe('Gallery with the Workshop source', () => {
   });
 
   it('reads the filters a link names, keeping characters without a faction while every faction is selected', async () => {
-    window.history.replaceState({}, '', `/characters/workshop?affiliation=${encodeURIComponent('蜀山剑门')}`);
+    window.history.replaceState({}, '', `/vws/characters?affiliation=${encodeURIComponent('蜀山剑门')}`);
     const { unmount } = renderWorkshopGallery();
     await waitFor(() => expect(shownCharacters()).toEqual(['Lin']));
     unmount();
 
-    window.history.replaceState({}, '', `/characters/workshop?gender=${encodeURIComponent('男')}`);
+    window.history.replaceState({}, '', `/vws/characters?gender=${encodeURIComponent('男')}`);
     renderWorkshopGallery();
     await waitFor(() => expect(shownCharacters()).toEqual(['Su', 'Mayor']));
   });

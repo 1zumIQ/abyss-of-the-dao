@@ -14,6 +14,8 @@ const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
 }));
 
+// An async server component, which the client renderer cannot resolve; PageSources.test.tsx covers it.
+vi.mock('@/app/composition/PageSources', () => ({ PageSources: () => null }));
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   notFound: () => notFoundMock(),
 }); });
@@ -29,7 +31,7 @@ describe('lore entry route', () => {
 
 
   it('links the next entry of the category', async () => {
-    render(await LoreEntryRoutePage({ params: Promise.resolve({ version: 'v51', category: '境界体系', entry: '10-境界' }) }));
+    render(await LoreEntryRoutePage({ params: Promise.resolve({ locale: 'en', version: 'v51', category: '境界体系', entry: '10-境界' }) }));
 
     const navigation = screen.getByRole('navigation', { name: t('loreEntryNavigation') });
     const next = within(navigation).getByRole('link', { name: (name) => name.startsWith(t('nextEntry')) });
@@ -38,7 +40,7 @@ describe('lore entry route', () => {
   });
 
   it('links lore terms in lore markdown to ordinary detail pages', async () => {
-    render(await LoreEntryRoutePage({ params: Promise.resolve({ version: 'v51', category: '境界体系', entry: '10-境界' }) }));
+    render(await LoreEntryRoutePage({ params: Promise.resolve({ locale: 'en', version: 'v51', category: '境界体系', entry: '10-境界' }) }));
 
     expect(screen.getAllByRole('link', { name: '炼气期' }).some((link) => (
       link.getAttribute('href') === '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F'
@@ -46,7 +48,7 @@ describe('lore entry route', () => {
   });
 
   it('links character names in lore markdown to ordinary character detail pages', async () => {
-    render(await LoreEntryRoutePage({ params: Promise.resolve({ version: 'v51', category: '宗门体系', entry: '5-仙界关键人物' }) }));
+    render(await LoreEntryRoutePage({ params: Promise.resolve({ locale: 'en', version: 'v51', category: '宗门体系', entry: '5-仙界关键人物' }) }));
 
     expect(screen.getByRole('link', { name: '林若悠' })).toHaveAttribute(
       'href',
@@ -56,10 +58,10 @@ describe('lore entry route', () => {
 
   it('returns not found for non-canonical category or entry slugs', async () => {
     await expect(
-      LoreEntryRoutePage({ params: Promise.resolve({ version: 'v51', category: '势力', entry: '10-境界' }) }),
+      LoreEntryRoutePage({ params: Promise.resolve({ locale: 'en', version: 'v51', category: '势力', entry: '10-境界' }) }),
     ).rejects.toThrow('NEXT_NOT_FOUND');
     await expect(
-      LoreEntryRoutePage({ params: Promise.resolve({ version: 'v51', category: '境界体系', entry: '10-随便写' }) }),
+      LoreEntryRoutePage({ params: Promise.resolve({ locale: 'en', version: 'v51', category: '境界体系', entry: '10-随便写' }) }),
     ).rejects.toThrow('NEXT_NOT_FOUND');
   });
 

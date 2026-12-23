@@ -38,7 +38,7 @@ describe('workshopEntryView', () => {
     ]).citations).toEqual([
       { title: '李青', version: 'v55', path: `/v55/characters/${encodeURIComponent('李青')}` },
       { title: '灵石', version: 'v55', path: expect.stringMatching(/^\/v55\/lore\/[^/]+\/0-/u) },
-      { title: 'Sky Sect', path: `/lore/workshop/${workshopEntryUuid(2)}` },
+      { title: 'Sky Sect', path: `/vws/lore/${workshopEntryUuid(2)}` },
     ]);
   });
 

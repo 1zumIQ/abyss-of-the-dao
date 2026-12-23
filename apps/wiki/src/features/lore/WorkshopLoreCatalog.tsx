@@ -11,7 +11,7 @@ import {
 } from './lore-source';
 
 /**
- * The Lore pages over every public Workshop Lore entry: `/lore/workshop`,
+ * The Lore pages over every public Workshop Lore entry: `/vws/lore`,
  * the overview or the category `?category=` names, of the package
  * `?package=` names, both read in the browser.
  */

@@ -1,11 +1,16 @@
 import 'server-only';
 
-import { WORKSHOP_WIKI_VISIBILITY_PATH, workshopRouteKindOfPath } from '@daoyuan/content/wiki-dataset/routes';
+import {
+  isWorkshopWikiPath,
+  readLegacyWorkshopPath,
+  WORKSHOP_WIKI_VISIBILITY_PATH,
+} from '@daoyuan/content/wiki-dataset/routes';
 import { publicPathname } from '@daoyuan/i18n/routing';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { boundaryPathname } from './boundary-path';
+import { wikiResponseHeaders } from '../response-headers';
 import { notFoundResponse } from './boundary-response';
 
 type BrowsingFlag = { getBooleanValue(key: string, fallback: boolean): Promise<boolean> };
@@ -16,6 +21,26 @@ function browsingEnabled(flags: BrowsingFlag | undefined): Effect.Effect<boolean
     Effect.map((enabled) => enabled === true),
     Effect.catch(() => Effect.succeed(false)),
   );
+}
+
+/** Discovery documents that list the Workshop beside the builtin editions, each with a builtin-only variant. */
+const DISCOVERY_PATHS = new Set(['/sitemap.xml', '/sitemap.md', '/md']);
+
+/**
+ * Answers a Workshop address of before `/vws`: a page redirects to its current
+ * address with its locale and query, so one address is read, indexed and
+ * stored. An embed, Modal or Markdown request is served in place, because its
+ * client waits for that response.
+ */
+function currentWorkshopRequest(request: Request, requested: string): Request | Response {
+  const unprefixed = publicPathname(requested);
+  const legacy = readLegacyWorkshopPath(unprefixed);
+  if (legacy === null) return request;
+  const locale = requested.slice(0, requested.length - unprefixed.length);
+  const url = new URL(request.url);
+  url.pathname = `${locale}${legacy.transport}${legacy.path}`;
+  if (legacy.transport !== '') return new Request(url, request);
+  return new Response(null, { status: 307, headers: wikiResponseHeaders({ Location: `${url.pathname}${url.search}` }) });
 }
 
 /** Check before vinext can return a stored document, RSC payload or data resource. */
@@ -31,15 +56,15 @@ export function serveWorkshopWikiBrowsing(
     const pathname = publicPathname(requested)
       .replace(/\/$/u, '')
       .replace(/\.rsc$/u, '');
-    const page = pathname.replace(/^\/(?:embed|modal|md(?:\/negotiated)?)\//u, '/');
     const visibility = pathname === WORKSHOP_WIKI_VISIBILITY_PATH;
-    const sitemap = pathname === '/sitemap.xml' || pathname === '/sitemap.md';
-    const workshopPage = workshopRouteKindOfPath(page) !== null;
+    const discovery = DISCOVERY_PATHS.has(pathname);
+    const workshopPage = readLegacyWorkshopPath(pathname) !== null
+      || isWorkshopWikiPath(pathname.replace(/^\/(?:embed|modal|md)(?=\/)/u, ''));
     const workshopData = /^\/api\/v1\/workshop-(?:entries|lore|search)(?:\/|$)/u.test(pathname);
-    if (!visibility && !sitemap && !workshopPage && !workshopData) return yield* portStep(() => dispatch(request));
+    if (!visibility && !discovery && !workshopPage && !workshopData) return yield* portStep(() => dispatch(request));
 
     const enabled = yield* browsingEnabled(flags);
-    if (!enabled && !sitemap) return notFoundResponse();
+    if (!enabled && !discovery) return notFoundResponse();
     if (visibility) {
       return new Response(null, {
         status: request.method === 'HEAD' ? 204 : 405,
@@ -47,13 +72,14 @@ export function serveWorkshopWikiBrowsing(
       });
     }
 
-    // The two sitemap variants have separate Response Store keys. Builtin-only
-    // sitemaps change only on the full refresh that a builtin Dataset triggers.
-    if (sitemap && !enabled) {
+    // The two variants have separate Response Store keys. A builtin-only
+    // document changes only on the full refresh that a builtin Dataset triggers.
+    if (discovery && !enabled) {
       url.pathname = `/api/internal/builtin${pathname}`;
       request = new Request(url, request);
     }
-    const response = yield* portStep(() => dispatch(request));
+    const current = currentWorkshopRequest(request, requested);
+    const response = current instanceof Response ? current : yield* portStep(() => dispatch(current));
     // Keep vinext's cached content behind the flag. Browsers and downstream
     // caches must return here to check availability on their next request.
     const result = new Response(response.body, response);
