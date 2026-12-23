@@ -1,7 +1,0 @@
-{
-  "daoyuan-errors/no-silent-swallow": {
-    "src/host/character-creator-host.ts": 1,
-    "src/host/memory-json.ts": 2,
-    "src/host/tavern-adapter.ts": 1
-  }
-}

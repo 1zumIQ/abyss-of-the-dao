@@ -201,6 +201,7 @@ describe('character creator preset connection', () => {
   });
 
   it('reopens a fresh document after an unanswered handshake and displays the recovered presets', async () => {
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }));
     const view = renderConnected();
     const name = view.getByRole('textbox', { name: ccText('Name') });
@@ -219,6 +220,7 @@ describe('character creator preset connection', () => {
     view.timers.advance(1);
     await nextTick();
     expect(view.getByText(ccText('The preset directory is temporarily unavailable. Try again later.'))).toBeTruthy();
+    expect(reported).toHaveBeenCalledOnce();
     expect(dead.isConnected).toBe(false);
     await closePicker();
     expect(name).toHaveProperty('value', '青禾');

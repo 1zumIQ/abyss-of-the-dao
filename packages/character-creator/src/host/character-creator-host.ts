@@ -346,7 +346,10 @@ export async function createCharacterCreatorSession(
   const isCurrent = () => {
     if (session.ended) return false;
     try { return !target || canonicalJsonEquals(adapter.identifyTarget(), target); }
-    catch { return false; }
+    catch {
+      // An unreadable chat is not the one this session opened.
+      return false;
+    }
   };
   adapter.chatChanged(session, () => {
     // A session that started without a target remounts once the chat may be readable.
