@@ -5,6 +5,7 @@ import { messages } from './messages';
 
 
 import { normalizeAuthReturnToLocation } from '@daoyuan/auth/contracts';
+import { DocumentLink } from '@daoyuan/ui/document-link';
 import { Button } from '@daoyuan/ui/button';
 import { ThemeToggle, useThemeMode } from '@daoyuan/ui/theme';
 import { ArrowUpRight, BookOpen, House, Menu, Moon, Settings, Sun } from 'lucide-react';
@@ -124,7 +125,7 @@ export function Header({
               onClick={(event) => openAccountSettings(event.currentTarget)}>
               <Settings aria-hidden="true" />
             </button>
-            {embedMode === 'independent' ? <a href="/" className="c-topbar__exit" aria-label={translateCopy("workshopheader.returnToDaoyuanWiki")}><BookOpen aria-hidden="true" /><span>WIKI</span><ArrowUpRight aria-hidden="true" /></a> : null}
+            {embedMode === 'independent' ? <DocumentLink href="/" className="c-topbar__exit" aria-label={translateCopy("workshopheader.returnToDaoyuanWiki")}><BookOpen aria-hidden="true" /><span>WIKI</span><ArrowUpRight aria-hidden="true" /></DocumentLink> : null}
             {brandAccessory ? <div ref={setHeaderActionsTarget} className="c-workshop-header__actions" /> : null}
           </div>
 
@@ -242,7 +243,7 @@ export function Header({
                         />
                     </SideDrawerClose>
                     {embedMode === 'independent' ? (
-                      <a
+                      <DocumentLink
                         className="c-workshop-sheet__link c-workshop-sheet__link--wiki"
                         href="/"
                         onClick={closeMobileNavigation}
@@ -258,7 +259,7 @@ export function Header({
                             name="chevron"
                             aria-hidden="true"
                           />
-                      </a>
+                      </DocumentLink>
                     ) : null}
                   </div>
                 </nav>
