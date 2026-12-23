@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import { WorkshopReviewError } from '@daoyuan/review/domain';
 
 const mocks = vi.hoisted(() => ({
@@ -134,5 +135,16 @@ describe('rejected revision authoring request behavior', () => {
       schemaVersion: 1,
       data: { code: 'REVIEW_REVISION_CONFLICT' },
     });
+  });
+
+  it('answers a full Draft quota with its own status and code', async () => {
+    mocks.createAuthorRejectedRevision.mockRejectedValue(
+      new WorkshopAuthoringError('MUTABLE_DRAFT_QUOTA_EXCEEDED', 'quota'),
+    );
+
+    const response = await createAuthorRejectedRevisionHttpHandler(request(), Promise.resolve({ submissionId }));
+
+    expect(response.status).toBe(413);
+    await expect(response.json()).resolves.toMatchObject({ data: { code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED' } });
   });
 });

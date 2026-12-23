@@ -44,8 +44,9 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import { and, eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 import {
   authoringReadIntegrityFailure as integrityFailure,
@@ -415,12 +416,11 @@ const readEditorShell = Effect.fn('editor.read-editor-shell')(function* (
   // nothing is submitted on its strength. A failed statement aborts the
   // transaction, though, so the shell fails unless the transaction still answers.
   const validation = yield* loadValidation(transaction, row, options.validationCatalog).pipe(
-    Effect.catchDefect(Effect.fail),
+    failWithRecordedDefects,
     Effect.result,
   );
   if (Result.isFailure(validation)) {
-    yield* awaitPort(transaction.execute(sql`select 1`)).pipe(
-      Effect.catchDefect(Effect.fail),
+    yield* portStep(() => transaction.execute(sql`select 1`)).pipe(
       // oxlint-disable-next-line daoyuan-errors/map-error-keeps-cause -- the probe fails because the validation read aborted the transaction, and that failure is the one raised.
       Effect.mapError(() => validation.failure),
     );

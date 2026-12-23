@@ -55,9 +55,11 @@ import { releaseThumbnailAsset } from '@daoyuan/domain/dymod/release-root-policy
 
 import {
   assertAuthoringDraftFreezeByWorkflow,
+  asUnreadableDraftContent,
   authoringReadIntegrityFailure,
   authoringReleaseDescriptor,
 } from './draft-read-context';
+import { WorkshopAuthoringReadModelError } from './read-model';
 import {
   latestAuthoringValidationSubquery,
   projectAuthoringPublication,
@@ -207,6 +209,15 @@ function dashboardRejection(
   };
 }
 
+/** Receives why a card lost its thumbnail; the page itself still answers, so nothing else reports it. */
+type UnreadableCardReporter = (error: unknown) => void;
+
+function unreadableCard(message: string, cause?: unknown): WorkshopAuthoringReadModelError {
+  return new WorkshopAuthoringReadModelError(
+    'AUTHORING_READ_MODEL_INTEGRITY_FAILED', message, cause === undefined ? undefined : { cause },
+  );
+}
+
 type DashboardThumbnailAssets = Readonly<Record<string, Readonly<{
   path: string;
   blobId: BlobId;
@@ -221,6 +232,7 @@ const dashboardSubmissionProjectionSchema = z.object({
 
 function decodeDashboardSubmissionAssets(
   row: DashboardRow,
+  reportUnreadable: UnreadableCardReporter | undefined,
 ): DashboardThumbnailAssets | null {
   // Hash/bytes identify the sealed row; this card projection does not rehash
   // unselected submission content. The image read still owns its asset binding.
@@ -235,21 +247,23 @@ function decodeDashboardSubmissionAssets(
   ) {
     return null;
   }
-  try {
-    const content = dashboardSubmissionProjectionSchema.parse(row.submissionContentProjection).data;
-    if (
-      content.package.id !== row.packageId
-      || content.package.type !== row.packageType
-      || content.package.version !== row.submissionVersion
-      || row.submissionDraftId !== row.draftId
-      || row.submissionRevision !== row.revision
-    ) {
-      return null;
-    }
-    return content.assets;
-  } catch {
+  const content = dashboardSubmissionProjectionSchema.safeParse(row.submissionContentProjection);
+  if (!content.success) {
+    reportUnreadable?.(unreadableCard('The sealed Submission content of a dashboard card cannot be decoded', content.error));
     return null;
   }
+  const { package: submitted, assets } = content.data.data;
+  if (
+    submitted.id !== row.packageId
+    || submitted.type !== row.packageType
+    || submitted.version !== row.submissionVersion
+    || row.submissionDraftId !== row.draftId
+    || row.submissionRevision !== row.revision
+  ) {
+    reportUnreadable?.(unreadableCard('The sealed Submission content of a dashboard card belongs to another version'));
+    return null;
+  }
+  return assets;
 }
 
 // Frozen cards render the sealed Submission's assets; only editable cards read
@@ -261,11 +275,12 @@ function dashboardUsesDraftAssets(row: DashboardRow): boolean {
 function dashboardThumbnailPreview(
   row: DashboardRow,
   draftAssets: DashboardThumbnailAssets | undefined,
+  reportUnreadable: UnreadableCardReporter | undefined,
 ) {
   if (!row.draftId) return null;
   const assets = dashboardUsesDraftAssets(row)
     ? draftAssets
-    : decodeDashboardSubmissionAssets(row);
+    : decodeDashboardSubmissionAssets(row, reportUnreadable);
   if (!assets) return null;
   const selected = releaseThumbnailAsset(assets);
   if (!selected) return null;
@@ -303,6 +318,7 @@ function projectDashboardPackage(
   row: DashboardRow,
   actor: WorkshopActor,
   draft: AuthoringDraftReadProjection | undefined,
+  reportUnreadable: UnreadableCardReporter | undefined,
 ): WorkshopAuthoringDashboardPackageV1 {
   if (
     !row.packageId
@@ -365,7 +381,7 @@ function projectDashboardPackage(
     isReadOnly: !canMutate || (stage !== 'draft' && stage !== 'validating'),
     removedAt: row.deletedAt?.toISOString() ?? null,
     latestRelease,
-    thumbnailPreview: dashboardThumbnailPreview(row, draft.assets),
+    thumbnailPreview: dashboardThumbnailPreview(row, draft.assets, reportUnreadable),
     latestRejection: dashboardRejection(row, stage),
     actions: [...dashboardActions(row, stage, canMutate)],
     lastChangedAt: row.dashboardChangedAt.toISOString(),
@@ -580,6 +596,7 @@ export function readAuthoringDashboardPage(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   query: WorkshopAuthoringDashboardQueryV1,
+  options: Readonly<{ reportUnreadableCard?: UnreadableCardReporter }> = {},
 ) {
   return runPromise(Effect.gen(function* () {
     if (query.ownership === 'others') requireWorkshopCapability(actor, 'edit_any_mod');
@@ -597,16 +614,18 @@ export function readAuthoringDashboardPage(
       return authoringReadIntegrityFailure('Workshop profile usage ledger is missing');
     }
     const projected = yield* readDashboardCardContent(transaction, rows).pipe(
-      Effect.catchDefect(Effect.fail),
-      Effect.catch((cause) => Effect.sync(() => authoringReadIntegrityFailure(
-        'Workshop package card content projection is invalid',
-        { cause },
-      ))),
+      Effect.mapError(asUnreadableDraftContent('Workshop package card content projection is invalid')),
     );
+    for (const { unreadable = [] } of projected.values()) {
+      for (const cause of unreadable) {
+        options.reportUnreadableCard?.(unreadableCard('The Draft assets of a dashboard card cannot be decoded', cause));
+      }
+    }
     const packages = rows.map((row) => projectDashboardPackage(
       row,
       actor,
       row.draftId ? projected.get(row.draftId) : undefined,
+      options.reportUnreadableCard,
     ));
     const privateBlobUsedBytes = usage.unpublishedPrivateBlobBytes
       + usage.privateBlobReservedBytes;

@@ -73,7 +73,6 @@ const loadDraftForAssetMutation = Effect.fn('editor.load-draft-for-asset-mutatio
   ): Effect.fn.Return<CurrentDraftSource, unknown> {
     requireWorkshopCapability(actor, 'edit_owned_mod');
     const source = yield* readCurrentDraftSource(transaction, draftId).pipe(
-      Effect.catchDefect(Effect.fail),
       Effect.mapError((error) => error instanceof CurrentDraftSourceIntegrityError
         ? new WorkshopAuthoringError(
           'DRAFT_DATA_INVALID',
