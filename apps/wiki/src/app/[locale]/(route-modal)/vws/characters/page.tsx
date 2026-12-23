@@ -1,4 +1,3 @@
-import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { PageSources } from '@/app/composition/PageSources';
 import { WorkshopGallery } from '@/app/composition/WorkshopGallery';
@@ -9,6 +8,7 @@ import {
 import { GalleryLoadingState } from '@/features/gallery/components/GalleryLoadingState';
 import { workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
 import { wikiWorkshopDatasets } from '@/platform/catalog';
+import { NavigationSuspense } from '@daoyuan/ui/navigation-suspense';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -38,11 +38,11 @@ export default function WorkshopCharacterGalleryPage({ params }: { params: Promi
     yield* portStep(() => wikiWorkshopDatasets.findIndex('character'));
 
     return (
-      <Suspense fallback={<GalleryLoadingState />}>
+      <NavigationSuspense fallback={<GalleryLoadingState />}>
         <WorkshopGallery>
           <PageSources locale={locale} page={workshopListPath('character')} section="character" version={null} />
         </WorkshopGallery>
-      </Suspense>
+      </NavigationSuspense>
     );
   }));
 }

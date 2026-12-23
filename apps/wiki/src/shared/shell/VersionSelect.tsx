@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { PageLink } from '@daoyuan/ui/page-link';
 import { ChevronDown, History, ImageIcon, Package } from 'lucide-react';
 import { defineMessages } from '@daoyuan/i18n/core';
 import { useTranslations } from '@daoyuan/i18n/react';
@@ -70,11 +70,11 @@ function WorkshopGalleryItem({ current }: { current: boolean }) {
     <div className="mt-1 border-t border-border pt-1">
       <DropdownMenuLabel>{t('community')}</DropdownMenuLabel>
       <DropdownMenuItem asChild>
-        <Link href={workshopListPath('character')} aria-current={current ? 'page' : undefined}>
+        <PageLink href={workshopListPath('character')} aria-current={current ? 'page' : undefined}>
           <Package aria-hidden="true" />
           <span>{t('workshop')}</span>
           {current ? <span className="ml-auto text-xs text-muted-foreground">{t('current')}</span> : null}
-        </Link>
+        </PageLink>
       </DropdownMenuItem>
     </div>
   );

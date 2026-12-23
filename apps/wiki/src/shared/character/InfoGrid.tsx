@@ -7,7 +7,7 @@ import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import type { Route } from 'next';
-import Link from 'next/link';
+import { PageLink } from '@daoyuan/ui/page-link';
 import { memo, useState } from 'react';
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { Check, Funnel } from 'lucide-react';
@@ -98,7 +98,7 @@ export const InfoGrid = memo(function InfoGrid({
                   <SearchHighlightedText text={value} />
                 </button>
               ) : href ? (
-                <Link
+                <PageLink
                   href={href as Route}
                   prefetch={false}
                   className="c-facts__value"
@@ -107,7 +107,7 @@ export const InfoGrid = memo(function InfoGrid({
                   {...(openLinksInNewTab ? NEW_TAB_PROPS : {})}
                 >
                   <SearchHighlightedText text={value} />
-                </Link>
+                </PageLink>
               ) : (
                 <span className="c-facts__value"><SearchHighlightedText text={value} /></span>
               )}

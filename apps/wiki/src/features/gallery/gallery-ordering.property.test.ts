@@ -39,7 +39,7 @@ function optionsArb(ids: readonly number[]): fc.Arbitrary<GalleryOrderingOptions
   return fc.record({
     mode: fc.constantFrom(...GALLERY_ORDER_MODES),
     searchActive: fc.boolean(),
-    shuffleSeed: fc.integer(),
+    shuffleSeed: fc.option(fc.integer(), { nil: null }),
     weeklyRanking: fc.oneof(
       fc.record({ state: fc.constantFrom('idle', 'loading', 'failed') as fc.Arbitrary<'idle' | 'loading' | 'failed'> }),
       fc.record({ state: fc.constant('ready' as const), counts: fc.oneof(counts, completeCounts) }),
@@ -104,14 +104,14 @@ describe('gallery ordering', () => {
     fc.assert(
       fc.property(scenario, ([characters, options]) => {
         const result = orderGalleryCharacters(characters, { ...options, searchActive: false });
-        if (result.featuredRow?.state !== 'ready') return;
+        if (result.featuredCount === 0) return;
         const top = options.featuredTop;
         if (top?.state !== 'ready') throw new Error('a ready row needs a ready Top');
         const present = new Set(ids(characters));
         const expected = [...new Set(top.characters.map(({ characterId }) => characterId).filter((id) => present.has(id)))]
           .slice(0, Math.min(options.featuredColumnCount!, APPLAUSE_FEATURED_TOP_LIMIT));
 
-        expect(result.featuredRow.count).toBe(expected.length);
+        expect(result.featuredCount).toBe(expected.length);
         expect(ids(result.characters).slice(0, expected.length)).toEqual(expected);
       }),
       { numRuns: 300, seed: 20261215 },
@@ -121,7 +121,7 @@ describe('gallery ordering', () => {
   it('ranks by weekly count only when every candidate has a whole, non-negative count', () => {
     fc.assert(
       fc.property(scenario, ([characters, options]) => {
-        const settled = { ...options, searchActive: false, featureEnabled: false };
+        const settled = { ...options, searchActive: false, featureEnabled: false, shuffleSeed: options.shuffleSeed ?? 0 };
         const result = orderGalleryCharacters(characters, settled);
         const counts = settled.weeklyRanking.state === 'ready' ? settled.weeklyRanking.counts : undefined;
         const complete = counts !== undefined

@@ -7,7 +7,6 @@ import { WORKSHOP_WIKI_PATH } from '@daoyuan/content/wiki-dataset/routes';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { DEFAULT_LOCALE, defineMessages, parseLocale, translate } from '@daoyuan/i18n/core';
-import { localizedPathname } from '@daoyuan/i18n/routing';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import * as Effect from 'effect/Effect';
 
@@ -46,8 +45,7 @@ function sectionPath(section: PageSourceSection, version: VersionKey | null): st
  * The foot of a content page: its Markdown document, the directory of its
  * source, and the same section in every other source. A page renders it with
  * its own canonical path once it has found its content, so no missing page
- * offers a document. The links are ordinary server-rendered anchors in the
- * page's language.
+ * offers a document.
  */
 export function PageSources({ locale: rawLocale, page, section, version }: Readonly<{
   locale: string;
@@ -70,7 +68,7 @@ export function PageSources({ locale: rawLocale, page, section, version }: Reado
     const source = (path: string, label: string, isCurrent: boolean) => (
       <IntentPrefetchLink
         key={path}
-        href={localizedPathname(path, locale) as Route}
+        href={path as Route}
         prefetchMode="full"
         aria-current={isCurrent ? 'true' : undefined}
       >

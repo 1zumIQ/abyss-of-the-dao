@@ -1,11 +1,11 @@
-import { Suspense, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { messages } from '@/app/composition/route-messages';
 import { parseLocale, selectMessage, translate } from '@daoyuan/i18n/core';
 import { LocalizedMessage } from '@daoyuan/i18n/react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
-import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
+import { NavigationSuspense } from '@daoyuan/ui/navigation-suspense';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
 import { formatWikiTitle } from '@/platform/publishing/metadata';
@@ -104,9 +104,9 @@ export function rankingsPeriodPage(kind: ApplauseBoardPeriodKind, periodId: stri
 
   return (
     <RankingsRouteFrame period={{ kind, periodId }}>
-      <Suspense key={`${kind}:${periodId}`} fallback={<><AppEntranceHold /><RankingsBoardLoading /></>}>
+      <NavigationSuspense key={`${kind}:${periodId}`} fallback={<RankingsBoardLoading />}>
         <RankingsPeriodBoard kind={kind} periodId={periodId} />
-      </Suspense>
+      </NavigationSuspense>
     </RankingsRouteFrame>
   );
 }
