@@ -10,7 +10,7 @@ import {
   type Mode,
   type OpeningPresetContent,
 } from '@daoyuan/domain/opening/contracts';
-import { getOpeningDirectoryPreset, type DirectorySource } from '@daoyuan/domain/opening/directory';
+import { directorySourceSchema, getOpeningDirectoryPreset, type DirectorySource } from '@daoyuan/domain/opening/directory';
 import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
 import { openingSchemaIssueCode, type OpeningIssueCode } from '@daoyuan/domain/opening/issues';
 import { createOpeningDraft } from '@daoyuan/domain/opening/draft';
@@ -18,7 +18,8 @@ import { applyOpeningPreset, openingModeRules } from '@daoyuan/rules/opening';
 import { getCompanionFields, openingModeLabel, openingValueLabel } from '@daoyuan/release-presentation/domain/opening-preset-fields';
 import { Badge } from '@daoyuan/ui/badge';
 import { HelpHint } from '@daoyuan/ui/help-hint';
-import { useMemo, type ReactNode } from 'react';
+import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
+import { useEffect, useMemo, type ReactNode } from 'react';
 
 import { messages } from './messages';
 import { initialOf } from './opening-ui';
@@ -120,14 +121,20 @@ export function OpeningPresetPreview({ entryId, value, source, mode }: Readonly<
   const preview = useMemo(() => {
     const parsed = openingPresetContentSchema.safeParse(value);
     if (!parsed.success) return { kind: 'invalid' as const, issues: parsed.error.issues };
+    if (!directorySourceSchema.safeParse(source).success) return { kind: 'unavailable' as const };
     try {
       const directory = buildOpeningDirectory([{ ...source, openingPresets: { [entryId]: parsed.data }, openingPresetOrder: [entryId] }]);
       const preset = getOpeningDirectoryPreset(directory, 0);
       return { kind: 'ready' as const, result: applyOpeningPreset(createOpeningDraft(mode), preset) };
-    } catch {
-      return { kind: 'unavailable' as const };
+    } catch (error) {
+      // Valid input that cannot be applied is a bug. The author keeps editing, so it is reported below.
+      return { kind: 'failed' as const, error };
     }
   }, [entryId, mode, source, value]);
+  const bug = preview.kind === 'failed' ? preview.error : undefined;
+  useEffect(() => {
+    if (bug !== undefined) reportWorkshopClientFailure(bug, { subsystem: 'authoring', operation: 'preview_opening_preset' });
+  }, [bug]);
 
   const modeLabel = openingModeLabel(mode, locale);
   const rules = openingModeRules(mode);
@@ -148,6 +155,7 @@ export function OpeningPresetPreview({ entryId, value, source, mode }: Readonly<
         </div>
       );
     }
+    if (preview.kind === 'failed') return <p role="status" className="c-opening-got__none">{translateCopy('openingpresetpreview.previewFailed')}</p>;
     if (preview.kind === 'unavailable') return <p role="status" className="c-opening-got__none">{translateCopy('completeTheWorkNameAndVersionBeforeViewingThe')}</p>;
     const { draft, skipped } = preview.result;
     const skippedFields = new Set(skipped.map((issue) => issue.field));

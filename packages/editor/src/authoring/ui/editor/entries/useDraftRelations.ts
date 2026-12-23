@@ -23,10 +23,16 @@ export function useDraftRelations(draftId: string) {
     () => runPromise(Effect.gen(function* () {
       const relations = yield* awaitPort(getRelationsSection(draftId));
       if (relations.revision !== revision) {
-        throw workshopDataMismatch(translate(messages, 'en', "replacemententry.theDraftVersionForDependencySettingsHasChanged"), authoring('get_editor_relations'));
+        return yield* Effect.fail(workshopDataMismatch(translate(messages, 'en', "replacemententry.theDraftVersionForDependencySettingsHasChanged"), authoring('get_editor_relations')));
       }
       return relations;
     })),
   );
-  return local?.value ?? (!read.error && !read.isValidating && read.data?.revision === revision ? read.data : undefined);
+  const error: unknown = local ? undefined : read.error;
+  return {
+    /** Undefined until the declarations of the current revision are known. */
+    relations: local?.value ?? (!error && !read.isValidating && read.data?.revision === revision ? read.data : undefined),
+    error,
+    mutate: read.mutate,
+  };
 }

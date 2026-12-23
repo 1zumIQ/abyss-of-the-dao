@@ -7,7 +7,14 @@ import { messages } from './messages';
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
 
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
-import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
+import {
+  presentAuthoringFailureNotice,
+  presentAuthoringValidationFailure,
+  presentWorkshopAuthoringFailure,
+  workshopAuthoringFailureDetails,
+  type AuthoringFailureNotice,
+  settleAuthoringFailures,
+} from '../../failures';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import { Badge } from '@daoyuan/ui/badge';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
@@ -151,7 +158,11 @@ export function releaseValidationView(
     return view(t('validationstatus.running'), 'outline', t('releasevalidation.checksTheWholeDraft'));
   }
   if (validation.status === 'failed') {
-    return view(t('validationstatus.validationInterrupted'), 'warning', t('releasevalidation.didNotFinish'));
+    return view(
+      t('validationstatus.validationInterrupted'),
+      'warning',
+      presentAuthoringValidationFailure(validation.failure.code, locale),
+    );
   }
   if (validation.purpose === 'submission_evidence') {
     return validation.summary.gate === 'passed'
@@ -237,16 +248,17 @@ export function releaseSteps(
 }
 
 /** Validation and submission outcomes appear in the section title's status slot. */
-type ReleaseNotice = Readonly<{
-  text: FailureMessage;
-} & (
-  | { tone: 'success' }
+type ReleaseNotice = Readonly<
+  | { tone: 'success'; text: FailureMessage }
   | {
       tone: 'error';
+      text: FailureMessage;
       /** The copyable report; absent for local checks, which stay plain messages. */
       details: WorkshopFailureDetailsData | null;
     }
-)>;
+  /** A submission whose validation could not finish, so nothing was submitted. */
+  | { tone: 'error'; validationFailure: string; details: WorkshopFailureDetailsData }
+>;
 
 function IssuesIcon() {
   return (
@@ -284,8 +296,10 @@ export function VersionSubmissionWorkspace({
   const {
     applyReleaseCommand,
     editor: lifecycleEditor,
+    publicationReadFailure,
     refreshEditor,
     replaceEditor,
+    retryPublicationRead,
   } = useDraftEditorLifecycle();
   useLayoutEffect(() => {
     replaceEditor(routeEditor);
@@ -336,7 +350,7 @@ export function VersionSubmissionWorkspace({
           return { revision: nextRun.revision };
         })), undefined, committedValidationOutcome));
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           setNotice({
             tone: 'error',
@@ -363,7 +377,8 @@ export function VersionSubmissionWorkspace({
             outcome.outcome === 'validation_failed'
             && outcome.validation.status === 'failed'
           ) {
-            setNotice({ tone: 'error', text: { messageKey: "versionsubmissionworkspace.theCheckServiceCouldNotCompleteValidationNoReview" }, details: { code: outcome.validation.failure.code, operation: 'submit_draft' } });
+            const { code } = outcome.validation.failure;
+            setNotice({ tone: 'error', validationFailure: code, details: { code, operation: 'submit_draft' } });
           }
           if (outcome.outcome === 'submitted') {
             setNotice({ tone: 'success', text: { messageKey: "versionsubmissionworkspace.submittedForReviewEditingIsDisabledDuringReview" } });
@@ -371,7 +386,7 @@ export function VersionSubmissionWorkspace({
           return { revision: outcome.validation.revision };
         }))));
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           setNotice({
             tone: 'error',
@@ -395,7 +410,7 @@ export function VersionSubmissionWorkspace({
         revalidateAuthoringDashboard();
         router.push(authoringDashboardPath);
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           setNotice({
             tone: 'error',
@@ -422,7 +437,7 @@ export function VersionSubmissionWorkspace({
           ),
         ));
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           setNotice({
             tone: 'error',
@@ -454,7 +469,14 @@ export function VersionSubmissionWorkspace({
     locale,
   );
   const releaseNote = releaseDescription(editor, locale);
-  const noticeMessage = presentAuthoringFailureNotice(notice?.text ?? null, messages, locale);
+  const noticeMessage = notice !== null && 'validationFailure' in notice
+    ? translateCopy("versionsubmissionworkspace.nothingWasSubmitted", {
+        value1: presentAuthoringValidationFailure(notice.validationFailure, locale),
+      })
+    : presentAuthoringFailureNotice(notice?.text ?? null, messages, locale);
+  const publicationReadDetails = publicationReadFailure === null
+    ? null
+    : workshopAuthoringFailureDetails(publicationReadFailure.error, 'get_editor_shell');
   const diff = diffState.data?.diff ?? null;
   const currentVersion = diff?.currentPackage.version
     ?? editor.submission?.version
@@ -537,6 +559,18 @@ export function VersionSubmissionWorkspace({
                 <p className="c-workshop-notice" data-tone="warning" role="alert">
                   {presentPublicationFailure(editor.publication.failure, locale)}
                 </p>
+              ) : null}
+              {publicationReadFailure ? (
+                <div className="c-workshop-notice c-validation__poll" data-tone="warning" role="alert">
+                  <span>
+                    {translateCopy("versionsubmissionworkspace.publicationStatusCouldNotBeRefreshed")}
+                    {presentWorkshopAuthoringFailure(publicationReadFailure.error, undefined, locale)}
+                  </span>
+                  {publicationReadDetails ? <FailureDetails {...publicationReadDetails} /> : null}
+                  <Button onClick={retryPublicationRead} size="sm" type="button" variant="link">
+                    {translateCopy("commonrelationshortcut.retry")}
+                  </Button>
+                </div>
               ) : null}
               <div className="c-validation">
                 <div className="c-validation__head">

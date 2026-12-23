@@ -66,8 +66,12 @@ export type AuthoringIssuesContextValue = Readonly<{
   nextOffset: number | null;
   totalFindings: number;
   loadingMore: boolean;
+  /** Human-readable message when a page of findings could not be read; null while every read page is shown. */
   loadError: string | null;
+  loadErrorDetails: WorkshopFailureDetailsData | null;
   loadMoreFindings: () => Promise<void>;
+  /** Reads the findings page that failed again. */
+  retryFindings: () => void;
 }>;
 
 const AuthoringIssuesContext = createContext<AuthoringIssuesContextValue | null>(null);
@@ -248,14 +252,14 @@ export function AuthoringIssuesProvider({
     (key) => runPromise(Effect.gen(function* () {
       const offset = key[5];
       if (typeof offset !== 'number') {
-        throw workshopDataMismatch(translate(messages, 'en', "authoringissuesprovider.invalidValidationPaginationCursor"), authoring('get_validation_findings'));
+        return yield* Effect.fail(workshopDataMismatch(translate(messages, 'en', "authoringissuesprovider.invalidValidationPaginationCursor"), authoring('get_validation_findings')));
       }
       const page = yield* awaitPort(getValidationFindings(editor.draft.draftId, offset));
       if (page.validationRunId !== validationRunId) {
-        throw workshopDataMismatch(
+        return yield* Effect.fail(workshopDataMismatch(
           translate(messages, 'en', "authoringissuesprovider.theValidationReportHasChangedViewTheLatestIssues"),
           authoring('get_validation_findings'),
-        );
+        ));
       }
       return page;
     })),
@@ -282,6 +286,12 @@ export function AuthoringIssuesProvider({
   const loadError = findingsState.error
     ? presentWorkshopAuthoringFailure(findingsState.error, translateCopy("authoringissuesprovider.validationIssuesCouldNotBeLoaded"), locale)
     : null;
+  const loadErrorDetails = useMemo(() => findingsState.error
+    ? workshopAuthoringFailureDetails(findingsState.error, 'get_validation_findings')
+    : null, [findingsState.error]);
+  const mutateFindings = findingsState.mutate;
+  // SWR keeps a failed read as `error` and never rejects here.
+  const retryFindings = useCallback(() => { void mutateFindings(); }, [mutateFindings]);
   const validationCurrent = isAuthoringValidationCurrent(validation, revision)
     && findingsPages?.every(
       (page) => page.validationRunId === validationRunId,
@@ -329,16 +339,20 @@ export function AuthoringIssuesProvider({
     totalFindings,
     loadingMore,
     loadError,
+    loadErrorDetails,
     loadMoreFindings,
+    retryFindings,
   }), [
     findings,
     issues,
     loadError,
+    loadErrorDetails,
     loadMoreFindings,
     loadingMore,
     nextOffset,
     pollFailure,
     pollFailureDetails,
+    retryFindings,
     totalFindings,
     validation,
     validationPoll.retry,

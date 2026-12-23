@@ -49,6 +49,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
+import { AuthoringFailureReport } from '../../components/AuthoringFailureReport';
 import { getEntry, updateEntry } from '../../api/entries';
 import { getRelationsSection, saveRelationsSection } from '../../api/relations';
 import { getReplacementOriginal } from '../../api/replacements';
@@ -160,6 +161,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
     () => getReplacementOriginal(target, ownerVersion!),
     { revalidateOnFocus: false, revalidateOnReconnect: false },
   );
+  const originalError: unknown = originalRead.error;
   const original: WorkshopReplacementOriginalV1 | undefined = originalRead.data?.ownerVersion === ownerVersion
     && originalRead.data.kind === kind && canonicalJsonEquals(originalRead.data.target, target)
     ? originalRead.data
@@ -311,15 +313,46 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
           {dependencyError !== null ? (
             <p role="alert">{presentAuthoringFailureNotice({ error: dependencyError, fallbackKey: 'replacemententry.dependencyFailed' }, messages, locale)}</p>
           ) : null}
+          {dependencyError !== null ? <AuthoringFailureReport error={dependencyError} operation="updateRelations" /> : null}
         </Notice>
       ) : null}
 
-      {owner.versions.length === 0 && !owner.search.isLoading ? (
+      {editable && owner.declarations.error ? (
+        <Notice
+          action={(
+            <Button type="button" size="sm" variant="outline" onClick={() => { retryRead(() => owner.declarations.mutate()); }}>
+              {translateCopy('replacemententry.retry')}
+            </Button>
+          )}
+          role="alert"
+          title={translateCopy('replacemententry.dependenciesUnavailable')}
+          tone="warning"
+        >
+          {presentAuthoringFailureNotice({ error: owner.declarations.error, fallbackKey: 'replacemententry.dependenciesUnavailable' }, messages, locale)}
+          <AuthoringFailureReport error={owner.declarations.error} operation="get_editor_relations" />
+        </Notice>
+      ) : null}
+
+      {owner.search.error ? (
+        <Notice
+          action={(
+            <Button type="button" size="sm" variant="outline" onClick={() => { retryRead(() => owner.search.mutate()); }}>
+              {translateCopy('replacemententry.retry')}
+            </Button>
+          )}
+          role="alert"
+          title={translateCopy('replacemententry.versionsUnavailable')}
+          tone="warning"
+        >
+          {presentAuthoringFailureNotice({ error: owner.search.error, fallbackKey: 'replacemententry.versionsUnavailable' }, messages, locale)}
+          <AuthoringFailureReport error={owner.search.error} operation="list_targets" />
+        </Notice>
+      ) : owner.versions.length === 0 && !owner.search.isLoading ? (
         <Notice role="status" tone="warning">{translateCopy('replacemententry.noVersions')}</Notice>
       ) : null}
 
       {ownerVersion !== null && !original ? (
-        originalRead.error || originalRead.data ? (
+        originalError || originalRead.data ? (
           <Notice
             action={(
               <Button type="button" size="sm" variant="outline" onClick={() => { retryRead(() => originalRead.mutate()); }}>
@@ -330,7 +363,8 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
             title={translateCopy('replacemententry.originalUnavailable')}
             tone="error"
           >
-            {presentAuthoringFailureNotice({ error: originalRead.error, fallbackKey: 'replacemententry.originalUnavailable' }, messages, locale)}
+            {presentAuthoringFailureNotice({ error: originalError, fallbackKey: 'replacemententry.originalUnavailable' }, messages, locale)}
+            <AuthoringFailureReport error={originalError} operation="get_replacement_original" />
           </Notice>
         ) : <p role="status">{translateCopy('replacemententry.loadingOriginal')}</p>
       ) : null}

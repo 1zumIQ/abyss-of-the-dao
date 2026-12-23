@@ -43,10 +43,10 @@ export function useDraftDiffProjection(
     () => runPromise(Effect.gen(function* () {
       const diff = yield* awaitPort(getDraftDiff(draftId));
       if (diff.revision !== revision) {
-        throw workshopDataMismatch(
+        return yield* Effect.fail(workshopDataMismatch(
           translate(messages, 'en', "usedraftdiffprojection.theDraftVersionForTheVersionDiffHasChanged"),
           authoring('get_draft_diff'),
-        );
+        ));
       }
       return diff;
     })),
@@ -55,9 +55,11 @@ export function useDraftDiffProjection(
       revalidateOnReconnect: false,
     },
   );
+  const error: unknown = state.error;
   return {
     ...state,
-    data: shouldWithdrawWorkshopData(state.error) ? undefined : state.data,
+    error,
+    data: shouldWithdrawWorkshopData(error) ? undefined : state.data,
   };
 }
 

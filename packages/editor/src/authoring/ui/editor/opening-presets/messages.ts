@@ -101,6 +101,7 @@ export const messages = defineMessages({
     "addDaoCompanion": "Add companion",
     "companion.newCompanion": "New companion",
     "companion.newCompanionHint": "Start from empty fields",
+    "companion.entriesUnavailable": "Couldn’t load character entries. Reopen this menu to try again.",
     "companion.fromEntry": "From a character entry",
     "companion.fromEntryHint": "Fills the name; add the rest in the editor",
     "companion.fromPreset": "Copy from another preset",
@@ -185,6 +186,7 @@ export const messages = defineMessages({
     "openingpresetpreview.plainTextOpening": "Use plain text or basic Markdown.",
     "openingpresetpreview.selectContent": "Select a field or add an item.",
     "openingpresetpreview.presetTooLarge": "Too large. Shorten text or remove items.",
+    "openingpresetpreview.previewFailed": "Couldn’t preview this preset. You can keep editing it.",
     "openingpresetpreview.settingSkipped": "Couldn’t apply this setting. Review it before using the preset."
   },
   "zh": {
@@ -285,6 +287,7 @@ export const messages = defineMessages({
     "addDaoCompanion": "添加道侣",
     "companion.newCompanion": "新道侣",
     "companion.newCompanionHint": "从空白资料开始",
+    "companion.entriesUnavailable": "无法加载人物条目，重新打开菜单可重试。",
     "companion.fromEntry": "来自人物条目",
     "companion.fromEntryHint": "填入名称，其余在编辑器中补充",
     "companion.fromPreset": "从其他预设复制",
@@ -369,6 +372,7 @@ export const messages = defineMessages({
     "openingpresetpreview.plainTextOpening": "请使用纯文本或基础 Markdown。",
     "openingpresetpreview.selectContent": "请勾选至少一项或添加条目。",
     "openingpresetpreview.presetTooLarge": "预设过大，请缩短文本或减少条目。",
+    "openingpresetpreview.previewFailed": "无法预览此预设，仍可继续编辑。",
     "openingpresetpreview.settingSkipped": "此设置未能应用，请检查后再使用。"
   },
 });
