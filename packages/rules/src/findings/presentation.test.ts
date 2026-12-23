@@ -19,7 +19,7 @@ describe('deterministic finding presentation', () => {
     ['script_inline_end_tag', /<\\\/script/u, /<\\\/script/u],
     ['resource_reference_dangling', /managed image/iu, /托管图片/u],
     ['relation_range_invalid', /version range/iu, /版本范围/u],
-    ['resource_count_exceeded', /1024 managed images/u, /1024 张图片/u],
+    ['resource_count_exceeded', /1024 uploaded images/u, /1024 张已上传图片/u],
     ['resource_bytes_exceeded', /1024 MiB/u, /1024 MiB/u],
     ['asset_unused', /unused image/iu, /未使用图片/u],
     ['version_not_newer', /higher/iu, /高于/u],
@@ -53,8 +53,8 @@ describe('deterministic finding presentation', () => {
   });
 
   it.each(['script_static_import_unsupported', 'script_reexport_unsupported', 'script_dynamic_import_unsupported'])('keeps mutable reference guidance for %s', (code) => {
-    expect(presentFindingCode(code, 'en')).toMatch(/frozen.*@main.*change after review.*bundling/u);
-    expect(presentFindingCode(code, 'zh')).toMatch(/不随提交冻结.*@main.*审核后变化.*打包依赖/u);
+    expect(presentFindingCode(code, 'en')).toMatch(/isn’t locked.*@main.*may change.*bundle/u);
+    expect(presentFindingCode(code, 'zh')).toMatch(/不锁定版本.*@main.*可能变动.*打包依赖/u);
   });
 
   it('uses the same field guidance and position from a formal locator', () => {

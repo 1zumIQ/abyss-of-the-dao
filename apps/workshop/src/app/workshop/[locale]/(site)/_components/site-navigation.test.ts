@@ -31,7 +31,7 @@ describe('Workshop site navigation', () => {
 
   it.each([
     ['/workshop/packages/example', 'Public directory', 'Directory', 'Public directory'],
-    ['/workshop/configurations', 'Local preview', 'Settings', 'Configuration'],
+    ['/workshop/configurations', 'Local preview', 'Preview', 'Local preview'],
     ['/workshop/dashboard', 'Creation center', 'Create', 'Creation center'],
     ['/workshop/create', 'Creation center', 'Create', 'Creation center'],
     ['/workshop/drafts/draft-1/basic', 'Creation center', 'Create', 'Creation center'],
