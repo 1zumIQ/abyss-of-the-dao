@@ -1,4 +1,7 @@
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
@@ -110,5 +113,23 @@ describe('Cloudflare development launchers', () => {
       NEXT_PUBLIC_SITE_URL: origin,
       NEXT_PUBLIC_CANONICAL_ORIGIN: origin,
     });
+  });
+});
+
+describe('kill-port', () => {
+  /** Runs the CLI with a PATH that holds only the given `lsof` stand-in, or none. */
+  function killPort(lsof: string | null) {
+    const bin = mkdtempSync(join(tmpdir(), 'daoyuan-lsof-'));
+    if (lsof !== null) writeFileSync(join(bin, 'lsof'), `#!/bin/sh\n${lsof}\n`, { mode: 0o755 });
+    const { status, stdout, stderr } = spawnSync(process.execPath, [
+      '--import', import.meta.resolve('tsx'), fileURLToPath(new URL('../../dev/kill-port.ts', import.meta.url)), '3999',
+    ], { encoding: 'utf8', env: { ...process.env, PATH: bin } });
+    return { status, stdout, stderr };
+  }
+
+  it('calls a port free only when lsof looked and found nobody', () => {
+    expect(killPort('exit 1')).toMatchObject({ status: 0, stdout: expect.stringContaining('already free') });
+    expect(killPort('echo "lsof: permission denied" >&2; exit 1')).toMatchObject({ status: 1, stdout: '' });
+    expect(killPort(null)).toMatchObject({ status: 1, stdout: '', stderr: expect.stringContaining('not installed') });
   });
 });

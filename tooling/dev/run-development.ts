@@ -10,9 +10,9 @@ import {
   type DevelopmentZone,
 } from '@daoyuan/config/development-ports';
 import { portStep } from '@daoyuan/effect-kit/ports';
-import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { killPort } from './kill-port';
+import { runDevelopmentCommand } from './run-command';
 import { wikiDevelopmentOrigins } from './development-origins';
 
 const root = resolve(import.meta.dirname, '../..');
@@ -95,7 +95,12 @@ function developmentEnvironment(): NodeJS.ProcessEnv {
 
 function releaseZonePorts(): void {
   for (const port of Object.values(zonePorts)) {
-    killPort(String(port));
+    try {
+      killPort(String(port));
+    } catch (error) {
+      // The zones may still start; a port that stays taken is then reported by its server.
+      console.warn((error as Error).message);
+    }
   }
 }
 
@@ -161,8 +166,10 @@ const main = Effect.gen(function* () {
   // Resolve (and validate) the zones and the environment before any
   // destructive cleanup so an unsupported combination fails without killing
   // ports or deleting caches.
-  const filters = zoneFilters(launcherArguments);
-  const environment = developmentEnvironment();
+  const { filters, environment } = yield* Effect.try({
+    try: () => ({ filters: zoneFilters(launcherArguments), environment: developmentEnvironment() }),
+    catch: (cause) => cause,
+  });
   if (clean) {
     releaseZonePorts();
     yield* removeDevelopmentArtifacts;
@@ -170,14 +177,4 @@ const main = Effect.gen(function* () {
   runDevelopmentServer(environment, [...filters, ...forwardedArguments]);
 });
 
-void runPromise(main.pipe(
-  Effect.catchDefect(Effect.fail),
-  Effect.catch((error) => Effect.sync(() => {
-    console.error(
-      error instanceof Error
-        ? error.message
-        : 'Daoyuan development command failed',
-    );
-    process.exitCode = 1;
-  })),
-));
+void runDevelopmentCommand(main);
