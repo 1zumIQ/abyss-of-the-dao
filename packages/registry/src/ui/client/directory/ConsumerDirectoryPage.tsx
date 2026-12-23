@@ -160,6 +160,7 @@ export function ConsumerDirectoryPage({
         emptyPending={collection.loading || collection.failure !== null || collection.unavailable || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
         collectionLoading={collection.loading}
         collectionFailed={collection.failure !== null || collection.unavailable}
+        onRetryCollection={collection.failure ? collection.retry : undefined}
         lead={<DirectoryTitle lead={metaLead} count={visibleItems.length} />}
         filters={<DirectoryFilterChips {...filterControls} />}
         headingActions={<DirectoryScopeFilters

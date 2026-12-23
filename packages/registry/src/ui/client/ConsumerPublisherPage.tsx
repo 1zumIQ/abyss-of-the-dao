@@ -110,6 +110,7 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
         emptyPending={collection.loading || collection.failure !== null || collection.unavailable || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
         collectionLoading={collection.loading}
         collectionFailed={collection.failure !== null || collection.unavailable}
+        onRetryCollection={collection.failure ? collection.retry : undefined}
         headingActions={<DirectoryScopeFilters
           scope={scope}
           installedScope={installedScope}
