@@ -48,6 +48,7 @@ function agentFriendlyValid(env: Readonly<Record<string, string | undefined>>): 
     parseAgentFriendlyEnabled(env[AGENT_FRIENDLY_ENV_KEY]);
     return true;
   } catch {
+    // The variable is the only thing that can fail, and the caller reports its name.
     return false;
   }
 }

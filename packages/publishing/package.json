@@ -21,6 +21,7 @@
     "@daoyuan/content": "workspace:*",
     "@daoyuan/data": "workspace:*",
     "@daoyuan/effect-kit": "workspace:*",
+    "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/search": "workspace:*",
     "@daoyuan/webmcp": "workspace:*",

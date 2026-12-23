@@ -13,7 +13,7 @@ import {
 import type { ApplauseRepository } from '@daoyuan/applause/application';
 import type { ApplauseBoardPeriodKind, ApplauseRankingsBoardData } from '@/features/rankings/rankings-presentation';
 import type { ApplauseRankingSnapshots } from '@daoyuan/applause/server/ranking-snapshots';
-import { withholdFromResponseCache } from '@/platform/catalog/response-cache';
+import { orReducedView } from '@/platform/applause/optional-read';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -58,7 +58,8 @@ export function tryResolveRankingsBoard(
   now: () => Date = () => new Date(),
 ): Promise<ApplauseRankingsBoardData | undefined> {
   return runPromise(Effect.gen(function* () {
-    const { repository, rankingSnapshots } = openReads();
+    // Opening reads the runtime configuration, which a prerender may lack.
+    const { repository, rankingSnapshots } = yield* portStep(openReads);
     switch (kind) {
       case 'weekly':
         return yield* portStep(() => resolveWeeklyRankingsBoard(periodId, rankingSnapshots, now));
@@ -66,13 +67,7 @@ export function tryResolveRankingsBoard(
       case 'yearly':
         return yield* resolvePeriodBoard(kind, periodId, repository);
     }
-  }).pipe(
-    Effect.catchDefect(Effect.fail),
-    Effect.catch(() => Effect.sync(() => {
-      withholdFromResponseCache();
-      return undefined;
-    })),
-  ));
+  }).pipe(orReducedView<ApplauseRankingsBoardData | undefined>('rankings_board', () => undefined)));
 }
 
 function projectEntries(counts: ReadonlyMap<number, number>): ApplauseRankingsBoardData['entries'] {

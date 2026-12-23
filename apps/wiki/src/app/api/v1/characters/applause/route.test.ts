@@ -75,6 +75,8 @@ describe('applause route integration', () => {
   });
 
   it('serves public rankings and boards from Redis without an identity secret or Lua', async () => {
+    // Node has no edge cache: each read notes that and continues with Redis.
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const now = new Date('2026-07-10T12:00:00.000Z');
     // The route modules bind the Wiki handlers to the wall clock; the same Wiki
     // composition built here reads this fixed time instead.

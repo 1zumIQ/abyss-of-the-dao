@@ -560,6 +560,10 @@ keys. See [KV consistency](https://developers.cloudflare.com/kv/concepts/how-kv-
   resolves the current revisions again, once.
 - The object adopts the `wiki:current` copy when it is first created, with
   nothing to refresh, and with a full refresh when its stored state is unreadable.
+  A missing copy means that nothing is published only for an object without
+  state. When the copy is unreadable, or missing beside an unreadable state, the
+  object stores nothing and refuses to start: a pointer that cannot be read
+  answers 503, never an empty catalog.
 
 ### Page refresh
 

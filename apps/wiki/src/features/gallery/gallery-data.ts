@@ -26,7 +26,7 @@ import type {
 import { WORKSHOP_GALLERY_SOURCE } from '@/features/gallery/gallery-source';
 import { toWikiPortraitSource } from '@/shared/character/portrait';
 import { wikiCatalog, wikiWorkshopDatasets } from '@/platform/catalog';
-import { withholdFromResponseCache } from '@/platform/catalog/response-cache';
+import { orReducedView } from '@/platform/applause/optional-read';
 import { getApplauseRankingServices } from '@/platform/applause/runtime';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import * as Effect from 'effect/Effect';
@@ -98,21 +98,11 @@ export function projectWorkshopGalleryCharacter(
   };
 }
 
-const resolveFeaturedTop = Effect.fn('wiki.gallery.resolve-featured-top')(function* (
-  characters: readonly BuiltinGalleryCharacter[],
-): Effect.fn.Return<ApplauseFeaturedTop, unknown> {
-  return yield* Effect.gen(function* () {
-    const { rankingSnapshots } = getApplauseRankingServices();
-    return yield* portStep(() => resolveGalleryFeaturedTop(characters, rankingSnapshots));
-  }).pipe(
-    Effect.catchDefect(Effect.fail),
-    Effect.catch(() => Effect.sync(() => {
-      // The featured row is optional; ranking failures never block the Gallery.
-      withholdFromResponseCache();
-      return unavailableFeaturedTop();
-    })),
-  );
-});
+/** The featured row is optional: a failed ranking read never blocks the Gallery. */
+function resolveFeaturedTop(characters: readonly BuiltinGalleryCharacter[]): Effect.Effect<ApplauseFeaturedTop> {
+  return portStep(() => resolveGalleryFeaturedTop(characters, getApplauseRankingServices().rankingSnapshots))
+    .pipe(orReducedView('featured_top', unavailableFeaturedTop));
+}
 
 /** Gallery projection over Wiki content and the configured Applause runtime. */
 export function loadVersionGalleryData(version: VersionKey): Promise<BuiltinGalleryData> {

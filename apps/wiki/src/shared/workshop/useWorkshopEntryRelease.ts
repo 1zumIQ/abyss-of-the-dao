@@ -10,6 +10,12 @@ import { workshopEntryEditionPath } from '@daoyuan/content/wiki-dataset/routes';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { useToast } from '@daoyuan/ui/toast';
 
+import {
+  identifyResponse,
+  reportWikiCatalogReadFailure,
+  WikiCatalogDataError,
+  type WikiCatalogDataErrorReason,
+} from '@/shared/catalog/http';
 import { messages } from './messages';
 import { workshopEntryRelease, type WorkshopEntryEdition, type WorkshopEntryView } from './workshop-entry';
 
@@ -33,13 +39,24 @@ type Shown<Kind extends WikiEntryKind> = Readonly<{
 function fetchEdition<Kind extends WikiEntryKind>(
   view: WorkshopEntryView<Kind>,
   version: string,
-): Effect.Effect<WorkshopEntryEdition<Kind>, unknown> {
+): Effect.Effect<WorkshopEntryEdition<Kind>, WikiCatalogDataError> {
   return Effect.gen(function* () {
-    const response = yield* portStep(() => fetch(workshopEntryEditionPath(view.document.kind, view.document.id, version)));
-    if (!response.ok) return yield* Effect.fail(new Error(`Workshop entry edition answered ${response.status}`));
-    const edition = (yield* portStep(() => response.json())) as WorkshopEntryEdition<Kind>;
+    const response = yield* Effect.mapError(
+      portStep(() => fetch(workshopEntryEditionPath(view.document.kind, view.document.id, version))),
+      (cause) => new WikiCatalogDataError('request-failed', 'Workshop entry edition request failed', null, { cause }),
+    );
+    const refuse = (reason: WikiCatalogDataErrorReason, options?: ErrorOptions) => {
+      const error = new WikiCatalogDataError(reason, 'Workshop entry edition is unavailable', response.status, options);
+      identifyResponse(error, response);
+      return error;
+    };
+    if (!response.ok) return yield* Effect.fail(refuse('http-status'));
+    const edition = yield* Effect.mapError(
+      portStep(() => response.json() as Promise<WorkshopEntryEdition<Kind>>),
+      (cause) => refuse(cause instanceof SyntaxError ? 'response-not-json' : 'response-interrupted', { cause }),
+    );
     if (edition.document?.id !== view.document.id || edition.document.kind !== view.document.kind) {
-      return yield* Effect.fail(new Error('Workshop entry edition is not of this entry'));
+      return yield* Effect.fail(refuse('identity-mismatch'));
     }
     return edition;
   });
@@ -87,7 +104,8 @@ export function useWorkshopEntryRelease<Kind extends WikiEntryKind>(
         setShown({ entryId, version, edition });
         setPending(null);
       },
-      onFailure: () => {
+      onFailure: (error) => {
+        reportWikiCatalogReadFailure(error, { resource: 'workshop-entry-edition', kind: view.document.kind, entryId, version });
         if (choice.current !== identity) return;
         setPending(null);
         showToast({ message: t('releaseLoadFailed', { p0: version }), tone: 'error' });

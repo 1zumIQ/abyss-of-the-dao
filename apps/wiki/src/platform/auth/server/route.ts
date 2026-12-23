@@ -71,7 +71,7 @@ export function defineAuthRoute<RouteRequest extends Request = Request>(
   return (request) => runPromise(Effect.gen(function* () {
     let stage = 'config';
     const fail = (error: unknown): Response => {
-      const failureId = logAuthRequestFailure(definition.operation, stage, error);
+      const failureId = logAuthRequestFailure(definition.operation, stage, request, error);
       return definition.unavailable?.(failureId, request) ?? authServiceUnavailable(failureId);
     };
     const core = respond(request, { stage: (name) => { stage = name; }, fail }).pipe(

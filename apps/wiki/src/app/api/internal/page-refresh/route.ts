@@ -2,6 +2,7 @@ import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
 import { secretsEqual } from '@daoyuan/crypto/secret';
+import { readFailureKind } from '@daoyuan/effect-kit/failure-run';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
@@ -41,12 +42,12 @@ const refreshPages = Effect.fn('wiki.page-refresh')(function* (request: Request)
   if (!target.success) return yield* new PageRefreshTargetInvalid({ cause: target.error });
   // Planning and purging are Promise code; a rejection is a defect the Worker entry reports.
   const plan = yield* Effect.promise(() => planWikiPageRefresh(requireWikiDatasetReader(), target.data, (error) => {
-    // A full refresh replaces the scoped one, so this is a warning, not a failure.
+    // A full refresh replaces the scoped one, so an unreadable catalog is a warning; a bug is not.
     logWikiServerFailure({
       event: 'wiki_page_refresh_fallback',
       operation: 'plan_wiki_page_refresh',
       route: WIKI_PAGE_REFRESH_ROUTE_PATH,
-    }, error, 'warning');
+    }, error, readFailureKind(error) === 'defect' ? 'error' : 'warning');
   })).pipe(withFailurePhase('wiki.page_refresh.plan'));
   yield* Effect.promise(() => purgeWikiPages(plan)).pipe(withFailurePhase('wiki.page_refresh.purge'));
 });
@@ -64,7 +65,15 @@ export function POST(request: Request): Promise<Response> {
     Effect.map(() => answer(204)),
     Effect.catchTags({
       PageRefreshNotAuthorized: () => Effect.succeed(answer(404)),
-      PageRefreshTargetInvalid: () => Effect.succeed(answer(400)),
+      // Only this Worker version's pointer sends a target, so an invalid one is a bug.
+      PageRefreshTargetInvalid: (error) => Effect.sync(() => {
+        logWikiServerFailure({
+          event: 'wiki_page_refresh_target_invalid',
+          operation: 'plan_wiki_page_refresh',
+          route: WIKI_PAGE_REFRESH_ROUTE_PATH,
+        }, error);
+        return answer(400);
+      }),
     }),
   ));
 }
