@@ -288,6 +288,7 @@ function resolvesInstalledFile(containingFile: string, specifier: string): boole
     createRequire(containingFile).resolve(specifier);
     return true;
   } catch {
+    // Every resolution failure means the import names no installed file.
     return false;
   }
 }
