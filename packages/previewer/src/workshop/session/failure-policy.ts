@@ -23,9 +23,12 @@ import type {
   WorkshopPreviewWorkerFailure,
 } from '@daoyuan/previewer/worker/protocol';
 import {
+  WorkshopLocalPreviewDetailCancelledError,
+  WorkshopLocalPreviewDetailError,
   WorkshopPreviewActionSupersededError,
   WorkshopPreviewBootstrapError,
   WorkshopPreviewSessionTerminatedError,
+  WorkshopTavernActionOutdatedError,
   WorkshopTavernApplyPlanError,
   WorkshopTavernSessionTerminatedError,
   WorkshopPrivateArtifactReadError,
@@ -465,8 +468,16 @@ export function classifyWorkshopPreviewFailure(
   if (error instanceof CryptoOperationError) {
     return reportableDisposition(error, verificationUnavailable(error.reason));
   }
-  if (error instanceof WorkshopPreviewActionSupersededError) {
+  if (error instanceof WorkshopPreviewActionSupersededError || error instanceof WorkshopLocalPreviewDetailCancelledError) {
     return Object.freeze({ ui: null, report: null });
+  }
+  if (error instanceof WorkshopTavernActionOutdatedError) {
+    return uiOnlyDisposition(WORKSHOP_PREVIEW_UI_ERRORS.checkIncomplete);
+  }
+  if (error instanceof WorkshopLocalPreviewDetailError) {
+    const presentation = withFailure(WORKSHOP_PREVIEW_UI_ERRORS.checkIncomplete, { failureId: error.failureId });
+    // Only an unexpected failure has a Worker record; the other codes describe the selection.
+    return error.workerCode === 'INTERNAL' ? reportableDisposition(error, presentation) : uiOnlyDisposition(presentation);
   }
   if (error instanceof WorkshopPreviewWorkerActionError) {
     return dispositionForWorkerFailure(error);

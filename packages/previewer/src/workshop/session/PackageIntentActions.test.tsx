@@ -174,6 +174,7 @@ async function renderInSession(
         <WorkshopPreviewSessionBoundary
           reportingAvailable={false}
           presentRegistryFailure={testRegistryFailurePresenter}
+          artifactAuthorization={{ require: vi.fn(), fetchCapability: vi.fn() }}
           createSession={() => session.port}
         >
           <StartSession />

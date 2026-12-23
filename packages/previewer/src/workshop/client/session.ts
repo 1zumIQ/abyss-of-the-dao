@@ -19,6 +19,7 @@ import {
   WorkshopRegistrySnapshotUnavailableError,
   type WorkshopRegistrySnapshotFailureReason,
 } from '@daoyuan/domain/registry/consumer-failure';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { createLifetime, type Lifetime, type TimerSlot } from '@daoyuan/effect-kit/lifetime';
 import { fork, liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
@@ -615,13 +616,14 @@ export class WorkshopPreviewSession {
           snapshotBytes: snapshot.snapshotBytes,
         });
         // Release chat repaint before release-document downloads and proposal solving.
-        onImported?.();
+        yield* checked(() => { onImported?.(); });
         return yield* this.#reconcileImport(importGeneration, state, (next) => {
           stage = next;
         });
       }).pipe(
-        Effect.catchDefect(Effect.fail),
-        Effect.catch((cause) => Effect.fail(new WorkshopPreviewImportError(stage, cause))),
+        // The caller reports the cause with the stage it met, and reads its kind.
+        failWithRecordedDefects,
+        Effect.mapError((cause) => new WorkshopPreviewImportError(stage, cause)),
       );
     }));
   }
@@ -1067,7 +1069,7 @@ export class WorkshopPreviewSession {
 
   #startInternal(): Effect.Effect<WorkshopPreviewWorkerViewState, unknown> {
     return Effect.gen({ self: this }, function* () {
-      this.#ensureWorker();
+      yield* checked(() => { this.#ensureWorker(); });
       const registrySnapshot = yield* callPort(() => this.#registryBytes.loadForWorker()).pipe(
         Effect.catch((error) => Effect.fail(this.#registryLoadFailure(error))),
       );
@@ -1078,10 +1080,7 @@ export class WorkshopPreviewSession {
         kind: 'bootstrap-registry',
         descriptorBytes: Uint8Array.from(registrySnapshot.descriptorBytes),
         indexBytes: Uint8Array.from(registrySnapshot.indexBytes),
-      }).pipe(
-        Effect.catchDefect(Effect.fail),
-        Effect.catch((error) => Effect.fail(bootstrapDispatchFailure(error))),
-      );
+      }).pipe(Effect.mapError(bootstrapDispatchFailure));
       if (this.#terminated) {
         return yield* Effect.fail(new WorkshopPreviewSessionTerminatedError());
       }
@@ -1144,7 +1143,10 @@ export class WorkshopPreviewSession {
     payload: WorkshopPreviewWorkerRequestPayload,
     readOutcome: ReadOutcome<Outcome>,
   ): Effect.Effect<Outcome, unknown> {
-    return Effect.suspend(() => this.#postAction(payload, readOutcome));
+    return Effect.flatten(Effect.try({
+      try: () => this.#postAction(payload, readOutcome),
+      catch: (error) => error,
+    }));
   }
 
   #postAction<Outcome extends WorkerOutcome>(

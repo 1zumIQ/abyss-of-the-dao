@@ -10,14 +10,15 @@ import * as Effect from 'effect/Effect';
 import { X } from 'lucide-react';
 import { Fragment, useId, useState } from 'react';
 
-import { contentFieldLabelKeys, type LoadDetail } from '../LocalPreviewEntryContentDiff';
+import { DetailFailure } from '../DetailFailure';
+import { contentFieldLabelKeys, type LoadDetail, type LocalPreviewEntryContentLoaders } from '../LocalPreviewEntryContentDiff';
 import { replacementDiffRows } from './replacement-presentation';
 import styles from './configuration.module.css';
 
 type ChangesState =
   | Readonly<{ key: string; status: 'loading' }>
   | Readonly<{ key: string; status: 'ready'; detail: LocalPreviewReplacementBody | LocalPreviewRestoreChanges }>
-  | Readonly<{ key: string; status: 'failed' }>;
+  | Readonly<{ key: string; status: 'failed'; report: string | null }>;
 
 /**
  * What saving writes over one built-in or patched entry as line diffs, read
@@ -30,6 +31,7 @@ export function ConfigurationReplacementChanges({
   note,
   providers,
   loadDetail,
+  reportFailure,
   onClose,
 }: Readonly<{
   target: LocalPreviewReplacementBody['target'];
@@ -40,6 +42,7 @@ export function ConfigurationReplacementChanges({
   providers: readonly string[];
   /** A restore's changes show field by field. */
   loadDetail: LoadDetail<Pick<LocalPreviewReplacementBody, 'target'>, LocalPreviewReplacementBody | LocalPreviewRestoreChanges>;
+  reportFailure: LocalPreviewEntryContentLoaders['reportFailure'];
   onClose(): void;
 }>) {
   const t = useTranslations(configurationWorkbenchMessages);
@@ -57,8 +60,8 @@ export function ConfigurationReplacementChanges({
     onSuccess: (detail) => {
       setState({ key, status: 'ready', detail });
     },
-    onFailure: () => { setState({ key, status: 'failed' }); },
-  })), [key, loadDetail, target.entryId, target.packageId]);
+    onFailure: (error) => { setState({ key, status: 'failed', report: reportFailure(error) }); },
+  })), [key, loadDetail, reportFailure, target.entryId, target.packageId]);
 
   const sections = visible.status !== 'ready' ? null : 'changes' in visible.detail
     ? visible.detail.changes.map(({ fieldId, before, after }) => ({
@@ -74,20 +77,22 @@ export function ConfigurationReplacementChanges({
         </Button>
       </header>
       <p className={styles.combined__note}>{note}</p>
-      {sections?.length === 0 ? (
+      {visible.status === 'failed' ? (
+        <DetailFailure
+          className={styles.combined__note}
+          message={explorerT('content_is_temporarily_unavailable_collapse_and_reopen_this_entry_if_i')}
+          report={visible.report}
+        />
+      ) : sections === null ? (
+        <p className={styles.combined__note} role="status">{explorerT('loading_content')}</p>
+      ) : sections.length === 0 ? (
         <p className={styles.combined__note}>{t('restore.settingsOnly')}</p>
-      ) : sections ? sections.map(({ label, blocks, rows }) => (
+      ) : sections.map(({ label, blocks, rows }) => (
         <Fragment key={label}>
           {label === null ? null : <h5 className={styles.combined__field}>{label}</h5>}
           <LineDiff blocks={blocks} rows={rows} />
         </Fragment>
-      )) : visible.status === 'loading' ? (
-        <p className={styles.combined__note} role="status">{explorerT('loading_content')}</p>
-      ) : (
-        <p className={styles.combined__note} role="alert">
-          {explorerT('content_is_temporarily_unavailable_collapse_and_reopen_this_entry_if_i')}
-        </p>
-      )}
+      ))}
     </section>
   );
 }

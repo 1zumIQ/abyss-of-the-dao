@@ -7,9 +7,15 @@ import { workshopFailureFingerprint } from '@daoyuan/workshop-observability/fail
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { boundedWorkshopTavernEvidenceId } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import { formatWorkshopLocalPreviewFailureDetails } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
-import { reportWorkshopPreviewFailure, workshopPreviewUiFailureDetails } from './failure-details';
+import {
+  reportWorkshopPreviewDetailFailure,
+  reportWorkshopPreviewFailure,
+  workshopPreviewUiFailureDetails,
+} from './failure-details';
 
 import {
+  WorkshopLocalPreviewDetailCancelledError,
+  WorkshopLocalPreviewDetailError,
   WorkshopTavernApplyPlanError,
   WorkshopTavernSessionTerminatedError,
   WorkshopPreviewBootstrapError,
@@ -474,6 +480,21 @@ describe('Local Preview failure reports', () => {
 
     expect(destination.reports[0]?.error).toBe(unknown);
     expect(workshopFailureFingerprint(destination.reports[0]!.failure)[0]).toBe('{{ default }}');
+  });
+
+  it.each([
+    [new RangeError('Invalid array length'), 1],
+    [new WorkshopLocalPreviewDetailError('INTERNAL', { failureId: 'e34c4d4a-44fe-4396-b124-946c000d6f26' }), 1],
+    [new WorkshopLocalPreviewDetailError('PREVIEW_NOT_READY'), 0],
+  ] as const)('gives the panel a report to copy for a detail read that failed with %s', (error, reports) => {
+    expect(reportWorkshopPreviewDetailFailure(error)).toContain('local_preview_detail');
+    expect(destination.reports).toHaveLength(reports);
+  });
+
+  it('copies and reports nothing for a detail read a newer one replaced', () => {
+    expect(reportWorkshopPreviewDetailFailure(new WorkshopLocalPreviewDetailCancelledError())).toBeNull();
+    expect(reportWorkshopPreviewDetailFailure(new WorkshopPreviewActionSupersededError())).toBeNull();
+    expect(destination.reports).toEqual([]);
   });
 
   it('copies the operation, stage, reason and code its event carries', () => {

@@ -441,6 +441,17 @@ export class WorkshopPreviewIncompleteCheckError extends Error {
   }
 }
 
+/** A Tavern step the page refused before sending it: the preview it was offered for is gone. */
+export class WorkshopTavernActionOutdatedError extends Error {
+  readonly _tag = 'WorkshopTavernActionOutdatedError' as const;
+  readonly code = 'WORKSHOP_TAVERN_ACTION_OUTDATED' as const;
+
+  constructor(readonly reason: 'snapshot-missing' | 'preview-changed', options?: ErrorOptions) {
+    super(`Workshop Tavern action no longer matches the preview: ${reason}`, options);
+    this.name = 'WorkshopTavernActionOutdatedError';
+  }
+}
+
 export class WorkshopPreviewWorkerProtocolError extends Error {
   readonly _tag = 'WorkshopPreviewWorkerProtocolError' as const;
   readonly stage = 'worker-communication' as const;
@@ -528,7 +539,9 @@ export class WorkshopTavernApplyPlanError extends Error {
 }
 
 export class WorkshopLocalPreviewDetailError extends Error {
+  readonly _tag = 'WorkshopLocalPreviewDetailError' as const;
   readonly code = 'WORKSHOP_LOCAL_PREVIEW_DETAIL_FAILED' as const;
+  readonly reason: WorkshopLocalPreviewDetailErrorCode;
   /** The diagnostic ID of this failure's records, when it was reported. */
   failureId: string | null;
 
@@ -538,6 +551,7 @@ export class WorkshopLocalPreviewDetailError extends Error {
   ) {
     super('Workshop local preview detail could not be loaded', options);
     this.name = 'WorkshopLocalPreviewDetailError';
+    this.reason = workerCode;
     this.failureId = options?.failureId ?? null;
   }
 }
