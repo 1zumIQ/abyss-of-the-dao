@@ -188,6 +188,7 @@ export default {
       'ui.loading-icon',
       'ui.mobile-shell',
       'ui.native-select',
+      'ui.page-link',
       'ui.refresh-action-button',
       'ui.separator',
       'ui.side-drawer',

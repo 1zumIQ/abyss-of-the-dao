@@ -233,8 +233,9 @@ class GridReorderBaseline extends Component<GridReorderBaselineProps> {
     return next.items !== this.props.items;
   }
 
-  override getSnapshotBeforeUpdate(): null {
-    this.props.capture();
+  override getSnapshotBeforeUpdate(previous: GridReorderBaselineProps): null {
+    // The mounted items belong to the previous commit, and so do its guards.
+    previous.capture();
     return null;
   }
 
@@ -270,7 +271,7 @@ export function useGridReorderFlip({
   /** Where this commit put the mounted items. Read only when a tween starts. */
   targets: (grid: HTMLElement) => readonly GridTarget[];
   motions: RefObject<Map<HTMLElement, GridMotion>>;
-  /** A resize reflow owns these elements, or the grid is frozen behind a modal. */
+  /** The grid is not laid out yet, a resize reflow owns these elements, or a modal froze them. */
   suspended: boolean;
 }): ReactNode {
   /** Set only by a commit that changes the items, and used up by it. */
@@ -282,8 +283,8 @@ export function useGridReorderFlip({
     const mountedItems = grid.querySelectorAll<HTMLElement>(itemSelector);
     baselineRef.current = {
       sequence: mountedItemSequence(mountedItems),
-      // Cards the entrance is moving have no settled position to tween from.
-      frames: isAppEntranceActive() ? null : captureSettledFrames(grid, mountedItems, motions.current),
+      // Cards the entrance is moving, or of a suspended grid, have no settled position to tween from.
+      frames: suspended || isAppEntranceActive() ? null : captureSettledFrames(grid, mountedItems, motions.current),
     };
   };
 

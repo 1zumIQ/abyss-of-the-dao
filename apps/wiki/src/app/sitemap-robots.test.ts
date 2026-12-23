@@ -108,7 +108,7 @@ describe('Sitemap & Robots routing files', () => {
   });
 
   describe('robots', () => {
-    it('generates correct robots.txt rules pointing to sitemap', () => {
+    it('generates correct robots.txt rules pointing to both sitemaps', () => {
       vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
 
       const result = robots();
@@ -119,7 +119,10 @@ describe('Sitemap & Robots routing files', () => {
           allow: ['/', '/api/og'],
           disallow: ['/api/', '/modal/', '/zh/modal/'],
         },
-        sitemap: 'https://test-daoyuan.vercel.app/sitemap.xml',
+        sitemap: [
+          'https://test-daoyuan.vercel.app/sitemap.xml',
+          'https://test-daoyuan.vercel.app/workshop/sitemap.xml',
+        ],
       });
       expect(JSON.stringify(result)).not.toContain('/sitemap.md');
       expect(JSON.stringify(result)).not.toContain('/md/');

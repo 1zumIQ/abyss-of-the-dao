@@ -77,6 +77,7 @@ function DirectorySearch({ action }: { action: Route }) {
 }
 
 export function HeaderSearch({ directory, action = publicPageRoute('/workshop') }: { directory: boolean; action?: Route }) {
+  // A missing publisher's 404 renders outside its page's `force-static`, so reading the URL there needs a fallback.
   return directory
     ? <Suspense fallback={<SearchForm action={action} />}><DirectorySearch action={action} /></Suspense>
     : <SearchForm />;

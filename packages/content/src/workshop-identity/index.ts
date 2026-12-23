@@ -223,6 +223,9 @@ export function decodeCanonicalWorkshopRouteSegment(value: string): string | nul
   }
 }
 
+/** The Workshop's own XML sitemap, which the site's `robots.txt` names beside the Wiki's. */
+export const WORKSHOP_SITEMAP_PATH = '/workshop/sitemap.xml';
+
 /**
  * Workshop's pages that other zones and capabilities link to, frame or
  * compare, owned by the Workshop Worker. The path builders encode IDs and

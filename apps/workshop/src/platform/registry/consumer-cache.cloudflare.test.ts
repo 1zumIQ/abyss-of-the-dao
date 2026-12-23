@@ -36,6 +36,7 @@ it('purges both page locales and public API variants in the same Worker cache sc
       `/workshop/${locale}`,
       buildAppPageTags(`/workshop/${locale}`, [], ['workshop', '[locale]', '(site)', '(consumer)']),
     ] as const),
+    ['/workshop/sitemap.xml', buildAppPageTags('/workshop/sitemap.xml', [], ['workshop', 'sitemap.xml'])],
     ['/workshop/api/registry/packages?query=one', ['workshop-registry-public:v1:preview']],
     ['/workshop/api/registry/packages?cursor=two', ['workshop-registry-public:v1:preview']],
     ['/workshop/api/registry/publishers/one', ['workshop-registry-public:v1:preview']],
@@ -116,6 +117,8 @@ it('purges canonical page aliases and only the API dependencies at each visibili
   const tag = (scope: RegistryPublicCacheScope) => workshopRegistryPublicCacheTag('preview', scope);
   const packageId = 'mod:pub_one.example';
   const addApi = (key: string, scopes: readonly RegistryPublicCacheScope[]) => cache.set(key, [workshopRegistryPublicCacheTag('preview'), ...scopes.map(tag)]);
+  const sitemapPath = '/workshop/sitemap.xml';
+  cache.set(sitemapPath, buildAppPageTags(sitemapPath, [], ['workshop', 'sitemap.xml']));
   addApi('directory-query', [{ kind: 'directory' }]);
   addApi('directory-cursor', [{ kind: 'directory' }]);
   addApi('targets', [{ kind: 'targets' }]);
@@ -140,12 +143,19 @@ it('purges canonical page aliases and only the API dependencies at each visibili
 
   await refresh({
     kind: 'scoped',
+    pagePaths: [packagePath],
+    apiScopes: [],
+  });
+  expect(cache.has(sitemapPath)).toBe(true);
+
+  await refresh({
+    kind: 'scoped',
     pagePaths: ['/workshop', packagePath, historicalPath, publisherPath],
     apiScopes: [{ kind: 'directory' }, { kind: 'targets' }, { kind: 'package-summary', packageId }, { kind: 'package-history', packageId }],
   });
 
   expect(apiKeys()).toEqual(['existing-exact-release', 'existing-readme', 'unrelated-package']);
-  expect(purgeCount).toBe(1);
+  expect(purgeCount).toBe(2);
 
   await refresh({
     kind: 'scoped',
@@ -153,7 +163,7 @@ it('purges canonical page aliases and only the API dependencies at each visibili
     apiScopes: [{ kind: 'release-availability', packageId, version: '1.0.0' }],
   });
   expect(apiKeys()).toEqual(['existing-readme', 'unrelated-package']);
-  expect(purgeCount).toBe(2);
+  expect(purgeCount).toBe(3);
 
   await refresh({
     kind: 'scoped',
@@ -162,7 +172,7 @@ it('purges canonical page aliases and only the API dependencies at each visibili
   });
   expect(pageKeys()).toEqual([...retainedPageKeys].sort());
   expect(apiKeys()).toEqual(['unrelated-package']);
-  expect(purgeCount).toBe(3);
+  expect(purgeCount).toBe(4);
 });
 
 it('rejects a failed scoped page/API batch so its caller can retry the whole refresh', async () => {

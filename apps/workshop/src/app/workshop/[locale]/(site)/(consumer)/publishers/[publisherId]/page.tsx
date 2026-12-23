@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
-import { Suspense } from 'react';
 
 import {
   ConsumerPublisherPage,
@@ -9,6 +8,7 @@ import {
 
 import { workshopPublisherPagePath } from '@daoyuan/registry/domain/routes';
 import { messages } from '@/app/workshop/_lib/application-messages';
+import { NavigationSuspense } from '@daoyuan/ui/navigation-suspense';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -23,6 +23,8 @@ interface PublisherPageProps {
   params: Promise<{ locale: string; publisherId: string }>;
 }
 
+// As the directory's page: its scope is URL state, which the document ignores.
+export const dynamic = 'force-static';
 export const revalidate = 31_536_000;
 
 export function generateStaticParams() {
@@ -64,12 +66,12 @@ export default function PublisherPage({ params }: PublisherPageProps) {
     const { publisherId } = yield* portStep(() => params);
     const projection = yield* publisherPageData(publisherId);
     return (
-      <Suspense fallback={<ConsumerPublisherPageFallback />}>
+      <NavigationSuspense fallback={<ConsumerPublisherPageFallback />}>
         <ConsumerPublisherPage
           initialProjection={projection}
           publisherId={publisherId}
         />
-      </Suspense>
+      </NavigationSuspense>
     );
   }));
 }

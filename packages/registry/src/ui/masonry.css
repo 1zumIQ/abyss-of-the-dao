@@ -48,8 +48,8 @@
 }
 
 /*
- * In-page order waits use a skeleton and reveal; document loads keep it behind the full-site preloader. The hidden
- * server grid never paints chronological order; ready cards rise in staggered motion while the skeleton fades.
+ * In-page order waits use a skeleton and reveal; document loads keep it, and the server's Registry order, behind the
+ * full-site preloader. Ready cards rise in staggered motion while the skeleton fades.
  * Skeleton geometry matches initial masonry.
  */
 .c-directory-order {

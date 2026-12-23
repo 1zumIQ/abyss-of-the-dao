@@ -203,41 +203,35 @@ describe('VirtualizedCharacterGrid', () => {
     document.documentElement.removeAttribute('data-app-entrance');
   });
 
-  it('server-renders an aria-busy grid before columns are measured', () => {
-    const markup = renderToString(
-      <VirtualizedCharacterGrid
-        characters={[]}
-        source={{ kind: 'builtin', version: 'v49' }}
-        favoriteIds={new Set()}
-        onToggleFavorite={() => undefined}
-        onOpen={() => undefined}
-        featuredRow={{ state: 'loading' }}
-      />,
-    );
+  it('server-renders the first screen as links and lays it out only once measured', async () => {
+    installLayoutMocks();
+    const grid = <VirtualizedCharacterGrid characters={makeCharacters(24)} source={{ kind: 'builtin', version: 'v49' }}
+      favoriteIds={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined} />;
+    const container = document.body.appendChild(document.createElement('div'));
+    container.innerHTML = renderToString(grid);
 
-    expect(markup).toContain('aria-busy="true"');
+    const links = within(container).getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(
+      makeCharacters(12).map(({ name }) => `/v49/characters/${encodeURIComponent(name)}`),
+    );
+    const recoverableErrors: unknown[] = [];
+    await act(async () => {
+      render(grid, { container, hydrate: true, onRecoverableError: (error) => recoverableErrors.push(error) });
+    });
+    // Hydration keeps the server's cards instead of replacing them.
+    expect(recoverableErrors).toEqual([]);
+    expect(within(container).getAllByRole('link')[0]).toBe(links[0]);
+    container.remove();
   });
 
-
-
-  it('keeps static characters visible and the grid busy while featured data loads', async () => {
-    installLayoutMocks();
-
-    render(
-      <VirtualizedCharacterGrid
-        characters={makeCharacters(8)}
-        source={{ kind: 'builtin', version: 'v50' }}
-        favoriteIds={new Set()}
-        onToggleFavorite={() => undefined}
-        onOpen={() => undefined}
-        featuredRow={{ state: 'loading' }}
-      />,
+  it('loads no portrait for an order that is about to be replaced', () => {
+    const grid = (deferImages: boolean) => renderToString(
+      <VirtualizedCharacterGrid characters={makeCharacters(3)} source={{ kind: 'builtin', version: 'v49' }}
+        favoriteIds={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined} deferImages={deferImages} />,
     );
 
-    await waitFor(() => {
-      expect(screen.getByRole('link', { name: "View 测试角色01 details" })).toBeInTheDocument();
-    });
-    expect(screen.getByRole('region', { name: "Character list" })).toHaveAttribute('aria-busy', 'true');
+    expect(grid(false)).toContain('/portraits/');
+    expect(grid(true)).not.toContain('/portraits/');
   });
 
   it('updates the Top number from the measured responsive column count', async () => {
@@ -253,9 +247,7 @@ describe('VirtualizedCharacterGrid', () => {
           favoriteIds={new Set()}
           onToggleFavorite={() => undefined}
           onOpen={() => undefined}
-          featuredRow={columnCount
-            ? { state: 'ready', count: columnCount }
-            : { state: 'loading' }}
+          featuredCount={columnCount}
           onColumnCountChange={setColumnCount}
         />
       );
@@ -276,7 +268,7 @@ describe('VirtualizedCharacterGrid', () => {
     installLayoutMocks(2200);
     render(<VirtualizedCharacterGrid characters={makeCharacters(24)} source={{ kind: 'builtin', version: 'v52' }}
       favoriteIds={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined}
-      featuredRow={{ state: 'ready', count: APPLAUSE_FEATURED_TOP_LIMIT }} />);
+      featuredCount={APPLAUSE_FEATURED_TOP_LIMIT} />);
     const group = await screen.findByRole('group', { name: `Last week’s top ${APPLAUSE_FEATURED_TOP_LIMIT}, ${APPLAUSE_FEATURED_TOP_LIMIT} characters` });
     expect(within(group).getAllByRole('link')).toHaveLength(APPLAUSE_FEATURED_TOP_LIMIT);
     expect(within(group).queryByRole('link', { name: /测试角色11/ })).not.toBeInTheDocument();

@@ -13,6 +13,8 @@ import {
 export type AnchorClickTarget = {
   anchor: HTMLAnchorElement;
   url: URL;
+  /** The destination's page, whatever the language of its address. */
+  pathname: string;
 };
 
 /**
@@ -34,7 +36,7 @@ export function regionAnchorClickTarget(event: MouseEvent<HTMLElement>): AnchorC
 
   const url = new URL(href, window.location.href);
   if (url.origin !== window.location.origin) return null;
-  return { anchor, url };
+  return { anchor, url, pathname: publicPathname(url.pathname) };
 }
 
 /**

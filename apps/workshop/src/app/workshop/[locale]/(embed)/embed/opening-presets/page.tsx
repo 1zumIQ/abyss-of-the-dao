@@ -17,7 +17,6 @@ export function generateMetadata({ params }: {
     const locale = parseLocale((yield* portStep(() => params)).locale) ?? DEFAULT_LOCALE;
     return {
       title: translate(messages, locale, 'metadata.openingPresets'),
-      robots: { index: false, follow: false },
     };
   }));
 }

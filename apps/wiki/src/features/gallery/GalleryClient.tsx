@@ -17,6 +17,7 @@ import {
   Store,
   Trophy,
 } from 'lucide-react';
+import { DocumentLink } from '@daoyuan/ui/document-link';
 import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 import { GalleryFontPreload } from '@daoyuan/ui/font-preload';
 import { PageScrollProgress } from '@daoyuan/ui/page-scroll-progress';
@@ -25,7 +26,7 @@ import { GALLERY_REVEAL_WINDOW_MS } from '@/features/gallery/components/gallery-
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 import { CatalogSearchProgressStatus } from '@/shared/search/CatalogSearchControls';
-import { useHydrated } from '@/shared/shell/useHydrated';
+import { useHydrated } from '@daoyuan/ui/use-hydrated';
 import { useToast } from '@daoyuan/ui/toast';
 import { RankingsToggle } from '@/shared/shell/RankingsToggle';
 import { wikiMainNavigation } from '@/shared/shell/main-navigation';
@@ -289,12 +290,12 @@ function GalleryClientContent({
         : undefined;
   const hasResultsState = searchIndexState.status === 'error'
     || candidates.length === 0;
-  // Hydration and fromHome deep links wait for preferences before showing the page.
+  // A fromHome link waits for the preferred version, so the version it names never flashes.
   // The first ready frame plays the staggered reveal once per window.
-  const galleryPending = !hydrated
-    || (redirectsFromHome && (!isVersionHydrated || defaultVersion !== version));
-  // The same readiness releases a pending site preloader; search, rankings and portraits stay lazy.
-  useAppEntranceReadiness({ ready: !galleryPending });
+  const galleryPending = redirectsFromHome && (!isVersionHydrated || defaultVersion !== version);
+  // The site preloader also waits for hydration, which settles the visit's order and reads fromHome;
+  // search, rankings and portraits stay lazy.
+  useAppEntranceReadiness({ ready: hydrated && !galleryPending });
 
   const mobileSearch = useMemo<MobileShellSearchRegistration | undefined>(() => (searchable ? {
     prefix: <SearchModeSwitch value={searchMode} onValueChange={setSearchMode} options={searchModes} />,
@@ -440,7 +441,7 @@ function GalleryClientContent({
             onClick={() => changeSidebar((collapsed) => !collapsed)}>
             <Menu aria-hidden="true" />
           </button>
-          <a className="c-topbar__brand" href="/">{t('daoyuan')}<em>WIKI</em></a>
+          <DocumentLink className="c-topbar__brand" href="/">{t('daoyuan')}<em>WIKI</em></DocumentLink>
           <TopbarMenu label={t('characterList')}>
             <nav aria-label={t('wikiMainNavigation')}>
               {menuSections.map(({ section, icon: Icon, href, labelKey }) => (
@@ -466,7 +467,7 @@ function GalleryClientContent({
             )}
             <ThemeToggle />
             <button type="button" className="c-topbar__icon" aria-label={t('settings')} onClick={openSettings}><Settings aria-hidden="true" /></button>
-            <a href={ZONE_PATHS.workshop.basePath} className="c-topbar__exit" aria-label={t('daoyuanWorkshop')}><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></a>
+            <DocumentLink href={ZONE_PATHS.workshop.basePath} className="c-topbar__exit" aria-label={t('daoyuanWorkshop')}><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></DocumentLink>
           </div>
         </Topbar>
       </header>
@@ -511,7 +512,8 @@ function GalleryClientContent({
           ) : (
             <VirtualizedCharacterGrid
               characters={ordering.characters}
-              featuredRow={ordering.featuredRow}
+              featuredCount={ordering.featuredCount}
+              deferImages={ordering.provisional}
               onColumnCountChange={setGridColumnCount}
               source={source}
               favoriteIds={favoriteIds}

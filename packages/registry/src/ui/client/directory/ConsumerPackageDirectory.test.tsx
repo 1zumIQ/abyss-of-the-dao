@@ -216,13 +216,10 @@ describe('consumer package directory site preloader', () => {
 
 describe('consumer package directory order reveal', () => {
   it.each([
-    ['downloads', 'in the hydration frame with counts pending', true, 'hold', {}, 'arranging_directory_content'],
-    ['downloads', 'with counts pending', false, 'hold', {}, 'loading_download_counts'],
-    ['random', 'in the hydration frame', true, 'serve', {}, 'arranging_directory_content'],
-    ['random', 'while the collection loads', false, 'serve', { loading: true }, 'arranging_directory_content'],
-    ['random', 'while the collection loads after counts fail', false, 'fail', { loading: true }, 'arranging_directory_content'],
-  ] as const)('withholds %s order %s', async (sort, _, hydrating, counts, collection, status) => {
-    if (hydrating) hydrationFrame();
+    ['downloads', 'with counts pending', 'hold', {}, 'loading_download_counts'],
+    ['random', 'while the collection loads', 'serve', { loading: true }, 'arranging_directory_content'],
+    ['random', 'while the collection loads after counts fail', 'fail', { loading: true }, 'arranging_directory_content'],
+  ] as const)('withholds %s order %s', async (sort, _, counts, collection, status) => {
     serveCounts(counts, { [items[0].packageId]: 12 });
 
     await renderDirectory(sort, collection);
@@ -230,6 +227,18 @@ describe('consumer package directory order reveal', () => {
     expect(screen.getByRole('status')).toBeVisible();
     expect(screen.getByRole('status')).toHaveTextContent(t(status));
     expect(screen.getByText(cardTitle)).not.toBeVisible();
+  });
+
+  it.each(['random', 'downloads', 'latest'] as const)('shows the first page in Registry order while a %s document hydrates', async (sort) => {
+    hydrationFrame();
+    startDocumentEntrance();
+
+    await renderDirectory(sort, { loading: true });
+
+    expect(screen.getByRole('link', { name: cardTitle })).toBeVisible();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    // The site preloader keeps covering it until the visit's own order is ready.
+    expect(entranceState()).toBe('pending');
   });
 
   it('reveals downloads order once its counts arrive', async () => {
@@ -260,7 +269,7 @@ describe('consumer package directory order reveal', () => {
     expect(screen.getByText(cardTitle)).toBeVisible();
   });
 
-  it('reveals the latest order as soon as the seed is ready, collection or not', async () => {
+  it('shows the latest order without waiting for the collection', async () => {
     await renderDirectory('latest', { loading: true });
 
     // Registry ordering only appends, so the initial page need not wait for the complete collection.

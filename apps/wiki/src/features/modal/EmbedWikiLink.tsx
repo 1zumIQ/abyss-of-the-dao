@@ -1,4 +1,5 @@
 'use client';
+import { DocumentLink } from '@daoyuan/ui/document-link';
 import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
@@ -15,7 +16,7 @@ type EmbedWikiLinkProps = {
 export function EmbedWikiLink({ href, className = 'c-icon-button c-character-modal__control-btn' }: EmbedWikiLinkProps) {
   const t = useTranslations(messages);
   return (
-    <a
+    <DocumentLink
       className={`${MODAL_FRAME_ACTION_CLASS_NAME} ${className} c-embed-modal__wiki-link`}
       href={href}
       target="_blank"
@@ -24,6 +25,6 @@ export function EmbedWikiLink({ href, className = 'c-icon-button c-character-mod
       title={t('openInWiki')}
     >
       <ExternalLink aria-hidden="true" />
-    </a>
+    </DocumentLink>
   );
 }

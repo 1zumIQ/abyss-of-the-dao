@@ -2,6 +2,7 @@ import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
 import type { Metadata } from 'next';
 
 import { messages } from '@/app/workshop/_lib/application-messages';
+import { WORKSHOP_UNLISTED_METADATA } from '@/app/workshop/_lib/workshop-metadata';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -20,7 +21,7 @@ export function generateMetadata({ params }: {
     return {
       title: translate(messages, locale, 'localpreviewpageheader.configuration'),
       description: translate(messages, locale, 'metadata.configurationDescription'),
-      robots: { index: false, follow: false, noarchive: true },
+      ...WORKSHOP_UNLISTED_METADATA,
     };
   }));
 }

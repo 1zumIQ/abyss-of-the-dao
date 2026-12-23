@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
+import { DocumentLink } from '@daoyuan/ui/document-link';
 import { uiMessages } from '@daoyuan/ui/messages';
 
 import {
@@ -1222,7 +1223,7 @@ function MobileTabBar({ appearance, tabs, linkComponent: Link, navigationLabel }
 
     if (tab.external) {
       return (
-        <a
+        <DocumentLink
           key={tab.key}
           className={className}
           href={tab.href}
@@ -1232,7 +1233,7 @@ function MobileTabBar({ appearance, tabs, linkComponent: Link, navigationLabel }
           rel={tab.rel}
         >
           {content}
-        </a>
+        </DocumentLink>
       );
     }
 

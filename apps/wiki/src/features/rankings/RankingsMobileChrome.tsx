@@ -3,7 +3,7 @@ import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import type { Route } from 'next';
-import Link from 'next/link';
+import { PageLink } from '@daoyuan/ui/page-link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, CalendarDays, Flame, Moon } from 'lucide-react';
 
@@ -50,7 +50,7 @@ export function RankingsMobileChrome({ periods }: { periods: ApplauseBoardPeriod
   return (
     <>
     <MobileShellTopBarBack>
-      <Link
+      <PageLink
         href={versionPath(defaultVersion) as Route}
         prefetch={false}
         className="c-back-button"
@@ -58,7 +58,7 @@ export function RankingsMobileChrome({ periods }: { periods: ApplauseBoardPeriod
         title={t('returnToCharacterCatalog')}
       >
         <ArrowLeft aria-hidden="true" />
-      </Link>
+      </PageLink>
     </MobileShellTopBarBack>
     <MobileShellChrome
       title={t('rankings')}

@@ -39,9 +39,13 @@ Telegram, Facebook, LINE and others, none of which documents sending a useful
    router-integrated History API. The write waits for the document to load and
    go idle, so no Suspense boundary hydrates against a changed pathname, and
    pauses while a route modal projects its own address.
-   Internal links stay unprefixed and resolve by preference, so no link or
-   redirect producer has to know the locale. A copied or natively shared
-   address therefore previews in the sharer's language.
+   A copied or natively shared address therefore previews in the sharer's
+   language. Links carry the address of the rendered locale as well (amended
+   2026-12-23): unprefixed links led a crawler, which has no preference, from
+   every Chinese page to the English site, and left a reader without scripts
+   there too. `PageLink` and `DocumentLink` in `@daoyuan/ui` add the prefix,
+   so a link's author still writes the public path and redirects still
+   resolve by preference.
 4. Arriving at an explicit locale URL with no saved preference adopts that
    locale client-side, so the next unprefixed link keeps the language the
    visitor was sent in. A saved preference is never overwritten by a link;

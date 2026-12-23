@@ -16,7 +16,7 @@ import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import { ChangelogCharacterLink } from '@/app/[locale]/(route-modal)/changelog/_components/ChangelogCharacterLink';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 import { ChangelogModalNavigationState } from '@/app/[locale]/(route-modal)/changelog/_components/ChangelogModalNavigationState';
-import { useHydrated } from '@/shared/shell/useHydrated';
+import { useHydrated } from '@daoyuan/ui/use-hydrated';
 import { getRootFontSize, resolveGridGeometry } from '@daoyuan/ui/grid-geometry';
 import { chunkRows, GRID_METRIC_DELTA } from '@/shared/shell/grid-metrics';
 import {

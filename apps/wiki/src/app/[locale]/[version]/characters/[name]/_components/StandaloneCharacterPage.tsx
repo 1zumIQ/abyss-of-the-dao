@@ -192,7 +192,7 @@ function StandaloneCharacterPageContent({
   // their pending state over their current box until it commits.
   const followCharacterAnchorClick = (event: MouseEvent<HTMLElement>) => {
     const target = regionAnchorClickTarget(event);
-    if (!target || !isCharacterDetailPath(target.url.pathname) || isCurrentDocumentLocation(target.url)) return;
+    if (!target || !isCharacterDetailPath(target.pathname) || isCurrentDocumentLocation(target.url)) return;
     event.preventDefault();
     pushCharacterHref(`${target.url.pathname}${target.url.search}${target.url.hash}`);
   };

@@ -9,6 +9,7 @@ import {
   defaultMarkdownUrlTransform,
   type MarkdownComponents,
 } from '@daoyuan/ui/markdown';
+import { DocumentLink } from '@daoyuan/ui/document-link';
 import { TemplateMarkdown } from '@daoyuan/ui/template-markdown';
 import remarkBreaks from 'remark-breaks';
 import type { PluggableList } from 'unified';
@@ -83,10 +84,6 @@ export interface MarkdownSectionProps {
 
 // A stable default: a fresh `[]` per render would rebuild the term matcher on every render.
 const NO_EXCLUDED_LORE_TERMS: readonly string[] = [];
-
-function DocumentLink({ children, ...props }: MarkdownLinkComponentProps) {
-  return <a {...props}>{children}</a>;
-}
 
 const bodyFormats = {
   builtin: { prepareSource: prepareCatalogMarkdown, skipHtml: false, remarkPlugins: [remarkBreaks] },
@@ -351,7 +348,7 @@ export function MarkdownSection({
 
           if (resolution && resolution.candidates.length > 1) {
             return (
-              <a
+              <DocumentLink
                 {...anchorProps}
                 href={candidate.href}
                 className={className}
@@ -362,13 +359,13 @@ export function MarkdownSection({
                 }}
               >
                 {children}
-              </a>
+              </DocumentLink>
             );
           }
 
           if (navigateLink[candidate.kind]) {
             return (
-              <a
+              <DocumentLink
                 {...anchorProps}
                 href={candidate.href}
                 className={className}
@@ -379,7 +376,7 @@ export function MarkdownSection({
                 }}
               >
                 {children}
-              </a>
+              </DocumentLink>
             );
           }
           return (
