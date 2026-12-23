@@ -43,9 +43,25 @@ tags.
 | `/workshop/packages/[packageId]` | One package, its latest available release, publisher and complete version history. | Public page ISR; Package + publisher family. | Registry UI; Workshop page assembly |
 | `/workshop/packages/[packageId]/releases/[version]` | One exact release, same-package latest summary/history and publisher. | Public page ISR; Package + publisher family. | Registry UI; Workshop page assembly |
 | `/workshop/publishers/[publisherId]` | One publisher and its package aggregate, ordering and pagination. | Public page ISR; Publisher. | Registry UI; Workshop page assembly |
+| `/workshop/sitemap.xml` | The directory's whole package list and the publishers it names, from one verified Registry generation. | Public page ISR; Directory. | Workshop page assembly |
 | `/workshop/configurations` | Static local-preview workspace; verified Index, personal data and solving are browser-owned. | Independent shell; no Registry invalidation. | Registry UI; Workshop page assembly |
 | `/workshop/embed/opening-presets` | Static opening-preview bridge; browser loads the published directory and grants. | Independent shell; no Registry invalidation. | Registry UI; Workshop page assembly |
 | `/workshop/embed/packages/[packageId]/releases/[version]/entries/[entryId]` | Static entry-preview bridge with canonical locator; browser loads entry data. | Independent shell; no Registry invalidation. | Registry UI; Workshop page assembly |
+
+The sitemap has no locale: each page has one entry per language address. It lists
+the directory, every listed package and their publishers, dated by their latest
+publication. Exact releases are left out, because each repeats its package's page for
+one version and that page's history links them; private, embedded, filtered and
+paginated addresses are not indexable pages. It is refreshed with the directory page,
+whose package list it repeats. A Registry read that fails, or a deployment without a
+public HTTPS origin, fails the response, which is not stored, so a crawler keeps the
+inventory it last read instead of a partial or empty one.
+
+The directory and publisher pages are `force-static`: their URL state (search, order,
+type) belongs to the browser, and the stored document always holds the first page in
+publication order, with the package links in its markup. `NavigationSuspense` in
+`@daoyuan/ui` keeps their loading fallback to client navigations, because React sends
+a boundary's content in a document as a hidden segment that only a script reveals.
 
 All other pages, including access-gate, admin, create, dashboard, drafts and review,
 are private/no-store and carry no Registry tag.
@@ -168,7 +184,7 @@ the common tag makes one scoped purge invalidate all of them.
 Those existing page tags and API scope tags are submitted in one awaited provider
 purge, avoiding a separate metadata-shard fanout per locale/history entry. No new
 page tagging mechanism or framework patch is added. A full/unknown-scope fallback
-uses route-pattern `revalidatePath` for directory, package and publisher branches,
+uses `revalidatePath` for the sitemap and, by route pattern, for the directory, package and publisher branches,
 so independent configuration/embed shells remain cached.
 
 | API scope | Tag | Meaning |
