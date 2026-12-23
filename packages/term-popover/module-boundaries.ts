@@ -23,6 +23,7 @@ export default {
       'term-popover.element',
       'ui.markdown',
       'ui.template-markdown',
+      'ui.document-link',
     ],
   },
   entryFamilies: {

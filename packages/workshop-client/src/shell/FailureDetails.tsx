@@ -3,6 +3,7 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { CopyDiagnosticsButton, DiagnosticsDisclosure } from '@daoyuan/ui/diagnostics';
 import { FailureUploadSwitch } from '@daoyuan/ui/diagnostics-upload';
+import { useHydrated } from '@daoyuan/ui/use-hydrated';
 import { useSyncExternalStore, type ReactNode } from 'react';
 
 import { formatWorkshopFailureDetails, type WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
@@ -34,15 +35,6 @@ function useFirstShown(identity: string, occurredAt: number | null | undefined):
 }
 
 /**
- * False on the server and while hydrating. A report's browser reference and
- * time come from this browser, so server markup carries no report and
- * hydration cannot disagree with it; the report appears right after.
- */
-function useHydrated(): boolean {
-  return useSyncExternalStore(subscribeNothing, () => true, () => false);
-}
-
-/**
  * The canonical copied report of a Workshop failure, collapsed under
  * "Diagnostics". When the failure can be sent and the deployment reports,
  * the disclosure also offers the per-failure upload switch.
@@ -55,6 +47,8 @@ export function FailureDetails({ children, compact = false, line = false, ...fai
   line?: boolean;
 }>) {
   const translateCopy = useTranslations(messages);
+  // A report's browser reference and time come from this browser, so server markup carries no
+  // report and hydration cannot disagree with it; the report appears right after.
   const hydrated = useHydrated();
   const occurredAt = useFirstShown(formatWorkshopFailureDetails(failure), failure.occurredAt);
   const report = hydrated ? formatWorkshopFailureDetails({ ...failure, occurredAt }) : '';
