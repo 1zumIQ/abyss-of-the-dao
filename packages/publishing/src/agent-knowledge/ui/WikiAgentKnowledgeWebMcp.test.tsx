@@ -210,17 +210,18 @@ describe('Wiki Agent knowledge WebMCP', () => {
   it('reports registration failure after the shared helper aborts partial registration', async () => {
     const reportError = vi.fn();
     vi.stubGlobal('reportError', reportError);
+    const refusal = new Error('registration denied');
     const signals: AbortSignal[] = [];
     installModelContext(async (_tool, { signal }) => {
       signals.push(signal);
-      if (signals.length === 2) throw new Error('registration denied');
+      if (signals.length === 2) throw refusal;
     });
 
     render(<WikiAgentKnowledgeWebMcp enabled />);
 
     await waitFor(() => expect(reportError).toHaveBeenCalledTimes(1));
     expect(reportError).toHaveBeenCalledWith(expect.objectContaining({
-      message: 'registration denied',
+      cause: expect.objectContaining({ cause: refusal }) as unknown,
     }));
     expect(signals[0]?.aborted).toBe(true);
     expect(signals[1]).toBe(signals[0]);

@@ -5,8 +5,10 @@ import {
   createWebMcpTool,
   getWebMcpModelContext,
   registerWebMcpTools,
+  reportWebMcpRegistrationFailure,
   type WebMcpModelContext,
   type WebMcpTool,
+  type WebMcpToolRegistrationError,
 } from './index';
 
 function createDocument(modelContext?: unknown): Document {
@@ -236,7 +238,7 @@ describe('registerWebMcpTools', () => {
         [createTool('one'), createTool('two'), createTool('three')],
         controller,
       ),
-    ).rejects.toBe(failure);
+    ).rejects.toMatchObject({ toolName: 'two', cause: failure } satisfies Partial<WebMcpToolRegistrationError>);
     expect(attemptedTools).toEqual(['one', 'two']);
     expect(controller.signal.aborted).toBe(true);
     expect(activeTools).toEqual(new Set());
@@ -268,5 +270,36 @@ describe('registerWebMcpTools', () => {
 
     await expect(registration).resolves.toBe(false);
     expect(attemptedTools).toEqual(['one']);
+  });
+
+  it.each([
+    { failure: 'the abort itself', error: new DOMException('ended', 'AbortError'), quiet: true },
+    { failure: 'a refusal', error: new DOMException('duplicate tool', 'InvalidStateError'), quiet: false },
+  ])('tells $failure from the other when the owner aborts meanwhile', async ({ error, quiet }) => {
+    const controller = new AbortController();
+    const registration = registerWebMcpTools(createDocument({
+      async registerTool() {
+        controller.abort();
+        throw error;
+      },
+    } satisfies WebMcpModelContext), [createTool('one')], controller);
+
+    if (quiet) await expect(registration).resolves.toBe(false);
+    else await expect(registration).rejects.toMatchObject({ toolName: 'one', cause: error });
+  });
+});
+
+describe('reportWebMcpRegistrationFailure', () => {
+  it('names the surface and keeps the failure as the cause', () => {
+    const reportError = vi.fn();
+    vi.stubGlobal('reportError', reportError);
+    const cause = new Error('refused');
+
+    reportWebMcpRegistrationFailure('Workshop Draft', cause);
+
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      cause, message: expect.stringContaining('Workshop Draft') as string,
+    }));
+    vi.unstubAllGlobals();
   });
 });
