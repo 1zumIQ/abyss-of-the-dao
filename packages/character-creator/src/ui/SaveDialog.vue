@@ -57,17 +57,21 @@ function download(name: string, text: string) {
   systemTimers.setTimeout(() => { URL.revokeObjectURL(url); }, 0);
 }
 function report(errorValue: unknown) {
-  if (errorValue instanceof SyntaxError) error.value = { key: 'The file is not readable JSON. Select an exported preset file.' };
+  const issue = presetIssue(errorValue, 'The preset cannot be imported. Correct {section}: {reason}');
+  if (issue) error.value = issue;
+  else if (errorValue instanceof SyntaxError) error.value = { key: 'The file is not readable JSON. Select an exported preset file.' };
   else if (errorValue instanceof Error && errorValue.name === 'ZodError') error.value = { key: 'The preset is invalid. Check names, required fields, and lengths. Your draft is unchanged.' };
   else error.value = creatorFailureOf(errorValue, 'The file operation did not complete.', { operation: 'file', outcome: 'draft-unchanged' });
 }
-/** A preset rule the current values break, named by the editor section that holds the field. */
-function exportIssue(errorValue: unknown): CreatorMessage | null {
+/** A preset rule the values break, named by the editor section that holds the field. */
+function presetIssue(errorValue: unknown, key: CreatorMessage['key']): CreatorMessage | null {
   if (!(errorValue instanceof Error) || errorValue.name !== 'ZodError' || !('issues' in errorValue) || !Array.isArray(errorValue.issues)) return null;
   const issue = errorValue.issues[0] as z.core.$ZodIssue | undefined;
-  if (issue?.path[0] !== 'data' || issue.path[1] !== 'values') return null;
-  const section = steps[fieldStep(issue.path.slice(2).join('.'))]!.title;
-  return { key: 'The current configuration cannot be exported. Correct {section}: {reason}', params: { section, reason: ccText(openingSchemaIssueCode(issue)) } };
+  // One preset, a preset of a collection and a legacy save each hold their fields under `values`.
+  const field = issue?.path.slice(issue.path.indexOf('values') + 1).join('.');
+  if (!issue?.path.includes('values') || !field) return null;
+  const section = steps[fieldStep(field)]!.title;
+  return { key, params: { section, reason: ccText(openingSchemaIssueCode(issue)) } };
 }
 function exportDraft() {
   try {
@@ -81,7 +85,7 @@ function exportDraft() {
       : { ...metadata, scope: 'partial', values: { ...values, protagonist: { ...protagonist, name: undefined } } };
     download(`${label.value || ccText('Opening preset')}.json`, JSON.stringify(encodeOpeningPreset(preset), null, 2)); error.value = null;
   } catch (errorValue) {
-    const issue = exportIssue(errorValue);
+    const issue = presetIssue(errorValue, 'The current configuration cannot be exported. Correct {section}: {reason}');
     if (issue) error.value = issue; else report(errorValue);
   }
 }
