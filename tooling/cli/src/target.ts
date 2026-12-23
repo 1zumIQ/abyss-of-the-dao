@@ -8,6 +8,7 @@ import { z } from 'zod';
 
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
+import { safeFailureCode, SYSTEM_ERROR_CODE } from '@daoyuan/cli/failure';
 import { blocked } from '@daoyuan/cli/operation';
 import { parseHttpsOrigin } from '@daoyuan/schema/origin';
 
@@ -51,7 +52,7 @@ export function targetSiteHost(target: Target): string {
 export class InvalidDeploymentInputError extends Error {
   readonly variables: readonly string[];
 
-  constructor(subject: 'Cloudflare' | 'Cloudflare Workshop', variables: readonly string[], options?: ErrorOptions) {
+  constructor(subject: string, variables: readonly string[], options?: ErrorOptions) {
     const names = [...new Set(variables)];
     super(`Invalid ${subject} deployment input:\n${names.map((name) => `- ${name}`).join('\n')}`, options);
     this.name = 'InvalidDeploymentInputError';
@@ -100,7 +101,8 @@ export type RequiredTargetEnvironmentFile = Readonly<{
 /**
  * The absolute path of a readable target environment file. A missing or
  * unreadable file blocks the operation with its repository-relative name (or
- * the override variable), never its contents.
+ * the override variable), never its contents. Only a file that does not exist
+ * is listed as `missing`; one that cannot be read names the system error.
  */
 export const requireTargetEnvironmentFile: (options: RequiredTargetEnvironmentFile) => Promise<string> = promiseFunction(
   Effect.fn('cli.target.require-environment-file')(function* (options: RequiredTargetEnvironmentFile) {
@@ -108,12 +110,13 @@ export const requireTargetEnvironmentFile: (options: RequiredTargetEnvironmentFi
     const path = configured
       ? resolve(options.workspaceRoot, configured)
       : targetEnvironmentFile(options.workspaceRoot, options.kind, options.target);
-    yield* portStep(() => access(path, constants.R_OK)).pipe(Effect.catch(() => {
-      if (configured) {
-        return Effect.fail(blocked(`${options.override!.name} names a missing or unreadable file`, { missing: [options.override!.name] }));
-      }
-      const name = targetEnvironmentFileName(options.workspace, options.kind, options.target);
-      return Effect.fail(blocked(`${name} is missing or unreadable`, { missing: [name] }));
+    const name = configured ? options.override!.name : targetEnvironmentFileName(options.workspace, options.kind, options.target);
+    const file = configured ? `The file ${name} names` : name;
+    yield* portStep(() => access(path, constants.R_OK)).pipe(Effect.mapError((error) => {
+      const code = safeFailureCode(error, SYSTEM_ERROR_CODE, 'unknown error');
+      return code === 'ENOENT'
+        ? blocked(`${file} is missing`, { missing: [name] })
+        : blocked(`${file} cannot be read (${code})`);
     }));
     return path;
   }),
