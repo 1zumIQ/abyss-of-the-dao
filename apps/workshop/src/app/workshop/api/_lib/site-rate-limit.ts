@@ -2,9 +2,9 @@ import 'server-only';
 
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 import { parseConsumerSubjectRuntimeConfigSchema } from '@daoyuan/auth/consumer-subject/config';
 import { derivePseudonymousConsumerSubject } from '@daoyuan/auth/server/dpop-consumer';
 import type { WorkshopRequestAdmission } from '@daoyuan/workshop-governance/identity/server/read-only-identity';

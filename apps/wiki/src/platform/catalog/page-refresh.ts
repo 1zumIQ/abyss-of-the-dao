@@ -18,8 +18,8 @@ import type { PinnedWikiCatalog, PinnedWikiDataset, WikiDatasetReader } from '@d
 import { workshopCharacterNeighbours, workshopLoreList, workshopLoreNeighbours } from '@/features/workshop-dataset/projection';
 import { WORKSHOP_LORE_DIRECTORY_PATH } from '@/shared/workshop/lore-directory';
 import * as Effect from 'effect/Effect';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 import type { WikiCatalogTransition, WikiPageRefreshTarget } from './page-refresh-target';

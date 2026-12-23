@@ -11,9 +11,6 @@ import { causeReport, distinctFailures } from '@daoyuan/effect-kit/failure';
 import { recordFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { startActiveTracedOperation, type OperationAttributes } from '@daoyuan/monitoring/tracing';
 
-/** Server steps take it from here with `withFailurePhase`; it runs in any runtime. */
-export { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
-
 function recordPhase(cause: Cause.Cause<unknown>, phase: string, durationMs: number): void {
   for (const failure of distinctFailures(causeReport(cause))) {
     recordFailurePhase(failure.error, phase, durationMs);

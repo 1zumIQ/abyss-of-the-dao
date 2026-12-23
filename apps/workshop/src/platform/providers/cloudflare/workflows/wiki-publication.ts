@@ -8,9 +8,9 @@ import {
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 import { markWorkflowStep } from '@daoyuan/monitoring/invocation';
 
 import {

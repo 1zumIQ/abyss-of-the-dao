@@ -2,9 +2,9 @@ import 'server-only';
 
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
 import type { WorkshopFailureReporter } from '@daoyuan/workshop-observability/failure/contract';

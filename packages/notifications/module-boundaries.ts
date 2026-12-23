@@ -83,6 +83,7 @@ export default {
       'ui.toast',
     ],
     'notifications.worker': [
+      'effect-kit.failure',
       'effect-kit.ports',
       'effect-kit.run',
       'monitoring.effect',

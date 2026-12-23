@@ -15,9 +15,10 @@ import {
   type NotificationAdministrationBackend,
   type NotificationErrorCode,
 } from '@daoyuan/notifications/contracts';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { failWithRecordedDefects, withFailurePhase } from '@daoyuan/monitoring/effect';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import { failureIdHeaderEntries, readRayIdHeader } from '@daoyuan/monitoring/failure-reference';
 
 import { logNotificationFailure, type NotificationSocketChannel } from './diagnostics';

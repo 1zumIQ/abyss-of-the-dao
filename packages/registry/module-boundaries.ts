@@ -187,6 +187,7 @@ export default {
     ],
     'registry.server': [
       'domain.entry-patch',
+      'effect-kit.failure',
       'effect-kit.ports',
       'effect-kit.run',
       'monitoring.effect',

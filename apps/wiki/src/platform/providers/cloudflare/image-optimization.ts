@@ -12,8 +12,9 @@ import {
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
-import { failWithRecordedDefects, withFailurePhase } from '@daoyuan/monitoring/effect';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import { ownValue } from '@daoyuan/monitoring/failure-facts';
 import { readFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';

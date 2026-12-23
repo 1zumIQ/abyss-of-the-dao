@@ -593,7 +593,7 @@ persisted value. Cleanup reports its operation and original failure; Queue
 owns redelivery and dead letters.
 
 A Workshop state that every request meets until someone changes it is a warning
-once a minute per isolate, operation, subject and reason; `error.field` names the
+once per 30 s per isolate, operation, subject and reason; `error.field` names the
 subject. These are a feature flag Flagship could not evaluate, which reads as off
 (`evaluate_feature_flag`, with the flag key and Flagship's error code), and an
 enabled route that answers its opaque `404` because its environment or secret is

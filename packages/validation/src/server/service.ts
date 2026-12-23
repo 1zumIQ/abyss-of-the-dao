@@ -24,9 +24,10 @@ import {
 } from '@daoyuan/rules/findings';
 import * as Clock from 'effect/Clock';
 import { v7 as uuidV7 } from 'uuid';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
-import { failWithRecordedDefects, withFailurePhase } from '@daoyuan/monitoring/effect';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import type {

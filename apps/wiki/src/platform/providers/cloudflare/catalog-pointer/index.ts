@@ -5,6 +5,7 @@ import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
@@ -16,7 +17,6 @@ import {
   wikiResourceRevisionSchema,
   type WikiCatalogPointerAdvanceResult,
 } from '@daoyuan/content/wiki-dataset';
-import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 import { createRepeatedFailures } from '@daoyuan/monitoring/repeated-failures';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';

@@ -22,8 +22,9 @@ import type {
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
-import { failWithRecordedDefects, withFailurePhase } from '@daoyuan/monitoring/effect';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
