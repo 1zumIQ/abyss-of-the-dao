@@ -83,7 +83,7 @@ export function ShareButton({
 }: ShareButtonProps) {
   const t = useTranslations(messages);
   const triggerLabel = providedTriggerLabel ?? t('share');
-  const { createShare, formatLinkTitle, showToast } = useSharingClient();
+  const { createShare, formatLinkTitle, reportFailure, showToast } = useSharingClient();
   const [isOpen, setIsOpen] = useState(false);
   const [message, setMessage] = useState('');
   const [shareFailed, setShareFailed] = useState(false);
@@ -129,11 +129,13 @@ export function ShareButton({
     startTransition(() => runPromise(Effect.gen(function* () {
       let linkText = uncopiedLink;
       if (linkText === null) {
-        // The App's share action records its own failure where it runs; here
-        // the person only needs to see that no link was made and try again.
-        linkText = yield* createShareLinkText().pipe(
-          Effect.catchDefect(Effect.fail),
-          Effect.catch(() => Effect.succeed(null)),
+        // The person sees that no link was made and can try again. A bug is
+        // reported as one, because its own run keeps its kind.
+        linkText = yield* portStep(() => runPromise(createShareLinkText())).pipe(
+          Effect.catch((error) => Effect.sync(() => {
+            reportFailure(error);
+            return null;
+          })),
         );
         if (linkText === null) {
           setShareFailed(true);

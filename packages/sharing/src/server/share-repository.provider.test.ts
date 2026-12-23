@@ -2,7 +2,7 @@
  * @vitest-environment node
  */
 
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { Redis } from '@upstash/redis';
 import {
   assertRedisKeysCleaned,
@@ -35,7 +35,7 @@ describeRedisProvider('DAOYUAN_TEST_SHARING_REDIS', 'Upstash sharing repository 
   });
 
   it('preserves SET NX EX, the share keyspace, and stored payload parsing', async () => {
-    const store = createRedisShareStore(createUpstashRedisStoreFromClient(redis, PROVIDER_STORE_OPTIONS));
+    const store = createRedisShareStore(createUpstashRedisStoreFromClient(redis, PROVIDER_STORE_OPTIONS), (error) => { throw error; });
     const first = {
       name: '林若悠',
       version: 'v51' as const,
@@ -56,7 +56,8 @@ describeRedisProvider('DAOYUAN_TEST_SHARING_REDIS', 'Upstash sharing repository 
   });
 
   it('does not serve unsupported stored schema versions', async () => {
-    const store = createRedisShareStore(createUpstashRedisStoreFromClient(redis, PROVIDER_STORE_OPTIONS));
+    const unreadable = vi.fn();
+    const store = createRedisShareStore(createUpstashRedisStoreFromClient(redis, PROVIDER_STORE_OPTIONS), unreadable);
     await redis.set(keys[1], {
       schemaVersion: 99,
       data: {
@@ -66,5 +67,6 @@ describeRedisProvider('DAOYUAN_TEST_SHARING_REDIS', 'Upstash sharing repository 
     }, { ex: SHARE_TTL_SECONDS });
 
     await expect(store.get(ids[1])).resolves.toBeNull();
+    expect(unreadable).toHaveBeenCalledOnce();
   });
 });

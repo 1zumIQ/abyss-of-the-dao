@@ -85,7 +85,15 @@ export const sharePayloadCodec = createSingleVersionEnvelopeCodec({
   dataSchema: shareDataSchema,
 });
 
-export function createRedisShareStore(redis: ShareRedisStore): ShareStore {
+/**
+ * Shares kept in Redis. A stored share that cannot be read opens as an expired
+ * one, because its link will never work again; `onUnreadable` hears why, so
+ * corruption is not taken for expiry.
+ */
+export function createRedisShareStore(
+  redis: ShareRedisStore,
+  onUnreadable: (error: Error) => void,
+): ShareStore {
   return {
     create(id, payload, ttlSeconds) {
       return redis.setIfAbsentWithExpiry(
@@ -94,17 +102,25 @@ export function createRedisShareStore(redis: ShareRedisStore): ShareStore {
         { seconds: ttlSeconds },
       );
     },
-    get: (id) => runPromise(portStep(() => redis.get(shareKey(id))).pipe(Effect.map(parseStoredSharePayload))),
+    get: (id) => runPromise(portStep(() => redis.get(shareKey(id))).pipe(Effect.map((stored) => {
+      if (stored === null) return null;
+      const share = readStoredShare(stored);
+      if (!(share instanceof Error)) return share;
+      onUnreadable(share);
+      return null;
+    }))),
   };
 }
 
-export function parseStoredSharePayload(value: unknown): SharePayload | null {
+/** The share that stored bytes hold, or why they hold none. */
+export function readStoredShare(value: unknown): SharePayload | Error {
   const parsed = sharePayloadCodec.safeDecode(value);
-  if (!parsed.success) return null;
+  if (!parsed.success) return parsed.error;
   const { locale, createdAt, ...stored } = parsed.data.data;
   // Every v2 writer names a version, so a record without one is corrupt.
   const landing = normalizeShareLandingPayload(stored);
-  return landing && { ...landing, ...(locale ? { locale } : {}), createdAt };
+  if (!landing) return new TypeError('The stored share names no landing');
+  return { ...landing, ...(locale ? { locale } : {}), createdAt };
 }
 
 export function createShareId(): string {
