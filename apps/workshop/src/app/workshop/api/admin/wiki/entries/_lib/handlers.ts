@@ -80,6 +80,7 @@ import {
 } from '../../../_lib/http';
 import { createWikiAdministrationGuard } from '../../_lib/guard';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
+import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -125,6 +126,11 @@ export type WikiEntryEditorHandlerDependencies = Readonly<{
     entry: Readonly<{ packageId: string; entryId: string }>,
   ) => Promise<string | null | undefined>;
 }>;
+
+/** A first revision has no source to be written against: no release offers the entry, or its images are not ready. */
+class WikiEntrySourceUnavailable extends Data.TaggedError('WikiEntrySourceUnavailable')<{
+  readonly reason: 'release_not_listed' | 'release_unavailable' | 'entry_not_in_release' | 'images_pending';
+}> {}
 
 function contentOf(document: WikiEntryDocument): WikiEntryContent {
   const text = {
@@ -202,26 +208,35 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
   });
 
   /** A release's document, or null when it cannot be read now; reads degrade without it. */
-  function loadReleaseForRead(packageId: string, version: string): Effect.Effect<Release | null> {
+  function loadReleaseForRead(request: Request, packageId: string, version: string): Effect.Effect<Release | null> {
     return portStep(() => dependencies.loadRelease({ packageId, version })).pipe(
       Effect.catch((error) => Effect.sync(() => {
         reportWorkshopFailure(error, {
           boundary: 'http',
           subsystem: 'administration',
           operation: 'load_wiki_entry_source',
-        });
+        }, request);
         return null;
       })),
     );
   }
 
   function publishedState(
+    request: Request,
     state: WikiEntryEditorState,
     headRevision: string | null,
   ): Effect.Effect<WikiEntryPublishedState> {
     return portStep(() => dependencies.readPublishedRevision(state)).pipe(
-      // An unreadable published revision is reported to the editor as an unknown state.
-      Effect.orElseSucceed(() => undefined),
+      Effect.catch((error) => Effect.sync(() => {
+        // The editor sees an unknown state.
+        reportWorkshopFailure(error, {
+          level: 'warning',
+          boundary: 'http',
+          subsystem: 'administration',
+          operation: 'read_wiki_published_revision',
+        }, request);
+        return undefined;
+      })),
       Effect.map((published): WikiEntryPublishedState => {
         if (published === undefined) return 'unknown';
         const selected = state.public ? headRevision : null;
@@ -235,14 +250,16 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
   const initialSource = Effect.fn('workshop.api.initial-source')(function* (
     state: WikiEntryEditorState,
     signal: AbortSignal,
-  ): Effect.fn.Return<WikiEntryInitialSource | 'unavailable', unknown> {
+  ): Effect.fn.Return<WikiEntryInitialSource, unknown> {
+    const unavailable = (reason: WikiEntrySourceUnavailable['reason']) => Effect.fail(new WikiEntrySourceUnavailable({ reason }));
     const { initialSource: source } = state;
-    if (source === null) return 'unavailable';
+    if (source === null) return yield* unavailable('release_not_listed');
     const release = yield* portStep(() => dependencies.loadRelease({
       packageId: state.packageId,
       version: source.version,
     }));
-    if (releaseSource(release, state.entryId) === null || release === null) return 'unavailable';
+    if (release === null) return yield* unavailable('release_unavailable');
+    if (releaseSource(release, state.entryId) === null) return yield* unavailable('entry_not_in_release');
     const sourceEntryId = workshopEntryId(state.entryId);
     for (let round = 0; round < IMAGE_PREPARATION_ROUNDS; round += 1) {
       const preparation = yield* portStep(() => dependencies.prepareImages(release, sourceEntryId, signal));
@@ -250,7 +267,7 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
       const images = preparation.entries.find(({ entryId }) => entryId === sourceEntryId)?.images;
       return { releaseId: source.releaseId, images: images ?? [] };
     }
-    return 'unavailable';
+    return yield* unavailable('images_pending');
   });
 
   const select = Effect.fn('workshop.api.select')(function* (
@@ -258,7 +275,7 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
     entryId: string,
     actorProfileId: string,
     signal: AbortSignal,
-  ): Effect.fn.Return<WikiRevisionOutcome | 'source_unavailable', unknown> {
+  ): Effect.fn.Return<WikiRevisionOutcome, unknown> {
     const operation = { operationId: command.operationId, entryId, base: command.base, actorProfileId };
     const { action } = command;
     if (action.type === 'accept_generated_summary') {
@@ -281,11 +298,7 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
       const state = yield* portStep(() => database((connection) => readWikiEntryEditorState(connection, entryId)));
       if (state === null) return { status: 'not_found' };
       // With a head the operation answers the conflict; images are prepared only for a first save.
-      if (state.head === null) {
-        const source = yield* initialSource(state, signal);
-        if (source === 'unavailable') return 'source_unavailable';
-        initial = source;
-      }
+      if (state.head === null) initial = yield* initialSource(state, signal);
     }
     return yield* portStep(() => database((connection) => saveWikiEntryRevision(connection, {
       ...operation,
@@ -305,7 +318,7 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
         const listed = listing.release;
         const release = listed === null
           ? null
-          : (yield* loadReleaseForRead(listing.packageId, listed.version));
+          : (yield* loadReleaseForRead(request, listing.packageId, listed.version));
         return workshopBrowserJsonResponse(wikiPackageEntriesResponseSchema, {
           schemaVersion: WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
           data: {
@@ -337,8 +350,8 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
         const { initialSource } = state;
         const [history, published, release] = yield* Effect.all([
           portStep(() => database((connection) => readWikiEntryHistory(connection, state.entryId))),
-          publishedState(state, head?.revision ?? null),
-          initialSource === null ? Effect.succeed(null) : loadReleaseForRead(state.packageId, initialSource.version),
+          publishedState(request, state, head?.revision ?? null),
+          initialSource === null ? Effect.succeed(null) : loadReleaseForRead(request, state.packageId, initialSource.version),
         ], { concurrency: 'unbounded' });
         const headDocument = head?.data ?? null;
         const headRevision = history.find(({ revisionId }) => revisionId === state.head?.revisionId);
@@ -409,7 +422,6 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
         if (!command.ok) return workshopPublisherAdminHttpError(command.code);
 
         const outcome = yield* select(command.value.data, parameters.entryId, actorProfileId, request.signal);
-        if (outcome === 'source_unavailable') return workshopPublisherAdminHttpError('SERVICE_UNAVAILABLE');
         if (outcome.status === 'not_found') return workshopPublisherAdminHttpError('NOT_FOUND');
         if (outcome.status === 'conflict') return conflictResponse();
         if (outcome.status === 'rejected') return workshopPublisherAdminHttpError('INVALID_REQUEST');

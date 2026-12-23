@@ -4,12 +4,11 @@ import * as Cause from 'effect/Cause';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
-import { causeReport, distinctFailures, type CauseFailure } from '@daoyuan/effect-kit/failure';
+import { causeReport, distinctFailures, recordReport, type CauseFailure } from '@daoyuan/effect-kit/failure';
+import type { FailureKind } from '@daoyuan/effect-kit/failure-run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
-import { recordFailureSpans } from '@daoyuan/effect-kit/failure-spans';
 import { ownValue } from '@daoyuan/monitoring/failure-facts';
-import { recordFailureRun, type FailureKind } from '@daoyuan/monitoring/failure-phase';
 import {
   isWorkshopHttpRejection,
   reportWorkshopHttpFailure,
@@ -165,16 +164,6 @@ export type WorkshopRouteOptions = Readonly<{
   runner?: EffectRunner;
 }>;
 
-/** Keeps the failure's spans, kind and related failures where the reporter reads them. */
-function recordRouteFailure({ cause, kind, spans, related }: WorkshopRouteFailure): void {
-  recordFailureSpans(cause, spans);
-  recordFailureRun(cause, kind, related.map((failure) => failure.error));
-  for (const failure of related) {
-    recordFailureSpans(failure.error, failure.spans);
-    recordFailureRun(failure.error, failure.kind);
-  }
-}
-
 /**
  * The area's unavailable answer to a route whose work was interrupted. Nothing
  * failed, so nothing is reported, unless the projection itself breaks.
@@ -202,7 +191,8 @@ export function runWorkshopRoute<Result>(
     // A defect thrown outside a route step has no projection yet.
     const failure = routeFailure(cause, project, (error) => error) ?? interruptedOutcome(project);
     if (failure instanceof Response) return failure;
-    recordRouteFailure(failure);
+    const { kind, cause: error, spans, related } = failure;
+    recordReport({ kind, primary: { kind, error, spans }, others: related });
     return reportWorkshopHttpFailure(reporter, failure.cause, subsystem, operation, failure.outcome, request);
   })));
   return runPromise(answered, runner === undefined ? {} : { runner });

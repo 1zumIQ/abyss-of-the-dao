@@ -249,13 +249,15 @@ describe('Workshop Tavern content runtime', () => {
     });
     const reportError = vi.fn();
     vi.stubGlobal('reportError', reportError);
-    const runtime = createWorkshopContentRuntime();
+    const onDigestFailure = vi.fn();
+    const runtime = createWorkshopContentRuntime(onDigestFailure);
     runtime.replaceContent(content, workshopOrigin, stockBuiltins);
 
     await expect(runPromise(runtime.characters.rand(seed))).resolves.toBeNull();
     await expect(runPromise(runtime.characters.randLegacy(seed))).resolves.toBeNull();
     expect([await runPromise(runtime.characters.rand(seed)), await runPromise(runtime.characters.randLegacy(seed))]).toEqual(expected);
-    // A refused digest is an expected platform answer, not a bug.
+    // A refused digest is an expected platform answer, not a bug; its owner still hears of each.
+    expect(onDigestFailure).toHaveBeenCalledTimes(2);
     expect(reportError).not.toHaveBeenCalled();
   });
 
@@ -537,7 +539,7 @@ describe('Workshop Tavern content runtime', () => {
       }],
     }], workshopOrigin, stockBuiltins);
 
-    expect(ambiguous.images).toEqual({ status: 'invalid' });
+    expect(ambiguous.images).toMatchObject({ status: 'invalid', error: { reason: 'entity-type-ambiguous' } });
     expect(ambiguous.entries.data.entries).toHaveLength(2);
     const ambiguousSeed = await findInstalledSeed(
       runtime,
@@ -557,7 +559,7 @@ describe('Workshop Tavern content runtime', () => {
         tags: [],
       }],
     }], workshopOrigin, stockBuiltins);
-    expect(imageSparseAmbiguity.images).toEqual({ status: 'invalid' });
+    expect(imageSparseAmbiguity.images).toMatchObject({ status: 'invalid', error: { reason: 'entity-type-ambiguous' } });
     expect(imageSparseAmbiguity.entries.data.entries).toHaveLength(2);
   });
 });

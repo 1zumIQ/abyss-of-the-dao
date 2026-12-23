@@ -1,7 +1,6 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { Button } from '@daoyuan/ui/button';
 import { ChangingCount } from '@daoyuan/ui/changing-count';
 import { registryMessages } from '@daoyuan/registry/messages';
 
@@ -31,6 +30,7 @@ import { usePinnedDirectoryProjection } from '../use-pinned-consumer-projection'
 import { useDirectoryCollection } from './use-directory-collection';
 import { useDirectoryEntrySearch } from './use-directory-entry-search';
 import { DirectoryEntrySearchStatus } from './DirectoryEntrySearchStatus';
+import { DirectoryLoadFailure } from './DirectoryLoadFailure';
 import { DirectoryFilterChips, hasDirectoryFilters, useDirectoryEmptyAction } from './DirectoryFilterChips';
 
 /**
@@ -98,13 +98,13 @@ export function ConsumerDirectoryPage({
   const collection = useDirectoryCollection(result, registryQuery);
   const { searchMode } = useDirectorySearchMode();
   const entrySearch = useDirectoryEntrySearch(collection.items, query.query, searchMode === 'detailed');
-  const { scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems, updatableCount } = useDirectoryScope(
+  const { scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems, updatableCount, favoritesStatus } = useDirectoryScope(
     entrySearch.items,
     installedPackageIds,
     isPackageUpdatable,
   );
   const filtersActive = hasDirectoryFilters(query);
-  const scopeEmpty = directoryScopeEmptyState(scope, installedScope, t, filtersActive);
+  const scopeEmpty = directoryScopeEmptyState(scope, installedScope, t, filtersActive, favoritesStatus);
   const hasActiveFilters = filtersActive || scope !== 'all';
   const filterControls = { query, setQuery, setType, setTag };
   const metaLead = scope === 'favorited' ? t("favorited")
@@ -157,10 +157,10 @@ export function ConsumerDirectoryPage({
         items={visibleItems}
         sort={sort}
         onSortChange={setSort}
-        emptyPending={collection.loading || collection.failed || collection.unavailable || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
+        emptyPending={collection.loading || collection.failure !== null || collection.unavailable || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
         collectionLoading={collection.loading}
-        collectionFailed={collection.failed || collection.unavailable}
-        onRetryCollection={collection.failed ? collection.retry : undefined}
+        collectionFailed={collection.failure !== null || collection.unavailable}
+        onRetryCollection={collection.failure ? collection.retry : undefined}
         lead={<DirectoryTitle lead={metaLead} count={visibleItems.length} />}
         filters={<DirectoryFilterChips {...filterControls} />}
         headingActions={<DirectoryScopeFilters
@@ -178,7 +178,8 @@ export function ConsumerDirectoryPage({
         emptyIcon={scope === 'favorited' ? Star : undefined}
         emptyAction={emptyAction}
         loadStatus={collection.loading ? <p role="status" className="c-directory-load-status">{t("loading_more_content")}</p>
-          : collection.failed ? <div role="alert">{t("remaining_content_temporarily_unavailable")}<Button type="button" variant="outline" onClick={collection.retry}>{t("retry_loading")}</Button></div>
+          : collection.failure ? <DirectoryLoadFailure failure={collection.failure} message={t("remaining_content_temporarily_unavailable")}
+            onRetry={collection.retry} retryLabel={t("retry_loading")} />
           : null}
         renderAction={renderDirectoryAction}
         renderStatus={renderDirectoryStatus}

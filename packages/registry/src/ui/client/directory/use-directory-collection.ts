@@ -3,11 +3,17 @@
 import * as Effect from 'effect/Effect';
 import { useState } from 'react';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import { packageListQueryCodec, publisherPackageListQueryCodec } from '@daoyuan/registry/domain/contracts';
 import type { WorkshopConsumerRegistryClient, WorkshopConsumerRegistryQueryV1 } from '@daoyuan/registry/client';
 import type { ConsumerDirectoryPageV1 } from '@daoyuan/registry/domain/public-index-query';
 import { useWorkshopConsumerRegistry } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
+import {
+  reportUnfiledWorkshopClientFailure,
+  workshopClientFailureDetails,
+} from '@daoyuan/workshop-observability/browser-reporter';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 
@@ -18,6 +24,17 @@ import { portStep } from '@daoyuan/effect-kit/ports';
  * limits bound cached ranges rather than collection coverage; evicted ranges can be read again.
  */
 const MAX_COMPLETED_COLLECTIONS = 16;
+const COLLECTION_REPORT = { subsystem: 'registry', operation: 'collect_directory' } as const;
+
+/** The Registry answered a continuation in a way that cannot finish the walk. */
+class DirectoryContinuationError extends Error {
+  readonly _tag = 'DirectoryContinuationError' as const;
+
+  constructor(readonly reason: 'cursor-repeated' | 'page-missing', options?: ErrorOptions) {
+    super('Directory continuation cannot be read', options);
+    this.name = 'DirectoryContinuationError';
+  }
+}
 
 const completedCollections = new WeakMap<
   WorkshopConsumerRegistryClient,
@@ -56,7 +73,7 @@ export function useDirectoryCollection(firstPage: ConsumerDirectoryPageV1 | null
     firstPage: ConsumerDirectoryPageV1;
     scope: string;
     items: ConsumerDirectoryPageV1['items'];
-    failed: boolean;
+    failure: WorkshopFailureDetailsData | null;
   } | null>(null);
   const scope = JSON.stringify(query);
   const cacheKey = `${String(registrySnapshotSource)}:${firstPage?.nextCursor ?? ''}:${scope}`;
@@ -70,12 +87,12 @@ export function useDirectoryCollection(firstPage: ConsumerDirectoryPageV1 | null
     }
     if (!firstPage?.nextCursor || completedCollections.get(consumerRegistry)?.has(cacheKey)) return undefined;
     const first = firstPage;
-    const walk = Effect.gen(function* (): Effect.fn.Return<ConsumerDirectoryPageV1['items'], unknown> {
+    const items = new Map(first.items.map((item) => [item.packageId, item]));
+    const walk = Effect.gen(function* (): Effect.fn.Return<void, unknown> {
       let cursor: string | null = first.nextCursor;
       const seen = new Set<string>();
-      const items = new Map(first.items.map((item) => [item.packageId, item]));
       while (cursor) {
-        if (seen.has(cursor)) return yield* Effect.fail(new Error('Directory cursor did not advance'));
+        if (seen.has(cursor)) return yield* Effect.fail(new DirectoryContinuationError('cursor-repeated'));
         seen.add(cursor);
         const pageCursor: string = cursor;
         const page = yield* portStep(() => consumerRegistry.query(query.kind === 'directory'
@@ -84,22 +101,27 @@ export function useDirectoryCollection(firstPage: ConsumerDirectoryPageV1 | null
         const next = page.kind !== query.kind ? null
           : page.kind === 'directory' ? page.projection
             : page.kind === 'publisher' ? page.projection.packages : null;
-        if (next === null) return yield* Effect.fail(new Error('Directory continuation unavailable'));
+        if (next === null) return yield* Effect.fail(new DirectoryContinuationError('page-missing'));
         for (const item of next.items) items.set(item.packageId, item);
         cursor = next.nextCursor;
       }
-      return [...items.values()];
     });
     return walk.pipe(
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.matchEffect({
-        onSuccess: (collected) => Effect.sync(() => {
+        onSuccess: () => Effect.sync(() => {
+          const collected = [...items.values()];
           rememberCompletedCollection(consumerRegistry, cacheKey, collected);
-          setResult({ firstPage: first, scope, items: collected, failed: false });
+          setResult({ firstPage: first, scope, items: collected, failure: null });
         }),
-        // A walk that cannot finish keeps the first page readable and offers a retry.
-        onFailure: () => Effect.sync(() => {
-          setResult({ firstPage: first, scope, items: first.items, failed: true });
+        // A walk that cannot finish keeps the pages it read and offers a retry.
+        // The session files its own query failures; any other is reported here.
+        onFailure: (error) => Effect.sync(() => {
+          reportUnfiledWorkshopClientFailure(error, COLLECTION_REPORT);
+          setResult({
+            firstPage: first, scope, items: [...items.values()],
+            failure: workshopClientFailureDetails(error, COLLECTION_REPORT),
+          });
         }),
       }),
     );
@@ -110,14 +132,15 @@ export function useDirectoryCollection(firstPage: ConsumerDirectoryPageV1 | null
   const cached = status === 'ready'
     ? completedCollections.get(consumerRegistry)?.get(cacheKey) ?? null
     : null;
-  const complete = !firstPage?.nextCursor || cached !== null || current?.failed === false;
+  const complete = !firstPage?.nextCursor || cached !== null || current?.failure === null;
   // A failed or expired Registry cannot finish the cursor walk. Keep the first
   // page readable while the Registry status handles recovery or refresh.
   const unavailable = !complete && (status === 'failed' || status === 'expired');
   return {
     items: current?.items ?? cached ?? firstPage?.items ?? [],
     loading: !complete && !current && !unavailable,
-    failed: !unavailable && (current?.failed ?? false),
+    /** Why the rest could not be read, beside the items that were. */
+    failure: unavailable ? null : current?.failure ?? null,
     unavailable,
     retry: () => { setResult(null); setAttempt((value) => value + 1); },
   };

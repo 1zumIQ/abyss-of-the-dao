@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import { z } from 'zod';
 
 const manifestPath = resolve(
@@ -46,7 +47,8 @@ export async function verifyVinextPatches(
   try {
     source = await readFile(installedManifestPath, 'utf8');
   } catch (error) {
-    throw patchContractError('the capability manifest is missing', error);
+    const missing = (error as NodeJS.ErrnoException).code === 'ENOENT';
+    throw patchContractError(`the capability manifest ${missing ? 'is missing' : 'cannot be read'}`, error);
   }
 
   let input: unknown;
@@ -67,8 +69,8 @@ if (
   process.argv[1]
   && resolve(process.argv[1]) === resolve(import.meta.dirname, 'verify-patches.ts')
 ) {
-  void verifyVinextPatches().catch((error) => {
-    console.error(error instanceof Error ? error.message : 'vinext patch verification failed');
+  void verifyVinextPatches().catch((error: unknown) => {
+    console.error(formatCliFailure(error, 'vinext patch verification failed'));
     process.exitCode = 1;
   });
 }

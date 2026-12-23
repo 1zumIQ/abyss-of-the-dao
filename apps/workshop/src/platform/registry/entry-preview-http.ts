@@ -2,6 +2,7 @@ import 'server-only';
 
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
@@ -54,7 +55,7 @@ export function createWorkshopEntryPreviewHttpHandler(dependencies: Readonly<{
         : workshopValidatedBrowserJsonResponse(entry.asset, { headers: responseHeaders });
     }).pipe(
       // Any failure of the access check or the read, thrown or raised, is reported once and answers an empty 503.
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.catch((error) => Effect.sync(() => mapAndReportWorkshopHttpFailure(
         error, 'registry', 'read_entry_preview', () => ({ response: empty(503), status: 503 }), request,
       ))),

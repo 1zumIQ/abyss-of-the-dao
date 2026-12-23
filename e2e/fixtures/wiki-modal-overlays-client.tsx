@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
+import { reportDefect } from '@daoyuan/effect-kit/defect';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { ModalFrame } from '@daoyuan/modal/frame';
 import { MarkdownSection } from '@daoyuan/term-popover/markdown';
@@ -85,6 +86,7 @@ function SharingFixture() {
   return <SharingClientProvider dependencies={{
     createShare: async () => ({ url: 'https://wiki.example/share/fixture' }),
     formatLinkTitle: (title) => `${title} - Daoyuan WIKI`,
+    reportFailure: reportDefect,
     showToast,
   }}>
     <Fixture />

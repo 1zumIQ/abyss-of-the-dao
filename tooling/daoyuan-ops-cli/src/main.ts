@@ -2,7 +2,8 @@ import { fileURLToPath } from 'node:url';
 
 import * as Effect from 'effect/Effect';
 
-import { formatCliFailure } from '@daoyuan/cli/failure';
+import { cliDefectStack, formatCliFailure } from '@daoyuan/cli/failure';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { commands } from './domains';
@@ -12,15 +13,16 @@ import { cli, exitStreamed, type StreamedRun } from './kernel/supervisor';
 const repositoryRoot = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/u, '');
 const startedAt = new Date();
 
-const outcome: Envelope | StreamedRun = await runPromise(cli(process.argv.slice(2), {
+const outcome: Envelope | StreamedRun = await runPromise(failWithRecordedDefects(cli(process.argv.slice(2), {
   registry: commands,
   repositoryRoot,
   environment: process.env,
   stdin: process.stdin,
-}).pipe(
-  Effect.catchDefect(Effect.fail),
+})).pipe(
   // The CLI itself failed (e.g. an unwritable run directory); still emit one envelope.
   Effect.catch((error) => Effect.sync((): Envelope => {
+    const stack = cliDefectStack(error);
+    if (stack !== null) process.stderr.write(`[error] ${stack}\n`);
     const reason = formatCliFailure(error, 'The daoyuan CLI failed');
     return {
       command: ['daoyuan', ...process.argv.slice(2).filter((token) => !token.startsWith('-'))].join(' '),

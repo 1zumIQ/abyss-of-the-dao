@@ -104,7 +104,6 @@ const imageErrors = Object.freeze({
 
 const transportErrors = workshopApiTransportErrors('asset');
 
-const protocolBoundarySchema = z.enum(['request', 'policy', 'provider']);
 const assetConfigurationVariableSchema = z.enum([
   'DAOYUAN_ENVIRONMENT',
   'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
@@ -172,14 +171,13 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
       });
     }
     if (isAuthenticWorkshopBlobProtocolError(error)) {
-      const boundary = protocolBoundarySchema.safeParse(error.boundary);
-      if (!boundary.success) throw new Error('Invalid Blob protocol projection');
       return Object.freeze({
-        code: boundary.data === 'request' ? 'INVALID_REQUEST' : 'SERVICE_UNAVAILABLE',
+        code: error.boundary === 'request' ? 'INVALID_REQUEST' : 'SERVICE_UNAVAILABLE',
         error: Object.freeze({
           kind: 'WorkshopBlobProtocolError',
           code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
-          classification: boundary.data,
+          classification: error.boundary,
+          reason: error.reason,
         }),
       });
     }

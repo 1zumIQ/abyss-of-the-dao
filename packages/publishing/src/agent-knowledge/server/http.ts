@@ -10,6 +10,7 @@ import {
   type AgentKnowledgeSearchPageResponse,
   type AgentKnowledgeSearchResponse,
 } from '@daoyuan/publishing/agent-knowledge/contracts';
+import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -23,29 +24,36 @@ const NO_STORE_HEADERS = Object.freeze({
   'Cache-Control': 'no-store',
   'CDN-Cache-Control': 'no-store',
 });
-type AgentKnowledgeSearchAvailability = Readonly<{
-  /** Whether the deployment serves Agent output; a throw counts as disabled. */
+/**
+ * Records why a search has no answer and returns the ID its 503 carries. A
+ * continuation older than the published catalog is a warning.
+ */
+export type AgentKnowledgeFailureReporter = (error: unknown, level: 'error' | 'warning') => string;
+
+type AgentKnowledgeSearchDeployment = Readonly<{
+  /** Whether the deployment serves Agent output. */
   isEnabled(): boolean;
+  reportFailure: AgentKnowledgeFailureReporter;
 }>;
 
-export type AgentKnowledgeSearchHttpOptions = AgentKnowledgeSearchAvailability & Readonly<{
+export type AgentKnowledgeSearchHttpOptions = AgentKnowledgeSearchDeployment & Readonly<{
   search: (
     input: AgentKnowledgeSearchInput,
     request?: Request,
   ) => Promise<AgentKnowledgeSearchResponse>;
 }>;
 
-export type AgentKnowledgeSearchPageHttpOptions = AgentKnowledgeSearchAvailability & Readonly<{
+export type AgentKnowledgeSearchPageHttpOptions = AgentKnowledgeSearchDeployment & Readonly<{
   search: (
     input: AgentKnowledgeSearchPageInput,
     request?: Request,
   ) => Promise<AgentKnowledgeSearchPageResponse>;
 }>;
 
-function jsonResponse(value: unknown, status: number): Response {
+function jsonResponse(value: unknown, status: number, failureId?: string): Response {
   return Response.json(value, {
     status,
-    headers: NO_STORE_HEADERS,
+    headers: { ...NO_STORE_HEADERS, ...(failureId === undefined ? {} : { [FAILURE_ID_HEADER]: failureId }) },
   });
 }
 
@@ -53,14 +61,18 @@ function errorResponse(
   status: 400 | 404 | 503,
   code: AgentKnowledgeErrorCode,
   message: string,
+  failureId?: string,
 ): Response {
   return jsonResponse(agentKnowledgeErrorResponseCodec.encode({
     error: { code, message },
-  }), status);
+  }), status, failureId);
 }
 
-function invalidRequest(): Response {
-  return errorResponse(400, 'INVALID_REQUEST', 'Invalid Wiki knowledge search request.');
+/** Names the parameter at fault, from the schema's own names and never from the request's. */
+function invalidRequest(parameter?: string): Response {
+  return errorResponse(400, 'INVALID_REQUEST', parameter === undefined
+    ? 'Invalid Wiki knowledge search request: unknown or repeated parameter.'
+    : `Invalid Wiki knowledge search request: ${parameter}.`);
 }
 
 function notAvailable(): Response {
@@ -69,7 +81,7 @@ function notAvailable(): Response {
 
 function readSearchInput(url: URL, paginated: boolean):
   | Readonly<{ status: 'success'; input: AgentKnowledgeSearchPageInput }>
-  | Readonly<{ status: 'invalid-request' }>
+  | Readonly<{ status: 'invalid-request'; parameter?: string }>
   | Readonly<{ status: 'not-available' }> {
   const schema = paginated ? agentKnowledgeSearchPageInputSchema : agentKnowledgeSearchInputSchema;
   for (const key of url.searchParams.keys()) {
@@ -90,69 +102,60 @@ function readSearchInput(url: URL, paginated: boolean):
       || String(Number(rawLimit)) !== rawLimit
     )
   ) {
-    return { status: 'invalid-request' };
+    return { status: 'invalid-request', parameter: 'limit' };
   }
   const decoded = schema.safeParse({
     ...parameters,
     ...(rawLimit === undefined ? {} : { limit: Number(rawLimit) }),
   });
-  return decoded.success
-    ? { status: 'success', input: decoded.data }
-    : { status: 'invalid-request' };
+  if (decoded.success) return { status: 'success', input: decoded.data };
+  // The keys were checked against the schema, so an issue names one of its fields.
+  return { status: 'invalid-request', parameter: String(decoded.error.issues[0]?.path[0]) };
 }
 
-function searchFailureResponse(error: unknown): Response {
-  if (error instanceof WikiAgentKnowledgeSearchInvalidCursorError) return invalidRequest();
-  if (error instanceof WikiAgentKnowledgeSearchUnavailableError && error.reason === 'stale-resource') {
-    return errorResponse(
-      503,
-      'STALE_RESOURCE',
-      'Wiki knowledge search resources are stale.',
-    );
-  }
-  return errorResponse(
-    503,
-    'PROVIDER_UNAVAILABLE',
-    'Wiki knowledge search is temporarily unavailable.',
-  );
+function searchFailureResponse(
+  error: unknown,
+  request: Request,
+  reportFailure: AgentKnowledgeFailureReporter,
+): Response {
+  if (error instanceof WikiAgentKnowledgeSearchInvalidCursorError) return invalidRequest('cursor');
+  const stale = error instanceof WikiAgentKnowledgeSearchUnavailableError && error.reason === 'stale-resource';
+  // A search its client abandoned did not fail; nobody reads this response.
+  const failureId = request.signal.aborted ? undefined : reportFailure(error, stale ? 'warning' : 'error');
+  return stale
+    ? errorResponse(503, 'STALE_RESOURCE', 'Wiki knowledge search resources are stale.', failureId)
+    : errorResponse(503, 'PROVIDER_UNAVAILABLE', 'Wiki knowledge search is temporarily unavailable.', failureId);
 }
 
-function getSearchResponse(
+const respondToSearch = Effect.fn('publishing.agent-knowledge.respond')(function* (
   request: Request,
   options: AgentKnowledgeSearchHttpOptions | AgentKnowledgeSearchPageHttpOptions,
   paginated: boolean,
-): Promise<Response> {
-  return runPromise(Effect.suspend(() => {
-    let enabled = false;
-    try {
-      enabled = options.isEnabled();
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Invalid runtime configuration must not accidentally expose Agent output.
-    } catch {}
-    if (!enabled) return Effect.succeed(notAvailable());
+) {
+  if (!options.isEnabled()) return notAvailable();
 
-    const decoded = readSearchInput(new URL(request.url), paginated);
-    if (decoded.status === 'invalid-request') return Effect.succeed(invalidRequest());
-    if (decoded.status === 'not-available') return Effect.succeed(notAvailable());
+  const decoded = readSearchInput(new URL(request.url), paginated);
+  if (decoded.status === 'invalid-request') return invalidRequest(decoded.parameter);
+  if (decoded.status === 'not-available') return notAvailable();
 
-    return portStep((): Promise<AgentKnowledgeSearchResponse | AgentKnowledgeSearchPageResponse> => (
-      options.search(decoded.input, request)
-    )).pipe(Effect.match({
-      onSuccess: (response) => jsonResponse(response, 200),
-      onFailure: searchFailureResponse,
-    }));
+  return yield* portStep((): Promise<AgentKnowledgeSearchResponse | AgentKnowledgeSearchPageResponse> => (
+    options.search(decoded.input, request)
+  )).pipe(Effect.match({
+    onSuccess: (response) => jsonResponse(response, 200),
+    onFailure: (error) => searchFailureResponse(error, request, options.reportFailure),
   }));
-}
+});
 
 export function getAgentKnowledgeSearchResponse(
   request: Request,
   options: AgentKnowledgeSearchHttpOptions,
 ): Promise<Response> {
-  return getSearchResponse(request, options, false);
+  return runPromise(respondToSearch(request, options, false));
 }
 
 export function getAgentKnowledgeSearchPageResponse(
   request: Request,
   options: AgentKnowledgeSearchPageHttpOptions,
 ): Promise<Response> {
-  return getSearchResponse(request, options, true);
+  return runPromise(respondToSearch(request, options, true));
 }

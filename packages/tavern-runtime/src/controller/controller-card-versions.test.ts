@@ -38,7 +38,7 @@ async function loadCard(version: string) {
   const published = await buildRegisteredCardOriginalsDocument(version, await readRegisteredCardSourceFile(version));
   const originals = new Map(Object.entries(decodeCardOriginalsDocument(published.json).originals).flatMap(([id, entry]) =>
     entry.status === 'available' ? [[id, entry.content] as const] : []));
-  const card: WorkshopTavernPinnedCard = { ...core.card, originals };
+  const card = { ...core.card, originals: { status: 'loaded', originals } } satisfies WorkshopTavernPinnedCard;
   const entries = core.card.entries.flatMap(({ entryId, kind, sourceBinding, defaultEnabled }) => {
     if (sourceBinding.sourceType !== 'worldbook' || (kind !== 'worldbook' && kind !== 'character') || !originals.has(entryId)) return [];
     const { worldbook } = workshopPatchedEntryContentSchema(kind, 'published').parse(originals.get(entryId));

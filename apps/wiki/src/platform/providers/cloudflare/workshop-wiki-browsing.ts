@@ -9,19 +9,33 @@ import { publicPathname } from '@daoyuan/i18n/routing';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { createRepeatedFailures } from '@daoyuan/monitoring/repeated-failures';
+import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 import { boundaryPathname } from './boundary-path';
 import { wikiResponseHeaders } from '../response-headers';
 import { notFoundResponse } from './boundary-response';
 
 type BrowsingFlag = { getBooleanValue(key: string, fallback: boolean): Promise<boolean> };
 
-function browsingEnabled(flags: BrowsingFlag | undefined): Effect.Effect<boolean> {
-  // An unreadable flag leaves Workshop browsing off.
-  return portStep(() => flags?.getBooleanValue('workshop-wiki-browsing', false)).pipe(
-    Effect.map((enabled) => enabled === true),
-    Effect.catch(() => Effect.succeed(false)),
+const recordOnce = createRepeatedFailures<string>();
+
+/** An unreadable flag leaves Workshop browsing off, which every such request repeats until it can be read. */
+const browsingClosed = (reason: 'flags-unbound' | 'flag-unreadable', error?: unknown) => Effect.sync(() => {
+  recordOnce(reason, (suppressedRecords) => logWikiServerFailure({
+    event: 'wiki_workshop_browsing_flag_unavailable',
+    operation: 'read_workshop_browsing_flag',
+    reason,
+    suppressedRecords,
+  }, error, 'warning'));
+  return false;
+});
+
+const browsingEnabled = Effect.fn('wiki.workshop-browsing.read-flag')(function* (flags: BrowsingFlag | undefined) {
+  if (flags === undefined) return yield* browsingClosed('flags-unbound');
+  return yield* portStep(() => flags.getBooleanValue('workshop-wiki-browsing', false)).pipe(
+    Effect.catch((error) => browsingClosed('flag-unreadable', error)),
   );
-}
+});
 
 /** Discovery documents that list the Workshop beside the builtin editions, each with a builtin-only variant. */
 const DISCOVERY_PATHS = new Set(['/sitemap.xml', '/sitemap.md', '/md']);

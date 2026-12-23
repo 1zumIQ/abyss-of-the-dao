@@ -141,6 +141,10 @@ function publishPublicApi(
   }
 }
 
+function controllerTimeout(): WorkshopBootstrapError {
+  return new WorkshopBootstrapError('controller-timeout', 'DaoYuan Workshop controller did not become ready');
+}
+
 function loadController(
   page: WorkshopPage,
   moduleUrl: string,
@@ -157,7 +161,7 @@ function loadController(
   });
   const deadline = timers.now() + CONTROLLER_READY_TIMEOUT_MS;
   let expired = false;
-  const expire = (error: unknown = new WorkshopBootstrapError('controller-timeout', 'DaoYuan Workshop controller did not become ready')) => {
+  const expire = (error: unknown = controllerTimeout()) => {
     expired = true;
     reject(error);
   };
@@ -247,7 +251,7 @@ async function joinControllerLoad(load: ControllerLoad, timers: TimerPort): Prom
       load.completion,
       new Promise<never>((_resolve, reject) => {
         const expire = () => {
-          const error = new WorkshopRuntimeAdmissionError('incomplete');
+          const error = controllerTimeout();
           load.expire?.(error);
           reject(error);
         };

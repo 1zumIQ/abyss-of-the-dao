@@ -53,6 +53,7 @@ export default {
     'registry.client.snapshot-bytes': ['registry.client'],
     'registry.client': [
       'effect-kit.dom',
+      'effect-kit.failure',
       'effect-kit.timer-port',
       'effect-kit.lifetime',
       'effect-kit.ports',
@@ -73,6 +74,7 @@ export default {
     ],
     'registry.ui.client': [
       'cache.live-stats',
+      'effect-kit.failure',
       'effect-kit.lifetime',
       'effect-kit.ports',
       'effect-kit.react',
@@ -190,6 +192,7 @@ export default {
     ],
     'registry.server': [
       'domain.entry-patch',
+      'effect-kit.failure',
       'effect-kit.ports',
       'effect-kit.run',
       'monitoring.effect',

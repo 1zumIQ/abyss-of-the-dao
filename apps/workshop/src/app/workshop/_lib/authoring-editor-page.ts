@@ -20,7 +20,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-import { editorValidationUnavailableReporter } from './editor-validation-unavailable';
+import { editorValidationUnavailableReporter } from './degraded-authoring-read';
 import { privateWorkshopPageLoader } from './private-page-loader';
 import { createPrivateWorkshopPageRequest, workshopPageRequestIdentity } from './private-page-request';
 

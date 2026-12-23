@@ -4,7 +4,9 @@ import * as Effect from 'effect/Effect';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import { z } from 'zod';
 
+import { declareTokenRejection } from '@daoyuan/auth/session/server';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 
 const TICKET_LIFETIME_SECONDS = 60;
 const TICKET_AUDIENCE = 'daoyuan-notification-ticket';
@@ -32,25 +34,27 @@ export function issueNotificationTicket(identity: NotificationIdentity, sessionS
     .encrypt(new Uint8Array(sessionSecret));
 }
 
-/** The ticket's identity, or null for any ticket that does not verify. */
+/**
+ * The ticket's identity, or null for a ticket that is expired, forged or not
+ * one of ours: the handshake is then unauthenticated. What `jose` raises
+ * beyond its own errors is this Worker's fault and stays a defect.
+ */
 export const verifyNotificationTicket = Effect.fn('notifications.verify-ticket')(function* (
   ticket: string,
   sessionSecret: Uint8Array,
   now: number,
 ) {
-  const verified = portStep(() => jwtDecrypt(ticket, new Uint8Array(sessionSecret), {
+  const verified = yield* portStep(() => jwtDecrypt(ticket, new Uint8Array(sessionSecret), {
     audience: TICKET_AUDIENCE,
     currentDate: new Date(now),
     keyManagementAlgorithms: ['dir'],
     contentEncryptionAlgorithms: ['A256GCM'],
-  })).pipe(Effect.flatMap(({ payload, protectedHeader }) => Effect.try({
-    try: (): NotificationIdentity | null => {
-      if (protectedHeader.typ !== TICKET_TYPE) return null;
-      const { account, sessionExpiresAt } = ticketClaimsSchema.parse(payload);
-      return sessionExpiresAt > now ? { account, expiresAt: sessionExpiresAt } : null;
-    },
-    catch: (cause) => cause,
-  })));
-  // A ticket that fails to decrypt or to parse is no ticket: the handshake is unauthenticated.
-  return yield* Effect.orElseSucceed(verified, () => null);
-});
+  }), declareTokenRejection).pipe(
+    // A rejected ticket is an ordinary answer that needs no record: 401.
+    Effect.orElseSucceed(() => null),
+  );
+  if (verified === null || verified.protectedHeader.typ !== TICKET_TYPE) return null;
+  const claims = ticketClaimsSchema.safeParse(verified.payload);
+  if (!claims.success || claims.data.sessionExpiresAt <= now) return null;
+  return { account: claims.data.account, expiresAt: claims.data.sessionExpiresAt } satisfies NotificationIdentity;
+}, withFailurePhase('notification_ticket_verify'));

@@ -49,6 +49,7 @@ export function readErrorReportingPreference(): ErrorReportingPreference {
     const stored = window.localStorage.getItem(ERROR_REPORTING_STORAGE_KEY);
     return { enabled: decodePreference(stored), storageAvailable: true };
   } catch {
+    // Storage the browser denies cannot hold a consent, so reporting stays off and the settings say so.
     return unavailablePreference;
   }
 }

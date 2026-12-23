@@ -154,11 +154,33 @@ describe('ConfigurationPageWorkbench on the desktop', () => {
       detail: 'tavern.line.saving',
     },
     { session: 'prepared', tavern: { bridge: ready(true), operation: { status: 'prepared' as const, preview: planned } }, hasCard: true, title: 'tavern.line.read', detail: 'tavern.line.prepared' },
+    { session: 'failed', tavern: { bridge: { status: 'failed' as const, reason: 'bridge-unavailable' as const, failure: {} } }, hasCard: false, title: 'tavern.line.failed', detail: 'tavern.line.failedDetail' },
     { session: 'expired', tavern: { bridge: { status: 'invalidated' as const, reason: 'closed' as const, dismissible: true } }, hasCard: true, title: 'tavern.line.expired', detail: 'tavern.line.expiredDetail' },
   ] as const)('words the Tavern line while the session is $session', ({ tavern, hasCard, title, detail }) => {
     render(<TavernTaskLine preview={createPreview(tavern as Partial<WorkshopPreviewContextValue['tavern']>, hasCard)} />);
     expect(screen.getByText(t(title))).toBeInTheDocument();
     expect(screen.getByText(t(detail))).toBeInTheDocument();
+  });
+
+  it('says what a failed optional read leaves out and offers one report', () => {
+    const known = createPreview();
+    const preview = {
+      ...known,
+      state: {
+        ...known.state,
+        poolFallback: { reason: 'request-timeout' as const },
+        card: {
+          status: 'exact' as const,
+          coreVersion: '5.2.0',
+          originalsUnavailable: { reason: 'network' as const, failureId: '76f711c7-fcef-4db4-902b-b0c67f956ae2' },
+        },
+      },
+    };
+    const { result } = renderHook(() => useConfigurationSession(preview, { busy: false }));
+    render(<>{result.current.poolNotice}</>);
+    expect(screen.getAllByRole('status').map((line) => line.textContent))
+      .toEqual(expect.arrayContaining([t('pool.fallback'), t('originals.unavailable')]));
+    expect(screen.getAllByRole('button', { name: 'Copy error' })).toHaveLength(1);
   });
 
   it('marks the card and core stats empty until they are known', () => {

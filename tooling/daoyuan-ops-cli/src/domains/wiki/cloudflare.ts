@@ -1,4 +1,4 @@
-import { CLOUDFLARE_API_URL, readCloudflareEnvelope } from '@daoyuan/cli/cloudflare-api';
+import { CLOUDFLARE_API_URL, describeCloudflareRejection, readCloudflareEnvelope } from '@daoyuan/cli/cloudflare-api';
 import { failed, OperationOutcomeError } from '@daoyuan/cli/operation';
 import type { CloudflareAccountCredentials } from '@daoyuan/cli/target';
 import { z } from 'zod';
@@ -26,7 +26,7 @@ const keysSchema = z.array(z.looseObject({ name: z.string(), metadata: z.unknown
 const bulkResultSchema = z.looseObject({
   successful_key_count: z.number().optional(),
   unsuccessful_keys: z.array(z.string()).nullish(),
-});
+}).nullish();
 const instanceSchema = z.looseObject({ id: z.string().min(1) });
 
 export type ListedKey = Readonly<{ name: string; metadata?: unknown }>;
@@ -97,8 +97,7 @@ export function createWikiCloudflareClient(options: Readonly<{
       Effect.map((envelope) => ({ response, envelope })),
     ));
     if (!response.ok || !envelope?.success) {
-      const messages = (envelope?.errors ?? []).map(({ code, message }) => (code === undefined ? message : `${code} ${message}`));
-      return yield* Effect.fail(failed(`Cloudflare ${operation} failed (HTTP ${response.status})${messages.length > 0 ? `: ${messages.join('; ')}` : ''}`));
+      return yield* Effect.fail(failed(`Cloudflare ${operation} failed: ${describeCloudflareRejection(response, envelope)}`));
     }
     return envelope;
   });
@@ -112,7 +111,9 @@ export function createWikiCloudflareClient(options: Readonly<{
         const envelope = yield* json('KV key listing', `${namespace}/keys?${query}`);
         const page = keysSchema.safeParse(envelope.result);
         const info = pageInfoSchema.safeParse(envelope.result_info);
-        if (!page.success || !info.success) return yield* Effect.fail(failed('Cloudflare KV key listing returned an unexpected result'));
+        if (!page.success || !info.success) {
+          return yield* Effect.fail(failed('Cloudflare KV key listing returned an unexpected result', { cause: page.error ?? info.error }));
+        }
         keys.push(...page.data);
         cursor = info.data?.cursor || undefined;
       } while (cursor !== undefined);
@@ -121,7 +122,9 @@ export function createWikiCloudflareClient(options: Readonly<{
     getValue: Effect.fn('ops-cli.wiki.get-value')(function* (key) {
       return yield* exchange('KV read', `${namespace}/values/${encodeURIComponent(key)}`, {}, (response) => Effect.gen(function* () {
         if (response.status === 404) return null;
-        if (!response.ok) return yield* Effect.fail(failed(`Cloudflare KV read of ${key} failed (HTTP ${response.status})`));
+        if (!response.ok) {
+          return yield* Effect.fail(failed(`Cloudflare KV read of ${key} failed: ${describeCloudflareRejection(response, yield* readCloudflareEnvelope(response))}`));
+        }
         return yield* portStep(() => response.text());
       }));
     }),
@@ -134,9 +137,12 @@ export function createWikiCloudflareClient(options: Readonly<{
           body: JSON.stringify(batch),
         });
         const result = bulkResultSchema.safeParse(envelope.result);
-        const unsuccessful = result.success ? result.data.unsuccessful_keys ?? [] : [];
+        if (!result.success) {
+          return yield* Effect.fail(failed(`Cloudflare KV bulk write of ${batch.length} keys returned an unexpected result; how many it wrote is unknown`, { cause: result.error }));
+        }
+        const unsuccessful = result.data?.unsuccessful_keys ?? [];
         if (unsuccessful.length > 0) {
-          return yield* Effect.fail(failed(`Cloudflare KV bulk write rejected ${unsuccessful.length} keys, first ${unsuccessful[0]}`));
+          return yield* Effect.fail(failed(`Cloudflare KV bulk write rejected ${unsuccessful.length} of ${batch.length} keys, first ${unsuccessful[0]}`));
         }
       }
       return { requests: batches.length };
@@ -148,7 +154,7 @@ export function createWikiCloudflareClient(options: Readonly<{
         { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ params }) },
       );
       const instance = instanceSchema.safeParse(envelope.result);
-      if (!instance.success) return yield* Effect.fail(failed('Cloudflare Workflow instance creation returned no instance ID'));
+      if (!instance.success) return yield* Effect.fail(failed('Cloudflare Workflow instance creation returned no instance ID', { cause: instance.error }));
       return instance.data.id;
     }),
   };

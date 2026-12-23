@@ -78,6 +78,7 @@ import {
   workshopTavernMaintenanceSummarySchemaV1,
   workshopTavernOwnershipReasonSchemaV1,
   workshopTavernResetSummarySchemaV1,
+  workshopTavernResetSummarySchemaV2,
   workshopTavernGlobalResetSummarySchemaV1,
 } from './maintenance';
 
@@ -110,7 +111,7 @@ export * from './discovery';
 // independently deployed Workshop and Scripts applications.
 export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
 const WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION = 3 as const;
-export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 13 as const;
+export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 14 as const;
 export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 7 as const;
 /** The last snapshot Envelope that captured a component selection. */
 const WORKSHOP_TAVERN_COMPONENT_SNAPSHOT_SCHEMA_VERSION = 6 as const;
@@ -168,6 +169,7 @@ const resetManifestSchema = z.record(z.string(), z.unknown()).refine((value) => 
   try {
     return canonicalJsonByteLength(value) <= REGISTRY_INDEX_MAX_CANONICAL_BYTES;
   } catch {
+    // Not JSON: the refinement reports it.
     return false;
   }
 }, 'Expected a bounded CardManifest JSON object');
@@ -2916,6 +2918,17 @@ export const workshopTavernFailureDiagnosticSchemaV7 = z.strictObject({
 });
 
 /**
+ * Host v14 separates an original the host could not download or verify from
+ * one that does not exist: the first can succeed on a later attempt.
+ */
+export const workshopTavernFailureDiagnosticSchemaV8 = workshopTavernFailureDiagnosticSchemaV7.extend({
+  reason: z.enum([
+    ...workshopTavernFailureDiagnosticSchemaV7.shape.reason.unwrap().options,
+    'replacement-original-unreachable',
+  ]).optional(),
+});
+
+/**
  * Refusals of Tavern state that only the user can change, raised before any
  * write: a Tavern Helper before 4.11.0 that cannot tell this card from a
  * namesake, and character Regexes on the page that differ from the saved
@@ -3666,6 +3679,16 @@ const workshopTavernHostNonFailureMessagesV3 = [
   workshopTavernHostMaintenanceResultMessageSchemaV1,
 ] as const;
 
+const workshopTavernHostNonFailureMessagesV4 = [
+  workshopTavernHostReadyMessageSchemaV3,
+  ...workshopTavernHostCommonMessages,
+  workshopTavernHostInstallationsMessageSchemaV1.extend({ inspection: workshopTavernInstallationInspectionSchemaV2 }),
+  workshopTavernHostMaintenancePreparedMessageSchemaV1,
+  workshopTavernHostResetPreparedMessageSchemaV1.extend({ summary: workshopTavernResetSummarySchemaV2 }),
+  workshopTavernHostGlobalResetPreparedMessageSchemaV1,
+  workshopTavernHostMaintenanceResultMessageSchemaV1,
+] as const;
+
 const workshopTavernHostFailureMessageSchemaV1 = z.strictObject({
   ...hostMessageBase,
   type: z.literal('failure'),
@@ -3747,6 +3770,15 @@ export const workshopTavernHostMessageDataSchemaV9 = z.discriminatedUnion('type'
   ...workshopTavernHostNonFailureMessagesV3,
   workshopTavernHostFailureMessageSchemaV1.extend({
     diagnostic: workshopTavernFailureDiagnosticSchemaV7.optional(),
+    evidence: workshopTavernFailureEvidenceSchemaV4.nullable(),
+  }),
+]);
+
+/** Host v14 adds what a prepared reset leaves out and the unreachable-original reason; v9-v13 decode unchanged. */
+export const workshopTavernHostMessageDataSchemaV10 = z.discriminatedUnion('type', [
+  ...workshopTavernHostNonFailureMessagesV4,
+  workshopTavernHostFailureMessageSchemaV1.extend({
+    diagnostic: workshopTavernFailureDiagnosticSchemaV8.optional(),
     evidence: workshopTavernFailureEvidenceSchemaV4.nullable(),
   }),
 ]);
@@ -3947,8 +3979,12 @@ const workshopTavernHostMessageEnvelopeSchemaV12 = createEnvelopeSchema(
   workshopTavernHostMessageDataSchemaV8,
 );
 const workshopTavernHostMessageEnvelopeSchemaV13 = createEnvelopeSchema(
-  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
+  13,
   workshopTavernHostMessageDataSchemaV9,
+);
+const workshopTavernHostMessageEnvelopeSchemaV14 = createEnvelopeSchema(
+  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
+  workshopTavernHostMessageDataSchemaV10,
 );
 
 /**
@@ -3959,11 +3995,12 @@ const workshopTavernHostMessageEnvelopeSchemaV13 = createEnvelopeSchema(
  * names an in-place replacement, which requires v12. An inspection with
  * native migration switch choices also requires v12. A refusal whose owner
  * named its origin and checkpoint, or a failed final readback that names its
- * blocking notices or its first read, requires v13.
+ * blocking notices or its first read, requires v13. A prepared reset that
+ * leaves something out, or an original that could not be reached, requires v14.
  */
 export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
-  dataSchema: workshopTavernHostMessageDataSchemaV9,
+  dataSchema: workshopTavernHostMessageDataSchemaV10,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     workshopTavernHostMessageEnvelopeSchemaV1,
     workshopTavernHostMessageEnvelopeSchemaV2,
@@ -3978,14 +4015,15 @@ export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
     workshopTavernHostMessageEnvelopeSchemaV11,
     workshopTavernHostMessageEnvelopeSchemaV12,
     workshopTavernHostMessageEnvelopeSchemaV13,
+    workshopTavernHostMessageEnvelopeSchemaV14,
   ]),
   // A v1-v7 host could not send failure evidence: unavailable, never empty.
-  // V8-v12 vocabulary and evidence are subsets of v13's; a v8-v12 refusal
+  // V8-v13 vocabulary and evidence are subsets of v14's; a v8-v12 refusal
   // names no origin, which readers report as unavailable.
   migrate: (persisted): WorkshopTavernHostMessage => {
     if (
       persisted.schemaVersion === 8 || persisted.schemaVersion === 9 || persisted.schemaVersion === 10
-      || persisted.schemaVersion === 11 || persisted.schemaVersion === 12
+      || persisted.schemaVersion === 11 || persisted.schemaVersion === 12 || persisted.schemaVersion === 13
     ) return persisted.data;
     const data = persisted.data;
     return data.type === 'failure' ? { ...data, evidence: null } : data;
@@ -4005,6 +4043,10 @@ export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   }, {
     schemaVersion: 12,
     envelopeSchema: workshopTavernHostMessageEnvelopeSchemaV12,
+    lower: (message: WorkshopTavernHostMessage) => message,
+  }, {
+    schemaVersion: 13,
+    envelopeSchema: workshopTavernHostMessageEnvelopeSchemaV13,
     lower: (message: WorkshopTavernHostMessage) => message,
   }],
 });
@@ -4122,10 +4164,10 @@ export type WorkshopTavernFrameMessageV3 = z.infer<
 >;
 export type WorkshopTavernFrameMessage = WorkshopTavernFrameMessageV3;
 export type WorkshopTavernFailureDiagnostic = z.infer<
-  typeof workshopTavernFailureDiagnosticSchemaV7
+  typeof workshopTavernFailureDiagnosticSchemaV8
 >;
 export type WorkshopTavernHostMessage = z.infer<
-  typeof workshopTavernHostMessageDataSchemaV9
+  typeof workshopTavernHostMessageDataSchemaV10
 >;
 
 /**

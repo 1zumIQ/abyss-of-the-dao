@@ -11,7 +11,7 @@ export default defineOperation(verifySmokeRevalidationContract, Effect.fn('ops-c
   const smoke = context.subject.provision;
   const command = yield* step(context, 'validate-input', Effect.try({
     try: () => smoke.command(input),
-    catch: (error) => failed(error instanceof Error ? error.message : 'Invalid revalidation smoke input'),
+    catch: (cause) => failed('Invalid revalidation smoke input', { cause }),
   }));
   const prepared = yield* step(context, 'prepare-trigger', portStep(() => smoke.prepare(command, provisionContext(context))));
   const results = yield* step(context, 'probe-revalidation', portStep(() => smoke.run(prepared)));

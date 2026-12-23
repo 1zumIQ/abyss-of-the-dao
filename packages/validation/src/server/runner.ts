@@ -56,7 +56,7 @@ import type { EntryContentResolver } from '@daoyuan/domain/entry-content/resourc
 import { verifyLegacyEntryContentRecord } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import { materializeValidationSnapshot } from '@daoyuan/domain/submission/materialize';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
-import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { compareBinaryText } from '@daoyuan/schema/text';
 
 const validationExecutionIdentitySchemaV1 = z.strictObject({
@@ -390,16 +390,17 @@ export const evaluateValidationRuleset = Effect.fn('validation.evaluate-validati
   // Rules read complete entries. A missing object may reappear on a retry;
   // bytes that fail their identity or contract will not.
   const read = yield* Effect.result(Effect.gen(function* () {
-    if (input.legacySnapshot && !(yield* awaitPort(verifyLegacyEntryContentRecord(
-      input.legacySnapshot.envelope,
-      input.legacySnapshot,
+    const { legacySnapshot } = input;
+    if (legacySnapshot && !(yield* portStep(() => verifyLegacyEntryContentRecord(
+      legacySnapshot.envelope,
+      legacySnapshot,
       input.entryContent,
       canonicalJsonIdentity,
     )))) {
       return yield* Effect.fail(new EntryContentIntegrityError('Frozen validation snapshot does not match its recorded identity'));
     }
-    return yield* awaitPort(materializeValidationSnapshot(input.snapshot, input.entryContent));
-  }).pipe(Effect.catchDefect(Effect.fail)));
+    return yield* portStep(() => materializeValidationSnapshot(input.snapshot, input.entryContent));
+  }));
   if (Result.isFailure(read)) {
     const error = read.failure;
     const retryable = error instanceof EntryContentUnavailableError;
@@ -421,18 +422,15 @@ export const evaluateValidationRuleset = Effect.fn('validation.evaluate-validati
   const ruleTimeoutMs = process.env.NODE_ENV === 'test'
     ? (options.ruleTimeoutMs ?? VALIDATION_RULE_TIMEOUT_MS)
     : VALIDATION_RULE_TIMEOUT_MS;
-  if (!Number.isSafeInteger(ruleTimeoutMs) || ruleTimeoutMs <= 0) {
-    return failedReport(input, snapshot, {
-      code: 'runner_input_invalid',
-      message: 'The validation runner configuration is invalid',
-      retryable: false,
-    });
-  }
   const aggregateDeadlineAt = options.aggregateDeadlineAt;
-  if (
-    aggregateDeadlineAt !== undefined
-    && Number.isNaN(aggregateDeadlineAt.getTime())
-  ) {
+  const invalidOption = !Number.isSafeInteger(ruleTimeoutMs) || ruleTimeoutMs <= 0
+    ? 'ruleTimeoutMs'
+    : aggregateDeadlineAt !== undefined && Number.isNaN(aggregateDeadlineAt.getTime())
+      ? 'aggregateDeadlineAt'
+      : null;
+  if (invalidOption) {
+    const error = new TypeError(`The validation runner option ${invalidOption} is invalid`);
+    reportRunnerFailure(input, options.onFailure, error, 'runner_input_invalid', VALIDATION_RULE_TIMEOUT_MS);
     return failedReport(input, snapshot, {
       code: 'runner_input_invalid',
       message: 'The validation runner configuration is invalid',
@@ -451,7 +449,7 @@ export const evaluateValidationRuleset = Effect.fn('validation.evaluate-validati
         Effect.map((original) => [request, deepFreeze(original)] as const),
       ),
       { concurrency: REPLACEMENT_ORIGINAL_READ_CONCURRENCY },
-    ).pipe(Effect.catchDefect(Effect.fail)));
+    ));
     if (Result.isFailure(originals)) {
       reportRunnerFailure(input, options.onFailure, originals.failure, 'runner_input_invalid', ruleTimeoutMs);
       return failedReport(input, snapshot, {

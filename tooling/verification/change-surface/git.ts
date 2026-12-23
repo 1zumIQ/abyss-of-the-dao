@@ -39,13 +39,19 @@ export function verificationCheckout(repository: GitRepository, env: NodeJS.Proc
   return { revision, tree, base };
 }
 
-function revisionExists(repository: GitRepository, revision: string): boolean {
+/** Asks git a question whose exit code 1 means no; any other failure is git's own. */
+function gitConfirms(repository: GitRepository, args: readonly string[]): boolean {
   try {
-    git(repository, ['rev-parse', '--verify', '--quiet', `${revision}^{commit}`]);
+    git(repository, args);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if ((error as { status?: unknown }).status === 1) return false;
+    throw error;
   }
+}
+
+function revisionExists(repository: GitRepository, revision: string): boolean {
+  return gitConfirms(repository, ['rev-parse', '--verify', '--quiet', `${revision}^{commit}`]);
 }
 
 /** The local `dev-cf`, or `origin/dev-cf` in checkouts without it, such as CI and fresh clones. */
@@ -62,12 +68,7 @@ export function mergeBase(repository: GitRepository, left: string, right: string
 }
 
 function isAncestor(repository: GitRepository, ancestor: string, descendant: string): boolean {
-  try {
-    git(repository, ['merge-base', '--is-ancestor', ancestor, descendant]);
-    return true;
-  } catch {
-    return false;
-  }
+  return gitConfirms(repository, ['merge-base', '--is-ancestor', ancestor, descendant]);
 }
 
 /**
@@ -183,8 +184,10 @@ export function readFiles(
   return filePaths.map((filePath) => {
     try {
       return readFileSync(path.join(repository.root, filePath), 'utf8');
-    } catch {
-      return null;
+    } catch (error) {
+      // A deleted path, or one that is now a directory or below a file, holds no file.
+      if (['ENOENT', 'ENOTDIR', 'EISDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) return null;
+      throw error;
     }
   });
 }
@@ -289,6 +292,7 @@ function entryMaps(content: string | null): string {
     if (manifest.exports === undefined && manifest.imports === undefined) return '';
     return JSON.stringify([manifest.exports ?? null, manifest.imports ?? null]);
   } catch {
+    // A manifest that is not JSON declares no entries.
     return '';
   }
 }

@@ -64,7 +64,7 @@ describe('applause Redis script protocol', () => {
   it('rejects future and command-mismatched result envelopes', () => {
     expect(() => decodeApplauseQuotaResult({
       schemaVersion: 2,
-      data: { kind: 'failure' },
+      data: { kind: 'failure', reason: 'command-invalid' },
     })).toThrow();
     expect(() => decodeApplauseQuotaResult({
       schemaVersion: 1,

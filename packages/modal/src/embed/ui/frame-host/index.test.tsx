@@ -84,15 +84,15 @@ describe('EmbedFrameHost', () => {
   });
 
   it.each([
-    ['reports an error', createEmbedErrorMessage('Wiki embed failed', '/embed/error')],
-    ['reaches the not-found route', createEmbedRouteChangeMessage('/embed/not-found')],
-    ['reaches the error route', createEmbedRouteChangeMessage('/embed/error')],
-  ])('reports the embed unavailable when it %s', (_case, message) => {
+    ['reports an error', createEmbedErrorMessage('Wiki embed failed', '/embed/error'), 'page-error'],
+    ['reaches the not-found route', createEmbedRouteChangeMessage('/embed/not-found'), 'not-found'],
+    ['reaches the error route', createEmbedRouteChangeMessage('/embed/error'), 'page-error'],
+  ])('says why the embed is unavailable when it %s', (_case, message, reason) => {
     const { frame, onClose, onUnavailable } = renderHost();
 
     post(message, frame.contentWindow);
 
-    expect(onUnavailable).toHaveBeenCalledOnce();
+    expect(onUnavailable).toHaveBeenCalledExactlyOnceWith(reason);
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -117,7 +117,7 @@ describe('EmbedFrameHost', () => {
     expect(onUnavailable).not.toHaveBeenCalled();
     await clock.advance(1);
 
-    expect(onUnavailable).toHaveBeenCalledOnce();
+    expect(onUnavailable).toHaveBeenCalledExactlyOnceWith('ready-timeout');
   });
 
   it('closes on Escape and returns focus to its opener', () => {

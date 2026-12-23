@@ -5,6 +5,7 @@ import type { AgentWorkflowEvent } from 'agents/workflows';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { markWorkflowStep } from '@daoyuan/monitoring/invocation';
@@ -115,7 +116,7 @@ export class WorkshopWikiGenerationWorkflowBase extends ThinkWorkflow<WorkshopWi
     )).pipe(
       Effect.tap((result) => Effect.sync(() => { observeLaneResult(result, event.instanceId); })),
       // A thrown failure is reported and rethrown like a rejected one.
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.mapError((error) => {
         const input = wikiGenerationWorkflowInputCodec.safeDecode(event.payload);
         reportWorkshopFailure(error, {

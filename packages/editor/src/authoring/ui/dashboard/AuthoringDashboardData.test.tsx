@@ -4,6 +4,7 @@ import { translate } from '@daoyuan/i18n/core';
 import { DataScopeBridge } from '@daoyuan/workshop-client/shell/DataScopeBridge';
 import { WorkshopBrowserAuthProvider } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from 'nuqs/adapters/testing';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -75,9 +76,17 @@ function createDashboardServer() {
   const reads: Record<string, string>[] = [];
   const holds = new Map<'mine' | 'others', Promise<void>>();
   let refusal: number | null = null;
+  let deletions = 0;
 
-  const fetchStub = vi.fn(async (input: RequestInfo | URL) => {
+  const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost');
+    if (init?.method === 'DELETE') {
+      deletions += 1;
+      return Response.json({
+        schemaVersion: 1,
+        data: { packageRecordId: url.pathname.split('/').at(-1), releasedSlug: false, reclaimedDraftBytes: 0, cleanupBatchIds: [] },
+      });
+    }
     if (url.pathname !== '/workshop/api/authoring/dashboard/packages') {
       throw new Error(`Unhandled request ${url.pathname}`);
     }
@@ -99,6 +108,8 @@ function createDashboardServer() {
     fetch: fetchStub,
     reads,
     refuse(status: number) { refusal = status; },
+    recover() { refusal = null; },
+    get deletions() { return deletions; },
     /** Delays the next read of `ownership` until the returned release is called. */
     hold(ownership: 'mine' | 'others') {
       let release!: () => void;
@@ -268,6 +279,25 @@ describe('Dashboard query changes with the real SWR cache', () => {
     expect(await screen.findByRole('heading', { name: 'My refreshed MOD' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Other author MOD' })).not.toBeInTheDocument();
     await waitFor(() => expect(newWork()).toBeEnabled());
+  });
+
+  it('keeps a committed deletion and retries only the list read that failed', async () => {
+    const user = userEvent.setup();
+    mount(ssrMine);
+    await user.click(await screen.findByRole('button', { name: /My SSR MOD/u }));
+    await user.click(screen.getByRole('menuitem', { name: t('dashboardpackageactions.deleteWork') }));
+    server.refuse(503);
+
+    await user.click(within(await screen.findByRole('dialog'))
+      .getByRole('button', { name: t('dashboardpackageactions.confirmDeletion') }));
+
+    const row = await screen.findByText(t('dashboardpackageactions.theWorkWasDeletedButTheWorkListCould'));
+    expect(row).toBeInTheDocument();
+    server.recover();
+    await user.click(await screen.findByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByRole('heading', { name: 'My refreshed MOD' })).toBeInTheDocument();
+    expect(server.deletions).toBe(1);
   });
 
   it('withdraws cached rows when authority is rejected', async () => {

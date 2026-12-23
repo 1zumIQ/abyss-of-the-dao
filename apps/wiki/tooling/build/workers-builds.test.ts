@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import { readSentryBuildMetadata } from '@daoyuan/cli/sentry';
 import { captureWranglerOutput } from '@daoyuan/workers-builds/wrangler-output';
 import { describe, expect, it, vi } from 'vitest';
@@ -83,11 +84,18 @@ describe('Wiki Workers Builds boundary', () => {
 
   it('accepts only the target-explicit public build input', () => {
     expect(parseWikiWorkersBuildInput(BUILD_INPUT)).toEqual(BUILD_INPUT);
-    // Operator-facing error with no code or field detail.
-    expect(() => parseWikiWorkersBuildInput({
-      ...BUILD_INPUT,
-      NEXT_PUBLIC_CANONICAL_ORIGIN: 'https://cross-wired.example',
-    })).toThrow('Invalid Wiki Workers Builds input');
+    const refusal = (change: Readonly<Record<string, string>>) => {
+      try {
+        return parseWikiWorkersBuildInput({ ...BUILD_INPUT, ...change });
+      } catch (error) {
+        return error;
+      }
+    };
+    // Operator-facing errors name the variables, never their values.
+    const crossWired = refusal({ NEXT_PUBLIC_CANONICAL_ORIGIN: 'https://cross-wired.example' });
+    expect(crossWired).toMatchObject({ variables: ['NEXT_PUBLIC_SITE_URL', 'NEXT_PUBLIC_CANONICAL_ORIGIN'] });
+    expect(refusal({ DAOYUAN_ASSET_ORIGIN: 'not an origin' })).toMatchObject({ variables: ['DAOYUAN_ASSET_ORIGIN'] });
+    expect(formatCliFailure(crossWired, 'failed')).not.toContain('cross-wired.example');
   });
 
   it('defaults explicitly disabled origin lists without loading dotenv', () => {

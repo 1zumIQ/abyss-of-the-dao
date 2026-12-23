@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { readInterruption } from '@daoyuan/monitoring/failure-facts';
 import {
   APPLAUSE_RANKING_DIMENSIONS,
   type ApplauseCounts,
@@ -22,6 +23,7 @@ import {
   getApplausePeriodField,
   type ApplauseStorageKeyspace,
 } from './storage-keys';
+import type { ApplauseScriptFailureReason } from './scripts/contracts';
 import { APPLAUSE_QUOTA_SCRIPT_SOURCE, APPLAUSE_WRITE_SCRIPT_SOURCE } from './scripts/generated/script-sources';
 import {
   decodeApplauseQuotaResult,
@@ -38,21 +40,52 @@ const redisHashResultSchema = z.record(z.string(), z.unknown()).nullable();
 
 type ApplauseStorageWorkload = Readonly<{ characterCount: number; fieldCount?: number }>;
 
-export class ApplauseStorageError extends Error {
-  workload?: ApplauseStorageWorkload;
+/** Why Applause's Redis storage could not answer. */
+export type ApplauseStorageFailureReason =
+  | ApplauseScriptFailureReason
+  /** The store's client gave up on the command, or the command failed. */
+  | NonNullable<ReturnType<typeof readInterruption>>
+  | 'store-unavailable'
+  /** The reply is not the one the command answers with. */
+  | 'reply-invalid';
 
-  constructor(options: ErrorOptions & { workload?: ApplauseStorageWorkload } = {}) {
+export class ApplauseStorageError extends Error {
+  readonly _tag = 'ApplauseStorageError';
+  readonly reason: ApplauseStorageFailureReason;
+  readonly workload: ApplauseStorageWorkload;
+
+  constructor(
+    reason: ApplauseStorageFailureReason,
+    workload: ApplauseStorageWorkload,
+    options?: ErrorOptions,
+  ) {
     super('Applause storage operation failed', options);
     this.name = 'ApplauseStorageError';
-    this.workload = options.workload;
+    this.reason = reason;
+    this.workload = workload;
   }
 }
 
 function parseStoredCount(value: unknown): number {
-  if (value === null || value === undefined) return 0;
-  const parsed = storedCountSchema.safeParse(value);
-  if (parsed.success) return parsed.data;
-  throw new ApplauseStorageError({ cause: parsed.error });
+  return value === null || value === undefined ? 0 : storedCountSchema.parse(value);
+}
+
+/** One Redis command and the decoding of its reply, whose failure is named `invalid`. */
+function storageStep<Reply, Value>(
+  { workload, invalid, send, decode }: Readonly<{
+    workload: ApplauseStorageWorkload;
+    invalid: Extract<ApplauseStorageFailureReason, 'reply-invalid' | 'stored-count-invalid'>;
+    send: () => Promise<Reply>;
+    decode: (reply: Reply) => Value;
+  }>,
+): Effect.Effect<Value, ApplauseStorageError> {
+  return Effect.flatMap(
+    portStep(send, (cause) => new ApplauseStorageError(readInterruption(cause) ?? 'store-unavailable', workload, { cause })),
+    (reply) => Effect.try({
+      try: () => decode(reply),
+      catch: (cause) => new ApplauseStorageError(invalid, workload, { cause }),
+    }),
+  );
 }
 
 export class RedisApplauseRepository implements ApplauseRepository {
@@ -67,25 +100,21 @@ export class RedisApplauseRepository implements ApplauseRepository {
     this.keyspace = options.keyspace;
   }
 
-  private execute<T>(operation: Effect.Effect<T, unknown>, workload: ApplauseStorageWorkload): Promise<T> {
-    return runPromise(operation.pipe(
-      Effect.catchDefect(Effect.fail),
-      Effect.mapError((error) => {
-        const storageError = error instanceof ApplauseStorageError
-          ? error
-          : new ApplauseStorageError({ cause: error });
-        storageError.workload ??= workload;
-        return storageError;
-      }),
-    ));
-  }
-
-  private readCountFields(fields: readonly string[]): Effect.Effect<Record<string, unknown> | null, unknown> {
-    if (!fields.length) return Effect.succeed(null);
-    return Effect.flatMap(
-      portStep(() => this.store.hmget(this.keyspace.counts, ...fields)),
-      (hash) => Effect.try(() => redisHashResultSchema.parse(hash)),
-    );
+  /** The stored counts of `fields`, in one snapshot; a field nobody applauded reads as zero. */
+  private readCounts(
+    characterCount: number,
+    fields: readonly string[],
+  ): Effect.Effect<ReadonlyMap<string, number>, ApplauseStorageError> {
+    if (!fields.length) return Effect.succeed(new Map());
+    return storageStep({
+      workload: { characterCount, fieldCount: fields.length },
+      invalid: 'stored-count-invalid',
+      send: () => this.store.hmget(this.keyspace.counts, ...fields),
+      decode: (reply) => {
+        const hash = redisHashResultSchema.parse(reply);
+        return new Map(fields.map((field) => [field, parseStoredCount(hash?.[field])]));
+      },
+    });
   }
 
   readPeriodRankings(
@@ -93,49 +122,53 @@ export class RedisApplauseRepository implements ApplauseRepository {
     period: ApplauseRankingPeriod,
     periodId: string,
   ): Promise<Map<number, number>> {
-    return this.execute(Effect.gen({ self: this }, function* () {
+    return runPromise(Effect.suspend(() => {
       const fields = characterIds.map((characterId) => getApplausePeriodField(characterId, period, periodId));
-      const hash = yield* this.readCountFields(fields);
-      return new Map(characterIds.map((id, index) => [id, parseStoredCount(hash?.[fields[index]])]));
-    }), { characterCount: characterIds.length, fieldCount: characterIds.length });
+      return Effect.map(
+        this.readCounts(characterIds.length, fields),
+        (counts) => new Map(characterIds.map((id, index) => [id, counts.get(fields[index])!])),
+      );
+    }).pipe(Effect.withSpan('applause.storage.read-period-rankings')));
   }
 
   readRankings(
     characterIds: readonly number[],
     periods: ApplausePeriods,
   ): Promise<Map<number, ApplauseCounts>> {
-    return this.execute(Effect.gen({ self: this }, function* () {
+    return runPromise(Effect.suspend(() => {
       const fields = characterIds.map((characterId) => getApplauseCountFields(characterId, periods));
-      const hash = yield* this.readCountFields(fields.flatMap((byDimension) => Object.values(byDimension)));
-      return new Map(characterIds.map((characterId, index) => [
-        characterId,
-        Object.fromEntries(APPLAUSE_RANKING_DIMENSIONS.map((dimension) => [
-          dimension,
-          parseStoredCount(hash?.[fields[index][dimension]]),
-        ])) as ApplauseCounts,
-      ]));
-    }), { characterCount: characterIds.length, fieldCount: characterIds.length * APPLAUSE_RANKING_DIMENSIONS.length });
+      return Effect.map(
+        this.readCounts(characterIds.length, fields.flatMap((byDimension) => Object.values(byDimension))),
+        (counts) => new Map(characterIds.map((characterId, index) => [
+          characterId,
+          Object.fromEntries(APPLAUSE_RANKING_DIMENSIONS.map((dimension) => [
+            dimension,
+            counts.get(fields[index][dimension])!,
+          ])) as ApplauseCounts,
+        ])),
+      );
+    }).pipe(Effect.withSpan('applause.storage.read-rankings')));
   }
 
   readQuota(
     accountIdentifier: string,
     characterId?: number,
   ): Promise<ApplauseQuotaSnapshot> {
-    return this.execute(Effect.gen({ self: this }, function* () {
+    return runPromise(Effect.gen({ self: this }, function* () {
+      const workload = { characterCount: characterId === undefined ? 0 : 1 };
       const executor = this.quotaExecutor ??= this.store.createScript(this.options.quotaScript ?? APPLAUSE_QUOTA_SCRIPT_SOURCE);
-      const result = yield* portStep(() => executor.execute(
-        [this.keyspace.accountDayLimit(accountIdentifier)],
-        [encodeApplauseQuotaCommand(characterId)],
-      ));
-      const decoded = decodeApplauseQuotaResult(
-        result,
-        characterId === undefined ? [] : [characterId],
-      );
-      if (decoded.kind === 'failure') {
-        return yield* Effect.fail(new ApplauseStorageError());
-      }
-      return decoded.quota;
-    }), { characterCount: characterId === undefined ? 0 : 1 });
+      const result = yield* storageStep({
+        workload,
+        invalid: 'reply-invalid',
+        send: () => executor.execute(
+          [this.keyspace.accountDayLimit(accountIdentifier)],
+          [encodeApplauseQuotaCommand(characterId)],
+        ),
+        decode: (reply) => decodeApplauseQuotaResult(reply, characterId === undefined ? [] : [characterId]),
+      });
+      if (result.kind === 'failure') return yield* Effect.fail(new ApplauseStorageError(result.reason, workload));
+      return result.quota;
+    }).pipe(Effect.withSpan('applause.storage.read-quota')));
   }
 
   apply(
@@ -143,17 +176,22 @@ export class RedisApplauseRepository implements ApplauseRepository {
     periods: ApplausePeriods,
     accountIdentifier: string,
   ): Promise<ApplauseApplyResult> {
-    const characterIds = increments.map(({ characterId }) => characterId);
-    return this.execute(Effect.gen({ self: this }, function* () {
+    return runPromise(Effect.gen({ self: this }, function* () {
+      const characterIds = increments.map(({ characterId }) => characterId);
+      const workload = { characterCount: increments.length };
       const executor = this.writeExecutor ??= this.store.createScript(this.options.writeScript ?? APPLAUSE_WRITE_SCRIPT_SOURCE);
-      const result = yield* portStep(() => executor.execute(
-        [this.keyspace.counts, this.keyspace.accountDayLimit(accountIdentifier)],
-        [encodeApplauseWriteCommand({ periods, increments })],
-      ));
       // The script owns admission and its business limits atomically; its
       // decoded decision is final here.
-      const data = decodeApplauseWriteResult(result, characterIds);
-      if (data.kind === 'failure') return yield* Effect.fail(new ApplauseStorageError());
+      const data = yield* storageStep({
+        workload,
+        invalid: 'reply-invalid',
+        send: () => executor.execute(
+          [this.keyspace.counts, this.keyspace.accountDayLimit(accountIdentifier)],
+          [encodeApplauseWriteCommand({ periods, increments })],
+        ),
+        decode: (reply) => decodeApplauseWriteResult(reply, characterIds),
+      });
+      if (data.kind === 'failure') return yield* Effect.fail(new ApplauseStorageError(data.reason, workload));
       if (data.kind !== 'applied') return data;
       return {
         kind: 'applied' as const,
@@ -163,6 +201,6 @@ export class RedisApplauseRepository implements ApplauseRepository {
         })),
         quota: data.quota,
       };
-    }), { characterCount: increments.length });
+    }).pipe(Effect.withSpan('applause.storage.apply')));
   }
 }

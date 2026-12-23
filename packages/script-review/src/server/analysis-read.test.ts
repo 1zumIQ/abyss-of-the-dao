@@ -88,7 +88,7 @@ function reader(history: Readonly<{
   scripts?: readonly string[];
   record?: ScriptReviewDecisionRecord | null;
 }> = {}) {
-  const onReportUnavailable = vi.fn();
+  const onUnavailable = vi.fn();
   const analysis = createScriptReviewAnalysisReader<string>({
     attempts: {
       listSubmissionAttempts: async () => history.attempts === 'data_integrity' ? dataIntegrity : ok(history.attempts ?? []),
@@ -96,12 +96,12 @@ function reader(history: Readonly<{
       readSubmissionScriptNames: async () => ok({ [scriptEntryId]: 'Round counter' }),
     },
     evidence: { readSubmissionDecisionEvidence: async () => ok(history.record ?? null) },
-    onReportUnavailable,
+    onUnavailable,
   });
   const view = async (viewer: WorkshopActor = admin, reports: Pick<ScriptReviewReportStore, 'get'> = store) => (
     analysis.present(await analysis.readFacts(viewer, 'transaction', submission), reports)
   );
-  return { view, onReportUnavailable };
+  return { view, onUnavailable };
 }
 
 const available = (view: unknown) => view as ScriptReviewAvailableAnalysisView;
@@ -117,12 +117,16 @@ describe('Script Review analysis view', () => {
   });
 
   it('shows unreadable attempts as unavailable beside the decision record', async () => {
-    const view = await reader({ attempts: 'data_integrity', record: decisionRecord }).view();
-    expect(view).toEqual({
+    const unreadable = reader({ attempts: 'data_integrity', record: decisionRecord });
+    expect(await unreadable.view()).toEqual({
       state: 'unavailable',
       viewToken: mintScriptReviewViewToken(submissionId, { kind: 'unavailable' }),
       decisionRecord,
     });
+    expect(unreadable.onUnavailable).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ reason: 'data_integrity' }),
+      { part: 'attempts', submissionId },
+    );
   });
 
   it('shows a script submission whose analysis is not admitted yet', async () => {
@@ -178,7 +182,7 @@ describe('Script Review analysis view', () => {
       status: 'completed',
       report: 'unavailable',
     }));
-    expect(unreadable.onReportUnavailable).toHaveBeenCalledWith(outage, { attemptId, submissionId });
+    expect(unreadable.onUnavailable).toHaveBeenCalledExactlyOnceWith(outage, { part: 'report', attemptId, submissionId });
 
     const replaced = available(await reader({
       attempts: [{ ...completed, report: { ...completed.report!, etag: '"replaced"' } }],

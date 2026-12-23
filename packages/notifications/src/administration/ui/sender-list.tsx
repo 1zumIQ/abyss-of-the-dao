@@ -9,8 +9,8 @@ import { DropdownMenuItem } from '@daoyuan/ui/dropdown-menu';
 import { ListRowMenu } from '@daoyuan/ui/list-controls';
 import type { AdminSenderList } from '@daoyuan/notifications/contracts';
 import * as Effect from 'effect/Effect';
-import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { failWithRaisedDefects, runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import {
   AdministrationDot,
@@ -18,7 +18,7 @@ import {
   useAdministrationDateFormat,
   useAdministrationNumberFormat,
 } from './administration-list';
-import { NotificationAdministrationClientError } from './client';
+import { NotificationAdministrationClientError, declareClientFailure } from './client';
 import { useNotificationAdministration } from './host';
 import { accessFailureOf, ListState, type NotificationListProps } from './list-state';
 import { messages } from './messages';
@@ -63,10 +63,10 @@ export function SenderList({ busy, renderTabs, onAccessFailure, onShowSender }: 
       setToggling(row.sender.key);
       setToggleError(null);
       yield* Effect.gen(function* () {
-        const next = yield* awaitPort(client.pauseSender({ key: row.sender.key, paused: !row.paused }));
-        yield* awaitPort(state.mutate(next, { revalidate: false }));
+        const next = yield* portStep(() => client.pauseSender({ key: row.sender.key, paused: !row.paused }), declareClientFailure);
+        yield* portStep(() => state.mutate(next, { revalidate: false }), declareClientFailure);
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        failWithRaisedDefects,
         Effect.catch((error) => Effect.sync(() => {
           const failure = accessFailureOf(error);
           if (failure) onAccessFailure(failure); else setToggleError(error);

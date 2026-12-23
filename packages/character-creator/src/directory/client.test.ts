@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { encodeOpeningDirectoryBridgeMessage, type OpeningDirectoryBridgeMessageV1 } from '@daoyuan/domain/opening/bridge';
 import { decodeExternalAuthHostCapability, encodeExternalAuthOpenRequest, EXTERNAL_AUTH_FRAME_SOURCE } from '@daoyuan/auth/contracts';
 import {
@@ -111,6 +111,10 @@ afterEach(() => {
 });
 
 describe('Opening directory client', () => {
+  /** Every failure but an access prompt or a denied region prints its traced report line. */
+  let reported: MockInstance<typeof console.error>;
+  beforeEach(() => { reported = vi.spyOn(console, 'error').mockImplementation(() => undefined); });
+
   it('announces host navigation only after trusted directory readiness and revokes it on unmount/dispose', async () => {
     Object.defineProperty(window, '__TAURITAVERN__', {
       configurable: true, value: { abiVersion: 1, invoke: { safeInvoke: vi.fn() } },
@@ -189,12 +193,23 @@ describe('Opening directory client', () => {
     harness.message(response, workshopOrigin, otherFrame.contentWindow);
     harness.message({ ...response, nonce: '00000000-0000-4000-8000-000000000001' });
     harness.message({ ...response, requestId: '00000000-0000-4000-8000-000000000002' });
-    window.dispatchEvent(new MessageEvent('message', { data: { schemaVersion: 2, data: response }, origin: workshopOrigin, source: harness.iframe.contentWindow }));
+    harness.post({ schemaVersion: 2, data: { ...response, requestId: '00000000-0000-4000-8000-000000000002' } });
+    harness.post({ schemaVersion: 2, data: { type: 'authentication' } });
     expect(harness.client.getSnapshot()).toMatchObject({ status: 'loading', directory: null });
     harness.result(directory());
     await expect(pending).resolves.toEqual(directory());
     harness.message(response);
     expect(harness.client.getSnapshot().directory).toEqual(directory());
+  });
+
+  it('fails at once on an answer to its request that it cannot read', async () => {
+    const harness = createHarness();
+    const rejected = expect(harness.client.load()).rejects.toMatchObject({ reason: 'directory.incompatible', cause: expect.any(Error) as unknown });
+    await harness.ready();
+    const { nonce, requestId } = harness.latestLoad();
+    harness.post({ schemaVersion: 2, data: { type: 'result', nonce, requestId, directory: {} } });
+    await rejected;
+    expect(harness.client.getSnapshot()).toMatchObject({ status: 'error', error: { code: 'incompatible' } });
   });
 
   it.each(['json', 'reference'] as const)('retains the loaded directory when refreshed %s data fails verification', async (kind) => {
@@ -269,7 +284,7 @@ describe('Opening directory client', () => {
     await expect(reopened).resolves.toEqual(directory());
   });
 
-  it('keeps the bridge failure ID and HTTP status as copyable evidence', async () => {
+  it('reports a failed read once, under the failure ID Workshop recorded', async () => {
     const harness = createHarness();
     const loading = harness.client.load();
     await harness.ready();
@@ -280,6 +295,9 @@ describe('Opening directory client', () => {
     const { error } = harness.client.getSnapshot();
     expect(error).toMatchObject({ code: 'unavailable', failure: { operation: 'load-directory', outcome: 'draft-unchanged' } });
     expect(error?.failure?.diagnostic).toMatch(/HTTP 503.*Workshop failure ID 0b6f1f8e/u);
+    expect(error?.failure).toMatchObject({ reason: 'directory.unavailable', failureId: '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10' });
+    expect(reported).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('trace=0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10'), expect.objectContaining({ reason: 'directory.unavailable' }));
   });
 
   it.each([mainOrigin, workshopOrigin])('accepts only a trusted opening denial and recovers on explicit retry at %s', async (origin) => {
@@ -298,6 +316,7 @@ describe('Opening directory client', () => {
     const oldFrame = harness.iframe;
     harness.post(denial);
     await denied;
+    expect(reported).not.toHaveBeenCalled();
     expect(oldFrame.isConnected).toBe(false);
     expect(readCachedRegionalAvailability(window, origin)).toMatchObject({ state: 'restricted', source: 'embed-denial' });
     const retry = harness.client.refresh();
@@ -352,6 +371,8 @@ describe('Opening directory client', () => {
     const { nonce, requestId } = harness.latestLoad();
     harness.message({ type: 'error', nonce, requestId, code: 'unavailable' });
     await rejected;
+    // No ID came with it, so the report carries the Creator's own.
+    expect(harness.client.getSnapshot().error?.failure?.failureId).toMatch(/^[a-f0-9]{32}$/u);
   });
 
   it.each([
@@ -366,6 +387,7 @@ describe('Opening directory client', () => {
     await loading;
     expect(harness.client.getSnapshot()).toMatchObject({ status: 'access-required', error: { code } });
     expect(harness.client.getSnapshot().error?.failure).toBeUndefined();
+    expect(reported).not.toHaveBeenCalled();
     expect(harness.iframe.hidden).toBe(false);
   });
 

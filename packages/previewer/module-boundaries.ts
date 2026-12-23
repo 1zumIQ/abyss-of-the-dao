@@ -54,6 +54,7 @@ export default {
     'previewer.domain': [
       'card-data.character-pool-dlc',
       'card-data.bundles',
+      'card-data.card-originals',
       'card-data.character-pools',
       'rules.entry',
       'content.workshop-identity',
@@ -107,6 +108,7 @@ export default {
       'ui.badge',
       'ui.button',
       'ui.cn',
+      'ui.diagnostics',
       'ui.drawer',
       'ui.grid-geometry',
       'ui.grid-reflow',
@@ -122,6 +124,7 @@ export default {
     'previewer.worker': [
       'card-data.character-pool-dlc',
       'card-data.bundles',
+      'card-data.card-originals',
       'content.workshop-identity',
       'crypto.errors',
       'domain.card-manifest',
@@ -171,6 +174,7 @@ export default {
       'ui.refresh-action-button',
       'workshop-client.navigation',
       'workshop-client.shell',
+      'effect-kit.failure',
       'effect-kit.ports',
       'effect-kit.run',
     ],
@@ -202,6 +206,7 @@ export default {
       'previewer.view-model',
       'effect-kit.defect',
       'effect-kit.dom',
+      'effect-kit.failure',
       'effect-kit.lifetime',
       'effect-kit.ports',
       'effect-kit.run',
@@ -230,6 +235,7 @@ export default {
     ],
     'previewer.workshop.session': [
       'content.workshop-identity',
+      'effect-kit.failure',
       'effect-kit.ports',
       'effect-kit.react',
       'effect-kit.run',

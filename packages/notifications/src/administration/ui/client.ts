@@ -63,6 +63,11 @@ export class NotificationAdministrationClientError extends Error implements Noti
   }
 }
 
+/** The declared failure of a client call, which the client already filed; anything else is a defect. */
+export function declareClientFailure(raised: unknown): NotificationAdministrationClientError | undefined {
+  return raised instanceof NotificationAdministrationClientError ? raised : undefined;
+}
+
 export type NotificationAdministrationClient = ReturnType<typeof createNotificationAdministrationClient>;
 
 /** The administration API client over the delivery's path and failure reporting. */

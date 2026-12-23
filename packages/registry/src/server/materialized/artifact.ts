@@ -7,12 +7,12 @@ import {
   assertRegistrySnapshotDescriptorFreshAtV1,
 } from '@daoyuan/domain/registry/snapshot';
 import type { RegistryArtifactIdentityV1 } from '@daoyuan/domain/registry/snapshot';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import * as Effect from 'effect/Effect';
 
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 
-import type { PrivateArtifactFactV1 } from '../private-artifact-fact';
+import { PrivateArtifactFactError, type PrivateArtifactFactV1 } from '../private-artifact-fact';
 import type {
   MaterializedRegistryReader,
   MaterializedRegistrySnapshot,
@@ -24,16 +24,18 @@ export type MaterializedArtifactAdmissionV1 = Readonly<{
   artifact: RegistryArtifactIdentityV1;
 }>;
 
-/** Whether the private object is the release the Registry admits; a download and its readiness probe agree. */
-export function matchesPrivateArtifactFact(
+/** The private object, once it is the release the Registry admits; a download and its readiness probe agree. */
+export function requireAdmittedArtifactFact(
   admission: MaterializedArtifactAdmissionV1,
   fact: PrivateArtifactFactV1,
-): boolean {
+): Effect.Effect<PrivateArtifactFactV1, PrivateArtifactFactError> {
   return admission.packageId === fact.packageId
     && admission.version === fact.version
     && admission.artifact.sha256 === fact.artifact.sha256
     && admission.artifact.byteLength === fact.artifact.byteLength
-    && admission.artifact.mediaType === fact.artifact.mediaType;
+    && admission.artifact.mediaType === fact.artifact.mediaType
+    ? Effect.succeed(fact)
+    : Effect.fail(new PrivateArtifactFactError('content_mismatch'));
 }
 
 type MaterializedArtifactRedirectInputV1 = Readonly<{
@@ -86,15 +88,17 @@ export function createMaterializedArtifactAdmissionLoader(
 ): MaterializedArtifactAdmissionLoader {
   const now = options.now ?? Date.now;
 
-  return (input) => runServerEffect(Effect.tryPromise({
+  return (input) => runPromise(Effect.tryPromise({
     try: () => options.loadSnapshot(),
     catch: (cause) => cause,
   }).pipe(
-    Effect.map((snapshot) => {
-      assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, now());
-      return projectMaterializedArtifactAdmission(snapshot, input);
-    }),
-    Effect.catchDefect(Effect.fail),
+    Effect.flatMap((snapshot) => Effect.try({
+      try: () => {
+        assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, now());
+        return projectMaterializedArtifactAdmission(snapshot, input);
+      },
+      catch: (cause) => cause,
+    })),
     Effect.withSpan('registry.materialized.artifact-admission'),
   ));
 }

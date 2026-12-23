@@ -36,7 +36,7 @@ export function tavernRuntimeEntryKind<Kind extends TavernRuntimeKind>(
   return kinds[kind];
 }
 
-export { replacementFailure, type CoreCapture, type CoreReplacementRecord } from './core';
+export { originalUnreachable, publishedOriginal, replacementFailure, type CoreCapture, type CoreReplacementRecord } from './core';
 
 /** Content controlled by a replacement, independent of switch changes. */
 export function controlledCoreRecord(record: CoreReplacementRecord): unknown {

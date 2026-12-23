@@ -81,13 +81,15 @@ Server events    feed: upsert, remove, voted                 user: mark
 Heartbeat        literal "ping" / "pong", answered by the platform without waking the object
 ```
 
+A response whose `id` the client can read but whose rest it cannot fails that request at once as `response-incompatible`; other unknown frames are skipped.
+
 There are no sequence numbers. Each object sends its snapshot in the same synchronous turn that accepts the socket, so nothing can commit in between, and a reconnect gets a fresh hello. Votes are idempotent replacements and marks are monotonic, so a retry after a lost response is safe.
 
 ### Authentication
 
-The gateway checks `Origin` against `DAOYUAN_AUTH_ORIGIN`, decrypts the session cookie, derives the account key and forwards the upgrade with internal headers. The socket attachment holds only the account key and absolute session expiry, checked on every message and before every send. An expired socket closes with `4401`. There is no remote revocation. Because the feed object is shared, it refuses frames over 4 KB unread, and an account past 16 sockets has one of them closed; the object may not know which tab is oldest. There is no per-socket request rate limit.
+The gateway checks `Origin` against `DAOYUAN_AUTH_ORIGIN`, decrypts the session cookie, derives the account key and forwards the upgrade with internal headers. The socket attachment holds only the account key, the absolute session expiry, checked on every message and before every send, and the upgrade's Ray ID for failure records. An expired socket closes with `4401`. There is no remote revocation. Because the feed object is shared, it refuses frames over 4 KB unread, and an account past 16 sockets has one of them closed; the object may not know which tab is oldest. There is no per-socket request rate limit.
 
-Browsers hide a refused upgrade's status, so after a failed handshake the client sends `POST /api/notifications/v1/ticket`. A 401 means the session ended, so it asks the app to expire the session. A 200 returns a 60-second HMAC ticket, sent as a `Sec-WebSocket-Protocol` value so that it stays out of URLs. This covers WebViews whose handshakes omit partitioned cookies ([#82](https://github.com/1zumIQ/abyss-of-the-dao/issues/82)). A browser that connected this way remembers it for seven days. Whether `fetch` carries the cookie in the affected WebViews has not been verified on a device.
+Browsers hide a refused upgrade's status, so after a failed handshake the client sends `POST /api/notifications/v1/ticket`. A 401 means the session ended, so it asks the app to expire the session. A 503 carries the Worker record's failure ID, which every request waiting for a socket then shows. A 200 returns a 60-second HMAC ticket, sent as a `Sec-WebSocket-Protocol` value so that it stays out of URLs. This covers WebViews whose handshakes omit partitioned cookies ([#82](https://github.com/1zumIQ/abyss-of-the-dao/issues/82)). A browser that connected this way remembers it for seven days. Whether `fetch` carries the cookie in the affected WebViews has not been verified on a device.
 
 ### Client lifecycle
 

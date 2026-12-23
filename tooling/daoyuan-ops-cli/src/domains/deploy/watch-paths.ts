@@ -1,11 +1,6 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
+import { captureCommand, type CommandFailed } from '@daoyuan/cli/command';
 import * as Effect from 'effect/Effect';
 
-import { portStep } from '@daoyuan/effect-kit/ports';
-
-const run = promisify(execFile);
 const GIT_TIMEOUT_MS = 15_000;
 
 /** A Workers Build trigger's build watch paths. */
@@ -35,23 +30,6 @@ export type SourceComparison =
   | Readonly<{ known: true; watchedChanges: readonly string[] }>
   | Readonly<{ known: false; reason: string }>;
 
-/** Runs git in the repository; interrupting it or aborting `signal` stops the process. */
-function git(repositoryRoot: string, arguments_: readonly string[], signal?: AbortSignal) {
-  return portStep((interrupted) => run('git', [...arguments_], {
-    cwd: repositoryRoot, timeout: GIT_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024,
-    signal: signal ? AbortSignal.any([signal, interrupted]) : interrupted,
-  }));
-}
-
-/** Whether git succeeds: a failed check is an answer, not an error. */
-function succeeds(command: Effect.Effect<unknown, unknown>): Effect.Effect<boolean> {
-  return command.pipe(Effect.as(true), Effect.catch(() => Effect.succeed(false)));
-}
-
-function hasCommit(repositoryRoot: string, commit: string, signal?: AbortSignal): Effect.Effect<boolean> {
-  return succeeds(git(repositoryRoot, ['cat-file', '-e', `${commit}^{commit}`], signal));
-}
-
 /**
  * The watched paths that differ between a served commit and a candidate that
  * descends from it, read from the local repository only (it never fetches).
@@ -64,20 +42,27 @@ export const compareWatchedSources = Effect.fn('ops-cli.deploy.compare-watched-s
   candidate: string,
   paths: WatchPaths,
   signal?: AbortSignal,
-): Effect.fn.Return<SourceComparison, unknown> {
-  for (const commit of [served, candidate]) {
-    if (!(yield* hasCommit(repositoryRoot, commit, signal))) {
-      return { known: false, reason: `${commit} is not in the local repository; fetch it to compare watched sources` };
-    }
-  }
-  const descends = yield* succeeds(git(repositoryRoot, ['merge-base', '--is-ancestor', served, candidate], signal));
-  if (!descends) return { known: false, reason: `${candidate} does not descend from the served ${served}` };
-  return yield* git(repositoryRoot, ['diff', '--name-only', '--no-renames', '-z', served, candidate], signal).pipe(
-    Effect.map(({ stdout }): SourceComparison => (
-      { known: true, watchedChanges: stdout.split('\0').filter((file) => file && watches(paths, file)) }
-    )),
-    Effect.catch((error) => Effect.succeed<SourceComparison>(
-      { known: false, reason: `git could not compare ${served} with ${candidate}: ${(error as Error).message}` },
-    )),
+): Effect.fn.Return<SourceComparison> {
+  const git = (...arguments_: readonly string[]) => captureCommand('git', arguments_, {
+    cwd: repositoryRoot, environment: process.env, timeoutMs: GIT_TIMEOUT_MS, signal,
+  });
+  /** Runs a git check whose exit code `no` is an answer; any other failure is git's own. */
+  const answers = (no: number, ...arguments_: readonly string[]) => git(...arguments_).pipe(
+    Effect.as(true),
+    Effect.catchIf(({ end }) => end.reason === 'exited' && end.exitCode === no, () => Effect.succeed(false)),
   );
+  return yield* Effect.gen(function* (): Effect.fn.Return<SourceComparison, CommandFailed> {
+    for (const commit of [served, candidate]) {
+      if (!(yield* answers(128, 'cat-file', '-e', `${commit}^{commit}`))) {
+        return { known: false, reason: `${commit} is not in the local repository; fetch it to compare watched sources` };
+      }
+    }
+    if (!(yield* answers(1, 'merge-base', '--is-ancestor', served, candidate))) {
+      return { known: false, reason: `${candidate} does not descend from the served ${served}` };
+    }
+    const changed = yield* git('diff', '--name-only', '--no-renames', '-z', served, candidate);
+    return { known: true, watchedChanges: changed.split('\0').filter((file) => file && watches(paths, file)) };
+  }).pipe(Effect.catch(({ message }) => Effect.succeed<SourceComparison>(
+    { known: false, reason: `git could not compare ${served} with ${candidate}: ${message}` },
+  )));
 });

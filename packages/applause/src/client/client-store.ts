@@ -20,6 +20,7 @@ import {
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
   APPLAUSE_ORIGIN_AGE_HEADER,
+  applauseErrorResponseCodec,
   applausePostRequestCodec,
   parseApplausePostResponse,
   parseApplauseRankingResponse,
@@ -63,6 +64,7 @@ import {
   type ApplauseQuotaSnapshot,
 } from './quota';
 import { isAuthSessionKey } from '@daoyuan/auth/contracts';
+import { readRayIdHeader } from '@daoyuan/monitoring/failure-reference';
 import { APPLAUSE_ACTION_FAILURE_KEYS } from './client-store-contract';
 import type {
   ApplauseAuthority,
@@ -188,6 +190,7 @@ const defaultEnvironment: ApplauseClientEnvironment = {
     try {
       return window.sessionStorage;
     } catch {
+      // A frame without storage access keeps its quota marker in memory only.
       return undefined;
     }
   })(),
@@ -281,6 +284,55 @@ function computeFreshness(
     serverAtReceiptMs,
     periodBoundaryDeadlinesMono,
   };
+}
+
+/** What each request does, as its console line says it. */
+type ApplauseRequestAction =
+  | 'Reading the applause quota'
+  | 'Reading the weekly applause rankings'
+  | 'Reading the applause rankings'
+  | 'Sending applause';
+
+/**
+ * Settles a request that did not finish as `settle` says. A lost request
+ * leaves one local console line; a bug also reaches the page's error handler.
+ * A request its owner aborted (a sign-out) says nothing, and an interrupted
+ * one settles nothing.
+ */
+function settleRequest<A>(action: ApplauseRequestAction, settle: () => A) {
+  return (request: Effect.Effect<A, unknown>): Effect.Effect<A> => request.pipe(
+    Effect.catchDefect((defect) => Effect.sync(() => {
+      reportDefect(defect);
+      return settle();
+    })),
+    Effect.catch((error) => Effect.sync(() => {
+      const aborted = error instanceof DOMException && error.name === 'AbortError';
+      if (!aborted) console.warn(`[applause] ${action} failed.`, { stage: 'request' }, error);
+      return settle();
+    })),
+  );
+}
+
+/**
+ * Notes a response the store cannot use on the local console: an undecodable
+ * success, or a refusal by its error code. Applause responses carry no failure
+ * ID, so the Ray ID locates the invocation. A sign-in or rate-limit answer is
+ * expected and stays quiet.
+ */
+function warnUnusableResponse(action: ApplauseRequestAction, response: Response): void {
+  const { status, ok } = response;
+  if (status === 401 || status === 429) return;
+  // The refusal's body is read apart from the request, which is already settled.
+  fork(Effect.gen(function* () {
+    const refusal = ok ? null : applauseErrorResponseCodec.safeDecode(yield* safeJson(response));
+    console.warn(`[applause] ${action} failed.`, {
+      stage: 'response',
+      status,
+      reason: ok ? 'response-incompatible' : 'http-status',
+      ...(refusal?.success ? { code: refusal.data.data.error.code } : {}),
+      requestId: readRayIdHeader(response.headers),
+    });
+  }));
 }
 
 function safeJson(response: Response): Effect.Effect<unknown> {
@@ -539,6 +591,7 @@ export class ApplauseStore implements ApplauseStorePort {
     try {
       raw = this.quotaStorage?.getItem(APPLAUSE_QUOTA_STORAGE_KEY) ?? null;
     } catch {
+      // Refused storage holds no quota to restore; the next quota read loads it.
       return;
     }
     if (!raw) return;
@@ -1636,6 +1689,7 @@ export class ApplauseStore implements ApplauseStorePort {
       if (!authorities) {
         if (characterId === undefined) this.markQuotaStale();
         else this.markCharacterQuotaStale(characterId);
+        warnUnusableResponse('Reading the applause quota', response);
         return { state: 'unavailable' };
       }
       let characterAuthority: ApplauseCharacterQuotaAuthority | undefined;
@@ -1672,16 +1726,13 @@ export class ApplauseStore implements ApplauseStorePort {
         this.emitNotice('characterDailyApplauseExhausted', discarded);
       }
       return { state: 'available' };
-    }).pipe(
-      Effect.catchDefect(Effect.fail),
-      Effect.catch(() => Effect.sync((): ApplauseQuotaPrefetchResult => {
-        if (this.authorizationId === authorizationId) {
-          if (characterId === undefined) this.markQuotaStale();
-          else this.markCharacterQuotaStale(characterId);
-        }
-        return { state: 'unavailable' };
-      })),
-    );
+    }).pipe(settleRequest<ApplauseQuotaPrefetchResult>('Reading the applause quota', () => {
+      if (this.authorizationId === authorizationId) {
+        if (characterId === undefined) this.markQuotaStale();
+        else this.markCharacterQuotaStale(characterId);
+      }
+      return { state: 'unavailable' };
+    }));
   }
 
   ensureQuota = (): Promise<void> => runPromise(Effect.asVoid(awaitPort(this.prefetchQuota())));
@@ -1809,6 +1860,8 @@ export class ApplauseStore implements ApplauseStorePort {
           : null;
         if (!parsed || !freshness || freshness.periodBoundaryDeadlinesMono.week <= this.env.monoNow()) {
           this.markWeeklyReadFailed();
+          // A snapshot that is only out of date is refreshed; it is not a broken response.
+          if (!parsed) warnUnusableResponse('Reading the weekly applause rankings', response);
           return;
         }
 
@@ -1846,15 +1899,14 @@ export class ApplauseStore implements ApplauseStorePort {
           'weeklyRankingsFailed',
           this.serviceCooldownSeconds(response),
         );
+        warnUnusableResponse('Reading the weekly applause rankings', response);
         return;
       }
       this.markWeeklyReadFailed();
-    }).pipe(
-      Effect.catchDefect(Effect.fail),
-      Effect.catch(() => Effect.sync(() => {
-        if (generation === this.networkGeneration) this.markWeeklyReadFailed();
-      })),
-    );
+      warnUnusableResponse('Reading the weekly applause rankings', response);
+    }).pipe(settleRequest('Reading the weekly applause rankings', () => {
+      if (generation === this.networkGeneration) this.markWeeklyReadFailed();
+    }));
   }
 
   private publishNewerWeeklySnapshot(
@@ -2085,6 +2137,7 @@ export class ApplauseStore implements ApplauseStorePort {
           : null;
         if (!parsed || !freshness) {
           this.markRankingReadFailed();
+          if (!parsed) warnUnusableResponse('Reading the applause rankings', response);
           return;
         }
 
@@ -2123,15 +2176,14 @@ export class ApplauseStore implements ApplauseStorePort {
           'rankingsFailed',
           this.serviceCooldownSeconds(response),
         );
+        warnUnusableResponse('Reading the applause rankings', response);
         return;
       }
       this.markRankingReadFailed();
-    }).pipe(
-      Effect.catchDefect(Effect.fail),
-      Effect.catch(() => Effect.sync(() => {
-        if (generation === this.networkGeneration) this.markRankingReadFailed();
-      })),
-    );
+      warnUnusableResponse('Reading the applause rankings', response);
+    }).pipe(settleRequest('Reading the applause rankings', () => {
+      if (generation === this.networkGeneration) this.markRankingReadFailed();
+    }));
   }
 
   applaud = (characterId: number): boolean => {
@@ -2631,6 +2683,7 @@ export class ApplauseStore implements ApplauseStorePort {
         // POST body restores server-confirmed counts instead of snapping back.
         const authorities = parseApplauseQuotaAuthorities(response.headers, this.env.monoNow());
         const parsed = parseApplausePostResponse(yield* safeJson(response), batch.increments);
+        if (!parsed) warnUnusableResponse('Sending applause', response);
         if (parsed) this.applyPostSuccess(batch, parsed);
         else if (batch.generation !== this.networkGeneration) {
           this.reportAbandonedWrite(batch, 'applauseUnconfirmed');
@@ -2685,6 +2738,7 @@ export class ApplauseStore implements ApplauseStorePort {
         if (batch.authorizationId === this.authorizationId) this.handleUnauthorized();
         return;
       }
+      warnUnusableResponse('Sending applause', response);
       if (batch.generation !== this.networkGeneration) {
         this.reportAbandonedWrite(batch, abandonedWriteFailure(response.status));
         return;
@@ -2745,8 +2799,7 @@ export class ApplauseStore implements ApplauseStorePort {
         this.emitNotice('applauseFailed', [...batchWrites(batch), ...unsent]);
       }
     }).pipe(
-      Effect.catchDefect(Effect.fail),
-      Effect.catch(() => Effect.sync(() => {
+      settleRequest('Sending applause', () => {
         // Fetch rejection/abort does not prove the server-side script did not run.
         if (batch.authorizationId === this.authorizationId) this.markQuotaStale();
         if (batch.authorizationId === this.authorizationId) {
@@ -2761,7 +2814,7 @@ export class ApplauseStore implements ApplauseStorePort {
         } else {
           this.reportAbandonedWrite(batch, 'applauseUnconfirmed');
         }
-      })),
+      }),
       Effect.ensuring(Effect.sync(() => {
         if (this.networkWriteOutstanding === batch) {
           this.networkWriteOutstanding = undefined;

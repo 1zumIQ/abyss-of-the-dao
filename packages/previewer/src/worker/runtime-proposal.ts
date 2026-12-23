@@ -19,6 +19,7 @@ import {
   type LocalPreviewDirectSwitchActionV1,
   type LocalPreviewPackageBatchMemberV1,
   type LocalPreviewProposalActionV1,
+  type LocalPreviewProposalSnapshotV1,
   type LocalPreviewProposalStateV1,
   type LocalPreviewReleaseDefaultsResultV1,
   type PreparedLocalPreviewProposalActionV1,
@@ -37,6 +38,7 @@ import {
 
 import type {
   WorkshopPreviewPackageIntentDirection,
+  WorkshopPreviewSkippedIntent,
   WorkshopPreviewWorkerRequest,
 } from './protocol';
 import type {
@@ -47,10 +49,7 @@ import {
   addWorkshopPreviewPhysicalPackageContent,
   composeWorkshopPreviewEvidenceClosure,
 } from './runtime-actual-state';
-import {
-  PackageSelectionError,
-  PresetOnlyPackageSelectionError,
-} from './runtime-errors';
+import { PackageSelectionError } from './runtime-errors';
 import { workshopPreviewReplacementReleases, type WorkshopPreviewReplacementSession } from './runtime-replacements';
 import type { WorkshopPreviewPackageIntentCoordinator } from './runtime-package-intents';
 import {
@@ -70,6 +69,8 @@ export type ProposalOutcome = Readonly<{
   kind: 'state';
   analysis?: LocalPreviewReplacementAnalysis;
   packageIntentDirection?: WorkshopPreviewPackageIntentDirection | null;
+  /** The members of a batch it left out, with why. */
+  skippedIntents?: readonly WorkshopPreviewSkippedIntent[];
 }>;
 
 export type ProposalCandidate = EvaluatedProposal & Readonly<{
@@ -82,6 +83,7 @@ export type ProposalAction = Pick<PreparedLocalPreviewProposalActionV1, 'before'
     kind: 'intents';
     intents: readonly PackageIntentCommand[];
     direction: WorkshopPreviewPackageIntentDirection | null;
+    skipped?: readonly WorkshopPreviewSkippedIntent[];
   }> | Readonly<{ kind: 'proposal' }>;
 }>;
 
@@ -123,7 +125,7 @@ export function executeWorkshopPreviewPackageIntent(
   if (context.binding?.status === 'unsupported-card') {
     const { packageId, intent } = request;
     if (intent.operation !== 'clear' && (intent.operation !== 'remove' || !context.actualReleases.has(packageId))) {
-      throw new PackageSelectionError();
+      throw new PackageSelectionError('card-unsupported');
     }
     if (context.packageIntents.matches(packageId, intent)) return { kind: 'state' };
     context.undo.push({ kind: 'direct-intent', ...context.packageIntents.captureUndo(packageId) });
@@ -147,7 +149,7 @@ export function executeWorkshopPreviewPackageIntent(
 /**
  * Resolves several intents to one proposal action, so the selection is
  * solved once. An intent this reducer rejects (an unavailable, withdrawn or
- * preset-only package) is left out and stays visible as unchanged; an
+ * preset-only package) is left out and named with its reason; an
  * unsupported card has no proposal to batch into.
  */
 export function executeWorkshopPreviewPackageIntents(
@@ -155,24 +157,26 @@ export function executeWorkshopPreviewPackageIntents(
   context: WorkshopPreviewPackageIntentContext,
 ): WorkshopPreviewPackageIntentStep {
   if (context.binding?.status === 'unsupported-card') {
-    throw new PackageSelectionError();
+    throw new PackageSelectionError('card-unsupported');
   }
   const selected = new Set(context.proposalState?.packages.map(({ id }) => id));
   const actions: LocalPreviewPackageBatchMemberV1[] = [];
   const intents: PackageIntentCommand[] = [];
+  const skipped: WorkshopPreviewSkippedIntent[] = [];
   for (const member of request.intents) {
     let resolved: ReturnType<typeof resolvePackageIntentAction>;
     try {
       resolved = resolvePackageIntentAction(member, context, selected);
     } catch (error) {
-      if (error instanceof PackageSelectionError) continue;
-      throw error;
+      if (!(error instanceof PackageSelectionError)) throw error;
+      skipped.push({ packageId: member.packageId, reason: error.reason });
+      continue;
     }
     if (resolved === null) continue;
     actions.push(resolved);
     intents.push(member);
   }
-  if (actions.length === 0) return { kind: 'state' };
+  if (actions.length === 0) return { kind: 'state', skippedIntents: skipped };
   return {
     kind: 'proposal',
     action: { kind: 'package-batch', actions },
@@ -180,6 +184,7 @@ export function executeWorkshopPreviewPackageIntents(
       kind: 'intents',
       intents: Object.freeze(intents),
       direction: null,
+      skipped,
     }),
   };
 }
@@ -199,14 +204,14 @@ function resolvePackageIntentAction(
   const core = context.proposalState?.actual?.core;
   if (context.binding?.status === 'exact'
     && cardDlcs(context.binding.coreVersion).some(dlc => dlc.packageId === packageId)) {
-    if (intent.operation === 'pin') throw new PackageSelectionError();
+    if (intent.operation === 'pin') throw new PackageSelectionError('builtin-version-fixed');
     const install = intent.operation === 'clear'
       ? core?.installedBuiltinDlcs?.includes(packageId)
       : intent.operation === 'add-unlocked';
     return install ? { kind: 'add-package', packageId, packageType: 'dlc' } : { kind: 'remove-package', packageId };
   }
   const pkg = lookup.registryPackage(packageId);
-  if (!pkg) throw new PackageSelectionError();
+  if (!pkg) throw new PackageSelectionError('package-unknown');
   if (intent.operation === 'remove') return { kind: 'remove-package', packageId };
   if (intent.operation === 'clear') {
     if (context.packageIntents.current.get(packageId)?.operation === 'remove') {
@@ -217,11 +222,11 @@ function resolvePackageIntentAction(
       ? { kind: 'unlock-package', packageId }
       : { kind: 'remove-package', packageId, allowAsDependency: true };
   }
-  if (pkg.availability !== 'available') throw new PackageSelectionError();
+  if (pkg.availability !== 'available') throw new PackageSelectionError('package-unavailable');
   if (intent.operation === 'pin') {
     const release = lookup.release(pkg, intent.version);
-    if (release?.availability !== 'available') throw new PackageSelectionError();
-    if (!registryReleaseRuntimeEntryCount(release.counts)) throw new PresetOnlyPackageSelectionError();
+    if (release?.availability !== 'available') throw new PackageSelectionError('release-unavailable');
+    if (!registryReleaseRuntimeEntryCount(release.counts)) throw new PackageSelectionError('preset-only-package');
     return {
       kind: 'pin-package',
       selection: releaseSelection(pkg, release),
@@ -233,12 +238,12 @@ function resolvePackageIntentAction(
     available = true;
     return registryReleaseRuntimeEntryCount(release.counts) > 0;
   });
-  if (!available) throw new PackageSelectionError();
-  if (!installable) throw new PresetOnlyPackageSelectionError();
+  if (!available) throw new PackageSelectionError('package-unavailable');
+  if (!installable) throw new PackageSelectionError('preset-only-package');
   // A migration skips incompatible additions before solving the remaining batch.
   const version = context.binding?.status === 'exact' ? context.binding.coreVersion : null;
   if (selected && version && !pkg.releases.some(release =>
-    release.availability === 'available' && releaseSupportsCoreVersion(release, version))) throw new PackageSelectionError();
+    release.availability === 'available' && releaseSupportsCoreVersion(release, version))) throw new PackageSelectionError('core-incompatible');
   const current = selected?.has(packageId) ?? context.proposalState?.packages.some(
     ({ id }) => id === packageId,
   );
@@ -264,7 +269,7 @@ function releaseDefaultsForClosure(
   }
   const selections = result.packages;
   const selected = workshopPreviewReplacementReleases(closure, selections);
-  if (!selected) throw new PackageSelectionError();
+  if (!selected) throw new PackageSelectionError('release-not-loaded');
   const analysis = analyzeLocalPreviewReplacements({
     core,
     installedBuiltinDlcs, resolvedOrder: result.loadOrder,
@@ -301,6 +306,14 @@ export function evaluateProposal(
     snapshot: evaluateLocalPreviewSelection(prepared, evaluated?.hydrated ?? null),
     analysis: evaluated?.analysis, closure, core,
   };
+}
+
+/** The plan that stays usable, naming why the automatic draw-list change is not in it. */
+export function withPoolFallback(
+  candidate: ProposalCandidate,
+  poolFallback: NonNullable<LocalPreviewProposalSnapshotV1['poolFallback']>,
+): ProposalCandidate {
+  return { ...candidate, snapshot: { ...candidate.snapshot, poolFallback } };
 }
 
 /** Commit exactly one chosen result. Switches without a package change keep their small undo record. */
@@ -367,7 +380,7 @@ export function applyWorkshopPreviewPackageContent(
 ): void {
   const key = localPreviewPackageContentKeyV1(packageId, version);
   const current = target.packageContent.get(key);
-  if (!current) throw new PackageSelectionError();
+  if (!current) throw new PackageSelectionError('content-not-loaded');
   const next = applyLocalPreviewPackageContentOperationV1(current, operation);
   if (next === current) return;
   target.packageContent.set(key, next);

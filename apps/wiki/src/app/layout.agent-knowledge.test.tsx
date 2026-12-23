@@ -63,6 +63,12 @@ describe('Wiki root Agent knowledge registration composition', () => {
       return configuration;
     });
     const layout = await RootLayout({ children: null, params: Promise.resolve({ locale: 'en' }) });
+    // An invalid flag is one record, however many pages render with it.
+    await RootLayout({ children: null, params: Promise.resolve({ locale: 'en' }) });
+    expect(consoleError.mock.calls.map(([record]) => JSON.parse(String(record)) as unknown)).toEqual(
+      configuration === 'invalid' ? [expect.objectContaining({ event: 'wiki_agent_knowledge_config_invalid' })] : [],
+    );
+    consoleError.mockClear();
     await act(async () => root.render(layout));
     expect(registerTool).not.toHaveBeenCalled();
   });

@@ -1,7 +1,7 @@
 import { replacementWrite } from '@daoyuan/domain/tavern/installation';
 import * as Effect from 'effect/Effect';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
-import { observableHash, replacementFailure, restoredOriginal, type BuiltinOf, type CoreKindOriginal } from './core';
+import { observableHash, originalUnavailable, publishedOriginal, replacementFailure, restoredOriginal, type BuiltinOf, type CoreKindOriginal } from './core';
 import {
   projectWorkshopTavernRegexObservableV1,
   projectVerifiedTavernRegex,
@@ -27,7 +27,7 @@ import type { TavernRuntimeEntryKind, TavernRuntimeKind } from './behavior';
 type RegexContent = Parameters<typeof projectWorkshopDymodRegexToTavernV2>[0];
 
 const regexCoreOriginal: CoreKindOriginal<BuiltinOf<'regex'>> = Effect.fn('tavern.controller.core-regex-original')(function* ({
-  definition, capture, target, published,
+  definition, capture, target, originals,
 }) {
   const binding = definition.sourceBinding;
   const regex = capture.regexes.get(binding.sourceId)?.regex;
@@ -35,6 +35,7 @@ const regexCoreOriginal: CoreKindOriginal<BuiltinOf<'regex'>> = Effect.fn('taver
     return replacementFailure('replacement-target-unavailable', 'The built-in Regex is not uniquely present', target);
   }
   const record = { kind: 'regex', regex } as const;
+  const published = publishedOriginal(originals, definition.entryId);
   if (published !== undefined) {
     return { original: published, record };
   }
@@ -46,11 +47,7 @@ const regexCoreOriginal: CoreKindOriginal<BuiltinOf<'regex'>> = Effect.fn('taver
     binding.tavernObservableHash === undefined
     || (yield* observableHash(projectWorkshopTavernRegexObservableV1(regex))) !== binding.tavernObservableHash
   )) {
-    return replacementFailure(
-      'replacement-original-unavailable',
-      'The captured built-in Regex is not its published original',
-      target,
-    );
+    return originalUnavailable(target, originals, 'The captured built-in Regex is not its published original');
   }
   const tavernRegex = stated ?? { ...regex, enabled: definition.defaultEnabled };
   return {

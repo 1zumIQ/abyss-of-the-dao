@@ -13,12 +13,13 @@ import {
 import {
   parseConsumerSubjectRuntimeConfigSchema,
 } from '@daoyuan/auth/consumer-subject/config';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   resolveWorkshopDeploymentEnvironment,
 } from '@daoyuan/schema/workshop-runtime-environment';
 import * as Effect from 'effect/Effect';
 
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 export type ArtifactConsumerResource = Readonly<{
   method: 'GET' | 'HEAD';
@@ -28,7 +29,7 @@ export type ArtifactConsumerResource = Readonly<{
 type ArtifactConsumerDpopResult =
   | Readonly<{ kind: 'authenticated'; subject: string }>
   | Readonly<{ kind: 'unauthenticated' }>
-  | Readonly<{ kind: 'unavailable'; cause?: unknown }>;
+  | Readonly<{ kind: 'unavailable'; cause: unknown }>;
 
 export type ArtifactConsumerDpopVerifier = (
   request: Request,
@@ -56,7 +57,22 @@ type ArtifactConsumerPrincipal = Readonly<{
 export type ArtifactConsumerAuthenticationResult =
   | Readonly<{ kind: 'authenticated'; principal: ArtifactConsumerPrincipal }>
   | Readonly<{ kind: 'unauthenticated' }>
-  | Readonly<{ kind: 'unavailable'; cause?: unknown }>;
+  | Readonly<{ kind: 'unavailable'; cause: unknown }>;
+
+/** A deployment that lacks what authentication needs; it names no configured value. */
+class ArtifactConsumerConfigurationError extends Error {
+  readonly _tag = 'ArtifactConsumerConfigurationError';
+
+  constructor(
+    readonly reason: 'subject_configuration_invalid' | 'dpop_verifier_missing',
+    options?: ErrorOptions,
+  ) {
+    super('Artifact consumer authentication is not configured', options);
+    this.name = 'ArtifactConsumerConfigurationError';
+  }
+}
+
+const unavailable = (cause: unknown) => Object.freeze({ kind: 'unavailable' as const, cause });
 
 export type ArtifactConsumerAuthenticator = (
   request: Request,
@@ -96,14 +112,12 @@ export function createArtifactConsumerAuthenticator(options: Readonly<{
     verifiedSession: Parameters<ArtifactConsumerAuthenticator>[3],
   ): Effect.fn.Return<Awaited<ReturnType<ArtifactConsumerAuthenticator>>> {
     const subjectConfig = parseConsumerSubjectRuntimeConfigSchema(environment).config;
-    if (!subjectConfig) {
-      return Object.freeze({ kind: 'unavailable' });
-    }
+    if (!subjectConfig) return unavailable(new ArtifactConsumerConfigurationError('subject_configuration_invalid'));
     let target: PackageReleaseEnvironment;
     try {
       target = resolveWorkshopDeploymentEnvironment(environment);
     } catch (cause) {
-      return Object.freeze({ kind: 'unavailable', cause });
+      return unavailable(cause);
     }
 
     // The operator token is a Bearer credential, never a DPoP-bound one, so it
@@ -121,60 +135,49 @@ export function createArtifactConsumerAuthenticator(options: Readonly<{
         });
       }
     } catch (cause) {
-      return Object.freeze({ kind: 'unavailable', cause });
+      return unavailable(cause);
     }
 
-    const unavailable = (cause: unknown) => Effect.succeed(Object.freeze({ kind: 'unavailable' as const, cause }));
+    const authenticated = (subject: string, transport: 'cookie' | 'dpop') => Object.freeze({
+      kind: 'authenticated' as const,
+      principal: Object.freeze({
+        subject,
+        identifier: identifier(subject, target, subjectConfig.hmacSecret),
+        transport,
+      }),
+    });
     const cookie = yield* (verifiedSession === undefined
-      ? Effect.tryPromise({
-          try: () => readVerifiedAuthSession(request, environment, {
-            sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
-          }),
-          catch: (cause) => cause,
-        })
+      ? portStep(() => readVerifiedAuthSession(request, environment, {
+          sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
+        }))
       : Effect.succeed(verifiedSession)
     ).pipe(
-      Effect.map((session) => {
-        if (!session) return null;
-        const subject = derivePseudonymousConsumerSubject(session.principal.subject, subjectConfig);
-        return Object.freeze({
-          kind: 'authenticated' as const,
-          principal: Object.freeze({
-            subject,
-            identifier: identifier(subject, target, subjectConfig.hmacSecret),
-            transport: 'cookie' as const,
-          }),
-        });
-      }),
-      Effect.catchDefect(Effect.fail),
-      Effect.catch(unavailable),
+      Effect.flatMap((session) => Effect.try({
+        try: () => session
+          ? authenticated(derivePseudonymousConsumerSubject(session.principal.subject, subjectConfig), 'cookie')
+          : null,
+        catch: (cause) => cause,
+      })),
+      Effect.catch((cause) => Effect.succeed(unavailable(cause))),
     );
     if (cookie) return cookie;
 
     const carriesDpop = request.headers.has('authorization')
       || request.headers.has('dpop');
     if (!carriesDpop) return Object.freeze({ kind: 'unauthenticated' });
-    if (!options.dpopVerifier) return Object.freeze({ kind: 'unavailable' });
+    if (!options.dpopVerifier) return unavailable(new ArtifactConsumerConfigurationError('dpop_verifier_missing'));
 
     const { dpopVerifier } = options;
-    return yield* Effect.tryPromise({
-      try: () => dpopVerifier(request, resource),
-      catch: (cause) => cause,
-    }).pipe(
-      Effect.map((result) => result.kind !== 'authenticated' ? result : Object.freeze({
-        kind: 'authenticated' as const,
-        principal: Object.freeze({
-          subject: result.subject,
-          identifier: identifier(result.subject, target, subjectConfig.hmacSecret),
-          transport: 'dpop' as const,
-        }),
+    return yield* portStep(() => dpopVerifier(request, resource)).pipe(
+      Effect.flatMap((result) => Effect.try({
+        try: () => result.kind === 'authenticated' ? authenticated(result.subject, 'dpop') : result,
+        catch: (cause) => cause,
       })),
-      Effect.catchDefect(Effect.fail),
-      Effect.catch(unavailable),
+      Effect.catch((cause) => Effect.succeed(unavailable(cause))),
     );
   });
 
-  return (request, resource, environment = process.env, verifiedSession) => runServerEffect(
+  return (request, resource, environment = process.env, verifiedSession) => runPromise(
     authenticate(request, resource, environment, verifiedSession),
   );
 }

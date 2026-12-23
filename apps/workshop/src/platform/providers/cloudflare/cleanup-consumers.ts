@@ -2,6 +2,7 @@ import 'server-only';
 
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
@@ -286,7 +287,7 @@ function consumeCleanupBatch<Service, Data>(
       message.ack();
     }).pipe(
       // A delivery that throws is retried and reported like one that fails.
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.catch((error) => Effect.sync(() => {
         reportWorkshopFailure(error, {
           ...failureContext(error),

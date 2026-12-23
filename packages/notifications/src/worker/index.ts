@@ -1,8 +1,9 @@
 import 'server-only';
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
+import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
-import { parseAuthOriginRuntimeConfigSchema, readAuthSessionRuntimeConfig, type AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
+import { parseAuthOriginRuntimeConfigSchema, parseAuthSessionRuntimeConfigSchema, type AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK, readRequestSession } from '@daoyuan/auth/session/server';
 import {
   NOTIFICATION_ERROR_HTTP_STATUS,
@@ -14,14 +15,16 @@ import {
   type NotificationAdministrationBackend,
   type NotificationErrorCode,
 } from '@daoyuan/notifications/contracts';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { failureIdHeaderEntries } from '@daoyuan/monitoring/failure-reference';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
+import { failureIdHeaderEntries, readRayIdHeader } from '@daoyuan/monitoring/failure-reference';
 
-import { logNotificationFailure } from './diagnostics';
+import { logNotificationFailure, type NotificationSocketChannel } from './diagnostics';
 import { NotificationFeed, notificationAccountKey } from './feed';
 import { forwardFeedResult } from './feed-result';
-import { CONNECT_ACCOUNT_HEADER, CONNECT_EXPIRES_HEADER, CONNECT_PROTOCOL_HEADER } from './socket-object';
+import { CONNECT_ACCOUNT_HEADER, CONNECT_EXPIRES_HEADER, CONNECT_PROTOCOL_HEADER, CONNECT_RAY_HEADER } from './socket-object';
 import { issueNotificationTicket, verifyNotificationTicket } from './ticket';
 import { NotificationUser } from './user';
 
@@ -43,17 +46,37 @@ function errorResponse(code: NotificationErrorCode, failureId?: string): Respons
   });
 }
 
+/** Names the variables only; a value may be a secret. */
+class NotificationConfigurationInvalid extends Data.TaggedError('NotificationConfigurationInvalid')<{
+  readonly reason: 'origin-invalid' | 'session-invalid';
+  readonly invalidVariables: readonly string[];
+}> {}
+
 let configuration: Configuration | undefined;
 
 /** Bindings are fixed for an isolate's life, so each one validates them once. */
-function readConfiguration(environment: NotificationWorkerEnvironment): Configuration {
+const readConfiguration = Effect.fnUntraced(function* (environment: NotificationWorkerEnvironment) {
   if (configuration) return configuration;
   const variables = environment as Readonly<Record<string, string | undefined>>;
-  const { config: origin } = parseAuthOriginRuntimeConfigSchema(variables);
-  if (!origin) throw new Error('Notification origin configuration is invalid');
-  configuration = { session: readAuthSessionRuntimeConfig(variables), origin: origin.authOrigin };
+  const origin = parseAuthOriginRuntimeConfigSchema(variables);
+  if (!origin.config) {
+    return yield* new NotificationConfigurationInvalid({ reason: 'origin-invalid', invalidVariables: origin.invalidVariables });
+  }
+  const session = parseAuthSessionRuntimeConfigSchema(variables);
+  if (!session.config) {
+    return yield* new NotificationConfigurationInvalid({ reason: 'session-invalid', invalidVariables: session.invalidVariables });
+  }
+  configuration = { session: session.config, origin: origin.config.authOrigin };
   return configuration;
-}
+}, withFailurePhase('notification_configuration_read'));
+
+/** What a failure record says about its request; the account joins once a session or ticket named it. */
+type GatewayRequest = {
+  readonly operation: 'connect' | 'ticket';
+  readonly channel?: NotificationSocketChannel;
+  readonly rayId: string | undefined;
+  account?: string;
+};
 
 const readCookieIdentity = Effect.fn('notifications.read-cookie-identity')(function* (
   request: Request,
@@ -68,7 +91,7 @@ const readCookieIdentity = Effect.fn('notifications.read-cookie-identity')(funct
     account: notificationAccountKey(environment, session.session.id),
     expiresAt: session.session.expiresAt * 1_000,
   };
-});
+}, withFailurePhase('notification_session_read'));
 
 function readTicketProtocol(request: Request): string | null {
   const protocols = request.headers.get('Sec-WebSocket-Protocol')?.split(',').map((value) => value.trim()) ?? [];
@@ -79,67 +102,83 @@ function readTicketProtocol(request: Request): string | null {
 const connectSocket = Effect.fn('notifications.connect-socket')(function* (
   request: Request,
   environment: NotificationWorkerEnvironment,
-  channel: 'feed' | 'user',
+  channel: NotificationSocketChannel,
+  gateway: GatewayRequest,
 ) {
   if (request.method !== 'GET' || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
     return new Response(null, { status: 426, headers: NO_STORE });
   }
-  const config = readConfiguration(environment);
+  const config = yield* readConfiguration(environment);
   if (request.headers.get('Origin') !== config.origin) return new Response(null, { status: 403, headers: NO_STORE });
   const ticket = readTicketProtocol(request);
   const identity = ticket === null
     ? yield* readCookieIdentity(request, environment, config)
     : yield* verifyNotificationTicket(ticket, config.session.sessionSecret, Date.now());
   if (!identity) return new Response(null, { status: 401, headers: NO_STORE });
-  const stub = channel === 'feed'
-    ? feedOf(environment)
-    : environment.NOTIFICATION_USER.get(environment.NOTIFICATION_USER.idFromString(identity.account));
-  return yield* portStep(() => stub.fetch(new Request('https://notifications.internal/connect', {
-    headers: {
-      Upgrade: 'websocket',
-      [CONNECT_ACCOUNT_HEADER]: identity.account,
-      [CONNECT_EXPIRES_HEADER]: String(identity.expiresAt),
-      ...(ticket === null ? {} : { [CONNECT_PROTOCOL_HEADER]: 'ticket' }),
-    },
-  })));
+  gateway.account = identity.account;
+  return yield* portStep(() => {
+    const stub = channel === 'feed'
+      ? feedOf(environment)
+      : environment.NOTIFICATION_USER.get(environment.NOTIFICATION_USER.idFromString(identity.account));
+    return stub.fetch(new Request('https://notifications.internal/connect', {
+      headers: {
+        Upgrade: 'websocket',
+        [CONNECT_ACCOUNT_HEADER]: identity.account,
+        [CONNECT_EXPIRES_HEADER]: String(identity.expiresAt),
+        ...(gateway.rayId === undefined ? {} : { [CONNECT_RAY_HEADER]: gateway.rayId }),
+        ...(ticket === null ? {} : { [CONNECT_PROTOCOL_HEADER]: 'ticket' }),
+      },
+    }));
+  }).pipe(withFailurePhase('notification_socket_accept'));
 });
 
 const issueTicket = Effect.fn('notifications.issue-ticket')(function* (
   request: Request,
   environment: NotificationWorkerEnvironment,
+  gateway: GatewayRequest,
 ) {
   if (request.method !== 'POST') return errorResponse('INVALID_REQUEST');
-  const config = readConfiguration(environment);
+  const config = yield* readConfiguration(environment);
   if (request.headers.get('Origin') !== config.origin) return errorResponse('FORBIDDEN');
   const identity = yield* readCookieIdentity(request, environment, config);
   if (!identity) return errorResponse('UNAUTHENTICATED');
-  const ticket = yield* portStep(() => issueNotificationTicket(identity, config.session.sessionSecret, Date.now()));
+  gateway.account = identity.account;
+  const ticket = yield* portStep(() => issueNotificationTicket(identity, config.session.sessionSecret, Date.now())).pipe(
+    withFailurePhase('notification_ticket_issue'),
+  );
   return Response.json(notificationTicketCodec.encode({ ticket }), { headers: NO_STORE });
 });
 
-function routeNotificationRequest(
-  request: Request,
-  environment: NotificationWorkerEnvironment,
-  pathname: string,
-): Effect.Effect<Response, unknown> | null {
-  if (pathname === NOTIFICATION_PATHS.feed) return connectSocket(request, environment, 'feed');
-  if (pathname === NOTIFICATION_PATHS.user) return connectSocket(request, environment, 'user');
-  if (pathname === NOTIFICATION_PATHS.ticket) return issueTicket(request, environment);
-  return null;
+/** The channel a socket path opens, or undefined for any other path. */
+function socketChannel(pathname: string): NotificationSocketChannel | undefined {
+  if (pathname === NOTIFICATION_PATHS.feed) return 'feed';
+  return pathname === NOTIFICATION_PATHS.user ? 'user' : undefined;
 }
 
-/** Browser entry at the main origin. Only upgrades and tickets reach it; socket frames do not. */
+/**
+ * Browser entry at the main origin. Only upgrades and tickets reach it; socket
+ * frames do not. Every failure ends here, as a 503 that names its record.
+ */
 export function handleNotificationRequest(request: Request, environment: NotificationWorkerEnvironment): Promise<Response> {
   const { pathname } = new URL(request.url);
-  const routed = routeNotificationRequest(request, environment, pathname);
-  if (routed === null) return Promise.resolve(new Response(null, { status: 404, headers: NO_STORE }));
-  return runPromise(routed.pipe(
-    // A configuration throw is as unavailable as a failed session read.
-    Effect.catchDefect(Effect.fail),
-    Effect.catch((error) => Effect.sync(() => errorResponse(
-      'UNAVAILABLE',
-      logNotificationFailure(pathname === NOTIFICATION_PATHS.ticket ? 'ticket' : 'connect', error),
-    ))),
+  const channel = socketChannel(pathname);
+  if (channel === undefined && pathname !== NOTIFICATION_PATHS.ticket) {
+    return Promise.resolve(new Response(null, { status: 404, headers: NO_STORE }));
+  }
+  const gateway: GatewayRequest = {
+    operation: channel === undefined ? 'ticket' : 'connect',
+    channel,
+    rayId: readRayIdHeader(request.headers) ?? undefined,
+  };
+  return runPromise((channel === undefined
+    ? issueTicket(request, environment, gateway)
+    : connectSocket(request, environment, channel, gateway)
+  ).pipe(
+    failWithRecordedDefects,
+    Effect.catch((error) => Effect.sync(() => {
+      const { operation, ...target } = gateway;
+      return errorResponse('UNAVAILABLE', logNotificationFailure(operation, error, target));
+    })),
   ));
 }
 

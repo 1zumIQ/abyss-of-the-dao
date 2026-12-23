@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { IDBFactory } from 'fake-indexeddb';
+import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
@@ -354,6 +354,26 @@ describe('persistent DPoP browser credential', () => {
   });
 
   it.each([
+    ['a refused database', (factory: IDBFactory) => {
+      vi.spyOn(factory, 'open').mockImplementation(() => { throw new DOMException('user text', 'SecurityError'); });
+    }, { stage: 'open', reason: 'request-failed', errorName: 'SecurityError' }],
+    ['a key the browser cannot store', () => {
+      vi.spyOn(IDBObjectStore.prototype, 'put')
+        .mockImplementation(() => { throw new DOMException('user text', 'DataCloneError'); });
+    }, { stage: 'write', reason: 'request-failed', errorName: 'DataCloneError' }],
+  ])('says which step failed for %s, without the browser text', async (_label, sabotage, cause) => {
+    const factory = new IDBFactory() as unknown as IDBFactory;
+    sabotage(factory);
+    try {
+      const failed = await createDefaultDpopStoragePort({ indexedDB: factory }).read();
+      expect(failed).toMatchObject({ kind: 'failure', reason: 'storage-unavailable', cause: { _tag: 'DpopStorageError', ...cause } });
+      expect(JSON.stringify(failed)).not.toContain('user text');
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it.each([
     ['neither SubtleCrypto nor secure randomness', {}],
     ['native keys but no secure randomness', { subtle: nativeSubtleForTest() }],
   ])('stays unavailable with %s', (_label, api) => {
@@ -438,7 +458,7 @@ describe('persistent DPoP browser credential', () => {
       if (baseline.kind !== 'success') throw new Error('Expected baseline');
       await expect(port.writeCredential(baseline.state.generation, {
         ...value, publicJwk: other.publicJwk, grant: grant(await thumbprint(other.publicJwk)),
-      })).resolves.toEqual({ kind: 'failure', reason: 'storage-unavailable' });
+      })).resolves.toMatchObject({ kind: 'failure', reason: 'storage-unavailable', cause: { stage: 'validate', reason: 'credential-rejected' } });
     });
 
     it('reads every state at the current version, and a fallback key at no lower one', async () => {
@@ -479,7 +499,7 @@ describe('persistent DPoP browser credential', () => {
       await install(factory, value);
       insecureContextCrypto();
       await expect(createDefaultDpopStoragePort({ indexedDB: factory }).read())
-        .resolves.toEqual({ kind: 'failure', reason: 'storage-unavailable' });
+        .resolves.toMatchObject({ kind: 'failure', reason: 'storage-unavailable', cause: { stage: 'validate', reason: 'native-key-unavailable' } });
       vi.unstubAllGlobals();
       await expect(createDefaultDpopStoragePort({ indexedDB: factory }).read()).resolves.toMatchObject({
         kind: 'success', state: { credential: { grant: value.grant } },
@@ -500,7 +520,7 @@ describe('persistent DPoP browser credential', () => {
       try {
         const isolated = await import('./dpop-persistence');
         await expect(isolated.createDefaultDpopStoragePort({ indexedDB: factory }).read())
-          .resolves.toEqual({ kind: 'failure', reason: 'storage-unavailable' });
+          .resolves.toMatchObject({ kind: 'failure', reason: 'storage-unavailable', cause: { _tag: 'CryptoOperationError', reason: 'CRYPTO_UNAVAILABLE' } });
       } finally {
         vi.doUnmock('@daoyuan/crypto/ed25519-keys');
       }

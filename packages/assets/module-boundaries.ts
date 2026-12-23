@@ -23,6 +23,7 @@ export default {
   ],
   allowedEdges: {
     'assets.server': [
+      'effect-kit.failure',
       'effect-kit.ports',
       'effect-kit.run',
       'monitoring.expected-rejection',

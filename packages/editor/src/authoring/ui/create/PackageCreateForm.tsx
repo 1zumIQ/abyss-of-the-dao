@@ -27,7 +27,12 @@ import {
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
 } from '@daoyuan/domain/mod-content/primitives';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
-import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../failures';
+import {
+  presentAuthoringFailureNotice,
+  workshopAuthoringFailureDetails,
+  type AuthoringFailureNotice,
+  settleAuthoringFailures,
+} from '../failures';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -97,7 +102,7 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
           }),
         ));
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           setFailure(workshopAuthoringFailureDetails(error, type === 'mod' ? 'create_mod' : 'create_dlc'));
           if (

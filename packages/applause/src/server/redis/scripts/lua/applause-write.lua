@@ -32,8 +32,9 @@ local function encode_result(data)
   return cjson.encode({ schemaVersion = SCRIPT_SCHEMA_VERSION, data = data })
 end
 
-local function failure_result()
-  return encode_result({ kind = "failure" })
+-- `reason` is one of APPLAUSE_SCRIPT_FAILURE_REASONS in contracts.ts.
+local function failure_result(reason)
+  return encode_result({ kind = "failure", reason = reason })
 end
 
 local function quota_snapshot(account, character_ids, now, reset_at)
@@ -53,7 +54,7 @@ local function quota_snapshot(account, character_ids, now, reset_at)
 end
 
 if #KEYS ~= 2 or #ARGV ~= 1 or type(ARGV[1]) ~= "string" then
-  return failure_result()
+  return failure_result("command-invalid")
 end
 
 local command_ok, command = pcall(cjson.decode, ARGV[1])
@@ -62,27 +63,29 @@ if not command_ok or type(command) ~= "table"
   or type(command.data) ~= "table"
   or type(command.data.periods) ~= "table"
   or type(command.data.increments) ~= "table" then
-  return failure_result()
+  return failure_result("command-invalid")
 end
 
 local pair_count = #command.data.increments
 if pair_count < 1 or pair_count > MAX_BATCH_CHARACTERS then
-  return failure_result()
+  return failure_result("command-invalid")
 end
 
 local now = redis_time_ms()
+if now == nil then
+  return failure_result("clock-unavailable")
+end
 local day = command.data.periods.day
 local week = command.data.periods.week
 local month = command.data.periods.month
 local year = command.data.periods.year
-if now == nil
-  or type(day) ~= "string" or type(week) ~= "string"
+if type(day) ~= "string" or type(week) ~= "string"
   or type(month) ~= "string" or type(year) ~= "string"
   or string.match(day, "^%d%d%d%d%-%d%d%-%d%d$") == nil
   or string.match(week, "^%d%d%d%d%-W%d%d$") == nil
   or string.match(month, "^%d%d%d%d%-%d%d$") == nil
   or string.match(year, "^%d%d%d%d$") == nil then
-  return failure_result()
+  return failure_result("command-invalid")
 end
 
 local ids = {}
@@ -93,22 +96,22 @@ local total_delta = 0
 for pair_index = 1, pair_count do
   local increment = command.data.increments[pair_index]
   if type(increment) ~= "table" then
-    return failure_result()
+    return failure_result("command-invalid")
   end
   local id = integer_in_range(increment.characterId, 1, MAX_SAFE)
   local delta = integer_in_range(increment.delta, 1, MAX_BATCH_DELTA)
   if id == nil or delta == nil then
-    return failure_result()
+    return failure_result("command-invalid")
   end
   local id_text = string.format("%.0f", id)
-  if seen_ids[id_text] then return failure_result() end
+  if seen_ids[id_text] then return failure_result("command-invalid") end
   seen_ids[id_text] = true
   ids[pair_index] = id
   character_ids[pair_index] = id_text
   deltas[pair_index] = delta
   total_delta = total_delta + delta
   if total_delta > MAX_BATCH_DELTA then
-    return failure_result()
+    return failure_result("command-invalid")
   end
 end
 
@@ -116,14 +119,14 @@ local day_bucket = math.floor((now + BEIJING_OFFSET_MS) / DAY_MS)
 local account_reset_at = (day_bucket + 1) * DAY_MS - BEIJING_OFFSET_MS
 local raw_account = redis.pcall("GET", KEYS[2])
 if type(raw_account) == "table" and raw_account.err ~= nil then
-  return failure_result()
+  return failure_result("account-read-failed")
 end
 local account, account_invalid = decode_account_day_state(
   raw_account,
   day_bucket
 )
 if account_invalid then
-  return failure_result()
+  return failure_result("account-state-invalid")
 end
 if account_applied_delta(account) >= ACCOUNT_THRESHOLD then
   return encode_result({
@@ -155,14 +158,14 @@ local minute = math.floor(now / MINUTE_MS)
 local batches, applied_delta = 0, 0
 if stored[1] ~= false then
   local stored_minute = integer_in_range(stored[1], 0, minute)
-  if stored_minute == nil then return failure_result() end
+  if stored_minute == nil then return failure_result("write-budget-invalid") end
   if stored_minute == minute then
     batches = integer_in_range(stored[2], 1, MAX_MINUTE_BATCHES)
     applied_delta = integer_in_range(stored[3], 1, MAX_MINUTE_DELTA)
-    if batches == nil or applied_delta == nil then return failure_result() end
+    if batches == nil or applied_delta == nil then return failure_result("write-budget-invalid") end
   end
 elseif stored[2] ~= false or stored[3] ~= false then
-  return failure_result()
+  return failure_result("write-budget-invalid")
 end
 
 if batches + 1 > MAX_MINUTE_BATCHES or applied_delta + total_delta > MAX_MINUTE_DELTA then
@@ -184,7 +187,7 @@ for index = 1, pair_count do
   for count_index, dimension in ipairs(COUNT_DIMENSIONS) do
     local flat_index = BUDGET_FIELD_COUNT + (index - 1) * #COUNT_DIMENSIONS + count_index
     local old = stored[flat_index] == false and 0 or integer_in_range(stored[flat_index], 0, MAX_SAFE)
-    if old == nil or old + delta > MAX_SAFE then return failure_result() end
+    if old == nil or old + delta > MAX_SAFE then return failure_result("stored-count-invalid") end
     local updated = old + delta
     writes[#writes + 1] = fields[flat_index]
     writes[#writes + 1] = string.format("%.0f", updated)

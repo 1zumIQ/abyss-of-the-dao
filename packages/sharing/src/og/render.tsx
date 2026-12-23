@@ -23,6 +23,7 @@ import {
   type ShareLandingPayload,
 } from '@daoyuan/sharing/domain';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { storedShare, type ShareReader, type SharePayload } from '@daoyuan/sharing/server';
 import { ogMessages } from './messages';
@@ -104,6 +105,8 @@ export type ShareOgHandlerOptions = {
   reportRejection(reason: ShareOgRejection): void;
   siteName: string;
   siteAvatarUrl: string;
+  /** Records why an image was not made and returns the ID its 500 carries. */
+  reportFailure(error: unknown): string;
   responseHeaders: Readonly<{
     success: Readonly<Record<string, string>>;
     error: Readonly<Record<string, string>>;
@@ -675,65 +678,70 @@ export function createShareOgHandler(options: ShareOgHandlerOptions) {
   const {
     ImageResponse,
     findCharacter,
-    loadFonts,
+    reportFailure,
     responseHeaders,
     siteAvatarUrl,
     siteName,
   } = options;
-  const ogErrorResponse = (body: string, status: 400 | 404 | 500): Response => new Response(body, {
+  const ogErrorResponse = (body: string, status: 400 | 404 | 500, failureId?: string): Response => new Response(body, {
     status,
-    headers: { ...responseHeaders.error },
+    headers: { ...responseHeaders.error, ...(failureId === undefined ? {} : { [FAILURE_ID_HEADER]: failureId }) },
+  });
+  // Each read names itself in the failure it raises.
+  const readShare = Effect.fn('sharing.og.read-share')((id: string) => portStep(() => options.store.get(id)));
+  const loadFonts = Effect.fn('sharing.og.load-fonts')(() => portStep(() => options.loadFonts()));
+  const readCharacter = Effect.fn('sharing.og.read-character')((version: VersionKey, name: string) => (
+    portStep(() => findCharacter(version, name))
+  ));
+
+  const respond = Effect.fn('sharing.og.respond')(function* (request: Request) {
+    const origin = options.resolveOrigin(request);
+    const resolvedSiteAvatarUrl = resolveImageUrl(origin, siteAvatarUrl) ?? siteAvatarUrl;
+    const query = new URL(request.url).searchParams;
+    const shareId = normalizeShareId(query.get('share'));
+    const storedPayload = shareId ? yield* readShare(shareId) : null;
+    const locale = ogLocale(query, storedPayload);
+    const t: OgTranslate = (key, parameters) => translate(ogMessages, locale, key, parameters);
+
+    if (query.get('expired') === '1' || (shareId && !storedPayload)) {
+      const fonts = yield* loadFonts();
+      return new ImageResponse(
+        renderExpiredShareOg({ siteAvatarUrl: resolvedSiteAvatarUrl, siteName, t }),
+        getImageResponseOptions(fonts, responseHeaders.success),
+      );
+    }
+
+    const direct = storedPayload ? null : directOgPayload(query);
+    if (typeof direct === 'string') {
+      options.reportRejection(direct);
+      return ogErrorResponse(OG_REJECTIONS[direct], 400);
+    }
+    const subject = storedPayload
+      ? yield* storedShare(storedPayload, findCharacter)
+      : direct && { payload: direct, character: yield* readCharacter(direct.version, direct.name) };
+    if (!subject?.character) return ogErrorResponse('Character not found', 404);
+    const { character, payload: { message, fragment, portrait, rev } } = subject;
+
+    const imageUrl = characterPrimaryPortraitFor(character, portrait)?.og.url ?? '';
+    const fullImageUrl = resolveImageUrl(origin, imageUrl);
+    const customMessage = message ?? t('defaultShareMessage');
+    const fonts = yield* loadFonts();
+
+    return new ImageResponse(
+      rev === 2
+        ? renderDiscordFragmentOg({ character, fullImageUrl, message: customMessage, fragment, siteAvatarUrl: resolvedSiteAvatarUrl, siteName, t })
+        : renderDiscordDefaultOg({ character, fullImageUrl, message: customMessage, siteAvatarUrl: resolvedSiteAvatarUrl, siteName, t }),
+      getImageResponseOptions(fonts, responseHeaders.success)
+    );
   });
 
   return {
-    GET(request: Request): Promise<Response> {
-      return runPromise(Effect.gen(function* () {
-        const origin = options.resolveOrigin(request);
-        const resolvedSiteAvatarUrl = resolveImageUrl(origin, siteAvatarUrl) ?? siteAvatarUrl;
-        const query = new URL(request.url).searchParams;
-        const shareId = normalizeShareId(query.get('share'));
-        const storedPayload = shareId ? yield* portStep(() => options.store.get(shareId)) : null;
-        const locale = ogLocale(query, storedPayload);
-        const t: OgTranslate = (key, parameters) => translate(ogMessages, locale, key, parameters);
-
-        if (query.get('expired') === '1' || (shareId && !storedPayload)) {
-          const fonts = yield* portStep(() => loadFonts());
-          return new ImageResponse(
-            renderExpiredShareOg({ siteAvatarUrl: resolvedSiteAvatarUrl, siteName, t }),
-            getImageResponseOptions(fonts, responseHeaders.success),
-          );
-        }
-
-        const direct = storedPayload ? null : directOgPayload(query);
-        if (typeof direct === 'string') {
-          options.reportRejection(direct);
-          return ogErrorResponse(OG_REJECTIONS[direct], 400);
-        }
-        const subject = storedPayload
-          ? yield* storedShare(storedPayload, findCharacter)
-          : direct && { payload: direct, character: yield* portStep(() => findCharacter(direct.version, direct.name)) };
-        if (!subject?.character) return ogErrorResponse('Character not found', 404);
-        const { character, payload: { message, fragment, portrait, rev } } = subject;
-
-        const imageUrl = characterPrimaryPortraitFor(character, portrait)?.og.url ?? '';
-        const fullImageUrl = resolveImageUrl(origin, imageUrl);
-        const customMessage = message ?? t('defaultShareMessage');
-        const fonts = yield* portStep(() => loadFonts());
-
-        return new ImageResponse(
-          rev === 2
-            ? renderDiscordFragmentOg({ character, fullImageUrl, message: customMessage, fragment, siteAvatarUrl: resolvedSiteAvatarUrl, siteName, t })
-            : renderDiscordDefaultOg({ character, fullImageUrl, message: customMessage, siteAvatarUrl: resolvedSiteAvatarUrl, siteName, t }),
-          getImageResponseOptions(fonts, responseHeaders.success)
-        );
-      }).pipe(
-        Effect.catchDefect(Effect.fail),
-        Effect.catch((e: unknown) => Effect.sync(() => {
-          console.error(e);
-          return ogErrorResponse('Failed to generate image', 500);
-        })),
-      ));
-    },
+    // The inner run keeps the failed step's name with its error for the reporter.
+    GET: (request: Request): Promise<Response> => runPromise(portStep(() => runPromise(respond(request))).pipe(
+      Effect.catch((error) => Effect.sync(() => (
+        ogErrorResponse('Failed to generate image', 500, reportFailure(error))
+      ))),
+    )),
   };
 }
 

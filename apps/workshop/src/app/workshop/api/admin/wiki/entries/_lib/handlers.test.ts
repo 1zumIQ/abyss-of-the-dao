@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import { wikiEntryDocumentCodec } from '@daoyuan/content/wiki-dataset';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { readWikiEntryRevisionDocument } from '@daoyuan/wiki-authoring/publication';
@@ -173,8 +174,10 @@ function get(path = `entries/${entryId}`) {
   return workshopRequest(`/workshop/api/admin/wiki/${path}`);
 }
 
+const reporter = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks();
+  installWorkshopFailureReporter(reporter);
   editor.readWikiEntryEditorState.mockResolvedValue(state());
   editor.readWikiEntryHistory.mockResolvedValue([{
     ...revision, title: 'Sect', sourceVersion: '1.0.0', actorName: 'Editor', contentAuthorName: 'Editor',
@@ -347,6 +350,11 @@ describe('Wiki entry revision selection', () => {
     );
 
     expect(response.status).toBe(503);
+    expect(reporter).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ _tag: 'WikiEntrySourceUnavailable', reason: 'release_not_listed' }),
+      expect.objectContaining({ operation: 'select_wiki_entry_revision', httpStatus: 503 }),
+      expect.any(Request),
+    );
     expect(revisions.saveWikiEntryRevision).not.toHaveBeenCalled();
     expect(subject.requestPublication).not.toHaveBeenCalled();
   });
@@ -449,10 +457,14 @@ describe('Wiki entry editor reads', () => {
       readPublishedRevision: vi.fn(async () => { throw new Error('kv unavailable'); }),
     });
 
-    const response = await subject.http.getEntry(get(), entryParams);
+    const request = get();
+    const response = await subject.http.getEntry(request, entryParams);
 
     expect(wikiEntryEditorResponseSchema.parse(await response.json()).data)
       .toMatchObject({ source: null, published: 'unknown', head: { content } });
+    for (const operation of ['load_wiki_entry_source', 'read_wiki_published_revision']) {
+      expect(reporter).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ operation }), request);
+    }
   });
 
   it('heads a work\'s entries with the work and names them by the highest available release', async () => {

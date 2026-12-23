@@ -138,6 +138,8 @@ describe('/share/[id] page', () => {
   });
 
   it('renders ready short shares as the background gallery without client navigation', async () => {
+    // These pages read no configured Applause store, so each render notes the missing rankings.
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     mockResolveCachedShortShareLanding.mockResolvedValueOnce(readyResult);
 
     renderSharePage(await ShareIdPage({

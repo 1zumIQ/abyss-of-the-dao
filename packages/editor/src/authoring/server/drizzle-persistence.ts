@@ -240,13 +240,14 @@ export const persistNextVersionDraft = Effect.fn('editor.persist-next-version-dr
     ))[0];
     if (!release) return failure('PACKAGE_RELEASE_DATA_INVALID');
 
-    const projectedDraft = yield* readPackageReleaseDraft(savepoint, {
+    const released = yield* readPackageReleaseDraft(savepoint, {
       packageRecordId: record.packageRecordId,
       packageId: lockedPackage.packageId,
       packageType: lockedPackage.packageType,
       baseReleaseId: release.releaseId,
     });
-    if (!projectedDraft) return failure('PACKAGE_RELEASE_DATA_INVALID');
+    if (!released.ok) return released;
+    const projectedDraft = released.value;
     try {
       requireWorkshopAuthoringDraftSectionSizes(projectedDraft);
     } catch (cause) {

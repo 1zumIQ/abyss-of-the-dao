@@ -48,14 +48,19 @@ const failureMessages: Partial<Record<WorkshopAuthoringErrorCode, string>> = {
   PROFILE_USAGE_NOT_FOUND: 'The Workshop publisher usage record does not exist',
 };
 
+/** The Authoring error a persistence refusal stands for. */
+export function authoringPersistenceError({ cause, check, code }: Omit<PersistenceFailure, 'ok'>): WorkshopAuthoringError {
+  return new WorkshopAuthoringError(code, failureMessages[code] ?? workshopAuthoringErrorPresentation[code].message, {
+    cause,
+    ...(check === undefined ? {} : { check }),
+  });
+}
+
 export function unwrapWorkshopAuthoringPersistenceResult<Value>(
   result: PersistenceResult<Value>,
 ): Value {
   if (result.ok) return result.value;
-  throw new WorkshopAuthoringError(result.code, failureMessages[result.code] ?? workshopAuthoringErrorPresentation[result.code].message, {
-    cause: result.cause,
-    ...(result.check === undefined ? {} : { check: result.check }),
-  });
+  throw authoringPersistenceError(result);
 }
 
 export type CreatePackageDraftRecord = Readonly<{

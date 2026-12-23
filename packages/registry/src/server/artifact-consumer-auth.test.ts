@@ -167,7 +167,7 @@ describe('artifact consumer authentication composition', () => {
       }),
       resource,
       environment,
-    )).resolves.toEqual({ kind: 'unavailable' });
+    )).resolves.toMatchObject({ kind: 'unavailable', cause: { reason: 'dpop_verifier_missing' } });
   });
 
   it('authenticates a verified operator Bearer as its own principal before Cookie or DPoP', async () => {
@@ -241,6 +241,6 @@ describe('artifact consumer authentication composition', () => {
       request(),
       resource,
       { ...environment, CONSUMER_SUBJECT_HMAC_SECRET: 'invalid' },
-    )).resolves.toEqual({ kind: 'unavailable' });
+    )).resolves.toMatchObject({ kind: 'unavailable', cause: { reason: 'subject_configuration_invalid' } });
   });
 });

@@ -12,7 +12,7 @@ import { WorkshopPreviewProvider } from './WorkshopPreviewProvider';
 
 type PreviewBoundaryProps = ComponentProps<typeof WorkshopPreviewSessionBoundary>;
 const binding = vi.hoisted(() => ({
-  authorization: undefined as PreviewBoundaryProps['artifactAuthorization'],
+  authorization: undefined as PreviewBoundaryProps['artifactAuthorization'] | undefined,
 }));
 const auth = vi.hoisted(() => ({
   facade: {

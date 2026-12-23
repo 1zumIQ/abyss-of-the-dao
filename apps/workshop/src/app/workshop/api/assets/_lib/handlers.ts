@@ -121,6 +121,7 @@ const privatePreviewResponse = Effect.fn('workshop.api.private-preview-response'
 type DynamicParameter = Readonly<Record<string, string>>;
 type WorkshopAssetHandlerDependencies<Operations> = Readonly<{
   environment: Readonly<Record<string, string | undefined>>;
+  /** The installed Workshop reporter by default. */
   reportFailure?: WorkshopHttpFailureReporter;
   /** Runs once, on the first request that passes the zone, origin and request checks. */
   createOperations: () => Operations;
@@ -149,7 +150,7 @@ function respondAssetRoute<Result extends Response | null>(
     subsystem: 'assets',
     operation,
     project: projectWorkshopAssetError,
-    reporter: dependencies.reportFailure ?? (() => undefined),
+    ...(dependencies.reportFailure === undefined ? {} : { reporter: dependencies.reportFailure }),
   });
 }
 

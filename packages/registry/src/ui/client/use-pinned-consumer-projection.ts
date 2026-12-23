@@ -17,7 +17,10 @@ import type {
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@daoyuan/domain/registry/consumer-failure';
-import { workshopClientFailureDetails } from '@daoyuan/workshop-observability/browser-reporter';
+import {
+  reportUnfiledWorkshopClientFailure,
+  workshopClientFailureDetails,
+} from '@daoyuan/workshop-observability/browser-reporter';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import {
   consumerDirectoryPageCodec,
@@ -182,12 +185,12 @@ function usePinnedConsumerProjection<Kind extends ConsumerPageKind>(
       },
       catch: (cause) => cause,
     })),
-    // Every failed read settles from the pinned cache or the server projection;
-    // the session records and reports the Registry's own failures.
+    // Every failed read settles from the pinned cache or the server projection.
+    // The session files the Registry's own failures; one it did not see is reported here.
     Effect.catch((error) => Effect.sync(() => {
-      const failure = workshopClientFailureDetails(error, {
-        subsystem: 'registry', operation: 'query_consumer_registry',
-      });
+      const context = { subsystem: 'registry', operation: 'query_consumer_registry' } as const;
+      reportUnfiledWorkshopClientFailure(error, context);
+      const failure = workshopClientFailureDetails(error, context);
       const cached = pinnedSession.rememberFailure(routeKey, query.kind);
       if (cached !== null) {
         const projection = cached.result === null
@@ -300,7 +303,8 @@ function usePinnedConsumerProjection<Kind extends ConsumerPageKind>(
       status: retrying ? 'loading' : current.status,
       interactive: false,
       retry,
-      unavailable: current.projection === null && registryStatus === 'failed' && !retrying,
+      // A failed query is no answer: it never says the resource is missing.
+      unavailable: current.projection === null && current.status === 'failed' && !retrying,
     });
   }
 

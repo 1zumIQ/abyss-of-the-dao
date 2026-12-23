@@ -135,6 +135,7 @@ function readTextChunk(chunk: RawChunk): Readonly<{ keyword: string; text: strin
     const text = rest.subarray(translatedEnd + 1);
     return { keyword, text: (compressed ? inflateSync(text) : Buffer.from(text)).toString('utf8') };
   } catch {
+    // A chunk that does not inflate is unreadable, which the card reader lists as a problem.
     return null;
   }
 }

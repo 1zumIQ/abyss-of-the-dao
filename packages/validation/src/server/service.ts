@@ -24,6 +24,7 @@ import {
 } from '@daoyuan/rules/findings';
 import * as Clock from 'effect/Clock';
 import { v7 as uuidV7 } from 'uuid';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import { withFailurePhase } from '@daoyuan/monitoring/effect';
@@ -310,7 +311,7 @@ export function createWorkshopValidationService<Transaction>(
       )).pipe(withFailurePhase('validation_execution'));
       return yield* finishAttempt(execution, settleOnly, executionId, stepAttempt, finalAttempt);
     }).pipe(
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.tapError((error) => Effect.sync(() => {
         // A failure the step retries is otherwise unseen, so report it before
         // the framework serializes the error and loses its original cause chain.

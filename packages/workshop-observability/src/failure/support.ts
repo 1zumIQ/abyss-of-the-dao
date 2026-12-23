@@ -61,6 +61,7 @@ function workshopBrowserRelease(): string | undefined {
   try {
     return process.env.__VINEXT_BUILD_ID;
   } catch {
+    // Without the build-time replacement a browser has no `process`; the report names no release.
     return undefined;
   }
 }

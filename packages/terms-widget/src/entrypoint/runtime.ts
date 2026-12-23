@@ -7,6 +7,7 @@ import { getHostLocale } from '@daoyuan/i18n/browser';
 import { windowTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { termWidgetText } from '../messages';
 import {
+  createConsoleHostFailureReporter,
   createHostOperationScope,
   createSurfaceFailureReporter,
   readHostOperationEnding,
@@ -20,6 +21,7 @@ import {
   type TavernBridge,
 } from '../adapters/silly-tavern/tavern-window-bridge';
 import { loadTermIndex } from '../installation/term-index-load';
+import { createTermWidgetFailureReport } from '../installation/widget-failures';
 import { shouldAutoInstallOnSurface } from '../installation/auto-install-surface';
 import {
   resolveTrustedEmbedOrigins,
@@ -496,6 +498,7 @@ class DaoModalFrameElement extends HTMLElement {
     if (this.isConnected) {
       this.startLoad();
     }
+    if (source.kind === 'rejected') this.logUnavailable(source.reason, { src });
     return source.kind === 'accepted';
   }
 
@@ -672,18 +675,19 @@ class DaoModalFrameElement extends HTMLElement {
     this.clearFrameLoadTimeout();
     this.setIframeCloseSurface(false);
     this.render();
-    // The widget has no remote reporter; keep the evidence in the local console.
-    console.warn(
-      '[daoyuan-term-widget] The DaoYuan content frame could not load.',
-      {
-        ...formatEmbedFrameEvidence(reason, this.evidence, {
-          src: this.src,
-          readyTimeoutMs: this.frameReadyTimeoutMs,
-        }),
-        ...(regional ? { regionalMarker: 'restricted' } : {}),
-      },
-    );
+    this.logUnavailable(reason, { src: this.src, ...(regional ? { regionalMarker: 'restricted' } : {}) });
   };
+
+  /** The frame has no remote reporter, so its evidence stays in the local console. */
+  private logUnavailable(
+    reason: EmbedFrameFailureReason,
+    { src, ...facts }: Readonly<{ src: string; regionalMarker?: 'restricted' }>,
+  ): void {
+    console.warn('[daoyuan-term-widget] The DaoYuan content frame could not load.', {
+      ...formatEmbedFrameEvidence(reason, this.evidence, { src, readyTimeoutMs: this.frameReadyTimeoutMs }),
+      ...facts,
+    });
+  }
 
   /**
    * The Wiki detail route has no denial document, so on a network the main
@@ -1484,7 +1488,6 @@ async function installInstance(options: InstallOptions, isDefault: boolean): Pro
 
   const activeBridge = isDefault ? defaultBridge() : options.tavernBridge ?? readTavernBridge(window);
   const { helper: tavernHelper, useBridge } = createWidgetTavernHelper(activeBridge, window);
-  const scanScope: ScanScope = { root, scanRules, tavernHelper };
   const id = `dao-widget-${state.nextInstanceId += 1}`;
   const { appOrigin } = index;
   const allowedOrigins = resolveTrustedEmbedOrigins({
@@ -1538,7 +1541,12 @@ async function installInstance(options: InstallOptions, isDefault: boolean): Pro
   };
 
   // Owns this instance's host subscriptions and Workshop entry reads.
-  const scope = createHostOperationScope({ operation: 'term widget instance', timers: options.timers });
+  const scope = createHostOperationScope({
+    operation: 'term widget instance', reporter: instanceFailureReporter, timers: options.timers,
+  });
+  const scanScope: ScanScope = {
+    root, scanRules, tavernHelper, reportFailure: createTermWidgetFailureReport(scope),
+  };
   const eventBridge = createTavernEventBridge(scope, tavernHelper);
 
   const highlightController = createStreamingHighlightController({
@@ -1790,7 +1798,12 @@ export function uninstall(instanceId?: string): void {
   }
 }
 
-/** Starts an install operation, which `uninstall()` cancels until the install commits an instance. */
+/**
+ * An installed instance works on without what failed, so its failures stay in
+ * the Console and never reach the consented reporter.
+ */
+const instanceFailureReporter = createConsoleHostFailureReporter('DaoYuan Term Widget');
+
 /**
  * Install failures, such as an unreachable or invalid term index, leave the
  * page without highlighting. The Console line prints the trace that the
@@ -1801,6 +1814,7 @@ const installFailureReporter = createSurfaceFailureReporter({
   start: () => globalThis.window,
 });
 
+/** Starts an install operation, which `uninstall()` cancels until the install commits an instance. */
 function beginInstall(timers: TimerPort | undefined): HostOperationScope {
   const operation = createHostOperationScope({ operation: 'term widget install', reporter: installFailureReporter, timers });
   pendingInstalls.add(operation);
@@ -2111,6 +2125,8 @@ function lookupRegisteredRecord(
 function openEmbedFromPopoverRecord(record: TermPopoverRecord, anchor: HTMLElement, popover: HTMLElement): void {
   const trusted = resolveTrustedPopoverEmbed(record, popover);
   if (!trusted) {
+    // The popover offered this page, so its record or trusted origin left with a newer entry index.
+    console.warn('[daoyuan-term-widget] The term’s page is no longer available to open.');
     removeTermPopoverSurface(popover);
     return;
   }

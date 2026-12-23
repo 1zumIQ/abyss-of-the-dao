@@ -52,8 +52,7 @@ export function createPublishedTrustedCardManifestLoader(
       { concurrency: 'unbounded' },
     ).pipe(
       Effect.map(cards => trustedCatalogSnapshotDataSchemaV2.shape.cardManifests.parse(cards)),
-      Effect.catchDefect(Effect.fail),
-      Effect.tapError(() => Effect.sync(() => {
+      Effect.onError(() => Effect.sync(() => {
         cardManifests = undefined;
       })),
     ));

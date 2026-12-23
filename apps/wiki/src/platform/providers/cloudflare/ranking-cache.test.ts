@@ -74,8 +74,8 @@ describe('Wiki Cloudflare ranking cache', () => {
     await expect(otherInstance.getFull(PERIODS)).resolves.toBeUndefined();
   });
 
-  it('treats malformed or invalid cached snapshots as misses and ignores failed writes', async () => {
-    let response = new Response('invalid JSON');
+  it('treats an outdated cached shape as a miss and rejects when the cache itself fails, so its owner notes it', async () => {
+    let response = Response.json({ schemaVersion: APPLAUSE_SCHEMA_VERSION });
     vi.stubGlobal('caches', {
       default: {
         match: async () => response.clone(),
@@ -83,18 +83,9 @@ describe('Wiki Cloudflare ranking cache', () => {
       },
     });
     const cache = createWikiProviderRankingCache({ environment: 'preview', now });
-    await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
-    response = Response.json({ schemaVersion: APPLAUSE_SCHEMA_VERSION });
     await expect(cache.getFull(PERIODS)).resolves.toBeUndefined();
-    await expect(cache.setWeekly(weeklySnapshot())).resolves.toBeUndefined();
-    await expect(cache.setFull(fullSnapshot())).resolves.toBeUndefined();
-  });
-  it('keeps reads and writes best effort without a Workers cache', async () => {
-    vi.stubGlobal('caches', undefined);
-    const cache = createWikiProviderRankingCache({ environment: 'preview', now });
-    await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
-    await expect(cache.getFull(PERIODS)).resolves.toBeUndefined();
-    await expect(cache.setWeekly(weeklySnapshot())).resolves.toBeUndefined();
-    await expect(cache.setFull(fullSnapshot())).resolves.toBeUndefined();
+    response = new Response('invalid JSON');
+    await expect(cache.getWeekly(PERIODS.week)).rejects.toThrow(SyntaxError);
+    await expect(cache.setWeekly(weeklySnapshot())).rejects.toThrow('cache unavailable');
   });
 });

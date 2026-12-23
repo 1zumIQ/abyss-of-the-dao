@@ -8,6 +8,7 @@ import {
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { markWorkflowStep } from '@daoyuan/monitoring/invocation';
@@ -131,7 +132,7 @@ class WikiPublicationWorkflowBase extends WorkflowEntrypoint<CloudflareEnv, unkn
       return run;
     }).pipe(
       // A thrown failure is reported and rethrown like a rejected one.
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.tapError((error) => Effect.sync(() => {
         reportWorkshopFailure(error, {
           boundary: 'workflow',

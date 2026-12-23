@@ -37,6 +37,7 @@ export function readForwardedFailureId(diagnostics: unknown): string | undefined
     const value: unknown = Reflect.get(diagnostics, FORWARDED_FAILURE_ID_FIELD);
     return isHostTraceId(value) ? value : undefined;
   } catch {
+    // Diagnostics from another realm that cannot be read forward no ID.
     return undefined;
   }
 }
@@ -52,6 +53,7 @@ function* candidateWindows(start: Window | undefined): Generator<Window> {
     try {
       parent = current.parent;
     } catch {
+      // A parent this window may not read ends the search.
       return;
     }
     current = parent === current ? undefined : parent;
@@ -127,6 +129,7 @@ export function createSurfaceFailureReporter(options: SurfaceFailureReporterOpti
       start = options.start();
       surfaceDiagnostics = options.diagnostics?.();
     } catch {
+      // A closed surface has no window to forward from; the Console already has the failure.
       return;
     }
     const diagnostics = report.diagnostics === undefined && surfaceDiagnostics === undefined

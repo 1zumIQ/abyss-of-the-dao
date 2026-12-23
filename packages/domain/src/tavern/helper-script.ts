@@ -358,6 +358,7 @@ export function readTavernHelperCharacterScriptCollectionV1(
     try {
       record = Object.fromEntries(settings as Iterable<readonly [PropertyKey, unknown]>);
     } catch {
+      // Not Helper's array of pairs: the scripts are unreadable, which null states.
       return null;
     }
   }

@@ -23,7 +23,7 @@ function workshopCoreOriginalsReader(): WorkshopPreviewCoreOriginalsReader {
     fetch: (url, init) => globalThis.fetch(url, init),
     digestSha256Hex,
   });
-  return (card) => reader.load(card);
+  return reader.load;
 }
 
 /** Testable entry seam; production uses the build-root-only Registry acceptor. */

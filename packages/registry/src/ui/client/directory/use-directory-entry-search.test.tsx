@@ -124,6 +124,7 @@ describe('directory entry search', () => {
     expect(view.result.current.checked).toBe(9);
     expect(view.result.current.remaining).toBe(0);
     expect(view.result.current.failed).toBe(5);
+    expect(view.result.current.failure).toMatchObject({ operation: 'load_release_document', packageId: idAt(1) });
     expect(idsOf(view.result.current.items)).toEqual([idAt(0), idAt(5), idAt(9)]);
   });
 

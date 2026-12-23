@@ -121,6 +121,7 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
 
   /** The names of these entries in their works' releases; an unreadable release leaves its names out. */
   const entryNames = Effect.fn('workshop.api.entry-names')(function* (
+    request: Request,
     entries: readonly Readonly<{ entryId: string; packageId: string; version: string }>[],
   ): Effect.fn.Return<ReadonlyMap<string, Readonly<{ name: string; kind: WikiEntryKind | null }>>, unknown> {
     const releases = new Map<string, Readonly<{ packageId: string; version: string }>>();
@@ -128,7 +129,7 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
     const loaded = new Map<string, Release | null>();
     yield* Effect.forEach([...releases.entries()], ([key, identity]) => portStep(() => dependencies.loadRelease(identity)).pipe(
       Effect.catch((error) => Effect.sync(() => {
-        reportWorkshopFailure(error, { boundary: 'http', subsystem: 'administration', operation: 'load_wiki_entry_names' });
+        reportWorkshopFailure(error, { boundary: 'http', subsystem: 'administration', operation: 'load_wiki_entry_names' }, request);
         return null;
       })),
       Effect.map((release) => { loaded.set(key, release); }),
@@ -257,7 +258,7 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
         const query = parseWikiQueueQuery(request);
         if (query === null) return workshopPublisherAdminHttpError('INVALID_REQUEST');
         const [page, failed] = yield* Effect.all([portStep(() => database((connection) => listWikiQueue(connection, { ...query, limit: WIKI_ADMINISTRATION_PAGE_SIZE }))), portStep(() => failedRuns())], { concurrency: 'unbounded' });
-        const names = yield* entryNames(page.items);
+        const names = yield* entryNames(request, page.items);
         return workshopBrowserJsonResponse(wikiQueueResponseSchema, {
           schemaVersion: WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
           data: {
@@ -326,7 +327,7 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
         if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
         const detail = yield* portStep(() => database((connection) => readWikiGenerationRun(connection, parameters.runId)));
         if (detail === null) return workshopPublisherAdminHttpError('NOT_FOUND');
-        const names = yield* entryNames(detail.entries.map(({ entryId }) => ({
+        const names = yield* entryNames(request, detail.entries.map(({ entryId }) => ({
           entryId, packageId: detail.run.packageId, version: detail.run.version,
         })));
         return workshopBrowserJsonResponse(wikiRunResponseSchema, {

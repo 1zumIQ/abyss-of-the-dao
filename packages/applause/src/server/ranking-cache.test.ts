@@ -213,22 +213,4 @@ describe('Applause ranking cache', () => {
     await cache.setFull(fullSnapshot());
     expect(runtime.set).not.toHaveBeenCalled();
   });
-
-  it.each(['weekly', 'full'] as const)('keeps %s cache read/write failures best effort', async (kind) => {
-    const cache = createApplauseRankingCache({
-      environment: 'development',
-      cache: {
-        get: async () => { throw new Error('read failed'); },
-        set: async () => { throw new Error('write failed'); },
-      },
-      now: () => AS_OF_MS,
-    });
-    if (kind === 'weekly') {
-      await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
-      await expect(cache.setWeekly(weeklySnapshot())).resolves.toBeUndefined();
-    } else {
-      await expect(cache.getFull(PERIODS)).resolves.toBeUndefined();
-      await expect(cache.setFull(fullSnapshot())).resolves.toBeUndefined();
-    }
-  });
 });

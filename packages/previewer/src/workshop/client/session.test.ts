@@ -573,7 +573,7 @@ describe('Workshop preview client session', () => {
     const session = new WorkshopPreviewSession({
       ...fixture.options, lifecycleTarget: null,
       registryResources: { fetchReleaseDocuments: async () => {
-        throw new WorkshopPreviewReleaseDocumentReadError(violation);
+        throw new WorkshopPreviewReleaseDocumentReadError('size-limit-exceeded', { profileViolation: violation });
       } },
     });
     try {
@@ -658,7 +658,7 @@ describe('Workshop preview client session', () => {
       expect(error).toBeInstanceOf(WorkshopPreviewImportError);
       expect(error).toMatchObject({ stage, cause: expect.any(WorkshopPreviewWorkerActionError) });
       if (stage === 'release-document-load') {
-        expect(error).toMatchObject({ cause: { cause, failure: {
+        expect(error).toMatchObject({ cause: { cause: { reason: 'request-failed', cause }, failure: {
           diagnostic: { stage, code: 'RELEASE_DOCUMENT_LOAD_FAILED' },
         } } });
       }
@@ -1326,26 +1326,46 @@ describe('Workshop preview client session', () => {
     expect(fetchReleaseDocuments).toHaveBeenCalledTimes(1);
   });
 
-  it('reports an unavailable optional document explicitly and keeps the first proposal', async () => {
+  it.each<[string, () => Promise<readonly Uint8Array[]>]>([
+    ['request-failed', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['request-timeout', () => Promise.reject(new WorkshopPreviewReleaseDocumentReadError('request-timeout'))],
+    ['count-mismatch', () => Promise.resolve([])],
+    ['byte-length-mismatch', () => Promise.resolve([new Uint8Array(11)])],
+  ])('names a document batch that ended as %s, whether the plan needs it or not', async (reason, fetchReleaseDocuments) => {
     const fake = createFakeWorker();
     const session = new WorkshopPreviewSession({
       ...createSessionOptions(fake).options, lifecycleTarget: null,
-      registryResources: { fetchReleaseDocuments: async () => { throw new WorkshopPreviewReleaseDocumentReadError(); } },
+      registryResources: { fetchReleaseDocuments },
     });
     const start = session.start();
     await vi.waitFor(() => expect(fake.requests[0]?.kind).toBe('bootstrap-registry'));
     fake.emit(responseFor(fake.requests[0]!));
     await start;
-    const action = session.repair();
-    await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('repair'));
-    const { sessionRevision, actionId } = fake.requests[1]!;
-    fake.emit({
-      kind: 'release-document-fetch-plan', sessionRevision, actionId, requestId: actionId, optionalPool: true,
-      resources: [{ url: 'https://workshop-content.example/pool/release-document.json', byteLength: 12 }],
-    });
-    await vi.waitFor(() => expect(fake.requests[2]).toMatchObject({ kind: 'release-document-load-failed', requestId: actionId }));
+    const repair = async (index: number, optionalPool?: true) => {
+      const action = session.repair();
+      await vi.waitFor(() => expect(fake.requests[index]?.kind).toBe('repair'));
+      const { sessionRevision, actionId } = fake.requests[index]!;
+      fake.emit({
+        kind: 'release-document-fetch-plan', sessionRevision, actionId, requestId: actionId, optionalPool,
+        resources: [{ url: 'https://workshop-content.example/pool/release-document.json', byteLength: 12 }],
+      });
+      return { action, actionId };
+    };
+
+    // The Worker keeps the first proposal and learns why the optional part is missing.
+    const optional = await repair(1, true);
+    await vi.waitFor(() => expect(fake.requests[2]).toMatchObject({
+      kind: 'release-document-load-failed', requestId: optional.actionId, reason,
+    }));
     fake.emit(responseFor(fake.requests[2]!, { ...viewState(), poolPlan: 'static' }));
-    await expect(action).resolves.toMatchObject({ poolPlan: 'static' });
+    await expect(optional.action).resolves.toMatchObject({ poolPlan: 'static' });
+
+    const required = await repair(3);
+    await expect(required.action).rejects.toMatchObject({
+      code: 'RELEASE_DOCUMENT_LOAD_FAILED', reason, stage: 'release-document-load', cause: { reason },
+      failure: { code: 'RELEASE_DOCUMENT_CLOSURE_INVALID' },
+    });
+    expect(session.getSnapshot().analysis.reason).toBe('check-incomplete');
     session.dispose();
   });
 
@@ -1500,8 +1520,8 @@ describe('Workshop preview client session', () => {
         }],
       });
       const outcome = expect(hydrate).rejects.toMatchObject({
-        cause: expect.any(Error),
-        failure: { code: 'RELEASE_DOCUMENT_CLOSURE_INVALID' },
+        cause: { reason: 'batch-timeout' },
+        failure: { code: 'RELEASE_DOCUMENT_CLOSURE_INVALID', reason: 'batch-timeout' },
       });
       // The deadline is armed before the batch starts.
       await vi.waitFor(() => expect(fetching).toHaveBeenCalledOnce());
@@ -1607,9 +1627,7 @@ describe('Workshop preview client session', () => {
     await test.advance(90_000);
     resolveFetch!([new Uint8Array([1, 2, 3, 4])]);
     await expect(hydrate).rejects.toMatchObject({
-      failure: expect.objectContaining({
-        code: 'RELEASE_DOCUMENT_CLOSURE_INVALID',
-      }),
+      reason: 'batch-timeout', failure: { code: 'RELEASE_DOCUMENT_CLOSURE_INVALID' },
     });
     expect(fake.requests).toHaveLength(2);
     expect(session.getSnapshot().analysis.reason).toBe('check-incomplete');

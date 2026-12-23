@@ -254,10 +254,17 @@ describe('useDirectoryScope', () => {
       [false, 'no_favorited_content_yet'],
       [true, 'no_favorited_content_under_the_current_filters'],
     ] as const)('describes an empty favorited scope (filters active: %s)', (filtersActive, title) => {
-      expect(directoryScopeEmptyState('favorited', 'all', t, filtersActive)).toEqual({
+      expect(directoryScopeEmptyState('favorited', 'all', t, filtersActive, 'ready')).toEqual({
         title: t(title),
         description: t('select_the_star_on_a_work_to_keep_it_here'),
       });
+    });
+
+    it.each([
+      ['unavailable', 'favorites_need_browser_storage_which_is_unavailable_here'],
+      ['unreadable', 'saved_favorites_in_this_browser_could_not_be_read'],
+    ] as const)('says that favorites are %s instead of empty', (status, title) => {
+      expect(directoryScopeEmptyState('favorited', 'all', t, false, status)?.title).toBe(t(title));
     });
   });
 });

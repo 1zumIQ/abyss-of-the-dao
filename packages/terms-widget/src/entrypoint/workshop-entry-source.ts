@@ -11,6 +11,7 @@ import { workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import type { HostOperationScope } from '@daoyuan/tavern-runtime/host-operations';
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
 
+import { TermWidgetFailure } from '../installation/widget-failures';
 import { isAdmissibleDeclaredOrigin } from './embed-origin-policy';
 
 export type WorkshopTermOverlay = Readonly<{
@@ -30,7 +31,8 @@ type WorkshopApiCapability = Readonly<{
  * The Host event is only an invalidation signal. Every payload crosses the
  * public API boundary as unknown and is decoded before it can replace the
  * synchronous matcher input. The source lasts as long as `scope`; each read
- * is a child that the next invalidation supersedes.
+ * is a child that the next invalidation supersedes. A read that fails leaves
+ * the Wiki terms alone and reports why to the reporter of `scope`.
  */
 export function attachWorkshopEntrySource(options: {
   scope: HostOperationScope;
@@ -77,9 +79,11 @@ export function attachWorkshopEntrySource(options: {
           return;
         }
         const decoded = workshopEntryIndexCodecV1.safeDecode(value);
-        if (!decoded.success || !isAdmissibleDeclaredOrigin(decoded.data.data.workshopOrigin)) {
-          publish(capability, 'unavailable', undefined);
-          return;
+        if (!decoded.success) {
+          throw new TermWidgetFailure('workshop-entries-incompatible', { cause: decoded.error });
+        }
+        if (!isAdmissibleDeclaredOrigin(decoded.data.data.workshopOrigin)) {
+          throw new TermWidgetFailure('workshop-origin-untrusted');
         }
         const stateKey = `available:${decoded.data.data.revision}`;
         if (capability.identity === acceptedIdentity && stateKey === acceptedState) {
@@ -91,10 +95,12 @@ export function attachWorkshopEntrySource(options: {
         }
         publish(capability, stateKey, projectWorkshopTermOverlay(decoded.data));
       })
-      .catch(() => {
-        if (!current.ended) {
-          publish(capability, 'unavailable', undefined);
-        }
+      .catch((error: unknown) => {
+        if (current.ended) return;
+        current.fail(error instanceof TermWidgetFailure
+          ? error
+          : new TermWidgetFailure('workshop-entries-unreadable', { cause: error }));
+        publish(capability, 'unavailable', undefined);
       })
       .finally(() => {
         current.end('completed');
@@ -109,18 +115,14 @@ export function attachWorkshopEntrySource(options: {
 }
 
 function readWorkshopApiCapability(sourceWindow: Window): WorkshopApiCapability | undefined {
-  try {
-    const value = (sourceWindow as Window & Record<string, unknown>).DaoyuanWorkshopAPI;
-    if (!isRecord(value) || typeof value.getEntry !== 'function') {
-      return undefined;
-    }
-    return {
-      identity: value,
-      getEntry: value.getEntry.bind(value) as () => Promise<unknown>,
-    };
-  } catch {
+  const value = (sourceWindow as Window & Record<string, unknown>).DaoyuanWorkshopAPI;
+  if (!isRecord(value) || typeof value.getEntry !== 'function') {
     return undefined;
   }
+  return {
+    identity: value,
+    getEntry: value.getEntry.bind(value) as () => Promise<unknown>,
+  };
 }
 
 function projectWorkshopTermOverlay(snapshot: WorkshopEntryIndexEnvelopeV1): WorkshopTermOverlay {

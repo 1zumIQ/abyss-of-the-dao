@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkerDeclaration } from '@daoyuan/app-manifest/declaration';
 import type { DeployProvision } from '@daoyuan/app-manifest/provisions';
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import { InvalidDeploymentInputError } from '@daoyuan/cli/target';
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
 import check from './check';
@@ -49,15 +50,15 @@ describe('deploy.check', () => {
     expect(build).not.toHaveBeenCalled();
   });
 
-  it('blocks on invalid input with the variable names, never the parser message', async () => {
+  it('blocks on invalid input with the variable names, and fails on any other read failure without its message', async () => {
     const roots = await repository();
     const readInput = vi.fn(async () => {
       throw new TypeError('Invalid URL: https://secret.example');
     });
     const failing = await createTestCapabilityContext(subject({ readInput, dryRun: async () => ({}) }), roots);
     const failure = await runPromise(check.run({ target: 'preview' }, failing.context)).catch((error: unknown) => error);
-    expect(failure).toMatchObject({ status: 'blocked', missing: ['apps/alpha/.env.cloudflare.preview'] });
-    expect(String((failure as Error).message)).not.toContain('secret.example');
+    expect(failure).toMatchObject({ status: 'failed', missing: [], message: expect.stringContaining('(TypeError)') });
+    expect(formatCliFailure(failure, 'failed')).not.toContain('secret.example');
 
     const build = vi.fn(async () => {
       throw invalidInput;

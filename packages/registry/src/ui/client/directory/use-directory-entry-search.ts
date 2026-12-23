@@ -1,6 +1,7 @@
 'use client';
 
 import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
 import { useMemo, useState } from 'react';
 
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
@@ -9,11 +10,14 @@ import { publicPackageMatchesQuery } from '@daoyuan/registry/domain/public-index
 import { useWorkshopConsumerRegistry } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
+import { releaseContentFailureDetails } from '../release/release-content-failure';
 
 // Leave capacity for foreground content reads in the six-document session limit.
 const SEARCH_CONCURRENCY = 4;
 const EMPTY_MATCHES: ReadonlySet<string> = new Set();
-const EMPTY_FAILURES: ReadonlySet<number> = new Set();
+/** Candidate indexes whose entries could not be read, with the read's error. */
+type SearchFailures = ReadonlyMap<number, unknown>;
+const EMPTY_FAILURES: SearchFailures = new Map();
 
 export function useDirectoryEntrySearch<Item extends PublicPackageListItemV1>(items: readonly Item[], text: string | null, includeEntries = true) {
   const { releaseContent } = useWorkshopConsumerRegistry();
@@ -25,7 +29,7 @@ export function useDirectoryEntrySearch<Item extends PublicPackageListItemV1>(it
     query: string;
     checked: number;
     matches: ReadonlySet<string>;
-    failures: ReadonlySet<number>;
+    failures: SearchFailures;
     retrying: boolean;
   } | null>(null);
   const [retryRequest, setRetryRequest] = useState<{
@@ -52,12 +56,10 @@ export function useDirectoryEntrySearch<Item extends PublicPackageListItemV1>(it
     const check = (index: number) => {
       const item = candidates[index];
       return portStep((signal) => releaseContent.matchesEntries(item.packageId, item.latestRelease.version, query, signal)).pipe(
-        // A package whose entries cannot be read counts as a failure the user can retry.
-        Effect.match({
-          onSuccess: (matched) => ({ matched, failed: false }),
-          onFailure: () => ({ matched: false, failed: true }),
-        }),
-        Effect.flatMap(({ matched, failed }) => Effect.sync(() => {
+        // A package whose entries cannot be read keeps its error, which the user can copy and retry.
+        Effect.result,
+        Effect.flatMap((read) => Effect.sync(() => {
+          const matched = Result.isSuccess(read) && read.success;
           completed++;
           const finished = completed === indexes.length;
           setState((previous) => {
@@ -68,10 +70,10 @@ export function useDirectoryEntrySearch<Item extends PublicPackageListItemV1>(it
               ? new Set(progress.matches).add(item.packageId)
               : progress.matches;
             let failures = progress.failures;
-            if (failed && !failures.has(index)) {
-              failures = new Set(failures).add(index);
-            } else if (!failed && failures.has(index)) {
-              const remaining = new Set(failures);
+            if (Result.isFailure(read)) {
+              failures = new Map(failures).set(index, read.failure);
+            } else if (failures.has(index)) {
+              const remaining = new Map(failures);
               remaining.delete(index);
               failures = remaining;
             }
@@ -83,18 +85,28 @@ export function useDirectoryEntrySearch<Item extends PublicPackageListItemV1>(it
     return Effect.forEach(indexes, check, { concurrency: SEARCH_CONCURRENCY, discard: true });
   }, [candidates, items, query, releaseContent, retryRequest]);
 
+  const failures = current?.failures ?? EMPTY_FAILURES;
+  const failure = useMemo(() => {
+    const [first] = failures;
+    if (first === undefined) return null;
+    const [index, error] = first;
+    return releaseContentFailureDetails(error, 'load_release_document', candidates[index].packageId);
+  }, [candidates, failures]);
+
   return {
     items: visibleItems,
     loading,
     retrying,
     checked,
     total: candidates.length,
-    failed: current?.failures.size ?? 0,
+    failed: failures.size,
+    /** The first package that could not be searched, and why. */
+    failure,
     remaining: candidates.length - checked,
     retry: () => {
       if (current && !loading && current.failures.size) {
         setState({ ...current, retrying: true });
-        setRetryRequest({ source: candidates, client: releaseContent, indexes: [...current.failures] });
+        setRetryRequest({ source: candidates, client: releaseContent, indexes: [...current.failures.keys()] });
       }
     },
   };

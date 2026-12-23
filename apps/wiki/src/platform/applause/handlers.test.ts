@@ -15,6 +15,8 @@ import {
   type ApplauseFailureLog,
   type ApplauseRuntimeServices,
 } from '@daoyuan/applause/server/http';
+import { ApplauseStorageError } from '@daoyuan/applause/server/redis';
+import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
 import { createServerFailureRecord, type ServerFailureRecord } from '@daoyuan/monitoring/failure-record';
 import { createWikiApplauseHandlers as createApplauseHandlers } from './handlers';
 
@@ -512,14 +514,14 @@ describe('applause API handlers', () => {
   });
 
   it('maps a global write fuse denial to fail-closed 503 with the script retry budget', async () => {
-    const logs: ApplauseFailureLog[] = [];
+    const logs: (ApplauseFailureLog & { level?: string })[] = [];
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     const handlers = createApplauseHandlers({
       getRuntimeServices: () => runtime({
         repository: { apply: async () => ({ kind: 'global-rate-limited', retryAfterMs: 10_000 }) },
       }),
       now: () => NOW,
-      logFailure: (record) => logs.push(record),
+      logFailure: (record, _error, level) => logs.push({ ...record, level }),
     });
     const response = await handlers.post(writePost(JSON.stringify({
       schemaVersion: 3,
@@ -538,39 +540,40 @@ describe('applause API handlers', () => {
       },
     });
     expect(logs).toEqual([
-      expect.objectContaining({ stage: 'write-limit', errorCode: 'SERVICE_UNAVAILABLE' }),
+      expect.objectContaining({ stage: 'write-limit', errorCode: 'SERVICE_UNAVAILABLE', level: 'warning' }),
     ]);
   });
 
   it('caps global fuse Retry-After at 60 seconds', async () => {
-    const logs: ApplauseFailureLog[] = [];
-    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     const handlers = createApplauseHandlers({
       getRuntimeServices: () => runtime({
         repository: { apply: async () => ({ kind: 'global-rate-limited', retryAfterMs: 120_000 }) },
       }),
       now: () => NOW,
-      logFailure: (record) => logs.push(record),
+      logFailure: () => undefined,
     });
     const response = await handlers.post(writePost(JSON.stringify({
       schemaVersion: 3,
-      data: { increments: [{ characterId: character.characterId, delta: 1 }] },
+      data: { increments: [{ characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId, delta: 1 }] },
     })));
     expect(response.status).toBe(503);
     expect(response.headers.get('Retry-After')).toBe('60');
-    await expect(response.json()).resolves.toEqual({
-      schemaVersion: APPLAUSE_SCHEMA_VERSION,
-      data: {
-        error: {
-          code: 'SERVICE_UNAVAILABLE',
-          message: "Service is temporarily unavailable",
-          retryAfterSeconds: 60,
-        },
-      },
-    });
-    expect(logs).toEqual([
-      expect.objectContaining({ stage: 'write-limit', errorCode: 'SERVICE_UNAVAILABLE' }),
-    ]);
+  });
+
+  it.each([
+    ['authentication', { authenticateAccount: async () => { throw new Error('principal read failed'); } }, 'authentication-failed'],
+    ['auth-rate-limit', { admitSiteRequest: async () => { throw new DOMException('late', 'TimeoutError'); } }, 'timeout'],
+    ['read-store', { repository: { readQuota: async () => { throw new ApplauseStorageError('account-state-invalid', { characterCount: 0 }); } } }, 'account-state-invalid'],
+    ['response', { repository: { readQuota: async () => null as never } }, undefined],
+  ] as const)('records a failed service at the %s step with its reason and sends no failure ID', async (stage, options, reason) => {
+    const logFailure = vi.fn();
+    const handlers = createApplauseHandlers({ getRuntimeServices: () => runtime(options), logFailure });
+    const response = await handlers.quotaGet(new Request(QUOTA_URL));
+    expect(response.status).toBe(503);
+    expect(response.headers.has(FAILURE_ID_HEADER)).toBe(false);
+    expect(logFailure).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ stage, ...(reason === undefined ? {} : { reason }) }), expect.any(Error), 'error',
+    );
   });
 
   it('fails closed on missing config and logs the original exception', async () => {

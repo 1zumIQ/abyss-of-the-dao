@@ -1,5 +1,0 @@
-{
-  "daoyuan-errors/no-defect-as-failure": {
-    "src/server/object-storage.ts": 2
-  }
-}

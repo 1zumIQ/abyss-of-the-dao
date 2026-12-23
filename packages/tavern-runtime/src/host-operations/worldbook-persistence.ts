@@ -323,6 +323,7 @@ function storedWorkingCopy(cache: Record<string, unknown>, name: string): unknow
   try {
     return Map.prototype.get.call(cache, name);
   } catch {
+    // `get` throws on anything but a real Map, which holds no working copy.
     return undefined;
   }
 }
@@ -361,6 +362,7 @@ function copiedDocument(value: unknown): Record<string, unknown> | undefined {
     const copy: unknown = structuredClone(value);
     return isHostRecord(copy) ? copy : undefined;
   } catch {
+    // Undefined is documented above; the caller then hands nothing over.
     return undefined;
   }
 }
@@ -418,6 +420,7 @@ function handOverWorkingCopy(
       try {
         set.call(cache, name, detached);
       } catch {
+        // A cache that refuses the entry keeps its own object, so nothing was handed over.
         return;
       }
       cachedDetached = storedWorkingCopy(cache, name);

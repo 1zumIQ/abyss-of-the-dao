@@ -6,6 +6,7 @@ import {
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import { workshopEntryPatchTargetKey, type WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 
+import type { CardOriginalsLoadFailureReason } from '@daoyuan/card-data/card-originals';
 import type { LocalCardManifestBindingV1 } from './card-manifest-binding';
 import type { InstalledContentComparison } from './installed-content';
 import { previewerEntryKind } from './kinds';
@@ -105,6 +106,8 @@ export function createLocalPreviewCoreReplacementSource(
   snapshot: LocalSnapshotV1 | null,
   verified: ReadonlyMap<string, WorkshopEntryPatchJson> = new Map(),
   history: ReadonlyMap<string, ReadonlyMap<string, WorkshopEntryPatchJson>> = new Map(),
+  /** Set when the last read of published originals failed, so an absent one is only unread. */
+  unavailable: Readonly<{ reason: CardOriginalsLoadFailureReason; failureId: string }> | null = null,
 ) {
   if (binding?.status !== 'exact' || !snapshot) return null;
   const definitions = workshopEntriesById(binding.manifest.entries);
@@ -175,6 +178,7 @@ export function createLocalPreviewCoreReplacementSource(
     definitions,
     verified,
     history,
+    unavailable,
     canReplace,
     observed(entryId: string) {
       const entry = definitions.get(entryId);
@@ -245,7 +249,7 @@ export function compareLocalPreviewCoreContent(
     const sides = kind.core?.comparable(capture.identity, expected);
     return sides ? kind.compareContent(sides.observed, sides.expected) : null;
   } catch {
-    // Content that cannot be projected cannot prove a match.
-    return 'modified';
+    // Content that cannot be projected proves neither a match nor an edit.
+    return null;
   }
 }

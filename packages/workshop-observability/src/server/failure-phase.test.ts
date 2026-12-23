@@ -9,7 +9,7 @@ import {
 import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/failure/contract';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { recordFailurePhase, runFailurePhase, runFailurePhaseSync, transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
-import { recordFailureSpans } from '@daoyuan/effect-kit/failure-spans';
+import { recordFailureRun } from '@daoyuan/effect-kit/failure-run';
 import { enrichWorkshopFailureContext, readWorkshopFailurePhase } from './failure-phase';
 
 afterEach(() => vi.restoreAllMocks());
@@ -25,7 +25,7 @@ const context: WorkshopFailureContext = {
 describe('Workshop failure phase diagnostics', () => {
   it('names the stage from the Effect spans an error left Effect with, outside the projection', () => {
     const error = new Error('lease expired');
-    recordFailureSpans(error, ['registry.read-lease', 'registry.publish']);
+    recordFailureRun(error, { kind: 'failure', spans: ['registry.read-lease', 'registry.publish'] });
 
     const enriched = enrichWorkshopFailureContext(error, context);
     expect(enriched.stage).toBe('registry.read-lease');
@@ -35,7 +35,7 @@ describe('Workshop failure phase diagnostics', () => {
   it('keeps the fingerprint and projection of a failure whose stage only a span names', () => {
     const plain = new TypeError('unexpected shape');
     const named = new TypeError('unexpected shape');
-    recordFailureSpans(named, ['registry.list_packages']);
+    recordFailureRun(named, { kind: 'failure', spans: ['registry.list_packages'] });
     const record = (error: unknown) => createSanitizedWorkshopFailure(
       error, 'cloudflare-worker', enrichWorkshopFailureContext(error, context), 'production',
     )!;
@@ -54,7 +54,7 @@ describe('Workshop failure phase diagnostics', () => {
   it('lets an owner-recorded phase name the stage and the fingerprint over a span', () => {
     const error = new Error('lease expired');
     recordFailurePhase(error, 'registry_current_read', 4);
-    recordFailureSpans(error, ['registry.read-lease']);
+    recordFailureRun(error, { kind: 'failure', spans: ['registry.read-lease'] });
 
     const enriched = enrichWorkshopFailureContext(error, context);
     expect(enriched.stage).toBeUndefined();

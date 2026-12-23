@@ -58,7 +58,7 @@ export function resolveWorkshopRuntimeEnvironment(
     environment[WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE],
   );
   if (!parsed.success) {
-    throw new WorkshopRuntimeEnvironmentError();
+    throw new WorkshopRuntimeEnvironmentError({ cause: parsed.error });
   }
   return parsed.data;
 }

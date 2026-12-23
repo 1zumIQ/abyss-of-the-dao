@@ -7,7 +7,8 @@ const dependencies = vi.hoisted(() => ({
   privateFact: vi.fn<(...input: unknown[]) => Promise<unknown>>(),
 }));
 
-vi.mock('../private-artifact-fact', () => ({
+vi.mock('../private-artifact-fact', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../private-artifact-fact')>(),
   readDrizzlePrivateArtifactFact: dependencies.privateFact,
 }));
 
@@ -84,8 +85,7 @@ describe('Registry download readiness', () => {
       artifact: { ...artifact, sha256: 'b'.repeat(64) },
     });
 
-    // Readiness failures carry no code; monitoring reports this message.
     await expect(probeRepresentativePrivateArtifact(downloadableSnapshot, execute))
-      .rejects.toThrow('Workshop private artifact fact is unavailable');
+      .rejects.toMatchObject({ reason: 'content_mismatch' });
   });
 });

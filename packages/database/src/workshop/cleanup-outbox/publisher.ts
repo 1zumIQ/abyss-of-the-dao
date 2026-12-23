@@ -2,6 +2,7 @@ import 'server-only';
 
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
@@ -144,7 +145,7 @@ export function createWorkshopCleanupOutboxPublisher(
       delivery.deferTask(() => runPromise(publishWorkshopCleanupOutbox(outboxId, environment, undefined, (row) => {
         topic = row.topic;
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        failWithRecordedDefects,
         Effect.catch((error) => Effect.sync(() => reportHandoffFailure(error, outboxId, topic))),
         Effect.asVoid,
       )));

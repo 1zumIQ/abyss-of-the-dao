@@ -79,11 +79,14 @@ describe('diagnostics upload switch', () => {
     const upload = vi.fn<() => Promise<DiagnosticsUploadOutcome>>()
       .mockRejectedValueOnce(new Error('private reporter failure'))
       .mockResolvedValueOnce('sent');
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const toggle = renderSwitch(upload);
 
     fireEvent.click(toggle);
     expect(await screen.findByText(/couldn’t send.*copy the diagnostics/iu)).toBeTruthy();
     expect(document.body.textContent).not.toContain('private reporter failure');
+    expect(warned).toHaveBeenCalledOnce();
+    expect(JSON.stringify(warned.mock.calls)).not.toContain('private reporter failure');
 
     fireEvent.click(toggle);
     expect(readErrorReportingPreference().enabled).toBe(false);

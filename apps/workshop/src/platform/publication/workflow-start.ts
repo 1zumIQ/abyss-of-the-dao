@@ -2,6 +2,7 @@ import 'server-only';
 
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
@@ -36,7 +37,7 @@ export function startCommittedPublicationWorkflow(
     yield* portStep(() => startWorkshopWorkflow({ kind: 'publication', ...pending }, bindings));
   }).pipe(
     // Any failure, thrown or raised, leaves the committed start's outcome unknown.
-    Effect.catchDefect(Effect.fail),
+    failWithRecordedDefects,
     Effect.mapError((error) => new WorkshopMutationOutcomeUnknownError(error)),
   ));
 }

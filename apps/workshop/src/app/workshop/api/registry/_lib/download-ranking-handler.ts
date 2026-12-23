@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { z } from 'zod';
+
 import {
   DownloadRankingMaxPageSize,
   downloadRankingPageCodec,
@@ -25,13 +27,14 @@ import {
   projectWorkshopRegistryHttpError,
   workshopRegistryHttpError,
 } from './http';
+import { readWorkshopRouteParameters } from '@/app/workshop/api/_lib/http';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
-type DynamicParameters = Readonly<Record<string, string>>;
+const packageParametersSchema = z.object({ packageId: packageIdSchemaV1 });
 
 function canonicalPositiveInteger(
   value: string | null,
@@ -111,21 +114,18 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
     request: Request,
     operation: string,
     { schemaVersion }: Readonly<{ schemaVersion: number }>,
-    read: () => Promise<Readonly<{ data: Data; cache: DownloadRankingSnapshotRead }>>,
+    read: Effect.Effect<Response | Readonly<{ data: Data; cache: DownloadRankingSnapshotRead }>, unknown>,
   ): Promise<Response> {
-    return runPromise(Effect.gen(function* () {
-      return yield* portStep(() => respondWorkshopRoute('registry', Effect.gen(function* () {
-        const { data, cache } = yield* portStep(() => read());
-        const headers = publicCacheHeaders(cache);
-        const { json } = encodeValidatedWorkshopBrowserJson({ schemaVersion, data });
-        return statsJsonResponse(request, json, headers, request.method === 'HEAD');
-      }), {
-        request,
-        subsystem: 'registry',
-        operation,
-        project: projectWorkshopRegistryHttpError,
-      }));
-    }));
+    return respondWorkshopRoute('registry', Effect.map(read, (answer) => {
+      if (answer instanceof Response) return answer;
+      const { json } = encodeValidatedWorkshopBrowserJson({ schemaVersion, data: answer.data });
+      return statsJsonResponse(request, json, publicCacheHeaders(answer.cache), request.method === 'HEAD');
+    }), {
+      request,
+      subsystem: 'registry',
+      operation,
+      project: projectWorkshopRegistryHttpError,
+    });
   }
 
   function rankings(request: Request): Promise<Response> {
@@ -138,37 +138,30 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
         request,
         'get_download_rankings',
         downloadRankingPageCodec,
-        () => options.service.readPage(query),
+        portStep(() => options.service.readPage(query)),
       ));
     }));
   }
 
   function packageCount(
     request: Request,
-    params: Promise<DynamicParameters>,
+    params: Promise<unknown>,
   ): Promise<Response> {
     return runPromise(Effect.gen(function* () {
       const rejected = admit(request);
       if (rejected) return rejected;
-      const rawParams = yield* portStep(() => params).pipe(
-        // Unreadable route parameters answer like unknown ones: the package is not found.
-        Effect.orElseSucceed(() => null),
-      );
-      if (rawParams === null) return workshopRegistryHttpError('NOT_FOUND');
-      const packageId = packageIdSchemaV1.safeParse(rawParams.packageId);
-      if (!packageId.success) return workshopRegistryHttpError('NOT_FOUND');
-      const url = new URL(request.url);
-      if (
-        url.pathname !== registryPackageDownloadCountApiPath(packageId.data)
-        || url.search !== ''
-        || url.hash !== ''
-      ) return workshopRegistryHttpError('INVALID_REQUEST');
-      return yield* portStep(() => respond(
-        request,
-        'get_package_count',
-        packageDownloadCountCodec,
-        () => options.service.readPackage(packageId.data),
-      ));
+      return yield* portStep(() => respond(request, 'get_package_count', packageDownloadCountCodec, Effect.gen(function* () {
+        const parameters = yield* readWorkshopRouteParameters(params, packageParametersSchema);
+        if (parameters === null) return workshopRegistryHttpError('NOT_FOUND');
+        const { packageId } = parameters;
+        const url = new URL(request.url);
+        if (
+          url.pathname !== registryPackageDownloadCountApiPath(packageId)
+          || url.search !== ''
+          || url.hash !== ''
+        ) return workshopRegistryHttpError('INVALID_REQUEST');
+        return yield* portStep(() => options.service.readPackage(packageId));
+      })));
     }));
   }
 
@@ -201,7 +194,7 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
         request,
         'get_package_counts',
         packageDownloadCountsCodec,
-        () => options.service.readPackages(packageIds),
+        portStep(() => options.service.readPackages(packageIds)),
       ));
     }));
   }

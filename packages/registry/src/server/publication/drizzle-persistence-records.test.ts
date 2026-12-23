@@ -2,7 +2,7 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import * as Effect from 'effect/Effect';
 import { describe, expect, it } from 'vitest';
 
-import { readFailureKind } from '@daoyuan/monitoring/failure-phase';
+import { readFailureKind } from '@daoyuan/effect-kit/failure-run';
 import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain/snapshot-publication';
 
 import { persistenceError, protect, releasePackageRelationIds } from './drizzle-persistence-records';

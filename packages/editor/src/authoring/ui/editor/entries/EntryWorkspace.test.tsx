@@ -1,5 +1,7 @@
 /** @vitest-environment jsdom */
 
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
+import { DraftMutationRequestError } from '../../failures';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
@@ -572,7 +574,7 @@ describe('EntryWorkspace bulk deletion', () => {
 
   it('retains selection and displays a failed deletion before allowing retry', async () => {
     const user = userEvent.setup();
-    api.deleteEntries.mockRejectedValueOnce(new Error('删除服务暂时不可用'));
+    api.deleteEntries.mockRejectedValueOnce(new DraftMutationRequestError('删除服务暂时不可用'));
     renderWorkspace();
     await startSelection(user, ['A']);
     await confirmBatchDeletion(user, 1);
@@ -586,7 +588,7 @@ describe('EntryWorkspace bulk deletion', () => {
   it('reports a committed deletion whose reload fails and blocks further writes', async () => {
     const user = userEvent.setup();
     api.deleteEntries.mockResolvedValue({ revision: 2, changed: true });
-    api.getEntryList.mockRejectedValue(new Error('列表不可用'));
+    api.getEntryList.mockRejectedValue(new WorkshopDataError('request-failed', '列表不可用'));
     renderWorkspace();
     await startSelection(user, ['A']);
     await confirmBatchDeletion(user, 1);
@@ -604,7 +606,7 @@ describe('EntryWorkspace bulk deletion', () => {
 
   it('keeps the current editor open if its pending changes cannot be saved', async () => {
     const user = userEvent.setup();
-    api.updateEntry.mockRejectedValue(new Error('Save unavailable'));
+    api.updateEntry.mockRejectedValue(new DraftMutationRequestError('Save unavailable'));
     renderWorkspace({ initialEntry: worldbookA() });
     fireEvent.change(nameField(), { target: { value: '未保存内容' } });
     await user.click(bulkSelection());
@@ -1138,7 +1140,7 @@ describe('EntryWorkspace entry images', () => {
 
   it('keeps the first dropped image visible when its immediate entry save fails', async () => {
     preparePortraitUpload();
-    api.updateEntry.mockRejectedValueOnce(new Error('entry save unavailable'));
+    api.updateEntry.mockRejectedValueOnce(new DraftMutationRequestError('entry save unavailable'));
     renderWorkspace({ initialEntry: characterB() });
 
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
@@ -1401,7 +1403,7 @@ describe('EntryWorkspace ordering coordination', () => {
   });
 
   it('reports a committed import separately when its authoritative list refresh fails', async () => {
-    api.getEntryList.mockRejectedValue(new Error('Couldn’t load'));
+    api.getEntryList.mockRejectedValue(new WorkshopDataError('request-failed', 'Couldn’t load'));
     renderWorkspace();
 
     openTavernImport();
@@ -1870,7 +1872,7 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
   });
 
   it('does not delete a script if pending order changes cannot be saved', async () => {
-    api.reorderEntries.mockRejectedValue(new Error('Save unavailable'));
+    api.reorderEntries.mockRejectedValue(new DraftMutationRequestError('Save unavailable'));
     renderOpenScript();
 
     moveDown('A');

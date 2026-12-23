@@ -129,7 +129,7 @@ export function settleRegistryOperationBeforeAbort<Output>(
         signal.removeEventListener('abort', abort);
         reject(error instanceof Error
           ? error
-          : new Error('Registry operation failed'));
+          : new Error('Registry operation failed', { cause: error }));
       },
     );
   });

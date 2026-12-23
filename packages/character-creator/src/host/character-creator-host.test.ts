@@ -1439,8 +1439,10 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
       if (readFails) throw new Error('Unreadable opening book');
       return read(scope, bookName);
     };
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await f.host.maintainCompletedOpening();
     expect(readNames).toEqual([worldbookName]);
+    expect(warnings).toHaveBeenCalledTimes(readFails ? 1 : 0);
     expect(f.context.chatMetadata.world_info).toBe(worldbookName);
     expect(f.server()).toEqual(persisted);
     expect(f.bindings).toEqual({ global: ['unrelated-global'], character: { primary: 'main-card', additional: ['unrelated-character'] } });
@@ -1475,8 +1477,14 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
   });
   it('preserves user-selected unrelated bindings during completed opening maintenance', async () => {
     const f = await hostFixture(); await f.host.start(f.draft, 4);
-    f.adapter.readWorldbook = async () => { throw new Error('Unsupported opening book'); };
+    const { worldbookName } = await asHistoricalCompletion(f);
+    const unlinking = new Error('Bindings unavailable'); const reading = new Error('Unsupported opening book');
+    f.adapter.unbindOpeningWorldbook = async () => { throw unlinking; };
+    f.adapter.readWorldbook = async () => { throw reading; };
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await expect(f.host.maintainCompletedOpening()).resolves.toBeUndefined();
+    expect(warnings.mock.calls.map(([, cause]) => cause)).toEqual([unlinking, reading]);
+    expect(f.books.has(worldbookName)).toBe(true);
     expect(f.context.chatMetadata.world_info).toBe('shared');
     expect(f.bindings.global).toEqual(['unrelated-global']); f.host.dispose();
   });
@@ -2069,11 +2077,25 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
   });
   it('finishes a saved opening even if the host notification fails', async () => {
     const f = await hostFixture();
-    f.adapter.notifySkippedMvu = () => { throw new Error('Notification unavailable'); };
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const failure = new Error('Notification unavailable');
+    f.adapter.notifySkippedMvu = () => { throw failure; };
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await f.host.start(f.draft, 4);
+    expect(warnings).toHaveBeenCalledWith(expect.any(String), failure);
     expect(f.host.pending()).toBeNull();
     expect(f.state.reloads).toBe(1); f.host.dispose();
+  });
+  it('says a saved opening needs a chat refresh when Tavern cannot reload, and keeps the cause', async () => {
+    const f = await hostFixture();
+    const failure = new Error('Reload unavailable');
+    f.adapter.reload = async () => { throw failure; };
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const progress = vi.fn();
+    f.host.subscribe(progress);
+    await f.host.start(f.draft, 4);
+    expect(f.host.pending()).toBeNull();
+    expect(progress).toHaveBeenLastCalledWith({ type: 'progress', message: creatorFailure('Opening saved. Refresh chat to see the first turn.') });
+    expect(warnings).toHaveBeenCalledWith(expect.any(String), failure); f.host.dispose();
   });
   it('accepts optional host memory fields that native JSON persistence omits', async () => {
     const f = await hostFixture();
@@ -2234,11 +2256,32 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(f.state.appended).toBe(1);
     other.dispose(); f.host.dispose();
   });
+  it('keeps a joining frame’s pending opening when its recovery cannot be read again', async () => {
+    const f = await hostFixture();
+    const pending = await leaveAwaitingGeneration(f);
+    const other = await createCharacterCreatorSession(f.adapter, window);
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const denied = new DOMException('Access denied', 'SecurityError');
+    const reload = f.adapter.reload;
+    // The first frame has cleared the checkpoint when it reloads the chat; the next open is the joining frame's read.
+    f.adapter.reload = async () => {
+      vi.spyOn(IDBFactory.prototype, 'open').mockImplementationOnce(() => { throw denied; });
+      await reload();
+    };
+    await Promise.all([f.host.resume(), expect(other.resume()).rejects.toMatchObject({ code: 'unavailable', cause: denied })]);
+    expect(f.host.pending()).toBeNull();
+    expect(other.pending()?.attemptId).toBe(pending.attemptId);
+    expect(warnings).toHaveBeenCalledWith(expect.stringContaining('could not be read again'), expect.objectContaining({ cause: denied }));
+    await other.reloadDraft();
+    expect(other.pending()).toBeNull();
+    other.dispose(); f.host.dispose();
+  });
   it('blocks a joining frame from replacing a newer recovery envelope and offers its exact bytes for backup', async () => {
     const f = await hostFixture();
     f.host.saveDraft(f.draft, 2);
     const other = await createCharacterCreatorSession(f.adapter, window);
     const future = writeFutureCheckpoint();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     f.state.failAppend = true;
     await Promise.all([expect(f.host.start(f.draft, 4)).rejects.toMatchObject(SAVE_UNCONFIRMED), expect(other.start(f.draft, 4)).rejects.toMatchObject(SAVE_UNCONFIRMED)]);
     expect(other.pending()).toBeNull();
@@ -2253,7 +2296,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     await recovery.load();
     const future = writeFutureCheckpoint();
     await recovery.save({ pending, step: 4 });
-    await expect(recovery.load()).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(recovery.load()).rejects.toMatchObject({ code: 'future' });
     await expect(recovery.clear()).rejects.toMatchObject({ code: 'conflict' });
     await expect(recovery.save({ pending, step: 4 })).rejects.toMatchObject({ code: 'conflict' });
     expect(recovery.raw()).toBe(future);

@@ -1,16 +1,23 @@
 import { NonRetryableError } from 'cloudflare:workflows';
 import * as Clock from 'effect/Clock';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import { createScriptReviewGatewayClassifier } from '@daoyuan/script-review/agent/classifier';
 import type { ScriptReviewComment } from '@daoyuan/script-review/domain/report';
 import type { ScriptReviewSubject } from '@daoyuan/script-review/server/persistence';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import { createScriptReviewClassificationStage } from './classification-stage';
 import { SCRIPT_REVIEW_RISK_QUESTIONS, type ScriptReviewClassifier, type ScriptReviewClassifierResult } from './classifier';
 import type { ScriptReviewStages } from './stages';
+
+const reported = vi.fn();
+beforeEach(() => {
+  reported.mockReset();
+  installWorkshopFailureReporter(reported);
+});
 
 // The classifier contract suite pins the question set; these fakes answer it.
 const QUESTION_NAMES = SCRIPT_REVIEW_RISK_QUESTIONS.map(({ name }) => name);
@@ -263,13 +270,14 @@ describe('Script Review classification stage', () => {
   });
 
   it.each([
-    ['an unavailable classifier', { kind: 'unavailable' } as const, 'SCRIPT_REVIEW_CLASSIFIER_UNAVAILABLE', true],
-    ['another model', { kind: 'answered', body: { model: 'gpt-6-sol', answers: [] } } as const, 'SCRIPT_REVIEW_CLASSIFIER_MODEL_MISMATCH', true],
-    ['a refusal', { kind: 'answered', body: { model: 'gpt-6-luna', answers: [{ name: 'remote_code', type: 'refusal' }] } } as const, 'SCRIPT_REVIEW_CLASSIFICATION_REFUSED', false],
-  ])('fails visibly on %s', async (_case, answer, code, retryable) => {
+    ['an unavailable classifier', { kind: 'unavailable' } as const, 'SCRIPT_REVIEW_CLASSIFIER_UNAVAILABLE', true, []],
+    ['another model', { kind: 'answered', body: { model: 'gpt-6-sol', answers: [] } } as const, 'SCRIPT_REVIEW_CLASSIFIER_MODEL_MISMATCH', true, ['model_mismatch']],
+    ['a refusal', { kind: 'answered', body: { model: 'gpt-6-luna', answers: [{ name: 'remote_code', type: 'refusal' }] } } as const, 'SCRIPT_REVIEW_CLASSIFICATION_REFUSED', false, []],
+  ])('fails visibly on %s', async (_case, answer, code, retryable, incidents) => {
     const { classify } = harness({ decide: async () => answer });
 
     await expect(classify(stageInput())).resolves.toMatchObject({ outcome: 'failed', failure: { code, retryable } });
+    expect([...new Set(reported.mock.calls.map(([error]) => (error as { reason: string }).reason))]).toEqual(incidents);
   });
 
   it('asks again only for the script whose answer was malformed', async () => {
@@ -371,6 +379,9 @@ describe('Script Review classification stage', () => {
       outcome: 'failed',
       failure: { code: 'SCRIPT_REVIEW_CLASSIFICATION_TIMEOUT', retryable: true },
     });
+    expect(reported).toHaveBeenCalledWith(
+      expect.objectContaining({ stage: 'classifier', reason: 'timed_out' }), expect.objectContaining({ level: 'warning' }), undefined,
+    );
     expect(run.mock.calls.every(([, , { signal: aborted }]) => aborted.aborted)).toBe(true);
     await test.dispose();
   });

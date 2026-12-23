@@ -78,32 +78,37 @@ describe('healthz handler', () => {
 
 describe('Production readiness handler', () => {
   it.each([
-    [{ DAOYUAN_ENVIRONMENT: 'preview', [PRODUCTION_READINESS_SECRET_VARIABLE]: secret }],
-    [{ DAOYUAN_ENVIRONMENT: 'production' }],
+    [{ DAOYUAN_ENVIRONMENT: 'preview', [PRODUCTION_READINESS_SECRET_VARIABLE]: secret }, null],
+    [{ DAOYUAN_ENVIRONMENT: 'staging', [PRODUCTION_READINESS_SECRET_VARIABLE]: secret }, 'environment_invalid'],
+    [{ DAOYUAN_ENVIRONMENT: 'production' }, 'secret_missing'],
     [{
       DAOYUAN_ENVIRONMENT: 'production',
       [PRODUCTION_READINESS_SECRET_VARIABLE]: 'not-a-32-byte-secret',
-    }],
+    }, 'secret_malformed'],
     // The same 32 bytes with nonzero unused bits in the final character.
     [{
       DAOYUAN_ENVIRONMENT: 'production',
       [PRODUCTION_READINESS_SECRET_VARIABLE]: `${secret.slice(0, -1)}d`,
-    }],
-  ])('fails closed before probing when Production config is unavailable', async (
+    }, 'secret_malformed'],
+  ])('fails closed before probing when Production config is unavailable, and tells its owner why', async (
     environment,
+    reason,
   ) => {
     const probe = vi.fn(async () => undefined);
+    const onConfigurationInvalid = vi.fn();
     const handler = createProductionReadinessHandler({
       cdnHeaders,
       component: 'community',
       zone: 'wiki',
       environment: () => environment,
       probe,
+      onConfigurationInvalid,
     });
 
     await expect(handler(readinessRequest())).resolves.toMatchObject({
       status: 404,
     });
+    expect(onConfigurationInvalid.mock.calls.map(([given]) => given)).toEqual(reason === null ? [] : [reason]);
     expect(probe).not.toHaveBeenCalled();
   });
 

@@ -125,6 +125,8 @@ describe('/share page', () => {
   });
 
   it('renders ready direct shares as the background gallery without client navigation', async () => {
+    // These pages read no configured Applause store, so each render notes the missing rankings.
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     mockResolveCachedDirectShareLanding.mockResolvedValueOnce(readyResult);
 
     renderSharePage(await SharePage({

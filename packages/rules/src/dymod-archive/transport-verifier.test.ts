@@ -1,3 +1,4 @@
+import { readFailureKind } from '@daoyuan/effect-kit/failure-run';
 import { builtinDlcs } from '@daoyuan/content/workshop-identity';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
@@ -1453,37 +1454,39 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     generationPlan.registry.generation = '2';
     const indexHashPlan = structuredClone(preservePlan);
     indexHashPlan.registry.indexSha256 = 'f'.repeat(64);
+    const paddedPlan = structuredClone(preservePlan);
+    paddedPlan.registry.indexSha256 = sha256(paddedIndexBytes);
 
     const cases = [
-      ['descriptor signature', preservePlan, {
+      ['descriptor signature', 'signature-mismatch', 'installation.registry.descriptor-signature', preservePlan, {
         ...fixture.registrySnapshot,
         descriptorBytes: canonicalBytes(badSignatureDescriptor),
       }],
-      ['descriptor generation', generationPlan, fixture.registrySnapshot],
-      ['declared Index SHA-256', indexHashPlan, fixture.registrySnapshot],
-      ['Index hash', preservePlan, {
+      ['descriptor generation', 'snapshot-identity-mismatch', 'installation.registry.snapshot-identity', generationPlan, fixture.registrySnapshot],
+      ['declared Index SHA-256', 'snapshot-identity-mismatch', 'installation.registry.snapshot-identity', indexHashPlan, fixture.registrySnapshot],
+      ['Index hash', 'digest-mismatch', 'installation.registry.snapshot-identity', preservePlan, {
         ...fixture.registrySnapshot,
         indexBytes: changedIndexBytes,
       }],
-      ['Index byte length', preservePlan, {
+      ['Index byte length', 'byte-length-mismatch', 'installation.registry.snapshot-identity', preservePlan, {
         ...fixture.registrySnapshot,
         descriptorBytes: wrongLengthDescriptorBytes,
       }],
-      ['Index canonical bytes', preservePlan, await bindRegistryIndexBytes(
+      ['Index canonical bytes', 'not-canonical', undefined, paddedPlan, await bindRegistryIndexBytes(
         fixture.registrySnapshot,
         paddedIndexBytes,
       )],
-      ['expired descriptor', preservePlan, {
+      ['expired descriptor', 'snapshot-outside-validity', 'installation.registry.snapshot-identity', preservePlan, {
         ...fixture.registrySnapshot,
         descriptorBytes: expiredDescriptorBytes,
       }],
-      ['not-yet-valid descriptor', preservePlan, {
+      ['not-yet-valid descriptor', 'snapshot-outside-validity', 'installation.registry.snapshot-identity', preservePlan, {
         ...fixture.registrySnapshot,
         descriptorBytes: notYetValidDescriptorBytes,
       }],
     ] as const;
 
-    for (const [label, plan, registrySnapshot] of cases) {
+    for (const [label, reason, ruleId, plan, registrySnapshot] of cases) {
       await expect(transportVerifier().verify({
         plan,
         registrySnapshot,
@@ -1491,6 +1494,8 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       }), label).rejects.toMatchObject({
         code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED',
         stage: 'registry-snapshot',
+        reason,
+        ruleId,
       });
     }
     await expect(transportVerifier(
@@ -2136,7 +2141,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     await expect(verifyWorkshopDymodRelease(registry(), {
       ...regexFixture.transfer,
       release: { ...regexFixture.transfer.release, releaseDocumentSha256: otherDocument },
-    })).rejects.toMatchObject(rejected);
+    })).rejects.toMatchObject({ ...rejected, reason: 'digest-mismatch', ruleId: 'installation.transport.release-document-bytes' });
     await expect(verifyWorkshopDymodRelease(registry(), {
       ...regexFixture.transfer,
       release: {
@@ -2144,7 +2149,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
         artifact: { ...regexFixture.transfer.release.artifact, sha256: sha256(forgedBytes) },
       },
       artifactBytes: forgedBytes,
-    })).rejects.toMatchObject(rejected);
+    })).rejects.toMatchObject({ ...rejected, reason: 'release-identity-mismatch', ruleId: 'installation.transport.release-identity' });
     const untrusted = registry();
     await expect(verifyWorkshopDymodRelease({
       ...untrusted,
@@ -2152,7 +2157,19 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
         ...untrusted.data,
         keys: { [registrySnapshotSigningKeyId]: untrusted.data.keys[registrySnapshotSigningKeyId]! },
       },
-    }, regexFixture.transfer)).rejects.toMatchObject(rejected);
+    }, regexFixture.transfer)).rejects.toMatchObject({ ...rejected, reason: 'signing-key-unknown', ruleId: 'installation.archive.manifest-signature' });
+  });
+
+  it('raises a bug as itself instead of refusing the bytes for it', async () => {
+    const bug = new TypeError('clock bug');
+    const verifier = createWorkshopDymodTransportVerifier(registry(), { now: () => { throw bug; } });
+    const raised: unknown = await verifier.verify({
+      plan: fixture.plan,
+      registrySnapshot: fixture.registrySnapshot,
+      artifacts: [fixture.transfer],
+    }).catch((error: unknown) => error);
+    expect(raised).toBe(bug);
+    expect(readFailureKind(raised)).toBe('defect');
   });
 
   it('consumes a transferred archive without detaching a borrowed release document view', async () => {
@@ -2263,6 +2280,8 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     })).rejects.toMatchObject({
       code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED',
       stage: 'artifacts',
+      reason: 'archive-invalid',
+      cause: { name: 'DymodArchiveError' },
     });
   });
 });

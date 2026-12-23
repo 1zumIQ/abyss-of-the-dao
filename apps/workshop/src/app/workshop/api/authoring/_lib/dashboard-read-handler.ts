@@ -6,6 +6,7 @@ import {
   type WorkshopAuthoringDashboardQueryV1,
 } from '@daoyuan/editor/authoring/domain/dashboard-page';
 import { readAuthoringDashboardPage } from '@daoyuan/editor/authoring/server/dashboard-query';
+import { dashboardCardUnreadableReporter } from '@/app/workshop/_lib/degraded-authoring-read';
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 import { hasWorkshopSession } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import * as Effect from 'effect/Effect';
@@ -35,7 +36,9 @@ export function getWorkshopAuthoringDashboardPage(request: Request): Promise<Res
     return yield* portStep(() => respondAuthoringRead('get_dashboard_page', request, () => runPromise(Effect.gen(function* () {
       const outcome = yield* portStep(() => workshopReadOnlyRequestIdentity.withReadOnlyActor(
         request,
-        (actor, transaction) => readAuthoringDashboardPage(transaction, actor, query),
+        (actor, transaction) => readAuthoringDashboardPage(transaction, actor, query, {
+          reportUnreadableCard: dashboardCardUnreadableReporter(request, 'route'),
+        }),
         process.env,
       ));
       if (!outcome) {

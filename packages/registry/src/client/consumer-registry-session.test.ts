@@ -36,7 +36,7 @@ const descriptorBytes = new Uint8Array([1, 2, 3]);
 const indexBytes = new Uint8Array([4, 5, 6]);
 
 function acceptance(
-  source: WorkshopRegistrySnapshotAcceptance['source'] = 'current',
+  outcome: 'current' | WorkshopRegistrySnapshotUnavailableError = 'current',
   generation = '1',
   cardManifests: RegistryIndex['cardManifests'] = [],
 ): WorkshopRegistrySnapshotAcceptance {
@@ -45,7 +45,9 @@ function acceptance(
     cardManifests,
   };
   const handle = snapshotHandle(index, generation, 'a'.repeat(64), descriptorBytes, indexBytes);
-  return Object.freeze({ handle, source });
+  return Object.freeze(outcome === 'current'
+    ? { handle, source: outcome }
+    : { handle, source: 'last-known-good', refreshFailure: outcome });
 }
 
 describe('WorkshopConsumerRegistrySession', () => {
@@ -110,6 +112,7 @@ describe('WorkshopConsumerRegistrySession', () => {
       status: 'ready',
       failureReason: null,
       failure: null,
+      refreshFailure: null,
       registrySnapshotSource: 'current',
     });
 
@@ -137,6 +140,7 @@ describe('WorkshopConsumerRegistrySession', () => {
       status: 'expired',
       failureReason: null,
       failure: null,
+      refreshFailure: null,
       registrySnapshotSource: 'current',
     });
     await expect(session.copyPinnedBytesForPreview()).rejects.toThrow(
@@ -170,7 +174,7 @@ describe('WorkshopConsumerRegistrySession', () => {
   });
 
   it('retries a failed bootstrap but never drifts after the first success', async () => {
-    const first = acceptance('last-known-good', '1');
+    const first = acceptance(new WorkshopRegistrySnapshotUnavailableError('DESCRIPTOR_SOURCE_UNAVAILABLE'), '1');
     const newer = acceptance('current', '2');
     const load = vi.fn()
       .mockRejectedValueOnce(new Error('network unavailable'))
@@ -374,17 +378,30 @@ it.each(['factory', 'load'] as const)('attaches a local report identity at the f
   expect(console.error).toHaveBeenCalledWith(expect.stringContaining(failure.failureId!), failure);
 });
 
-it('does not report normal cancellation or successful last-known-good acceptance', async () => {
+it('does not report normal cancellation', async () => {
   const session = createWorkshopConsumerRegistrySession({
     createSnapshotClient: () => ({ load: async () => { throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED'); } }),
   });
   expect(await session.retry()).toBe(false);
   expect(session.getSnapshot().status).toBe('loading');
-  const degraded = createWorkshopConsumerRegistrySession({
-    createSnapshotClient: () => ({ load: async () => acceptance('last-known-good') }),
+  expect(console.error).not.toHaveBeenCalled();
+});
+
+it('serves the last known good directory and reports once why the current one could not be checked', async () => {
+  const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
+  const session = createWorkshopConsumerRegistrySession({
+    createSnapshotClient: () => ({
+      load: async () => acceptance(new WorkshopRegistrySnapshotUnavailableError('DESCRIPTOR_SOURCE_UNAVAILABLE', { failureId })),
+    }),
     now: () => createdAt + 1,
   });
-  expect(await degraded.retry()).toBe(true);
-  expect(degraded.getSnapshot().failure).toBeNull();
-  expect(console.error).not.toHaveBeenCalled();
+
+  expect(await session.retry()).toBe(true);
+  expect(await session.retry()).toBe(true);
+
+  expect(session.getSnapshot()).toMatchObject({
+    status: 'ready', failure: null, registrySnapshotSource: 'last-known-good',
+    refreshFailure: { failureId, serverFailureId: failureId, reason: 'DESCRIPTOR_SOURCE_UNAVAILABLE' },
+  });
+  expect(console.error).toHaveBeenCalledOnce();
 });

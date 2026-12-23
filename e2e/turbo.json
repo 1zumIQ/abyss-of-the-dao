@@ -119,6 +119,7 @@
         "$TURBO_ROOT$/apps/wiki/src/platform/providers/cloudflare/cache-headers.ts",
         "$TURBO_ROOT$/apps/workshop/{package.json,tsconfig.json}",
         "$TURBO_ROOT$/apps/workshop/src/platform/{access,dymod-keys,registry}/**",
+        "$TURBO_ROOT$/apps/workshop/src/platform/observability/standing-failure.ts",
         "$TURBO_ROOT$/apps/workshop/src/platform/providers/{redis,site-rate-limit}.ts",
         "$TURBO_ROOT$/apps/workshop/src/platform/providers/cloudflare/**",
         "$TURBO_ROOT$/packages/ui/package.json",

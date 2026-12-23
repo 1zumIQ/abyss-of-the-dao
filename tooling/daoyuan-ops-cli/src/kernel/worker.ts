@@ -4,13 +4,14 @@ import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 
 import { createArtifactWriter } from '@daoyuan/cli/artifact-writer';
-import { formatCliFailure } from '@daoyuan/cli/failure';
+import { cliDefectStack, formatCliFailure } from '@daoyuan/cli/failure';
 import type {
   OperationReference,
   OperationResult,
   OperationStatus,
   StepRecorder,
 } from '@daoyuan/cli/operation';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { fork, runPromise } from '@daoyuan/effect-kit/run';
 
@@ -176,17 +177,17 @@ const execute = Effect.fn('ops-cli.worker.execute')(function* (start: WorkerStar
     ...(start.secretInput === undefined ? {} : { secretInput: start.secretInput }),
     subject: yield* resolveSubject(start.repositoryRoot, start.subject),
   };
-  // A parse failure or a throw while the operation builds its Effect is the operation's failure.
-  const result: OperationResult = yield* Effect.suspend(() => operation.run(operation.input.parse(start.input), context))
-    .pipe(Effect.catchDefect(Effect.fail));
+  const result: OperationResult = yield* Effect.suspend(() => operation.run(operation.input.parse(start.input), context));
   return { type: 'result', result, ...(process.exitCode ? { exitCode: Number(process.exitCode) } : {}) } satisfies WorkerMessage;
 }, Effect.scoped);
 
 // A supervisor that dies without stopping the group must not leave a write running unobserved.
 process.once('disconnect', () => process.exit(1));
 
-/** Reports a failed operation (or a CLI failure around it) as its result. */
+/** Reports a failed operation (or a CLI failure around it) as its result; the run log also gets a bug's stack. */
 function failedResult(error: unknown): WorkerMessage {
+  const stack = cliDefectStack(error);
+  if (stack !== null) post({ type: 'log', level: 'error', message: stack });
   const outcome = outcomeOf(error);
   return {
     type: 'result',
@@ -198,7 +199,8 @@ function failedResult(error: unknown): WorkerMessage {
 
 const probe = Effect.fn('ops-cli.worker.probe')(function* (batch: ProbeBatch) {
   for (const operation of batch.operations) {
-    const loaded = yield* Effect.result(loadOperation(operation).pipe(Effect.catchDefect(Effect.fail)));
+    // One implementation that throws while it loads is its own result; the others are still probed.
+    const loaded = yield* Effect.result(failWithRecordedDefects(loadOperation(operation)));
     const result: OperationResult = Result.isSuccess(loaded)
       ? { status: 'passed' }
       : { status: outcomeOf(loaded.failure).status, reason: outcomeOf(loaded.failure).message };
@@ -210,9 +212,9 @@ const handleStart = Effect.fn('ops-cli.worker.handle-start')(function* (start: W
   if (start.type === 'probe') {
     yield* probe(start);
   } else {
-    const message = yield* execute(start).pipe(
-      Effect.catchDefect(Effect.fail),
-      Effect.catch((error) => Effect.succeed(failedResult(error))),
+    // Whatever an operation raises is its result: the supervisor still prints one envelope.
+    const message = yield* failWithRecordedDefects(execute(start)).pipe(
+      Effect.catch((error) => Effect.sync(() => failedResult(error))),
     );
     yield* send(message);
   }

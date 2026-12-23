@@ -27,11 +27,12 @@ import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import { moveByOffset } from '@daoyuan/editor/ui/components/sortable-list';
 import * as Effect from 'effect/Effect';
 import { fork, runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
-import { presentDraftSaveMessage } from '../../failures';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { useEffectRunner } from '@daoyuan/effect-kit/react';
+import { declareAuthoringFailure, presentDraftSaveMessage } from '../../failures';
 import { useAutosave, useDraftSection } from '../../state';
 import { useDraftWebMcpStructuralAnchor } from '../../webmcp/DraftWebMcpProvider';
-import type { CompanionSource } from './OpeningListFields';
+import type { CompanionEntryNames, CompanionSource } from './OpeningListFields';
 import { OpeningPresetForm } from './OpeningPresetForm';
 import { OpeningPresetList } from './OpeningPresetList';
 import { OpeningPresetPreview, OpeningPresetPreviewCard } from './OpeningPresetPreview';
@@ -66,7 +67,8 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
   // On a phone the list and the editor take turns; a deep link into a field opens the editor.
   const [phoneView, setPhoneView] = useState<'list' | 'detail'>(focusPointer ? 'detail' : 'list');
   const [previewMode, setPreviewMode] = useState<Mode>('simple');
-  const [entryNames, setEntryNames] = useState<readonly string[] | null>(null);
+  const [entryNames, setEntryNames] = useState<CompanionEntryNames>([]);
+  const runner = useEffectRunner();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const deleteButton = useRef<HTMLButtonElement>(null);
   const [notice, setNotice] = useState<keyof typeof messages.en | null>(null);
@@ -143,15 +145,17 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
     }
   }
 
-  /** Character entries for the companion menu. Without them the menu still offers a blank companion and copies. */
+  /**
+   * Character entries for the companion menu, read each time it opens. Without
+   * them the menu says so and still offers a blank companion and copies.
+   */
   function loadEntryNames() {
-    fork(Effect.gen(function* () {
-      const list = yield* awaitPort(getEntryList(initial.draftId));
-      return list.entries.flatMap((entry) => quickCharacterEntry(entry)?.label ?? []);
-    }).pipe(
-      Effect.catchCause(() => Effect.succeed<string[]>([])),
-      Effect.flatMap((names) => Effect.sync(() => setEntryNames(names))),
-    ));
+    fork(portStep(() => getEntryList(initial.draftId), declareAuthoringFailure).pipe(
+      Effect.map((list) => list.entries.flatMap((entry) => quickCharacterEntry(entry)?.label ?? [])),
+      // The menu names the outage and reads again when it reopens; the request client filed the failure.
+      Effect.orElseSucceed(() => 'unavailable' as const),
+      Effect.map(setEntryNames),
+    ), { runner });
   }
 
   const saveMessage = presentDraftSaveMessage(controller.snapshot.message, locale);

@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { DraftMutationRequestError } from '../failures';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -285,13 +286,13 @@ describe('AutosaveStatus pending changes', () => {
         <EditableSections
           saveBasic={async (value, revision) => {
             basicAttempts += 1;
-            if (basicAttempts === 1) throw new Error('basic save failed');
+            if (basicAttempts === 1) throw new DraftMutationRequestError('basic save failed');
             savedBasic = value;
             return { revision: revision + 1, changed: true };
           }}
           saveReadme={async (value, revision) => {
             readmeAttempts += 1;
-            if (readmeAttempts === 1) throw new Error('readme save failed');
+            if (readmeAttempts === 1) throw new DraftMutationRequestError('readme save failed');
             savedReadme = value;
             return { revision: revision + 1, changed: true };
           }}

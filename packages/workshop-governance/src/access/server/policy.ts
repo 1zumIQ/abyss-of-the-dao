@@ -51,6 +51,7 @@ const UNAUTHENTICATED = Object.freeze({ kind: 'unauthenticated' } as const);
 const DENIED = Object.freeze({ kind: 'denied' } as const);
 
 function unavailable(
+  request: Request,
   reason: Extract<WorkshopAccessResult, { kind: 'unavailable' }>['reason'],
   cause?: unknown,
 ): WorkshopAccessResult {
@@ -61,6 +62,7 @@ function unavailable(
       httpStatus: 503, routeType: 'proxy', retryable: true,
       errorProjection: { kind: 'WorkshopAccessUnavailable', reason },
     },
+    request,
   );
   return Object.freeze(failureId === undefined
     ? { kind: 'unavailable', reason }
@@ -79,7 +81,7 @@ export function createWorkshopAccessPolicy(
   ): Effect.fn.Return<WorkshopAccessResult> {
     const deployment = Result.try(() => readWorkshopRuntimeEnvironment(environment));
     if (Result.isFailure(deployment)) {
-      return unavailable('deployment-environment', deployment.failure);
+      return unavailable(request, 'deployment-environment', deployment.failure);
     }
     if (deployment.success === null || deployment.success === 'development') {
       return ALLOWED_IN_DEVELOPMENT;
@@ -88,16 +90,16 @@ export function createWorkshopAccessPolicy(
     const read = yield* Effect.result(portStep(() => dependencies.readSession(request, environment, {
       sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
     })));
-    if (Result.isFailure(read)) return unavailable('session', read.failure);
+    if (Result.isFailure(read)) return unavailable(request, 'session', read.failure);
     const session: VerifiedSession = read.success;
     if (!session && !options.allowAnonymous) return UNAUTHENTICATED;
-    if (session && session.principal.provider !== 'discord') return unavailable('session');
+    if (session && session.principal.provider !== 'discord') return unavailable(request, 'session');
 
     const evaluation = yield* Effect.result(portStep(() => dependencies.accessProvider.evaluate(
       session?.principal.subject,
       environment,
     )));
-    if (Result.isFailure(evaluation)) return unavailable('flags', evaluation.failure);
+    if (Result.isFailure(evaluation)) return unavailable(request, 'flags', evaluation.failure);
     return evaluation.success
       ? Object.freeze({ kind: 'allowed', source: 'access-flag', session })
       : DENIED;

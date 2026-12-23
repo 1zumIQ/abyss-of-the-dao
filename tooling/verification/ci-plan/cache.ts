@@ -120,6 +120,7 @@ export function previousResults(env: NodeJS.ProcessEnv): PreviousResults[] {
     try {
       return resultsKey(pr).test(key) ? [{ key, tags: readFileSync(file, 'utf8') }] : [];
     } catch {
+      // Results only save work, so a run without them checks everything itself.
       return [];
     }
   };
@@ -131,6 +132,7 @@ export function previousResults(env: NodeJS.ProcessEnv): PreviousResults[] {
   try {
     return readdirSync(directory).sort().flatMap((key) => read(key, path.join(directory, key, 'pr-checks')));
   } catch {
+    // No artifact was downloaded: the run checks everything itself.
     return [];
   }
 }

@@ -167,7 +167,18 @@ describe('publication object storage', () => {
       identity({ byteLength: Buffer.byteLength('different bytes') }),
     ))).rejects.toMatchObject({
       code: 'OBJECT_IDENTITY_CONFLICT',
+      reason: 'digest-mismatch',
     });
+  });
+
+  it('keeps the metadata refusal when discarding the refused body also fails', async () => {
+    const fixture = createPublicStore({ initial: { bytes, metadata: metadata() } });
+    fixture.get.mockImplementationOnce(async () => ({
+      stream: new ReadableStream({ cancel: () => { throw new Error('cancel failed'); } }),
+      metadata: metadata({ etag: 'etag-v2' }),
+    }));
+    await expect(runPromise(readVerifiedPublicationSource(fixture.store, identity({ etag: 'etag-v1' }))))
+      .rejects.toMatchObject({ code: 'OBJECT_IDENTITY_CONFLICT', reason: 'etag-mismatch' });
   });
 
   it('recovers a lost immutable PUT response only after hostile readback', async () => {

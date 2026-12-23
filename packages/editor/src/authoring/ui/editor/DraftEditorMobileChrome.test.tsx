@@ -15,6 +15,7 @@ import {
   DraftRevisionConflictError,
   useDraftSection,
 } from '../state';
+import { DraftMutationRequestError } from '../failures';
 import { messages as authoringMessages } from '../messages';
 import { DraftEditorMobileChrome } from './DraftEditorMobileChrome';
 import { messages } from './messages';
@@ -174,7 +175,7 @@ describe('DraftEditorMobileChrome', () => {
 
   describe('when saving fails', () => {
     async function navigateWithFailedSave() {
-      mockSave.mockRejectedValueOnce(new Error('save unavailable'));
+      mockSave.mockRejectedValueOnce(new DraftMutationRequestError('save unavailable'));
       renderChrome({ editable: true });
       fireEvent.click(screen.getByRole('button', { name: 'Modify draft' }));
       const menu = await openEditorMenu();

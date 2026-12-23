@@ -173,7 +173,8 @@ async function reportThroughPreviewOwner(failure: unknown) {
     readBytes: readWorkshopAuthenticatedExactResourceBytes,
   }));
   vi.spyOn(session, 'setPackageIntent').mockRejectedValue(failure);
-  render(<ToastProvider><WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={presentWorkshopRegistryFailure} createSession={() => session} lifecycleTarget={null}>
+  render(<ToastProvider><WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={presentWorkshopRegistryFailure}
+      artifactAuthorization={{ require: vi.fn(), fetchCapability: vi.fn() }} createSession={() => session} lifecycleTarget={null}>
     <DownloadProbe />
   </WorkshopPreviewSessionBoundary></ToastProvider>);
   fireEvent.click(screen.getByRole('button', { name: 'Load release' }));
@@ -264,7 +265,8 @@ describe('business failure owners through the serialized browser Sentry transpor
         fetch: async () => { throw transportFailure; },
       }),
     }));
-    render(<ToastProvider><WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={presentWorkshopRegistryFailure} createSession={() => session} lifecycleTarget={null}>
+    render(<ToastProvider><WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={presentWorkshopRegistryFailure}
+      artifactAuthorization={{ require: vi.fn(), fetchCapability: vi.fn() }} createSession={() => session} lifecycleTarget={null}>
       <DownloadProbe />
     </WorkshopPreviewSessionBoundary></ToastProvider>);
     fireEvent.click(screen.getByRole('button', { name: 'Load release' }));

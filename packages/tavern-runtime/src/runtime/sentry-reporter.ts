@@ -1,4 +1,4 @@
-import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
+import { readFailureSpans } from '@daoyuan/effect-kit/failure-run';
 import { readFailureFacts, type FailureOutcome } from '@daoyuan/monitoring/failure-facts';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { daoyuanFailureTags, WORKSHOP_FAILURE_TAGS } from '@daoyuan/monitoring/failure-reference';
@@ -194,6 +194,7 @@ function maySendEnvelope(envelope: SentryEnvelope, dsn: string): boolean {
     sanitizedEvents.delete(payload);
     return epoch === consentEpoch;
   } catch {
+    // An envelope that cannot be checked is not sent without consent proof.
     return false;
   }
 }
@@ -229,9 +230,9 @@ async function loadSentry(dsn: string): Promise<void> {
     initialized.init();
     sdk = imported;
     client = initialized;
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The reporter cannot report its own SDK; the Console reporter already logged the failure, and the next report loads the SDK again.
-  } catch {
-    // Remote diagnostics must never change the already-handled Tavern failure.
+  } catch (error) {
+    // The Console already has the failure itself, and the next report loads the SDK again.
+    console.warn('[DaoYuan Workshop] The failure report could not be sent.', error);
   }
 }
 

@@ -3,7 +3,8 @@ import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { describe, expect, it } from 'vitest';
 
-import { readFailureKind, readFailureStage, serializeFailure } from '@daoyuan/monitoring/failure-phase';
+import { readFailureKind } from '@daoyuan/effect-kit/failure-run';
+import { readFailureStage, serializeFailure } from '@daoyuan/monitoring/failure-phase';
 import { readFailureIdHeader } from '@daoyuan/monitoring/failure-reference';
 import { WorkshopHttpRejection } from '@daoyuan/workshop-observability/failure';
 import { capturedWorkshopFailures } from '@daoyuan/workshop-observability/testing';

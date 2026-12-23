@@ -1,4 +1,4 @@
-import { isStorageQuotaError, OpeningStorageError } from './chat-draft';
+import { decodeStoredOpening, isStorageQuotaError, OpeningStorageError } from './chat-draft';
 import { openingRecoveryCodec } from './contracts';
 
 const databaseName = 'daoyuan-opening';
@@ -63,17 +63,19 @@ export function createOpeningRecoveryStore(window: Window, key: string) {
   return {
     async load() {
       rawBytes = null;
-      try {
-        const loaded = await access();
-        rawBytes = typeof loaded === 'string' ? loaded : null;
-        if (loaded !== undefined && typeof loaded !== 'string') throw new Error('Opening recovery record is not JSON text.');
-        const record = loaded === undefined ? null : openingRecoveryCodec.decodeJson(loaded).data;
-        observed = loaded;
-        return record;
-      } catch (error) {
-        observed = UNREADABLE;
+      observed = UNREADABLE;
+      let loaded: unknown;
+      try { loaded = await access(); }
+      catch (error) {
         throw new OpeningStorageError('unavailable', 'Could not read opening recovery in this browser. Reload and retry.', { cause: error });
       }
+      rawBytes = typeof loaded === 'string' ? loaded : null;
+      const record = loaded === undefined ? null : decodeStoredOpening(openingRecoveryCodec, loaded, {
+        corrupt: 'The opening recovery record is damaged. Its original content is preserved. Export a backup and report it.',
+        future: 'The pending opening could not be verified. Preserve its original content and update the creator.',
+      });
+      observed = loaded;
+      return record;
     },
     raw: () => rawBytes,
     save: (value: Parameters<typeof openingRecoveryCodec.encode>[0]) => write(openingRecoveryCodec.encodeJson(value)),

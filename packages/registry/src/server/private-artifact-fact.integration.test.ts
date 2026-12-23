@@ -120,13 +120,13 @@ describe('private artifact fact projection', () => {
     });
   });
 
-  it('fails closed for incomplete, public, or cross-environment facts', async () => {
+  it('names what an incomplete, public, or cross-environment fact lacks', async () => {
     await testDatabase.database.query(`
       update workshop_release_publication_objects
       set content_type = $2
       where object_id = $1
     `, [artifactObjectId, DYMOD_ARTIFACT_MEDIA_TYPE]);
-    await expect(readFact()).resolves.toBeNull();
+    await expect(readFact()).rejects.toMatchObject({ reason: 'content_type_mismatch' });
 
     await testDatabase.database.query(`
       update workshop_release_publication_objects
@@ -134,7 +134,7 @@ describe('private artifact fact projection', () => {
           status = 'written', verified_at = null
       where object_id = $1
     `, [artifactObjectId, DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE]);
-    await expect(readFact()).resolves.toBeNull();
+    await expect(readFact()).rejects.toMatchObject({ reason: 'status_unverified' });
 
     await expect(testDatabase.database.query(`
       update workshop_release_publication_objects
@@ -152,6 +152,6 @@ describe('private artifact fact projection', () => {
         version: '1.2.3',
         environment: 'production',
       }),
-    ))).resolves.toBeNull();
+    ))).rejects.toMatchObject({ reason: 'record_missing' });
   });
 });

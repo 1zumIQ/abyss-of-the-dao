@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { webcrypto } from 'node:crypto';
+import { readRelatedFailures } from '@daoyuan/effect-kit/failure-run';
 import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
 import {
   afterEach,
@@ -12,6 +13,7 @@ import {
   vi,
 } from 'vitest';
 
+import { setWikiClientRemoteReporter, type WikiClientFailure } from '@daoyuan/wiki-observability/client';
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import { getCatalogSearchResourceResponse } from '@/shared/search/search-http';
 import { createRevisionSearchResourceLocator } from '@/shared/testing/revision-search-locator';
@@ -40,7 +42,15 @@ beforeAll(async () => {
   expectedKeys = index.characters.map(({ id }) => `character:${id}`);
 });
 
+/** What the consented reporter would send. */
+const sent: WikiClientFailure[] = [];
+setWikiClientRemoteReporter((failure) => {
+  sent.push(failure);
+  return Promise.resolve('accepted');
+});
+
 beforeEach(() => {
+  sent.length = 0;
   vi.stubGlobal('crypto', webcrypto);
 });
 
@@ -215,6 +225,29 @@ describe('Wiki Catalog browser search provider', () => {
     expect(fetchMock.mock.calls.filter(([url]) => (
       String(url).includes('characters.orama.')
     ))).toHaveLength(1);
+    // Two answers without the index are one failure.
+    expect(sent).toEqual([expect.objectContaining({
+      operation: 'catalog_data_read', details: expect.objectContaining({ degraded: true, scope: 'characters' }),
+    })]);
+  });
+
+  it('answers with the server failure of the documents and keeps the index failure beside it', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => (
+      /characters\.(?:orama|legacy)\./u.test(String(input))
+        ? new Response(null, { status: 503, headers: { 'X-DaoYuan-Failure-Id': '0198c0de-0000-4000-8000-000000000001' } })
+        : routeResponse(input)
+    )));
+
+    const outcome = await getWikiCatalogSearchProvider(identity, session, expectedKeys)
+      .search('林若悠', new AbortController().signal);
+
+    expect(outcome).toMatchObject({
+      status: 'unavailable',
+      error: { reason: 'http-status', status: 503, failureId: '0198c0de-0000-4000-8000-000000000001' },
+    });
+    expect(readRelatedFailures((outcome as { error: unknown }).error)).toEqual([expect.objectContaining({ reason: 'http-status' })]);
+    // The surface that shows the outcome reports it.
+    expect(sent).toEqual([]);
   });
 
   it('does not request fallback for stale resources or zero hits', async () => {
@@ -224,7 +257,7 @@ describe('Wiki Catalog browser search provider', () => {
     await expect(staleProvider.search(
       '林若悠',
       new AbortController().signal,
-    )).resolves.toEqual({
+    )).resolves.toMatchObject({
       status: 'unavailable',
       reason: 'stale-resource',
     });
@@ -256,7 +289,7 @@ describe('Wiki Catalog browser search provider', () => {
     }
     const wrongKeys = ['character:999999', ...expectedKeys.slice(1)];
     const provider = getWikiCatalogSearchProvider(identity, session, wrongKeys);
-    await expect(provider.search('林若悠', new AbortController().signal)).resolves.toEqual({ status: 'unavailable', reason: 'provider-failed' });
+    await expect(provider.search('林若悠', new AbortController().signal)).resolves.toMatchObject({ status: 'unavailable', reason: 'provider-failed' });
   });
 
 });

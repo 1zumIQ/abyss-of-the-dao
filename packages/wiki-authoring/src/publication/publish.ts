@@ -54,7 +54,6 @@ import {
   entryDocumentKeys,
   forEachStoreOperation,
   readStored,
-  readVerifiedStored,
   workshopResourceKeys,
 } from './stored-resources';
 
@@ -198,9 +197,8 @@ const publishWorkshopSearch = Effect.fn('wiki-authoring.publish-workshop-search'
   writeNew: (resources: readonly WikiResource[], repairKey?: string) => Effect.Effect<void, unknown>,
 ) {
   const manifestKey = published && wikiDatasetKeys.resource(published.manifest);
-  const bytes = manifestKey && (yield* portStep(() => store.get(manifestKey)));
-  const decoded = bytes && sha256Utf8(bytes) === published?.manifest && workshopSearchManifestCodec.safeDecodeJson(bytes);
-  const manifest = decoded && decoded.success ? decoded.data.data : undefined;
+  const manifest = manifestKey
+    && (yield* readStored(store, manifestKey, workshopSearchManifestCodec, published.manifest));
   const reusable = manifest && isCurrentCatalogSearchFormat(manifest.format)
     ? manifest.scopes : {};
   const search = yield* portStep((signal) => buildWorkshopSearch(projected.flatMap(({ entries }) => entries), reusable, (artifacts) =>
@@ -360,7 +358,7 @@ const publishSelections = Effect.fn('wiki-authoring.publish-selections')(functio
     // A previous manifest the store lost or altered is rewritten with every document it lists.
     const previousManifest = previousRevision === undefined
       ? null
-      : (yield* readVerifiedStored(store, wikiDatasetKeys.dataset(previousRevision), previousRevision, wikiDatasetManifestCodec));
+      : (yield* readStored(store, wikiDatasetKeys.dataset(previousRevision), wikiDatasetManifestCodec, previousRevision));
     const publishedKeys = new Set(previousManifest?.entries.flatMap(entryDocumentKeys));
     const { index, manifest, projection } = yield* projectWorkshopDataset(planned, context.readEntries, (resources) =>
       write(resources.filter(({ key }) => !publishedKeys.has(key))));

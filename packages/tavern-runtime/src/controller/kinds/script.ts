@@ -3,7 +3,7 @@ import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { canonicalJsonEquals, encodeCanonicalJsonBytes } from '@daoyuan/schema/canonical-json';
 import * as Effect from 'effect/Effect';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
-import { replacementFailure, type BuiltinOf, type CoreKindOriginal } from './core';
+import { originalUnavailable, publishedOriginal, replacementFailure, type BuiltinOf, type CoreKindOriginal } from './core';
 import {
   builtinScriptOriginal,
   omitTavernHelperScriptRuntimeStateV1,
@@ -19,18 +19,19 @@ import type { CapturedHost, CreateScriptId, TavernRuntimeEntryKind, TavernRuntim
 
 type ScriptContent = Parameters<typeof projectScriptEntryToObservedTavernHelperScriptV1>[0];
 
-const scriptCoreOriginal: CoreKindOriginal<BuiltinOf<'script'>> = Effect.fn('tavern.controller.core-script-original')(function* ({ definition, capture, target, published }) {
+const scriptCoreOriginal: CoreKindOriginal<BuiltinOf<'script'>> = Effect.fn('tavern.controller.core-script-original')(function* ({ definition, capture, target, originals }) {
   const binding = definition.sourceBinding;
   const script = capture.scripts.get(binding.sourceId);
   if (!script) {
     return replacementFailure('replacement-target-unavailable', 'The built-in script is not uniquely present', target);
   }
   const record = { kind: 'script', script } as const;
+  const published = publishedOriginal(originals, definition.entryId);
   if (published !== undefined) return { record, original: published };
   const source = { ...script, enabled: definition.defaultEnabled };
   const hash = yield* Effect.promise(() => digestSha256Hex(encodeCanonicalJsonBytes(source)));
   if (`sha256:${hash}` !== binding.contentHash) {
-    return replacementFailure('replacement-original-unavailable', 'The captured script differs from the published original', target);
+    return originalUnavailable(target, originals, 'The captured script differs from the published original');
   }
   return { record, original: builtinScriptOriginal(script, definition.defaultEnabled) as WorkshopEntryPatchJson };
 });

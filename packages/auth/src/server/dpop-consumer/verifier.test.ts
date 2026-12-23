@@ -136,7 +136,23 @@ describe('shared DPoP proof verifier', () => {
       ttlSeconds: 71,
     }]);
     await expect(runPromise(authenticateDpopConsumerRequest(request, verifierInput)))
-      .resolves.toEqual({ kind: 'unauthorized' });
+      .resolves.toEqual({ kind: 'unauthorized', reason: 'proof-replayed' });
+  });
+
+  it('answers a signing key it cannot derive as unavailable, not as a bad token', async () => {
+    const fixture = await createFixture();
+    const request = new Request(`https://workshop.internal${ARTIFACT_PATH}`, {
+      headers: { Authorization: `DPoP ${fixture.accessToken}`, DPoP: 'aGVhZGVy.cGF5bG9hZA.c2lnbmF0dXJl' },
+    });
+    await expect(runPromise(authenticateDpopConsumerRequest(request, {
+      policy: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
+      tokenConfig: { ...CONFIG, sessionSecret: new Uint8Array(16) },
+      publicOrigin: PUBLIC_ORIGIN,
+      replay: new MemoryReplayPort(),
+      clock: CLOCK,
+    }))).resolves.toMatchObject({
+      kind: 'unavailable', cause: { _tag: 'DpopServiceUnavailable', stage: 'auth-token-key', reason: 'key-unavailable' },
+    });
   });
 
   it('reads only one bounded proof header', () => {
@@ -174,7 +190,7 @@ describe('shared DPoP proof verifier', () => {
       publicOrigin: PUBLIC_ORIGIN,
       replay: new MemoryReplayPort(),
       clock: CLOCK,
-    }))).resolves.toEqual({ kind: 'unauthorized' });
+    }))).resolves.toEqual({ kind: 'unauthorized', reason: 'access-token-claims' });
   });
 
   it('verifies an ath-free exchange proof and rejects resource proof shape', async () => {
@@ -213,7 +229,7 @@ describe('shared DPoP proof verifier', () => {
       policy: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
       replay: new MemoryReplayPort(),
       clock: CLOCK,
-    }))).resolves.toEqual({ kind: 'invalid' });
+    }))).resolves.toEqual({ kind: 'rejected', reason: 'proof-claims' });
   });
 
   describe('Ed25519 proofs', () => {
@@ -247,7 +263,7 @@ describe('shared DPoP proof verifier', () => {
       const proof = compact({ typ: 'dpop+jwt', alg: 'Ed25519', jwk }, privateKey);
       const replay = new MemoryReplayPort();
       await expect(exchange(proof, jkt, replay)).resolves.toEqual({ kind: 'verified' });
-      await expect(exchange(proof, jkt, replay)).resolves.toEqual({ kind: 'invalid' });
+      await expect(exchange(proof, jkt, replay)).resolves.toEqual({ kind: 'rejected', reason: 'proof-replayed' });
     });
 
     it('authorizes a resource request bound to an Ed25519 thumbprint', async () => {
@@ -287,14 +303,14 @@ describe('shared DPoP proof verifier', () => {
       const other = okpKey();
       const proof = compact({ typ: 'dpop+jwt', alg: 'Ed25519', jwk: other.jwk }, other.privateKey);
       await expect(exchange(proof, await calculateJwkThumbprint(bound.jwk, 'sha256')))
-        .resolves.toEqual({ kind: 'invalid' });
+        .resolves.toEqual({ kind: 'rejected', reason: 'proof-key-mismatch' });
     });
 
     it('rejects a signature that does not match the declared key', async () => {
       const bound = okpKey();
       const proof = compact({ typ: 'dpop+jwt', alg: 'Ed25519', jwk: bound.jwk }, okpKey().privateKey);
       await expect(exchange(proof, await calculateJwkThumbprint(bound.jwk, 'sha256')))
-        .resolves.toEqual({ kind: 'invalid' });
+        .resolves.toEqual({ kind: 'rejected', reason: 'proof-signature' });
     });
 
     it.each([
@@ -315,7 +331,7 @@ describe('shared DPoP proof verifier', () => {
       const { privateKey, jwk } = okpKey();
       const proof = compact({ typ: 'dpop+jwt', ...header(jwk) }, privateKey);
       await expect(exchange(proof, await calculateJwkThumbprint(jwk, 'sha256')))
-        .resolves.toEqual({ kind: 'invalid' });
+        .resolves.toMatchObject({ kind: 'rejected' });
     });
 
     it('reports a verifier load failure as unavailable, not as an invalid proof', async () => {
@@ -334,7 +350,9 @@ describe('shared DPoP proof verifier', () => {
           policy: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
           replay: new MemoryReplayPort(),
           clock: CLOCK,
-        }))).resolves.toMatchObject({ kind: 'unavailable' });
+        }))).rejects.toMatchObject({
+          _tag: 'DpopServiceUnavailable', stage: 'auth-proof-key', reason: 'key-unavailable',
+        });
       } finally {
         vi.doUnmock('@daoyuan/crypto/ed25519-keys');
       }

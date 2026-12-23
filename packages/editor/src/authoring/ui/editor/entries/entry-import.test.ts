@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EditorImportCandidate } from '@daoyuan/editor/domain/kinds';
 
+import { DraftMutationRequestError } from '../../failures';
 import { importTavernEntries } from './entry-import';
 
 const api = vi.hoisted(() => ({
@@ -91,7 +92,7 @@ describe('importTavernEntries', () => {
 
   it('appends the resources it uploaded and returns those it could not upload', async () => {
     const { operations, structural } = structuralLog();
-    const uploadError = new Error('upload failed');
+    const uploadError = new DraftMutationRequestError('upload failed');
     api.prepareEntryContent
       .mockImplementationOnce(async () => { throw uploadError; })
       .mockImplementation(async ({ nativeJson }) => prepared(JSON.parse(nativeJson).scriptName));
@@ -120,7 +121,7 @@ describe('importTavernEntries', () => {
 
   it('cancels every upload when the import command is refused, leaving the Draft unchanged', async () => {
     const { structural } = structuralLog();
-    const refused = new Error('upload intent expired');
+    const refused = new DraftMutationRequestError('upload intent expired');
     api.importEntries.mockRejectedValueOnce(refused);
 
     await expect(importTavernEntries({
@@ -135,7 +136,7 @@ describe('importTavernEntries', () => {
     const { structural } = structuralLog();
     api.prepareEntryContent
       .mockImplementationOnce(async ({ nativeJson }) => prepared(JSON.parse(nativeJson).scriptName))
-      .mockImplementationOnce(async () => { throw new Error('upload failed'); });
+      .mockImplementationOnce(async () => { throw new DraftMutationRequestError('upload failed'); });
 
     await expect(importTavernEntries({
       draftId, mode: 'replace', entries: [regex('a'), regex('b')], structural,

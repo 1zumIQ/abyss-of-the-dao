@@ -275,8 +275,8 @@ describe('local preview core replacement originals', () => {
     expect(compareLocalPreviewCoreContent(definition, local, 0, {
       ...expected, replaceString: 'other',
     })).toBe('modified');
-    // Content that projects to no Worldbook behavior never matches a capture.
-    expect(compareLocalPreviewCoreContent(definitions[2]!, local, 0, {})).toBe('modified');
+    // Content that projects to no Worldbook behavior proves neither a match nor a local edit.
+    expect(compareLocalPreviewCoreContent(definitions[2]!, local, 0, {})).toBeNull();
   });
 });
 

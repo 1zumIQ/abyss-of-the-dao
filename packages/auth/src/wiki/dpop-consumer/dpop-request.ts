@@ -8,7 +8,7 @@ import {
   type DpopAttemptResultRequest,
   type DpopTokenExchangeRequest,
 } from '@daoyuan/auth/contracts';
-import { jsonRequestBody } from '@daoyuan/http/request-body';
+import { jsonRequestBody, type RequestBodyReadFailed } from '@daoyuan/http/request-body';
 import { z } from 'zod';
 import * as Effect from 'effect/Effect';
 
@@ -48,7 +48,7 @@ const policyOverrideGuardSchema = z.unknown().superRefine((value, context) => {
 
 export const parseDpopAttemptCreateRequest = Effect.fn('auth.parse-dpop-attempt-create-request')(function* (
   request: Request,
-): Effect.fn.Return<BoundDpopAttemptEnvelope | null> {
+): Effect.fn.Return<BoundDpopAttemptEnvelope | null, RequestBodyReadFailed> {
   const value = yield* jsonRequestBody(request, MAX_DPOP_ATTEMPT_BODY_BYTES);
   const guarded = policyOverrideGuardSchema.safeParse(value);
   if (!guarded.success) return null;
@@ -58,7 +58,7 @@ export const parseDpopAttemptCreateRequest = Effect.fn('auth.parse-dpop-attempt-
 
 export const parseDpopAttemptResultRequest = Effect.fn('auth.parse-dpop-attempt-result-request')(function* (
   request: Request,
-): Effect.fn.Return<DpopAttemptResultRequest | null> {
+): Effect.fn.Return<DpopAttemptResultRequest | null, RequestBodyReadFailed> {
   const value = yield* jsonRequestBody(request, MAX_DPOP_ATTEMPT_BODY_BYTES);
   const guarded = policyOverrideGuardSchema.safeParse(value);
   if (!guarded.success) return null;
@@ -68,7 +68,7 @@ export const parseDpopAttemptResultRequest = Effect.fn('auth.parse-dpop-attempt-
 
 export const parseDpopTokenExchangeRequest = Effect.fn('auth.parse-dpop-token-exchange-request')(function* (
   request: Request,
-): Effect.fn.Return<DpopTokenExchangeRequest | null> {
+): Effect.fn.Return<DpopTokenExchangeRequest | null, RequestBodyReadFailed> {
   const value = yield* jsonRequestBody(request, MAX_DPOP_ATTEMPT_BODY_BYTES);
   const decoded = dpopTokenExchangeRequestCodec.safeDecode(value);
   return decoded.success ? decoded.data.data : null;

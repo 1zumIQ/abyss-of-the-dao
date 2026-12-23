@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import type { WorkshopFailureReporter } from '@daoyuan/workshop-observability/failure/contract';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import { encodeRegistryConsumerCacheRefreshHeader, REGISTRY_CONSUMER_CACHE_REFRESH_HEADER } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 
 const routeMocks = vi.hoisted(() => ({
@@ -57,6 +60,7 @@ describe('Workshop consumer cache refresh handler', () => {
   });
 
   afterEach(() => {
+    installWorkshopFailureReporter(() => undefined);
     vi.unstubAllEnvs();
   });
 
@@ -146,7 +150,7 @@ describe('Workshop consumer cache refresh handler', () => {
       encodeRegistryConsumerCacheRefreshHeader(target),
     );
 
-    await expect(consumerCacheRoute.GET(incoming)).rejects.toBe(failure);
+    expect((await consumerCacheRoute.GET(incoming)).status).toBe(503);
 
     expect(routeMocks.getWorkshopPublicationRegistryRuntime).toHaveBeenCalledOnce();
     expect(routeMocks.resolveConsumerCacheInvalidation).toHaveBeenCalledExactlyOnceWith(target);
@@ -183,14 +187,24 @@ describe('Workshop consumer cache refresh handler', () => {
     expect(refreshConsumerPages).not.toHaveBeenCalled();
   });
 
-  it('does not acknowledge a revalidation that did not complete', async () => {
+  it('does not acknowledge a revalidation that did not complete, and reports it with the request', async () => {
+    const reporter = vi.fn<WorkshopFailureReporter>((error, context) => createSanitizedWorkshopFailure(error, 'cloudflare-worker', context));
+    installWorkshopFailureReporter(reporter);
+    const failure = new Error('private cache failure');
     const handler = createWorkshopConsumerCacheRefreshHandler({
       environment: previewEnvironment(),
       refreshConsumerPages: async () => {
-        throw new Error('private cache failure');
+        throw failure;
       },
     });
+    const incoming = request();
 
-    await expect(handler(request())).rejects.toThrow('private cache failure');
+    const response = await handler(incoming);
+    expect(response.status).toBe(503);
+    expect(response.headers.get('X-DaoYuan-Failure-Id')).toBe(reporter.mock.results[0]?.value?.failureId);
+    expect(await response.text()).toBe('');
+    expect(reporter).toHaveBeenCalledExactlyOnceWith(
+      failure, expect.objectContaining({ operation: 'refresh_consumer_cache', httpStatus: 503 }), incoming,
+    );
   });
 });

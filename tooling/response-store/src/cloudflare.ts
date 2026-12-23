@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 
 import * as Effect from 'effect/Effect';
 import { readWranglerSource, wranglerTargetEnvironment, wranglerWorkerName } from '@daoyuan/workers-builds/wrangler-source';
-import { CLOUDFLARE_API_URL, readCloudflareEnvelope, type CloudflareEnvelope } from '@daoyuan/cli/cloudflare-api';
+import { CLOUDFLARE_API_URL, describeCloudflareRejection, readCloudflareEnvelope, type CloudflareEnvelope } from '@daoyuan/cli/cloudflare-api';
 import type { CloudflareAccountCredentials, Target } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
@@ -105,16 +105,13 @@ export function createCloudflareClient({
   const request = Effect.fn('response-store.cloudflare-request')(function* (path: string, init: RequestInit = {}) {
     const { response, envelope } = yield* exchange(path, init);
     if (!response.ok || !envelope?.success) {
-      const details = envelope?.errors?.length
-        ? envelope.errors.map(({ code, message }) => `${code ?? 'error'}: ${message}`).join('; ')
-        : `HTTP ${response.status}${envelope ? '' : ', unexpected response body'}`;
-      return yield* Effect.fail(new Error(`Cloudflare API ${init.method ?? 'GET'} ${path.split('?')[0]} failed: ${details}`));
+      return yield* Effect.fail(new Error(`Cloudflare API ${init.method ?? 'GET'} ${path.split('?')[0]} failed: ${describeCloudflareRejection(response, envelope)}`));
     }
     return envelope;
   });
 
   /** The Promise ports declare: each call runs on the client's runner, so its deadline uses that clock. */
-  const run = <A>(effect: Effect.Effect<A, unknown>) => runPromise(effect.pipe(Effect.catchDefect(Effect.fail)), { runner });
+  const run = <A>(effect: Effect.Effect<A, unknown>) => runPromise(effect, { runner });
 
   return {
     deployments(worker) {
@@ -128,12 +125,15 @@ export function createCloudflareClient({
           if (delimiter) query.set('delimiter', delimiter);
           if (cursor) query.set('cursor', cursor);
           const { result, result_info } = yield* request(`${objects}?${query}`);
-          const info = objectPageInfoSchema.parse(result_info);
+          const { listed, info } = yield* Effect.try({
+            try: () => ({ listed: objectsSchema.parse(result), info: objectPageInfoSchema.parse(result_info) }),
+            catch: (cause) => new Error(`R2 listing of ${prefix} returned an unrecognized page.`, { cause }),
+          });
           if (info?.is_truncated && !info.cursor) {
             return yield* Effect.fail(new Error(`R2 listing of ${prefix} was truncated without a cursor.`));
           }
           return {
-            objects: objectsSchema.parse(result).map(({ key, size }) => ({ key, size })),
+            objects: listed.map(({ key, size }) => ({ key, size })),
             prefixes: info?.delimited ?? [],
             cursor: info?.is_truncated ? info.cursor : undefined,
           };

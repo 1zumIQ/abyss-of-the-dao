@@ -12,6 +12,7 @@ import { uiMessages } from './ui-messages';
 
 const COPY = translate(uiMessages, 'en', 'copy');
 const COPIED = translate(uiMessages, 'en', 'copied');
+const COPY_FAILED = translate(uiMessages, 'en', 'copyFailed');
 
 describe('CodeBlockCopyButton', () => {
   const clock = installEffectTestClock();
@@ -62,13 +63,16 @@ describe('CodeBlockCopyButton', () => {
     expect(screen.getByRole('button', { name: COPIED })).toBeInTheDocument();
   });
 
-  it('stays a copy button when every copy method fails', async () => {
+  it('shows that every copy method failed, then offers the copy again', async () => {
     writeText.mockRejectedValue(new DOMException('denied', 'NotAllowedError'));
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     render(<clock.Provider><CodeBlockCopyButton value="const a = 1;" /></clock.Provider>);
 
     await click(COPY);
 
+    expect(screen.getByText(COPY_FAILED)).toBeVisible();
+    expect(screen.getByRole('button', { name: COPY_FAILED })).toBeEnabled();
+    await clock.advance(6_000);
     expect(screen.getByRole('button', { name: COPY })).toBeInTheDocument();
   });
 });

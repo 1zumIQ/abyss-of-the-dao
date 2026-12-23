@@ -46,6 +46,11 @@ export function directoryControllersFor(version: string) {
   return hasFullBuiltinDlcs(version) ? workshopDirectoryController.controllers : [];
 }
 
+/** Whether an entry holds a signed controller read, so its directories come from the Tavern runtime. */
+export function readsWorkshopDirectories(content: string): boolean {
+  return workshopDirectoryController.controllers.some(({ reads }) => reads.some(({ after }) => content.includes(after)));
+}
+
 export function hasWorkshopDirectoryReads(content: unknown, reads: ReturnType<typeof controller>['reads']) {
   if (!content || typeof content !== 'object' || !('worldbook' in content)) return false;
   const book = content.worldbook;

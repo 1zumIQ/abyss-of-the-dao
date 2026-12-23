@@ -34,6 +34,7 @@ export function exceptionName(error: unknown): string | undefined {
     return typeof error === 'object' && error !== null && 'name' in error
       && typeof error.name === 'string' ? error.name : undefined;
   } catch {
+    // A value that refuses inspection states no name.
     return undefined;
   }
 }

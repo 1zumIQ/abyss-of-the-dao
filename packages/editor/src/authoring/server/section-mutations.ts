@@ -290,7 +290,7 @@ const savePatchResource = Effect.fn('editor.save-patch-resource')(function* (
       attachments: uploadIntentId ? [{ uploadIntentId, entryId }] : [],
       result: { entryId },
     };
-  }, options.profile).pipe(Effect.catchDefect(Effect.fail), Effect.mapError(asAuthoringAttachmentFailure));
+  }, options.profile).pipe(Effect.mapError(asAuthoringAttachmentFailure));
   if (outcome.kind === 'replay') return outcome.value;
   return unwrapWorkshopAuthoringPersistenceResult(outcome.value);
 });
@@ -465,7 +465,6 @@ export function importWorkshopDraftEntries(
       Effect.map((outcome) => outcome.kind === 'replay'
         ? outcome.value
         : unwrapWorkshopAuthoringPersistenceResult(outcome.value).savedDraft),
-      Effect.catchDefect(Effect.fail),
       Effect.mapError(asAuthoringAttachmentFailure),
     );
   }));

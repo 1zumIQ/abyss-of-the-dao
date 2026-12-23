@@ -122,6 +122,7 @@ export default {
       'workshop-administration.ui',
     ],
     'review.server': [
+      'workshop-observability.server',
       'effect-kit.ports',
       'effect-kit.run',
       'content.workshop-identity',

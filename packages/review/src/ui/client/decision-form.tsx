@@ -32,6 +32,7 @@ import type { WorkshopRequestReport } from '@daoyuan/workshop-client/data';
 import {
   refreshWorkshopProjection,
   sendWorkshopMutation,
+  workshopDataFailureDetails,
   workshopMutationFailureDetails,
   WorkshopMutationError,
 } from '@daoyuan/workshop-client/shell/client-http';
@@ -358,7 +359,7 @@ export function ReviewDecisionForm({
         {failure ? (
           <FailureDetails {...workshopMutationFailureDetails(failure, DECIDE_SUBMISSION)} />
         ) : null}
-        {state.status === 'committed' && state.projection === 'stale' ? (
+        {state.status === 'committed' && state.projection === 'stale' ? <>
           <div className="c-review-actions">
             <RefreshActionButton
               label={translateCopy("reviewdecisionform.reloadSavedDecision")}
@@ -367,7 +368,8 @@ export function ReviewDecisionForm({
               pendingLabel={translateCopy("reviewdecisionform.reloadingSavedDecision")}
             />
           </div>
-        ) : null}
+          <FailureDetails {...workshopDataFailureDetails(state.refreshError)} committedAction={DECIDE_SUBMISSION.operation} />
+        </> : null}
       <HighRiskConfirmDialog
         busy={pending}
         onCloseAutoFocus={(event) => {

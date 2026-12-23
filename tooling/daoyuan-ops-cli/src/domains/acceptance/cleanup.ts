@@ -1,6 +1,7 @@
 import { lstat, rm } from 'node:fs/promises';
 import { isAbsolute, relative, resolve } from 'node:path';
 
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import { createOperatorClient, resolveOperatorCredential, type OperatorClient } from '@daoyuan/cli/operator';
 import { operatorCredentialPath } from '@daoyuan/cli/credentials';
 import { failed, type OperationContext } from '@daoyuan/cli/operation';
@@ -92,19 +93,23 @@ const cleanPackage = Effect.fn('ops-cli.acceptance.clean-package')(function* (re
   return { status: 'cleaned', detail: 'Deleted the unpublished package and read back its absence' };
 });
 
+/** The path's entry, or null when nothing is there. */
+function entryAt(path: string) {
+  return portStep(() => lstat(path)).pipe(
+    // A file that is already gone is the outcome the cleanup wants.
+    Effect.catchIf((error) => (error as NodeJS.ErrnoException).code === 'ENOENT', () => Effect.succeed(null)),
+  );
+}
+
 const cleanAuthFile = Effect.fn('ops-cli.acceptance.clean-auth-file')(function* (resource: ResourceRecord, context: OperationContext): Effect.fn.Return<Cleaned, unknown> {
   const path = resolve(resource.locator.path!);
   if (path === operatorCredentialPath(context.environment)) return yield* Effect.fail(failed('The shared operator credential file is never owned by an acceptance; use daoyuan auth logout'));
   if (!relative(context.repositoryRoot, path).startsWith('..')) return yield* Effect.fail(failed(`${path} is inside the repository; only task-created temporary files are removed`));
-  const info = yield* portStep(() => lstat(path)).pipe(
-    // A file that is already gone is the outcome the cleanup wants.
-    Effect.catchIf((error) => (error as NodeJS.ErrnoException).code === 'ENOENT', () => Effect.succeed(null)),
-  );
+  const info = yield* entryAt(path);
   if (!info) return { status: 'gone', detail: 'The file no longer exists' };
   if (!info.isFile()) return yield* Effect.fail(failed(`${path} is not a regular file`));
   yield* portStep(() => rm(path));
-  const remains = yield* portStep(() => lstat(path)).pipe(Effect.as(true), Effect.catch(() => Effect.succeed(false)));
-  if (remains) return yield* Effect.fail(failed(`${path} still exists after removal`));
+  if (yield* entryAt(path)) return yield* Effect.fail(failed(`${path} still exists after removal`));
   return { status: 'cleaned', detail: `Removed ${path}` };
 });
 
@@ -134,7 +139,7 @@ export default defineOperation(acceptanceCleanupContract, Effect.fn('ops-cli.acc
         { status: result.status, at: new Date().toISOString(), detail: result.detail, ...(result.runId ? { runId: result.runId } : {}) }
       )),
       Effect.catch((error) => Effect.succeed<NonNullable<ResourceRecord['cleanup']>>(
-        { status: 'failed', at: new Date().toISOString(), detail: (error as Error).message },
+        { status: 'failed', at: new Date().toISOString(), detail: formatCliFailure(error, 'unknown error') },
       )),
     );
     outcomes[item.resource] = { status: cleanup.status, detail: cleanup.detail ?? '' };

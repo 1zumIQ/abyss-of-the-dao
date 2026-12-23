@@ -99,9 +99,10 @@ export const scripts = {
     const zone = requireCloudflareZoneId(zoneId, environment);
     try {
       return { zoneId: zone, token: await readWranglerAuthToken('@daoyuan/scripts', environment) };
-    } catch {
+    } catch (cause) {
       throw blocked('Cloudflare authentication is unavailable: run wrangler login or set CLOUDFLARE_API_TOKEN', {
         missing: ['CLOUDFLARE_API_TOKEN'],
+        cause,
       });
     }
   },

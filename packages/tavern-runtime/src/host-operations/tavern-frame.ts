@@ -492,6 +492,7 @@ export function readTavernVersions(sourceWindow: Window): Readonly<{
       const version: unknown = typeof read === 'function' ? read.call(helper) : undefined;
       return typeof version === 'string' ? version : undefined;
     } catch {
+      // An unknown version is reported as such.
       return undefined;
     }
   };

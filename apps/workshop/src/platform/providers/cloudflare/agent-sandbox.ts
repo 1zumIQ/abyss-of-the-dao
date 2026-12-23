@@ -97,8 +97,11 @@ class SandboxSetupFailed extends Data.TaggedError('SandboxSetupFailed')<{
   readonly message: string;
 }> {}
 
+type DocumentOperation = 'document_read' | 'document_search';
+
 /** A fixed document operation ended without a usable answer. */
 class SandboxDocumentOperationFailed extends Data.TaggedError('SandboxDocumentOperationFailed')<{
+  readonly stage: DocumentOperation;
   readonly reason: 'exited' | 'timed_out' | 'output_truncated';
   readonly exitCode?: number;
 }> {}
@@ -350,7 +353,7 @@ export class WorkshopAgentSandbox extends DurableObject<CloudflareEnv> {
   }
 
   /** Fixed read-only operations. All caller data is passed as argv, never interpreted as shell code. */
-  private documentOperation(script: string, root: string, path: string, ...args: string[]): Effect.Effect<string | null, unknown> {
+  private documentOperation(stage: DocumentOperation, script: string, root: string, path: string, ...args: string[]): Effect.Effect<string | null, unknown> {
     return Effect.gen({ self: this }, function* () {
       const allowedRoots: readonly string[] = [AGENT_SANDBOX_SDK_ROOT, ...AGENT_ANALYSIS_ROOTS];
       if (!allowedRoots.includes(root)) return null;
@@ -361,9 +364,9 @@ export class WorkshopAgentSandbox extends DurableObject<CloudflareEnv> {
           cwd: '/', env: COMMAND_ENV, user: SANDBOX_USER, timeoutMs: SETUP_TIMEOUT_MS,
         });
       if (result.kind === 'exited' && result.exitCode === 44) return null;
-      if (result.kind !== 'exited') return yield* new SandboxDocumentOperationFailed({ reason: 'timed_out' });
-      if (result.exitCode !== 0) return yield* new SandboxDocumentOperationFailed({ reason: 'exited', exitCode: result.exitCode });
-      if (result.truncated) return yield* new SandboxDocumentOperationFailed({ reason: 'output_truncated' });
+      if (result.kind !== 'exited') return yield* new SandboxDocumentOperationFailed({ stage, reason: 'timed_out' });
+      if (result.exitCode !== 0) return yield* new SandboxDocumentOperationFailed({ stage, reason: 'exited', exitCode: result.exitCode });
+      if (result.truncated) return yield* new SandboxDocumentOperationFailed({ stage, reason: 'output_truncated' });
       return result.output;
     });
   }
@@ -375,6 +378,7 @@ export class WorkshopAgentSandbox extends DurableObject<CloudflareEnv> {
         return yield* Effect.fail(new RangeError('Invalid document position'));
       }
       const output = yield* this.documentOperation(
+        'document_read',
         'set -eo pipefail\n[ -f "$file" ] || exit 44\n'
           + 'start=$3\nif [ -n "$4" ]; then start=$(head -n "$4" -- "$file" | wc -c); fi\n'
           + 'printf "%s\\n" "$start"\ndd if="$file" iflag=skip_bytes,count_bytes skip="$start" count="$5" status=none | base64 -w0',
@@ -391,6 +395,7 @@ export class WorkshopAgentSandbox extends DurableObject<CloudflareEnv> {
 
   searchSdkDocuments(directory: string, query: string): Promise<string[]> {
     return this.runEffect(this.documentOperation(
+      'document_search',
       '[ -d "$file" ] || exit 44\n'
         + 'rg --null --files-with-matches --fixed-strings --ignore-case --sort path -e "$3" -- "$file" | head -z -n 30\n'
         + 'case ${PIPESTATUS[0]} in 0|1|141) exit 0 ;; *) exit 1 ;; esac',

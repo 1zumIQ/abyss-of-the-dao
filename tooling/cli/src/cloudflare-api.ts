@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 
+import { failureReferences } from '@daoyuan/cli/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 /** The Cloudflare v4 API, for operator tooling. Packages and Worker code keep their own clients. */
@@ -26,4 +27,14 @@ export function readCloudflareEnvelope(response: Response): Effect.Effect<Cloudf
     Effect.catchIf((error) => error instanceof SyntaxError, () => Effect.succeed(null)),
     Effect.map((body) => envelopeSchema.safeParse(body).data ?? null),
   );
+}
+
+/**
+ * Why Cloudflare did not do what a request asked: the HTTP status, its own
+ * error codes and messages, and the Ray ID that finds the request.
+ */
+export function describeCloudflareRejection(response: Response, envelope: CloudflareEnvelope | null): string {
+  const errors = (envelope?.errors ?? []).map(({ code, message }) => (code === undefined ? message : `${code}: ${message}`));
+  const details = envelope === null ? ', unexpected response body' : errors.length > 0 ? `: ${errors.join('; ')}` : '';
+  return `HTTP ${response.status}${details}${failureReferences(response.headers)}`;
 }

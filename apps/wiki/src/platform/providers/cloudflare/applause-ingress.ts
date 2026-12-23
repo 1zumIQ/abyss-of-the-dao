@@ -42,8 +42,9 @@ export function checkApplauseIngress(
     if (!write && !((method === 'GET' || head) && readPaths.has(path))) return;
 
     const limiter = write ? bindings.APPLAUSE_WRITE_RATE_LIMITER : bindings.APPLAUSE_READ_RATE_LIMITER;
-    const admission = yield* admitIngress(request, limiter);
-    if (admission === 'admitted') return;
-    return applauseIngressError(admission === 'limited' ? 429 : 503, head);
+    const admission = yield* admitIngress(request, write ? 'applause_write' : 'applause_read', limiter);
+    if (admission.kind === 'admitted') return;
+    // Like every Applause 503, the answer names no record: it may stand for several.
+    return applauseIngressError(admission.kind === 'limited' ? 429 : 503, head);
   }));
 }

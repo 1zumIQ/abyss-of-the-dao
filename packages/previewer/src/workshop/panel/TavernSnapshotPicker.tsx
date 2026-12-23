@@ -1,8 +1,7 @@
 'use client';
 
-import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
-import { runPromise } from '@daoyuan/effect-kit/run';
+import { fork } from '@daoyuan/effect-kit/run';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { tavernSnapshotMessages } from './tavern-snapshot-messages';
 
@@ -26,9 +25,6 @@ import {
   type WorkshopPreviewContextValue,
 } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import { isWorkshopTavernApplyPhaseDismissible } from '@daoyuan/domain/tavern';
-import {
-  reportWorkshopTavernBridgeStartupFailure,
-} from '@daoyuan/previewer/workshop/client/tavern-bridge-startup';
 
 import { TavernApplyFeedback } from './TavernApplyFeedback';
 
@@ -54,10 +50,8 @@ export function TavernSnapshotPicker({
   const initialCaptureHandled = useRef(false);
 
   useEffect(() => {
-    void runPromise(Effect.catch(portStep(() => preview.actions.activateTavernBridge()), () => Effect.sync(() => {
-      // A bridge module that failed to load has already reported that reason.
-      reportWorkshopTavernBridgeStartupFailure('bridge-activation-failed');
-    })));
+    // The session reports a bridge that cannot start and shows it as the bridge state.
+    fork(portStep(() => preview.actions.activateTavernBridge()), { onFailure: () => undefined });
   }, [preview.actions]);
 
   const { bridge: state, operation, snapshotAvailable } = preview.tavern;
@@ -109,6 +103,10 @@ export function TavernSnapshotPicker({
     || applying
     || preview.state.readOnly;
 
+  const endedLabel = state.status === 'failed'
+    ? t('connection_failed')
+    : state.status === 'invalidated' ? t('session_expired') : null;
+
   const action = state.status === 'ready' ? (
     <Button
       disabled={actionDisabled}
@@ -133,9 +131,8 @@ export function TavernSnapshotPicker({
     <Button disabled type="button" variant="outline">
       <LoadingIcon data-icon="inline-start" />
       {t("busy_label", { label: t("connecting") })}</Button>
-  ) : state.status === 'invalidated' ? (
-    <Button disabled type="button" variant="destructive">
-      {t("session_expired")}</Button>
+  ) : endedLabel !== null ? (
+    <Button disabled type="button" variant="destructive">{endedLabel}</Button>
   ) : null;
 
   const canPrepare = state.status === 'ready'
@@ -257,13 +254,13 @@ export function TavernSnapshotPicker({
       {mobileApplyAction}
     </>
   ) : state.status === 'connecting' ? (
-    // The dock keeps the page task's place while the session connects or after it expired.
+    // The dock keeps the page task's place while the session connects or after it ended.
     <MobileShellDockAction icon={<RefreshCw aria-hidden="true" />} loading>
       {t("busy_label", { label: t("connecting") })}
     </MobileShellDockAction>
-  ) : state.status === 'invalidated' ? (
+  ) : endedLabel !== null ? (
     <MobileShellDockAction disabled icon={<TriangleAlert aria-hidden="true" />} variant="destructive">
-      {t("session_expired")}
+      {endedLabel}
     </MobileShellDockAction>
   ) : null;
 

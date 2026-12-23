@@ -14,7 +14,7 @@ import {
   WorkshopBlobRateLimitedError,
 } from '@daoyuan/blob/workshop/server/errors';
 import { WorkshopDatabaseConfigurationError } from '@daoyuan/database/workshop/contract';
-import { readFailureKind } from '@daoyuan/monitoring/failure-phase';
+import { readFailureKind } from '@daoyuan/effect-kit/failure-run';
 import { isUpstreamWorkshopFailure } from '@daoyuan/workshop-observability/server/failure-phase';
 
 import {

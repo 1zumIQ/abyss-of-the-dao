@@ -13,6 +13,7 @@ import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import type { WorkshopRegistryMaintenanceService } from './maintenance';
@@ -213,7 +214,7 @@ const consumeMessage = Effect.fn('registry.publication.consume-message')(functio
   });
   // The operation a failure names is the step that was running when it failed.
   let failure: Readonly<{ operation: string; error: unknown }> | undefined = yield* consume.pipe(
-    Effect.catchDefect(Effect.fail),
+    failWithRecordedDefects,
     Effect.match({
       onSuccess: () => undefined,
       onFailure: (error) => ({ operation, error }),

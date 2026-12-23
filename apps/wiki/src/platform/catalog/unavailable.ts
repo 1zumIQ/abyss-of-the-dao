@@ -3,10 +3,9 @@ import 'server-only';
 import { wikiDatasetKeyResource, WikiDatasetUnavailableError } from '@daoyuan/data/dataset-reader';
 import { defineMessages, translate, type Locale } from '@daoyuan/i18n/core';
 import { requestLocale } from '@daoyuan/i18n/routing';
-import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
+import { FAILURE_ID_HEADER, readRayIdHeader } from '@daoyuan/monitoring/failure-reference';
 import {
   logWikiServerFailure,
-  logWikiServerWarning,
 } from '@daoyuan/wiki-observability/server';
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
@@ -136,7 +135,7 @@ function answerUnavailable(
   startedAt: number,
   now: () => number,
 ): Response {
-  logWikiServerWarning({
+  logWikiServerFailure({
     event: 'wiki_dataset_unavailable',
     ...(unavailable.failureId === undefined ? {} : { failureId: unavailable.failureId }),
     method: request.method,
@@ -144,7 +143,8 @@ function answerUnavailable(
     resource: publishedResourceOf(unavailable.key),
     ...(unavailable.key === undefined ? {} : { key: unavailable.key }),
     elapsedMs: now() - startedAt,
-  });
+    rayId: readRayIdHeader(request.headers) ?? undefined,
+  }, undefined, 'warning');
   return wikiDatasetUnavailableResponse(request, unavailable.failureId);
 }
 
@@ -175,6 +175,7 @@ export function serveCatalogRequest(
             operation: 'handle_next_request',
             method: request.method,
             path: new URL(request.url).pathname,
+            rayId: readRayIdHeader(request.headers) ?? undefined,
           }, error),
           ...escaped,
         });

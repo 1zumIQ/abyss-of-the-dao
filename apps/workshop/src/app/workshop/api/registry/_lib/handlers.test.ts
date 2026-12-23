@@ -8,7 +8,7 @@ import {
   WorkshopRegistryError,
 } from '@daoyuan/registry/domain/errors';
 import { RegistryCursorDigestFailed } from '@daoyuan/registry/domain';
-import { readFailureKind } from '@daoyuan/monitoring/failure-phase';
+import { readFailureKind } from '@daoyuan/effect-kit/failure-run';
 import {
   registryReleaseReadmeRawApiPath,
 } from '@daoyuan/registry/domain/routes';

@@ -15,7 +15,7 @@ export const NotificationFailureReportingContext = createContext<NotificationFai
 
 /** The message key for a failed request; a lost connection is not "something went wrong". */
 export function notificationFailureMessage(error: unknown) {
-  if (error instanceof NotificationRequestError && error.reason === 'request-failed') return 'connectionFailed';
+  if (error instanceof NotificationRequestError && error.stage === 'transport') return 'connectionFailed';
   return notificationErrorMessage(error instanceof NotificationRequestError ? error.code : undefined);
 }
 
@@ -27,8 +27,8 @@ export type NotificationFailureDiagnostics = Readonly<{
 
 /**
  * The canonical copied report of a failed request: the app's diagnostic ID,
- * operation, stage, code, outcome, HTTP status and the server's failure ID when
- * it differs. Never the notification content, URL or response body. With the
+ * operation, stage, code, outcome, HTTP status, Ray ID and the server's failure
+ * ID when it differs. Never the notification content, URL or response body. With the
  * app's reporting, the reference is the ID its upload carries; only a failure
  * the center reports offers the upload.
  */
@@ -48,6 +48,7 @@ export function notificationFailureDiagnostics(
     outcome: error.outcome,
     httpStatus: error.status,
     serverFailureId: error.failureId,
+    rayId: error.rayId,
     error,
   };
   return {

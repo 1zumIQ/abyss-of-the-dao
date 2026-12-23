@@ -812,7 +812,7 @@ function parseHostShape<Value>(
   if (parsed.success) return parsed.data;
   // Capacity keeps its own classification.
   if (parsed.error.issues.some(({ code }) => code === 'too_big')) throw parsed.error;
-  throw new WorkshopTavernHostError(reason, 'SillyTavern response shape is incompatible');
+  throw new WorkshopTavernHostError(reason, 'SillyTavern response shape is incompatible', { cause: parsed.error });
 }
 
 type WorkshopOwnedFailureReason = 'source-regex-ledger-mismatch' | 'source-worldbook-ledger-mismatch';

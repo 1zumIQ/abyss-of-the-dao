@@ -4,7 +4,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import {
   runSearch,
-  searchUnavailableReason,
+  searchUnavailable,
   type SearchOutcome,
   type SearchProvider,
   type SearchOptions,
@@ -71,10 +71,7 @@ export function createSubstringSearchProviderOf<
             hits: Object.freeze(hits),
           });
         }),
-        Effect.catch((error) => Effect.succeed<SearchOutcome<TKey, TProvider>>({
-          status: 'unavailable',
-          reason: searchUnavailableReason(error),
-        })),
+        Effect.catch((error) => Effect.succeed(searchUnavailable(error))),
       ), signal);
     },
   });

@@ -588,10 +588,14 @@ describe('exact ReleaseDocument closure hydration', () => {
 
     expect(error).toBeInstanceOf(ReleaseDocumentClosureHydrationError);
     expect(error).toMatchObject({ reason: 'document-verification-failed' });
-    expect(String(error)).not.toContain(privateSentinel);
-    expect(String(error)).not.toContain(hostile.release.releaseDocument.pathname);
-    expect(String(error)).not.toContain(hostile.release.releaseDocument.sha256);
-    expect((error as Error).cause).toBeUndefined();
+    // The verifier's error says what failed; neither message repeats the document.
+    const { cause } = error as Error;
+    expect(cause).toBeInstanceOf(Error);
+    for (const message of [String(error), String(cause)]) {
+      expect(message).not.toContain(privateSentinel);
+      expect(message).not.toContain(hostile.release.releaseDocument.pathname);
+      expect(message).not.toContain(hostile.release.releaseDocument.sha256);
+    }
 
     const corruptedBytes = Uint8Array.from(hostile.bytes);
     corruptedBytes[0] = utf8Encoder.encode('[')[0]!;

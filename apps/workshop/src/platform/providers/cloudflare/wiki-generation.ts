@@ -3,6 +3,7 @@ import 'server-only';
 import { env } from 'cloudflare:workers';
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
@@ -107,7 +108,7 @@ export function startWikiWorkAfterSourceEvent(event: WikiSourceEvent): Promise<v
     workItemId: event.requestId,
   });
   const recover = <A>(work: Effect.Effect<A, unknown>) => work.pipe(
-    Effect.catchDefect(Effect.fail),
+    failWithRecordedDefects,
     Effect.catch((error) => Effect.sync(() => {
       report(error);
       return null;

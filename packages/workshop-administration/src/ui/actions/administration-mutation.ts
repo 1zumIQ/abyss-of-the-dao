@@ -11,6 +11,7 @@ import {
   refreshWorkshopProjection,
   WORKSHOP_MUTATION_OUTCOME_MISMATCH,
   WorkshopMutationError,
+  type WorkshopProjectionRefresh,
 } from '@daoyuan/workshop-client/shell/client-http';
 
 import { administrationConflictPresentation } from './administration-conflict-presentation';
@@ -18,7 +19,7 @@ import { administrationConflictPresentation } from './administration-conflict-pr
 export type AdministrationMutationOutcome<Result> =
   | Readonly<{ status: 'ignored' }>
   /** `reloaded` settles once the read model refresh finishes. */
-  | Readonly<{ status: 'committed'; value: Result; reloaded: Promise<boolean> }>
+  | Readonly<{ status: 'committed'; value: Result; reloaded: Promise<WorkshopProjectionRefresh> }>
   /** The server state moved; the read model is reloading for reconfirmation. */
   | Readonly<{ status: 'reconciling'; error: unknown }>
   | Readonly<{ status: 'failed'; error: unknown }>;
@@ -51,7 +52,7 @@ export function useAdministrationMutation(
     setPending(false);
   }
 
-  function reload(): Promise<boolean> {
+  function reload(): Promise<WorkshopProjectionRefresh> {
     return runPromise(portStep(() => refreshWorkshopProjection(onReadModelChanged)).pipe(
       Effect.ensuring(Effect.sync(release)),
     ));

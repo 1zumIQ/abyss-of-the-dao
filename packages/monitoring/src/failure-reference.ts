@@ -57,6 +57,7 @@ export function readFailureIdHeader(headers: Headers): string | null {
     return parseFailureId(headers.get(FAILURE_ID_HEADER))
       ?? parseFailureId(headers.get(LEGACY_WORKSHOP_FAILURE_ID_HEADER));
   } catch {
+    // Headers that cannot be read name no failure; the response they came with is handled by its reader.
     return null;
   }
 }
@@ -97,6 +98,7 @@ export function readRayIdHeader(headers: Headers): string | null {
     const parsed = rayIdSchema.safeParse(headers.get(RAY_ID_HEADER));
     return parsed.success ? parsed.data : null;
   } catch {
+    // Headers that cannot be read name no invocation.
     return null;
   }
 }
@@ -124,6 +126,7 @@ export function readRenderDigest(error: unknown): string | null {
     const parsed = renderDigestSchema.safeParse(Reflect.get(error, 'digest'));
     return parsed.success ? parsed.data : null;
   } catch {
+    // A thrown value whose `digest` cannot be read carries none; the value itself is still reported.
     return null;
   }
 }

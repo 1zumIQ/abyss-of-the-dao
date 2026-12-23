@@ -27,6 +27,7 @@ function notificationFailureContext(error: NotificationFailure): WikiClientFailu
     outcome: error.outcome ?? undefined,
     failureId: error.failureId,
     httpStatus: error.status,
+    requestId: error.rayId,
     details: { code: error.code },
   };
 }

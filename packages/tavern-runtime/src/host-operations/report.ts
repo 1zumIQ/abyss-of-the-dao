@@ -31,6 +31,10 @@ export type HostFailureEvidence = Readonly<{
   conflictOrigin?: string;
   /** The guard that refused the write. */
   conflictCheckpoint?: string;
+  /** Why a submitted write has no proof that it was stored as asked. */
+  unconfirmed?: string;
+  /** Every failed step of an operation that went on past the first one. */
+  failedSteps?: readonly Readonly<Record<string, string | number | boolean>>[];
 }>;
 
 export type HostFailureReport = Readonly<{
@@ -97,13 +101,16 @@ function requestEvidence(value: unknown): HostFailureEvidence['request'] {
   return Object.freeze({ ...flat, ...(response === undefined ? {} : { response }) });
 }
 
-/** Owned request rows, given as an array or as the bridge's `{ requests, omittedCount }`. */
-function readsEvidence(value: unknown): HostFailureEvidence['reads'] {
-  const requests = Array.isArray(value) ? value : read(value, 'requests');
-  if (!Array.isArray(requests)) return undefined;
-  const rows = requests.slice(0, REQUEST_ROWS).map(flatRecord)
+function rowsEvidence(value: unknown): HostFailureEvidence['reads'] {
+  if (!Array.isArray(value)) return undefined;
+  const rows = value.slice(0, REQUEST_ROWS).map(flatRecord)
     .filter((row) => row !== undefined);
   return Object.freeze(rows.map((row) => Object.freeze(row)));
+}
+
+/** Owned request rows, given as an array or as the bridge's `{ requests, omittedCount }`. */
+function readsEvidence(value: unknown): HostFailureEvidence['reads'] {
+  return rowsEvidence(Array.isArray(value) ? value : read(value, 'requests'));
 }
 
 function omittedReadCount(value: unknown): number | undefined {
@@ -136,6 +143,8 @@ const evidenceReaders: { readonly [Key in keyof HostFailureEvidence]-?: Evidence
   omittedReadCount: { read: omittedReadCount, from: 'reads', timing: true },
   conflictOrigin: { read: label },
   conflictCheckpoint: { read: label },
+  unconfirmed: { read: label },
+  failedSteps: { read: rowsEvidence },
 };
 
 /**

@@ -37,7 +37,7 @@ export const tavernFixture = {
     try {
       return await fixtureStatus(manifestPath);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw blocked(`No fixture manifest at ${manifestPath}`, { missing: ['--fixture'] });
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw blocked(`No fixture manifest at ${manifestPath}`, { missing: ['--fixture'], cause: error });
       throw error;
     }
   },

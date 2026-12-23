@@ -20,10 +20,30 @@ export function isAuthenticWorkshopBlobProviderConfigurationError(
     && workshopBlobProviderConfigurationErrorIdentities.has(error);
 }
 
-export class WorkshopBlobProtocolError extends Error {
+/** What broke the contract: `request` is our write, `provider` is R2's answer. */
+export type WorkshopBlobProtocolReason = Readonly<{
+  request: 'write_size_invalid' | 'digest_malformed';
+  provider:
+    | 'key_mismatch'
+    | 'content_type_missing'
+    | 'size_invalid'
+    | 'etag_missing'
+    | 'upload_time_invalid'
+    | 'body_length_mismatch'
+    | 'checksum_missing'
+    | 'checksum_mismatch';
+}>;
+
+export class WorkshopBlobProtocolError<
+  Boundary extends keyof WorkshopBlobProtocolReason = keyof WorkshopBlobProtocolReason,
+> extends Error {
   readonly code = 'WORKSHOP_BLOB_PROTOCOL_INVALID';
 
-  constructor(readonly boundary: 'request' | 'policy' | 'provider', options?: ErrorOptions) {
+  constructor(
+    readonly boundary: Boundary,
+    readonly reason: WorkshopBlobProtocolReason[Boundary],
+    options?: ErrorOptions,
+  ) {
     super(`Workshop Blob ${boundary} is invalid`, options);
     this.name = 'WorkshopBlobProtocolError';
     workshopBlobProtocolErrorIdentities.add(this);

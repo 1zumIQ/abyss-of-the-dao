@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
   NOTIFICATION_PATHS,
@@ -6,7 +6,7 @@ import {
   NOTIFICATION_TICKET_PROTOCOL_PREFIX,
 } from '@daoyuan/notifications/contracts';
 
-import { NotificationWorkerHarness, TestSocket, TEST_ORIGIN } from '../../testing/worker-harness';
+import { NotificationWorkerHarness, TestSocket, TEST_ORIGIN, VARIABLES } from '../../testing/worker-harness';
 
 const envelope = <Data>(data: Data) => ({ schemaVersion: 1, data });
 const FIRST_POLL = '10000000-0000-4000-8000-000000000001';
@@ -152,6 +152,113 @@ describe('WebView ticket fallback', () => {
       'Sec-WebSocket-Protocol': `${NOTIFICATION_SOCKET_PROTOCOL}, ${NOTIFICATION_TICKET_PROTOCOL_PREFIX}${forgedTicket}`,
     });
     expect(forged.status).toBe(401);
+  });
+});
+
+describe('failure records', () => {
+  const RAY = '9f2b3c4d5e6f7a8b-HKG';
+  let runtime: NotificationWorkerHarness | undefined;
+  const records: Record<string, unknown>[] = [];
+
+  /** A Worker whose failure records this block reads. */
+  async function start(variables?: Readonly<Record<string, string>>): Promise<NotificationWorkerHarness> {
+    records.length = 0;
+    runtime = await NotificationWorkerHarness.start(({ message }) => {
+      if (message.startsWith('{')) records.push(JSON.parse(message) as Record<string, unknown>);
+    }, variables);
+    return runtime;
+  }
+
+  afterEach(async () => {
+    await runtime?.dispose();
+    runtime = undefined;
+  });
+
+  it('answers an invalid configuration with a 503 that names its record, and the record names the variable', async () => {
+    const worker = await start({ ...VARIABLES, DAOYUAN_AUTH_SESSION_SECRET: 'not-a-secret' });
+    const headers = { Origin: TEST_ORIGIN, 'cf-ray': RAY };
+    const ticket = await worker.dispatch(NOTIFICATION_PATHS.ticket, { method: 'POST', headers });
+    const upgrade = await worker.upgrade(NOTIFICATION_PATHS.feed, headers);
+
+    expect([ticket.status, upgrade.status]).toEqual([503, 503]);
+    await vi.waitFor(() => expect(records).toHaveLength(2));
+    const failure = { rayId: RAY, stage: 'notification_configuration_read', reason: 'session-invalid' };
+    expect(records[0]).toMatchObject({
+      ...failure, operation: 'ticket', failureId: ticket.headers.get('X-DaoYuan-Failure-Id'),
+    });
+    expect(records[1]).toMatchObject({
+      ...failure, operation: 'connect', channel: 'feed', failureId: upgrade.headers.get('X-DaoYuan-Failure-Id'),
+    });
+    expect(JSON.stringify(records)).toContain('DAOYUAN_AUTH_SESSION_SECRET');
+    expect(JSON.stringify(records)).not.toContain('not-a-secret');
+  });
+
+  it('records the operation, channel, account key and upgrade of a socket request that fails', async () => {
+    const worker = await start();
+    const { data } = await worker.admin('send', envelope({
+      ...votingContent('Unreadable'), batchId: uuid(), sender: SENDER, audience: { type: 'global' },
+    })) as { data: { first: { id: string } } };
+    await worker.corruptPolls(data.first.id);
+    const socket = await worker.connect(NOTIFICATION_PATHS.feed, ALICE, { 'cf-ray': RAY });
+    await socket.next();
+
+    const answer = await socket.request('detail', { notificationId: data.first.id });
+
+    expect(answer).toMatchObject({ ok: false, code: 'UNAVAILABLE' });
+    await vi.waitFor(() => expect(records).toHaveLength(1));
+    expect(records[0]).toMatchObject({
+      operation: 'socket_request', op: 'detail', channel: 'feed', rayId: RAY, failureId: answer.failureId,
+      account: expect.stringMatching(/^[0-9a-f]{64}$/u),
+    });
+    expect(JSON.stringify(records)).not.toContain(ALICE);
+  });
+
+  it('records a failed send, ends that socket and still reaches the other recipients', async () => {
+    const worker = await start();
+    const tabs = [
+      await worker.connect(NOTIFICATION_PATHS.user, ALICE),
+      await worker.connect(NOTIFICATION_PATHS.user, ALICE),
+      await worker.connect(NOTIFICATION_PATHS.user, ALICE),
+    ];
+    for (const tab of tabs) await tab.next();
+    await worker.failNextUserSend(ALICE);
+    const id = uuid();
+
+    tabs[2].socket.send(JSON.stringify({ id: 1, op: 'read', notificationId: id, stage: 1 }));
+
+    // Which tab the platform lists first is its own; one is closed and the others receive the mark.
+    expect(await Promise.any(tabs.map((tab) => tab.closed))).toBe(1011);
+    await vi.waitFor(() => {
+      const marked = tabs.filter((tab) => tab.queued().some((frame) => frame.type === 'mark'));
+      expect(marked).toHaveLength(2);
+    });
+    expect(records).toEqual([expect.objectContaining({ operation: 'socket_send', channel: 'user' })]);
+  });
+
+  it('records nothing for expiry, a domain rejection, an invalid ticket or a peer that has closed', async () => {
+    const worker = await start();
+    const feed = await worker.connect(NOTIFICATION_PATHS.feed, ALICE);
+    await feed.next();
+    expect(await feed.request('detail', { notificationId: uuid() })).toMatchObject({ code: 'NOT_FOUND' });
+    expect(await feed.request('detail', { notificationId: 'not-an-id' })).toMatchObject({ code: 'INVALID_REQUEST' });
+    const refused = await worker.upgrade(NOTIFICATION_PATHS.user, {
+      'Sec-WebSocket-Protocol': `${NOTIFICATION_SOCKET_PROTOCOL}, ${NOTIFICATION_TICKET_PROTOCOL_PREFIX}forged`,
+    });
+    expect(refused.status).toBe(401);
+
+    const [writer, leaving] = [
+      await worker.connect(NOTIFICATION_PATHS.user, ALICE),
+      await worker.connect(NOTIFICATION_PATHS.user, ALICE),
+    ];
+    for (const tab of [writer, leaving]) await tab.next();
+    leaving.socket.close(1000);
+    expect(await writer.request('read', { notificationId: uuid(), stage: 1 })).toMatchObject({ ok: true });
+    await worker.expireSessions(ALICE);
+    writer.socket.send(JSON.stringify({ id: 9, op: 'snapshot' }));
+    expect(await writer.closed).toBe(4401);
+
+    expect(records).toEqual([]);
+    feed.socket.close(1000);
   });
 });
 

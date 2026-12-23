@@ -44,7 +44,7 @@ and awaiting Promises.
   plain function that returns `runPromise(...)`; React and Next.js await it,
   and `notFound()` or `redirect()` thrown inside still reaches the framework
   as raised. A `'use server'` action must stay an `async` function, so its
-  body only returns `runServerEffect(...)`.
+  body only returns `runPromise(...)`.
 - **Not Effect:** pure functions, Zod decoding, React rendering, SWR reads,
   SQL and animation frames. A synchronous function that needs the time takes
   `now` as an argument.
@@ -163,10 +163,13 @@ the outcome as unknown instead of abandoning it silently.
   because running the work again fails the same way. A step that settles
   every failure inside Effect, such as a Queue delivery that records a
   terminal failure or redelivers, wraps its work in `failWithRecordedDefects`
-  from `@daoyuan/monitoring/effect` instead of `Effect.catchDefect(Effect.fail)`:
+  from `@daoyuan/effect-kit/failure` instead of `Effect.catchDefect(Effect.fail)`:
   the defect becomes a failure of the same value, and `readFailureKind` from
-  `@daoyuan/monitoring/failure-phase` still says it was a defect. A step that
-  returns a Promise leaves through `runServerEffect`, which records the same.
+  `@daoyuan/effect-kit/failure-run` still says it was a defect. A step that
+  returns a Promise leaves through `runPromise`, which records the same.
+  A UI step that shows its failure and rejects nothing uses
+  `failWithRaisedDefects` from `@daoyuan/effect-kit/run`, which also raises the
+  defect to the page's uncaught-error reporter.
 - **Never drop a failure quietly.** `Effect.ignore`, an empty `catch` and
   `.catch(() => undefined)` need a comment that says why losing this failure
   is correct. Prefer logging it at the level it deserves.
@@ -196,11 +199,13 @@ the outcome as unknown instead of abandoning it silently.
   into one.
 
 At the boundary, `runPromise` rejects with the failure as raised, so existing
-`instanceof` checks, `code` fields and cause chains keep working, and
-`readFailureSpans(error)` from `@daoyuan/effect-kit/failure-spans` returns the
-span names for the report. `fork` raises each failure of a run it was not
-given a handler for, the declared one and a finalizer's alike; `raiseDefects`
-raises only the defects, for work whose joiners handle its declared failures. That module and `reportDefect` in
+`instanceof` checks, `code` fields and cause chains keep working. `runPromise`,
+`fork` and `Lifetime.await` keep the same facts with it, which
+`@daoyuan/effect-kit/failure-run` reads for the report: its span names, whether
+it was declared, and the run's other failures. `fork` raises each failure of a
+run it was not given a handler for, the declared one and a finalizer's alike;
+`raiseDefects` raises only the defects, for work whose joiners handle its
+declared failures. That module and `reportDefect` in
 `@daoyuan/effect-kit/defect` import nothing, so a reporter in an Effect-free
 entry can use them. The [failure reporting contract](../decisions/2026-12-08-failure-reporting-contract.md)
 still decides IDs, tags and what is sent.

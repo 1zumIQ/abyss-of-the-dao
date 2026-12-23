@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setClientLocale } from '@daoyuan/i18n/browser';
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { uiMessages } from '@daoyuan/ui/messages';
@@ -119,7 +120,7 @@ describe('PackageCoverControl', () => {
     server.assets = [];
     server.refreshFails = false;
     api.getAssets.mockReset().mockImplementation(async () => {
-      if (server.refreshFails) throw new Error('refresh failed');
+      if (server.refreshFails) throw new WorkshopDataError('request-failed', 'refresh failed');
       return { draftId, revision: 8, assets: server.assets };
     });
     api.uploadAndAttachImage.mockReset().mockImplementation(async () => {
@@ -230,7 +231,7 @@ describe('PackageCoverControl', () => {
   });
 
   it('shows a failed removal inside the open confirmation and keeps it retryable', async () => {
-    api.deleteCover.mockRejectedValueOnce(new Error('Offline'));
+    api.deleteCover.mockRejectedValueOnce(new DraftMutationRequestError('Offline'));
     renderCover(true);
     const confirmation = removeCover();
 
@@ -239,7 +240,7 @@ describe('PackageCoverControl', () => {
   });
 
   it('closes the confirmation and reports the removal once a retry succeeds', async () => {
-    api.deleteCover.mockRejectedValueOnce(new Error('Offline'));
+    api.deleteCover.mockRejectedValueOnce(new DraftMutationRequestError('Offline'));
     renderCover(true);
     const confirmation = removeCover();
     await within(confirmation).findByRole('alert');
@@ -251,7 +252,7 @@ describe('PackageCoverControl', () => {
   });
 
   it('keeps a failed removal visible on the page after the confirmation is cancelled', async () => {
-    api.deleteCover.mockRejectedValue(new Error('Offline'));
+    api.deleteCover.mockRejectedValue(new DraftMutationRequestError('Offline'));
     renderCover(true);
     const confirmation = removeCover();
     await within(confirmation).findByRole('alert');

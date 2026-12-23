@@ -35,6 +35,11 @@ const READY_BRIDGE = Object.freeze({
   generation: 1,
   dismissible: true,
 });
+const FAILED_BRIDGE = {
+  status: 'failed',
+  reason: 'controller-incompatible',
+  failure: { failureId: '76f711c7-fcef-4db4-902b-b0c67f956ae2', operation: 'connection_deadline', code: 'connection-timeout' },
+} as const;
 const IDLE_OPERATION = Object.freeze({ status: 'idle' as const });
 const PREPARED_PREVIEW = Object.freeze({
   snapshotId: 'snapshot_0123456789',
@@ -139,29 +144,6 @@ describe('TavernSnapshotPicker capture', () => {
     await waitFor(() => expect(preview.actions.activateTavernBridge).toHaveBeenCalled());
   });
 
-  it('tells the Tavern host when bridge activation fails', async () => {
-    const postMessage = vi.fn();
-    const ownParent = Object.getOwnPropertyDescriptor(window, 'parent');
-    Object.defineProperty(window, 'parent', { configurable: true, value: { postMessage } });
-    try {
-      const preview = createPreview();
-      vi.mocked(preview.actions.activateTavernBridge)
-        .mockRejectedValue(new TypeError('Listener registration failed'));
-      renderPicker(preview);
-      await waitFor(() => expect(postMessage).toHaveBeenCalledWith({
-        schemaVersion: 1,
-        data: {
-          source: 'daoyuan-workshop-tavern-frame',
-          type: 'startup-failed',
-          reason: 'bridge-activation-failed',
-        },
-      }, '*'));
-    } finally {
-      if (ownParent) Object.defineProperty(window, 'parent', ownParent);
-      else Reflect.deleteProperty(window, 'parent');
-    }
-  });
-
   it('does not capture while Preview is initializing or checking', async () => {
     const starting = createPreview({ analysis: INITIALIZING });
     const view = renderStrictAction(starting);
@@ -213,12 +195,22 @@ describe('TavernSnapshotPicker capture', () => {
   it.each([
     ['connecting', createPreview({ bridge: { status: 'connecting' } }), busy(t('connecting'))],
     ['expired', createPreview({ bridge: { status: 'invalidated', reason: 'closed', dismissible: true } }), t('session_expired')],
+    ['failed', createPreview({ bridge: FAILED_BRIDGE }), t('connection_failed')],
     ['reading', createPreview({ operation: { status: 'capturing' } }), busy(t('reading'))],
   ] as const)('keeps the dock’s place, disabled, while %s', (_case, preview, label) => {
     renderPicker(preview);
     const action = phoneDock().getByRole('button', { name: label });
     expect(action).toBeDisabled();
     expect(desktop().getByRole('button', { name: label })).toBeDisabled();
+  });
+
+  it.each([
+    ['could not start', FAILED_BRIDGE],
+    ['broke its protocol', { status: 'invalidated', reason: 'protocol', dismissible: true, failure: FAILED_BRIDGE.failure }],
+  ] as const)('offers the failure of a connection that %s to copy', (_case, bridge) => {
+    renderPicker(createPreview({ bridge }));
+    expect(screen.getByRole('alert')).toHaveTextContent(t('connection_failed_reopen'));
+    expect(screen.getByRole('button', { name: t('copy_failure_details'), hidden: true })).toBeInTheDocument();
   });
 
   it('marks the reading action busy', () => {

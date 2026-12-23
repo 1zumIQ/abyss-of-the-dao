@@ -19,7 +19,7 @@ describe('OG route', () => {
     expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
     expect(rendered).toHaveLength(0);
     expect(warnings.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown)).toEqual([
-      { event: 'share_og_rejected', operation: 'render_share_og', reason: 'invalid_version' },
+      { app: 'wiki', event: 'share_og_rejected', failureId: expect.any(String), operation: 'render_share_og', reason: 'invalid_version' },
     ]);
     warnings.mockRestore();
   });
@@ -38,7 +38,7 @@ describe('OG route', () => {
     expect(response.status).toBe(400);
     expect(await response.text()).toBe(body);
     expect(warnings.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown)).toEqual([
-      { event: 'share_og_rejected', operation: 'render_share_og', reason },
+      { app: 'wiki', event: 'share_og_rejected', failureId: expect.any(String), operation: 'render_share_og', reason },
     ]);
     warnings.mockRestore();
   });
@@ -93,7 +93,12 @@ describe('OG route', () => {
       expect(response.status).toBe(500);
       expect(response.headers.get('Cache-Control')).toBe('no-store');
       expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
-      expect(log).toHaveBeenCalledWith(error);
+      expect(log).toHaveBeenCalledOnce();
+      expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toMatchObject({
+        event: 'wiki_share_og_failure',
+        failureId: response.headers.get('X-DaoYuan-Failure-Id'),
+        stage: 'sharing.og.load-fonts',
+      });
     } finally {
       log.mockRestore();
     }

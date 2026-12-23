@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ScriptReviewScriptSource } from '@daoyuan/script-review/server/persistence';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   SCRIPT_REVIEW_TOOLS,
@@ -87,6 +88,12 @@ function harness(options: Readonly<{
   return { stages, sandbox, openSandbox, derivedViews, views };
 }
 
+const reported = vi.fn();
+beforeEach(() => {
+  reported.mockReset();
+  installWorkshopFailureReporter(reported);
+});
+
 describe('Script Review tool stages', () => {
   it('scans every script in one released container per stage run', async () => {
     const { stages, sandbox, openSandbox } = harness({
@@ -134,19 +141,21 @@ describe('Script Review tool stages', () => {
   });
 
   it.each([
-    ['unavailable Sandbox', { kind: 'unavailable' }, 'SCRIPT_REVIEW_SANDBOX_UNAVAILABLE', true],
-    ['timeout', { kind: 'timed_out' }, 'SCRIPT_REVIEW_JS_X_RAY_TIMEOUT', false],
-    ['crashed runner', { kind: 'exited', exitCode: 137, stdout: '' }, 'SCRIPT_REVIEW_JS_X_RAY_FAILED', false],
-    ['unreadable source', exited({ ok: false, reason: 'parse_failed' }), 'SCRIPT_REVIEW_JS_X_RAY_PARSE_FAILED', false],
-    ['tool error', exited({ ok: false, reason: 'tool_failed' }), 'SCRIPT_REVIEW_JS_X_RAY_FAILED', false],
-    ['unexpected tool version', exited({ ...scan(), version: `${jsXRay.version}-other` }), 'SCRIPT_REVIEW_TOOL_VERSION_MISMATCH', true],
-  ] as const)('reports a %s as incomplete analysis, never as no findings', async (_case, result, code, retryable) => {
+    ['unavailable Sandbox', { kind: 'unavailable' }, 'SCRIPT_REVIEW_SANDBOX_UNAVAILABLE', true, null],
+    ['timeout', { kind: 'timed_out' }, 'SCRIPT_REVIEW_JS_X_RAY_TIMEOUT', false, null],
+    ['crashed runner', { kind: 'exited', exitCode: 137, stdout: '' }, 'SCRIPT_REVIEW_JS_X_RAY_FAILED', false, { reason: 'exited', exitCode: 137 }],
+    ['unreadable source', exited({ ok: false, reason: 'parse_failed' }), 'SCRIPT_REVIEW_JS_X_RAY_PARSE_FAILED', false, null],
+    ['tool error', exited({ ok: false, reason: 'tool_failed' }), 'SCRIPT_REVIEW_JS_X_RAY_FAILED', false, { reason: 'tool_failed' }],
+    ['unexpected tool version', exited({ ...scan(), version: `${jsXRay.version}-other` }), 'SCRIPT_REVIEW_TOOL_VERSION_MISMATCH', true, { reason: 'version_mismatch' }],
+  ] as const)('reports a %s as incomplete analysis, never as no findings', async (_case, result, code, retryable, incident) => {
     const { stages, sandbox } = harness({ run: async () => result as ScriptReviewSandboxResult });
 
     await expect(stages.originalScan(input)).resolves.toMatchObject({
       outcome: 'failed',
       failure: { code, retryable },
     });
+    // The report states what the script or the runtime did; only a broken tool or image is an incident.
+    expect(reported.mock.calls.map(([error]) => error)).toEqual(incident === null ? [] : [expect.objectContaining({ stage: 'scan', ...incident })]);
     // The first script's failure fails the stage; the container is still released.
     expect(sandbox.run).toHaveBeenCalledOnce();
     expect(sandbox.release).toHaveBeenCalledOnce();
@@ -161,13 +170,15 @@ describe('Script Review tool stages', () => {
   });
 
   it.each([
-    ['an unreadable result', '{"ok":true}'],
-    ['a result of another protocol version', '{"schemaVersion":2,"data":{"ok":false,"reason":"tool_failed"}}'],
-    ['a runner that rejected the job', '{"schemaVersion":1,"data":{"ok":false,"reason":"job_rejected"}}'],
-  ])('throws %s so the core retries, still releasing the container', async (_case, stdout) => {
+    ['an unreadable result', '{"ok":true}', 'output_malformed'],
+    ['a result of another protocol version', '{"schemaVersion":2,"data":{"ok":false,"reason":"tool_failed"}}', 'output_malformed'],
+    ['a runner that rejected the job', '{"schemaVersion":1,"data":{"ok":false,"reason":"job_rejected"}}', 'job_rejected'],
+  ])('throws %s so the core retries, still releasing the container', async (_case, stdout, reason) => {
     const { stages, sandbox } = harness({ run: async () => ({ kind: 'exited', exitCode: 0, stdout }) });
 
-    await expect(stages.originalScan(input)).rejects.toThrow();
+    await expect(stages.originalScan(input)).rejects.toMatchObject({ stage: 'scan', reason });
+    // The core reports a stage that throws.
+    expect(reported).not.toHaveBeenCalled();
     expect(sandbox.release).toHaveBeenCalledOnce();
   });
 

@@ -69,14 +69,16 @@ export function loadWorkshopTavernBridge(): Promise<WorkshopTavernBridgeModule> 
 export function startWorkshopTavernBridgeForDocument(
   reportingAvailable: boolean,
 ): void {
-  // Loading already told the host why the bridge is unavailable.
-  fork(Effect.ignore(
-    Effect.map(awaitPort(loadWorkshopTavernBridge()), (bridge) => {
-      try {
-        bridge.activateBrowserWorkshopTavernBridgeForDocument(reportingAvailable);
-      } catch {
+  fork(Effect.gen(function* () {
+    const bridge = yield* awaitPort(loadWorkshopTavernBridge());
+    // Activation declares no failure, so one that throws is raised to the page's error reporter.
+    yield* Effect.sync(() => bridge.activateBrowserWorkshopTavernBridgeForDocument(reportingAvailable)).pipe(
+      Effect.onError(() => Effect.sync(() => {
         reportWorkshopTavernBridgeStartupFailure('bridge-activation-failed');
-      }
-    }),
+      })),
+    );
+  }).pipe(
+    // Loading told the host why; Local Preview reports the module it could not load.
+    Effect.ignore,
   ));
 }

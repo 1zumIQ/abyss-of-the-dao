@@ -8,7 +8,8 @@ import * as Scope from 'effect/Scope';
 import { z } from 'zod';
 
 import { listen } from '@daoyuan/effect-kit/dom';
-import { fork, liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
+import { failWithRaisedDefects, fork, liveRunner, raiseDefects, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import {
   NOTIFICATION_PATHS,
   compareNotificationReminders,
@@ -34,6 +35,7 @@ import {
   type VoteNotificationCommand,
 } from '@daoyuan/notifications/contracts';
 
+import { connectionRequestError, type NotificationConnectionFailure } from './connection-failure';
 import { NotificationChannel, NotificationTicketSource } from './notification-channel';
 import {
   NotificationRequestError,
@@ -136,9 +138,9 @@ export class NotificationStore {
         this.authRejected = true;
         this.publish();
       },
-      onUnavailable: () => {
+      onUnavailable: (failure: NotificationConnectionFailure) => {
         if (this.feedReady && this.userReady) return;
-        this.listError = new NotificationRequestError('UNAVAILABLE', null, { reason: 'request-failed', operation: 'read_list' });
+        this.listError = connectionRequestError('read_list', 'socket-not-open', failure);
         this.publish();
       },
     };
@@ -469,9 +471,13 @@ export class NotificationStore {
     });
   }
 
-  /** Runs one operation for a caller that awaits it, on this store's clock. */
+  /**
+   * Runs one operation for a caller that awaits it, on this store's clock.
+   * The caller shows what it rejects with, and `reported` files only request
+   * failures, so a defect is also raised for the page's own reporter.
+   */
   private perform<A>(operation: Effect.Effect<A, NotificationRequestError>): Promise<A> {
-    return runPromise(operation, { runner: this.runner });
+    return runPromise(failWithRaisedDefects(operation), { runner: this.runner });
   }
 
   /**
@@ -483,25 +489,25 @@ export class NotificationStore {
     this.connectNow();
     // Each applies on arrival, so it cannot overwrite an event that follows it on its socket.
     // A read keeps going after the other fails and still applies when it lands; only the first
-    // failure is shown, so a read's own fiber reports nothing.
-    const silent = { runner: this.runner, onFailure: () => undefined };
+    // failure is shown. A defect of either is raised for the page's reporter.
+    const options = { runner: this.runner, onFailure: raiseDefects };
     const reads = [
       fork(this.feed.request('read_list', { op: 'snapshot' }, notificationFeedPageSchema).pipe(
         Effect.map((page) => {
           this.applyFeedPage(page);
           this.publish();
         }),
-      ), silent),
+      ), options),
       fork(this.user.request('read_list', { op: 'snapshot' }, notificationUserSnapshotSchema).pipe(
         Effect.map((snapshot) => {
           this.applyUserSnapshot(snapshot);
           this.publish();
         }),
-      ), silent),
+      ), options),
     ];
     return Effect.all(reads.map((read) => Fiber.join(read)), { concurrency: 'unbounded' }).pipe(
-      // A defect in a read is shown and reported like a failed read, as a rejection was.
-      Effect.catchDefect(Effect.fail),
+      // A defect was raised by its read; here it is shown like a failed one.
+      failWithRecordedDefects,
       Effect.match({
         onSuccess: () => { this.listError = undefined; },
         onFailure: (error) => { this.listError = this.reported(error); },
@@ -560,8 +566,9 @@ export class NotificationStore {
     ),
   );
 
-  /** Whether the detail could be read again; its failure is already the detail's shown error. */
+  /** Whether the detail could be read again. */
   private reread(id: string): Effect.Effect<boolean> {
+    // The detail already shows and reports this failure.
     return this.readDetail(id).pipe(Effect.match({ onSuccess: () => true, onFailure: () => false }));
   }
 

@@ -29,7 +29,7 @@ import {
   submissionContentEnvelopeSchemaV1,
 } from '@daoyuan/domain/submission/content';
 import { sql } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
 import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
@@ -53,9 +53,19 @@ import {
   workshopSubmissionPrivateImageReferences,
 } from '@daoyuan/database/workshop/schema';
 
+import * as Effect from 'effect/Effect';
+import type { SubmissionRejectionReadModelV1 } from '@daoyuan/review/domain';
+import { readReviewSubmissionRejection } from '@daoyuan/review/server/review-access';
+import { projectAuthorSubmissionRejectionTransport } from '@daoyuan/review/server/transport';
 import { decodeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts/draft-storage';
 import { seedPackageRelease, seedPrivateImageObject, seedRows } from './__fixtures__/authoring-seed';
-import { createDraftFromRejectedSubmission } from './rejected-revision';
+import { createAuthorRejectedRevision, createDraftFromRejectedSubmission } from './rejected-revision';
+
+// These fixtures store no decision evidence a Review read verifies.
+vi.mock('@daoyuan/review/server/review-access', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/review/server/review-access')>(),
+  readReviewSubmissionRejection: vi.fn(),
+}));
 
 const ownerProfileId = '01890d57-02d8-7cc1-98a1-123456789a01';
 const otherProfileId = '01890d57-02d8-7cc1-98a1-123456789a02';
@@ -657,7 +667,10 @@ describe('rejected submission authoring revision persistence', () => {
     await expect(createRevision()).resolves.toEqual({
       ok: false,
       code: 'SUBMISSION_DATA_INVALID',
-      cause: expect.objectContaining({ code: 'AUTHORING_SECTION_TOO_LARGE' }),
+      cause: expect.objectContaining({
+        reason: 'draft_projection_failed',
+        cause: expect.objectContaining({ code: 'AUTHORING_SECTION_TOO_LARGE' }),
+      }),
     });
     expect(await readCreationState()).toMatchObject({
       workItemCount: 0,
@@ -852,6 +865,13 @@ describe('rejected submission authoring revision persistence', () => {
     await expect(createRevision()).resolves.toEqual({
       ok: false, code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED',
     });
+    // The author command keeps the quota refusal instead of naming it a conflict to retry.
+    const rejection = { submissionId, snapshotHash } as SubmissionRejectionReadModelV1;
+    vi.mocked(readReviewSubmissionRejection).mockReturnValueOnce(Effect.succeed(rejection));
+    const { revisionCasToken } = projectAuthorSubmissionRejectionTransport(rejection);
+    await expect(testDatabase.execute((database) => database.transaction((transaction) => createAuthorRejectedRevision(
+      ownerActor, transaction as WorkshopDatabaseTransaction, { submissionId, revisionCasToken },
+    )))).rejects.toMatchObject({ code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED' });
     expect(await readCreationState()).toEqual(before);
   });
 
@@ -912,6 +932,7 @@ describe('rejected submission authoring revision persistence', () => {
     await expect(createRevision()).resolves.toEqual({
       ok: false,
       code: 'SUBMISSION_DATA_INVALID',
+      cause: expect.objectContaining({ reason: 'private_image_mismatch' }),
     });
     expect(await readCreationState()).toMatchObject({
       workItemCount: 0,

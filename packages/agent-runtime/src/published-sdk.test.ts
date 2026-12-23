@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { readAgentSdkManifest, type AgentSdkBucket, type PublishedAgentSdk } from '@daoyuan/agent-runtime/published-sdk';
+import { readAgentSdkManifest, readAgentSdkTrustedFiles, type AgentSdkBucket, type PublishedAgentSdk } from '@daoyuan/agent-runtime/published-sdk';
 import { agentSdkDescriptorShape, agentSdkManifestShape } from '@daoyuan/agent-runtime/sdk';
 
 const revision = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
@@ -43,6 +43,14 @@ describe('readAgentSdkManifest', () => {
   it('reads a manifest that is not JSON as no publication', async () => {
     const bucket = bucketWith(() => Promise.reject(new SyntaxError('Unexpected token')));
     await expect(readAgentSdkManifest(bucket, sdk, revision)).resolves.toBeNull();
+  });
+
+  it.each([
+    ['not_published', { get: async () => null }],
+    ['manifest_unusable', bucketWith(() => Promise.reject(new SyntaxError('Unexpected token')))],
+    ['manifest_unusable', bucketWith(async () => ({ schemaVersion: 1, data: { ...manifest, contract: 4 } }))],
+  ] as const)('refuses an Agent its files as %s', async (reason, bucket) => {
+    await expect(readAgentSdkTrustedFiles(bucket, sdk, revision)).rejects.toMatchObject({ reason });
   });
 
   it('fails with the storage error when the manifest body cannot be read', async () => {

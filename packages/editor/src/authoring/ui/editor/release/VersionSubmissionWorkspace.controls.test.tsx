@@ -23,6 +23,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
+import { presentAuthoringValidationFailure } from '../../failures';
 import { messages as authoringMessages } from '../../messages';
 import { DraftEditorShell } from '../DraftEditorShell';
 import { messages } from './messages';
@@ -793,7 +794,9 @@ describe('VersionSubmissionWorkspace submission', () => {
     await click(submitButton());
 
     expect(await screen.findByRole('alert', { name: noticeName }))
-      .toHaveTextContent(t('versionsubmissionworkspace.theCheckServiceCouldNotCompleteValidationNoReview'));
+      .toHaveTextContent(t('versionsubmissionworkspace.nothingWasSubmitted', {
+        value1: presentAuthoringValidationFailure('rule_execution_failed', 'en'),
+      }));
     expect(submitButton()).toBeDisabled();
   });
 });

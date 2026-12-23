@@ -1264,6 +1264,7 @@ describe('Workshop Tavern capture read scope', () => {
   });
 
   it.each([true, false])('captures fresh content with preset API available: %s', async (presetApiAvailable) => {
+    if (!presetApiAvailable) vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const tavern = createTavern({
       presetApiAvailable,
       beforeResponse: async (pathname, body) => {

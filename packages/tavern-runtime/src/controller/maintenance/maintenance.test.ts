@@ -1,3 +1,4 @@
+import { CardOriginalsLoadError } from '@daoyuan/card-data/card-originals';
 import { loadVerifiedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
 import { builtinDlcs, cardBuiltinRegexes } from '@daoyuan/content/workshop-identity';
@@ -15,6 +16,8 @@ import type {
   WorkshopTavernAdapter,
   WorkshopTavernAdapterEffect,
   WorkshopTavernCharacterBindings,
+  WorkshopTavernCharacterRegexCapture,
+  WorkshopTavernCharacterScriptCapture,
   WorkshopTavernInstallationScan,
   WorkshopTavernOwnershipScan,
   WorkshopTavernWorldbookProjection,
@@ -30,6 +33,7 @@ import {
 } from '../../domain';
 import { WorkshopTavernController } from '../controller';
 import { WorkshopTavernHostError } from '../../host-operations/errors';
+import type { HostFailureReport } from '../../host-operations/report';
 import { createWorkshopTavernOwnerBridge } from '../../entrypoint/owner-bridge';
 import { createOwnerHost, jsonResponse, type HostResponse } from '../../entrypoint/__fixtures__/owner-host';
 
@@ -101,6 +105,21 @@ function controlsOf(entries: readonly WorkshopTavernHostWorldbookEntry[]) {
       : entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME ? 'ledger' as const : null;
     return kind === null ? [] : [{ kind, status: 'valid' as const, entry: structuredClone(entry) }];
   });
+}
+
+function regexCapture(avatar: string, regexes: readonly Readonly<{ id: string }>[]) {
+  return {
+    target: { avatar, sessionIndex: 0 }, regexes, rawRegexes: regexes, unusableItems: [],
+    byId: new Map(regexes.map((regex) => [regex.id, { regex, raw: regex }])),
+  } as unknown as WorkshopTavernCharacterRegexCapture;
+}
+
+function scriptCapture(avatar: string, scripts: readonly Readonly<{ id: string }>[]) {
+  return {
+    target: { avatar, sessionIndex: 0 }, rawTrees: scripts, unusableItems: [],
+    trees: scripts.map((script) => ({ kind: 'script', script })), synchronized: true, activationSafe: true,
+    hostScriptIds: [], hostScriptIdsComplete: true,
+  } as unknown as WorkshopTavernCharacterScriptCapture;
 }
 
 /** A Tavern host holding Workshop books, the current card's links and other cards' saved links. */
@@ -279,15 +298,11 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
    throw new Error('unused'); 
     });
   }
-  captureCharacterRegexes(): WorkshopTavernAdapterEffect<never> {
-    return fromAsync(async () => {
-   throw new Error('unused'); 
-    });
+  captureCharacterRegexes(): ReturnType<WorkshopTavernAdapter['captureCharacterRegexes']> {
+    return Effect.sync(() => regexCapture(this.characterId, []));
   }
-  captureCharacterScripts(): WorkshopTavernAdapterEffect<never> {
-    return fromAsync(async () => {
-   throw new Error('unused'); 
-    });
+  captureCharacterScripts(): ReturnType<WorkshopTavernAdapter['captureCharacterScripts']> {
+    return Effect.sync(() => scriptCapture(this.characterId, []));
   }
   readGlobalRegexes(): WorkshopTavernAdapterEffect<never> {
     return fromAsync(async () => {
@@ -329,7 +344,11 @@ function frame() {
   return { source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId, sessionNonce } as const;
 }
 
-async function connect(adapter: WorkshopTavernAdapter, timers?: TimerPort) {
+async function connect(
+  adapter: WorkshopTavernAdapter,
+  timers?: TimerPort,
+  options: Partial<ConstructorParameters<typeof WorkshopTavernController>[0]> = {},
+) {
   let next = 0;
   const controller = new WorkshopTavernController({
     adapter,
@@ -340,6 +359,7 @@ async function connect(adapter: WorkshopTavernAdapter, timers?: TimerPort) {
     generation: 1,
     ...(timers === undefined ? {} : { timers }),
     createOpaqueId: () => `opaque_${String(++next).padStart(8, '0')}`,
+    ...options,
   });
   const emitted: WorkshopTavernHostMessage[] = [];
   const emit = (message: WorkshopTavernHostMessage) => {
@@ -379,7 +399,9 @@ it('offers reviewed primary switches without a manual installation and keeps unr
       { ...binding(ids.a, 'bob.png'), uid: 295, name: '人物详情：桃夭诺', enabled: true },
     ],
   });
+  const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const inspection = await (await connect(adapter)).inspect();
+  expect(consoleWarn).toHaveBeenCalledOnce();
   expect(inspection.switchSources).toMatchObject([{ recordHandle: null, switches: [
     { entryId: 'daoyuan.character.桃幽', enabled: true },
     { entryId: 'daoyuan.worldbook.势力详情_桃花宗', enabled: false },
@@ -445,15 +467,8 @@ function installedCard() {
   ])]);
   adapter.bindings = { primary: null, additional: [names.a] };
   Object.assign(adapter, {
-    captureCharacterRegexes: () => Effect.sync(() => ({
-      target: { avatar: adapter.characterId, sessionIndex: 0 }, regexes, rawRegexes: regexes, unusableItems: [],
-      byId: new Map(regexes.map((regex) => [regex.id, { regex, raw: regex }])),
-    })),
-    captureCharacterScripts: () => Effect.sync(() => ({
-      target: { avatar: adapter.characterId, sessionIndex: 0 }, rawTrees: scripts, unusableItems: [],
-      trees: scripts.map((script) => ({ kind: 'script', script })), synchronized: true, activationSafe: true,
-      hostScriptIds: [], hostScriptIdsComplete: true,
-    })),
+    captureCharacterRegexes: () => Effect.sync(() => regexCapture(adapter.characterId, regexes)),
+    captureCharacterScripts: () => Effect.sync(() => scriptCapture(adapter.characterId, scripts)),
     mutateCharacterRegexes: ({ removals }: { removals: { expected: { id: string } }[] }) => Effect.sync(() => {
       regexes = regexes.filter(({ id }) => !removals.some(({ expected }) => expected.id === id));
     }),
@@ -463,6 +478,39 @@ function installedCard() {
   });
   return { adapter, own, extensions: () => ({ regexes: regexes.map(({ id }) => id), scripts: scripts.map(({ id }) => id) }) };
 }
+
+it('names what a reset cannot read or restore, reports each cause and still removes the rest', async () => {
+  const { adapter, own, extensions } = installedCard();
+  const unreadable = new WorkshopTavernHostError('host-request-failed', 'Scripts are unreadable');
+  adapter.captureCharacterScripts = () => Effect.fail(unreadable);
+  const core = await loadVerifiedCardCoreSnapshot('5.7.1');
+  const offline = new CardOriginalsLoadError('timeout', 'Originals are unreachable');
+  const reports: HostFailureReport[] = [];
+  const harness = await connect(adapter, undefined, {
+    reporter: (report) => { reports.push(report); },
+    coreCardSource: { resolve: () => Effect.succeed({ ...core.card, originals: { status: 'unavailable', error: offline } }) },
+  });
+  const current = await harness.inspect('action_degraded_reset_inspect');
+  const prepared = await harness.send({
+    type: 'prepare-reset', actionId: 'action_degraded_reset_prepare', inspectionId: current.inspectionId,
+    manifest: core.published.data,
+  });
+  expect(prepared).toMatchObject({
+    type: 'reset-prepared',
+    summary: {
+      coreRestoreAvailable: false,
+      gaps: ['originals-unavailable', 'primary-worldbook-unavailable', 'scripts-unreadable'],
+      exclusiveRegexes: 1, exclusiveScripts: 0,
+    },
+  });
+  expect(reports.map(({ error, reason, traceId }) => ({ error, reason, traceId }))).toEqual([
+    { error: unreadable, reason: 'host-request-failed', traceId: 'action_degraded_reset_prepare' },
+    { error: offline, reason: 'timeout', traceId: 'action_degraded_reset_prepare' },
+  ]);
+  if (prepared.type !== 'reset-prepared') return;
+  await harness.apply(prepared, 'action_degraded_reset_apply');
+  expect(extensions().regexes).toEqual([own.regex]);
+});
 
 it.each([
   ['deletes', 'no other card links it', () => {}, false],
@@ -716,6 +764,8 @@ it.each(['5.4.2', '5.5.0', '5.6.0'] as const)('carries all configured bundles th
 });
 
 it.each(['5.4.2', '5.6.0'] as const)('carries the %s Regex DLC switches matched by ID and script name', async (coreVersion) => {
+  // Its primary book cannot be read; the Regex switches are carried all the same.
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const adapter = new MaintenanceAdapter();
   const scan = await runPromise(adapter.scanInstallations());
   adapter.scanInstallations = () => Effect.succeed({ ...scan, cardName: '《道渊》v5.5' });

@@ -14,7 +14,7 @@ export const fixtureContract = defineOperationContract({
   id: 'test.fixture',
   summary: 'Supervisor fixture',
   input: z.strictObject({
-    mode: z.enum(['noisy', 'blocked', 'exit', 'hang', 'exit-code', 'composite', 'step-hang', 'step-release']),
+    mode: z.enum(['noisy', 'blocked', 'bug', 'exit', 'killed', 'hang', 'exit-code', 'composite', 'step-hang', 'step-release']),
     secretValue: z.string().optional(),
   }),
   mutating: false,
@@ -36,6 +36,11 @@ export default defineOperation(fixtureContract, Effect.fn('ops-cli.test.fixture'
       return { status: 'passed', data: { workspace: context.workspaceRoot, loaderTsconfig: context.environment.TSX_TSCONFIG_PATH ?? null } };
     case 'blocked':
       return yield* Effect.fail(blocked('Provider login is missing', { missing: ['CLOUDFLARE_API_TOKEN'] }));
+    case 'bug':
+      throw new TypeError('fixture bug');
+    case 'killed':
+      process.kill(process.pid, 'SIGKILL');
+      return yield* Effect.promise(forever);
     case 'exit':
       return process.exit(7);
     case 'hang':

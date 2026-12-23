@@ -17,7 +17,13 @@ import { withEmbedThemeQuery } from '@daoyuan/embed/protocol/theme';
 /** No local network grants: this frame shows a page of the host's own origin. */
 const EMBED_FRAME_ALLOW = EMBED_FRAME_PERMISSIONS.join('; ');
 
-const EMBED_UNAVAILABLE_PATHS: ReadonlySet<string> = new Set([WIKI_EMBED_NOT_FOUND_PATH, WIKI_EMBED_ERROR_PATH]);
+/** Why an embed shows nothing: its frame never answered, its content does not exist, or its page failed. */
+export type EmbedUnavailableReason = 'ready-timeout' | 'not-found' | 'page-error';
+
+const EMBED_UNAVAILABLE_PATHS: ReadonlyMap<string, EmbedUnavailableReason> = new Map([
+  [WIKI_EMBED_NOT_FOUND_PATH, 'not-found'],
+  [WIKI_EMBED_ERROR_PATH, 'page-error'],
+]);
 
 /** A frame that never announces readiness is treated as unavailable rather than left covering the page. */
 const EMBED_READY_TIMEOUT_MS = 15_000;
@@ -28,8 +34,8 @@ export type EmbedFrameHostProps = Readonly<{
   /** The frame's accessible name. */
   title: string;
   onClose(): void;
-  /** The embed cannot show its content; the caller shows its own view instead. */
-  onUnavailable(): void;
+  /** The embed cannot show its content; the caller shows its own view instead and decides what to report. */
+  onUnavailable(reason: EmbedUnavailableReason): void;
 }>;
 
 /**
@@ -52,7 +58,7 @@ export function EmbedFrameHost({ src, title, onClose, onUnavailable }: EmbedFram
   }, []);
 
   useEffect(() => {
-    readyDeadline.arm(EMBED_READY_TIMEOUT_MS, () => { unavailable(); });
+    readyDeadline.arm(EMBED_READY_TIMEOUT_MS, () => { unavailable('ready-timeout'); });
 
     function handleMessage(event: MessageEvent<unknown>): void {
       const frameWindow = frameRef.current?.contentWindow;
@@ -67,11 +73,13 @@ export function EmbedFrameHost({ src, title, onClose, onUnavailable }: EmbedFram
             window.location.origin,
           );
           return;
-        case 'route-change':
-          if (EMBED_UNAVAILABLE_PATHS.has(message.payload.path)) unavailable();
+        case 'route-change': {
+          const reason = EMBED_UNAVAILABLE_PATHS.get(message.payload.path);
+          if (reason !== undefined) unavailable(reason);
           return;
+        }
         case 'error':
-          unavailable();
+          unavailable('page-error');
           return;
         case 'close':
           close();

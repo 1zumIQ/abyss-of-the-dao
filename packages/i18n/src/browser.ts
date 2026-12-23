@@ -66,6 +66,7 @@ export function getSavedClientLocale(): Locale | null {
   try {
     return readLocaleCookie(document.cookie);
   } catch {
+    // A context without cookie access has no saved preference.
     return null;
   }
 }

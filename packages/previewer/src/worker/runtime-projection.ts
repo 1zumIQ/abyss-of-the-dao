@@ -17,9 +17,9 @@ import {
 
 import {
   createWorkshopPreviewWorkerViewState,
-  type WorkshopPreviewPackageIntentDirection,
   type WorkshopPreviewWorkerViewState,
 } from './protocol';
+import type { ProposalOutcome } from './runtime-proposal';
 import { preflightTavernApplyPlan, type WorkshopTavernApplyState } from './runtime-tavern-apply';
 import type { ActivePackageIntent } from '@daoyuan/previewer/domain/package-intent';
 
@@ -206,10 +206,11 @@ export function createWorkshopPreviewViewState(
     baseline: number;
     undoDepth: number;
     lastStableProjection: LocalPreviewProjectionV1;
+    originalsUnavailable: NonNullable<WorkshopPreviewWorkerViewState['card']>['originalsUnavailable'];
   }>,
   projections: WorkshopPreviewProjectionMemo,
   checking: boolean,
-  packageIntentDirection: WorkshopPreviewPackageIntentDirection | null,
+  outcome: Pick<ProposalOutcome, 'packageIntentDirection' | 'skippedIntents'> | null,
 ): WorkshopPreviewWorkerViewState {
   const card: WorkshopPreviewWorkerViewState['card'] = state.snapshot === null
     ? null
@@ -222,6 +223,7 @@ export function createWorkshopPreviewViewState(
         status: state.binding.status,
         coreVersion: state.binding.coreVersion,
         bundleControls: bundleControls(state),
+        originalsUnavailable: state.originalsUnavailable,
       };
 
   const projection = checking
@@ -254,6 +256,8 @@ export function createWorkshopPreviewViewState(
     baseline: state.baseline,
     undoDepth: state.undoDepth,
     poolPlan: state.proposalState?.poolPlan,
-    packageIntentDirection,
+    poolFallback: state.proposalState?.poolFallback,
+    packageIntentDirection: outcome?.packageIntentDirection ?? null,
+    skippedIntents: outcome?.skippedIntents,
   }, projection);
 }

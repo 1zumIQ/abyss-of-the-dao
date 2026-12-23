@@ -8,7 +8,7 @@ import {
   signEd25519,
 } from '@daoyuan/crypto/ed25519-keys';
 import { signP256, verifyP256 } from '@daoyuan/crypto/p256';
-import type { CryptoOperationError } from '@daoyuan/crypto/errors';
+import { CryptoOperationError } from '@daoyuan/crypto/errors';
 import { digestSha256 } from '@daoyuan/crypto/sha256';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { encodeBase64Url } from '@daoyuan/schema/base64';
@@ -16,6 +16,17 @@ import { encodeBase64Url } from '@daoyuan/schema/base64';
 import type { AuthDpopKeyHandle } from './ports';
 
 const UTF8_ENCODER = new TextEncoder();
+
+/**
+ * A failed key operation as its report may carry it: the reason, algorithm and
+ * operation, without the browser exception behind them, whose text this code
+ * does not control. Any other error is a bug and stays as raised.
+ */
+export function reportableKeyFailure(error: unknown): unknown {
+  return error instanceof CryptoOperationError
+    ? new CryptoOperationError(error.reason, error.algorithm, error.operation)
+    : error;
+}
 
 /** RFC 7638: exactly the required members, in lexicographic order. */
 export const dpopJwkThumbprint = Effect.fn('auth.dpop.jwk-thumbprint')(function* (

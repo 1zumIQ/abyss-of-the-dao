@@ -184,6 +184,7 @@ export function notificationAccountKey(environment: NotificationEnvironment, dis
  * connection of another account.
  */
 export class NotificationFeed extends NotificationSocketObject<NotificationEnvironment, NotificationFeedRequest, NotificationFeedFrame> {
+  protected override readonly channel = 'feed';
   protected override readonly requestSchema = notificationFeedRequestSchema;
 
   constructor(context: DurableObjectState, environment: NotificationEnvironment) {

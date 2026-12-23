@@ -3,13 +3,14 @@
 import type {
   WorkshopTavernInstallationInspectionV1,
   WorkshopTavernInstallationRecordV1,
+  WorkshopTavernResetGap,
 } from '@daoyuan/domain/tavern';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
 import { uiMessages } from '@daoyuan/ui/messages';
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
@@ -100,7 +101,13 @@ const READY: WorkshopTavernBridgeState = {
 function renderSection(
   current: WorkshopTavernInstallationInspectionV1,
   bridgeState: WorkshopTavernBridgeState = READY,
-  options: Readonly<{ inspectFailure?: Error; reportingAvailable?: boolean; resetWorldbookNames?: string[] }> = {},
+  options: Readonly<{
+    inspectFailure?: Error;
+    reportingAvailable?: boolean;
+    resetWorldbookNames?: string[];
+    resetGaps?: readonly WorkshopTavernResetGap[];
+    readCurrentCardManifest?: (cardName: string) => Promise<unknown>;
+  }> = {},
 ) {
   const terminals = new Set<(terminal: WorkshopTavernMutationTerminal) => void>();
   const cancellations = new Set<() => void>();
@@ -139,7 +146,8 @@ function renderSection(
         coreScripts: 0,
         exclusiveRegexes: 1,
         exclusiveScripts: 0,
-        coreRestoreAvailable: true,
+        coreRestoreAvailable: options.resetGaps === undefined,
+        ...(options.resetGaps && { gaps: options.resetGaps }),
       },
     })),
     applyMaintenance: vi.fn(async (previewId: string) => ({ previewId, inspection: current })),
@@ -149,7 +157,11 @@ function renderSection(
   const onNavigateToPreview = vi.fn();
   const { unmount } = render(
     <DiagnosticsUploadAvailability available={options.reportingAvailable ?? false}>
-      <TavernMigrationSection onNavigateToPreview={onNavigateToPreview} store={store} />
+      <TavernMigrationSection
+        onNavigateToPreview={onNavigateToPreview}
+        readCurrentCardManifest={options.readCurrentCardManifest}
+        store={store}
+      />
     </DiagnosticsUploadAvailability>,
   );
   return {
@@ -176,6 +188,33 @@ describe('Settings › Migration section', () => {
     fireEvent.click(screen.getByRole('button', { name: t('reset.button') }));
     await screen.findByRole('button', { name: t('reset.confirm') });
     expect(fake.prepareReset).toHaveBeenCalledWith('inspection_0123456789', undefined);
+  });
+
+  it('prepares a reset without a manifest that cannot be read, reports why and names what the reset leaves out', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    onTestFinished(() => consoleError.mockRestore());
+    const failure = new Error('Registry card manifest unavailable');
+    const current = record('reset_012345', { actions: ['delete'] });
+    const { fake } = renderSection(inspection([current], current.handle), READY, {
+      readCurrentCardManifest: () => Promise.reject(failure),
+      resetGaps: ['card-source-unavailable', 'scripts-unreadable'],
+    });
+    openView('view.reset');
+    fireEvent.click(await screen.findByRole('button', { name: t('reset.button') }));
+
+    const gaps = await screen.findByRole('list', { name: t('reset.gaps') });
+    expect(within(gaps).getAllByRole('listitem').map((item) => item.textContent))
+      .toEqual([t('reset.gap.card-source-unavailable'), t('reset.gap.scripts-unreadable')]);
+    expect(fake.prepareReset).toHaveBeenCalledWith('inspection_0123456789', undefined);
+    expect(consoleError).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('card_manifest_read'), failure);
+  });
+
+  it('shows a failed connection as an error with its report to copy', () => {
+    renderSection(inspection([]), {
+      status: 'failed', reason: 'controller-incompatible', failure: { operation: 'connection_deadline', code: 'connection-timeout' },
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent(t('connection.failed'));
+    expect(screen.getByRole('button', { name: 'Copy error' })).toBeInTheDocument();
   });
 
   it('lists what every host deletes, and counts what every host keeps', async () => {

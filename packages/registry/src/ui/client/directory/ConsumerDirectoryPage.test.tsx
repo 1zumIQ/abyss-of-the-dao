@@ -30,6 +30,7 @@ import {
 } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 
 import type { ConsumerRegistryActions } from '@daoyuan/registry/action-slots';
+import { registryQueryFailure } from '../../../../testing/registry-query-failure';
 import { ConsumerRegistryActionsContext } from '../ConsumerRegistryActionsContext';
 import {
   ConsumerDirectoryPage,
@@ -427,7 +428,7 @@ describe('consumer directory Registry takeover', () => {
   it('fails closed instead of exposing the new SSR generation when the route read fails', async () => {
     const route = await takeOverThenChangeRoute();
 
-    await route.rejectNextRoute(new Error('snapshot unavailable'));
+    await route.rejectNextRoute(registryQueryFailure());
 
     const alert = screen.getByRole('alert');
     expect(within(alert).getByText(t('public_directory_temporarily_unavailable'))).toBeInTheDocument();
@@ -438,7 +439,7 @@ describe('consumer directory Registry takeover', () => {
 
   it('retries the Registry session and shows the recovered directory', async () => {
     const route = await takeOverThenChangeRoute();
-    await route.rejectNextRoute(new Error('snapshot unavailable'));
+    await route.rejectNextRoute(registryQueryFailure());
     registryQuery.mockResolvedValueOnce(directoryResult(directoryPage('dlc:daoyuan.recovered', 'Retry Recovered', '4.0.0')));
 
     fireEvent.click(screen.getByRole('button', { name: t('reload_public_directory') }));
@@ -620,7 +621,7 @@ describe('consumer directory collection walk', () => {
     registryQuery.mockImplementation((input: CursorQuery) => {
       if (input.query.data.cursor !== 'page_two') return Promise.resolve(directoryResult(first));
       return continuation.available ? Promise.resolve(directoryResult(second))
-        : Promise.reject(new Error('Temporarily unavailable'));
+        : Promise.reject(registryQueryFailure());
     });
     renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} />);
     await screen.findByRole('button', { name: t('retry_loading') });
@@ -662,13 +663,13 @@ describe('pinned not-found recovery', () => {
     expect(screen.queryByText(t('public_content_not_found'))).not.toBeInTheDocument();
   });
 
-  it('retains the real 404 fallback when pinned recovery fails', async () => {
+  it('offers a retry instead of a 404 when pinned recovery fails', async () => {
     const publisherId = `pub_v1_${'b'.repeat(32)}`;
-    registryQuery.mockRejectedValue(new Error('recovery unavailable'));
+    registryQuery.mockRejectedValue(registryQueryFailure());
     renderPage(<ConsumerPublisherPage initialProjection={null} publisherId={publisherId} />);
 
-    expect(await screen.findByText(t('it_may_be_unpublished_withdrawn_or_linked_incompletely'))).toBeInTheDocument();
-    expect(screen.getByText(t('public_content_not_found'))).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: t('reload_public_directory') })).toBeInTheDocument();
+    expect(screen.queryByText(t('public_content_not_found'))).not.toBeInTheDocument();
   });
 
   it.each([

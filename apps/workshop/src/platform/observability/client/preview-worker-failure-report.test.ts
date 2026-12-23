@@ -29,6 +29,7 @@ import {
   type WorkshopPreviewWorkerLike,
 } from '@daoyuan/previewer/workshop/client/session';
 import { formatWorkshopLocalPreviewFailureDetails } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
+import { LocalPreviewSolverRejectionError } from '@daoyuan/previewer/domain/resolver/kernel';
 import type { WorkshopTavernApplyPlanFailureEvidenceV1 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import {
   createEmptyWorkshopPreviewWorkerProjection,
@@ -36,6 +37,7 @@ import {
   projectWorkshopWorkerException,
   readWorkshopWorkerErrorEvent,
   workshopPreviewWorkerViewStateSchema,
+  type WorkshopPreviewIncompleteCheck,
   type WorkshopPreviewWorkerFailure,
 } from '@daoyuan/previewer/worker/protocol';
 import {
@@ -101,6 +103,7 @@ type WorkerAnswers = Readonly<{
   detail?: (request: WorkshopLocalPreviewDetailRequest) => WorkshopLocalPreviewDetailResponse;
   apply?: (request: WorkshopTavernApplyWorkerRequest) => WorkshopTavernApplyWorkerResponse;
   failure?: WorkshopPreviewWorkerFailure;
+  incompleteCheck?: WorkshopPreviewIncompleteCheck;
 }>;
 
 /**
@@ -152,7 +155,7 @@ function createWorker(answers: WorkerAnswers): WorkshopPreviewWorkerLike {
         sessionRevision: action.sessionRevision,
         actionId: action.actionId,
         ...(answers.failure === undefined
-          ? { kind: 'state', state: emptyState }
+          ? { kind: 'state', state: emptyState, incompleteCheck: answers.incompleteCheck }
           : { kind: 'error', failure: answers.failure }),
       }));
     },
@@ -249,6 +252,31 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
       expect(crash?.stacktrace?.frames).toEqual([
         expect.objectContaining({ filename, lineno: 12, colno: 7 }),
       ]);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  it('reports a check the solver refused under the Worker record ID while its state stands', async () => {
+    const rejection = new LocalPreviewSolverRejectionError('unsupported-schema');
+    const failureId = recordWorkshopPreviewWorkerFailure(rejection, { subsystem: 'session', operation: 'preview_resolver_input' });
+    const session = createSession({
+      incompleteCheck: { failureId, reason: rejection.reason, exception: projectWorkshopWorkerException(rejection) },
+    });
+    try {
+      await session.start();
+      await getClient()!.flush(1_000);
+      expect(outgoingEvents()).toHaveLength(1);
+      const [event] = outgoingEvents();
+      expect(event?.tags).toMatchObject({
+        'workshop.failure_id': failureId,
+        'workshop.code': 'WORKSHOP_PREVIEW_CHECK_INCOMPLETE',
+        'workshop.operation': 'preview_resolver_input',
+      });
+      expect(event?.exception?.values).toEqual(expect.arrayContaining([
+        expect.objectContaining({ type: 'WorkshopPreviewIncompleteCheckError' }),
+        expect.objectContaining({ type: 'LocalPreviewSolverRejectionError', value: rejection.message }),
+      ]));
     } finally {
       session.dispose();
     }

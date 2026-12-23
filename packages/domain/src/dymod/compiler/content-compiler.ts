@@ -618,11 +618,7 @@ export function checkDymodContentWriterLimits(submissionContent: SubmissionConte
     height: source.height,
     byteLength: source.byteLength,
   }));
-  try {
-    if (!workshopReleaseImagesWithinLimits(verifiedPublicBlobs)) throw new DymodContentCompilerError('CONTENT_LIMIT_EXCEEDED');
-  } catch {
-    return 'undetermined';
-  }
+  if (!workshopReleaseImagesWithinLimits(verifiedPublicBlobs)) return 'undetermined';
   try {
     compileDymodContent({ submissionContent, verifiedPublicBlobs });
     return 'within';

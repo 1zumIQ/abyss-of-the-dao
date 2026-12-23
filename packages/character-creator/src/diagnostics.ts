@@ -8,12 +8,13 @@ import {
   type HostFailureEvidence, type HostFailureReporter,
 } from '@daoyuan/tavern-runtime/host-operations';
 import { CreatorError, creatorMessageOf, type CreatorMessage, type CreatorMessageKey } from './i18n';
+import { OpeningDirectoryError } from './directory/failure';
 import { OpeningStorageError } from './persistence/chat-draft';
 import { diagnosticTypeName, hostValueType, readOpeningMemoryJsonDiagnostic } from './host/memory-json';
 import { characterCreatorBuildIdentity } from './build-identity';
 
 export type CreatorOperation =
-  | 'load-draft' | 'save-draft' | 'reload-draft' | 'reset-draft' | 'edit-draft'
+  | 'load-draft' | 'restore-chat' | 'save-draft' | 'reload-draft' | 'reset-draft' | 'edit-draft'
   | 'start-opening' | 'resume-opening' | 'retry-opening' | 'file' | 'load-directory';
 /** What is known about chat and draft state after a failed operation. */
 export type CreatorFailureOutcome =
@@ -97,7 +98,7 @@ export function readCreatorOperationEnding(error: unknown): HostOperationEnding 
 /**
  * The failure's reason and whether it is a defect worth a report. Expected
  * endings, storage outcomes, opening rules and creator checks stay local and
- * name their own code; any other failure has the reason its event carries.
+ * name their own code; a directory that could not be read and any other failure has the reason its event carries.
  */
 function classifyCreatorFailure(
   error: unknown,
@@ -108,6 +109,7 @@ function classifyCreatorFailure(
   if (ending) return local(`ended.${ending}`);
   if (error instanceof OpeningStorageError) return local(`storage.${error.code}`);
   if (error instanceof OpeningRuleError) return local(`rule.${error.code}`);
+  if (error instanceof OpeningDirectoryError) return { reason: error.reason, reportable: true };
   if (error instanceof CreatorError && evidence.hostOperation !== 'generate' && readHostFailure(error) === null) return local('creator');
   return { reason: readHostFailureReason(error), reportable: true };
 }
@@ -324,7 +326,9 @@ export function creatorFailureOf(
   const build = characterCreatorBuildIdentity();
   let trace = typeof error === 'object' && error !== null ? failureTraces.get(error) : undefined;
   if (trace === undefined) {
-    trace = { operation: context.operation, traceId: createHostTraceId() };
+    // A failure Workshop already recorded keeps its ID, so both records and the copied report meet.
+    const recorded = error instanceof OpeningDirectoryError ? error.failureId : undefined;
+    trace = { operation: context.operation, traceId: recorded ?? createHostTraceId() };
     recordCreatorFailureTrace(error, trace);
     // No host operation reported this failure, so it is reported here once.
     if (reportable) surfaceReporter(createHostFailureReport({ ...trace, error }));

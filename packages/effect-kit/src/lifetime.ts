@@ -7,7 +7,7 @@ import * as Scope from 'effect/Scope';
 
 import { reportDefect } from '@daoyuan/effect-kit/defect';
 import { listen } from '@daoyuan/effect-kit/dom';
-import { causeReport } from '@daoyuan/effect-kit/failure';
+import { causeReport, recordReport } from '@daoyuan/effect-kit/failure';
 import { fork, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { timerSleep } from '@daoyuan/effect-kit/timers';
 
@@ -56,6 +56,7 @@ export type Lifetime = Readonly<{
   /**
    * Waits for `effect` and hands its outcome to `settle`, unless the lifetime
    * closed first; closing interrupts the wait (and aborts what it waits for).
+   * A failure reaches `settle` as raised, with the facts `runPromise` keeps.
    * A closed lifetime does not start it.
    */
   await<A, E>(effect: Effect.Effect<A, E>, settle: (outcome: Settled<A>) => void): void;
@@ -142,6 +143,7 @@ function makeLifetime(runner: EffectRunner, scope: Scope.Closeable): Lifetime {
         const report = causeReport(exit.cause);
         // Interruption means the lifetime moved on; there is nothing to settle.
         if (report.primary === undefined) return;
+        recordReport(report);
         const { error } = report.primary;
         runAction(() => { settle({ kind: 'failed', error }); });
       });

@@ -6,9 +6,12 @@ import {
   hasNoQueryParameters,
   hasNoRequestBody,
   hasUtf8ContentType,
+  jsonRequestBody,
   readBoundedRequestBody,
-  readJsonRequestBody,
 } from '@daoyuan/http/request-body';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
+const readJson = (request: Request, maxBytes: number) => runPromise(jsonRequestBody(request, maxBytes));
 
 function jsonRequest(body: string, headers: HeadersInit = {}): Request {
   return new Request('https://example.test/api', {
@@ -40,12 +43,27 @@ describe('bounded request bodies', () => {
   });
 
   it('reads JSON only from bounded identity-encoded UTF-8 JSON requests', async () => {
-    expect(await readJsonRequestBody(jsonRequest('{"a":1}'), 64)).toEqual({ a: 1 });
-    expect(await readJsonRequestBody(jsonRequest('{"a":1}', { 'Content-Type': 'application/json; charset=utf-8' }), 64)).toEqual({ a: 1 });
-    expect(await readJsonRequestBody(jsonRequest('{"a":1}', { 'Content-Type': 'text/plain' }), 64)).toBeUndefined();
-    expect(await readJsonRequestBody(jsonRequest('{"a":1}', { 'Content-Encoding': 'gzip' }), 64)).toBeUndefined();
-    expect(await readJsonRequestBody(jsonRequest('{"a":1}'), 3)).toBeUndefined();
-    expect(await readJsonRequestBody(jsonRequest('{oops'), 64)).toBeUndefined();
+    expect(await readJson(jsonRequest('{"a":1}'), 64)).toEqual({ a: 1 });
+    expect(await readJson(jsonRequest('{"a":1}', { 'Content-Type': 'application/json; charset=utf-8' }), 64)).toEqual({ a: 1 });
+    expect(await readJson(jsonRequest('{"a":1}', { 'Content-Type': 'text/plain' }), 64)).toBeUndefined();
+    expect(await readJson(jsonRequest('{"a":1}', { 'Content-Encoding': 'gzip' }), 64)).toBeUndefined();
+    expect(await readJson(jsonRequest('{"a":1}'), 3)).toBeUndefined();
+    expect(await readJson(jsonRequest('{oops'), 64)).toBeUndefined();
+  });
+
+  it.each([
+    ['the client closed the connection', Object.assign(new Error('Network connection lost.'), { retryable: true }), 'client-disconnected'],
+    ['the request was aborted', new DOMException('This operation was aborted', 'AbortError'), 'client-disconnected'],
+    ['the stream broke on this server', new TypeError('stream is broken'), 'read-failed'],
+  ])('fails a read when %s, never as malformed JSON', async (_label, cause, reason) => {
+    const request = new Request('https://example.test/api', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: new ReadableStream({ start(controller) { controller.error(cause); } }),
+      duplex: 'half',
+    } as RequestInit);
+
+    await expect(readJson(request, 64)).rejects.toMatchObject({ _tag: 'RequestBodyReadFailed', reason, cause });
   });
 });
 

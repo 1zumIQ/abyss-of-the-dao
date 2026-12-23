@@ -17,7 +17,10 @@ const dateJsonMethods = (['toJSON', Symbol.toPrimitive, 'valueOf', 'toISOString'
 function dateTime(value: object): number | undefined {
   // The intrinsic checks the Date slot across realms. Invalid Date.toJSON() would return null.
   try { return Date.prototype.getTime.call(value); }
-  catch { return undefined; }
+  catch {
+    // The method throws for anything that is not a Date, which is the answer.
+    return undefined;
+  }
 }
 
 function usesNativeDateSerialization(value: object): boolean {
@@ -57,7 +60,10 @@ export function hostValueType(value: unknown): string {
     const ctor: unknown = proto && Object.getOwnPropertyDescriptor(proto, 'constructor')?.value;
     const name: unknown = typeof ctor === 'function' && Object.getOwnPropertyDescriptor(ctor, 'name')?.value;
     return diagnosticTypeName(name, 'object');
-  } catch { return 'object'; }
+  } catch {
+    // A host proxy that hides its type is still an object.
+    return 'object';
+  }
 }
 
 export function readOpeningMemoryJsonDiagnostic(issue: z.core.$ZodIssueCustom): string | null {
