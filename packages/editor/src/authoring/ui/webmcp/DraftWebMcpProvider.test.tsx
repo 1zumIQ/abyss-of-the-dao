@@ -683,7 +683,7 @@ describe('DraftWebMcpProvider', () => {
         'daoyuan.workshop.read_authoring_guide',
         'daoyuan.workshop.inspect_draft',
         'daoyuan.workshop.read_entry_source',
-        'daoyuan.workshop.search_registry_targets',
+        'daoyuan.workshop.list_targets',
         'daoyuan.workshop.manage_dependencies',
         'daoyuan.wiki.search',
         'daoyuan.wiki.read',

@@ -35,9 +35,9 @@ import {
 } from './draft-tool-runtime';
 
 const ownerIdSchema = workshopEntryPatchTargetSchema.shape.packageId
-  .describe("daoyuan.core for a built-in entry, or the package ID of a published MOD/DLC. Find it with search_registry_targets.");
+  .describe("daoyuan.core for a built-in entry, or the package ID of a published MOD/DLC. Find it with list_targets.");
 const ownerVersionSchema = packageVersionSchema
-  .describe("Exact owner version whose original the change is made against, from search_registry_targets availableVersions.");
+  .describe("Exact owner version whose original the change is made against, from list_targets availableVersions.");
 
 /** Inspect views: the entries an owner version offers, and one replacement with its original and result. */
 export const replacementInspectViews = [

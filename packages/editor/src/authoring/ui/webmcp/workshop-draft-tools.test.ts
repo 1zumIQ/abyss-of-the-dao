@@ -266,7 +266,7 @@ describe('createWorkshopDraftTools', () => {
       'daoyuan.workshop.read_entry_source',
       'daoyuan.workshop.read_current_section',
       'daoyuan.workshop.update_current_section',
-      'daoyuan.workshop.search_registry_targets',
+      'daoyuan.workshop.list_targets',
       'daoyuan.workshop.manage_dependencies',
       'daoyuan.workshop.manage_opening_presets',
       'daoyuan.workshop.manage_entries',
@@ -285,7 +285,7 @@ describe('createWorkshopDraftTools', () => {
       'daoyuan.workshop.inspect_draft',
       'daoyuan.workshop.read_entry_source',
       'daoyuan.workshop.read_current_section',
-      'daoyuan.workshop.search_registry_targets',
+      'daoyuan.workshop.list_targets',
       'daoyuan.wiki.search',
       'daoyuan.wiki.read',
     ]) {
@@ -494,7 +494,8 @@ describe('createWorkshopDraftTools', () => {
 
   it('does not submit and freeze older bytes after an Agent replacement save fails', async () => {
     const saveError = new Error('保存被拒绝');
-    const reportError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const reportError = vi.fn();
+    vi.stubGlobal('reportError', reportError);
     const save = vi.fn(async () => {
       throw saveError;
     });
@@ -545,7 +546,9 @@ describe('createWorkshopDraftTools', () => {
       error: { code: 'DRAFT_OPERATION_FAILED' },
     });
     expect(JSON.stringify(result)).not.toContain(saveError.message);
-    reportError.mockRestore();
+    // A save adapter that raises a plain error is a bug: answered to the agent, and raised once.
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(saveError);
+    vi.unstubAllGlobals();
 
     await expect(tool(tools, 'daoyuan.workshop.submit_draft').execute({
       expectedRevision: 3,
@@ -863,7 +866,7 @@ describe('createWorkshopDraftTools', () => {
     });
     const signal = new AbortController().signal;
 
-    await tool(tools, 'daoyuan.workshop.search_registry_targets').execute(
+    await tool(tools, 'daoyuan.workshop.list_targets').execute(
       { query: '测试目标' },
       { signal },
     );
@@ -904,12 +907,19 @@ describe('createWorkshopDraftTools', () => {
         'SERVICE_UNAVAILABLE',
         'The service is temporarily unavailable.',
         failureId,
+        4_000,
       )),
     }, 'release');
 
     await expect(tool(tools, `daoyuan.workshop.${operation}`).execute({
       expectedRevision: 3,
-    }, invocation())).resolves.toMatchObject({ ok: false });
+    }, invocation())).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'DRAFT_OPERATION_FAILED',
+        details: { code: 'SERVICE_UNAVAILABLE', status: 503, failureId, retryAfterMilliseconds: 4_000 },
+      },
+    });
 
     expect(coordinator.getSectionSnapshot('release')).toMatchObject({
       state: 'error',
