@@ -967,10 +967,10 @@ describe('monorepo operational safety', () => {
   it('includes shared configuration in the unfiltered gate', () => {
     const graph = gateTasks();
     expect(selectedBy([])).toEqual(new Set(graph.map(({ taskId }) => taskId)));
-    // Knip reads the root agent hooks, GitHub workflows and .gitignore; the CLI
+    // Knip reads GitHub workflows and .gitignore; the CLI
     // suite imports every declaration, which reads its App's Wrangler file.
     expect([...hashedFiles(graph, '@daoyuan/verification#validate:unused')]).toEqual(expect.arrayContaining(
-      ['.agents/hooks/prevent.cjs', '.github/workflows/check.yml', '.gitignore'].map((file) => resolve(root, file)),
+      ['.github/workflows/check.yml', '.gitignore'].map((file) => resolve(root, file)),
     ));
     // The lint ratchet suites read the root Oxlint configuration.
     expect(hashedFiles(graph, '@daoyuan/verification#test:repo-config')).toContain(resolve(root, '.oxlintrc.json'));

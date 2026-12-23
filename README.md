@@ -505,7 +505,7 @@ Each cached Turbo task maps to one Vitest project in
 | `test:unit` | Verification modules and the E2E and development helpers loaded by path |
 | `test:repo-config` | Workspace manifests, boundary registries, TypeScript and ESLint configuration |
 | `test:repo-tasks` | Package scripts, hooks and Turbo's resolved task graph |
-| `test:repo-runtime` | Node.js guards, Workers Builds starters and the agent command hook |
+| `test:repo-runtime` | Node.js guards, Workers Builds starters and cloud session startup |
 | `test:repo-probes` | Each owner's workerd and heap-capped suites |
 | `test:repo-wiki-suites` | Wiki browser suites selected by Playwright |
 | `test:repo-sources` | Import graph, lint resolution, codec scans against `frozen-fixtures.ts` and tooling scans |

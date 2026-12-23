@@ -127,9 +127,7 @@ credentials.
 
 No committed MCP server is required for bootstrap, testing or acceptance.
 User/local MCP definitions do not carry into cloud sessions. If a project MCP
-server is added later, document its domains and credentials here. The existing
-PreToolUse safety hook uses platform-independent Node.js; the SessionStart
-limitations above still apply.
+server is added later, document its domains and credentials here.
 
 ## Current Codex Cloud
 

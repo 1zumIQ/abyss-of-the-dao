@@ -50,7 +50,6 @@ async function loadWorkspaceKnipConfig(dir: string): Promise<WorkspaceKnipConfig
 export default async function knipConfig(): Promise<KnipConfiguration> {
   const workspaces: Record<string, WorkspaceKnipConfig> = {
     '.': {
-      entry: ['.agents/hooks/*.cjs'],
       // The native toolchain lets pnpm build sharp from source when no
       // prebuilt binary matches; ESLint serves the root flat config to editors.
       ignoreDependencies: ['eslint', 'node-addon-api', 'node-gyp', 'sharp'],
