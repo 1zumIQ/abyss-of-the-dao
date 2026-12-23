@@ -1,18 +1,16 @@
 import 'server-only';
 
-import { DEFAULT_VERSION_KEY, versionPath } from '@daoyuan/content/versioning';
-import { absolutePublicUrl, MARKDOWN_ROOT_PATH } from '@daoyuan/publishing/paths';
+import { MARKDOWN_ROOT_PATH } from '@daoyuan/publishing/paths';
 
 import { joinMarkdownParts, linkList } from './document';
 
 /**
  * The reading guide at `/llms.txt`. It names no community path: that source
- * can be off, and `/md` lists it only while it is on.
+ * can be off, and `/md` lists it only while it is on. Nor does it name an
+ * edition: the guide is fixed for a build, and the catalog decides which
+ * editions are published.
  */
 export function renderLlmsTxt(siteUrl: URL): string {
-  const url = (path: string) => absolutePublicUrl(siteUrl, path);
-  const page = versionPath(DEFAULT_VERSION_KEY);
-
   return `${joinMarkdownParts([
     '# Daoyuan Wiki',
     '> A wiki of the Daoyuan game world: characters, Lore and fortunes for each game version, and community entries published with Workshop packages. Entries are written in Chinese. Every page is available as HTML for people and as Markdown for agents.',
@@ -25,7 +23,7 @@ export function renderLlmsTxt(siteUrl: URL): string {
     '## Reading Markdown',
     [
       '1. Request any `/md` link with a plain GET. No header, cookie or script is needed, and links between documents stay under `/md`.',
-      `2. Or request a page's own address, in any language, with \`Accept: text/markdown\`: for example, ${url(page)} and ${url(`/zh${page}`)} answer with the same document. The response varies by \`Accept\`.`,
+      `2. Or request a page's own address, in any language, with \`Accept: text/markdown\`: for example, \`/<version>\` and \`/zh/<version>\` answer with the same document for each version that \`/md\` lists. The response varies by \`Accept\`.`,
       '3. Cite the `canonical` address in each document. It is the page people read.',
     ].join('\n'),
     '## Scope',
