@@ -10,6 +10,7 @@ export function isPrimeOrderPoint(ed25519: Ed25519, encoded: Uint8Array): boolea
   try {
     point = ed25519.Point.fromBytes(encoded, false);
   } catch {
+    // The library throws for every encoding that is not a canonical point.
     return false;
   }
   return !point.isSmallOrder() && point.isTorsionFree();

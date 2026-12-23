@@ -39,9 +39,10 @@ export type CapturedAsyncContext = Readonly<{
  * An operation span that work can run inside. `enter` is present only while
  * the invocation is traced: it runs `work` with the span active, so the spans
  * and subrequests `work` starts are the span's children. After `end` it runs
- * `work` where it is.
+ * `work` where it is. `end` takes the facts the work settled, such as the
+ * reason of an expected rejection, which only a traced invocation keeps.
  */
 export type ActiveOperationSpan = Readonly<{
-  end: (failure?: Readonly<{ error: unknown }>) => void;
+  end: (failure?: Readonly<{ error: unknown }>, attributes?: OperationAttributes) => void;
   enter?: <X>(work: () => X) => X;
 }>;

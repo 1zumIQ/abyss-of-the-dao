@@ -76,21 +76,24 @@ describe('shared DPoP token primitives', () => {
       WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
     ]);
     await expect(runPromise(verifyDpopGrant(grant, CONFIG, CLOCK))).resolves.toEqual({
-      subject: SUBJECT,
-      jkt: JKT,
-      consumerPolicyIds: claims.consumerPolicyIds,
-      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-      issuedAt: claims.iat,
-      expiresAt: claims.exp,
+      kind: 'verified',
+      grant: {
+        subject: SUBJECT,
+        jkt: JKT,
+        consumerPolicyIds: claims.consumerPolicyIds,
+        legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+        issuedAt: claims.iat,
+        expiresAt: claims.exp,
+      },
     });
     await expect(runPromise(verifyDpopGrant(grant, {
       ...CONFIG,
       environment: 'production',
-    }, CLOCK))).resolves.toBeNull();
+    }, CLOCK))).resolves.toEqual({ kind: 'rejected', reason: 'grant-signature' });
     const extendedHeader = await new SignJWT(claims)
       .setProtectedHeader({ alg: 'HS256', typ: DPOP_GRANT_TYPE, kid: 'forbidden' })
       .sign(deriveDpopGrantKey(CONFIG));
-    await expect(runPromise(verifyDpopGrant(extendedHeader, CONFIG, CLOCK))).resolves.toBeNull();
+    await expect(runPromise(verifyDpopGrant(extendedHeader, CONFIG, CLOCK))).resolves.toEqual({ kind: 'rejected', reason: 'grant-malformed' });
   });
 
   it('binds access-token claims to exactly one shared policy', async () => {
@@ -118,7 +121,7 @@ describe('shared DPoP token primitives', () => {
       WIKI_APPLAUSE_CONSUMER_POLICY,
       CONFIG,
       CLOCK,
-    ))).resolves.toBeNull();
+    ))).rejects.toMatchObject({ reason: 'access-token-claims' });
   });
 
   it('rejects pre-consent grants and access tokens signed by the prior lineage', async () => {
@@ -142,7 +145,7 @@ describe('shared DPoP token primitives', () => {
     })
       .setProtectedHeader({ alg: 'HS256', typ: DPOP_GRANT_TYPE })
       .sign(legacyGrantKey);
-    await expect(runPromise(verifyDpopGrant(legacyGrant, CONFIG, CLOCK))).resolves.toBeNull();
+    await expect(runPromise(verifyDpopGrant(legacyGrant, CONFIG, CLOCK))).resolves.toEqual({ kind: 'rejected', reason: 'grant-signature' });
 
     const legacyAccessKey = new Uint8Array(hkdfSync(
       'sha256',
@@ -170,6 +173,6 @@ describe('shared DPoP token primitives', () => {
       WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
       CONFIG,
       CLOCK,
-    ))).resolves.toBeNull();
+    ))).rejects.toMatchObject({ reason: 'access-token-signature' });
   });
 });

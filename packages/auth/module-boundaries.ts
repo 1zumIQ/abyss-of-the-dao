@@ -30,18 +30,19 @@ export default {
   privateAreas: [
     // How both sign-in attempt stores keep and compare their secrets.
     { id: 'shared-auth.wiki-attempt-secret', sourceRoot: 'packages/auth/src/wiki/attempt-secret.ts', runtimeKind: 'server' },
+    // How every reader of a signed or sealed token tells its rejection from a fault of this server.
+    { id: 'shared-auth.token-rejection', sourceRoot: 'packages/auth/src/token-rejection.ts', runtimeKind: 'server' },
   ],
   allowedEdges: {
     'shared-auth.contracts': ['monitoring.failure-reference'],
     'shared-auth.consumer-subject-config': ['schema.base64', 'schema.runtime-environment', 'shared-auth.session-config'],
     'shared-auth.external-auth-host': ['shared-auth.contracts', 'embed.host'],
-    'shared-auth.browser': ['crypto.ed25519', 'crypto.ed25519-keys', 'crypto.errors', 'crypto.native', 'crypto.p256', 'crypto.sha256', 'effect-kit.defect', 'effect-kit.dom', 'effect-kit.run', 'monitoring.request-failure', 'monitoring.request-lifetime', 'shared-auth.contracts', 'effect-kit.ports'],
-    'shared-auth.session-server': ['shared-auth.contracts', 'shared-auth.session-config', 'effect-kit.ports', 'effect-kit.run'],
+    'shared-auth.browser': ['crypto.ed25519', 'crypto.ed25519-keys', 'crypto.errors', 'crypto.native', 'crypto.p256', 'crypto.sha256', 'effect-kit.defect', 'effect-kit.dom', 'effect-kit.failure', 'effect-kit.failure-run', 'effect-kit.run', 'monitoring.request-failure', 'monitoring.request-lifetime', 'shared-auth.contracts', 'effect-kit.ports'],
+    'shared-auth.session-server': ['shared-auth.contracts', 'shared-auth.session-config', 'shared-auth.token-rejection', 'effect-kit.ports', 'effect-kit.run'],
     'shared-auth.principal-server': ['shared-auth.contracts', 'shared-auth.session-config', 'shared-auth.session-server', 'effect-kit.ports', 'effect-kit.run'],
-    'shared-auth.dpop-consumer-server': ['crypto.ed25519-keys', 'redis.server', 'shared-auth.contracts', 'shared-auth.session-config', 'effect-kit.ports', 'effect-kit.run'],
+    'shared-auth.dpop-consumer-server': ['crypto.ed25519-keys', 'crypto.errors', 'monitoring.effect', 'monitoring.failure-facts', 'redis.server', 'shared-auth.contracts', 'shared-auth.session-config', 'shared-auth.token-rejection', 'effect-kit.ports', 'effect-kit.run'],
     'shared-auth.wiki-dpop-consumer': [
       'http.request-body',
-      'monitoring.failure-facts',
       'redis.server',
       'schema.versioned-envelope',
       'shared-auth.contracts',
@@ -80,8 +81,10 @@ export default {
     ],
     'shared-auth.wiki-config': ['shared-auth.session-config'],
     'shared-auth.wiki-discord-oauth': [
+      'effect-kit.failure',
       'effect-kit.run',
       'monitoring.failure-phase',
+      'shared-auth.token-rejection',
       'shared-auth.wiki-dpop-consumer',
       'shared-auth.wiki-external-embed',
       'shared-auth.wiki-embed-session',

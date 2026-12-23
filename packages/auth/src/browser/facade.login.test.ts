@@ -476,6 +476,27 @@ describe('browser Auth facade login', () => {
     expect(harness.navigationsOf('login-form')).toHaveLength(1);
   });
 
+  it('reports a manual confirmation that threw and keeps the login open', async () => {
+    const harness = createHarness();
+    harness.signOut();
+    harness.answerStorageAccess({ attempted: true, granted: false });
+    const { facade, results, failures } = startFacade(harness, 'wiki-iframe');
+    facade.startLogin('prompt');
+    await settle();
+    facade.continueLogin();
+    await settle();
+    const bug = new TypeError('storage access broke');
+    harness.respondOnce('storage-access', async () => { throw bug; });
+    facade.continueLogin();
+    await settle();
+
+    expect(failures).toEqual([expect.objectContaining({ stage: 'session-confirmation', diagnostics: { error: bug } })]);
+    expect(results).toEqual([]);
+    expect(facade.getSnapshot().flow).toMatchObject({
+      continuation: 'confirm-session', noticeKey: 'sessionUnconfirmed',
+    });
+  });
+
   it('uses the verified external-browser capability without requesting Storage Access', async () => {
     const harness = createHarness();
     harness.signOut();

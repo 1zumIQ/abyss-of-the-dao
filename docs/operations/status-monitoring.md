@@ -59,6 +59,12 @@ and [monitor API](https://betterstack.com/docs/uptime/api/create-a-new-monitor/)
 | Workshop `healthz/database` | None | `200` with the database's column names, for the [deployment gate](../../apps/workshop/README.md); not a monitor, because each request reads the database | `400` with a query; `403` while Production admission is closed; `404` if zone disabled; `429` over the artifact rate limit; `503` if the database or limiter is unavailable |
 | Production `readyz` | Bearer | Empty `204` | `404` for non-Production/invalid secret configuration/disabled zone, where Workshop [reports](./observability.md#diagnostic-ownership-at-error-boundaries) an unusable configuration; `401` unauthorized; `400` invalid request shape; `503` failed probe |
 
+A `404` never says why. When a mistake disabled the route, its Worker logs one
+`monitoring_route_misconfigured` warning per isolate with the `component` and a
+`reason`: `environment-unreadable`, `runtime-environment-invalid` or
+`readiness-secret-invalid`. A disabled zone or a non-Production `readyz` is
+intended and logs nothing.
+
 `healthz` and `readyz` return:
 
 ```text

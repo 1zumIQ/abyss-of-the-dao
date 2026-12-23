@@ -7,30 +7,24 @@ import * as Exit from 'effect/Exit';
 import { dual } from 'effect/Function';
 import * as Tracer from 'effect/Tracer';
 
-import { causeReport, distinctFailures, recordReport } from '@daoyuan/effect-kit/failure';
+import { causeReport, distinctFailures } from '@daoyuan/effect-kit/failure';
 import { recordFailurePhase } from '@daoyuan/monitoring/failure-phase';
-import { startActiveTracedOperation } from '@daoyuan/monitoring/tracing';
+import { startActiveTracedOperation, type OperationAttributes } from '@daoyuan/monitoring/tracing';
 
-/**
- * For a boundary that settles every failure inside Effect, such as a step that
- * classifies it as retryable or terminal: a defect becomes a failure of the
- * same value, after its kind and the run's other failures are recorded as
- * every exit from Effect records them. A classifier can then still tell a defect
- * from a declared failure with `readFailureKind`, and the reporter keeps the
- * other failures as `related`. A Cause without a defect passes through.
- */
-export function failWithRecordedDefects<A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, unknown, R> {
-  return Effect.catchCauseIf(self, Cause.hasDies, (cause) => Effect.suspend(() => {
-    const report = causeReport(cause);
-    recordReport(report);
-    return Effect.fail(report.primary?.error);
-  }));
-}
+/** Server steps take it from here with `withFailurePhase`; it runs in any runtime. */
+export { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 
 function recordPhase(cause: Cause.Cause<unknown>, phase: string, durationMs: number): void {
   for (const failure of distinctFailures(causeReport(cause))) {
     recordFailurePhase(failure.error, phase, durationMs);
   }
+}
+
+/** The attributes the work gave its phase's span with `Effect.annotateCurrentSpan`. */
+function spanAttributes({ attributes }: Tracer.Span): OperationAttributes {
+  return Object.fromEntries([...attributes].filter((entry): entry is [string, OperationAttributes[string]] => (
+    ['string', 'number', 'boolean'].includes(typeof entry[1])
+  )));
 }
 
 /** The key Effect's fiber evaluates a primitive by, as `Tracer.EffectPrimitive` declares it. */
@@ -66,7 +60,10 @@ function activeSpanTracer(current: Tracer.Tracer, enter: <X>(work: () => X) => X
  * it is a Cloudflare trace span and the invocation's running operation from
  * its start until its exit (`startActiveTracedOperation`). Expected rejections
  * and framework control flow leave the span status unset, as with
- * `traceOperation`; an interruption is not a failure.
+ * `traceOperation`; an interruption is not a failure. What the work states with
+ * `Effect.annotateCurrentSpan`, such as the reason of a rejection it settles as
+ * a value, becomes an attribute of the sampled trace span: fixed labels only,
+ * as `OperationAttributes` requires.
  *
  * In a sampled trace the phase span is the active span while `self` runs: its
  * steps are evaluated inside the span's async context, so the trace spans,
@@ -85,11 +82,16 @@ export const withFailurePhase: {
   Effect.uninterruptibleMask((restore) => Effect.gen(function* () {
     const startedAt = yield* Clock.monotonicTimeNanos;
     const operation = startActiveTracedOperation(phase);
+    let settled: OperationAttributes | undefined;
+    const keepAttributes = Effect.flatMap(Effect.orDie(Effect.currentSpan), (span) => Effect.sync(() => {
+      settled = spanAttributes(span);
+    }));
     const timed = self.pipe(
       Effect.onError((cause) => Effect.flatMap(
         Clock.monotonicTimeNanos,
         (endedAt) => Effect.sync(() => recordPhase(cause, phase, Number(endedAt - startedAt) / 1_000_000)),
       )),
+      Effect.onExit(() => (operation.enter === undefined ? Effect.void : keepAttributes)),
       Effect.withSpan(phase),
     );
     const { enter } = operation;
@@ -98,7 +100,7 @@ export const withFailurePhase: {
       : Effect.flatMap(Effect.tracer, (tracer) => Effect.withTracer(timed, activeSpanTracer(tracer, enter)));
     return yield* Effect.onExit(restore(run), (exit) => Effect.sync(() => {
       const failure = Exit.isFailure(exit) ? causeReport(exit.cause).primary : undefined;
-      operation.end(failure === undefined ? undefined : { error: failure.error });
+      operation.end(failure === undefined ? undefined : { error: failure.error }, settled);
     }));
   }))
 ));

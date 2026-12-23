@@ -6,6 +6,7 @@ import { claimDpopConsumerAttempt, type DpopAttemptRepository } from '@daoyuan/a
 import { type ExternalEmbedAttemptRepository } from '@daoyuan/auth/wiki/external-embed';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { readCookie } from '@daoyuan/auth/session/server';
 import { digestAttemptSecret } from '../attempt-secret';
 import { createDiscordAuthorizeUrl } from './discord';
@@ -129,9 +130,9 @@ export const startDiscordOAuthAttempt = Effect.fn('auth.start-discord-oauth-atte
     } as const;
   });
   return yield* claimAndAuthorize.pipe(
-    // From the claim on, any failure may follow a committed claim, so each one is `unsettled`
-    // and keeps the claim Cookie; the route reports the error it carries.
-    Effect.catchDefect(Effect.fail),
+    // From the claim on, any failure or bug may follow a committed claim, so each one is
+    // `unsettled` and keeps the claim Cookie; the route reports the error it carries.
+    failWithRecordedDefects,
     Effect.catch((error) => Effect.succeed<DiscordOAuthAttemptStart>({ kind: 'unsettled', error, claimCookie })),
   );
 });

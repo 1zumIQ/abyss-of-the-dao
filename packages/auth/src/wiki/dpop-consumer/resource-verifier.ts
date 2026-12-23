@@ -6,16 +6,13 @@ import {
   type DpopConsumerAuthentication as SharedDpopConsumerAuthentication,
   type DpopConsumerReplayPort,
   type DpopTokenKeyConfig,
+  type DpopServiceUnavailable,
 } from '@daoyuan/auth/server/dpop-consumer';
 import type { AuthOriginRuntimeConfig } from '@daoyuan/auth/session/config';
-import { readInterruption } from '@daoyuan/monitoring/failure-facts';
 import * as Effect from 'effect/Effect';
 
-export type DpopSecurityFailure = Readonly<{
-  stage: 'auth-replay-store';
-  reason: 'timeout' | 'aborted' | 'store-unavailable';
-  cause?: unknown;
-}>;
+/** The facts of a verification this server could not finish, for the consumer's failure record. */
+export type DpopSecurityFailure = Pick<DpopServiceUnavailable, 'stage' | 'reason'> & Readonly<{ cause?: unknown }>;
 
 type DpopConsumerAuthentication =
   | Exclude<SharedDpopConsumerAuthentication, { kind: 'unavailable' }>
@@ -27,7 +24,7 @@ export const authenticateDpopConsumerRequest = Effect.fn('auth.authenticate-dpop
   config: DpopTokenKeyConfig & AuthOriginRuntimeConfig,
   replay: DpopConsumerReplayPort,
   now: Date = new Date(),
-): Effect.fn.Return<DpopConsumerAuthentication, unknown> {
+): Effect.fn.Return<DpopConsumerAuthentication> {
   const authentication = yield* authenticateSharedDpopConsumerRequest(request, {
     policy: WIKI_APPLAUSE_CONSUMER_POLICY,
     tokenConfig: config,
@@ -36,11 +33,6 @@ export const authenticateDpopConsumerRequest = Effect.fn('auth.authenticate-dpop
     clock: { now: () => now },
   });
   if (authentication.kind !== 'unavailable') return authentication;
-  return {
-    kind: 'unavailable',
-    stage: 'auth-replay-store',
-    // Never forwards the store's own message.
-    reason: readInterruption(authentication.cause) ?? 'store-unavailable',
-    cause: authentication.cause,
-  };
+  const { cause } = authentication;
+  return { kind: 'unavailable', stage: cause.stage, reason: cause.reason, cause };
 });

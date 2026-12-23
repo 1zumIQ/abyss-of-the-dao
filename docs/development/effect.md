@@ -163,7 +163,7 @@ the outcome as unknown instead of abandoning it silently.
   because running the work again fails the same way. A step that settles
   every failure inside Effect, such as a Queue delivery that records a
   terminal failure or redelivers, wraps its work in `failWithRecordedDefects`
-  from `@daoyuan/monitoring/effect` instead of `Effect.catchDefect(Effect.fail)`:
+  from `@daoyuan/effect-kit/failure` instead of `Effect.catchDefect(Effect.fail)`:
   the defect becomes a failure of the same value, and `readFailureKind` from
   `@daoyuan/effect-kit/failure-run` still says it was a defect. A step that
   returns a Promise leaves through `runPromise`, which records the same.

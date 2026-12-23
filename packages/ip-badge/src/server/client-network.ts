@@ -23,11 +23,11 @@ function normalizeIp(value: string | null | undefined): string | undefined {
   const candidate = value?.trim();
   if (!candidate) return undefined;
 
-  // `parse` throws exactly when `isValid` is false, after the same validation.
   let address: ipaddr.IPv4 | ipaddr.IPv6;
   try {
     address = ipaddr.parse(candidate);
   } catch {
+    // `parse` throws exactly when `isValid` is false: the header holds no address.
     return undefined;
   }
   if (address instanceof ipaddr.IPv6) {
@@ -64,13 +64,7 @@ function normalizeCountryCode(value: string | null | undefined): string | undefi
 }
 
 function countryNameFor(code: string | undefined, locale: Locale): string | undefined {
-  if (!code) return undefined;
-
-  try {
-    return countryNames[locale].of(code);
-  } catch {
-    return undefined;
-  }
+  return code === undefined ? undefined : countryNames[locale].of(code);
 }
 
 const cloudflareIpHeaders = ['cf-connecting-ipv6', 'cf-connecting-ip'] as const;

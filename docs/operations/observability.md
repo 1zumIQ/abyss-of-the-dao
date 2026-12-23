@@ -561,11 +561,12 @@ Registry metadata drain outcomes also carry an in-memory cause to the Queue
 consumer, which reports it before acknowledging or retrying. Durable Queue
 messages and Registry failure records retain their existing schemas. DPoP replay
 and rate-limit storage failures carry their cause to the Wiki or Workshop HTTP
-owner; invalid proofs remain ordinary authentication rejections. When no site
+owner; so does a token key that cannot be derived or imported. Invalid proofs
+remain ordinary authentication rejections. When no site
 quota attempt gets a Redis reply, the failure is `SiteRateLimitUnavailable`: its
 `attempts` list each attempt's stage (`headers` or `body`), failure (`timeout` or
-`transport`) and elapsed milliseconds, and the last attempt's error stays the
-cause, so the `site_rate_limit` phase duration (up to two 1 s attempts) is not
+`transport`) and elapsed milliseconds, the last attempt's failure is the
+`reason` and its error the cause, so the `site_rate_limit` phase duration (up to two 1 s attempts) is not
 read as one timeout. A Redis reply that is not a valid count keeps its own error
 and grouping; an earlier attempt that got no reply is listed on it as
 `siteRateLimitAttempts`. Request headers,
@@ -774,7 +775,12 @@ attempts, and for Script Review stage steps the correlation identities its
 failure records also carry, `daoyuan.action_id` (the analysis attempt),
 `daoyuan.execution_id` (its Workflow run) and, once started, `daoyuan.work_item_id`
 (the submission). Attributes never carry request, user, package or provider
-payload values.
+payload values. A phase can also state a fact it learned with
+`Effect.annotateCurrentSpan`: `withFailurePhase` copies it to the sampled span.
+The DPoP phases (`dpop_grant_verification`, `dpop_exchange_proof_verification`,
+`dpop_request_authentication`) set `daoyuan.reason` to the check that rejected a
+request, such as `proof-replayed`, because rejections write no log and every
+client gets the same answer.
 
 `@daoyuan/monitoring/failure-phase` composes tracing with optional failure-phase
 diagnostics: first/deepest phase, bounded elapsed time, safe cause traversal and

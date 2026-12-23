@@ -13,7 +13,7 @@ import { readFailurePhase, readFailureStage } from '@daoyuan/monitoring/failure-
 import { readInvocationFacts, runInvocation } from '@daoyuan/monitoring/invocation';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 
-type RecordedSpan = { id: number; name: string; parent: number | undefined; ended: boolean; failed: boolean };
+type RecordedSpan = { id: number; name: string; parent: number | undefined; ended: boolean; failed: boolean; attributes?: object };
 
 // A sampled trace whose active span follows the async context, as Cloudflare's
 // `tracing.enterSpan` does: a span opened inside another is its child. It
@@ -29,8 +29,9 @@ vi.mock('./tracing/vercel', async () => {
     return span;
   };
   const closer = (span: RecordedSpan) => ({
-    end(failure?: Readonly<{ error: unknown }>) {
+    end(failure?: Readonly<{ error: unknown }>, attributes?: object) {
       span.failed = failure !== undefined;
+      span.attributes = attributes;
       span.ended = true;
     },
   });
@@ -105,6 +106,18 @@ describe('withFailurePhase in a sampled trace', () => {
     expect(readFailureSpans(failure)).toEqual(['registry_index_read', 'registry_read']);
     expect(readFailureKind(failure)).toBe('failure');
     expect(span('registry_index_read')).toMatchObject({ parent: span('registry_read').id, failed: true });
+  });
+
+  it('keeps what the work states about a rejection it settles, on the phase span alone', async () => {
+    await runPromise(Effect.annotateCurrentSpan('daoyuan.reason', 'proof-replayed').pipe(
+      withFailurePhase('dpop_request_authentication'),
+      withFailurePhase('registry_read'),
+    ));
+
+    expect(span('dpop_request_authentication')).toMatchObject({
+      failed: false, attributes: { 'daoyuan.reason': 'proof-replayed' },
+    });
+    expect(span('registry_read').attributes).toEqual({});
   });
 
   effectIt.effect('times the phase on the caller\'s clock', () => Effect.gen(function* () {

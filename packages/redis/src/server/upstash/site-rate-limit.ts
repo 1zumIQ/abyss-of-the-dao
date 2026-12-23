@@ -54,17 +54,26 @@ export type SiteRateLimitAttempt = Readonly<{
 /**
  * No attempt got a reply from Redis. `attempts` lists each attempt in order,
  * so a report tells which attempt stalled and whether its headers had
- * arrived; the last attempt's failure is the cause.
+ * arrived; the last attempt's failure is the cause and its category the reason.
  */
 export class SiteRateLimitUnavailable extends Data.TaggedError('SiteRateLimitUnavailable')<{
+  readonly reason: SiteRateLimitAttempt['failure'];
   readonly attempts: readonly SiteRateLimitAttempt[];
   readonly cause: unknown;
 }> {
-  constructor(facts: Readonly<{ attempts: readonly SiteRateLimitAttempt[]; cause: unknown }>) {
-    super(facts);
+  constructor(facts: Readonly<{ attempts: readonly [...SiteRateLimitAttempt[], SiteRateLimitAttempt]; cause: unknown }>) {
+    super({ ...facts, reason: facts.attempts.at(-1)!.failure });
     this.name = 'SiteRateLimitUnavailable';
     this.message = `Site rate limit got no Redis reply in ${facts.attempts.length} attempt(s)`;
   }
+}
+
+/** The limiter SDK gave no usable decision, although Redis replied with a valid count. */
+class SiteRateLimitResultInvalid extends Data.TaggedError('SiteRateLimitResultInvalid')<{
+  readonly reason: 'sdk-timeout' | 'invalid-result';
+}> {
+  readonly component = 'redis';
+  override readonly message = `Site rate limit result is unusable: ${this.reason}`;
 }
 
 /**
@@ -196,7 +205,7 @@ export function createUpstashSiteRateLimiter(
         (error): error is QuotaTransportError => error instanceof QuotaTransportError,
         (error) => Effect.gen(function* () {
           if (error.stage === 'reply') return yield* Effect.fail(error.cause);
-          const attempts = [...earlier, {
+          const attempts: [...SiteRateLimitAttempt[], SiteRateLimitAttempt] = [...earlier, {
             stage: error.stage,
             failure: attemptFailure(error.cause),
             elapsedMs: Math.max(0, (yield* Clock.currentTimeMillis) - startedAt),
@@ -221,15 +230,18 @@ export function createUpstashSiteRateLimiter(
       Effect.mapError((error) => redactCommandEcho(error, 'site_rate_limit')),
       withFailurePhase('site_rate_limit'),
     );
+    // The SDK's own timeout admits every request.
+    if (result.reason === 'timeout') {
+      return yield* Effect.fail(new SiteRateLimitResultInvalid({ reason: 'sdk-timeout' }));
+    }
     if (
-      result.reason === 'timeout'
-      || typeof result.success !== 'boolean'
+      typeof result.success !== 'boolean'
       || result.limit !== requestsPerMinute
       || !Number.isSafeInteger(result.remaining)
       || !Number.isSafeInteger(result.reset)
       || result.reset <= 0
     ) {
-      return yield* Effect.fail(new Error('Site rate limit is unavailable'));
+      return yield* Effect.fail(new SiteRateLimitResultInvalid({ reason: 'invalid-result' }));
     }
     if (result.success) return { allowed: true } as const;
     return {

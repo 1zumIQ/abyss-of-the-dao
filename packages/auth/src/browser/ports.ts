@@ -56,6 +56,8 @@ export type AuthDpopPersistentState = Readonly<{
 export type AuthDpopStorageFailure = Readonly<{
   kind: 'failure';
   reason: 'storage-unavailable';
+  /** Why, for this browser's report: an operation and an error, never a stored record. */
+  cause?: unknown;
 }>;
 
 type AuthDpopStorageReadResult =

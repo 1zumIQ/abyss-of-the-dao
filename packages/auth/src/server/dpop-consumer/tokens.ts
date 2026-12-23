@@ -16,12 +16,20 @@ import {
 } from '@daoyuan/auth/contracts';
 import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { runtimeEnvironmentSchema } from '@daoyuan/schema/runtime-environment';
-import { jwtVerify } from 'jose';
+import { jwtVerify, type JWTVerifyResult } from 'jose';
 import { z } from 'zod';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import type { DpopConsumerClockPort } from './ports';
 import type { DpopConsumerPolicy } from './policy';
+import { readTokenRejection } from '../../token-rejection';
+import {
+  DpopRejected,
+  DpopServiceUnavailable,
+  reject,
+  settleRejection,
+  type DpopRejection,
+} from './rejection';
 
 export const DPOP_ACCESS_TOKEN_SCHEMA_VERSION = 2 as const;
 export const DPOP_ACCESS_TOKEN_TYPE = 'daoyuan-dpop-access+jwt' as const;
@@ -166,60 +174,81 @@ export function createDpopAccessTokenClaims(input: Readonly<{
   });
 }
 
-export const verifyDpopGrant = Effect.fn('auth.verify-dpop-grant')(function* (
+/** The claims of a token this server signed for `audience`, or why the token is not one. */
+const verifySignedToken = Effect.fn('auth.verify-signed-token')(function* (
+  kind: 'grant' | 'access-token',
+  token: string,
+  salt: string,
+  audience: string,
+  config: DpopTokenKeyConfig,
+  now: Date,
+): Effect.fn.Return<JWTVerifyResult, DpopRejected | DpopServiceUnavailable> {
+  // The key comes from this server's own secret, so its failure is never the token's.
+  const key = yield* Effect.try({
+    try: () => deriveDpopTokenKey(config, salt),
+    catch: (cause) => DpopServiceUnavailable.key('auth-token-key', cause),
+  });
+  return yield* portStep(() => jwtVerify(token, key, {
+    algorithms: ['HS256'],
+    issuer: authTokenIssuer(config.environment),
+    audience,
+    currentDate: now,
+    clockTolerance: 1,
+  })).pipe(Effect.mapError((raised) => {
+    const rejection = readTokenRejection(raised);
+    return rejection === undefined
+      ? DpopServiceUnavailable.key('auth-token-key', raised)
+      : new DpopRejected({ reason: `${kind}-${rejection}` });
+  }));
+});
+
+const verifyGrant = Effect.fn('auth.verify-dpop-grant')(function* (
   grant: string,
   config: DpopTokenKeyConfig,
   clock: DpopConsumerClockPort,
-): Effect.fn.Return<VerifiedDpopGrant | null> {
+): Effect.fn.Return<VerifiedDpopGrant, DpopRejected | DpopServiceUnavailable> {
   const now = clock.now();
-  const verified = yield* portStep(() => jwtVerify(grant, deriveDpopGrantKey(config), {
-    algorithms: ['HS256'],
-    issuer: authTokenIssuer(config.environment),
-    audience: DPOP_GRANT_AUDIENCE,
-    currentDate: now,
-    clockTolerance: 1,
-  })).pipe(
-    // A grant that fails verification is no grant; the caller answers it as unauthorized.
-    Effect.orElseSucceed(() => null),
-  );
-  if (verified === null) return null;
-  if (!dpopGrantHeaderSchema.safeParse(verified.protectedHeader).success) return null;
+  const verified = yield* verifySignedToken('grant', grant, DPOP_GRANT_KEY_SALT, DPOP_GRANT_AUDIENCE, config, now);
+  if (!dpopGrantHeaderSchema.safeParse(verified.protectedHeader).success) return yield* reject('grant-malformed');
   const parsed = dpopGrantClaimsSchema.safeParse(verified.payload);
-  if (!parsed.success) return null;
+  if (!parsed.success) return yield* reject('grant-claims');
   const payload = parsed.data;
   const nowSeconds = Math.floor(now.getTime() / 1_000);
-  if (payload.iss !== authTokenIssuer(config.environment) || payload.iat > nowSeconds + 1) return null;
   const metadata = dpopGrantMetadata(payload);
-  return metadata && Object.freeze({ subject: payload.sub, ...metadata });
+  if (
+    payload.iss !== authTokenIssuer(config.environment)
+    || payload.iat > nowSeconds + 1
+    || metadata === null
+  ) return yield* reject('grant-claims');
+  return Object.freeze({ subject: payload.sub, ...metadata });
 });
+
+/** The grant's account, key and consumers, or why it is not a grant of this server. */
+export function verifyDpopGrant(
+  grant: string,
+  config: DpopTokenKeyConfig,
+  clock: DpopConsumerClockPort,
+): Effect.Effect<Readonly<{ kind: 'verified'; grant: VerifiedDpopGrant }> | DpopRejection, DpopServiceUnavailable> {
+  return settleRejection('dpop_grant_verification', verifyGrant(grant, config, clock).pipe(
+    Effect.map((verified) => ({ kind: 'verified', grant: verified }) as const),
+  ));
+}
 
 export const verifyDpopAccessToken = Effect.fn('auth.verify-dpop-access-token')(function* (
   accessToken: string,
   policy: DpopConsumerPolicy,
   config: DpopTokenKeyConfig,
   clock: DpopConsumerClockPort,
-): Effect.fn.Return<VerifiedDpopAccessToken | null> {
+): Effect.fn.Return<VerifiedDpopAccessToken, DpopRejected | DpopServiceUnavailable> {
   const now = clock.now();
-  const verified = yield* portStep(() => jwtVerify(
-    accessToken,
-    deriveDpopAccessTokenKey(config),
-    {
-      algorithms: ['HS256'],
-      issuer: authTokenIssuer(config.environment),
-      audience: policy.audience,
-      currentDate: now,
-      clockTolerance: 1,
-    },
-  )).pipe(
-    // A token that fails verification is no token; the caller answers it as unauthorized.
-    Effect.orElseSucceed(() => null),
+  const verified = yield* verifySignedToken(
+    'access-token', accessToken, DPOP_ACCESS_TOKEN_KEY_SALT, policy.audience, config, now,
   );
-  if (verified === null) return null;
   if (!dpopAccessTokenHeaderSchema.safeParse(verified.protectedHeader).success) {
-    return null;
+    return yield* reject('access-token-malformed');
   }
   const parsed = dpopAccessTokenClaimsSchema.safeParse(verified.payload);
-  if (!parsed.success) return null;
+  if (!parsed.success) return yield* reject('access-token-claims');
   const payload = parsed.data;
   const nowSeconds = Math.floor(now.getTime() / 1_000);
   if (
@@ -229,7 +258,7 @@ export const verifyDpopAccessToken = Effect.fn('auth.verify-dpop-access-token')(
     || payload.scope !== policy.scope
     || payload.exp !== payload.iat + policy.tokenTtlSeconds
     || payload.iat > nowSeconds + 1
-  ) return null;
+  ) return yield* reject('access-token-claims');
   return Object.freeze({
     subject: payload.sub,
     jkt: payload.cnf.jkt,

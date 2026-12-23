@@ -23,6 +23,7 @@ import { z } from 'zod';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { declareTokenRejection } from '../../token-rejection';
 
 export const AUTH_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
 export const AUTH_SESSION_SCHEMA_VERSION = 3 as const;
@@ -118,7 +119,10 @@ export function createDiscordSessionToken(
   return runPromise(sessionToken(identityInput, config, legalVersionInput, now));
 }
 
-/** A token that is expired, tampered, malformed or sealed with another secret fails, never dies. */
+/**
+ * A token that is expired, tampered, malformed or sealed with another secret
+ * fails. A key this server cannot import is a defect, never an invalid session.
+ */
 const sessionFromToken = Effect.fn('auth.session.decrypt-token')(function* (
   token: string,
   config: AuthSessionRuntimeConfig,
@@ -135,7 +139,7 @@ const sessionFromToken = Effect.fn('auth.session.decrypt-token')(function* (
       keyManagementAlgorithms: ['dir'],
       contentEncryptionAlgorithms: ['A256GCM'],
     },
-  ));
+  ), declareTokenRejection);
   if (protectedHeader.typ !== 'daoyuan-session+jwe') return yield* Effect.fail(new Error('Invalid session'));
   return yield* Effect.try({
     try: (): DiscordSession => {

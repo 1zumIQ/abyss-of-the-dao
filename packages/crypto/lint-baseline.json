@@ -1,6 +1,0 @@
-{
-  "daoyuan-errors/no-silent-swallow": {
-    "src/errors.ts": 1,
-    "src/prime-order.ts": 1
-  }
-}

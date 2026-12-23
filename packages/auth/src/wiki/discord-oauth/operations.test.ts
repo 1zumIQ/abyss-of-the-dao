@@ -264,6 +264,7 @@ describe('OAuth completion', () => {
     { stored: null, attemptState: 'missing', report: 'warning' },
     { stored: { status: 'completed' }, attemptState: 'completed', report: 'warning' },
     { stored: { status: 'started' }, attemptState: 'started', report: 'failure' },
+    // The read that failed is the report's evidence.
     { stored: new Error('store unavailable'), attemptState: 'unreadable', report: 'failure' },
   ] as const)('classifies an unavailable signed-in attempt that reads as $attemptState', async ({ stored, attemptState, report }) => {
     successfulDiscord();
@@ -277,7 +278,7 @@ describe('OAuth completion', () => {
       expect(reportWarning).toHaveBeenCalledExactlyOnceWith(facts);
       expect(reportFailure).not.toHaveBeenCalled();
     } else {
-      expect(reportFailure).toHaveBeenCalledExactlyOnceWith(facts);
+      expect(reportFailure).toHaveBeenCalledExactlyOnceWith(facts, stored instanceof Error ? stored : undefined);
       expect(reportWarning).not.toHaveBeenCalled();
     }
   });

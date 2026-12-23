@@ -3,6 +3,7 @@ import 'server-only';
 import { randomBytes } from 'node:crypto';
 import {
   DPOP_ACCESS_TOKEN_TYPE,
+  DpopServiceUnavailable,
   createDpopAccessTokenClaims,
   deriveDpopAccessTokenKey,
   type DpopConsumerPolicy,
@@ -23,7 +24,7 @@ export const mintDpopConsumerAccessToken = Effect.fn('auth.mint-dpop-consumer-ac
   config: DpopTokenKeyConfig,
   now: Date = new Date(),
   getRandomBytes: RandomBytes = randomBytes,
-): Effect.fn.Return<{ accessToken: string; expiresAt: string }, unknown> {
+): Effect.fn.Return<{ accessToken: string; expiresAt: string }, DpopServiceUnavailable> {
   const tokenId = Buffer.from(getRandomBytes(24)).toString('base64url');
   const claims = createDpopAccessTokenClaims({
     subject,
@@ -36,7 +37,9 @@ export const mintDpopConsumerAccessToken = Effect.fn('auth.mint-dpop-consumer-ac
   });
   const accessToken = yield* portStep(() => new SignJWT(claims)
     .setProtectedHeader({ alg: 'HS256', typ: DPOP_ACCESS_TOKEN_TYPE })
-    .sign(deriveDpopAccessTokenKey(config)));
+    .sign(deriveDpopAccessTokenKey(config))).pipe(
+    Effect.mapError((cause) => DpopServiceUnavailable.key('auth-token-key', cause)),
+  );
   return {
     accessToken,
     expiresAt: new Date(claims.exp * 1_000).toISOString(),
