@@ -15,6 +15,34 @@ Paths in this inventory identify evidence rather than deciding ownership by name
 Legend: **span** = application `traceOperation`/`runFailurePhase` name;
 **record** = structured failure log (Workshop `workshop.failure`, Wiki JSON event).
 
+## Producer families
+
+One row per kind of operation owner, for what the workflow tables below repeat:
+how a failure leaves Effect, how it is classified and what joins its records.
+Work leaves Effect through `runPromise`, `fork` or `Lifetime.await`, which record
+the failure's kind, its companion failures and the names of the
+`Effect.fn('<owner>.<operation>')` spans it passed
+([failure run](./observability.md#diagnostic-ownership-at-error-boundaries)).
+Lint enforces the exits, and keeps no baseline for a swallowed failure or a
+defect turned into a failure.
+
+| Family | Owner and reporter | Classification | Local span evidence | Across the boundary | Falls back to | Effect-free entries |
+| --- | --- | --- | --- | --- | --- | --- |
+| Tavern host, scripts and widgets | `tavern-runtime`, `embed`, `terms-widget`, `character-creator`; the controller's consented reporter, or the console | Host outcomes keep the reason; unrecognized values stay defects | Stage from `HostOperationScope`, not a span | No trace context: host messages carry evidence and `actionId` | `workshop.action_id`, `daoyuan.failure_id` | The loaders and bridge clients in [`effect-free-files.json`](../../tooling/verification/module-boundaries/effect-free-files.json), for their bundle size |
+| Browser Apps and Workers | `previewer`, `editor`, `registry`, `workshop-client`, `applause`, `notifications`, `search`; the App's consented reporter | Typed failures are shown; `failWithRaisedDefects` also raises a bug to the page | Named spans in `editor`, `registry`, `search` and `applause`. `previewer`, `workshop-client` and `notifications` name few: their reporter call states `operation` and `stage` itself, so a span would repeat it | None sent: `tracePropagationTargets` is empty, and Worker channels carry no trace | The server's failure ID and Ray ID, or the preview Worker's record ID | The Applause widget, the snapshot byte reader and the start of the preview Workers |
+| Cloudflare Workers and routes | `apps/{workshop,wiki,notification-worker,check-ip}`; Workers Logs, and Sentry for Workshop and Wiki | A dependency that is down is a reported 503; a rejected request keeps an internal reason | `withFailurePhase` copies each phase to the native span | Native traces inside one Worker invocation and its bindings; RPC results carry no failure ID | `X-DaoYuan-Failure-Id`, `cf-ray` | None |
+| Workflows, Queues, Durable Objects and Script Review | `validation`, `publication`, `script-review`, `workshop`; the step or delivery that settles the run | `readFailureKind` decides the retry: a defect is terminal | Phase and span names on each step record | Not carried: a new invocation starts a new trace | `executionId`, `workItemId`, `attempt` | `script-review/src/sandbox/runner.ts`, copied verbatim into an image |
+| Storage, auth, HTTP and cache adapters | `redis`, `database`, `r2`, `cache`, `auth`, `http`; the operation that called them reports | A tagged error with a bounded `reason`; the cause stays local | Spans such as `workshop.redis.*`, `cache.read-runtime`, `http.read-body`, `database.run-transaction` | Same invocation as the caller | The caller's record | None |
+| Operations CLI and builds | `daoyuan-ops-cli`, `cli`, `workers-builds`; the redacted run log and one JSON envelope | `CommandFailed` tells a missing executable, a timeout, a signal and an exit code apart; a bug keeps its stack in the run log | Operation steps in the run log | Not carried | A provider's failure ID or Ray ID, when its answer has one | None |
+
+Verified locally, by tests: a browser read that fails keeps the server's failure
+ID and Ray ID (`workshop-client/src/data/http.test.ts`,
+`monitoring/src/failure-reference.test.ts`), and a Workflow run reports a
+terminal step failure once under its run's identity
+(`workflows/validation.workers.test.ts` in workerd). Not verified: that any of
+these spans reach an exported, sampled trace. That needs a deployed release, as
+[diagnostic acceptance](./observability.md#diagnostic-acceptance) describes.
+
 ## Workshop (Worker `daoyuan-workshop[-preview]`)
 
 | Workflow | Remaining gaps |
