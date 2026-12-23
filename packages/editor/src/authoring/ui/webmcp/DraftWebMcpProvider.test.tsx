@@ -511,7 +511,9 @@ describe('DraftWebMcpProvider', () => {
       </DraftEditorProvider>,
     );
 
-    await waitFor(() => expect(reportError).toHaveBeenCalledWith(refusal));
+    await waitFor(() => expect(reportError).toHaveBeenCalledWith(expect.objectContaining({
+      cause: expect.objectContaining({ cause: refusal }) as unknown,
+    })));
     expect(screen.getByRole('button', { name: '初始标题' })).toBeEnabled();
   });
 
