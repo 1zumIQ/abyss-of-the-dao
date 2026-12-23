@@ -4,7 +4,8 @@ import { getHostLocale } from '@daoyuan/i18n/browser';
 /** Tavern Workshop host, bootstrap and controller notices. */
 const tavernMessages = defineMessages({
   en: {
-    "Unfiltered directories may appear.": "Workshop cannot isolate the original directories. Disabled factions or characters may appear in the prompt.",
+    "The original directories cannot be isolated.": "This SillyTavern cannot keep the original directories out of the prompt, so disabled factions or characters may appear. Update SillyTavern, then reload.",
+    "The card's directories cannot be filtered.": "Workshop cannot filter this card's directories, so disabled factions or characters may appear in the prompt. Open Workshop to check the card.",
     "Workshop is unavailable in your region.": "Workshop is unavailable in your region. If your network changes, reload to try again.",
     "Enable the Workshop script to open Workshop.": "Enable the Workshop script to open Workshop.",
     "The controller reloaded. Waiting for the current changes to finish.": "Workshop reloaded. Waiting for changes to finish.",
@@ -13,6 +14,8 @@ const tavernMessages = defineMessages({
     "The operation failed. Local state may have partially changed.": "Operation failed. Some changes may be saved.",
     "The connection was interrupted. Waiting for the current changes to finish.": "Connection interrupted. Waiting for changes to finish.",
     "The local controller connection failed. Please reload.": "Could not connect to Workshop. Reload to try again.",
+    "Workshop loaded but could not start its Tavern connection. Please reload.": "Workshop loaded but could not connect to Tavern. Reload to try again.",
+    "Tavern’s own script could not be loaded. Check your connection, save your work, and refresh the Tavern page.": "Tavern’s own script could not be loaded. Check your connection, save your work, and refresh Tavern.",
     "Workshop did not finish loading. Check your connection, then reload.": "Workshop did not finish loading. Check your connection, then reload.",
     "Recovering local result verification": "Checking last operation",
     "Connecting to the local controller": "Connecting to Tavern",
@@ -89,7 +92,8 @@ const tavernMessages = defineMessages({
     "Missing {capabilities}": "Missing {capabilities}",
   },
   zh: {
-    "Unfiltered directories may appear.": "工坊无法隔离原始目录，已关闭的势力或人物可能出现在提示词中。",
+    "The original directories cannot be isolated.": "此版本的 SillyTavern 无法将原始目录排除在提示词之外，已关闭的势力或人物可能出现。请更新 SillyTavern 后重新加载。",
+    "The card's directories cannot be filtered.": "工坊无法过滤此角色卡的目录，已关闭的势力或人物可能出现在提示词中。请打开工坊检查角色卡。",
     "Workshop is unavailable in your region.": "工坊在你所在的地区不可用。更换网络后，可以重新加载。",
     "Enable the Workshop script to open Workshop.": "请启用工坊脚本后再打开工坊。",
     "The controller reloaded. Waiting for the current changes to finish.": "工坊已重新加载，正在等待更改完成。",
@@ -98,6 +102,8 @@ const tavernMessages = defineMessages({
     "The operation failed. Local state may have partially changed.": "操作失败，部分更改可能已保存。",
     "The connection was interrupted. Waiting for the current changes to finish.": "连接已中断，正在等待更改完成。",
     "The local controller connection failed. Please reload.": "无法连接工坊，请重新加载。",
+    "Workshop loaded but could not start its Tavern connection. Please reload.": "工坊已加载，但无法连接酒馆，请重新加载。",
+    "Tavern’s own script could not be loaded. Check your connection, save your work, and refresh the Tavern page.": "无法加载酒馆自身的脚本。请检查网络，保存内容后刷新酒馆。",
     "Workshop did not finish loading. Check your connection, then reload.": "工坊未能加载完成，请检查网络后重新加载。",
     "Recovering local result verification": "正在检查上次操作",
     "Connecting to the local controller": "正在连接酒馆",

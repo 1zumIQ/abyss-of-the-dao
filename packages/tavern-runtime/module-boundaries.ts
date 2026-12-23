@@ -76,6 +76,7 @@ export default {
       'domain.entry-patch',
     ],
     'tavern-runtime.controller.kinds': [
+      'card-data.card-originals',
       'schema.canonical-json',
       'domain.card-manifest',
       'domain.entry-patch',

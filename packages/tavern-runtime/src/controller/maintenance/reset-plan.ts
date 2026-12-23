@@ -1,4 +1,9 @@
-import type { WorkshopTavernResetSummaryV1, WorkshopTavernObservedRegexV1 } from '@daoyuan/domain/tavern';
+import {
+  WORKSHOP_TAVERN_RESET_CORE_GAPS,
+  type WorkshopTavernObservedRegexV1,
+  type WorkshopTavernResetGap,
+  type WorkshopTavernResetSummary,
+} from '@daoyuan/domain/tavern';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { parseWorkshopManagedEntryMarkerV1, workshopTavernOwnerConcernsCurrentCard } from '@daoyuan/domain/tavern';
 import {
@@ -14,7 +19,7 @@ import { isHostRecord as isRecord } from '../../host-operations/values';
 import { thrownAsFailure } from '../../shared/host-effect';
 import { locateBuiltinRecord, type WorkshopTavernPinnedCard } from '../bundle-bindings';
 import { indexPrimaryEntries, indexScripts } from '../inventory';
-import { writtenCoreRecord } from '../kinds';
+import { publishedOriginal, writtenCoreRecord } from '../kinds';
 import { domainHash, sha256Hex } from '../support';
 import {
   admitScriptWrite, cleanupReferences, detachedFingerprints, extensionRemovals, maintenanceFactsDigest,
@@ -33,7 +38,12 @@ type CoreWorldbookRestore = Readonly<{
 
 export type ResetRead = Readonly<MaintenanceRead & {
   primary?: WorkshopTavernWorldbookProjection;
+  /** What the reset could not read and goes on without. */
+  gaps?: readonly WorkshopTavernResetGap[];
 }>;
+
+/** The registered card a reset restores built-in entries from, or why there is none. */
+export type ResetCard = WorkshopTavernPinnedCard | Extract<WorkshopTavernResetGap, `card-${string}`>;
 
 export type ResetRepairPlan = Pick<MaintenanceRepairPlan,
   'characterId' | 'bindings' | 'targetBindings' | 'detaches' | 'detachedFingerprints' | 'deletes' | 'regexRemovals' | 'scriptRemovals' | 'factsDigest' | 'planHash'
@@ -49,7 +59,7 @@ export type ResetRepairPlan = Pick<MaintenanceRepairPlan,
   expectedRegexes: readonly WorkshopTavernObservedRegexV1[];
   expectedScripts: readonly unknown[];
   manifestIdentity: string | null;
-  summary: WorkshopTavernResetSummaryV1;
+  summary: WorkshopTavernResetSummary;
 }>;
 
 function hasUnreadableRetainedLedger(read: ResetRead, deleted: ReadonlySet<string>): boolean {
@@ -124,10 +134,11 @@ function releasableClaims(read: ResetRead, kept: readonly string[]): readonly st
 /** Builds the destructive current-card recovery plan without parsing Ledgers. */
 export const planCurrentCharacterReset = Effect.fn('tavern.maintenance.plan-reset')(function* (
   read: ResetRead,
-  card: WorkshopTavernPinnedCard | null,
+  source: ResetCard,
   /** An older owner bridge cannot rewrite a primary entry in place, so its restore is unavailable. */
   rewritesWorldbookEntries: boolean,
 ): Effect.fn.Return<ResetRepairPlan, unknown> {
+  const card = typeof source === 'string' ? null : source;
   const { deletes: deletedNames, kept } = resetWorldbooks(read);
   const detaches = releasableClaims(read, kept);
   // What stops belonging to this card, whether or not the book itself is deleted.
@@ -146,12 +157,16 @@ export const planCurrentCharacterReset = Effect.fn('tavern.maintenance.plan-rese
   const cleanup = cleanupReferences(read, released);
   const retainedLedgerUnknown = hasUnreadableRetainedLedger(read, released);
   const regexIds = new Set(cleanup.regexIds);
+  // A marked Regex no readable record names may belong to a kept book whose record is unreadable.
+  let ownerUnknown = false;
   for (const regex of read.regexes?.regexes ?? []) {
     if (
-      !retainedLedgerUnknown
-      && parseWorkshopManagedEntryMarkerV1(regex.scriptName) !== null
-      && !cleanup.retained.regexIds.has(regex.id)
-    ) regexIds.add(regex.id);
+      regexIds.has(regex.id)
+      || parseWorkshopManagedEntryMarkerV1(regex.scriptName) === null
+      || cleanup.retained.regexIds.has(regex.id)
+    ) continue;
+    if (retainedLedgerUnknown) ownerUnknown = true;
+    else regexIds.add(regex.id);
   }
   const { regexRemovals, scriptRemovals } = extensionRemovals(read, { regexIds, scriptIds: cleanup.scriptIds });
 
@@ -165,7 +180,7 @@ export const planCurrentCharacterReset = Effect.fn('tavern.maintenance.plan-rese
   const coreRegexUpdates: { expected: WorkshopTavernObservedRegexV1; regex: WorkshopTavernObservedRegexV1 }[] = [];
   const coreScriptUpdates: { expected: WorkshopTavernObservedScriptV1; script: WorkshopTavernObservedScriptV1 }[] = [];
   for (const definition of card?.entries ?? []) {
-    const content = card?.originals?.get(definition.entryId);
+    const content = publishedOriginal(card?.originals, definition.entryId);
     const record = content === undefined ? null : locateBuiltinRecord(definition, {
       primaryWorldbookName: primary?.name ?? null,
       primaryEntry: (uid) => primaryEntries?.get(uid),
@@ -209,6 +224,14 @@ export const planCurrentCharacterReset = Effect.fn('tavern.maintenance.plan-rese
     coreScriptUpdates: coreScriptUpdates.map(({ expected }) => expected.id),
     factsDigest: extendedFacts,
   });
+  const gaps: WorkshopTavernResetGap[] = [
+    ...(typeof source === 'string' ? [source] : []),
+    ...(card?.entries.length && card.originals?.status !== 'loaded' ? ['originals-unavailable' as const] : []),
+    ...(card?.entries.some((entry) => entry.sourceBinding.sourceType === 'worldbook') && !restoresPrimary
+      ? ['primary-worldbook-unavailable' as const] : []),
+    ...read.gaps ?? [],
+    ...(ownerUnknown ? ['regex-owner-unknown' as const] : []),
+  ];
   const summary = {
     worldbooks: deletedNames.length,
     worldbookNames: deletedNames,
@@ -217,9 +240,9 @@ export const planCurrentCharacterReset = Effect.fn('tavern.maintenance.plan-rese
     coreScripts: coreScriptUpdates.length,
     exclusiveRegexes: regexRemovals.length,
     exclusiveScripts: scriptRemovals.length,
-    coreRestoreAvailable: card !== null && (!card.entries.some(entry => entry.sourceBinding.sourceType === 'worldbook')
-      || restoresPrimary),
-  } satisfies WorkshopTavernResetSummaryV1;
+    coreRestoreAvailable: !gaps.some((gap) => (WORKSHOP_TAVERN_RESET_CORE_GAPS as readonly WorkshopTavernResetGap[]).includes(gap)),
+    ...(gaps.length === 0 ? {} : { gaps }),
+  } satisfies WorkshopTavernResetSummary;
   return Object.freeze({
     characterId: read.view.observation.scan.characterId,
     bindings: read.view.observation.scan.bindings,

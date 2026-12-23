@@ -118,7 +118,7 @@ function restoreRegexSource(
     disabled: !parsed.enabled,
     ...tavernRegexCardContent(parsed),
   });
-  if (!candidate.success) throw new WorkshopTavernOriginalUnrepresentableError('regex');
+  if (!candidate.success) throw new WorkshopTavernOriginalUnrepresentableError('regex', { cause: candidate.error });
   const { id: _id, scriptName: _scriptName, enabled: _enabled, ...fields } = parsed;
   const projected = prepareRegexProjection(candidate.data).target;
   assertSameTavernProjection('regex', projected.success ? projected.data : null, fields);

@@ -15,6 +15,7 @@ import {
   reportedOperations,
   createHarness,
   frameBase,
+  applyOutdated,
   applyPreparedMessage,
   currentPlan,
   artifactTransfer,
@@ -442,7 +443,7 @@ describe('Workshop Tavern controller character scripts', () => {
       host.helper.editScript(String(stored[0]?.id), changes);
       await host.helper.settle();
 
-      await harness.send(applyPreparedMessage(prepared.previewId, 'action_scripts_interrupted_02'));
+      expect(await applyOutdated(harness, prepared.previewId, 'action_scripts_interrupted_02')).toMatchObject({ reason: 'target-script-changed' });
 
       expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'stale', partial: false });
       expect(storedScripts(host)[2]).toMatchObject({ id: stored[0]?.id, ...changes });

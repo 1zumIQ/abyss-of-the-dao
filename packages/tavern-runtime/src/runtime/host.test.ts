@@ -1827,8 +1827,9 @@ describe('Workshop Tavern parent host', () => {
   });
 
   it.each([
-    'bridge-unavailable', 'bridge-activation-failed',
-  ] as const)('offers a reload as soon as the loaded frame reports %s', async (reason) => {
+    ['bridge-unavailable', "Workshop did not finish loading. Check your connection, then reload."],
+    ['bridge-activation-failed', "Workshop loaded but could not start its Tavern connection. Please reload."],
+  ] as const)('offers a reload as soon as the loaded frame reports %s', async (reason, message) => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     openWorkshopHost();
     const { frameWindow } = await loadOpenModal();
@@ -1836,9 +1837,7 @@ describe('Workshop Tavern parent host', () => {
     reportStartupFailure(frameWindow, reason);
 
     const dialog = screen.getByRole('dialog');
-    expect(screen.getByRole('status')).toHaveTextContent(
-      tavernText("Workshop did not finish loading. Check your connection, then reload."),
-    );
+    expect(screen.getByRole('status')).toHaveTextContent(tavernText(message));
     expect(dialog).toHaveTextContent('frame-startup-failed');
     expect(dialog).toHaveTextContent('frame startup');
     expect(dialog).toHaveTextContent(reason);
@@ -2431,7 +2430,11 @@ describe('Workshop Tavern parent host', () => {
   it('isolates only injected primary-book directory rows during the scan and keeps the originals readable', async () => {
     const content = runtimeContent([]);
     const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
-      .mockReturnValue(Effect.succeed({ ...content, directories: { factions: 'one faction', characters: '', immortalCharacters: '玖柒' } }));
+      .mockReturnValue(Effect.succeed({ ...content, directories: { status: 'injected', resolutions: {
+        factions: { status: 'filtered', text: 'one faction' },
+        characters: { status: 'filtered', text: '' },
+        immortalCharacters: { status: 'filtered', text: '玖柒' },
+      } } }));
     const host = createOwnerHost();
     host.context.eventTypes = { WORLDINFO_ENTRIES_LOADED: 'worldinfo_entries_loaded' };
     const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule);
@@ -2454,6 +2457,41 @@ describe('Workshop Tavern parent host', () => {
     await host.events.emit('worldinfo_entries_loaded', standalone);
     expect(standalone.characterLore).toEqual([characters, faction]);
     expect(await runtime.directories?.characters()).toBeNull();
+  });
+
+  it('says once why directories are not isolated or filtered', async () => {
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const toast = vi.fn();
+    Reflect.set(window, 'toastr', { warning: toast });
+    try {
+      const filtered = { status: 'filtered', text: '' } as const;
+      const resolutions = { factions: filtered, characters: filtered, immortalCharacters: filtered };
+      const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
+        .mockReturnValue(Effect.succeed({ ...runtimeContent([]), directories: { status: 'injected', resolutions } }));
+      let saved: (name: unknown) => void = () => undefined;
+      // This bridge has no World Info hook.
+      installBridge({ captureWorldbookChanged: (listener) => { saved = listener; } });
+      const runtime = installWorkshopTavernHost(registration('release-1'));
+      expect(await runtime.directories?.characters()).toBe('');
+      const broken = { status: 'unfiltered', reason: 'rows-invalid', missingRows: 1, repeatedRows: 0 } as const;
+      reader.mockReturnValue(Effect.succeed({
+        ...runtimeContent([]), directories: { status: 'injected', resolutions: { ...resolutions, characters: broken } },
+      }));
+      for (let read = 0; read < 2; read += 1) {
+        saved('Primary');
+        expect(await runtime.directories?.characters()).toBeNull();
+        expect(await runtime.directories?.factions()).toBe('');
+      }
+      const { status: _status, ...facts } = broken;
+      expect(consoleWarn.mock.calls.map(([, detail]) => detail)).toEqual([
+        { reason: 'isolation-hook-missing' },
+        { reason: 'directory-unfiltered', directories: [{ directory: 'characters', ...facts }] },
+      ]);
+      expect(new Set(toast.mock.calls.map(([message]) => message)).size).toBe(2);
+      expect(toast).toHaveBeenCalledTimes(2);
+    } finally {
+      Reflect.deleteProperty(window, 'toastr');
+    }
   });
 
   it('scans authored keys and retains confirmed names across content refresh', async () => {
@@ -2593,6 +2631,7 @@ describe('Workshop Tavern parent host', () => {
     ).mockReturnValueOnce(fromAsync(() => initialScan));
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     let notifyChatChanged: () => void = () => {
       throw new TypeError('Character listener is unavailable');
     };
@@ -2697,16 +2736,22 @@ describe('Workshop Tavern parent host', () => {
       data: { entries: [{}, {}] },
     });
     await expect(publicApi.getImages()).rejects.toMatchObject({
-      code: 'WORKSHOP_IMAGES_INVALID',
+      code: 'WORKSHOP_IMAGES_INVALID', cause: { reason: 'entity-type-ambiguous' },
     });
 
-    reader.mockReturnValueOnce(Effect.fail(
-      new workshopController.WorkshopTavernRuntimeEntitiesInvalidError(),
+    reader.mockReturnValue(Effect.fail(
+      new workshopController.WorkshopTavernRuntimeEntitiesInvalidError('worldbook-inventory-mismatch'),
     ));
     notifyChatChanged();
     await expect(publicApi.getEntry()).rejects.toMatchObject({
-      code: 'WORKSHOP_ENTRIES_INVALID',
+      code: 'WORKSHOP_ENTRIES_INVALID', cause: { reason: 'worldbook-inventory-mismatch' },
     });
+    const reported = consoleError.mock.calls.length;
+    expect(reported).toBeGreaterThan(0);
+    // The same broken installation is reported once, not on every chat change.
+    notifyChatChanged();
+    await expect(publicApi.getEntry()).rejects.toMatchObject({ code: 'WORKSHOP_ENTRIES_INVALID' });
+    expect(consoleError).toHaveBeenCalledTimes(reported);
     await expect(publicApi.getImages()).rejects.toMatchObject({
       code: 'WORKSHOP_IMAGES_INVALID',
     });
@@ -2728,6 +2773,10 @@ describe('Workshop Tavern parent host', () => {
       expect.stringContaining('content runtime refresh'),
       refreshError,
     );
+    expect(consoleWarn.mock.calls.map(([, facts]) => facts)).toEqual([
+      expect.objectContaining({ reason: 'entity-type-ambiguous' }),
+      { reason: 'content-unavailable', content: 'read-failed' },
+    ]);
   });
 
   it('reuses entry state when only images change', async () => {

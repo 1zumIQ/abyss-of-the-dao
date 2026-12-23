@@ -31,7 +31,7 @@ export function createPublishedWorkshopTavernCoreCardSource(
       const pinned = { coreVersion, entries, preinstalledDlcs };
       const reader = options.originals;
       if (reader === undefined || targetIds.size === 0) return pinned;
-      // The reader never rejects: an unreadable document reads as no originals.
+      // An unavailable read is a value: only the target that needs its original fails.
       const originals = yield* Effect.promise(() => reader.load({
         coreVersion: card.coreVersion,
         cardManifestHash,

@@ -5,6 +5,7 @@ import { workshopWorldbookTitle, type WorkshopTavernInstallationInspectionV1 } f
 import * as Effect from 'effect/Effect';
 
 import type { WorkshopTavernAdapter, WorkshopTavernWorldbookProjection } from '../../adapters';
+import { readHostFailureReason } from '../../host-operations/report';
 import { indexPrimaryEntries, readCharacterWorldbook } from '../inventory';
 import type { InstallationMaintenanceView } from './classify';
 
@@ -43,7 +44,10 @@ export const readMigrationSources = Effect.fn('tavern.maintenance.migration-sour
     if (characterId === scan.characterId || primary === scan.bindings.primary) continue;
     const book = yield* readCharacterWorldbook(reader, primary, undefined).pipe(
       // An unreadable primary book leaves manual package copying and Regex switches available.
-      Effect.catch(() => Effect.succeed(null)),
+      Effect.catch((error) => Effect.sync(() => {
+        console.warn("[DaoYuan Workshop] Another card's bundle switches cannot be read.", { reason: readHostFailureReason(error) });
+        return null;
+      })),
     );
     const switches = sourceSwitches(book, card);
     if (switches.length === 0) continue;

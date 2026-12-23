@@ -37,7 +37,9 @@ import {
   type HostEventListener,
   type HostEventSource,
 } from '../host-operations/events';
+import { createFailureTally, type FailureTally } from '../host-operations/failure-tally';
 import { createHostOperationScope, type HostOperationScope } from '../host-operations/scope';
+import { workshopTavernFailureReporter } from '../runtime/console-diagnostics';
 import {
   connectTavernFrame,
   type TavernFrame,
@@ -405,10 +407,11 @@ function activateCharacterScripts(
   }
 }
 
-function characterEditorSynchronizationError(hostPhase: string): WorkshopTavernHostError {
+function characterEditorSynchronizationError(hostPhase: string, cause?: unknown): WorkshopTavernHostError {
   return Object.assign(new WorkshopTavernHostError(
     'character-response-invalid',
     'SillyTavern character editor state was not synchronized',
+    cause === undefined ? undefined : { cause },
   ), { hostOperation: 'refreshCharacterEditor', hostPhase });
 }
 
@@ -476,7 +479,7 @@ function reconcileCharacterEditor(frame: TavernFrame, character: Record<string, 
     && previousChat === editor.selectedChat && previousChat !== character.chat) {
     let raw: unknown;
     try { raw = JSON.parse(json); }
-    catch { throw characterEditorSynchronizationError('card-json'); }
+    catch (error) { throw characterEditorSynchronizationError('card-json', error); }
     if (isRecord(raw) && raw.chat == null) character.chat = previousChat;
   }
   editor.json.value = json;
@@ -604,6 +607,8 @@ type GlobalResetHostPlan = Readonly<{
   characters: readonly GlobalResetCharacter[];
   worldbooks: readonly GlobalResetWorldbook[];
   scriptIds: ReadonlySet<string>;
+  /** What the preview could not read, which the reset adds its failed writes to. */
+  tally: FailureTally;
 }>;
 
 function globalResetCharacterPrimary(input: unknown): string | null {
@@ -662,12 +667,14 @@ const prepareGlobalReset = Effect.fn('tavern.prepare-global-reset')(function* (
   const settings = yield* readSettings();
   const rows = decodePersistedCharLore(settings);
   const roster = yield* hostCall(() => frame.fetchCharacters());
+  // An unreadable roster is not an empty one: the reset would leave every card behind.
+  if (!Array.isArray(roster)) {
+    throw new WorkshopTavernHostError('character-response-invalid', 'SillyTavern character list is invalid');
+  }
   const avatars = new Set<string>();
-  if (Array.isArray(roster)) {
-    for (const row of roster) {
-      if (isRecord(row) && typeof row.avatar === 'string' && workshopTavernCharacterIdSchema.safeParse(row.avatar).success) {
-        avatars.add(row.avatar);
-      }
+  for (const row of roster) {
+    if (isRecord(row) && typeof row.avatar === 'string' && workshopTavernCharacterIdSchema.safeParse(row.avatar).success) {
+      avatars.add(row.avatar);
     }
   }
   for (const row of rows) {
@@ -677,12 +684,14 @@ const prepareGlobalReset = Effect.fn('tavern.prepare-global-reset')(function* (
     }
   }
   const characters: GlobalResetCharacter[] = [];
+  const tally = createFailureTally();
   let unrecognized = 0;
   let failures = 0;
   for (const avatar of avatars) {
     const character = yield* Effect.result(hostCall(() => frame.fetchCharacter(avatar)));
     if (Result.isFailure(character)) {
       failures += 1;
+      tally.add('character-read', character.failure);
       continue;
     }
     try {
@@ -691,8 +700,9 @@ const prepareGlobalReset = Effect.fn('tavern.prepare-global-reset')(function* (
       let scripts: readonly unknown[] | null = null;
       try {
         scripts = readCharacterScriptTrees(character.success);
-      } catch {
+      } catch (error) {
         unrecognized += 1;
+        tally.add('character-scripts-read', error);
       }
       characters.push({
         avatar,
@@ -701,8 +711,9 @@ const prepareGlobalReset = Effect.fn('tavern.prepare-global-reset')(function* (
         regexes,
         scripts,
       });
-    } catch {
+    } catch (error) {
       failures += 1;
+      tally.add('character-read', error);
     }
   }
   const names = (yield* store.listNames()).filter(isWorkshopWorldbookName);
@@ -712,6 +723,7 @@ const prepareGlobalReset = Effect.fn('tavern.prepare-global-reset')(function* (
     const raw = yield* Effect.result(store.read(name));
     if (Result.isFailure(raw)) {
       unrecognized += 1;
+      tally.add('worldbook-read', raw.failure);
       continue;
     }
     worldbooks.push({ name, raw: raw.success });
@@ -740,7 +752,8 @@ const prepareGlobalReset = Effect.fn('tavern.prepare-global-reset')(function* (
     })),
     worldbooks: worldbooks.map(({ name, raw }) => [name, raw]),
   }));
-  return Object.freeze({ planHash, summary, characters, worldbooks, scriptIds });
+  if (tally.first() !== undefined) console.warn('[DaoYuan Workshop] The global reset cannot read every object.', tally.rows());
+  return Object.freeze({ planHash, summary, characters, worldbooks, scriptIds, tally });
 }, thrownAsFailure);
 
 const applyGlobalReset = Effect.fn('tavern.apply-global-reset')(function* (
@@ -756,7 +769,13 @@ const applyGlobalReset = Effect.fn('tavern.apply-global-reset')(function* (
   if (plan.planHash !== expectedPlanHash) {
     throwMutationConflict('Global Reset plan changed', { origin: 'plan-changed', checkpoint: 'global-reset-admission' });
   }
+  const { tally } = plan;
   let failures = plan.summary.failures;
+  // An object is left behind because an earlier step failed, so that step is the cause.
+  const incomplete = (message: string) => Object.assign(
+    new WorkshopTavernHostError('readback-mismatch', message, { cause: tally.first() }),
+    { failedSteps: tally.rows() },
+  );
   for (const character of plan.characters) {
     const targetRegexes = globalResetRegexes(character.regexes);
     const targetScripts = character.scripts === null ? null : globalResetScripts(character.scripts, plan.scriptIds);
@@ -772,42 +791,47 @@ const applyGlobalReset = Effect.fn('tavern.apply-global-reset')(function* (
       if (character.additional.some(isWorkshopWorldbookName)) {
         const bindings = yield* writes.read(write, 'global character bindings', hostCall(() => frame.loadCharacterBindings()));
         const setter = bindings.nativeSetter();
-        if (setter) {
-          yield* hostCall(() => setter.set(workshopTavernCharacterLinkKey(character.avatar), targetAdditional));
+        if (!setter) {
+          throw new WorkshopTavernHostError('host-capability-unavailable', 'SillyTavern cannot save character Worldbook bindings');
         }
+        yield* hostCall(() => setter.set(workshopTavernCharacterLinkKey(character.avatar), targetAdditional));
       }
-    })));
-    if (Result.isFailure(result)) failures += 1;
+    }).pipe(thrownAsFailure)));
+    if (Result.isFailure(result)) {
+      failures += 1;
+      tally.add('character-write', result.failure);
+    }
   }
   for (const book of plan.worldbooks) {
     const result = yield* Effect.result(deleteWorkshopWorldbook(writes, frame, saves, store, book.name, book.raw, assertCanSubmit));
-    if (Result.isFailure(result)) failures += 1;
+    if (Result.isFailure(result)) {
+      failures += 1;
+      tally.add('worldbook-delete', result.failure);
+    }
   }
   const afterSettings = yield* readSettings();
   const afterRows = decodePersistedCharLore(afterSettings);
   for (const character of plan.characters) {
     const after = yield* hostCall(() => frame.fetchCharacter(character.avatar));
-    if (globalResetCharacterPrimary(after) !== null) throw new WorkshopTavernHostError('readback-mismatch', 'Global Reset left a primary Workshop binding');
+    if (globalResetCharacterPrimary(after) !== null) throw incomplete('Global Reset left a primary Workshop binding');
     const afterRegexes = readCharacterRegexesFromPayload(after);
     if (afterRegexes.some(item => isRecord(item) && parseWorkshopManagedEntryMarkerV1(item.scriptName) !== null)) {
-      throw new WorkshopTavernHostError('readback-mismatch', 'Global Reset left a Workshop Regex');
+      throw incomplete('Global Reset left a Workshop Regex');
     }
-    const afterScripts = (() => {
-      try { return readCharacterScriptTrees(after); } catch { return null; }
-    })();
-    if (afterScripts !== null && afterScripts.some(item => (
+    // Script trees the preview could not read were left as they are.
+    if (character.scripts !== null && readCharacterScriptTrees(after).some(item => (
       isRecord(item) && item.type === 'script' && typeof item.id === 'string' && plan.scriptIds.has(item.id)
     ))) {
-      throw new WorkshopTavernHostError('readback-mismatch', 'Global Reset left a Workshop Script');
+      throw incomplete('Global Reset left a Workshop Script');
     }
     if (additionalBindingsFromRows(afterRows, character.avatar)
       .some(isWorkshopWorldbookName)) {
-      throw new WorkshopTavernHostError('readback-mismatch', 'Global Reset left a Workshop character binding');
+      throw incomplete('Global Reset left a Workshop character binding');
     }
   }
   const remaining = (yield* store.listNames()).filter(isWorkshopWorldbookName);
   if (remaining.length > 0 || failures > 0) {
-    throw new WorkshopTavernHostError('readback-mismatch', `Global Workshop Reset left unhandled objects (${remaining.length} books, ${failures} failures)`);
+    throw incomplete(`Global Workshop Reset left unhandled objects (${remaining.length} books, ${failures} failures)`);
   }
 }, thrownAsFailure);
 
@@ -1535,22 +1559,28 @@ function mutateWorkshopCharacterRegexes(
     if (overlap) {
       const assertStable = () => {
         if (saves.length !== 1) {
-          throw new WorkshopTavernHostError('readback-mismatch', 'Character changed again during Regex confirmation');
+          throw unconfirmedWrite('character-saved-again', 'Character changed again during Regex confirmation');
         }
       };
       const delivered = yield* writes.read(write, 'character extension save', hostCall(() => overlap.delivered));
       if (!delivered || !overlap.extensions) {
-        throw new WorkshopTavernHostError('readback-mismatch', 'Concurrent character save was not confirmed');
+        throw unconfirmedWrite(
+          delivered ? 'overlapping-save-without-extensions' : 'overlapping-save-undelivered',
+          'Concurrent character save was not confirmed',
+        );
       }
       persisted = yield* readPersistedCharacterForWrite(writes, write, frame, avatar);
       assertStable();
       const latest = { extensions: JSON.parse(overlap.extensions) as unknown };
       const stored = readCharacterRegexesFromPayload(persisted);
       const current = getCurrentCharacterRegexState(frame);
-      if (!loadedHelperSettingsMatch(latest, persisted)
-        || !loadedHelperSettingsMatch(writeState.character, persisted)
-        || (!sessionMatches(current) && !sessionMatches(current, target))) {
-        throw new WorkshopTavernHostError('readback-mismatch', 'Concurrent character save was not confirmed');
+      const settingsMatch = loadedHelperSettingsMatch(latest, persisted)
+        && loadedHelperSettingsMatch(writeState.character, persisted);
+      if (!settingsMatch || (!sessionMatches(current) && !sessionMatches(current, target))) {
+        throw unconfirmedWrite(
+          settingsMatch ? 'session-changed' : 'overlapping-save-mismatch',
+          'Concurrent character save was not confirmed',
+        );
       }
       if (sameHostValue(stored, expected) && !sameHostValue(stored, target)
         && sameHostValue(readCharacterRegexesFromPayload(latest), expected)
@@ -1576,6 +1606,25 @@ function mutateWorkshopCharacterRegexes(
     }
     reconcileCharacterEditor(frame, loaded.character, writeState.character.chat);
   }));
+}
+
+/**
+ * Why a submitted write has no proof. None of these says that the write was
+ * not stored, so none makes it safe to submit again.
+ */
+type UnconfirmedWrite =
+  /** No save was announced, and the stored bindings are not the target. */
+  | 'save-not-announced'
+  | 'persisted-mismatch'
+  | 'other-bindings-changed'
+  | 'overlapping-save-undelivered'
+  | 'overlapping-save-without-extensions'
+  | 'overlapping-save-mismatch'
+  | 'session-changed'
+  | 'character-saved-again';
+
+function unconfirmedWrite(unconfirmed: UnconfirmedWrite, message: string): WorkshopTavernHostError {
+  return Object.assign(new WorkshopTavernHostError('readback-mismatch', message), { unconfirmed });
 }
 
 /** Captured JSON and its parse, which a target built from it has proven a Worldbook's shape. */
@@ -1712,11 +1761,13 @@ const saveAndConfirmAdditionalBindings = Effect.fn('tavern.confirm-additional-bi
   const saves = watchHostEvent(write, frame.ownerFirstEvents, 'settings_updated');
   yield* submit;
   const expected = distinctWorldbookNames(target);
+  let announced = false;
   for (;;) {
     // Saves that arrive together are checked by one read.
     const saved = yield* hostCall(() => saves.next(deadline));
     // Saves that keep arriving past the deadline get one last read, not more.
     const expired = saved === null || write.timers.now() >= deadline;
+    announced ||= saved !== null;
     const revision = settingsGeneration?.();
     const settings = new BindingSettings(yield* writes.read(
       write,
@@ -1726,11 +1777,14 @@ const saveAndConfirmAdditionalBindings = Effect.fn('tavern.confirm-additional-bi
     const { rows } = settings;
     const persisted = additionalBindingsFromRows(rows, characterId);
     // Both sides in the form SillyTavern reads: a distinct, non-empty set.
-    if (sameHostValue(distinctWorldbookNames(persisted), expected)
-      && sameHostValue(otherCharacterRows(rows, characterId), otherRows)) return { settings, revision };
+    const targetStored = sameHostValue(distinctWorldbookNames(persisted), expected);
+    if (targetStored && sameHostValue(otherCharacterRows(rows, characterId), otherRows)) return { settings, revision };
     if (expired) {
       // The readback decoded, so a mismatch is not malformed settings.
-      throw new WorkshopTavernHostError('readback-mismatch', 'SillyTavern settings persistence was not confirmed');
+      throw unconfirmedWrite(
+        targetStored ? 'other-bindings-changed' : announced ? 'persisted-mismatch' : 'save-not-announced',
+        'SillyTavern settings persistence was not confirmed',
+      );
     }
   }
 }, thrownAsFailure);
@@ -1940,6 +1994,7 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
       const receipt = drain;
       yield* Effect.forkDetach(hostCall(() => receipt).pipe(
         Effect.andThen(reserved.release),
+        // The write already failed as unconfirmed; without a receipt its claim stays.
         Effect.catchCause(() => Effect.sync(() => { reserved.close(); })),
       ), { startImmediately: true });
     } else yield* reserved.release;
@@ -2091,7 +2146,14 @@ export function createWorkshopTavernOwnerBridge(
     ),
     rebindWorkshopCharacterWorldbooks: rebind,
   });
-  const chatRefresh = createWorkshopChatRefresh(frame, options.loadSillyTavernScript ?? loadSillyTavernScript, runner);
+  const chatRefresh = createWorkshopChatRefresh(
+    frame,
+    options.loadSillyTavernScript ?? loadSillyTavernScript,
+    runner,
+    (error) => {
+      createHostOperationScope({ operation: 'manual chat reload', timers, reporter: workshopTavernFailureReporter }).fail(error);
+    },
+  );
   // The refresh's own notification is no chat change: listeners would only read
   // again what the verified apply just captured.
   bridge.onChatChanged = (listener: unknown): TavernEventSubscription => {

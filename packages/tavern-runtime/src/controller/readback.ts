@@ -3,6 +3,7 @@ import {
   workshopWorldbookTitle,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernApplyPlan,
+  type WorkshopTavernFailureDiagnostic,
   type WorkshopTavernObservedRegexV1,
 } from '@daoyuan/domain/tavern';
 import {
@@ -779,41 +780,67 @@ export function regexMutationChangesState(
     || regexOrderChanged(mutation.capture.regexes, target.regexIds);
 }
 
-export function preflightMatches(
+/** What changed since the preview, so the plan it confirmed cannot be applied. */
+export type PreflightMismatch = Readonly<{
+  reason:
+    | 'bundle-bindings-changed'
+    | 'installation-changed'
+    | 'ledger-revision-changed'
+    | 'source-state-changed'
+    /** A source outside the plan now claims an entry of its packages. */
+    | 'source-coverage-changed'
+    | 'target-regex-occupied'
+    | 'target-regex-unusable'
+    | 'target-script-changed';
+  field: NonNullable<WorkshopTavernFailureDiagnostic['field']>;
+  /** The failed comparison, which names a closer field. */
+  cause?: unknown;
+}>;
+
+/** Null when the fresh capture still is what the preview was built from. */
+export function preflightMismatch(
   prepared: PreparedRecord,
   preflight: CaptureRecord,
-): boolean {
-  if (
-    (prepared.plan.target.installedBuiltinDlcs && !bundleBindingsUnchanged(prepared.capture, preflight))
-    || preflight.installationId !== prepared.capture.installationId
-    || preflight.expectedRevision !== prepared.capture.expectedRevision
-  ) return false;
-  try {
-    if (!canonicalJsonEquals(normalizeApplyState(preflight, prepared.scope), prepared.sourceState)) {
-      return false;
-    }
-    assertWorldbookSourceCoverage(preflight, prepared.plan.target.packages, prepared.source.worldbookEntries);
-    // An unreadable twin still occupies its physical locator. Optional
-    // observations outside the write set do not make a plan stale.
-    const regexIds = new Set([
-      ...prepared.target.regexIds,
-      ...prepared.scope.cardRegexes.map(({ identity }) => identity.id),
-    ]);
-    if (prepared.target.regexes.some(({ regex, expected }) => (
-      expected === null && preflight.characterRegexCapture.byId.has(regex.id)
-    ))) return false;
-    // The managed source state leaves out a script an interrupted install
-    // stored, so compare what every target ID holds, in collection order.
-    const targetScripts = ({ locators }: CaptureRecord) => Array.from(locators.scripts.byId)
-      .filter(([id]) => prepared.target.scriptsById.has(id))
-      .map(([id, script]) => [id, omitTavernHelperScriptRuntimeStateV1(script)]);
-    if (!canonicalJsonEquals(targetScripts(preflight), targetScripts(prepared.capture))) return false;
-    return !preflight.state.unusableItems.some(({ scope, id }) => (
-      scope === 'characterRegexes' && typeof id === 'string' && regexIds.has(id)
-    ));
-  } catch {
-    return false;
+): PreflightMismatch | null {
+  if (prepared.plan.target.installedBuiltinDlcs && !bundleBindingsUnchanged(prepared.capture, preflight)) {
+    return { reason: 'bundle-bindings-changed', field: 'primary-worldbooks' };
   }
+  if (preflight.installationId !== prepared.capture.installationId) {
+    return { reason: 'installation-changed', field: 'worldbook-bindings' };
+  }
+  if (preflight.expectedRevision !== prepared.capture.expectedRevision) {
+    return { reason: 'ledger-revision-changed', field: 'worldbook-control-entry' };
+  }
+  try {
+    assertCaptureMatchesState(prepared.sourceState, preflight, prepared.scope, 'preflight');
+  } catch (cause) {
+    return { reason: 'source-state-changed', field: 'snapshot', cause };
+  }
+  try {
+    assertWorldbookSourceCoverage(preflight, prepared.plan.target.packages, prepared.source.worldbookEntries);
+  } catch (cause) {
+    return { reason: 'source-coverage-changed', field: 'worldbook', cause };
+  }
+  if (prepared.target.regexes.some(({ regex, expected }) => (
+    expected === null && preflight.characterRegexCapture.byId.has(regex.id)
+  ))) return { reason: 'target-regex-occupied', field: 'character-regex' };
+  // The managed source state leaves out a script an interrupted install
+  // stored, so compare what every target ID holds, in collection order.
+  const targetScripts = ({ locators }: CaptureRecord) => Array.from(locators.scripts.byId)
+    .filter(([id]) => prepared.target.scriptsById.has(id))
+    .map(([id, script]) => [id, omitTavernHelperScriptRuntimeStateV1(script)]);
+  if (!canonicalJsonEquals(targetScripts(preflight), targetScripts(prepared.capture))) {
+    return { reason: 'target-script-changed', field: 'character-scripts' };
+  }
+  // An unreadable twin still occupies its physical locator. Optional
+  // observations outside the write set do not make a plan stale.
+  const regexIds = new Set([
+    ...prepared.target.regexIds,
+    ...prepared.scope.cardRegexes.map(({ identity }) => identity.id),
+  ]);
+  return preflight.state.unusableItems.some(({ scope, id }) => (
+    scope === 'characterRegexes' && typeof id === 'string' && regexIds.has(id)
+  )) ? { reason: 'target-regex-unusable', field: 'character-regex' } : null;
 }
 
 /** The primary Worldbook entries built-in replacements rewrite in place, by book and UID. */
@@ -1085,27 +1112,38 @@ export function assertFinalReadbackMatchesTarget(
   prepared: Pick<PreparedRecord, 'targetState' | 'scope'>,
   finalCapture: CaptureRecord,
 ): void {
-  if (finalCapture.characterId !== prepared.targetState.characterId) {
+  assertCaptureMatchesState(prepared.targetState, finalCapture, prepared.scope, 'readback');
+}
+
+/** Compares a capture with a normalized state, slot by slot, and names the first slot that differs. */
+function assertCaptureMatchesState(
+  expected: NormalizedApplyState,
+  capture: CaptureRecord,
+  scope: ApplyReadbackScope,
+  stage: 'preflight' | 'readback',
+): void {
+  const read = stage === 'preflight' ? 'Apply preflight' : 'Final installation';
+  if (capture.characterId !== expected.characterId) {
     throw new WorkshopTavernApplyReadbackMismatchError(
       'character-id',
       'readback-mismatch',
-      'Final installation verification failed at slot character-id',
+      `${read} verification failed at slot character-id`,
     );
   }
   for (const { slot, key } of finalReadbackSlotComparisons) {
     let observed: unknown;
     try {
-      observed = finalReadbackSlotReaders[key](finalCapture, prepared.scope);
+      observed = finalReadbackSlotReaders[key](capture, scope, stage);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       throw new WorkshopTavernApplyReadbackMismatchError(
         slot,
         'readback-unreadable',
-        `Final installation readback failed while reading slot ${slot}: ${message}`,
+        `${read} readback failed while reading slot ${slot}: ${message}`,
         { cause: error },
       );
     }
-    const target: unknown = prepared.targetState[key];
+    const target: unknown = expected[key];
     let equal = false;
     let comparisonFailure: unknown;
     let comparisonFailed = false;
@@ -1124,15 +1162,15 @@ export function assertFinalReadbackMatchesTarget(
         slot,
         comparisonFailed ? 'readback-uncomparable' : 'readback-mismatch',
         comparisonFailed
-          ? `Final installation verification could not compare slot ${slot}${location}`
-          : `Final installation verification failed at slot ${slot}${location}`,
+          ? `${read} verification could not compare slot ${slot}${location}`
+          : `${read} verification failed at slot ${slot}${location}`,
         comparisonFailed ? { cause: comparisonFailure } : undefined,
         located,
       );
       // A boolean difference cannot say why; the snapshot's bounded codes can.
       if (slot === 'blocked') {
         Object.assign(mismatch, {
-          blockedReasons: [...new Set(finalCapture.snapshot.diagnostics.map(({ code }) => code))],
+          blockedReasons: [...new Set(capture.snapshot.diagnostics.map(({ code }) => code))],
         });
       }
       throw mismatch;

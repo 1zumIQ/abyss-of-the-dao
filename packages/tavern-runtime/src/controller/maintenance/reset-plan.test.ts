@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as Effect from 'effect/Effect';
+import { CardOriginalsLoadError } from '@daoyuan/card-data/card-originals';
 
 import type { WorkshopTavernCharacterRegexCapture } from '../../adapters';
 import type { WorkshopTavernObservedRegexV1 } from '@daoyuan/domain/tavern';
@@ -61,12 +62,12 @@ function regexCapture(values: readonly WorkshopTavernObservedRegexV1[]): Worksho
 describe('current-character Reset planning', () => {
   it('deletes a linked Workshop book and marker Regex without a readable Ledger', async () => {
     const subject = read({ regexes: regexCapture([regex('regex-workshop', marker), regex('third-party', 'Custom Regex')]) });
-    const plan = await Effect.runPromise(planCurrentCharacterReset(subject, null, true));
+    const plan = await Effect.runPromise(planCurrentCharacterReset(subject, 'card-unrecognized', true));
 
     expect(plan.deletes).toEqual([removedBook]);
     expect(plan.regexRemovals.map(({ expected }) => expected.id)).toEqual(['regex-workshop']);
     expect(plan.scriptRemovals).toEqual([]);
-    expect(plan.summary.coreRestoreAvailable).toBe(false);
+    expect(plan.summary).toMatchObject({ coreRestoreAvailable: false, gaps: ['card-unrecognized'] });
   });
 
   it('deletes a current-card prefix book with a damaged Ledger', async () => {
@@ -81,7 +82,7 @@ describe('current-character Reset planning', () => {
         }],
       },
     });
-    const plan = await Effect.runPromise(planCurrentCharacterReset(subject, null, true));
+    const plan = await Effect.runPromise(planCurrentCharacterReset(subject, 'card-unrecognized', true));
 
     expect(plan.deletes).toEqual([removedBook]);
   });
@@ -115,7 +116,7 @@ describe('current-character Reset planning', () => {
       ]),
       regexes: regexCapture([regex(shared, marker)]),
     } as unknown as ResetRead);
-    const plan = await Effect.runPromise(planCurrentCharacterReset(subject, null, true));
+    const plan = await Effect.runPromise(planCurrentCharacterReset(subject, 'card-unrecognized', true));
 
     expect(plan.deletes).toEqual([removedBook]);
     expect(plan.regexRemovals).toEqual([]);
@@ -143,10 +144,11 @@ describe('current-character Reset planning', () => {
       },
       regexes: regexCapture([regex('regex-workshop', marker)]),
     });
-    const plan = await Effect.runPromise(planCurrentCharacterReset(subject, null, true));
+    const plan = await Effect.runPromise(planCurrentCharacterReset(subject, 'card-unrecognized', true));
 
     expect(plan.deletes).toEqual([removedBook]);
     expect(plan.regexRemovals).toEqual([]);
+    expect(plan.summary.gaps).toContain('regex-owner-unknown');
   });
 
   it('materializes a Card Manifest Worldbook original independently of the Ledger', async () => {
@@ -179,11 +181,12 @@ describe('current-character Reset planning', () => {
     });
     const card = {
       coreVersion: '5.7.0', entries: [definition], preinstalledDlcs: [],
-      originals: new Map([['daoyuan.core.entry', original]]),
+      originals: { status: 'loaded', originals: new Map([['daoyuan.core.entry', original]]) },
     } as unknown as WorkshopTavernPinnedCard;
     const plan = await Effect.runPromise(planCurrentCharacterReset(subject, card, true));
 
     expect(plan.summary.coreRestoreAvailable).toBe(true);
+    expect(plan.summary).not.toHaveProperty('gaps');
     expect(plan.coreWorldbooks).toHaveLength(1);
     expect(plan.coreWorldbooks[0]?.entries[0]?.content).toBe('published');
     expect(plan.coreWorldbooks[0]?.changes).toEqual([
@@ -193,7 +196,20 @@ describe('current-character Reset planning', () => {
     // An older owner bridge can only replace the whole book, so nothing is restored there.
     const older = await Effect.runPromise(planCurrentCharacterReset(subject, card, false));
     expect(older.coreWorldbooks).toEqual([]);
-    expect(older.summary).toMatchObject({ coreWorldbookEntries: 0, coreRestoreAvailable: false });
+    expect(older.summary).toMatchObject({
+      coreWorldbookEntries: 0, coreRestoreAvailable: false, gaps: ['primary-worldbook-unavailable'],
+    });
+
+    // Originals that could not be downloaded restore nothing, and the plan says so.
+    const offline = await Effect.runPromise(planCurrentCharacterReset(
+      subject,
+      { ...card, originals: { status: 'unavailable', error: new CardOriginalsLoadError('network', 'offline') } },
+      true,
+    ));
+    expect(offline.coreWorldbooks).toEqual([]);
+    expect(offline.summary).toMatchObject({
+      coreWorldbookEntries: 0, coreRestoreAvailable: false, gaps: ['originals-unavailable'],
+    });
 
     // A UID another entry also holds does not name the built-in entry.
     const primary = subject.primary!;
@@ -205,7 +221,7 @@ describe('current-character Reset planning', () => {
   it('keeps a book this card claims while another card links it or its links are unknown', async () => {
     const [record] = read().view.records;
     const subject = read({ view: { ...read().view, records: [{ ...record!, exclusiveToCurrentCard: false }] } });
-    const plan = await Effect.runPromise(planCurrentCharacterReset(subject, null, true));
+    const plan = await Effect.runPromise(planCurrentCharacterReset(subject, 'card-unrecognized', true));
     expect(plan.deletes).toEqual([]);
     expect(plan.kept).toEqual([removedBook]);
     expect(plan.targetBindings.additional).toEqual([]);
@@ -233,9 +249,9 @@ const scriptCard = {
   coreVersion: '5.7.0', preinstalledDlcs: [],
   entries: [{ entryId: 'daoyuan.core.script', kind: 'script', provenance: 'source-backed', defaultEnabled: true,
     sourceBinding: { sourceType: 'script', sourceId: coreScriptId, sourceName: 'Core', contentHash: `sha256:${'a'.repeat(64)}` } }],
-  originals: new Map([['daoyuan.core.script', {
+  originals: { status: 'loaded', originals: new Map([['daoyuan.core.script', {
     name: 'Core', content: 'published()', info: '', button: { enabled: true, buttons: [] }, data: { signed: 1 }, export_with: { data: true, button: true },
-  }]]),
+  }]]) },
 } as unknown as WorkshopTavernPinnedCard;
 
 describe('current-character Reset and running scripts', () => {
@@ -289,7 +305,7 @@ describe('current-character Reset and running scripts', () => {
     const subject = read({ scripts: scriptCapture([script(coreScriptId)], state) });
     await expect(Effect.runPromise(planCurrentCharacterReset(subject, scriptCard, true)))
       .rejects.toMatchObject({ code: 'host-incompatible', diagnostic: { field: 'character-scripts', reason } });
-    const plan = await Effect.runPromise(planCurrentCharacterReset(subject, null, true));
+    const plan = await Effect.runPromise(planCurrentCharacterReset(subject, 'card-unrecognized', true));
     expect(plan.deletes).toEqual([removedBook]);
   });
 });

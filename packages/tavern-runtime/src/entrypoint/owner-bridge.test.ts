@@ -1464,20 +1464,30 @@ describe('Workshop Tavern lifecycle bridge', () => {
     });
 
     it('offers a reload when a save in flight does not land', async () => {
-      const { page, script, bridge, toasts } = chatHost();
+      const { host, page, script, bridge, toasts } = chatHost();
       script.isChatSaving = true;
 
-      const refreshed = bridge.reloadWorkshopChat!('character.png');
+      const refused = expect(bridge.reloadWorkshopChat!('character.png')).rejects.toMatchObject({ reason: 'host-operation-timeout' });
       for (let waited = 0; waited < 60_000; waited += 100) {
         await clock.armed(100);
         clock.advance(100);
       }
-      await refreshed;
+      await refused;
       expect(page.reloads).toEqual([]);
       expect(toasts).toHaveLength(1);
 
+      // The manual refresh fails for its own reason and offers the notice again.
       script.isChatSaving = false;
+      const reload = host.context.reloadCurrentChat as () => Promise<void>;
+      const failure = new Error('reload failed');
+      host.context.reloadCurrentChat = async () => { throw failure; };
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       toasts[0]!.options.onclick!();
+      await vi.waitFor(() => expect(consoleError).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('manual chat reload'), failure));
+      expect(toasts).toHaveLength(2);
+
+      host.context.reloadCurrentChat = reload;
+      toasts[1]!.options.onclick!();
       await vi.waitFor(() => expect(page.reloads).toEqual(['chat-1']));
     });
   });
@@ -1681,6 +1691,21 @@ describe('Workshop Tavern lifecycle bridge', () => {
     const unsaved = await outcome;
     // A decodable readback that lacks the target is not a settings structure error.
     expect(diagnoseTavernHostFailure(unsaved)).toEqual({ reason: 'readback-mismatch' });
+    expect(unsaved).toMatchObject({ unconfirmed: 'save-not-announced' });
+  });
+
+  it.each([
+    ['the target', [], undefined],
+    ['the target beside a changed card', [{ name: 'other', extraBooks: ['Theirs'] }], { unconfirmed: 'other-bindings-changed' }],
+  ])('trusts the last read over a missed save notification that stored %s', async (_stored, others, failure) => {
+    const host = bindingsHost();
+    host.hooks.settingsSave = 'drop';
+    const outcome = rebind(ownerBridge(host)).then(() => undefined, (error: unknown) => error);
+    await vi.waitFor(() => expect(host.writesOf('saveSettingsDebounced')).toHaveLength(1));
+    host.server.charLore = [{ name: 'character', extraBooks: targetBindings.additional }, ...others];
+    clock.advance(HOST_READ_TIMEOUT_MS);
+    if (failure === undefined) expect(await outcome).toBeUndefined();
+    else expect(await outcome).toMatchObject(failure);
   });
 
   it.each([
@@ -1776,7 +1801,9 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(state).toBe('settled');
     // The first read precedes the write; the read that starts at the deadline is the last.
     expect(clock.port.now()).toBeLessThanOrEqual(readMs + HOST_READ_TIMEOUT_MS + readMs);
-    expect(diagnoseTavernHostFailure(await outcome)).toEqual({ reason: 'readback-mismatch' });
+    const failure = await outcome;
+    expect(diagnoseTavernHostFailure(failure)).toEqual({ reason: 'readback-mismatch' });
+    expect(failure).toMatchObject({ unconfirmed: 'persisted-mismatch' });
     expect(host.events.count('settings_updated')).toBe(0);
   });
 

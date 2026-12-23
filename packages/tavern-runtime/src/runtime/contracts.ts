@@ -107,7 +107,7 @@ export function normalizeWorkshopTavernRegistration(
     channel: ownData(input, 'channel'),
     workshopOrigin: ownData(input, 'workshopOrigin'),
   });
-  if (!parsed.success) throw new WorkshopRuntimeAdmissionError('incompatible');
+  if (!parsed.success) throw new WorkshopRuntimeAdmissionError('incompatible', { cause: parsed.error });
   return Object.freeze(parsed.data);
 }
 

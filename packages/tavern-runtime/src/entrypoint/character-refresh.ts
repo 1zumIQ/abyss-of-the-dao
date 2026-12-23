@@ -35,8 +35,12 @@ export async function resolveWorkshopTavernCharacterRefresh(
     return await new Promise<WorkshopTavernCharacterRefresh>((resolve, reject) => {
       Object.defineProperty(target, key, {
         configurable: true,
-        value: (value: unknown) => {
-          if (typeof value !== 'function') {
+        value: (value: unknown, loadFailure?: unknown) => {
+          if (loadFailure !== undefined) {
+            reject(new WorkshopBootstrapError(
+              'character-refresh-load-failed', 'SillyTavern native script module could not be loaded', undefined, { cause: loadFailure },
+            ));
+          } else if (typeof value !== 'function') {
             reject(new WorkshopBootstrapError('character-refresh-unavailable', 'SillyTavern capability is missing: getOneCharacter'));
           } else {
             resolve(value as WorkshopTavernCharacterRefresh);
@@ -50,7 +54,7 @@ export async function resolveWorkshopTavernCharacterRefresh(
       // reports both its result and its failure through the temporary callback,
       // which is removed on all exits; a refused insertion throws here.
       injectWindowModule(target,
-        `import(${JSON.stringify(scriptUrl)}).then(m => window[${JSON.stringify(key)}]?.(m.getOneCharacter), () => window[${JSON.stringify(key)}]?.(undefined));`,
+        `import(${JSON.stringify(scriptUrl)}).then(m => window[${JSON.stringify(key)}]?.(m.getOneCharacter), e => window[${JSON.stringify(key)}]?.(undefined, e ?? 'import failed'));`,
       );
     });
   } finally {
