@@ -3,7 +3,7 @@ import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 import { Badge } from '@daoyuan/ui/badge';
 import { Checkbox } from '@daoyuan/ui/checkbox';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@daoyuan/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipDetails, TooltipTrigger } from '@daoyuan/ui/tooltip';
 import { BookOpen, Braces, GripVertical, Regex, User } from 'lucide-react';
 import { useCallback, useMemo, type KeyboardEvent, type ReactNode } from 'react';
 
@@ -234,10 +234,11 @@ function EntryRowMain({
           <span className="c-row__sub"><span className="c-row__num">{number}</span>{sub}</span>
         </button>
       </TooltipTrigger>
-      <TooltipContent side="right" align="start" className="c-tip">
-        <strong>{label}</strong>
-        {detail ? <span>{detail}</span> : null}
-        <span>{number ? `${number} · ${sub}` : sub}</span>
+      <TooltipContent side="right" align="start">
+        <TooltipDetails title={label}>
+          {detail ? <span>{detail}</span> : null}
+          <span>{number ? `${number} · ${sub}` : sub}</span>
+        </TooltipDetails>
       </TooltipContent>
     </Tooltip>
   );

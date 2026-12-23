@@ -62,4 +62,14 @@ function TooltipContent({
   )
 }
 
-export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider }
+/** A bold heading over quieter detail lines, inside a TooltipContent. */
+function TooltipDetails({ title, children }: Readonly<{ title: React.ReactNode; children: React.ReactNode }>) {
+  return (
+    <div className="grid max-w-96 gap-0.5 text-start">
+      <strong className="text-sm">{title}</strong>
+      <div className="grid gap-0.5 opacity-72">{children}</div>
+    </div>
+  )
+}
+
+export { Tooltip, TooltipTrigger, TooltipContent, TooltipDetails, TooltipProvider }
