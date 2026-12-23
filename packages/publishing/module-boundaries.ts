@@ -20,6 +20,8 @@ export default {
       'effect-kit.run',
       'content.character.domain',
       'content.character.routes',
+      'content.fortune.domain',
+      'content.fortune.routes',
       'content.lore.domain',
       'content.lore.routes',
       'content.terms.domain',
@@ -30,7 +32,7 @@ export default {
       'content.wiki-dataset',
       'content.workshop-identity',
     ],
-    'publishing.paths': ['content.character.routes', 'content.lore.domain', 'content.lore.routes', 'content.versioning', 'content.wiki-dataset'],
+    'publishing.paths': ['content.fortune.domain', 'content.fortune.routes', 'content.versioning'],
     'publishing.agent-knowledge-client': ['effect-kit.ports', 'effect-kit.run', 'publishing.agent-knowledge-contracts', 'publishing.agent-knowledge-paths'],
     'publishing.agent-knowledge-contracts': [
       'publishing.agent-knowledge-paths',
