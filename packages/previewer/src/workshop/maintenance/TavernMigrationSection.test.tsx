@@ -214,7 +214,7 @@ describe('Settings › Migration section', () => {
       status: 'failed', reason: 'controller-incompatible', failure: { operation: 'connection_deadline', code: 'connection-timeout' },
     });
     expect(screen.getByRole('alert')).toHaveTextContent(t('connection.failed'));
-    expect(screen.getByRole('button', { name: 'Copy error' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy diagnostics' })).toBeInTheDocument();
   });
 
   it('lists what every host deletes, and counts what every host keeps', async () => {
@@ -609,7 +609,7 @@ describe('Settings › Migration section', () => {
       vi.stubGlobal('navigator', { clipboard: { writeText: async (text: string) => { clipboard.text = text; } } });
       const { reporter, alert } = await renderFailedCheck(true);
       // The copy button's name belongs to @daoyuan/ui's diagnostics catalog, which the package keeps private.
-      await act(async () => { fireEvent.click(within(alert).getByRole('button', { name: 'Copy error' })); });
+      await act(async () => { fireEvent.click(within(alert).getByRole('button', { name: 'Copy diagnostics' })); });
       const copiedId = /^Diagnostic ID: (\S+)$/mu.exec(clipboard.text)?.[1];
       reporter.settleAs('accepted');
       const earlier = reporter.reports.length;
@@ -626,7 +626,7 @@ describe('Settings › Migration section', () => {
       const { alert } = await renderFailedCheck(false);
 
       expect(within(alert).queryByRole('switch')).not.toBeInTheDocument();
-      expect(within(alert).getByRole('button', { name: 'Copy error' })).toBeEnabled();
+      expect(within(alert).getByRole('button', { name: 'Copy diagnostics' })).toBeEnabled();
     });
   });
 

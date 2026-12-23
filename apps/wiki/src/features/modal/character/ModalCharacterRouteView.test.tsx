@@ -263,7 +263,11 @@ describe('modal character static asset route view', () => {
 
   describe('copied report and per-failure send', () => {
     /** Copy owned by @daoyuan/ui's diagnostics disclosure, whose catalog isn't exported. */
-    const diagnosticsCopy = { summary: 'Diagnostics', copy: 'Copy diagnostics' } as const;
+    const diagnosticsCopy = {
+      summary: 'Diagnostics',
+      sendAutomatically: 'Auto-send error reports',
+      copy: 'Copy diagnostics',
+    } as const;
     const serverFailureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
     const rayId = '8f2a1b3c4d5e6f70-SJC';
     const reporter = createFakeBrowserFailureReporter<WikiClientFailure>();
@@ -333,7 +337,7 @@ describe('modal character static asset route view', () => {
       const reference = /^Diagnostic ID: (\S+)$/mu.exec(await copyReport())?.[1];
 
       reporter.settleAs('accepted');
-      await act(async () => { fireEvent.click(screen.getByRole('switch', { name: diagnosticsCopy.summary })); });
+      await act(async () => { fireEvent.click(screen.getByRole('switch', { name: diagnosticsCopy.sendAutomatically })); });
 
       await waitFor(() => expect(reporter.reports.at(-1)?.failure).toMatchObject({
         failureId: reference,

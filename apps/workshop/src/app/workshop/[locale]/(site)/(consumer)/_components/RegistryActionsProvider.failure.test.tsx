@@ -135,7 +135,7 @@ it.each([
   }
   await act(async () => {
     fireEvent.click(detailsScope.getByRole('button', {
-      name: content === 'server' ? 'Copy error' : 'Copy diagnostics',
+      name: 'Copy diagnostics',
       hidden: true,
     }));
   });

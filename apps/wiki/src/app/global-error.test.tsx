@@ -71,7 +71,7 @@ it('sends the root failure from its diagnostics when the user turns on reporting
 
     const page = within(document.body);
     fireEvent.click(await page.findByText('Diagnostics', { selector: 'summary' }));
-    const toggle = page.getByRole('switch', { name: 'Diagnostics' });
+    const toggle = page.getByRole('switch', { name: 'Auto-send error reports' });
     expect(toggle).not.toBeChecked();
     fireEvent.click(toggle);
     expect(toggle).toBeChecked();

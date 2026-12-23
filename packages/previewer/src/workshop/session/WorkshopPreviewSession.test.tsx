@@ -2297,7 +2297,7 @@ describe('Workshop preview package migration', () => {
     for (const text of identifying) expect(toast).toHaveTextContent(text);
     // Tavern's apply toast words its copy action as the boards do; the migration notices keep the
     // shared diagnostics label, whose catalog @daoyuan/ui keeps private.
-    const copyLabel = failureStage === 'Tavern capture' ? COPY_FAILURE_DETAILS : 'Copy error';
+    const copyLabel = failureStage === 'Tavern capture' ? COPY_FAILURE_DETAILS : 'Copy diagnostics';
     expect(within(toast).getByRole('button', { name: copyLabel, hidden: true })).toBeInTheDocument();
     await act(async () => fireEvent.click(within(toast).getByLabelText(uiText('close'))));
     expect(screen.queryByRole('alertdialog', { hidden: true })).not.toBeInTheDocument();

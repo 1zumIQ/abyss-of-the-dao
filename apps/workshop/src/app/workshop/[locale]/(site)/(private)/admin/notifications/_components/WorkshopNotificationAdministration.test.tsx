@@ -20,7 +20,7 @@ const shell = (key: keyof typeof workshopShellMessages.en, parameters?: MessageP
 );
 
 /** Copy owned by @daoyuan/ui's diagnostics disclosure and switch, whose catalogs aren't exported. */
-const diagnosticsCopy = { summary: 'Diagnostics', copy: 'Copy diagnostics', send: 'Diagnostics' } as const;
+const diagnosticsCopy = { summary: 'Diagnostics', copy: 'Copy diagnostics', send: 'Auto-send error reports' } as const;
 
 const auth = vi.hoisted(() => ({ snapshot: { status: 'authenticated', session: { sessionKey: 'admin-session' } as { sessionKey: string } | null } }));
 vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', () => ({ useWorkshopBrowserAuth: () => auth }));

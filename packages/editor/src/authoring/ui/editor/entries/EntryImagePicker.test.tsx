@@ -39,7 +39,7 @@ const dropZone = new RegExp(tAssets('imagepicker.dropImage'), 'u');
 const useImage = tAssets('imagepicker.useThisImage');
 const close = translate(uiMessages, 'en', 'close');
 // @daoyuan/ui keeps the diagnostics catalog private to its CopyErrorButton.
-const copyError = 'Copy error';
+const copyError = 'Copy diagnostics';
 
 const draftId = '018f0000-0000-7000-8000-000000000001';
 const alphaId = 'asset_018f0000-0000-7000-8000-000000000002';
