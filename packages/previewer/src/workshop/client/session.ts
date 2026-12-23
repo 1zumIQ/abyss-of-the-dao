@@ -9,7 +9,7 @@ import { emptyPreviewState } from '@daoyuan/previewer/view-model/empty-projectio
 import type { PackageIntent } from '@daoyuan/previewer/domain/package-intent';
 import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
 import { readLocalJsonFileBytes } from '@daoyuan/previewer/domain/bounded-json';
-import { isLocalSnapshotDecodeError } from '@daoyuan/previewer/domain/errors';
+import { isLocalSnapshotDecodeError, type ReleaseDocumentLoadFailureReason } from '@daoyuan/previewer/domain/errors';
 import type {
   LocalPreviewClosureBudgetNameV1,
 } from '@daoyuan/previewer/domain/release-document-closure';
@@ -26,6 +26,7 @@ import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
+import * as Result from 'effect/Result';
 
 import {
   decodeWorkshopPreviewWorkerResponse,
@@ -58,6 +59,7 @@ import {
   WorkshopLocalPreviewDetailError,
   WorkshopPreviewActionSupersededError,
   WorkshopPreviewBootstrapError,
+  WorkshopPreviewIncompleteCheckError,
   WorkshopPreviewSessionTerminatedError,
   WorkshopPreviewWorkerActionError,
   WorkshopPreviewImportError,
@@ -81,29 +83,32 @@ export type WorkshopPreviewRegistryBytesPort = Readonly<{
 export type WorkshopPreviewReleaseDocumentFetchResourceV1 =
   ReleaseDocumentFetchPlan['resources'][number];
 
-/**
- * A closure read that the port refused before fetching. A budget violation
- * carries the dimension and the numbers it measured, so the failure can name
- * what is too large instead of inviting another attempt.
- */
+type ReleaseDocumentReadErrorOptions = ErrorOptions & Readonly<{
+  /** The dimension and numbers of a budget the batch exceeds, so the failure can name what is too large. */
+  profileViolation?: Readonly<{
+    budget: LocalPreviewClosureBudgetNameV1;
+    actual: number;
+    limit: number;
+  }>;
+  workload?: Readonly<{
+    documentCount: number;
+    totalBytes: number;
+    completedDocumentCount: number;
+    completedBytes: number;
+    concurrency: number;
+  }>;
+}>;
+
+/** A batch of release documents that could not be read whole. */
 export class WorkshopPreviewReleaseDocumentReadError extends Error {
-  constructor(
-    readonly profileViolation?: Readonly<{
-      budget: LocalPreviewClosureBudgetNameV1;
-      actual: number;
-      limit: number;
-    }>,
-    options?: ErrorOptions,
-    readonly workload?: Readonly<{
-      documentCount: number;
-      totalBytes: number;
-      completedDocumentCount: number;
-      completedBytes: number;
-      concurrency: number;
-    }>,
-  ) {
-    super('Workshop preview ReleaseDocument could not be read safely', options);
+  readonly profileViolation: ReleaseDocumentReadErrorOptions['profileViolation'];
+  readonly workload: ReleaseDocumentReadErrorOptions['workload'];
+
+  constructor(readonly reason: ReleaseDocumentLoadFailureReason, options: ReleaseDocumentReadErrorOptions = {}) {
+    super(`Workshop preview ReleaseDocument could not be read safely: ${reason}`, options);
     this.name = 'WorkshopPreviewReleaseDocumentReadError';
+    this.profileViolation = options.profileViolation;
+    this.workload = options.workload;
   }
 }
 
@@ -151,11 +156,14 @@ type WorkshopPreviewSessionOptions = Readonly<{
 
 const RELEASE_DOCUMENT_BATCH_DEADLINE_MS = 90_000;
 
-class WorkshopPreviewReleaseDocumentDeadlineError extends Error {
-  constructor(options?: ErrorOptions) {
-    super('Workshop preview ReleaseDocument batch exceeded its deadline', options);
-    this.name = 'WorkshopPreviewReleaseDocumentDeadlineError';
-  }
+/** The documents a port returned, when they are the ones the plan asked for. */
+function plannedReleaseDocuments(
+  { resources }: ReleaseDocumentFetchPlan,
+  documents: readonly Uint8Array[],
+): Effect.Effect<readonly Uint8Array[], WorkshopPreviewReleaseDocumentReadError> {
+  const reason = documents.length !== resources.length ? 'count-mismatch'
+    : documents.some((bytes, index) => bytes.byteLength !== resources[index]?.byteLength) ? 'byte-length-mismatch' : null;
+  return reason === null ? Effect.succeed(documents) : Effect.fail(new WorkshopPreviewReleaseDocumentReadError(reason));
 }
 
 function registryFailureReasonFromError(
@@ -289,6 +297,7 @@ function checkingState(
       reason: 'checking',
     }),
     packageIntentDirection: null,
+    skippedIntents: undefined,
   } satisfies WorkshopPreviewWorkerViewState);
 }
 
@@ -340,6 +349,7 @@ function incompleteState(
     }),
     readOnly: expired || current.readOnly,
     packageIntentDirection: null,
+    skippedIntents: undefined,
   } satisfies WorkshopPreviewWorkerViewState);
 }
 
@@ -364,11 +374,6 @@ function workerRequestBytes(
 
 function defaultLifecycleTarget(): WorkshopPreviewLifecycleTarget | null {
   return typeof window === 'undefined' ? null : window;
-}
-
-function isUint8ArrayList(value: unknown): value is readonly Uint8Array[] {
-  return Array.isArray(value)
-    && value.every((item: unknown) => item instanceof Uint8Array);
 }
 
 /** How a failed bootstrap dispatch reaches the session's caller. */
@@ -878,15 +883,16 @@ export class WorkshopPreviewSession {
       // Arming replaces the deadline of a batch this one superseded.
       this.#resourceDeadlineOwner = controller;
       this.#resourceDeadline.arm(RELEASE_DOCUMENT_BATCH_DEADLINE_MS, () => {
-        controller.abort(new WorkshopPreviewReleaseDocumentDeadlineError());
+        controller.abort(new WorkshopPreviewReleaseDocumentReadError('batch-timeout'));
       });
-      const fetched = yield* callPort(() => this.#registryResources.fetchReleaseDocuments(
+      const loaded = yield* callPort(() => this.#registryResources.fetchReleaseDocuments(
         plan.resources,
         { signal: controller.signal },
       )).pipe(
-        Effect.catch((cause) => plan.optionalPool
-          ? Effect.succeed(null)
-          : this.#releaseDocumentLoadFailure(controller, plan, cause)),
+        Effect.flatMap((documents) => plannedReleaseDocuments(plan, documents)),
+        Effect.mapError((cause) => (cause instanceof WorkshopPreviewReleaseDocumentReadError
+          ? cause : new WorkshopPreviewReleaseDocumentReadError('request-failed', { cause }))),
+        Effect.result,
         Effect.ensuring(Effect.sync(() => {
           if (this.#resourceDeadlineOwner === controller) {
             this.#resourceDeadline.clear();
@@ -894,78 +900,53 @@ export class WorkshopPreviewSession {
           }
         })),
       );
-      const timedOut = controller.signal.reason instanceof WorkshopPreviewReleaseDocumentDeadlineError;
-      yield* checked(() => timedOut
+      const reason: unknown = controller.signal.reason;
+      const timeout = reason instanceof WorkshopPreviewReleaseDocumentReadError ? reason : null;
+      yield* checked(() => timeout
         ? this.#assertCurrentResourceFetchOwner(controller, plan)
         : this.#assertCurrentResourceFetch(controller, plan));
       this.#resourceAbortController = null;
-      if (timedOut || !isUint8ArrayList(fetched) || fetched.length !== plan.resources.length
-        || fetched.some((bytes, index) => bytes.byteLength !== plan.resources[index]?.byteLength)) {
-        if (plan.optionalPool) return yield* this.#dispatch({
-          kind: 'release-document-load-failed', requestId: plan.requestId,
-        });
-        this.#setState(incompleteState(
-          this.#state,
-          mapWorkshopPreviewWorkerErrorCodeToFailure('RELEASE_DOCUMENT_CLOSURE_INVALID'),
-        ));
-        return yield* Effect.fail(new WorkshopPreviewWorkerActionError({
-          ...mapWorkshopPreviewWorkerErrorCodeToFailure('RELEASE_DOCUMENT_CLOSURE_INVALID'),
-          diagnostic: { stage: 'release-document-load', code: 'RELEASE_DOCUMENT_LOAD_FAILED' },
-        }));
+      const outcome = timeout ? Result.fail(timeout) : loaded;
+      if (Result.isFailure(outcome)) {
+        const { failure } = outcome;
+        controller.abort();
+        // The Worker keeps the plan it could already verify and says why the optional part is missing.
+        return yield* plan.optionalPool
+          ? this.#dispatch({ kind: 'release-document-load-failed', requestId: plan.requestId, reason: failure.reason })
+          : this.#releaseDocumentLoadFailure(failure);
       }
-      const documents = fetched.map((bytes) => ({ bytes }));
-      const outcome = yield* this.#dispatchFor({
+      const documents = outcome.success.map((bytes) => ({ bytes }));
+      const reply = yield* this.#dispatchFor({
         kind: lane === 'actual' ? 'complete-actual-release-documents' : 'complete-release-documents',
         requestId: plan.requestId,
         documents,
       }, anyOutcome);
       // Signed declarations can reveal an additional batch of historical owner documents.
-      return 'kind' in outcome ? yield* this.#hydrateReleaseDocumentPlan(outcome, lane) : outcome;
+      return 'kind' in reply ? yield* this.#hydrateReleaseDocumentPlan(reply, lane) : reply;
     });
   }
 
-  /** Why a ReleaseDocument batch whose port failed ends, after a superseding owner's checks. */
+  /** Ends the action a required ReleaseDocument batch belongs to. */
   #releaseDocumentLoadFailure(
-    controller: AbortController,
-    plan: ReleaseDocumentFetchPlan,
-    cause: unknown,
-  ): Effect.Effect<never, unknown> {
-    return Effect.gen({ self: this }, function* () {
-      if (
-        controller.signal.reason
-        instanceof WorkshopPreviewReleaseDocumentDeadlineError
-      ) {
-        yield* checked(() => this.#assertCurrentResourceFetchOwner(controller, plan));
-      } else {
-        yield* checked(() => this.#assertCurrentResourceFetch(controller, plan));
-        controller.abort();
-      }
-      this.#resourceAbortController = null;
-      // A limit the port measured is a client profile stop rather than an
-      // unreadable document, so it takes the class a measured limit always
-      // takes: the dimension and its numbers then reach the one failure copy
-      // that names what is too large instead of asking for a retry that
-      // cannot succeed.
-      const profileViolation = cause instanceof WorkshopPreviewReleaseDocumentReadError
-        ? cause.profileViolation
-        : undefined;
-      const failure = mapWorkshopPreviewWorkerErrorCodeToFailure(
-        profileViolation === undefined
-          ? 'RELEASE_DOCUMENT_CLOSURE_INVALID'
-          : 'CLIENT_PROFILE_LIMIT_EXCEEDED',
-      );
-      this.#setState(incompleteState(this.#state, failure));
-      return yield* Effect.fail(new WorkshopPreviewWorkerActionError(
-        {
-          ...failure,
-          diagnostic: {
-            stage: 'release-document-load',
-            code: 'RELEASE_DOCUMENT_LOAD_FAILED',
-            ...(profileViolation === undefined ? {} : { profileViolation }),
-          },
+    cause: WorkshopPreviewReleaseDocumentReadError,
+  ): Effect.Effect<never, WorkshopPreviewWorkerActionError> {
+    return Effect.suspend(() => {
+      const { profileViolation, reason } = cause;
+      // A measured limit takes the class every limit takes: its numbers reach
+      // the copy that names what is too large instead of asking for a retry.
+      const failure: WorkshopPreviewWorkerFailure = {
+        category: 'action',
+        code: profileViolation === undefined ? 'RELEASE_DOCUMENT_CLOSURE_INVALID' : 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+        stage: null,
+        reason,
+        diagnostic: {
+          stage: 'release-document-load',
+          code: 'RELEASE_DOCUMENT_LOAD_FAILED',
+          ...(profileViolation === undefined ? {} : { profileViolation }),
         },
-        { cause },
-      ));
+      };
+      this.#setState(incompleteState(this.#state, failure));
+      return Effect.fail(new WorkshopPreviewWorkerActionError(failure, { cause }));
     });
   }
 
@@ -1381,6 +1362,13 @@ export class WorkshopPreviewSession {
       return;
     }
 
+    if (response.incompleteCheck !== undefined) {
+      const { failureId, reason, exception } = response.incompleteCheck;
+      // The state stands and names the incomplete check; only this record reaches the consented reporter.
+      reportWorkshopClientFailure(new WorkshopPreviewIncompleteCheckError(reason, workerExceptionCause(exception)), {
+        subsystem: 'session', operation: 'preview_resolver_input', failureId,
+      });
+    }
     const state = freezeTree(response.state);
     const settle = pending.settlementOf(state);
     if (settle === null) {

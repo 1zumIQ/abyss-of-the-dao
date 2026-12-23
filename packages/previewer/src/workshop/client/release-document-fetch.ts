@@ -4,6 +4,7 @@ import { registryDocumentBudgetViolation } from '@daoyuan/domain/registry/snapsh
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import * as Effect from 'effect/Effect';
 
+import type { ReleaseDocumentLoadFailureReason } from '@daoyuan/previewer/domain/errors';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { anyAbortSignal } from '@daoyuan/embed/host/abort-signal';
 import { isLowMemoryClient, readDeviceMemory } from './memory-budget';
@@ -46,19 +47,12 @@ function requireReleaseDocumentResource(
     || input.byteLength < 1
     || input.byteLength > RELEASE_DOCUMENT_MAX_CANONICAL_BYTES
   ) {
-    throw new WorkshopPreviewReleaseDocumentReadError();
+    throw new WorkshopPreviewReleaseDocumentReadError('resource-invalid');
   }
   return reader.assertResource({
     url: input.url,
     byteLength: input.byteLength,
   });
-}
-
-function releaseDocumentReadTimedOut(): DOMException {
-  return new DOMException(
-    'Workshop preview ReleaseDocument read exceeded its deadline',
-    'TimeoutError',
-  );
 }
 
 /**
@@ -78,6 +72,12 @@ const fetchReleaseDocumentPlan = Effect.fn('previewer.read-release-documents')(f
   let completedDocumentCount = 0;
   let completedBytes = 0;
   const concurrency = resolveReleaseDocumentFetchConcurrency(resources.length, readDeviceMemory());
+  const failed = (reason: ReleaseDocumentLoadFailureReason, cause?: unknown) => (
+    new WorkshopPreviewReleaseDocumentReadError(reason, {
+      ...(cause === undefined ? {} : { cause }),
+      workload: { documentCount: resources.length, totalBytes, completedDocumentCount, completedBytes, concurrency },
+    })
+  );
   const read = (resource: WorkshopPreviewReleaseDocumentFetchResourceV1) => Effect.tryPromise({
     // The caller's signal reaches the read directly, so a caller that leaves
     // aborts it with its own reason.
@@ -88,27 +88,18 @@ const fetchReleaseDocumentPlan = Effect.fn('previewer.read-release-documents')(f
       combined.throwIfAborted();
       return bytes;
     },
-    catch: (cause) => cause,
+    catch: (cause) => failed('request-failed', cause),
   }).pipe(
     Effect.timeoutOrElse({
       duration: RELEASE_DOCUMENT_REQUEST_DEADLINE_MS,
-      orElse: () => Effect.fail(releaseDocumentReadTimedOut()),
+      orElse: () => Effect.fail(failed('request-timeout')),
     }),
     Effect.tap(() => Effect.sync(() => {
       completedDocumentCount += 1;
       completedBytes += resource.byteLength;
     })),
   );
-  const documents = yield* Effect.forEach(resources, read, { concurrency }).pipe(
-    Effect.mapError((cause) => new WorkshopPreviewReleaseDocumentReadError(undefined, { cause }, {
-      documentCount: resources.length,
-      totalBytes,
-      completedDocumentCount,
-      completedBytes,
-      concurrency,
-    })),
-  );
-  return Object.freeze(documents);
+  return Object.freeze(yield* Effect.forEach(resources, read, { concurrency }));
 });
 
 /**
@@ -122,26 +113,27 @@ export function createWorkshopPreviewRegistryResourceBytesPort(
   return Object.freeze({
     fetchReleaseDocuments(resources, { signal }) {
       return runPromise(Effect.gen(function* () {
-        signal.throwIfAborted();
-        const authenticated = resources.map((resource) => requireReleaseDocumentResource(resource, reader));
+        const authenticated = yield* Effect.try({
+          try: () => {
+            signal.throwIfAborted();
+            return resources.map((resource) => requireReleaseDocumentResource(resource, reader));
+          },
+          catch: (cause) => (signal.aborted || cause instanceof WorkshopPreviewReleaseDocumentReadError
+            ? cause : new WorkshopPreviewReleaseDocumentReadError('resource-invalid', { cause })),
+        });
         const totalBytes = authenticated.reduce(
           (total, resource) => total + resource.byteLength,
           0,
         );
-        const limit = registryDocumentBudgetViolation(authenticated.length, totalBytes);
-        if (limit) throw new WorkshopPreviewReleaseDocumentReadError(limit);
+        const profileViolation = registryDocumentBudgetViolation(authenticated.length, totalBytes);
+        if (profileViolation) {
+          return yield* Effect.fail(new WorkshopPreviewReleaseDocumentReadError('size-limit-exceeded', { profileViolation }));
+        }
         return yield* fetchReleaseDocumentPlan(authenticated, totalBytes, {
           reader,
           signal,
         });
-      }).pipe(
-        Effect.catchDefect(Effect.fail),
-        Effect.mapError((error) => (
-          signal.aborted || error instanceof WorkshopPreviewReleaseDocumentReadError
-            ? error
-            : new WorkshopPreviewReleaseDocumentReadError(undefined, { cause: error })
-        )),
-      ), { runner });
+      }), { runner });
     },
   });
 }

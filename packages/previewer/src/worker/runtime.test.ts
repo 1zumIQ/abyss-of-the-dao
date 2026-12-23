@@ -1,4 +1,5 @@
 import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
+import { CardOriginalsLoadError, type CardOriginalsLoad, type VerifiedCardOriginals } from '@daoyuan/card-data/card-originals';
 import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import { installedInjectionEdits } from '@daoyuan/rules/tavern-apply/vectors';
 import { workshopDirectoryController } from '@daoyuan/domain/tavern/directory-contract';
@@ -967,11 +968,13 @@ function createHarness(options: Readonly<{
   resolverKernel?: LocalPreviewSolverKernelV1;
   onFirstCardMerge?: () => void | Promise<void>;
   onResponse?(response: WorkshopPreviewWorkerResponse): void;
-  readCoreOriginals?: WorkshopPreviewCoreOriginalsReader;
+  /** Bare originals stand for a loaded document. */
+  readCoreOriginals?: (...card: Parameters<WorkshopPreviewCoreOriginalsReader>) => Promise<CardOriginalsLoad | VerifiedCardOriginals>;
 }>) {
   const responses: WorkshopPreviewWorkerResponse[] = [];
   const detailResponses: WorkshopLocalPreviewDetailResponse[] = [];
   const tavernApplyResponses: WorkshopTavernApplyWorkerResponse[] = [];
+  const { readCoreOriginals } = options;
   const runtime = new WorkshopPreviewWorkerRuntime({
     reportFailure: recordFailure,
     postMessage(message, transfer = []) {
@@ -1000,7 +1003,10 @@ function createHarness(options: Readonly<{
     hooks: options.onFirstCardMerge
       ? { onFirstCardMerge: options.onFirstCardMerge }
       : undefined,
-    readCoreOriginals: options.readCoreOriginals,
+    readCoreOriginals: readCoreOriginals && (async (card) => {
+      const read = await readCoreOriginals(card);
+      return 'status' in read ? read : { status: 'loaded', originals: read };
+    }),
   });
   let revision = 0;
   return {
@@ -1362,11 +1368,17 @@ describe('Workshop preview Worker runtime', () => {
       version, await readRegisteredCardSourceFile(version))).json);
     const pool = buildWorkshopCharacterPoolDlcRelease(version);
     const fixture = await createSignedFixture(1, '', false, card);
-    const harness = createHarness({ fixture, resolverKernel, readCoreOriginals: async ({ entries }) =>
-      new Map(entries.flatMap(({ entryId }) => {
-        const original = originals.originals[entryId];
-        return original?.status === 'available' && available(entryId) ? [[entryId, original.content] as const] : [];
-      })) });
+    const harness = createHarness({ fixture, resolverKernel, readCoreOriginals: async ({ entries }) => {
+      try {
+        return new Map(entries.flatMap(({ entryId }) => {
+          const original = originals.originals[entryId];
+          return original?.status === 'available' && available(entryId) ? [[entryId, original.content] as const] : [];
+        }));
+      } catch (error) {
+        if (error instanceof CardOriginalsLoadError) return { status: 'unavailable', error };
+        throw error;
+      }
+    } });
     await harness.bootstrap();
     const native = nativeBindings(card, originals);
     const ids = new Map(card.entries.map(entry => [entry.entryId, entry.sourceBinding.sourceId]));
@@ -1479,17 +1491,27 @@ describe('Workshop preview Worker runtime', () => {
     harness.runtime.dispose();
   });
 
-  it('refuses a restore whose original cannot be verified and offers it again', async () => {
+  it.each([
+    ['original-unavailable', (): boolean => false],
+    ['original-unreachable', (): boolean => { throw new CardOriginalsLoadError('timeout', 'Card originals timed out'); }],
+  ] as const)('refuses a restore as %s and offers it again', async (reason, refuse) => {
     let available = false;
-    const { harness, card, checked } = await importInstalledInjection({ bodies: { 36: () => 'Local' } }, () => available);
+    const { harness, card, checked } = await importInstalledInjection(
+      { bodies: { 36: () => 'Local' } }, () => available || refuse(),
+    );
+    // An unread document is not an edit, so the card says its originals are missing.
+    const outage = reportedFailures.filter(({ context }) => context.operation === 'preview_card_originals').at(-1);
+    expect(checked.card?.originalsUnavailable).toEqual(reason === 'original-unreachable'
+      ? { reason: 'timeout', failureId: outage?.failureId } : undefined);
     const target = { packageId: 'daoyuan.core', entryId: card.entries.find(item => item.sourceBinding.sourceId === 36)!.entryId };
     expect(await harness.send({ kind: 'restore-replacement-targets', targets: [target] })).toContainEqual(expect.objectContaining({
       kind: 'error',
-      failure: expect.objectContaining({ code: 'PACKAGE_SELECTION_INVALID', reason: 'original-unavailable' }),
+      failure: expect.objectContaining({ code: 'PACKAGE_SELECTION_INVALID', reason }),
     }));
     available = true;
     const restored = finalState(await harness.send({ kind: 'restore-replacement-targets', targets: [target] }));
     expect(restored.undoDepth).toBe(checked.undoDepth + 1);
+    expect(restored.card?.originalsUnavailable).toBeUndefined();
     harness.runtime.dispose();
   });
 
@@ -1836,6 +1858,55 @@ describe('Workshop preview Worker runtime', () => {
     expect(state.projection.graph.nodes).toContainEqual(expect.objectContaining({ ownerId: packageId, attention: 'none' }));
     const explicit = finalState(await install(pool.packageId));
     expect(explicit.projection.graph.verdict.diagnosticCodes).toContain('DEPENDENCY_UNSATISFIABLE');
+    harness.runtime.dispose();
+  });
+
+  it.each<[string, 'tampered' | 'unread' | 'unsolved']>([
+    ['document-verification-failed', 'tampered'],
+    ['request-timeout', 'unread'],
+    ['resolution-incomplete', 'unsolved'],
+  ])('keeps the first plan and names %s when the automatic pool is left out', async (reason, outcome) => {
+    const manifest = await loadPublishedCardManifest('5.6.0');
+    const pool = buildWorkshopCharacterPoolDlcRelease(manifest.coreVersion);
+    // Only the earlier release admits the pool, so the second pass needs its document.
+    const fixture = await createSignedFixture(1, '', false, manifest, {
+      releases: [
+        { packageIndex: 0, version, worldbook: 'Snow', character: true, conflicts: { [pool.packageId]: '*' } },
+        { packageIndex: 0, version: '1.0.0', artifactSha256: '4'.repeat(64), worldbook: 'Snow', character: true },
+      ],
+    });
+    let solves = 0;
+    const harness = createHarness({ fixture, resolverKernel: { solve: async (input) => {
+      solves += 1;
+      return outcome === 'unsolved' && solves > 1
+        ? await incompleteResolverKernel.solve(input) : await resolverKernel.solve(input);
+    } } });
+    await harness.bootstrap();
+    await harness.send({ kind: 'import-card', cardBytes: encoder.encode(JSON.stringify(await readRegisteredCardSourceFile('5.6.0'))) });
+    solves = 0;
+    const first = releaseDocumentFetchPlan(await harness.send({
+      kind: 'set-package-intent', packageId, intent: { operation: 'add-unlocked' },
+    }));
+    let responses = await harness.send({
+      kind: 'complete-release-documents', requestId: first.requestId, documents: fixtureDocumentsForPlan(fixture, first),
+    });
+    if (outcome !== 'unsolved') {
+      const second = releaseDocumentFetchPlan(responses);
+      expect(second.optionalPool).toBe(true);
+      responses = await harness.send(outcome === 'unread'
+        ? { kind: 'release-document-load-failed', requestId: second.requestId, reason: 'request-timeout' }
+        : {
+          kind: 'complete-release-documents', requestId: second.requestId,
+          documents: second.resources.map(({ byteLength }) => ({ bytes: new Uint8Array(byteLength) })),
+        });
+    }
+    const state = finalState(responses);
+    expect(state).toMatchObject({ poolPlan: 'static', poolFallback: { reason } });
+    expect(state.projection.packages).toContainEqual(expect.objectContaining({ packageId, proposedVersion: version }));
+    // Bytes that fail verification are recorded; the page already knows the other two.
+    expect(state.poolFallback?.failureId).toBe(reportedFailures.at(-1)?.failureId);
+    expect(reportedFailures).toHaveLength(outcome === 'tampered' ? 1 : 0);
+    expect(finalState(await harness.send({ kind: 'undo' })).poolFallback).toBeUndefined();
     harness.runtime.dispose();
   });
 
@@ -2358,6 +2429,10 @@ describe('Workshop preview Worker runtime', () => {
     }));
     expect(committed.undoDepth).toBe(initialState.undoDepth + 1);
     expect(committed.packageIntentDirection).toBeNull();
+    expect(committed.skippedIntents).toEqual([
+      { packageId: `${packageId}_unknown`, reason: 'package-unknown' },
+      { packageId: fixturePackageId(4), reason: 'core-incompatible' },
+    ]);
     expect(packageIntentSelections(committed).map(({ packageId: id }) => id))
       .toEqual([fixturePackageId(1), fixturePackageId(2)]);
     expect(committed.projection.packages).toContainEqual(expect.objectContaining({
@@ -2560,11 +2635,14 @@ describe('Workshop preview Worker runtime', () => {
   });
 
   it.each([
-    ['missing', 'PACKAGE_SELECTION_INVALID'],
-    ['tampered', 'RELEASE_DOCUMENT_CLOSURE_INVALID'],
+    ['missing', { code: 'PACKAGE_SELECTION_INVALID', reason: 'document-reply-mismatched' }],
+    ['tampered', {
+      code: 'RELEASE_DOCUMENT_CLOSURE_INVALID', reason: 'document-verification-failed',
+      failureId: expect.any(String), exception: { causes: [{ message: expect.stringContaining('sha256-mismatch') }] },
+    }],
   ] as const)('restores an update checkpoint when a transitive ReleaseDocument is %s', async (
     failure,
-    expectedCode,
+    expected,
   ) => {
     const snapshotId = `snapshot_package_update_${failure}`;
     const { fixture, harness, initialState } = await prepareInstalledPackageUpdate(
@@ -2598,7 +2676,7 @@ describe('Workshop preview Worker runtime', () => {
     });
     expect(rejected.at(-1)).toMatchObject({
       kind: 'error',
-      failure: { code: expectedCode, diagnostic: { stage: 'release-document-load' } },
+      failure: { ...expected, diagnostic: { stage: 'release-document-load' } },
     });
     expect(rejected.some(({ kind }) => kind === 'state')).toBe(false);
 
@@ -3524,6 +3602,12 @@ describe('Workshop preview Worker runtime', () => {
         reason: 'unsupported-schema',
       }),
     }));
+    // The page reports the same record, and a later action does not repeat it.
+    expect(responses.at(-1)).toMatchObject({ incompleteCheck: {
+      failureId: reportedFailures.at(-1)?.failureId, reason: 'unsupported-schema',
+      exception: { name: 'LocalPreviewSolverRejectionError' },
+    } });
+    expect((await harness.send({ kind: 'undo' })).at(-1)).not.toHaveProperty('incompleteCheck');
     harness.runtime.dispose();
   });
 

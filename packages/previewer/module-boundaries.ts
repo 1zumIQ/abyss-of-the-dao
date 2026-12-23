@@ -54,6 +54,7 @@ export default {
     'previewer.domain': [
       'card-data.character-pool-dlc',
       'card-data.bundles',
+      'card-data.card-originals',
       'card-data.character-pools',
       'rules.entry',
       'content.workshop-identity',
@@ -122,6 +123,7 @@ export default {
     'previewer.worker': [
       'card-data.character-pool-dlc',
       'card-data.bundles',
+      'card-data.card-originals',
       'content.workshop-identity',
       'crypto.errors',
       'domain.card-manifest',

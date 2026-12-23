@@ -23,7 +23,7 @@ import type { bindInstalledReplacements, WorkshopPreviewReplacementSession } fro
 import type { ReleaseDocumentFetchPlan, WorkshopPreviewWorkerRequest } from './protocol';
 import { workshopPreviewEvidenceSelections } from './runtime-actual-state';
 import { CardAnalysisError, PackageSelectionError } from './runtime-errors';
-import type { PendingProposalCommit } from './runtime-proposal';
+import { withPoolFallback, type PendingProposalCommit } from './runtime-proposal';
 import type { WorkshopPreviewRegistryState } from './runtime-registry';
 
 type FetchResource = Readonly<ReleaseDocumentFetchPlan['resources'][number]>;
@@ -184,13 +184,13 @@ export class WorkshopPreviewReleaseDocuments {
       const release = pkg && lookup.release(pkg, selection.version);
       // Missing history is diagnosed on its declaration, not as an invalid selection.
       if (history && (!release || !('releaseDocument' in release))) continue;
-      if (!release) throw new PackageSelectionError();
+      if (!release) throw new PackageSelectionError('release-unavailable');
       selections.push(selection);
       missing.push(selection);
       if (!('releaseDocument' in release)) continue;
       bytes += release.releaseDocument.byteLength;
       const url = registryContentUrl(registry.descriptor.contentBaseUrl, release.releaseDocument.pathname);
-      if (url === null) throw new PackageSelectionError();
+      if (url === null) throw new PackageSelectionError('release-unavailable');
       resources.push(Object.freeze({
         packageId: selection.packageId,
         version: selection.version,
@@ -225,16 +225,16 @@ export function matchReleaseDocumentReply(
 ) {
   if (!pending || pending.requestId !== request.requestId || pending.sessionEpoch !== sessionEpoch
     || pending.registry !== registry || (request.kind === 'complete-actual-release-documents') !== (pending.proposal === null)) {
-    throw new PackageSelectionError();
+    throw new PackageSelectionError('document-reply-mismatched');
   }
   if (request.kind === 'release-document-load-failed') {
-    if (!pending.proposal?.fallback) throw new PackageSelectionError();
-    return { action: pending.proposal, fallback: pending.proposal.fallback } as const;
+    if (!pending.proposal?.fallback) throw new PackageSelectionError('document-reply-mismatched');
+    return { action: pending.proposal, fallback: withPoolFallback(pending.proposal.fallback, { reason: request.reason }) } as const;
   }
-  if (pending.resources.length !== request.documents.length) throw new PackageSelectionError();
+  if (pending.resources.length !== request.documents.length) throw new PackageSelectionError('document-reply-mismatched');
   const documents = request.documents.map(({ bytes }, index) => {
     const { packageId, version, byteLength } = pending.resources[index]!;
-    if (bytes.byteLength !== byteLength) throw new PackageSelectionError();
+    if (bytes.byteLength !== byteLength) throw new PackageSelectionError('document-reply-mismatched');
     return { packageId, version, bytes };
   });
   return { pending, documents } as const;

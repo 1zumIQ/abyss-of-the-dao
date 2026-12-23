@@ -33,6 +33,7 @@ import {
   resolveLocalEntryEffectiveEnabledV1,
   type LocalExecutionGatesV1,
 } from './local-snapshot';
+import { poolFallbackReasons } from './errors';
 import { localPreviewSolverProfile } from '@daoyuan/previewer/resolver-profile';
 import {
   localPreviewResolutionReasonSchemaV1,
@@ -185,8 +186,16 @@ export type LocalPreviewBundle = ReadonlyData<z.infer<typeof localPreviewBundleS
 
 export const poolPlanSchema = z.enum(['suggested', 'static']);
 
+/** Why an optional read was left out; the ID names the Worker's record of a failure it met itself. */
+export const poolFallbackSchema = z.object({
+  reason: z.enum(poolFallbackReasons),
+  failureId: z.uuid().optional(),
+});
+
 export type LocalPreviewProposalSnapshotV1 = Readonly<{
   poolPlan?: z.infer<typeof poolPlanSchema>;
+  /** Set while the last plan went without the change; the next plan asks again. */
+  poolFallback?: z.infer<typeof poolFallbackSchema>;
   actual: LocalPreviewActualStateV1 | null;
   core: LocalPreviewProposedCoreV1 | null;
   packages: readonly LocalPreviewProposedPackageV1[];
@@ -383,17 +392,19 @@ export type LocalPreviewDirectSwitchActionV1 = z.infer<
   typeof localPreviewDirectSwitchActionSchemaV1
 >;
 
-type LocalPreviewProposalInvariantErrorCode =
-  | 'ACTION_INVALID'
-  | 'ACTION_ID_REUSED'
-  | 'CARD_CONTEXT_UNSUPPORTED'
-  | 'NODE_UNKNOWN'
-  | 'PACKAGE_ALREADY_SELECTED'
-  | 'NODE_REQUIRED'
-  | 'NODE_NOT_EDITABLE'
-  | 'ENTRY_UNKNOWN'
-  | 'ENTRY_NOT_EDITABLE'
-  | 'RESOLUTION_RESULT_INVALID';
+export const localPreviewProposalInvariantCodes = [
+  'ACTION_INVALID',
+  'ACTION_ID_REUSED',
+  'CARD_CONTEXT_UNSUPPORTED',
+  'NODE_UNKNOWN',
+  'PACKAGE_ALREADY_SELECTED',
+  'NODE_REQUIRED',
+  'NODE_NOT_EDITABLE',
+  'ENTRY_UNKNOWN',
+  'ENTRY_NOT_EDITABLE',
+  'RESOLUTION_RESULT_INVALID',
+] as const;
+type LocalPreviewProposalInvariantErrorCode = typeof localPreviewProposalInvariantCodes[number];
 
 export class LocalPreviewProposalInvariantError extends Error {
   constructor(readonly code: LocalPreviewProposalInvariantErrorCode, options?: ErrorOptions) {

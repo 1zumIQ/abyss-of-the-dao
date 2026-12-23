@@ -93,6 +93,7 @@ export function entityPreviewerKind(
             identity: builtinWorldbookIdentity(capture.sourceId, entry.sourceBinding.sourceName, entry.defaultEnabled),
           }) as WorkshopEntryPatchJson;
         } catch {
+          // A record no Entry Content projects to has no original.
           return null;
         }
       },

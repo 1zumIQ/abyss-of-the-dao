@@ -130,20 +130,20 @@ export type HydratedReleaseDocumentClosureV1 =
     status: 'unverified-withdrawn';
   }>);
 
-type ReleaseDocumentClosureHydrationFailureReason =
-  | 'duplicate-selection'
-  | 'index-verification-required'
-  | 'selection-not-in-snapshot'
-  | 'duplicate-document'
-  | 'missing-document'
-  | 'unexpected-document'
-  | 'document-verification-failed';
+export const releaseDocumentClosureHydrationFailureReasons = [
+  'duplicate-selection',
+  'index-verification-required',
+  'selection-not-in-snapshot',
+  'duplicate-document',
+  'missing-document',
+  'unexpected-document',
+  'document-verification-failed',
+] as const;
+type ReleaseDocumentClosureHydrationFailureReason = typeof releaseDocumentClosureHydrationFailureReasons[number];
 
 /**
- * Deliberately contains no package identity, locator, wire bytes, or nested
- * verifier cause. Those values are public today, but keeping this boundary
- * opaque prevents a future local-content caller from accidentally widening
- * the browser privacy contract.
+ * Names no package identity, locator or wire bytes. A failed verification
+ * keeps the verifier's own error as its cause.
  */
 export class ReleaseDocumentClosureHydrationError extends Error {
   readonly code = 'RELEASE_DOCUMENT_CLOSURE_INVALID' as const;
@@ -161,8 +161,8 @@ type HydratableSelection = Readonly<{
   availability: RegistryReleaseAvailability;
 }>;
 
-function fail(reason: ReleaseDocumentClosureHydrationFailureReason): never {
-  throw new ReleaseDocumentClosureHydrationError(reason);
+function fail(reason: ReleaseDocumentClosureHydrationFailureReason, options?: ErrorOptions): never {
+  throw new ReleaseDocumentClosureHydrationError(reason, options);
 }
 
 const releaseIndexes = new WeakMap<
@@ -317,8 +317,8 @@ export async function hydrateExactReleaseDocumentClosureV1(input: Readonly<{
         selection.version,
         documentInput,
       );
-    } catch {
-      fail('document-verification-failed');
+    } catch (cause) {
+      fail('document-verification-failed', { cause });
     }
 
     const document = verified.wire;
