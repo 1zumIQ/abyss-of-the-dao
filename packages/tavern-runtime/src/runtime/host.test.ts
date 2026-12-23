@@ -3708,7 +3708,7 @@ describe('Workshop Tavern parent host', () => {
     api.registerBridge(registration('release-1'));
     expect(modal?.hidden).toBe(false);
     expect(modal?.querySelector('iframe')).toBeNull();
-    expect(modal?.textContent).toContain('Workshop reloaded');
+    expect(modal?.textContent).toContain('Workshop updated. Click Reload to continue.');
     const reload = screen.getByRole('button', { name: tavernText('Reload') });
     reload.click();
     const reloadedFrame = await findWorkshopFrame();

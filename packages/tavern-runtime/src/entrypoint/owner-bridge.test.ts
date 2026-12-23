@@ -1401,7 +1401,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       await host.events.emit('chat_id_changed', page.chatId);
       expect(changes).toEqual(['chat-1']);
       expect(toasts).toEqual([{
-        message: expect.stringContaining('Click here to refresh'),
+        message: expect.stringContaining('Click to refresh'),
         options: expect.objectContaining({ timeOut: 0, onclick: expect.any(Function) }),
       }]);
 
