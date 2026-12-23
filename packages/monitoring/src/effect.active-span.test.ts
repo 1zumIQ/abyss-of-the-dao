@@ -117,7 +117,7 @@ describe('withFailurePhase in a sampled trace', () => {
     expect(span('dpop_request_authentication')).toMatchObject({
       failed: false, attributes: { 'daoyuan.reason': 'proof-replayed' },
     });
-    expect(span('registry_read').attributes).toEqual({});
+    expect(span('registry_read').attributes).toBeUndefined();
   });
 
   effectIt.effect('times the phase on the caller\'s clock', () => Effect.gen(function* () {
