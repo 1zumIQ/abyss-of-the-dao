@@ -2,7 +2,7 @@
 import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 
-import { portStep } from '@daoyuan/effect-kit/ports';
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { translate, type Locale } from '@daoyuan/i18n/core';
 import type { FailureOutcome } from '@daoyuan/monitoring/failure-facts';
@@ -15,7 +15,7 @@ import {
   type WorkshopExchangeFailure,
   type WorkshopRequestReport,
 } from '@daoyuan/workshop-client/data';
-import { workshopClientFailureDetails } from '@daoyuan/workshop-observability/browser-reporter';
+import { reportUnfiledWorkshopClientFailure, workshopClientFailureDetails } from '@daoyuan/workshop-observability/browser-reporter';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
 import { messages } from './messages';
@@ -161,32 +161,40 @@ export function workshopMutationFailureDetails(
 /** A page state its own code raised without a request, such as a missing sign-in. */
 const PAGE_DATA_STATE: WorkshopRequestReport = { subsystem: 'observability', operation: 'show_page_data' };
 
-/** Copyable facts of a failed Workshop data read, as its client filed it. */
-export function workshopDataFailureDetails(error: unknown): WorkshopFailureDetailsData | null {
-  return error instanceof WorkshopDataError
-    ? workshopClientFailureDetails(error, workshopRequestFailureContext(error, PAGE_DATA_STATE, {
-      status: error.status,
-      code: error.code,
-      failureId: error.failureId,
-    }))
-    : null;
+/**
+ * Copyable facts of a failed read, as its client filed it, whichever client
+ * that is. A failure nothing named, such as a page's own exception, still
+ * copies its cause chain.
+ */
+export function workshopDataFailureDetails(error: unknown): WorkshopFailureDetailsData {
+  return workshopClientFailureDetails(error, error instanceof WorkshopDataError
+    ? workshopRequestFailureContext(error, PAGE_DATA_STATE, error)
+    : PAGE_DATA_STATE);
 }
 
-/** Keeps a committed command distinct from a later projection refresh. */
-export function refreshWorkshopProjection(
-  refresh?: () => void | Promise<unknown>,
-): Promise<boolean> {
-  return runPromise(refreshWorkshopProjectionEffect(refresh));
-}
+/** A refresh whose own code failed, outside any request its client filed. */
+const REFRESH_PROJECTION: WorkshopRequestReport = { subsystem: 'observability', operation: 'refresh_projection' };
 
-function refreshWorkshopProjectionEffect(refresh?: () => void | Promise<unknown>): Effect.Effect<boolean> {
-  if (!refresh) return Effect.succeed(true);
-  return portStep(refresh).pipe(
-    Effect.as(true),
-    // A failed refresh only marks the committed command's view stale; the refresh reports its own failure.
-    Effect.orElseSucceed(() => false),
-  );
-}
+/** How the reload behind a committed command ended; a failed one keeps the read's own error. */
+export type WorkshopProjectionRefresh = Readonly<{ ok: true }> | Readonly<{ ok: false; error: unknown }>;
+
+/**
+ * Keeps a committed command distinct from a later projection refresh. A failed
+ * refresh only marks the command's view stale: its surface shows `error`, which
+ * the read filed, and offers the read again.
+ */
+export const refreshWorkshopProjection = promiseFunction(Effect.fn('workshop-client.refresh-projection')(
+  function* (refresh?: () => void | Promise<unknown>) {
+    if (refresh === undefined) return { ok: true } as WorkshopProjectionRefresh;
+    return yield* portStep(refresh).pipe(Effect.match({
+      onSuccess: (): WorkshopProjectionRefresh => ({ ok: true }),
+      onFailure: (error): WorkshopProjectionRefresh => {
+        reportUnfiledWorkshopClientFailure(error, REFRESH_PROJECTION);
+        return { ok: false, error };
+      },
+    }));
+  },
+));
 
 type MutationExchangeFailure = WorkshopExchangeFailure<z.infer<typeof workshopMutationErrorSchema>>;
 

@@ -71,6 +71,17 @@ export function setWorkshopClientWatermarkReporter(reporter: WorkshopClientWater
 /** Reports locally, then remotely once per error while consent allows it. Returns the failure ID. */
 export const reportWorkshopClientFailure = reports.report;
 
+/**
+ * Reports a failure that reached a surface without its owner filing it, such
+ * as a bug in the code around a request. One an owner already filed, reported
+ * or only noted, keeps that decision, and an abort is no failure.
+ */
+export function reportUnfiledWorkshopClientFailure(error: unknown, context: WorkshopClientFailureContext): void {
+  if (reports.contextOf(error) !== undefined) return;
+  if (error instanceof DOMException && error.name === 'AbortError') return;
+  reports.report(error, context);
+}
+
 /** Names a failure its owner does not report, such as an expected rejection, for the surface that shows it. */
 export const noteWorkshopClientFailure = reports.note;
 

@@ -12,10 +12,10 @@ import {
   workshopDataFailureDetails,
   workshopMutationFailureDetails,
 } from './client-http';
-import { requestWorkshopData } from '@daoyuan/workshop-client/data';
+import { requestWorkshopData, WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { messages } from './messages';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
-import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import { noteWorkshopClientFailure, setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 
 const t = (key: keyof typeof messages.en, locale: Locale = 'en') => translate(messages, locale, key);
@@ -123,12 +123,20 @@ describe('Workshop shell mutation HTTP errors', () => {
   });
 
   it('reports refresh failure without reclassifying a committed command', async () => {
-    expect(await refreshWorkshopProjection()).toBe(true);
-    expect(await refreshWorkshopProjection(vi.fn().mockResolvedValue(undefined)))
-      .toBe(true);
-    expect(await refreshWorkshopProjection(vi.fn().mockRejectedValue(
-      new Error('private refresh detail'),
-    ))).toBe(false);
+    const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+    setWorkshopClientRemoteReporter(reporter);
+    const read = new WorkshopDataError('http-status', 'refused', 404);
+    noteWorkshopClientFailure(read, { subsystem: 'review', operation: 'get_submission' });
+    const defect = new TypeError('private refresh detail');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    expect(await refreshWorkshopProjection()).toEqual({ ok: true });
+    expect(await refreshWorkshopProjection(async () => undefined)).toEqual({ ok: true });
+    // The read's client filed its own failure; a bug around it is reported here.
+    expect(await refreshWorkshopProjection(async () => { throw read; })).toEqual({ ok: false, error: read });
+    expect(await refreshWorkshopProjection(() => { throw defect; })).toEqual({ ok: false, error: defect });
+    expect(reporter.reports.map(({ error }) => error)).toEqual([defect]);
+    expect(log).toHaveBeenCalledOnce();
   });
 
   it('claims no refusal for a server error that does not state its outcome', () => {
@@ -265,7 +273,7 @@ describe('Workshop shell mutation HTTP errors', () => {
       const details = workshopDataFailureDetails(error);
 
       expect(details).toMatchObject({ failureId, operation: 'get_dashboard_page', httpStatus: 503, requestId: '8f3a1b2c3d4e5f60-NRT' });
-      await expect(details?.upload?.()).resolves.toBe('sent');
+      await expect(details.upload?.()).resolves.toBe('sent');
       expect(reporter.reports.at(-1)?.failure).toMatchObject({
         failureId, subsystem: 'authoring', operation: 'get_dashboard_page', endpoint: '/workshop/api/drafts',
       });
@@ -279,6 +287,41 @@ describe('Workshop shell mutation HTTP errors', () => {
       }), { status: 404, headers: { 'X-DaoYuan-Failure-Id': failureId } }));
 
       expect(workshopDataFailureDetails(error)).toMatchObject({ failureId, httpStatus: 404, upload: null });
+      expect(reporter.reports).toEqual([]);
+    });
+
+    it.each([
+      ['a proxy page', new Response('<html>', { status: 403 }), true],
+      ['an unknown envelope', Response.json({ schemaVersion: 9 }, { status: 409 }), true],
+      ['the edge rate limit', new Response('error code: 1015', { status: 429 }), false],
+    ])('tells a server refusal from %s', async (_answer, response, reported) => {
+      const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+      setWorkshopClientRemoteReporter(reporter);
+
+      await failedRead(response);
+
+      expect(reporter.reports).toHaveLength(reported ? 1 : 0);
+    });
+
+    it('stays quiet when the caller or the page gives the request up', async () => {
+      const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+      setWorkshopClientRemoteReporter(reporter);
+      const page = new EventTarget();
+      vi.stubGlobal('addEventListener', page.addEventListener.bind(page));
+      vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page));
+      const caller = new AbortController();
+      const endings = [
+        () => caller.abort(),
+        () => page.dispatchEvent(new Event('pagehide')),
+      ];
+
+      for (const end of endings) {
+        vi.stubGlobal('fetch', async () => { end(); throw new DOMException('Aborted', 'AbortError'); });
+        await expect(requestWorkshopData('/workshop/api/drafts', z.unknown(), { subsystem: 'authoring', operation: 'get_draft' }, {
+          ...(end === endings[0] ? { signal: caller.signal } : {}),
+        })).rejects.toMatchObject({ reason: 'request-failed' });
+      }
+
       expect(reporter.reports).toEqual([]);
     });
 

@@ -183,7 +183,7 @@ describe('Workshop browser Auth provider', () => {
       await waitFor(() => expect(result.current.dialog).toMatchObject({
         kind: 'consumer',
         consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-        initialErrorKey: 'permissionMissing',
+        initialError: PERMISSION_MISSING,
       }));
       expect(outcome.value).toBeUndefined();
     });
@@ -285,7 +285,7 @@ describe('Workshop browser Auth provider', () => {
               {...(auth.dialog.kind === 'consumer'
                 ? {
                     consumerPolicyId: auth.dialog.consumerPolicyId,
-                    initialErrorKey: auth.dialog.initialErrorKey,
+                    initialError: auth.dialog.initialError,
                     onConsumerAuthorized: auth.completeConsumerAuthorization,
                   }
                 : {})}

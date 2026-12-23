@@ -24,7 +24,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-import { AdministrationNotice, type AdministrationNoticeState } from '../actions/administration-notice';
+import { AdministrationNotice, reloadedAdministrationNotice, type AdministrationNoticeState } from '../actions/administration-notice';
 import { useAdministrationMutation } from '../actions/administration-mutation';
 import {
   AdministrationCoverMark,
@@ -37,7 +37,13 @@ import {
   AdministrationToolbar,
 } from '../administration-list';
 import { formatAdministrationDateTime } from '../format';
-import { retryWikiRun, selectWikiEntryRevision, useWikiRun } from './client';
+import {
+  retryWikiRun,
+  selectWikiEntryRevision,
+  useWikiRun,
+  WIKI_ENTRY_REVISION_REPORT,
+  WIKI_RUN_RETRY_REPORT,
+} from './client';
 import { messages } from './messages';
 import { useWikiNumber, useWikiReason, WikiChipFilter, WikiTabs } from './wiki-destination';
 import './wiki.css';
@@ -109,12 +115,11 @@ function RunOutcomes({ run, actionsDisabled, onReadModelChanged }: Readonly<{
         operationId, base, action: { type: 'accept_generated_summary', runId: run.runId },
       })));
       if (result.status === 'committed') {
-        const reloaded = yield* awaitPort(result.reloaded);
-        setNotice({
-          tone: reloaded && result.value.publication === 'started' ? 'success' : 'error',
-          text: selectMessage(messages, !reloaded ? 'queue.reloadFailed'
-            : result.value.publication === 'started' ? 'runs.proposalAccepted' : 'runs.proposalPublicationPending'),
-        });
+        const started = result.value.publication === 'started';
+        setNotice(reloadedAdministrationNotice(yield* awaitPort(result.reloaded), {
+          tone: started ? 'success' : 'error',
+          text: selectMessage(messages, started ? 'runs.proposalAccepted' : 'runs.proposalPublicationPending'),
+        }, { reloadFailed: selectMessage(messages, 'queue.reloadFailed'), report: WIKI_ENTRY_REVISION_REPORT }));
       } else if (result.status !== 'ignored') {
         setNotice({ tone: 'error', text: selectMessage(messages, 'runs.proposalAcceptFailed'), error: result.error });
       }
@@ -268,12 +273,10 @@ export function WikiRuns({
         const reloaded = yield* awaitPort(outcome.reloaded);
         setNotice(outcome.value.status !== 'ready'
           ? { tone: 'error', text: selectMessage(messages, 'runs.retryUnavailable') }
-          : !reloaded
-            ? { tone: 'error', text: selectMessage(messages, 'queue.reloadFailed') }
-            : {
-              tone: 'success',
-              text: selectMessage(messages, 'runs.retried', { count: String(started) }),
-            });
+          : reloadedAdministrationNotice(reloaded, {
+            tone: 'success',
+            text: selectMessage(messages, 'runs.retried', { count: String(started) }),
+          }, { reloadFailed: selectMessage(messages, 'queue.reloadFailed'), report: WIKI_RUN_RETRY_REPORT }));
       } else if (outcome.status !== 'ignored') {
         setNotice({ tone: 'error', text: selectMessage(messages, 'runs.retryFailed'), error: outcome.error });
       }

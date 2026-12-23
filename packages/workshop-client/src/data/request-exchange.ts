@@ -39,6 +39,10 @@ export type WorkshopRequestFailureFacts = Readonly<{
   lifetime?: RequestLifetimeFacts;
   /** The write's known state effect; absent for a read. */
   outcome?: FailureOutcome;
+  /** The caller aborted the request, so nothing failed. */
+  cancelled?: boolean;
+  /** An error status arrived without the server's own error envelope, such as a proxy's page. */
+  unrecognized?: boolean;
 }>;
 
 /** How long a request ran and whether its page was hidden, in the words records are searched by. */
@@ -73,10 +77,23 @@ export function workshopRequestFailureContext(
 }
 
 /**
- * Files a failed request once, under the caller's operation. A definite 4xx
- * is the server's answer, so it is only named for the surface that shows it;
- * no answer, a server error, an unreadable success or an unknown write
- * outcome is reported.
+ * Whether a failed request is nobody's fault to look at: its caller or its page
+ * gave it up, or the server refused it with a definite 4xx. A 4xx in someone
+ * else's words is no such refusal, except the edge's rate limit, which has no
+ * envelope to answer with.
+ */
+function isExpectedRequestFailure(
+  { status, outcome, lifetime, cancelled = false, unrecognized = false }: WorkshopRequestFailureFacts,
+): boolean {
+  if (cancelled || lifetime?.pageHidden === true) return true;
+  return status !== null && status >= 400 && status < 500 && outcome !== 'unknown'
+    && (!unrecognized || status === 429);
+}
+
+/**
+ * Files a failed request once, under the caller's operation. An expected
+ * failure is only named for the surface that shows it; every other one is
+ * reported.
  */
 export function recordWorkshopRequestFailure(
   error: unknown,
@@ -84,9 +101,7 @@ export function recordWorkshopRequestFailure(
   facts: WorkshopRequestFailureFacts,
 ): void {
   const context = workshopRequestFailureContext(error, report, facts);
-  const answered = facts.status !== null && facts.status >= 400 && facts.status < 500
-    && facts.outcome !== 'unknown';
-  if (answered) noteWorkshopClientFailure(error, context);
+  if (isExpectedRequestFailure(facts)) noteWorkshopClientFailure(error, context);
   else reportWorkshopClientFailure(error, context, { logToConsole: false });
 }
 
@@ -202,6 +217,8 @@ export function exchangeWorkshopJson<Value, Rejection, Failure>(input: Readonly<
       ...failure,
       code: code ?? null,
       ...(outcome === undefined ? {} : { outcome }),
+      cancelled: input.init.signal?.aborted === true,
+      unrecognized: failure.status !== null && failure.rejection === null,
     });
     return Effect.fail(error);
   })));

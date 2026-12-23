@@ -614,8 +614,10 @@ Workshop emitter is `@daoyuan/workshop-observability/browser-reporter`; it impor
 no SDK and can be used by browser-safe Registry code. Workshop's
 `platform/observability/client` loader still owns lazy SDK initialization. HTTP adapters forward diagnostics without adding console
 output. A rejected Workshop data fetch keeps its original error and records the
-path without its query, milliseconds until rejection and whether `pagehide`
-fired while it was pending. A later UI report reuses the same diagnostic ID and logs once; remote
+path without its query and milliseconds until rejection. A request its caller
+aborted, or one whose page fired `pagehide` while it was pending, is only named
+for the surface that may still show it. A 4xx without the server's own error
+envelope, such as a proxy's page, is reported; the edge's 429 is not. A later UI report reuses the same diagnostic ID and logs once; remote
 capture and local logging are deduplicated separately. Wiki modal asset failures
 belong to the existing UI diagnostic hook, which includes the resource identity;
 the HTTP reader preserves the cause without reporting ahead of that owner.

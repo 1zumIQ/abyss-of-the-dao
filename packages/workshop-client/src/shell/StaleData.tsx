@@ -1,6 +1,8 @@
 'use client';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { TriangleAlert } from 'lucide-react';
+import { workshopDataFailureDetails } from './client-http';
+import { FailureDetails } from './FailureDetails';
 import { messages } from './messages';
 
 
@@ -10,7 +12,8 @@ import { Button } from '@daoyuan/ui/button';
 
 /**
  * A failed refresh keeps the last content readable and pauses its actions; clearing the error resumes
- * it without remounting. A warning note above the content says how old it is and offers a retry.
+ * it without remounting. A warning note above the content says how old it is and offers a retry and
+ * the failed read's copyable details.
  */
 export function StaleData({
   children,
@@ -50,22 +53,25 @@ export function StaleData({
 
   return (
     <>
-      <div
-        className={active ? 'c-workshop-stale-data__status' : 'c-workshop-stale-data__status c-workshop-stale-data__status--idle'}
-        role="status"
-      >
-        {active ? (
-          <p className="c-workshop-note" data-tone="warning" id={descriptionId}>
-            <TriangleAlert aria-hidden="true" className="c-workshop-note__icon" />
-            <span className="c-workshop-note__text">
-              {time ? <>{translateCopy("stalenote.showingFrom", { subject, time })} </> : null}
-              {description}
+      <div className={active ? 'c-workshop-stale-data__status' : 'c-workshop-stale-data__status c-workshop-stale-data__status--idle'}>
+        <div className={active ? 'c-workshop-note' : undefined} data-tone="warning">
+          {active ? <TriangleAlert aria-hidden="true" className="c-workshop-note__icon" /> : null}
+          <div className="c-workshop-note__text">
+            {/* Mounted while idle, so assistive technology announces the note when it appears. */}
+            <span id={descriptionId} role="status">
+              {active ? <>
+                {time ? <>{translateCopy("stalenote.showingFrom", { subject, time })} </> : null}
+                {description}
+              </> : null}
             </span>
+            {active ? <FailureDetails {...workshopDataFailureDetails(error)} line /> : null}
+          </div>
+          {active ? (
             <Button onClick={() => { void onRetry(); }} size="sm" type="button" variant="outline">
               {translateCopy("stalenote.retry")}
             </Button>
-          </p>
-        ) : null}
+          ) : null}
+        </div>
       </div>
       <fieldset
         aria-describedby={active ? descriptionId : undefined}

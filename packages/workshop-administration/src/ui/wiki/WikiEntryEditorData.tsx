@@ -40,7 +40,7 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { useAdministrationMutation } from '../actions/administration-mutation';
-import { AdministrationNotice, type AdministrationNoticeState } from '../actions/administration-notice';
+import { AdministrationNotice, reloadedAdministrationNotice, type AdministrationNoticeState } from '../actions/administration-notice';
 import { AdministrationPage } from '../admin-page';
 import { AdministrationDataState, isAdministrationRecordMissing } from '../data/AdministrationDataState';
 import { messages as dataMessages } from '../data/messages';
@@ -303,11 +303,16 @@ function WikiEntryEditor({
         case 'failed':
           setFeedback(notice('error', 'notice.failed', outcome.error));
           return;
-        case 'committed':
+        case 'committed': {
           selected(outcome.value.revisionId);
-          setFeedback(notice('success', outcome.value.publication === 'started' ? 'notice.saved' : 'notice.savedNotStarted'));
+          const saved = notice('success', outcome.value.publication === 'started' ? 'notice.saved' : 'notice.savedNotStarted');
+          setFeedback(saved);
           // The revision is selected; only the page could not follow it.
-          if (!(yield* portStep(() => outcome.reloaded))) setFeedback(notice('error', 'notice.savedReloadFailed'));
+          setFeedback(reloadedAdministrationNotice(yield* portStep(() => outcome.reloaded), saved, {
+            reloadFailed: selectMessage(messages, 'notice.savedReloadFailed'),
+            report: WIKI_ENTRY_REVISION_REPORT,
+          }));
+        }
       }
     }));
   }

@@ -186,7 +186,7 @@ export function PackageActions({ item, disabled = false, canDelete = true }: Pac
           authoringDataInvalidations.packageChanged()
             .map((key) => mutate(key)),
         )));
-        if (!refreshed) {
+        if (!refreshed.ok) {
           // The deletion committed; only the list refresh failed.
           setMessage({
             messageKey: "dashboardpackageactions.theWorkWasDeletedButTheWorkListCould",
