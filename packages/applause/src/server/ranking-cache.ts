@@ -35,6 +35,7 @@ const APPLAUSE_ACTIVE_REGISTRY_FINGERPRINT = createHash('sha256')
   .update(ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => characterId).join(','))
   .digest('hex');
 
+/** Rejects when the Runtime Cache cannot answer; its reader decides what an outage means. */
 export interface ApplauseRankingSnapshotCache {
   getWeekly(weekId: string, closed?: boolean): Promise<ApplauseWeeklySnapshot | undefined>;
   setWeekly(snapshot: ApplauseWeeklySnapshot): Promise<void>;
@@ -124,25 +125,13 @@ export function createApplauseRankingCache(options: {
       const ttl = cacheTtlSeconds(snapshot, closed);
       if (ttl < 1) return Effect.void;
       const encoded = encodeRankingSnapshot(snapshot);
-      return portStep(() => options.cache.set(key, encoded, {
-        name,
-        tags,
-        ttl,
-      })).pipe(
-        // The cache's contract is best effort: a refused or unavailable Runtime Cache put (no
-        // Workers cache outside a request) only costs the next miss one Redis read.
-        Effect.ignore,
-      );
+      return portStep(() => options.cache.set(key, encoded, { name, tags, ttl }));
     }));
   }
 
-  /** A cache miss, an unreadable entry and an unavailable cache all read as no snapshot. */
+  /** A miss and an entry `accept` refuses read as no snapshot. */
   function get<T>(key: string, accept: (value: unknown) => T | undefined): Promise<T | undefined> {
-    return runPromise(portStep(() => options.cache.get(key)).pipe(
-      Effect.flatMap((value) => Effect.try(() => accept(value))),
-      // Runtime Cache is a cost optimization: any failure here is a miss that reads Redis.
-      Effect.orElseSucceed(() => undefined),
-    ));
+    return runPromise(Effect.map(portStep(() => options.cache.get(key)), accept));
   }
 
   return {

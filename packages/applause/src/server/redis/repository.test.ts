@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { getBeijingPeriods } from '@daoyuan/applause/domain';
 import {
-  ApplauseStorageError,
   RedisApplauseRepository,
 } from './repository';
 import {
@@ -209,10 +208,21 @@ describe('RedisApplauseRepository', () => {
     }));
     const store = repository({} as never, 'development', execute);
     const increments = [{ characterId: 62, delta: 1 }];
-    await expect(store.apply(increments, periods, account)).rejects.toMatchObject({ cause });
+    await expect(store.apply(increments, periods, account)).rejects.toMatchObject({
+      reason: 'timeout', cause, workload: { characterCount: 1 },
+    });
     expect(execute).toHaveBeenCalledOnce();
     await expect(store.apply(increments, periods, account)).resolves.toMatchObject({ kind: 'quota-rate-limited' });
     expect(execute).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [result({ kind: 'failure', reason: 'account-state-invalid' }), 'account-state-invalid'],
+    [result({ kind: 'failure' }), 'reply-invalid'],
+    ['OK', 'reply-invalid'],
+  ])('names why the script did not answer: %s', async (reply, reason) => {
+    const store = repository({} as never, 'development', vi.fn().mockResolvedValue(reply));
+    await expect(store.apply([{ characterId: 62, delta: 1 }], periods, account)).rejects.toMatchObject({ reason });
   });
 
   it.each([[-1], [1.5], [Number.MAX_SAFE_INTEGER + 1], ['01'], ['bad']])(
@@ -223,7 +233,7 @@ describe('RedisApplauseRepository', () => {
         hmget: async () => ({ [field]: stored }),
       } as never, 'preview');
       await expect(store.readPeriodRankings([1], 'week', periods.week))
-        .rejects.toBeInstanceOf(ApplauseStorageError);
+        .rejects.toMatchObject({ reason: 'stored-count-invalid', cause: expect.any(Error) });
     },
   );
 
@@ -236,7 +246,7 @@ describe('RedisApplauseRepository', () => {
     const store = repository({ hmget } as never);
 
     await expect(store.readRankings(characterIds, periods))
-      .rejects.toBeInstanceOf(ApplauseStorageError);
+      .rejects.toMatchObject({ reason: 'stored-count-invalid', cause: expect.any(Error) });
     expect(hmget).toHaveBeenCalledTimes(1);
   });
 });

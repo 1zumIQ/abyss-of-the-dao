@@ -7,7 +7,6 @@
     "src/app/composition/WikiScrollbarCompatibility.tsx": 1,
     "src/features/gallery/gallery-data.ts": 1,
     "src/features/rankings/rankings-board.ts": 1,
-    "src/platform/applause/runtime.ts": 1,
     "src/platform/catalog/dataset-search.ts": 2,
     "src/platform/catalog/page-refresh.ts": 1,
     "src/platform/providers/cloudflare/catalog-pointer/index.ts": 2,

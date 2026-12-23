@@ -5,7 +5,7 @@ export default {
     runtimeKind: (key) => key === './sentry' || key === './sentry-error-data' || key === './sentry-collection'
       || key === './redaction'
       || key === './browser-failure-reports' || key === './failure-facts' || key === './failure-grouping'
-      || key === './client-module' || key === './recorded-failures' || key === './request-failure'
+      || key === './client-module' || key === './recorded-failures' || key === './repeated-failures' || key === './request-failure'
       || key === './browser-failure-channel' || key === './request-lifetime' || key === './failure-limits' || key === './failure-reference'
       || key === './failure-report'
       || key === './expected-rejection' || key === './production-readiness-secret'

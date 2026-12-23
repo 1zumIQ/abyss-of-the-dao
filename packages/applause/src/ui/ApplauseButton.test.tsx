@@ -545,6 +545,7 @@ describe('ApplauseButton', () => {
   });
 
   it('rolls downward without a success pulse when a failed write is discarded', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const env: ApplauseClientEnvironment = {
       fetch: vi.fn(async (_input, init) => {
         // Keep weekly ranking unresolved (loading) so discarded writes settle to "…",
@@ -569,6 +570,7 @@ describe('ApplauseButton', () => {
       expect(feedback()).toHaveTextContent('…');
     });
     expect(screen.getByText("Applause unconfirmed; it may not have counted")).toBeInTheDocument();
+    expect(warn.mock.calls.map(([line]) => line)).toEqual(['[applause] Sending applause failed.']);
   });
 
   it('keeps only the actually clicked instance open while sharing the count', async () => {
