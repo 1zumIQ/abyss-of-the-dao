@@ -123,13 +123,28 @@ describe('runCli', () => {
 
     expect(envelope).toMatchObject({ status: 'blocked', missing: ['CLOUDFLARE_API_TOKEN'] });
     expect(envelope.reason).toContain('Provider login is missing');
+    expect(await readFile(join(repositoryRoot, envelope.logPath!), 'utf8'))
+      .toMatch(/^\[cli\] operation blocked: .*Provider login is missing/mu);
     expect(exitCodeFor(envelope.status)).toBe(2);
+  });
+
+  it('reports a bug as the failed operation and logs its stack beside the envelope', async () => {
+    const envelope = await cli(['test', 'fixture', '--mode', 'bug']);
+
+    expect(envelope).toMatchObject({ status: 'failed', reason: 'fixture bug' });
+    const log = await readFile(join(repositoryRoot, envelope.logPath!), 'utf8');
+    expect(log).toMatch(/TypeError: fixture bug\n\s+at .*tooling\/daoyuan-ops-cli\/src\/kernel\/testing\/fixture-operation\.ts/u);
+    expect(log).not.toContain(repositoryRoot);
   });
 
   it('fails operations that exit without reporting or leave a failing exit code', async () => {
     expect(await cli(['test', 'fixture', '--mode', 'exit'])).toMatchObject({
       status: 'failed',
-      reason: expect.stringContaining('exited with code 7'),
+      reason: 'Operation worker exited with code 7 before reporting a result',
+    });
+    expect(await cli(['test', 'fixture', '--mode', 'killed'])).toMatchObject({
+      status: 'failed',
+      reason: 'Operation worker was terminated by SIGKILL before reporting a result',
     });
     expect(await cli(['test', 'fixture', '--mode', 'exit-code'])).toMatchObject({
       status: 'failed',
@@ -149,6 +164,8 @@ describe('runCli', () => {
         { name: 'second', status: 'failed', detail: expect.stringContaining('second step broke') },
       ],
     });
+    expect(await readFile(join(repositoryRoot, envelope.logPath!), 'utf8'))
+      .toMatch(/^\[cli\] step second failed after \d+ ms: second step broke$/mu);
   });
 
   describe('on its deadline', () => {
@@ -209,7 +226,7 @@ describe('runCli', () => {
     });
     expect(await cli(['test', 'fixture', '--help'])).toMatchObject({
       status: 'passed',
-      data: { usage: 'daoyuan test fixture --mode <noisy|blocked|exit|hang|exit-code|composite|step-hang|step-release> [--secret-value <value>]' },
+      data: { usage: 'daoyuan test fixture --mode <noisy|blocked|bug|exit|killed|hang|exit-code|composite|step-hang|step-release> [--secret-value <value>]' },
     });
     expect(await cli(['schema', 'test', 'fixture'])).toMatchObject({
       status: 'passed',

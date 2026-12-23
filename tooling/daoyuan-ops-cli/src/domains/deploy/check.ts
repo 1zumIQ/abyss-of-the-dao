@@ -1,7 +1,6 @@
 import { relative } from 'node:path';
 
-import { blocked } from '@daoyuan/cli/operation';
-import { requireTargetEnvironmentFile, targetEnvironmentFileName } from '@daoyuan/cli/target';
+import { requireTargetEnvironmentFile } from '@daoyuan/cli/target';
 import { assertWorkersBuildArtifact } from '@daoyuan/workers-builds/artifact';
 import * as Effect from 'effect/Effect';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
@@ -9,7 +8,7 @@ import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 import { defineOperation } from '../../kernel/operation';
 import { provisionContext } from '../../kernel/provision-context';
 import { deployCheckContract } from './contract';
-import { blockingInvalidInput, invalidDeploymentVariables } from './deployment-input';
+import { blockingInvalidInput, readDeploymentInput } from './deployment-input';
 import { step } from '../../kernel/step';
 
 /**
@@ -31,12 +30,7 @@ export default defineOperation(deployCheckContract, Effect.fn('ops-cli.deploy.ch
     }
     const { readInput } = deploy;
     if (!readInput) return;
-    yield* portStep(() => readInput(target, app)).pipe(Effect.mapError((error) => (
-      // Any other failure can carry the offending value, so it is not chained.
-      blocked(`${worker.name} ${target} Cloudflare deployment input is incomplete or invalid`, {
-        missing: invalidDeploymentVariables(error) ?? [targetEnvironmentFileName(workspace, 'cloudflare', target)],
-      })
-    )));
+    yield* readDeploymentInput(worker.name, target, () => readInput(target, app));
   }));
   if (deploy.build) {
     yield* step(context, 'build', blockingInvalidInput(worker.name, target, () => deploy.build!(target, app)));

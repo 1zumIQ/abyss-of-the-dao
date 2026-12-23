@@ -67,7 +67,7 @@ describe('the Wiki Cloudflare client', () => {
     vi.stubGlobal('fetch', async () => new Response('<html>', { status: 502 }));
 
     await expect(runPromise(client.listKeys('wiki/'))).rejects.toMatchObject({
-      message: 'Cloudflare KV key listing failed (HTTP 502)',
+      message: 'Cloudflare KV key listing failed: HTTP 502, unexpected response body',
     });
   });
 });

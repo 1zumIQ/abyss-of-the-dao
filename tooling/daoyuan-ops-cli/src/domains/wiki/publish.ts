@@ -1,4 +1,5 @@
 import type { WikiPublicationProvision } from '@daoyuan/app-manifest/provisions';
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import type { OperationResult } from '@daoyuan/cli/operation';
 import { wikiDatasetKeys } from '@daoyuan/content/wiki-dataset';
 import * as Effect from 'effect/Effect';
@@ -136,8 +137,8 @@ export default defineOperation(wikiPublishContract, Effect.fn('ops-cli.wiki.publ
     Effect.map((instanceId): OperationResult => ({ status: 'passed', data: { ...data, publication: { state: 'started', instanceId } } })),
     Effect.catch((error) => Effect.succeed<OperationResult>({
       status: 'failed',
-      reason: `The selections are saved but unpublished: ${(error as Error).message}. `
-        + `Run wiki publish --target ${target} --apply again, or let the two-hour reconciliation run publish them.`,
+      reason: 'The selections are saved but unpublished. '
+        + `Run wiki publish --target ${target} --apply again, or let the two-hour reconciliation run publish them: ${formatCliFailure(error, 'unknown error')}`,
       data: { ...data, publication: { state: 'not-started', cause: 'start-failed' } },
     })),
   );

@@ -1,17 +1,27 @@
-import { blocked } from '@daoyuan/cli/operation';
+import { safeFailureCode, SYSTEM_ERROR_CODE } from '@daoyuan/cli/failure';
+import { blocked, failed } from '@daoyuan/cli/operation';
 import { InvalidDeploymentInputError } from '@daoyuan/cli/target';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-/** The variables an invalid deployment input names; `null` for any other failure. */
-export function invalidDeploymentVariables(error: unknown): readonly string[] | null {
-  return error instanceof InvalidDeploymentInputError ? error.variables : null;
+/** Runs one deploy step, turning invalid deployment input into `blocked` with the variables it names. */
+export function blockingInvalidInput<T>(
+  worker: string,
+  target: string,
+  step: () => Promise<T>,
+  otherFailure: (error: unknown) => unknown = (error) => error,
+): Effect.Effect<T, unknown> {
+  return portStep(step).pipe(Effect.mapError((error) => (error instanceof InvalidDeploymentInputError
+    ? blocked(`${worker} ${target} Cloudflare deployment input is incomplete or invalid`, { missing: error.variables })
+    : otherFailure(error))));
 }
 
-/** Runs one deploy step, turning invalid deployment input into `blocked` with the variables it names. */
-export function blockingInvalidInput<T>(worker: string, target: string, step: () => Promise<T>): Effect.Effect<T, unknown> {
-  return portStep(step).pipe(Effect.mapError((error) => {
-    const missing = invalidDeploymentVariables(error);
-    return missing === null ? error : blocked(`${worker} ${target} Cloudflare deployment input is incomplete or invalid`, { missing });
-  }));
+/**
+ * Reads the deployment input. A failure other than invalid variables can quote
+ * the offending value, so only its system code or error name is kept.
+ */
+export function readDeploymentInput<T>(worker: string, target: string, read: () => Promise<T>): Effect.Effect<T, unknown> {
+  return blockingInvalidInput(worker, target, read, (error) => failed(
+    `${worker} ${target} Cloudflare deployment input could not be read (${safeFailureCode(error, SYSTEM_ERROR_CODE, error instanceof Error ? error.name : typeof error)})`,
+  ));
 }
