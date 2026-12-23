@@ -61,4 +61,12 @@ describe('catalogVersions provision', () => {
     }, context);
     expect(result).toMatchObject({ series: 'v55', changes: [], written: false });
   });
+
+  it('refuses reviewed summaries that are no JSON or map something else, keeping which', async () => {
+    const summaries = (text: string) => catalogVersions.summaries({
+      series: 'v55', recordIds: [], reviewedPath: temporaryCard(Buffer.from(text)), llm: false, apply: false, stagingRoot: os.tmpdir(),
+    }, context);
+    await expect(summaries('{')).rejects.toMatchObject({ status: 'failed', cause: { name: 'SyntaxError' } });
+    await expect(summaries('{"record":1}')).rejects.toMatchObject({ status: 'failed', cause: { issues: [{ path: ['record'] }] } });
+  });
 });
