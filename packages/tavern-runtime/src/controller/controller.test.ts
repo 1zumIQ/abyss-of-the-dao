@@ -6013,7 +6013,7 @@ describe('Workshop Tavern controller', () => {
       artifacts[0].artifactBytes[0] = 255;
       harness.verify.mockImplementationOnce(async (input) => {
         expect(input).toMatchObject({ registrySnapshot, artifacts });
-        throw new WorkshopDymodVerificationError(stage);
+        throw new WorkshopDymodVerificationError('digest-mismatch', { stage });
       });
       await harness.send({
         ...frameBase(),

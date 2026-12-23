@@ -108,7 +108,7 @@ export function buildWorkshopSearch(
         writeShard: (name, payloads) => writeArtifacts(artifactKinds.map((kind) => ({
           ...artifactReference(name, kind, payloads[kind].sha256), bytes: payloads[kind].bytes,
         }))),
-      }).pipe(Effect.catchDefect(Effect.fail)));
+      }));
       if (Result.isSuccess(built)) {
         groups.push({ scope, leaves: built.success });
         continue;
@@ -125,7 +125,7 @@ export function buildWorkshopSearch(
         generatedAt: WORKSHOP_SEARCH_GENERATED_AT,
         scopes: Object.fromEntries(leaves.map(({ name, descriptor }) => [name, descriptor])),
         policy: workshopSearchArtifactPolicy,
-      }).pipe(Effect.catchDefect(Effect.fail)));
+      }));
       if (Result.isSuccess(built)) {
         const { manifestPayload, searchRevision } = built.success;
         const artifacts = leaves.flatMap(({ name, descriptor }) => artifactKinds.map((kind) =>
