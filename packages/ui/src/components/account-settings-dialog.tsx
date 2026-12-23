@@ -46,7 +46,7 @@ const accountSettingsMessages = defineMessages({
     language: 'Language',
     displayLanguage: 'Language',
     english: 'English',
-    chinese: 'Chinese',
+    chinese: '中文',
     browserLanguageDefault: 'Defaults to browser language. Saved in this browser.',
     interfacePreferences: 'Interface',
   },

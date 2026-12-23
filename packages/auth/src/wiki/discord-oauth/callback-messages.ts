@@ -19,7 +19,7 @@ export const callbackMessages = defineMessages({
     invalidRequest: 'Return to the original page and sign in again.',
     unverifiedState: 'Couldn’t verify sign-in: it may have expired, or this browser lost its sign-in data. Return to the original page and sign in again.',
     unconfirmed: 'Couldn’t confirm sign-in',
-    unconfirmedReturn: 'Discord authorized sign-in, but couldn’t confirm the original page received it. Return there and retry if not signed in.',
+    unconfirmedReturn: 'Discord authorized sign-in, but this page couldn’t confirm receipt. Return to the original page and retry if not signed in.',
     returnAction: 'Return',
     language: 'Language',
     english: 'English',
