@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import * as Effect from 'effect/Effect';
+import { readRelatedFailures } from '@daoyuan/effect-kit/failure-run';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -373,7 +374,6 @@ function normalizationHarness(options: Readonly<{
 }> = {}) {
   const stages: string[] = [];
   const deferred: string[] = [];
-  const superseded: Array<Readonly<{ primary: unknown; stage: string; request: Request }>> = [];
   const intent = memoryUploadIntent(options.intent);
   const blobs = memoryBlobStore({ put: options.put });
   const operations = createWorkshopImageNormalizationOperations({
@@ -389,12 +389,9 @@ function normalizationHarness(options: Readonly<{
       stages.push(stage);
       return operation;
     })),
-    reportSupersededFailure: (primary, stage, request) => {
-      superseded.push({ primary, stage, request });
-    },
     ...(options.runner === undefined ? {} : { runner: options.runner }),
   });
-  return { operations, intent, blobs, stages, deferred, superseded };
+  return { operations, intent, blobs, stages, deferred };
 }
 
 /** A caller's source body that records whether it was opened and read. */
@@ -473,11 +470,9 @@ describe('Workshop image normalization diagnostics', () => {
       request, normalizeCommand, sourceOf(Uint8Array.of(1)),
     )).rejects.toBe(settlementError);
 
-    expect(harness.superseded).toEqual([{
-      primary: expect.objectContaining({ code: 'NORMALIZATION_FAILED', cause: providerError }),
-      stage: 'image_failure_settlement',
-      request,
-    }]);
+    expect(readRelatedFailures(settlementError)).toEqual([
+      expect.objectContaining({ code: 'NORMALIZATION_FAILED', cause: providerError }),
+    ]);
     expect(harness.stages.slice(-1)).toEqual(['image_failure_settlement']);
   });
 
@@ -491,11 +486,8 @@ describe('Workshop image normalization diagnostics', () => {
       request, normalizeCommand, sourceOf(Uint8Array.of(1), 'image/jpeg'),
     )).rejects.toBe(settlementError);
 
-    expect(harness.superseded).toEqual([{
-      primary: expect.objectContaining({ code: 'SOURCE_MEDIA_TYPE_MISMATCH' }),
-      stage: 'image_intent_rejection',
-      request,
-    }]);
+    expect(readRelatedFailures(settlementError)).toEqual([expect.objectContaining({ code: 'SOURCE_MEDIA_TYPE_MISMATCH' })]);
+    expect(harness.stages.at(-1)).toBe('image_intent_rejection');
     expect(harness.intent.writes()).not.toContain('claimNormalization');
   });
 
@@ -514,7 +506,7 @@ describe('Workshop image normalization diagnostics', () => {
     expect(cleanupFailures).toMatchObject([{ code: 'DRAFT_NOT_EDITABLE' }]);
   });
 
-  it('does not report a superseded failure when settlement succeeds', async () => {
+  it('fails as the normalization did once its intent is settled', async () => {
     const harness = normalizationHarness({
       normalizeImage: async () => { throw new Error('provider transform failed'); },
     });
@@ -523,7 +515,6 @@ describe('Workshop image normalization diagnostics', () => {
       request, normalizeCommand, sourceOf(Uint8Array.of(1)),
     )).rejects.toMatchObject({ code: 'NORMALIZATION_FAILED' });
     expect(harness.intent.state()).toBe('failed');
-    expect(harness.superseded).toEqual([]);
   });
 });
 

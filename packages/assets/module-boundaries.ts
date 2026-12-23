@@ -25,6 +25,7 @@ export default {
     'assets.server': [
       'effect-kit.ports',
       'effect-kit.run',
+      'monitoring.effect',
       'monitoring.expected-rejection',
       'domain.entry-content.resource',
       'schema.canonical-json',
