@@ -30,6 +30,11 @@ import {
   type OpeningCapture, type OpeningMessage, type OpeningMessages, type OpeningWorldbook, type TavernOpeningAdapter,
 } from './tavern-adapter';
 
+/** Keeps the cause of a best-effort step that failed beside an opening that goes on. */
+function warnLocally(message: string, cause: unknown): void {
+  console.warn(`[DaoYuan Character Creator] ${message}`, cause);
+}
+
 type StickyHostEvent = { type: 'target-changed' | 'storage-conflict'; message: CreatorMessage };
 type HostEvent = StickyHostEvent | { type: 'progress'; message: CreatorMessage }
   | { type: 'pending-changed' } | { type: 'operation-state'; cancellable: boolean };
@@ -515,17 +520,20 @@ export async function createCharacterCreatorSession(
     }
   };
   // A different frame ran the action and may have advanced or cleared the checkpoint.
-  const resyncAfterJoin = async () => {
+  // Its record stays when the checkpoint cannot be read again; the failed read is returned.
+  const resyncAfterJoin = async (): Promise<OpeningStorageError | null> => {
     recoveryLoaded = false;
-    try {
-      const restored = await recovery!.load();
-      recoveryLoaded = true;
-      if (!restored) legacyPendingAttemptId = null;
-      setRecovery(restored);
-    } catch {
-      legacyPendingAttemptId = null;
-      setRecovery(null);
+    let restored: OpeningRecovery | null;
+    try { restored = await recovery!.load(); }
+    catch (error) {
+      if (!(error instanceof OpeningStorageError)) throw error;
+      warnLocally('The opening recovery could not be read again after another panel’s opening:', error);
+      return error;
     }
+    recoveryLoaded = true;
+    if (!restored) legacyPendingAttemptId = null;
+    setRecovery(restored);
+    return null;
   };
   /** One opening action per chat across every Tavern frame; writes it submitted keep the chat until they settle. */
   const single = (operation: string, work: (scope: HostOperationScope) => Promise<void>): Promise<void> => {
@@ -544,10 +552,11 @@ export async function createCharacterCreatorSession(
     });
     let settled = false;
     const completion = (async () => {
+      let unread: OpeningStorageError | null = null;
       try {
         await result;
         settled = true;
-        if (!ran) await resyncAfterJoin();
+        if (!ran) unread = await resyncAfterJoin();
       } catch (error) {
         settled = true;
         if (!ran && readHostFailureReason(error) !== 'host-operation-timeout') await resyncAfterJoin();
@@ -555,6 +564,8 @@ export async function createCharacterCreatorSession(
       } finally {
         inFlight = null;
       }
+      // The other panel finished, but whether it cleared this pending record is unknown.
+      if (unread !== null && activeRecovery) throw unread;
     })();
     inFlight = completion;
     if (scope.ended && !draftEpoch.ended) {
@@ -583,9 +594,9 @@ export async function createCharacterCreatorSession(
   // Deleted, unfamiliar or unavailable books must not block opening/recovery.
   const maintainBook = async (scope: HostOperationScope, name: string) => {
     try { await checked(scope, () => adapter.unbindOpeningWorldbook(scope, name, () => assertActive(scope))); }
-    catch {
+    catch (error) {
       assertActive(scope);
-      console.warn('Opening guide unlinking did not complete. It will retry on recovery.');
+      warnLocally('Opening guide unlinking did not complete. It will retry on recovery:', error);
     }
     try {
       const actual = await checked(scope, () => adapter.readWorldbook(scope, name));
@@ -594,10 +605,11 @@ export async function createCharacterCreatorSession(
       if (!result.converted) return;
       await checked(scope, () => adapter.writeWorldbook(scope, name, result.worldbook));
       const saved = await checked(scope, () => adapter.readWorldbook(scope, name));
-      if (!canonicalJsonEquals(saved, result.worldbook)) console.warn('The converted legacy opening guide still requires save confirmation.');
-    } catch {
+      if (!canonicalJsonEquals(saved, result.worldbook)) throw new CreatorError('The opening worldbook could not be confirmed.');
+    } catch (error) {
       // Keep the old book usable; conversion is not a submission gate.
       assertActive(scope);
+      warnLocally('The legacy opening guide was not converted. It will retry on recovery:', error);
     }
   };
   const clearLegacyPending = (pending: OpeningPending): void => {
@@ -634,10 +646,10 @@ export async function createCharacterCreatorSession(
     metadataBaseline = null;
     preparing = null;
     try { adapter.notifySkippedMvu(pending.mvu?.skipped ?? [], pending.layout); }
-    catch { console.warn('The opening was saved; these fields were not written to MVU:', pending.mvu?.skipped ?? []); }
+    catch (error) { warnLocally('The opening was saved, but the notice of its fields missing from MVU could not be shown:', error); }
     if (cleanup !== null) {
       verifiedAttempt = pending.attemptId;
-      console.warn('[DaoYuan Character Creator] The opening was saved, but its local recovery record was kept:', cleanup);
+      warnLocally('The opening was saved, but its local recovery record was kept:', cleanup);
       // Keep this panel, and its Continue, instead of refreshing it away.
       emit({ type: 'progress', message: { key: 'Opening saved. This browser kept its local recovery record. Clean it up below, then refresh the chat.' } });
       // A newer draft in another window keeps its pending record; this frame must reload it first.
@@ -647,8 +659,11 @@ export async function createCharacterCreatorSession(
     emit({ type: 'progress', message: { key: reload ? 'Opening saved. Refreshing chat.' : 'Opening saved. Recovery records were cleaned up.' } });
     if (!reload) return;
     try { await checked(scope, () => adapter.reload(scope)); }
-    catch {
-      if (!session.ended) emit({ type: 'progress', message: { key: 'Opening saved. Refresh chat to see the first turn.' } });
+    catch (error) {
+      // Tavern's own reload ends the session.
+      if (session.ended) return;
+      warnLocally('The opening was saved, but Tavern did not reload the chat:', error);
+      emit({ type: 'progress', message: { key: 'Opening saved. Refresh chat to see the first turn.' } });
     }
   };
   // Historical openings may identify their book by the chat binding.
@@ -683,7 +698,7 @@ export async function createCharacterCreatorSession(
   ): Promise<boolean> => {
     const skip = (error: unknown) => {
       assertActive(scope);
-      console.warn('[DaoYuan Character Creator] The opening guide worldbook was not saved; floor zero keeps the full settings:', error);
+      warnLocally('The opening guide worldbook was not saved; floor zero keeps the full settings:', error);
       return false;
     };
     let actual: OpeningWorldbook | null;
@@ -842,7 +857,7 @@ export async function createCharacterCreatorSession(
       // Tell the player now: the guide is not retried, and generation can still interrupt this opening.
       if (!guideSaved) {
         try { adapter.notifyGuideNotSaved(); }
-        catch { console.warn('The opening setup was saved without its opening guide worldbook. Its full settings are on floor zero.'); }
+        catch (error) { warnLocally('The notice that floor zero was saved without its guide worldbook could not be shown:', error); }
       }
     } else if (!hasOwnSetup(memory.message, pending)) {
       await checkpoint();
