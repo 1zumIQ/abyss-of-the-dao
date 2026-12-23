@@ -39,18 +39,14 @@ export function submissionApprovalCatalog(
   content: StoredSubmissionContentData,
   catalog: FrozenWorkshopValidationCatalog,
 ): TrustedCatalogSnapshotDataV2 | null {
-  try {
-    const currentCatalog = catalog.envelope.data;
-    const currentPackage = currentCatalog.packages.find(({ id }) => id === content.package.id);
-    if (currentPackage?.releases.some(({ version }) => version === content.package.version)) {
-      return null;
-    }
-    const candidate = submissionPublicationCandidate(content);
-    const resolution = resolveParsedPrePublicationCandidate(candidate, currentCatalog);
-    return resolution.resolvable
-      ? freezePrePublicationCandidateCatalog(candidate, currentCatalog, resolution)
-      : null;
-  } catch {
+  const currentCatalog = catalog.envelope.data;
+  const currentPackage = currentCatalog.packages.find(({ id }) => id === content.package.id);
+  if (currentPackage?.releases.some(({ version }) => version === content.package.version)) {
     return null;
   }
+  const candidate = submissionPublicationCandidate(content);
+  const resolution = resolveParsedPrePublicationCandidate(candidate, currentCatalog);
+  return resolution.resolvable
+    ? freezePrePublicationCandidateCatalog(candidate, currentCatalog, resolution)
+    : null;
 }
