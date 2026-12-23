@@ -46,6 +46,21 @@ export class DraftMutationObservationError extends Error {
   }
 }
 
+/** A tool call the page refused; its body may refuse inside a Draft command. */
+export class WorkshopWebMcpError extends Error {
+  readonly _tag = 'WorkshopWebMcpError';
+
+  constructor(
+    readonly code: string,
+    message: string,
+    readonly details?: unknown,
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+    this.name = 'WorkshopWebMcpError';
+  }
+}
+
 /** An action the server committed whose refreshed content could not be read. */
 export class DraftStructuralReloadError extends Error {
   readonly _tag = 'DraftStructuralReloadError';
@@ -169,9 +184,10 @@ type AuthoringMessageKey = keyof typeof messages.en;
 /** Coordinator snapshots carry a message key or the failure itself; the UI renders it in its locale. */
 export type DraftSaveMessage = Readonly<{ messageKey: AuthoringMessageKey }> | Readonly<{ error: unknown }>;
 
+/** A failure with its own copy, or a plain message, which may still carry the facts of a failure it answers. */
 export type AuthoringFailureNotice<Key extends string = AuthoringMessageKey> =
-  | Readonly<{ error: unknown; fallbackKey: Key }>
-  | Readonly<{ messageKey: Key }>;
+  | Readonly<{ error: unknown; fallbackKey: Key; operation?: string }>
+  | Readonly<{ messageKey: Key; details?: WorkshopFailureDetailsData | null }>;
 
 export function presentAuthoringFailureNotice<Key extends string>(
   notice: AuthoringFailureNotice<Key> | null,
@@ -182,6 +198,17 @@ export function presentAuthoringFailureNotice<Key extends string>(
   return 'messageKey' in notice
     ? translate(catalog, locale, notice.messageKey)
     : presentWorkshopAuthoringFailure(notice.error, translate(catalog, locale, notice.fallbackKey), locale);
+}
+
+/** The copyable facts of a notice. `operation` names a failure on a surface with one action. */
+export function authoringNoticeDetails(
+  notice: AuthoringFailureNotice<string> | null,
+  operation: string,
+): WorkshopFailureDetailsData | null {
+  if (notice === null) return null;
+  return 'error' in notice
+    ? workshopAuthoringFailureDetails(notice.error, notice.operation ?? operation)
+    : notice.details ?? null;
 }
 
 export function presentDraftSaveMessage(message: DraftSaveMessage | null | undefined, locale: Locale): string | null {
@@ -346,12 +373,13 @@ export function isAbort(error: unknown): error is DOMException {
 
 /** The failures an authoring action can end with by design. Anything else a client or a store raises is a bug. */
 export function declareAuthoringFailure(raised: unknown): Error | undefined {
+  if (isAbort(raised)) return raised;
   return raised instanceof Error && (
     isAuthoringRequestFailure(raised)
     || raised instanceof DraftMutationObservationError
     || raised instanceof DraftStructuralReloadError
     || raised instanceof WorkshopAuthoringValidationError
-    || isAbort(raised)
+    || raised instanceof WorkshopWebMcpError
     || isFailureAnswered(raised)
   ) ? raised : undefined;
 }
