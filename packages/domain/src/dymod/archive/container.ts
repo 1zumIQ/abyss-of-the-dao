@@ -77,9 +77,10 @@ const writeContainer = Effect.fn('domain.write-dymod-archive-container')(functio
     zip64: profile.zip64,
   });
   let writerClosed = false;
+  const aborted = Effect.try({ try: () => signal?.throwIfAborted(), catch: (reason) => reason });
   return yield* Effect.gen(function* () {
     for (const file of orderedFiles) {
-      signal?.throwIfAborted();
+      yield* aborted;
       yield* portStep(() => zipWriter.add(file.path, new Uint8ArrayReader(file.bytes), {
         comment: profile.entryComment,
         directory: false,
@@ -93,18 +94,16 @@ const writeContainer = Effect.fn('domain.write-dymod-archive-container')(functio
     writerClosed = true;
     return artifactBytes;
   }).pipe(
-    Effect.catchDefect(Effect.fail),
-    Effect.catch((error) => Effect.gen(function* () {
-      if (!writerClosed) {
-        // Releasing a writer that already failed; the assembly failure below is what the caller gets.
-        yield* Effect.ignore(portStep(() => zipWriter.close(new Uint8Array(0), { zip64: false })));
-      }
-      if (error instanceof DymodArchiveError || signal?.aborted) return yield* Effect.fail(error);
-      return yield* Effect.fail(new DymodArchiveError(
+    Effect.onError(() => writerClosed
+      ? Effect.void
+      // Releases a writer that already failed; the caller gets the assembly failure.
+      : Effect.ignore(portStep(() => zipWriter.close(new Uint8Array(0), { zip64: false })))),
+    Effect.mapError((error) => error instanceof DymodArchiveError || signal?.aborted
+      ? error
+      : new DymodArchiveError(
         'ARCHIVE_STRUCTURE_INVALID',
         'Archive writer could not assemble the deterministic container',
         { cause: error },
-      ));
-    })),
+      )),
   );
 });

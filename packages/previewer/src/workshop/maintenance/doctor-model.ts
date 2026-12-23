@@ -5,7 +5,7 @@ import {
   type WorkshopTavernInstallationRecordV1,
   type WorkshopTavernMaintenanceRepairOperationV1,
   type WorkshopTavernMaintenanceRepairV1,
-  type WorkshopTavernResetSummaryV1,
+  type WorkshopTavernResetSummary,
 } from '@daoyuan/domain/tavern';
 
 /**
@@ -98,7 +98,7 @@ export type WorkshopResetPreview = Readonly<{
  */
 export function presentWorkshopReset(
   inspection: WorkshopTavernInstallationInspectionV1,
-  plan: Pick<WorkshopTavernResetSummaryV1, 'worldbookNames'> | null,
+  plan: Pick<WorkshopTavernResetSummary, 'worldbookNames'> | null,
 ): WorkshopResetPreview {
   const concerned = inspection.records.filter(({ owner }) => workshopTavernOwnerConcernsCurrentCard(owner));
   if (plan !== null) {

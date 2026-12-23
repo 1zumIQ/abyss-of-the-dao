@@ -3,7 +3,7 @@
 import {
   isWorkshopTavernLocalStateRefusal,
   isWorkshopTavernRefusalAfterSubmission,
-  workshopTavernFailureDiagnosticSchemaV7,
+  workshopTavernFailureDiagnosticSchemaV8,
   workshopTavernFailureEvidenceSchemaV4,
   workshopTavernWriteOutcome,
   type WorkshopTavernCacheConflictDifferenceV1,
@@ -206,7 +206,7 @@ function hostFailureFacts(
 
 function hostDiagnostic(error: unknown) {
   if (!(error instanceof WorkshopTavernBridgeActionError)) return undefined;
-  const parsed = workshopTavernFailureDiagnosticSchemaV7.safeParse(error.diagnostic);
+  const parsed = workshopTavernFailureDiagnosticSchemaV8.safeParse(error.diagnostic);
   return parsed.success ? parsed.data : undefined;
 }
 

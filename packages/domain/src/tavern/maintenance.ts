@@ -161,6 +161,37 @@ export const workshopTavernResetSummarySchemaV1 = z.strictObject({
   coreRestoreAvailable: z.boolean(),
 });
 
+/**
+ * What a prepared current-card reset cannot include, so an incomplete plan
+ * never reads as a complete one. The first group leaves built-in entries
+ * unrestored and is what makes `coreRestoreAvailable` false.
+ */
+export const WORKSHOP_TAVERN_RESET_CORE_GAPS = [
+  /** No registered card has this card's name. */
+  'card-unrecognized',
+  /** The page sent no card manifest, or it did not verify. */
+  'card-source-unavailable',
+  /** The published originals could not be downloaded or verified. */
+  'originals-unavailable',
+  /** This Tavern cannot rewrite the primary Worldbook in place, or the reset releases it. */
+  'primary-worldbook-unavailable',
+] as const;
+
+export const workshopTavernResetGapSchemaV1 = z.enum([
+  ...WORKSHOP_TAVERN_RESET_CORE_GAPS,
+  /** A Workshop book, the Regexes or the scripts could not be read, so nothing in them is removed. */
+  'worldbook-unreadable',
+  'regexes-unreadable',
+  'scripts-unreadable',
+  /** A kept book's record is unreadable, so a marked Regex it may own stays. */
+  'regex-owner-unknown',
+]);
+
+/** Host v14 names what the reset leaves out. Absent when it leaves out nothing, or for an earlier host. */
+export const workshopTavernResetSummarySchemaV2 = workshopTavernResetSummarySchemaV1.extend({
+  gaps: z.array(workshopTavernResetGapSchemaV1).min(1).max(workshopTavernResetGapSchemaV1.options.length).readonly().optional(),
+});
+
 /** Bounded preview counts for the recovery-level all-character reset. */
 export const workshopTavernGlobalResetSummarySchemaV1 = z.strictObject({
   characters: z.number().int().min(0).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards),
@@ -183,5 +214,7 @@ export type WorkshopTavernMaintenanceRepairOperationV1 = z.infer<
 >;
 export type WorkshopTavernMaintenanceRepairV1 = z.infer<typeof workshopTavernMaintenanceRepairSchemaV1>;
 export type WorkshopTavernMaintenanceSummaryV1 = z.infer<typeof workshopTavernMaintenanceSummarySchemaV1>;
-export type WorkshopTavernResetSummaryV1 = z.infer<typeof workshopTavernResetSummarySchemaV1>;
+export type WorkshopTavernResetGap = z.infer<typeof workshopTavernResetGapSchemaV1>;
+/** The current reset summary. */
+export type WorkshopTavernResetSummary = z.infer<typeof workshopTavernResetSummarySchemaV2>;
 export type WorkshopTavernGlobalResetSummaryV1 = z.infer<typeof workshopTavernGlobalResetSummarySchemaV1>;
