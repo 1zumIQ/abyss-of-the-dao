@@ -11,8 +11,15 @@ import {
   workshopApiTransportErrors,
 } from '@/app/workshop/api/_lib/http';
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
-import { WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION } from '@daoyuan/publication/domain/browser-transport';
-import { projectWorkshopPublicationError } from '@daoyuan/publication/server/publication-error';
+import {
+  getWorkshopPublicationStatusCommandSchemaV1,
+  WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+} from '@daoyuan/publication/domain/browser-transport';
+import {
+  projectWorkshopPublicationError,
+  WorkshopPublicationError,
+  type WorkshopPublicationErrorCode,
+} from '@daoyuan/publication/server/publication-error';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
@@ -25,11 +32,17 @@ const workshopPublicationTransportErrorCodeSchema = z.union([
   ]),
 ]);
 
-const mappedPublicationServiceErrorCodeSchema = z.enum([
-  'PUBLICATION_NOT_FOUND',
-  'PUBLICATION_STATE_CONFLICT',
-  'PUBLICATION_FENCE_LOST',
-]);
+/** One publication, named by its route. */
+export const publicationParametersSchema = z.strictObject({
+  releasePublicationId: getWorkshopPublicationStatusCommandSchemaV1
+    .shape.data.shape.releasePublicationId,
+});
+
+/** Why a publication request without a usable actor is rejected. */
+export const publicationActorDenials = Object.freeze({
+  authenticationRequired: 'A verified Discord session is required for Workshop publication review',
+  forbidden: 'Workshop publication review permission is required',
+});
 
 const workshopPublicationHttpErrorSchemaV1 = createEnvelopeSchema(
   WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
@@ -59,9 +72,18 @@ const publicationErrors = Object.freeze({
   },
 });
 
+/** The service failures a caller can act on; every other one is unavailable. */
+const publicationServiceCodes: Readonly<Partial<Record<
+  WorkshopPublicationErrorCode,
+  WorkshopPublicationHttpErrorCode
+>>> = {
+  PUBLICATION_NOT_FOUND: 'NOT_FOUND',
+  PUBLICATION_STATE_CONFLICT: 'PUBLICATION_NOT_RETRYABLE',
+  PUBLICATION_FENCE_LOST: 'PUBLICATION_CONFLICT',
+};
+
 export function workshopPublicationHttpError(
   code: WorkshopPublicationHttpErrorCode,
-  status?: number,
   outcomeUnknown = false,
 ): Response {
   const mapping = workshopApiErrorMapping(code, publicationErrors, transportErrors);
@@ -69,7 +91,7 @@ export function workshopPublicationHttpError(
     schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
     data: { code, message: mapping.message, outcomeUnknown },
   }, {
-    status: status ?? mapping.status,
+    status: mapping.status,
     headers: WORKSHOP_API_NO_STORE_HEADERS,
   });
 }
@@ -82,25 +104,10 @@ export function projectWorkshopPublicationHttpError(
   if (error instanceof WorkshopIdentityError) {
     code = workshopApiIdentityErrorCode(error.code) ?? code;
   }
-  else {
-    const serviceCode = mappedPublicationServiceErrorCodeSchema.safeParse(
-      typeof error === 'object' && error !== null && 'code' in error
-        ? error.code
-        : null,
-    );
-    if (serviceCode.success) {
-      if (serviceCode.data === 'PUBLICATION_NOT_FOUND') {
-        code = 'NOT_FOUND';
-      }
-      else if (serviceCode.data === 'PUBLICATION_STATE_CONFLICT') {
-        code = 'PUBLICATION_NOT_RETRYABLE';
-      }
-      else if (serviceCode.data === 'PUBLICATION_FENCE_LOST') {
-        code = 'PUBLICATION_CONFLICT';
-      }
-    }
+  else if (error instanceof WorkshopPublicationError) {
+    code = publicationServiceCodes[error.code] ?? code;
   }
-  const response = workshopPublicationHttpError(code, undefined, outcomeUnknown);
+  const response = workshopPublicationHttpError(code, outcomeUnknown);
   return Object.freeze({
     response, code, status: response.status, ...(outcomeUnknown ? { outcome: 'unknown' as const } : {}),
     errorProjection: projectWorkshopPublicationError(error),

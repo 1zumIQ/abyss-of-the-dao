@@ -1,8 +1,9 @@
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
+import { resolverNodeIdSchema } from '@daoyuan/domain/card-manifest';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
-import { decodeCanonicalBase64Url, encodeBase64Url } from '@daoyuan/schema/base64';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { decodeCanonicalCursor, encodeCanonicalCursor } from '@daoyuan/schema/canonical-cursor';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
   createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
@@ -10,7 +11,6 @@ import { z } from 'zod';
 
 import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import { sha256Schema, packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
-import { resolutionNodeIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 
 import {
   MAX_REGISTRY_CURSOR_CHARS,
@@ -24,11 +24,6 @@ const PackageListCursorSchemaVersion = 1 as const;
 const RegistryTargetsCursorSchemaVersion = 1 as const;
 
 const utf8Encoder = new TextEncoder();
-const utf8Decoder = new TextDecoder('utf-8', {
-  fatal: true,
-  ignoreBOM: true,
-});
-const cursorJsonRootSchema = z.record(z.string(), z.json());
 
 const packageListCursorPositionSchemaV1 = z.strictObject({
   latestPublishedAt: z.iso.datetime({ offset: true }),
@@ -56,7 +51,7 @@ export const packageListCursorCodec = createSingleVersionEnvelopeCodec({
  * the cursor needs no new version for the single core.
  */
 const registryTargetsCursorPositionSchemaV1 = z.strictObject({
-  targetId: resolutionNodeIdSchemaV1,
+  targetId: resolverNodeIdSchema,
 });
 
 const registryTargetsCursorScopeSchemaV1 = z.object({
@@ -102,26 +97,11 @@ function readClientCursor<A>(read: () => A, message: string): Effect.Effect<A, W
 }
 
 function encodeCursorEnvelope(envelope: unknown): string {
-  const encoded = encodeBase64Url(utf8Encoder.encode(requireCanonicalJson(envelope)));
-  if (encoded.length > MAX_REGISTRY_CURSOR_CHARS) {
-    throw new TypeError('Registry cursor exceeds its encoded size limit');
-  }
-  return opaqueRegistryCursorSchemaV1.parse(encoded);
+  return opaqueRegistryCursorSchemaV1.parse(encodeCanonicalCursor(envelope));
 }
 
 function decodeCursorEnvelope(value: string): unknown {
-  const encoded = opaqueRegistryCursorSchemaV1.parse(value);
-  const bytes = decodeCanonicalBase64Url(encoded);
-  if (bytes === null) {
-    throw new TypeError('Registry cursor Base64URL is not canonical');
-  }
-
-  const json = utf8Decoder.decode(bytes);
-  const raw = cursorJsonRootSchema.parse(JSON.parse(json));
-  if (requireCanonicalJson(raw) !== json) {
-    throw new TypeError('Registry cursor JSON is not canonical');
-  }
-  return raw;
+  return decodeCanonicalCursor(value, MAX_REGISTRY_CURSOR_CHARS);
 }
 
 // Adjacent pages normally share a scope. Retain only the last validated scope
@@ -141,7 +121,7 @@ export const fingerprintPackageListQuery = Effect.fn('registry.cursor.fingerprin
     && lastListScope.scope.tag === scope.tag && lastListScope.scope.publisherId === scope.publisherId) {
     return lastListScope.fingerprint;
   }
-  const fingerprint = yield* sha256(requireCanonicalJson({
+  const fingerprint = yield* sha256(canonicalizeJson({
     schemaVersion: PackageListCursorSchemaVersion,
     query: scope.query,
     type: scope.type,
@@ -196,7 +176,7 @@ export const fingerprintRegistryTargetsQuery = Effect.fn('registry.cursor.finger
   input: RegistryTargetsCursorScopeInputV1,
 ): Effect.fn.Return<string, RegistryCursorDigestFailed> {
   const scope = registryTargetsCursorScopeSchemaV1.parse(input);
-  return yield* sha256(requireCanonicalJson({
+  return yield* sha256(canonicalizeJson({
     schemaVersion: RegistryTargetsCursorSchemaVersion,
     query: scope.query,
   }));

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, type Mock } from 'vitest';
 
+import type { WafEmergencyDependencies } from '@daoyuan/app-manifest/provisions';
 import {
   CLOUDFLARE_WAF_PHASES,
   cloudflareWafRuleInput,
@@ -13,7 +14,6 @@ import {
 } from './cloudflare-waf-rules';
 import {
   setWorkshopArtifactCloudflareEmergency,
-  type CloudflareWafEmergencyDependencies,
 } from './set-artifact-emergency';
 
 function convergedCloudflareRules(): CloudflareWafRuleState[] {
@@ -29,7 +29,7 @@ function cloudflareRuleset(
 
 function cloudflareDependencies(
   readQueue: Array<CloudflareWafRuleset | null>,
-): CloudflareWafEmergencyDependencies & {
+): WafEmergencyDependencies & {
   updateRule: Mock;
   log: Mock;
 } {

@@ -2,6 +2,7 @@ import { open } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
 
 import { failed } from '@daoyuan/cli/operation';
+import { readCloudflareAccountCredentials, type CloudflareAccountCredentials } from '@daoyuan/cli/target';
 import { defineOperation } from '../../../kernel/operation';
 import { responseStoreApplyContract } from '../contract';
 
@@ -11,8 +12,7 @@ import {
   RetirementInterruptedError,
   retireVersions,
 } from '@daoyuan/response-store-tooling/retention';
-import { resolveRetentionCredentials } from './credentials';
-import { readRetentionPlan, type RetentionCredentials, type RetentionPlan } from '@daoyuan/response-store-tooling/plan';
+import { readRetentionPlan, type RetentionPlan } from '@daoyuan/response-store-tooling/plan';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { step } from '../../../kernel/step';
@@ -26,10 +26,6 @@ export const assertPlanStorage = Effect.fn('ops-cli.storage.assert-plan-storage'
   }
 });
 
-export function defaultReceiptPath(planPath: string, startedAt: string): string {
-  return `${planPath.replace(/\.json$/u, '')}.receipt-${startedAt.replaceAll(':', '-')}.json`;
-}
-
 /** The planned versions classified against fresh deployments, without deleting anything. */
 export const checkRetentionPlan = Effect.fn('ops-cli.storage.check-retention-plan')(function* ({
   plan,
@@ -38,7 +34,7 @@ export const checkRetentionPlan = Effect.fn('ops-cli.storage.check-retention-pla
   fetch,
 }: Readonly<{
   plan: RetentionPlan;
-  credentials: RetentionCredentials;
+  credentials: CloudflareAccountCredentials;
   now?: number;
   fetch?: typeof globalThis.fetch;
 }>) {
@@ -66,21 +62,20 @@ export const checkRetentionPlan = Effect.fn('ops-cli.storage.check-retention-pla
 export const applyResponseStoreRetention = Effect.fn('ops-cli.storage.apply-response-store-retention')(function* ({
   plan,
   planPath,
-  receiptPath: requestedReceiptPath,
+  receiptPath,
   credentials,
   onReceiptAfterFailure,
   fetch,
 }: Readonly<{
   plan: RetentionPlan;
   planPath: string;
-  receiptPath?: string;
-  credentials: RetentionCredentials;
+  receiptPath: string;
+  credentials: CloudflareAccountCredentials;
   onReceiptAfterFailure?: (receiptPath: string) => void;
   fetch?: typeof globalThis.fetch;
 }>) {
   const client = createCloudflareClient({ ...credentials, fetch });
   const startedAt = new Date().toISOString();
-  const receiptPath = requestedReceiptPath ?? defaultReceiptPath(planPath, startedAt);
   const receiptFile = yield* Effect.acquireRelease(
     portStep(() => open(receiptPath, 'wx')),
     (file) => portStep(() => file.close()).pipe(Effect.orDie),
@@ -112,7 +107,7 @@ export const applyResponseStoreRetention = Effect.fn('ops-cli.storage.apply-resp
   yield* portStep(() => receiptFile.writeFile(`${JSON.stringify({
     ...header, finishedAt: new Date().toISOString(), ...receipt,
   }, null, 2)}\n`));
-  return { receipt, receiptPath };
+  return receipt;
 }, Effect.scoped);
 
 export default defineOperation(responseStoreApplyContract, Effect.fn('ops-cli.storage.response-store.apply')(function* (input, context) {
@@ -121,7 +116,9 @@ export default defineOperation(responseStoreApplyContract, Effect.fn('ops-cli.st
     Effect.mapError((error) => failed(`Retention plan ${input.plan} is missing or invalid`, { cause: error })),
   ));
   yield* step(context, 'check-storage', assertPlanStorage(context.repositoryRoot, plan));
-  const credentials = yield* step(context, 'resolve-credentials', resolveRetentionCredentials(context, plan.app, plan.target));
+  const credentials = yield* step(context, 'resolve-credentials', readCloudflareAccountCredentials({
+    repositoryRoot: context.repositoryRoot, workspace: `apps/${plan.app}`, target: plan.target, environment: context.environment,
+  }));
   const subject = { app: plan.app, target: plan.target, worker: plan.worker, bucket: plan.bucket };
   if (!input.apply) {
     const check = yield* step(context, 'plan-retirement', checkRetentionPlan({ plan, credentials }));
@@ -133,7 +130,7 @@ export default defineOperation(responseStoreApplyContract, Effect.fn('ops-cli.st
   const receiptPath = input.receipt === undefined
     ? context.artifacts.path('retention-receipt.json')
     : resolve(context.repositoryRoot, input.receipt);
-  const { receipt } = yield* step(context, 'apply-retirement', applyResponseStoreRetention({
+  const receipt = yield* step(context, 'apply-retirement', applyResponseStoreRetention({
     plan,
     planPath,
     receiptPath,

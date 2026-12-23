@@ -188,7 +188,6 @@ describe('MarkdownSection detail route prefetching', () => {
       <MarkdownSection
         sourceKind="builtin"
         value="相关：境界"
-        characterNames={[]}
         excludeNames={[]}
         characterLinks={[
           {
@@ -238,7 +237,6 @@ describe('MarkdownSection detail route prefetching', () => {
       <MarkdownSection
         sourceKind="builtin"
         value="相关：东极青木域"
-        characterNames={[]}
         excludeNames={[]}
         characterLinks={[characterLink]}
         loreLinks={[loreLink]}
@@ -273,7 +271,6 @@ describe('MarkdownSection detail route prefetching', () => {
       <MarkdownSection
         sourceKind="builtin"
         value="设定：境界"
-        characterNames={[]}
         excludeNames={[]}
         loreLinks={[
           {
@@ -293,7 +290,6 @@ describe('MarkdownSection detail route prefetching', () => {
       <MarkdownSection
         sourceKind="builtin"
         value="相关人物：乔梦玉。设定：境界"
-        characterNames={[]}
         excludeNames={[]}
         characterLinks={[
           {
@@ -350,7 +346,6 @@ describe('MarkdownSection detail route prefetching', () => {
       <MarkdownSection
         sourceKind="builtin"
         value="相关：东极青木域"
-        characterNames={[]}
         excludeNames={[]}
         characterLinks={[characterLink]}
         loreLinks={[loreLink]}
@@ -398,7 +393,6 @@ describe('MarkdownSection detail route prefetching', () => {
       <MarkdownSection
         sourceKind="builtin"
         value="相关：东极青木域"
-        characterNames={[]}
         excludeNames={[]}
         characterLinks={[characterLink]}
         loreLinks={[loreLink]}

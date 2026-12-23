@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { parseCloudflareDeployedVersion, readSentryBuildMetadata, recordSentryRelease, writeSentryBuildMetadata } from '@daoyuan/cli/sentry';
+import { readSentryBuildMetadata, recordSentryRelease, writeSentryBuildMetadata } from '@daoyuan/cli/sentry';
+import { parseCloudflareDeployedVersion } from '@daoyuan/workers-builds/wrangler-output';
 import { formatLocalEnvironmentFile } from '@daoyuan/config/local-environment';
 import { parse as parseDotenv } from 'dotenv';
 import { parse as parseJsonc } from 'jsonc-parser';
@@ -850,8 +851,8 @@ describe('Cloudflare Wrangler arguments', () => {
       ...command,
       '--config', `${PROJECT_ROOT}/dist/server/wrangler.json`,
       '--cwd', PROJECT_ROOT,
-      '--tag', workshopCloudflareDatabaseCompatibilityTag,
       '--keep-vars',
+      '--tag', workshopCloudflareDatabaseCompatibilityTag,
     ]);
   });
 

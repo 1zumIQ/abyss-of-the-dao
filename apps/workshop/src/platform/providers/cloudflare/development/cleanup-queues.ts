@@ -8,12 +8,7 @@ import {
   type WorkshopCloudflareQueueSendOptions,
 } from '@/platform/cloudflare-queue-api';
 
-function configuration() {
-  return {
-    accountId: process.env.DAOYUAN_WORKSHOP_DEVELOPMENT_QUEUE_ACCOUNT_ID ?? '',
-    apiToken: process.env.DAOYUAN_WORKSHOP_DEVELOPMENT_QUEUE_API_TOKEN ?? '',
-  };
-}
+import { readDevelopmentQueueConfiguration } from './queue-configuration';
 
 export function sendWorkshopCleanupQueueMessage(
   topic: WorkshopCleanupOutboxTopic,
@@ -21,7 +16,7 @@ export function sendWorkshopCleanupQueueMessage(
   options: WorkshopCloudflareQueueSendOptions = {},
 ): Promise<void> {
   return sendWorkshopCloudflareQueueMessage(
-    configuration(),
+    readDevelopmentQueueConfiguration(),
     workshopCleanupQueueNames.preview[topic],
     payload,
     options,

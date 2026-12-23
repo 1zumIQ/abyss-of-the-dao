@@ -13,7 +13,6 @@ import { exchangeDpopConsumerToken as exchangeToken } from './token-exchange';
 
 export {
   claimDpopConsumerAttempt,
-  completeDpopConsumerAttempt,
   holdsDpopConsumerCompletion,
 } from './dpop-attempt';
 export type {

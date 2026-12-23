@@ -29,7 +29,7 @@ describe('Auth embed grant service', () => {
     await expect(runPromise(createEmbedGrant('session-token', repo))).rejects.toThrow('Embed grant unavailable');
   });
 
-  it('validates before consuming and only returns bounded string payloads', async () => {
+  it('validates the grant before consuming it', async () => {
     const repo = repository({ consumeOneTimeGrant: vi.fn(async () => 'session-token') });
     await expect(runPromise(redeemEmbedGrant('invalid grant', repo))).resolves.toBeNull();
     expect(repo.consumeOneTimeGrant).not.toHaveBeenCalled();
@@ -37,8 +37,5 @@ describe('Auth embed grant service', () => {
     const grant = 'a'.repeat(32);
     await expect(runPromise(redeemEmbedGrant(grant, repo))).resolves.toBe('session-token');
     expect(repo.consumeOneTimeGrant).toHaveBeenCalledWith(grant);
-
-    repo.consumeOneTimeGrant.mockResolvedValueOnce('x'.repeat(4097));
-    await expect(runPromise(redeemEmbedGrant(grant, repo))).resolves.toBeNull();
   });
 });

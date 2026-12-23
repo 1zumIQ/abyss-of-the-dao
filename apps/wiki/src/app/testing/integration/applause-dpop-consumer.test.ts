@@ -146,7 +146,6 @@ describe('DPoP protected applause resource verifier', () => {
     expect(result).toEqual({
       kind: 'authenticated',
       subject: SUBJECT,
-      policyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
     });
     expect(repository.claimProof).toHaveBeenCalledWith({
       policyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
@@ -171,7 +170,6 @@ describe('DPoP protected applause resource verifier', () => {
     expect(result).toEqual({
       kind: 'authenticated',
       subject: SUBJECT,
-      policyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
     });
   });
 
@@ -224,7 +222,7 @@ describe('Applause authentication diagnostics through runtime composition', () =
   const runtimeServices = () => getApplauseRuntimeServices({ now: () => NOW });
 
   beforeEach(() => {
-    vi.stubEnv('VERCEL_ENV', 'development');
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'development');
     vi.stubEnv('DAOYUAN_DEPLOYMENT_ENV', 'development');
     vi.stubEnv('DAOYUAN_AUTH_SESSION_SECRET', CONFIG.sessionSecret.toString('base64'));
     vi.stubEnv('DAOYUAN_AUTH_ORIGIN', CONFIG.authOrigin);

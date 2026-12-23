@@ -3,40 +3,21 @@ import 'server-only';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { AuthIdentitySnapshot } from '@daoyuan/auth/contracts';
 
-import type { DerivedDiscordSubjectKeyCandidate } from './identifiers';
-
-export type WorkshopProfileResolution = Readonly<{
-  actor: WorkshopActor;
-  created: boolean;
-  lookupKeyRotated: boolean;
-}>;
-
-type WorkshopExistingProfileResolution = Omit<
-  WorkshopProfileResolution,
-  'created'
-> & Readonly<{ created: false }>;
-
-type WorkshopReadOnlyProfileResolution = Readonly<{
-  actor: WorkshopActor;
-}>;
-
-export type WorkshopIdentityMutationOutcome<Result> = WorkshopProfileResolution & Readonly<{
-  result: Result;
-}>;
-
-export type WorkshopExistingActorOutcome<Result> = WorkshopExistingProfileResolution & Readonly<{
-  result: Result;
-}>;
-
-export type WorkshopReadOnlyActorOutcome<Result> = Readonly<{
+/** What a callback returned, with the actor it ran for. */
+export type WorkshopActorOutcome<Result> = Readonly<{
   actor: WorkshopActor;
   result: Result;
 }>;
 
+/** The verified Discord identity of one request; createWorkshopIdentityLookup is its only producer. */
 export type WorkshopProfileLookup = Readonly<{
   discordAccountId: string;
-  candidates: readonly DerivedDiscordSubjectKeyCandidate[];
+  /** The key a write stores. */
+  activeDiscordSubjectKey: string;
+  /** Every key an existing profile may be stored under, the active one first. */
+  discordSubjectKeys: readonly string[];
   identitySnapshot: AuthIdentitySnapshot;
+  publicDisplayName: string;
   publicAvatarUrl: string | null;
   identitySnapshotObservedAt: Date;
   requestObservedAt: Date;
@@ -108,16 +89,6 @@ export type WorkshopReadOnlyProfileCallback<Transaction, Result> = (
   signal: AbortSignal,
 ) => Promise<Result>;
 
-export type WorkshopExistingProfileOutcome<Result> = Readonly<{
-  resolution: WorkshopExistingProfileResolution;
-  result: Result;
-}>;
-
-export type WorkshopReadOnlyProfileOutcome<Result> = Readonly<{
-  resolution: WorkshopReadOnlyProfileResolution;
-  result: Result;
-}>;
-
 /**
  * Owns the transaction that resolves a Discord subject to its Workshop profile.
  * The mutation callback is deliberately transaction-scoped so first-write profile
@@ -132,7 +103,7 @@ export type WorkshopReadOnlyProfilePersistence<Transaction> = Readonly<{
   findProfile: (
     lookup: WorkshopProfileLookup,
     signal?: AbortSignal,
-  ) => Promise<WorkshopReadOnlyProfileResolution | null>;
+  ) => Promise<WorkshopActor | null>;
   /**
    * Resolves the current actor and runs a read-only query composition in one
    * database transaction. It never locks or updates the profile row.
@@ -141,7 +112,7 @@ export type WorkshopReadOnlyProfilePersistence<Transaction> = Readonly<{
     lookup: WorkshopProfileLookup,
     callback: WorkshopReadOnlyProfileCallback<Transaction, Result>,
     signal?: AbortSignal,
-  ) => Promise<WorkshopReadOnlyProfileOutcome<Result> | null>;
+  ) => Promise<WorkshopActorOutcome<Result> | null>;
 }>;
 
 export type WorkshopProfilePersistence<Transaction> =
@@ -153,7 +124,7 @@ export type WorkshopProfilePersistence<Transaction> =
    */
   findMaintainedProfile: (
     lookup: WorkshopProfileLookup,
-  ) => Promise<WorkshopProfileResolution | null>;
+  ) => Promise<WorkshopActor | null>;
   /**
    * Runs an authenticated read in a repeatable-read transaction, then applies
    * bounded identity observation maintenance after that read completes.
@@ -161,14 +132,11 @@ export type WorkshopProfilePersistence<Transaction> =
   withMaintainedProfile: <Result>(
     lookup: WorkshopProfileLookup,
     callback: WorkshopExistingProfileCallback<Transaction, Result>,
-  ) => Promise<WorkshopExistingProfileOutcome<Result> | null>;
+  ) => Promise<WorkshopActorOutcome<Result> | null>;
   withMutationProfile: <Result>(
     input: WorkshopProfileMutationInput,
     mutation: WorkshopProfileMutation<Transaction, Result>,
-  ) => Promise<Readonly<{
-    resolution: WorkshopProfileResolution;
-    result: Result;
-  }>>;
+  ) => Promise<WorkshopActorOutcome<Result>>;
   /**
    * Runs a mutation that takes the actor's Profile lock itself, for a mutation
    * locking several Profiles in one canonical order. An existing Profile is
@@ -179,8 +147,5 @@ export type WorkshopProfilePersistence<Transaction> =
   withCallerLockedMutationProfile: <Result>(
     input: WorkshopProfileMutationInput,
     mutation: WorkshopProfileMutation<Transaction, Result>,
-  ) => Promise<Readonly<{
-    resolution: WorkshopProfileResolution;
-    result: Result;
-  }>>;
+  ) => Promise<WorkshopActorOutcome<Result>>;
 }>;

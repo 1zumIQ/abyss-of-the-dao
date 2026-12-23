@@ -25,12 +25,12 @@ import { buildDymodArchive, readDymodArchive } from '@daoyuan/rules/dymod-archiv
 import { compileDymodContent } from '@daoyuan/domain/dymod/compiler';
 import { createLocalPreviewResolverV1 } from '@daoyuan/previewer/domain/resolver/adapter';
 import { createJsonLocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/resolver/kernel';
-import { encodeRegistryIndexWire, RegistryIndexSchemaVersion, verifyRegistryIndexCanonicalBytes } from '@daoyuan/domain/registry/snapshot';
+import { encodeVerifiedRegistryIndex, RegistryIndexSchemaVersion } from '@daoyuan/domain/registry/snapshot';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import { installRelease } from './install-release';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
-  createPublishedWorkshopTrustedCatalogLoader,
+  loadPublishedTrustedCardManifests,
 } from '@daoyuan/validation/resolution/server/published-catalog';
 import { submissionContentDataSchema } from '@daoyuan/domain/submission/content';
 import { createDymodTestBuild, dymodTestEntryId, dymodTestPackageRecordId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
@@ -69,7 +69,7 @@ async function createCompiledFixture() {
     ordering: {worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [], scriptOrder: []},
     readme: null, styles: {}, assets: {},
   });
-  const trustedCatalog = await createPublishedWorkshopTrustedCatalogLoader({loadTrustedPackages: async () => []})(null);
+  const trustedCatalog = { cardManifests: [...await loadPublishedTrustedCardManifests()], packages: [] };
   const options = {...fixture.options, verificationContext: {...fixture.options.verificationContext, trustedCatalog}};
   const compiled = compileDymodContent({submissionContent: content, verifiedPublicBlobs: []});
   const built = await buildDymodArchive(compiled, options);
@@ -105,7 +105,7 @@ describe('compiled character creator Workshop installation', () => {
     const document = verified.files.find(file => file.path === `regex/${dymodTestEntryId}.json`);
     expect(document!.bytes.byteLength).toBeLessThanOrEqual(DYMOD_MAX_ENTRY_DOCUMENT_BYTES);
     expect(built.artifactBytes.byteLength).toBeLessThanOrEqual(DYMOD_MAX_ARTIFACT_BYTES);
-    expect(new TextDecoder().decode(document!.bytes)).toBe(requireCanonicalJson({target, patch}));
+    expect(new TextDecoder().decode(document!.bytes)).toBe(canonicalizeJson({target, patch}));
     expect(dymodReplacementDocumentSchema('regex', 4).parse(JSON.parse(new TextDecoder().decode(document!.bytes)))).toEqual({target, patch});
     expect(verified.manifest.payload.dependencies).toEqual({[DAOYUAN_CORE_ID]: supportedCoreRange});
     expect(verified.manifest.payload.conflicts).toEqual({});
@@ -134,7 +134,7 @@ describe('compiled character creator Workshop installation', () => {
     const {content, built, release: {document: documentIdentity, counts, artifact, contentVersion}} = compiledFixture;
     const manifest = await loadPublishedCardManifest(coreVersion);
     const directory = await identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}});
-    const index = encodeRegistryIndexWire({
+    const verifiedIndex = await encodeVerifiedRegistryIndex({
       schemaVersion: RegistryIndexSchemaVersion, cardManifests: [manifest], openingDirectory: openingDirectoryLocator(directory),
       packages: [{packageId: content.package.id, type: 'mod', publisher: {publisherId: content.package.type === 'mod' ? content.package.publisherId : '', currentDisplayName: 'Creator fixture', currentAvatarUrl: null}, availability: 'available', releases: [{
         contentVersion, version: content.package.version, availability: 'available', displayName: content.package.displayName, summary: content.summary, tags: content.tags, publishedAt: '2026-09-06T00:00:00.000Z',
@@ -144,8 +144,7 @@ describe('compiled character creator Workshop installation', () => {
         releaseDocument: {pathname: `packages/${dymodTestPackageRecordId}/releases/1.0.0/release-document.json`, sha256: documentIdentity.sha256, byteLength: documentIdentity.byteLength, mediaType: 'application/json'},
       }]}],
     });
-    const verifiedIndex = await verifyRegistryIndexCanonicalBytes(new TextEncoder().encode(requireCanonicalJson(index)));
-    const resolver = createLocalPreviewResolverV1({registryIndex: verifiedIndex, kernel: createJsonLocalPreviewSolverKernelV1({solveJson, memoryByteLength: () => 0})});
+    const resolver = createLocalPreviewResolverV1({registryIndex: verifiedIndex, kernel: createJsonLocalPreviewSolverKernelV1({solveJson})});
     const result = await resolver.resolve({
       actionId: 'install-compiled-creator', sessionRevision: 1, operation: 'reconcile', coreVersion,
       packages: [{packageId: content.package.id, proposedVersion: '1.0.0', installedPreference: null, hardPin: null, provenance: 'user'}], hardExclusions: [],

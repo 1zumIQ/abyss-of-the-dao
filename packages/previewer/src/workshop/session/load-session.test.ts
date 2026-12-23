@@ -13,7 +13,6 @@ import { loadBrowserWorkshopPreviewSession } from './load-session';
 
 const registryBytes = Object.freeze({
   loadForWorker: async () => ({
-    source: 'current' as const,
     descriptorBytes: new Uint8Array([1]),
     indexBytes: new Uint8Array([2]),
   }),

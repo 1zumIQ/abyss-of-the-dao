@@ -21,6 +21,7 @@ import {
 } from '@daoyuan/applause/protocol';
 import {
   APPLAUSE_PERIOD_KEYS,
+  applausePeriodsEqual,
   getApplausePeriodEndMs,
   type ApplausePeriods,
 } from '@daoyuan/applause/domain';
@@ -73,10 +74,6 @@ export function getApplauseRankingSnapshotFreshUntilMs(snapshot: RankingSnapshot
 
 function getApplauseRankingCacheTag(environment: ApplauseEnvironment): string {
   return `${CACHE_TAG_ROOT}:${environment}`;
-}
-
-function periodsEqual(left: ApplausePeriods, right: ApplausePeriods): boolean {
-  return APPLAUSE_PERIOD_KEYS.every((period) => left[period] === right[period]);
 }
 
 export function createApplauseRankingCache(options: {
@@ -171,7 +168,7 @@ export function createApplauseRankingCache(options: {
     getFull(periods) {
       return get(fullKey(periods), (value) => {
         const snapshot = parseApplauseRankingResponse(value);
-        return snapshot && periodsEqual(snapshot.periods, periods) && cacheTtlSeconds(snapshot) >= 1
+        return snapshot && applausePeriodsEqual(snapshot.periods, periods) && cacheTtlSeconds(snapshot) >= 1
           ? snapshot
           : undefined;
       });

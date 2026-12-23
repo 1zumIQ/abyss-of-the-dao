@@ -5,10 +5,10 @@ import {
   publisherPackageListQueryCodec,
 } from '@daoyuan/registry/domain/contracts';
 import type {
-  consumerDirectoryPageEnvelopeSchemaV1,
-  consumerExactReleasePageEnvelopeSchemaV1,
-  consumerPackagePageEnvelopeSchemaV1,
-  consumerPublisherPageEnvelopeSchemaV1,
+  ConsumerDirectoryPageV1,
+  ConsumerExactReleasePageV1,
+  ConsumerPackagePageV1,
+  ConsumerPublisherPageV1,
 } from '@daoyuan/registry/domain/public-index-query';
 import type {
   ConsumerReleaseAssetPageV1,
@@ -20,6 +20,7 @@ import type {
   ConsumerReleaseStyleDetailPageV1,
   ConsumerReleaseStylePageV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
+import type { PublishedCardManifest } from '@daoyuan/domain/card-manifest';
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@daoyuan/domain/registry/consumer-failure';
@@ -55,19 +56,19 @@ export type WorkshopConsumerRegistryQueryV1 = z.infer<
 export type WorkshopConsumerRegistryQueryResultV1 =
   | {
     kind: 'directory';
-    projection: z.infer<typeof consumerDirectoryPageEnvelopeSchemaV1>;
+    projection: ConsumerDirectoryPageV1;
   }
   | {
     kind: 'publisher';
-    projection: z.infer<typeof consumerPublisherPageEnvelopeSchemaV1>;
+    projection: ConsumerPublisherPageV1;
   }
   | {
     kind: 'latest-package';
-    projection: z.infer<typeof consumerPackagePageEnvelopeSchemaV1>;
+    projection: ConsumerPackagePageV1;
   }
   | {
     kind: 'exact-release';
-    projection: z.infer<typeof consumerExactReleasePageEnvelopeSchemaV1>;
+    projection: ConsumerExactReleasePageV1;
   }
   | {
     kind: 'not-found';
@@ -126,7 +127,6 @@ export type WorkshopConsumerReleaseContentRequestOptions = Readonly<{
 }>;
 
 export type WorkshopConsumerReleaseContentErrorCodeV1 =
-  | 'REGISTRY_NOT_READY'
   | 'SNAPSHOT_EXPIRED'
   | 'RELEASE_NOT_FOUND'
   | 'RELEASE_DOCUMENT_INVALID'
@@ -208,7 +208,6 @@ export type WorkshopConsumerRegistrySnapshotSourceV1 =
   | 'last-known-good';
 
 export type WorkshopConsumerRegistryPinnedBytesV1 = Readonly<{
-  source: WorkshopConsumerRegistrySnapshotSourceV1;
   descriptorBytes: Uint8Array;
   indexBytes: Uint8Array;
 }>;
@@ -225,7 +224,6 @@ export type WorkshopConsumerRegistrySessionSnapshot = Readonly<{
   /** The copyable details of the reported failure, the same facts its event carries. */
   failure?: WorkshopFailureDetailsData | null;
   registrySnapshotSource: WorkshopConsumerRegistrySnapshotSourceV1 | null;
-  readOnly: boolean;
 }>;
 
 export type WorkshopConsumerRegistrySessionPort = Readonly<{
@@ -237,4 +235,6 @@ export type WorkshopConsumerRegistrySessionPort = Readonly<{
   connect(): () => void;
   retry(): Promise<boolean>;
   copyPinnedBytesForPreview(): Promise<WorkshopConsumerRegistryPinnedBytesV1>;
+  /** One card's manifest from the pinned, unexpired Index, or null when it lists none for that version. */
+  cardManifest(coreVersion: string): Promise<PublishedCardManifest | null>;
 }>;

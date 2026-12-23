@@ -200,6 +200,17 @@ export class NotificationWorkerHarness {
     );
   }
 
+  /** Leaves a notice as rows from before sends were recorded: no sender, batch, recipient account or marks. */
+  async forgetSend(id: string): Promise<void> {
+    const feed = await this.miniflare.unsafeGetDurableObjectStorage('notifications', 'NotificationFeed', {
+      name: NOTIFICATION_SHARED_FEED_NAME,
+    });
+    await feed.exec(
+      'UPDATE notifications SET sender = NULL, batch_id = NULL, recipient_discord_id = NULL, read_stage = NULL, dismissed = NULL WHERE id = ?1',
+      id,
+    );
+  }
+
   async expireSessions(discordId: string): Promise<void> {
     const users = await this.miniflare.getDurableObjectNamespace('NOTIFICATION_USER');
     const user = users.getByName(`discord:${discordId}`) as unknown as { expireSessions(): Promise<void> };

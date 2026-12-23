@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import type { ServerOwnedBlobPathname } from './pathnames';
 
 export type WorkshopBlobAccess = 'public' | 'private';
@@ -118,7 +119,7 @@ export type WorkshopRegistryCurrentPointerStorePort = Readonly<{
  * current private pointer and the exact authenticated public Index it names.
  */
 export type WorkshopRegistryReadinessBlobPort = Readonly<{
-  environment: 'preview' | 'production';
+  environment: PackageReleaseEnvironment;
   readCurrentPointerFresh: (
     options?: WorkshopBlobReadOptions,
   ) => Promise<WorkshopBlobRead<'private'> | null>;
@@ -146,7 +147,7 @@ export type WorkshopBlobStorePort<Access extends WorkshopBlobAccess = WorkshopBl
 }>;
 
 export type WorkshopBlobPlatformPort = Readonly<{
-  environment: 'preview' | 'production';
+  environment: PackageReleaseEnvironment;
   publicStore: WorkshopBlobStorePort<'public'>;
   privateStore: WorkshopBlobStorePort<'private'>;
 }>;

@@ -54,10 +54,10 @@ export function createWorkshopReplacementReadHttpHandlers(dependencies: Workshop
       const rejected = preflightAuthoringRead(request, dependencies.environment, true);
       if (rejected) return rejected;
       const query = readQuery(request, options.querySchema);
-      if (query === null) return workshopAuthoringHttpError('INVALID_REQUEST', 400);
+      if (query === null) return workshopAuthoringHttpError('INVALID_REQUEST');
       return yield* portStep(() => respondWorkshopRoute('authoring', Effect.gen(function* () {
         const actor = yield* portStep(() => dependencies.requestIdentity.readActor(request, dependencies.environment));
-        if (actor === null) return workshopAuthoringHttpError('NOT_FOUND', 404);
+        if (actor === null) return workshopAuthoringHttpError('NOT_FOUND');
         const result = yield* portStep(() => options.read(actor, query));
         return workshopAuthoringReadResponse(options.section, result);
       }), {

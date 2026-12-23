@@ -46,6 +46,10 @@ export const authoringDataKeys = Object.freeze({
   draftRelations: (draftId: string, revision: number) => (
     ['workshop-data', 'authoring', 'draft-relations', draftId, revision] as const
   ),
+  /** The entry names the release change list shows; the draft diff carries entry IDs only. */
+  releaseEntryLabels: (draftId: string, revision: number) => (
+    ['workshop-data', 'authoring', 'release-entry-labels', draftId, revision] as const
+  ),
   draftResolutionPreview: (draftId: string, revision: number) => (
     [
       'workshop-data',

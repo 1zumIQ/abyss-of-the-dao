@@ -7,7 +7,7 @@ import {
   workshopAuthoringStyleListSchemaV1,
   type WorkshopAuthoringEditorReadModelV1,
 } from '@daoyuan/editor/authoring/domain';
-import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import { entryIdSchema, stylePathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { validationRunIdSchema } from '@daoyuan/validation/domain';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
@@ -15,6 +15,8 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 import {
   DraftMutationObservationError,
 } from '../state/draft-mutation-coordinator';
+import { basicSectionValue } from '../api/basic';
+import { relationsSectionValue } from '../api/relations';
 import { orderedEntryItems } from '../editor/entries/entry-collection';
 import { readOpeningPresets, requireOpeningPreset } from './opening-presets-tools';
 import { inspectReplacement, replacementInspectViews } from './replacement-tools';
@@ -22,7 +24,6 @@ import {
   abortableRead,
   bindingMatches,
   currentBindingFor,
-  draftStylePathSchemaV1,
   emptyInputSchema,
   executeSignal,
   entryCollectionSchema,
@@ -60,7 +61,7 @@ const inspectDraftInputSchema = z.discriminatedUnion('view', [
   z.strictObject({ view: z.literal('styles').describe("Style file list containing path and order.") }),
   z.strictObject({
     view: z.literal('style').describe("CSS content of the specified style file."),
-    path: draftStylePathSchemaV1.describe("Style path to read, available from the view=styles list."),
+    path: stylePathSchemaV1.describe("Style path to read, available from the view=styles list."),
   }),
   z.strictObject({ view: z.literal('assets').describe("Image list containing assetId and path.") }),
   z.strictObject({ view: z.literal('diff').describe("Draft change comparison.") }),
@@ -184,12 +185,7 @@ const inspect = Effect.fn('editor.webmcp.inspect')(function* (
         view: input.view,
         source: 'server',
         revision: requireCurrentDraftRevision(runtime, loaded.revision),
-        value: {
-          version: loaded.version,
-          displayName: loaded.displayName,
-          summary: loaded.summary,
-          tags: loaded.tags,
-        },
+        value: basicSectionValue(loaded),
         updatedAt: loaded.updatedAt,
       };
     }
@@ -206,7 +202,7 @@ const inspect = Effect.fn('editor.webmcp.inspect')(function* (
         view: input.view,
         source: 'server',
         revision: requireCurrentDraftRevision(runtime, loaded.revision),
-        value: { dependencies: loaded.dependencies, conflicts: loaded.conflicts },
+        value: relationsSectionValue(loaded),
       };
     }
     case 'readme': {

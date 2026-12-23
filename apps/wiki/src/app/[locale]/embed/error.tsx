@@ -1,6 +1,7 @@
 'use client';
 import { isWikiBrowserReportingAvailable } from '@/platform/observability/browser-reporting';
 import { messages } from '@/app/composition/route-messages';
+import { WIKI_EMBED_ERROR_PATH } from '@daoyuan/embed/protocol/messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useEffect } from 'react';
@@ -23,12 +24,12 @@ export default function EmbedError({
   const t = useTranslations(messages);
   const diagnostics = useRouteFailureDiagnostics(error, useWikiRouteFailureReporting('render_embed', isWikiBrowserReportingAvailable()));
   useEffect(() => {
-    postEmbedError('Wiki embed failed', '/embed/error');
+    postEmbedError('Wiki embed failed', WIKI_EMBED_ERROR_PATH);
   }, [error]);
 
   return (
     <EmbedStatus
-      canonicalPath="/embed/error"
+      canonicalPath={WIKI_EMBED_ERROR_PATH}
       icon={<CircleAlert strokeWidth={1.5} />}
       tone="error"
       title={t('embedUnavailable')}

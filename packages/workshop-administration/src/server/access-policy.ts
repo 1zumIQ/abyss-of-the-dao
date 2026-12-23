@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { workshopAdministrationDestinationCapability } from '@daoyuan/workshop-administration/domain';
 import {
   requireWorkshopCapability,
   WorkshopIdentityError,
@@ -77,7 +78,7 @@ export function requireCardManifestAdministrationAccess(
     request,
     requestIdentity,
     environment,
-    'manage_dlc',
+    workshopAdministrationDestinationCapability('card-manifests'),
     'Workshop administration permission is required',
     now,
   )));
@@ -111,7 +112,7 @@ export function requireNotificationAdministrationAccess(
     request,
     requestIdentity,
     environment,
-    'manage_notifications',
+    workshopAdministrationDestinationCapability('notifications'),
     'Notification administration permission is required',
     now,
   )));
@@ -128,7 +129,7 @@ export function requireWikiContentAdministrationAccess(
     request,
     requestIdentity,
     environment,
-    'moderate_packages',
+    workshopAdministrationDestinationCapability('wiki'),
     'Workshop moderation permission is required',
     now,
   ));

@@ -13,6 +13,7 @@ import type {
 } from '@daoyuan/database/workshop/schema';
 import type * as inputs from './persistence-inputs';
 
+import type { PublicationPublicStoreIdentity } from '@daoyuan/publication/domain/shared';
 import type { RegistryAvailablePackageReleaseV6 } from '@daoyuan/domain/registry/snapshot';
 import type { RegistrySnapshotDescriptorWireV1 } from '@daoyuan/domain/registry/authority';
 import type {
@@ -45,7 +46,7 @@ export const registryPublicationFailureCodec = createSingleVersionEnvelopeCodec(
   dataSchema: registryPublicationFailureDataSchemaV1,
 });
 
-type RegistryPublicationFailureDataV1 = z.infer<
+export type RegistryPublicationFailureDataV1 = z.infer<
   typeof registryPublicationFailureDataSchemaV1
 >;
 
@@ -108,21 +109,15 @@ export type RegistryPublicationFailureRead = Readonly<{
   hash: string;
 }>;
 
-export type RegistryPublicationRequestRead = Readonly<{
+type RegistryPublicationRequestFacts = Readonly<{
   requestId: string;
   environment: RegistryPublicationEnvironment;
   trustDomain: RegistryPublicationEnvironment;
-  kind: RegistryPublicationRequestKind;
   idempotencyKey: string;
-  packageRecordId: string | null;
-  releaseId: string | null;
-  releasePublicationId: string | null;
-  plannedReleaseId: string | null;
   sourceAvailabilityRevision: number | null;
   sourceChangedAt: string;
   /** Exact persisted envelope whose canonical identity was verified. */
   sourceEnvelope: unknown;
-  source: RegistrySnapshotPublicationSourceReadData;
   sourceHash: string;
   status: RegistryPublicationRequestStatus;
   allocatedGeneration: string | null;
@@ -132,11 +127,39 @@ export type RegistryPublicationRequestRead = Readonly<{
   updatedAt: string;
 }>;
 
+type RegistryReleasePublishedSource = Extract<RegistrySnapshotPublicationSourceReadData, { kind: 'release_published' }>;
+
+/** A release publication's request; its row's lineage is the one its frozen source names. */
+export type RegistryReleasePublicationRequestRead = RegistryPublicationRequestFacts & Readonly<{
+  kind: RegistryReleasePublishedSource['kind'];
+  source: RegistryReleasePublishedSource;
+  packageRecordId: string;
+  releaseId: null;
+  releasePublicationId: string;
+  plannedReleaseId: string;
+}>;
+
+type RegistryMetadataSource = Exclude<RegistrySnapshotPublicationSourceReadData, RegistryReleasePublishedSource>;
+
+type RegistryMetadataPublicationRequestRead = RegistryPublicationRequestFacts & Readonly<{
+  kind: RegistryMetadataSource['kind'];
+  source: RegistryMetadataSource;
+  packageRecordId: string | null;
+  releaseId: string | null;
+  releasePublicationId: null;
+  plannedReleaseId: null;
+}>;
+
+/** A stored request whose kind and lineage the decoder matched to its source. */
+export type RegistryPublicationRequestRead =
+  | RegistryReleasePublicationRequestRead
+  | RegistryMetadataPublicationRequestRead;
+
 export type RegistryPublicationObjectRead = Readonly<{
   objectId: string;
   environment: RegistryPublicationEnvironment;
   trustDomain: RegistryPublicationEnvironment;
-  storeIdentity: 'workshop-blob-public' | 'workshop-preview-blob-public';
+  storeIdentity: PublicationPublicStoreIdentity;
   kind: RegistryPublicationObjectKind;
   releasePublicationId: string | null;
   plannedReleaseId: string | null;
@@ -201,7 +224,6 @@ export type PrepareRegistryPublicationRequestInput = ReadonlyData<z.input<typeof
 export type PrepareRegistryPublicationRequestResult = Readonly<{
   changed: boolean;
   request: RegistryPublicationRequestRead;
-  releaseDocumentObject: RegistryPublicationObjectRead | null;
 }>;
 
 export type LockNonterminalRegistryReleaseRequestInput = ReadonlyData<z.input<typeof inputs.nonterminalReleaseReadInputSchema>>;
@@ -210,12 +232,7 @@ export type LockNonterminalRegistryReleaseRequestResult =
   | Readonly<{ status: 'none' }>
   | Readonly<{
       status: 'found';
-      request: RegistryPublicationRequestRead & Readonly<{
-        kind: 'release_published';
-        status: 'pending' | 'running';
-        releasePublicationId: string;
-        plannedReleaseId: string;
-      }>;
+      request: RegistryReleasePublicationRequestRead;
     }>
   | Readonly<{
       /** Historical duplicate nonterminal requests require explicit repair. */
@@ -248,8 +265,6 @@ export type RegistryPostCasReconciliationState = Readonly<{
   snapshot: RegistryPublicationSnapshotRead;
   expectedPreviousSnapshot: RegistryPublicationSnapshotRead | null;
   head: RegistryPublicationHeadRead | null;
-  indexObject: RegistryPublicationObjectRead;
-  releaseDocumentObject: RegistryPublicationObjectRead | null;
 }>;
 
 export type RegistryReleasePackageAuthorityBase = Readonly<{
@@ -260,14 +275,6 @@ export type RegistryReleasePackageAuthorityBase = Readonly<{
   availabilityUpdatedAt: string;
   publisherAuthority: RegistryReleasePublishedMutationV5['publisherAuthority'];
 }>;
-
-/** Flatten the package only after checking that its authority has the same type. */
-export type RegistryReleasePackageProjectionRead = {
-  [Type in RegistryReleasePublishedPackageV2['type']]:
-    Omit<RegistryReleasePackageAuthorityBase, 'package' | 'publisherAuthority'>
-    & Extract<RegistryReleasePublishedPackageV2, { type: Type }>
-    & { readonly publisherAuthority: Extract<RegistryReleasePackageAuthorityBase['publisherAuthority'], { type: Type }> }
-}[RegistryReleasePublishedPackageV2['type']];
 
 type ConsumerCacheRequestBase = Pick<RegistryPublicationRequestRead, 'requestId' | 'environment' | 'trustDomain' | 'status'> & Readonly<{
   /** False only when the request's snapshot pins the same directory object as the snapshot it succeeded. */
@@ -384,10 +391,6 @@ export interface RegistryPublicationPersistence<Transaction> {
     transaction: Transaction,
     snapshotId: string,
   ): Promise<RegistryPublicationSnapshotRead | null>;
-  readObject(
-    transaction: Transaction,
-    objectId: string,
-  ): Promise<RegistryPublicationObjectRead | null>;
   /**
    * Reads the immutable ReleaseDocument object prepared for one request.
    * Keeping this lookup request-scoped prevents orchestration from guessing a
@@ -427,7 +430,7 @@ export interface RegistryPublicationPersistence<Transaction> {
       packageRecordId: string;
       environment: RegistryPublicationEnvironment;
     }>,
-  ): Promise<RegistryReleasePackageProjectionRead | null>;
+  ): Promise<RegistryReleasePackageAuthorityBase>;
   /**
    * Transaction-scoped package withdrawal fence owned by Registry publication.
    *

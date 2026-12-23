@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { WorkshopRelationKind } from '@daoyuan/domain/mod-content/primitives';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { reservedPackageRecord } from '@daoyuan/domain/resolution/historical-relations';
@@ -14,10 +15,6 @@ import {
   type TrustedPackageReleaseV2,
   type TrustedPackageV2,
 } from '@daoyuan/domain/resolution/contracts';
-
-export interface WorkshopTrustedPackageCatalogReadPort<Transaction> {
-  loadTrustedPackages(transaction: Transaction): Promise<readonly TrustedPackageV2[]>;
-}
 
 export type WorkshopCatalogPackageRecord = Readonly<{
   packageRecordId: string;
@@ -36,7 +33,7 @@ export type WorkshopCatalogReleaseRecord = Readonly<{
   yankedAt: Date | null;
   blobIds: readonly string[];
   relations: readonly Readonly<{
-    relationKind: 'dependency' | 'conflict';
+    relationKind: WorkshopRelationKind;
     targetId: string;
     versionRange: string;
   }>[];

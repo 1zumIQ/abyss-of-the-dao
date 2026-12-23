@@ -13,21 +13,24 @@ import type {
   AuthoringDraftReadSelection,
 } from '@daoyuan/editor/drafts/draft-read-projection';
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
-import { hasWorkshopCapability, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
-  assertValidationSnapshotIdentityMatchesRow,
+  hasWorkshopCapability,
+  hasWorkshopPackageMutationCapability,
+  type WorkshopActor,
+} from '@daoyuan/workshop-governance/identity/domain';
+import {
+  validationExecutionReportMatchesLineage,
+  validationReportLineage,
+  validationReportMatchesRunCounts,
+  validationRunStaleReasons,
+} from '@daoyuan/validation/domain';
+import {
   decodeValidationExecutionReport,
   decodeValidationExecutionReportMetadata,
   decodeValidationSnapshotIdentity,
-  validationExecutionReportMetadataProjection,
   type ValidationExecutionReportMetadata,
   type ValidationSnapshotIdentity,
-  type ValidationSnapshotIdentityRow,
 } from '@daoyuan/validation/server/canonical';
-import {
-  validationSnapshotEvidenceIdentitySelection,
-  validationSnapshotEvidenceSubquery,
-} from '@daoyuan/validation/server/snapshot-evidence';
 import type {
   WorkshopValidationCatalogPort,
 } from '@daoyuan/validation/server/catalog';
@@ -35,22 +38,10 @@ import {
   ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
 } from '@daoyuan/rules/submission/ruleset-version';
 import {
-  workshopAuthoringDrafts,
-  workshopPackageVersionWorkflows,
-  workshopUnpublishedQuotaAllocations,
   workshopValidationRunLineage,
 } from '@daoyuan/database/workshop/schema';
-import { workshopSubmissionLineage } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import {
-  latestPublicationAttemptSubquery,
-  publicationEvidenceSelection,
-  releasePublicationEvidenceSubquery,
-  type PublicationEvidenceRow,
-} from '@daoyuan/publication/server/publication-evidence';
-import { reviewDecisionEvidenceSubquery } from '@daoyuan/review/decision-evidence';
 import { and, eq, sql } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -59,19 +50,18 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 import {
   authoringReadIntegrityFailure as integrityFailure,
   authoringReleaseDescriptor as releaseDescriptor,
-  canMutateAuthoringPackage as canMutatePackage,
   loadAuthoringDraftContext as loadDraftContext,
   loadAuthoringDraftProjection as loadDraftProjection,
   requireAuthoringDraftProjectionValue as requireProjection,
   type AuthoringDraftContextRow as DraftContextRow,
   type LoadedAuthoringDraftContext as LoadedDraftContext,
 } from './draft-read-context';
+import { readEditorEvidenceRow, type EditorEvidenceRow } from './editor-evidence-query';
 import {
   projectEditorRejection,
   verifyEditorLineage,
   type VerifiedEditorLineage,
 } from './editor-lineage';
-import { latestAuthoringValidationSubquery as latestValidationSubquery } from './publication-read-evidence';
 import {
   projectAuthoringAssets as readAssets,
   projectAuthoringEditorBasic as readEditorBasic,
@@ -94,45 +84,6 @@ import type {
   WorkshopAuthoringEditorPageResult,
   WorkshopAuthoringEditorPageSection,
 } from './read-model';
-
-type EditorEvidenceRow = Readonly<{
-  validationRunId: string | null;
-  validationSnapshotId: string | null;
-  validationRevision: number | null;
-  validationRulesetVersion: string | null;
-  validationSnapshotHash: string | null;
-  validationStatus: 'queued' | 'running' | 'completed' | 'failed' | null;
-  validationReportEnvelope: unknown;
-  validationReportHash: string | null;
-  validationErrorCount: number | null;
-  validationWarningCount: number | null;
-  validationInfoCount: number | null;
-  validationCreatedAt: Date | null;
-  validationStartedAt: Date | null;
-  validationCompletedAt: Date | null;
-  persistedSnapshotHash: string | null;
-  persistedSnapshotPayloadBytes: number | null;
-  persistedSnapshotPackageRecordId: string | null;
-  persistedSnapshotWorkItemId: string | null;
-  persistedSnapshotDraftId: string | null;
-  persistedSnapshotRevision: number | null;
-  persistedSnapshotSourceDraftHash: string | null;
-  decisionId: string | null;
-  decisionOutcome: 'approved' | 'rejected' | null;
-  decisionDetailsEnvelope: unknown;
-  decisionDetailsHash: string | null;
-  decidedAt: Date | null;
-  revisedSubmissionId: string | null;
-  revisedDecisionId: string | null;
-  revisedDecisionOutcome: 'approved' | 'rejected' | null;
-  revisedDecisionDetailsEnvelope: unknown;
-  revisedDecisionDetailsHash: string | null;
-  revisedDecidedAt: Date | null;
-  /** The work item holding the package's unpublished quota allocation, if any. */
-  allocationWorkItemId: string | null;
-  /** How many assets a frozen Draft's sealed Submission retained; null while editable. */
-  submittedAssetCount: number | null;
-}> & PublicationEvidenceRow & ValidationSnapshotIdentityRow;
 
 type EditorContextRow = DraftContextRow & EditorEvidenceRow;
 
@@ -160,15 +111,29 @@ function reportLineageMatchesRun(
   row: EditorContextRow,
   catalogHash: string,
 ): boolean {
+  const { validationRunId, validationSnapshotId, validationRevision, validationSnapshotHash } = row;
   return report.status === row.validationStatus
-    && report.validationRunId === row.validationRunId
-    && report.snapshotId === row.validationSnapshotId
-    && report.draftId === row.draftId
-    && report.revision === row.validationRevision
-    && report.snapshotHash === row.validationSnapshotHash
-    && report.rulesetVersion === row.validationRulesetVersion
-    && report.sourceDraftHash === row.persistedSnapshotSourceDraftHash
-    && report.catalogHash === catalogHash;
+    && validationRunId !== null && validationSnapshotId !== null && validationRevision !== null
+    && validationSnapshotHash !== null && row.validationRulesetVersion !== null
+    && row.persistedSnapshotSourceDraftHash !== null
+    && validationExecutionReportMatchesLineage(report, validationReportLineage(
+      { validationRunId, snapshotId: validationSnapshotId, rulesetVersion: row.validationRulesetVersion },
+      validationSnapshotHash,
+      {
+        draftId: row.draftId,
+        revision: validationRevision,
+        sourceDraftHash: row.persistedSnapshotSourceDraftHash,
+        catalogHash,
+      },
+    ));
+}
+
+function runCounts(row: EditorContextRow) {
+  return {
+    errorCount: row.validationErrorCount,
+    warningCount: row.validationWarningCount,
+    infoCount: row.validationInfoCount,
+  };
 }
 
 function decodeValidation(
@@ -201,8 +166,7 @@ function decodeValidation(
 
   let snapshot: ValidationSnapshotIdentity;
   try {
-    snapshot = decodeValidationSnapshotIdentity(row);
-    assertValidationSnapshotIdentityMatchesRow(snapshot, {
+    snapshot = decodeValidationSnapshotIdentity(row, {
       packageRecordId: row.persistedSnapshotPackageRecordId,
       workItemId: row.persistedSnapshotWorkItemId,
       draftId: row.persistedSnapshotDraftId,
@@ -232,17 +196,12 @@ function decodeValidation(
     return integrityFailure('Workshop validation snapshot does not match its relational lineage');
   }
 
-  const staleReasons: Array<
-    'revision_changed' | 'ruleset_changed' | 'catalog_changed' | 'workflow_not_editable'
-  > = [];
-  if (gate) {
-    if (row.validationRevision !== row.revision) staleReasons.push('revision_changed');
-    if (row.validationRulesetVersion !== gate.rulesetVersion) {
-      staleReasons.push('ruleset_changed');
-    }
-    if (snapshot.catalogHash !== gate.catalogHash) staleReasons.push('catalog_changed');
-    if (row.deletedAt !== null) staleReasons.push('workflow_not_editable');
-  }
+  // Submission evidence is frozen, so nothing makes it stale.
+  const staleReasons = gate === null ? [] : validationRunStaleReasons({
+    revision: row.validationRevision,
+    rulesetVersion: row.validationRulesetVersion,
+    catalogHash: snapshot.catalogHash,
+  }, { ...gate, revision: row.revision, editable: row.deletedAt === null });
   const isStale = staleReasons.length > 0;
   const identity = {
     purpose,
@@ -321,13 +280,7 @@ function decodeValidation(
       catalogHash,
     };
   }
-  if (
-    !row.validationStartedAt
-    ||
-    row.validationErrorCount !== report.summary.errorCount
-    || row.validationWarningCount !== report.summary.warningCount
-    || row.validationInfoCount !== report.summary.infoCount
-  ) {
+  if (!row.validationStartedAt || !validationReportMatchesRunCounts(report, runCounts(row))) {
     return integrityFailure('Workshop validation finding counts do not match the report');
   }
   if (purpose === 'submission_evidence' && report.summary.gate !== 'passed') {
@@ -346,124 +299,6 @@ function decodeValidation(
   };
 }
 
-const loadEditorEvidence = Effect.fn('editor.load-editor-evidence')(function* (
-  transaction: WorkshopDatabaseTransaction,
-  context: LoadedDraftContext,
-): Effect.fn.Return<EditorEvidenceRow, unknown> {
-  const revisedSubmission = alias(workshopSubmissionLineage, 'authoring_revised_submission');
-  const decision = reviewDecisionEvidenceSubquery(transaction, 'authoring_review_decision');
-  const revisedDecision = reviewDecisionEvidenceSubquery(transaction, 'authoring_revised_decision');
-  const latestValidation = latestValidationSubquery(transaction);
-  const snapshot = validationSnapshotEvidenceSubquery(transaction);
-  const publication = releasePublicationEvidenceSubquery(transaction);
-  const latestAttempt = latestPublicationAttemptSubquery(transaction);
-
-  const [row] = yield* awaitPort(transaction.select({
-    validationRunId: latestValidation.validationRunId,
-    validationSnapshotId: latestValidation.snapshotId,
-    validationRevision: latestValidation.revision,
-    validationRulesetVersion: latestValidation.rulesetVersion,
-    validationSnapshotHash: latestValidation.snapshotHash,
-    validationStatus: latestValidation.status,
-    validationReportEnvelope: validationExecutionReportMetadataProjection(
-      sql`${latestValidation.reportEnvelope}`,
-    ),
-    validationReportHash: latestValidation.reportHash,
-    validationErrorCount: latestValidation.errorCount,
-    validationWarningCount: latestValidation.warningCount,
-    validationInfoCount: latestValidation.infoCount,
-    validationCreatedAt: latestValidation.createdAt,
-    validationStartedAt: latestValidation.startedAt,
-    validationCompletedAt: latestValidation.completedAt,
-    ...validationSnapshotEvidenceIdentitySelection(snapshot),
-    persistedSnapshotHash: snapshot.snapshotHash,
-    persistedSnapshotPayloadBytes: snapshot.payloadBytes,
-    persistedSnapshotPackageRecordId: snapshot.packageRecordId,
-    persistedSnapshotWorkItemId: snapshot.workItemId,
-    persistedSnapshotDraftId: snapshot.draftId,
-    persistedSnapshotRevision: snapshot.revision,
-    persistedSnapshotSourceDraftHash: snapshot.sourceDraftHash,
-    decisionId: decision.decisionId,
-    decisionOutcome: decision.outcome,
-    decisionDetailsEnvelope: decision.detailsEnvelope,
-    decisionDetailsHash: decision.detailsHash,
-    decidedAt: decision.decidedAt,
-    revisedSubmissionId: revisedSubmission.submissionId,
-    revisedDecisionId: revisedDecision.decisionId,
-    revisedDecisionOutcome: revisedDecision.outcome,
-    revisedDecisionDetailsEnvelope: revisedDecision.detailsEnvelope,
-    revisedDecisionDetailsHash: revisedDecision.detailsHash,
-    revisedDecidedAt: revisedDecision.decidedAt,
-    allocationWorkItemId: workshopUnpublishedQuotaAllocations.workItemId,
-    // Submission omits unused assets, so the frozen Draft's own count can be larger.
-    submittedAssetCount: sql<number | null>`case
-      when ${workshopAuthoringDrafts.frozenAt} is not null
-        and jsonb_typeof(${workshopSubmissionLineage.contentEnvelope} #> '{data,assets}') = 'object'
-      then (
-        select count(*)::int
-        from jsonb_object_keys(${workshopSubmissionLineage.contentEnvelope} #> '{data,assets}')
-      )
-    end`,
-    ...publicationEvidenceSelection(publication, latestAttempt),
-  }).from(workshopAuthoringDrafts).innerJoin(
-    workshopPackageVersionWorkflows,
-    eq(
-      workshopPackageVersionWorkflows.workItemId,
-      workshopAuthoringDrafts.workItemId,
-    ),
-  ).leftJoin(
-    latestValidation,
-    context.row.submissionValidationRunId
-      ? eq(latestValidation.validationRunId, context.row.submissionValidationRunId)
-      : and(
-          eq(latestValidation.draftId, workshopAuthoringDrafts.draftId),
-          eq(latestValidation.selectionRank, 1),
-        ),
-  ).leftJoin(
-    snapshot,
-    eq(snapshot.snapshotId, latestValidation.snapshotId),
-  ).leftJoin(
-    workshopSubmissionLineage,
-    eq(workshopSubmissionLineage.workItemId, workshopPackageVersionWorkflows.workItemId),
-  ).leftJoin(
-    decision,
-    eq(decision.submissionId, workshopSubmissionLineage.submissionId),
-  ).leftJoin(
-    revisedSubmission,
-    eq(
-      revisedSubmission.submissionId,
-      workshopPackageVersionWorkflows.revisedFromSubmissionId,
-    ),
-  ).leftJoin(
-    revisedDecision,
-    eq(revisedDecision.submissionId, revisedSubmission.submissionId),
-  ).leftJoin(
-    publication,
-    eq(publication.submissionId, workshopSubmissionLineage.submissionId),
-  ).leftJoin(
-    latestAttempt,
-    and(
-      eq(
-        latestAttempt.releasePublicationId,
-        publication.releasePublicationId,
-      ),
-      eq(latestAttempt.selectionRank, 1),
-    ),
-  ).leftJoin(
-    workshopUnpublishedQuotaAllocations,
-    eq(
-      workshopUnpublishedQuotaAllocations.packageRecordId,
-      workshopPackageVersionWorkflows.packageRecordId,
-    ),
-  ).where(and(
-    eq(workshopAuthoringDrafts.draftId, context.row.draftId),
-    eq(workshopPackageVersionWorkflows.workItemId, context.row.workItemId),
-  )).limit(1));
-
-  if (!row) return integrityFailure('Workshop editor evidence source is missing');
-  return row as EditorEvidenceRow;
-});
-
 const loadEditorEvidenceContext = Effect.fn('editor.load-editor-evidence-context')(function* (
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
@@ -471,7 +306,8 @@ const loadEditorEvidenceContext = Effect.fn('editor.load-editor-evidence-context
 ): Effect.fn.Return<EditorEvidenceContext | null, unknown> {
   const context = yield* loadDraftContext(transaction, actor, draftId);
   if (!context) return null;
-  const evidence = yield* loadEditorEvidence(transaction, context);
+  const evidence = yield* readEditorEvidenceRow(transaction, context);
+  if (!evidence) return integrityFailure('Workshop editor evidence source is missing');
   const row: EditorContextRow = { ...context.row, ...evidence };
   const lineage = verifyEditorLineage(row);
   if (
@@ -522,13 +358,13 @@ function canEditDraft(context: LoadedDraftContext): boolean {
   return row.deletedAt === null
     && row.workflowStatus === 'draft'
     && row.frozenAt === null
-    && canMutatePackage(actor, row.packageType);
+    && hasWorkshopPackageMutationCapability(actor, row.packageType, row.ownerProfileId, 'edit_owned_mod');
 }
 
 function editorPermissions(context: EditorEvidenceContext) {
   const { actor, row } = context;
   const removed = row.deletedAt !== null;
-  const canMutate = canMutatePackage(actor, row.packageType);
+  const canMutate = hasWorkshopPackageMutationCapability(actor, row.packageType, row.ownerProfileId, 'edit_owned_mod');
   const editable = canEditDraft(context);
   // With no active work, a retained allocation belongs to rejected work that
   // persistence lets only "revise rejected submission" take over.
@@ -536,10 +372,8 @@ function editorPermissions(context: EditorEvidenceContext) {
   return {
     canEdit: editable,
     canValidate: editable,
-    canSubmit: editable && hasWorkshopCapability(
-      actor,
-      row.packageType === 'dlc' ? 'manage_dlc' : 'submit_owned_mod',
-    ),
+    canSubmit: editable
+      && hasWorkshopPackageMutationCapability(actor, row.packageType, row.ownerProfileId, 'submit_owned_mod'),
     canDeletePackage: canMutate && !removed && row.firstPublishedAt === null
       && (row.packageType === 'dlc' || row.ownerProfileId === actor.profileId),
     canCreateRejectedRevision: !removed
@@ -834,9 +668,7 @@ const readVerifiedFindings = Effect.fn('editor.read-verified-findings')(function
   if (
     report.status !== 'completed'
     || !reportLineageMatchesRun(report, row, catalogHash)
-    || report.summary.errorCount !== row.validationErrorCount
-    || report.summary.warningCount !== row.validationWarningCount
-    || report.summary.infoCount !== row.validationInfoCount
+    || !validationReportMatchesRunCounts(report, runCounts(row))
   ) {
     return integrityFailure('Workshop validation report does not match its run lineage');
   }

@@ -4,6 +4,7 @@ import * as Data from 'effect/Data';
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
 
 import { runWorkshopScheduledMaintenance } from '@/app/workshop/api/internal/maintenance/_lib/scheduled-maintenance';
+import { MAINTENANCE_CRON, RECONCILIATION_CRON } from '@/platform/providers/cloudflare/cron-topology';
 import { runWithinPassBudget } from '@/platform/providers/cloudflare/scheduled-pass-budget';
 import { reconcileWorkshopWorkflows } from '@/platform/providers/cloudflare/workflow-reconciliation';
 import { startScheduledWikiPublication } from '@/platform/providers/cloudflare/wiki-publication';
@@ -20,11 +21,6 @@ import { portStep } from '@daoyuan/effect-kit/ports';
  * limit unless a started Workflows, Agent or Queue call itself hangs.
  */
 const SCHEDULED_PASS_BUDGET_MS = 5 * 60 * 1_000;
-
-/** The ten-minute Workflows reconciliation trigger, as the deployment configures it. */
-export const RECONCILIATION_CRON = '*/10 * * * *';
-/** The two-hour maintenance trigger, as the deployment configures it. */
-export const MAINTENANCE_CRON = '10 */2 * * *';
 
 /** A Cron trigger the deployment configures and this Worker has no pass for. */
 class WorkshopScheduledTriggerUnknown extends Data.TaggedError('WorkshopScheduledTriggerUnknown')<{

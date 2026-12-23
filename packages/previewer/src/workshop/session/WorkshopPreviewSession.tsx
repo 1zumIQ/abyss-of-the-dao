@@ -27,6 +27,7 @@ import * as Result from 'effect/Result';
 import { samePackageIntent, type PackageIntentCommand } from '@daoyuan/previewer/domain/package-intent';
 import type { WorkshopMigrationHandoff } from '@daoyuan/previewer/workshop/client/migration-handoff';
 import type {
+  WorkshopPreviewLifecycleTarget,
   WorkshopPreviewSession,
 } from '@daoyuan/previewer/workshop/client/session';
 import {
@@ -43,6 +44,7 @@ import type {
 import {
   emptyPreviewState,
 } from '@daoyuan/previewer/view-model/empty-projection';
+import { isSameBridgeSession } from '@daoyuan/previewer/workshop/client/bridge-session';
 import { reportWorkshopClientWatermark } from '@daoyuan/workshop-observability/browser-reporter';
 import {
   createWorkshopPreviewPackageSelection,
@@ -65,27 +67,16 @@ export type { WorkshopPreviewPackageSelection };
 
 
 type WorkshopPreviewSessionPort = Pick<WorkshopPreviewSession,
-  | 'getSnapshot' | 'getRevision' | 'getRegistrySnapshotSource' | 'subscribe' | 'connect' | 'dispose' | 'start'
-  | 'importCardFile' | 'importCardBytes' | 'importTavernSnapshot'
+  | 'getSnapshot' | 'getRevision' | 'hasRegistrySnapshot' | 'subscribe' | 'connect' | 'dispose' | 'start'
+  | 'importCardFile' | 'importTavernSnapshot'
   | 'setPackageIntent' | 'setPackageIntents' | 'repair' | 'undo' | 'resetChanges'
   | 'applyDirectSwitch' | 'applyPackageContent' | 'restoreReplacementTargets'
-  | 'createTavernApplyPlan' | 'loadLocalPreviewNodeDetail' | 'loadLocalPreviewEntryContentDetail'
+  | 'createTavernApplyPlan' | 'loadLocalPreviewNodeDetail' | 'loadLocalPreviewEntryContent'
+  | 'loadLocalPreviewReplacementBody' | 'loadLocalPreviewRestoreChanges'
 >;
 
 export type WorkshopPreviewSessionFactory =
   () => WorkshopPreviewSessionPort | Promise<WorkshopPreviewSessionPort>;
-
-
-type WorkshopPreviewPageLifecycleTarget = Readonly<{
-  addEventListener(
-    type: 'pagehide',
-    listener: (event: PageTransitionEvent) => void,
-  ): void;
-  removeEventListener(
-    type: 'pagehide',
-    listener: (event: PageTransitionEvent) => void,
-  ): void;
-}>;
 
 const INITIAL_PREVIEW_STATE = emptyPreviewState('initializing');
 
@@ -118,11 +109,9 @@ function retiredPackageCommandState(
 
 
 const IDLE_REGISTRY_AVAILABILITY: WorkshopPreviewRegistryAvailability =
-  Object.freeze({
-    status: 'idle',
-    source: null,
-    error: null,
-  });
+  Object.freeze({ status: 'idle', error: null });
+const AVAILABLE_REGISTRY: WorkshopPreviewRegistryAvailability =
+  Object.freeze({ status: 'available', error: null });
 
 
 const INITIAL_REACT_SNAPSHOT: WorkshopPreviewReactSnapshot = Object.freeze({
@@ -157,7 +146,7 @@ const afterCallerTask: Effect.Effect<void> = Effect.callback<void>((resume) => {
 
 class WorkshopPreviewReactStore {
   readonly #createSession: WorkshopPreviewSessionFactory;
-  readonly #lifecycleTarget: WorkshopPreviewPageLifecycleTarget | null;
+  readonly #lifecycleTarget: WorkshopPreviewLifecycleTarget | null;
   readonly #listeners = new Set<() => void>();
   readonly #packageListeners = new Map<string, Set<() => void>>();
   readonly #packageCommandStates = new Map<
@@ -190,7 +179,7 @@ class WorkshopPreviewReactStore {
   constructor(
     createSession: WorkshopPreviewSessionFactory,
     artifactAuthorization: WorkshopPreviewArtifactAuthorizationPort | null,
-    lifecycleTarget: WorkshopPreviewPageLifecycleTarget | null,
+    lifecycleTarget: WorkshopPreviewLifecycleTarget | null,
     reportingAvailable: boolean,
     runner: EffectRunner,
   ) {
@@ -260,10 +249,15 @@ class WorkshopPreviewReactStore {
       )),
       loadEntryContent: (input, options) => runPromise(Effect.flatMap(
         this.#currentSession(),
-        (session) => awaitPort(session.loadLocalPreviewEntryContentDetail(
-          input,
-          options,
-        )),
+        (session) => awaitPort(session.loadLocalPreviewEntryContent(input, options)),
+      )),
+      loadReplacementBody: (input, options) => runPromise(Effect.flatMap(
+        this.#currentSession(),
+        (session) => awaitPort(session.loadLocalPreviewReplacementBody(input, options)),
+      )),
+      loadRestoreChanges: (input, options) => runPromise(Effect.flatMap(
+        this.#currentSession(),
+        (session) => awaitPort(session.loadLocalPreviewRestoreChanges(input, options)),
       )),
     });
   }
@@ -336,21 +330,6 @@ class WorkshopPreviewReactStore {
         this.#packageSnapshots.delete(packageId);
       }
     };
-  }
-
-  retryPackageIntent(packageId: string): Promise<boolean> {
-    const current = this.#getPackageCommandState(packageId);
-    if (current.status !== 'failed' || current.lastIntent === null) {
-      return Promise.resolve(false);
-    }
-    return this.executePackageIntentCommand(packageId, current.lastIntent);
-  }
-
-  executePackageIntentCommand(
-    packageId: string,
-    intent: WorkshopPreviewPackageIntent,
-  ): Promise<boolean> {
-    return this.#runPackageIntentCommand(packageId, intent);
   }
 
   readonly #onPageHide = (_event: PageTransitionEvent): void => {
@@ -490,21 +469,7 @@ class WorkshopPreviewReactStore {
     if (!session) return { changed: false, changedPackageIds: [] };
     const state = session.getSnapshot();
     const revision = session.getRevision();
-    const registrySnapshotSource = session.getRegistrySnapshotSource();
-    let registry = this.#snapshot.registry;
-    if (
-      registrySnapshotSource !== null
-      && (
-        registry.status !== 'available'
-        || registry.source !== registrySnapshotSource
-      )
-    ) {
-      registry = Object.freeze({
-        status: 'available',
-        source: registrySnapshotSource,
-        error: null,
-      });
-    }
+    const registry = session.hasRegistrySnapshot() ? AVAILABLE_REGISTRY : this.#snapshot.registry;
     if (
       this.#snapshot.state === state
       && this.#snapshot.revision === revision
@@ -576,10 +541,8 @@ class WorkshopPreviewReactStore {
   }
 
   #isSessionWritable(session: WorkshopPreviewSessionPort): boolean {
-    const state = session.getSnapshot();
-    return !state.readOnly
-      && state.analysis.reason !== 'snapshot-expired'
-      && state.analysis.reason !== 'ended-reload-required';
+    // An expired or ended session is read-only too.
+    return !session.getSnapshot().readOnly;
   }
 
   #invalidateTerminalSession(): void {
@@ -621,7 +584,6 @@ class WorkshopPreviewReactStore {
       ...this.#snapshot,
       registry: Object.freeze({
         status: 'unavailable',
-        source: null,
         error,
       }),
     });
@@ -743,7 +705,7 @@ class WorkshopPreviewReactStore {
     )));
   }
 
-  #runPackageIntentCommand(
+  executePackageIntentCommand(
     packageId: string,
     intent: WorkshopPreviewPackageIntent,
   ): Promise<boolean> {
@@ -888,13 +850,6 @@ class WorkshopPreviewReactStore {
     this.#notifyPackages([packageId]);
   }
 
-  #isHandoffSession(handoff: WorkshopMigrationHandoff): boolean {
-    const bridge = this.#snapshot.tavern.bridge;
-    return bridge.status === 'ready'
-      && bridge.releaseId === handoff.bridgeReleaseId
-      && bridge.generation === handoff.bridgeGeneration;
-  }
-
   /**
    * Adds a migration source's manual packages to a freshly read card's
    * preview as one batch solved against this card's core
@@ -914,10 +869,10 @@ class WorkshopPreviewReactStore {
     handoff: WorkshopMigrationHandoff,
   ): Effect.Effect<WorkshopPreviewMigrationOutcome, unknown> {
     return Effect.gen({ self: this }, function* () {
-      if (!this.#isHandoffSession(handoff)) return { status: 'blocked', reason: 'session-changed' };
+      if (!isSameBridgeSession(this.#snapshot.tavern.bridge, handoff.bridgeSession)) return { status: 'blocked', reason: 'session-changed' };
       // The page's own first read started after the handoff; migration joins it.
       const captured = yield* awaitPort(this.#tavern.captureCurrent());
-      if (!this.#isHandoffSession(handoff)) return { status: 'blocked', reason: 'session-changed' };
+      if (!isSameBridgeSession(this.#snapshot.tavern.bridge, handoff.bridgeSession)) return { status: 'blocked', reason: 'session-changed' };
       const { card } = this.#snapshot.state;
       if (!captured || card === null) return {
         status: 'blocked',
@@ -959,7 +914,7 @@ class WorkshopPreviewReactStore {
       );
       let switchPreview: boolean | undefined;
       if (switches) {
-        if (!this.#isHandoffSession(handoff)) return { status: 'blocked', reason: 'session-changed' };
+        if (!isSameBridgeSession(this.#snapshot.tavern.bridge, handoff.bridgeSession)) return { status: 'blocked', reason: 'session-changed' };
         switchPreview = settled !== null && !dependencyConflict && switches.length > 0
           && (yield* awaitPort(this.#runAction('migrate_switches', session =>
             session.applyDirectSwitch({ kind: 'migrate-switches', switches }))));
@@ -1002,7 +957,7 @@ type WorkshopPreviewSessionBoundaryProps = Readonly<{
   createSession: WorkshopPreviewSessionFactory;
   artifactAuthorization?: WorkshopPreviewArtifactAuthorizationPort;
   reportingAvailable: boolean;
-  lifecycleTarget?: WorkshopPreviewPageLifecycleTarget | null;
+  lifecycleTarget?: WorkshopPreviewLifecycleTarget | null;
 }>;
 
 /** Internal injection seam used to verify the real session lifecycle. */
@@ -1022,7 +977,7 @@ export function WorkshopPreviewSessionBoundary({
       ? (
           typeof window === 'undefined'
             ? null
-            : window as unknown as WorkshopPreviewPageLifecycleTarget
+            : window
         )
       : lifecycleTarget,
     reportingAvailable,
@@ -1096,7 +1051,6 @@ export function useWorkshopPreviewMigration(): WorkshopPreviewMigration | null {
 type WorkshopPreviewPackageCommand = Readonly<{
   state: WorkshopPreviewPackageIntentCommandState;
   execute(intent: WorkshopPreviewPackageIntent): Promise<boolean>;
-  retry(): Promise<boolean>;
 }>;
 
 type WorkshopPreviewPackage = Readonly<{
@@ -1140,16 +1094,11 @@ export function useWorkshopPreviewPackage(
     ),
     [packageId, store],
   );
-  const retry = useCallback(
-    () => store.retryPackageIntent(packageId),
-    [packageId, store],
-  );
   return useMemo(() => Object.freeze({
     selection: snapshot.selection,
     command: Object.freeze({
       state: snapshot.command,
       execute,
-      retry,
     }),
-  }), [execute, retry, snapshot]);
+  }), [execute, snapshot]);
 }

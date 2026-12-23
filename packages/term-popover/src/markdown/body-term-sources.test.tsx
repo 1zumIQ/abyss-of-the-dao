@@ -37,7 +37,6 @@ function renderedTermLinks(value: string, linkSources: typeof sources) {
   const view = render(
     <MarkdownSection
       value={value}
-      characterNames={[]}
       excludeNames={['林若悠']}
       characterLinks={links.characters}
       loreLinks={links.lore}
@@ -72,7 +71,6 @@ describe('version term link sources in a rendered body', () => {
     const view = render(
       <MarkdownSection
         value={value}
-        characterNames={[]}
         excludeNames={[]}
         characterLinks={links.characters}
         loreLinks={links.lore}

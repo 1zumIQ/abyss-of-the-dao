@@ -108,12 +108,12 @@ describe('Script Review artifacts lifecycle synchronization', () => {
 
 describe('Cloudflare lifecycle client', () => {
   const accountId = 'a'.repeat(32);
-  const token = 'secret-token';
+  const apiToken = 'secret-token';
   const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/r2/buckets/daoyuan-workshop-private/lifecycle`;
 
   function client(body: unknown, status = 200) {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json(body, { status }));
-    return { fetch, lifecycle: createCloudflareLifecycleClient({ accountId, bucket: 'daoyuan-workshop-private', token, fetch }) };
+    return { fetch, lifecycle: createCloudflareLifecycleClient({ accountId, bucket: 'daoyuan-workshop-private', apiToken, fetch }) };
   }
 
   it('reads the bucket rules from the R2 lifecycle endpoint', async () => {
@@ -122,7 +122,7 @@ describe('Cloudflare lifecycle client', () => {
     await expect(lifecycle.readRules()).resolves.toEqual([defaultMultipartRule]);
     const [requestUrl, init] = fetch.mock.calls[0]!;
     expect(requestUrl).toBe(url);
-    expect(init).toMatchObject({ method: 'GET', headers: { Authorization: `Bearer ${token}` } });
+    expect(init).toMatchObject({ method: 'GET', headers: { Authorization: `Bearer ${apiToken}` } });
   });
 
   it('replaces the bucket rules with one PUT', async () => {
@@ -136,6 +136,18 @@ describe('Cloudflare lifecycle client', () => {
     expect(JSON.parse(init!.body as string)).toEqual({ rules: [defaultMultipartRule, artifactsRule] });
   });
 
+  it('keeps the cause of a response body that breaks off', async () => {
+    const broken = new TypeError('terminated');
+    const lifecycle = createCloudflareLifecycleClient({
+      accountId,
+      apiToken,
+      bucket: 'daoyuan-workshop-private',
+      fetch: async () => new Response(new ReadableStream({ start(controller) { controller.error(broken); } })),
+    });
+
+    await expect(lifecycle.readRules()).rejects.toMatchObject({ cause: broken });
+  });
+
   it('reports Cloudflare errors without the token', async () => {
     const { lifecycle } = client({ success: false, errors: [{ code: 10_000, message: 'Authentication error' }] }, 403);
 
@@ -144,6 +156,6 @@ describe('Cloudflare lifecycle client', () => {
     expect(failure).toBeInstanceOf(Error);
     // The operator sees Cloudflare's own error code and text, never the token.
     expect((failure as Error).message).toContain('10000: Authentication error');
-    expect((failure as Error).message).not.toContain(token);
+    expect((failure as Error).message).not.toContain(apiToken);
   });
 });

@@ -2,18 +2,15 @@ import 'server-only';
 
 import { inArray, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
-import { truncateCodePoints } from '@daoyuan/schema/text';
+import { truncateCodePoints, compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
-import {
-  authoringDraftDataSchema,
-  draftStylePathSchemaV1,
-  type AuthoringDraftData,
-} from '@daoyuan/domain/mod-content/draft';
+import { authoringDraftDataSchema, type AuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   normalizeWorkshopEntryOrdering,
   withWorkshopEntryOperation,
   workshopEntryKindsAt,
+  isExactWorkshopOrder,
 } from '@daoyuan/domain/entry-content';
 import {
   WORKSHOP_ENTRY_ORDERING_KEYS,
@@ -28,8 +25,8 @@ import {
   type AuthoringDraftSlicePersistedSchemaVersion,
   type ParsedAuthoringDraftSliceV1,
 } from '@daoyuan/domain/mod-content/draft-slices';
-import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
-import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
+import { entryIdSchema, stylePathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import { editorEntryKind, ENTRY_LIST_LABEL_LENGTH } from '@daoyuan/editor/domain/kinds';
 import { workshopAuthoringDrafts as drafts, workshopAuthoringDraftSlices as slices } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import * as Effect from 'effect/Effect';
@@ -292,12 +289,6 @@ function collectionItems(value: unknown, revision: number) {
   return collection.items.filter((item) => item.present);
 }
 
-function requireExactOrder(order: readonly string[], items: ReadonlyMap<string, unknown>): void {
-  if (order.length !== items.size || new Set(order).size !== order.length || order.some((key) => !items.has(key))) {
-    throw new AuthoringDraftSliceIntegrityError('PROJECTION_ORDER_INVALID');
-  }
-}
-
 /**
  * Reads only requested UI content. Callers own authorization and a read snapshot.
  * Full materialization remains the write/execution integrity boundary; summaries
@@ -320,7 +311,9 @@ export const readAuthoringDraftProjections = Effect.fn('editor.read-authoring-dr
   if (needsOrdering) columns.push(sql`'ordering', ${sourceSection('ordering')}`);
   if (selection.entryId !== undefined) {
     const key = selection.entryId === null
-      ? sql`coalesce(${currentAuthoringDraftFixedValueSql('ordering')} #>> '{worldbookOrder,0}', ${currentAuthoringDraftFixedValueSql('ordering')} #>> '{regexOrder,0}', ${currentAuthoringDraftFixedValueSql('ordering')} #>> '{scriptOrder,0}',
+      ? sql`coalesce(${sql.join(WORKSHOP_ENTRY_ORDERING_KEYS.map((orderingKey) => (
+        sql`${currentAuthoringDraftFixedValueSql('ordering')} #>> '{${sql.raw(orderingKey)},0}'`
+      )), sql`, `)},
         (select item_key from (${collectionRows('entry')}) as current_entry
           where present = 'true'::jsonb and item_value ->> 'operation' = 'replace'
           order by item_key collate "C" limit 1))`
@@ -328,7 +321,7 @@ export const readAuthoringDraftProjections = Effect.fn('editor.read-authoring-dr
     columns.push(sql`'entry', case when ${key} is not null then ${sourceSection('entry', key)} end`);
   }
   if (selection.stylePath !== undefined) {
-    const key = selection.stylePath === null ? sql`${currentAuthoringDraftFixedValueSql('ordering')} #>> '{styleOrder,0}'` : sql`${draftStylePathSchemaV1.parse(selection.stylePath)}::text`;
+    const key = selection.stylePath === null ? sql`${currentAuthoringDraftFixedValueSql('ordering')} #>> '{styleOrder,0}'` : sql`${stylePathSchemaV1.parse(selection.stylePath)}::text`;
     columns.push(sql`'style', case when ${key} is not null then ${sourceSection('style', key)} end`);
   }
   const rows = yield* awaitPort(transaction.select({
@@ -389,19 +382,21 @@ export const readAuthoringDraftProjections = Effect.fn('editor.read-authoring-dr
             if (localIds.has(entry.localId)) throw new AuthoringDraftSliceIntegrityError('PROJECTION_ENTRY_IDENTITY_DUPLICATE');
             localIds.add(entry.localId);
           }
-          entries.push({ entryId, ...entry, label: truncateCodePoints(entry.label, 120), order: entries.length });
+          entries.push({ entryId, ...entry, label: truncateCodePoints(entry.label, ENTRY_LIST_LABEL_LENGTH), order: entries.length });
         }
       }
       if (additions.size) throw new AuthoringDraftSliceIntegrityError('PROJECTION_ORDER_INVALID');
       // Replacements have no ordering slot and follow additions by binary ID.
-      replacements.sort((a, b) => a.entryId < b.entryId ? -1 : a.entryId > b.entryId ? 1 : 0);
+      replacements.sort((a, b) => compareUtf16CodeUnits(a.entryId, b.entryId));
       result.entryList = entries.concat(replacements);
     }
     if (selection.styleList) {
       const styles = new Map(collectionItems(raw.styleList, row.revision).map((item) => [
-        draftStylePathSchemaV1.parse(item.itemKey), styleSummarySchema.parse(item.value),
+        stylePathSchemaV1.parse(item.itemKey), styleSummarySchema.parse(item.value),
       ]));
-      requireExactOrder(ordering!.styleOrder, styles);
+      if (!isExactWorkshopOrder(ordering!.styleOrder, [...styles.keys()])) {
+        throw new AuthoringDraftSliceIntegrityError('PROJECTION_ORDER_INVALID');
+      }
       result.styleList = ordering!.styleOrder.map((path, order) => ({ path, order, byteLength: styles.get(path)!.byteLength }));
     }
     if (selection.entryId !== undefined) {

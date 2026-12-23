@@ -3,6 +3,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
+import { worldbookPositionLabels } from '@daoyuan/release-presentation/domain/worldbook-positions';
 import { createRef, useState } from 'react';
 
 import {
@@ -43,12 +44,11 @@ const copy = {
   'fields.probability': 'Probability',
   'fields.probabilityAlways': 'Always inserted when it activates.',
   'fields.probabilityOff': 'Off: always inserted when it activates.',
+  'fields.recursionLevel': 'Recursion level',
   'fields.resetAdvanced': 'Reset advanced to defaults',
   'fields.scanDepth': 'Scan depth',
   'fields.useProbability': 'Use probability',
   'fields.vectorized': 'Vectorized',
-  'worldbookfields.afterCharacterDefinition': 'After character definition',
-  'worldbookfields.atSpecifiedDepth': 'At specified depth',
 } as const;
 const t = (key: keyof typeof copy) => copy[key];
 // @daoyuan/ui keeps the Markdown view tab labels private to MarkdownViewTabs.
@@ -205,13 +205,13 @@ describe('WorldbookFields insertion position', () => {
     render(<WorldbookHarness onValue={(value) => { current = value; }} />);
 
     const position = screen.getByRole('combobox', { name: t('fields.position') });
-    expect(position).toHaveDisplayValue(t('worldbookfields.afterCharacterDefinition'));
+    expect(position).toHaveDisplayValue(worldbookPositionLabels('en')[1]!);
 
     fireEvent.change(position, { target: { value: '4' } });
 
     expect(current.extensions.position).toBe(4);
     expect(current.position).toBe('after_char');
-    expect(position).toHaveDisplayValue(t('worldbookfields.atSpecifiedDepth'));
+    expect(position).toHaveDisplayValue(worldbookPositionLabels('en')[4]!);
   });
 });
 
@@ -326,5 +326,62 @@ describe('WorldbookFields Draft numeric input', () => {
 
   it('accepts a canonical integer within its bounds', () => {
     expect(draftNumberInputError('-1', { min: -1, max: 9_999 })).toBeNull();
+  });
+});
+
+describe('WorldbookFields recursion level', () => {
+  const level = () => screen.getByRole('textbox', { name: t('fields.recursionLevel'), hidden: true });
+
+  function renderLevel() {
+    const saved: unknown[] = [];
+    render(<WorldbookHarness onValue={(value) => { saved.push(value.extensions.delay_until_recursion); }} />);
+    fireEvent.click(screen.getByText(t('fields.advanced')));
+    return saved;
+  }
+
+  it('accepts a level whose first digit means any level or no delay', async () => {
+    const user = userEvent.setup();
+    const saved = renderLevel();
+    await user.clear(level());
+    await user.type(level(), '10');
+
+    expect(level()).toHaveValue('10');
+    expect(saved).not.toContain(false);
+    expect(saved.at(-1)).toBe('10');
+  });
+
+  it('reads 1 as any level, like an empty field', async () => {
+    const user = userEvent.setup();
+    const saved = renderLevel();
+    await user.clear(level());
+    await user.type(level(), '1');
+    await user.tab();
+
+    expect(saved.at(-1)).toBe(true);
+    expect(level()).toHaveValue('');
+    expect(level()).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('turns the delay off for 0 once the field is left', async () => {
+    const user = userEvent.setup();
+    const saved = renderLevel();
+    await user.clear(level());
+    await user.type(level(), '0');
+    expect(saved).not.toContain(false);
+    await user.tab();
+
+    expect(saved.at(-1)).toBe(false);
+    expect(level()).toBeDisabled();
+  });
+
+  it('flags a level no submission accepts', async () => {
+    const user = userEvent.setup();
+    const saved = renderLevel();
+    await user.clear(level());
+    await user.type(level(), '-3');
+    await user.tab();
+
+    expect(saved.at(-1)).toBe('-3');
+    expect(level()).toHaveAttribute('aria-invalid', 'true');
   });
 });

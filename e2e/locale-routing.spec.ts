@@ -1,10 +1,12 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { developmentPort } from '@daoyuan/config/development-ports';
 
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 import { translate } from '@daoyuan/i18n/core';
 import { localizedPathname, type LocaleBasePath } from '@daoyuan/i18n/routing';
 import { registryMessages } from '@daoyuan/registry/messages';
 import { wikiRouteZh, workshopApplicationZh } from './fixtures/app-copy';
+import { wikiOrigin } from './fixtures/wiki-origin';
 
 type Locale = 'en' | 'zh';
 type LocaleText = Record<Locale, string>;
@@ -40,7 +42,7 @@ const sectionToggle = { en: /^Switch section:/u, zh: /^切换栏目：/u } as co
 const zones: readonly [Zone, Zone] = [
   {
     name: 'Wiki',
-    baseURL: process.env.WIKI_PLAYWRIGHT_BASE_URL ?? process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3000',
+    baseURL: process.env.WIKI_PLAYWRIGHT_BASE_URL ?? process.env.PLAYWRIGHT_BASE_URL ?? wikiOrigin,
     basePath: '',
     routes: [
       { path: '/v54', heading: { en: 'Daoyuan character catalog', zh: '《道渊》人物小全' }, loading: { en: 'Loading characters…', zh: '人物加载中…' } },
@@ -56,7 +58,7 @@ const zones: readonly [Zone, Zone] = [
   },
   {
     name: 'Workshop',
-    baseURL: process.env.WORKSHOP_PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3001',
+    baseURL: process.env.WORKSHOP_PLAYWRIGHT_BASE_URL ?? `http://127.0.0.1:${developmentPort('workshop', process.env)}`,
     basePath: '/workshop',
     routes: [
       { path: '/workshop', heading: { en: 'Public directory', zh: '公开目录' }, hydrationTimeout: workshopDocumentHydration },

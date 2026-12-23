@@ -2,12 +2,9 @@
 
 import { messages } from "./messages";
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import type { Locale } from '@daoyuan/i18n/core';
 import { useMemo } from 'react';
 
-import type { ApplauseBoardPeriodKind } from '@daoyuan/applause/application';
-
-const INTL_LOCALES: Record<Locale, string> = { en: 'en-US', zh: 'zh-CN' };
+import type { ApplauseBoardPeriodKind } from '@/features/rankings/rankings-presentation';
 
 export type RankingsPeriodLabel = {
   /** Full period name, e.g. "Week 42, 2026" or "July 2026". */
@@ -21,9 +18,8 @@ export function usePeriodLabels(): (kind: ApplauseBoardPeriodKind, id: string) =
 
   return useMemo(() => {
     // Single-field formats are stable across server and browser ICU builds.
-    const intlLocale = INTL_LOCALES[locale];
-    const monthTitle = new Intl.DateTimeFormat(intlLocale, { year: 'numeric', month: 'long', timeZone: 'UTC' });
-    const yearTitle = new Intl.DateTimeFormat(intlLocale, { year: 'numeric', timeZone: 'UTC' });
+    const monthTitle = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long', timeZone: 'UTC' });
+    const yearTitle = new Intl.DateTimeFormat(locale, { year: 'numeric', timeZone: 'UTC' });
 
     return (kind, id) => {
       const year = id.slice(0, 4);

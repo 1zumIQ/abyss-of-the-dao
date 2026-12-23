@@ -136,16 +136,6 @@
   color: var(--error);
 }
 
-.c-diagnostics-upload__spinner {
-  animation: c-diagnostics-upload-spin 900ms linear infinite;
-}
-
-@keyframes c-diagnostics-upload-spin {
-  to {
-    rotate: 360deg;
-  }
-}
-
 .c-diagnostics-copy {
   max-inline-size: 100%;
   white-space: normal;
@@ -179,9 +169,5 @@
   .c-diagnostics__marker,
   .c-diagnostics__chevron {
     transition: none;
-  }
-
-  .c-diagnostics-upload__spinner {
-    animation: none;
   }
 }

@@ -1,23 +1,13 @@
 import type {
   DraftCoordinatorSnapshot,
 } from '../../state/draft-mutation-coordinator';
+import { draftNavigationBlockReason } from '../../state/navigation-guard';
 
-const UNSAFE_PROJECTION_STATES = new Set([
-  'dirty',
-  'saving',
-  'reconciling',
-  'conflict',
-]);
-
+/** No save is pending or in flight, so a server projection of the revision describes what the author sees. */
 export function isDraftProjectionSafe(
   snapshot: DraftCoordinatorSnapshot,
 ): boolean {
-  return !snapshot.blocked
-    && snapshot.activeSection === null
-    && Object.values(snapshot.sections).every((section) => (
-      section.generation === section.savedGeneration
-      && !UNSAFE_PROJECTION_STATES.has(section.state)
-    ));
+  return snapshot.activeSection === null && draftNavigationBlockReason(snapshot) === null;
 }
 
 /** Primitive selector: repeated input while already dirty must not fan out. */

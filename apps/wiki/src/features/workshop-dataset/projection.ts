@@ -11,9 +11,8 @@ import type {
 import { builtinWikiEntryNumber, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
 import type { WorkshopLoreEntry, WorkshopLoreList } from '@/features/lore/lore-source';
-import type { CharacterNeighbour } from '@/features/modal/character/character-entry';
 import type { WorkshopCitedEntry, WorkshopEntry } from '@/platform/catalog';
-import { listNeighbours, type ListNeighbours } from '@/shared/catalog/list-neighbours';
+import { listNeighbours, type CharacterNeighbour, type ListNeighbours } from '@/shared/catalog/list-neighbours';
 import type { WorkshopEntryCitationLink, WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 
 /**

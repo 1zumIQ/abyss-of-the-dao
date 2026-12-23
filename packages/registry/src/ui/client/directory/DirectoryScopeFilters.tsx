@@ -1,6 +1,6 @@
 'use client';
 
-import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
+import type { MessageParameters } from '@daoyuan/i18n/core';
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
@@ -23,7 +23,6 @@ import { resolveRovingFocusIndex } from '@daoyuan/workshop-client/shell/roving-f
 import { useFavoritePackages } from '../favorites/use-favorite-packages';
 
 type MessageTranslator = (key: keyof typeof registryMessages.en, params?: MessageParameters) => string;
-const englishTranslation: MessageTranslator = (key, params) => translate(registryMessages, DEFAULT_LOCALE, key, params);
 
 const DIRECTORY_SCOPES = ['all', 'installed', 'favorited'] as const;
 const DIRECTORY_INSTALLED_SCOPES = ['all', 'updatable'] as const;
@@ -98,7 +97,8 @@ export function useDirectoryScope<Item extends ScopeItem>(
  */
 export function directoryScopeEmptyState(
   scope: DirectoryScope,
-  installedScope: DirectoryInstalledScope, t: MessageTranslator = englishTranslation,
+  installedScope: DirectoryInstalledScope,
+  t: MessageTranslator,
   /** Whether a query, type or theme narrows the scope; favorites then say so instead of "none yet". */
   filtersActive = false,
 ): Readonly<{ title: string; description: string }> | null {

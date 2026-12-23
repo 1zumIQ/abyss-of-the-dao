@@ -1,8 +1,5 @@
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import {
-  countWorkshopTavernSnapshotRecords,
-  measureWorkshopTavernSnapshotBytes,
-  normalizeWorkshopTavernSnapshot,
   projectVerifiedTavernRegex,
   projectVerifiedTavernWorldbook,
   workshopTavernUnusableRegexSchemaV1,
@@ -42,20 +39,6 @@ export function tavernCompatibilityRecord(
   return deepFreeze(projection.kind === 'worldbook'
     ? { id: locator.sourceId, comment: locator.sourceName, enabled, ...content }
     : { id: locator.sourceId, scriptName: locator.sourceName, disabled: !enabled, ...content });
-}
-
-/** Keep the card compatibility view available to explicit callers without retaining a second tree. */
-function compatibilityCard(projection: LocalCardProjectionV1): LocalJsonObject {
-  return deepFreeze({
-    data: {
-      name: projection.cardName,
-      character_book: { entries: projection.worldbooks.map(tavernCompatibilityRecord) },
-      extensions: {
-        regex_scripts: projection.regexes.map(tavernCompatibilityRecord),
-        tavern_helper: { scripts: projection.scripts.map(tavernCompatibilityRecord) },
-      },
-    },
-  }) as LocalJsonObject;
 }
 
 function projectWorldbook(
@@ -105,27 +88,14 @@ function projectRegex(
 }
 
 /**
- * Creates the Worker-owned local snapshot directly from the bounded Tavern
- * protocol. It never serializes a reverse-engineered character-card document
- * for built-in content identity.
- */
-export function createLocalSnapshotFromWorkshopTavern(
-  input: unknown,
-): LocalSnapshotV1 {
-  const snapshot = normalizeWorkshopTavernSnapshot(input);
-  return createLocalSnapshotFromVerifiedWorkshopTavern(snapshot, measureWorkshopTavernSnapshotBytes(snapshot));
-}
-
-/**
  * Builds the Worker-owned projection from the snapshot already decoded from
  * canonical transferable bytes. Keeping this seam typed avoids a second Zod
- * clone on the memory-sensitive Tavern ingress path.
+ * clone on the memory-sensitive Tavern ingress path. It never serializes a
+ * reverse-engineered character-card document for built-in content identity.
  */
 export function createLocalSnapshotFromVerifiedWorkshopTavern(
   snapshot: WorkshopTavernSnapshot,
-  transferredBytes: number,
 ): LocalSnapshotV1 {
-  const localEntries = countWorkshopTavernSnapshotRecords(snapshot);
   const worldbooks = snapshot.worldbookEntries.map(({ entry }, index) => projectWorldbook(entry, index));
   const regexes = snapshot.regexes.map(({ regex }, index) => (
     projectRegex(regex, index, snapshot.environment.regexExecution)
@@ -175,15 +145,7 @@ export function createLocalSnapshotFromVerifiedWorkshopTavern(
     coverage: deepFreeze(snapshot.coverage),
     environment: deepFreeze(snapshot.environment),
     externalRegexes,
-    get raw(): LocalJsonObject { return compatibilityCard(this.projection); },
     projection,
-    resourceUsage: Object.freeze({
-      utf8Bytes: transferredBytes,
-      worldbookEntries: snapshot.worldbookEntries.length,
-      regexEntries: snapshot.regexes.length + snapshot.externalRegexes.length,
-      scriptEntries: snapshot.scripts.length,
-      localEntries,
-    }),
     tavern: Object.freeze({
       snapshotId: snapshot.snapshotId,
       installation: snapshot.installation === null

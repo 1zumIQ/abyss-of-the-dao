@@ -7,12 +7,13 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type ReactNode,
 } from 'react';
 
 import { ModalFrame } from '@daoyuan/modal/frame';
 import { modalMessages } from '@daoyuan/modal/messages';
+import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
+import { useMediaQuery } from '@daoyuan/ui/use-media-query';
 import { animateCoverMotion, captureCoverLayout, ignoreCancelledMotion, type CoverLayout } from '../vertical-cover/cover-motion';
 
 /** A control in the Lore bar (back, source, Wiki link), drawn like its close button. */
@@ -21,18 +22,6 @@ export const MODAL_LORE_CONTROL_CLASS_NAME = 'c-lore__control';
 /** The Lore Modal's phone layout, as `lore/styles.css` draws it. */
 const PHONE_QUERY = '(max-width: 47.99rem)';
 const READING_MOTION_MS = 520;
-
-function subscribePhoneViewport(onChange: () => void): () => void {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => undefined;
-  const query = window.matchMedia(PHONE_QUERY);
-  query.addEventListener('change', onChange);
-  return () => query.removeEventListener('change', onChange);
-}
-
-function isPhoneViewport(): boolean {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    && window.matchMedia(PHONE_QUERY).matches;
-}
 
 export type ModalLoreLayoutProps = Readonly<{
   /** The dialog's accessible name: the entry's title. */
@@ -79,11 +68,10 @@ export function ModalLoreLayout({
   const dialogRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const previousCover = useRef<CoverLayout | null>(null);
-  const isMobileViewport = useSyncExternalStore(subscribePhoneViewport, isPhoneViewport, () => false);
+  const isMobileViewport = useMediaQuery(PHONE_QUERY, false);
   const toggleReading = useCallback(() => {
     const dialog = dialogRef.current;
-    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (dialog && typeof dialog.animate === 'function' && !reduceMotion) {
+    if (dialog && typeof dialog.animate === 'function' && !prefersReducedMotion()) {
       previousCover.current = captureCoverLayout(dialog);
     }
     setReadingKey(reading ? null : resetKey);

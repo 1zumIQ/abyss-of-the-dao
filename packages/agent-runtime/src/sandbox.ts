@@ -15,6 +15,10 @@ import { agentSdkHostAllowed } from '@daoyuan/agent-runtime/sdk';
 export const AGENT_SANDBOX_SDK_ROOT = '/workspace/sdk';
 /** The tool that runs a command in the Agent's sandbox. */
 export const AGENT_COMMAND_TOOL = 'run_command';
+/** The tool that finds text in the published SDK, offered with the unified document reader. */
+export const AGENT_SDK_SEARCH_TOOL = 'search_sdk';
+/** Each command's output joins the model's context, so a few verbose ones must not overflow it. */
+export const AGENT_COMMAND_OUTPUT_MAX_BYTES = 32 * 1024;
 export const AGENT_DOCUMENT_PAGE_BYTES = 16 * 1024;
 /** Auxiliary analysis artifacts can be read, but never supply immutable report citations. */
 export const AGENT_ANALYSIS_ROOTS = ['/workspace/downloads', '/workspace/scratch'] as const;

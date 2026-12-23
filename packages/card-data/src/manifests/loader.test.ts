@@ -72,10 +72,9 @@ describe('published CardManifest loader', () => {
     expect(loader.loadCoreSnapshot('5.2.0')).toBe(loader.loadCoreSnapshot('5.2.0'));
     expect(Object.isFrozen(core.card.entryGroups)).toBe(true);
     // Both views read the one decoded envelope and its hash.
-    const reviewed = await loader.loadReviewedSnapshot('5.2.0');
-    expect(reviewed.published).toBe(core.published);
-    expect(reviewed.envelope).toBe(core.published);
-    expect(reviewed.cardManifestHash).toBe(core.cardManifestHash);
+    const snapshot = await loader.loadSnapshot('5.2.0');
+    expect(snapshot.published).toBe(core.published);
+    expect(snapshot.cardManifestHash).toBe(core.cardManifestHash);
   });
 
   it('serves a v2 manifest as published, hashing the v2 envelope, without a component view', async () => {
@@ -91,7 +90,7 @@ describe('published CardManifest loader', () => {
     expect(core.cardManifestHash).not.toBe(
       await computeCardManifestHash(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE),
     );
-    await expect(loader.loadReviewedSnapshot('5.2.0')).rejects.toBeInstanceOf(
+    await expect(loader.loadSnapshot('5.2.0')).rejects.toBeInstanceOf(
       CardManifestComponentViewUnavailableError,
     );
     await expect(loader.load('5.2.0')).rejects.toBeInstanceOf(
@@ -122,49 +121,23 @@ describe('published CardManifest loader', () => {
     );
   });
 
-  it('validates package edges against the explicit frozen inventory', async () => {
-    const externalManifest = {
-      ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
-      data: {
-        ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data,
-        components: V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data.components.map((component) => (
-          component.id === 'daoyuan.聚宝乾坤'
-            ? {
-                ...component,
-                dependencies: { 'dlc:daoyuan.bridge': '^1.0.0' },
-              }
-            : component
-        )),
-      },
-    };
-    const source = async () => externalManifest;
-    const loaderWithoutInventory = createPublishedCardManifestLoader({
-      '5.2.0': source,
-    });
-    const loaderWithInventory = createPublishedCardManifestLoader(
-      { '5.2.0': source },
-      {
-        externalNodesByCoreVersion: {
-          '5.2.0': [{
-            id: 'dlc:daoyuan.bridge',
-            dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
-            conflicts: {},
-          }],
+  it('rejects a component that depends on a package the card does not list', async () => {
+    const loader = createPublishedCardManifestLoader({
+      '5.2.0': async () => ({
+        ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
+        data: {
+          ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data,
+          components: V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data.components.map((component) => (
+            component.id === 'daoyuan.聚宝乾坤'
+              ? { ...component, dependencies: { 'dlc:daoyuan.bridge': '^1.0.0' } }
+              : component
+          )),
         },
-      },
-    );
+      }),
+    });
 
-    await expect(loaderWithoutInventory.loadReviewedSnapshot('5.2.0'))
-      .resolves.toMatchObject({
-        envelope: externalManifest,
-        manifest: externalManifest.data,
-      });
-    await expect(loaderWithoutInventory.load('5.2.0')).rejects.toBeInstanceOf(
-      InvalidPublishedCardManifestError,
-    );
-    await expect(loaderWithInventory.load('5.2.0')).resolves.toEqual(
-      externalManifest.data,
-    );
+    await expect(loader.loadCoreSnapshot('5.2.0')).resolves.toMatchObject({ published: { schemaVersion: 1 } });
+    await expect(loader.load('5.2.0')).rejects.toBeInstanceOf(InvalidPublishedCardManifestError);
   });
 
   it('rejects non-canonical registry keys before serving data', () => {

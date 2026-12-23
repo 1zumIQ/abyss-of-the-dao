@@ -68,6 +68,7 @@ function createCatalogRelease({ onTestFinished }: TestContext) {
       readWorkshopDymodPublicKeyRegistry: () => ({ value: '{}', source: 'fixture' }),
       readWorkshopPublicSentryDsn: () => undefined,
       log: () => undefined,
+      environment: {},
       runPnpm: async ([command]) => {
         if (command === 'build:data') await buildData();
         if (command === 'build:script') buildScript();

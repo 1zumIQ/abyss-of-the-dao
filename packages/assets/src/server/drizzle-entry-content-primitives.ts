@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import { WORKSHOP_ENTRY_CONTENT_PROFILE } from '@daoyuan/domain/assets/entry-content';
 import {
   WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
@@ -7,11 +8,10 @@ import {
 } from '@daoyuan/domain/entry-content/resource';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
-  workshopImageUploadIntents,
   workshopPrivateImageObjects,
   type WorkshopStoredEntryResourceKind,
 } from '@daoyuan/database/workshop/schema';
-import { and, eq, inArray, ne } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
@@ -31,43 +31,13 @@ export function entryKindOfStored(resourceKind: string): WorkshopEntryResourceKi
   return entryKind;
 }
 
-/** Reference rows key entries by the UUID part of their `entry_<uuid>` id. */
-export function entryUuid(entryId: string): string {
-  return entryId.slice('entry_'.length);
-}
-
 const LIVE_OBJECT_STATES = ['planned', 'active', 'pending_delete'] as const;
-
-/**
- * Whether a ready upload other than `exceptUploadIntentId` resolves to this
- * object: it may still attach, so an unreferenced object it holds must not
- * enter GC. Its own expiry settles the object later. Callers hold the object
- * row lock, which upload resolution also takes, so the answer cannot go stale.
- */
-export const entryContentObjectHeldByReadyUpload = Effect.fn('assets.entry-content-object-held-by-ready-upload')(function* (
-  transaction: WorkshopDatabaseTransaction,
-  privateObjectId: string,
-  exceptUploadIntentId?: string,
-): Effect.fn.Return<boolean, unknown> {
-  const [held] = yield* awaitPort(transaction
-    .select({ uploadIntentId: workshopImageUploadIntents.uploadIntentId })
-    .from(workshopImageUploadIntents)
-    .where(and(
-      eq(workshopImageUploadIntents.resolvedPrivateObjectId, privateObjectId),
-      eq(workshopImageUploadIntents.state, 'ready'),
-      exceptUploadIntentId === undefined
-        ? undefined
-        : ne(workshopImageUploadIntents.uploadIntentId, exceptUploadIntentId),
-    ))
-    .limit(1));
-  return held !== undefined;
-});
 
 /** Locks the package's live object holding these canonical bytes, if any. */
 export const lockLiveEntryContentObject = Effect.fn('assets.lock-live-entry-content-object')(function* (
   transaction: Pick<WorkshopDatabaseTransaction, 'select'>,
   record: Readonly<{
-    environment: 'preview' | 'production';
+    environment: PackageReleaseEnvironment;
     packageRecordId: string;
     resourceKind: WorkshopEntryResourceKind;
     sha256: string;
@@ -95,7 +65,7 @@ export const insertPlannedEntryContentObject = Effect.fn('assets.insert-planned-
     uploadIntentId: string;
     ownerProfileId: string;
     packageRecordId: string;
-    environment: 'preview' | 'production';
+    environment: PackageReleaseEnvironment;
     resourceKind: WorkshopEntryResourceKind;
     pathname: string;
     blobId: string;

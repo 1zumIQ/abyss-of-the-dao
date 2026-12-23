@@ -1,3 +1,4 @@
+import { dymodTrustDomainSchema } from '@daoyuan/domain/dymod/contracts';
 import {
   createSingleVersionEnvelopeCodec,
   createVersionedEnvelopeCodec,
@@ -24,9 +25,6 @@ import {
   dymodContentCompilerProfileSchemaV1V3,
   dymodPublishedImagePathnameVersion,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
-import {
-  dymodTrustDomainSchema,
-} from '@daoyuan/domain/dymod/key-registry';
 import {
   trustedCardManifestSchemaV1,
   trustedCatalogSnapshotDataSchemaV2,

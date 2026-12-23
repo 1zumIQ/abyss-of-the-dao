@@ -2,6 +2,7 @@ import type { PortraitVariant } from '@daoyuan/content/character/domain';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { ApplauseFeaturedTop } from '@daoyuan/applause/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
+import type { WikiWorkshopPackage } from '@daoyuan/content/wiki-dataset';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import type { ImageSource } from '@daoyuan/ui/image';
 import { resolvePreferredPortraitVariant, type PortraitPreferences } from '@/features/preferences/preferences';
@@ -47,7 +48,7 @@ export function isBuiltinGalleryCharacter(character: GalleryCharacter): characte
 }
 
 export function galleryHasFemalePortrait(character: GalleryCharacter): boolean {
-  return character.gender === '男' && character.femalePortrait !== undefined;
+  return character.femalePortrait !== undefined;
 }
 
 export function galleryHasSpecialPortrait(character: GalleryCharacter): boolean {
@@ -78,11 +79,10 @@ export function galleryPortraitFor(
 }
 
 /** A Workshop package as the gallery's package filter names it. */
-export type GalleryPackage = Readonly<{ packageId: string; title: string }>;
+export type GalleryPackage = WikiWorkshopPackage;
 
 export type BuiltinGalleryData = {
   source: Extract<GallerySource, { kind: 'builtin' }>;
-  generatedAt: string;
   characters: BuiltinGalleryCharacter[];
   /**
    * SSR-resolved previous-week featured Top N for this version. `unavailable`
@@ -106,4 +106,4 @@ export type GalleryOrderMode = (typeof GALLERY_ORDER_MODES)[number];
 
 export type GalleryFeaturedRow =
   | { state: 'loading' }
-  | { state: 'ready'; count: number; source: 'previous' | 'current' };
+  | { state: 'ready'; count: number };

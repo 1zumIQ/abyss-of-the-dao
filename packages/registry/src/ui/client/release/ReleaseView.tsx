@@ -34,6 +34,7 @@ import { ReleaseHistory } from '@daoyuan/registry/ui/ReleaseHistory';
 
 import { ConsumerRegistryActionsContext } from '../ConsumerRegistryActionsContext';
 import { ConsumerBackLink } from '../ConsumerBackLink';
+import { REGISTRY_ENTRY_GROUP_ORDER } from './kinds';
 import { ReleaseShowcase } from './ReleaseShowcase';
 import { PackageHeroCover } from '../PackageCardMedia';
 import { PACKAGE_COVER_UNAVAILABLE, type PackageCoverState } from '../use-package-cover';
@@ -126,10 +127,7 @@ export function ReleaseView({
   const regionId = `release-showcase-${useId().replaceAll(':', '')}`;
   const openingPresetCount = release.contentCounts.openingPresets ?? 0;
   const presetOnly = openingPresetCount > 0
-    && release.contentCounts.worldbook
-      + release.contentCounts.character
-      + release.contentCounts.regex
-      + release.contentCounts.script === 0;
+    && REGISTRY_ENTRY_GROUP_ORDER.every((kind) => release.contentCounts[kind] === 0);
   const contentIndex = ([
     {
       label: t("image_assets"),

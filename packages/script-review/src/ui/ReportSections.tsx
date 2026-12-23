@@ -6,7 +6,7 @@ import { agentModelName } from '@daoyuan/agent-runtime/settings';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { SafeMarkdown } from '@daoyuan/release-presentation/ui/SafeMarkdown';
 import type { ScriptReviewFailureDataV1 } from '@daoyuan/script-review/domain/attempt';
-import type { ScriptReviewAgentRouting } from '@daoyuan/script-review/domain/report';
+import { SCRIPT_REVIEW_RISK_LEVELS, type ScriptReviewAgentRouting } from '@daoyuan/script-review/domain/report';
 import type { ScriptReviewReportBody } from '@daoyuan/script-review/domain/report-view';
 import { Badge } from '@daoyuan/ui/badge';
 import { CopyDiagnosticsButton } from '@daoyuan/ui/diagnostics';
@@ -142,7 +142,7 @@ export function CommentRiskTally({ body }: BodyProps) {
   const comments = body.scripts.flatMap((script) => script.comments);
   return (
     <div className="c-script-review__tally">
-      {(['high', 'medium', 'low'] as const).map((level) => {
+      {SCRIPT_REVIEW_RISK_LEVELS.map((level) => {
         const count = comments.filter(({ riskLevel }) => riskLevel === level).length;
         return count === 0 ? null : <Badge key={level} variant={RISK_BADGES[level]}>{count} {t(`risk.${level}`)}</Badge>;
       })}

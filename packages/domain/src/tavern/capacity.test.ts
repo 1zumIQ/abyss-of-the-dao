@@ -10,15 +10,12 @@ import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   decodeWorkshopTavernSnapshotBytes,
-  encodeWorkshopTavernSnapshotBytesV4,
-  encodeWorkshopTavernSnapshotBytesV5,
   encodeWorkshopTavernSnapshotBytes,
   normalizeWorkshopTavernSnapshot,
   measureWorkshopTavernSnapshotBytes,
   formatWorkshopManagedEntryMarkerV1,
   parseWorkshopManagedEntryMarkerV1,
   projectWorkshopTavernRegexObservableV1,
-  projectWorkshopTavernRegexObservableV2,
   projectWorkshopTavernWorldbookObservableV1,
   projectWorkshopTavernWorldbookObservableV2,
   workshopTavernHostMessageCodec,
@@ -31,6 +28,7 @@ import {
   type WorkshopTavernSnapshot,
   type WorkshopTavernSnapshotV3,
 } from './contracts';
+import { encodeWorkshopTavernSnapshotBytesV4, encodeWorkshopTavernSnapshotBytesV5 } from '@daoyuan/domain/tavern/testing/snapshot-writers';
 import { WORKSHOP_TAVERN_READ_LIMITS } from './read-limits';
 
 // The combined record budget is the snapshot schemas' only root-level refinement.
@@ -123,11 +121,8 @@ describe('Tavern observation capacity', () => {
       projectWorkshopTavernWorldbookObservableV2]) {
       expect(project(entry).content).toMatchObject({ content: text, strategy: entry.strategy });
     }
-    for (const project of [projectWorkshopTavernRegexObservableV1,
-      projectWorkshopTavernRegexObservableV2]) {
-      expect(project(observedRegex).content).toMatchObject({ findRegex: text,
-        replaceString: text, trimStrings: keywords });
-    }
+    expect(projectWorkshopTavernRegexObservableV1(observedRegex).content)
+      .toMatchObject({ findRegex: text, replaceString: text, trimStrings: keywords });
     // Reads and writes share one set of per-field constraints.
     expect(workshopTavernWorldbookEntrySchemaV2.parse(entry)).toEqual(entry);
     expect(workshopTavernRegexSchemaV2.parse(observedRegex)).toEqual(observedRegex);
@@ -153,7 +148,7 @@ describe('Tavern observation capacity', () => {
   it('preserves long extension-managed names through observation and transfer', () => {
     const metadata = `<!--ACU_SKILL_META_START${JSON.stringify({ skill: '半步超脱', notes: '注'.repeat(1_800) })}ACU_SKILL_META_END-->`;
     const reported = `人物详情：辟易川${metadata}`;
-    const atLimit = `人物详情：${'名'.repeat(WORKSHOP_TAVERN_READ_LIMITS.name - 5)}`;
+    const atLimit = `人物详情：${'名'.repeat(WORKSHOP_CONTENT_LIMITS.name - 5)}`;
     expect(reported.length).toBeGreaterThan(1_024);
     const input = snapshot();
     input.cardName = atLimit;
@@ -336,7 +331,7 @@ describe('Tavern observation capacity', () => {
     for (const { regex } of input.regexes) {
       // Each NUL occupies six canonical bytes, despite being one UTF-16 unit.
       const length = Math.min(
-        Math.floor(remaining / 6), WORKSHOP_TAVERN_READ_LIMITS.text - regex.replaceString.length,
+        Math.floor(remaining / 6), WORKSHOP_CONTENT_LIMITS.text - regex.replaceString.length,
       );
       regex.replaceString += '\u0000'.repeat(length);
       remaining -= length * 6;

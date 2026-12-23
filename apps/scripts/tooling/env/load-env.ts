@@ -16,14 +16,8 @@ export function scriptsToolingEnvMode(channel: 'preview' | 'prod'): ScriptsTooli
   return channel === 'preview' ? 'development' : 'production';
 }
 
-export function loadScriptsToolingEnv(
-  mode?: ScriptsToolingEnvMode,
-): void {
-  const development = mode
-    ? mode === 'development'
-    : process.env.VERCEL_ENV !== 'production'
-      && process.env.VERCEL_ENV !== 'preview';
-  loadEnvConfig(scriptsAppRoot, development, console, true);
+export function loadScriptsToolingEnv(mode: ScriptsToolingEnvMode): void {
+  loadEnvConfig(scriptsAppRoot, mode === 'development', console, true);
 }
 
 /**

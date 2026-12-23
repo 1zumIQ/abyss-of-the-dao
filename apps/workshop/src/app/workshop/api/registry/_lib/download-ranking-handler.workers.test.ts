@@ -7,7 +7,7 @@ import { createRedisArtifactDownloadCounts } from '@daoyuan/registry/server/arti
 import { createDownloadRankingService } from '@daoyuan/registry/server/download-rankings';
 import { createWorkshopMaterializedRegistryRuntime } from '@daoyuan/registry/server/materialized/read-runtime';
 import { resolveWorkshopMaterializedRegistryConfiguration } from '@/platform/registry/materialized-runtime';
-import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
+import { readFailureIdHeader } from '@daoyuan/monitoring/failure-reference';
 import {
   registerWorkshopObservability,
   workshopCloudflareSentryOptions,
@@ -201,7 +201,7 @@ describe('Registry current-pointer failure diagnostics', () => {
     ) as Record<string, unknown> & { invocation?: { isolateId?: unknown } };
     expect(failure).toMatchObject({
       event: 'workshop.failure',
-      failureId: readWorkshopFailureId(response.headers),
+      failureId: readFailureIdHeader(response.headers),
       requestId: rayId,
       environment: 'preview',
       runtime: 'cloudflare-worker',

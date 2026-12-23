@@ -86,7 +86,24 @@ export function parseUtf8Json(body: Uint8Array): unknown {
   return JSON.parse(UTF8_JSON_DECODER.decode(body)) as unknown;
 }
 
-const JSON_CONTENT_TYPE = /^application\/json(?:\s*;\s*charset=(?:utf-8|"utf-8"))?$/iu;
+const UTF8_CONTENT_TYPE = /^([^\s;]+)(?:\s*;\s*charset=(?:utf-8|"utf-8"))?$/iu;
+
+/** Whether a `Content-Type` names one of `mediaTypes`, with no parameter but one UTF-8 charset. */
+export function hasUtf8ContentType(value: string | null, mediaTypes: readonly string[]): boolean {
+  const mediaType = UTF8_CONTENT_TYPE.exec(value ?? '')?.[1];
+  return mediaType !== undefined && mediaTypes.includes(mediaType.toLowerCase());
+}
+
+/** Whether the request carries no body, streamed or declared. */
+export function hasNoRequestBody(request: Request): boolean {
+  if (request.body !== null || request.headers.has('transfer-encoding')) return false;
+  const contentLength = request.headers.get('content-length');
+  return contentLength === null || /^\s*0\s*$/u.test(contentLength);
+}
+
+export function hasNoQueryParameters(request: Request): boolean {
+  return new URL(request.url).searchParams.size === 0;
+}
 
 /**
  * Reads a bounded, identity-encoded `application/json` UTF-8 body. Returns
@@ -97,7 +114,7 @@ export function jsonRequestBody(request: Request, maxBytes: number): Effect.Effe
     if (
       contentLengthExceedsLimit(request.headers.get('content-length'), maxBytes)
       || !hasIdentityContentEncoding(request.headers.get('content-encoding'))
-      || !JSON_CONTENT_TYPE.test(request.headers.get('content-type') ?? '')
+      || !hasUtf8ContentType(request.headers.get('content-type'), ['application/json'])
     ) return Effect.succeed(undefined);
     return boundedRequestBody(request, maxBytes).pipe(
       Effect.flatMap((body) => Effect.try({

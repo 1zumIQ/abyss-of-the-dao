@@ -6,6 +6,7 @@ import type { SQL } from 'drizzle-orm';
 
 import {
   validationSnapshotIdentitySelection,
+  validationSnapshotLineageSelection,
   type ValidationSnapshotIdentityRow,
 } from './canonical';
 
@@ -29,13 +30,8 @@ export function validationSnapshotEvidenceSubquery(
 ) {
   return transaction.select({
     snapshotId: workshopValidationSnapshots.snapshotId,
-    snapshotHash: workshopValidationSnapshots.snapshotHash,
     payloadBytes: workshopValidationSnapshots.payloadBytes,
-    packageRecordId: workshopValidationSnapshots.packageRecordId,
-    workItemId: workshopValidationSnapshots.workItemId,
-    draftId: workshopValidationSnapshots.draftId,
-    revision: workshopValidationSnapshots.revision,
-    sourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
+    ...validationSnapshotLineageSelection,
     ...aliasedSnapshotIdentitySelection,
   }).from(workshopValidationSnapshots).as('validation_snapshot_evidence');
 }

@@ -12,7 +12,6 @@ import { errorCausePlugin } from '../error-causes/eslint-plugin.mjs';
 import {
   checkBaselineEntries,
   formatBaseline,
-  owningWorkspace,
   ratchetRule,
   type Baseline,
 } from '../lint-baseline/baseline.mjs';
@@ -347,6 +346,8 @@ tester.run('explained-effect-discard', native(errorRules['explained-effect-disca
     "import * as Effect from 'effect/Effect';\nconst closed = close.pipe(\n  // The port is already gone; nobody is left to tell.\n  Effect.ignore,\n);",
     "import * as Effect from 'effect/Effect';\n// A best-effort flush on unload: the page is closing.\nconst flushed = flush.pipe(Effect.catch(() => Effect.void));",
     "const ignored = list.ignore;",
+    // A parameter that shadows the import is not the Effect module.
+    "import * as Effect from 'effect/Effect';\nconst drop = (Effect) => step.pipe(Effect.ignore);",
   ],
   invalid: [
     { code: "import * as Effect from 'effect/Effect';\nconst closed = close.pipe(Effect.ignore);", errors: [{ messageId: 'discard', data: { name: 'Effect.ignore' } }] },
@@ -361,6 +362,10 @@ tester.run('explained-effect-discard', native(errorRules['explained-effect-disca
       code: `import * as Effect from 'effect/Effect';\nconst saved = save.pipe(${call});`,
       errors: [{ messageId: 'discard' }],
     })),
+    {
+      code: "import { catchCause as recover, succeed } from 'effect/Effect';\nconst saved = save.pipe(recover(() => succeed()));",
+      errors: [{ messageId: 'discard', data: { name: 'Effect.catchCause' } }],
+    },
     // A comment elsewhere is not the reason for this discard.
     {
       code: "import * as Effect from 'effect/Effect';\n// Saves the draft.\n\nconst saved = save.pipe(Effect.ignore);",
@@ -395,6 +400,7 @@ tester.run('no-defect-as-failure', native(errorRules['no-defect-as-failure']), {
     `${effectModule}step.pipe(Effect.catchDefect((defect) => Effect.fail(new Crashed({ cause: defect }))));`,
     `${effectModule}step.pipe(Effect.catch(Effect.fail));`,
     'other.catchDefect(other.fail);',
+    `${effectModule}const run = (Effect) => step.pipe(Effect.catchDefect(Effect.fail));`,
   ].map((code) => ({ code, options: noBaseline })),
   invalid: [
     `${effectModule}step.pipe(Effect.catchDefect(Effect.fail));`,
@@ -402,6 +408,7 @@ tester.run('no-defect-as-failure', native(errorRules['no-defect-as-failure']), {
     `${effectModule}step.pipe(Effect.catchDefect((defect) => Effect.fail(defect)));`,
     `${effectModule}step.pipe(Effect.catchDefect((defect) => { return Effect.fail(defect); }));`,
     `${effectModule}const read = Effect.fn('read')(function* () { yield* step; }, Effect.catchDefect(Effect.fail));`,
+    "import { catchDefect, fail as refuse } from 'effect/Effect';\nstep.pipe(catchDefect(refuse));",
   ].map((code) => ({ code, options: noBaseline, errors: [{ messageId: 'defectAsFailure' }] })),
 });
 
@@ -426,7 +433,10 @@ tester.run('map-error-keeps-cause', native(errorRules['map-error-keeps-cause']),
   ].map((mapper) => ({
     code: `${effectModule}step.pipe(Effect.mapError(${mapper}));`,
     errors: [{ messageId: 'dropsCause' }],
-  })),
+  })).concat({
+    code: "import { mapError } from 'effect/Effect';\nstep.pipe(mapError(() => new ReadFailed()));",
+    errors: [{ messageId: 'dropsCause' }],
+  }),
 });
 
 describe('a ratchet rule', () => {
@@ -503,20 +513,6 @@ describe('a repository-root baseline', () => {
     expect(checkBaselineEntries(path.join(root, 'packages/a'), ['src'], root)).toEqual([
       expect.stringContaining('at the repository root is not allowed'),
     ]);
-  });
-});
-
-describe('the baseline owner', () => {
-  it('is the listed workspace that contains the file, or the root', () => {
-    const root = fixtureRepo({ 'packages/a/package.json': '{}', 'e2e/package.json': '{}' });
-    const patterns = ['e2e', 'packages/*'];
-
-    expect([
-      owningWorkspace('packages/a/src/x.ts', patterns, root),
-      owningWorkspace('e2e/specs/x.spec.ts', patterns, root),
-      owningWorkspace('playwright.config.ts', patterns, root),
-      owningWorkspace('packages/missing/src/x.ts', patterns, root),
-    ]).toEqual(['packages/a', 'e2e', '.', '.']);
   });
 });
 

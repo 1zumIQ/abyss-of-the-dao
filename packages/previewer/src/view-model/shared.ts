@@ -1,35 +1,21 @@
 import {
   builtinDlcDefinitions,
   cardDlcs,
-  DAOYUAN_CORE_ID,
   injectionId,
   isBuiltinDlc,
-  workshopPackageTypeOf,
 } from '@daoyuan/content/workshop-identity';
-import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+import { codeUnitCut, compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
 import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
+import type { LocalPreviewRelationTargetKind } from '@daoyuan/previewer/domain';
 import {
   pinnedRegistryLookupV1,
   type VerifiedPinnedRegistryIndexV1,
 } from '@daoyuan/previewer/domain/pinned-registry';
 
-/**
- * What a relation can name: a node, or the card component a release
- * published before the single core conflicts with. A component is never a
- * node; it only appears as the missing target of such a conflict.
- */
-export type LocalPreviewViewModelRelationTargetKindV1 = 'core' | 'package' | 'component';
-
-/** The node kind of a resolution or relation ID: the core, a package, or a historical component. */
-export function localPreviewViewModelRelationTargetKind(id: string): LocalPreviewViewModelRelationTargetKindV1 {
-  if (id === DAOYUAN_CORE_ID) return 'core';
-  return workshopPackageTypeOf(id) !== undefined ? 'package' : 'component';
-}
-
 export function localPreviewViewModelNodeId(
-  kind: LocalPreviewViewModelRelationTargetKindV1,
+  kind: LocalPreviewRelationTargetKind,
   id: string,
 ): string {
   return `${kind}:${id}`;
@@ -57,23 +43,22 @@ export type LocalPreviewViewModelNodeLabelV1 = Readonly<z.infer<
 >>;
 
 export function localPreviewViewModelNodeLabel(
-  kind: LocalPreviewViewModelRelationTargetKindV1,
+  kind: LocalPreviewRelationTargetKind,
   ownerId: string,
   version: string | null,
   index: VerifiedPinnedRegistryIndexV1 | null | undefined,
 ): LocalPreviewViewModelNodeLabelV1 {
   if (kind === 'core') return { kind: 'core' };
+  const lookup = index ? pinnedRegistryLookupV1(index.current) : null;
   if (kind === 'component') {
     // Only a historical relation names a component: it keeps the name the
     // card manifest it was published against gave it.
-    const lookup = index ? pinnedRegistryLookupV1(index.current) : null;
     const name = lookup?.historicalComponentName(ownerId, version);
     return name === undefined
       ? { kind: 'unrecognized', subject: 'component' }
       : { kind: 'named', name };
   }
-  const lookup = index ? pinnedRegistryLookupV1(index.current) : null;
-  const card = index?.current.cardManifests.find(item => item.coreVersion === version);
+  const card = version === null ? undefined : lookup?.manifest(version);
   const builtin = card && cardDlcs(card.coreVersion).find(item => item.packageId === ownerId);
   if (builtin) return builtin.packageId === injectionId ? { kind: 'injection' } : { kind: 'named', name: builtin.displayName };
   if (version === null && isBuiltinDlc(ownerId)) {
@@ -95,6 +80,13 @@ export function localPreviewViewModelNodeLabel(
         kind: 'unrecognized',
         subject: pkg?.availability === 'withdrawn' ? 'withdrawn-package' : 'package',
       };
+}
+
+/** Cuts display text to a maximum of UTF-16 units, the ellipsis included, without splitting a character. */
+export function compactText(value: string, maximum: number): string {
+  if (maximum <= 0) return '';
+  if (value.length <= maximum) return value;
+  return `${value.slice(0, codeUnitCut(value, maximum - 1))}…`;
 }
 
 export function uniqueSortedViewModelText(

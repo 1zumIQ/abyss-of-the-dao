@@ -1,34 +1,14 @@
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, relative } from 'node:path';
+import { basename, join } from 'node:path';
 
 import * as Effect from 'effect/Effect';
 
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
-import {
-  formatJsonArtifact,
-  type ArtifactWriter,
-  type OperationContext,
-  type OperationReference,
-  type StepRecord,
-} from '@daoyuan/cli/operation';
-
-/** Run artifacts under the run directory, reported relative to the repository. */
-function artifactWriter(runDirectory: string, repositoryRoot: string): ArtifactWriter {
-  const write = promiseFunction(Effect.fn('cli.operation-testing.write-artifact')(function* (name: string, content: string | Uint8Array) {
-    const path = join(runDirectory, name);
-    yield* portStep(() => mkdir(dirname(path), { recursive: true }));
-    yield* portStep(() => writeFile(path, content));
-    return relative(repositoryRoot, path);
-  }));
-  return {
-    path: (name) => join(runDirectory, name),
-    write,
-    writeJson: (name, value) => write(name, formatJsonArtifact(value)),
-  };
-}
+import { createArtifactWriter } from '@daoyuan/cli/artifact-writer';
+import type { OperationContext, OperationReference, StepRecord } from '@daoyuan/cli/operation';
 
 /**
  * An in-memory operation context for owner unit tests: steps, logs and
@@ -77,7 +57,7 @@ export const createTestOperationContext: (options?: TestOperationContextOptions)
           steps.push({ name, status: 'skipped', durationMs: 0, detail });
         },
       },
-      artifacts: artifactWriter(runDirectory, repositoryRoot),
+      artifacts: createArtifactWriter(runDirectory, repositoryRoot),
       signal: new AbortController().signal,
       repositoryRoot,
       workspaceRoot: options.workspaceRoot ?? repositoryRoot,

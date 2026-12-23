@@ -10,18 +10,21 @@ import { parseCanonicalIsoTimestamp } from '@daoyuan/schema/text';
 import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { normalizePortraitVariant } from '@daoyuan/content/character/domain';
+import { normalizeVersionKey } from '@daoyuan/content/versioning';
 import {
   normalizeShareFragment,
+  normalizeShareLandingPayload,
   normalizeShareMessage,
   normalizeShareRev,
+  type ShareLandingPayload,
 } from '@daoyuan/sharing/domain';
-import { normalizeVersionKey } from '@daoyuan/content/versioning';
 import type { RedisStringStore } from '@daoyuan/redis/server';
 
 export const SHARE_TTL_SECONDS = 60 * 60 * 24 * 30;
 export const SHARE_SCHEMA_VERSION = 2 as const;
 
-export type SharePayload = z.output<typeof shareDataSchema>;
+/** A stored share: its landing, the sharer's language if known, and when it was made. */
+export type SharePayload = ShareLandingPayload & Pick<z.output<typeof shareDataSchema>, 'locale' | 'createdAt'>;
 
 export type ShareStore = {
   create(id: string, payload: SharePayload, ttlSeconds: number): Promise<boolean>;
@@ -97,7 +100,11 @@ export function createRedisShareStore(redis: ShareRedisStore): ShareStore {
 
 export function parseStoredSharePayload(value: unknown): SharePayload | null {
   const parsed = sharePayloadCodec.safeDecode(value);
-  return parsed.success ? parsed.data.data : null;
+  if (!parsed.success) return null;
+  const { locale, createdAt, ...stored } = parsed.data.data;
+  // Every v2 writer names a version, so a record without one is corrupt.
+  const landing = normalizeShareLandingPayload(stored);
+  return landing && { ...landing, ...(locale ? { locale } : {}), createdAt };
 }
 
 export function createShareId(): string {

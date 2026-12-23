@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -12,6 +14,12 @@ import {
 } from '@daoyuan/registry/domain/errors';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
+
+/** One exact release, named by its route. */
+export const releaseParametersSchema = z.strictObject({
+  packageId: packageIdSchemaV1,
+  version: packageVersionSchema,
+});
 
 const workshopRegistryTransportErrorCodeSchema = z.enum([
   'INVALID_REQUEST',

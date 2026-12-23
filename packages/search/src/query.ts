@@ -1,3 +1,4 @@
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 export function normalizeSearchQuery(value: string): string {
   return value.normalize('NFKC').trim().toLocaleLowerCase();
 }
@@ -14,7 +15,7 @@ export function searchHighlightTerms(query: string): string[] {
   return [...new Set(normalized.split(/\s+/u).filter(Boolean))]
     .sort((left, right) => (
       right.length - left.length
-      || (left < right ? -1 : left > right ? 1 : 0)
+      || compareUtf16CodeUnits(left, right)
     ));
 }
 

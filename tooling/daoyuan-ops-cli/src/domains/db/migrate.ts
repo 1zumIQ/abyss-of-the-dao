@@ -29,7 +29,7 @@ export function pendingMigrations(
 export default defineOperation(dbMigrateContract, Effect.fn('ops-cli.db.migrate')(function* ({ target, apply }, context) {
   const database = context.subject.provision;
   const connection = yield* step(context, 'resolve-connection', portStep(() => (
-    database.connection(target, 'migrate', provisionContext(context))
+    database.connection(target, provisionContext(context))
   )));
   const plan = database.migrationPlan();
   if (!apply) {

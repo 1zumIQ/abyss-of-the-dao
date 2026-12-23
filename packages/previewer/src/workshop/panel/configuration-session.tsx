@@ -1,6 +1,7 @@
 'use client';
 
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
+import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
@@ -10,7 +11,7 @@ import type { ConfigurationWorkbenchProps } from '@daoyuan/previewer/ui/componen
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 
 import styles from './workshop-preview-panel.module.css';
-import type { WorkshopPreviewHeaderStat } from './presentation';
+import { previewMutationDisabled, workshopPreviewHeaderStats } from './presentation';
 
 export function injectionNotice({ card, poolPlan }: WorkshopPreviewContextValue['state']) {
   if (!poolPlan) return undefined;
@@ -23,6 +24,7 @@ export function injectionNotice({ card, poolPlan }: WorkshopPreviewContextValue[
 /** What the session hands every configuration workbench, on the page and in the directory's Preview dock. */
 type ConfigurationSessionProps = Pick<
   ConfigurationWorkbenchProps,
+  | 'analysis'
   | 'applyPackageContentAction'
   | 'applySwitchAction'
   | 'bundles'
@@ -30,7 +32,7 @@ type ConfigurationSessionProps = Pick<
   | 'diff'
   | 'graph'
   | 'hasCard'
-  | 'loadEntryContentDetail'
+  | 'entryContent'
   | 'loadNodeDetail'
   | 'mutationDisabled'
   | 'onResetAll'
@@ -55,12 +57,13 @@ export function hasPreviewCard({ card, projection }: WorkshopPreviewContextValue
  */
 export function useConfigurationSession(
   preview: WorkshopPreviewContextValue,
-  { busy, headerStats }: Readonly<{ busy: boolean; headerStats: readonly WorkshopPreviewHeaderStat[] }>,
+  { busy }: Readonly<{ busy: boolean }>,
 ): ConfigurationSessionProps {
   const { state, actions, localDetails, revision } = preview;
   const { projection, card, poolPlan } = state;
   const t = useTranslations(configurationWorkbenchMessages);
-  const mutationDisabled = busy || state.readOnly || state.analysis.status === 'checking';
+  const previewT = useTranslations(localPreviewMessages);
+  const mutationDisabled = previewMutationDisabled(state, busy);
   const controls = card?.bundleControls;
   const notice = injectionNotice(state);
   const poolNotice = (controls?.directDirectory || notice) && (
@@ -75,22 +78,21 @@ export function useConfigurationSession(
     </div>
   );
 
-  // The card and core read as empty until they are known, like the counts at zero.
-  const stats = useMemo(() => headerStats.map((stat) => ({
-    ...stat,
-    empty: stat.emphasis === 'identity'
-      ? card === null || (stat.id === 'core' && !card.coreVersion)
-      : stat.value === '0',
-  })), [card, headerStats]);
+  const { packages, diff } = projection;
+  const stats = useMemo(
+    () => workshopPreviewHeaderStats(card, packages, diff.summary.changedNodes, previewT),
+    [card, diff.summary.changedNodes, packages, previewT],
+  );
   return {
+    analysis: state.analysis,
     applyPackageContentAction: actions.applyPackageContent,
     applySwitchAction: actions.applyDirectSwitch,
     bundles: controls?.bundles,
     checking: busy || state.analysis.status === 'checking',
-    diff: projection.diff,
+    diff,
     graph: projection.graph,
     hasCard: hasPreviewCard(state),
-    loadEntryContentDetail: localDetails.loadEntryContent,
+    entryContent: localDetails,
     loadNodeDetail: localDetails.loadNode,
     mutationDisabled,
     onResetAll: () => void actions.resetChanges(),

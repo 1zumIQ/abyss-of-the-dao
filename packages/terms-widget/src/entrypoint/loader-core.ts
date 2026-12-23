@@ -6,7 +6,7 @@ import {
   waitForHostState,
   type HostOperationScope,
 } from '@daoyuan/tavern-runtime/host-operations';
-import { findAccessibleParentWindow, isTavernChatWindow } from '@daoyuan/embed/host/parent-window';
+import { findTavernPageWindow } from '@daoyuan/embed/host/parent-window';
 import { importWindowModule } from '@daoyuan/embed/host/window-module';
 import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
 import {
@@ -111,7 +111,7 @@ type FrameLoad = Required<Pick<LoadTermWidgetOptions, 'sourceWindow' | 'runtimeU
   & Pick<LoadTermWidgetOptions, 'observer' | 'timers'>;
 
 const defaultDependencies: TermWidgetLoaderDependencies = {
-  findParentWindow: (sourceWindow) => findAccessibleParentWindow(sourceWindow, isTavernChatWindow),
+  findParentWindow: findTavernPageWindow,
   createBridge: snapshotTavernHelperGlobals,
   installBridge: installTavernBridge,
   importRuntime: async (runtimeUrl) => (
@@ -182,8 +182,7 @@ async function loadInFrame(
     timers,
   }: FrameLoad,
 ): Promise<TermWidgetLoaderResult> {
-  const parent = dependencies.findParentWindow(sourceWindow);
-  const parentWindow = parent?.document?.defaultView ?? parent;
+  const parentWindow = dependencies.findParentWindow(sourceWindow);
   const targetWindow = parentWindow ?? sourceWindow;
   const target: TermWidgetLoaderTarget = parentWindow ? 'parent-tavern' : 'current-window';
   notify(observer, {

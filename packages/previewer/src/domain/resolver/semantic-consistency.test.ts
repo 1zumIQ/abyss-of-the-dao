@@ -4,16 +4,14 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
-  encodeRegistryIndexWire,
+  encodeVerifiedRegistryIndex,
   RegistryIndexSchemaVersion,
-  verifyRegistryIndexCanonicalBytes,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import {
   solverSemanticVectors,
   type SolverSemanticVector,
 } from '@daoyuan/domain/resolution/testing/semantic-vectors';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { initSync, solve_json as solveJson, solver_profile_json as solverProfileJson } from '@daoyuan/previewer/resolver-wasm';
 import { localPreviewSolverProfile } from '@daoyuan/previewer/resolver-profile';
 
@@ -21,12 +19,10 @@ import { localPreviewResolutionRequestSchemaV1 } from '@daoyuan/previewer/domain
 import { createLocalPreviewResolverV1 } from './adapter';
 import { createJsonLocalPreviewSolverKernelV1 } from './kernel';
 
-let wasmMemory: WebAssembly.Memory;
-
 beforeAll(() => {
-  wasmMemory = initSync({ module: readFileSync(fileURLToPath(new URL(
+  initSync({ module: readFileSync(fileURLToPath(new URL(
     '../../../generated/resolver/workshop_resolver_bg.wasm', import.meta.url,
-  ))) }).memory;
+  ))) });
 });
 
 /** Only presentation/locator fields are invented; every solver fact comes from the shared vector. */
@@ -80,7 +76,7 @@ async function registryIndex(vector: SolverSemanticVector) {
       };
     }),
   };
-  return verifyRegistryIndexCanonicalBytes(new TextEncoder().encode(requireCanonicalJson(encodeRegistryIndexWire(index))));
+  return encodeVerifiedRegistryIndex(index);
 }
 
 function previewRequest({ request }: SolverSemanticVector) {
@@ -109,7 +105,7 @@ describe('shared resolver semantics: Previewer adapter and real WASM', () => {
     const preview = await createLocalPreviewResolverV1({
       registryIndex: await registryIndex(vector),
       kernel: createJsonLocalPreviewSolverKernelV1({
-        solveJson, memoryByteLength: () => wasmMemory.buffer.byteLength,
+        solveJson
       }),
     }).resolve(previewRequest(vector));
 

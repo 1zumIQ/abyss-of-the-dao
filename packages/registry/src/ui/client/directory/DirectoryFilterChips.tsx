@@ -6,26 +6,23 @@ import { DIRECTORY_TYPE_OPTIONS } from '@daoyuan/registry/ui/DirectoryFilters';
 
 import { X } from 'lucide-react';
 import type { PackageListQueryScopeV1 } from '@daoyuan/registry/domain/contracts';
-import type { PublicDirectoryQuery } from '@daoyuan/registry/domain/presentation';
 import { getWorkshopPackageTagDefinitions } from '@daoyuan/release-presentation/domain/package-tags';
 import type { WorkshopPackageTagId } from '@daoyuan/domain/dymod/package-tags';
 
-type FilterQuery = Pick<PublicDirectoryQuery, 'query' | 'type' | 'tag'>;
-
 export type DirectoryFilterControls = Readonly<{
-  query: FilterQuery;
+  query: PackageListQueryScopeV1;
   setQuery: (query: string | null) => void;
   setType: (type: PackageListQueryScopeV1['type']) => void;
   setTag: (tag: WorkshopPackageTagId | null) => void;
 }>;
 
 /** Type, theme or search narrows the directory; scope is a separate display filter. */
-export function hasDirectoryFilters({ query, type, tag }: FilterQuery): boolean {
+export function hasDirectoryFilters({ query, type, tag }: PackageListQueryScopeV1): boolean {
   return query !== null || type !== 'all' || tag !== null;
 }
 
 /** Clears type, theme and search together, as the chips' clear-all and the empty state do. */
-function clearDirectoryFilters({ setQuery, setType, setTag }: Omit<DirectoryFilterControls, 'query'>): void {
+export function clearDirectoryFilters({ setQuery, setType, setTag }: Omit<DirectoryFilterControls, 'query'>): void {
   setQuery(null);
   setType('all');
   setTag(null);

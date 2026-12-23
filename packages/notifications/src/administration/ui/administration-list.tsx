@@ -1,13 +1,10 @@
 'use client';
 
-import { codePointLimit } from '@daoyuan/ui/code-point-limit';
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Ellipsis, Search } from 'lucide-react';
-import * as Effect from 'effect/Effect';
-import { useScopedEffect } from '@daoyuan/effect-kit/react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@daoyuan/ui/dropdown-menu';
+import { identityTone } from '@daoyuan/ui/identity-tone';
+import { ListSearchField, useSearchDraft } from '@daoyuan/ui/list-controls';
 import { NOTIFICATION_ADMIN_PAGE_SIZE, NOTIFICATION_ADMIN_SEARCH_MAX_CHARS } from '@daoyuan/notifications/contracts';
 
 import { messages } from './messages';
@@ -15,7 +12,7 @@ import './administration-list.css';
 
 /*
  * The administration list vocabulary of the Workshop frame (tabs, toolbar, search, filters, table,
- * row menu, pager) for lists that keep their state in the page rather than in links. They draw the
+ * pager) for lists that keep their state in the page rather than in links. They draw the
  * frame's shared administration classes, whose styles the host's frame supplies; the Wiki reaches
  * this package too, so it cannot import the Workshop's list components.
  */
@@ -44,62 +41,20 @@ export function AdministrationToolbar({ children }: Readonly<{ children: ReactNo
   return <div className="c-admin-toolbar">{children}</div>;
 }
 
-/** How long typing pauses before a search applies. */
-const SEARCH_COMMIT_DELAY_MILLISECONDS = 300;
-
-function isTypingTarget(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select') !== null);
-}
-
-/**
- * A list search that applies once typing pauses; text still being composed with an input method
- * waits for its commit. `/` focuses it from anywhere on the page; `shortcutHint` shows the key.
- */
-export function AdministrationSearch({ label, placeholder, value, onCommit, shortcutHint = true }: Readonly<{
+/** A list search that applies once typing pauses; `shortcutHint` shows the `/` key that focuses it. */
+export function AdministrationSearch({ label, placeholder, value, onCommit, shortcutHint }: Readonly<{
   label: string;
   placeholder: string;
   value: string;
   onCommit(value: string): void;
   shortcutHint?: boolean;
 }>) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [draft, setDraft] = useState(value);
-  const [composing, setComposing] = useState(false);
-  const [shown, setShown] = useState(value);
-  if (value !== shown) { setShown(value); setDraft(value); }
-
-  useScopedEffect(() => {
-    const next = draft.trim();
-    if (composing || next === value) return Effect.void;
-    return Effect.sleep(SEARCH_COMMIT_DELAY_MILLISECONDS).pipe(Effect.andThen(Effect.sync(() => onCommit(next))));
-  }, [composing, draft, onCommit, value]);
-
-  useEffect(() => {
-    function focusOnSlash(event: KeyboardEvent) {
-      if (event.key !== '/' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || isTypingTarget(event.target)) return;
-      event.preventDefault();
-      inputRef.current?.focus();
-    }
-    document.addEventListener('keydown', focusOnSlash);
-    return () => document.removeEventListener('keydown', focusOnSlash);
-  }, []);
-
-  return <label className="c-admin-search">
-    <Search aria-hidden="true" />
-    <span className="sr-only">{label}</span>
-    <input
-      ref={inputRef}
-      aria-keyshortcuts="/"
-      {...codePointLimit(NOTIFICATION_ADMIN_SEARCH_MAX_CHARS)}
-      placeholder={placeholder}
-      type="search"
-      value={draft}
-      onChange={(event) => setDraft(event.currentTarget.value)}
-      onCompositionStart={() => setComposing(true)}
-      onCompositionEnd={(event) => { setComposing(false); setDraft(event.currentTarget.value); }}
-    />
-    {shortcutHint ? <kbd aria-hidden="true">/</kbd> : null}
-  </label>;
+  const [draft, setDraft] = useSearchDraft({ normalize: (text) => text.trim(), onCommit, value });
+  return <ListSearchField
+    maxCodePoints={NOTIFICATION_ADMIN_SEARCH_MAX_CHARS}
+    search={{ label, placeholder, value: draft, onValueChange: setDraft }}
+    shortcutHint={shortcutHint}
+  />;
 }
 
 /** One filter as a segmented row; picking an option applies it at once. */
@@ -134,20 +89,6 @@ export function AdministrationTable({ label, compact = false, children }: Readon
   return <div className={`c-admin-table c-notification-admin-table${compact ? ' c-admin-table--compact' : ''}`}>
     <table aria-label={label}>{children}</table>
   </div>;
-}
-
-/** A row's ⋯ menu, which holds everything but the row's one inline action. */
-export function AdministrationRowMenu({ label, disabled = false, children }: Readonly<{
-  label: string;
-  disabled?: boolean;
-  children: ReactNode;
-}>) {
-  return <DropdownMenu>
-    <DropdownMenuTrigger asChild>
-      <button aria-label={label} className="c-admin-icon-button" disabled={disabled} type="button"><Ellipsis aria-hidden="true" /></button>
-    </DropdownMenuTrigger>
-    <DropdownMenuContent align="end" className="c-admin-menu" collisionPadding={12}>{children}</DropdownMenuContent>
-  </DropdownMenu>;
 }
 
 /** A day without its year or time, e.g. a poll's deadline: "Nov 20". */
@@ -212,15 +153,6 @@ export function AdministrationPager({ label, pageIndex, shown, total, hasNext, d
       <Button variant="outline" disabled={!hasNext || disabled} onClick={onNext}>{copy('next')}</Button>
     </div>
   </nav>;
-}
-
-const IDENTITY_TONES = ['gold', 'jade', 'ink'] as const;
-
-/** A stable avatar tone per account: the Workshop lists' hash, so one person keeps one colour. */
-function identityTone(key: string): (typeof IDENTITY_TONES)[number] {
-  let hash = 0;
-  for (const character of key) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
-  return IDENTITY_TONES[hash % IDENTITY_TONES.length]!;
 }
 
 /** A person's round avatar: the name's first character in the account's tone. */

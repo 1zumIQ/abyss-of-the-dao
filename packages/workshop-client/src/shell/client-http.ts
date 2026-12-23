@@ -6,7 +6,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { translate, type Locale } from '@daoyuan/i18n/core';
 import type { FailureOutcome } from '@daoyuan/monitoring/failure-facts';
-import { requestFailureStage, type RequestFailureReason, type RequestFailureStage } from '@daoyuan/monitoring/request-failure';
+import { requestFailureOutcome, requestFailureStage, type RequestFailureReason, type RequestFailureStage } from '@daoyuan/monitoring/request-failure';
 import {
   exchangeWorkshopJson,
   recordWorkshopRequestFailure,
@@ -81,8 +81,11 @@ export function workshopMutationOutcome(
   facts: Pick<WorkshopMutationFailureFacts, 'outcomeUnknown' | 'stage' | 'status'>,
 ): FailureOutcome {
   if (facts.stage === 'not-sent') return 'not_submitted';
-  return facts.outcomeUnknown || facts.status === null || facts.status >= 500 ? 'unknown' : 'rejected';
+  return facts.outcomeUnknown ? 'unknown' : requestFailureOutcome('http-status', facts.status);
 }
+
+/** The code of a success whose returned state is not the command's outcome. */
+export const WORKSHOP_MUTATION_OUTCOME_MISMATCH = 'MUTATION_OUTCOME_MISMATCH';
 
 type WorkshopMutationFailureMessageKey = Extract<keyof typeof messages.en, `mutationfailure.${string}`>;
 
@@ -91,7 +94,7 @@ type WorkshopMutationFailureMessageKey = Extract<keyof typeof messages.en, `muta
  * applies. Capability-specific codes are presented by their owning capability.
  */
 function workshopMutationFailureMessageKey(facts: WorkshopMutationFailureFacts): WorkshopMutationFailureMessageKey | null {
-  if (facts.code === 'MUTATION_OUTCOME_MISMATCH') return 'mutationfailure.outcomeMismatch';
+  if (facts.code === WORKSHOP_MUTATION_OUTCOME_MISMATCH) return 'mutationfailure.outcomeMismatch';
   // Unknown outcomes keep the command's uncertainty; never imply a safe new attempt.
   if (facts.outcomeUnknown) {
     return facts.stage === 'transport' ? 'mutationfailure.networkUnconfirmed'
@@ -203,8 +206,9 @@ function mutationFailureMessage(failure: MutationExchangeFailure, outcomeUnknown
 function mutationError(failure: MutationExchangeFailure, label: string): WorkshopMutationError {
   const { reason, status, rejection, cause } = failure;
   // Without an answer, or with a success that cannot be read, the write may have been applied.
-  const outcomeUnknown = reason !== 'http-status'
-    || (rejection === null ? status === null || status >= 500 : rejection.data.outcomeUnknown === true);
+  const outcomeUnknown = rejection === null
+    ? requestFailureOutcome(reason, status) === 'unknown'
+    : rejection.data.outcomeUnknown === true;
   return new WorkshopMutationError(
     mutationFailureMessage(failure, outcomeUnknown, label),
     status,

@@ -26,7 +26,7 @@ export function getWorkshopAuthoringEditor(
     const rejected = preflightAuthoringRead(request, process.env);
     if (rejected) return rejected;
     const parameters = yield* readWorkshopRouteParameters(params, workshopDraftLocatorSchema);
-    if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
+    if (!parameters) return workshopAuthoringHttpError('NOT_FOUND');
     return yield* portStep(() => respondAuthoringRead('get_editor_shell', request, () => runPromise(Effect.gen(function* () {
       const outcome = yield* portStep(() => workshopReadOnlyRequestIdentity.withReadOnlyActor(
         request,
@@ -43,7 +43,7 @@ export function getWorkshopAuthoringEditor(
       ));
       return outcome?.result
         ? workshopAuthoringReadResponse('editor shell', outcome.result)
-        : workshopAuthoringHttpError('NOT_FOUND', 404);
+        : workshopAuthoringHttpError('NOT_FOUND');
     }))));
   }));
 }

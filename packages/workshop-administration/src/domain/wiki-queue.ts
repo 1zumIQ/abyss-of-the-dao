@@ -6,7 +6,12 @@ import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/sch
 import { workshopAdminSearchSchemaV1 } from '@daoyuan/workshop-governance/identity/domain';
 import { workshopModerationPackageRecordIdSchema } from '@daoyuan/workshop-governance/moderation/domain';
 
-import { WIKI_ENTRY_ADMIN_SCHEMA_VERSION, wikiAuthoringUuidSchema, wikiPackageEntriesFilterSchema } from './wiki-entries';
+import {
+  WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
+  wikiAuthoringUuidSchema,
+  wikiPackageEntriesFilterSchema,
+  wikiPackageEntryHeadSchema,
+} from './wiki-entries';
 
 /**
  * HTTP contract of the Wiki destination: the queues of every work's entries,
@@ -67,15 +72,9 @@ const wikiQueueItemSchema = z.strictObject({
   /** The entry's name in its release; null when the release document cannot be read now. */
   name: z.string().nullable(),
   work: wikiWorkSchema,
-  head: z.strictObject({
-    revisionId: uuidSchema,
-    title: z.string().nullable(),
-    visibility: z.enum(['listed', 'hidden']),
-    contentAuthor: z.enum(['agent', 'human']),
+  head: wikiPackageEntryHeadSchema.extend({
     model: z.string().nullable(),
     sourceVersion: z.string().min(1),
-    /** False when the page was written for an older release. */
-    sourceCurrent: z.boolean(),
     writtenAt: z.iso.datetime(),
     reviewedAt: z.iso.datetime().nullable(),
   }).nullable(),
@@ -199,9 +198,6 @@ export const wikiBulkResponseSchema = z.strictObject({
   ]),
 });
 export type WikiBulkResult = z.infer<typeof wikiBulkResponseSchema>['data'];
-
-/** The target is too large for one regeneration. */
-export const WIKI_REGENERATE_TOO_MANY_CODE = 'WIKI_REGENERATE_TOO_MANY';
 
 // --- Generation (one work) ---
 

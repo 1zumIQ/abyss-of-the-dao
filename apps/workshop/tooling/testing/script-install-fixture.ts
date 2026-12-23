@@ -10,9 +10,9 @@ import { buildDymodArchive } from '@daoyuan/rules/dymod-archive';
 import { compileDymodContent } from '@daoyuan/domain/dymod/compiler';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import { createInstallRegistrySigner, installRelease } from './install-release';
-import { encodeRegistryIndexWire, RegistryIndexSchemaVersion, type RegistryIndex } from '@daoyuan/domain/registry/snapshot';
+import { encodeVerifiedRegistryIndex, RegistryIndexSchemaVersion, type RegistryIndex } from '@daoyuan/domain/registry/snapshot';
 import {
-  createPublishedWorkshopTrustedCatalogLoader,
+  loadPublishedTrustedCardManifests,
 } from '@daoyuan/validation/resolution/server/published-catalog';
 import { workshopAddedEntries } from '@daoyuan/domain/entry-content/facts';
 import { submissionContentDataSchema, type SubmissionContentData } from '@daoyuan/domain/submission/content';
@@ -89,7 +89,7 @@ function content(release: typeof releases[number]): SubmissionContentData {
 }
 
 const manifests = (await Promise.all(OPENING_CORE_VERSIONS.map(loadPublishedCardCoreSnapshot))).map(({ published }) => published.data);
-const trustedCatalog = await createPublishedWorkshopTrustedCatalogLoader({ loadTrustedPackages: async () => [] })(null);
+const trustedCatalog = { cardManifests: [...await loadPublishedTrustedCardManifests()], packages: [] };
 const built = await Promise.all(releases.map(async release => {
   const fixture = createDymodTestBuild();
   const submission = content(release);
@@ -119,10 +119,10 @@ const index: RegistryIndex = {
     };
   }),
 } as RegistryIndex;
-const indexWire = encodeRegistryIndexWire(index);
+const { identity, sourceSchemaVersion } = await encodeVerifiedRegistryIndex(index);
 const signRegistry = createInstallRegistrySigner('script');
 const fixture = {
-  kind: 'daoyuan-script-native-install', ...await signRegistry(indexWire, now), entryIds,
+  kind: 'daoyuan-script-native-install', ...signRegistry(identity, now), entryIds,
   packages: built.map(({ release, submission, archive, document }) => ({
     key: release.key,
     packageId: submission.package.id, version: release.version,
@@ -134,4 +134,4 @@ const fixture = {
 await mkdir(path.dirname(path.resolve(outputPath)), { recursive: true });
 await buildInstallPreview(outputPath, fixture);
 await writeFile(outputPath, JSON.stringify(fixture));
-process.stdout.write(`Created local signed script install inputs: ${path.resolve(outputPath)} (Index v${indexWire.schemaVersion})\n`);
+process.stdout.write(`Created local signed script install inputs: ${path.resolve(outputPath)} (Index v${sourceSchemaVersion})\n`);

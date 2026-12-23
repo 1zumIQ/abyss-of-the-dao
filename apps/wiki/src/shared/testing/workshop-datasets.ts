@@ -23,7 +23,8 @@ import {
   buildWorkshopSearch,
   type WorkshopSearchArtifact,
 } from '@daoyuan/content/workshop-search-build';
-import { canonicalJsonIdentity, sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
+import { canonicalJsonIdentity, sha256Utf8, canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 /**
  * Workshop Dataset fixtures written into an in-memory Wiki Dataset
@@ -129,14 +130,11 @@ function put(store: MemoryWikiDatasetStore, key: (revision: string) => string, v
 /** Writes the search's resources, which keep their published bytes, and returns the catalog's reference. */
 function writeSearch(store: MemoryWikiDatasetStore, search: FixtureSearch) {
   const manifest = sha256Utf8(search.manifest);
-  for (const { scope, revision, bytes } of search.written) {
-    store.values.set(wikiDatasetKeys.search(revision, scope), bytes);
+  for (const { scope, resource, bytes } of search.written) {
+    store.values.set(wikiDatasetKeys.search(resource, scope), bytes);
   }
   store.values.set(wikiDatasetKeys.resource(manifest), search.manifest);
-  return {
-    manifest,
-    artifacts: search.artifacts.map(({ scope, kind, revision }) => ({ scope, kind, resource: revision })),
-  };
+  return { manifest, artifacts: [...search.artifacts] };
 }
 
 /** Writes each Dataset's entry documents and manifest. */
@@ -189,7 +187,7 @@ function workshopIndex<Summary extends Readonly<{ packageId: string }>>(
   const packages = datasets
     .filter(({ packageId }) => named.has(packageId))
     .map(({ packageId, title }) => ({ packageId, title }))
-    .sort((left, right) => (left.packageId < right.packageId ? -1 : left.packageId > right.packageId ? 1 : 0));
+    .sort((left, right) => compareUtf16CodeUnits(left.packageId, right.packageId));
   return { packages, summaries };
 }
 
@@ -269,7 +267,7 @@ export function publishWorkshopDatasets(
   const { builtin = [], search, citations = true } = options;
   const listed = writeWorkshopDatasets(store, datasets);
   const catalog = put(store, wikiDatasetKeys.catalog, wikiCatalogCodec.encode({
-    fingerprint: canonicalJsonIdentity({ builtin, listed }).sha256,
+    fingerprint: canonicalJsonSha256({ builtin, listed }),
     datasets: [...builtin, ...listed],
     ...(listed.length === 0 ? {} : writeWorkshopIndexes(store, datasets, citations)),
     ...(search === undefined ? {} : { workshopSearch: writeSearch(store, search) }),

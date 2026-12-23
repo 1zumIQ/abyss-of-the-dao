@@ -47,14 +47,12 @@ import {
 } from './persistence-inputs';
 import {
   decodeHeadRow,
-  decodeObjectRow,
   decodeRequestRow,
   decodeSnapshotRow,
   parseInput,
   persistenceError,
   protect,
   readHeadRow,
-  readObjectRow,
   readRequestByIdempotencyKeyRow,
   readRequestRow,
   readSnapshotByRequestRow,
@@ -93,12 +91,12 @@ const isSuperseded = Effect.fn('registry.publication.persistence.is-superseded')
 
 export function createDrizzleRegistryPublicationPersistence():
 RegistryPublicationPersistence<WorkshopDatabaseTransaction> {
-  const persistence: RegistryPublicationPersistence<WorkshopDatabaseTransaction> = {
+  return Object.freeze<RegistryPublicationPersistence<WorkshopDatabaseTransaction>>({
     lockNonterminalReleaseRequest: (transaction, input) => protect(
       lockNonterminalReleaseRequest(transaction, input),
     ),
     prepareRequest: (transaction, input) => protect(
-      prepareRequest(transaction, input, persistence),
+      prepareRequest(transaction, input),
     ),
     startRequest: (transaction, requestId) => protect(startRequest(transaction, requestId)),
     completeWithoutPublishing: (transaction, requestId) => protect(
@@ -110,7 +108,7 @@ RegistryPublicationPersistence<WorkshopDatabaseTransaction> {
         request.source.kind !== 'package_restored'
         && request.source.kind !== 'package_withdrawn'
       ) throw persistenceError('invalid_input', 'Registry request has no package availability source');
-      const authority = createDrizzleRegistryAvailabilityAuthorityPersistence(request.environment, persistence);
+      const authority = createDrizzleRegistryAvailabilityAuthorityPersistence(request.environment);
       const current = yield* awaitPort(authority.readCurrentPackageAvailabilityTarget(transaction, request.source.packageRecordId));
       if (current.source.availabilityRevision !== request.source.availabilityRevision) return null;
       return registrySnapshotPublicationSourceCodec.encode(current.source);
@@ -170,11 +168,6 @@ RegistryPublicationPersistence<WorkshopDatabaseTransaction> {
       const row = yield* readSnapshotRow(transaction, snapshotId);
       return row === null ? null : decodeSnapshotRow(row);
     })),
-    readObject: (transaction, objectIdInput) => protect(Effect.gen(function* () {
-      const objectId = parseInput(uuidV7Schema, objectIdInput);
-      const row = yield* readObjectRow(transaction, objectId);
-      return row === null ? null : decodeObjectRow(row);
-    })),
     readReleaseDocumentObject: (transaction, fence) => protect(
       readReleaseDocumentObject(transaction, fence),
     ),
@@ -197,7 +190,7 @@ RegistryPublicationPersistence<WorkshopDatabaseTransaction> {
       readPostCasReconciliationState(transaction, fence),
     ),
     readReleasePackageProjection: (transaction, input) => protect(
-      readReleasePackageProjection(transaction, input, persistence),
+      readReleasePackageProjection(transaction, input),
     ),
     lockPackageWithdrawalReservation: (transaction, packageRecordId) => protect(
       lockPackageWithdrawalReservation(transaction, packageRecordId),
@@ -214,6 +207,5 @@ RegistryPublicationPersistence<WorkshopDatabaseTransaction> {
     finalizePostCas: (transaction, input, lockedState) => protect(
       finalizePostCas(transaction, input, lockedState),
     ),
-  };
-  return Object.freeze(persistence);
+  });
 }

@@ -6,13 +6,9 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { DEFAULT_LOCALE } from '@daoyuan/i18n/core';
 import { isRscRequest, localeMiddleware } from '@daoyuan/i18n/middleware';
 import { pathnameLocale, publicPathname } from '@daoyuan/i18n/routing';
-import { acceptsAgentMarkdown } from '@daoyuan/publishing/negotiation';
 import * as Effect from 'effect/Effect';
 
-import { isMarkdownNegotiatedPath, negotiatedMarkdownPath } from '@/platform/publishing/negotiated-routes';
-import {
-  isAgentFriendlyEnabled,
-} from '#publishing/agent-friendly';
+import { isMarkdownNegotiatedPath } from '@/platform/publishing/negotiated-routes';
 import {
   handleWikiProviderZoneRequest,
 } from '#wiki/provider/zone-proxy';
@@ -21,30 +17,11 @@ export function proxy(request: NextRequest): Response | Promise<Response> {
   const pathname = request.nextUrl.pathname;
   if (zoneOfPathname(pathname) !== null) return handleWikiProviderZoneRequest(request);
 
-  const markdownNegotiated = isMarkdownNegotiatedPath(pathname);
-  if (markdownNegotiated && request.headers.get('RSC') !== '1') {
-    const markdownPath = negotiatedMarkdownPath(
-      pathname,
-      acceptsAgentMarkdown(request.headers.get('accept')),
-      isAgentFriendlyEnabled(process.env),
-    );
-    if (markdownPath) {
-      const destination = request.nextUrl.clone();
-      destination.pathname = markdownPath;
-      const response = NextResponse.rewrite(destination);
-      // Native Next responses overwrite Proxy-owned Vary, so Vercel appends it
-      // after routing through vercel.json. Vinext preserves this response header.
-      if (process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER === 'cloudflare') {
-        response.headers.set('Vary', 'Accept');
-      }
-      return response;
-    }
-  }
-
   if (!isWikiPagePath(pathname) && publicPathname(pathname) === pathname) return NextResponse.next();
 
   const response = localeMiddleware(request);
-  if (markdownNegotiated) response.headers.set('Vary', 'Accept, Cookie, Accept-Language');
+  // The Worker entry serves Markdown before this proxy; the HTML beside it varies by the same header.
+  if (isMarkdownNegotiatedPath(pathname)) response.headers.set('Vary', 'Accept, Cookie, Accept-Language');
   return publicPathname(pathname) === '/' && !isRscRequest(request) ? landingRedirect(request, response) : response;
 }
 

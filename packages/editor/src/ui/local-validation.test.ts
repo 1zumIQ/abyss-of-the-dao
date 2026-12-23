@@ -1,5 +1,5 @@
+import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
-import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
 import { describe, expect, it } from 'vitest';
 
 import type { WorkshopDraftAddedEntry } from '@daoyuan/domain/entry-content';
@@ -55,33 +55,6 @@ describe('localEntryIssues', () => {
     })).toEqual([]);
   });
 
-  it('maps release-schema feedback to stable editor pointers', () => {
-    const issues = localEntryIssues({
-      type: 'regex',
-      operation: 'add',
-      content: {
-        id: '550e8400-e29b-41d4-a716-446655440000',
-        scriptName: '',
-        disabled: false,
-        runOnEdit: false,
-        findRegex: '',
-        trimStrings: [],
-        replaceString: '',
-        placement: [],
-        substituteRegex: 0,
-        minDepth: null,
-        maxDepth: null,
-        markdownOnly: false,
-        promptOnly: false,
-      },
-    });
-
-    expect(issues).toEqual(expect.arrayContaining([
-      expect.objectContaining({ pointer: '/content/scriptName', code: 'entry_content_schema_invalid', severity: 'error' }),
-      expect.objectContaining({ pointer: '/content/findRegex', code: 'entry_content_schema_invalid', severity: 'error' }),
-    ]));
-  });
-
   it('ignores transient string states in draft-tolerant numeric fields', () => {
     const issues = localEntryIssues(worldbookEntry(
       { scan_depth: '', sticky: '3', delay_until_recursion: '2' },
@@ -132,7 +105,7 @@ describe('localEntryIssues', () => {
 
   it('keeps incomplete image fields ahead of Tavern projection diagnostics', () => {
     const entry = worldbookEntry({}, {
-      keys: Array.from({ length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 }, (_, index) => `key-${index}`),
+      keys: Array.from({ length: WORKSHOP_CONTENT_LIMITS.keywords + 1 }, (_, index) => `key-${index}`),
     });
     entry.content.images = [{ assetId: null, theme: '', tags: [] }];
 
@@ -167,7 +140,7 @@ describe('localEntryIssues', () => {
     }))).toEqual([]);
 
     expect(localEntryIssues(worldbookEntry({}, {
-      keys: Array.from({ length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 }, (_, index) => `key-${index}`),
+      keys: Array.from({ length: WORKSHOP_CONTENT_LIMITS.keywords + 1 }, (_, index) => `key-${index}`),
     }))).toMatchObject([{
       pointer: '/content/worldbook/keys',
       code: 'worldbook_primary_keywords_out_of_range',
@@ -198,32 +171,5 @@ describe('localEntryIssues', () => {
     });
     expect(issue?.message).toMatch(/disable recursive activation/iu);
     expect(issue?.message).not.toMatch(/not supported/iu);
-  });
-
-  it.each([
-    ['en', /frozen.*@main.*change after review/u],
-    ['zh', /不随提交冻结.*@main.*审核后变化/u],
-  ] as const)('keeps the mutable remote import risk visible as a localized %s warning', (locale, risk) => {
-    const entry: WorkshopDraftAddedEntry = {
-      type: 'script',
-      operation: 'add',
-      content: {
-        name: 'Remote panel', enabled: true,
-        content: "import('https://cdn.jsdelivr.net/gh/fanfan0309/daoyuan-baiyi-panel@main/index.js')",
-        info: '', button: { enabled: true, buttons: [] }, data: {},
-        export_with: { data: true, button: true },
-      },
-    };
-
-    expect(localEntryIssues(entry, locale)).toEqual([expect.objectContaining({
-      code: 'script_dynamic_import_unsupported',
-      severity: 'warning',
-      pointer: '/content/content',
-      textPosition: { line: 1, column: 1 },
-      message: expect.stringMatching(risk),
-    })]);
-    expect(localEntryIssues(entry, locale)[0]?.message).toMatch(
-      locale === 'zh' ? /第 1 行第 1 列/u : /Line 1, column 1/u,
-    );
   });
 });

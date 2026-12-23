@@ -1,11 +1,12 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
 import * as Effect from 'effect/Effect';
 
 import {
   buildReleaseImageOgBlobPathname,
+  readVerifiedWorkshopBlob,
+  WorkshopBlobReadIntegrityError,
+  WorkshopBlobReadLimitError,
   type ServerOwnedBlobPathname,
   type WorkshopBlobStorePort,
 } from '@daoyuan/blob/workshop';
@@ -82,28 +83,6 @@ export function readJpegSize(bytes: Uint8Array): ManagedImageSize | null {
   return null;
 }
 
-function readAll(stream: ReadableStream<Uint8Array>, expectedBytes: number): Effect.Effect<Uint8Array | null, unknown> {
-  return Effect.acquireUseRelease(
-    Effect.sync(() => stream.getReader()),
-    (reader) => Effect.gen(function* () {
-      const bytes = new Uint8Array(expectedBytes);
-      let size = 0;
-      for (;;) {
-        const next = yield* portStep(() => reader.read());
-        if (next.done) break;
-        if (size + next.value.byteLength > expectedBytes) {
-          yield* portStep(() => reader.cancel());
-          return null;
-        }
-        bytes.set(next.value, size);
-        size += next.value.byteLength;
-      }
-      return size === expectedBytes ? bytes : null;
-    }),
-    (reader) => Effect.sync(() => reader.releaseLock()),
-  );
-}
-
 const prepareOg = Effect.fn('assets.prepare-release-image-og')(function* (input: Readonly<{
   publicStore: Pick<WorkshopBlobStorePort<'public'>, 'head' | 'get' | 'put'>;
   image: ReleaseImageOgSource;
@@ -126,8 +105,14 @@ const prepareOg = Effect.fn('assets.prepare-release-image-og')(function* (input:
   if (source === null) {
     return yield* Effect.fail(new ReleaseImageOgError('SOURCE_MISSING', 'The published image is not in the public store'));
   }
-  const bytes = yield* readAll(source.stream, image.byteLength);
-  if (bytes === null || createHash('sha256').update(bytes).digest('hex') !== sha256) {
+  const bytes = yield* readVerifiedWorkshopBlob(source, { byteLength: image.byteLength, sha256 }).pipe(
+    // A body of another size is as much a mismatch as another digest.
+    Effect.catchIf(
+      (error) => error instanceof WorkshopBlobReadLimitError || error instanceof WorkshopBlobReadIntegrityError,
+      () => Effect.succeed(null),
+    ),
+  );
+  if (bytes === null) {
     return yield* Effect.fail(
       new ReleaseImageOgError('SOURCE_MISMATCH', 'The published image does not match its content identity'),
     );

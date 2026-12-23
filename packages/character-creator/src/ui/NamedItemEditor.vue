@@ -7,6 +7,8 @@ import {
   OPENING_LINE_MAX_LENGTH,
   OPENING_NAME_MAX_LENGTH,
   OPENING_PARAGRAPH_MAX_LENGTH,
+  OPENING_PROFICIENCY_MAX,
+  OPENING_PROFICIENCY_MIN,
   companionSchema, fortuneSchema, techniqueSchema, type Companion, type Fortune, type Technique,
 } from '@daoyuan/domain/opening/contracts';
 import PresetField from './PresetField.vue';
@@ -58,11 +60,11 @@ function submit() {
         :label="field.label"
         :required="field.key === 'name'"
         :disabled="disabled"
-        :class="{ 'cc-field--full': 'multiline' in field || field.key === 'name' }"
+        :class="{ 'cc-field--full': field.multiline || field.key === 'name' }"
         @preset="selectField(field.key)"
       >
         <textarea
-          v-if="'multiline' in field"
+          v-if="field.multiline"
           :id="id"
           v-model="fields[field.key]"
           v-autosize
@@ -114,8 +116,8 @@ function submit() {
           <input
             :value="fields.proficiency"
             type="number"
-            min="0"
-            max="100"
+            :min="OPENING_PROFICIENCY_MIN"
+            :max="OPENING_PROFICIENCY_MAX"
             step="any"
             :disabled="disabled"
             @input="fields.proficiency = ($event.target as HTMLInputElement).value"

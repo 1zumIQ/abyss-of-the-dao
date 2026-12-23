@@ -21,7 +21,6 @@ export const workshopTavernApplyPlanFailureReasonsV1 = [
   'target-release-evidence-incomplete',
   'installed-package-ambiguous',
   'physical-release-ambiguous',
-  'physical-inventory-ambiguous',
   'physical-inventory-not-recoverable',
   'package-body-state-unavailable',
   'package-body-intent-mismatch',
@@ -180,7 +179,6 @@ const entryInventoryEvidenceSchemaV1 = z.strictObject({
   kind: z.literal('entry-inventory'),
   /** Which observed inventory was compared with which expected one. */
   comparison: z.enum([
-    'physical-unique',
     'physical-against-signed',
     'body-intent-against-physical',
     'preserve-intent-against-physical',

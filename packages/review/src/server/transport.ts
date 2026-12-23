@@ -2,12 +2,11 @@ import 'server-only';
 
 import { reviewEntryContent, reviewReplacementContent } from '@daoyuan/domain/content-diff/computation';
 import {
-  WORKSHOP_PACKAGE_TYPES,
   workshopPublisherIdOf,
   type WorkshopPackageType,
 } from '@daoyuan/content/workshop-identity';
 
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash } from 'node:crypto';
 
 import {
   isWorkshopEntityEntry,
@@ -15,24 +14,22 @@ import {
   workshopEntryDefaultEnabled,
   workshopEntryLabel,
   workshopReviewEntryIds,
+  worldbookRecursionDisabled,
 } from '@daoyuan/domain/entry-content/facts';
 import {
   projectReviewDiffDataTransport,
   type ReviewDiffDataV1,
 } from '@daoyuan/domain/content-diff';
+import type { PrePublicationCandidateResolutionV1 } from '@daoyuan/domain/resolution';
 import { ResolverVersion } from '@daoyuan/domain/resolution/contracts';
 import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
 import { createReadmePreview } from '@daoyuan/domain/readme-preview';
 import {
-  hasWorkshopReviewCapability,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
-  reviewDecisionReadModelSchemaV1,
   reviewDecisionTransportSchemaV2,
-  reviewDiffMetadataTransportSchemaV1,
   reviewSubmissionDetailTransportSchemaV4,
-  reviewResolutionSummaryTransportSchemaV1,
   reviewSubmissionMutationTokenSchemaV1,
   WORKSHOP_REVIEW_LOCATOR_OPTION_MAX_ITEMS,
   WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES,
@@ -48,7 +45,6 @@ import {
   type ReviewQueueItemV1,
   type ReviewQueueReadModelV1,
   type ReviewQueueTransportV1,
-  type ReviewSubmissionDetailReadModelV2,
   type ReviewSubmissionDetailTransport,
   type ReviewResolutionSummaryTransportV1,
   type ReviewSubmissionSectionQueryV2,
@@ -59,7 +55,6 @@ import {
   type AuthorSubmissionRejectionTransportV1,
   type RejectedRevisionReadModelV1,
   type SubmissionRejectionReadModelV1,
-  reviewAllowedPackageTypesSchemaV1,
   type ReviewDecisionsReadModelV1,
   type ReviewDecisionsTransportV1,
   type ReviewDiffReplacementTransportV1,
@@ -67,13 +62,33 @@ import {
   WORKSHOP_REVIEW_INELIGIBLE_RELEASE_MAX_ITEMS,
 } from '@daoyuan/review/domain';
 
+import { utf8Prefix } from '@daoyuan/schema/text';
+
 import { reviewEntryKindLabel } from '../ui/kinds/labels';
+import type { ReviewSubmissionRead } from './persistence';
 
 const AUTHOR_REJECTION_CAS_DOMAIN = 'daoyuan.workshop.author-rejection-cas.v1\0';
 const REVIEW_MUTATION_CAS_DOMAIN = 'daoyuan.workshop.review-mutation-cas.v1\0';
 
+/** A submission's verified sources with the facts a detail read computes beside them. */
+type ReviewSubmissionDetail = Readonly<{
+  submission: ReviewSubmissionRead['queueItem'];
+  publisher: ReviewSubmissionRead['owner'];
+  content: ReviewSubmissionRead['contentEnvelope'];
+  validationReport: ReviewSubmissionRead['validationReportEnvelope'];
+  decision: ReviewSubmissionRead['decision'];
+  diff: Pick<ReviewDiffDataV1, 'isInitialRelease' | 'baselinePackage' | 'currentPackage' | 'summary'>;
+  resolutionEvidence: PrePublicationCandidateResolutionV1;
+  validationEvidence: ReviewSubmissionDetailTransport['validation']['evidence'];
+  initialSections?: ReviewSubmissionSectionTransport[];
+}>;
+
 type SubmissionIdentity = Pick<ReviewQueueItemV1, 'submissionId' | 'snapshotHash'>;
 
+/**
+ * A compare-and-swap token names the submission state a page showed. It holds
+ * no secret: authorization is checked apart from it.
+ */
 function submissionDigest(domain: string, { submissionId, snapshotHash }: SubmissionIdentity): string {
   return createHash('sha256')
     .update(domain, 'utf8')
@@ -83,12 +98,6 @@ function submissionDigest(domain: string, { submissionId, snapshotHash }: Submis
     .digest('base64url');
 }
 
-function matchesToken(expected: string, candidate: string): boolean {
-  const left = Buffer.from(expected);
-  const right = Buffer.from(candidate);
-  return left.byteLength === right.byteLength && timingSafeEqual(left, right);
-}
-
 export function projectReviewMutationToken(submission: SubmissionIdentity): string {
   const digest = submissionDigest(REVIEW_MUTATION_CAS_DOMAIN, submission);
   return reviewSubmissionMutationTokenSchemaV1.parse(`review_cas_v1_${digest}`);
@@ -96,7 +105,7 @@ export function projectReviewMutationToken(submission: SubmissionIdentity): stri
 
 export function reviewMutationTokenMatches(submission: SubmissionIdentity, candidate: string): boolean {
   const parsed = reviewSubmissionMutationTokenSchemaV1.safeParse(candidate);
-  return parsed.success && matchesToken(projectReviewMutationToken(submission), parsed.data);
+  return parsed.success && projectReviewMutationToken(submission) === parsed.data;
 }
 
 function rejectionCasToken(rejection: SubmissionIdentity): string {
@@ -117,7 +126,7 @@ export function authorRejectionCasTokenMatches(
   candidate: string,
 ): boolean {
   const parsed = authorRejectionRevisionCasTokenSchemaV1.safeParse(candidate);
-  return parsed.success && matchesToken(rejectionCasToken(rejection), parsed.data);
+  return parsed.success && rejectionCasToken(rejection) === parsed.data;
 }
 
 export function projectAuthorRejectedRevisionTransport(
@@ -148,13 +157,6 @@ function projectReviewQueueItemTransport(
   };
 }
 
-/** The package types the viewer reviews, in canonical order. */
-function reviewablePackageTypes(viewer: WorkshopActor) {
-  return WORKSHOP_PACKAGE_TYPES.filter((packageType) => (
-    hasWorkshopReviewCapability(viewer, packageType)
-  ));
-}
-
 /**
  * Projects the queue page persistence decoded into the desk's response, marking the viewer
  * among each row's reviewers. The HTTP response parses it once with the transport schema, which
@@ -163,9 +165,10 @@ function reviewablePackageTypes(viewer: WorkshopActor) {
 export function projectReviewQueueTransport(
   queue: ReviewQueueReadModelV1,
   viewer: WorkshopActor,
+  allowedPackageTypes: readonly WorkshopPackageType[],
 ): ReviewQueueTransportV1 {
   return {
-    allowedPackageTypes: reviewablePackageTypes(viewer),
+    allowedPackageTypes: [...allowedPackageTypes],
     lanes: queue.lanes,
     items: queue.items.map((row) => ({
       submission: projectReviewQueueItemTransport(row.submission),
@@ -184,33 +187,27 @@ export function projectReviewQueueTransport(
 }
 
 /**
- * Adds the viewer's package types to the Decided page persistence decoded. Only the added field
- * is checked here: the rows entered typed at the persistence boundary, and the response sends
- * this value without parsing it again.
+ * Adds the viewer's package types to the Decided page persistence decoded. The rows entered typed
+ * at the persistence boundary, and the response sends this value without parsing it again.
  */
 export function projectReviewDecisionsTransport(
   decisions: ReviewDecisionsReadModelV1,
   allowedPackageTypes: readonly WorkshopPackageType[],
 ): ReviewDecisionsTransportV1 {
   return {
-    allowedPackageTypes: reviewAllowedPackageTypesSchemaV1.parse(
-      WORKSHOP_PACKAGE_TYPES.filter((type) => allowedPackageTypes.includes(type)),
-    ),
+    allowedPackageTypes: [...allowedPackageTypes],
     ...decisions,
   };
 }
 
-export function projectReviewDecisionTransport(
-  rawDecision: ReviewDecisionReadModelV1,
-): ReviewDecisionTransportV2 {
-  const decision = reviewDecisionReadModelSchemaV1.parse(rawDecision);
+function decisionTransport(decision: ReviewDecisionReadModelV1): ReviewDecisionTransportV2 {
   const identity = {
     reviewer: {
       role: decision.reviewerEffectiveRole,
     },
     decidedAt: decision.decidedAt,
   } as const;
-  return reviewDecisionTransportSchemaV2.parse(decision.outcome === 'approved'
+  return decision.outcome === 'approved'
     ? {
         ...identity,
         outcome: decision.outcome,
@@ -222,18 +219,25 @@ export function projectReviewDecisionTransport(
         outcome: decision.outcome,
         reason: decision.reason,
         feedbackCount: decision.feedback.length,
-      });
+      };
+}
+
+/** Checks the response inside the decision's transaction, so one that cannot be sent rolls back. */
+export function projectReviewDecisionTransport(
+  decision: ReviewDecisionReadModelV1,
+): ReviewDecisionTransportV2 {
+  return reviewDecisionTransportSchemaV2.parse(decisionTransport(decision));
 }
 
 function projectReviewDiffMetadataTransport(
-  diff: Pick<ReviewDiffDataV1, 'isInitialRelease' | 'baselinePackage' | 'currentPackage' | 'summary'>,
+  diff: ReviewSubmissionDetail['diff'],
 ): ReviewDiffMetadataTransportV1 {
-  return reviewDiffMetadataTransportSchemaV1.parse({
+  return {
     isInitialRelease: diff.isInitialRelease,
     baselinePackage: diff.baselinePackage,
     currentPackage: diff.currentPackage,
     summary: diff.summary,
-  });
+  };
 }
 
 type ReviewDiffSides = Readonly<{
@@ -266,7 +270,7 @@ export function projectReviewDiffTransport(
   return { ...projected, replacements };
 }
 
-function projectAsset(asset: ReviewSubmissionDetailReadModelV2['content']['data']['assets'][string]) {
+function projectAsset(asset: ReviewSubmissionDetail['content']['data']['assets'][string]) {
   return {
     label: asset.label,
     path: asset.path,
@@ -284,8 +288,8 @@ function projectAsset(asset: ReviewSubmissionDetailReadModelV2['content']['data'
  * The historical releases the resolver could not select because they conflict
  * with a card component, once each, in the order the attempts first name them.
  */
-function ineligibleReleases(evidence: ReviewSubmissionDetailReadModelV2['resolutionEvidence']) {
-  const releases = new Map<string, Readonly<{ packageId: string; version: string; componentIds: readonly string[] }>>();
+function ineligibleReleases(evidence: ReviewSubmissionDetail['resolutionEvidence']) {
+  const releases = new Map<string, ReviewResolutionSummaryTransportV1['ineligibleReleases'][number]>();
   for (const attempt of evidence.attempts) {
     if (attempt.status !== 'failed') continue;
     for (const issue of attempt.issues) {
@@ -303,10 +307,10 @@ function ineligibleReleases(evidence: ReviewSubmissionDetailReadModelV2['resolut
 }
 
 export function projectReviewResolutionSummaryTransport(
-  evidence: ReviewSubmissionDetailReadModelV2['resolutionEvidence'],
+  evidence: ReviewSubmissionDetail['resolutionEvidence'],
 ): ReviewResolutionSummaryTransportV1 {
   const ineligible = ineligibleReleases(evidence);
-  return reviewResolutionSummaryTransportSchemaV1.parse({
+  return {
     resolverVersion: ResolverVersion,
     resolvable: evidence.resolvable,
     compatibleCoreVersions: evidence.compatibleCoreVersions,
@@ -314,12 +318,12 @@ export function projectReviewResolutionSummaryTransport(
     failedAttemptCount: evidence.attempts.filter(({ status }) => status === 'failed').length,
     ineligibleReleases: ineligible.slice(0, WORKSHOP_REVIEW_INELIGIBLE_RELEASE_MAX_ITEMS),
     ineligibleReleaseCount: ineligible.length,
-  });
+  };
 }
 
 const EN_COLLATOR = new Intl.Collator('en');
 
-function locatorOptions(detail: Pick<ReviewSubmissionDetailReadModelV2, 'content'>) {
+function locatorOptions(detail: Pick<ReviewSubmissionDetail, 'content'>) {
   const content = detail.content.data;
   const limit = WORKSHOP_REVIEW_LOCATOR_OPTION_MAX_ITEMS;
   const orderedEntryIds = workshopReviewEntryIds(content);
@@ -360,14 +364,10 @@ function locatorOptions(detail: Pick<ReviewSubmissionDetailReadModelV2, 'content
 }
 
 export function projectReviewSubmissionDetailTransport(
-  detail: Omit<ReviewSubmissionDetailReadModelV2, 'diff'> & Readonly<{
-    diff: Parameters<typeof projectReviewDiffMetadataTransport>[0];
-    initialSections?: ReviewSubmissionSectionTransport[];
-    publisher: ReviewSubmissionDetailTransport['publisher'];
-  }>,
+  detail: ReviewSubmissionDetail,
 ): ReviewSubmissionDetailTransport {
   const content = detail.content.data;
-  const projected = reviewSubmissionDetailTransportSchemaV4.parse({
+  return reviewSubmissionDetailTransportSchemaV4.parse({
     submission: projectReviewQueueItemTransport(detail.submission),
     publisher: detail.publisher,
     ...(detail.initialSections ? { initialSections: detail.initialSections } : {}),
@@ -404,13 +404,12 @@ export function projectReviewSubmissionDetailTransport(
     },
     decision: detail.decision === null
       ? null
-      : projectReviewDecisionTransport(detail.decision),
+      : decisionTransport(detail.decision),
     diff: projectReviewDiffMetadataTransport(detail.diff),
     resolution: projectReviewResolutionSummaryTransport(
       detail.resolutionEvidence,
     ),
   });
-  return projected;
 }
 
 function paginate<Value>(items: readonly Value[], offset: number) {
@@ -432,25 +431,10 @@ export function projectReviewMarkdownPreview(source: string | null) {
   } as const;
 }
 
-function utf8Prefix(source: string, maxBytes: number): string {
-  let byteLength = 0;
-  let codeUnitLength = 0;
-  while (codeUnitLength < source.length) {
-    const point = source.codePointAt(codeUnitLength)!;
-    const characterBytes = point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
-    if (byteLength + characterBytes > maxBytes) break;
-    byteLength += characterBytes;
-    codeUnitLength += point > 0xffff ? 2 : 1;
-  }
-  return source.slice(0, codeUnitLength);
-}
-
 export function projectReviewSourcePreview(source: string) {
   const sourceByteLength = Buffer.byteLength(source, 'utf8');
   return {
-    preview: sourceByteLength <= WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES
-      ? source
-      : utf8Prefix(source, WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES),
+    preview: utf8Prefix(source, WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES),
     sourceByteLength,
     truncated: sourceByteLength > WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES,
   } as const;
@@ -473,7 +457,7 @@ export function isReviewContentSectionQuery(
 
 /** Projects a content section from the verified frozen content. */
 export function projectReviewContentSectionTransport(
-  contentEnvelope: ReviewSubmissionDetailReadModelV2['content'],
+  contentEnvelope: ReviewSubmissionDetail['content'],
   query: ReviewContentSectionQuery,
 ): ReviewSubmissionSectionTransport {
   const content = contentEnvelope.data;
@@ -531,13 +515,12 @@ export function projectReviewContentSectionTransport(
         if (!isWorkshopEntityEntry(entry)) {
           return [{ ...summary, excludeRecursion: null, preventRecursion: null, recursionWarning: false }];
         }
-        const excludeRecursion = entry.content.worldbook.extensions.exclude_recursion === true;
-        const preventRecursion = entry.content.worldbook.extensions.prevent_recursion === true;
+        const { extensions } = entry.content.worldbook;
         return [{
           ...summary,
-          excludeRecursion,
-          preventRecursion,
-          recursionWarning: !(excludeRecursion && preventRecursion),
+          excludeRecursion: extensions.exclude_recursion === true,
+          preventRecursion: extensions.prevent_recursion === true,
+          recursionWarning: !worldbookRecursionDisabled(extensions),
         }];
       });
       return {
@@ -596,7 +579,7 @@ export function projectReviewContentSectionTransport(
 
 /** Projects one page of the verified validation report's findings. */
 export function projectReviewValidationSectionTransport(
-  validationReport: ReviewSubmissionDetailReadModelV2['validationReport'],
+  validationReport: ReviewSubmissionDetail['validationReport'],
   offset: number,
 ): ReviewSubmissionSectionTransport {
   return {
@@ -607,7 +590,7 @@ export function projectReviewValidationSectionTransport(
 
 /** Projects one page of a rejection's feedback; any other decision has none. */
 export function projectReviewFeedbackSectionTransport(
-  decision: ReviewSubmissionDetailReadModelV2['decision'],
+  decision: ReviewSubmissionDetail['decision'],
   offset: number,
 ): ReviewSubmissionSectionTransport {
   const items = decision?.outcome === 'rejected' ? decision.feedback : [];
@@ -619,10 +602,7 @@ export function projectReviewFeedbackSectionTransport(
 
 /** Projects any section from the sources a full detail read verified. */
 export function projectReviewSubmissionSectionTransport(
-  detail: Pick<
-    ReviewSubmissionDetailReadModelV2,
-    'content' | 'validationReport' | 'decision'
-  >,
+  detail: Pick<ReviewSubmissionDetail, 'content' | 'validationReport' | 'decision'>,
   query: ReviewSubmissionSectionQueryV2,
 ): ReviewSubmissionSectionTransport {
   if (isReviewContentSectionQuery(query)) {

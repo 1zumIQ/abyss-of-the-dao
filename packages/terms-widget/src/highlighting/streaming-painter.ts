@@ -16,7 +16,7 @@ type HighlightRegistryLike = {
 };
 
 type StreamingPaintResult =
-  | { status: 'painted'; paintedSpanCount: number }
+  | { status: 'painted' }
   | { status: 'unsupported' }
   | { status: 'fallback-needed'; reason: string };
 
@@ -132,10 +132,7 @@ export function createStreamingHighlightPainter(
 
       rangesByMessageId.set(messageId, painted);
       syncRegistry();
-      return {
-        status: 'painted',
-        paintedSpanCount: spans.length,
-      };
+      return { status: 'painted' };
     },
     clear(messageId) {
       if (rangesByMessageId.delete(messageId)) {

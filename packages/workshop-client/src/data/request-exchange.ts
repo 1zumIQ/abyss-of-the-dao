@@ -4,7 +4,7 @@ import * as Result from 'effect/Result';
 import type { z } from 'zod';
 
 import { failureLabel, type FailureOutcome } from '@daoyuan/monitoring/failure-facts';
-import { readRayIdHeader } from '@daoyuan/monitoring/failure-reference';
+import { readFailureIdHeader, readRayIdHeader } from '@daoyuan/monitoring/failure-reference';
 import { readResponseJson, type RequestFailureReason } from '@daoyuan/monitoring/request-failure';
 import { observeRequestLifetime, type RequestLifetimeFacts } from '@daoyuan/monitoring/request-lifetime';
 import {
@@ -14,7 +14,6 @@ import {
   type WorkshopClientFailureContext,
 } from '@daoyuan/workshop-observability/browser-reporter';
 import type { WorkshopFailureSubsystem } from '@daoyuan/workshop-observability/failure/contract';
-import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 
 /**
  * The owner and fixed operation a request's failure is filed under: those of
@@ -42,6 +41,11 @@ export type WorkshopRequestFailureFacts = Readonly<{
   outcome?: FailureOutcome;
 }>;
 
+/** How long a request ran and whether its page was hidden, in the words records are searched by. */
+export function requestLifetimeProjection({ elapsedMs, pageHidden }: RequestLifetimeFacts) {
+  return { durationMs: elapsedMs, classification: pageHidden ? 'page-hidden' : 'page-visible' };
+}
+
 /** The one reading of a request's facts as the record its event and its copied report share. */
 export function workshopRequestFailureContext(
   error: unknown,
@@ -62,8 +66,7 @@ export function workshopRequestFailureContext(
     ...(lifetime === undefined ? {} : {
       errorProjection: {
         ...projectWorkshopError(error),
-        durationMs: lifetime.elapsedMs,
-        classification: lifetime.pageHidden ? 'page-hidden' : 'page-visible',
+        ...requestLifetimeProjection(lifetime),
       },
     }),
   };
@@ -168,7 +171,7 @@ export function exchangeWorkshopJson<Value, Rejection, Failure>(input: Readonly<
       status: response.status,
       rejection: null,
       unreadable: false,
-      failureId: readWorkshopFailureId(response.headers),
+      failureId: readFailureIdHeader(response.headers),
       requestId: readRayIdHeader(response.headers),
       retryAfterMilliseconds: parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
     } as const;

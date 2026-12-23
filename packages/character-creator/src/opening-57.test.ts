@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
+import { getCardManifestCoreVersionLineage, OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import { createOpeningDraft } from '@daoyuan/domain/opening/draft';
 import { getOpeningBuiltinData, validateOpeningRandomState } from '@daoyuan/card-data/opening';
-import { validateOpeningRandomRules } from '@daoyuan/rules/opening';
+import { openingModeRules, validateOpeningRandomRules } from '@daoyuan/rules/opening';
 import { createOpeningSettingEntries } from './host/opening-setting';
 import { createOpeningStatData } from './host/initial-state';
 import { openingChatDraftCodec, openingRecoveryCodec } from './persistence/contracts';
@@ -10,13 +11,33 @@ import pendingV3 from './persistence/fixtures/chat-draft-v3-pending-5.3.0.json';
 import { drawOpeningFortunes, drawOpeningRoots, drawOpeningSpiritRoot, setOpeningRandomOptions } from './random';
 import { openingFortunes } from './opening-fortunes';
 
-const version = '5.7.0';
-const config = getOpeningBuiltinData(version).spiritRootConfig;
+const expanded = OPENING_CORE_VERSIONS.filter((version) => getCardManifestCoreVersionLineage(version).includes('5.7.0'));
 function sequence(...numbers: number[]) {
   return () => numbers.shift() ?? 0;
 }
 
-describe('5.7 spirit roots and companion fortunes', () => {
+describe('opening rules by card version', () => {
+  it('keeps the original limits on every card before 5.7.0', () => {
+    for (const version of OPENING_CORE_VERSIONS.slice(0, OPENING_CORE_VERSIONS.indexOf('5.7.0'))) {
+      expect(openingModeRules('normal', version)).toMatchObject({ spiritRootRolls: 10, batchRoots: false });
+      expect(openingModeRules('hard', version)).toMatchObject({ spiritRootRolls: 3, cheat: false, mixedFortunes: false });
+    }
+    expect(openingModeRules('hard')).toEqual(openingModeRules('hard', '5.6.0'));
+    expect(openingModeRules('hard', '99.0.0')).toEqual(openingModeRules('hard', '5.6.0'));
+  });
+
+  it('gives 5.7.0 and every later registered opening card the expanded limits', () => {
+    expect(expanded).toEqual(OPENING_CORE_VERSIONS.slice(OPENING_CORE_VERSIONS.indexOf('5.7.0')));
+    for (const version of expanded) {
+      expect(openingModeRules('normal', version)).toMatchObject({ spiritRootRolls: 20, batchRoots: true });
+      expect(openingModeRules('hard', version)).toMatchObject({ spiritRootRolls: 5, cheat: true, mixedFortunes: true });
+    }
+  });
+});
+
+describe.each(expanded)('%s spirit roots and companion fortunes', (version) => {
+  const config = getOpeningBuiltinData(version).spiritRootConfig;
+
   it.each([
     [0.996, config.normalTiandao!, config.tiandaoBonusFortunes!],
     [0.998, config.jiuqiTiandao!, config.jiuqiBonusFortunes!],

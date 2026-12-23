@@ -23,14 +23,14 @@ function diff(changed: boolean) {
   });
 }
 function server() {
-  const state = { revision: 4, latestReleaseId: releaseId, corruptReadback: false };
+  const state = { revision: 4, latestReleaseId: releaseId, corruptReadback: false, canEdit: true };
   const writes: unknown[] = [];
   vi.stubGlobal('fetch', vi.fn(async (raw: string, init?: RequestInit) => {
     const path = new URL(raw).pathname;
     const answer = (data: unknown, schemaVersion = 1) => Response.json({ schemaVersion, data });
     if (path.endsWith('/editor')) return answer({
       package: { packageRecordId, packageId: identity.id, slug: 'snow' },
-      draft: { draftId, revision: state.revision, frozen: false }, stage: 'draft', permissions: { canEdit: true },
+      draft: { draftId, revision: state.revision, frozen: false }, stage: 'draft', permissions: { canEdit: state.canEdit },
       validation: null, publication: null, submission: null,
       baseRelease: { releaseId, version: '1.0.0' }, latestRelease: { releaseId: state.latestReleaseId, version: '1.0.0' },
     });
@@ -65,6 +65,9 @@ it('plans without writes, applies the exact reset target and retains before/afte
 it('refuses baseline drift and a stale revision before writing, and rejects a nonempty reset readback', async () => {
   const remote = server();
   const { context } = await createTestCapabilityContext({}, { environment });
+  remote.state.canEdit = false;
+  await expect(runPromise(reset.run({ ...input, apply: true }, context))).rejects.toThrow('not editable');
+  remote.state.canEdit = true;
   remote.state.latestReleaseId = draftId;
   await expect(runPromise(reset.run({ ...input, apply: true }, context))).rejects.toThrow('current published release');
   remote.state.latestReleaseId = releaseId;

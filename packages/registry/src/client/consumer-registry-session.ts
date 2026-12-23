@@ -23,6 +23,7 @@ import {
   type ConsumerSessionTimeOptions,
 } from './session-runner';
 
+import type { PublishedCardManifest } from '@daoyuan/domain/card-manifest';
 import {
   WorkshopConsumerRegistryQueryError,
   WorkshopConsumerReleaseContentError,
@@ -54,17 +55,15 @@ import {
 } from '@daoyuan/domain/registry/consumer-failure';
 import { REGISTRY_DISCOVERY_PATH_V1 } from '@daoyuan/domain/registry/authority';
 import { selectedRegistryCardManifest } from '@daoyuan/domain/registry/card-manifest';
-
-type PublishedCardManifest = NonNullable<ReturnType<typeof selectedRegistryCardManifest>>;
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 const MAXIMUM_EXPIRY_TIMER_DELAY_MILLISECONDS = 2_147_483_647;
 
-const INITIAL_SNAPSHOT = Object.freeze({
+export const INITIAL_CONSUMER_REGISTRY_SNAPSHOT = Object.freeze({
   status: 'loading',
   failureReason: null,
   failure: null,
   registrySnapshotSource: null,
-  readOnly: true,
 }) satisfies WorkshopConsumerRegistrySessionSnapshot;
 
 type ReleaseContentModule = Readonly<{
@@ -80,31 +79,8 @@ export type WorkshopConsumerRegistrySessionOptions = ConsumerSessionTimeOptions 
   loadReleaseContentModule?: () => Promise<ReleaseContentModule>;
 }>;
 
-function resolveWorkshopRegistryCurrentUrl(publicSiteOrigin: string): string {
-  let origin: URL;
-  try {
-    origin = new URL(publicSiteOrigin);
-  } catch (error) {
-    throw new TypeError('Workshop Registry current URL is invalid', { cause: error });
-  }
-  if (
-    (origin.protocol !== 'https:' && origin.protocol !== 'http:')
-    || origin.origin !== publicSiteOrigin
-    || origin.username !== ''
-    || origin.password !== ''
-  ) {
-    throw new TypeError('Workshop Registry current URL is invalid');
-  }
-  return new URL(REGISTRY_DISCOVERY_PATH_V1, origin).toString();
-}
-
 function defaultLoadReleaseContentModule(): Promise<ReleaseContentModule> {
   return import('./consumer-release-content-session');
-}
-
-/** Enters a Promise port, keeping its rejection as raised. */
-function portCall<A>(call: () => PromiseLike<A>): Effect.Effect<A, unknown> {
-  return Effect.tryPromise({ try: call, catch: (cause) => cause });
 }
 
 /**
@@ -136,9 +112,7 @@ implements WorkshopConsumerRegistrySessionPort {
   /** The release content session, loaded once and kept until it fails. */
   #releaseContentFiber:
     Fiber.Fiber<WorkshopConsumerReleaseContentSessionPort, unknown> | null = null;
-  #snapshot: WorkshopConsumerRegistrySessionSnapshot = INITIAL_SNAPSHOT;
-  #connectionLeases = 0;
-  #connectionGeneration = 0;
+  #snapshot: WorkshopConsumerRegistrySessionSnapshot = INITIAL_CONSUMER_REGISTRY_SNAPSHOT;
   #disposed = false;
 
   readonly consumerRegistry: WorkshopConsumerRegistryClient = Object.freeze({
@@ -149,7 +123,7 @@ implements WorkshopConsumerRegistrySessionPort {
     matchesEntries: (packageId, version, text, signal) => this.#run(
       this.#ensureLoaded().pipe(
         Effect.flatMap((acceptance) => this.#getReleaseContentSession(acceptance)),
-        Effect.flatMap((session) => portCall(() => session.matchesEntries(packageId, version, text, signal))),
+        Effect.flatMap((session) => portStep(() => session.matchesEntries(packageId, version, text, signal))),
       ),
     ),
     open: (packageId, version, options) => this.#run(
@@ -176,7 +150,7 @@ implements WorkshopConsumerRegistrySessionPort {
   );
 
   readonly getServerSnapshot = (): WorkshopConsumerRegistrySessionSnapshot => (
-    INITIAL_SNAPSHOT
+    INITIAL_CONSUMER_REGISTRY_SNAPSHOT
   );
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -184,61 +158,44 @@ implements WorkshopConsumerRegistrySessionPort {
     return () => this.#listeners.delete(listener);
   };
 
+  /** Loads the snapshot and answers how to end the session; a session has one connection. */
   connect(): () => void {
     if (this.#disposed) {
       throw new WorkshopRegistrySnapshotUnavailableError();
     }
-    this.#connectionLeases += 1;
-    this.#connectionGeneration += 1;
     fork(this.#refresh(), { runner: this.#runner });
-    let active = true;
-    return () => {
-      if (!active) return;
-      active = false;
-      if (this.#disposed) return;
-      this.#connectionLeases -= 1;
-      if (this.#connectionLeases !== 0) return;
-      const cleanupGeneration = ++this.#connectionGeneration;
-      globalThis.queueMicrotask(() => {
-        if (
-          !this.#disposed
-          && this.#connectionLeases === 0
-          && this.#connectionGeneration === cleanupGeneration
-        ) {
-          this.#dispose();
-        }
-      });
-    };
+    return () => this.#dispose();
   }
 
   readonly retry = (): Promise<boolean> => this.#run(this.#refresh());
 
-  readonly copyPinnedBytesForPreview = ():
-    Promise<WorkshopConsumerRegistryPinnedBytesV1> => this.#run(Effect.suspend(() => {
-    this.#previewReaders += 1;
-    return this.#ensureLoaded().pipe(
-      Effect.flatMap((acceptance) => Effect.try({
-        try: () => {
-          acceptance.handle.assertFreshAt(this.#now());
-          return Object.freeze({
-            source: acceptance.source,
-            descriptorBytes: acceptance.handle.copyDescriptorBytes(),
-            indexBytes: acceptance.handle.copyIndexBytes(),
-          });
-        },
-        catch: (cause) => cause,
-      })),
-      Effect.ensuring(Effect.sync(() => { this.#previewReaders -= 1; })),
-    );
-  }));
-
-  /**
-   * One card's manifest from the pinned Index, or null when the Index lists
-   * none for that core version. Its reader pins it to the card it registers.
-   */
-  readonly cardManifest = (coreVersion: string): Promise<PublishedCardManifest | null> => this.#run(
-    this.#ensureLoaded().pipe(Effect.map(({ handle }) => selectedRegistryCardManifest(handle.index, coreVersion) ?? null)),
+  readonly copyPinnedBytesForPreview = (): Promise<WorkshopConsumerRegistryPinnedBytesV1> => (
+    this.#readPinned(({ handle }) => Object.freeze({
+      descriptorBytes: handle.copyDescriptorBytes(),
+      indexBytes: handle.copyIndexBytes(),
+    }))
   );
+
+  readonly cardManifest = (coreVersion: string): Promise<PublishedCardManifest | null> => (
+    this.#readPinned(({ handle }) => selectedRegistryCardManifest(handle.index, coreVersion) ?? null)
+  );
+
+  /** Reads the pinned snapshot for the preview or a reset; an expired one is refused. */
+  #readPinned<A>(read: (acceptance: WorkshopRegistrySnapshotAcceptance) => A): Promise<A> {
+    return this.#run(Effect.suspend(() => {
+      this.#previewReaders += 1;
+      return this.#ensureLoaded().pipe(
+        Effect.flatMap((acceptance) => Effect.try({
+          try: () => {
+            acceptance.handle.assertFreshAt(this.#now());
+            return read(acceptance);
+          },
+          catch: (cause) => cause,
+        })),
+        Effect.ensuring(Effect.sync(() => { this.#previewReaders -= 1; })),
+      );
+    }));
+  }
 
   #run<A, E>(effect: Effect.Effect<A, E>): Promise<A> {
     return runPromise(effect, { runner: this.#runner });
@@ -282,26 +239,27 @@ implements WorkshopConsumerRegistrySessionPort {
     ));
   }
 
+  /** Validates each page once; its only readers are hooks in the same page. */
   #projectQuery(
     query: PublicIndexQuery,
     request: WorkshopConsumerRegistryQueryV1,
   ): Effect.Effect<WorkshopConsumerRegistryQueryResultV1, unknown> {
     if (request.kind === 'directory') {
-      return portCall(() => query.getConsumerDirectoryPage(request.query)).pipe(
+      return portStep(() => query.getConsumerDirectoryPage(request.query)).pipe(
         Effect.map((page) => ({
           kind: 'directory',
-          projection: consumerDirectoryPageCodec.encode(page),
+          projection: consumerDirectoryPageCodec.encode(page).data,
         })),
       );
     }
     if (request.kind === 'publisher') {
-      return portCall(() => query.getConsumerPublisherPage(
+      return portStep(() => query.getConsumerPublisherPage(
         request.publisherId,
         request.query,
       )).pipe(
         Effect.map((page) => ({
           kind: 'publisher',
-          projection: consumerPublisherPageCodec.encode(page),
+          projection: consumerPublisherPageCodec.encode(page).data,
         })),
       );
     }
@@ -311,7 +269,7 @@ implements WorkshopConsumerRegistrySessionPort {
             kind: 'latest-package',
             projection: consumerPackagePageCodec.encode(
               query.getConsumerPackagePage(request.packageId),
-            ),
+            ).data,
           }
         : {
             kind: 'exact-release',
@@ -320,7 +278,7 @@ implements WorkshopConsumerRegistrySessionPort {
                 request.packageId,
                 request.version,
               ),
-            ),
+            ).data,
           }),
       catch: (cause) => cause,
     });
@@ -398,7 +356,7 @@ implements WorkshopConsumerRegistrySessionPort {
         }
         return this.#getReleaseContentSession(acceptance);
       }),
-      Effect.flatMap((releaseContent) => portCall(() => releaseContent.open(packageId, version, options))),
+      Effect.flatMap((releaseContent) => portStep(() => releaseContent.open(packageId, version, options))),
     );
   }
 
@@ -414,7 +372,7 @@ implements WorkshopConsumerRegistrySessionPort {
         return Effect.fail(new WorkshopConsumerReleaseContentError('CONTENT_NOT_LOADED'));
       }
       return Fiber.join(releaseContent).pipe(
-        Effect.flatMap((session) => portCall(() => session.query(packageId, version, view, options))),
+        Effect.flatMap((session) => portStep(() => session.query(packageId, version, view, options))),
       );
     });
   }
@@ -473,7 +431,7 @@ implements WorkshopConsumerRegistrySessionPort {
         return Effect.succeed(this.#acceptance);
       }
       if (this.#loadFiber) return Fiber.join(this.#loadFiber);
-      this.#setSnapshot(INITIAL_SNAPSHOT);
+      this.#setSnapshot(INITIAL_CONSUMER_REGISTRY_SNAPSHOT);
       let snapshotClient = this.#snapshotClient;
       if (!snapshotClient) {
         try {
@@ -484,7 +442,7 @@ implements WorkshopConsumerRegistrySessionPort {
         }
       }
       const client = snapshotClient;
-      const load = portCall(() => client.load()).pipe(
+      const load = portStep(() => client.load()).pipe(
         Effect.flatMap((acceptance) => Effect.try({
           try: () => {
             const query = createPublicIndexQuery(
@@ -532,7 +490,6 @@ implements WorkshopConsumerRegistrySessionPort {
       failureReason: failure.reason,
       failure: workshopClientFailureDetails(failure, report),
       registrySnapshotSource: null,
-      readOnly: true,
     }));
     return failure;
   }
@@ -546,7 +503,6 @@ implements WorkshopConsumerRegistrySessionPort {
       failureReason: null,
       failure: null,
       registrySnapshotSource: acceptance.source,
-      readOnly: !fresh,
     }));
     if (fresh) this.#scheduleExpiry();
     else this.#expiry.clear();
@@ -574,7 +530,6 @@ implements WorkshopConsumerRegistrySessionPort {
       && this.#snapshot.failure === snapshot.failure
       && this.#snapshot.registrySnapshotSource
         === snapshot.registrySnapshotSource
-      && this.#snapshot.readOnly === snapshot.readOnly
     ) return;
     this.#snapshot = snapshot;
     for (const listener of this.#listeners) listener();
@@ -600,25 +555,11 @@ export function createWorkshopConsumerRegistrySession(
   return new WorkshopConsumerRegistrySession(options);
 }
 
-/**
- * Reads one card's manifest from the pinned Registry Index outside a
- * Registry boundary, such as the Settings dialog preparing a reset. The
- * session lives for this read only.
- */
-export function readWorkshopRegistryCardManifest(coreVersion: string): Promise<PublishedCardManifest | null> {
-  const session = createBrowserWorkshopConsumerRegistrySession();
-  return runPromise(Effect.acquireUseRelease(
-    Effect.sync(() => session.connect()),
-    () => Effect.tryPromise({ try: () => session.cardManifest(coreVersion), catch: (cause) => cause }),
-    (disconnect) => Effect.sync(disconnect),
-  ));
-}
-
 export function createBrowserWorkshopConsumerRegistrySession():
   WorkshopConsumerRegistrySession {
   return createWorkshopConsumerRegistrySession({
     createSnapshotClient: () => createWorkshopRegistrySnapshotClient({
-      currentUrl: resolveWorkshopRegistryCurrentUrl(globalThis.location.origin),
+      currentUrl: new URL(REGISTRY_DISCOVERY_PATH_V1, globalThis.location.origin).toString(),
     }),
   });
 }

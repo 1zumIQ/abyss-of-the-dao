@@ -40,8 +40,7 @@ type DomainMigrationBannerMessage =
   };
 
 function getWindowReturnPath(): string {
-  if (typeof window === 'undefined') return '/';
-  return sanitizeReturnToPath(`${window.location.pathname}${window.location.search}`);
+  return typeof window === 'undefined' ? '/' : `${window.location.pathname}${window.location.search}`;
 }
 
 function getMigrationStarted(): boolean {
@@ -197,16 +196,13 @@ export function DomainMigrationBannerContent({
 
   function goToCanonicalSite() {
     const safeReturnPath = getSafeReturnPath();
-    const destination = buildMigrationImportUrl(canonicalOrigin ?? '', '').ok
-      ? `${new URL(canonicalOrigin ?? '').origin}${safeReturnPath}`
-      : undefined;
-
-    if (!destination) {
+    const canonicalSite = normalizeOrigin(canonicalOrigin);
+    if (!canonicalSite) {
       setMessage({ text: t('migrationDomainMissing') });
       return;
     }
 
-    navigate(destination);
+    navigate(`${canonicalSite}${safeReturnPath}`);
   }
 
   function buildCodeForCurrentPreferences(): string | undefined {

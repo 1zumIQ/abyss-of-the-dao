@@ -4,12 +4,11 @@ import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib
 import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import {
   resetDraftBodyCodec,
-  resetDraftCommandCodec,
   resetDraftResponseCodec,
 } from '@daoyuan/editor/authoring/domain';
 import { resetWorkshopDraftToRelease } from '@daoyuan/editor/authoring/server/reset-draft';
 import { workshopDraftLocatorSchema } from '@daoyuan/editor/domain/contracts';
-import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { workshopValidatedBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 
 import { WORKSHOP_API_JSON_MAX_BYTES, WORKSHOP_API_NO_STORE_HEADERS } from '../../_lib/http';
 import type { DynamicParameters } from './mutation-http';
@@ -24,14 +23,13 @@ export function createWorkshopDraftResetHandler(
   const { execute } = createWorkshopSectionMutationExecutor(dependencies);
   return (request: Request, params: Promise<DynamicParameters>) => execute(request, params, 'POST', {
     bodySchema: resetDraftBodyCodec.currentSchema,
-    parametersSchema: workshopDraftLocatorSchema, commandSchema: resetDraftCommandCodec.currentSchema,
+    parametersSchema: workshopDraftLocatorSchema,
     operation: 'reset_draft_to_release', maxBytes: WORKSHOP_API_JSON_MAX_BYTES, invoke: resetWorkshopDraftToRelease,
   }, (mutation) => {
     for (const outboxId of mutation.cleanupOutboxIds) {
       (dependencies.deferCleanupOutbox ?? deferWorkshopCleanupOutbox)(outboxId, dependencies.environment);
     }
-    return workshopBrowserJsonResponse(resetDraftResponseCodec.currentSchema,
-      resetDraftResponseCodec.encode(mutation.response), { headers: WORKSHOP_API_NO_STORE_HEADERS });
+    return workshopValidatedBrowserJsonResponse(resetDraftResponseCodec.encode(mutation.response), { headers: WORKSHOP_API_NO_STORE_HEADERS });
   });
 }
 

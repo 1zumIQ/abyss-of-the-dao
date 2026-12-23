@@ -16,7 +16,7 @@ import {
   createWorkshopRegistryCurrentPointerStore,
 } from '#workshop/provider/blob';
 import type { resolveWorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
-import { withWorkshopDb } from '@/platform/database';
+import { createWorkshopTransactionRunner } from '@/platform/database';
 
 import {
   loadPublishedWorkshopRegistryCardCatalog,
@@ -28,7 +28,6 @@ import {
   createWorkshopRegistryMaintenanceService,
   type WorkshopRegistryMaintenanceService,
 } from '@daoyuan/registry/server/publication/maintenance';
-import type { WorkshopRegistryPublicationBusinessPort } from '@daoyuan/registry/server/publication/publication-context';
 import { createWorkshopRegistryPublicationService } from '@daoyuan/registry/server/publication/service';
 import type { WorkshopRegistryConsumerCacheInvalidationService } from '@daoyuan/registry/server/publication/consumer-cache-invalidation';
 
@@ -40,18 +39,13 @@ export type WorkshopRegistryPublicationRuntime = Readonly<{
   cacheInvalidationService: WorkshopRegistryConsumerCacheInvalidationService;
 }>;
 
-/**
- * Publication resolves and cross-checks these runtime components before it
- * composes Registry publication.
- */
+/** The runtime components Publication resolves before it composes Registry publication. */
 type WorkshopRegistryPublicationCompositionPort = Readonly<{
-  publicOrigin: string;
   blob: ReturnType<typeof resolveWorkshopR2RuntimeConfig>;
   signing: WorkshopDymodSigningConfiguration;
   publicationPersistence: WorkshopPublicationPersistence<
     WorkshopDatabaseTransaction
   >;
-  publicationBusiness: WorkshopRegistryPublicationBusinessPort;
 }>;
 
 export function createWorkshopRegistryPublicationRuntime(
@@ -67,16 +61,12 @@ export function createWorkshopRegistryPublicationRuntime(
   >({
     registryPersistence: createDrizzleRegistryPublicationPersistence(),
     publicationPersistence: publication.publicationPersistence,
-    publicationBusiness: publication.publicationBusiness,
-    runTransaction: (operation) => withWorkshopDb(
-      (workshopDatabase) => workshopDatabase.transaction(operation),
-      environment,
-    ),
+    runTransaction: createWorkshopTransactionRunner(environment),
     blobPlatform: createWorkshopBlobPlatform(blob),
     currentPointerStore: createWorkshopRegistryCurrentPointerStore(blob),
     signingKeys: signing.signingKeys,
     trustedPublicKeys: signing.trustedPublicKeys,
-    contentBaseUrl: `${publication.publicOrigin}/`,
+    contentBaseUrl: `${blob.publicOrigin}/`,
     loadCardManifests,
     deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, environment),
   });

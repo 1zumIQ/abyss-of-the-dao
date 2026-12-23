@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { builtinModules, createRequire } from 'node:module';
 import type {
@@ -8,13 +7,18 @@ import type {
 import type { ImportGraph, ImportGraphNode } from '@daoyuan/build-analysis/import-graph';
 import { projectRelativePath } from '@daoyuan/build-analysis/import-graph';
 import {
+  appSourceRoot,
   buildImportPolicy,
   createAreaLookup,
+  createSourceAreas,
   checkForbiddenImport,
   checkImportPolicy,
   importsPackage,
+  isUnderRoot,
   normalizeProjectPath,
+  publicEntriesOf,
   type ImportPolicyRuleId,
+  type SourceArea,
 } from './import-policy';
 
 export type BoundaryRuleId =
@@ -25,7 +29,6 @@ export type BoundaryRuleId =
   | 'entry-closure'
   | 'invalid-boundary-config'
   | 'retired-source-root'
-  | 'unowned-src-root'
   | 'unregistered-strict-source'
   | 'missing-public-entry'
   | 'missing-stylesheet'
@@ -48,16 +51,6 @@ export type BoundaryIssue = {
 export type BoundaryReport = {
   issues: readonly BoundaryIssue[];
   sourceFileCount: number;
-};
-
-export type SourceArea = {
-  id: string;
-  sourceRoot: string;
-  runtimeKind: ModuleRuntimeKind;
-  publicEntries?: readonly {
-    entryFile: string;
-    importPath: string;
-  }[];
 };
 
 const cliRuleByVerdict: Record<ImportPolicyRuleId, BoundaryRuleId> = {
@@ -452,7 +445,7 @@ function findStrictArchitectureIssues(
   config: ModuleBoundaryConfig,
   areaOf: (file: string) => SourceArea | undefined,
 ): BoundaryIssue[] {
-  const issues: BoundaryIssue[] = findUnownedSrcTopLevelRoots(graph, config);
+  const issues: BoundaryIssue[] = [];
   const policy = buildImportPolicy(config);
 
   for (const entry of config.publicEntries) {
@@ -525,54 +518,6 @@ function findStrictArchitectureIssues(
     }
   }
   return issues;
-}
-
-function findUnownedSrcTopLevelRoots(
-  graph: ImportGraph,
-  config: ModuleBoundaryConfig,
-): BoundaryIssue[] {
-  const srcRoot = path.join(graph.projectRoot, 'src');
-  if (!fs.existsSync(srcRoot)) return [];
-  const allowedRoots = new Set(config.srcTopLevelRoots.map(normalizeProjectPath));
-  return fs.readdirSync(srcRoot, { withFileTypes: true })
-    .flatMap<BoundaryIssue>((entry): BoundaryIssue[] => {
-      if (entry.name.startsWith('.')) return [];
-      const projectPath = `src/${entry.name}`;
-      if (allowedRoots.has(projectPath)) return [];
-      const filesystemFiles = entry.isDirectory()
-        ? collectFilesystemFiles(path.join(srcRoot, entry.name), graph.projectRoot)
-        : [projectPath];
-      if (filesystemFiles.length === 0) return [];
-      if (isRetiredPath(projectPath, config)) {
-        return filesystemFiles.map((retiredPath) => ({
-          rule: 'retired-source-root' as const,
-          from: retiredPath,
-          message: 'Source remains under a retired pre-modular ownership root.',
-        }));
-      }
-      return [{
-        rule: 'unowned-src-root' as const,
-        from: projectPath,
-        message: 'Top-level src ownership is limited to app, modules, platform, shared, and generated.',
-      }];
-    });
-}
-
-function collectFilesystemFiles(root: string, projectRoot: string): string[] {
-  const files: string[] = [];
-  const visit = (directory: string): void => {
-    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-      if (entry.name.startsWith('.')) continue;
-      const target = path.join(directory, entry.name);
-      if (entry.isDirectory()) {
-        visit(target);
-      } else {
-        files.push(normalizeProjectPath(path.relative(projectRoot, target)));
-      }
-    }
-  };
-  visit(root);
-  return files;
 }
 
 function validateRuntimeEdge(
@@ -688,8 +633,6 @@ function validateConfig(graph: ImportGraph, config: ModuleBoundaryConfig): Bound
       .map((value) => `duplicate source root ${value}`),
     ...duplicates(config.retiredSourceRoots.map(normalizeProjectPath))
       .map((value) => `duplicate retired source root ${value}`),
-    ...duplicates(config.srcTopLevelRoots.map(normalizeProjectPath))
-      .map((value) => `duplicate src top-level root ${value}`),
     ...duplicates((config.acyclicModuleRoots ?? []).map(normalizeProjectPath))
       .map((value) => `duplicate acyclic module root ${value}`),
     ...duplicates(config.testSupportEntries.map((entry) => entry.id))
@@ -890,42 +833,6 @@ function isPackageExportSpecifier(importPath: string): boolean {
   return !importPath.startsWith('@/') && !importPath.startsWith('#');
 }
 
-/** Areas ordered most specific first, so findArea returns a file's owner. */
-export function createSourceAreas(config: ModuleBoundaryConfig): SourceArea[] {
-  return [
-    ...config.publicEntries.map((entry) => ({
-      id: entry.id,
-      sourceRoot: normalizeProjectPath(entry.sourceRoot),
-      runtimeKind: entry.runtimeKind,
-      publicEntries: publicEntriesOf(entry).map((publicEntry) => ({
-        entryFile: normalizeProjectPath(publicEntry.entryFile),
-        importPath: publicEntry.importPath,
-      })),
-    })),
-    ...config.privateAreas.map((area) => ({
-      id: area.id,
-      sourceRoot: normalizeProjectPath(area.sourceRoot),
-      runtimeKind: area.runtimeKind,
-    })),
-  ].sort((left, right) => right.sourceRoot.length - left.sourceRoot.length);
-}
-
-function publicEntriesOf(entry: ModuleBoundaryConfig['publicEntries'][number]) {
-  return [{
-    entryFile: entry.entryFile,
-    importPath: entry.importPath,
-  }, ...(entry.additionalEntries ?? [])];
-}
-
-/** Whether `file` is `root` itself or lies below it. */
-function isUnderRoot(file: string, root: string): boolean {
-  return file === root || file.startsWith(`${root}/`);
-}
-
-export function findArea(file: string, areas: readonly SourceArea[]): SourceArea | undefined {
-  return areas.find((area) => isUnderRoot(file, area.sourceRoot));
-}
-
 function isStrictPath(file: string, config: ModuleBoundaryConfig): boolean {
   return config.strictSourceRoots.some((root) => isUnderRoot(file, normalizeProjectPath(root)));
 }
@@ -936,13 +843,6 @@ function isRetiredPath(file: string, config: ModuleBoundaryConfig): boolean {
 
 function isAppPath(file: string): boolean {
   return appSourceRoot(file) !== null;
-}
-
-function appSourceRoot(file: string): string | null {
-  const normalized = normalizeProjectPath(file);
-  if (normalized === 'src/app' || normalized.startsWith('src/app/')) return 'src/app';
-  const match = normalized.match(/^(apps\/[^/]+\/src)(?:\/|$)/u);
-  return match?.[1] ?? null;
 }
 
 function isNextRouteConventionFile(graph: ImportGraph, file: string): boolean {

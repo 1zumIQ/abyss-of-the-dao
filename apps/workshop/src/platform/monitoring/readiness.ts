@@ -26,7 +26,7 @@ import { createWorkshopBlobPlatform } from '#workshop/provider/blob';
 import { resolveWorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
 import { withWorkshopDb } from '@/platform/database';
 
-import type { WorkshopMonitoringEnvironment } from './enablement';
+type WorkshopMonitoringEnvironment = Readonly<Record<string, string | undefined>>;
 
 type WorkshopDownloadReadinessConfiguration = Readonly<{
   redis: ReturnType<typeof readWorkshopRedisConfig>;

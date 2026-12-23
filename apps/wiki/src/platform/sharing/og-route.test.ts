@@ -119,9 +119,9 @@ describe('OG route', () => {
     const handler = createTestHandler(rendered, {
       async get() {
         return {
-          schemaVersion: 1,
           name: '韩立',
           version: 'v52',
+          rev: 1,
           portrait: 'female',
           createdAt: '2026-06-10T00:00:00.000Z',
         };
@@ -256,8 +256,9 @@ describe('OG route', () => {
     const handler = createTestHandler(rendered, {
       async get() {
         return {
-          schemaVersion: 1,
           name: '林若悠',
+          version: 'v51',
+          rev: 1,
           createdAt: '2026-06-10T00:00:00.000Z',
         };
       },
@@ -290,6 +291,14 @@ describe('OG route', () => {
     expect(renderedText).toContain("Share expired");
     expect(renderedText).toContain('Visit Daoyuan WIKI');
     expect(imageSources).toContain('data:image/png;base64,test');
+  });
+
+  it.each([
+    ['a padded name', '%20%E6%9E%97%E8%8B%A5%E6%82%A0%20', 200],
+    ['a blank name', '%20', 404],
+  ])('looks %s up trimmed', async (_case, name, status) => {
+    const response = await createTestHandler().GET(new Request(`https://example.test/api/og?name=${name}&version=v51`));
+    expect(response.status).toBe(status);
   });
 
   it('preserves plus, message, and fragment normalization for direct requests', async () => {

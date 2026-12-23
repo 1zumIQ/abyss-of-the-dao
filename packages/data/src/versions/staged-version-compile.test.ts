@@ -2,62 +2,30 @@ import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { renderStagedDefinitions, stagedDefinitions, unregisteredVersions } from './testing/staged-definitions';
+import { renderVersionDefinitionsSource } from '@daoyuan/data/version-registration';
+import { stagedDefinitions, unregisteredVersions } from './testing/staged-definitions';
 
 // A series past the newest real one, so staging never duplicates a real registration.
 const { series } = unregisteredVersions();
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../../../..');
 const WIKI_ROOT = path.join(PROJECT_ROOT, 'apps/wiki');
-// The Wiki app reaches the generated loader maps only through Data's server
-// entry, which its own program does not include; Data's program does.
+// Dataset production reads the generated search revisions; the Wiki app's own
+// program does not include it, Data's does.
 const DATA_ROOT = path.join(PROJECT_ROOT, 'packages/data');
 const REGISTRY_PATH = path.join(
   PROJECT_ROOT,
   'packages/content/src/versioning/definitions.ts',
-);
-const GENERATED_INDEX_MANIFEST_PATH = path.join(
-  PROJECT_ROOT,
-  'packages/data/generated/catalog/index-manifest.ts',
-);
-const GENERATED_MANIFEST_PATH = path.join(
-  PROJECT_ROOT,
-  'packages/data/generated/catalog/manifest.ts',
 );
 const GENERATED_SEARCH_REVISIONS_PATH = path.join(
   PROJECT_ROOT,
   'packages/data/generated/catalog/search-revisions.ts',
 );
 
-const GENERATED_INDEX_MAPS = ['datasetIndexLoaders'] as const;
-const GENERATED_DATASET_MAPS = [
-  'datasetCharacterLoaders',
-  'datasetLoreIndexLoaders',
-  'datasetLoreLoaders',
-  'datasetFortuneIndexLoaders',
-  'termSummaryLoaders',
-] as const;
-
 describe('staged Catalog version compile contract', () => {
   it('keeps the existing app compiling when Registry gains an unpublished version', () => {
     const overrides = new Map<string, string>([
       [REGISTRY_PATH, stageRegistry(read(REGISTRY_PATH))],
-      [
-        GENERATED_INDEX_MANIFEST_PATH,
-        cloneGeneratedVersionEntries(
-          read(GENERATED_INDEX_MANIFEST_PATH),
-          GENERATED_INDEX_MANIFEST_PATH,
-          GENERATED_INDEX_MAPS,
-        ),
-      ],
-      [
-        GENERATED_MANIFEST_PATH,
-        cloneGeneratedVersionEntries(
-          read(GENERATED_MANIFEST_PATH),
-          GENERATED_MANIFEST_PATH,
-          GENERATED_DATASET_MAPS,
-        ),
-      ],
       [
         GENERATED_SEARCH_REVISIONS_PATH,
         cloneGeneratedVersionEntries(
@@ -91,7 +59,7 @@ function stageRegistry(source: string): string {
     coreVersion: series.coreVersion, catalogVersion: series.key, formalName: `《道渊》v${series.label}`, aliases: [],
     manifest: false, characterPools: false, opening: false,
   });
-  return renderStagedDefinitions(source, definitions);
+  return renderVersionDefinitionsSource(source, definitions);
 }
 
 function cloneGeneratedVersionEntries(

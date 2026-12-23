@@ -21,7 +21,9 @@ import type {
   WorkshopAuthoringDashboardStageV1,
   WorkshopAuthoringDashboardV1,
 } from '@daoyuan/editor/authoring/domain';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type {
+  AuthoringDashboardStat,
   WorkshopAuthoringDashboardPageV1,
   WorkshopAuthoringDashboardQueryV1,
 } from '@daoyuan/editor/authoring/domain/dashboard-page';
@@ -35,11 +37,11 @@ import {
   CreateDockAction,
 } from './CreateAction';
 import { PlusIcon } from './Icons';
-import { Overview, type DashboardStatFilter } from './Overview';
+import { Overview } from './Overview';
 import { FilterMenu } from './FilterMenu';
 import { MobileFilterDrawer } from './MobileFilterDrawer';
 import { PackageRow } from './PackageRow';
-import { formatRelativeTime } from './format';
+import { formatRelativeTime } from '@daoyuan/release-presentation/domain/format-time';
 import { activeDashboardFilterCount, CLEARED_DASHBOARD_FILTERS, updateDashboardQuery } from './query-update';
 import { createModPath } from '../routes';
 
@@ -57,7 +59,6 @@ const TRANSIENT_STAGES: ReadonlySet<WorkshopAuthoringDashboardStageV1> = new Set
  */
 const TRANSIENT_STAGE_REFRESH_INTERVAL_MILLISECONDS = 30_000;
 const SEARCH_DEBOUNCE = '250 millis';
-const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 export function hasTransientDashboardStage(
   dashboard: WorkshopAuthoringDashboardV1,
 ): boolean {
@@ -131,7 +132,7 @@ export function AuthoringDashboard({
     scrollMargin,
   });
   const virtualRows = rowVirtualizer.virtualItems;
-  useBrowserLayoutEffect(() => {
+  useLayoutEffect(() => {
     const list = listRef.current;
     if (!list) return;
     const measure = () => {
@@ -160,9 +161,14 @@ export function AuthoringDashboard({
 
   const { canCreateDlc, canCreateMod } = dashboard.permissions;
   const adminDashboard = canCreateDlc;
+  // As the server allows it: an author deletes their own works while they may still edit them.
+  // Creating and editing MODs share one role set, and DLC management covers both.
+  const canDeleteOwn = (type: WorkshopPackageType) => (
+    query.ownership === 'mine' && (type === 'dlc' ? canCreateDlc : canCreateMod)
+  );
   const hasPackages = packages.length > 0 || totalCount > 0 || adminDashboard || hasActiveFilter || isLoading;
   const clearMenuFilters = useCallback(() => updateQuery(CLEARED_DASHBOARD_FILTERS), [updateQuery]);
-  const toggleStat = useCallback((stat: DashboardStatFilter) => {
+  const toggleStat = useCallback((stat: AuthoringDashboardStat) => {
     updateQuery({ stat: query.stat === stat ? 'all' : stat });
   }, [query.stat, updateQuery]);
   const mobileSearch = useMemo(() => hasPackages ? {
@@ -349,13 +355,13 @@ export function AuthoringDashboard({
                     actionsDisabled={actionsDisabled}
                     item={item}
                     relativeTime={formatRelativeTime(item.lastChangedAt, now, locale)}
-                    showDeleteAction={query.ownership === 'mine'}
+                    canDelete={canDeleteOwn(item.packageType)}
                   />
                 </div>;
               }) : packages.map((item) => (
               <PackageRow actionsDisabled={actionsDisabled} item={item} key={item.packageRecordId}
                 relativeTime={formatRelativeTime(item.lastChangedAt, now, locale)}
-                showDeleteAction={query.ownership === 'mine'} />
+                canDelete={canDeleteOwn(item.packageType)} />
             ))}
             </div>
             {totalCount > 0 ? <nav className="c-dashboard-pagination" aria-label={translateCopy("authoringdashboard.workPages")}>

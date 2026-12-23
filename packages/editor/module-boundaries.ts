@@ -38,7 +38,7 @@ export default {
     },
   ],
   allowedEdges: {
-    'editor.ui': ['domain.entry-content', 'i18n.core', 'rule-engine.engine', 'rules.entry', 'rules.findings', 'schema.json-pointer'],
+    'editor.ui': ['domain.entry-content', 'domain.entry-content.facts', 'i18n.core', 'rule-engine.engine', 'rules.entry', 'rules.findings', 'schema.json-pointer'],
     'editor.ui.components.sortable-list': ['editor.ui', 'i18n.react'],
     'editor.domain': [
       'effect-kit.ports',
@@ -52,6 +52,7 @@ export default {
       'domain.entry-patch',
       'domain.mod-content',
       'domain.opening',
+      'domain.submission',
       'domain.tavern',
       'rule-engine.engine',
       'rules.entry',
@@ -91,6 +92,7 @@ export default {
       'domain.mod-content',
       'domain.opening',
       'domain.resolution',
+      'domain.submission',
       'domain.tavern',
       'editor.authoring.domain',
       'editor.authoring.ui.editor.entries.kinds',
@@ -146,7 +148,10 @@ export default {
       'ui.mobile-shell',
       'ui.native-select',
       'ui.notice',
+      'ui.plain-primary-click',
       'ui.popover',
+      'ui.reduced-motion',
+      'ui.search-shortcut',
       'ui.section-head',
       'ui.select',
       'ui.side-drawer',
@@ -163,6 +168,7 @@ export default {
       'workshop-client.shell',
       'workshop-client.static-ui',
       'workshop-observability.failure',
+      'effect-kit.dom',
     ],
     'editor.authoring.domain': [
       'content.workshop-identity',
@@ -222,6 +228,7 @@ export default {
       'rules.submission',
       'schema.canonical-json',
       'schema.canonical-json-identity',
+      'schema.text',
       'validation.domain',
       'validation.server',
       'workshop-client.server.browser-json',
@@ -246,12 +253,14 @@ export default {
       'content.images',
       'domain.dymod',
       'domain.entry-content',
+      'domain.tavern',
       'editor.authoring.domain',
       'editor.authoring.ui',
       'editor.authoring.ui.editor.entries.messages',
       'editor.domain.kinds',
       'i18n.core',
       'i18n.react',
+      'release-presentation.domain',
       'ui.button',
       'ui.checkbox',
       'ui.help-hint',
@@ -272,9 +281,10 @@ export default {
   },
   entryFamilies: {
     'entry-kind-behavior': ['editor.authoring.ui.editor.entries.kinds', 'editor.domain.kinds'],
+    // The Tavern importer reads the native placements and positions of the kinds.
+    'entry-kind-host-abi': ['editor.domain'],
   },
   // Script entry authoring never depends on Script Review analysis.
   forbiddenImports: { workspace: ['@daoyuan/script-review'] },
-  srcTopLevelRoots: ['packages/editor/src'],
   strictSourceRoots: ['packages/editor/src'],
 } satisfies WorkspaceBoundaries;

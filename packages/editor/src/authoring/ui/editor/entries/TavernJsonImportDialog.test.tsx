@@ -8,6 +8,7 @@ import { LocaleProvider } from '@daoyuan/i18n/react';
 import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import { presentFindingCode } from '@daoyuan/rules/findings/presentation';
 
+import { entryTypeLabel } from './kinds';
 import { messages } from './messages';
 import { TavernJsonImportDialog, type TavernJsonImportDialogProps } from './TavernJsonImportDialog';
 
@@ -73,6 +74,8 @@ const existingEntries = [
     type: 'regex' as const,
     localId: '123e4567-e89b-42d3-a456-426614174000',
   },
+  // A replacement: an import that replaces removes it too.
+  { type: 'character' as const, localId: null },
 ];
 
 function renderDialog(overrides: Partial<{
@@ -185,7 +188,7 @@ describe('TavernJsonImportDialog', () => {
       expect(screen.getByText('north.json')).toBeInTheDocument();
       expect(screen.getByText(new RegExp(t('tavernimport.formatWorldbook'), 'u'))).toBeInTheDocument();
       const north = screen.getByText('North').closest('li')!;
-      expect(north).toHaveTextContent(`${t('tavernimport.typeWorldbook')} · 北冥、雪原`);
+      expect(north).toHaveTextContent(`${entryTypeLabel('worldbook', 'en')} · 北冥、雪原`);
       expect(within(north).getByText(t('tavernimport.statusConverted'))).toBeInTheDocument();
       const pavilion = screen.getByText('Pavilion').closest('li')!;
       expect(within(pavilion).getByText(t('tavernimport.statusReady'))).toBeInTheDocument();
@@ -230,6 +233,24 @@ describe('TavernJsonImportDialog', () => {
 
       expect(screen.getByText(t('tavernimport.stepSource'))).toBeInTheDocument();
     });
+  });
+
+  it('names a Regex 正则 in the Chinese review, as its file format does', async () => {
+    const { unmount } = render(<LocaleProvider initialLocale="en"><TavernJsonImportDialog
+      existingEntries={[]} importing={false} open scriptEditingEnabled onImport={vi.fn(async () => [])} onOpenChange={vi.fn()}
+    /></LocaleProvider>);
+    pasteSource();
+    fireEvent.change(pasteJson(), { target: { value: JSON.stringify({
+      id: '123e4567-e89b-42d3-a456-426614174001', scriptName: '北冥', findRegex: 'snow', placement: [2],
+    }) } });
+    fireEvent.click(previewButton());
+    const row = (await screen.findByText('北冥')).closest('li');
+    expect(row).toHaveTextContent('Regex');
+    act(() => { setClientLocale('zh'); });
+    expect(row).toHaveTextContent('正则');
+    expect(row).not.toHaveTextContent('Regex');
+    unmount();
+    setClientLocale('en');
   });
 
   it('keeps newer pasted content when an earlier file read finishes late', async () => {

@@ -1,9 +1,11 @@
 import 'server-only';
 
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import { createHash } from 'node:crypto';
 
 import * as Effect from 'effect/Effect';
 
+import { workshopAssetId } from '@daoyuan/content/workshop-identity';
 import {
   attachedNormalizedImageSchemaV1,
   cancelledImageUploadSchemaV1,
@@ -41,15 +43,15 @@ export type WorkshopImageAttachmentOperations = Readonly<{
 
 type CreateWorkshopImageAttachmentOperationsOptions<Transaction> = AssetRequestOptions<Transaction> & Readonly<{
   persistence: WorkshopImageAttachmentPersistence<Transaction>;
-  environment: 'preview' | 'production';
+  environment: PackageReleaseEnvironment;
 }>;
 
 function asAssetId(generateId: WorkshopImageIdGenerator): AssetId {
-  return assetIdSchema.parse(`asset_${generateId()}`);
+  return assetIdSchema.parse(workshopAssetId(generateId()));
 }
 
 function attachMutationFingerprint(
-  input: AttachNormalizedImageCommandV1['data'],
+  input: AttachNormalizedImageCommandV1,
 ): string {
   const operation = input.operation.kind === 'create'
     ? {
@@ -91,7 +93,7 @@ export function createWorkshopImageAttachmentOperations<Transaction>(
         imagePersistenceStep(() => persistence.cancelUpload(transaction, {
           actor,
           environment: deploymentEnvironment,
-          uploadIntentId: command.data.uploadIntentId,
+          uploadIntentId: command.uploadIntentId,
           cancelledAt: now(),
           gcOutboxId: generateId(),
         })),
@@ -121,17 +123,17 @@ export function createWorkshopImageAttachmentOperations<Transaction>(
       request,
       environment,
       (actor, transaction) => Effect.gen(function* () {
-        const operation = command.data.operation.kind === 'create'
-          ? { ...command.data.operation, assetId: asAssetId(generateId) }
-          : command.data.operation;
+        const operation = command.operation.kind === 'create'
+          ? { ...command.operation, assetId: asAssetId(generateId) }
+          : command.operation;
         const persisted = yield* imagePersistenceStep(() => persistence.attachImage(transaction, {
           actor,
           environment: deploymentEnvironment,
-          draftId: command.data.draftId,
-          uploadIntentId: command.data.uploadIntentId,
-          expectedRevision: command.data.expectedRevision,
+          draftId: command.draftId,
+          uploadIntentId: command.uploadIntentId,
+          expectedRevision: command.expectedRevision,
           operation,
-          mutationFingerprint: attachMutationFingerprint(command.data),
+          mutationFingerprint: attachMutationFingerprint(command),
           attachedAt: now(),
           gcOutboxId: generateId(),
         }));

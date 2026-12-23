@@ -3,6 +3,7 @@ import { openingFortunes } from '../opening-fortunes';
 import { ccText } from '../i18n';
 import { computed, nextTick, onMounted, ref, useId } from 'vue';
 import { getOpeningEffectiveSpiritRoot, type OpeningIssue } from '@daoyuan/rules/opening';
+import { openingBody } from '@daoyuan/domain/opening/contracts';
 import { type OpeningDraft } from '@daoyuan/domain/opening/draft';
 import CcIcon from './CcIcon.vue';
 import { fieldStep, modeLabels, steps } from './fields';
@@ -18,7 +19,7 @@ const close = ref<HTMLButtonElement>();
 const fortunes = computed(() => openingFortunes(props.draft, props.version));
 const spiritRoot = computed(() => getOpeningEffectiveSpiritRoot(props.draft));
 const doneCount = computed(() => props.states.filter((state) => state === 'done').length);
-const opening = computed(() => props.draft.opening.kind === 'fixed' ? props.draft.opening.text : props.draft.opening.scene);
+const opening = computed(() => openingBody(props.draft.opening));
 const people = computed(() => [props.draft.protagonist.race, props.draft.protagonist.gender].filter((value) => value.trim()).join(' · '));
 function stateLabel(state: StepState) { return state === 'issue' ? ccText('Needs attention') : state === 'done' ? ccText('Ready') : ccText('Not filled in'); }
 function requestStart(event: MouseEvent) { if (event.detail > 1) return; emit('start'); }

@@ -7,10 +7,10 @@ import { blocked, failed, type OperationContext } from '@daoyuan/cli/operation';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
+import { runDaoyuan } from '../../kernel/child-command';
 import { defineOperation } from '../../kernel/operation';
-import { runDaoyuan, type ChildEnvelope } from '../acceptance/invoke';
-import { checkStatusOfRun, summarizeRun } from '../acceptance/render';
-import { readAcceptance, updateAcceptance, withAttempt, type AcceptanceRecord, type CheckStatus } from '../acceptance/store';
+import { CHECK_STATUS_OF, checkStatusOfRun, summarizeRun } from '../acceptance/render';
+import { readAcceptance, sameCandidate, updateAcceptance, withAttempt, type AcceptanceRecord, type CheckStatus } from '../acceptance/store';
 import { describeCommand, suiteNamed, type StepCommand, type SuiteInput, type SuiteStep } from '../acceptance/suites';
 import { verifySuiteContract } from './contract';
 import { step as recordStep } from '../../kernel/step';
@@ -36,10 +36,6 @@ type StepReport = Readonly<{
   missing?: readonly string[];
   resumedFrom?: string;
 }>;
-
-const ENVELOPE_CHECK: Readonly<Record<ChildEnvelope['status'], CheckStatus>> = {
-  passed: 'passed', failed: 'failed', blocked: 'blocked', manual_required: 'blocked',
-};
 
 /** Runs a focused test command, through the shared verification slot when one is configured. */
 const runTest = Effect.fn('ops-cli.verify.run-test')(function* (command: Extract<StepCommand, { kind: 'test' }>, check: string, acceptance: string, context: OperationContext) {
@@ -79,9 +75,7 @@ export default defineOperation(verifySuiteContract, Effect.fn('ops-cli.verify.su
   let record: AcceptanceRecord = yield* recordStep(context, 'read-acceptance', Effect.gen(function* () {
     const current = yield* readAcceptance(context.repositoryRoot, context.environment, input.acceptance);
     if (current.target !== input.target) return yield* Effect.fail(failed(`Acceptance ${current.id} targets ${current.target}, not ${input.target}`));
-    const same = current.candidate.commit.toLowerCase().startsWith(input.candidate.toLowerCase())
-      || input.candidate.toLowerCase().startsWith(current.candidate.commit.toLowerCase());
-    if (!same) return yield* Effect.fail(failed(`Acceptance ${current.id} is for candidate ${current.candidate.commit}, not ${input.candidate}; start a new acceptance for a moved candidate`));
+    if (!sameCandidate(current.candidate.commit, input.candidate)) return yield* Effect.fail(failed(`Acceptance ${current.id} is for candidate ${current.candidate.commit}, not ${input.candidate}; start a new acceptance for a moved candidate`));
     if (!current.suites.includes(suite.name)) {
       return yield* Effect.fail(failed(`Acceptance ${current.id} does not select ${suite.name}; add it with daoyuan acceptance start --suite ${suite.name}`));
     }
@@ -171,7 +165,7 @@ export default defineOperation(verifySuiteContract, Effect.fn('ops-cli.verify.su
       if (command.kind === 'daoyuan') {
         const envelope = yield* runDaoyuan(context, command.args);
         runId = envelope.runId;
-        status = ENVELOPE_CHECK[envelope.status];
+        status = CHECK_STATUS_OF[envelope.status];
         reason = envelope.reason;
         debugCommand = envelope.debugCommand;
         if (envelope.artifactPath) evidence.push(envelope.artifactPath);

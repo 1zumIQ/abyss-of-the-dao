@@ -1,13 +1,19 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
+import { characterPath, decodeCharacterRouteName } from '@daoyuan/content/character/routes';
+import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
+import { loreEntryPath } from '@daoyuan/content/lore/routes';
+import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { zoneOfPathname } from '@daoyuan/content/zones';
 
 import { WIKI_ENTRY_KINDS } from './identity';
 import {
   WIKI_EMBED_PATH_PREFIX,
   WORKSHOP_LIST_PACKAGE_PARAM,
+  isBuiltinDetailPath,
   isWorkshopEntryPath,
+  parseBuiltinDetailPath,
   parseWorkshopEntrySegment,
   workshopEntryEditionPath,
   workshopEntryEmbedPath,
@@ -79,6 +85,43 @@ describe('Workshop Wiki routes', () => {
         expect(segments.slice(0, -1).join('/')).toBe(`/api/v1/workshop-entries/${kind}/${uuid}/releases`);
       }),
       { numRuns: 200, seed: 20261228 },
+    );
+  });
+});
+
+describe('builtin detail routes', () => {
+  const versionArb = fc.constantFrom(...PUBLISHED_VERSION_KEYS);
+  const titleArb = fc.string({ unit: fc.constantFrom('林', 'a', '/', '~', '?', '#', '%', ' ', '-', '·'), minLength: 1, maxLength: 10 })
+    .filter((title) => title.trim() === title);
+
+  it('reads every character and Lore path the content routes build', () => {
+    fc.assert(
+      fc.property(versionArb, titleArb, fc.constantFrom(...LORE_CATEGORIES), fc.nat(999), (version, title, category, id) => {
+        const character = parseBuiltinDetailPath(characterPath(version, title));
+        expect(character).toMatchObject({ kind: 'character', version });
+        expect(character?.kind === 'character' && decodeCharacterRouteName(character.name)).toBe(title);
+
+        const lorePath = loreEntryPath(version, { id, category, title });
+        expect(parseBuiltinDetailPath(lorePath)).toEqual({
+          kind: 'lore', version, category: lorePath.split('/')[3], entry: lorePath.split('/')[4],
+        });
+        expect(isBuiltinDetailPath(lorePath)).toBe(true);
+      }),
+      { numRuns: 300, seed: 20261229 },
+    );
+  });
+
+  it('reads no list, deeper, empty-segment or Workshop path', () => {
+    fc.assert(
+      fc.property(versionArb, uuidArb, (version, uuid) => {
+        for (const path of [
+          `/${version}`, `/${version}/characters`, `/${version}/characters/`, `/${version}/characters/a/b`,
+          `/${version}/characters/a/`, `/${version}/lore/a`, `/${version}/lore//b`, `/${version}/lore/a/b/c`,
+          `/en/${version}/characters/a`, `//${version}/characters/a`,
+        ]) expect(parseBuiltinDetailPath(path)).toBeNull();
+        for (const kind of WIKI_ENTRY_KINDS) expect(isBuiltinDetailPath(workshopEntryPath(kind, `workshop:${uuid}`))).toBe(false);
+      }),
+      { numRuns: 50, seed: 20261230 },
     );
   });
 });

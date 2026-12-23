@@ -9,3 +9,8 @@ export function catalogListPath(kind: WikiEntryKind, version: VersionKey | null)
   if (version === null) return workshopListPath(kind) as Route;
   return (kind === 'character' ? versionPath(version) : loreIndexPath(version)) as Route;
 }
+
+/** A version's fortunes; no other source has them. */
+export function fortuneIndexPath(version: VersionKey): `/${VersionKey}/fortunes` {
+  return `/${version}/fortunes`;
+}

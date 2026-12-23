@@ -7,11 +7,12 @@ import {
 import { and, eq, isNull, sql } from 'drizzle-orm';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import type { WorkshopProfileStatus } from '@daoyuan/workshop-governance/identity/domain';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 type WorkshopAdministratorState = Readonly<{
-  status: 'active' | 'banned';
+  status: WorkshopProfileStatus;
   hasAdminRole: boolean;
 }>;
 
@@ -29,8 +30,8 @@ export function removesActiveWorkshopAdministrator(
 }
 
 /**
- * Evaluates the last-admin invariant after the caller has serialized role
- * mutations. Error and transport mapping remain with the calling application.
+ * Evaluates the last-admin invariant after the caller took
+ * lockRoleGrantMutations. Error and transport mapping remain with the calling application.
  */
 export const wouldRemoveLastActiveWorkshopAdministrator = Effect.fn('governance.would-remove-last-active-workshop-administrator')(function* (
   transaction: WorkshopDatabaseTransaction,

@@ -61,3 +61,9 @@ export function parseReleaseGovernanceQuery(source: WorkshopQuerySource) {
   });
   return parsed.success ? parsed.data : null;
 }
+
+/** The core version a card manifest view shows; undefined is the current one, null an unusable query. */
+export function parseCardManifestCoreVersion(source: WorkshopQuerySource): string | undefined | null {
+  const values = readWorkshopQuery(source, ['coreVersion']);
+  return values && values.get('coreVersion');
+}

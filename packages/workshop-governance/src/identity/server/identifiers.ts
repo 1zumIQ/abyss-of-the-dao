@@ -14,13 +14,7 @@ import type {
 const DISCORD_SUBJECT_KEY_PURPOSE = 'daoyuan.workshop.discord-subject-key:v1\0';
 const PUBLISHER_ID_PURPOSE = 'daoyuan.workshop.publisher-id:v1\0';
 
-export const discordSubjectKeySchema = z.string().regex(/^dsk_v[1-9]\d*_[0-9a-f]{64}$/u);
-
-export type DerivedDiscordSubjectKeyCandidate = Readonly<{
-  keyVersion: number;
-  discordSubjectKey: string;
-  isActive: boolean;
-}>;
+const discordSubjectKeySchema = z.string().regex(/^dsk_v[1-9]\d*_[0-9a-f]{64}$/u);
 
 function deriveDigest(
   purpose: string,
@@ -42,26 +36,20 @@ function deriveDiscordSubjectKey(
   );
 }
 
-export function deriveDiscordSubjectKeyCandidates(
+/** Every key an existing profile may be stored under: the active one, which writes use, then the retained ones. */
+export function deriveDiscordSubjectKeys(
   subject: string,
   config: WorkshopIdentityKeyConfig,
-): readonly DerivedDiscordSubjectKeyCandidate[] {
+): Readonly<{ active: string; all: readonly string[] }> {
   const verifiedSubject = discordSubjectSchema.parse(subject);
-  return Object.freeze([
-    Object.freeze({
-      keyVersion: config.discordSubjectLookup.active.keyVersion,
-      discordSubjectKey: deriveDiscordSubjectKey(
-        verifiedSubject,
-        config.discordSubjectLookup.active,
-      ),
-      isActive: true,
-    }),
-    ...config.discordSubjectLookup.retained.map((key) => Object.freeze({
-      keyVersion: key.keyVersion,
-      discordSubjectKey: deriveDiscordSubjectKey(verifiedSubject, key),
-      isActive: false,
-    })),
-  ]);
+  const active = deriveDiscordSubjectKey(verifiedSubject, config.discordSubjectLookup.active);
+  return Object.freeze({
+    active,
+    all: Object.freeze([
+      active,
+      ...config.discordSubjectLookup.retained.map((key) => deriveDiscordSubjectKey(verifiedSubject, key)),
+    ]),
+  });
 }
 
 export function derivePublisherId(

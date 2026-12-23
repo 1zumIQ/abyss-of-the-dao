@@ -6,11 +6,11 @@ import * as Exit from 'effect/Exit';
 import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { runServerEffect, withFailurePhase } from '@daoyuan/monitoring/effect';
 import {
-  OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
   registryOpeningDirectoryPathnameSchemaV1,
   registryReleaseDocumentPathnameSchemaV1,
   type RegistryTrustDomain,
 } from '@daoyuan/domain/registry/snapshot';
+import { OPENING_DIRECTORY_MAX_BYTES } from '@daoyuan/domain/opening/directory';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
@@ -23,6 +23,7 @@ import {
   readWorkshopBlobWithinLimit,
   type WorkshopBlobReadStorePort,
 } from '@daoyuan/blob/workshop';
+import { withExchangeSignal } from '@daoyuan/effect-kit/ports';
 
 import {
   type MaterializedReleaseDocumentByteFetcher,
@@ -234,14 +235,9 @@ function fetchBoundedRegistryObject(
   maximumByteLength: number,
   expectedByteLength?: number,
 ): Effect.Effect<Uint8Array, unknown> {
-  return Effect.suspend(() => {
-    // One request signal covers the exchange: the deadline aborts the request and its body.
-    const request = new AbortController();
-    return providerStep(() => fetchImplementation(url, { cache, signal: request.signal })).pipe(
-      Effect.flatMap((response) => readBoundedResponseBytes(response, maximumByteLength, expectedByteLength)),
-      Effect.onInterrupt(() => Effect.sync(() => { request.abort(); })),
-    );
-  }).pipe(
+  return withExchangeSignal((signal) => providerStep(() => fetchImplementation(url, { cache, signal })).pipe(
+    Effect.flatMap((response) => readBoundedResponseBytes(response, maximumByteLength, expectedByteLength)),
+  )).pipe(
     Effect.timeoutOrElse({
       duration: timeoutMilliseconds,
       orElse: () => Effect.fail(registryObjectDeadlineExceeded()),
@@ -344,7 +340,7 @@ function createOpeningDirectoryByteFetcher(
       || url !== `${contentBaseUrl}${pathname}`
       || !Number.isSafeInteger(options.expectedByteLength)
       || options.expectedByteLength <= 0
-      || options.expectedByteLength > OPENING_DIRECTORY_MAX_CANONICAL_BYTES) {
+      || options.expectedByteLength > OPENING_DIRECTORY_MAX_BYTES) {
       throw new TypeError('Opening directory URL is invalid');
     }
   }, url, options.cache, options.expectedByteLength, options.expectedByteLength);

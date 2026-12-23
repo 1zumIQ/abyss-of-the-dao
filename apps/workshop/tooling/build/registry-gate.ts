@@ -1,14 +1,14 @@
+import { targetSchema } from '@daoyuan/cli/target';
 import { REGISTRY_DISCOVERY_PATH_V1 } from '@daoyuan/domain/registry/authority';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { createWorkshopRegistrySnapshotClient } from '@daoyuan/registry/client';
 import { loadPublishedWorkshopRegistryReviewedCardCatalog } from '@daoyuan/registry/server/card-catalog';
 import { createRegistryCardManifestSetV1, validateCardManifestDrift } from '@daoyuan/registry/server/publication/maintenance';
-import { workshopDeploymentTargetSchema } from '../deployment/contracts';
 import { proveWorkshopDatabase } from '../deployment/database-compatibility';
 import { proveCurrentRegistry, requireTargetRegistry } from '../deployment/registry-compatibility';
 
 async function check() {
-  const environment = workshopDeploymentTargetSchema.parse(process.argv[2]);
+  const environment = targetSchema.parse(process.argv[2]);
   const database = await proveWorkshopDatabase(process.env.PUBLIC_SITE_ORIGIN);
   if (database === 'unsupported') console.warn('The running Workshop version cannot report its database columns; skipped that check');
   const currentUrl = new URL(REGISTRY_DISCOVERY_PATH_V1, process.env.PUBLIC_SITE_ORIGIN).href;

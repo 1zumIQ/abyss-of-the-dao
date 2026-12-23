@@ -1,13 +1,18 @@
-import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntryContentSchemaAt } from '@daoyuan/domain/entry-content';
+import {
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  workshopEntryContentSchemaAt,
+  type WorkshopEntryContent,
+} from '@daoyuan/domain/entry-content';
 import {
   workshopEntryDefaultEnabled,
   workshopEntryLocalId,
+  worldbookRecursionDisabled,
 } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import { entryTavernProjections } from './effective';
 
 import {
-  signedDocumentFacts,
+  describeSignedDocument,
   type AuthoringEntryFinding,
   type RulesDraftEntry,
   type RulesEntryKind,
@@ -47,17 +52,14 @@ export function entityRulesKind(
       return parsed.success ? entryTavernProjections(kind, parsed.data) : [];
     },
     signedDocument: {
-      ...signedDocumentFacts(
-        (version) => workshopEntryContentSchemaAt(version, 'published', kind),
-        (document) => {
-          const entry = { type: kind, content: document };
-          return {
-            defaultEnabled: workshopEntryDefaultEnabled(entry),
-            localId: workshopEntryLocalId(entry),
-            imageUrls: document.images.map((image) => image.url),
-          };
-        },
-      ),
+      describe: describeSignedDocument((document: WorkshopEntryContent<WorkshopEntityEntryKind>) => {
+        const entry = { type: kind, content: document };
+        return {
+          defaultEnabled: workshopEntryDefaultEnabled(entry),
+          localId: workshopEntryLocalId(entry),
+          imageUrls: document.images.map((image) => image.url),
+        };
+      }),
       localIdIssue: {
         path: ['worldbook', 'id'],
         message: 'Worldbook numeric IDs must be unique across Worldbook and Character entries',
@@ -65,8 +67,8 @@ export function entityRulesKind(
       defaultEnabledMessage: 'Worldbook defaultEnabled must be derived from enabled',
     },
     recursionFindings(entry): readonly AuthoringEntryFinding[] {
-      const { exclude_recursion, prevent_recursion } = entry.content.worldbook.extensions;
-      if (exclude_recursion !== true || prevent_recursion !== true) {
+      const { extensions } = entry.content.worldbook;
+      if (!worldbookRecursionDisabled(extensions)) {
         return [{
           code: ENTRY_RECURSION_ACTIVATION_FINDING_CODE,
           message: 'Recursive activation is enabled for this entry. Review and confirm it.',
@@ -74,7 +76,7 @@ export function entityRulesKind(
             'content',
             'worldbook',
             'extensions',
-            prevent_recursion !== true ? 'prevent_recursion' : 'exclude_recursion',
+            extensions.prevent_recursion !== true ? 'prevent_recursion' : 'exclude_recursion',
           ],
         }];
       }

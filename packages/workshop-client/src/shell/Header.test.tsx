@@ -13,7 +13,7 @@ import {
   AUTH_SESSION_CHANNEL_NAME,
   DAOYUAN_WIKI_LEGAL_VERSION,
   EXTERNAL_AUTH_HOST_SOURCE,
-  decodeDiscordAuthStartRequest,
+  discordAuthStartRequestCodec,
   decodeEmbedCookieProbeRequest,
   decodeExternalAuthOpenRequest,
   encodeAuthSessionBroadcast,
@@ -181,12 +181,12 @@ function probeResponse(data: Parameters<typeof encodeEmbedCookieProbeResponse>[0
 }
 
 function captureSubmittedStarts() {
-  const requests: Array<NonNullable<ReturnType<typeof decodeDiscordAuthStartRequest>>> = [];
+  const requests: Array<ReturnType<typeof discordAuthStartRequestCodec.decode>['data']> = [];
   vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(function (this: HTMLFormElement) {
     expect(this.method).toBe('post');
     expect(new URL(this.action).pathname).toBe('/api/auth/discord/start');
     expect(this.target).toBe('_blank');
-    const request = decodeDiscordAuthStartRequest(JSON.parse(String(new FormData(this).get('request'))));
+    const request = discordAuthStartRequestCodec.decode(JSON.parse(String(new FormData(this).get('request')))).data;
     if (!request) throw new Error('Expected a current Discord start form');
     requests.push(request);
   });

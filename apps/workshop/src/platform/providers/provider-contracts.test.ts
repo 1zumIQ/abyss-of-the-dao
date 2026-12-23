@@ -1,20 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encodeCloudflareCacheTag } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
 
-const providerMocks = vi.hoisted(() => ({
-  connection: vi.fn(async () => undefined),
-}));
-
-vi.mock('next/server', () => ({
-  connection: providerMocks.connection,
-}));
-
 import {
   createWorkshopProviderCacheHeaders,
 } from './cloudflare/cache-headers';
-import {
-  waitForWorkshopPublicDirectoryRequest,
-} from './cloudflare/public-directory-request';
 import {
   readWorkshopProviderRequestId,
 } from './cloudflare/request-identity';
@@ -56,11 +45,6 @@ describe('Workshop provider leaf contracts', () => {
     expect(readWorkshopProviderRequestId({
       headers: { 'cf-ray': 'cloudflare-dictionary-request' },
     })).toBe('cloudflare-dictionary-request');
-  });
-
-  it('keeps the public directory projection out of request-time rendering', async () => {
-    await waitForWorkshopPublicDirectoryRequest();
-    expect(providerMocks.connection).not.toHaveBeenCalled();
   });
 
   it('maps Registry fetch cache semantics to Workers fetch', async () => {

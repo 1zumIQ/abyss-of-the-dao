@@ -292,13 +292,13 @@
   /* Main content clears the fixed top bar, the floating tab bar and, while it shows, the dock layer above it. */
   .c-workshop-main {
     --workshop-mobile-shell-top-offset: calc(
-      var(--mobile-shell-topbar-size, 4rem) + var(--mobile-shell-safe-area-top, env(safe-area-inset-top, 0rem))
+      var(--mobile-shell-topbar-size) + var(--mobile-shell-safe-area-top)
     );
 
     padding-block-start: calc(var(--workshop-mobile-shell-top-offset) + 0.5rem);
     padding-block-end: calc(
-      var(--mobile-shell-tabbar-size, 4.125rem) + var(--mobile-shell-safe-area-bottom, env(safe-area-inset-bottom, 0rem)) + 1rem
-      + var(--mobile-shell-float-clearance, 0rem)
+      var(--mobile-shell-tabbar-size) + var(--mobile-shell-safe-area-bottom) + 1rem
+      + var(--mobile-shell-float-clearance)
     );
   }
 

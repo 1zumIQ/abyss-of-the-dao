@@ -79,6 +79,7 @@ function serviceWith(persistence: Persistence, generateProfileId = () => profile
 const expectedLookup = {
   discordAccountId: session.principal.subject,
   identitySnapshot: session.identitySnapshot,
+  publicDisplayName: session.identitySnapshot.displayName,
   identitySnapshotObservedAt,
   requestObservedAt: observedAt,
 };
@@ -106,10 +107,8 @@ describe('Workshop identity service', () => {
     await expect(service.readActor(session, config)).resolves.toBeNull();
     expect(capturedLookup).toMatchObject({
       ...expectedLookup,
-      candidates: [
-        { keyVersion: 2, isActive: true },
-        { keyVersion: 1, isActive: false },
-      ],
+      activeDiscordSubjectKey: expect.stringMatching(/^dsk_v2_/u),
+      discordSubjectKeys: [expect.stringMatching(/^dsk_v2_/u), expect.stringMatching(/^dsk_v1_/u)],
     });
   });
 
@@ -120,7 +119,7 @@ describe('Workshop identity service', () => {
       async withMaintainedProfile(lookup, callback) {
         capturedLookup = lookup;
         return {
-          resolution: { actor, created: false, lookupKeyRotated: false },
+          actor,
           result: await callback(actor, transaction),
         };
       },
@@ -129,8 +128,6 @@ describe('Workshop identity service', () => {
     await expect(service.withExistingActor(session, config, reportActorAndTransaction))
       .resolves.toEqual({
         actor,
-        created: false,
-        lookupKeyRotated: false,
         result: { profileId, sameTransaction: true },
       });
     expect(capturedLookup).toMatchObject(expectedLookup);
@@ -144,7 +141,7 @@ describe('Workshop identity service', () => {
       async withReadOnlyProfile(lookup, read) {
         capturedLookup = lookup;
         return {
-          resolution: { actor },
+          actor,
           result: await read(actor, transaction, new AbortController().signal),
         };
       },
@@ -181,7 +178,7 @@ describe('Workshop identity service', () => {
       async withMutationProfile(input, mutation) {
         capturedInput = input;
         return {
-          resolution: { actor, created: true, lookupKeyRotated: false },
+          actor,
           result: unwrapDecision(await mutation(actor, transaction)),
         };
       },
@@ -202,8 +199,6 @@ describe('Workshop identity service', () => {
     });
     expect(outcome).toEqual({
       actor,
-      created: true,
-      lookupKeyRotated: false,
       result: { profileId, sameTransaction: true },
     });
   });
@@ -219,26 +214,26 @@ describe('Workshop identity service', () => {
     ));
     const service = serviceWith(persistenceWith({
       async findProfile() {
-        return { actor: bannedActor };
+        return bannedActor;
       },
       async findMaintainedProfile() {
-        return { actor: bannedActor, created: false, lookupKeyRotated: false };
+        return bannedActor;
       },
       async withReadOnlyProfile(_lookup, callback) {
         return {
-          resolution: { actor: bannedActor },
+          actor: bannedActor,
           result: await callback(bannedActor, transaction, new AbortController().signal),
         };
       },
       async withMaintainedProfile(_lookup, callback) {
         return {
-          resolution: { actor: bannedActor, created: false, lookupKeyRotated: false },
+          actor: bannedActor,
           result: await callback(bannedActor, transaction),
         };
       },
       async withMutationProfile(_input, mutation) {
         return {
-          resolution: { actor: bannedActor, created: false, lookupKeyRotated: false },
+          actor: bannedActor,
           result: unwrapDecision(await mutation(bannedActor, transaction)),
         };
       },

@@ -69,8 +69,9 @@ export class RuleExecutionError extends Error {
 
 /** Rule and ruleset versions share one bounded token grammar. */
 export const ruleVersionSchema = z.string().min(1).max(64).regex(/^[a-z0-9][a-z0-9._-]*$/u);
+export const ruleIdSchema = z.string().min(1).max(128).regex(/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/u);
 const identitySchema = z.object({
-  ruleId: z.string().min(1).max(128).regex(/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/u),
+  ruleId: ruleIdSchema,
   ruleVersion: ruleVersionSchema,
   target: z.string().refine((value) => value.trim().length > 0),
 });

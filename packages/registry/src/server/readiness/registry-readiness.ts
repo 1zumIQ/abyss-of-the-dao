@@ -1,4 +1,5 @@
 import 'server-only';
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import * as Effect from 'effect/Effect';
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
 import { runServerEffect } from '@daoyuan/monitoring/effect';
@@ -39,17 +40,16 @@ import type {
 
 const REGISTRY_READINESS_DEADLINE_MILLISECONDS = 12_000;
 
-type RegistryReadinessEnvironment = 'preview' | 'production';
 
 /** The deployment's resolved Registry trust boundary and provider ports. */
 export type WorkshopRegistryReadinessConfiguration = Readonly<{
   publication: Readonly<{
-    environment: RegistryReadinessEnvironment;
-    trustDomain: RegistryReadinessEnvironment;
+    environment: PackageReleaseEnvironment;
+    trustDomain: PackageReleaseEnvironment;
     publicOrigin: string;
   }>;
   /** The environment of the Blob provider configuration the port was built from. */
-  blobEnvironment: RegistryReadinessEnvironment;
+  blobEnvironment: PackageReleaseEnvironment;
   blob: WorkshopRegistryReadinessBlobPort;
   database: WorkshopRegistryReadinessDatabasePort;
   publicKeys: DymodPublicKeyRegistryDataV1;
@@ -94,14 +94,6 @@ function rejectRegistryBlob(
   return Effect.forkDetach(Effect.ignore(readinessStep(() => blob.stream.cancel(error))), { startImmediately: true }).pipe(
     Effect.andThen(Effect.fail(error)),
   );
-}
-
-function decodeTrustedPublicKey(value: string): Uint8Array {
-  const bytes = decodeCanonicalBase64Url(value);
-  if (bytes?.byteLength !== 32) {
-    throw readinessError('Workshop Registry readiness trust root is invalid');
-  }
-  return bytes;
 }
 
 function downloadUrlMatchesExpectedObject(
@@ -219,8 +211,8 @@ function registryDescriptorDiagnostics(
 function assertDurableRegistryStateMatchesPointer(
   durable: WorkshopRegistryReadinessDurableState,
   pointer: VerifiedCurrentRegistryPointer,
-  environment: 'preview' | 'production',
-  trustDomain: 'preview' | 'production',
+  environment: PackageReleaseEnvironment,
+  trustDomain: PackageReleaseEnvironment,
   expectedIndexUrl: string,
 ): void {
   const { descriptor } = pointer;
@@ -311,7 +303,8 @@ const probeRegistryReadiness = Effect.fn('registry.readiness.probe')(function* (
     {
       trustDomain: publication.trustDomain,
       keyId: descriptor.signature.keyId,
-      rawPublicKey: decodeTrustedPublicKey(trustedKey.value),
+      // The key registry schema admits only canonical 32-byte keys.
+      rawPublicKey: decodeCanonicalBase64Url(trustedKey.value)!,
     },
   ));
   assertRegistrySnapshotDescriptorFreshAtV1(

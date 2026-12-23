@@ -9,11 +9,10 @@ import { useEffectRunner } from '@daoyuan/effect-kit/react';
 import {
   WorkshopConsumerReleaseContentCancelledError,
   WorkshopConsumerReleaseContentError,
-  type WorkshopConsumerReleaseContentClient,
 } from '@daoyuan/registry/client';
 import {
   CONSUMER_RELEASE_ASSET_PAGE_ITEMS,
-  type ConsumerReleaseAssetPageV1,
+  type ConsumerReleaseAssetItemV1,
   type ConsumerReleaseContentV1,
   type ConsumerReleaseContentViewV1 as ReleaseContentView,
   type ConsumerReleaseEntryDetailPageV1,
@@ -25,8 +24,8 @@ import {
 import {
   useWorkshopConsumerRegistry,
 } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
-import { portCall } from '../effect-port';
 
 type ReleaseDocumentLoadState =
   | Readonly<{
@@ -42,9 +41,6 @@ type ViewReadHandlers = Readonly<{
   onAccepted?: () => void;
   onSettled?: () => void;
 }>;
-type ReleaseContentViewResult = Awaited<ReturnType<
-  WorkshopConsumerReleaseContentClient['query']
->>;
 
 function initialEntryPage(
   overview: ConsumerReleaseContentV1,
@@ -61,17 +57,13 @@ function initialEntryPage(
   };
 }
 
-type ConsumerReleaseAssetItem = NonNullable<
-  ConsumerReleaseAssetPageV1['items'][number]
->;
-
 /** Asset slot in full inventory order; null means that page has not loaded. */
-type ConsumerReleaseAssetSlots = readonly (ConsumerReleaseAssetItem | null)[];
+type ConsumerReleaseAssetSlots = readonly (ConsumerReleaseAssetItemV1 | null)[];
 
 function initialAssetSlots(
   overview: ConsumerReleaseContentV1,
 ): ConsumerReleaseAssetSlots {
-  const slots: (ConsumerReleaseAssetItem | null)[] = Array.from(
+  const slots: (ConsumerReleaseAssetItemV1 | null)[] = Array.from(
     { length: overview.assets.totalCount },
     () => null,
   );
@@ -94,47 +86,6 @@ function initialStylePage(
       ? overview.styles.items.length
       : null,
   };
-}
-
-function matchesRequestedView(
-  result: ReleaseContentViewResult,
-  view: ReleaseContentView,
-  packageId: string,
-  version: string,
-): boolean {
-  if (
-    result.kind !== view.kind
-    || result.projection.packageId !== packageId
-    || result.projection.version !== version
-  ) return false;
-
-  switch (view.kind) {
-    case 'entries':
-      return result.kind === 'entries'
-        && result.projection.offset === view.offset;
-    case 'assets':
-      return result.kind === 'assets'
-        && result.projection.offset === view.offset;
-    case 'styles':
-      return result.kind === 'styles'
-        && result.projection.offset === view.offset;
-    case 'readme':
-      return result.kind === 'readme'
-        && result.projection.page?.offset === view.offset;
-    case 'entry-detail':
-      return result.kind === 'entry-detail'
-        && result.projection.entryId === view.entryId
-        && (result.projection.presentation === 'opening-preset') === (view.collection === 'opening-presets')
-        && (
-          result.projection.presentation !== 'source'
-            ? view.offset === 0
-            : result.projection.page.offset === view.offset
-        );
-    case 'style-detail':
-      return result.kind === 'style-detail'
-        && result.projection.path === view.path
-        && result.projection.page.offset === view.offset;
-  }
 }
 
 export function useReleaseDocumentController(
@@ -217,7 +168,7 @@ export function useReleaseDocumentController(
     loadLifetime.current = lifetime;
     setViewError(false);
     setLoadState({ status: 'loading', overview: null });
-    lifetime.await(portCall((signal) => releaseContent.open(packageId, version, { signal })), (outcome) => {
+    lifetime.await(portStep((signal) => releaseContent.open(packageId, version, { signal })), (outcome) => {
       if (epoch !== requestEpoch.current) return;
       if (outcome.kind === 'failed') {
         const { error } = outcome;
@@ -277,7 +228,7 @@ export function useReleaseDocumentController(
       }
       onSettled?.();
     });
-    read.await(portCall((signal) => releaseContent.query(packageId, version, view, { signal })).pipe(
+    read.await(portStep((signal) => releaseContent.query(packageId, version, view, { signal })).pipe(
       Effect.ensuring(finish),
     ), (outcome) => {
       // The read's fiber has ended: detach its lifetime from the load's, or
@@ -293,10 +244,7 @@ export function useReleaseDocumentController(
         return;
       }
       const result = outcome.value;
-      if (
-        viewEpochs.current[expected] !== epoch
-        || !matchesRequestedView(result, view, packageId, version)
-      ) return;
+      if (viewEpochs.current[expected] !== epoch) return;
 
       if (result.kind === 'entries') setEntryPage(result.projection);
       if (result.kind === 'assets') {
@@ -316,12 +264,6 @@ export function useReleaseDocumentController(
   };
 
   const overview = loadState.status === 'ready' ? loadState.overview : null;
-  const visibleEntryPage = overview
-    ? entryPage ?? initialEntryPage(overview)
-    : null;
-  const visibleStylePage = overview
-    ? stylePage ?? initialStylePage(overview)
-    : null;
 
   const showReadmeContinuation = (offset: number): void => {
     setReadmeOffsets([offset]);
@@ -442,8 +384,7 @@ export function useReleaseDocumentController(
 
   /**
  * Fill remaining asset pages from the first missing slot, deduplicating in-flight reads and respecting
- * cancellation. The full inventory is capped at 100; an overview with its initial page needs at most one further
- * read.
+ * cancellation.
  */
   const ensureAssetItems = (): void => {
     const lifecycle = loadLifetime.current;
@@ -472,8 +413,8 @@ export function useReleaseDocumentController(
     loadState,
     overview,
     viewError,
-    visibleEntryPage,
-    visibleStylePage,
+    entryPage,
+    stylePage,
     assetSlots,
     readmePage,
     entryDetail,

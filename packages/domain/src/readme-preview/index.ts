@@ -1,12 +1,11 @@
 import type { Nodes, Root } from 'mdast';
+import { utf8Prefix } from '@daoyuan/schema/text';
 import { workshopMarkdownParser } from '@daoyuan/domain/dymod/markdown-segments';
 
 import {
   MAX_SAFE_MARKDOWN_AST_NODES,
   MAX_README_PREVIEW_BYTES,
 } from './limits';
-
-const utf8Encoder = new TextEncoder();
 
 function countNodes(node: Nodes | Root): number {
   return 1 + ('children' in node
@@ -24,9 +23,8 @@ export function createReadmePreview(source: string | null): Readonly<{
   previewTruncated: boolean;
 }> {
   if (source === null) return Object.freeze({ preview: null, previewTruncated: false });
-  const { read } = utf8Encoder.encodeInto(source, new Uint8Array(Math.min(source.length * 3, MAX_README_PREVIEW_BYTES)));
-  const byteTruncated = read < source.length;
-  const prefix = source.slice(0, read);
+  const prefix = utf8Prefix(source, MAX_README_PREVIEW_BYTES);
+  const byteTruncated = prefix.length < source.length;
 
   const tree = workshopMarkdownParser.parse(prefix) as Root;
   let acceptedNodes = 1;

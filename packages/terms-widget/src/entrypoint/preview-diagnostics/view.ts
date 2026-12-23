@@ -2,13 +2,13 @@ import { classifyClipboardFailure, recordClipboardFailure, type ClipboardFailure
 import { termWidgetText } from '../../messages';
 import { z } from 'zod';
 import { systemTimers, windowTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
+import { PREVIEW_DIAGNOSTICS_MARKER } from './marker';
 import {
   concludePreviewDiagnostics,
   formatPreviewDiagnosticsReport,
   type PreviewDiagnosticsSnapshot,
 } from './model';
 
-const PREVIEW_DIAGNOSTICS_MARKER = 'data-daoyuan-term-preview-diagnostics';
 const PREVIEW_DIAGNOSTICS_BUBBLE_ID = 'dao-term-preview-diagnostics-bubble';
 const PREVIEW_DIAGNOSTICS_PANEL_ID = 'dao-term-preview-diagnostics-panel';
 export const PREVIEW_DIAGNOSTICS_STYLE_ID = 'dao-term-preview-diagnostics-style';

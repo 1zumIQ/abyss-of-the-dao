@@ -8,6 +8,7 @@ import {
   workshopPackageNameOf,
   workshopPackageTypeOf,
   workshopPublisherIdOf,
+  type WorkshopPackageType,
 } from '@daoyuan/content/workshop-identity';
 import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts';
 
@@ -20,19 +21,17 @@ import {
   packageSummarySchema,
   packageTitleSchema,
   packageIdSchemaV1,
+  stylePathSchemaV1,
 } from '@daoyuan/domain/mod-content/primitives';
-import {
-  assertNoLegacyInlineEntryContent,
-  draftStylePathSchemaV1,
-} from '@daoyuan/domain/mod-content/draft';
+import { assertNoLegacyInlineEntryContent } from '@daoyuan/domain/mod-content/draft';
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
 import {
   packageIdentitySchemaV1,
   packageTypeSchemaV1,
   packageVersionSchema,
-  semverRangeSchema,
 } from '@daoyuan/domain/mod-content/manifest';
+import { semverRangeSchema } from '@daoyuan/domain/mod-content/semver-policy';
 import {
   workshopPatchedEntryContentSchema,
   workshopRuntimeContentIssues,
@@ -43,6 +42,7 @@ import {
   byWorkshopEntryContentVersionAsCurrent,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryOrderingShapeAt,
+  workshopPackageOrderingSchemaAt,
   workshopEntryUnion,
   type WorkshopEntryContentVersion,
   type WorkshopReleasedReplacementEntry,
@@ -62,6 +62,7 @@ import {
 } from './validation-snapshot';
 import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
 import { evaluateWorkshopEntryPatch, type WorkshopEntryPatchJson, type WorkshopEntryEdits } from '@daoyuan/domain/entry-patch';
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { submissionEntry } from './kinds';
 import { readLegacyEntryContentRecord } from './legacy-entry-content-storage';
 
@@ -70,15 +71,35 @@ export type SubmissionOriginalRequest = Readonly<{
   submissionId: string;
   target: WorkshopReleasedReplacementEntry['target'];
 }>;
+/** The exact original a replacement patches: its target at one owner version, as published Entry Content of its kind. */
+export type ReplacementOriginal = Readonly<{
+  kind: WorkshopEntryKind;
+  ownerVersion: string;
+  content: WorkshopEntryPatchJson;
+}>;
+/** One entry an exact owner version offers as a replacement target. */
+export type ReplacementTargetEntry = Readonly<{
+  entryId: string;
+  kind: WorkshopEntryKind;
+  label: string;
+}>;
+/** Why an exact original cannot be read. */
+export type ReplacementOriginalUnavailableReason =
+  /** The owner has no available release or card version of that exact version. */
+  | 'owner-version-unavailable'
+  /** The owner version has no entry of that ID. */
+  | 'target-missing'
+  /** The entry is itself a replacement of another owner's entry, which no replacement may target. */
+  | 'target-is-replacement';
 export type SubmissionOriginal =
-  | Readonly<{ status: 'available'; kind: WorkshopEntryKind; ownerVersion: string; content: WorkshopEntryPatchJson }>
+  | Readonly<{ status: 'available' }> & ReplacementOriginal
   | Readonly<{ status: 'unavailable' }>;
 export type SubmissionOriginalReader = (request: SubmissionOriginalRequest) => Promise<SubmissionOriginal>;
 
 /** Validation and both review paths evaluate the same frozen original and report failures separately. */
 export function evaluateSubmissionReplacement<Kind extends WorkshopEntryKind>(
   entry: WorkshopEntryEdits & Readonly<{ type: Kind }>,
-  original: Readonly<{ kind: WorkshopEntryKind; ownerVersion: string; content: WorkshopEntryPatchJson }>,
+  original: ReplacementOriginal,
   bodyHashes?: Map<string, string>,
 ) {
   // The reader verified the card binding or decoded the release at its published version.
@@ -109,7 +130,7 @@ const submissionEntrySchemaV1 = workshopEntryUnion(1, 'released');
  * The shipped SubmissionContent envelope versions. Each keeps its
  * `data.assets` members in `submissionAssetSchemaV1`.
  */
-const submissionContentSchemaVersionSchema = z.union([
+export const submissionContentSchemaVersionSchema = z.union([
   z.literal(1),
   z.literal(2),
   z.literal(3),
@@ -162,10 +183,10 @@ export const submissionContentDataSchemaV1 = z.object({
   ),
   ordering: z.strictObject({
     ...workshopEntryOrderingShapeAt(1),
-    styleOrder: z.array(draftStylePathSchemaV1),
+    styleOrder: z.array(stylePathSchemaV1),
   }),
   readme: normalizedTextSchema.nullable(),
-  styles: z.record(draftStylePathSchemaV1, normalizedTextSchema),
+  styles: z.record(stylePathSchemaV1, normalizedTextSchema),
   assets: z.record(assetIdSchema, submissionAssetSchemaV1),
 });
 
@@ -204,22 +225,24 @@ export const submissionContentDataSchemaV2 = submissionContentDataSchemaV1.exten
 }).superRefine(refineSubmissionRuntimeContent);
 export const submissionContentEnvelopeSchemaV2 = createEnvelopeSchema(2, submissionContentDataSchemaV2);
 
+/** The members v3 and v4 share; only their entries differ. */
+function taggedSubmissionShapeAt<V extends WorkshopEntryContentVersion>(version: V) {
+  return {
+    dependencies: z.record(workshopNormalizedLabelSchema, semverRangeSchema),
+    contentVersion: z.literal(version),
+    openingPresets: openingPresetContentMapSchema,
+    ordering: workshopPackageOrderingSchemaAt(version),
+  };
+}
+
 /**
  * SubmissionContent v3 tags the entry-content version of its released entries
  * and entry orderings.
  */
 function submissionContentDataSchemaAt<V extends WorkshopEntryContentVersion>(version: V) {
   return submissionContentDataSchemaV1.extend({
-    dependencies: z.record(workshopNormalizedLabelSchema, semverRangeSchema),
-    contentVersion: z.literal(version),
+    ...taggedSubmissionShapeAt(version),
     entries: z.record(entryIdSchema, workshopEntryUnion(version, 'released')),
-    openingPresets: openingPresetContentMapSchema,
-    // Typed over every version, so the refinements accept each member.
-    ordering: z.strictObject({
-      ...workshopEntryOrderingShapeAt<WorkshopEntryContentVersion>(version),
-      styleOrder: z.array(draftStylePathSchemaV1),
-      openingPresetOrder: z.array(entryIdSchema),
-    }),
   }).superRefine(refineSubmissionRuntimeContent).superRefine(refineSubmissionReplacementOwners);
 }
 export const submissionContentEnvelopeSchemaV3 = createEnvelopeSchema(
@@ -246,15 +269,8 @@ export const submissionContentReaderSchemaV3 = createEnvelopeSchema(3, byWorksho
  */
 function submissionContentDataSchemaV4At<V extends WorkshopEntryContentVersion>(version: V) {
   return submissionContentDataSchemaV1.extend({
-    dependencies: z.record(workshopNormalizedLabelSchema, semverRangeSchema),
-    contentVersion: z.literal(version),
+    ...taggedSubmissionShapeAt(version),
     entries: z.record(entryIdSchema, workshopAuthoringEntryUnion(version, 'released')),
-    openingPresets: openingPresetContentMapSchema,
-    ordering: z.strictObject({
-      ...workshopEntryOrderingShapeAt<WorkshopEntryContentVersion>(version),
-      styleOrder: z.array(draftStylePathSchemaV1),
-      openingPresetOrder: z.array(entryIdSchema),
-    }),
   }).superRefine(refineSubmissionRuntimeContent).superRefine(refineSubmissionReplacementOwners);
 }
 export const submissionContentEnvelopeSchemaV4 = createEnvelopeSchema(
@@ -363,25 +379,21 @@ type StoredSubmissionProjectionSource = Pick<
   'packageId' | 'packageType' | 'draft' | 'assetSources'
 >;
 
-function packageIdentity(source: SubmissionProjectionSource | StoredSubmissionProjectionSource): unknown {
-  const { draft } = source;
-  if (source.packageType === 'dlc') {
-    return {
-      type: 'dlc',
-      id: source.packageId,
-      name: workshopPackageNameOf(source.packageId),
-      version: draft.data.version,
-      displayName: draft.data.displayName,
-    };
-  }
-  return {
-    type: 'mod',
-    id: source.packageId,
-    name: workshopPackageNameOf(source.packageId),
-    version: draft.data.version,
-    displayName: draft.data.displayName,
-    publisherId: workshopPublisherIdOf(source.packageId),
+/** The package identity a Draft submits, not yet validated: a Draft may still be incomplete. */
+export function draftPackageIdentity({ packageId, packageType, draft }: Readonly<{
+  packageId: string;
+  packageType: WorkshopPackageType;
+  draft: Readonly<{ version: string; displayName: string }>;
+}>) {
+  const identity = {
+    id: packageId,
+    name: workshopPackageNameOf(packageId),
+    version: draft.version,
+    displayName: draft.displayName,
   };
+  return packageType === 'dlc'
+    ? { type: 'dlc' as const, ...identity }
+    : { type: 'mod' as const, ...identity, publisherId: workshopPublisherIdOf(packageId) };
 }
 
 export type SubmissionProjectionIssue = Readonly<{
@@ -393,15 +405,10 @@ export type SubmissionProjectionIssue = Readonly<{
 // Mutable direct callers receive a fresh projection on every call.
 const frozenValidationSnapshotProjections = new WeakMap<object, SubmissionContentProjection>();
 
-function freezeCachedProjection(value: unknown): void {
-  if (value === null || typeof value !== 'object') return;
-  Object.values(value).forEach(freezeCachedProjection);
-  Object.freeze(value);
-}
-
-type SubmissionContentProjection =
-  | Readonly<{ success: true; data: SubmissionContentData }>
+type SubmissionProjection<Data> =
+  | Readonly<{ success: true; data: Data }>
   | Readonly<{ success: false; issues: readonly SubmissionProjectionIssue[] }>;
+type SubmissionContentProjection = SubmissionProjection<SubmissionContentData>;
 
 function submissionContentCandidate(
   source: SubmissionProjectionSource | StoredSubmissionProjectionSource,
@@ -409,7 +416,7 @@ function submissionContentCandidate(
   const { data: draft } = source.draft;
   // The owning output schema clones these borrowed fields during parsing.
   return {
-    package: packageIdentity(source),
+    package: draftPackageIdentity({ ...source, draft }),
     summary: draft.summary,
     tags: draft.tags,
     dependencies: draft.dependencies,
@@ -433,24 +440,23 @@ function submissionContentCandidate(
   };
 }
 
+function projectSubmissionContent<Data>(
+  source: SubmissionProjectionSource | StoredSubmissionProjectionSource,
+  schema: z.ZodType<Data>,
+): SubmissionProjection<Data> {
+  const parsed = schema.safeParse(submissionContentCandidate(source));
+  return parsed.success
+    ? Object.freeze({ success: true, data: parsed.data })
+    : deepFreeze({
+      success: false,
+      issues: parsed.error.issues.map((issue) => ({ path: [...issue.path], message: issue.message })),
+    });
+}
+
 export function projectAuthoringDraftToSubmissionContent(
   source: SubmissionProjectionSource,
 ): SubmissionContentProjection {
-  const { data: draft } = source.draft;
-  const parsed = submissionContentDataSchema.safeParse(submissionContentCandidate(source));
-  if (parsed.success) {
-    return Object.freeze({ success: true, data: parsed.data });
-  }
-  const issues: SubmissionProjectionIssue[] = parsed.error.issues.map((issue) => Object.freeze({
-    path: [...issue.path], message: issue.message,
-  }));
-  // Object-level Zod refinements do not run after an invalid entry member.
-  // Preserve the independently knowable dependency error in the all-findings projection.
-  if (Object.keys(draft.entries).length > 0 && Object.keys(draft.dependencies).length === 0
-    && !issues.some((issue) => issue.path[0] === 'dependencies')) {
-    issues.push({ path: ['dependencies'], message: 'Runtime content must declare a dependency path' });
-  }
-  return Object.freeze({ success: false, issues: Object.freeze(issues) });
+  return projectSubmissionContent(source, submissionContentDataSchema);
 }
 
 /**
@@ -468,7 +474,7 @@ export function projectValidationSnapshotToSubmissionContent(
   const projection = projectAuthoringDraftToSubmissionContent(snapshot);
   if (!reusable) return projection;
 
-  freezeCachedProjection(projection);
+  if (projection.success) deepFreeze(projection.data);
   frozenValidationSnapshotProjections.set(snapshot, projection);
   return projection;
 }
@@ -481,16 +487,6 @@ export function projectValidationSnapshotToSubmissionContent(
  */
 export function projectStoredValidationSnapshotToSubmissionContent(
   snapshot: StoredValidationSnapshotData,
-):
-  | Readonly<{ success: true; data: StoredSubmissionContentData }>
-  | Readonly<{ success: false; issues: readonly SubmissionProjectionIssue[] }> {
-  const parsed = storedSubmissionContentDataSchema.safeParse(submissionContentCandidate(snapshot));
-  return parsed.success
-    ? Object.freeze({ success: true, data: parsed.data })
-    : Object.freeze({
-      success: false,
-      issues: Object.freeze(parsed.error.issues.map((issue) => Object.freeze({
-        path: [...issue.path], message: issue.message,
-      }))),
-    });
+): SubmissionProjection<StoredSubmissionContentData> {
+  return projectSubmissionContent(snapshot, storedSubmissionContentDataSchema);
 }

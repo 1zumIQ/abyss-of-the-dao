@@ -18,7 +18,7 @@ vi.mock('@daoyuan/auth/server/principal', () => ({
 }));
 
 const environment = Object.freeze({
-  VERCEL_ENV: 'preview',
+  DAOYUAN_ENVIRONMENT: 'preview',
   CONSUMER_SUBJECT_HMAC_SECRET: Buffer.alloc(32, 7).toString('base64'),
 });
 const resource = Object.freeze({
@@ -175,7 +175,7 @@ describe('artifact consumer authentication composition', () => {
     const profileId = '01890d57-02d8-7cc1-98a1-123456789abc';
     const verifyOperator = vi.fn<ArtifactConsumerOperatorVerifier>(() => ({
       kind: 'verified',
-      profileId,
+      consumerIdentity: `workshop-operator:${profileId}`,
     }));
     const dpopVerifier = vi.fn<ArtifactConsumerDpopVerifier>();
     const operatorRequest = request({ Authorization: 'Bearer operator-token' });

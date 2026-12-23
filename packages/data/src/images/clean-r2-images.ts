@@ -4,8 +4,8 @@ import { promisify } from 'node:util';
 import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 
-import { catalogDataPackageRoot, catalogDataPath } from '@daoyuan/data/paths';
-import type { ImageAssetManifest } from '@daoyuan/data/image-manifest';
+import { catalogDataPackageRoot } from '@daoyuan/data/paths';
+import { IMAGE_BUCKET, IMAGE_NAMESPACE, type ImageAssetManifest } from '@daoyuan/data/image-manifest';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
@@ -15,9 +15,6 @@ const execFileAsync = promisify(execFile);
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
-const DEFAULT_BUCKET = 'daoyuan';
-export const DEFAULT_IMAGE_CLEANUP_DIRECTORY = 'characters/images/v1';
-const DEFAULT_DIRECTORY = DEFAULT_IMAGE_CLEANUP_DIRECTORY;
 const IMAGE_DIRECTORY_ROOT = 'characters/images';
 const CLOUDFLARE_API_BASE_URL = 'https://api.cloudflare.com/client/v4';
 
@@ -81,9 +78,6 @@ export interface ImageCleanupResult extends ImageCleanupPlan {
   deletedKeys: string[];
 }
 
-/** The checked-in manifest whose keys cleanup retains. */
-export const IMAGE_ASSET_CLEANUP_MANIFEST_PATH = catalogDataPath('data', 'catalog', 'image-assets.json');
-
 function isWithinImageDirectoryRoot(directory: string): boolean {
   return directory === IMAGE_DIRECTORY_ROOT
     || directory.startsWith(`${IMAGE_DIRECTORY_ROOT}/`);
@@ -124,7 +118,7 @@ function manifestKeys(manifest: ImageAssetManifest): Set<string> {
 
 export function createImageCleanupPlan({
   manifest,
-  directory: rawDirectory = DEFAULT_DIRECTORY,
+  directory: rawDirectory = IMAGE_NAMESPACE,
   objectKeys,
 }: {
   manifest: ImageAssetManifest;
@@ -146,7 +140,7 @@ export function createImageCleanupPlan({
 
 export function cleanUnusedImageAssets({
   manifest,
-  directory = DEFAULT_DIRECTORY,
+  directory = IMAGE_NAMESPACE,
   apply = false,
   listObjects,
   deleteObject,
@@ -202,16 +196,15 @@ const readWranglerAuthToken = Effect.fn('data.read-wrangler-auth-token')(functio
 });
 
 const resolveCloudflareAccountId = Effect.fn('data.resolve-cloudflare-account-id')(function* (
-  explicitAccountId: string | undefined,
   environment: Environment,
 ): Effect.fn.Return<string, unknown> {
-  const configuredAccountId = explicitAccountId ?? environment.CLOUDFLARE_ACCOUNT_ID;
+  const configuredAccountId = environment.CLOUDFLARE_ACCOUNT_ID;
   if (configuredAccountId) return accountIdSchema.parse(configuredAccountId);
 
   const { accounts } = wranglerWhoAmISchema.parse((yield* readWranglerJson('whoami', environment)));
   if (accounts.length !== 1) {
     return yield* Effect.fail(new Error(
-      'Wrangler has access to multiple Cloudflare accounts; pass --account-id explicitly',
+      'Wrangler has access to multiple Cloudflare accounts; set CLOUDFLARE_ACCOUNT_ID',
     ));
   }
   return accounts[0]!.id;
@@ -253,35 +246,29 @@ const R2_REQUEST_TIMEOUT_MS = 30_000;
 
 /** The R2 object client cleanup lists and deletes through, authenticated like Wrangler. */
 export function createImageCleanupR2Client({
-  accountId: explicitAccountId,
-  bucket = DEFAULT_BUCKET,
   environment,
 }: {
-  accountId?: string;
-  bucket?: string;
   environment: Environment;
 }): Promise<ReturnType<typeof createR2Client>> {
   return runPromise(Effect.gen(function* () {
     const [accountId, token] = yield* Effect.all([
-      resolveCloudflareAccountId(explicitAccountId, environment),
+      resolveCloudflareAccountId(environment),
       readWranglerAuthToken(environment),
     ], { concurrency: 'unbounded' });
-    return createR2Client({ accountId, bucket, token });
+    return createR2Client({ accountId, token });
   }));
 }
 
 function createR2Client({
   accountId,
-  bucket,
   token,
 }: {
   accountId: string;
-  bucket: string;
   token: string;
 }) {
   const objectsUrl = `${
     CLOUDFLARE_API_BASE_URL
-  }/accounts/${accountId}/r2/buckets/${encodeURIComponent(bucket)}/objects`;
+  }/accounts/${accountId}/r2/buckets/${encodeURIComponent(IMAGE_BUCKET)}/objects`;
   const headers = { Authorization: `Bearer ${token}` };
 
   return {

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { AgentProvider } from '@daoyuan/agent-runtime/settings';
+import { agentAccessThroughGateway, type AgentProvider } from '@daoyuan/agent-runtime/settings';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -88,8 +88,4 @@ export function agentCredentialAvailable(
   return runPromise(agentAccessThroughGateway(provider.access)
     ? Effect.sync(() => env.AI !== undefined && agentGatewayId(env, access, provider) !== null)
     : Effect.map(readProviderKey(env, access, provider), (key) => key !== null));
-}
-
-function agentAccessThroughGateway(access: AgentProvider['access']): boolean {
-  return access === 'ai-gateway' || access === 'ai-gateway-anthropic' || access === 'ai-gateway-openai';
 }

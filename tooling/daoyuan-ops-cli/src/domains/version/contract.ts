@@ -1,4 +1,5 @@
 import { switchFlag } from '@daoyuan/cli/operation';
+import { cardComponentProfileSchema, cardCoreVersionSchema, seriesKeySchema } from '@daoyuan/content/versioning/card-identity';
 import { z } from 'zod';
 
 import { defineOperationContract, inCli, inProvision } from '../../kernel/operation';
@@ -13,8 +14,8 @@ import { defineOperationContract, inCli, inProvision } from '../../kernel/operat
 const catalog = inProvision('catalogVersions');
 const cards = inProvision('cardVersions');
 
-const coreVersion = z.string().regex(/^\d+\.\d+\.\d+$/u, 'Expected an exact major.minor.patch version');
-const series = z.string().regex(/^v\d+$/u, 'Expected a series key such as v55');
+const coreVersion = cardCoreVersionSchema;
+const series = seriesKeySchema;
 const card = z.string().min(1).describe('PNG or JSON card, absolute or relative to the repository root');
 const reviewed = z.string().regex(/^sha256:[0-9a-f]{64}$/u).optional()
   .describe('The reviewDigest of compatibility facts a maintainer has reviewed and accepts');
@@ -85,7 +86,7 @@ export const versionRegisterContract = defineOperationContract({
     formalName: z.string().min(1).optional()
       .describe('Formal name; must equal the source data.name (the default), and lets a plan precede extraction'),
     aliases: z.array(z.string().min(1)).optional().describe('Additional exact names'),
-    profile: z.enum(['base', 'treasure', 'expanded']).optional().describe('Reviewed Manifest component profile (default: inherited)'),
+    profile: cardComponentProfileSchema.optional().describe('Reviewed Manifest component profile (default: inherited)'),
     inheritsFrom: coreVersion.optional().describe('Reviewed identity ancestor (default: --from)'),
     characterPools: capability.describe('Reviewed character-pool capability (default: inherited)'),
     opening: capability.describe('Reviewed opening capability (default: inherited)'),

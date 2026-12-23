@@ -14,6 +14,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@daoyuan/ui/input-
 import { Separator } from '@daoyuan/ui/separator';
 import { DrawerClose } from '@daoyuan/ui/drawer';
 import { FilterSheet, FilterSheetSection } from '@daoyuan/ui/filter-sheet';
+import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@daoyuan/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@daoyuan/ui/toggle-group';
 import { cn } from '@daoyuan/ui/cn';
@@ -36,6 +37,7 @@ import {
   PortraitVariantButton,
   SpecialPortraitButton,
 } from "./GalleryQuickToggles";
+import type { ApplauseReadState } from '@daoyuan/applause/domain';
 import { GalleryFilterPanelToggle } from "./GalleryFilterPanelToggle";
 
 export interface FilterPanelProps {
@@ -46,7 +48,7 @@ export interface FilterPanelProps {
   /** Whether the gallery offers its order modes; a gallery without weekly rankings keeps one order. */
   sortable?: boolean;
   orderMode: GalleryOrderMode;
-  rankingState: 'idle' | 'loading' | 'ready' | 'failed';
+  rankingState: ApplauseReadState;
   onOrderModeChange: (value: GalleryOrderMode) => void;
   portraitPreferences: PortraitPreferences;
   onPortraitPreferenceChange: (variant: AlternatePortraitVariant, enabled: boolean) => void;
@@ -107,7 +109,7 @@ export function FilterPanel(props: FilterPanelProps) {
   }, []);
 
   function handleScrollToTop() {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   }
 
   return (

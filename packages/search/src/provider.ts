@@ -6,6 +6,9 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { fork, runPromise } from '@daoyuan/effect-kit/run';
 import type { SearchHit } from '@daoyuan/search/ranking';
 
+/** Why a search has no answer: its resources are no longer published, or reading them failed. */
+export type SearchUnavailableReason = 'stale-resource' | 'provider-failed';
+
 export type SearchOutcome<
   TKey extends string,
   TProvider extends string,
@@ -17,7 +20,7 @@ export type SearchOutcome<
     }>
   | Readonly<{
       status: 'unavailable';
-      reason: 'stale-resource' | 'provider-failed';
+      reason: SearchUnavailableReason;
     }>;
 
 export type SearchOptions = Readonly<{ includeContent?: boolean }>;
@@ -35,10 +38,10 @@ export interface SearchProvider<
 }
 
 export class SearchResourceUnavailableError extends Error {
-  readonly reason: 'stale-resource' | 'provider-failed';
+  readonly reason: SearchUnavailableReason;
 
   constructor(
-    reason: 'stale-resource' | 'provider-failed',
+    reason: SearchUnavailableReason,
     message: string,
     options?: ErrorOptions,
   ) {
@@ -50,7 +53,7 @@ export class SearchResourceUnavailableError extends Error {
 
 export function searchUnavailableReason(
   error: unknown,
-): 'stale-resource' | 'provider-failed' {
+): SearchUnavailableReason {
   return error instanceof SearchResourceUnavailableError
     ? error.reason
     : 'provider-failed';

@@ -1,7 +1,8 @@
 import { defineOperation } from '../../../kernel/operation';
 import { readDraftEditor } from '../client';
 import { WORKSHOP_VALIDATION_WAIT_MS, workshopDraftValidateContract } from '../contract';
-import { describeRun, operatorClient, validateRevision } from '../stages';
+import { operatorClient } from '../../auth/operator-client';
+import { describeRun, validateRevision } from '../stages';
 import * as Effect from 'effect/Effect';
 import { step } from '../../../kernel/step';
 

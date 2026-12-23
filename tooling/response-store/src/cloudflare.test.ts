@@ -13,7 +13,7 @@ const accountId = 'a'.repeat(32);
 function client(responses: Record<string, unknown>, requests: Request[] = []) {
   return createCloudflareClient({
     accountId,
-    token: 'test-token',
+    apiToken: 'test-token',
     async fetch(input, init) {
       const request = new Request(input, init);
       requests.push(request);
@@ -113,7 +113,7 @@ describe('Response Store retention Cloudflare adapter', () => {
       const sent: AbortSignal[] = [];
       const bucket = createCloudflareClient({
         accountId,
-        token: 'test-token',
+        apiToken: 'test-token',
         runner: test.runner,
         async fetch(_input, init) {
           const signal = init!.signal!;
@@ -155,7 +155,7 @@ describe('Response Store retention Cloudflare adapter', () => {
   it('names a non-JSON body as unexpected and keeps the cause of a body that breaks off', async () => {
     const html = createCloudflareClient({
       accountId,
-      token: 'test-token',
+      apiToken: 'test-token',
       fetch: async () => new Response('<html>', { status: 502 }),
     }).bucket('cache');
     await expect(html.list({ prefix: 'runtime-cache/' })).rejects.toThrow(
@@ -165,7 +165,7 @@ describe('Response Store retention Cloudflare adapter', () => {
     const broken = new TypeError('terminated');
     const cut = createCloudflareClient({
       accountId,
-      token: 'test-token',
+      apiToken: 'test-token',
       fetch: async () => new Response(new ReadableStream({
         start(controller) {
           controller.error(broken);

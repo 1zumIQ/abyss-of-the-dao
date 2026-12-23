@@ -57,7 +57,7 @@ import {
   readEntryContentAttachmentReplay,
 } from './drizzle-entry-content-attachment';
 import { createDrizzleWorkshopEntryContentPersistence } from './drizzle-entry-content-persistence';
-import { normalizeWorkshopImage } from './image-normalizer';
+import { normalizeWorkshopImage } from '../../testing/image-normalizer';
 import { createWorkshopImageNormalizationOperations } from './normalization-operations';
 import { unwrapImagePersistenceResult } from './operation-primitives';
 import { createWorkshopImageUploadOperations } from './upload-operations';
@@ -225,7 +225,7 @@ type ImageSourceBytes = Readonly<{
   bytes: Uint8Array;
   mediaType: WorkshopSourceImageMediaType;
 }>;
-type NormalizeCommand = Readonly<{ schemaVersion: 1; data: { uploadIntentId: string } }>;
+type NormalizeCommand = Readonly<{ uploadIntentId: string }>;
 
 function createAssetTestOperations(options: AssetTestOperationsOptions) {
   const now = options.now ?? (() => new Date());
@@ -249,7 +249,7 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
     async withExistingActor(request, callback) {
       const resolvedActor = requestActor(request);
       const result = await inTransaction(transaction => callback(resolvedActor, transaction));
-      return { actor: resolvedActor, created: false, lookupKeyRotated: false, result };
+      return { actor: resolvedActor, result };
     },
     async withMutationActor(request, mutation) {
       const resolvedActor = requestActor(request);
@@ -257,8 +257,6 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
       if (decision.status === 'rollback') throw decision.error;
       return {
         actor: resolvedActor,
-        created: false,
-        lookupKeyRotated: false,
         result: decision.value,
       };
     },
@@ -306,7 +304,7 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
       return normalizationPersistence.claimNormalization(transaction, {
         actor: uploadActor,
         environment: 'preview',
-        uploadIntentId: command.data.uploadIntentId,
+        uploadIntentId: command.uploadIntentId,
         claimedAt,
         receivedByteLength: source.bytes.byteLength,
         receivedMediaType: source.mediaType,
@@ -318,7 +316,7 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
         {
           actor: uploadActor,
           environment: 'preview',
-          uploadIntentId: command.data.uploadIntentId,
+          uploadIntentId: command.uploadIntentId,
           authorizedAt: now(),
         },
       )).then(unwrapImagePersistenceResult);
@@ -498,19 +496,16 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
       now: () => new Date(currentTime),
     });
     const command = {
-      schemaVersion: 1 as const,
-      data: {
-        draftId,
-        clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37134',
-        declaredByteLength: 1_024,
-        declaredMediaType: 'image/png' as const,
-      },
+      draftId,
+      clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37134',
+      declaredByteLength: 1_024,
+      declaredMediaType: 'image/png' as const,
     };
 
     const begun = await service.beginUpload(adminActor, command);
     await expect(service.beginUpload(otherActor, {
       ...command,
-      data: { ...command.data, clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37135' },
+      clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37135',
     })).rejects.toMatchObject({ code: 'DRAFT_NOT_EDITABLE' });
     await expect(database.query(`
       select i.owner_profile_id, owner.private_blob_reserved_bytes as owner_reserved,
@@ -561,13 +556,10 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
       now: () => new Date(currentTime),
     });
     const command = {
-      schemaVersion: 1 as const,
-      data: {
-        draftId,
-        clientRequestId,
-        declaredByteLength: 1_024,
-        declaredMediaType: 'image/png' as const,
-      },
+      draftId,
+      clientRequestId,
+      declaredByteLength: 1_024,
+      declaredMediaType: 'image/png' as const,
     };
 
     const begun = await service.beginUpload(actor, command);
@@ -584,10 +576,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
       },
       expiryOutboxId,
     });
-    await expect(service.authorizeNormalization(actor, {
-      schemaVersion: 1,
-      data: { uploadIntentId: replayUploadIntentId },
-    })).resolves.toEqual({
+    await expect(service.authorizeNormalization(actor, { uploadIntentId: replayUploadIntentId })).resolves.toEqual({
       uploadIntentId: replayUploadIntentId,
       declaredByteLength: 1_024,
       declaredMediaType: 'image/png',
@@ -690,13 +679,10 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
       ] as const;
       for (const [uploadActor, uploadDraftId, expectedIntentId, requestId] of uploads) {
         const begun = await service.beginUpload(uploadActor, {
-          schemaVersion: 1,
-          data: {
-            draftId: uploadDraftId,
-            clientRequestId: requestId,
-            declaredByteLength: 1,
-            declaredMediaType: 'image/png',
-          },
+          draftId: uploadDraftId,
+          clientRequestId: requestId,
+          declaredByteLength: 1,
+          declaredMediaType: 'image/png',
         });
         expect(begun.data.uploadIntentId).toBe(expectedIntentId);
       }
@@ -704,7 +690,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
         (transaction) => service.claimNormalization(
           uploadActor,
           transaction,
-          { schemaVersion: 1, data: { uploadIntentId: claimedUploadIntentId } },
+          { uploadIntentId: claimedUploadIntentId },
           source,
         ),
       );
@@ -717,7 +703,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
       // Two processing images across owners fill the global bound.
       await expect(service.normalizeUpload(
         thirdActor,
-        { schemaVersion: 1, data: { uploadIntentId: rejectedUploadIntentId } },
+        { uploadIntentId: rejectedUploadIntentId },
         source,
       )).rejects.toMatchObject({ code: 'NORMALIZATION_CAPACITY_EXCEEDED' });
       const rejected = await database.query<{
@@ -795,18 +781,15 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
       now: () => new Date(currentTime),
     });
     await service.beginUpload(actor, {
-      schemaVersion: 1,
-      data: {
-        draftId,
-        clientRequestId,
-        declaredByteLength: source.byteLength,
-        declaredMediaType: 'image/png',
-      },
+      draftId,
+      clientRequestId,
+      declaredByteLength: source.byteLength,
+      declaredMediaType: 'image/png',
     });
     const claim = await inTransaction((transaction) => service.claimNormalization(
       actor,
       transaction,
-      { schemaVersion: 1, data: { uploadIntentId } },
+      { uploadIntentId },
       { bytes: source, mediaType: 'image/png' },
     ));
     const normalized = await normalizeWorkshopImage({
@@ -913,18 +896,15 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
       now: () => new Date(startedAt),
     });
     const begun = await service.beginUpload(actor, {
-      schemaVersion: 1,
-      data: {
-        draftId,
-        clientRequestId: failureClientRequestId,
-        declaredByteLength: source.byteLength,
-        declaredMediaType: 'image/png',
-      },
+      draftId,
+      clientRequestId: failureClientRequestId,
+      declaredByteLength: source.byteLength,
+      declaredMediaType: 'image/png',
     });
     const claim = await inTransaction((transaction) => service.claimNormalization(
       actor,
       transaction,
-      { schemaVersion: 1, data: { uploadIntentId: begun.data.uploadIntentId } },
+      { uploadIntentId: begun.data.uploadIntentId },
       { bytes: source, mediaType: 'image/png' },
     ));
     const normalized = await normalizeWorkshopImage({
@@ -1044,21 +1024,18 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
       declaredByteLength: source.byteLength,
       declaredMediaType: 'image/png' as const,
     };
-    const begun = await service.beginUpload(actor, { schemaVersion: 1, data: upload });
+    const begun = await service.beginUpload(actor, upload);
     const claim = await inTransaction((transaction) => service.claimNormalization(
       actor,
       transaction,
-      { schemaVersion: 1, data: { uploadIntentId: begun.data.uploadIntentId } },
+      { uploadIntentId: begun.data.uploadIntentId },
       { bytes: source, mediaType: 'image/png' },
     ));
     const normalized = await normalizeWorkshopImage({ bytes: source, declaredMediaType: 'image/png' });
 
     drafts.freeze(draftId);
     const attempt = stage === 'a new upload'
-      ? service.beginUpload(actor, {
-          schemaVersion: 1,
-          data: { ...upload, clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37905' },
-        })
+      ? service.beginUpload(actor, { ...upload, clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37905' })
       : inTransaction((transaction) => service.normalizationPersistence.planNormalizedImage(transaction, {
           claim,
           pathname: buildPrivateImageBlobPathname({
@@ -1096,18 +1073,15 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
         now: () => new Date(startedAt),
       });
       const begun = await service.beginUpload(actor, {
-        schemaVersion: 1,
-        data: {
-          draftId,
-          clientRequestId,
-          declaredByteLength: source.byteLength,
-          declaredMediaType: 'image/png',
-        },
+        draftId,
+        clientRequestId,
+        declaredByteLength: source.byteLength,
+        declaredMediaType: 'image/png',
       });
       const claim = await inTransaction((transaction) => service.claimNormalization(
         actor,
         transaction,
-        { schemaVersion: 1, data: { uploadIntentId } },
+        { uploadIntentId },
         { bytes: source, mediaType: 'image/png' },
       ));
       const normalized = await normalizeWorkshopImage({
@@ -1193,13 +1167,10 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
         now: () => new Date(uploadDeadlineAt),
       });
       await staleService.beginUpload(actor, {
-        schemaVersion: 1,
-        data: {
-          draftId,
-          clientRequestId: staleClientRequestId,
-          declaredByteLength: source.byteLength,
-          declaredMediaType: 'image/png',
-        },
+        draftId,
+        clientRequestId: staleClientRequestId,
+        declaredByteLength: source.byteLength,
+        declaredMediaType: 'image/png',
       });
       const staleClaimedAt = uploadDeadlineAt;
       const staleClaim = await inTransaction(async (transaction) => (
@@ -1295,18 +1266,15 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
         now: () => new Date(staleClaim.uploadDeadlineAt),
       });
       await nextService.beginUpload(actor, {
-        schemaVersion: 1,
-        data: {
-          draftId,
-          clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37146',
-          declaredByteLength: source.byteLength,
-          declaredMediaType: 'image/png',
-        },
+        draftId,
+        clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37146',
+        declaredByteLength: source.byteLength,
+        declaredMediaType: 'image/png',
       });
       await expect(inTransaction((transaction) => nextService.claimNormalization(
         actor,
         transaction,
-        { schemaVersion: 1, data: { uploadIntentId: nextUploadIntentId } },
+        { uploadIntentId: nextUploadIntentId },
         { bytes: source, mediaType: 'image/png' },
       ))).resolves.toMatchObject({ uploadIntentId: nextUploadIntentId });
     });

@@ -94,7 +94,6 @@ function createResolverChannel(kernel: LocalPreviewSolverKernelV1, options: Read
 
 const resolvedKernel: LocalPreviewSolverKernelV1 = {
   solve: async () => ({ status: 'resolved' }),
-  memoryByteLength: () => 65_536,
 };
 
 function failure(solve: Promise<unknown>): Promise<LocalPreviewSolverFailureError> {
@@ -114,7 +113,6 @@ describe('Local Preview nested resolver channel', () => {
     }), { name: 'RuntimeError' });
     const subject = createResolverChannel({
       solve: async () => { throw trap; },
-      memoryByteLength: () => null,
     });
 
     const error = await failure(subject.solve(solverInput));
@@ -198,7 +196,6 @@ describe('Local Preview nested resolver channel', () => {
   it('still resolves a solve whose request and reply cross intact', async () => {
     const subject = createResolverChannel(resolvedKernel);
     await expect(subject.solve(solverInput)).resolves.toEqual({ status: 'resolved' });
-    expect(subject.memoryByteLength()).toBe(65_536);
     subject.dispose?.();
   });
 });

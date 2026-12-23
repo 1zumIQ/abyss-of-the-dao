@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import type { Target } from '@daoyuan/cli/target';
 import { workshopDrizzleSchemaConfig } from '@daoyuan/database/tooling/workshop/drizzle-schema-config';
+import { isLoopbackHostname } from '@daoyuan/schema/origin';
 
 import { postgresDatabaseName, readPostgresUrl } from './postgres-url';
 
@@ -66,7 +67,7 @@ export function resolveWorkshopPostgresConfiguration(
       // The operator pins a direct candidate endpoint. Do not allow URL options
       // to override its host, role, or TLS certificate verification.
       if (invalidOptions || url.searchParams.has('channel_binding')) throw new Error('Unexpected option');
-      const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
+      const local = isLoopbackHostname(url.hostname);
       const mode = url.searchParams.get('sslmode');
       if (!(local && mode === 'disable')) {
         if (mode !== null && mode !== 'require' && mode !== 'verify-full') throw new Error('TLS required');

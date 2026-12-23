@@ -1648,12 +1648,6 @@
   flex-shrink: 0;
 }
 
-/* The item pane scrolls as one when its identity, note and relations leave the entries too little room. */
-.pane[data-detail="item"] {
-  overflow: hidden auto;
-  scrollbar-width: none;
-}
-
 .ihead {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -2598,7 +2592,7 @@
   position: fixed;
   z-index: 1;
   inset-inline: 0;
-  inset-block: calc(var(--mobile-shell-topbar-size, 4rem) + var(--mobile-shell-safe-area-top, 0rem)) 0;
+  inset-block: calc(var(--mobile-shell-topbar-size) + var(--mobile-shell-safe-area-top)) 0;
   display: flex;
   flex-direction: column;
   background: var(--bg);
@@ -2739,8 +2733,8 @@
 
 .phone,
 .phoneSheet {
-  --phone-nav-foot: calc(var(--mobile-shell-tabbar-size, 4.125rem) + var(--mobile-shell-safe-area-bottom, 0rem));
-  --phone-dock-foot: calc(var(--mobile-shell-float-clearance, 0rem) + 0.75rem);
+  --phone-nav-foot: calc(var(--mobile-shell-tabbar-size) + var(--mobile-shell-safe-area-bottom));
+  --phone-dock-foot: calc(var(--mobile-shell-float-clearance) + 0.75rem);
   --phone-map-foot: calc(var(--phone-nav-foot) + var(--phone-dock-foot));
   --phone-half-height: min(calc(var(--phone-nav-foot) + var(--phone-dock-foot) + 22.5rem), calc(100dvh - 8rem));
 }
@@ -2840,8 +2834,8 @@
 
 /* Only the navigation bounds the sheet. Content scrolls behind the floating actions. */
 .phoneSheet {
-  z-index: calc(var(--mobile-shell-z, 40) - 2);
-  block-size: calc(100dvh - var(--mobile-shell-topbar-size, 4rem) - var(--mobile-shell-safe-area-top, 0rem) - 3.25rem);
+  z-index: calc(var(--mobile-shell-z) - 2);
+  block-size: calc(100dvh - var(--mobile-shell-topbar-size) - var(--mobile-shell-safe-area-top) - 3.25rem);
   max-height: none;
   padding-block-end: var(--phone-nav-foot);
   border: 0.0625rem solid var(--line-strong);
@@ -2898,8 +2892,6 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 0.625rem;
-  padding: 0.25rem 1rem 0.625rem;
 }
 
 .phoneSheet__title {
@@ -2911,16 +2903,8 @@
 .phoneSheet__title h2 {
   overflow: hidden;
   margin: 0;
-  font-size: 1.0625rem;
-  font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.phoneSheet__title p {
-  margin: 0;
-  color: var(--text-faint);
-  font-size: var(--text-xs);
 }
 
 /* An item's head: its tile, the name with its type tag, then its version and who made it; a 36px close. */
@@ -2982,15 +2966,11 @@
 
 .phoneSheet__back {
   flex: none;
-  margin-inline-start: -0.5rem;
-  color: var(--gold-bright);
 }
 
 .phoneSheet__tools {
   display: grid;
   flex: none;
-  gap: 0.625rem;
-  padding: 0 1rem 0.625rem;
 }
 
 .phoneSheet__actions {
@@ -3038,17 +3018,17 @@
 @media (max-height: 36rem) {
   .phone[data-sheet="item"] {
     --phone-map-foot: calc(
-      100dvh - var(--mobile-shell-topbar-size, 4rem) - var(--mobile-shell-safe-area-top, 0rem) - 3.25rem
+      100dvh - var(--mobile-shell-topbar-size) - var(--mobile-shell-safe-area-top) - 3.25rem
     );
   }
 
   .phoneSheet {
-    block-size: calc(100dvh - var(--mobile-shell-topbar-size, 4rem) - var(--mobile-shell-safe-area-top, 0rem));
+    block-size: calc(100dvh - var(--mobile-shell-topbar-size) - var(--mobile-shell-safe-area-top));
   }
 
   .phoneSheet[data-size="half"] {
     block-size: calc(
-      100dvh - var(--mobile-shell-topbar-size, 4rem) - var(--mobile-shell-safe-area-top, 0rem) - 3.25rem
+      100dvh - var(--mobile-shell-topbar-size) - var(--mobile-shell-safe-area-top) - 3.25rem
     );
   }
 
@@ -3079,12 +3059,12 @@
   position: fixed;
   z-index: 2;
   inset-inline: 0;
-  inset-block: calc(var(--mobile-shell-topbar-size, 4rem) + var(--mobile-shell-safe-area-top, 0rem)) 0;
+  inset-block: calc(var(--mobile-shell-topbar-size) + var(--mobile-shell-safe-area-top)) 0;
   display: flex;
   flex-direction: column;
   padding-block-end: calc(
-    var(--mobile-shell-tabbar-size, 4.125rem) + var(--mobile-shell-safe-area-bottom, 0rem)
-    + var(--mobile-shell-float-gap, 0.625rem)
+    var(--mobile-shell-tabbar-size) + var(--mobile-shell-safe-area-bottom)
+    + var(--mobile-shell-float-gap)
   );
   background: var(--bg);
 }
@@ -3249,12 +3229,9 @@
 }
 
 .sheet[data-variant="sheet"] .sheet__tools {
+  gap: 0.75rem;
   padding: 0 1rem 0.625rem;
   border-bottom: 0;
-}
-
-.sheet[data-variant="sheet"] .sheet__tools {
-  gap: 0.75rem;
 }
 
 /* The filter is a 40px pill on a strong hairline; its glass is 15px and faint. */
@@ -3648,8 +3625,6 @@
 }
 
 .phoneSheet__body .finding {
-  gap: 0.375rem;
-  padding: 0.75rem 0.875rem;
   border-radius: 0.875rem;
 }
 
@@ -3735,14 +3710,6 @@
   block-size: 1rem;
 }
 
-.phoneSheet__body .switch[aria-checked="true"] i::after {
-  inset-inline-start: 0.875rem;
-}
-
-.phoneSheet__body .switch[aria-checked="mixed"] i::after {
-  inset-inline-start: 0.5rem;
-}
-
 .sheetRelations {
   display: grid;
   gap: 0.625rem;
@@ -3779,10 +3746,6 @@
 
 .sheetRelations .pill code {
   font-size: 0.6875rem;
-}
-
-.sheetRelations .pill[data-tone="group"] {
-  border-style: dashed;
 }
 
 .section[data-variant="sheet"] > .section__head {
@@ -3928,7 +3891,7 @@
 /* The ⋯ menu dims the page under a flat scrim; its trailing words are faint. */
 :global(body):has(.phone):has(:global(.c-mobile-menu))::after {
   position: fixed;
-  z-index: calc(var(--mobile-shell-z, 40) + 5);
+  z-index: calc(var(--mobile-shell-z) + 5);
   inset: 0;
   background: rgb(0 0 0 / 0.35);
   content: "";
@@ -3964,8 +3927,8 @@
 
   :global(:root):has(.phone) :global(.c-toaster__viewport) {
     --toast-inset-block-end: calc(
-      var(--mobile-shell-tabbar-size, 4.125rem) + var(--mobile-shell-safe-area-bottom, 0rem)
-      + var(--mobile-shell-float-clearance, 0rem) + var(--mobile-shell-float-gap, 0.625rem)
+      var(--mobile-shell-tabbar-size) + var(--mobile-shell-safe-area-bottom)
+      + var(--mobile-shell-float-clearance) + var(--mobile-shell-float-gap)
     );
   }
 }

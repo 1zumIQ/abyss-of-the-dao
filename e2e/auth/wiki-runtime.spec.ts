@@ -1,6 +1,6 @@
 import {
   decodeAuthSessionResponse,
-  decodeEmbedCookieProbeResponse,
+  embedCookieProbeResponseCodec,
   encodeEmbedCookieProbeRequest,
 } from '@daoyuan/auth/contracts';
 import { expect, test } from '@playwright/test';
@@ -33,7 +33,7 @@ test('serves the Wiki login contract from the Cloudflare framework runtime', asy
   expect(cookieProbe.status()).toBe(200);
   expect(cookieProbe.headers()['cache-control']).toBe('private, no-store');
   expect(cookieProbe.headers()['cloudflare-cdn-cache-control']).toBeUndefined();
-  expect(decodeEmbedCookieProbeResponse(await cookieProbe.json())).toMatchObject({
+  expect(embedCookieProbeResponseCodec.decode(await cookieProbe.json()).data).toMatchObject({
     operation: 'issued',
     challenge: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/u),
   });

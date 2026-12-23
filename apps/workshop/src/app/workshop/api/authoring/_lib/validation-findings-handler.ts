@@ -5,6 +5,7 @@ import { readAuthoringValidationFindings } from '@daoyuan/editor/authoring/serve
 import { createVerifiedValidationReportCache } from '@daoyuan/editor/authoring/server/verified-validation-reports';
 import { workshopValidationCatalog } from '@/platform/validation/catalog';
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
+import { readWorkshopQuery } from '@/app/workshop/_lib/query';
 import { z } from 'zod';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -25,11 +26,9 @@ const findingsOffsetSchema = z.coerce.number().int().nonnegative().safe();
 const verifiedReports = createVerifiedValidationReportCache();
 
 function readFindingsOffset(request: Request): number | null {
-  const search = new URL(request.url).searchParams;
-  if ([...search.keys()].some((key) => key !== 'offset')) return null;
-  const values = search.getAll('offset');
-  if (values.length > 1) return null;
-  const parsed = findingsOffsetSchema.safeParse(values[0] ?? 0);
+  const values = readWorkshopQuery(request, ['offset']);
+  if (!values) return null;
+  const parsed = findingsOffsetSchema.safeParse(values.get('offset') ?? 0);
   return parsed.success ? parsed.data : null;
 }
 
@@ -43,7 +42,7 @@ export function getWorkshopAuthoringValidationFindings(
     const parameters = yield* readWorkshopRouteParameters(params, workshopDraftLocatorSchema);
     const offset = readFindingsOffset(request);
     if (!parameters || offset === null) {
-      return workshopAuthoringHttpError('INVALID_REQUEST', 400);
+      return workshopAuthoringHttpError('INVALID_REQUEST');
     }
     return yield* portStep(() => respondAuthoringRead('get_validation_findings', request, () => runPromise(Effect.gen(function* () {
       const outcome = yield* portStep(() => workshopReadOnlyRequestIdentity.withReadOnlyActor(
@@ -58,7 +57,7 @@ export function getWorkshopAuthoringValidationFindings(
       ));
       return outcome?.result
         ? workshopAuthoringReadResponse('validation findings', outcome.result)
-        : workshopAuthoringHttpError('NOT_FOUND', 404);
+        : workshopAuthoringHttpError('NOT_FOUND');
     }))));
   }));
 }

@@ -18,7 +18,7 @@ import {
   releaseDocumentCounts,
   type ReleaseDocumentPersistedWire,
 } from '@daoyuan/domain/registry/release-document';
-import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
+import { releaseThumbnailAsset } from '@daoyuan/domain/dymod/release-root-policy';
 import {
   projectRegistryWithdrawnPackageV1,
   registryAvailablePackageSchemaV6,
@@ -26,16 +26,15 @@ import {
 import {
   registrySnapshotPublicationSourceCodec,
   type RegistryReleasePublishedMutationV5,
-  type RegistrySnapshotPublicationSourceReadData,
 } from '@daoyuan/registry/domain/snapshot-publication';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { buildRegistryReleaseDocumentBlobPathname, readWorkshopBlobWithinLimit, type ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import type {
   RegistryPublicationRequestRead,
-  RegistryReleasePackageProjectionRead,
+  RegistryReleasePackageAuthorityBase,
+  RegistryReleasePublicationRequestRead,
 } from './persistence';
 import type { RegistryPublicationContext } from './publication-context';
 import { projectReleaseDocumentWireV1 } from './release-document-projector';
@@ -63,15 +62,13 @@ export type ReleasePublicationProjection = ReleasePublicationSource & Readonly<{
 type LockedReleasePublicationProjectionFacts = Readonly<{
   finalization: PublicationFinalizationFacts;
   defaultPublishedAt: string;
-  packageProjection: RegistryReleasePackageProjectionRead;
+  packageProjection: RegistryReleasePackageAuthorityBase;
 }>;
 
 export function projectReleaseThumbnail(
   assets: ReleaseDocumentPersistedWire['assets'],
 ): RegistryReleasePublishedMutationV5['release']['thumbnail'] {
-  const candidates = Object.entries(assets);
-  const selected = candidates.find(([, asset]) => asset.path === WORKSHOP_DYMOD_COVER_ASSET_PATH)
-    ?? candidates.sort(([left], [right]) => compareBinaryText(left, right))[0];
+  const selected = releaseThumbnailAsset(assets);
   if (selected === undefined) return null;
   const [, asset] = selected;
   return {
@@ -103,30 +100,17 @@ export function composeReleasePublicationProjection(
   const lineage = finalization.build.data.buildPlan.data.sourceLineage;
   const release = { ...projectedRelease, publishedAt: frozenPublishedAt };
   const targetPackage = registryAvailablePackageSchemaV6.parse({
-    packageId: packageProjection.packageId,
-    type: packageProjection.type,
+    packageId: packageProjection.package.packageId,
+    type: packageProjection.package.type,
     availability: 'available',
-    publisher: packageProjection.publisher,
+    publisher: packageProjection.package.publisher,
     releases: [release, ...packageProjection.releases],
   });
-  const releasePackage = packageProjection.type === 'dlc'
-    ? {
-        packageRecordId: packageProjection.packageRecordId,
-        packageId: packageProjection.packageId,
-        type: 'dlc' as const,
-        publisher: null,
-      }
-    : {
-        packageRecordId: packageProjection.packageRecordId,
-        packageId: packageProjection.packageId,
-        type: 'mod' as const,
-        publisher: packageProjection.publisher,
-      };
   const source = registrySnapshotPublicationSourceCodec.encode({
     kind: 'release_published',
     releasePublicationId: lineage.releasePublicationId,
     plannedReleaseId: finalization.build.data.buildPlan.data.plannedReleaseId,
-    package: releasePackage,
+    package: packageProjection.package,
     release,
     targetPackage,
     publisherAuthority: packageProjection.publisherAuthority,
@@ -142,10 +126,7 @@ export function releaseRequestMatchesProjection(
   request: RegistryPublicationRequestRead,
   projection: ReleasePublicationSource,
 ): boolean {
-  if (
-    request.kind !== 'release_published'
-    || request.source.kind !== 'release_published'
-  ) return false;
+  if (request.kind !== 'release_published') return false;
   // The request freezes the new release and package identity. Older release
   // availability and publisher presentation are read from current authority so
   // a delayed release cannot overwrite an already-applied metadata change.
@@ -166,24 +147,12 @@ export function requireReleaseRequestLineage(
   scope: Readonly<{ environment: string; trustDomain: string }>,
   request: RegistryPublicationRequestRead,
   address: Readonly<{ releasePublicationId: string }>,
-): asserts request is RegistryPublicationRequestRead & Readonly<{
-  kind: 'release_published';
-  plannedReleaseId: string;
-  releasePublicationId: string;
-  source: Extract<RegistrySnapshotPublicationSourceReadData, {
-    kind: 'release_published';
-  }>;
-}> {
+): asserts request is RegistryReleasePublicationRequestRead {
   if (
     request.environment !== scope.environment
     || request.trustDomain !== scope.trustDomain
     || request.kind !== 'release_published'
-    || request.source.kind !== 'release_published'
     || request.releasePublicationId !== address.releasePublicationId
-    || request.source.releasePublicationId !== address.releasePublicationId
-    || request.plannedReleaseId === null
-    || request.plannedReleaseId !== request.source.plannedReleaseId
-    || request.packageRecordId !== request.source.package.packageRecordId
   ) {
     throw releaseRequestInvalid();
   }
@@ -198,7 +167,6 @@ export function createReleasePublicationProjector<Transaction>(
     publicationPersistence,
     runTransaction,
     blobPlatform,
-    publicationBusiness,
   } = context;
 
   /** Rechecks mutable eligibility for facts this invocation already verified. */
@@ -238,8 +206,7 @@ export function createReleasePublicationProjector<Transaction>(
       },
     ));
     if (
-      packageProjection === null
-      || packageProjection.packageId !== lineage.packageId
+      packageProjection.package.packageId !== lineage.packageId
       || packageProjection.availability !== 'available'
     ) {
       throw serviceError(
@@ -277,7 +244,7 @@ export function createReleasePublicationProjector<Transaction>(
       read.build.data,
       createEd25519DymodManifestVerifier(context.trustedPublicKeys),
     );
-    const document = projectReleaseDocumentWireV1(read, publicationBusiness, compiled);
+    const document = projectReleaseDocumentWireV1(read, compiled);
     const verifiedDocument = encodeProjectedReleaseDocument(document);
     // Read as current, as a verifier of the document will: entries signed
     // without operations are additions, and counts include replacements.
@@ -305,10 +272,9 @@ export function createReleasePublicationProjector<Transaction>(
   });
 
   const projectReleasePublication = Effect.fn('registry.publication.project-release-publication')(function* (
-    fenceInput: unknown,
+    fence: PublicationFence,
     frozenPublishedAt?: string,
   ): Effect.fn.Return<ReleasePublicationProjection, unknown> {
-    const fence = publicationBusiness.parseExecutionFence(fenceInput);
     const { read, facts } = yield* awaitPort(runTransaction(transaction => runPromise(Effect.gen(function* () {
       const { read, publishedAt } = yield* readLockedRelease(transaction, fence);
       return { read, facts: (yield* readPackageFacts(transaction, read, publishedAt)) };
@@ -329,10 +295,9 @@ export function createReleasePublicationProjector<Transaction>(
    */
   const recheckReleasePublication = Effect.fn('registry.publication.recheck-release-publication')(function* (
     transaction: Transaction,
-    fenceInput: unknown,
+    fence: PublicationFence,
     expected: PublicationFinalizationCheckpoint,
   ): Effect.fn.Return<LockedReleasePublicationProjectionFacts, unknown> {
-    const fence = publicationBusiness.parseExecutionFence(fenceInput);
     const relocked = unwrapPublicationResult(
       (yield* awaitPort(publicationPersistence.relockFinalization(transaction, fence, expected.build))),
     );

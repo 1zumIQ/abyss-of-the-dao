@@ -64,7 +64,7 @@ function packageFieldLabel(pointer: string, locale: Locale): string {
 
 function byteText(bytes: number, locale: Locale): string {
   return translate(messages, locale, 'releasechanges.bytes', {
-    value1: bytes.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US'),
+    value1: bytes.toLocaleString(locale),
   });
 }
 

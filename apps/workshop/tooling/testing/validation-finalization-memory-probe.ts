@@ -19,8 +19,8 @@ import {
   workshopPackageVersionWorkflows,
   workshopUnpublishedQuotaAllocations,
   workshopValidationRuns,
-  WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES,
 } from '@daoyuan/database/workshop/schema';
+import { WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES } from '@daoyuan/validation/server/snapshot-limits';
 import {
   createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';

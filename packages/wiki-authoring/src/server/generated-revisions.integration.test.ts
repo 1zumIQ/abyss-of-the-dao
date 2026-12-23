@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { wikiEntryDocumentCodec, type WikiEntryCitation } from '@daoyuan/content/wiki-dataset';
+import type { WikiEntryContent } from '@daoyuan/content/wiki-dataset/entry-content';
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
 import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
@@ -13,7 +14,6 @@ import {
   refreshGeneratedWikiEntryImages,
   saveWikiEntryRevision,
   setWikiEntryVisibility,
-  type WikiEntryContent,
   type WikiGeneratedRevisionInput,
   type WikiGeneratedRevisionOutcome,
   type WikiImageRefreshOutcome,
@@ -406,14 +406,14 @@ describe('readWikiGenerationTargets', () => {
       version: '3.1.0',
       fallback: false,
       entries: [
-        { entryId, kind: 'lore', refusal: null, headFromRelease: false, inProgress: false },
-        { entryId: other, kind: 'lore', refusal: null, headFromRelease: false, inProgress: false },
+        { entryId, refusal: null, headFromRelease: false, inProgress: false },
+        { entryId: other, refusal: null, headFromRelease: false, inProgress: false },
       ],
     }]);
 
     selected(await generate(found!.releases[0]!.releaseId, 'From R3.1'));
     expect((await targets())?.releases[0]?.entries[0]).toEqual({
-      entryId, kind: 'lore', refusal: 'newer_source', headFromRelease: true, inProgress: false,
+      entryId, refusal: 'newer_source', headFromRelease: true, inProgress: false,
     });
   });
 
@@ -480,8 +480,8 @@ describe('readWikiGenerationTargets', () => {
       // The head's source is yanked, so nothing is public until the fallback is selected.
       expect(await publicEntryIds()).toEqual([]);
       expect((await targets())?.releases).toEqual([
-        { releaseId: r35, version: '3.5.0', fallback: false, entries: [{ entryId: kept, kind: 'lore', refusal: null, headFromRelease: false, inProgress: false }] },
-        { releaseId: r3, version: '3.0.0', fallback: true, entries: [{ entryId, kind: 'lore', refusal: null, headFromRelease: false, inProgress: false }] },
+        { releaseId: r35, version: '3.5.0', fallback: false, entries: [{ entryId: kept, refusal: null, headFromRelease: false, inProgress: false }] },
+        { releaseId: r3, version: '3.0.0', fallback: true, entries: [{ entryId, refusal: null, headFromRelease: false, inProgress: false }] },
       ]);
 
       selected(await generate(r3, 'From R3'));
@@ -489,7 +489,7 @@ describe('readWikiGenerationTargets', () => {
       expect(await editorState()).toMatchObject({ public: true, latestRelease: { version: '3.5.0', containsEntry: false } });
       // The fallback is written; a rerun leaves it alone.
       expect((await targets())?.releases[1]?.entries).toEqual([
-        { entryId, kind: 'lore', refusal: 'newer_source', headFromRelease: true, inProgress: false },
+        { entryId, refusal: 'newer_source', headFromRelease: true, inProgress: false },
       ]);
       expect(await testDatabase.execute((database) => pruneWikiHistory(database, {
         runIds: [], revisionIds: [yankedSourceRevisionId], apply: true,

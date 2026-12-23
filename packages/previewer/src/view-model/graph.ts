@@ -1,3 +1,4 @@
+import type { WorkshopRelationKind } from '@daoyuan/domain/mod-content/primitives';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import { canChangeNodeMembership, type LocalPreviewGraphNodeViewModelV1, type LocalPreviewGraphViewModelV1 } from './contracts';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
@@ -8,6 +9,7 @@ import type {
   LocalPreviewHistoricalRelationSatisfactionV1,
   LocalPreviewHistoricalRelationV1,
   LocalPreviewNodeDiffV1,
+  LocalPreviewRelationTargetKind,
 } from '@daoyuan/previewer/domain';
 import type {
   LocalPreviewActualDiagnosticV1,
@@ -30,7 +32,7 @@ import {
   type VerifiedPinnedRegistryIndexV1,
 } from '@daoyuan/previewer/domain/pinned-registry';
 import { localPreviewReplacementTargetKey, type LocalPreviewReplacementPreview } from '@daoyuan/previewer/domain/replacements';
-import { analyzeLocalPreviewHistoricalRelationsV1 } from '@daoyuan/previewer/domain';
+import { analyzeLocalPreviewHistoricalRelationsV1, localPreviewRelationTargetKind } from '@daoyuan/previewer/domain';
 import { localPreviewPackageContentKeyV1 } from '@daoyuan/previewer/domain/package-release-content';
 
 import { localPreviewDiagnosticCategoriesV1 } from './diagnostic-overlay';
@@ -38,9 +40,7 @@ import {
   freezeLocalPreviewViewModel,
   localPreviewViewModelNodeLabel,
   localPreviewViewModelNodeId,
-  localPreviewViewModelRelationTargetKind,
   uniqueSortedViewModelText,
-  type LocalPreviewViewModelRelationTargetKindV1,
 } from './shared';
 import {
   createLocalPreviewReplacementTargetsViewModel,
@@ -53,10 +53,8 @@ import { releaseSupportsCoreVersion } from '@daoyuan/previewer/domain';
 export type LocalPreviewGraphEdgeViewModelV1 = LocalPreviewGraphViewModelV1['edges'][number];
 export type LocalPreviewGraphUnresolvedRelationV1 = LocalPreviewGraphViewModelV1['unresolvedRelations'][number];
 
-type LocalPreviewGraphNodeStatusTokenV1 = LocalPreviewGraphNodeViewModelV1['statusTokens'][number];
 type LocalPreviewGraphNodeChangeV1 = LocalPreviewGraphNodeViewModelV1['change'];
 type LocalPreviewGraphAttentionV1 = LocalPreviewGraphNodeViewModelV1['attention'];
-type LocalPreviewGraphSidePresenceV1 = LocalPreviewGraphEdgeViewModelV1['presence']['actual'];
 type LocalPreviewGraphRelationSatisfactionV1 = LocalPreviewGraphEdgeViewModelV1['satisfaction']['actual'];
 type LocalPreviewGraphRelationDeclarationV1 = LocalPreviewGraphEdgeViewModelV1['declarations']['actual'][number];
 type LocalPreviewGraphEdgeChangeV1 = LocalPreviewGraphEdgeViewModelV1['change'];
@@ -78,14 +76,13 @@ type LocalPreviewGraphViewModelInputV1 = Readonly<{
 }>;
 
 type RelationFact = Readonly<{
-  kind: 'dependency' | 'conflict';
+  kind: WorkshopRelationKind;
   declaredByNodeId: string;
   targetOwnerId: string;
   targetNodeId: string | null;
-  targetKind: LocalPreviewViewModelRelationTargetKindV1;
+  targetKind: LocalPreviewRelationTargetKind;
   range: string;
   declaredAs?: readonly string[];
-  presence: Exclude<LocalPreviewGraphSidePresenceV1, 'absent'>;
   satisfaction: LocalPreviewHistoricalRelationSatisfactionV1;
   verification: LocalPreviewGraphEdgeViewModelV1['verification'];
   diagnosticCode: Exclude<
@@ -106,19 +103,28 @@ type UnresolvedAccumulator = {
   kind: RelationFact['kind'];
   declaredByNodeId: string;
   targetOwnerId: string;
-  targetKind: LocalPreviewViewModelRelationTargetKindV1;
+  targetKind: LocalPreviewRelationTargetKind;
   targetNodeId: string;
   actual: RelationFact | null;
   proposed: RelationFact | null;
 };
 
-function nodeChange(
+/** The entries of an installed package whose content the proposal restores. */
+export function contentChangedEntries(
+  node: LocalPreviewNodeDiffV1,
+  packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1> | undefined,
+): LocalPreviewPackageContentInventoryV1['entries'] {
+  if (node.kind !== 'package' || node.beforeVersion === null) return [];
+  return packageContent?.get(localPreviewPackageContentKeyV1(node.id, node.beforeVersion))
+    ?.entries.filter(({ contentChangedFromActual }) => contentChangedFromActual) ?? [];
+}
+
+/** The one kind of change the map and the adjustments show for a node. */
+export function nodeChange(
   diff: LocalPreviewNodeDiffV1,
   hasContentChanges: boolean,
 ): LocalPreviewGraphNodeChangeV1 {
-  if (diff.change === 'added') return 'added';
-  if (diff.change === 'removed') return 'removed';
-  if (diff.change === 'version-changed') return 'version-changed';
+  if (diff.change !== 'unchanged') return diff.change;
   return diff.runtimeStatusChanged
     || diff.installationOwnershipChanged
     || hasContentChanges
@@ -127,45 +133,33 @@ function nodeChange(
     : 'preserved';
 }
 
-function relationFacts(
-  relations: readonly LocalPreviewHistoricalRelationV1[],
-  nodeIdByOwnerId: ReadonlyMap<string, string>,
-): readonly RelationFact[] {
-  return relations.map((relation): RelationFact => ({
-    kind: relation.kind,
-    declaredByNodeId: localPreviewViewModelNodeId(
-      relation.declaredBy.kind,
-      relation.declaredBy.id,
-    ),
-    targetOwnerId: relation.target.id,
-    targetNodeId: nodeIdByOwnerId.get(relation.target.id) ?? null,
-    targetKind: relation.target.kind,
-    range: relation.range,
-    ...(relation.declaredAs && { declaredAs: relation.declaredAs }),
-    presence: relation.presence,
-    satisfaction: relation.satisfaction,
-    verification: relation.verification,
-    diagnosticCode: relation.diagnosticCode,
-  })).sort((left, right) => (
-    compareUtf16CodeUnits(left.kind, right.kind)
-    || compareUtf16CodeUnits(left.declaredByNodeId, right.declaredByNodeId)
-    || compareUtf16CodeUnits(left.targetOwnerId, right.targetOwnerId)
-    || compareUtf16CodeUnits(left.range, right.range)
-  ));
-}
-
+/** Keeps the analysis order: kind, declaring package, target, range. */
 function visibleRelationFacts(
-  facts: readonly RelationFact[],
+  relations: readonly LocalPreviewHistoricalRelationV1[],
   visibleNodeIds: ReadonlySet<string>,
 ): readonly RelationFact[] {
-  return facts
-    .filter(({ declaredByNodeId }) => visibleNodeIds.has(declaredByNodeId))
-    .map((fact) => {
+  return relations
+    .map((relation): RelationFact => {
       // Both sides describe the proposed-visible graph. A previously missing
       // target may now exist; keep the old satisfaction on that same edge.
-      const targetNodeId = localPreviewViewModelNodeId(fact.targetKind, fact.targetOwnerId);
-      return { ...fact, targetNodeId: visibleNodeIds.has(targetNodeId) ? targetNodeId : null };
+      const targetNodeId = localPreviewViewModelNodeId(relation.target.kind, relation.target.id);
+      return {
+        kind: relation.kind,
+        declaredByNodeId: localPreviewViewModelNodeId(
+          relation.declaredBy.kind,
+          relation.declaredBy.id,
+        ),
+        targetOwnerId: relation.target.id,
+        targetNodeId: visibleNodeIds.has(targetNodeId) ? targetNodeId : null,
+        targetKind: relation.target.kind,
+        range: relation.range,
+        ...(relation.declaredAs && { declaredAs: relation.declaredAs }),
+        satisfaction: relation.satisfaction,
+        verification: relation.verification,
+        diagnosticCode: relation.diagnosticCode,
+      };
     })
+    .filter(({ declaredByNodeId }) => visibleNodeIds.has(declaredByNodeId))
     // A conflict on a card component stays listed: it makes its release ineligible.
     .filter((fact) => (
       fact.kind === 'dependency'
@@ -236,14 +230,6 @@ function addEdgeFacts(
   }
 }
 
-function sortFacts(facts: readonly RelationFact[]): readonly RelationFact[] {
-  return Object.freeze([...facts].sort((left, right) => (
-    compareUtf16CodeUnits(left.declaredByNodeId, right.declaredByNodeId)
-    || compareUtf16CodeUnits(left.targetOwnerId, right.targetOwnerId)
-    || compareUtf16CodeUnits(left.range, right.range)
-  )));
-}
-
 function declarationsForFacts(
   facts: readonly RelationFact[],
 ): readonly LocalPreviewGraphRelationDeclarationV1[] {
@@ -270,14 +256,6 @@ function edgeChange(
   if (actual.length === 0) return 'added';
   if (proposed.length === 0) return 'removed';
   return declarationsEqual(actual, proposed) ? 'preserved' : 'changed';
-}
-
-function factsPresence(
-  facts: readonly RelationFact[],
-): LocalPreviewGraphSidePresenceV1 {
-  if (facts.length === 0) return 'absent';
-  if (facts.some(({ presence }) => presence === 'installed')) return 'installed';
-  return 'unverified';
 }
 
 function graphSatisfaction(
@@ -358,19 +336,15 @@ function buildEdges(
   return [...accumulators.entries()]
     .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
     .map(([edgeId, edge]): LocalPreviewGraphEdgeViewModelV1 => {
-      const actualFactsForEdge = sortFacts(edge.actual);
-      const proposedFactsForEdge = sortFacts(edge.proposed);
-      const actual = declarationsForFacts(actualFactsForEdge);
-      const proposed = declarationsForFacts(proposedFactsForEdge);
-      const actualPresence = factsPresence(actualFactsForEdge);
-      const proposedPresence = factsPresence(proposedFactsForEdge);
-      const actualSatisfaction = graphSatisfaction(actualFactsForEdge);
-      const proposedSatisfaction = graphSatisfaction(proposedFactsForEdge);
+      const actual = declarationsForFacts(edge.actual);
+      const proposed = declarationsForFacts(edge.proposed);
+      const actualSatisfaction = graphSatisfaction(edge.actual);
+      const proposedSatisfaction = graphSatisfaction(edge.proposed);
       const verification = factsVerification([
-        ...actualFactsForEdge,
-        ...proposedFactsForEdge,
+        ...edge.actual,
+        ...edge.proposed,
       ]);
-      const dependencyCycle = proposedFactsForEdge.some((fact) => (
+      const dependencyCycle = edge.proposed.some((fact) => (
         proposedCycleRelationKeys.has(relationFactKey(fact))
       ));
       const attention = dependencyCycle && verification === 'verified'
@@ -391,7 +365,6 @@ function buildEdges(
         targetNodeId: edge.targetNodeId,
         declarations: { actual, proposed },
         change,
-        presence: { actual: actualPresence, proposed: proposedPresence },
         satisfaction: { actual: actualSatisfaction, proposed: proposedSatisfaction },
         verification,
         attention,
@@ -443,15 +416,11 @@ function buildUnresolvedRelations(
   return [...accumulators.entries()]
     .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
     .map(([relationId, relation]): LocalPreviewGraphUnresolvedRelationV1 => {
-      const proposedPresence = relation.proposed === null
-        ? 'absent' as const
-        : relation.proposed.presence;
       const verification = factsVerification([
         ...(relation.actual ? [relation.actual] : []),
         ...(relation.proposed ? [relation.proposed] : []),
       ]);
       const attention = verification === 'core-unverified'
-        || proposedPresence === 'unverified'
         ? 'warning' as const
         : relation.proposed?.diagnosticCode === 'DEPENDENCY_MISSING'
           || relation.proposed?.diagnosticCode === 'RELEASE_INELIGIBLE'
@@ -583,23 +552,6 @@ function nodeStatusLabels(
   return labels;
 }
 
-function nodeStatusTokens(
-  actual: boolean,
-  proposed: boolean,
-  change: LocalPreviewGraphNodeChangeV1,
-  attention: LocalPreviewGraphAttentionV1,
-): readonly LocalPreviewGraphNodeStatusTokenV1[] {
-  const tokens: LocalPreviewGraphNodeStatusTokenV1[] = [];
-  if (actual) tokens.push('actual');
-  if (proposed) tokens.push('proposed');
-  if (change === 'added') tokens.push('added');
-  if (change === 'removed') tokens.push('removed');
-  if (change === 'version-changed' || change === 'settings-changed') tokens.push('changed');
-  if (attention === 'conflict') tokens.push('conflict', 'blocked');
-  if (attention === 'blocked') tokens.push('blocked');
-  return Object.freeze(tokens);
-}
-
 function proposedCycleRelationKeys(
   analysis: LocalPreviewHistoricalRelationAnalysisV1,
 ): ReadonlySet<string> {
@@ -655,33 +607,20 @@ export function createLocalPreviewGraphViewModelV1(
 ): LocalPreviewGraphViewModelV1 {
   // The diff already resolved membership, versions and switch status on both sides.
   assertLocalPreviewViewModelProfileV1('graphNodes', input.diff.nodes.length);
-  const actualIds = new Map<string, string>();
-  const proposedIds = new Map<string, string>();
-  for (const { kind, id, change } of input.diff.nodes) {
-    const nodeId = localPreviewViewModelNodeId(kind, id);
-    if (change !== 'added') actualIds.set(id, nodeId);
-    if (change !== 'removed') proposedIds.set(id, nodeId);
-  }
   const relationAnalysis = input.registryIndex
     ? analyzeLocalPreviewHistoricalRelationsV1({
         state: input.state,
         registryIndex: input.registryIndex,
       })
     : null;
-  const allActualFacts = relationFacts(
-    relationAnalysis?.actual.relations ?? [],
-    actualIds,
-  );
-  const allProposedFacts = relationFacts(
-    relationAnalysis?.proposed.relations ?? [],
-    proposedIds,
-  );
-  const visibleNodeIds = new Set(proposedIds.values());
+  const visibleNodeIds = new Set(input.diff.nodes.flatMap(({ kind, id, change }) => (
+    change === 'removed' ? [] : [localPreviewViewModelNodeId(kind, id)]
+  )));
   for (const packageId of input.sourceOnlyPackageIds ?? []) {
     visibleNodeIds.add(localPreviewViewModelNodeId('package', packageId));
   }
-  const actualFacts = visibleRelationFacts(allActualFacts, visibleNodeIds);
-  const proposedFacts = visibleRelationFacts(allProposedFacts, visibleNodeIds);
+  const actualFacts = visibleRelationFacts(relationAnalysis?.actual.relations ?? [], visibleNodeIds);
+  const proposedFacts = visibleRelationFacts(relationAnalysis?.proposed.relations ?? [], visibleNodeIds);
   assertLocalPreviewViewModelProfileV1(
     'graphRelationFactsPerSide',
     actualFacts.length,
@@ -730,8 +669,8 @@ export function createLocalPreviewGraphViewModelV1(
     .filter((diff) => visibleNodeIds.has(localPreviewViewModelNodeId(diff.kind, diff.id)))
     .map((diff): LocalPreviewGraphNodeViewModelV1 => {
     const nodeId = localPreviewViewModelNodeId(diff.kind, diff.id);
-    const actual = actualIds.has(diff.id);
-    const proposed = proposedIds.has(diff.id);
+    const actual = diff.change !== 'added';
+    const proposed = diff.change !== 'removed';
     const membership = { actual, proposed };
     const actualPackage = index.actualPackages.get(diff.id);
     const proposedPackage = index.proposedPackages.get(diff.id);
@@ -745,9 +684,7 @@ export function createLocalPreviewGraphViewModelV1(
         localPreviewPackageContentKeyV1(diff.id, diff.beforeVersion),
       )
       : undefined;
-    const contentChangedEntryIds = packageContent
-      ?.entries.filter(({ contentChangedFromActual }) => contentChangedFromActual)
-      .map(({ entryId }) => entryId) ?? [];
+    const contentChangedEntryIds = contentChangedEntries(diff, input.packageContent).map(({ entryId }) => entryId);
     const hasModifiedLocalContent = packageContent?.entries.some(({ proposedContentStatus }) => (
       proposedContentStatus === 'modified-package-content'
     )) ?? false;
@@ -828,37 +765,10 @@ export function createLocalPreviewGraphViewModelV1(
       hardExcluded: diff.hardExcluded,
       provenance: diff.provenance,
       attention,
-      blocked: attention === 'blocked' || attention === 'conflict',
       diagnosticCodes: proposedCodes,
-      statusTokens: nodeStatusTokens(
-        actual,
-        proposed,
-        change,
-        attention,
-      ),
       statusLabels: labels,
     };
     });
-  const installingPackages = input.diff.nodes.filter(({ kind, change }) => (
-    kind === 'package' && change === 'added'
-  )).length;
-  const uninstallingPackages = input.diff.nodes.filter(({ kind, change }) => (
-    kind === 'package' && change === 'removed'
-  )).length;
-  const summary = {
-    nodeCount: nodes.length,
-    edgeCount: edges.length,
-    addedNodes: input.diff.summary.addedNodes,
-    removedNodes: input.diff.summary.removedNodes,
-    changedNodes: nodes.filter(({ change }) => (
-      change === 'version-changed' || change === 'settings-changed'
-    )).length,
-    conflictNodes: nodes.filter(({ attention }) => attention === 'conflict').length,
-    blockedNodes: nodes.filter(({ blocked }) => blocked).length,
-    unresolvedRelations: unresolvedRelations.length,
-    packagesToInstall: installingPackages,
-    packagesToUninstall: uninstallingPackages,
-  };
   const bundledTargets = new Set(Object.values(input.state.actual?.core?.bundleOwners ?? {})
     .map(localPreviewReplacementTargetKey));
   const labelByOwnerId = new Map(nodes.map(({ ownerId, label }) => [ownerId, label] as const));
@@ -875,13 +785,12 @@ export function createLocalPreviewGraphViewModelV1(
         return !!owner && workshopEntriesById(owner.entries).has(entryId);
       },
       labelOf: (ownerId, version) => labelByOwnerId.get(ownerId) ?? localPreviewViewModelNodeLabel(
-        localPreviewViewModelRelationTargetKind(ownerId),
+        localPreviewRelationTargetKind(ownerId),
         ownerId,
         version,
         input.registryIndex,
       ),
     }),
     verdict: input.verdict,
-    summary,
   });
 }

@@ -1,6 +1,5 @@
 import { formatJsonPointer } from '@daoyuan/schema/json-pointer';
-import { assetIdSchema, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
-import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import { assetIdSchema, entryIdSchema, stylePathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import {
   type ValidationLocatorV1,
@@ -63,7 +62,7 @@ export function locatorForSubmissionPath(issuePath: readonly PropertyKey[]): Val
   if (
     area === 'styles'
     && typeof targetId === 'string'
-    && draftStylePathSchemaV1.safeParse(targetId).success
+    && stylePathSchemaV1.safeParse(targetId).success
   ) {
     return {
       area: 'styles',

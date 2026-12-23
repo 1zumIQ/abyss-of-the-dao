@@ -1,6 +1,6 @@
+import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import {
-  WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT,
   WORKSHOP_TAVERN_MAINTENANCE_LIMITS,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   parseWorkshopManagedEntryMarkerV1,
@@ -18,8 +18,7 @@ import {
   workshopTavernExternalRegexLocatorV1,
   workshopTavernLocatorName,
   type WorkshopTavernFailureDiagnostic,
-  boundWorkshopTavernFailureEvidenceV3,
-  workshopTavernFailureDiagnosticSchemaV6,
+  boundWorkshopTavernFailureEvidenceV4,
   type WorkshopTavernConflictCheckpoint,
   type WorkshopTavernConflictOrigin,
   workshopTavernGlobalResetSummarySchemaV1,
@@ -30,7 +29,6 @@ import {
   type WorkshopTavernUnusableRegexV1,
   type WorkshopTavernUnusableWorldbookEntryV1,
 } from '@daoyuan/domain/tavern';
-import { boundedIdentifierSchema } from '@daoyuan/domain/tavern/host-primitives';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import {
   inspectTavernHelperScriptTreesV1,
@@ -38,7 +36,7 @@ import {
   type WorkshopTavernObservedScriptV1,
   type TavernHelperScriptObservationReportV1,
 } from '@daoyuan/domain/tavern/helper-script';
-import { assertStrictJson, canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { assertStrictJson, canonicalJsonEquals, canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 import { z } from 'zod';
@@ -46,8 +44,7 @@ import { z } from 'zod';
 import {
   WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS,
   worldbookImplicitFields,
-  WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS,
-  WORKSHOP_TAVERN_WORLD_BOOK_PREFIX,
+  isWorkshopWorldbookName,
   controlEntryKindOf,
   decodeWorkshopTavernBindingEntry,
   workshopTavernCharacterIdSchema,
@@ -56,12 +53,18 @@ import {
 } from '../domain';
 import {
   characterRegexCaptureSchema,
-  characterRegexSwitchSchema,
   characterScriptCaptureSchema,
   type CharacterRegexCapture,
   type CharacterRegexMutation,
   type CharacterScriptMutation,
 } from '../shared/character-bridge';
+import {
+  characterLinksSchema,
+  readEvidenceSchema,
+  worldbookSnapshotSchema,
+  type WorkshopTavernCharacterLinks,
+  type WorkshopTavernReadFreshness,
+} from '../shared/read-bridge';
 import { distinctBindings, worldbookSwitchSchema } from '../shared/worldbook-bridge';
 
 import { withHostReadDeadline } from '../host-operations/deadline';
@@ -89,42 +92,6 @@ export const workshopTavernCharacterBindingsSchema = z.strictObject({
     .refine((names) => new Set(names).size === names.length),
 });
 
-/**
- * Bounded owner-bridge request timing attached to a read timeout. Times are
- * offsets from the request's start. A streamed body is `downloading-body`
- * until its last byte arrives, with the bytes and times that separate a
- * stalled download from a slow parse; `reading-body` is a response whose body
- * cannot be split. A bridge from an earlier release reports `reading-body`
- * and none of the body fields.
- */
-const readEvidenceSchema = z.strictObject({
-  requests: z.array(z.strictObject({
-    endpoint: z.enum(['settings', 'character', 'worldbook']),
-    phase: z.enum([
-      'awaiting-response', 'reading-body', 'downloading-body', 'settled', 'failed',
-    ]),
-    elapsedMs: z.number().int().nonnegative(),
-    responseMs: z.number().int().nonnegative().optional(),
-    declaredBytes: z.number().int().nonnegative().optional(),
-    encoding: z.string().max(32).optional(),
-    serverMs: z.number().int().nonnegative().optional(),
-    receivedBytes: z.number().int().nonnegative().optional(),
-    lastChunkMs: z.number().int().nonnegative().optional(),
-    downloadedMs: z.number().int().nonnegative().optional(),
-    parsedMs: z.number().int().nonnegative().optional(),
-  })).max(WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT),
-  omittedCount: z.number().int().nonnegative(),
-});
-
-const worldbookSnapshotSchema = z.discriminatedUnion('status', [
-  z.strictObject({ status: z.literal('absent') }),
-  z.strictObject({
-    status: z.literal('present'),
-    raw: z.unknown(),
-    entries: z.array(z.unknown())
-      .max(WORKSHOP_TAVERN_READ_LIMITS.entries),
-  }),
-]);
 export type WorkshopTavernCharacterBindings = z.infer<
   typeof workshopTavernCharacterBindingsSchema
 >;
@@ -175,10 +142,6 @@ export type WorkshopTavernInstallationScan = Readonly<{
  * record with a Workshop link is listed, plus each requested character ID.
  * `characterId` and `displayName` are null when no loaded card has the key.
  */
-export type WorkshopTavernCharacterLinks = ReadonlyData<Omit<z.output<typeof characterLinksSchema>, 'diagnostic'>> & {
-  /** A bridge read or the controller's own failure to reach it. */
-  readonly diagnostic?: WorkshopTavernFailureDiagnostic;
-};
 export type WorkshopTavernWorldbookProjection = Readonly<{
   name: string;
   entries: readonly WorkshopTavernHostWorldbookEntry[];
@@ -299,7 +262,6 @@ type ReadAdapter = Readonly<{
     options?: Readonly<{ skipUnusableEntries?: boolean; fingerprintOnly?: boolean; observationOnly?: boolean }>,
   ): WorkshopTavernAdapterEffect<WorkshopTavernWorldbookProjection>;
   captureCharacterRegexes(): WorkshopTavernAdapterEffect<WorkshopTavernCharacterRegexCapture>;
-  readCharacterRegexes(): WorkshopTavernAdapterEffect<readonly WorkshopTavernObservedRegexV1[]>;
   /**
    * Null when the host cannot read and install Tavern Helper scripts.
    * `compareActive` also compares Helper's collection with the stored one.
@@ -309,20 +271,14 @@ type ReadAdapter = Readonly<{
   ): WorkshopTavernAdapterEffect<WorkshopTavernCharacterScriptCapture | null>;
   readGlobalRegexes(): WorkshopTavernAdapterEffect<WorkshopTavernExternalRegexCollection>;
   readPresetRegexes(): WorkshopTavernAdapterEffect<WorkshopTavernExternalRegexCollection>;
-  readEnvironment(): WorkshopTavernAdapterEffect<EnvironmentCapture>;
+  /** Never fails: a switch the host cannot state reads as unknown. */
+  readEnvironment(): Effect.Effect<EnvironmentCapture>;
   scanInstallations(): WorkshopTavernAdapterEffect<WorkshopTavernInstallationScan>;
   /** Other cards' saved Workshop links, with the names of `characterIds`. */
   describeCharacterLinks(characterIds: readonly string[], migration?: boolean): WorkshopTavernAdapterEffect<WorkshopTavernCharacterLinks>;
   /** Ends a capture: aborts its owned reads that are still pending. */
   close(): void;
 }>;
-
-/**
- * `session` may answer from state the Tavern page already loaded; it serves
- * previews and runtime refreshes. `durable` reads persistence and is required
- * wherever a write is admitted or confirmed.
- */
-export type WorkshopTavernReadFreshness = 'session' | 'durable';
 
 /** A save acknowledgement still needs the apply's durable final readback. */
 export type WorkshopTavernWriteResult = void | 'submitted';
@@ -415,27 +371,6 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
   applyGlobalReset(planHash: string, assertCanSubmit?: () => void): WorkshopTavernAdapterEffect<void>;
 }>;
 
-// Cards with saved Workshop links, and requested cards, are each bounded by
-// the maintenance linking-card count.
-const characterLinksSchema = z.strictObject({
-  migrationCards: z.array(z.strictObject({
-    characterId: workshopTavernCharacterIdSchema,
-    primary: workshopTavernWorldbookNameSchema,
-    // The registered card it is, named as the Ledger and plans name a card.
-    coreVersion: boundedIdentifierSchema,
-    // The card's own built-in DLC Regex switches, matched later by ID and script name.
-    regexes: z.array(characterRegexSwitchSchema).max(WORKSHOP_TAVERN_READ_LIMITS.entries).optional(),
-  })).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records).optional(),
-  cards: z.array(z.strictObject({
-    characterKey: z.string().max(WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS.characterId),
-    characterId: workshopTavernCharacterIdSchema.nullable(),
-    displayName: z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name).nullable(),
-    worldbookNames: z.array(workshopTavernWorldbookNameSchema).max(WORKSHOP_TAVERN_READ_LIMITS.worldbooks),
-  })).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards * 2),
-  complete: z.boolean(),
-  diagnostic: workshopTavernFailureDiagnosticSchemaV6.optional(),
-});
-
 function adapterFailureMessage(reason: WorkshopTavernFailureDiagnostic['reason']): string {
   switch (reason) {
     case 'host-operation-timeout':
@@ -508,7 +443,7 @@ export class WorkshopTavernMutationConflictError extends Error {
       });
     }
     const raw = readMutationConflictCacheEvidence(options?.cause);
-    this.cacheConflict = raw === undefined ? undefined : boundWorkshopTavernFailureEvidenceV3({ cacheConflict: raw }).cacheConflict;
+    this.cacheConflict = raw === undefined ? undefined : boundWorkshopTavernFailureEvidenceV4({ cacheConflict: raw }).cacheConflict;
   }
 }
 
@@ -518,7 +453,7 @@ type HostFunction = (...args: unknown[]) => unknown;
 const unknownArraySchema = z.array(z.unknown());
 const boundedRawEntriesSchema = z.array(z.unknown())
   .max(WORKSHOP_TAVERN_READ_LIMITS.entries);
-const characterNameSchema = z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name);
+const characterNameSchema = z.string().max(WORKSHOP_CONTENT_LIMITS.name);
 const worldbookNamesSchema = z.array(z.string())
   .max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames);
 const workshopWorldbookNamesSchema = z.array(workshopTavernWorldbookNameSchema);
@@ -541,81 +476,63 @@ const applyWorldbookWritesSchema = z.object({
 
 type ApplyWorldbookWrites = Readonly<z.output<typeof applyWorldbookWritesSchema>>;
 
-type SillyTavernHost = Readonly<{
+const HOST_FUNCTIONS = [
+  'getCurrentCharacterId',
+  'getCurrentCharacterName',
+  'getWorldbookNames',
+  'getCharWorldbookNames',
+  'getWorldbook',
+  'readWorkshopWorldbookSnapshot',
+  'captureWorkshopCharacterRegexes',
+  'captureWorkshopRegexExecution',
+  'getWorkshopGlobalRegexes',
+  'getWorkshopPresetRegexes',
+  'mutateWorkshopCharacterRegexes',
+  'setWorkshopWorldbookEntriesEnabled',
+  'createOrReplaceWorldbook',
+  'rebindWorkshopCharacterWorldbooks',
+] as const;
+/** Absent from bridges released before each capability; the adapter then reads it as unavailable. */
+const OPTIONAL_HOST_FUNCTIONS = [
+  'createWorkshopReadScope',
+  // Script support, and Helper's script API.
+  'captureWorkshopCharacterScripts',
+  'captureWorkshopScriptExecution',
+  'mutateWorkshopCharacterScripts',
+  // Installation maintenance.
+  'describeWorkshopCharacterLinks',
+  'detachWorkshopWorldbookBinding',
+  'deleteWorldbook',
+  'prepareWorkshopGlobalReset',
+  'applyWorkshopGlobalReset',
+  // Bridges without it still reload the chat in their Regex writer.
+  'reloadWorkshopChat',
+] as const;
+
+type SillyTavernHost = Readonly<
+  Record<typeof HOST_FUNCTIONS[number], HostFunction>
+  & Partial<Record<typeof OPTIONAL_HOST_FUNCTIONS[number], HostFunction>>
+> & Readonly<{
   /** Current owners can defer Worldbook verification to the apply's readback. */
   applyWorldbookWrites?: ApplyWorldbookWrites;
-  createWorkshopReadScope?: HostFunction;
+  /** Read scopes supply these two; a bridge itself never does. */
   describeWorkshopReads?: HostFunction;
-  /** A read scope's; absent from scopes released before discovery released unrelated books. */
+  /** Absent from scopes released before discovery released unrelated books. */
   releaseWorkshopWorldbook?: HostFunction;
-  /** Absent from bridges released before script support and without Helper's script API. */
-  captureWorkshopCharacterScripts?: HostFunction;
-  /** Absent from bridges released before installation maintenance. */
-  describeWorkshopCharacterLinks?: HostFunction;
-  detachWorkshopWorldbookBinding?: HostFunction;
-  deleteWorldbook?: HostFunction;
-  prepareWorkshopGlobalReset?: HostFunction;
-  applyWorkshopGlobalReset?: HostFunction;
-  /** Absent from bridges whose Regex writer still reloads the chat itself. */
-  reloadWorkshopChat?: HostFunction;
-  captureWorkshopScriptExecution?: HostFunction;
-  mutateWorkshopCharacterScripts?: HostFunction;
-  getCurrentCharacterId: HostFunction;
-  getCurrentCharacterName: HostFunction;
-  getWorldbookNames: HostFunction;
-  getCharWorldbookNames: HostFunction;
-  getWorldbook: HostFunction;
-  readWorkshopWorldbookSnapshot: HostFunction;
-  captureWorkshopCharacterRegexes: HostFunction;
-  captureWorkshopRegexExecution: HostFunction;
-  getWorkshopGlobalRegexes: HostFunction;
-  getWorkshopPresetRegexes: HostFunction;
-  mutateWorkshopCharacterRegexes: HostFunction;
-  setWorkshopWorldbookEntriesEnabled: HostFunction;
-  createOrReplaceWorldbook: HostFunction;
-  rebindWorkshopCharacterWorldbooks: HostFunction;
 }>;
 
 function requireHost(value: unknown): SillyTavernHost {
   if (!isRecord(value)) throw new TypeError('SillyTavern host is unavailable');
-  const functionNames = [
-    'getCurrentCharacterId',
-    'getCurrentCharacterName',
-    'getWorldbookNames',
-    'getCharWorldbookNames',
-    'getWorldbook',
-    'readWorkshopWorldbookSnapshot',
-    'captureWorkshopCharacterRegexes',
-    'captureWorkshopRegexExecution',
-    'getWorkshopGlobalRegexes',
-    'getWorkshopPresetRegexes',
-    'mutateWorkshopCharacterRegexes',
-    'setWorkshopWorldbookEntriesEnabled',
-    'createOrReplaceWorldbook',
-    'rebindWorkshopCharacterWorldbooks',
-  ] as const;
-  if (functionNames.some((name) => typeof value[name] !== 'function')) {
+  if (HOST_FUNCTIONS.some((name) => typeof value[name] !== 'function')) {
     throw new TypeError('SillyTavern host is incompatible');
   }
-  const optionalFunctionNames = [
-    'createWorkshopReadScope',
-    'captureWorkshopCharacterScripts',
-    'captureWorkshopScriptExecution',
-    'mutateWorkshopCharacterScripts',
-    'describeWorkshopCharacterLinks',
-    'detachWorkshopWorldbookBinding',
-    'deleteWorldbook',
-    'prepareWorkshopGlobalReset',
-    'applyWorkshopGlobalReset',
-    'reloadWorkshopChat',
-  ] as const;
   const applyWorldbookWrites = value.applyWorldbookWrites === undefined
     ? undefined
     : applyWorldbookWritesSchema.parse(value.applyWorldbookWrites);
   return Object.freeze({
     ...(applyWorldbookWrites === undefined ? {} : { applyWorldbookWrites }),
-    ...Object.fromEntries(functionNames.map((name) => [name, value[name]])),
-    ...Object.fromEntries(optionalFunctionNames.flatMap((name) => (
+    ...Object.fromEntries(HOST_FUNCTIONS.map((name) => [name, value[name]])),
+    ...Object.fromEntries(OPTIONAL_HOST_FUNCTIONS.flatMap((name) => (
       typeof value[name] === 'function' ? [[name, value[name]]] : []
     ))),
   }) as SillyTavernHost;
@@ -959,7 +876,7 @@ function normalizeWorldbookSnapshot(
   }
   if (options?.fingerprintOnly) {
     return Object.freeze({
-      projection: Object.freeze({ name, entries: [], rawFingerprint: requireCanonicalJson(snapshot.raw), unusableItems: [] }),
+      projection: Object.freeze({ name, entries: [], rawFingerprint: canonicalizeJson(snapshot.raw), unusableItems: [] }),
     });
   }
   // Managed replacement compares canonical fingerprints. A primary patch only
@@ -986,7 +903,7 @@ function normalizeWorldbookSnapshot(
       name,
       entries: Object.freeze(entries),
       ...(observationOnly ? {} : {
-        rawFingerprint: skipUnusableEntries ? JSON.stringify(snapshot.raw) : requireCanonicalJson(snapshot.raw),
+        rawFingerprint: skipUnusableEntries ? JSON.stringify(snapshot.raw) : canonicalizeJson(snapshot.raw),
       }),
       unusableItems: Object.freeze(unusableItems),
     }),
@@ -1042,28 +959,10 @@ function captureRawCharacterRegexes(
 function normalizeCharacterScriptCapture(
   input: unknown,
 ): WorkshopTavernCharacterScriptCapture {
-  const capture = parseHostShape(characterScriptCaptureSchema, input, 'character-response-invalid');
+  const { synchronization, ...capture } = parseHostShape(characterScriptCaptureSchema, input, 'character-response-invalid');
   const report = inspectTavernHelperScriptTreesV1(capture.rawTrees)!;
-  return Object.freeze({
-    target: Object.freeze(capture.target),
-    rawTrees: Object.freeze(capture.rawTrees),
-    ...report,
-    hostScriptIds: Object.freeze(capture.hostScriptIds),
-    hostScriptIdsComplete: capture.hostScriptIdsComplete,
-    synchronized: capture.synchronized,
-    ...(capture.synchronization === undefined
-      ? {}
-      : { synchronization: Object.freeze({ ...capture.synchronization }) }),
-    ...(capture.helperIdentifiesCharacter === undefined
-      ? {}
-      : { helperIdentifiesCharacter: capture.helperIdentifiesCharacter }),
-    ...(capture.containerWritable === undefined
-      ? {}
-      : { containerWritable: capture.containerWritable }),
-    ...(capture.activeMatchesStored === undefined
-      ? {}
-      : { activeMatchesStored: capture.activeMatchesStored }),
-  });
+  // Evidence this reader cannot decode is dropped, as if the bridge had sent none.
+  return Object.freeze({ ...capture, ...(synchronization === undefined ? {} : { synchronization }), ...report });
 }
 
 /**
@@ -1434,7 +1333,7 @@ function createReadAdapter(
     } = yield* readCharacterWorldbooks(host, timers, getCurrentCharacterId);
     const uniqueNames = [...new Set(names)];
     if (bindings.additional.some((name) => (
-      name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)
+      isWorkshopWorldbookName(name)
       && !uniqueNames.includes(name)
     ))) {
       return yield* Effect.fail(new WorkshopTavernAdapterError({
@@ -1446,7 +1345,7 @@ function createReadAdapter(
     const candidateNames = yield* withDiagnostic(
       { stage: 'ownership-scan', field: 'worldbook-names' },
       attempt(() => workshopWorldbookNamesSchema.parse(uniqueNames.filter((name) => (
-        name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)
+        isWorkshopWorldbookName(name)
       )))),
     );
     const candidateNameSet = new Set(candidateNames);
@@ -1539,7 +1438,7 @@ function createReadAdapter(
     );
     const linked = new Set([bindings.primary, ...bindings.additional]);
     const workshopNames = [...new Set(names)].filter((name) => (
-      name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)
+      isWorkshopWorldbookName(name)
     ));
     // Books the current card links come first, so a budget never hides them.
     const candidates = [
@@ -1667,10 +1566,6 @@ function createReadAdapter(
 
     captureCharacterRegexes,
 
-    readCharacterRegexes(): Effect.Effect<readonly WorkshopTavernObservedRegexV1[], AdapterFailure> {
-      return captureCharacterRegexes().pipe(Effect.map((capture) => capture.regexes));
-    },
-
     captureCharacterScripts(options): Effect.Effect<WorkshopTavernCharacterScriptCapture | null, AdapterFailure> {
       const capture = host.captureWorkshopCharacterScripts;
       if (capture === undefined) return Effect.succeed(null);
@@ -1777,7 +1672,7 @@ export function createSillyTavernWorkshopAdapter(
         }, undefined, 'not-submitted');
       }
       const parsedName = workshopTavernWorldbookNameSchema.parse(name);
-      if (!parsedName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX) || expected.name !== parsedName) {
+      if (!isWorkshopWorldbookName(parsedName) || expected.name !== parsedName) {
         throw inadmissibleMutation();
       }
       return mutate(parsedName, writeFingerprint(expected), assertCanSubmit);

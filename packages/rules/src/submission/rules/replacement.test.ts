@@ -1,5 +1,5 @@
+import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import { testTextBody, testTextBaseHash } from '@daoyuan/domain/mod-content/testing/fixtures';
-import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
 import { materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 import {
   trustedCardManifestOfCore,
@@ -38,6 +38,7 @@ import {
   tavernInstallabilityRule,
   unusedAssetsRule,
 } from './index';
+import { validationRuleFindingSchemaV1 } from '@daoyuan/rules/findings';
 import { entryReplacementRule } from './replacement';
 
 const coreId = 'daoyuan.core';
@@ -217,9 +218,7 @@ describe('entry replacement rule', () => {
       [firstId]: text(edit),
       [secondId]: text('@@ -2 +2 @@\n-Survive three trials.\n+Survive nine trials.\n'),
     } });
-    expect(analyzeSubmissionReplacements(withOriginals(snapshot, table)).merges).toMatchObject([{
-      content: { worldbook: { content: 'Awakening\nSurvive nine trials.\nGain five years of life.\n' } },
-    }]);
+    expect(await codes(withOriginals(snapshot, table))).toEqual([]);
   });
 
   it('evaluates a core replacement against the newest satisfying frozen core', async () => {
@@ -409,11 +408,6 @@ describe('entry replacement rule', () => {
       }));
 
       expect(await codes(input)).toEqual([]);
-      const { merges } = analyzeSubmissionReplacements(input);
-      expect(merges.map(({ ownerVersion, entryIds }) => [ownerVersion, entryIds])).toEqual([
-        ['5.3.0', [firstId, secondId]],
-      ]);
-      expect(merges[0]?.content).toMatchObject({ worldbook: { content: 'Snow melts.', keys: ['frost'] } });
     });
 
     it('reports two different values for one field with both replacements', async () => {
@@ -432,6 +426,22 @@ describe('entry replacement rule', () => {
         relatedLocators: [entryLocator(secondId, '/content/worldbook/content')],
       }));
       expect(findings[0]?.message).toContain('/worldbook/content');
+    });
+
+    it('locates every replacement of a wide conflict and names the first few', async () => {
+      const ids = Array.from({ length: 40 }, (_, index) => (
+        `entry_01890d57-02d8-7cc1-98a1-${(0xd000 + index).toString(16).padStart(12, '0')}`
+      ));
+      const input = withOriginals(snapshotWith({
+        entries: Object.fromEntries(ids.map((id, index) => (
+          [id, replacement('worldbook', coreWorldbook, [{ ...describeSnow, value: `Snow ${index}.` }])]
+        ))),
+      }));
+
+      const [finding] = await entryReplacementRule.evaluate(input);
+      expect(validationRuleFindingSchemaV1.parse(finding)).toEqual(finding);
+      expect([finding?.locator, ...finding?.relatedLocators ?? []]).toHaveLength(40);
+      expect(finding?.message).toContain(`${ids[0]}, ${ids[1]}, ${ids[2]} and 37 more`);
     });
 
     it('reports valid replacements whose combination is invalid', async () => {
@@ -461,7 +471,6 @@ describe('entry replacement rule', () => {
       }));
 
       expect(new Set(await codes(input))).toEqual(new Set(['replacement_identity_changed']));
-      expect(analyzeSubmissionReplacements(input).merges).toEqual([]);
     });
   });
 });
@@ -506,7 +515,7 @@ describe('content rules on a patched result', () => {
   });
 
   it('applies Tavern installability to the patched Worldbook', async () => {
-    const keys = Array.from({ length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 }, (_, index) => `key-${index}`);
+    const keys = Array.from({ length: WORKSHOP_CONTENT_LIMITS.keywords + 1 }, (_, index) => `key-${index}`);
     const input = withOriginals(snapshotWith({
       entries: { [firstId]: replacement('worldbook', coreWorldbook, [{ op: 'replace', path: '/worldbook/keys', value: keys }]) },
     }));

@@ -20,6 +20,7 @@ import {
 import { createPortal } from 'react-dom';
 
 import { useModalFrameOverlay } from '@daoyuan/modal/frame/overlay';
+import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
 
 export type ModalMediaImage = {
   url: string;
@@ -100,6 +101,7 @@ type PreviewDrag = {
 };
 
 const MAX_WARM_IMAGES = 3;
+/** How long a closing preview stays mounted; the preview's style carries it to its exit animation. */
 const PREVIEW_EXIT_MS = 220;
 const MEDIA_PRESENTATION_DEADLINE_MS = 1_000;
 const MEDIA_TRANSITION_FALLBACK_MS = 1_000;
@@ -629,6 +631,7 @@ export function ModalMedia<Image extends ModalMediaImage>({
               'c-modal-media__preview',
               previewClosing ? 'is-closing' : undefined,
             )}
+            style={{ '--modal-media-preview-exit': `${PREVIEW_EXIT_MS}ms` } as CSSProperties}
             role="dialog"
             aria-modal="true"
             aria-label={t('imagePreview', { name: selectedAlt })}
@@ -706,11 +709,6 @@ function navigateFromSwipe(
   const direction = resolveSwipeDirection(deltaX, deltaY, width);
   if (direction === 'previous') selectPrevious();
   else if (direction === 'next') selectNext();
-}
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined'
-    && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
 }
 
 function resolveSwipeDirection(

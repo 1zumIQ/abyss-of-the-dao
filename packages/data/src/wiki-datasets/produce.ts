@@ -22,6 +22,8 @@ import {
   builtinWikiDatasetId,
   builtinWikiEntryId,
   builtinWikiEntryNumber,
+  characterTermRecordId,
+  loreTermRecordId,
 } from '@daoyuan/content/wiki-dataset/identity';
 import {
   WIKI_CHARACTER_FACET_FIELDS,
@@ -35,7 +37,7 @@ import {
   datasetLoreFileCodec,
   datasetLoreIndexCodec,
 } from '@daoyuan/data/artifacts';
-import { catalogDataPath } from '@daoyuan/data/paths';
+import { catalogDataPackageRoot, catalogSeriesPath, generatedCatalogPath } from '@daoyuan/data/paths';
 import {
   decodeCatalogSearchArtifactResource,
   decodeCatalogSearchManifestResource,
@@ -49,6 +51,7 @@ import { catalogVersionSourceInputs, getSourceCommitForSourceFiles } from '@daoy
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { canonicalizeJson, canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import {
   readValidatedTermSummary,
   termSummaryFileCodec,
@@ -56,8 +59,8 @@ import {
 } from '../term-summaries/contracts';
 
 /**
- * Builtin Wiki Datasets, produced from the committed generated catalog. The
- * same checkout yields the same bytes: every resource is either an existing
+ * Builtin Wiki Datasets, produced from the committed generated catalog and
+ * each series' committed term summaries. The same checkout yields the same bytes: every resource is either an existing
  * artifact's committed bytes or canonical JSON derived from them, and the
  * only provenance is each version's source commit, which changes only when
  * that version's own inputs do.
@@ -80,6 +83,8 @@ export type BuiltinWikiDatasetOptions = Readonly<{
   /** The Git revision of one version's source inputs; defaults to their last content commit. */
   sourceRevision?: (version: ConcreteVersionKey) => string;
 }>;
+
+const CHANGELOG_PATH = generatedCatalogPath(catalogDataPackageRoot, 'changelog.json');
 
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
@@ -157,7 +162,7 @@ function characterDocument(
     title,
     aliases: uniqueText(character.aliases, title),
     keywords: [],
-    summary: readValidatedTermSummary(summaries, `character:${title}`, 'character', title) ?? '',
+    summary: readValidatedTermSummary(summaries, characterTermRecordId(title), 'character', title) ?? '',
     body: character.rawText,
     images: character.images,
     sources: [source],
@@ -174,7 +179,7 @@ function loreDocument(entry: LoreRecord, source: WikiEntryOwnSource, summaries: 
     title,
     aliases: [],
     keywords: uniqueText(entry.keys),
-    summary: readValidatedTermSummary(summaries, `lore:${entry.category}:${entry.id}`, 'lore', title) ?? '',
+    summary: readValidatedTermSummary(summaries, loreTermRecordId(entry), 'lore', title) ?? '',
     body: entry.rawText,
     images: entry.images,
     sources: [source],
@@ -188,7 +193,7 @@ const readSearch = Effect.fn('data.read-search')(function* (
   version: ConcreteVersionKey,
   producer: Producer,
 ): Effect.fn.Return<Readonly<{ manifest: string | null; search: WikiDatasetSearchReference[] }>, unknown> {
-  const path = (name: string) => catalogDataPath('generated', 'catalog', version, 'search', name);
+  const path = (name: string) => generatedCatalogPath(catalogDataPackageRoot, version, 'search', name);
   if (!existsSync(path('manifest.json'))) return { manifest: null, search: [] };
   const readBytes = (name: string) => portStep(() => readFile(path(name))).pipe(
     Effect.map((bytes) => new Uint8Array(bytes)),
@@ -221,7 +226,7 @@ const produceDataset = Effect.fn('data.produce-dataset')(function* (
   changelog: string,
 ): Effect.fn.Return<ProducedBuiltinWikiDataset, unknown> {
   const read = (...segments: string[]) => readFile(
-    catalogDataPath('generated', 'catalog', version, ...segments),
+    generatedCatalogPath(catalogDataPackageRoot, version, ...segments),
     'utf8',
   );
   const producer = createProducer();
@@ -239,7 +244,7 @@ const produceDataset = Effect.fn('data.produce-dataset')(function* (
     version,
     'Fortune index',
   );
-  const termSummaryBytes = yield* awaitPort(read('term-summaries.json'));
+  const termSummaryBytes = yield* awaitPort(readFile(catalogSeriesPath(version, 'term-summaries.json'), 'utf8'));
   const summaries = decodeJson(termSummaryFileCodec, termSummaryBytes, `${version} term summaries`);
   assertSourceVersion(summaries.version, version, 'term summaries');
 
@@ -305,7 +310,7 @@ export function produceBuiltinWikiDatasets(
     const versions = options.versions ?? REGISTERED_VERSION_KEYS;
     const sourceRevision = options.sourceRevision
       ?? ((version: ConcreteVersionKey) => getSourceCommitForSourceFiles(catalogVersionSourceInputs(version)));
-    const changelog = yield* awaitPort(readFile(catalogDataPath('generated', 'catalog', 'changelog.json'), 'utf8'));
+    const changelog = yield* awaitPort(readFile(CHANGELOG_PATH, 'utf8'));
     decodeJson(catalogChangelogCodec, changelog, 'Catalog changelog');
     const datasets: ProducedBuiltinWikiDataset[] = [];
     for (const version of versions) {
@@ -338,10 +343,10 @@ function withoutGenerationTime(text: string): string | null {
     const { data, ...envelope } = value as Record<string, unknown>;
     if (typeof data === 'object' && data !== null && !Array.isArray(data)) {
       const { generatedAt: _generatedAt, ...rest } = data as Record<string, unknown>;
-      return canonicalJsonIdentity({ ...envelope, data: rest }).canonicalJson;
+      return canonicalizeJson({ ...envelope, data: rest });
     }
   }
-  return canonicalJsonIdentity(value).canonicalJson;
+  return canonicalizeJson(value);
 }
 
 /** The one source commit every entry of a builtin manifest names; null when they name none or several. */
@@ -349,10 +354,6 @@ function publishedSourceRevision(manifest: WikiDatasetManifest): string | null {
   const revisions = new Set(manifest.entries.map(({ source }) => (source.kind === 'builtin' ? source.gitRevision : null)));
   const [revision] = revisions;
   return revisions.size === 1 && revision !== null && revision !== undefined ? revision : null;
-}
-
-function sameJson(left: unknown, right: unknown): boolean {
-  return canonicalJsonIdentity(left).canonicalJson === canonicalJsonIdentity(right).canonicalJson;
 }
 
 /**
@@ -379,15 +380,15 @@ export function publishesSameBuiltinContent(published: PublishedBuiltinWikiDatas
     const version = REGISTERED_VERSION_KEYS.find((candidate) => candidate === presented);
     if (gitRevision === null || version === undefined) return false;
 
-    const changelog = yield* awaitPort(readFile(catalogDataPath('generated', 'catalog', 'changelog.json'), 'utf8'));
+    const changelog = yield* awaitPort(readFile(CHANGELOG_PATH, 'utf8'));
     const replay = yield* produceDataset(version, gitRevision, changelog);
     if (replay.manifestRevision === published.manifestRevision) return true;
     const replayed = new Map(replay.resources.map(({ key, value }) => [key, value]));
     const replayManifest = wikiDatasetManifestCodec.decodeJson(replayed.get(wikiDatasetKeys.dataset(replay.manifestRevision))!).data;
     const { resources: replayResources, ...replayRest } = replayManifest;
     const { resources: publishedResources, ...publishedRest } = manifest;
-    if (!sameJson(replayRest, publishedRest)) return false;
-    if (!sameJson(replayResources.map(({ name }) => name), publishedResources.map(({ name }) => name))) return false;
+    if (!canonicalJsonEquals(replayRest, publishedRest)) return false;
+    if (!canonicalJsonEquals(replayResources.map(({ name }) => name), publishedResources.map(({ name }) => name))) return false;
 
     for (const [index, { resource }] of publishedResources.entries()) {
       const replayRevision = replayResources[index]!.resource;

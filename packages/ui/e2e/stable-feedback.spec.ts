@@ -45,6 +45,24 @@ test('a wrapped dialog title stays clear of the close button on a narrow screen'
   expect(overlapsClose).toBe(false);
 });
 
+test('state variants of shared components work with the shared theme alone', async ({ page }) => {
+  await page.goto(`${server.origin}/state-variants`);
+  const fill = (name: string) => page.getByRole('checkbox', { name, exact: true })
+    .evaluate((element) => getComputedStyle(element).backgroundColor);
+  const primary = await page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.style.backgroundColor = 'var(--primary)';
+    document.body.append(probe);
+    return getComputedStyle(probe).backgroundColor;
+  });
+  await expect.poll(() => fill('Chosen')).toBe(primary);
+  expect(await fill('Not chosen')).not.toBe(primary);
+  const separator = await bounds(page.getByRole('separator'));
+  const parent = await bounds(page.getByRole('main'));
+  expect(separator.height).toBe(1);
+  expect(separator.width).toBe(parent.width);
+});
+
 test('a disclosure takes its links out of the tab order as soon as it closes', async ({ page }) => {
   await page.goto(`${server.origin}/disclosure`);
   await page.getByText('Entries', { exact: true }).focus();

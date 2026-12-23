@@ -144,6 +144,18 @@ describe('cause chain summary', () => {
     expect(summarizeFailureCauses(new Error('x', { cause: null }))).toEqual(['Error', 'non-error (null)']);
   });
 
+  it('names a fetch deadline or abort as the log record does', () => {
+    const failed = new Error('request failed', { cause: new DOMException('private detail', 'TimeoutError') });
+    expect(summarizeFailureCauses(failed)).toEqual(['Error', 'TimeoutError']);
+    expect(summarizeFailureCauses(new DOMException('', 'free text name'))).toEqual(['Object']);
+  });
+
+  it('names a value it cannot inspect an object', () => {
+    const { proxy, revoke } = Proxy.revocable(new Error('x'), {});
+    revoke();
+    expect(summarizeFailureCauses(proxy)).toEqual(['Object']);
+  });
+
   it('never runs a getter of the reported value', () => {
     const hostile = Object.create(Error.prototype, {
       code: { get: () => { throw new Error('getter ran'); } },

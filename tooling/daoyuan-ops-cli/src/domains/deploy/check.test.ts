@@ -6,12 +6,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkerDeclaration } from '@daoyuan/app-manifest/declaration';
 import type { DeployProvision } from '@daoyuan/app-manifest/provisions';
+import { InvalidDeploymentInputError } from '@daoyuan/cli/target';
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
 import check from './check';
-import { invalidDeploymentVariables } from './deployment-input';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
-const invalidInput = new Error('Invalid Cloudflare Workshop deployment input:\n- CLOUDFLARE_ACCOUNT_ID\n- PUBLIC_SITE_ORIGIN');
+const invalidInput = new InvalidDeploymentInputError('Cloudflare Workshop', ['CLOUDFLARE_ACCOUNT_ID', 'PUBLIC_SITE_ORIGIN']);
 
 function subject(deploy: DeployProvision, worker: Partial<WorkerDeclaration> = {}) {
   return {
@@ -32,15 +32,6 @@ async function repository() {
   await mkdir(workspaceRoot, { recursive: true });
   return { repositoryRoot, workspaceRoot };
 }
-
-describe('invalidDeploymentVariables', () => {
-  it('reads the variable names of an invalid-input error only', () => {
-    expect(invalidDeploymentVariables(invalidInput)).toEqual(['CLOUDFLARE_ACCOUNT_ID', 'PUBLIC_SITE_ORIGIN']);
-    expect(invalidDeploymentVariables(new Error('Invalid Cloudflare deployment input:\n- KV_REST_API_URL'))).toEqual(['KV_REST_API_URL']);
-    expect(invalidDeploymentVariables(new Error('connect ECONNREFUSED'))).toBeNull();
-    expect(invalidDeploymentVariables('Invalid Cloudflare deployment input:')).toBeNull();
-  });
-});
 
 describe('deploy.check', () => {
   it('blocks before the build without the declared env file', async () => {

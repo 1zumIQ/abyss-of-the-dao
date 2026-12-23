@@ -7,8 +7,8 @@ import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
 import { publicPackageMatchesQuery } from '@daoyuan/registry/domain/public-index-query';
 import { useWorkshopConsumerRegistry } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
-import { portCall } from '../effect-port';
 
 // Leave capacity for foreground content reads in the six-document session limit.
 const SEARCH_CONCURRENCY = 4;
@@ -51,7 +51,7 @@ export function useDirectoryEntrySearch<Item extends PublicPackageListItemV1>(it
 
     const check = (index: number) => {
       const item = candidates[index];
-      return portCall((signal) => releaseContent.matchesEntries(item.packageId, item.latestRelease.version, query, signal)).pipe(
+      return portStep((signal) => releaseContent.matchesEntries(item.packageId, item.latestRelease.version, query, signal)).pipe(
         // A package whose entries cannot be read counts as a failure the user can retry.
         Effect.match({
           onSuccess: (matched) => ({ matched, failed: false }),

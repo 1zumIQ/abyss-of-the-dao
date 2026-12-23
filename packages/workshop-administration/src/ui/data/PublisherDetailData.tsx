@@ -18,7 +18,7 @@ import type {
   PublisherAdministrationDetailQueries,
 } from './client';
 import { useAdministrationPublisherDetail } from './hooks';
-import { administrationDataInvalidations } from './keys';
+import { administrationDataKeys } from './keys';
 
 function detailRouteQuery(cursors: Readonly<{
   punishments: PublisherAdministrationDetailQueries['punishments']['cursor'];
@@ -98,12 +98,7 @@ export function PublisherDetailData({
           <PublisherDetail
             {...data}
             actionsDisabled={actionsDisabled}
-            onReadModelChanged={() => reload(
-              administrationDataInvalidations.publisherChanged(
-                publisherId,
-                currentQueries,
-              ),
-            )}
+            onReadModelChanged={() => reload([administrationDataKeys.publisherDetail(publisherId, currentQueries)])}
             pagers={{
               punishments: pages.pager('punishments', {
                 nextCursor: data.punishments.nextCursor,

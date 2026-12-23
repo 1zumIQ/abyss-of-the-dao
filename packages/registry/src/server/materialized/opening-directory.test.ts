@@ -2,7 +2,7 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import {
@@ -162,7 +162,7 @@ describe('materialized interactive opening directory', () => {
   it('rejects a changed descriptor signature before directory content is fetched', async () => {
     const source = await fixture();
     const descriptor = { ...source.descriptor, signature: { ...source.descriptor.signature, value: 'A'.repeat(86) } };
-    source.setPointerBytes(new TextEncoder().encode(requireCanonicalJson(descriptor)));
+    source.setPointerBytes(new TextEncoder().encode(canonicalizeJson(descriptor)));
     await expect(createMaterializedOpeningDirectoryReader({ loadSnapshot: source.runtime.loadSnapshot, fetchBytes: source.runtime.fetchOpeningDirectoryBytes })()).rejects.toMatchObject({ code: 'unavailable' });
     expect(source.fetch).not.toHaveBeenCalled();
   });
@@ -176,7 +176,7 @@ describe('materialized interactive opening directory', () => {
     await expect(createMaterializedOpeningDirectoryReader({ loadSnapshot: async () => ({ ...snapshot, index: { ...snapshot.index, packages: [] } }), fetchBytes })()).rejects.toMatchObject({ code: 'invalid-directory' });
     const malformed = structuredClone(source.directory.wire);
     malformed.data.atoms['protagonist.name'] = [999];
-    const bytes = new TextEncoder().encode(requireCanonicalJson(malformed));
+    const bytes = new TextEncoder().encode(canonicalizeJson(malformed));
     const hash = await nativeSubtleForTest().digest('SHA-256', bytes);
     const sha256 = Buffer.from(hash).toString('hex');
     const locator = { pathname: `workshop-static/registry/v1/opening-directories/${sha256}.json`, sha256, byteLength: bytes.byteLength };

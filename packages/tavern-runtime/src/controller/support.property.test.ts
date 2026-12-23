@@ -5,7 +5,6 @@ import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  bytesToHex,
   differingRegexFields,
   domainHash,
   entryKey,
@@ -36,15 +35,6 @@ describe('Tavern controller support', () => {
         },
       ),
       { numRuns: 200, seed: 20261220 },
-    );
-  });
-
-  it('encodes bytes as lowercase hexadecimal like node:crypto', () => {
-    fc.assert(
-      fc.property(fc.uint8Array({ maxLength: 64 }), (bytes) => {
-        expect(bytesToHex(bytes)).toBe(Buffer.from(bytes).toString('hex'));
-      }),
-      { numRuns: 200, seed: 20261221 },
     );
   });
 

@@ -2,6 +2,7 @@ import 'server-only';
 
 import { hkdfSync } from 'node:crypto';
 import {
+  authTokenIssuer,
   consumerPolicyIdSchema,
   dpopGrantClaimsSchema,
   dpopGrantHeaderSchema,
@@ -13,7 +14,7 @@ import {
   type DaoyuanWikiLegalVersion,
   DPOP_GRANT_TTL_SECONDS,
 } from '@daoyuan/auth/contracts';
-import type { AuthEnvironment, AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
+import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { runtimeEnvironmentSchema } from '@daoyuan/schema/runtime-environment';
 import { jwtVerify } from 'jose';
 import { z } from 'zod';
@@ -52,14 +53,8 @@ export type DpopAccessTokenClaims = z.infer<typeof dpopAccessTokenClaimsSchema>;
 export type DpopTokenKeyConfig = Pick<AuthSessionRuntimeConfig, 'environment' | 'sessionSecret'>;
 
 export type VerifiedDpopGrant = DpopGrantMetadata & Readonly<{ subject: DpopGrantClaims['sub'] }>;
-export type VerifiedDpopAccessToken = Omit<VerifiedDpopGrant, 'consumerPolicyIds'> & Readonly<{
-  policyId: ConsumerPolicyId;
-  tokenId: DpopAccessTokenClaims['jti'];
-}>;
-
-export function dpopTokenIssuer(environment: AuthEnvironment): string {
-  return `daoyuan:${runtimeEnvironmentSchema.parse(environment)}`;
-}
+/** The account and key an accepted token stands for; the verifier has checked every other claim. */
+type VerifiedDpopAccessToken = Pick<VerifiedDpopGrant, 'subject' | 'jkt'>;
 
 /**
  * Keys derived from each session secret by salt and environment. A secret is
@@ -135,7 +130,7 @@ export function createDpopGrantClaims(input: Readonly<{
   const issuedAt = issuedAtSeconds(input.now);
   return dpopGrantClaimsSchema.parse({
     schemaVersion: DPOP_GRANT_SCHEMA_VERSION,
-    iss: dpopTokenIssuer(input.config.environment),
+    iss: authTokenIssuer(input.config.environment),
     aud: DPOP_GRANT_AUDIENCE,
     sub: input.subject,
     iat: issuedAt,
@@ -158,7 +153,7 @@ export function createDpopAccessTokenClaims(input: Readonly<{
   const issuedAt = issuedAtSeconds(input.now);
   return dpopAccessTokenClaimsSchema.parse({
     schemaVersion: DPOP_ACCESS_TOKEN_SCHEMA_VERSION,
-    iss: dpopTokenIssuer(input.config.environment),
+    iss: authTokenIssuer(input.config.environment),
     aud: input.policy.audience,
     sub: input.subject,
     iat: issuedAt,
@@ -179,7 +174,7 @@ export const verifyDpopGrant = Effect.fn('auth.verify-dpop-grant')(function* (
   const now = clock.now();
   const verified = yield* portStep(() => jwtVerify(grant, deriveDpopGrantKey(config), {
     algorithms: ['HS256'],
-    issuer: dpopTokenIssuer(config.environment),
+    issuer: authTokenIssuer(config.environment),
     audience: DPOP_GRANT_AUDIENCE,
     currentDate: now,
     clockTolerance: 1,
@@ -193,7 +188,7 @@ export const verifyDpopGrant = Effect.fn('auth.verify-dpop-grant')(function* (
   if (!parsed.success) return null;
   const payload = parsed.data;
   const nowSeconds = Math.floor(now.getTime() / 1_000);
-  if (payload.iss !== dpopTokenIssuer(config.environment) || payload.iat > nowSeconds + 1) return null;
+  if (payload.iss !== authTokenIssuer(config.environment) || payload.iat > nowSeconds + 1) return null;
   const metadata = dpopGrantMetadata(payload);
   return metadata && Object.freeze({ subject: payload.sub, ...metadata });
 });
@@ -210,7 +205,7 @@ export const verifyDpopAccessToken = Effect.fn('auth.verify-dpop-access-token')(
     deriveDpopAccessTokenKey(config),
     {
       algorithms: ['HS256'],
-      issuer: dpopTokenIssuer(config.environment),
+      issuer: authTokenIssuer(config.environment),
       audience: policy.audience,
       currentDate: now,
       clockTolerance: 1,
@@ -228,7 +223,7 @@ export const verifyDpopAccessToken = Effect.fn('auth.verify-dpop-access-token')(
   const payload = parsed.data;
   const nowSeconds = Math.floor(now.getTime() / 1_000);
   if (
-    payload.iss !== dpopTokenIssuer(config.environment)
+    payload.iss !== authTokenIssuer(config.environment)
     || payload.consumerPolicyId !== policy.id
     || payload.aud !== policy.audience
     || payload.scope !== policy.scope
@@ -238,10 +233,5 @@ export const verifyDpopAccessToken = Effect.fn('auth.verify-dpop-access-token')(
   return Object.freeze({
     subject: payload.sub,
     jkt: payload.cnf.jkt,
-    policyId: payload.consumerPolicyId,
-    legalVersion: payload.legalVersion,
-    tokenId: payload.jti,
-    issuedAt: payload.iat,
-    expiresAt: payload.exp,
   });
 });

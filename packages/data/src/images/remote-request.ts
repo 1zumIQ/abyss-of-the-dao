@@ -4,8 +4,6 @@ import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
 import pc from 'picocolors';
 
-import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
-
 /** A remote request of the image tools that outlived its deadline. */
 export class RemoteRequestTimedOut extends Data.TaggedError('RemoteRequestTimedOut')<{
   readonly request: string;
@@ -40,14 +38,13 @@ export function boundedRequest<A>(
   );
 }
 
-export type RetryPolicy = Readonly<{
+type RetryPolicy = Readonly<{
   /** Retries after the first attempt. */
   retries?: number;
   /** The first retry's delay; each later one doubles it, plus up to 20% jitter. */
   delayMs?: number;
   /** Supplies the jitter; tests pin it. */
   random?: () => number;
-  runner?: EffectRunner;
 }>;
 
 /**
@@ -57,7 +54,7 @@ export type RetryPolicy = Readonly<{
 export function retrying<A>(
   operation: Effect.Effect<A, unknown>,
   contextName: string,
-  { retries = 3, delayMs = 1_000, random = Math.random }: Omit<RetryPolicy, 'runner'> = {},
+  { retries = 3, delayMs = 1_000, random = Math.random }: RetryPolicy = {},
 ): Effect.Effect<A, unknown> {
   // The retry bound is part of the schedule, so it warns only before a retry that happens.
   const backoff = Schedule.max([Schedule.exponential(delayMs), Schedule.recurs(retries)]).pipe(
@@ -73,14 +70,4 @@ export function retrying<A>(
     })),
   );
   return operation.pipe(Effect.retry(backoff));
-}
-
-/** `retrying` for a Promise operation, run to a Promise. */
-export function withRetry<T>(
-  operation: () => Promise<T>,
-  contextName: string,
-  { runner = liveRunner, ...policy }: RetryPolicy = {},
-): Promise<T> {
-  const attempt = Effect.tryPromise({ try: operation, catch: (cause) => cause });
-  return runPromise(retrying(attempt, contextName, policy), { runner });
 }

@@ -45,9 +45,9 @@ export default defineOperation(versionBuildContract, Effect.fn('ops-cli.version.
     context.steps.skip('build-data', 'Plan only: rerun with --apply to build');
     return { status: 'passed', data };
   }
-  // The build resolves its own workspace's tsconfig paths, not this worker's.
-  const { TSX_TSCONFIG_PATH: _workerTsconfig, ...environment } = context.environment;
-  yield* step(context, 'build-data', portStep(() => runCommand('pnpm', ['-s', 'build:data'], { cwd: context.repositoryRoot, environment })));
+  yield* step(context, 'build-data', portStep(() => runCommand('pnpm', ['-s', 'build:data'], {
+    cwd: context.repositoryRoot, environment: context.environment as NodeJS.ProcessEnv,
+  })));
   const changed = porcelain(context.repositoryRoot, GENERATED_OUTPUTS);
   const artifactPath = yield* awaitPort(context.artifacts.writeJson('changed-files.json', changed));
   return { status: 'passed', artifactPath, data: { ...data, applied: true, changedFiles: changed.length } };

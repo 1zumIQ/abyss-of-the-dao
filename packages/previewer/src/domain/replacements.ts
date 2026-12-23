@@ -33,13 +33,11 @@ import {
   type ReplacementTargetIssue,
   type ReplacementTargetNode,
 } from '@daoyuan/domain/resolution';
-import {
-  compareBinaryText,
-} from '@daoyuan/domain/resolution/graph';
 
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import type { InstalledContentObservation } from './installed-content';
 import { workshopTavernReleaseCoordinateKeyV1 as releaseKey } from '@daoyuan/domain/tavern';
+import { compareBinaryText } from '@daoyuan/schema/text';
 import { hydratedReleaseLookup, previewReleaseEntries, type HydratedReleaseDocumentClosureV1, type HydratedReleaseDocumentV1 } from './release-document-closure';
 import { deepFreezeLocalPreviewValue } from './deep-freeze';
 

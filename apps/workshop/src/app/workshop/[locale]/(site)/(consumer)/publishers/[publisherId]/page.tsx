@@ -9,9 +9,6 @@ import {
 
 import { workshopPublisherPagePath } from '@daoyuan/registry/domain/routes';
 import { messages } from '@/app/workshop/_lib/application-messages';
-import {
-  readWorkshopRuntimeEnvironment,
-} from '@daoyuan/schema/workshop-runtime-environment';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -45,10 +42,7 @@ export function generateMetadata({
     const projection = yield* publisherPageData(publisherId);
     const { publisher } = projection.data;
     return createWorkshopPageMetadata(
-      {
-        publicSiteOrigin: process.env.PUBLIC_SITE_ORIGIN,
-        runtimeEnvironment: readWorkshopRuntimeEnvironment(process.env) ?? undefined,
-      },
+      process.env.PUBLIC_SITE_ORIGIN,
       workshopPublisherPagePath(publisher.publisherId),
       locale,
       {

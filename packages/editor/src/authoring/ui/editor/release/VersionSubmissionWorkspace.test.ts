@@ -27,12 +27,6 @@ function completedValidation(overrides?: Partial<AuthoringValidationView>): Auth
   } as AuthoringValidationView;
 }
 
-const NO_FLOW = {
-  submission: null,
-  rejection: null,
-  publication: null,
-} as const;
-
 describe('validationPollDelay', () => {
   it('starts at 1500ms and backs off by 1.5x until the 6s cap', () => {
     expect(validationPollDelay(0)).toBe(VALIDATION_POLL_INITIAL_DELAY_MS);
@@ -44,52 +38,27 @@ describe('validationPollDelay', () => {
   });
 });
 
-const submission = {
-  submissionId: '01890d57-02d8-7cc1-98a1-123456789abc',
-  version: '1.2.0',
-  submittedAt: '2026-07-19T10:00:00.000Z',
-};
+const rejection = { reason: '条目内容与简介不符。', feedback: [] };
 
 describe('releaseSteps', () => {
-  it('shows editing in progress and the later steps not started for a fresh draft', () => {
-    const steps = releaseSteps(NO_FLOW);
+  it.each([
+    ['draft', null, ['current', 'todo', 'todo'], ['In progress', 'Not started', 'Not started']],
+    ['awaiting_review', null, ['done', 'current', 'todo'], ['Done', 'In progress', 'Not started']],
+    ['rejected', rejection, ['done', 'failed', 'todo'], ['Done', 'Rejected', 'Not started']],
+    ['approved', null, ['done', 'done', 'current'], ['Done', 'Approved', 'In progress']],
+    ['publishing', null, ['done', 'done', 'current'], ['Done', 'Approved', 'In progress']],
+    ['publish_failed', null, ['done', 'done', 'failed'], ['Done', 'Approved', 'Failed']],
+    ['published', null, ['done', 'done', 'done'], ['Done', 'Approved', 'Published']],
+  ] as const)('shows the edit, review and publish steps of a work in %s', (stage, answered, states, statuses) => {
+    const steps = releaseSteps({ stage, rejection: answered });
     expect(steps.map((step) => step.id)).toEqual(['edit', 'review', 'publish']);
-    expect(steps.map((step) => step.state)).toEqual(['current', 'todo', 'todo']);
-    expect(steps.map((step) => step.status)).toEqual(['In progress', 'Not started', 'Not started']);
+    expect(steps.map((step) => step.state)).toEqual(states);
+    expect(steps.map((step) => step.status)).toEqual(statuses);
   });
 
-  it('moves to review once submitted', () => {
-    const steps = releaseSteps({ ...NO_FLOW, submission });
-    expect(steps.map((step) => step.state)).toEqual(['done', 'current', 'todo']);
-    expect(steps[1]?.status).toBe('In progress');
-  });
-
-  it('marks the review step as failed with a rejection', () => {
-    const steps = releaseSteps({
-      submission,
-      rejection: { reason: '条目内容与简介不符。', feedback: [] },
-      publication: null,
-    });
-    expect(steps.map((step) => step.state)).toEqual(['done', 'failed', 'todo']);
-    expect(steps[1]?.status).toBe('Rejected');
-  });
-
-  it('follows the publication through running, failed, and succeeded states', () => {
-    const base = {
-      releasePublicationId: '01890d57-02d8-7cc1-98a1-123456789abc',
-      version: '1.2.0',
-      failure: null,
-      createdAt: '2026-07-19T11:00:00.000Z',
-      updatedAt: '2026-07-19T11:05:00.000Z',
-    };
-    const states = (status: 'running' | 'failed' | 'succeeded') => releaseSteps({
-      submission: null,
-      rejection: null,
-      publication: { ...base, status },
-    }).map((step) => step.state);
-    expect(states('running')).toEqual(['done', 'done', 'current']);
-    expect(states('failed')).toEqual(['done', 'done', 'failed']);
-    expect(states('succeeded')).toEqual(['done', 'done', 'done']);
+  it('keeps the rejection a revision answers on the review step', () => {
+    expect(releaseSteps({ stage: 'draft', rejection }).map((step) => step.state)).toEqual(['done', 'failed', 'todo']);
+    expect(releaseSteps({ stage: 'published', rejection }).map((step) => step.state)).toEqual(['done', 'failed', 'done']);
   });
 });
 

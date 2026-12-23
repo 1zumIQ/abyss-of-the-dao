@@ -28,7 +28,7 @@ it('binds the reset command and publishes cleanup only after a successful commit
       if (result.status === 'rollback') throw result.error;
       if (failCommit) throw new Error('Simulated transaction commit failure');
       events.push('commit');
-      return { actor, created: false, lookupKeyRotated: false, result: result.value };
+      return { actor, result: result.value };
     },
   };
   operation.mockImplementation(async (_actor, _transaction, command: ResetDraftCommandV1) => ({ response: {

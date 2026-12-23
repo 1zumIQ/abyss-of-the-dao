@@ -316,7 +316,7 @@ async function envelope(response: Response, failureId?: string): Promise<Envelop
 }
 
 function configure(valid: boolean): void {
-  vi.stubEnv('VERCEL_ENV', 'production');
+  vi.stubEnv('DAOYUAN_ENVIRONMENT', 'production');
   vi.stubEnv('DAOYUAN_AUTH_ORIGIN', ORIGIN);
   vi.stubEnv('DAOYUAN_AUTH_SESSION_SECRET', valid ? Buffer.alloc(32, 3).toString('base64') : 'invalid-secret-value');
   vi.stubEnv('DAOYUAN_DISCORD_CLIENT_ID', valid ? '123456789012345678' : '');

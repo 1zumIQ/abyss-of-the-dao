@@ -5,7 +5,8 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { defineOperation } from '../../../../kernel/operation';
 import { contentDigest } from '../../../creator/artifact';
 import { convertDraftEntry, draftAdditions, readConversionEntry, readDraftEditor, readDraftEntries } from '../../client';
-import { operatorClient, requireRevision } from '../../stages';
+import { operatorClient } from '../../../auth/operator-client';
+import { requireEditableDraft } from '../../stages';
 import { workshopDraftEntryConvertContract } from '../../contract';
 import { step } from '../../../../kernel/step';
 
@@ -14,9 +15,9 @@ export default defineOperation(workshopDraftEntryConvertContract, Effect.fn('ops
   const revision = Number(input.expectedRevision);
   yield* step(context, 'read-draft', Effect.gen(function* () {
     const editor = yield* readDraftEditor(client, input.draft);
-    requireRevision(editor, revision, input.target);
-    if (editor.draft.draftId !== input.draft || editor.stage !== 'draft' || editor.draft.frozen || !editor.permissions.canEdit) {
-      return yield* Effect.fail(failed('The exact draft is not mutable by this operator'));
+    requireEditableDraft(editor, revision, input.target);
+    if (editor.draft.draftId !== input.draft) {
+      return yield* Effect.fail(failed('The response does not describe the exact draft'));
     }
   }));
   const before = yield* step(context, 'read-entry', Effect.gen(function* () {

@@ -1,32 +1,28 @@
-import { z } from 'zod';
-
 import {
   WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
   grantWorkshopPublisherRoleCommandSchemaV1,
   revokeWorkshopPublisherRoleCommandSchemaV1,
   setWorkshopPublisherStatusCommandSchemaV1,
   type WorkshopPublisherDetailReadModelV1,
+  type WorkshopRole,
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
   restoreWorkshopPackageReleaseCommandCodec,
   restoreWorkshopPackageCommandCodec,
   softDeleteWorkshopPackageCommandCodec,
   yankWorkshopPackageReleaseCommandCodec,
+  type WorkshopPackageModerationStateV1,
+  type WorkshopPackageReleaseModerationStateV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
 import type { WorkshopRequestReport } from '@daoyuan/workshop-client/data';
 
-const publisherAdministrationOperationSchema = z.enum([
-  'status:ban',
-  'status:unban',
-  'role:grant:moderator',
-  'role:revoke:moderator',
-  'role:grant:admin',
-  'role:revoke:admin',
-]);
+export type PackageAvailability = WorkshopPackageModerationStateV1['availability'];
+export type ReleaseAvailability = WorkshopPackageReleaseModerationStateV1['availability'];
 
-export type PublisherAdministrationOperation = z.infer<
-  typeof publisherAdministrationOperationSchema
->;
+export type PublisherAdministrationOperation =
+  | 'status:ban'
+  | 'status:unban'
+  | `role:${'grant' | 'revoke'}:${WorkshopRole}`;
 
 /** The server handler that answers a publisher operation, which its failure report names. */
 export function publisherAdministrationReport(operation: PublisherAdministrationOperation): WorkshopRequestReport {
@@ -73,7 +69,7 @@ export function buildPublisherAdministrationMutation(input: Readonly<{
   const [, action, role] = operation.split(':') as [
     'role',
     'grant' | 'revoke',
-    'admin' | 'moderator',
+    WorkshopRole,
   ];
   const base = {
     mutationId,
@@ -103,21 +99,21 @@ export function buildPublisherAdministrationMutation(input: Readonly<{
 }
 
 /** The only moderation transition a package allows from its visible availability, and the handler that runs it. */
-export function packageModerationTransition(availability: 'available' | 'withdrawn') {
+export function packageModerationTransition(availability: PackageAvailability) {
   return availability === 'available'
     ? { action: 'soft-delete', nextAvailability: 'withdrawn', report: { subsystem: 'moderation', operation: 'soft_delete_package' } } as const
     : { action: 'restore', nextAvailability: 'available', report: { subsystem: 'moderation', operation: 'restore_package' } } as const;
 }
 
 /** The only moderation transition a release allows from its visible availability. */
-export function releaseModerationTransition(availability: 'available' | 'yanked') {
+export function releaseModerationTransition(availability: ReleaseAvailability) {
   return availability === 'available'
     ? { action: 'yank', nextAvailability: 'yanked', report: { subsystem: 'moderation', operation: 'yank_release' } } as const
     : { action: 'restore', nextAvailability: 'available', report: { subsystem: 'moderation', operation: 'restore_release' } } as const;
 }
 
 export function buildPackageModerationMutation(input: Readonly<{
-  availability: 'available' | 'withdrawn';
+  availability: PackageAvailability;
   availabilityRevision: number;
   availabilityUpdatedAt: string;
   mutationId: string;
@@ -154,7 +150,7 @@ export function buildPackageModerationMutation(input: Readonly<{
 }
 
 export function buildPackageReleaseModerationMutation(input: Readonly<{
-  availability: 'available' | 'yanked';
+  availability: ReleaseAvailability;
   availabilityRevision: number;
   availabilityUpdatedAt: string;
   mutationId: string;

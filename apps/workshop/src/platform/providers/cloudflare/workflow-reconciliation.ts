@@ -7,8 +7,6 @@ import * as Result from 'effect/Result';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-
 import { createWorkshopPublicationReconciliationService } from '@daoyuan/publication/server/workflow-reconciliation';
 import { registryPublicationHandoff } from '@daoyuan/registry/server/publication/handoff';
 import { createScriptReviewExecutionRecovery } from '@daoyuan/script-review/server/execution-recovery';
@@ -20,12 +18,13 @@ import {
 } from '@daoyuan/wiki-authoring/server/generation-runs';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
-import { withWorkshopDb } from '@/platform/database';
+import { createWorkshopTransactionRunner, withWorkshopDb } from '@/platform/database';
 import { startCommittedPublicationWorkflow } from '@/platform/publication/workflow-start';
 import { startWorkshopScriptReview } from '@/platform/script-review/workflow-start';
 import { startWorkshopValidation } from '@/platform/validation/workflow-start';
 
 import {
+  isTerminalWorkflowStatus,
   readWorkshopWorkflowStatus,
   workshopWorkflowInstanceId,
   type WorkshopWorkflowExecution,
@@ -69,7 +68,7 @@ function settleExecution<Work extends UnsettledWork>(
     )).pipe(Effect.catch((error) => (work.canRecoverUnknown ? Effect.succeed('unknown' as const) : Effect.fail(error))));
     // Neither a settlement nor a start begins after the budget.
     yield* budgetLeft(budget);
-    if (status === 'complete' || status === 'errored' || status === 'terminated') {
+    if (isTerminalWorkflowStatus(status)) {
       yield* settleTerminal(work);
     } else if (status === 'unknown' && work.canRecoverUnknown) {
       yield* recoverUnknown(work);
@@ -132,9 +131,7 @@ const reconcileWorkflows = Effect.fn('workshop.workflow-reconciliation.pass')(fu
     return yield* Effect.fail(new Error('Workshop Workflow reconciliation is disabled outside deployed environments'));
   }
   const envConfig = { DAOYUAN_ENVIRONMENT: environment };
-  const runTransaction = <Value>(
-    operation: (transaction: WorkshopDatabaseTransaction) => Promise<Value>,
-  ) => withWorkshopDb((database) => database.transaction(operation), envConfig);
+  const runTransaction = createWorkshopTransactionRunner(envConfig);
   const publication = createWorkshopPublicationReconciliationService(
     environment,
     runTransaction,

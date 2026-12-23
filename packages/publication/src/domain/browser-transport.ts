@@ -23,7 +23,8 @@ import {
 
 export const WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_PUBLICATION_STATUS_MAX_ATTEMPTS = 100;
-const WORKSHOP_PUBLICATION_OPERATIONS_MAX_PAGE_SIZE = 50;
+export const WORKSHOP_PUBLICATION_OPERATIONS_MAX_PAGE_SIZE = 50;
+export const WORKSHOP_PUBLICATION_OPERATIONS_DEFAULT_PAGE_SIZE = 20;
 
 const publicationStatusIdentityShapeV1 = {
   releasePublicationId: releasePublicationIdSchema,
@@ -152,7 +153,7 @@ export const workshopPublicationOperationsQuerySchema = z.strictObject({
   limit: z.number().int()
     .min(1)
     .max(WORKSHOP_PUBLICATION_OPERATIONS_MAX_PAGE_SIZE)
-    .default(20),
+    .default(WORKSHOP_PUBLICATION_OPERATIONS_DEFAULT_PAGE_SIZE),
 });
 
 const publicationOperationIdentityShape = {
@@ -208,17 +209,6 @@ export const workshopPublicationOperationSchema = z.discriminatedUnion('status',
   }
 });
 
-export const workshopPublicationOperationsDataSchema = z.strictObject({
-  items: z.array(workshopPublicationOperationSchema)
-    .max(WORKSHOP_PUBLICATION_OPERATIONS_MAX_PAGE_SIZE),
-  nextCursor: workshopPublicationOperationsCursorSchema.nullable(),
-});
-
-export const workshopPublicationOperationsResponseSchema = createEnvelopeSchema(
-  WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
-  workshopPublicationOperationsDataSchema,
-);
-
 export const getWorkshopPublicationStatusCommandSchemaV1 = createEnvelopeSchema(
   WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
   z.object({
@@ -255,6 +245,7 @@ export type WorkshopPublicationStatusDataV1 = z.infer<
 export type WorkshopPublicationOperationsQuery = z.infer<
   typeof workshopPublicationOperationsQuerySchema
 >;
-export type WorkshopPublicationOperationsData = z.infer<
-  typeof workshopPublicationOperationsDataSchema
->;
+export type WorkshopPublicationOperationsData = Readonly<{
+  items: z.infer<typeof workshopPublicationOperationSchema>[];
+  nextCursor: z.infer<typeof workshopPublicationOperationsCursorSchema> | null;
+}>;

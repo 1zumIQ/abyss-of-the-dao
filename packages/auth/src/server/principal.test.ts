@@ -5,7 +5,7 @@ import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import { describe, expect, it } from 'vitest';
 
 const ENV = {
-  VERCEL_ENV: 'development',
+  DAOYUAN_ENVIRONMENT: 'development',
   DAOYUAN_AUTH_SESSION_SECRET: Buffer.alloc(32, 3).toString('base64'),
 };
 const NOW = new Date();

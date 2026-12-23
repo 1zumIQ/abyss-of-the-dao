@@ -3,15 +3,15 @@ import {
   workshopDymodImageNormalizerVersionSchemaV1,
 } from '@daoyuan/domain/dymod/contracts';
 import {
-  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   refineNormalizedImageBlobId,
-  workshopImageBlurDataUrlSchema,
   workshopNormalizedImageByteLengthSchema,
   workshopNormalizedImageEdgeSchema,
   workshopNormalizedImageMediaTypeSchema,
 } from '@daoyuan/domain/normalized-image';
+import { IMAGE_BLUR_DATA_URL_MAX_LENGTH } from '@daoyuan/content/images/limits';
+import { imageBlurDataUrlSchema } from '@daoyuan/content/images';
 import {
   createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
@@ -25,7 +25,6 @@ import {
   assetLabelSchema,
   sha256Schema,
 } from '@daoyuan/domain/mod-content/primitives';
-import { normalizedTextSchema } from '@daoyuan/schema/text';
 
 const WorkshopImageProtocolSchemaVersion = 1 as const;
 
@@ -39,10 +38,6 @@ export const WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES = 512 * 1024 * 1024;
 /** The longest public origin or published object URL a release store accepts. */
 export const WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES = 2_048;
 export const WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS = 3 * 60 * 1_000;
-
-export const WORKSHOP_IMAGE_NORMALIZER_VERSIONS = [
-  WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
-] as const;
 
 const WORKSHOP_IMAGE_RESIZE_OPTIONS = Object.freeze({
   width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
@@ -69,7 +64,7 @@ export const WORKSHOP_IMAGE_NORMALIZATION_PROFILE = Object.freeze({
   }),
   lqip: Object.freeze({
     maxEdge: WORKSHOP_IMAGE_LQIP_MAX_EDGE,
-    maxDataUrlLength: WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
+    maxDataUrlLength: IMAGE_BLUR_DATA_URL_MAX_LENGTH,
     mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
     animated: false,
   }),
@@ -128,31 +123,10 @@ const beginImageUploadCommandDataSchemaV1 = z.object({
   declaredMediaType: workshopSourceImageMediaTypeSchema,
 });
 
-export const beginImageUploadCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopImageProtocolSchemaVersion,
-  beginImageUploadCommandDataSchemaV1,
-);
-
 export const beginImageUploadCommandCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopImageProtocolSchemaVersion,
   dataSchema: beginImageUploadCommandDataSchemaV1,
 });
-
-const normalizeImageUploadCommandDataSchemaV1 = z.object({
-  uploadIntentId: workshopImageUploadIntentIdSchema,
-});
-
-export const normalizeImageUploadCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopImageProtocolSchemaVersion,
-  normalizeImageUploadCommandDataSchemaV1,
-);
-
-export const cancelImageUploadCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopImageProtocolSchemaVersion,
-  z.object({
-    uploadIntentId: workshopImageUploadIntentIdSchema,
-  }),
-);
 
 export const cancelImageUploadBodySchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
@@ -182,35 +156,18 @@ export const attachNormalizedImageBodySchemaV1 = createEnvelopeSchema(
   attachNormalizedImageBodyDataSchemaV1,
 );
 
-export const attachNormalizedImageCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopImageProtocolSchemaVersion,
-  attachNormalizedImageBodyDataSchemaV1.extend({
-    uploadIntentId: workshopImageUploadIntentIdSchema,
-  }),
-);
-
-export const getPrivateImagePreviewCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopImageProtocolSchemaVersion,
-  z.object({
-    privateObjectId: workshopPrivateImageObjectIdSchema,
-  }),
-);
-
 /**
  * Author-facing previews are addressed only by the identities already present in
  * the editor URL. The server resolves private and inherited release storage
  * details after re-authorizing the Draft on every request. The preview is
  * served only while the asset's bytes still have the requested content version.
  */
-export const getDraftAssetPreviewCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopImageProtocolSchemaVersion,
-  z.object({
-    draftId: z.uuidv7(),
-    assetId: assetIdSchema,
-    /** SHA-256 of the image the URL addresses, as 64 lowercase hex characters. */
-    contentVersion: sha256Schema,
-  }),
-);
+export const draftAssetPreviewParametersSchema = z.strictObject({
+  draftId: z.uuidv7(),
+  assetId: assetIdSchema,
+  /** SHA-256 of the image the URL addresses, as 64 lowercase hex characters. */
+  contentVersion: sha256Schema,
+});
 
 const begunImageUploadDataShape = {
   uploadIntentId: workshopImageUploadIntentIdSchema,
@@ -253,7 +210,7 @@ export const normalizedImageUploadSchemaV1 = createEnvelopeSchema(
     width: workshopNormalizedImageEdgeSchema,
     height: workshopNormalizedImageEdgeSchema,
     byteLength: workshopNormalizedImageByteLengthSchema,
-    blurDataURL: workshopImageBlurDataUrlSchema,
+    blurDataURL: imageBlurDataUrlSchema,
   }),
 );
 
@@ -267,17 +224,6 @@ export const attachedNormalizedImageSchemaV1 = createEnvelopeSchema(
   }),
 );
 
-export const privateImagePreviewMetadataSchemaV1 = createEnvelopeSchema(
-  WorkshopImageProtocolSchemaVersion,
-  z.object({
-    status: z.literal('ready'),
-    mimeType: workshopNormalizedImageMediaTypeSchema,
-    width: workshopNormalizedImageEdgeSchema,
-    height: workshopNormalizedImageEdgeSchema,
-    byteLength: workshopNormalizedImageByteLengthSchema,
-  }),
-);
-
 export const normalizedPrivateImageMetadataSchemaV1 = z.strictObject({
   normalizerVersion: workshopDymodImageNormalizerVersionSchemaV1,
   blobId: blobIdSchema,
@@ -286,8 +232,18 @@ export const normalizedPrivateImageMetadataSchemaV1 = z.strictObject({
   width: workshopNormalizedImageEdgeSchema,
   height: workshopNormalizedImageEdgeSchema,
   byteLength: workshopNormalizedImageByteLengthSchema,
-  blurDataURL: workshopImageBlurDataUrlSchema,
+  blurDataURL: imageBlurDataUrlSchema,
 }).superRefine(refineNormalizedImageBlobId);
+
+const normalizedImageRowSchema = z.object(normalizedPrivateImageMetadataSchemaV1.shape)
+  .superRefine(refineNormalizedImageBlobId);
+
+/** Decodes the image columns of a stored row, which may hold others; a null column is not an image. */
+export function readNormalizedImageRow(
+  row: Readonly<Record<keyof NormalizedPrivateImageMetadataV1, unknown>>,
+) {
+  return normalizedImageRowSchema.safeParse(row);
+}
 
 export const workshopImageErrorCodeSchema = z.enum([
   'UPLOAD_INTENT_NOT_FOUND',
@@ -347,29 +303,19 @@ export const workshopImageProviderFailureReasonSchema = z.enum([
   'provider_exception',
 ]);
 
-export const workshopImageErrorSchemaV1 = createEnvelopeSchema(
-  WorkshopImageProtocolSchemaVersion,
-  z.object({
-    code: workshopImageErrorCodeSchema,
-    message: normalizedTextSchema.min(1).max(512),
-  }),
-);
-
 export type WorkshopSourceImageMediaType = z.infer<
   typeof workshopSourceImageMediaTypeSchema
 >;
-export type NormalizeImageUploadCommandV1 = z.infer<
-  typeof normalizeImageUploadCommandSchemaV1
->;
-export type BeginImageUploadCommandV1 = z.infer<typeof beginImageUploadCommandCodec.decodedSchema>;
-export type CancelImageUploadCommandV1 = z.infer<typeof cancelImageUploadCommandSchemaV1>;
-export type GetPrivateImagePreviewCommandV1 = z.infer<
-  typeof getPrivateImagePreviewCommandSchemaV1
->;
-export type GetDraftAssetPreviewCommandV1 = z.infer<typeof getDraftAssetPreviewCommandSchemaV1>;
-export type AttachNormalizedImageCommandV1 = z.infer<
-  typeof attachNormalizedImageCommandSchemaV1
->;
+// A command is a decoded request body's data, if it has one, joined with its decoded route locator.
+type UploadIntentLocator = Readonly<{ uploadIntentId: string }>;
+
+export type NormalizeImageUploadCommandV1 = UploadIntentLocator;
+export type BeginImageUploadCommandV1 = z.infer<typeof beginImageUploadCommandCodec.decodedSchema>['data'];
+export type CancelImageUploadCommandV1 = UploadIntentLocator;
+export type GetPrivateImagePreviewCommandV1 = Readonly<{ privateObjectId: string }>;
+export type GetDraftAssetPreviewCommandV1 = z.infer<typeof draftAssetPreviewParametersSchema>;
+export type AttachNormalizedImageCommandV1 =
+  z.infer<typeof attachNormalizedImageBodyDataSchemaV1> & UploadIntentLocator;
 export type BegunImageUploadV1 = z.infer<typeof begunImageUploadSchemaV1>;
 export type CancelledImageUploadV1 = z.infer<typeof cancelledImageUploadSchemaV1>;
 export type NormalizedImageUploadV1 = z.infer<typeof normalizedImageUploadSchemaV1>;

@@ -2,12 +2,12 @@ import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { localeMiddleware } from '@daoyuan/i18n/middleware';
+import { acceptsRscResponse, localeMiddleware } from '@daoyuan/i18n/middleware';
 import type { Locale } from '@daoyuan/i18n/core';
 import { localizedPathname, pathnameLocale, publicPathname } from '@daoyuan/i18n/routing';
 import { NextRequest, NextResponse } from 'next/server';
 
-import { createWorkshopAccessProxy, isRscTransportRequest } from '@/platform/access/proxy';
+import { createWorkshopAccessProxy, PUBLIC_REFERENCE_PATHS } from '@/platform/access/proxy';
 
 const PUBLIC_CONSUMER_CACHE_PAGE = /^\/workshop\/(?:packages\/[^/]+(?:\/releases\/[^/]+)?|publishers\/[^/]+)\/?$/u;
 
@@ -39,7 +39,7 @@ function draftEditorIndexRedirect(
   locale: Locale | null,
 ): NextResponse | null {
   if (request.method !== 'GET' && request.method !== 'HEAD') return null;
-  if (isRscTransportRequest(request)) return null;
+  if (acceptsRscResponse(request)) return null;
   const segment = DRAFT_EDITOR_INDEX_PAGE.exec(request.nextUrl.pathname)?.[1];
   if (segment === undefined) return null;
   let draftId: string;
@@ -62,8 +62,7 @@ function isWorkshopPage(pathname: string): boolean {
   return (pathname === '/workshop' || pathname.startsWith('/workshop/'))
     && pathname !== '/workshop/api'
     && !pathname.startsWith('/workshop/api/')
-    && pathname !== '/workshop/authoring-guide.md'
-    && pathname !== '/workshop/mvu-fields.md';
+    && !PUBLIC_REFERENCE_PATHS.has(pathname);
 }
 
 export function createWorkshopLocaleProxy(accessProxy = createWorkshopAccessProxy()) {

@@ -1,17 +1,13 @@
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import type { LocalPreviewGraphViewModelV1, LocalPreviewUnifiedDiffViewModelV1 } from './contracts';
-import {
-  type LocalPreviewDiffV1,
-  type LocalPreviewEntryDiffV1,
-  type LocalPreviewNodeDiffV1,
+import type {
+  LocalPreviewDiffV1,
+  LocalPreviewEntryDiffV1,
 } from '@daoyuan/previewer/domain';
-import {
-  hasLocalPreviewPackageContentChangesV1,
-  localPreviewPackageContentKeyV1,
-  type LocalPreviewPackageContentInventoryV1,
-} from '@daoyuan/previewer/domain/package-release-content';
+import type { LocalPreviewPackageContentInventoryV1 } from '@daoyuan/previewer/domain/package-release-content';
 import { type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 
+import { contentChangedEntries, nodeChange } from './graph';
 import { assertLocalPreviewViewModelProfileV1 } from './profile';
 import {
   freezeLocalPreviewViewModel,
@@ -42,7 +38,6 @@ type LocalPreviewUnifiedEntryDiffGroupIdV1 =
 export type LocalPreviewUnifiedNodeDiffItemV1 = LocalPreviewUnifiedDiffViewModelV1['groups'][number]['items'][number];
 export type LocalPreviewUnifiedEntryDiffGroupV1 = LocalPreviewUnifiedNodeDiffItemV1['entryGroups'][number];
 export type LocalPreviewUnifiedEntryDiffItemV1 = LocalPreviewUnifiedEntryDiffGroupV1['items'][number];
-type LocalPreviewUnifiedNodeStatusV1 = LocalPreviewUnifiedNodeDiffItemV1['status'];
 
 type LocalPreviewUnifiedDiffViewModelInputV1 = Readonly<{
   diff: LocalPreviewDiffV1;
@@ -51,26 +46,11 @@ type LocalPreviewUnifiedDiffViewModelInputV1 = Readonly<{
   packageContent?: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>;
 }>;
 
-function nodeGroupId(
-  node: LocalPreviewNodeDiffV1,
-  hasContentChanges: boolean,
-): LocalPreviewUnifiedDiffGroupIdV1 | null {
-  if (node.change !== 'unchanged') return node.change;
-  return node.runtimeStatusChanged
-    || node.installationOwnershipChanged
-    || hasContentChanges
-    || node.entries.some(({ change }) => change !== 'unchanged')
-    ? 'settings-changed'
-    : null;
-}
-
 function entryGroups(
   entries: readonly LocalPreviewEntryDiffV1[],
-  packageContent: LocalPreviewPackageContentInventoryV1 | undefined,
+  contentChanged: LocalPreviewPackageContentInventoryV1['entries'],
 ): readonly LocalPreviewUnifiedEntryDiffGroupV1[] {
-  const contentChanges = new Map(packageContent?.entries
-    .filter(({ contentChangedFromActual }) => contentChangedFromActual)
-    .map((entry) => [entry.entryId, entry] as const) ?? []);
+  const contentChanges = new Map(contentChanged.map((entry) => [entry.entryId, entry] as const));
   const changed = entries.filter((entry): entry is LocalPreviewEntryDiffV1 & Readonly<{
     change: LocalPreviewUnifiedEntryDiffGroupIdV1;
   }> => entry.change !== 'unchanged');
@@ -85,8 +65,6 @@ function entryGroups(
       change: 'enabled-changed',
       beforeEnabled: content.actualEnabled,
       afterEnabled: content.proposedEnabled,
-      beforeDefaultEnabled: content.defaultEnabled,
-      afterDefaultEnabled: content.defaultEnabled,
     });
   }
   return localPreviewUnifiedEntryDiffGroupOrderV1.flatMap((groupId) => {
@@ -104,25 +82,11 @@ function entryGroups(
           change: entry.change,
           beforeEnabled: entry.beforeEnabled,
           afterEnabled: entry.afterEnabled,
-          beforeDefaultEnabled: entry.beforeDefaultEnabled,
-          afterDefaultEnabled: entry.afterDefaultEnabled,
           contentChangedFromInstalled,
         };
       });
     return items.length > 0 ? [{ groupId, items }] : [];
   });
-}
-
-function nodeStatus(
-  groupId: LocalPreviewUnifiedDiffGroupIdV1,
-  node: LocalPreviewNodeDiffV1,
-): LocalPreviewUnifiedNodeStatusV1 {
-  if (groupId === 'added' || groupId === 'removed' || groupId === 'version-changed') {
-    return { kind: groupId };
-  }
-  if (node.runtimeStatusChanged) return { kind: 'runtime-changed' };
-  if (node.installationOwnershipChanged) return { kind: 'ownership-changed' };
-  return { kind: 'entries-adjusted' };
 }
 
 /** Builds the one grouped, stable, screen-reader-ready current-to-adjusted diff. */
@@ -141,15 +105,9 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
     [nodeId, label] as const
   )));
   const items = input.diff.nodes.flatMap((node): LocalPreviewUnifiedNodeDiffItemV1[] => {
-    const packageContent = node.kind === 'package' && node.beforeVersion !== null
-      ? input.packageContent?.get(
-        localPreviewPackageContentKeyV1(node.id, node.beforeVersion),
-      )
-      : undefined;
-    const hasContentChanges = packageContent !== undefined
-      && hasLocalPreviewPackageContentChangesV1(packageContent);
-    const groupId = nodeGroupId(node, hasContentChanges);
-    if (groupId === null) return [];
+    const contentChanged = contentChangedEntries(node, input.packageContent);
+    const groupId = nodeChange(node, contentChanged.length > 0);
+    if (groupId === 'preserved') return [];
     const nodeId = localPreviewViewModelNodeId(node.kind, node.id);
     const label = labelByNodeId.get(nodeId) ?? localPreviewViewModelNodeLabel(
       node.kind,
@@ -157,7 +115,7 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
       node.afterVersion ?? node.beforeVersion,
       input.registryIndex,
     );
-    const groups = entryGroups(node.entries, packageContent);
+    const groups = entryGroups(node.entries, contentChanged);
     return [{
       nodeId,
       kind: node.kind,
@@ -168,13 +126,10 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
       afterVersion: node.afterVersion,
       beforeRuntimeStatus: node.beforeRuntimeStatus,
       afterRuntimeStatus: node.afterRuntimeStatus,
-      beforeInstallationOwnership: node.beforeInstallationOwnership,
-      afterInstallationOwnership: node.afterInstallationOwnership,
       hardPinned: node.hardPinned,
       hardExcluded: node.hardExcluded,
       provenance: node.provenance,
       entryGroups: groups,
-      status: nodeStatus(groupId, node),
     }];
   });
   const groups = localPreviewUnifiedDiffGroupOrderV1.flatMap((groupId) => {
@@ -191,12 +146,10 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
     0,
   ), 0);
   assertLocalPreviewViewModelProfileV1('diffEntryItems', changedEntries);
-  const unchangedNodes = input.diff.nodes.length - items.length;
   const summary = {
     hasChanges: items.length > 0,
     changedNodes: items.length,
     changedEntries,
-    unchangedNodes,
   };
   return freezeLocalPreviewViewModel({ groups, summary });
 }

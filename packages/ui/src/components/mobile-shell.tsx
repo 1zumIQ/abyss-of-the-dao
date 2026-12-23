@@ -35,8 +35,10 @@ import type { LucideIcon } from 'lucide-react';
 
 import { Badge } from '@daoyuan/ui/badge';
 import { cn } from '@daoyuan/ui/cn';
+import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { DropdownMenuItem, DropdownMenuCheckboxItem, DropdownMenuSubTrigger } from '@daoyuan/ui/dropdown-menu';
+import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
 import { useThemeMode } from '@daoyuan/ui/theme';
 
 /* Public contracts */
@@ -68,6 +70,8 @@ export type MobileShellSearchRegistration = {
   /** Called before the user enters a query so consumers can prepare deferred data. */
   onIntent?: () => void;
   placeholder?: string;
+  /** The longest value the field accepts, in code points. */
+  maximumCodePoints?: number;
   /** Optional reset behavior; defaults to clearing only the search value. */
   onReset?: () => void;
   resetLabel?: string;
@@ -522,9 +526,9 @@ export function MobileShellChrome({ title, search, menu }: MobileShellChromeRegi
 }
 
 /** Shows the page's state on the line under the top bar title. */
-export function MobileShellStatus({ label, tone, indicator, action }: MobileShellStatusRegistration) {
+export function MobileShellStatus({ label, shortLabel, tone, indicator, action }: MobileShellStatusRegistration) {
   const dispatch = useMobileShellDispatch();
-  const status = useMemo(() => ({ label, tone, indicator, action }), [action, indicator, label, tone]);
+  const status = useMemo(() => ({ label, shortLabel, tone, indicator, action }), [action, indicator, label, shortLabel, tone]);
   useSlotRegistration(dispatch?.registerStatus, dispatch?.unregisterStatus, status);
   return null;
 }
@@ -896,6 +900,7 @@ function MobileSearchField({
           type="search"
           aria-label={search.label}
           placeholder={search.placeholder}
+          {...codePointLimit(search.maximumCodePoints)}
           value={draftValue}
           onFocus={search.onIntent}
           onChange={handleChange}
@@ -1340,10 +1345,7 @@ function ScrollTopAction() {
   const handleClick = useCallback(() => {
     window.scrollTo({
       top: 0,
-      behavior: typeof window.matchMedia === 'function'
-        && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        ? 'auto'
-        : 'smooth',
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
     });
   }, []);
 

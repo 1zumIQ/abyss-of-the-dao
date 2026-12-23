@@ -1,11 +1,10 @@
 import 'server-only';
 
-import type {
-  WikiDatasetEntrySummary,
-  WikiWorkshopCharacterIndex,
-  WikiWorkshopLoreIndex,
+import {
+  wikiDatasetEntryReleases,
+  type WikiDatasetEntrySummary,
 } from '@daoyuan/content/wiki-dataset';
-import { WIKI_ENTRY_KINDS, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
+import { WIKI_ENTRY_KINDS, wikiEntryReferenceKey, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import {
   workshopEntryEditionPath,
   workshopEntryEmbedPath,
@@ -14,7 +13,7 @@ import {
 } from '@daoyuan/content/wiki-dataset/routes';
 import type { PinnedWikiCatalog, PinnedWikiDataset, WikiDatasetReader } from '@daoyuan/data/dataset-reader';
 
-import { listNeighbours } from '@/shared/catalog/list-neighbours';
+import { workshopCharacterNeighbours, workshopLoreList, workshopLoreNeighbours } from '@/features/workshop-dataset/projection';
 import { WORKSHOP_LORE_DIRECTORY_PATH } from '@/shared/workshop/lore-directory';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -49,7 +48,6 @@ type EntryRef = Readonly<{ kind: WikiEntryKind; id: string }>;
 type DatasetEntries = ReadonlyMap<string, WikiDatasetEntrySummary>;
 
 const refKey = ({ kind, id }: EntryRef) => `${kind}\u0000${id}`;
-const citedKey = (datasetId: string, id: string) => `${datasetId}\u0000${id}`;
 
 function entriesOf(dataset: PinnedWikiDataset | null): DatasetEntries {
   return new Map(dataset?.entries.map((entry) => [refKey(entry), entry]));
@@ -64,26 +62,9 @@ function sameMap(left: ReadonlyMap<string, string>, right: ReadonlyMap<string, s
   return left.size === right.size && [...left].every(([key, value]) => right.get(key) === value);
 }
 
-/** What a character page shows of its neighbours in the character index: their links and titles. */
-function neighbourFacts(index: WikiWorkshopCharacterIndex | null, id: string): string {
-  const characters = index?.characters ?? [];
-  const { previous, next } = listNeighbours(characters, characters.findIndex((character) => character.id === id));
-  return JSON.stringify([previous?.id, previous?.title, next?.id, next?.title]);
-}
-
-/**
- * What a Lore entry page shows of its neighbours in its category of the Lore
- * index: everything the page renders of them, its aliases as their keys.
- */
-function loreNeighbourFacts(index: WikiWorkshopLoreIndex | null, id: string): string {
-  const lore = index?.lore ?? [];
-  const category = lore.find((entry) => entry.id === id)?.category;
-  const entries = lore.filter((entry) => entry.category === category);
-  const { previous, next } = listNeighbours(entries, entries.findIndex((entry) => entry.id === id));
-  const facts = (entry: (typeof entries)[number] | null) => (
-    entry && [entry.id, entry.packageId, entry.category, entry.title, entry.aliases]
-  );
-  return JSON.stringify([facts(previous), facts(next)]);
+/** Whether a page would render the same from both of its own projections. */
+function sameView(before: unknown, after: unknown): boolean {
+  return JSON.stringify(before) === JSON.stringify(after);
 }
 
 /** What a citing page shows of a cited entry: its link and title. */
@@ -102,7 +83,7 @@ class PageSet {
     this.pages.add(`/modal${path}`);
     for (const summary of summaries) {
       if (summary === undefined || summary.source.kind !== 'workshop') continue;
-      for (const version of [summary.source.version, ...(summary.editions ?? []).map(({ source }) => source.version)]) {
+      for (const version of wikiDatasetEntryReleases(summary)) {
         this.routes.add(workshopEntryEditionPath(kind, id, version));
       }
     }
@@ -164,7 +145,7 @@ const planTransition = Effect.fn('wiki.page-refresh.plan-transition')(function* 
       const [summaryBefore, summaryAfter] = [entriesBefore.get(key), entriesAfter.get(key)];
       const { kind, id } = (summaryAfter ?? summaryBefore)!;
       pages.entry(kind, id, [summaryBefore, summaryAfter]);
-      if (citedFacts(summaryBefore) !== citedFacts(summaryAfter)) citedChanged.add(citedKey(datasetId, id));
+      if (citedFacts(summaryBefore) !== citedFacts(summaryAfter)) citedChanged.add(wikiEntryReferenceKey({ datasetId, id }));
     }
   }
 
@@ -173,8 +154,9 @@ const planTransition = Effect.fn('wiki.page-refresh.plan-transition')(function* 
   // embed and Modal transport render the entry alone.
   if (loreDirectoryChanged || searchChanged) pages.routes.add(WORKSHOP_LORE_DIRECTORY_PATH);
   if (loreDirectoryChanged) {
+    const [listBefore, listAfter] = [workshopLoreList(loreBefore), workshopLoreList(loreAfter)];
     for (const { id } of [...loreBefore?.lore ?? [], ...loreAfter?.lore ?? []]) {
-      if (loreNeighbourFacts(loreBefore, id) !== loreNeighbourFacts(loreAfter, id)) pages.detail('lore', id);
+      if (!sameView(workshopLoreNeighbours(listBefore, id), workshopLoreNeighbours(listAfter, id))) pages.detail('lore', id);
     }
   }
 
@@ -182,7 +164,7 @@ const planTransition = Effect.fn('wiki.page-refresh.plan-transition')(function* 
   // its embed and Modal transport do not.
   if (charactersChanged) {
     for (const { id } of [...charactersBefore?.characters ?? [], ...charactersAfter?.characters ?? []]) {
-      if (neighbourFacts(charactersBefore, id) !== neighbourFacts(charactersAfter, id)) pages.detail('character', id);
+      if (!sameView(workshopCharacterNeighbours(charactersBefore, id), workshopCharacterNeighbours(charactersAfter, id))) pages.detail('character', id);
     }
   }
 
@@ -193,7 +175,7 @@ const planTransition = Effect.fn('wiki.page-refresh.plan-transition')(function* 
     if (citations === null) return false;
     const manifests = new Map<string, Promise<PinnedWikiDataset | null>>();
     const citers = citations.cited
-      .filter(({ datasetId, id }) => citedChanged.has(citedKey(datasetId, id)))
+      .filter(({ datasetId, id }) => citedChanged.has(wikiEntryReferenceKey({ datasetId, id })))
       .flatMap(({ citedBy }) => citedBy)
       .filter(({ datasetId }) => !changed.includes(datasetId));
     yield* Effect.forEach(citers, ({ datasetId, id, kind, version }) => Effect.gen(function* () {

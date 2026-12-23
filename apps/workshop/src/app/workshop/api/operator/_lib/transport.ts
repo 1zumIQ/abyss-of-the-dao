@@ -5,24 +5,18 @@ import {
   verifyWorkshopOperatorBearer,
 } from '@daoyuan/workshop-governance/identity/server/operator-credential';
 
-import {
-  hasNoQueryParameters,
-  hasNoRequestBody,
-} from '@/app/workshop/api/_lib/http';
-import {
-  workshopMaintenanceExecutionEnvironmentSchema,
-  type WorkshopMaintenanceExecutionEnvironment,
-} from '@/platform/maintenance';
+import type { RuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
 import {
   resolveWorkshopRuntimeEnvironment,
 } from '@daoyuan/schema/workshop-runtime-environment';
+import { hasNoQueryParameters, hasNoRequestBody } from '@daoyuan/http/request-body';
 
 type WorkshopOperatorEnvironment = Readonly<Record<string, string | undefined>>;
 
 export type WorkshopOperatorRequestAuthorization =
   | Readonly<{
     ok: true;
-    executionEnvironment: WorkshopMaintenanceExecutionEnvironment;
+    executionEnvironment: RuntimeEnvironment;
     profileId: string;
   }>
   | Readonly<{
@@ -41,11 +35,9 @@ export function authorizeWorkshopOperatorRequest(
   environment: WorkshopOperatorEnvironment,
   method: 'GET',
 ): WorkshopOperatorRequestAuthorization {
-  let executionEnvironment: WorkshopMaintenanceExecutionEnvironment;
+  let executionEnvironment: RuntimeEnvironment;
   try {
-    executionEnvironment = workshopMaintenanceExecutionEnvironmentSchema.parse(
-      resolveWorkshopRuntimeEnvironment(environment),
-    );
+    executionEnvironment = resolveWorkshopRuntimeEnvironment(environment);
   } catch {
     return Object.freeze({ ok: false, code: 'NOT_FOUND', status: 404 });
   }

@@ -1,3 +1,7 @@
+import {
+  buildWorkshopDymodReleaseAssetPathnameV1,
+  buildWorkshopDymodReleaseAssetPathnameV2,
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { createHash } from 'node:crypto';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -11,18 +15,16 @@ import type { EffectRunner } from '@daoyuan/effect-kit/run';
 import { WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE } from '@daoyuan/domain/normalized-image';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
-  REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   blobCleanupObjectUrlV1,
   type BlobCleanupItemDataV1,
 } from '@daoyuan/publication/domain';
 import {
+  REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   publicationObjectUrl,
 } from '@daoyuan/publication/domain/shared';
 import {
-  buildPackageImageBlobPathname,
   buildRegistryReleaseDocumentBlobPathname,
   buildReleaseArtifactBlobPathname,
-  buildReleaseImageBlobPathname,
   type WorkshopBlobMetadata,
   type WorkshopBlobPlatformPort,
 } from '@daoyuan/blob/workshop';
@@ -30,7 +32,6 @@ import {
 import {
   createWorkshopPublicationCleanupService,
   type PublicationCleanupWork,
-  type PublicationCleanupWorkflowStatus,
   type WorkshopPublicationCleanupRuntimePersistence,
 } from './cleanup-service';
 
@@ -51,7 +52,7 @@ const ids = Object.freeze({
 
 const bytes = Buffer.from('durable-publication-cleanup', 'utf8');
 const sha256 = createHash('sha256').update(bytes).digest('hex');
-const pathname = buildReleaseImageBlobPathname({
+const pathname = buildWorkshopDymodReleaseAssetPathnameV1({
   packageRecordId: ids.packageRecord,
   version: '1.0.0',
   sha256,
@@ -89,7 +90,7 @@ const artifactPathname = buildReleaseArtifactBlobPathname({
   version: '1.0.0',
 });
 const privateArtifactUrl =
-  `https://private-workshop-store.example/${artifactPathname}`;
+  `https://account.r2.cloudflarestorage.com/workshop-private/${artifactPathname}`;
 const privateArtifactDestination = Object.freeze({
   store: 'private' as const,
   url: privateArtifactUrl,
@@ -275,11 +276,11 @@ function releaseDocumentBlobPlatform() {
   });
 }
 
-function privateBlobPlatform() {
+function privateBlobPlatform(metadataUrl = privateArtifactUrl) {
   let exists = true;
   const privateMetadata = (): WorkshopBlobMetadata<'private'> => ({
     pathname: artifactPathname,
-    url: privateArtifactUrl,
+    url: metadataUrl,
     contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
     contentDisposition: 'attachment',
     cacheControl: 'private, max-age=300',
@@ -337,7 +338,7 @@ function cleanupClaim(
 function service(
   port: WorkshopPublicationCleanupRuntimePersistence<Transaction>,
   blobs: WorkshopBlobPlatformPort,
-  readStatus: (runId: string) => Promise<PublicationCleanupWorkflowStatus> = async () => 'running',
+  isTerminal: (runId: string) => Promise<boolean> = async () => false,
   currentTime: () => Date = () => new Date('2026-07-19T01:01:00.000Z'),
   runner?: EffectRunner,
 ) {
@@ -345,7 +346,7 @@ function service(
     persistence: port,
     runTransaction: (operation) => operation(transaction),
     blobPlatform: blobs,
-    workflow: { readStatus },
+    workflow: { isTerminal },
     now: currentTime,
     ...(runner === undefined ? {} : { runner }),
   });
@@ -389,16 +390,15 @@ describe('Workshop publication cleanup service', () => {
     expect(blobs.deleteObject.mock.calls.filter(([target]) => target === pathname)).toHaveLength(1);
   });
 
-  it('records only completed, failed, or cancelled Workflow runs as terminal', async () => {
-    const statuses = new Map<string, PublicationCleanupWorkflowStatus>([
-      ['completed-run', 'completed'],
-      ['failed-run', 'failed'],
-      ['cancelled-run', 'cancelled'],
-      ['running-run', 'running'],
+  it('forgets only the Workflow runs that ended', async () => {
+    const terminal = new Map([
+      ['completed-run', true],
+      ['failed-run', true],
+      ['running-run', false],
     ]);
     const claim: PublicationCleanupWork = {
       kind: 'waiting',
-      workflowRunIds: [...statuses.keys()],
+      workflowRunIds: [...terminal.keys()],
     };
     const port = persistence([claim]);
     const blobs = blobPlatform(false);
@@ -406,25 +406,25 @@ describe('Workshop publication cleanup service', () => {
     await expect(service(
       port,
       blobs.platform,
-      async (runId) => statuses.get(runId)!,
+      async (runId) => terminal.get(runId)!,
     ).runCleanup()).resolves.toEqual({
       status: 'workflow_wait',
     });
     expect(port.forgetTerminalWorkflowRuns).toHaveBeenCalledWith(
       transaction,
       expect.objectContaining({
-        workflowRunIds: ['completed-run', 'failed-run', 'cancelled-run'],
+        workflowRunIds: ['completed-run', 'failed-run'],
       }),
     );
   });
 
   it.each([
-    ['continues immediately after a terminal Workflow page', 'completed', 'continue', ['solo-run']],
-    ['keeps waiting while a Workflow run status is unknown', 'unknown', 'workflow_wait', null],
-  ] as const)('%s', async (_name, runStatus, status, forgotten) => {
+    ['continues immediately after a terminal Workflow page', true, 'continue', ['solo-run']],
+    ['keeps waiting while a Workflow run has not ended', false, 'workflow_wait', null],
+  ] as const)('%s', async (_name, terminal, status, forgotten) => {
     const port = persistence([{ kind: 'waiting', workflowRunIds: ['solo-run'] }]);
 
-    await expect(service(port, blobPlatform(false).platform, async () => runStatus).runCleanup())
+    await expect(service(port, blobPlatform(false).platform, async () => terminal).runCleanup())
       .resolves.toEqual({ status });
     if (forgotten === null) expect(port.forgetTerminalWorkflowRuns).not.toHaveBeenCalled();
     else {
@@ -585,6 +585,37 @@ describe('Workshop publication cleanup service', () => {
     expect(blobs.publicGet).not.toHaveBeenCalled();
   });
 
+  it('recovers a private artifact written before its ledger update from its bucket URL', async () => {
+    const item = pendingPrivateArtifactItem(null);
+    const db = persistence([cleanupClaim([item])]);
+    const blobs = privateBlobPlatform();
+
+    await expect(service(db, blobs.platform).runCleanup()).resolves.toEqual({ status: 'completed' });
+
+    expect(db.freezeItemDestination).toHaveBeenCalledWith(transaction, expect.objectContaining({
+      destination: privateArtifactDestination,
+    }));
+    expect(blobs.deleteObject).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['a longer final segment', `https://account.r2.cloudflarestorage.com/workshop-private/x${artifactPathname}`],
+    ['a query', `${privateArtifactUrl}?X-Amz-Signature=a`],
+    ['another object', privateArtifactUrl.replace('1.0.0', '1.0.1')],
+  ])('refuses to recover a private artifact whose URL has %s', async (_case, metadataUrl) => {
+    const item = pendingPrivateArtifactItem(null);
+    const db = persistence([cleanupClaim([item])]);
+    const blobs = privateBlobPlatform(metadataUrl);
+
+    await service(db, blobs.platform).runCleanup();
+
+    expect(db.freezeItemDestination).not.toHaveBeenCalled();
+    expect(blobs.deleteObject).not.toHaveBeenCalled();
+    expect(db.recordBatchFailure).toHaveBeenCalledWith(transaction, expect.objectContaining({
+      failure: expect.objectContaining({ retryable: false }),
+    }));
+  });
+
   it('recovers and deletes a Registry ReleaseDocument written before its ledger update', async () => {
     const item = pendingReleaseDocumentItem(null);
     const port = persistence([cleanupClaim([item])]);
@@ -641,7 +672,7 @@ describe('Workshop publication cleanup service', () => {
   });
 
   it('deletes a package-shared image handed off by two publications once and settles both items', async () => {
-    const sharedPathname = buildPackageImageBlobPathname({ packageRecordId: ids.packageRecord, sha256 });
+    const sharedPathname = buildWorkshopDymodReleaseAssetPathnameV2({ packageRecordId: ids.packageRecord, sha256 });
     const sharedUrl = publicationObjectUrl(publicOrigin, sharedPathname);
     const sharedDestination = { ...destination, url: sharedUrl, downloadUrl: getDownloadUrl(sharedUrl) };
     // Release 1.1.0 reused the object release 1.0.0 stored, so both rows name it.

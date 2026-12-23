@@ -13,7 +13,6 @@ import {
   getCardManifestRegistration,
 } from './cards';
 import { CATALOG_VERSION_REGISTRY, getCatalogVersionRegistration } from './registry';
-import { type PublishedCoreVersion } from './policy';
 
 describe('exact card version capabilities', () => {
   it.each([
@@ -87,6 +86,5 @@ describe('exact card version capabilities', () => {
   it('retains the relation between each Wiki series key and its selected core type', () => {
     type V54 = Extract<(typeof CATALOG_VERSION_REGISTRY)[number], { key: 'v54' }>;
     expectTypeOf<V54['coreVersion']>().toEqualTypeOf<'5.4.2'>();
-    expectTypeOf<Extract<PublishedCoreVersion, '5.4.0'>>().toEqualTypeOf<never>();
   });
 });

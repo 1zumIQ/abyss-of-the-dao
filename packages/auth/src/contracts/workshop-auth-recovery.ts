@@ -1,6 +1,7 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
+import { isWorkshopPath } from './discord-navigation';
 import {
   EXTERNAL_AUTH_FRAME_SOURCE,
   EXTERNAL_AUTH_HOST_SOURCE,
@@ -14,7 +15,7 @@ const workshopReturnToSchema = externalAuthEmbedReturnToSchema.refine((value) =>
     const url = new URL(value, base);
     const decoded = new URL(decodeURIComponent(url.pathname), base);
     return decoded.origin === base
-      && (decoded.pathname === '/workshop' || decoded.pathname.startsWith('/workshop/'))
+      && isWorkshopPath(decoded.pathname)
       && decoded.pathname !== '/workshop/api'
       && !decoded.pathname.startsWith('/workshop/api/');
   } catch {

@@ -24,8 +24,7 @@ declare global {
 const filterToggleName = new RegExp(`^(?:${gallery('collapseCharacterFilters')}|${gallery('expandCharacterFilters')})$`, 'u');
 const directoryToggleName = new RegExp(`^(?:${chrome('collapseDirectory')}|${chrome('expandDirectory')})$`, 'u');
 
-test.use({ baseURL: process.env.WIKI_PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3000',
-  isMobile: false, hasTouch: false, viewport: { width: 1730, height: 1000 } });
+test.use({ isMobile: false, hasTouch: false, viewport: { width: 1730, height: 1000 } });
 
 for (const [catalog, path, emptyTitle, contentName] of [
   ['character', '/v55', galleryState('noMatchingCharacters'), null],

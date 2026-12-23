@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
-import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -77,11 +78,13 @@ function serveSections(...replies: Reply[]) {
   return fetchStub;
 }
 
-function renderEntries(onSelectSection = vi.fn()) {
+function renderEntries(onSelectSection = vi.fn(), locale: Locale = 'en') {
   render(
-    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
-      <EntriesSectionData onSelectSection={onSelectSection} submissionId={submissionId} />
-    </SWRConfig>,
+    <LocaleProvider initialLocale={locale}>
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
+        <EntriesSectionData onSelectSection={onSelectSection} submissionId={submissionId} />
+      </SWRConfig>
+    </LocaleProvider>,
   );
   return onSelectSection;
 }
@@ -98,6 +101,15 @@ afterEach(() => {
 });
 
 describe('EntriesSectionData', () => {
+  it('names entry kinds in the language of the page', async () => {
+    serveSections(page(entries));
+    renderEntries(vi.fn(), 'zh');
+
+    for (const key of ['regexplacementlabels.worldbook', 'entrytypelabels.character', 'entrytypelabels.regexScript'] as const) {
+      expect(await screen.findByRole('region', { name: translate(displayMessages, 'zh', key) })).toBeInTheDocument();
+    }
+  });
+
   it.each([
     [td('regexplacementlabels.worldbook'), '条目甲'],
     [td('entrytypelabels.character'), '条目乙'],

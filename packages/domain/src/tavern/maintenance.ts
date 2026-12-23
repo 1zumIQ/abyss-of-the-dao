@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { workshopTavernProtocolTokenSchema } from './discovery';
 import { WORKSHOP_TAVERN_READ_LIMITS } from './read-limits';
 
 /**
@@ -19,11 +20,6 @@ export const WORKSHOP_TAVERN_MAINTENANCE_LIMITS = Object.freeze({
   /** Code points of a Worldbook or card display name. */
   displayName: 80,
 } as const);
-
-export const workshopTavernMaintenanceHandleSchemaV1 = z.string()
-  .min(8)
-  .max(128)
-  .regex(/^[a-zA-Z0-9_-]+$/u);
 
 /** Presentation only: at most 80 code points, never a control or lone surrogate. */
 export const workshopTavernMaintenanceDisplayNameSchemaV1 = z.string()
@@ -66,8 +62,8 @@ export const workshopTavernInstallationStatusSchemaV1 = z.enum([
   'unreadable',
 ]);
 
-/** The ownership evidence reasons, plus the facts only maintenance observes. */
-export const workshopTavernInstallationReasonSchemaV1 = z.enum([
+/** Why one captured book is not the exact installation of its card. */
+export const workshopTavernOwnershipReasonSchemaV1 = z.enum([
   'unbound',
   'binding-count',
   'ledger-count',
@@ -77,6 +73,11 @@ export const workshopTavernInstallationReasonSchemaV1 = z.enum([
   'installation-mismatch',
   'name-mismatch',
   'multiple-candidates',
+]);
+
+/** The ownership evidence reasons, plus the facts only maintenance observes. */
+export const workshopTavernInstallationReasonSchemaV1 = z.enum([
+  ...workshopTavernOwnershipReasonSchemaV1.options,
   'worldbook-missing',
   'worldbook-unreadable',
   'claimant-missing',
@@ -111,9 +112,16 @@ export const workshopTavernInstallationOwnerSchemaV1 = z.strictObject({
   linkingCardCount: z.number().int().min(0).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards),
 });
 
+/** Whether a record is this card's to repair or reset: the card links it, or its Binding claims the card. */
+export function workshopTavernOwnerConcernsCurrentCard(
+  owner: Pick<z.infer<typeof workshopTavernInstallationOwnerSchemaV1>, 'relation' | 'linkedByCurrentCard'>,
+): boolean {
+  return owner.linkedByCurrentCard || owner.relation === 'current';
+}
+
 export const workshopTavernMaintenanceRepairSchemaV1 = z.strictObject({
   op: workshopTavernMaintenanceRepairOperationSchemaV1,
-  handle: workshopTavernMaintenanceHandleSchemaV1,
+  handle: workshopTavernProtocolTokenSchema,
 });
 
 /** One repair per record: detaching and deleting the same book is one choice. */

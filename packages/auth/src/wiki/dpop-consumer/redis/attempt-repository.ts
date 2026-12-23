@@ -12,9 +12,9 @@ import {
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import type { AuthEnvironment } from '@daoyuan/auth/session/config';
 import type { RedisStore } from '@daoyuan/redis/server';
+import { attemptSecretDigestSchema } from '../../attempt-secret';
 import {
   completionSchema,
-  secretDigestSchema,
   dpopAttemptStateSchema,
   type DpopAttemptCompletion,
   type DpopAttemptRepository,
@@ -147,7 +147,7 @@ export class RedisDpopAttemptRepository implements DpopAttemptRepository {
   claim(attemptId: string, claimDigest: string): Promise<BoundDpopAttemptEnvelope | null> {
     return runPromise(portStep(() => this.claimScript.execute(
       [this.attemptKey(attemptId), this.claimKey(attemptId)],
-      [attemptId, DAOYUAN_WIKI_LEGAL_VERSION, secretDigestSchema.parse(claimDigest)],
+      [attemptId, DAOYUAN_WIKI_LEGAL_VERSION, attemptSecretDigestSchema.parse(claimDigest)],
     )).pipe(Effect.map(decodeClaimedAttempt)));
   }
 

@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./server": "./src/server/index.ts",
     "./image-normalizer": "./src/images/image-normalizer.ts",
     "./image-normalizer-profile": "./src/images/image-normalizer-profile.ts",
     "./image-manifest": "./src/images/image-manifest.ts",
@@ -28,6 +27,7 @@
     "./testing/staged-definitions": "./src/versions/testing/staged-definitions.ts",
     "./server/catalog": "./src/server/catalog.ts",
     "./search": "./src/search.ts",
+    "./testing/generated-catalog": "./testing/generated-catalog.ts",
     "./testing/search-assets": "./testing/search-assets.ts",
     "./testing/wiki-dataset-store": "./testing/wiki-dataset-store.ts",
     "./wiki-datasets": "./src/wiki-datasets/produce.ts",
@@ -48,7 +48,6 @@
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/search": "workspace:*",
-    "cli-progress": "catalog:",
     "effect": "catalog:",
     "parse5": "catalog:",
     "picocolors": "catalog:",
@@ -61,7 +60,6 @@
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
-    "@types/cli-progress": "catalog:",
     "@types/node": "catalog:",
     "@types/semver": "catalog:",
     "@types/validator": "catalog:",

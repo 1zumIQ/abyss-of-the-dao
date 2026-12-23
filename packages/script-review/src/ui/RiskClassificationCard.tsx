@@ -17,31 +17,32 @@ import type { ScriptReviewReportBody } from '@daoyuan/script-review/domain/repor
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@daoyuan/ui/tooltip';
 
-import { scriptReviewMessages, scriptReviewQuestionLabels } from './messages';
+import { scriptReviewMessages, type ScriptReviewMessageKey } from './messages';
 import { ReportCard, ScriptIdentity, useScoreFormat } from './ReportParts';
 
-const QUESTION_ICONS: Readonly<Record<string, LucideIcon>> = {
-  remote_code: CloudDownload,
-  data_exfiltration: Send,
-  data_tampering: FilePenLine,
-  hidden_behavior: EyeOff,
-  interference: Unplug,
-  reviewer_manipulation: MessageCircleWarning,
+/** The known classifier questions, in column order; any other ID shows as recorded. */
+const QUESTIONS: Readonly<Record<string, Readonly<{ icon: LucideIcon; label: ScriptReviewMessageKey }>>> = {
+  remote_code: { icon: CloudDownload, label: 'question.remote_code' },
+  data_exfiltration: { icon: Send, label: 'question.data_exfiltration' },
+  data_tampering: { icon: FilePenLine, label: 'question.data_tampering' },
+  hidden_behavior: { icon: EyeOff, label: 'question.hidden_behavior' },
+  interference: { icon: Unplug, label: 'question.interference' },
+  reviewer_manipulation: { icon: MessageCircleWarning, label: 'question.reviewer_manipulation' },
 };
 
 function QuestionLabel({ questionId }: Readonly<{ questionId: string }>) {
   const t = useTranslations(scriptReviewMessages);
-  const label = scriptReviewQuestionLabels[questionId];
-  return label === undefined ? <code className="c-mono">{questionId}</code> : t(label);
+  const question = QUESTIONS[questionId];
+  return question === undefined ? <code className="c-mono">{questionId}</code> : t(question.label);
 }
 
 /** A column's icon, named by its hint on hover, focus or touch, and for screen readers. */
 function QuestionHeading({ questionId }: Readonly<{ questionId: string }>) {
   const t = useTranslations(scriptReviewMessages);
-  const label = scriptReviewQuestionLabels[questionId];
-  const Icon = QUESTION_ICONS[questionId] ?? CircleHelp;
+  const question = QUESTIONS[questionId];
+  const Icon = question?.icon ?? CircleHelp;
   return (
-    <HelpHint icon={<Icon />} label={label === undefined ? questionId : t(label)} size="compact">
+    <HelpHint icon={<Icon />} label={question === undefined ? questionId : t(question.label)} size="compact">
       <QuestionLabel questionId={questionId} />
     </HelpHint>
   );
@@ -56,10 +57,10 @@ function Hint({ children, content }: Readonly<{ children: ReactElement; content:
   );
 }
 
-/** The set's questions in their fixed order, then any the labels do not know. */
+/** The set's questions in their fixed order, then any they do not hold. */
 function questionColumns(scripts: NonNullable<ScriptReviewReportBody['classification']>['scripts']): readonly string[] {
   const asked = new Set(scripts.flatMap(({ risks }) => risks.map(({ questionId }) => questionId)));
-  const known = Object.keys(scriptReviewQuestionLabels);
+  const known = Object.keys(QUESTIONS);
   return [...known.filter((questionId) => asked.has(questionId)), ...[...asked].filter((questionId) => !known.includes(questionId))];
 }
 

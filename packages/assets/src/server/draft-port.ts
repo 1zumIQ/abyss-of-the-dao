@@ -6,7 +6,7 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 type Transaction = WorkshopDatabaseTransaction;
 
 /** The package a Draft belongs to, which Assets authorizes and charges. */
-type AssetDraftPackage = Readonly<{
+export type AssetDraftPackage = Readonly<{
   packageRecordId: string;
   packageType: WorkshopPackageType;
   ownerProfileId: string | null;

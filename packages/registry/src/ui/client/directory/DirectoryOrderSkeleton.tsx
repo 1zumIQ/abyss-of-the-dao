@@ -3,13 +3,11 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
 
 import { INITIAL_VISIBLE_ITEMS, readDirectoryGridGeometry } from './grid-geometry';
 import { resolveDirectorySkeletonTiles } from './order-skeleton-tiles';
-
-const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 /**
  * The pending skeleton uses the shared shimmer primitive. Its outer completing state controls exit, its label
@@ -61,7 +59,7 @@ function useDirectorySkeletonTiles(
 ): number {
   const [tileCount, setTileCount] = useState(() => Math.min(itemCount, INITIAL_VISIBLE_ITEMS));
 
-  useBrowserLayoutEffect(() => {
+  useLayoutEffect(() => {
     const element = tilesRef.current;
     if (!element) return undefined;
     const update = () => {

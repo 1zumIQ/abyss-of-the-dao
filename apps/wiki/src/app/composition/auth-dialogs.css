@@ -2,12 +2,6 @@
    in its account settings (CatalogAccountSettingsDialog). Base dialog chrome
    (c-dialog__*) is owned by @daoyuan/ui/dialog.css; shared account settings are
    owned by @daoyuan/ui/account-settings-dialog. */
-.c-page-header__utility-link:is(button) {
-  appearance: none;
-  cursor: pointer;
-  font: inherit;
-  padding: 0;
-}
 
 .c-auth-dialog__content--prompt {
   --auth-prompt-accent: var(--gold);

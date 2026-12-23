@@ -1,20 +1,17 @@
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
+import { workshopTavernProtocolTokenSchema } from './discovery';
+
 export const WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE =
   'daoyuan-workshop-tavern-reporting' as const;
-
-const connectionTokenSchema = z.string()
-  .min(8)
-  .max(128)
-  .regex(/^[a-zA-Z0-9_-]+$/u);
 
 const reportingMessageSchemaV1 = z.object({
   source: z.literal(WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE),
   type: z.literal('consent'),
-  connectionActionId: connectionTokenSchema,
-  channelId: connectionTokenSchema,
-  sessionNonce: connectionTokenSchema,
+  connectionActionId: workshopTavernProtocolTokenSchema,
+  channelId: workshopTavernProtocolTokenSchema,
+  sessionNonce: workshopTavernProtocolTokenSchema,
   enabled: z.boolean(),
 });
 

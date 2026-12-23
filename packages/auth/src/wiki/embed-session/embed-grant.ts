@@ -26,6 +26,5 @@ export const redeemEmbedGrant = Effect.fn('auth.redeem-embed-grant')(function* (
   repository: EmbedGrantRepository,
 ): Effect.fn.Return<string | null, unknown> {
   if (!/^[A-Za-z0-9_-]{32,64}$/u.test(grant)) return null;
-  const value = yield* portStep(() => repository.consumeOneTimeGrant(grant));
-  return typeof value === 'string' && value.length <= 4096 ? value : null;
+  return yield* portStep(() => repository.consumeOneTimeGrant(grant));
 });

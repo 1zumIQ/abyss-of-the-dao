@@ -4,6 +4,7 @@ import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 import type { WorkshopAuthoringDashboardStageV1 } from '@daoyuan/editor/authoring/domain';
 
+import { stageStepStates, type StageStepState } from '../stage-progress';
 import './StatusProgress.css';
 
 export function getDashboardStageCopy(locale: Locale = DEFAULT_LOCALE): Readonly<Record<WorkshopAuthoringDashboardStageV1, string>> {
@@ -18,50 +19,6 @@ export function getDashboardStageCopy(locale: Locale = DEFAULT_LOCALE): Readonly
   published: translate(messages, locale, "dashboardStatItems.published"),
   removed: translate(messages, locale, "dashboardStageCopy.removed"),
 };
-}
-
-export const DASHBOARD_STAGE_OPTIONS = [
-  'draft',
-  'validating',
-  'awaiting_review',
-  'rejected',
-  'approved',
-  'publishing',
-  'publish_failed',
-  'published',
-  'removed',
-] as const satisfies readonly WorkshopAuthoringDashboardStageV1[];
-
-
-
-export type DashboardProgressStepState = 'pending' | 'done' | 'current' | 'failed';
-
-
-
-export function dashboardProgressStates(
-  stage: WorkshopAuthoringDashboardStageV1,
-): readonly [
-  DashboardProgressStepState,
-  DashboardProgressStepState,
-  DashboardProgressStepState,
-] {
-  switch (stage) {
-    case 'draft':
-    case 'validating':
-      return ['current', 'pending', 'pending'];
-    case 'awaiting_review':
-      return ['done', 'current', 'pending'];
-    case 'rejected':
-      return ['done', 'failed', 'pending'];
-    case 'approved':
-    case 'publishing':
-      return ['done', 'done', 'current'];
-    case 'publish_failed':
-      return ['done', 'done', 'failed'];
-    case 'published':
-    case 'removed':
-      return ['done', 'done', 'done'];
-  }
 }
 
 function progressTone(
@@ -86,13 +43,13 @@ export function StatusProgress({ stage }: StatusProgressProps) {
   { id: 'review', label: translateCopy("dashboardProgressSteps.submitForReview") },
   { id: 'publish', label: translateCopy("dashboardProgressSteps.publish") },
 ] as const;
-  const PROGRESS_STATE_COPY: Readonly<Record<DashboardProgressStepState, string>> = {
+  const PROGRESS_STATE_COPY: Readonly<Record<StageStepState, string>> = {
   pending: translateCopy("progressStateCopy.notStarted"),
   done: translateCopy("progressStateCopy.completed"),
   current: translateCopy("progressStateCopy.currentStage"),
   failed: translateCopy("progressStateCopy.failed"),
 };
-  const states = dashboardProgressStates(stage);
+  const states = stageStepStates(stage);
 
   return (
     <ol

@@ -6,10 +6,10 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { step } from '../../kernel/step';
 
 export default defineOperation(dbGrantRoleContract, Effect.fn('ops-cli.db.grant-role')(function* (request, context) {
-  const { target, role, apply } = request;
+  const { target, apply } = request;
   const identity = context.subject.provision;
   const environment = yield* step(context, 'resolve-connection', portStep(() => (
-    identity.environment(target, `grant-${role}`, provisionContext(context))
+    identity.environment(target, provisionContext(context))
   )));
   yield* step(context, 'check-read-write-target', portStep(() => identity.checkTarget(target, environment)));
   const outcome = yield* step(context, apply ? 'apply-grant' : 'plan-grant', portStep(() => (

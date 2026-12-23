@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, posix, resolve } from 'node:path';
 
@@ -9,15 +9,6 @@ import { dirname, posix, resolve } from 'node:path';
  */
 
 export type DocumentationFinding = Readonly<{ file: string; line: number; message: string }>;
-
-/** Every tracked or new, unignored file. Ignored local files never satisfy a reference. */
-export function listRepositoryFiles(root: string): string[] {
-  return execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
-    cwd: root,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  }).split('\0').filter((file) => file !== '' && existsSync(resolve(root, file)));
-}
 
 /** Skills copied from another repository and pinned by hash keep their upstream bytes. */
 export function vendoredSkillDirectories(root: string): string[] {

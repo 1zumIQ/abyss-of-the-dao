@@ -15,7 +15,7 @@ import { draftAssetPreviewPath } from '../api/asset-preview';
 
 import { PackageActions } from './PackageActions';
 import { getDashboardStageCopy, StatusProgress } from './StatusProgress';
-import { formatAbsoluteTime } from './format';
+import { formatAbsoluteTime } from '@daoyuan/release-presentation/domain/format-time';
 
 function packageCoverInitial(item: WorkshopAuthoringDashboardPackageV1, locale: Locale = DEFAULT_LOCALE): string {
   return Array.from((item.displayName || item.slug).trim())[0] ?? translate(messages, locale, "packagecoverinitial.work");
@@ -46,7 +46,7 @@ function DashboardPackageThumbnail({
 export interface PackageRowProps {
   item: WorkshopAuthoringDashboardPackageV1;
   actionsDisabled?: boolean;
-  showDeleteAction?: boolean;
+  canDelete?: boolean;
   /** Dashboard updates still refresh labels without rerendering unchanged row content. */
   relativeTime: string;
 }
@@ -54,7 +54,7 @@ export interface PackageRowProps {
 export const PackageRow = memo(function PackageRow({
   item,
   actionsDisabled = false,
-  showDeleteAction = true,
+  canDelete = true,
   relativeTime,
 }: PackageRowProps) {
   const { locale } = useLocale();
@@ -121,7 +121,7 @@ export const PackageRow = memo(function PackageRow({
           <strong title={item.latestRelease ? `v${item.latestRelease.version}` : undefined}>{item.latestRelease ? `v${item.latestRelease.version}` : translateCopy("dashboardpackagerow.unpublished")}</strong>
         </div>
       </div>
-      <PackageActions disabled={actionsDisabled} item={item} showDeleteAction={showDeleteAction} />
+      <PackageActions disabled={actionsDisabled} item={item} canDelete={canDelete} />
     </div>
   );
 });

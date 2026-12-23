@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -40,6 +41,7 @@ const scriptReviewReportReaders = {} as WorkshopScriptReviewReportCleanupCollabo
 const runWorkshopScheduledMaintenance = createWorkshopScheduledMaintenance({
   withDatabase,
   reconcileOutbox: mocks.reconcile,
+  privateObjectHeldByReadyUpload: () => sql`false`,
   decodePublicationFailure: () => ({ data: { safeMessage: 'Publication failure' } }),
   scriptReviewReportReaders,
   reportFailure: mocks.report,
@@ -137,6 +139,7 @@ describe('Workshop scheduled maintenance', () => {
         ...delivery,
         sendMessage: send,
       }),
+      privateObjectHeldByReadyUpload: () => sql`false`,
       decodePublicationFailure: () => ({ data: { safeMessage: 'Publication failure' } }),
       scriptReviewReportReaders,
     });
@@ -159,10 +162,10 @@ describe('Workshop scheduled maintenance', () => {
     const privateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37302';
     const scheduledAt = Date.parse('2030-01-01T02:00:00.000Z');
     mocks.overdueUpload.mockResolvedValue({
-      uploadIntentId, plannedAt: '2030-01-01T01:00:00.000Z',
+      uploadIntentId, overdueMilliseconds: 3_600_999,
     });
     mocks.overduePrivateObject.mockResolvedValue({
-      privateObjectId, plannedAt: '2030-01-01T01:30:00.000Z',
+      privateObjectId, overdueMilliseconds: 1_800_000,
     });
 
     const result = await runScheduled(scheduledAt, 'production');
@@ -179,7 +182,7 @@ describe('Workshop scheduled maintenance', () => {
         workItemId: uploadIntentId,
         errorProjection: {
           kind: 'CleanupLaneOverdue',
-          counters: { overdueSeconds: expect.toSatisfy((value: number) => value >= 3_600) },
+          counters: { overdueSeconds: 3_600 },
         },
       }),
     );
@@ -190,10 +193,7 @@ describe('Workshop scheduled maintenance', () => {
         workItemId: privateObjectId,
         errorProjection: {
           kind: 'CleanupLaneOverdue',
-          counters: {
-            overdueSeconds: expect.toSatisfy((value: number) => value >= 1_800),
-
-          },
+          counters: { overdueSeconds: 1_800 },
         },
       }),
     );
@@ -205,9 +205,7 @@ describe('Workshop scheduled maintenance', () => {
     const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac37303';
     const scheduledAt = Date.parse('2030-01-01T05:00:00.000Z');
     mocks.overdueScriptReviewReport.mockResolvedValue({
-      packageRecordId,
-      plannedAt: '2030-01-01T02:30:00.000Z',
-
+      packageRecordId, overdueMilliseconds: 9_000_000,
     });
 
     const result = await runScheduled(scheduledAt, 'preview');
@@ -228,10 +226,7 @@ describe('Workshop scheduled maintenance', () => {
         workItemId: packageRecordId,
         errorProjection: {
           kind: 'CleanupLaneOverdue',
-          counters: {
-            overdueSeconds: expect.toSatisfy((value: number) => value >= 9_000),
-
-          },
+          counters: { overdueSeconds: 9_000 },
         },
       }),
     );

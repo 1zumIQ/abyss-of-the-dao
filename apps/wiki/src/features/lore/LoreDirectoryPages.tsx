@@ -7,10 +7,10 @@ import { Button } from '@daoyuan/ui/button';
 import type { Route } from 'next';
 
 import type { LoreEntryCard } from '@daoyuan/content/lore/domain';
-import { withLoreSearchQuery } from '@daoyuan/content/lore/routes';
+import { withCatalogSearchQuery } from '@/shared/search/search-query';
 import { CatalogResultsState } from '@/shared/shell/CatalogResultsState';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
-import { LorePageSeparator } from "./LorePageSeparator";
+import { ReaderSeparator } from '@/shared/shell/ReaderSeparator';
 import {
   isWorkshopLoreEntry,
   loreCategoryHref,
@@ -73,7 +73,7 @@ function LoreEntryCardList({
         <article className="c-lore-entry-card" key={entry.id}>
           <div className="c-lore-entry-card__header">
             <IntentPrefetchLink
-              href={withLoreSearchQuery(loreEntryHref(source, entry), searchQuery) as Route}
+              href={withCatalogSearchQuery(loreEntryHref(source, entry), searchQuery) as Route}
               prefetchMode="full"
               className="c-lore-entry-card__title"
             >
@@ -121,7 +121,7 @@ export function LoreIndexPage({ source, groups }: LoreIndexPageProps) {
         </div>
       </div>
 
-      <LorePageSeparator />
+      <ReaderSeparator />
 
       {groups.length > 0 ? <div className="c-lore-category-grid" aria-label={t('loreCategories')}>
         {groups.map((group) => (
@@ -178,7 +178,7 @@ export function LoreCategoryPage({ source, category, entries }: LoreCategoryPage
         </div>
       </div>
 
-      <LorePageSeparator />
+      <ReaderSeparator />
 
       <LoreEntryCardList source={source} entries={entries} label={t('categoryEntries', { p0: category })} />
     </>
@@ -221,7 +221,7 @@ export function LoreSearchResultsPage({
         </div>
       </div>
 
-      <LorePageSeparator />
+      <ReaderSeparator />
 
       {state === 'error' ? (
         <CatalogResultsState

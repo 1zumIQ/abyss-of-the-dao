@@ -1,10 +1,10 @@
 import 'server-only';
 
+import { workshopAssetUuid } from '@daoyuan/content/workshop-identity';
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import { WorkshopImageError } from '@daoyuan/domain/assets';
 import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import {
   workshopDraftPrivateImageReferences,
   workshopImageUploadIntents,
@@ -18,7 +18,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 import type { WorkshopAssetDraftPort } from './draft-port';
 import type { WorkshopImageDraftUpdatePort } from './draft-update-port';
 import { expireDrizzleWorkshopImageUpload } from './drizzle-expiry-persistence';
-import { transitionDisposablePrivateImageToPendingDelete } from './private-image-gc-transition';
+import { enqueueDisposablePrivateObjectGc } from './private-image-gc-transition';
 import {
   failure,
   rejection,
@@ -27,6 +27,7 @@ import {
   readAuthorizedDraftPackageScope,
   mapAuthoringFailure,
   readAttachmentReplay,
+  locateUploadIntent,
   success,
 } from './drizzle-persistence-primitives';
 import type {
@@ -41,15 +42,8 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
   return Object.freeze({
     cancelUpload(transaction, record: CancelImageUploadRecord) {
       return runPromise(Effect.gen(function* () {
-        const [intent] = yield* awaitPort(transaction.select({
-          draftId: workshopImageUploadIntents.draftId,
-          packageRecordId: workshopImageUploadIntents.packageRecordId,
-        })
-          .from(workshopImageUploadIntents).where(and(
-            eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
-            eq(workshopImageUploadIntents.environment, record.environment),
-            eq(workshopImageUploadIntents.resourceKind, 'image'),
-          )));
+        const intent = yield* locateUploadIntent(transaction, record,
+          eq(workshopImageUploadIntents.resourceKind, 'image'));
         if (!intent?.draftId) return rejection('UPLOAD_INTENT_NOT_FOUND');
         const scope = yield* readAuthorizedDraftPackageScope(transaction, drafts, record.actor, intent.draftId);
         if (!scope) return rejection('UPLOAD_INTENT_NOT_FOUND');
@@ -76,7 +70,7 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
         const replay = yield* readAttachmentReplay(transaction, drafts, record);
         if (replay) return replay;
 
-        const assetRecordId = record.operation.assetId.slice('asset_'.length);
+        const assetRecordId = workshopAssetUuid(record.operation.assetId);
         let gcOutboxId: string | null = null;
         /*
          * Discover the existing owner without a lock so the shared Draft primitive can acquire every
@@ -308,24 +302,17 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
                 if (oldReference) {
                   // The reference trigger already updated the replaced object; the
                   // conditional transition hands it to GC only once nothing holds it.
-                  const pendingDelete = yield* transitionDisposablePrivateImageToPendingDelete(
-                    writeTransaction,
-                    oldReference.privateObjectId,
-                    record.attachedAt,
-                  );
-                  if (pendingDelete) {
-                    const gcHandoff = yield* awaitPort(scheduleAssetGcCleanup(writeTransaction, {
-                      outboxId: record.gcOutboxId,
-                      privateObjectId: pendingDelete.privateObjectId,
-                      availableAt: pendingDelete.pendingDeleteAt,
-                    }));
-                    gcOutboxId = gcHandoff.created ? gcHandoff.outboxId : null;
-                  }
+                  const gcHandoff = yield* enqueueDisposablePrivateObjectGc(writeTransaction, {
+                    privateObjectId: oldReference.privateObjectId,
+                    transitionedAt: record.attachedAt,
+                    outboxId: record.gcOutboxId,
+                  });
+                  if (gcHandoff?.created) gcOutboxId = gcHandoff.outboxId;
                 }
                 const [attached] = yield* awaitPort(writeTransaction.update(workshopImageUploadIntents).set({
                   state: 'attached',
                   attachmentFingerprint: record.mutationFingerprint,
-                  attachedAssetId: record.operation.assetId.slice('asset_'.length),
+                  attachedAssetId: workshopAssetUuid(record.operation.assetId),
                   attachedDraftRevision: savedDraft.revision,
                   attachedAt: record.attachedAt,
                   updatedAt: record.attachedAt,

@@ -6,7 +6,12 @@ import { z } from 'zod';
 
 import { AttemptAgent, type AttemptAgentDelivery } from '@daoyuan/agent-runtime/attempt-agent';
 import type { AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
-import { AGENT_ANALYSIS_ROOTS, AGENT_COMMAND_TOOL } from '@daoyuan/agent-runtime/sandbox';
+import {
+  AGENT_ANALYSIS_ROOTS,
+  AGENT_COMMAND_OUTPUT_MAX_BYTES,
+  AGENT_COMMAND_TOOL,
+  AGENT_SDK_SEARCH_TOOL,
+} from '@daoyuan/agent-runtime/sandbox';
 import { agentWorkspaceRelativePath } from '@daoyuan/agent-runtime/workspace';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES } from '@daoyuan/script-review/domain/agent-settings';
@@ -20,9 +25,11 @@ import {
 import {
   SCRIPT_REVIEW_MATERIAL_ROOTS,
   checkScriptReviewAgentAnswer,
+  findScriptReviewDerivedView,
   SCRIPT_REVIEW_ANSWER_CHECK_TOOL,
   scriptReviewAgentSystemPrompt,
   scriptReviewAgentToolOffered,
+  scriptReviewSourcePath,
   type ScriptReviewAgentAnswerContext,
   type ScriptReviewAgentPreparation,
   type ScriptReviewAgentViewReader,
@@ -165,7 +172,7 @@ export abstract class ScriptReviewAgent<Env extends Cloudflare.Env & AgentModelE
       [AGENT_COMMAND_TOOL]: this.commandTool(
         'Executes analysis in the sandbox (default /workspace/sdk) on mutable copies. '
           + (this.usesDocumentReader ? 'Use read(path) for documents, references and analysis output. Save scratch files under /workspace/scratch. ' : '')
-          + 'Returns combined output up to 32 KiB; truncated output is incomplete. Sandbox changes cannot alter cited originals.',
+          + `Returns combined output up to ${AGENT_COMMAND_OUTPUT_MAX_BYTES / 1024} KiB; truncated output is incomplete. Sandbox changes cannot alter cited originals.`,
       ),
       // The Workflow's answer checks, offered so a draft can pass them before it is given.
       [SCRIPT_REVIEW_ANSWER_CHECK_TOOL]: tool({
@@ -217,12 +224,10 @@ export abstract class ScriptReviewAgent<Env extends Cloudflare.Env & AgentModelE
     view: Parameters<ScriptReviewAgentViewReader>[1],
   ): Promise<string | null> {
     if (view.kind === 'derived') {
-      const known = context.derivedViews.find((candidate) => (
-        candidate.entryId === entryId && candidate.derivedViewId === view.derivedViewId
-      ));
+      const known = findScriptReviewDerivedView(context.derivedViews, entryId, view.derivedViewId);
       return known === undefined ? Promise.resolve(null) : this.readDerivedView(known);
     }
-    return this.readWorkspaceFile(`${SCRIPT_REVIEW_MATERIALS_ROOT}/scripts/${agentWorkspaceRelativePath(entryId)}/source.txt`);
+    return this.readWorkspaceFile(`${SCRIPT_REVIEW_MATERIALS_ROOT}/${scriptReviewSourcePath(agentWorkspaceRelativePath(entryId))}`);
   }
 
   /** Counts one classifier call unless `limit` are counted; synchronous, so no other call interleaves. */
@@ -239,7 +244,7 @@ export abstract class ScriptReviewAgent<Env extends Cloudflare.Env & AgentModelE
   }
 
   protected override toolOffered(name: string): boolean {
-    if (name === 'search_sdk') return this.usesDocumentReader;
+    if (name === AGENT_SDK_SEARCH_TOOL) return this.usesDocumentReader;
     return scriptReviewAgentToolOffered(name, this.classifies());
   }
 

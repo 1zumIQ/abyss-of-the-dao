@@ -21,9 +21,9 @@ import {
   registrySnapshotDescriptorWireSchemaV1,
 } from '@daoyuan/domain/registry/authority';
 import {
-  encodeWorkshopTavernSnapshotBytesV1,
   projectWorkshopTavernRegexObservableV1,
   workshopTavernObservableHashPayloadV1,
+  workshopTavernSnapshotSchemaV1,
   type WorkshopTavernRegexV1,
 } from '@daoyuan/domain/tavern';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
@@ -58,8 +58,9 @@ const regex: WorkshopTavernRegexV1 = {
   maxDepth: null,
 };
 
+/** The canonical V1 snapshot bytes, which had no Envelope. */
 function snapshotBase64(snapshotId: string, regexes: readonly WorkshopTavernRegexV1[]): string {
-  return Buffer.from(encodeWorkshopTavernSnapshotBytesV1({
+  return Buffer.from(canonicalizeJson(workshopTavernSnapshotSchemaV1.parse({
     snapshotId,
     cardName: CARD_NAME,
     installation: null,
@@ -83,7 +84,7 @@ function snapshotBase64(snapshotId: string, regexes: readonly WorkshopTavernRege
       extensions: [],
     },
     diagnostics: [],
-  })).toString('base64');
+  }))).toString('base64');
 }
 
 /** Signs with Node so the fixture stays independent of the browser path under test. */

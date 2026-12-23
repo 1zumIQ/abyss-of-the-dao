@@ -292,6 +292,15 @@ describe('Opening directory HTTP boundary', () => {
     await expect(fetchOpeningDirectory(new AbortController().signal)).rejects.toBe(disconnected);
   });
 
+  it('answers a body cut off before its declared length as a transport failure, not as invalid content', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"a":', { headers: { 'Content-Type': 'application/json', 'Content-Length': '64' } })));
+    const harness = createHarness();
+    const request = loadMessage(); harness.send(request);
+    // The parent receives readiness, then this request's one answer.
+    await vi.waitFor(() => expect(harness.messages).toHaveLength(2));
+    expect(harness.messages.at(-1)?.data).toEqual({ ...request, type: 'error', code: 'unavailable', reason: 'transport' });
+  });
+
   it.each([
     [503, openingDirectoryHttpErrorCodec.encode({ code: 'invalid-directory' }), 'invalid-directory'],
     [401, { schemaVersion: 2, data: { code: 'forbidden' } }, 'unauthenticated'],

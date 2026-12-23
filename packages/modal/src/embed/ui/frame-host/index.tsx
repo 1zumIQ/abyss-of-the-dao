@@ -3,24 +3,21 @@
 import { useEffect, useEffectEvent, useMemo, useRef } from 'react';
 
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
+import { EMBED_FRAME_PERMISSIONS, EMBED_FRAME_SANDBOX } from '@daoyuan/embed/host/iframe-permissions';
 import { resolveHostTheme } from '@daoyuan/embed/protocol/host-theme';
 import {
   createEmbedFocusRequestMessage,
   decodeIframeToParentEmbedMessage,
   encodeDaoyuanEmbedMessage,
+  WIKI_EMBED_ERROR_PATH,
+  WIKI_EMBED_NOT_FOUND_PATH,
 } from '@daoyuan/embed/protocol/messages';
 import { withEmbedThemeQuery } from '@daoyuan/embed/protocol/theme';
 
-/**
- * The terms widget frame's sandbox and permissions, less its local network
- * grants: this frame shows a page of the host's own origin.
- */
-const EMBED_FRAME_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups '
-  + 'allow-popups-to-escape-sandbox allow-storage-access-by-user-activation';
-const EMBED_FRAME_ALLOW = 'clipboard-write; fullscreen; storage-access; web-share';
+/** No local network grants: this frame shows a page of the host's own origin. */
+const EMBED_FRAME_ALLOW = EMBED_FRAME_PERMISSIONS.join('; ');
 
-/** The Wiki's embed status routes: the content is missing or failed to render. */
-const EMBED_UNAVAILABLE_PATHS: ReadonlySet<string> = new Set(['/embed/not-found', '/embed/error']);
+const EMBED_UNAVAILABLE_PATHS: ReadonlySet<string> = new Set([WIKI_EMBED_NOT_FOUND_PATH, WIKI_EMBED_ERROR_PATH]);
 
 /** A frame that never announces readiness is treated as unavailable rather than left covering the page. */
 const EMBED_READY_TIMEOUT_MS = 15_000;

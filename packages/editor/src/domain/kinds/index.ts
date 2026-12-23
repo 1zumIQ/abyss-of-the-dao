@@ -6,14 +6,13 @@ import { regexEditorKind } from './regex';
 import { scriptEditorKind } from './script';
 import { worldbookEditorKind } from './worldbook';
 
+export { ENTRY_LIST_LABEL_LENGTH } from './behavior';
 export type { DraftEntryIdentityFactory, EditorEntryKind } from './behavior';
 export { quickCharacterEntry } from './character';
 export { blankWorldbookExtensions } from './entity';
 export {
   editorImportCandidateSchemaAt,
-  regexImportCandidateSchemaV1,
-  scriptImportCandidateSchemaV1,
-  worldbookImportCandidateSchemaV1,
+  type EditorImportCandidate,
 } from './import-candidates';
 export { deriveTavernWorldbookImportDisplayName } from './worldbook';
 

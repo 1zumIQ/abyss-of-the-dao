@@ -10,7 +10,7 @@ import {
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
 } from './canonical';
-import { projectValidatedSnapshotToSubmissionContent } from './submission-projection';
+import { encodeSubmissionCandidate } from './submission-projection';
 import { runValidationRuleset } from './runner';
 import {
   createValidStoredValidationSnapshot,
@@ -199,13 +199,14 @@ describe('validation canonical identities and code registry', () => {
       encodedReport.reportHash,
     )).toThrow(expect.objectContaining({ code: 'REPORT_HASH_MISMATCH' }));
 
-    const projection = projectValidatedSnapshotToSubmissionContent(snapshot);
-    if (!projection.success) throw new Error('Expected valid submission projection');
-    const encodedContent = encodeSubmissionContent(projection.data);
+    const candidate = encodeSubmissionCandidate(snapshot);
+    if (candidate === null) throw new Error('Expected valid submission projection');
+    const content = structuredClone(candidate.data);
+    const encodedContent = encodeSubmissionContent(content);
     expect(canonicalJsonSha256(encodedContent.envelope))
       .toBe(encodedContent.contentHash);
-    const displayName = projection.data.package.displayName;
-    projection.data.package.displayName = 'Changed caller-owned display name';
+    const displayName = content.package.displayName;
+    content.package.displayName = 'Changed caller-owned display name';
     expect(encodedContent.envelope.data.package.displayName).toBe(displayName);
     expect(() => {
       encodedContent.envelope.data.package.displayName = 'Cannot change signed content';

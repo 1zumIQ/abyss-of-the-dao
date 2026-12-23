@@ -1,11 +1,8 @@
 'use client';
 import { z } from 'zod';
 
-import {
-  draftReplacementEntry,
-  evaluateDraftReplacement,
-  type DraftReplacementOriginal,
-} from '@daoyuan/editor/domain/entry-replacements';
+import { draftReplacementEntry, evaluateDraftReplacement } from '@daoyuan/editor/domain/entry-replacements';
+import type { ReplacementOriginal } from '@daoyuan/domain/submission/content';
 import { replacementImagePatch } from '@daoyuan/domain/entry-content';
 import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import {
@@ -108,7 +105,7 @@ export type ReplacementManageInput = z.infer<typeof replacementManageActions[num
 const readAssetIds = Effect.fn('editor.webmcp.read-replacement-assets')(function* (
   runtime: DraftToolRuntime,
   signal: AbortSignal,
-  original: DraftReplacementOriginal,
+  original: ReplacementOriginal,
   edits: WorkshopEntryEdits,
 ) {
   if (!replacementImagePatch(original.kind, edits)) return new Set<string>();
@@ -141,7 +138,7 @@ const readStoredReplacement = Effect.fn('editor.webmcp.read-replacement')(functi
 });
 
 function requireApplicable(
-  original: DraftReplacementOriginal,
+  original: ReplacementOriginal,
   edits: WorkshopEntryEdits,
   assetIds: ReadonlySet<string>,
 ): void {

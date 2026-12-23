@@ -40,11 +40,11 @@ import {
 import {
   useReviewPublication,
   useReviewSubmission,
-  useReviewSubmissionSection,
 } from './hooks';
 import { AssetsSectionData } from './AssetsSectionData';
 import { DiffData } from './DiffData';
 import { EntriesSectionData } from './EntriesSectionData';
+import { FeedbackSectionData } from './FeedbackSectionData';
 import {
   OpeningPresetsSectionData,
 } from './OpeningPresetsSectionData';
@@ -115,13 +115,6 @@ export function SubmissionData({
   const presentReviewers = useReviewSubmissionPresence(
     submissionId,
     detail !== null && detail.decision === null,
-  );
-  // Rejected submissions load precise feedback with the decision instead of requiring page-by-page navigation.
-  const feedbackState = useReviewSubmissionSection(
-    submissionId,
-    detail?.decision?.outcome === 'rejected'
-      ? { kind: 'feedback', offset: 0 }
-      : null,
   );
   const [workspaceState, setWorkspaceState] = useState({
     open: false,
@@ -451,15 +444,15 @@ export function SubmissionData({
         ) : renderWorkspace(
           <DecisionResult
             decision={detail.decision}
-            feedback={feedbackState.data?.kind === 'feedback'
-              ? feedbackState.data
-              : null}
             key={`review-decision:${submission.submissionId}`}
-            onContentNavigate={navigateToContent}
-            onSelectSection={selectSection}
-            submissionId={submission.submissionId}
             variant="flat"
-          />,
+          >
+            <FeedbackSectionData
+              initialOffset={initialSectionQuery?.kind === 'feedback' ? initialSectionQuery.offset : 0}
+              onContentNavigate={navigateToContent}
+              submissionId={submission.submissionId}
+            />
+          </DecisionResult>,
         )}
         <SubmissionModalData
           onClose={() => { selectSection(null); }}

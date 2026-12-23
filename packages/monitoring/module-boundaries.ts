@@ -25,9 +25,10 @@ export default {
   allowedEdges: {
     'monitoring.failure-report': ['monitoring.failure-facts', 'monitoring.failure-limits'],
     'monitoring.failure-facts': ['monitoring.failure-limits'],
+    'monitoring.failure-reference': ['monitoring.failure-facts'],
     'monitoring.failure-grouping': ['monitoring.failure-facts'],
     'monitoring.recorded-failures': ['monitoring.failure-facts'],
-    'monitoring.request-failure': ['effect-kit.ports'],
+    'monitoring.request-failure': ['effect-kit.ports', 'monitoring.failure-facts'],
     'monitoring.client-module': ['effect-kit.ports'],
     'monitoring.browser-failure-reports': ['monitoring.browser-failure-channel', 'monitoring.failure-reference'],
     'monitoring.failure-phase': [
@@ -49,10 +50,12 @@ export default {
     'monitoring.effect': ['effect-kit.failure', 'effect-kit.failure-spans', 'effect-kit.run', 'monitoring.failure-phase', 'monitoring.tracing'],
     'monitoring.entry': ['effect-kit.ports', 'effect-kit.run', 'monitoring.invocation', 'monitoring.recorded-failures'],
     'monitoring.response-lifecycle': ['effect-kit.ports', 'effect-kit.run', 'monitoring.failure-phase'],
-    'monitoring.tracing': ['effect-kit.ports', 'effect-kit.run', 'monitoring.expected-rejection', 'monitoring.invocation', 'monitoring.redaction'],
+    'monitoring.tracing': ['effect-kit.ports', 'effect-kit.run', 'monitoring.expected-rejection', 'monitoring.failure-facts', 'monitoring.invocation', 'monitoring.redaction'],
+    'monitoring.redaction': ['monitoring.failure-facts'],
     'monitoring.sentry': ['crypto.native', 'monitoring.redaction'],
-    'monitoring.sentry-error-data': ['monitoring.failure-limits', 'monitoring.redaction'],
+    'monitoring.sentry-error-data': ['monitoring.failure-facts', 'monitoring.failure-limits', 'monitoring.redaction'],
     'monitoring.cloudflare-sentry': [
+      'monitoring.entry',
       'monitoring.failure-limits',
       'monitoring.failure-reference',
       'monitoring.invocation',
@@ -87,6 +90,5 @@ export default {
       forbiddenPackages: ['effect'],
     },
   ],
-  srcTopLevelRoots: ['packages/monitoring/src'],
   strictSourceRoots: ['packages/monitoring/src'],
 } satisfies WorkspaceBoundaries;

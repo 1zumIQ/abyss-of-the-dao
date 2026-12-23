@@ -37,11 +37,7 @@ export function ValidationData({
   catalog_changed: translateCopy("stalereasonlabels.dependencyDirectoryUpdated"),
 });
   const hasFindings = validation.findingCount > 0;
-  const findings = useReviewSectionPage(
-    submissionId,
-    'validation',
-    hasFindings,
-  );
+  const findings = useReviewSectionPage(submissionId, 'validation', { enabled: hasFindings });
   const { evidence, summary } = validation;
 
   return (

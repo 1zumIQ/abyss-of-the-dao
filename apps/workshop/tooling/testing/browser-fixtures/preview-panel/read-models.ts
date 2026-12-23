@@ -2,7 +2,7 @@ import { entries as fixtureEntries, packageId, version, unavailable } from '@dao
 
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
-import { consumerDirectoryPageCodec, consumerExactReleasePageCodec, type ConsumerExactReleaseV1, type ConsumerPackagePageV1 } from '@daoyuan/registry/domain/public-index-query';
+import { consumerExactReleasePageCodec, type ConsumerDirectoryPageV1, type ConsumerExactReleaseV1, type ConsumerPackagePageV1 } from '@daoyuan/registry/domain/public-index-query';
 import {
   CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
   type ConsumerReleaseContentV1,
@@ -62,7 +62,7 @@ export const releasePage = consumerExactReleasePageCodec.encode({
   history,
 });
 
-const directoryPage = consumerDirectoryPageCodec.encode({
+const directoryPage: ConsumerDirectoryPageV1 = {
   items: [{
     packageId,
     type: 'dlc',
@@ -72,7 +72,7 @@ const directoryPage = consumerDirectoryPageCodec.encode({
     thumbnail: null,
   }],
   nextCursor: null,
-});
+};
 
 const overview: ConsumerReleaseContentV1 = {
   packageId,
@@ -89,12 +89,11 @@ export const registry: WorkshopConsumerRegistryContextValue = {
   status: 'ready',
   failureReason: null,
   registrySnapshotSource: 'current',
-  readOnly: false,
   consumerRegistry: {
     query: async (query) => {
       if (query.kind === 'directory') return { kind: 'directory', projection: directoryPage };
       if (query.kind !== 'exact-release') return unavailable();
-      return { kind: 'exact-release', projection: releasePage };
+      return { kind: 'exact-release', projection: releasePage.data };
     },
   },
   releaseContent: {
@@ -119,4 +118,5 @@ export const registry: WorkshopConsumerRegistryContextValue = {
   },
   retry: unavailable,
   copyPinnedBytesForPreview: unavailable,
+  cardManifest: unavailable,
 };

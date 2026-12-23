@@ -25,22 +25,32 @@ export type CatalogTermLinks = Readonly<{
 export type CharacterTermLinkSource = CharacterLinkEntry;
 export type LoreTermLinkSource = LoreIndexEntry;
 
-/** A character's name and aliases, linked to `href`. */
+/** What links to a character: its name, then its aliases. */
+export function characterTerms({ name, aliases }: Readonly<{ name: string; aliases: readonly string[] }>): string[] {
+  return [name, ...aliases].filter(Boolean);
+}
+
+/** What links to a Lore entry: its title, then its keys. */
+export function loreTerms({ title, keys }: Readonly<{ title: string; keys: readonly string[] }>): string[] {
+  return [title, ...keys].filter(Boolean);
+}
+
+/** A character's terms, linked to `href`. */
 export function characterTermLink(href: string, character: CharacterTermLinkSource): CatalogTermLink {
   return {
-    terms: [character.name, ...character.aliases].filter(Boolean),
+    terms: characterTerms(character),
     href,
     target: { kind: 'character', name: character.name },
   };
 }
 
-/** A Lore entry's title and keys, linked to `href`. */
+/** A Lore entry's terms, linked to `href`. */
 export function loreTermLink(
   href: string,
   entry: Readonly<{ title: string; category?: string; keys: readonly string[] }>,
 ): CatalogTermLink {
   return {
-    terms: [entry.title, ...entry.keys].filter(Boolean),
+    terms: loreTerms(entry),
     href,
     target: { kind: 'lore', entry: { title: entry.title, category: entry.category } },
   };

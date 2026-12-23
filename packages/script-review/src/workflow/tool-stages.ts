@@ -21,8 +21,9 @@ import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
-import { readScriptReviewStageSources, type ScriptReviewSourceReader } from './script-sources';
+import { readScriptReviewStageSources, type ScriptReviewSubjectReader } from './script-sources';
 import {
+  SCRIPT_REVIEW_DERIVED_VIEW_MISSING,
   SCRIPT_REVIEW_STAGE_BUDGET_MS,
   scriptReviewStageFailed as failed,
   type ScriptReviewDerivedView,
@@ -76,7 +77,6 @@ const FAILURES = {
   versionMismatch: failed('TOOL_VERSION_MISMATCH', true, 'The analysis Sandbox runs unexpected tool versions'),
   stageTimeout: failed('SANDBOX_STAGE_TIMEOUT', false, 'The analysis tools ran out of time for this submission'),
   tooManyViews: failed('WEBCRACK_TOO_MANY_VIEWS', false, 'webcrack unpacked more modules than the analysis covers'),
-  derivedViewMissing: failed('DERIVED_VIEW_MISSING', true, 'A webcrack output view is missing from the review workspace'),
 } as const;
 
 function tooManyFindings(stage: ScriptReviewToolStage): Failed {
@@ -126,7 +126,7 @@ function webcrackViewId(index: number): string {
  * failed. Source is always read from the verified frozen Submission;
  * derived code lives only in the attempt's review workspace.
  */
-export function createScriptReviewToolStages<Transaction>(options: ScriptReviewSourceReader<Transaction> & Readonly<{
+export function createScriptReviewToolStages<Transaction>(options: ScriptReviewSubjectReader<Transaction> & Readonly<{
   openSandbox: (input: ScriptReviewStageInput, stage: ScriptReviewToolStage) => ScriptReviewSandbox;
   derivedViews: ScriptReviewDerivedViewStore;
   now?: () => number;
@@ -268,7 +268,7 @@ export function createScriptReviewToolStages<Transaction>(options: ScriptReviewS
           }
           for (const view of views) {
             const code = yield* portStep(() => options.derivedViews.read(view));
-            if (code === null) return FAILURES.derivedViewMissing;
+            if (code === null) return SCRIPT_REVIEW_DERIVED_VIEW_MISSING;
             const scanned = yield* run({ operation: 'scan', code }, { entryId, view: `${view.derivedViewId} view` });
             if (scanned.outcome === 'failed') return scanned;
             const scannedView: ScriptReviewScannedView = {

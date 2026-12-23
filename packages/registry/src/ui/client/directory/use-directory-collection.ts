@@ -6,10 +6,10 @@ import { useState } from 'react';
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import { packageListQueryCodec, publisherPackageListQueryCodec } from '@daoyuan/registry/domain/contracts';
 import type { WorkshopConsumerRegistryClient, WorkshopConsumerRegistryQueryV1 } from '@daoyuan/registry/client';
-import { consumerDirectoryPageCodec, consumerPublisherPageCodec, type ConsumerDirectoryPageV1 } from '@daoyuan/registry/domain/public-index-query';
+import type { ConsumerDirectoryPageV1 } from '@daoyuan/registry/domain/public-index-query';
 import { useWorkshopConsumerRegistry } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
-import { portCall } from '../effect-port';
 
 /**
  * Remember successful collection reads by snapshot source, starting cursor, and query scope in a registry-
@@ -78,12 +78,12 @@ export function useDirectoryCollection(firstPage: ConsumerDirectoryPageV1 | null
         if (seen.has(cursor)) return yield* Effect.fail(new Error('Directory cursor did not advance'));
         seen.add(cursor);
         const pageCursor: string = cursor;
-        const page = yield* portCall(() => consumerRegistry.query(query.kind === 'directory'
+        const page = yield* portStep(() => consumerRegistry.query(query.kind === 'directory'
           ? { ...query, query: packageListQueryCodec.encode({ ...query.query.data, cursor: pageCursor }) }
           : { ...query, query: publisherPackageListQueryCodec.encode({ ...query.query.data, cursor: pageCursor }) }));
-        if (page.kind !== query.kind) return yield* Effect.fail(new Error('Directory continuation unavailable'));
-        const next = page.kind === 'directory' ? consumerDirectoryPageCodec.decode(page.projection).data
-          : page.kind === 'publisher' ? consumerPublisherPageCodec.decode(page.projection).data.packages : null;
+        const next = page.kind !== query.kind ? null
+          : page.kind === 'directory' ? page.projection
+            : page.kind === 'publisher' ? page.projection.packages : null;
         if (next === null) return yield* Effect.fail(new Error('Directory continuation unavailable'));
         for (const item of next.items) items.set(item.packageId, item);
         cursor = next.nextCursor;

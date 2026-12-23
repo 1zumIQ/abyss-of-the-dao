@@ -1,10 +1,12 @@
 import { injectionForCard, injectionId, cardBundles } from '@daoyuan/content/workshop-identity';
-import { builtinInstallationIssue, type CardBuiltinEntry, type CardManifestData } from '@daoyuan/domain/card-manifest';
+import { builtinInstallationIssue, matchesBuiltinBinding, type CardBuiltinEntry, type CardManifestData } from '@daoyuan/domain/card-manifest';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { registeredCardByName } from '@daoyuan/content/versioning/cards';
-import { workshopWorldbookTitle, type WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
+import { workshopWorldbookTitle, type WorkshopTavernApplyPlan, type WorkshopTavernObservedRegexV1 } from '@daoyuan/domain/tavern';
+import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
-import { replacementFailure } from './kinds/core';
+import type { WorkshopTavernHostWorldbookEntry } from '../domain';
+import { replacementFailure, type CoreReplacementRecord } from './kinds/core';
 
 import type { CaptureRecord } from './inventory';
 /**
@@ -23,6 +25,51 @@ export type WorkshopTavernPinnedCard = Readonly<Pick<CardManifestData, 'preinsta
    */
   originals?: ReadonlyMap<string, WorkshopEntryPatchJson>;
 }>;
+
+/** One capture's native records, each located only while its ID is unique. */
+type NativeLocators = Readonly<{
+  primaryWorldbookName: string | null;
+  primaryEntry(uid: number): WorkshopTavernHostWorldbookEntry | null | undefined;
+  regex(id: string): WorkshopTavernObservedRegexV1 | undefined;
+  script(id: string): WorkshopTavernObservedScriptV1 | null | undefined;
+  managesScript(id: string): boolean;
+}>;
+
+function readBuiltin({ sourceBinding: binding }: CardBuiltinEntry, locators: NativeLocators) {
+  switch (binding.sourceType) {
+    case 'regex': {
+      const regex = locators.regex(binding.sourceId);
+      return regex ? {
+        record: { kind: 'regex' as const, regex },
+        native: { sourceId: regex.id, sourceName: regex.scriptName, enabled: regex.enabled },
+      } : null;
+    }
+    case 'worldbook': {
+      const { primaryWorldbookName: worldbookName } = locators;
+      const entry = worldbookName ? locators.primaryEntry(binding.sourceId) : null;
+      return worldbookName && entry ? {
+        record: { kind: 'worldbook' as const, worldbookName, entry },
+        native: { sourceId: entry.uid, sourceName: entry.name, enabled: entry.enabled },
+      } : null;
+    }
+    case 'script': {
+      const script = locators.script(binding.sourceId);
+      return script ? {
+        record: { kind: 'script' as const, script },
+        native: {
+          sourceId: script.id, sourceName: script.name, enabled: script.enabled,
+          managed: locators.managesScript(script.id),
+        },
+      } : null;
+    }
+  }
+}
+
+/** The capture's own record of a built-in entry: unique, under its reviewed name and not a package's. */
+export function locateBuiltinRecord(entry: CardBuiltinEntry, locators: NativeLocators): CoreReplacementRecord | null {
+  const located = readBuiltin(entry, locators);
+  return located && matchesBuiltinBinding(entry.sourceBinding, located.native) ? located.record : null;
+}
 
 /** The built-in DLCs of the card the capture names, or none for a renamed card. */
 function capturedBundles(capture: CaptureRecord) {
@@ -72,25 +119,13 @@ export function verifyBuiltinInstallation(
   }, plan.target, sourceId => {
     const ref = capture.sources.get(sourceId);
     return ref?.kind === 'worldbook' && ref.source === 'primary' && ref.worldbookName === primary ? ref.uid : undefined;
-  }, ({ sourceBinding: binding }) => {
-    switch (binding.sourceType) {
-      case 'regex': {
-        const record = capture.characterRegexCapture.byId.get(binding.sourceId)?.regex;
-        return record ? { sourceId: record.id, sourceName: record.scriptName, enabled: record.enabled } : null;
-      }
-      case 'worldbook': {
-        const record = primary && capture.locators.primaryEntry(primary, binding.sourceId);
-        return record ? { sourceId: record.uid, sourceName: record.name, enabled: record.enabled } : null;
-      }
-      case 'script': {
-        const record = capture.locators.scripts.byId.get(binding.sourceId);
-        return record ? {
-          sourceId: record.id, sourceName: record.name, enabled: record.enabled,
-          managed: capture.inventory?.scriptsById.has(record.id) ?? false,
-        } : null;
-      }
-    }
-  });
+  }, (entry) => readBuiltin(entry, {
+    primaryWorldbookName: primary,
+    primaryEntry: (uid) => primary ? capture.locators.primaryEntry(primary, uid) : null,
+    regex: (id) => capture.characterRegexCapture.byId.get(id)?.regex,
+    script: (id) => capture.locators.scripts.byId.get(id),
+    managesScript: (id) => capture.inventory?.scriptsById.has(id) ?? false,
+  })?.native ?? null);
   if (issue) {
     return replacementFailure('replacement-target-unavailable', 'Invalid native binding: ' + issue.reason, issue.target);
   }

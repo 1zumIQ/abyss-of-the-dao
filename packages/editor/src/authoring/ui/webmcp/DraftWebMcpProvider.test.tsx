@@ -19,8 +19,8 @@ import { translate } from '@daoyuan/i18n/core';
 import { getProtagonistFields } from '@daoyuan/release-presentation/domain/opening-preset-fields';
 
 import type {
-  WorkshopAuthoringBasicValueV1,
-} from '@daoyuan/editor/domain/basic-value';
+  AuthoringDraftBasicValue,
+} from '@daoyuan/domain/mod-content/draft';
 import type {
   WorkshopAuthoringEditorReadModelV1,
   WorkshopAuthoringOpeningPresetsReadModelV1,
@@ -165,7 +165,7 @@ function BasicPort({ editable = true }: Readonly<{ editable?: boolean }>) {
   return null;
 }
 
-type BasicValue = WorkshopAuthoringBasicValueV1;
+type BasicValue = AuthoringDraftBasicValue;
 
 function BasicSectionProbe({
   editable = true,
@@ -490,6 +490,29 @@ describe('DraftWebMcpProvider', () => {
     fireEvent.click(screen.getByRole('button', { name: '初始标题' }));
     expect(screen.getByRole('button', { name: '尚未自动保存' })).toBeVisible();
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it('reports a tool the browser refuses and leaves the ordinary editor working', async () => {
+    const refusal = new DOMException('duplicate tool', 'InvalidStateError');
+    const reportError = vi.fn();
+    vi.stubGlobal('reportError', reportError);
+    Object.defineProperty(document, 'modelContext', {
+      configurable: true,
+      value: { registerTool: async () => { throw refusal; } },
+    });
+    const currentEditor = editor();
+    render(
+      <DraftEditorProvider
+        draftId={currentEditor.draft.draftId}
+        editor={currentEditor}
+        revision={currentEditor.draft.revision}
+      >
+        <BasicSectionProbe save={vi.fn()} />
+      </DraftEditorProvider>,
+    );
+
+    await waitFor(() => expect(reportError).toHaveBeenCalledWith(refusal));
+    expect(screen.getByRole('button', { name: '初始标题' })).toBeEnabled();
   });
 
   it('invalidates an old selected-section binding before advertising the new one', async () => {

@@ -11,10 +11,14 @@ import {
   workshopAuthoringErrorCodeSchema,
   workshopAuthoringErrorPresentation,
 } from '@daoyuan/editor/domain/contracts';
+import { ownValue } from '@daoyuan/monitoring/failure-facts';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
-import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import {
+  workshopBrowserJsonResponse,
+  workshopValidatedBrowserJsonResponse,
+} from '@daoyuan/workshop-client/server/browser-json';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
 
@@ -83,9 +87,8 @@ const authoringErrors = Object.freeze({
 
 export function workshopAuthoringHttpError(
   code: WorkshopAuthoringHttpErrorCode,
-  status: number,
 ): Response {
-  const { message } = workshopApiErrorMapping(code, authoringErrors, transportErrors);
+  const { message, status } = workshopApiErrorMapping(code, authoringErrors, transportErrors);
   return workshopBrowserJsonResponse(workshopAuthoringHttpErrorSchemaV1, {
     schemaVersion: WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
     data: { code, message },
@@ -97,13 +100,9 @@ export function workshopAuthoringHttpError(
 
 export function workshopAuthoringHttpFailure(
   code: WorkshopAuthoringHttpErrorCode,
-  status: number,
 ): WorkshopHttpFailureOutcome {
-  return Object.freeze({
-    response: workshopAuthoringHttpError(code, status),
-    code,
-    status,
-  });
+  const response = workshopAuthoringHttpError(code);
+  return Object.freeze({ response, code, status: response.status });
 }
 
 const checkLabelSchema = z.string().min(1).max(64).regex(/^[A-Za-z0-9_]+$/u);
@@ -115,12 +114,6 @@ const authoringCheckSchema = z.object({
 const checkCounterSchema = z.number().int().nonnegative().safe();
 const MAX_CHECK_COUNTERS = 16;
 
-/** An own data property only: accessors on caught errors are never invoked. */
-function ownDataProperty(value: object, key: 'cause' | 'check'): unknown {
-  const descriptor: PropertyDescriptor | undefined = Object.getOwnPropertyDescriptor(value, key);
-  return descriptor !== undefined && 'value' in descriptor ? descriptor.value : undefined;
-}
-
 /**
  * The fixed reason and integer operands of a rejected Draft comparison, from the
  * error or the causes its report covers. Hash operands stay on the error for the
@@ -131,7 +124,7 @@ function projectAuthoringCheck(error: unknown): SanitizedWorkshopError | undefin
   try {
     let current = error;
     for (let depth = 0; depth <= REPORTED_FAILURE_LIMITS.causes && current instanceof Error; depth += 1) {
-      const parsed = authoringCheckSchema.safeParse(ownDataProperty(current, 'check'));
+      const parsed = authoringCheckSchema.safeParse(ownValue(current, 'check'));
       if (parsed.success) {
         const entries: [string, number][] = [];
         for (const side of ['expected', 'observed'] as const) {
@@ -149,7 +142,7 @@ function projectAuthoringCheck(error: unknown): SanitizedWorkshopError | undefin
           ...(Object.keys(counters).length === 0 ? {} : { counters }),
         };
       }
-      current = ownDataProperty(current, 'cause');
+      current = ownValue(current, 'cause');
     }
   // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Hostile proxies or accessors inside a check must not replace the failure response; the response keeps its generic projection.
   } catch {}
@@ -159,9 +152,8 @@ function projectAuthoringCheck(error: unknown): SanitizedWorkshopError | undefin
 export function projectWorkshopAuthoringHttpError(
   error: unknown,
 ): WorkshopHttpFailureOutcome {
-  const { code, status } = classifyWorkshopAuthoringError(error);
   const errorProjection = projectAuthoringCheck(error);
-  const outcome = workshopAuthoringHttpFailure(code, status);
+  const outcome = workshopAuthoringHttpFailure(classifyWorkshopAuthoringError(error));
   return errorProjection === undefined ? outcome : Object.freeze({ ...outcome, errorProjection });
 }
 
@@ -185,13 +177,10 @@ export function workshopAuthoringDataResponse<Data>(
 
 /** Responds with a versioned codec's current envelope, as the codec encodes it. */
 export function workshopAuthoringEnvelopeResponse<Data>(
-  codec: Readonly<{
-    currentSchema: z.ZodType<Readonly<{ schemaVersion: number; data: Data }>>;
-    encode: (data: Data) => Readonly<{ schemaVersion: number; data: Data }>;
-  }>,
+  codec: Readonly<{ encode: (data: Data) => unknown }>,
   data: Data,
 ): Response {
-  return workshopBrowserJsonResponse(codec.currentSchema, codec.encode(data), {
+  return workshopValidatedBrowserJsonResponse(codec.encode(data), {
     headers: WORKSHOP_API_NO_STORE_HEADERS,
   });
 }

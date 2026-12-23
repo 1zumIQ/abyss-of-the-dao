@@ -1,7 +1,7 @@
 import {
   handleLoreMarkdownRoute,
   type LoreMarkdownParams,
-} from '@/app/composition/publishing-server-composition';
+} from '@/platform/publishing/server/agent-markdown-routes';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 

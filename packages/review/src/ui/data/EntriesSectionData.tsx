@@ -1,5 +1,5 @@
 'use client';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
@@ -19,7 +19,8 @@ import {
   ReviewSkeleton,
 } from '@daoyuan/review/ui/display/ReviewSection';
 
-import { REVIEW_ENTRY_GROUP_ORDER, reviewEntryKind } from '../kinds';
+import { REVIEW_ENTRY_GROUP_ORDER } from '../kinds';
+import { reviewEntryKindLabel } from '../kinds/labels';
 import { useReviewSectionPage } from './use-review-section-page';
 
 function EntryRow({
@@ -78,6 +79,7 @@ export function EntriesSectionData({
   onSelectSection(query: { kind: 'entry'; entryId: string }): void;
   submissionId: string;
 }>) {
+  const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const section = useReviewSectionPage(submissionId, 'entries');
   const items = section.page?.items ?? [];
@@ -104,7 +106,7 @@ export function EntriesSectionData({
                 >
                   <div className="c-pub-entry-group__head">
                     <h3 id={`review-entries-${type}-title`}>
-                      {reviewEntryKind(type).label}
+                      {reviewEntryKindLabel(type, locale)}
                     </h3>
                     <span className="c-pub-entry-group__count">
                       {groupItems.length} {translateCopy("reviewentriessectiondata.items")}</span>

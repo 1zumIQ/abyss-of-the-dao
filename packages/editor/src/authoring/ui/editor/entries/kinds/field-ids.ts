@@ -1,6 +1,9 @@
 import type { DraftWorldbookEntityV1 } from '@daoyuan/domain/entry-content/draft-content';
 
-// Element IDs of the entry forms' fields, by body path, for issue navigation.
+// Element IDs of the entry forms' fields: the form renders them and issue
+// navigation finds them by body path.
+
+type WorldbookExtensionsDraft = DraftWorldbookEntityV1['worldbook']['extensions'];
 
 const worldbookFieldSuffix = {
   keys: 'keys',
@@ -45,7 +48,19 @@ const worldbookExtensionFieldSuffix = {
   match_character_depth_prompt: 'match-character-depth',
   match_scenario: 'match-scenario',
   match_creator_notes: 'match-notes',
-} as const;
+} as const satisfies Record<Exclude<keyof WorldbookExtensionsDraft, 'triggers'>, string>;
+
+/** The control of a Worldbook setting. The trigger types have one control each. */
+export function worldbookExtensionFieldId(
+  prefix: string,
+  field: keyof typeof worldbookExtensionFieldSuffix,
+): string {
+  return `${prefix}-${worldbookExtensionFieldSuffix[field]}`;
+}
+
+export function worldbookTriggerFieldId(prefix: string, trigger: string): string {
+  return `${prefix}-trigger-${trigger}`;
+}
 
 function mappedFieldId(
   prefix: string,
@@ -65,7 +80,7 @@ function worldbookFieldId(
     if (path[1] === 'triggers' && path[2]) {
       const index = Number(path[2]);
       const trigger = Number.isSafeInteger(index) ? content.extensions.triggers[index] : path[2];
-      return trigger ? `${prefix}-trigger-${trigger}` : null;
+      return trigger ? worldbookTriggerFieldId(prefix, trigger) : null;
     }
     return mappedFieldId(prefix, path[1], worldbookExtensionFieldSuffix);
   }

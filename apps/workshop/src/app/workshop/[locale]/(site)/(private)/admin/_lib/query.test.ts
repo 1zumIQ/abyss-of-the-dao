@@ -1,10 +1,7 @@
-import { parsePublisherListQuery } from '@/app/workshop/_lib/governance-query';
+import { parseCardManifestCoreVersion, parsePublisherListQuery } from '@/app/workshop/_lib/governance-query';
 import { describe, expect, it } from 'vitest';
 
-import {
-  parseCardManifestCoreVersion,
-  parsePublisherAdministrationDetailQueries,
-} from './query';
+import { parsePublisherAdministrationDetailQueries } from './query';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const eventId = '019b1022-8a8e-7a86-96e8-3d458ac39601';
@@ -63,5 +60,10 @@ describe('Workshop administration page queries', () => {
     expect(parseCardManifestCoreVersion({ coreVersion: '5.2.0' })).toBe('5.2.0');
     expect(parseCardManifestCoreVersion({ coreVersion: ['5.1.0', '5.2.0'] }))
       .toBeNull();
+    const api = (query: string) => parseCardManifestCoreVersion(new Request(`https://daoyuan.example/${query}`));
+    expect(api('?coreVersion=5.2.0')).toBe('5.2.0');
+    expect(api('')).toBeUndefined();
+    expect(api('?coreVersion=5.1.0&coreVersion=5.2.0')).toBeNull();
+    expect(api('?core=5.2.0')).toBeNull();
   });
 });

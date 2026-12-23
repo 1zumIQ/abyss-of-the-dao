@@ -55,7 +55,7 @@ const requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction> = {
     const decision = await mutation(actor, transaction);
     if (decision.status === 'rollback') throw decision.error;
     events.push('commit');
-    return { actor, created: false, lookupKeyRotated: false, result: decision.value };
+    return { actor, result: decision.value };
   },
 };
 const deferCleanupOutbox = vi.fn((outboxId: string) => {

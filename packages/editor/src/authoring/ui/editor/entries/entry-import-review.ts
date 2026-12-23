@@ -1,5 +1,5 @@
-import type { TavernJsonImportPreview } from '@daoyuan/editor/domain/tavern-json-import';
-import { deriveTavernWorldbookImportDisplayName } from '@daoyuan/editor/domain/kinds';
+import { workshopEntryLabel } from '@daoyuan/domain/entry-content/facts';
+import { importedDraftEntry, type TavernJsonImportPreview } from '@daoyuan/editor/domain/tavern-json-import';
 
 type ImportIssue = TavernJsonImportPreview['issues'][number];
 type ImportCandidate = TavernJsonImportPreview['entries'][number];
@@ -64,14 +64,7 @@ export function tavernImportRowCounts(rows: readonly TavernImportRow[]): Readonl
 
 /** The name an imported entry gets; empty when the source has none. */
 export function tavernImportCandidateName(candidate: ImportCandidate): string {
-  switch (candidate.type) {
-    case 'worldbook':
-      return deriveTavernWorldbookImportDisplayName(candidate.content.worldbook.comment);
-    case 'regex':
-      return candidate.content.scriptName;
-    case 'script':
-      return candidate.content.name;
-  }
+  return workshopEntryLabel(importedDraftEntry(candidate));
 }
 
 /** The primary keywords of a worldbook entry; other kinds have none. */

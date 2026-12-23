@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentProps, ReactNode } from 'react';
 import { useImageComponents } from '@daoyuan/ui/image/components';
 import { TestImageAdapterProvider } from '@/shared/testing/catalog-image-adapter';
-import { ModalInteractionProvider, useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
+import { ModalInteractionProvider, useModalInteractionSelector } from '@/features/modal/navigation/ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
 import { ChangelogCharacterLink } from "./ChangelogCharacterLink";
 
@@ -52,7 +52,7 @@ vi.mock('next/link', async () => {
 });
 
 function ModalInteractionSnapshot() {
-  const { state } = useModalInteraction();
+  const state = useModalInteractionSelector((current) => current);
   return (
     <output aria-label="modal interaction">
       {JSON.stringify({

@@ -3,7 +3,7 @@ import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { defineOperation } from '../../../kernel/operation';
-import { operatorClient } from '../stages';
+import { operatorClient } from '../../auth/operator-client';
 import { readPublication, retryPublication } from '../client';
 import { workshopPublicationRetryContract } from '../review-contract';
 import { step } from '../../../kernel/step';

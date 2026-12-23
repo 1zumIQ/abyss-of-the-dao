@@ -3,8 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { StrictMode, useState } from 'react';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
-import { MODAL_ROUTE_NAVIGATION_OPTIONS } from './modal-history';
-import { ModalInteractionProvider, useModalInteraction } from './ModalInteractionProvider';
+import { MODAL_ROUTE_NAVIGATION_OPTIONS } from './route-path';
+import { ModalInteractionProvider, useModalInteractionSelector } from './ModalInteractionProvider';
 import { consumeShareModalPendingTarget } from '@/features/modal/share-landing/share-modal-handoff';
 import { ShareLandingInteractionInitializer } from '@/features/modal/share-landing/ShareLandingInteractionInitializer';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
@@ -12,7 +12,7 @@ import type { ModalSurfaceRouteAdapter } from '@/features/modal/navigation/route
 import { useModalRouteSession } from "./useModalRouteSession";
 import {
   RouteModalCoordinatorStateProvider,
-  useRouteModalCoordinator,
+  useRouteModalActions,
   useRouteModalOpeningState,
 } from "./RouteModalCoordinator";
 import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
@@ -96,7 +96,7 @@ type SessionProbeProps = {
   variant?: 'gallery' | 'changelog';
   backgroundSearch?: string;
   closeToPath?: import('next').Route;
-  closeStrategy?: 'history-first' | 'replace';
+  closeStrategy?: 'history-first';
   characterSequenceVersion?: VersionKey;
   shareLanding?: ShareLandingPayload;
   routeAdapter?: ModalSurfaceRouteAdapter;
@@ -106,6 +106,8 @@ type SessionProbeProps = {
   completeOpeningWhenMounted?: boolean;
   syncDisplayPath?: boolean;
   renderPendingDialog?: boolean;
+  /** What the push and replace buttons open instead of 乔梦玉. */
+  linkedPath?: string;
 };
 
 function SessionProbe({
@@ -118,8 +120,9 @@ function SessionProbe({
   completeOpeningWhenMounted,
   syncDisplayPath,
   renderPendingDialog,
+  linkedPath = currentQiaoPath(),
 }: SessionProbeProps) {
-  const { state: modalInteraction } = useModalInteraction();
+  const modalInteraction = useModalInteractionSelector((current) => current);
   const session = useModalRouteSession({
     version,
     canonicalPath,
@@ -138,8 +141,8 @@ function SessionProbe({
       {renderPendingDialog ? (
         <div role="dialog" aria-label="mounted pending route" aria-busy="true" />
       ) : null}
-      <button type="button" onClick={() => session.pushLinkedModalRoute(currentQiaoPath())}>push qiao</button>
-      <button type="button" onClick={() => session.replaceModalRoute(currentQiaoPath())}>replace qiao</button>
+      <button type="button" onClick={() => session.pushLinkedModalRoute(linkedPath)}>push qiao</button>
+      <button type="button" onClick={() => session.replaceModalRoute(linkedPath)}>replace qiao</button>
       <button
         type="button"
         onClick={() => session.replaceModalRoute(currentQiaoPath(), {
@@ -164,7 +167,7 @@ function OpeningHandoffProbe({
   backgroundPath?: import('next').Route;
 } = {}) {
   const [stage, setStage] = useState<'idle' | 'pending' | 'ready'>('idle');
-  const { openRouteModal } = useRouteModalCoordinator();
+  const { openRouteModal } = useRouteModalActions();
   const opening = useRouteModalOpeningState();
 
   return (
@@ -175,7 +178,6 @@ function OpeningHandoffProbe({
         onClick={() => {
           const href = currentLinPath() as import('next').Route;
           openRouteModal({
-            source: 'gallery',
             targetRoute: { href, displayPath: href },
             backgroundPath,
             context: {},
@@ -359,7 +361,6 @@ describe('useModalRouteSession', () => {
         initialState={{
           variant: 'changelog',
           closeToPath: '/changelog',
-          closeStrategy: 'replace',
           characterSequenceEntries: [],
           resolveRoute: resolveRootSlotModalRoute,
         }}
@@ -475,6 +476,68 @@ describe('useModalRouteSession', () => {
       expect(screen.getByLabelText('depth')).toHaveTextContent('1');
       expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
       expect(readStoredScalar(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
+    });
+  });
+
+  describe('with a portrait chosen, which the display path keeps in its query', () => {
+    const qiaoFemale = `${currentQiaoPath()}?portrait=female`;
+    const suPath = '/v51/characters/%E8%8B%8F%E8%BE%B0';
+    const suFemale = `${suPath}?portrait=female`;
+
+    /** Follows a link from 林若悠 to 乔梦玉 and on to 苏辰, each committing before the next. */
+    async function openTwoLinkedCharacters() {
+      const first = renderSessionProbe({ linkedPath: qiaoFemale });
+      fireEvent.click(screen.getByRole('button', { name: 'push qiao' }));
+      first.unmount();
+      window.history.replaceState({}, '', qiaoFemale);
+      const second = renderSessionProbe({ canonicalPath: currentQiaoPath() as import('next').Route, linkedPath: suFemale });
+      await waitFor(() => expect(screen.getByLabelText('depth')).toHaveTextContent('1'));
+      fireEvent.click(screen.getByRole('button', { name: 'push qiao' }));
+      second.unmount();
+      window.history.replaceState({}, '', suFemale);
+    }
+
+    it('keeps every linked page, so Back returns through them one by one', async () => {
+      await openTwoLinkedCharacters();
+      const third = renderSessionProbe({ canonicalPath: suPath as import('next').Route });
+      await waitFor(() => expect(screen.getByLabelText('depth')).toHaveTextContent('2'));
+      expect(readModalNavigationState().session?.pathStack).toEqual([currentLinPath(), qiaoFemale, suFemale]);
+
+      fireEvent.click(screen.getByRole('button', { name: 'linked back' }));
+      third.unmount();
+      window.history.replaceState({}, '', qiaoFemale);
+      renderSessionProbe({ canonicalPath: currentQiaoPath() as import('next').Route });
+
+      await waitFor(() => expect(screen.getByLabelText('depth')).toHaveTextContent('1'));
+      expect(readModalNavigationState()).toEqual({
+        depth: 1,
+        session: { currentPath: qiaoFemale, pathStack: [currentLinPath(), qiaoFemale] },
+      });
+    });
+
+    it('keeps the linked history when the open page is replaced, as a version change does', async () => {
+      await openTwoLinkedCharacters();
+      const otherVersion = '/v52/characters/%E8%8B%8F%E8%BE%B0?portrait=female';
+      renderSessionProbe({ canonicalPath: suPath as import('next').Route, linkedPath: otherVersion });
+      await waitFor(() => expect(screen.getByLabelText('depth')).toHaveTextContent('2'));
+
+      fireEvent.click(screen.getByRole('button', { name: 'replace qiao' }));
+
+      expect(readModalNavigationState()).toEqual({
+        depth: 2,
+        session: { currentPath: otherVersion, pathStack: [currentLinPath(), qiaoFemale, otherVersion] },
+      });
+    });
+
+    it('drops the session of another page', async () => {
+      await openTwoLinkedCharacters();
+      window.history.replaceState({}, '', currentLinPath());
+      window.sessionStorage.removeItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY);
+      renderSessionProbe({ canonicalPath: currentLinPath() as import('next').Route });
+
+      fireEvent.click(screen.getByRole('button', { name: 'push qiao' }));
+
+      expect(readModalNavigationState().session?.pathStack).toEqual([currentLinPath(), currentQiaoPath()]);
     });
   });
 

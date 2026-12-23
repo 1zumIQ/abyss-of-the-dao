@@ -1,5 +1,6 @@
+import { readInteractionNodes } from '../../testing/interaction-nodes';
 import { localCardSnapshot } from '../../testing/card';
-import { emptyTavernSnapshot } from '../../testing/tavern-snapshot';
+import { createLocalSnapshotFromWorkshopTavern, emptyTavernSnapshot } from '../../testing/tavern-snapshot';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/content-text';
 import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
@@ -24,7 +25,6 @@ import {
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
   createLocalPreviewGraphViewModelV1,
-  createLocalPreviewInteractionProjectionV1,
 } from '@daoyuan/previewer/view-model';
 
 import type { InstalledPackageReleaseRecognitionV1 } from './installed-package-recognition';
@@ -36,7 +36,6 @@ import {
   LocalPreviewPackageContentInvariantError,
   applyLocalPreviewPackageContentOperationV1,
   createLocalPreviewPackageContentStateV1,
-  hasLocalPreviewPackageContentChangesV1,
   hasLocalPreviewPackageWorkspaceChangesV1,
   localPreviewPackageContentEntryDetailSchemaV1,
   projectLocalPreviewPackageBodyIntentV1,
@@ -46,7 +45,6 @@ import {
   synchronizeLocalPreviewPackageContentSwitchesV1,
 } from './package-release-content';
 import type { HydratedReleaseDocumentV1 } from './release-document-closure';
-import { createLocalSnapshotFromWorkshopTavern } from './tavern-local-snapshot';
 
 // Counts how often detail projection formats a value.
 vi.mock('@daoyuan/schema/canonical-json', async (importOriginal) => {
@@ -226,8 +224,6 @@ function recognition(
     artifactSha256Prefix: HASH.slice(0, 16),
     artifactSha256: HASH,
     status: 'available',
-    analysisMode: 'full',
-    entryVerification: 'release-document-required',
     entries: claims.map(({ entryId, kind, sourceIndex }) => ({
       entryId,
       sources: [{ kind, sourceIndex }],
@@ -386,7 +382,6 @@ describe('local PackageRelease controlled content', () => {
     expect(exact.entries.find(({ entryId }) => entryId === WORLDBOOK_ENTRY_ID))
       .toMatchObject({
         actualContentStatus: 'exact',
-        diagnostics: [],
       });
     expect(modified.entries.find(({ entryId }) => entryId === WORLDBOOK_ENTRY_ID))
       .toMatchObject({
@@ -457,7 +452,7 @@ describe('local PackageRelease controlled content', () => {
       kind: 'worldbook',
       body: { mode: 'restore-signed' },
     });
-    expect(hasLocalPreviewPackageContentChangesV1(inventory)).toBe(true);
+    expect(inventory.entries.some(({ contentChangedFromActual }) => contentChangedFromActual)).toBe(true);
     expect(hasLocalPreviewPackageWorkspaceChangesV1(inventory)).toBe(true);
 
     const unchangedInventory = projectLocalPreviewPackageContentInventoryV1(
@@ -473,7 +468,7 @@ describe('local PackageRelease controlled content', () => {
       proposedContentStatus: 'exact',
       contentChangedFromActual: false,
     });
-    expect(hasLocalPreviewPackageContentChangesV1(unchangedInventory)).toBe(false);
+    expect(unchangedInventory.entries.some(({ contentChangedFromActual }) => contentChangedFromActual)).toBe(false);
   });
 
   it('compares normalized bodies while excluding locator, title, switch, and local extras', () => {
@@ -488,7 +483,6 @@ describe('local PackageRelease controlled content', () => {
         actualContentStatus: 'exact',
         actualEnabled: false,
         defaultEnabled: true,
-        diagnostics: [],
       }),
       expect.objectContaining({
         entryId: CHARACTER_ENTRY_ID,
@@ -545,7 +539,6 @@ describe('local PackageRelease controlled content', () => {
       scriptExecution: null,
       cardContext: 'unsupported-card',
       coreVersion: null,
-      cardManifestHash: null,
       closureStatus: 'complete',
       core: null,
       packages: [{
@@ -575,7 +568,7 @@ describe('local PackageRelease controlled content', () => {
       readOnly: false,
     });
     for (const includeInventory of [true, false]) {
-      const projection = createLocalPreviewInteractionProjectionV1({
+      const [node] = readInteractionNodes({
         state: proposal,
         graph,
         packageContent: new Map(includeInventory ? [[`${PACKAGE_ID}\u0000${VERSION}`, inventory]] : []),
@@ -588,7 +581,7 @@ describe('local PackageRelease controlled content', () => {
         },
         readOnly: false,
       });
-      const entries = projection.nodes[0]?.entries ?? [];
+      const entries = node?.entries ?? [];
       expect(entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID)?.title).toBe(regexTitle);
       if (includeInventory) {
         expect(entries.find(({ entryId }) => entryId === WORLDBOOK_ENTRY_ID)?.title)
@@ -686,7 +679,7 @@ describe('local PackageRelease controlled content', () => {
       contentChangedFromActual: false,
       switchChangedFromActual: true,
     });
-    expect(hasLocalPreviewPackageContentChangesV1(resetInventory)).toBe(false);
+    expect(resetInventory.entries.some(({ contentChangedFromActual }) => contentChangedFromActual)).toBe(false);
     expect(hasLocalPreviewPackageWorkspaceChangesV1(resetInventory)).toBe(true);
     expectInvariant(
       () => projectLocalPreviewPackageBodyIntentV1(reset),
@@ -924,10 +917,6 @@ describe('local PackageRelease controlled content', () => {
 
     expect(detail.entry).toMatchObject({
       actualContentStatus: 'unverified',
-      diagnostics: [{
-        code: 'PACKAGE_RELEASE_ENTRY_CONTENT_UNVERIFIED',
-        effect: 'blocking',
-      }],
     });
     expect(detail.fields.every(({ actual, proposed }) => (
       actual.status === 'unavailable' && proposed.status === 'unavailable'
@@ -1052,7 +1041,6 @@ describe('local PackageRelease script content', () => {
         actualContentStatus: 'exact',
         actualEnabled: false,
         defaultEnabled: true,
-        diagnostics: [],
       }),
     ]);
     expect(projectLocalPreviewPackageBodyIntentV1(state).entries).toEqual([
@@ -1072,7 +1060,6 @@ describe('local PackageRelease script content', () => {
       proposedContentStatus: 'exact',
       contentChangedFromActual: false,
       canRestoreOriginal: true,
-      diagnostics: [],
     });
     const detail = projectLocalPreviewPackageContentEntryDetailV1(state, SCRIPT_ENTRY_ID);
     expect(detail.fields.map(({ fieldId }) => fieldId)).toEqual([
@@ -1122,7 +1109,6 @@ describe('local PackageRelease script content', () => {
     const state = scriptState({ ...edit, data: { round: 9 }, info: 'Started' });
     expect(projectLocalPreviewPackageContentInventoryV1(state).entries[0]).toMatchObject({
       actualContentStatus: 'modified-package-content',
-      diagnostics: [{ code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED', effect: 'warning' }],
     });
   });
 

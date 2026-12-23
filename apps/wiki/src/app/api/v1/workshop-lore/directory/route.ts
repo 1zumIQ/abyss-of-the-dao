@@ -18,7 +18,7 @@ export function GET(): Promise<Response> {
   return runPromise(Effect.gen(function* () {
     // Unusable published bytes fail the handler; the Worker entry answers the 503.
     const [index, searchSession] = yield* Effect.all([
-      portStep(() => wikiWorkshopDatasets.requireIndex('lore')),
+      portStep(() => wikiWorkshopDatasets.findIndex('lore')),
       portStep(() => loadWorkshopListSearchSession('lore')),
     ], { concurrency: 'unbounded' });
     return Response.json({ ...workshopLoreList(index), searchSession } satisfies WorkshopLoreDirectory);

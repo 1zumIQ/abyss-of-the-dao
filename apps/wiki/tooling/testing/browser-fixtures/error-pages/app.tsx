@@ -60,7 +60,6 @@ function CharacterModalFailure() {
       <ModalInteractionProvider initialState={{
         suppressDisplayPathSync: true,
         closeToPath: publicWikiRoute('/'),
-        closeStrategy: 'replace',
       }}>
         <ModalCharacterRouteView
           version={DEFAULT_VERSION_KEY}

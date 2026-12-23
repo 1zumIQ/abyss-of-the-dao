@@ -202,7 +202,7 @@ function savablePreview(): WorkshopPreviewContextValue {
         capabilities: { repair: false, tavernApply: { mode: 'source-target' } },
         diff: {
           ...preview.state.projection.diff,
-          summary: { hasChanges: true, changedNodes: 2, changedEntries: 3, unchangedNodes: 0 },
+          summary: { hasChanges: true, changedNodes: 2, changedEntries: 3 },
         },
       },
     },

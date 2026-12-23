@@ -225,7 +225,7 @@
 }
 
 .c-topbar__search-clear:focus-visible {
-  outline: 0.125rem solid var(--ring, var(--foreground));
+  outline: 0.125rem solid var(--ring);
   outline-offset: 0.0625rem;
 }
 

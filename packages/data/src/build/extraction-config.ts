@@ -1,22 +1,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { z } from 'zod';
 import {
   REGISTERED_VERSION_KEYS,
   type ConcreteVersionKey,
 } from '@daoyuan/content/versioning';
 import { LORE_CATEGORIES, type LoreCategory } from '@daoyuan/content/lore/domain';
-import { catalogDataPackageRoot, catalogDataPath } from '@daoyuan/data/paths';
+import { catalogDataPackageRoot, catalogInputPath } from '@daoyuan/data/paths';
 
 export type EntryBucket = 'character' | 'excluded' | `lore:${LoreCategory}`;
-type ImageDiscovery = 'legacy' | 'images-json';
+/** Where a series' source images come from: its card's status script, or its `images.json` snapshot. */
+export const IMAGE_DISCOVERY_MODES = ['legacy', 'images-json'] as const;
+export type ImageDiscovery = (typeof IMAGE_DISCOVERY_MODES)[number];
 
 const LORE_CATEGORY_SET = new Set<string>(LORE_CATEGORIES);
 const VALID_BUCKETS = new Set<string>(['character', 'excluded']);
-const IMAGE_DISCOVERY_VALUES = new Set<ImageDiscovery>(['legacy', 'images-json']);
 const SCHEMA_VERSION = 2;
 const VERSION_BUCKET_KEYS = new Set<string>(REGISTERED_VERSION_KEYS);
-const DEFAULT_EXTRACTION_SETTING_PATH = catalogDataPath('data', 'catalog', 'extraction-settings.json');
+const DEFAULT_EXTRACTION_SETTING_PATH = catalogInputPath('extraction-settings.json');
 
 interface CompiledMatch {
   any: readonly RegExp[];
@@ -29,16 +29,11 @@ interface CompiledClassificationRule {
 }
 
 export interface CompiledExtractionConfig {
-  categories: {
-    character: true;
-    excluded: true;
-    lore: readonly LoreCategory[];
-  };
+  loreCategories: readonly LoreCategory[];
   classification: readonly CompiledClassificationRule[];
   titleDerivation: {
     lore: readonly RegExp[];
   };
-  characterExtraction: Record<string, unknown>;
   imageDiscovery: ImageDiscovery;
 }
 
@@ -70,7 +65,6 @@ interface RawExtractionBucket {
   categories?: RawCategories;
   classification?: readonly RawClassificationRule[];
   titleDerivation?: RawTitleDerivation;
-  characterExtraction?: Record<string, unknown>;
   imageDiscovery?: string;
 }
 
@@ -80,11 +74,12 @@ interface RawExtractionSetting {
   [version: string]: unknown;
 }
 
-function normalizeInlineText(value: string): string {
+/** Collapses whitespace, so names from different inputs compare equal. */
+export function normalizeInlineText(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
@@ -198,25 +193,20 @@ function compileBucket(raw: RawExtractionBucket, label: string): CompiledExtract
     throw new Error(`${label}.categories must be an object`);
   }
   const categories = categoriesRaw;
-  const imageDiscovery = raw.imageDiscovery;
+  const imageDiscovery = IMAGE_DISCOVERY_MODES.find((mode) => mode === raw.imageDiscovery);
 
   if (!categories.character || !categories.excluded) {
     throw new Error(`${label}.categories must define both "character" and "excluded"`);
   }
-  if (!IMAGE_DISCOVERY_VALUES.has(imageDiscovery as ImageDiscovery)) {
+  if (!imageDiscovery) {
     throw new Error(`${label}.imageDiscovery must be legacy or images-json`);
   }
 
   return {
-    categories: {
-      character: true,
-      excluded: true,
-      lore: parseLoreCategories(categories.lore, `${label}.categories.lore`),
-    },
+    loreCategories: parseLoreCategories(categories.lore, `${label}.categories.lore`),
     classification: compileClassificationRules(raw.classification, `${label}.classification`),
     titleDerivation: compileTitleDerivation(raw.titleDerivation, `${label}.titleDerivation`),
-    characterExtraction: isPlainObject(raw.characterExtraction) ? raw.characterExtraction : {},
-    imageDiscovery: imageDiscovery as ImageDiscovery,
+    imageDiscovery,
   };
 }
 
@@ -236,7 +226,7 @@ function deepMergeRecords(
   return merged;
 }
 
-function resolveExtractionConfigUnchecked(
+export function resolveExtractionConfig(
   raw: unknown,
   version: ConcreteVersionKey,
   label = 'extraction-settings.json',
@@ -273,29 +263,6 @@ function resolveExtractionConfigUnchecked(
     : all;
 
   return compileBucket(merged as RawExtractionBucket, label);
-}
-
-export function resolveExtractionConfig(
-  raw: unknown,
-  version: ConcreteVersionKey,
-  label = 'extraction-settings.json',
-): CompiledExtractionConfig {
-  let parseError: unknown;
-  const parsed = z.unknown().transform((value, context) => {
-    try {
-      return resolveExtractionConfigUnchecked(value, version, label);
-    } catch (error) {
-      parseError = error;
-      context.addIssue({
-        code: 'custom',
-        message: error instanceof Error ? error.message : `${label} is invalid`,
-      });
-      return z.NEVER;
-    }
-  }).safeParse(raw);
-  if (parsed.success) return parsed.data;
-  if (parseError instanceof Error) throw parseError;
-  throw parsed.error;
 }
 
 export function loadExtractionConfig(

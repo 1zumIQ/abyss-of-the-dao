@@ -18,24 +18,16 @@ import {
   WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
   WorkshopTavernSnapshotLimitError,
   decodeWorkshopTavernSnapshotBytes,
-  decodeWorkshopTavernSnapshotBytesV1,
-  encodeWorkshopTavernSnapshotBytesV2,
-  encodeWorkshopTavernSnapshotBytesV3,
-  encodeWorkshopTavernSnapshotBytesV4,
-  encodeWorkshopTavernSnapshotBytesV5,
   encodeWorkshopTavernSnapshotBytes,
-  encodeWorkshopTavernSnapshotBytesV1,
   isWorkshopTavernApplyPhaseDismissible,
   isWorkshopTavernEntryInventoryContainedV1,
   isWorkshopTavernEntryInventoryExactV1,
   isWorkshopTavernPlanReleaseExactV1,
   observableWorkshopTavernWorldbookSecondaryKeys,
   projectWorkshopTavernRegexObservableV1,
-  projectWorkshopTavernRegexObservableV2,
   projectWorkshopTavernObservableV2ToV1,
   projectWorkshopTavernWorldbookObservableV1,
   projectWorkshopTavernWorldbookObservableV2,
-  boundWorkshopTavernFailureEvidenceV3,
   boundWorkshopTavernFailureEvidenceV4,
   workshopTavernWriteOutcome,
   workshopTavernCacheConflictFieldNameSchemaV1,
@@ -72,6 +64,13 @@ import {
   type WorkshopTavernRegexV1,
   type WorkshopTavernReleaseIdentityV1,
 } from './contracts';
+import {
+  encodeWorkshopTavernSnapshotBytesV1,
+  encodeWorkshopTavernSnapshotBytesV2,
+  encodeWorkshopTavernSnapshotBytesV3,
+  encodeWorkshopTavernSnapshotBytesV4,
+  encodeWorkshopTavernSnapshotBytesV5,
+} from '@daoyuan/domain/tavern/testing/snapshot-writers';
 import {
   workshopCharacterPoolFindRegex,
   workshopCharacterPoolReplaceString,
@@ -1545,7 +1544,7 @@ describe('Workshop Tavern protocol codecs', () => {
     });
 
     it('marks a section outside its schema as omitted and keeps the others', () => {
-      const bounded = boundWorkshopTavernFailureEvidenceV3({
+      const bounded = boundWorkshopTavernFailureEvidenceV4({
         ledger: evidence.ledger,
         persistence: { ...evidence.persistence, writes: [{ target: 'private', outcome: 'confirmed', elapsedMs: -1 }] },
         hostRead: { ...evidence.hostRead, operation: 'not an operation' },
@@ -1642,13 +1641,6 @@ describe('Workshop Tavern protocol codecs', () => {
       ...regex,
       substituteRegex: 2,
     })).not.toEqual(projectWorkshopTavernRegexObservableV1(regex));
-    expect(projectWorkshopTavernRegexObservableV2({
-      ...regex,
-      substituteRegex: 2,
-    })).not.toEqual(projectWorkshopTavernRegexObservableV2({
-      ...regex,
-      substituteRegex: 0,
-    }));
   });
 
   it('separates finite host observations from strict Workshop writes', () => {
@@ -2225,12 +2217,12 @@ describe('Workshop Tavern protocol codecs', () => {
       diagnostics: [],
     });
     const bytes = encodeWorkshopTavernSnapshotBytesV1(snapshot);
-    expect(decodeWorkshopTavernSnapshotBytesV1(bytes)).toEqual(snapshot);
+    const decoded = decodeWorkshopTavernSnapshotBytes(bytes);
     // Preserve the historical UTF-8 BOM handling even for a view into a larger buffer.
     const framed = Uint8Array.of(0, 0xef, 0xbb, 0xbf, ...bytes, 0);
-    expect(decodeWorkshopTavernSnapshotBytesV1(framed.subarray(1, -1))).toEqual(snapshot);
+    expect(decodeWorkshopTavernSnapshotBytes(framed.subarray(1, -1))).toEqual(decoded);
     // Whitespace preserves the decoded shape but fails canonical comparison.
-    expect(() => decodeWorkshopTavernSnapshotBytesV1(
+    expect(() => decodeWorkshopTavernSnapshotBytes(
       new TextEncoder().encode(` ${new TextDecoder().decode(bytes)}`),
     )).toThrow(TypeError);
   });

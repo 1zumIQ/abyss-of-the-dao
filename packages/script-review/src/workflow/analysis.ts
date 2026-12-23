@@ -1,9 +1,11 @@
 import 'server-only';
 
-import type { z } from 'zod';
-
-import type { AgentConversationStep } from '@daoyuan/agent-runtime/conversation';
-import type { AgentDuration } from '@daoyuan/agent-runtime/model-retry';
+import {
+  agentPromptTimeout,
+  type AgentConversationStep,
+  type AgentStepPolicy,
+  type AgentWorkflowStep,
+} from '@daoyuan/agent-runtime/conversation';
 import { agentModelId } from '@daoyuan/agent-runtime/settings';
 import { isLastStepAttempt } from '@daoyuan/monitoring/invocation';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
@@ -11,12 +13,14 @@ import { SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES } from '@daoyuan/script-
 import {
   SCRIPT_REVIEW_CONFIGURATION_ID,
   scriptReviewAnalysisStageSchema,
+  scriptReviewStageFailureCode,
   scriptReviewStageFailureSchema,
   scriptReviewWorkflowInputCodec,
   type ScriptReviewAnalysisStage,
   type ScriptReviewToolStage,
 } from '@daoyuan/script-review/domain/attempt';
 import {
+  SCRIPT_REVIEW_REPORT_MAX_RESOLVED_MODELS,
   scriptReviewOverallReviewSchema,
   scriptReviewPreAgentAnalysisComplete,
   scriptReviewReportDataSchemaV1,
@@ -86,25 +90,6 @@ class ScriptReviewWorkflowInputError extends Error {
   }
 }
 
-export type ScriptReviewStepPolicy = Readonly<{
-  retries: Readonly<{ limit: number; delay: AgentDuration; backoff: 'exponential' }>;
-  timeout: AgentDuration;
-}>;
-
-/** The durable step surface the core sequences; the App adapts its Workflow step to it. */
-export type ScriptReviewWorkflowStep = Readonly<{
-  do<Result>(
-    name: string,
-    policy: ScriptReviewStepPolicy,
-    /** The runtime tells each attempt its number. */
-    callback: (context?: Readonly<{ attempt: number }>) => Promise<Result>,
-  ): Promise<Result>;
-  prompt<Schema extends z.ZodObject>(
-    name: string,
-    options: Readonly<{ prompt: string; output: Schema; timeout: AgentDuration }>,
-  ): Promise<z.infer<Schema>>;
-}>;
-
 export type ScriptReviewAnalysisOutcome = Readonly<{
   attemptId: string;
   /**
@@ -120,13 +105,7 @@ const POLICIES = {
   persistence: { retries: { limit: 5, delay: '10 seconds', backoff: 'exponential' }, timeout: '1 minute' },
   stage: { retries: { limit: 2, delay: '30 seconds', backoff: 'exponential' }, timeout: '15 minutes' },
   report: { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' }, timeout: '2 minutes' },
-} as const satisfies Record<string, ScriptReviewStepPolicy>;
-
-/** The Agent's prompt waits as long as its settings ask, within one to thirty minutes. */
-function agentPromptTimeout(minutes: number): AgentDuration {
-  const bounded = Math.min(Math.max(Math.trunc(minutes) || 1, 1), SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES);
-  return bounded === 1 ? '1 minute' : `${bounded} minutes`;
-}
+} as const satisfies Record<string, AgentStepPolicy>;
 
 /** The span a step runs in, and how a failure of the step is reported. */
 type StepFailureOwner = Readonly<{ span: string; phase: string; code?: string; level?: 'warning' }>;
@@ -164,7 +143,7 @@ const FAILURES = {
 
 function stageError(stage: ScriptReviewAnalysisStage): ScriptReviewStageFailure {
   return failure(
-    `SCRIPT_REVIEW_${stage.toUpperCase()}_FAILED`,
+    scriptReviewStageFailureCode(stage, 'FAILED'),
     true,
     `The ${STAGE_LABELS[stage]} could not be completed`,
   );
@@ -172,7 +151,7 @@ function stageError(stage: ScriptReviewAnalysisStage): ScriptReviewStageFailure 
 
 function stageOutputInvalid(stage: ScriptReviewAnalysisStage): ScriptReviewStageFailure {
   return failure(
-    `SCRIPT_REVIEW_${stage.toUpperCase()}_OUTPUT_INVALID`,
+    scriptReviewStageFailureCode(stage, 'OUTPUT_INVALID'),
     false,
     `The ${STAGE_LABELS[stage]} returned invalid results`,
   );
@@ -326,7 +305,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
   releaseAgent?: () => Promise<void>;
 }>): (
   run: Readonly<{ payload: unknown; workflowRunId: string }>,
-  step: ScriptReviewWorkflowStep,
+  step: AgentWorkflowStep,
 ) => Promise<ScriptReviewAnalysisOutcome> {
   const { persistence, runTransaction, stages } = options;
 
@@ -377,7 +356,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
      * whoever settles it adds a record only when a replay lost the first one.
      */
     function attempted<Result>(
-      { span, phase, policy, ...facts }: StepFailureOwner & Readonly<{ policy: ScriptReviewStepPolicy }>,
+      { span, phase, policy, ...facts }: StepFailureOwner & Readonly<{ policy: AgentStepPolicy }>,
       callback: () => Promise<Result>,
     ): (context?: Readonly<{ attempt: number }>) => Promise<Result> {
       return (context) => runPromise(portStep(
@@ -394,7 +373,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
      */
     function durable<Result>(
       name: string,
-      policy: ScriptReviewStepPolicy,
+      policy: AgentStepPolicy,
       owner: StepFailureOwner,
       body: Effect.Effect<Result, unknown>,
     ): Effect.Effect<Result, unknown> {
@@ -635,7 +614,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         }, callback)),
         prompt: (name, { timeoutMinutes, ...prompt }) => step.prompt(`review with agent: ${name}`, {
           ...prompt,
-          timeout: agentPromptTimeout(timeoutMinutes),
+          timeout: agentPromptTimeout(timeoutMinutes, SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES),
         }),
       };
       // An unavailable Agent, such as one without settings, fails its stage without running.
@@ -668,7 +647,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
             models: [{
               role: 'agent',
               id: agentModelId(agentConfiguration.settings),
-              ...(resolvedIds.length > 0 ? { resolvedIds: resolvedIds.slice(0, 8) } : {}),
+              ...(resolvedIds.length > 0 ? { resolvedIds: resolvedIds.slice(0, SCRIPT_REVIEW_REPORT_MAX_RESOLVED_MODELS) } : {}),
             }],
             references: agentConfiguration.references,
           }

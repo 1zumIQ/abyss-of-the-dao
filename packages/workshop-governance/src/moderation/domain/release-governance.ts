@@ -1,20 +1,16 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
-  packageTypeSchemaV1,
-  packageVersionSchema,
-} from '@daoyuan/domain/mod-content/manifest';
-import { packageIdSchemaV1, packageTitleSchema } from '@daoyuan/domain/mod-content/primitives';
-import { workshopPublisherReferenceSchemaV1 } from '@daoyuan/workshop-governance/identity/domain';
-
-import {
-  workshopModerationPackageRecordIdSchema,
+  addPublishedWorkIssues,
+  isAvailableRevision,
+  publishedWorkShape,
   workshopPackageAvailabilityRevisionSchema,
-  workshopPackageAvailabilitySchema,
   workshopPackageAvailabilityUpdatedAtSchema,
-} from './contracts';
+  workshopPublisherReferenceSchemaV1,
+} from '@daoyuan/workshop-governance/identity/domain';
+
 import {
   workshopModerationReleaseIdSchema,
   workshopPackageReleaseAvailabilitySchema,
@@ -43,27 +39,19 @@ export const listWorkshopPackageReleaseGovernanceQuerySchemaV1 = z.object({
  * publisher, with its version count and the availability token moderation needs.
  */
 export const workshopPackageReleaseGovernancePackageSchemaV1 = z.object({
-  packageRecordId: workshopModerationPackageRecordIdSchema,
-  packageId: packageIdSchemaV1,
-  packageType: packageTypeSchemaV1,
-  /** The display name of the latest release. */
-  title: packageTitleSchema,
+  ...publishedWorkShape,
   /** Null for official DLC, which has no publisher. */
   publisher: workshopPublisherReferenceSchemaV1.nullable(),
   firstPublishedAt: z.iso.datetime({ offset: true }),
-  latestVersion: packageVersionSchema,
-  releaseCount: z.number().int().positive().safe(),
   /**
    * The character and Worldbook entries of the highest available release, which the Wiki entries
    * tab lists; zero while every release is withdrawn.
    */
   wikiEntryCount: z.number().int().nonnegative().safe(),
-  availability: workshopPackageAvailabilitySchema,
-  availabilityRevision: workshopPackageAvailabilityRevisionSchema,
-  availabilityUpdatedAt: workshopPackageAvailabilityUpdatedAtSchema,
   /** The operator who unlisted the work, at `availabilityUpdatedAt`; null while it is available. */
   unlistedBy: workshopPublisherReferenceSchemaV1.nullable(),
 }).superRefine((pkg, context) => {
+  addPublishedWorkIssues(pkg, context);
   const publisherMatchesType = pkg.packageType === 'dlc'
     ? pkg.publisher === null
     : pkg.publisher !== null;
@@ -74,22 +62,7 @@ export const workshopPackageReleaseGovernancePackageSchemaV1 = z.object({
       message: 'DLC governance packages are ownerless while MOD packages require a publisher',
     });
   }
-  if (workshopPackageTypeOf(pkg.packageId) !== pkg.packageType) {
-    context.addIssue({
-      code: 'custom',
-      path: ['packageId'],
-      message: 'Release governance package identity must match its package type',
-    });
-  }
-  const withdrawn = pkg.availability === 'withdrawn';
-  if ((pkg.availabilityRevision % 2 === 0) !== !withdrawn) {
-    context.addIssue({
-      code: 'custom',
-      path: ['availabilityRevision'],
-      message: 'Available package revisions must be even and withdrawn revisions odd',
-    });
-  }
-  if (withdrawn !== (pkg.unlistedBy !== null)) {
+  if ((pkg.availability === 'withdrawn') !== (pkg.unlistedBy !== null)) {
     context.addIssue({
       code: 'custom',
       path: ['unlistedBy'],
@@ -116,7 +89,7 @@ export const workshopPackageReleaseGovernanceItemSchemaV1 = z.object({
       message: 'Exactly the yanked releases name the operator who withdrew them',
     });
   }
-  if ((release.availabilityRevision % 2 === 0) !== !yanked) {
+  if (isAvailableRevision(release.availabilityRevision) === yanked) {
     context.addIssue({
       code: 'custom',
       path: ['availabilityRevision'],

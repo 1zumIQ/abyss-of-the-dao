@@ -7,7 +7,7 @@ import {
   createValidStoredValidationSnapshot,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
 
-import { projectValidatedSnapshotToSubmissionContent } from './submission-projection';
+import { encodeSubmissionCandidate } from './submission-projection';
 
 function snapshotWithAssets(paths: readonly string[]) {
   const draft = createValidValidationDraftWithAssets(paths, '.hero { color: white; }');
@@ -24,9 +24,7 @@ describe('validated snapshot submission projection', () => {
   it('excludes unused assets from immutable submission content', () => {
     const { snapshot } = snapshotWithAssets(['assets/snow.webp']);
 
-    const projection = projectValidatedSnapshotToSubmissionContent(snapshot);
-    expect(projection.success).toBe(true);
-    if (projection.success) expect(projection.data.assets).toEqual({});
+    expect(encodeSubmissionCandidate(snapshot)).toMatchObject({ data: { assets: {} }, assetIds: [] });
   });
 
   it('retains the package cover without requiring a content reference', () => {
@@ -34,14 +32,19 @@ describe('validated snapshot submission projection', () => {
     const [coverAssetId] = Object.keys(draft.assets);
     if (coverAssetId === undefined) throw new Error('Expected cover fixture asset');
 
-    const projection = projectValidatedSnapshotToSubmissionContent(snapshot);
-    expect(projection.success).toBe(true);
-    if (projection.success) {
-      expect(Object.keys(projection.data.assets)).toEqual([coverAssetId]);
-      expect(projection.data.assets[coverAssetId]).toMatchObject({
-        path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
-        blobId: draft.assets[coverAssetId]?.blobId,
-      });
-    }
+    const candidate = encodeSubmissionCandidate(snapshot);
+    expect(candidate?.assetIds).toEqual([coverAssetId]);
+    expect(candidate?.data.assets[coverAssetId]).toMatchObject({
+      path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
+      blobId: draft.assets[coverAssetId]?.blobId,
+    });
+  });
+
+  it('has no candidate for a snapshot whose content names a missing image', () => {
+    const { draft } = snapshotWithAssets([]);
+
+    expect(encodeSubmissionCandidate(createValidStoredValidationSnapshot({
+      draft: { ...draft, readme: '![Snow](assets/missing.webp)' },
+    }))).toBeNull();
   });
 });

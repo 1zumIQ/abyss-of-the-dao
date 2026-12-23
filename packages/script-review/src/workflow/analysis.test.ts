@@ -19,9 +19,10 @@ import type {
 } from '@daoyuan/script-review/server/persistence';
 import type { ScriptReviewReportStore } from '@daoyuan/script-review/server/report-storage';
 
-import { createScriptReviewAnalysis, type ScriptReviewWorkflowStep } from './analysis';
+import type { AgentWorkflowStep } from '@daoyuan/agent-runtime/conversation';
+
+import { createScriptReviewAnalysis } from './analysis';
 import {
-  createUnconfiguredScriptReviewStages,
   type ScriptReviewAgentConfiguration,
   type ScriptReviewStageInput,
   type ScriptReviewStages,
@@ -73,6 +74,28 @@ const configuredAgent: ScriptReviewAgentConfiguration = {
   settings: agentSettings,
   references: agentReferences,
 };
+
+const UNCONFIGURED = Object.freeze({
+  outcome: 'failed',
+  failure: Object.freeze({
+    code: 'SCRIPT_REVIEW_STAGE_UNCONFIGURED',
+    retryable: true,
+    safeMessage: 'This analysis stage is not available yet',
+  }),
+} as const);
+
+/** Stages that each return the failure attempts recorded before their runtimes existed. */
+function unconfiguredStages(): ScriptReviewStages {
+  const unconfigured = () => Promise.resolve(UNCONFIGURED);
+  return Object.freeze({
+    originalScan: unconfigured,
+    deobfuscate: unconfigured,
+    derivedScan: unconfigured,
+    classify: unconfigured,
+    configureAgent: () => Promise.resolve({ kind: 'unavailable', failure: UNCONFIGURED.failure } as const),
+    reviewWithAgent: unconfigured,
+  });
+}
 
 function comment(source: ScriptReviewComment['source'], view: ScriptReviewComment['view']): ScriptReviewComment {
   return {
@@ -223,7 +246,6 @@ function memoryAttempt(attempt: ScriptReviewAttempt, options: Readonly<{
   const persistence: ScriptReviewAttemptPersistence<string> = {
     readSubmissionScriptEntryIds: async () => ({ ok: true, value: options.scripts }),
     readSubmissionScriptNames: unused,
-    readSubmissionScripts: unused,
     readSubmissionReviewSubject: unused,
     admitInitialAttempt: unused,
     admitRetryAttempt: unused,
@@ -304,13 +326,13 @@ function harness(options: Readonly<{
     },
   };
   const stageRuntime = recordingStages({
-    ...(options.unconfigured ? createUnconfiguredScriptReviewStages() : succeedingStages(options.risk ?? 0)),
+    ...(options.unconfigured ? unconfiguredStages() : succeedingStages(options.risk ?? 0)),
     ...options.stages,
   });
   const agent = { releases: 0 };
   const steps: string[] = [];
   const prompts: { name: string; timeout: string }[] = [];
-  const step: ScriptReviewWorkflowStep = {
+  const step: AgentWorkflowStep = {
     async do(name, policy, callback) {
       steps.push(name);
       if (options.recorded !== undefined && Object.hasOwn(options.recorded, name)) return options.recorded[name] as never;

@@ -72,7 +72,6 @@ export type WikiPublicationRunRecord = Readonly<{
 /** A finished run that an operator should look at, reported as a warning. */
 export type WikiPublicationRunWarning = Readonly<{
   operation: 'observe_wiki_publication_lag' | 'observe_wiki_publication_without_search';
-  message: string;
   kind: 'WikiPublicationReconciled' | 'WikiPublicationLagged' | 'WikiPublicationWithoutSearch';
   durationMs?: number;
 }>;
@@ -104,13 +103,11 @@ export function observeWikiPublicationRun(
     if (input.origin === 'scheduled') {
       warnings.push({
         operation: 'observe_wiki_publication_lag',
-        message: 'The scheduled Wiki publication published selections no requested run had published',
         kind: 'WikiPublicationReconciled',
       });
     } else if (lagMs > WIKI_PUBLICATION_LAG_WARNING_MS) {
       warnings.push({
         operation: 'observe_wiki_publication_lag',
-        message: 'A Wiki publication took longer than its lag bound',
         kind: 'WikiPublicationLagged',
         durationMs: lagMs,
       });
@@ -118,7 +115,6 @@ export function observeWikiPublicationRun(
     if (run.withoutSearch) {
       warnings.push({
         operation: 'observe_wiki_publication_without_search',
-        message: run.searchFailures?.join('; ') ?? 'The Wiki catalog was published without a Workshop search scope',
         kind: 'WikiPublicationWithoutSearch',
       });
     }

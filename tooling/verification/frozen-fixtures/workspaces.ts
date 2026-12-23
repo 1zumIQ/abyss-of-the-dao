@@ -1,7 +1,5 @@
-import { existsSync } from 'node:fs';
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { listWorkspaceDirs } from '../module-boundaries/workspaces.ts';
+import { loadWorkspaceDeclaration } from '../module-boundaries/workspaces.ts';
+import { listWorkspaceDirs } from '../workspace-dirs.mjs';
 
 /**
  * Each workspace registers the versioned codecs it owns in a
@@ -29,13 +27,10 @@ type LoadedFrozenFixtures = Readonly<{
 export async function loadWorkspaceFrozenFixtures(repoRoot: string): Promise<LoadedFrozenFixtures[]> {
   const loaded: LoadedFrozenFixtures[] = [];
   for (const dir of listWorkspaceDirs(repoRoot)) {
-    const file = path.join(repoRoot, dir, workspaceFrozenFixtureFile);
-    if (!existsSync(file)) continue;
-    const module = await import(pathToFileURL(file).href) as { default?: WorkspaceFrozenFixtures };
-    if (!module.default || typeof module.default !== 'object') {
-      throw new Error(`${dir}/${workspaceFrozenFixtureFile} must default-export its frozen-fixture registrations.`);
-    }
-    loaded.push({ dir, fixtures: module.default });
+    const fixtures = await loadWorkspaceDeclaration<WorkspaceFrozenFixtures>(
+      repoRoot, dir, workspaceFrozenFixtureFile, 'its frozen-fixture registrations',
+    );
+    if (fixtures !== null) loaded.push({ dir, fixtures });
   }
   return loaded;
 }

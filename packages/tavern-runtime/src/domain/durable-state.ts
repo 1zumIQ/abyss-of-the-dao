@@ -25,6 +25,11 @@ export const WORKSHOP_TAVERN_LEDGER_ENTRY_NAME =
   'DaoYuan Workshop · Installation Ledger' as const;
 export const WORKSHOP_TAVERN_WORLD_BOOK_PREFIX =
   'DaoYuan Workshop · ' as const;
+
+/** Whether a Worldbook is in the Workshop namespace, the only books Workshop detaches or deletes. */
+export function isWorkshopWorldbookName(name: string): boolean {
+  return name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX);
+}
 export const WORKSHOP_TAVERN_EXTRA_KEY = 'daoyuanWorkshop' as const;
 /**
  * The Ledger entry key of the retired CardComponent selection sidecar. No
@@ -337,19 +342,10 @@ function fitsControlEntryBudget(value: unknown): boolean {
   }
 }
 
-function extraRecord(
-  entry: WorkshopTavernHostWorldbookEntry,
-): Readonly<Record<string, unknown>> | undefined {
-  const extra = entry.extra;
-  return typeof extra === 'object' && extra !== null && !Array.isArray(extra)
-    ? extra
-    : undefined;
-}
-
 function readWorkshopExtra(
   entry: WorkshopTavernHostWorldbookEntry,
 ): unknown {
-  const raw = extraRecord(entry)?.[WORKSHOP_TAVERN_EXTRA_KEY];
+  const raw = entry.extra?.[WORKSHOP_TAVERN_EXTRA_KEY];
   return fitsControlEntryBudget(raw) ? raw : undefined;
 }
 

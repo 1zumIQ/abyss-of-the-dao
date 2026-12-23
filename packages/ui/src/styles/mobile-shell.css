@@ -17,24 +17,23 @@
   --mobile-shell-topbar-size: 4rem;
   /* Distance from the floating navigation's top edge to the viewport bottom, excluding the safe area. */
   --mobile-shell-tabbar-size: 4.125rem;
-  --mobile-shell-glass: color-mix(in oklab, var(--bg, #0d100c) 76%, transparent);
-  --mobile-shell-field: color-mix(in oklab, var(--panel, #15180f) 68%, transparent);
-  --mobile-shell-line: color-mix(in oklab, var(--gold, #c8a45a) 20%, transparent);
-  --mobile-shell-hairline: color-mix(in oklab, var(--gold, #c8a45a) 10%, transparent);
+  --mobile-shell-field: color-mix(in oklab, var(--panel) 68%, transparent);
+  --mobile-shell-line: color-mix(in oklab, var(--gold) 20%, transparent);
+  --mobile-shell-hairline: color-mix(in oklab, var(--gold) 10%, transparent);
   --mobile-shell-blur: blur(1.25rem) saturate(1.5);
   /* Each side of the top bar holds two controls, so the title column never changes width. */
   --mobile-shell-side-size: calc(var(--navigation-control-size-mobile) * 2 + 0.5rem);
   /* The floating dock and Back to top match the top bar's controls, so the row reads at one size. */
   --mobile-shell-float-size: var(--navigation-control-size-mobile);
   --mobile-shell-float-gap: 0.625rem;
-  --mobile-shell-dock-primary: var(--gold-bright, #e4c878);
+  --mobile-shell-dock-primary: var(--gold-bright);
   /* Extra bottom room pages reserve while the floating layer shows; 0 when it is empty. */
   --mobile-shell-float-clearance: 0rem;
 }
 
 /* Light gold is too pale under light text, so the dock's filled action uses a deeper gold for 4.5:1. */
 :root[data-theme='light'] {
-  --mobile-shell-dock-primary: color-mix(in srgb, var(--gold-bright, #a07c2c) 75%, var(--text, #2b2a26));
+  --mobile-shell-dock-primary: color-mix(in srgb, var(--gold-bright) 75%, var(--text));
 }
 
 :root:has(.c-mobile-float > *) {
@@ -52,12 +51,12 @@
   position: fixed;
   inset-inline: 0;
   inset-block-start: 0;
-  z-index: var(--mobile-shell-z, 40);
+  z-index: var(--mobile-shell-z);
   isolation: isolate;
   align-items: center;
   gap: 0.5rem;
-  min-block-size: calc(var(--mobile-shell-topbar-size) + var(--mobile-shell-safe-area-top, env(safe-area-inset-top, 0rem)));
-  padding: var(--mobile-shell-safe-area-top, env(safe-area-inset-top, 0rem)) 0.75rem 0;
+  min-block-size: calc(var(--mobile-shell-topbar-size) + var(--mobile-shell-safe-area-top));
+  padding: var(--mobile-shell-safe-area-top) 0.75rem 0;
   background: transparent;
   border-block-end: 0;
 }
@@ -70,7 +69,7 @@
   z-index: -1;
   pointer-events: none;
   content: "";
-  background: color-mix(in srgb, var(--bg, #0a0a0a) 88%, transparent);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
   -webkit-backdrop-filter: blur(1.5rem);
   backdrop-filter: blur(1.5rem);
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 58%, rgb(0 0 0 / 0.82) 72%, transparent 100%);
@@ -156,23 +155,23 @@
   min-inline-size: 0;
   align-items: center;
   gap: 0.3125rem;
-  color: var(--text-muted, #a3a3a3);
+  color: var(--text-muted);
 }
 
 .c-mobile-topbar__status-item[data-tone="accent"] {
-  color: var(--gold-bright, #e4c878);
+  color: var(--gold-bright);
 }
 
 .c-mobile-topbar__status-item[data-tone="warning"] {
-  color: var(--warning, #d9a35f);
+  color: var(--warning);
 }
 
 .c-mobile-topbar__status-item[data-tone="danger"] {
-  color: var(--error, #d06b61);
+  color: var(--error);
 }
 
 .c-mobile-topbar__status-separator {
-  color: var(--text-faint, #939393);
+  color: var(--text-faint);
 }
 
 .c-mobile-topbar__status-dot {
@@ -193,11 +192,11 @@
   position: relative;
   flex: none;
   padding: 0;
-  color: var(--gold-bright, #e4c878);
+  color: var(--gold-bright);
   font: inherit;
   font-weight: 650;
   text-decoration: underline;
-  text-decoration-color: color-mix(in oklab, var(--gold, #c8a45a) 48%, transparent);
+  text-decoration-color: color-mix(in oklab, var(--gold) 48%, transparent);
   text-underline-offset: 0.125rem;
   cursor: pointer;
   background: none;
@@ -214,7 +213,7 @@
 }
 
 .c-mobile-topbar__status-action:focus-visible {
-  outline: 0.125rem solid var(--ring, var(--gold-bright));
+  outline: 0.125rem solid var(--ring);
   outline-offset: 0.125rem;
   border-radius: 0.25rem;
 }
@@ -230,7 +229,7 @@
 }
 
 .c-mobile-shell-title__page {
-  color: var(--text, #f2ead8);
+  color: var(--text);
 }
 
 /* Open search keeps the field and its actions on one row. */
@@ -245,9 +244,9 @@
 
 .c-mobile-topbar .c-back-button {
   --back-button-size: var(--navigation-control-size-mobile);
-  background: color-mix(in srgb, var(--bg, #0d100c) 95%, transparent);
-  border-color: var(--button-border, var(--mobile-shell-line));
-  color: var(--text, #f2ead8);
+  background: color-mix(in srgb, var(--bg) 95%, transparent);
+  border-color: var(--button-border);
+  color: var(--text);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -275,10 +274,10 @@
   inline-size: var(--navigation-control-size-mobile);
   block-size: var(--navigation-control-size-mobile);
   padding: 0;
-  color: var(--text, #f2ead8);
+  color: var(--text);
   cursor: pointer;
-  background: color-mix(in srgb, var(--bg, #0d100c) 95%, transparent);
-  border: 1px solid var(--button-border, var(--mobile-shell-line));
+  background: color-mix(in srgb, var(--bg) 95%, transparent);
+  border: 1px solid var(--button-border);
   border-radius: var(--radius-full);
   transition: color 160ms ease, border-color 160ms ease, transform 100ms ease;
   -webkit-tap-highlight-color: transparent;
@@ -289,8 +288,8 @@
 }
 
 .c-mobile-topbar__action[data-state="open"] {
-  color: var(--gold-bright, #e4c878);
-  border-color: color-mix(in oklab, var(--gold, #c8a45a) 45%, transparent);
+  color: var(--gold-bright);
+  border-color: color-mix(in oklab, var(--gold) 45%, transparent);
 }
 
 .c-mobile-topbar__action svg {
@@ -308,10 +307,10 @@
   position: absolute;
   inset-block-start: -0.375rem;
   inset-inline-end: -0.375rem;
-  color: var(--bg, #0d100c);
-  background: var(--gold-bright, #e4c878);
-  border: 0.0625rem solid color-mix(in oklab, var(--bg, #0d100c) 72%, transparent);
-  box-shadow: 0 0.0625rem 0.25rem color-mix(in srgb, var(--shadow-color, #000) 34%, transparent);
+  color: var(--bg);
+  background: var(--gold-bright);
+  border: 0.0625rem solid color-mix(in oklab, var(--bg) 72%, transparent);
+  box-shadow: 0 0.0625rem 0.25rem color-mix(in srgb, var(--shadow-color) 34%, transparent);
 }
 
 /* Topbar search mode expands in place after selecting search. */
@@ -338,14 +337,14 @@
 }
 
 .c-mobile-topbar__search-field:focus-within {
-  border-color: color-mix(in oklab, var(--gold, #c8a45a) 45%, transparent);
+  border-color: color-mix(in oklab, var(--gold) 45%, transparent);
 }
 
 .c-mobile-topbar__search-icon {
   flex: none;
   inline-size: 1rem;
   block-size: 1rem;
-  color: var(--text-muted, #a89f8a);
+  color: var(--text-muted);
 }
 
 .c-mobile-topbar__search-input {
@@ -356,14 +355,14 @@
   block-size: 100%;
   padding: 0;
   font-size: 1rem;
-  color: var(--text, #f2ead8);
+  color: var(--text);
   background: none;
   border: none;
   outline: none;
 }
 
 .c-mobile-topbar__search-input::placeholder {
-  color: var(--text-faint, #7c7563);
+  color: var(--text-faint);
 }
 
 .c-mobile-topbar__search-input::-webkit-search-cancel-button {
@@ -378,7 +377,7 @@
   inline-size: var(--navigation-control-size-mobile);
   block-size: var(--navigation-control-size-mobile);
   padding: 0;
-  color: var(--text-muted, #a89f8a);
+  color: var(--text-muted);
   cursor: pointer;
   background: transparent;
   border: 0;
@@ -388,8 +387,8 @@
 
 .c-mobile-topbar__search-reset:hover,
 .c-mobile-topbar__search-reset:focus-visible {
-  color: var(--text, #f2ead8);
-  background: color-mix(in oklab, var(--text, #f2ead8) 8%, transparent);
+  color: var(--text);
+  background: color-mix(in oklab, var(--text) 8%, transparent);
 }
 
 .c-mobile-topbar__search-reset svg {
@@ -410,7 +409,7 @@
   min-block-size: var(--navigation-control-size-mobile);
   padding: 0;
   font-size: 0.9375rem;
-  color: var(--gold-bright, #e4c878);
+  color: var(--gold-bright);
   cursor: pointer;
   background: none;
   border: none;
@@ -457,10 +456,10 @@
   position: fixed;
   inset-inline: 0.75rem;
   inset-block-end: calc(
-    var(--mobile-shell-tabbar-size) + var(--mobile-shell-safe-area-bottom, env(safe-area-inset-bottom, 0rem))
+    var(--mobile-shell-tabbar-size) + var(--mobile-shell-safe-area-bottom)
     + var(--mobile-shell-float-gap)
   );
-  z-index: var(--mobile-shell-z, 40);
+  z-index: var(--mobile-shell-z);
   display: none;
   grid-template-columns: var(--mobile-shell-float-size) minmax(0, 1fr) var(--mobile-shell-float-size);
   column-gap: 0.5rem;
@@ -479,7 +478,7 @@
   backdrop-filter: var(--mobile-shell-blur);
   border: 0.0625rem solid color-mix(in srgb, var(--foreground) 9%, transparent);
   border-radius: var(--radius-full);
-  box-shadow: 0 0.375rem 1.25rem color-mix(in srgb, var(--shadow-color, #000) 20%, transparent);
+  box-shadow: 0 0.375rem 1.25rem color-mix(in srgb, var(--shadow-color) 20%, transparent);
 }
 
 .c-mobile-dock {
@@ -507,7 +506,7 @@
   justify-content: center;
   gap: 0.4375rem;
   padding-inline: 1rem;
-  color: var(--text, #f2ead8);
+  color: var(--text);
   font-size: 0.875rem;
   font-weight: 600;
   line-height: 1;
@@ -531,12 +530,12 @@
 
 .c-mobile-dock__action:focus-visible,
 .c-mobile-float__top:focus-visible {
-  outline: 0.125rem solid var(--ring, var(--gold-bright));
+  outline: 0.125rem solid var(--ring);
   outline-offset: 0.125rem;
 }
 
 .c-mobile-dock__action--primary {
-  color: var(--primary-foreground, #15110a);
+  color: var(--primary-foreground);
   background: var(--mobile-shell-dock-primary);
 }
 
@@ -573,7 +572,7 @@
   align-items: center;
   justify-content: center;
   padding: 0;
-  color: var(--text, #f2ead8);
+  color: var(--text);
   cursor: pointer;
   transition: transform 100ms ease;
   animation: mobile-shell-float-top-enter 280ms var(--ease-standard);
@@ -601,8 +600,8 @@
 .c-mobile-navigation {
   position: fixed;
   inset-inline: 0.75rem;
-  inset-block-end: calc(0.5rem + var(--mobile-shell-safe-area-bottom, env(safe-area-inset-bottom, 0rem)));
-  z-index: var(--mobile-shell-z, 40);
+  inset-block-end: calc(0.5rem + var(--mobile-shell-safe-area-bottom));
+  z-index: var(--mobile-shell-z);
   align-items: stretch;
   gap: 0.625rem;
   --mobile-tabbar-selected-surface: color-mix(in srgb, var(--foreground) 9%, transparent);
@@ -621,7 +620,7 @@
   backdrop-filter: var(--mobile-shell-blur);
   border: 0.0625rem solid color-mix(in srgb, var(--foreground) 9%, transparent);
   border-radius: var(--radius-full);
-  box-shadow: 0 0.375rem 1.25rem color-mix(in srgb, var(--shadow-color, #000) 20%, transparent);
+  box-shadow: 0 0.375rem 1.25rem color-mix(in srgb, var(--shadow-color) 20%, transparent);
 }
 
 .c-mobile-tabbar__item {
@@ -634,7 +633,7 @@
   min-inline-size: 0;
   min-block-size: 3rem;
   padding-block: 0.375rem;
-  color: var(--text-muted, #a89f8a);
+  color: var(--text-muted);
   text-decoration: none;
   border-radius: var(--radius-full);
   -webkit-tap-highlight-color: transparent;
@@ -686,11 +685,11 @@
   inline-size: 3.625rem;
   block-size: 3.625rem;
   min-block-size: 3.625rem;
-  color: var(--primary-foreground, #15110a);
-  background: var(--gold-bright, #e4c878);
+  color: var(--primary-foreground);
+  background: var(--gold-bright);
   border: 0;
   border-radius: 50%;
-  box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color, #000) 24%, transparent);
+  box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color) 24%, transparent);
 }
 
 .c-mobile-tabbar__item--destination .c-mobile-tabbar__item-label {
@@ -709,7 +708,7 @@
   --menu-item-line-height: 1.3;
   --menu-item-icon-size: 1.125rem;
   --menu-item-min-height: var(--navigation-control-size-mobile);
-  z-index: calc(var(--mobile-shell-z, 40) + 10);
+  z-index: calc(var(--mobile-shell-z) + 10);
   inline-size: 14rem;
   max-inline-size: calc(100vw - 1.5rem);
   /* Radix measures the room below the trigger; reserve the floating tab bar so the menu stops above it. */
@@ -724,12 +723,12 @@
   padding: 0.25rem;
   overflow-x: hidden;
   overflow-y: auto;
-  background: color-mix(in oklab, var(--panel, #15180f) 88%, transparent);
+  background: color-mix(in oklab, var(--panel) 88%, transparent);
   -webkit-backdrop-filter: var(--mobile-shell-blur);
   backdrop-filter: var(--mobile-shell-blur);
   border: 1px solid var(--mobile-shell-line);
   border-radius: 1rem;
-  box-shadow: 0 1rem 2.75rem color-mix(in srgb, var(--shadow-color, #000) 50%, transparent);
+  box-shadow: 0 1rem 2.75rem color-mix(in srgb, var(--shadow-color) 50%, transparent);
   outline: none;
   transform-origin: top right;
   animation: c-mobile-menu-in 140ms ease-out;
@@ -753,7 +752,7 @@
   font-size: 0.75rem;
   font-weight: 500;
   letter-spacing: 0.04em;
-  color: var(--text-faint, #7c7563);
+  color: var(--text-faint);
 }
 
 .c-mobile-menu__separator {
@@ -767,14 +766,14 @@
 .c-mobile-menu__item {
   inline-size: 100%;
   overflow: hidden;
-  color: var(--text, #f2ead8);
+  color: var(--text);
   text-align: start;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
 .c-mobile-menu__item[data-highlighted] {
-  background: color-mix(in oklab, var(--gold, #c8a45a) 14%, transparent);
+  background: color-mix(in oklab, var(--gold) 14%, transparent);
 }
 
 .c-mobile-menu__item[data-disabled] {
@@ -782,7 +781,7 @@
 }
 
 .c-mobile-menu__item-icon {
-  color: var(--gold-bright, #e4c878);
+  color: var(--gold-bright);
 }
 
 .c-mobile-menu__item-label {
@@ -798,24 +797,24 @@
   flex: none;
   align-items: center;
   gap: 0.25rem;
-  color: var(--text-muted, #a89f8a);
+  color: var(--text-muted);
 }
 
 .c-mobile-menu__trailing svg {
   inline-size: 1rem;
   block-size: 1rem;
-  color: var(--gold-bright, #e4c878);
+  color: var(--gold-bright);
 }
 
 /* Submenus for mutually exclusive choices such as versions */
 
 .c-mobile-menu--sub {
-  z-index: calc(var(--mobile-shell-z, 40) + 11);
+  z-index: calc(var(--mobile-shell-z) + 11);
   inline-size: 6.5rem;
 }
 
 .c-mobile-menu__sub-trigger[data-state="open"] {
-  background: color-mix(in oklab, var(--gold, #c8a45a) 14%, transparent);
+  background: color-mix(in oklab, var(--gold) 14%, transparent);
 }
 
 .c-mobile-menu__sub-chevron,
@@ -823,7 +822,7 @@
   flex: none;
   inline-size: 1rem;
   block-size: 1rem;
-  color: var(--gold-bright, #e4c878);
+  color: var(--gold-bright);
 }
 
 .c-mobile-menu__choice-mark {
@@ -837,7 +836,7 @@
   flex: none;
   inline-size: 2.375rem;
   block-size: 1.4375rem;
-  background: color-mix(in oklab, var(--text-muted, #a89f8a) 32%, transparent);
+  background: color-mix(in oklab, var(--text-muted) 32%, transparent);
   border-radius: var(--radius-full);
   transition: background-color 180ms ease;
 }
@@ -851,12 +850,12 @@
   block-size: 1.1875rem;
   background: #fff;
   border-radius: 50%;
-  box-shadow: 0 0.0625rem 0.25rem color-mix(in srgb, var(--shadow-color, #000) 35%, transparent);
+  box-shadow: 0 0.0625rem 0.25rem color-mix(in srgb, var(--shadow-color) 35%, transparent);
   transition: transform 180ms ease;
 }
 
 .c-mobile-menu__item[data-state="checked"] .c-mobile-menu__switch {
-  background: var(--gold, #c8a45a);
+  background: var(--gold);
 }
 
 .c-mobile-menu__item[data-state="checked"] .c-mobile-menu__switch::after {
@@ -888,7 +887,7 @@
 .c-mobile-menu__filter-trigger:hover,
 .c-mobile-menu__filter-trigger:focus-visible,
 .c-mobile-menu__filter-reset[data-highlighted] {
-  background: color-mix(in oklab, var(--gold, #c8a45a) 14%, transparent);
+  background: color-mix(in oklab, var(--gold) 14%, transparent);
 }
 
 .c-mobile-menu__filter-trigger [data-slot="badge"] {
@@ -902,7 +901,7 @@
   inline-size: var(--navigation-control-size-mobile);
   block-size: var(--navigation-control-size-mobile);
   padding: 0;
-  color: var(--gold-bright, #e4c878);
+  color: var(--gold-bright);
   font-family: inherit;
   cursor: pointer;
   background: transparent;
@@ -915,7 +914,7 @@
 
 .c-mobile-menu__filter-reset:hover,
 .c-mobile-menu__filter-reset:focus-visible {
-  background: color-mix(in oklab, var(--gold, #c8a45a) 14%, transparent);
+  background: color-mix(in oklab, var(--gold) 14%, transparent);
 }
 
 .c-mobile-menu__filter-reset:disabled {
@@ -959,18 +958,18 @@
 
 .c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__action,
 .c-mobile-topbar[data-appearance="bar"] .c-back-button {
-  color: var(--text, #dedede);
-  background: var(--bg, #0a0a0a);
-  border: 0.0625rem solid color-mix(in srgb, var(--gold, #c8a45a) 22%, transparent);
+  color: var(--text);
+  background: var(--bg);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 22%, transparent);
 }
 
 .c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__action[data-state="open"] {
-  color: var(--gold-bright, #e4c878);
-  border-color: color-mix(in srgb, var(--gold, #c8a45a) 48%, transparent);
+  color: var(--gold-bright);
+  border-color: color-mix(in srgb, var(--gold) 48%, transparent);
 }
 
 .c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__action:disabled {
-  color: var(--text-faint, #939393);
+  color: var(--text-faint);
   cursor: not-allowed;
   opacity: 1;
 }
@@ -985,13 +984,13 @@
   min-inline-size: 1.125rem;
   block-size: 1.125rem;
   padding: 0 0.3125rem;
-  color: var(--primary-foreground, #15110a);
+  color: var(--primary-foreground);
   font-size: 0.65625rem;
   font-weight: 700;
   line-height: 0.9375rem;
   text-align: center;
-  background: var(--gold-bright, #e4c878);
-  border: 0.09375rem solid var(--bg, #0a0a0a);
+  background: var(--gold-bright);
+  border: 0.09375rem solid var(--bg);
   border-radius: var(--radius-full);
   box-shadow: none;
 }
@@ -1004,8 +1003,8 @@
 .c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__search-field {
   gap: 0.375rem;
   padding: 0 0.25rem;
-  background: color-mix(in srgb, var(--panel, #151515) 50%, var(--bg, #0a0a0a));
-  border-color: color-mix(in srgb, var(--gold, #c8a45a) 48%, transparent);
+  background: color-mix(in srgb, var(--panel) 50%, var(--bg));
+  border-color: color-mix(in srgb, var(--gold) 48%, transparent);
 }
 
 .c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__search-icon {
@@ -1048,7 +1047,7 @@
 
 .c-mobile-float[data-appearance="bar"] .c-mobile-dock,
 .c-mobile-float[data-appearance="bar"] .c-mobile-float__top {
-  background: var(--popover, var(--panel));
+  background: var(--popover);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   border: 0.0625rem solid var(--line-strong);
@@ -1062,7 +1061,7 @@
 }
 
 .c-mobile-dock__action--destructive {
-  color: var(--error, #d06b61);
+  color: var(--error);
 }
 
 /* The page's own float control, such as Fit view, draws its 18px icon. */
@@ -1072,7 +1071,7 @@
 }
 
 .c-mobile-navigation[data-appearance="bar"] {
-  inset-block-end: calc(0.75rem + var(--mobile-shell-safe-area-bottom, env(safe-area-inset-bottom, 0rem)));
+  inset-block-end: calc(0.75rem + var(--mobile-shell-safe-area-bottom));
 }
 
 .c-mobile-navigation[data-appearance="bar"] .c-mobile-tabbar {
@@ -1080,7 +1079,7 @@
   align-items: center;
   justify-content: space-around;
   padding: 0 0.375rem;
-  background: var(--popover, var(--panel));
+  background: var(--popover);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   border: 0.0625rem solid var(--line-strong);
@@ -1093,13 +1092,13 @@
   min-inline-size: 3.5rem;
   min-block-size: 0;
   padding: 0;
-  color: var(--text-muted, #a3a3a3);
+  color: var(--text-muted);
   background: none;
   border-radius: 0.375rem;
 }
 
 .c-mobile-navigation[data-appearance="bar"] .c-mobile-tabbar .c-mobile-tabbar__item[aria-current="page"] {
-  color: var(--gold-bright, #e4c878);
+  color: var(--gold-bright);
   background: none;
 }
 
@@ -1125,8 +1124,8 @@
   --menu-item-min-height: 2.75rem;
   inline-size: 16.375rem;
   padding: 0.375rem;
-  color: var(--text, #dedede);
-  background: var(--popover, var(--panel));
+  color: var(--text);
+  background: var(--popover);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   border: 0.0625rem solid var(--line-strong);
@@ -1145,11 +1144,11 @@
 }
 
 .c-mobile-menu[data-appearance="bar"] .c-mobile-menu__item-icon {
-  color: var(--text-muted, #a3a3a3);
+  color: var(--text-muted);
 }
 
 .c-mobile-menu[data-appearance="bar"] .c-mobile-menu__item[data-disabled] {
-  color: var(--text-faint, #939393);
+  color: var(--text-faint);
   opacity: 1;
 }
 
@@ -1160,14 +1159,14 @@
 .c-mobile-menu[data-appearance="bar"] .c-mobile-menu__trailing {
   margin-inline-start: auto;
   gap: 0.3125rem;
-  color: var(--text-muted, #a3a3a3);
+  color: var(--text-muted);
   font-size: 0.75rem;
   white-space: nowrap;
 }
 
 .c-mobile-menu[data-appearance="bar"] .c-mobile-menu__item[data-tone="accent"],
 .c-mobile-menu[data-appearance="bar"] .c-mobile-menu__item[data-tone="accent"] .c-mobile-menu__item-icon {
-  color: var(--gold-bright, #e4c878);
+  color: var(--gold-bright);
 }
 
 .c-mobile-menu[data-appearance="bar"] .c-mobile-menu__item[data-tone="accent"]:first-child {
@@ -1198,7 +1197,7 @@
 }
 
 .c-mobile-menu[data-appearance="bar"][data-variant="administration"] .c-mobile-menu__trailing {
-  color: var(--text-faint, #939393);
+  color: var(--text-faint);
 }
 
 /* A status at a row's end, such as the session's: a 6px dot in its tone, then its word. */
@@ -1206,20 +1205,20 @@
   flex: none;
   inline-size: 0.375rem;
   block-size: 0.375rem;
-  background: var(--gold-bright, #e4c878);
+  background: var(--gold-bright);
   border-radius: 50%;
 }
 
 .c-mobile-menu__trailing-dot[data-tone="neutral"] {
-  background: var(--text-muted, #a3a3a3);
+  background: var(--text-muted);
 }
 
 .c-mobile-menu__trailing-dot[data-tone="warning"] {
-  background: var(--warning, #d9a35f);
+  background: var(--warning);
 }
 
 .c-mobile-menu__trailing-dot[data-tone="danger"] {
-  background: var(--error, #d06b61);
+  background: var(--error);
 }
 
 /* The filter row carries no count of its own: the ⋯ badge already counts the active filters. */

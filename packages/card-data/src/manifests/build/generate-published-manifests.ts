@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
 import { BUILTIN_DLC_CORE_VERSIONS, BUNDLE_CORE_VERSION, builtinDlcDefinitions, builtinDlcOffers, DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
@@ -13,7 +13,6 @@ import { createCardManifestExactNameIndex } from '@daoyuan/rules/card-manifest-i
 import {
   canonicalizeCardManifest,
   CARD_MANIFEST_SCHEMA_VERSION,
-  WORKSHOP_CHARACTER_POOL_SLOTS,
   type PersistedCardManifestEnvelope,
   type WorkshopLegacyCharacterPools,
 } from '@daoyuan/domain/card-manifest';
@@ -145,23 +144,18 @@ function readSource(coreVersion: CardManifestCoreVersion): unknown {
   return JSON.parse(fs.readFileSync(catalogDataCardSourcePath(coreVersion), 'utf8')) as unknown;
 }
 
-/**
- * The reviewed manifest of a registered core, in the schema version it
- * publishes: a shipped v1 core reproduces its exact published bytes, and
- * every later core is a single-core v2 manifest.
- */
-export function buildReviewedCardManifestEnvelope(
-  coreVersion: CardManifestCoreVersion,
-): PersistedCardManifestEnvelope {
-  return buildReviewedCardArtifacts(coreVersion).envelope;
-}
-
 /** Reads the exact registered card source of a core, as the generator does. */
 export function readRegisteredCardSource(coreVersion: CardManifestCoreVersion) {
   return cardSourceJsonSchema.parse(readSource(coreVersion));
 }
 
-function buildReviewedCardArtifacts(coreVersion: CardManifestCoreVersion): Readonly<{
+/**
+ * The reviewed manifest and character pools of a registered core. The
+ * manifest has the schema version the core publishes: a shipped v1 core
+ * reproduces its exact published bytes, and every later core is a single-core
+ * v2 manifest.
+ */
+export function buildReviewedCardArtifacts(coreVersion: CardManifestCoreVersion): Readonly<{
   coreVersion: CardManifestCoreVersion;
   envelope: PersistedCardManifestEnvelope;
   pools: WorkshopLegacyCharacterPools | undefined;
@@ -234,8 +228,6 @@ function renderPublishedWorkshopCharacterPoolsModule(poolsByVersion: ReadonlyMap
     '',
     "import type { WorkshopCharacterPoolCoreVersion, WorkshopLegacyCharacterPools } from '@daoyuan/domain/card-manifest';",
     "export type { WorkshopCharacterPoolCoreVersion, WorkshopLegacyCharacterPools, WorkshopCharacterPoolSlot } from '@daoyuan/domain/card-manifest';",
-    '',
-    `export const WORKSHOP_CHARACTER_POOL_SLOTS = Object.freeze(${JSON.stringify(WORKSHOP_CHARACTER_POOL_SLOTS, null, 2)} as const);`,
     '',
     'function freezeSlot(slot: readonly string[]): readonly string[] {',
     '  return Object.freeze(slot);',
@@ -431,33 +423,4 @@ export function renderPublishedCardManifestArtifacts(): readonly PublishedCardMa
     },
     ...manifestArtifacts,
   ];
-}
-
-export function writePublishedCardManifestModules(): void {
-  const artifacts = renderPublishedCardManifestArtifacts();
-  fs.mkdirSync(OUTPUT_DIRECTORY, { recursive: true });
-  for (const artifact of artifacts) fs.writeFileSync(artifact.path, artifact.contents, 'utf8');
-}
-
-export function assertPublishedCardManifestModulesCurrent(): void {
-  const staleArtifacts = renderPublishedCardManifestArtifacts()
-    .filter(({ path: target, contents }) => !fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== contents)
-    .map(({ label }) => label);
-  if (staleArtifacts.length > 0) {
-    throw new Error(
-      `Published CardManifest modules are stale: ${staleArtifacts.join(', ')}`,
-    );
-  }
-}
-
-function runCli(): void {
-  if (process.argv.includes('--check')) {
-    assertPublishedCardManifestModulesCurrent();
-    return;
-  }
-  writePublishedCardManifestModules();
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  runCli();
 }

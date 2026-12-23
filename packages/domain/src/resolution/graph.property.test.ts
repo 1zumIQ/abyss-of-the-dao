@@ -3,44 +3,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   analyzeSelectedDependencyGraph,
-  compareBinaryText,
   type SelectedResolutionNode,
 } from './graph';
 
-const UTF8 = new TextEncoder();
-
-function referenceUtf8Compare(left: string, right: string): number {
-  const a = UTF8.encode(left);
-  const b = UTF8.encode(right);
-  const len = Math.min(a.length, b.length);
-  for (let i = 0; i < len; i += 1) {
-    if (a[i] !== b[i]) return a[i]! - b[i]!;
-  }
-  return a.length - b.length;
-}
-
 describe('resolution graph ordering invariants', () => {
-  it('matches TextEncoder UTF-8 byte order across ASCII, CJK, astral, and lone surrogates', () => {
-    const weirdStringArb = fc
-      .array(
-        fc.oneof(
-          fc.constantFrom('a', 'Z', '0', '道', '渊', '\uE000', '\uFFFF', '\u{10000}', '😀', '\uD800', '\uDC00'),
-          fc.string({ maxLength: 6 }),
-        ),
-        { maxLength: 8 },
-      )
-      .map((parts) => parts.join(''));
-
-    fc.assert(
-      fc.property(weirdStringArb, weirdStringArb, (left, right) => {
-        expect(Math.sign(compareBinaryText(left, right))).toBe(
-          Math.sign(referenceUtf8Compare(left, right)),
-        );
-      }),
-      { numRuns: 300, seed: 20261241 },
-    );
-  });
-
   it('orders every prerequisite before its dependent regardless of input node order', () => {
     fc.assert(
       fc.property(

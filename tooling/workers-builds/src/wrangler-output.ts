@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import * as Effect from 'effect/Effect';
+import { z } from 'zod';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -17,6 +18,26 @@ export type WranglerOutputCapture = Readonly<{
   /** Removes a file the capture owns; an inherited destination stays for Workers Builds. */
   dispose(): Promise<void>;
 }>;
+
+/** The newest record of Wrangler's ND-JSON output that satisfies `schema`, or null. */
+export function newestWranglerRecord<Schema extends z.ZodType>(output: string, schema: Schema): z.output<Schema> | null {
+  for (const line of output.trim().split('\n').reverse()) {
+    // Joined output files and appended runs can leave blank lines between records.
+    if (line.trim() === '') continue;
+    const result = schema.safeParse(JSON.parse(line) as unknown);
+    if (result.success) return result.data;
+  }
+  return null;
+}
+
+const deployRecordSchema = z.object({ type: z.literal('deploy'), version_id: z.uuid() });
+
+/** The Worker version a deploy published, which its Sentry reporter uses as the release. */
+export function parseCloudflareDeployedVersion(output: string): string {
+  const record = newestWranglerRecord(output, deployRecordSchema);
+  if (record === null) throw new Error('Wrangler output does not identify a deployed Worker version');
+  return record.version_id;
+}
 
 const WRANGLER_OUTPUT_FILE = /^wrangler-output-.+\.json$/u;
 

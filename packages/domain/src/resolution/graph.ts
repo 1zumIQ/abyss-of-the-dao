@@ -1,5 +1,6 @@
 import { alg, Graph } from '@dagrejs/graphlib';
 import { DAOYUAN_CORE_ID, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { compareBinaryText } from '@daoyuan/schema/text';
 
 /** The fixed card root, or a package of one type. A card has no other node. */
 export type ResolutionNodeKind = 'core' | WorkshopPackageType;
@@ -54,42 +55,6 @@ const NODE_KIND_ORDER: Readonly<Record<ResolutionNodeKind, number>> = {
   dlc: 1,
   mod: 2,
 };
-
-const UTF8_ENCODER = new TextEncoder();
-
-/** Compare strings by their UTF-8 bytes, independent of process locale. */
-export function compareBinaryText(left: string, right: string): number {
-  if (left === right) {
-    return 0;
-  }
-
-  const length = Math.min(left.length, right.length);
-  for (let i = 0; i < length; i++) {
-    const a = left.charCodeAt(i);
-    const b = right.charCodeAt(i);
-    if (a === b) continue;
-    const previous = i === 0 ? 0 : left.charCodeAt(i - 1);
-    if ((a < 0xd800 || a > 0xdfff) && (b < 0xd800 || b > 0xdfff)
-      && (previous < 0xd800 || previous > 0xdbff)) return a - b;
-    return compareEncodedText(left, right);
-  }
-  // Even if the longer suffix completes a high surrogate, its scalar sorts
-  // after the shorter string's replacement character.
-  return left.length - right.length;
-}
-
-function compareEncodedText(left: string, right: string): number {
-  const leftBytes = UTF8_ENCODER.encode(left);
-  const rightBytes = UTF8_ENCODER.encode(right);
-  const sharedLength = Math.min(leftBytes.length, rightBytes.length);
-  for (let index = 0; index < sharedLength; index += 1) {
-    const difference = leftBytes[index] - rightBytes[index];
-    if (difference !== 0) {
-      return difference;
-    }
-  }
-  return leftBytes.length - rightBytes.length;
-}
 
 /** Stable ready-node policy: the core, DLC, MOD, then binary full ID. */
 export function compareSelectedResolutionNodes(

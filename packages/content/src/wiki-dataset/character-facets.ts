@@ -1,4 +1,4 @@
-import { AFFILIATIONS } from '@daoyuan/content/character/domain';
+import { AFFILIATIONS, splitAffiliations } from '@daoyuan/content/character/domain';
 import { GENDERS, REALM_TIERS, WORLDS } from '@daoyuan/content/character/domain/contracts';
 
 /**
@@ -31,9 +31,8 @@ const BUILTIN_FACET_VALUES: Readonly<Partial<Record<WikiCharacterFacetField, rea
   affiliation: AFFILIATIONS,
 };
 
-/** Facets whose text may name several values, as the builtin `affiliation` does. */
+/** Facets whose text may name several values, separated as in the builtin `affiliation`. */
 const MULTI_VALUE_FIELDS: ReadonlySet<WikiCharacterFacetField> = new Set(['affiliation']);
-const VALUE_SEPARATOR = /[、,，;；/／+]/u;
 const VALUE_JOINER = '、';
 
 function comparisonKey(value: string): string {
@@ -64,7 +63,7 @@ function normalizeOne(field: WikiCharacterFacetField, text: string): string | nu
  */
 export function normalizeWikiCharacterFacetValue(field: WikiCharacterFacetField, text: string): string | null {
   if (!MULTI_VALUE_FIELDS.has(field)) return normalizeOne(field, text);
-  const values = [...new Set(text.split(VALUE_SEPARATOR).flatMap((part) => normalizeOne(field, part) ?? []))];
+  const values = [...new Set(splitAffiliations(text).flatMap((part) => normalizeOne(field, part) ?? []))];
   return values.length === 0 ? null : values.join(VALUE_JOINER);
 }
 

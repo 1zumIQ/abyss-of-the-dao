@@ -2,7 +2,7 @@ import { readWorkshopFailureEnvironment, readWorkshopSentryDsn } from '@/platfor
 import 'server-only';
 
 import { cloudflareServerSentryOptions } from '@daoyuan/monitoring/cloudflare-sentry';
-import { readRenderDigest } from '@daoyuan/monitoring/failure-reference';
+import { readRenderDigest, WORKSHOP_FAILURE_TAGS } from '@daoyuan/monitoring/failure-reference';
 import { recordedFailureId } from '@daoyuan/monitoring/recorded-failures';
 import {
   isDownstreamRenderCancellation,
@@ -177,7 +177,7 @@ export const onWorkshopRequestError: Instrumentation.onRequestError = (
   if (!sentryEnabled) return;
   try {
     Sentry.withScope((scope) => {
-      scope.setTag('workshop.failure_id', failure.failureId);
+      scope.setTag(WORKSHOP_FAILURE_TAGS.failureId, failure.failureId);
       scope.setContext('workshop', failure);
       scope.setContext('next_request', {
         path: request.path.split(/[?#]/u, 1)[0],

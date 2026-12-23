@@ -11,7 +11,7 @@ import {
   WORLDS,
   type World,
 } from '@daoyuan/content/character/domain/contracts';
-import { WIKI_CHARACTER_FACET_UNKNOWN } from '@daoyuan/content/wiki-dataset/character-facets';
+import { builtinWikiCharacterFacetValues } from '@daoyuan/content/wiki-dataset/character-facets';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import type { GalleryCharacter } from '@/features/gallery/gallery';
 
@@ -48,14 +48,10 @@ type GalleryFilterSection = Readonly<{
 /** The options each facet offers. A facet with no option is not filtered by. */
 export type GalleryFilterOptions = Readonly<Record<GalleryFacet, readonly GalleryFilterSection[]>>;
 
-function known<Value extends string>(values: readonly Value[]): Value[] {
-  return values.filter((value) => value !== WIKI_CHARACTER_FACET_UNKNOWN);
-}
-
 /** The game's own values: realms and factions by world, the unknown value never an option. */
 export const BUILTIN_GALLERY_FILTER_OPTIONS: GalleryFilterOptions = {
-  gender: [{ values: known(GENDERS) }],
-  world: [{ values: known(WORLDS) }],
+  gender: [{ values: builtinWikiCharacterFacetValues('gender') }],
+  world: [{ values: builtinWikiCharacterFacetValues('world') }],
   realm: [
     { title: 'xuantianRealms', world: '玄天界', values: XUANTIAN_REALM_TIERS },
     { title: 'immortalRealms', world: '仙界', values: IMMORTAL_REALM_TIERS },

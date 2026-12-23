@@ -1,4 +1,10 @@
 /** Single source of grid columns and widths. Wiki gallery and Workshop masonry use the same arithmetic but different CSS variables. Keep geometry decisions here and variable reads in each app, so skeleton columns match the rendered grid. */
+/** Pixels per rem: the reader's root font size, or 16 on the server. */
+export function getRootFontSize(): number {
+  if (typeof window === 'undefined') return 16;
+  return Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
+}
+
 export type GridGeometry = {
   columns: number;
   columnWidth: number;

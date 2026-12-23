@@ -4,8 +4,10 @@ import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/
 import { resolveWorkshopPublicSiteOrigin } from '@daoyuan/schema/workshop-runtime-environment';
 import {
   evaluateWorkshopBrowserMutation,
+  rejectHiddenWorkshopBrowserMutation,
   rejectWorkshopBrowserMutation,
 } from './browser-mutation';
+import { collectFailureReports } from './__tests__/handler-http';
 
 const origin = 'https://daoyuan.example';
 const environment = Object.freeze({ PUBLIC_SITE_ORIGIN: origin });
@@ -220,7 +222,7 @@ describe('Workshop browser mutation rejection policy', () => {
     installWorkshopFailureReporter(reporter);
     const response = rejectWorkshopBrowserMutation(
       request, mutationEnvironment, 'review', 'decide_submission',
-      (code, status) => new Response(code, { status }),
+      (code) => new Response(code, { status: code === 'FORBIDDEN' ? 403 : 503 }),
     );
     return { response, reporter };
   }
@@ -259,5 +261,17 @@ describe('Workshop browser mutation rejection policy', () => {
     });
     expect(JSON.stringify(reporter.mock.calls[0]?.slice(0, 2)))
       .not.toMatch(/private-origin|private-config/u);
+  });
+
+  it('hides a refused origin from administration callers but keeps the configuration report', async () => {
+    const reports = collectFailureReports();
+    const rejectHidden = (values: Readonly<Record<string, string>>) => rejectHiddenWorkshopBrowserMutation(
+      requestWith({ Origin: 'https://attacker.example' }), values, 'administration', 'set_publisher_status',
+      (code) => new Response(code),
+    );
+    expect(await rejectHidden(environment)?.text()).toBe('NOT_FOUND');
+    expect(reports).toEqual([]);
+    expect(await rejectHidden({ PUBLIC_SITE_ORIGIN: 'not an origin' })?.text()).toBe('SERVICE_UNAVAILABLE');
+    expect(reports).toMatchObject([{ operation: 'set_publisher_status', error: { classification: 'configuration' } }]);
   });
 });

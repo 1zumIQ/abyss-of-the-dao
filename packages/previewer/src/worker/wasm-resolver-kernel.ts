@@ -61,7 +61,6 @@ export function createTerminableLocalPreviewSolverKernelV1(options: Readonly<{
   let pending: PendingSolve | null = null;
   let disposed = false;
   let nextRequestId = 0;
-  let memoryByteLength: number | null = null;
 
   const detachAndTerminateWorker = (): void => {
     if (!worker) return;
@@ -110,7 +109,6 @@ export function createTerminableLocalPreviewSolverKernelV1(options: Readonly<{
       detachAndTerminateWorker();
       return;
     }
-    memoryByteLength = response.memoryByteLength;
     active.resolve(response.output);
   };
 
@@ -167,7 +165,6 @@ export function createTerminableLocalPreviewSolverKernelV1(options: Readonly<{
         }
       });
     },
-    memoryByteLength: () => memoryByteLength,
     cancelCurrent,
     dispose(): void {
       if (disposed) return;

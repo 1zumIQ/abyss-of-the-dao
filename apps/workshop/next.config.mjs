@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { transformSync } from 'esbuild';
 import { z } from 'zod';
 
-import { readRegistryBuildTrustRoot } from './registry-build-trust-root.mjs';
+import { readCanonicalHttpsOrigin, readRegistryBuildTrustRoot } from './registry-build-trust-root.mjs';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 const monorepoRoot = resolve(projectRoot, '../..');
@@ -33,48 +33,8 @@ const registryAssetRemotePatterns = registryBuildTrustRoot.contentBaseUrl === ''
         registryBuildTrustRoot.contentBaseUrl,
       ),
     ];
-const configuredPublicOrigin = process.env.PUBLIC_SITE_ORIGIN;
-const publicOrigin = (() => {
-  if (
-    !configuredPublicOrigin
-    || configuredPublicOrigin !== configuredPublicOrigin.trim()
-  ) return null;
-  try {
-    const value = new URL(configuredPublicOrigin);
-    return value.protocol === 'https:'
-      && value.origin === configuredPublicOrigin
-      && value.username.length === 0
-      && value.password.length === 0
-      ? value.origin
-      : null;
-  } catch {
-    return null;
-  }
-})();
 const publicPagesIndexable = runtimeEnvironment === 'production'
-  && publicOrigin !== null;
-const WORKSHOP_DEVELOPMENT_BASE_PORT = 3001;
-const MAXIMUM_TCP_PORT = 65_535;
-const workshopDevelopmentPort = (() => {
-  const raw = process.env.DAOYUAN_DEV_PORT_OFFSET;
-  const offset = raw === undefined || raw === '' ? 0 : Number(raw);
-  if (
-    !Number.isInteger(offset)
-    || offset < 0
-    || WORKSHOP_DEVELOPMENT_BASE_PORT + offset > MAXIMUM_TCP_PORT
-  ) {
-    return WORKSHOP_DEVELOPMENT_BASE_PORT;
-  }
-  return WORKSHOP_DEVELOPMENT_BASE_PORT + offset;
-})();
-const allowedOrigins = [
-  ...new Set([
-    '127.0.0.1:3000',
-    `127.0.0.1:${workshopDevelopmentPort}`,
-    ...(runtimeEnvironment === 'preview' && publicOrigin ? [new URL(publicOrigin).host] : []),
-    'daoyuan.mayuworld.com',
-  ]),
-];
+  && readCanonicalHttpsOrigin(process.env.PUBLIC_SITE_ORIGIN) !== null;
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -117,11 +77,6 @@ const nextConfig = {
     '@daoyuan/ui',
     '@daoyuan/webmcp',
   ],
-  experimental: {
-    serverActions: {
-      allowedOrigins,
-    },
-  },
   turbopack: {
     root: monorepoRoot,
   },

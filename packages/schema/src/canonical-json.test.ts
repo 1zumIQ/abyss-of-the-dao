@@ -10,7 +10,6 @@ import {
   canonicalizeParsedJson,
   matchesCanonicalJsonText,
   encodeCanonicalJsonBytes,
-  requireCanonicalJson,
 } from '@daoyuan/schema/canonical-json';
 
 describe('canonical JSON', () => {
@@ -26,7 +25,7 @@ describe('canonical JSON', () => {
     // The recorded part is copied; the shallowly frozen one was not recorded and is walked again.
     const walked = vi.spyOn(Object, 'getOwnPropertyDescriptor');
     try {
-      requireCanonicalJson({ parts: [part, shallow] }, texts);
+      canonicalizeJson({ parts: [part, shallow] }, texts);
       const visited = walked.mock.calls.map(([target]) => target);
       expect(visited).not.toContain(part);
       expect(visited).toContain(shallow);
@@ -58,7 +57,7 @@ describe('canonical JSON', () => {
     ['\n\t\u0000"\\', '"\\n\\t\\u0000\\"\\\\"'],
     ['雪😀', '"雪😀"'],
   ])('preserves canonical bytes for the JSON root %j', (input, expected) => {
-    expect(requireCanonicalJson(input)).toBe(expected);
+    expect(canonicalizeJson(input)).toBe(expected);
   });
 
   it('reuses a large string length across passes only for exactly equal text', () => {
@@ -137,7 +136,7 @@ describe('canonical JSON', () => {
   });
 
   it('matches the RFC 8785 number serialization sample', () => {
-    expect(requireCanonicalJson({
+    expect(canonicalizeJson({
       numbers: [333333333.33333329, 1e+30, 4.5, 2e-3, 1e-27],
     })).toBe('{"numbers":[333333333.3333333,1e+30,4.5,0.002,1e-27]}');
   });
@@ -153,7 +152,7 @@ describe('canonical JSON', () => {
       '\u00f6': 'Latin Small Letter O With Diaeresis',
     };
 
-    expect(requireCanonicalJson(input)).toBe(
+    expect(canonicalizeJson(input)).toBe(
       '{"\\r":"Carriage Return","1":"One","\u0080":"Control",'
       + '"\u00f6":"Latin Small Letter O With Diaeresis","\u20ac":"Euro Sign",'
       + '"\ud83d\ude00":"Emoji: Grinning Face","\ufb33":"Hebrew Letter Dalet With Dagesh"}',
@@ -166,7 +165,7 @@ describe('canonical JSON', () => {
   });
 
   it('requires a JSON-representable root value', () => {
-    expect(() => requireCanonicalJson(undefined)).toThrow(
+    expect(() => canonicalizeJson(undefined)).toThrow(
       'Value cannot be represented as canonical JSON',
     );
   });
@@ -228,7 +227,7 @@ describe('canonical JSON', () => {
     expect(() => canonicalizeJson(cyclic)).toThrow('circular references');
 
     const shared = { value: true };
-    expect(requireCanonicalJson({ left: shared, right: shared })).toBe(
+    expect(canonicalizeJson({ left: shared, right: shared })).toBe(
       '{"left":{"value":true},"right":{"value":true}}',
     );
   });
@@ -266,7 +265,7 @@ describe('canonical JSON', () => {
     const input = Object.assign(Object.create(null) as Record<string, unknown>, {
       nested: Object.freeze([true, null]),
     });
-    expect(requireCanonicalJson(Object.freeze(input))).toBe('{"nested":[true,null]}');
+    expect(canonicalizeJson(Object.freeze(input))).toBe('{"nested":[true,null]}');
   });
 
   it('preserves JSON member names that object-cloning schemas treat specially', () => {
@@ -280,7 +279,7 @@ describe('canonical JSON', () => {
       value: 'data',
     });
 
-    expect(requireCanonicalJson(input)).toBe(
+    expect(canonicalizeJson(input)).toBe(
       '{"__proto__":{"safe":true},"constructor":"data"}',
     );
   });
@@ -289,12 +288,12 @@ describe('canonical JSON', () => {
     const crossRealm = runInNewContext(
       '({ object: { z: 1, a: true }, array: [3, null, "value"] })',
     ) as unknown;
-    expect(requireCanonicalJson(crossRealm)).toBe(
+    expect(canonicalizeJson(crossRealm)).toBe(
       '{"array":[3,null,"value"],"object":{"a":true,"z":1}}',
     );
 
     const cloned = structuredClone({ object: { z: 1, a: true }, array: [3, null, 'value'] });
-    expect(requireCanonicalJson(cloned)).toBe(
+    expect(canonicalizeJson(cloned)).toBe(
       '{"array":[3,null,"value"],"object":{"a":true,"z":1}}',
     );
   });
@@ -382,7 +381,7 @@ describe('canonical JSON', () => {
     [{ a: 'a'.repeat(2_000_000), b: { z: 2, a: 1 } }, { b: { a: 1, z: 2 }, a: 'a'.repeat(2_000_000) }],
   ])('compares strict JSON without changing JCS equivalence', (left, right) => {
     expect(canonicalJsonEquals(left, right)).toBe(true);
-    expect(requireCanonicalJson(left)).toBe(requireCanonicalJson(right));
+    expect(canonicalizeJson(left)).toBe(canonicalizeJson(right));
   });
 
   it('distinguishes arrays from records and validates mismatching and identical trees', () => {

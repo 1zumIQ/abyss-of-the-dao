@@ -5,6 +5,7 @@ import { publicPathname } from '@daoyuan/i18n/routing';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { boundaryPathname } from './boundary-path';
 import { notFoundResponse } from './boundary-response';
 
 type BrowsingFlag = { getBooleanValue(key: string, fallback: boolean): Promise<boolean> };
@@ -25,8 +26,9 @@ export function serveWorkshopWikiBrowsing(
 ): Promise<Response> {
   return runPromise(Effect.gen(function* () {
     const url = new URL(request.url);
-    // The Worker already rejects undecodable paths at ingress.
-    const pathname = publicPathname(decodeURIComponent(url.pathname).replace(/\/{2,}/gu, '/'))
+    const requested = boundaryPathname(request);
+    if (requested === null) return notFoundResponse();
+    const pathname = publicPathname(requested)
       .replace(/\/$/u, '')
       .replace(/\.rsc$/u, '');
     const page = pathname.replace(/^\/(?:embed|modal|md(?:\/negotiated)?)\//u, '/');

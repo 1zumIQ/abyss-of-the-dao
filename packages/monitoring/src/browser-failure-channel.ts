@@ -12,14 +12,13 @@ export type BrowserFailureDelivery = 'accepted' | 'rejected' | 'unconfirmed';
 
 /**
  * Sends one app failure record to a remote destination. Resolves its delivery
- * evidence (`true`/`false` are accepted and rejected); returns undefined when
- * nothing was captured, for example because the user has not opted in, so a
- * later attempt can still send the failure.
+ * evidence; returns undefined when nothing was captured, for example because
+ * the user has not opted in, so a later attempt can still send the failure.
  */
 export type BrowserFailureReporter<Failure> = (
   failure: Failure,
   error: unknown,
-) => Promise<BrowserFailureDelivery | boolean> | undefined;
+) => Promise<BrowserFailureDelivery> | undefined;
 
 /**
  * `recorded`: another runtime, such as the server, reports this failure instead.
@@ -32,13 +31,12 @@ export type BrowserFailureChannel<Failure> = Readonly<{
   /** Installs the destination; only the consented SDK bootstrap calls this. */
   setReporter(reporter: BrowserFailureReporter<Failure>): void;
   /**
-   * Sends `error` once while a reporter is installed and returns that
-   * delivery. A later call for the same error returns the first delivery
-   * without sending again. Returns undefined when nothing was captured:
-   * without a reporter, for a failure recorded elsewhere, when `createFailure`
-   * returns null or when the reporter captured nothing.
+   * Sends `error` once while a reporter is installed; a later call for the
+   * same error sends nothing. Nothing is captured without a reporter, for a
+   * failure recorded elsewhere, when `createFailure` returns null or when the
+   * reporter captured nothing. A later `send` reads the delivery.
    */
-  capture(error: unknown, createFailure: () => Failure | null): Promise<boolean> | undefined;
+  capture(error: unknown, createFailure: () => Failure | null): void;
   /**
    * Sends a failure an error screen already shows, waiting for the reporter
    * the consented bootstrap installs. An error sent earlier is not sent
@@ -109,29 +107,13 @@ export function createBrowserFailureChannel<Failure>(
       if (failure === null) return undefined;
       const attempt = reporter(failure, error);
       if (attempt === undefined) return undefined;
-      const delivery = runPromise(awaitPort(attempt).pipe(Effect.match({
-        onSuccess: (result): BrowserFailureDelivery => result === true || result === 'accepted' ? 'accepted'
-          : result === 'unconfirmed' ? 'unconfirmed' : 'rejected',
-        onFailure: (): BrowserFailureDelivery => 'rejected',
-      })));
+      const delivery = runPromise(awaitPort(attempt).pipe(Effect.orElseSucceed(() => 'rejected' as const)));
       if (key !== null) deliveries.set(key, delivery);
       return delivery;
     } catch {
       onThrow?.();
       return undefined;
     }
-  };
-  // `capture` keeps returning one promise per error, as before delivery evidence.
-  const acceptances = new WeakMap<Promise<BrowserFailureDelivery>, Promise<boolean>>();
-  const capture = (error: unknown, createFailure: () => Failure | null): Promise<boolean> | undefined => {
-    const delivery = deliver(error, createFailure);
-    if (delivery === undefined) return undefined;
-    let accepted = acceptances.get(delivery);
-    if (accepted === undefined) {
-      accepted = runPromise(Effect.map(awaitPort(delivery), (evidence) => evidence === 'accepted'));
-      acceptances.set(delivery, accepted);
-    }
-    return accepted;
   };
 
   return {
@@ -140,7 +122,9 @@ export function createBrowserFailureChannel<Failure>(
       for (const notify of reporterWaiters) notify();
       reporterWaiters.clear();
     },
-    capture,
+    capture(error, createFailure) {
+      void deliver(error, createFailure);
+    },
     send(error, createFailure) {
       return runPromise(Effect.gen(function* () {
         if (isRecordedElsewhere(error)) return 'recorded';

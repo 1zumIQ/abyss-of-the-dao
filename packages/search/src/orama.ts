@@ -27,7 +27,7 @@ import {
 } from '@daoyuan/search/provider';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { derivePinyinQuery } from '@daoyuan/search/query/pinyin';
-import type { SearchHit, SearchMatchTier } from '@daoyuan/search/ranking';
+import { CATALOG_SEARCH_MATCH_TIER, type SearchHit, type SearchMatchTier } from '@daoyuan/search/ranking';
 
 type SearchFields = ReadonlyData<Omit<CatalogSearchDocument, 'key'>>;
 export type OramaSearchDocument<TKey extends string> = SearchFields & { readonly key: TKey };
@@ -44,14 +44,6 @@ const ORAMA_SEARCH_SCHEMA = Object.freeze({
 } as const satisfies {
   [Key in keyof NativeOramaSearchDocument]: NativeOramaSearchDocument[Key] extends string ? 'string' : 'string[]';
 });
-
-export type OramaCatalogMatchTiers = Readonly<{
-  titleExact: SearchMatchTier;
-  important: SearchMatchTier;
-  pinyin: SearchMatchTier;
-  content: SearchMatchTier;
-  pinyinInitials: SearchMatchTier;
-}>;
 
 function createCatalogSearchTokenizer(): Tokenizer {
   const importantTokenizer = createMandarinTokenizer({
@@ -165,18 +157,6 @@ export const restoreOramaSnapshot = Effect.fn('search.restore-orama-snapshot')(f
   });
 });
 
-/** Each restored index's titles normalized as queries are, once per document list rather than per query. */
-const normalizedTitlesOfDocuments = new WeakMap<readonly OramaSearchDocument<string>[], readonly string[]>();
-
-function normalizedTitles(documents: readonly OramaSearchDocument<string>[]): readonly string[] {
-  let titles = normalizedTitlesOfDocuments.get(documents);
-  if (!titles) {
-    titles = documents.map((document) => normalizeSearchQuery(document.title));
-    normalizedTitlesOfDocuments.set(documents, titles);
-  }
-  return titles;
-}
-
 type OramaTierQuery = Readonly<{
   term: string;
   properties: readonly string[];
@@ -191,13 +171,11 @@ export function createOramaSearchProvider<
   provider,
   documentCount,
   loadIndex,
-  tiers,
   matchDocuments,
 }: Readonly<{
   provider: TProvider;
   documentCount: number;
   loadIndex(): Effect.Effect<RestoredOramaSearchIndex<TKey>, unknown>;
-  tiers: OramaCatalogMatchTiers;
   matchDocuments?(
     documents: readonly OramaSearchDocument<TKey>[],
     query: string,
@@ -227,23 +205,23 @@ export function createOramaSearchProvider<
           {
             term: raw,
             properties: ['title', 'aliases', 'keywords'],
-            matchTier: tiers.important,
+            matchTier: CATALOG_SEARCH_MATCH_TIER.important,
             boost: { title: 3, aliases: 2, keywords: 1 },
           },
           ...(pinyin === null ? [] : [{
             term: pinyin.compact,
             properties: ['pinyin'],
-            matchTier: tiers.pinyin,
+            matchTier: CATALOG_SEARCH_MATCH_TIER.pinyin,
           }]),
           ...(options?.includeContent === false ? [] : [{
             term: raw,
             properties: ['content'],
-            matchTier: tiers.content,
+            matchTier: CATALOG_SEARCH_MATCH_TIER.content,
           }]),
           ...(pinyin?.useInitials ? [{
             term: pinyin.compact,
             properties: ['pinyinInitials'],
-            matchTier: tiers.pinyinInitials,
+            matchTier: CATALOG_SEARCH_MATCH_TIER.pinyinInitials,
           }] : []),
         ];
         const bestByKey = new Map<TKey, Candidate>();
@@ -263,13 +241,11 @@ export function createOramaSearchProvider<
 
         // Title matches are a catalog contract, not a tokenizer heuristic.
         // Resolve them directly so compound names and punctuation stay searchable.
-        const titles = normalizedTitles(index.documents);
-        index.documents.forEach((document, documentIndex) => {
-          const title = titles[documentIndex];
+        index.documents.forEach(({ key, title }) => {
           if (!raw || !title.includes(raw)) return;
           keepBestHit({
-            key: document.key,
-            matchTier: title === raw ? tiers.titleExact : tiers.important,
+            key,
+            matchTier: title === raw ? CATALOG_SEARCH_MATCH_TIER.titleExact : CATALOG_SEARCH_MATCH_TIER.important,
             score: Number.MAX_SAFE_INTEGER,
             provider,
           });

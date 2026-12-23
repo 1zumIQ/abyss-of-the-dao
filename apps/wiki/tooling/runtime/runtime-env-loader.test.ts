@@ -15,7 +15,7 @@ afterEach(() => {
 describe('runtime env loader mode', () => {
   it('always uses Next production env semantics for production builds', () => {
     expect(shouldLoadDevelopmentEnvFiles('production-build', {})).toBe(false);
-    expect(shouldLoadDevelopmentEnvFiles('production-build', { VERCEL_ENV: 'development' })).toBe(false);
+    expect(shouldLoadDevelopmentEnvFiles('production-build', { DAOYUAN_ENVIRONMENT: 'development' })).toBe(false);
   });
 
   it('loads production files even when the parent process uses NODE_ENV=test', () => {
@@ -38,14 +38,11 @@ describe('runtime env loader mode', () => {
     }
   });
 
-  it('uses injected deployment env in Vercel and development files locally', () => {
+  it('uses the injected deployment environment and development files locally', () => {
     expect(shouldLoadDevelopmentEnvFiles('provider-test', {})).toBe(true);
-    expect(shouldLoadDevelopmentEnvFiles('provider-test', { VERCEL_ENV: 'development' })).toBe(true);
-    expect(shouldLoadDevelopmentEnvFiles('provider-test', { VERCEL_ENV: 'preview' })).toBe(false);
-    expect(shouldLoadDevelopmentEnvFiles('provider-test', { VERCEL_ENV: 'production' })).toBe(false);
-    expect(shouldLoadDevelopmentEnvFiles('provider-test', {
-      DAOYUAN_ENVIRONMENT: 'preview',
-    })).toBe(false);
+    expect(shouldLoadDevelopmentEnvFiles('provider-test', { DAOYUAN_ENVIRONMENT: 'development' })).toBe(true);
+    expect(shouldLoadDevelopmentEnvFiles('provider-test', { DAOYUAN_ENVIRONMENT: 'preview' })).toBe(false);
+    expect(shouldLoadDevelopmentEnvFiles('provider-test', { DAOYUAN_ENVIRONMENT: 'production' })).toBe(false);
   });
 
   it('preserves variables injected after an earlier forced load', () => {

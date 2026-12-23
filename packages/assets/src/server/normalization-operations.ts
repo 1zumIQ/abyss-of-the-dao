@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import type { WorkshopTransactionRunner } from '@daoyuan/database/workshop/contract';
 
 import * as Effect from 'effect/Effect';
@@ -32,15 +33,15 @@ import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/r
 import {
   workshopAssetCallWithin,
   workshopAssetWorkWithDeadlineSignal,
-  WorkshopAssetDeadlineExceeded,
 } from './deadline';
-import { WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS } from './image-normalization-policy';
+import { requireWorkshopImageComputeTimeout } from './image-normalization-policy';
 import type {
   NormalizedWorkshopImage,
   NormalizeWorkshopImageInput,
   NormalizeWorkshopImageOptions,
 } from './image-normalizer-contract';
 import {
+  isConcurrentIntentSettlement,
   deferCommittedCleanupOutbox,
   imagePersistenceStep,
   runCommittedImageMutation,
@@ -94,7 +95,7 @@ type AcceptedImageSource = Readonly<{
 }>;
 
 type WorkshopImageNormalizationBlobPort = Readonly<{
-  environment: 'preview' | 'production';
+  environment: PackageReleaseEnvironment;
   privateStore: WorkshopBlobStorePort<'private'>;
 }>;
 
@@ -142,21 +143,6 @@ type CreateWorkshopImageNormalizationOperationsOptions<Transaction> = AssetReque
   runner?: EffectRunner;
 }>;
 
-function requireNormalizationComputeTimeout(timeoutMs: number): number {
-  if (
-    !Number.isSafeInteger(timeoutMs)
-    || timeoutMs <= 0
-    || timeoutMs > WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS
-  ) {
-    throw new RangeError(
-      `Normalization compute timeout must be between 1 and ${
-        WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS
-      }`,
-    );
-  }
-  return timeoutMs;
-}
-
 function normalizedResponse(
   uploadIntentId: string,
   metadata: NormalizedPrivateImageMetadataV1,
@@ -186,14 +172,6 @@ function committedFailure(error: unknown): WorkshopImageError {
       );
 }
 
-function isConcurrentIntentSettlement(error: unknown): boolean {
-  return isAuthenticWorkshopImageError(error)
-    && (
-      error.code === 'UPLOAD_INTENT_NOT_FOUND'
-      || error.code === 'UPLOAD_INTENT_STATE_CONFLICT'
-    );
-}
-
 function uploadIntentExpired(message: string): WorkshopImageError {
   return markExpectedRejection(new WorkshopImageError('UPLOAD_INTENT_EXPIRED', message));
 }
@@ -219,8 +197,6 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
     deferCleanupOutbox,
     generateId = uuidV7,
     now = () => new Date(),
-    normalizationComputeTimeoutMs: rawNormalizationComputeTimeoutMs =
-      WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS,
     runStage = runUntracedStage,
     reportSupersededFailure = () => undefined,
     runner = liveRunner,
@@ -253,9 +229,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       return Effect.fail(settlementError);
     }));
   }
-  const normalizationComputeTimeoutMs = requireNormalizationComputeTimeout(
-    rawNormalizationComputeTimeoutMs,
-  );
+  const normalizationComputeTimeoutMs = requireWorkshopImageComputeTimeout(options.normalizationComputeTimeoutMs);
 
   const putNormalizedImage = Effect.fn('assets.put-normalized-image')(function* (
     claim: NormalizeImageClaim,
@@ -340,12 +314,12 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       (actor, transaction) => imagePersistenceStep(() => persistence.rejectNormalization(transaction, {
         actor,
         environment: blobPlatform.environment,
-        uploadIntentId: command.data.uploadIntentId,
+        uploadIntentId: command.uploadIntentId,
         rejectedAt: now(),
         gcOutboxId: generateId(),
       })),
     ).pipe(
-      Effect.map((rejected) => deferCommittedCleanupOutbox(rejected.gcOutboxId, deferCleanupOutbox)),
+      Effect.asVoid,
       // Another request already settled the intent; its own outcome stands.
       Effect.catchIf(isConcurrentIntentSettlement, () => Effect.void),
     );
@@ -414,7 +388,6 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
     }), {
       operation: 'image_upload_deadline',
       durationMs: remainingMs,
-      expired: () => new WorkshopAssetDeadlineExceeded({ operation: 'image_upload_deadline', durationMs: remainingMs }),
     }, { signal: request.signal });
     request.signal.throwIfAborted();
     const completedAt = now();
@@ -444,7 +417,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       (actor, transaction) => imagePersistenceStep(() => persistence.authorizeNormalization(transaction, {
         actor,
         environment: blobPlatform.environment,
-        uploadIntentId: command.data.uploadIntentId,
+        uploadIntentId: command.uploadIntentId,
         authorizedAt: now(),
       })),
     ));
@@ -463,7 +436,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       (actor, transaction) => imagePersistenceStep(() => persistence.claimNormalization(transaction, {
         actor,
         environment: blobPlatform.environment,
-        uploadIntentId: command.data.uploadIntentId,
+        uploadIntentId: command.uploadIntentId,
         claimedAt,
         receivedByteLength: source.bytes.byteLength,
         receivedMediaType: source.mediaType,

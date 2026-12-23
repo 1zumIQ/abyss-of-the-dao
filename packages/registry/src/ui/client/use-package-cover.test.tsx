@@ -6,7 +6,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopConsumerRegistryClient } from '@daoyuan/registry/client';
 import {
-  consumerDirectoryPageCodec,
   type ConsumerDirectoryPageV1,
 } from '@daoyuan/registry/domain/public-index-query';
 import {
@@ -46,7 +45,7 @@ function directoryIndex(page: ConsumerDirectoryPageV1 | Error): WorkshopConsumer
     query: async (query) => {
       if (page instanceof Error) throw page;
       if (query.kind !== 'directory') throw new TypeError(`Unexpected ${query.kind} query`);
-      return { kind: 'directory', projection: consumerDirectoryPageCodec.encode(page) };
+      return { kind: 'directory', projection: page };
     },
   } as WorkshopConsumerRegistryClient;
 }
@@ -60,11 +59,11 @@ function renderCover(
     status,
     failureReason: null,
     registrySnapshotSource: status === 'ready' ? 'current' : null,
-    readOnly: status !== 'ready',
     consumerRegistry,
     releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
     retry: vi.fn(),
     copyPinnedBytesForPreview: vi.fn(),
+    cardManifest: vi.fn(),
   };
   return renderHook(() => usePackageCover(packageId), {
     wrapper: ({ children }: Readonly<{ children: ReactNode }>) => (

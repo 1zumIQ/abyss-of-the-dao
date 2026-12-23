@@ -18,7 +18,7 @@ import {
   type MemoryWikiDatasetStore,
 } from '@daoyuan/data/testing/wiki-dataset-store';
 import { produceBuiltinWikiDatasets, type ProducedBuiltinWikiDataset } from '@daoyuan/data/wiki-datasets';
-import { generatedCatalogSource } from '@daoyuan/data/server';
+import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
 
 import {
   getCatalogSearchResourceResponse,
@@ -347,13 +347,13 @@ describe('Workshop search resources', () => {
   it.each([
     {
       unusable: 'a tampered artifact',
-      tamper: ({ revision, scope }: Artifact) => memory.values.set(wikiDatasetKeys.search(revision, scope), '{"broken":true}'),
+      tamper: ({ resource, scope }: Artifact) => memory.values.set(wikiDatasetKeys.search(resource, scope), '{"broken":true}'),
       key: () => wikiDatasetKeys.resource(manifestRevision()),
     },
     {
       unusable: 'a missing artifact',
-      tamper: ({ revision, scope }: Artifact) => memory.values.delete(wikiDatasetKeys.search(revision, scope)),
-      key: ({ revision, scope }: Artifact) => wikiDatasetKeys.search(revision, scope),
+      tamper: ({ resource, scope }: Artifact) => memory.values.delete(wikiDatasetKeys.search(resource, scope)),
+      key: ({ resource, scope }: Artifact) => wikiDatasetKeys.search(resource, scope),
     },
     {
       unusable: 'manifest bytes that do not hash to their revision',

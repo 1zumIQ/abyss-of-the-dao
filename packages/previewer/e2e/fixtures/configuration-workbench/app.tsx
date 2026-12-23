@@ -129,23 +129,24 @@ function textPatchCore(detail: CoreDetail): CoreDetail {
 const TEXT_PATCH_ENTRY = 'daoyuan.worldbook.world';
 const RESTORED_ENTRY = 'daoyuan.worldbook.玄天界关键人物';
 const TEXT_PATCH_TAIL = ['东洲有灵脉七条。', '西漠多古修洞府。', '南疆妖族盘踞。', '北原终年飞雪。'];
-const loadEntryContent: WorkshopPreviewContextValue['localDetails']['loadEntryContent'] = async (request) => {
-  if (!textPatches || !('target' in request)) return pending();
-  if (request.restore) {
-    const directory = ['<characters>', '- 白雪：寒山雪境弟子', '- 青莲：青云宗长老', '</characters>'];
-    return {
-      target: request.target,
-      changes: [{ fieldId: 'worldbook.content', before: directory.filter((_, line) => line !== 2).join('\n'), after: directory.join('\n') }],
-    };
-  }
-  return {
-    target: request.target,
+const loadReplacementBody: WorkshopPreviewContextValue['localDetails']['loadReplacementBody'] = async ({ target }) => (
+  textPatches ? {
+    target,
     original: ['天地初开，灵气分为五行。', '修士以灵根入道，分练气、筑基、金丹三境。', '青云宗立于东洲，统御外门三千弟子。',
       '<%= user %> 初入宗门时，持外门令牌一枚。', ...TEXT_PATCH_TAIL].join('\n'),
     body: ['天地初开，灵气分为五行。', '修士以灵根入道，分练气、筑基、金丹、元婴四境。', '青云宗立于东洲，统御外门三千弟子。',
       '寒山以北为雪境，冰灵根修士在此闭关。', '<%= user %> 初入宗门时，持外门令牌一枚。', ...TEXT_PATCH_TAIL].join('\n'),
+  } : pending()
+);
+const loadRestoreChanges: WorkshopPreviewContextValue['localDetails']['loadRestoreChanges'] = async ({ target }) => {
+  if (!textPatches) return pending();
+  const directory = ['<characters>', '- 白雪：寒山雪境弟子', '- 青莲：青云宗长老', '</characters>'];
+  return {
+    target,
+    changes: [{ fieldId: 'worldbook.content', before: directory.filter((_, line) => line !== 2).join('\n'), after: directory.join('\n') }],
   };
 };
+const entryContent = { loadEntryContent: pending, loadReplacementBody, loadRestoreChanges };
 
 const overlay = (tavern: boolean): LocalPreviewDiagnosticOverlayViewModelV1 => ({
   state: 'conflict',
@@ -174,9 +175,6 @@ const overlay = (tavern: boolean): LocalPreviewDiagnosticOverlayViewModelV1 => (
     }] : []),
   ],
   minimumConflict: null,
-  highlightedNodeIds: [id.qingyun, id.leijie],
-  highlightedEdgeIds: [],
-  highlightedUnresolvedRelationIds: [],
 });
 
 /** findings=1: the checks whose messages carry the most: several items, versions, entries and recorded facts. */
@@ -281,6 +279,16 @@ function createPreview(mode: string, step: string, session: string): WorkshopPre
       projection: hasCard ? {
         ...empty,
         kind: 'resolved',
+        // The stat line counts these selections.
+        packages: configurationGraph().nodes.filter(({ kind }) => kind === 'package').map((node) => ({
+          packageId: node.ownerId,
+          actualVersion: node.versions.actual,
+          proposedVersion: node.versions.proposed,
+          actual: node.membership.actual,
+          proposed: node.membership.proposed,
+          hardPinned: node.hardPinned,
+          intent: node.hardExcluded ? { operation: 'remove', version: null } : null,
+        })),
         graph: configurationGraph(),
         overlay: overlay(tavern),
         diff,
@@ -289,11 +297,11 @@ function createPreview(mode: string, step: string, session: string): WorkshopPre
     },
     revision: 1,
     actionError: null,
-    registry: { status: 'available', source: 'current', error: null },
+    registry: { status: 'available', error: null },
     tavern: tavernValue
       ? { bridge: tavernValue.bridge, operation: tavernValue.operation, snapshotAvailable: tavernValue.snapshotAvailable }
       : { bridge: { status: 'unavailable' }, operation: { status: 'idle' }, snapshotAvailable: false },
-    localDetails: { loadNode, loadEntryContent },
+    localDetails: { loadNode, ...entryContent },
     actions: {
       activateTavernBridge: async () => undefined,
       start: async () => true,
@@ -335,19 +343,6 @@ function useShellFooter(): readonly MobileShellMenuItem[] {
   ];
 }
 
-/** The map's header strip as the page fills it, with the design's counts: the fixture carries no package selections. */
-function headerStats(hasCard: boolean) {
-  const count = (value: string) => (hasCard ? value : '0');
-  return [
-    { id: 'character-card', label: 'Character card', value: hasCard ? 'Loaded' : 'Not selected', emphasis: 'identity' },
-    { id: 'core', label: 'Core', value: hasCard ? 'v5.5.0' : 'Unconfirmed', emphasis: 'identity' },
-    { id: 'installed', label: 'Installed', value: count('287'), emphasis: 'count' },
-    { id: 'adjustments', label: 'Adjustments', value: count('4'), emphasis: 'count' },
-    { id: 'locked', label: 'Locked', value: count('1'), emphasis: 'count' },
-    { id: 'remove', label: 'Remove', value: count('1'), emphasis: 'count' },
-  ] as const;
-}
-
 function Layout({
   emptyCanvas,
   preview,
@@ -378,7 +373,6 @@ function Layout({
         emptyCanvas={emptyCanvas}
         feedback={null}
         fileName={fileName}
-        headerStats={headerStats(preview.state.card !== null)}
         heading={(
           <>
             <h1>Configuration</h1>
@@ -481,6 +475,7 @@ function Workbench() {
   return (
     <main>
       <ConfigurationWorkbench
+        analysis={heavyConfigurationGraph().verdict}
         graph={heavyConfigurationGraph()}
         overlay={overlay(false)}
         diff={diff}
@@ -490,7 +485,7 @@ function Workbench() {
         applyPackageContentAction={async () => true}
         applySwitchAction={async () => true}
         restoreReplacementTargets={async () => true}
-        loadEntryContentDetail={loadEntryContent}
+        entryContent={entryContent}
         loadNodeDetail={loadNode}
         setPackageIntent={async () => true}
         undoDepth={3}

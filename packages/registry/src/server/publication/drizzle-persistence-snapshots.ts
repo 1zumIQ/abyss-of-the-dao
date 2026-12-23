@@ -1,14 +1,11 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
 import { and, eq, sql } from 'drizzle-orm';
 
 import {
-  encodeRegistryCanonicalJson,
   decodeRegistrySnapshotDescriptorWire,
 } from '@daoyuan/domain/registry/snapshot';
-import { registryIndexPathnameV1, registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
+import { registryIndexPathnameV1 } from '@daoyuan/domain/registry/authority';
 import {
   workshopRegistryHeads,
   workshopRegistryObjects,
@@ -28,13 +25,14 @@ import {
   finalizePostCasInputSchema,
 } from './persistence-inputs';
 import {
-  assertExactIndexObject,
-  assertExactReleaseDocument,
+  assertExactObject,
   canonicalEqual,
+  canonicalHash,
   decodeHeadRow,
   decodeObjectRow,
   decodeRequestRow,
   decodeSnapshotRow,
+  descriptorMatchesIndex,
   nextHeadUpdatedAt,
   nextObjectUpdatedAt,
   nextSnapshotUpdatedAt,
@@ -44,10 +42,12 @@ import {
   persistenceError,
   readHeadRow,
   readObjectRow,
+  readReleaseDocumentRow,
   readRequestRow,
   readSnapshotByRequestRow,
   readSnapshotRow,
-  storeIdentity,
+  registryObjectValues,
+  releaseDocumentIdentity,
   type ObjectRow,
 } from './drizzle-persistence-records';
 import { requireRunningRequest } from './drizzle-persistence-requests';
@@ -61,11 +61,50 @@ import {
   type RecordRegistryPreCasFailureInput,
   type RecordRegistrySnapshotReadyInput,
   type RegistryPostCasReconciliationState,
+  type RegistryPublicationEnvironment,
   type RegistryPublicationObjectRead,
   type RegistryPublicationSnapshotRead,
   registryPublicationFailureCodec,
 } from './persistence';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
+
+type ContentObjectLocator = Readonly<{ pathname: string; sha256: string; byteLength: number }>;
+
+/** An Index or opening directory belongs to its content, not to a release. */
+function contentObjectIdentity(
+  environment: RegistryPublicationEnvironment,
+  kind: 'index' | 'opening_directory',
+  { pathname, sha256, byteLength }: ContentObjectLocator,
+) {
+  return {
+    environment, kind, releasePublicationId: null, plannedReleaseId: null, pathname, sha256, byteLength,
+  } as const;
+}
+
+/** Inserts the object unless its content is already planned, then locks and checks the stored row. */
+const planContentObject = Effect.fn('registry.publication.persistence.plan-content-object')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  environment: RegistryPublicationEnvironment,
+  kind: 'index' | 'opening_directory',
+  candidate: ContentObjectLocator & Readonly<{ objectId: string }>,
+): Effect.fn.Return<Readonly<{ object: RegistryPublicationObjectRead; inserted: boolean }>, unknown> {
+  const identity = contentObjectIdentity(environment, kind, candidate);
+  const inserted = yield* awaitPort(transaction.insert(workshopRegistryObjects).values({
+    objectId: candidate.objectId,
+    ...registryObjectValues(identity),
+  }).onConflictDoNothing().returning({ objectId: workshopRegistryObjects.objectId }));
+  const [row] = yield* awaitPort(transaction.select().from(workshopRegistryObjects).where(and(
+    eq(workshopRegistryObjects.environment, environment),
+    eq(workshopRegistryObjects.kind, kind),
+    eq(workshopRegistryObjects.canonicalSha256, candidate.sha256),
+  )).limit(1).for('update'));
+  if (row === undefined) {
+    throw persistenceError('object_conflict', `Registry ${kind} candidate conflicts with a stored object`);
+  }
+  const object = decodeObjectRow(row);
+  assertExactObject(object, identity);
+  return { object, inserted: inserted.length === 1 };
+});
 
 export const planIndexSnapshot = Effect.fn('registry.publication.persistence.plan-index-snapshot')(function* (
   transaction: WorkshopDatabaseTransaction,
@@ -74,25 +113,9 @@ export const planIndexSnapshot = Effect.fn('registry.publication.persistence.pla
   const input = parseInput(planInputSchema, inputValue);
   const request = decodeRequestRow((yield* requireRunningRequest(transaction, input.requestId)));
 
-  const openingDirectory = input.openingDirectory;
-  let openingDirectoryObject: RegistryPublicationObjectRead | null = null;
-  if (openingDirectory !== null) {
-    yield* awaitPort(transaction.insert(workshopRegistryObjects).values({
-      objectId: openingDirectory.objectId, environment: request.environment, trustDomain: request.trustDomain,
-      storeIdentity: storeIdentity(request.environment), kind: 'opening_directory', releasePublicationId: null, plannedReleaseId: null,
-      pathname: openingDirectory.pathname, canonicalSha256: openingDirectory.sha256, canonicalByteLength: openingDirectory.byteLength,
-      representationSha256: openingDirectory.sha256, representationByteLength: openingDirectory.byteLength, mediaType: 'application/json', contentEncoding: null,
-    }).onConflictDoNothing());
-    const [directoryRow] = yield* awaitPort(transaction.select().from(workshopRegistryObjects).where(and(
-      eq(workshopRegistryObjects.environment, request.environment), eq(workshopRegistryObjects.kind, 'opening_directory'), eq(workshopRegistryObjects.canonicalSha256, openingDirectory.sha256),
-    )).limit(1).for('update'));
-    if (!directoryRow || directoryRow.pathname !== openingDirectory.pathname || directoryRow.canonicalByteLength !== openingDirectory.byteLength
-      || directoryRow.representationSha256 !== openingDirectory.sha256 || directoryRow.representationByteLength !== openingDirectory.byteLength
-      || directoryRow.contentEncoding !== null || directoryRow.releasePublicationId !== null || directoryRow.plannedReleaseId !== null) {
-      throw persistenceError('object_conflict', 'Registry opening directory candidate conflicts');
-    }
-    openingDirectoryObject = decodeObjectRow(directoryRow);
-  }
+  const openingDirectoryObject = input.openingDirectory === null
+    ? null
+    : (yield* planContentObject(transaction, request.environment, 'opening_directory', input.openingDirectory)).object;
 
   const existingSnapshotRow = yield* readSnapshotByRequestRow(
     transaction,
@@ -107,12 +130,11 @@ export const planIndexSnapshot = Effect.fn('registry.publication.persistence.pla
     }
     const indexObject = decodeObjectRow(objectRow);
     const pathname = registryIndexPathnameV1(input.indexSha256);
-    assertExactIndexObject(indexObject, {
-      environment: request.environment,
+    assertExactObject(indexObject, contentObjectIdentity(request.environment, 'index', {
       pathname,
       sha256: input.indexSha256,
       byteLength: input.indexByteLength,
-    });
+    }));
     if (
       snapshot.environment !== request.environment
       || snapshot.trustDomain !== request.trustDomain
@@ -144,41 +166,17 @@ export const planIndexSnapshot = Effect.fn('registry.publication.persistence.pla
   const head = headRow === null ? null : decodeHeadRow(headRow);
   const pathname = registryIndexPathnameV1(input.indexSha256);
 
-  const insertedObjects = yield* awaitPort(transaction.insert(workshopRegistryObjects).values({
-    objectId: input.indexObjectId,
-    environment: request.environment,
-    trustDomain: request.trustDomain,
-    storeIdentity: storeIdentity(request.environment),
-    kind: 'index',
-    releasePublicationId: null,
-    plannedReleaseId: null,
-    pathname,
-    canonicalSha256: input.indexSha256,
-    canonicalByteLength: input.indexByteLength,
-    representationSha256: input.indexSha256,
-    representationByteLength: input.indexByteLength,
-    mediaType: 'application/json',
-    contentEncoding: null,
-  }).onConflictDoNothing().returning({ objectId: workshopRegistryObjects.objectId }));
-
-  const [indexObjectRow] = yield* awaitPort(transaction.select().from(workshopRegistryObjects)
-    .where(and(
-      eq(workshopRegistryObjects.environment, request.environment),
-      eq(workshopRegistryObjects.kind, 'index'),
-      eq(workshopRegistryObjects.canonicalSha256, input.indexSha256),
-    ))
-    .limit(1)
-    .for('update'));
-  if (indexObjectRow === undefined) {
-    throw persistenceError('object_conflict', 'Registry Index candidate conflicts');
-  }
-  const indexObject = decodeObjectRow(indexObjectRow);
-  assertExactIndexObject(indexObject, {
-    environment: request.environment,
-    pathname,
-    sha256: input.indexSha256,
-    byteLength: input.indexByteLength,
-  });
+  const { object: indexObject, inserted: indexInserted } = yield* planContentObject(
+    transaction,
+    request.environment,
+    'index',
+    {
+      objectId: input.indexObjectId,
+      pathname,
+      sha256: input.indexSha256,
+      byteLength: input.indexByteLength,
+    },
+  );
 
   const insertedSnapshots = yield* awaitPort(transaction.insert(workshopRegistrySnapshots).values({
     snapshotId: input.snapshotId,
@@ -219,7 +217,7 @@ export const planIndexSnapshot = Effect.fn('registry.publication.persistence.pla
   }
 
   return Object.freeze({
-    changed: insertedObjects.length === 1 || insertedSnapshots.length === 1,
+    changed: indexInserted || insertedSnapshots.length === 1,
     request,
     head,
     indexObject,
@@ -329,14 +327,7 @@ function normalizeDescriptor(input: unknown): Readonly<{
 }> {
   try {
     const descriptor = decodeRegistrySnapshotDescriptorWire(input);
-    const canonical = encodeRegistryCanonicalJson(
-      registrySnapshotDescriptorWireSchemaV1,
-      descriptor,
-    ).canonicalJson;
-    return Object.freeze({
-      descriptor,
-      hash: createHash('sha256').update(canonical, 'utf8').digest('hex'),
-    });
+    return Object.freeze({ descriptor, hash: canonicalHash(descriptor) });
   } catch (error) {
     throw persistenceError(
       'invalid_input',
@@ -357,13 +348,11 @@ export const recordSnapshotReady = Effect.fn('registry.publication.persistence.r
     throw persistenceError('not_found', 'Registry request snapshot was not found');
   }
   const descriptor = normalizeDescriptor(input.descriptorEnvelope);
-  if (
-    descriptor.descriptor.trustDomain !== requestRow.trustDomain
-    || descriptor.descriptor.generation !== requestRow.allocatedGeneration?.toString()
-    || descriptor.descriptor.indexPath !== snapshotRow.indexPathname
-    || descriptor.descriptor.indexSha256 !== snapshotRow.indexSha256
-    || descriptor.descriptor.indexByteLength !== snapshotRow.indexByteLength
-  ) {
+  if (!descriptorMatchesIndex(
+    descriptor.descriptor,
+    { ...snapshotRow, trustDomain: requestRow.trustDomain },
+    requestRow.allocatedGeneration,
+  )) {
     throw persistenceError(
       'state_conflict',
       'Registry descriptor does not match its frozen snapshot plan',
@@ -393,14 +382,12 @@ export const recordSnapshotReady = Effect.fn('registry.publication.persistence.r
         'Registry release request has no planned release identity',
       );
     }
-    const [document] = yield* awaitPort(transaction.select().from(workshopRegistryObjects)
-      .where(and(
-        eq(workshopRegistryObjects.environment, requestRow.environment),
-        eq(workshopRegistryObjects.kind, 'release_document'),
-        eq(workshopRegistryObjects.plannedReleaseId, requestRow.plannedReleaseId),
-      ))
-      .limit(1)
-      .for('share'));
+    const document = yield* readReleaseDocumentRow(
+      transaction,
+      requestRow.environment,
+      requestRow.plannedReleaseId,
+      'share',
+    );
     if (document?.status !== 'verified') {
       throw persistenceError(
         'state_conflict',
@@ -615,15 +602,12 @@ export const readPostCasReconciliationState = Effect.fn('registry.publication.pe
   if (indexObjectRow === null || indexObjectRow.status !== 'verified') {
     throw persistenceError('data_integrity', 'Registry verified Index object is missing');
   }
-  const indexObject = decodeObjectRow(indexObjectRow);
-  assertExactIndexObject(indexObject, {
-    environment: snapshot.environment,
+  assertExactObject(decodeObjectRow(indexObjectRow), contentObjectIdentity(snapshot.environment, 'index', {
     pathname: snapshot.indexPathname,
     sha256: snapshot.indexSha256,
     byteLength: snapshot.indexByteLength,
-  });
+  }));
 
-  let releaseDocumentObject: RegistryPublicationObjectRead | null = null;
   if (snapshot.openingDirectoryObjectId !== null) {
     const directory = yield* readObjectRow(transaction, snapshot.openingDirectoryObjectId, true);
     if (directory?.status !== 'verified' || directory.kind !== 'opening_directory' || directory.environment !== snapshot.environment) {
@@ -631,36 +615,21 @@ export const readPostCasReconciliationState = Effect.fn('registry.publication.pe
     }
   }
   if (initial.kind === 'release_published') {
-    if (
-      initial.source.kind !== 'release_published'
-      || initial.plannedReleaseId === null
-      || initial.plannedReleaseId !== initial.source.plannedReleaseId
-      || initial.releasePublicationId !== initial.source.releasePublicationId
-    ) {
-      throw persistenceError(
-        'data_integrity',
-        'Registry release request has invalid frozen lineage',
-      );
-    }
-    const [documentRow] = yield* awaitPort(transaction.select().from(workshopRegistryObjects)
-      .where(and(
-        eq(workshopRegistryObjects.environment, initial.environment),
-        eq(workshopRegistryObjects.kind, 'release_document'),
-        eq(workshopRegistryObjects.plannedReleaseId, initial.plannedReleaseId),
-      ))
-      .limit(1)
-      .for('update'));
-    if (documentRow === undefined || documentRow.status !== 'verified') {
+    const document = yield* readReleaseDocumentRow(
+      transaction,
+      initial.environment,
+      initial.plannedReleaseId,
+      'update',
+    );
+    if (document?.status !== 'verified') {
       throw persistenceError(
         'data_integrity',
         'Registry verified ReleaseDocument is missing',
       );
     }
-    releaseDocumentObject = decodeObjectRow(documentRow);
-    assertExactReleaseDocument(
-      releaseDocumentObject,
-      initial.source,
-      initial.environment,
+    assertExactObject(
+      decodeObjectRow(document),
+      releaseDocumentIdentity(initial.source, initial.environment),
     );
   }
 
@@ -672,8 +641,6 @@ export const readPostCasReconciliationState = Effect.fn('registry.publication.pe
       ? null
       : decodeSnapshotRow(previousRow),
     head,
-    indexObject,
-    releaseDocumentObject,
   });
 });
 

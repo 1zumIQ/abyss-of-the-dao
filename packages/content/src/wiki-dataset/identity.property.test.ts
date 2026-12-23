@@ -2,10 +2,8 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import {
-  applauseCharacterIdOfEntry,
   builtinWikiEntryId,
   builtinWikiEntryNumber,
-  sameWikiEntryReference,
   wikiEntryIdSchema,
   wikiEntryReferenceKey,
   wikiEntryReferenceSchema,
@@ -47,8 +45,6 @@ describe('builtin Wiki entry IDs', () => {
         const number = builtinWikiEntryNumber(text);
         if (number === null) return;
         expect(builtinWikiEntryId(number)).toBe(text);
-        expect(applauseCharacterIdOfEntry({ kind: 'character', id: text })).toBe(number > 0 ? number : null);
-        expect(applauseCharacterIdOfEntry({ kind: 'lore', id: text })).toBeNull();
       }),
       { numRuns: 300, seed: 20261230 },
     );
@@ -72,7 +68,9 @@ describe('Wiki entry reference keys', () => {
   it('gives two valid references the same key exactly when they are the same reference', () => {
     fc.assert(
       fc.property(referenceArb, referenceArb, (left, right) => {
-        expect(wikiEntryReferenceKey(left) === wikiEntryReferenceKey(right)).toBe(sameWikiEntryReference(left, right));
+        expect(wikiEntryReferenceKey(left) === wikiEntryReferenceKey(right)).toBe(
+          left.datasetId === right.datasetId && left.id === right.id,
+        );
       }),
       { numRuns: 300, seed: 20261231 },
     );

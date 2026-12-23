@@ -3,7 +3,6 @@ import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
 import { v7 as uuidV7 } from 'uuid';
 
-import { cancelledImageUploadSchemaV1 } from '@daoyuan/domain/assets';
 import {
   attachedEntryContentSchemaV1,
   begunEntryContentUploadSchemaV1,
@@ -13,13 +12,13 @@ import {
   type WorkshopEntryContentResourceKind,
 } from '@daoyuan/domain/assets/entry-content';
 import { WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE } from '@daoyuan/domain/entry-content/resource';
-import type { TavernJsonImportEntryCandidateV2 } from '@daoyuan/editor/domain/tavern-json-import';
+import type { EditorImportCandidate } from '@daoyuan/editor/domain/kinds';
 
 import { encoded, jsonRequest, requestEnvelope, WorkshopAuthoringApiError } from './request';
-import { runRequest, requestWithin, type RequestTiming } from './request-deadline';
+import { runRequest, type RequestTiming } from './request-deadline';
+import { cancelUploadIntent, releaseFailedIntent } from './upload-intent';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-const UPLOAD_CANCELLATION_DEADLINE = '1500 millis';
 const BUSY_UPLOAD_ATTEMPTS = 8;
 const BUSY_UPLOAD_RETRY_MS = 1_000;
 const utf8Encoder = new TextEncoder();
@@ -31,7 +30,7 @@ export type PreparedEntryContent = Readonly<{
   uploaded: UploadedEntryContentV1['data'];
 }>;
 
-export type EntryContentImportCandidate = Extract<TavernJsonImportEntryCandidateV2, { type: WorkshopEntryContentResourceKind }>;
+export type EntryContentImportCandidate = Extract<EditorImportCandidate, { type: WorkshopEntryContentResourceKind }>;
 
 /**
  * The native Tavern object of one parsed candidate, the upload body the server
@@ -45,29 +44,6 @@ export function entryContentNativeJson(candidate: EntryContentImportCandidate): 
 
 export function cancelEntryContentUpload(uploadIntentId: string, timing: RequestTiming = {}): Promise<void> {
   return runRequest(cancelUploadIntent(uploadIntentId), timing);
-}
-
-function cancelUploadIntent(uploadIntentId: string): Effect.Effect<void, unknown> {
-  return requestWithin(UPLOAD_CANCELLATION_DEADLINE, (signal) => requestEnvelope(
-    `/workshop/api/assets/upload-intents/${encoded(uploadIntentId)}/cancel`,
-    cancelledImageUploadSchemaV1,
-    { subsystem: 'assets', operation: 'cancel_upload' },
-    {
-      ...jsonRequest('POST', { schemaVersion: 1, data: {} }),
-      keepalive: true,
-      signal,
-    },
-  ));
-}
-
-/**
- * Cancels an intent whose upload or attach failed. The cancellation is a
- * courtesy that frees the reservation early; one that fails leaves the intent
- * to expire on the server, and the caller reports the failure that matters.
- */
-function releaseFailedIntent(uploadIntentId: string): Effect.Effect<void> {
-  // A courtesy release: the server expires the intent anyway, and the caller reports the upload or attach failure that matters.
-  return cancelUploadIntent(uploadIntentId).pipe(Effect.ignore);
 }
 
 type EntryContentUploadInput = Readonly<{

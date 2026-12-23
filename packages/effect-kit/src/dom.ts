@@ -34,3 +34,20 @@ export function nextEvent<Event_ extends Event = Event>(
     return Effect.sync(() => { target.removeEventListener(type, listener); });
   });
 }
+
+/**
+ * Runs `effect` until a caller's optional `signal` aborts, which interrupts it
+ * and fails with `reason(signal)`: by default the signal's own reason, as the
+ * platform reports an aborted call. An already aborted signal starts nothing.
+ */
+export function untilAborted<A, E, R, Reason = unknown>(
+  effect: Effect.Effect<A, E, R>,
+  signal: AbortSignal | undefined,
+  reason: (signal: AbortSignal) => Reason = (aborted) => aborted.reason as Reason,
+): Effect.Effect<A, E | Reason, R> {
+  if (signal === undefined) return effect;
+  const abortion = Effect.suspend(() => Effect.fail(reason(signal)));
+  // `effect` starts first and may abort the signal itself, before anything listens.
+  const aborted = Effect.suspend(() => (signal.aborted ? abortion : Effect.andThen(nextEvent(signal, 'abort'), abortion)));
+  return Effect.suspend(() => (signal.aborted ? abortion : Effect.raceFirst(effect, aborted)));
+}

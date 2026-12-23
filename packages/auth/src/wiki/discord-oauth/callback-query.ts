@@ -1,6 +1,7 @@
 import 'server-only';
 
-const OAUTH_STATE_PATTERN = /^[A-Za-z0-9_-]{32,64}$/u;
+import { oauthStateIdSchema } from './oauth-state';
+
 const SINGLE_VALUE_PARAMETERS = ['state', 'code', 'error', 'error_description', 'error_uri'] as const;
 
 export type OAuthCallbackQuery =
@@ -15,7 +16,7 @@ function singleValue(params: URLSearchParams, name: string): string | undefined 
 
 export function parseOAuthCallbackQuery(params: URLSearchParams): OAuthCallbackQuery {
   const state = singleValue(params, 'state');
-  const recoverableState = state && OAUTH_STATE_PATTERN.test(state) ? state : undefined;
+  const recoverableState = oauthStateIdSchema.safeParse(state).data;
   if (
     !recoverableState
     || SINGLE_VALUE_PARAMETERS.some((name) => params.getAll(name).length > 1)

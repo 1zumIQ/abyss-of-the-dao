@@ -1,7 +1,6 @@
 import { imageSchemaV2 } from '@daoyuan/content/images';
 import {
   MODAL_ASSET_SCHEMA_VERSION,
-  wikiModalAssetDataSchemaV4,
 } from '@daoyuan/content/modal/asset';
 import { workshopDymodWorldbookEntitySchemaV1 } from '@daoyuan/domain/dymod/contracts';
 import { workshopNormalizedImageEdgeSchema } from '@daoyuan/domain/normalized-image';
@@ -43,17 +42,6 @@ export const workshopModalAssetDataSchemaV4 = z.object({
   entryId: entryIdSchema,
   entryType: workshopEntityEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   document: workshopModalDocumentSchemaV4,
-});
-
-/** Both surfaces share one current envelope version and discriminated data. */
-export const modalAssetDataSchemaV4 = z.discriminatedUnion('type', [
-  wikiModalAssetDataSchemaV4,
-  workshopModalAssetDataSchemaV4,
-]);
-
-export const modalAssetCodecV4 = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: MODAL_ASSET_SCHEMA_VERSION,
-  dataSchema: modalAssetDataSchemaV4,
 });
 
 /** Strict branch decoder for a Workshop RSC entry projection. */

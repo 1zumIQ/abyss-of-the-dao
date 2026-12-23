@@ -8,11 +8,13 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
+import { VALIDATION_DEADLINE_EXCEEDED_MESSAGE, validationReportLineage } from '@daoyuan/validation/domain';
+
 import {
-  assertValidationSnapshotIdentityMatchesRow,
   decodeValidationSnapshotIdentity,
   encodeValidationExecutionReport,
   validationSnapshotIdentitySelection,
+  validationSnapshotLineageSelection,
 } from './canonical';
 
 export type UnsettledValidationRun = Readonly<{
@@ -78,20 +80,14 @@ export function createWorkshopValidationReconciler({
           ...validationSnapshotIdentitySelection,
           snapshotId: workshopValidationRuns.snapshotId,
           rulesetVersion: workshopValidationRuns.rulesetVersion,
-          snapshotHash: workshopValidationSnapshots.snapshotHash,
-          packageRecordId: workshopValidationSnapshots.packageRecordId,
-          workItemId: workshopValidationSnapshots.workItemId,
-          draftId: workshopValidationSnapshots.draftId,
-          revision: workshopValidationSnapshots.revision,
-          sourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
+          ...validationSnapshotLineageSelection,
         }).from(workshopValidationRuns).innerJoin(
           workshopValidationSnapshots,
           eq(workshopValidationSnapshots.snapshotId, workshopValidationRuns.snapshotId),
         ).where(current));
         if (!row) return false;
 
-        const identity = decodeValidationSnapshotIdentity(row);
-        assertValidationSnapshotIdentityMatchesRow(identity, row);
+        const identity = decodeValidationSnapshotIdentity(row, row);
         const failure = run.status === 'queued'
           ? {
               code: 'workflow_start_failed' as const,
@@ -103,7 +99,7 @@ export function createWorkshopValidationReconciler({
           : reason === 'deadline'
             ? {
                 code: 'rule_execution_timed_out' as const,
-                message: 'The validation execution deadline was exceeded',
+                message: VALIDATION_DEADLINE_EXCEEDED_MESSAGE,
                 retryable: false,
               }
             : {
@@ -112,14 +108,9 @@ export function createWorkshopValidationReconciler({
                 retryable: false,
               };
         const report = encodeValidationExecutionReport({
-          validationRunId: run.validationRunId,
-          snapshotId: row.snapshotId,
-          draftId: identity.draftId,
-          revision: identity.revision,
-          sourceDraftHash: identity.sourceDraftHash,
-          snapshotHash: row.snapshotHash,
-          catalogHash: identity.catalogHash,
-          rulesetVersion: row.rulesetVersion,
+          ...validationReportLineage(
+            { ...row, validationRunId: run.validationRunId }, row.snapshotHash, identity,
+          ),
           status: 'failed',
           failure,
         });

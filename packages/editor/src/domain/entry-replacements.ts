@@ -27,16 +27,10 @@ import {
 import type { PatchReference } from '@daoyuan/domain/entry-content/resource';
 import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import type { ReplacementOriginal } from '@daoyuan/domain/submission/content';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 
 import { WorkshopAuthoringError } from './contracts';
-
-/** The exact original of a target at one owner version, as normalized Entry Content of its kind. */
-export type DraftReplacementOriginal = Readonly<{
-  kind: WorkshopEntryKind;
-  ownerVersion: string;
-  content: WorkshopEntryPatchJson;
-}>;
 
 /**
  * Why a patch cannot stand for its target: the patch itself fails, or its
@@ -65,7 +59,7 @@ function isPatchObject(value: JsonSlot): value is PatchObject {
  * new images. Authoring, the editor form and the Agent tools share it.
  */
 export function evaluateDraftReplacement(input: WorkshopEntryEdits & Readonly<{
-  original: DraftReplacementOriginal;
+  original: ReplacementOriginal;
   /** The Draft's own assets, which new images may name. */
   assetIds: ReadonlySet<string>;
 }>, bodyHashes?: Map<string, string>): DraftReplacementEvaluation {
@@ -93,7 +87,7 @@ export function evaluateDraftReplacement(input: WorkshopEntryEdits & Readonly<{
  * evaluateDraftReplacement, so the original body is hashed once.
  */
 export function draftReplacementEdits(
-  original: DraftReplacementOriginal,
+  original: ReplacementOriginal,
   edited: WorkshopEntryPatchJson,
   byLine: boolean,
   bodyHashes?: Map<string, string>,
@@ -143,7 +137,7 @@ export function withOriginalSlots(
  * original: the editor locks them, so an edit never reaches them.
  */
 export function withReplacementIdentity(
-  original: DraftReplacementOriginal,
+  original: ReplacementOriginal,
   edited: WorkshopEntryPatchJson,
 ): WorkshopEntryPatchJson {
   return withOriginalSlots(
@@ -152,9 +146,6 @@ export function withReplacementIdentity(
     workshopEntryIdentityPointers(original.kind).map(jsonPointerSegments),
   );
 }
-
-/** The effective default switch of a replacement's edited form. */
-export { replacementDefaultEnabled };
 
 /**
  * The edited form with its effective default switch set. The kind's native
@@ -192,7 +183,7 @@ export function draftReplacementEntry(
 }
 
 type ReplacementChange = Pick<WorkshopDraftReplacementEntry, 'type' | 'target'> & WorkshopEntryEdits<WorkshopEntryPatch> & Readonly<{
-  original: DraftReplacementOriginal;
+  original: ReplacementOriginal;
 }>;
 
 export function requireReplacementEvaluation(input: ReplacementChange, assetIds: ReadonlySet<string>) {

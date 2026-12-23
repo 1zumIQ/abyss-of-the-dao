@@ -8,7 +8,7 @@ import {
 import {
   isWorkshopEntryResourceKind,
   patchResourceSchema,
-  seedWorkshopEntryResourceMetadata,
+  workshopEntryResourceMetadata,
   type EntryContentResolver,
   type EntryContentResourceV1,
   type WorkshopEntryResourceContent,
@@ -19,7 +19,7 @@ import {
   trustedCatalogSnapshotDataSchemaV2,
   type TrustedCatalogSnapshotDataV2,
 } from '@daoyuan/domain/resolution/contracts';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import {
@@ -50,7 +50,7 @@ import { packageReleaseAuthoringSnapshotCodec } from '../published-authoring-sna
 
 /** The identity hash persisted envelopes use: SHA-256 of canonical JSON. */
 function canonicalJsonSha256(value: unknown): string {
-  return bytesToHex(sha256(utf8ToBytes(requireCanonicalJson(value))));
+  return bytesToHex(sha256(utf8ToBytes(canonicalizeJson(value))));
 }
 
 export const validationTestIds = Object.freeze({
@@ -334,7 +334,7 @@ export function createTestEntryContentStore() {
     /** Every stored object, for fixtures that seed object rows and private bytes. */
     objects: () => [...stored.values()],
     store(resource: EntryContentResourceV1) {
-      const canonical = requireCanonicalJson(resource);
+      const canonical = canonicalizeJson(resource);
       const hash = bytesToHex(sha256(utf8ToBytes(canonical)));
       const blobId = `sha256:${hash}`;
       resources.set(blobId, resource);
@@ -374,7 +374,7 @@ export function referenceTestEntries<Entry extends Readonly<{ type: string; oper
       type: entry.type,
       content: entry.content,
     } as unknown as WorkshopEntryResourceContent<WorkshopEntryResourceKind>;
-    const metadata = seedWorkshopEntryResourceMetadata(resource);
+    const metadata = workshopEntryResourceMetadata(resource);
     const source = store.store(resource as unknown as EntryContentResourceV1);
     const operation = entry.operation === undefined ? {} : { operation: entry.operation };
     return [entryId, entry.type === 'regex'

@@ -1,4 +1,4 @@
-import { CARD_MANIFEST_CORE_VERSIONS, injectionId, WORKSHOP_CHARACTER_POOL_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
+import { CARD_MANIFEST_CORE_VERSIONS, injectionId, isWorkshopCharacterPoolCoreVersion } from '@daoyuan/content/versioning/cards';
 import { componentOwners, builtinRegexes, builtinUids } from './generated';
 import jubaoqiankun from './preinstalled-dlcs/5.7.0/jubaoqiankun.json' with { type: 'json' };
 import taohuazhuozhuo from './preinstalled-dlcs/5.7.0/taohuazhuozhuo.json' with { type: 'json' };
@@ -60,7 +60,7 @@ export const builtinDlcs = cardBundles(BUNDLE_CORE_VERSION);
 export { injectionId };
 
 export function injectionForCard(version: string) {
-  return WORKSHOP_CHARACTER_POOL_CORE_VERSIONS.some(v => v === version)
+  return isWorkshopCharacterPoolCoreVersion(version)
     ? { packageId: injectionId, displayName: '创意工坊注入', version }
     : undefined;
 }

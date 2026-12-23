@@ -2,7 +2,6 @@ import 'server-only';
 
 export type WorkshopRbacFailureCode =
   | 'PROFILE_BANNED'
-  | 'FORBIDDEN'
   | 'TARGET_PROFILE_NOT_FOUND'
   | 'BOOTSTRAP_ALREADY_COMPLETED';
 

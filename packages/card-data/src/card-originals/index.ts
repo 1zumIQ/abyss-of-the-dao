@@ -17,9 +17,8 @@ import {
   projectWorkshopTavernObservableV2ToV1,
   projectWorkshopTavernRegexObservableV1,
   projectWorkshopTavernWorldbookObservableV2,
-  workshopTavernObservableHashPayloadV1,
+  workshopTavernObservableHashV1,
   workshopTavernObservedRegexSchemaV1,
-  type WorkshopTavernObservableEntryV1,
 } from '@daoyuan/domain/tavern';
 import {
   projectTavernOriginalToWorkshopEntryContent,
@@ -73,14 +72,6 @@ export type VerifiedCardOriginals = ReadonlyMap<string, WorkshopEntryPatchJson>;
 
 const EMPTY_ORIGINALS: VerifiedCardOriginals = new Map();
 
-async function observableHash(
-  entry: WorkshopTavernObservableEntryV1,
-  digest: CardOriginalsDigest,
-): Promise<string> {
-  const payload = encodeCanonicalJsonBytes(workshopTavernObservableHashPayloadV1(entry));
-  return `sha256:${await digest(payload)}`;
-}
-
 type BuiltinEntryOfSource<T extends CardSourceType> = Extract<
   CardBuiltinEntry,
   Readonly<{ sourceBinding: Readonly<{ sourceType: T }> }>
@@ -118,7 +109,7 @@ const VERIFY_SOURCE: { readonly [T in CardSourceType]: (
     };
     const observable = projectWorkshopTavernWorldbookObservableV2(written);
     return observable.kind === 'worldbook'
-      && await observableHash(projectWorkshopTavernObservableV2ToV1(observable), digest) === binding.tavernObservableHash;
+      && await workshopTavernObservableHashV1(projectWorkshopTavernObservableV2ToV1(observable), digest) === binding.tavernObservableHash;
   },
   async regex(entry, content, digest) {
     const binding = entry.sourceBinding;
@@ -143,7 +134,7 @@ const VERIFY_SOURCE: { readonly [T in CardSourceType]: (
       binding.sourceId,
       entry.defaultEnabled,
     ));
-    return await observableHash(projectWorkshopTavernRegexObservableV1(written), digest) === binding.tavernObservableHash;
+    return await workshopTavernObservableHashV1(projectWorkshopTavernRegexObservableV1(written), digest) === binding.tavernObservableHash;
   },
   async script(entry, content, digest) {
     const binding = entry.sourceBinding;

@@ -1,24 +1,23 @@
 'use client';
-import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+import { translate, type Locale } from '@daoyuan/i18n/core';
 import { messages } from './search-messages';
 
 import { useCallback } from 'react';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
 
-export function getDirectorySearchModes(locale: Locale = DEFAULT_LOCALE) {
+const DIRECTORY_SEARCH_MODES = ['brief', 'detailed'] as const;
+export type DirectorySearchMode = (typeof DIRECTORY_SEARCH_MODES)[number];
+
+export function getDirectorySearchModes(locale: Locale) {
   return [
-  { value: 'brief', label: translate(messages, locale, "directorySearchModes.basic"), description: translate(messages, locale, "directorySearchModes.searchWorkTitlesDescriptionsAndAuthors") },
-  { value: 'detailed', label: translate(messages, locale, "directorySearchModes.entries"), description: translate(messages, locale, "directorySearchModes.includeEntriesAsWellAsWorkTitlesDescriptionsAnd") },
-] as const;
+    { value: 'brief', label: translate(messages, locale, "directorySearchModes.basic"), description: translate(messages, locale, "directorySearchModes.searchWorkTitlesDescriptionsAndAuthors") },
+    { value: 'detailed', label: translate(messages, locale, "directorySearchModes.entries"), description: translate(messages, locale, "directorySearchModes.includeEntriesAsWellAsWorkTitlesDescriptionsAnd") },
+  ] as const satisfies readonly Readonly<{ value: DirectorySearchMode; label: string; description: string }>[];
 }
-
-export const DIRECTORY_SEARCH_MODES = getDirectorySearchModes();
-
-export type DirectorySearchMode = (typeof DIRECTORY_SEARCH_MODES)[number]['value'];
 
 export function useDirectorySearchMode() {
   const [searchMode, setMode] = useQueryState('searchMode',
-    parseAsStringLiteral(['brief', 'detailed'] as const).withDefault('brief'));
+    parseAsStringLiteral(DIRECTORY_SEARCH_MODES).withDefault('brief'));
   const setSearchMode = useCallback((mode: DirectorySearchMode) => { void setMode(mode); }, [setMode]);
   return { searchMode, setSearchMode };
 }

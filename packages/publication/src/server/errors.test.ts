@@ -30,7 +30,7 @@ describe('publication failure boundary', () => {
 
   it('does not copy a raw provider message into the durable failure', () => {
     const classified = classifyPublicationFailure(
-      'artifact_write',
+      'asset_copy',
       new Error(`token=${privateProviderToken} pathname=private/object`),
     );
 
@@ -106,7 +106,7 @@ describe('publication failure boundary', () => {
 
   it('classifies immutable object conflicts as non-retryable', () => {
     expect(classifyPublicationFailure(
-      'artifact_write',
+      'asset_copy',
       new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT'),
     ).failure).toEqual({
       code: 'PUBLICATION_OBJECT_IDENTITY_CONFLICT',

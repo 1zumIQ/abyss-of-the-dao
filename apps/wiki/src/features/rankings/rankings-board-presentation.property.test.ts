@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import type { ApplauseRankingsBoardData } from '@daoyuan/applause/application';
+import type { ApplauseRankingsBoardData } from '@/features/rankings/rankings-presentation';
 
 import { createBoardPresentation } from './rankings-board-presentation';
 
@@ -30,17 +30,17 @@ describe('rankings board presentation', () => {
           affiliation: '',
           images: imageTags.map((tags, position) => image(`/p/${index + 1}/${position}.webp`, tags)),
         }));
-        const board: ApplauseRankingsBoardData = { period, periodId, generatedAt: '2026-08-07T12:00:00.000Z', entries };
+        const board: ApplauseRankingsBoardData = { period, periodId, entries };
         const { tryResolveBoardPresentation } = createBoardPresentation({
           getVersionDataset: async () => ({ characters }) as never,
         });
 
-        const presentation = await tryResolveBoardPresentation(board);
+        const ranked = await tryResolveBoardPresentation(board);
 
         const shown = entries.filter(({ count }) => count > 0);
-        expect(presentation.entries.map(({ characterId, rank }) => [characterId, rank]))
+        expect(ranked.map(({ characterId, rank }) => [characterId, rank]))
           .toEqual(shown.map(({ characterId }, index) => [characterId, index + 1]));
-        for (const entry of presentation.entries) {
+        for (const entry of ranked) {
           const images = characters[entry.characterId - 1]!.images;
           const weekly = period === 'weekly'
             ? images.find(({ tags }) => tags.includes(`WIKI-${periodId}`))

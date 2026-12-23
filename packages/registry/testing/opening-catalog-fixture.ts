@@ -7,10 +7,8 @@ import {
 import { identifyReleaseDocument, releaseDocumentWireSchemaV2 } from '@daoyuan/domain/registry/release-document';
 import {
   decodeRegistryIndexWire,
-  encodeRegistryIndexWire,
-  identifyRegistryIndex,
+  encodeVerifiedRegistryIndex,
   registryIndexWireSchemaV3,
-  verifyRegistryIndexCanonicalBytes,
   type RegistryIndex,
   type VerifiedRegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
@@ -118,10 +116,9 @@ export async function publishOpeningCatalogIndex(
       return bytes;
     },
   }));
-  const canonical = await identifyRegistryIndex(encodeRegistryIndexWire({
+  const verifiedIndex = await encodeVerifiedRegistryIndex({
     ...index,
     openingDirectory: openingDirectoryLocator(directory),
-  }));
-  const verifiedIndex = await verifyRegistryIndexCanonicalBytes(canonical.bytes);
+  });
   return Object.freeze({ index: verifiedIndex.current, verifiedIndex, directory });
 }

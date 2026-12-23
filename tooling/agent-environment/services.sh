@@ -12,19 +12,43 @@ pid_file="$state_directory/development.pid"
 log_file="$state_directory/development.log"
 mkdir -p "$state_directory"
 
+# `<zone> <port>` lines from the table and offset rule the launcher itself uses.
+# Resolved only where ports matter: `stop` and `logs` work with any offset.
+zone_table=''
+
+load_zone_table() {
+  local node_command=node
+  # The pinned Node runs TypeScript directly; an older system Node may not.
+  if [[ -x node_modules/.bin/node ]]; then
+    node_command=node_modules/.bin/node
+  fi
+  zone_table="$("$node_command" --input-type=module --eval "
+    const { developmentPort, developmentZones } = await import('./packages/config/development-ports.ts');
+    try {
+      for (const zone of developmentZones) console.log(zone, developmentPort(zone, process.env));
+    } catch (error) {
+      console.error(error.message);
+      process.exitCode = 1;
+    }
+  ")" || agent_fail 'the development ports could not be resolved'
+}
+
+zone_names() {
+  local name
+  while read -r name _; do
+    printf '%s\n' "$name"
+  done <<<"$zone_table"
+}
+
 zone_port() {
-  local zone="$1"
-  local offset="${DAOYUAN_DEV_PORT_OFFSET:-0}"
-  local variable default
-  case "$zone" in
-    wiki) variable=DAOYUAN_WIKI_PORT; default=3000 ;;
-    workshop) variable=DAOYUAN_WORKSHOP_PORT; default=3001 ;;
-    scripts) variable=DAOYUAN_SCRIPTS_PORT; default=3002 ;;
-    check-ip) variable=DAOYUAN_CHECK_IP_PORT; default=3003 ;;
-    notifications) variable=DAOYUAN_NOTIFICATIONS_PORT; default=3004 ;;
-    *) agent_fail "unknown zone: $zone" ;;
-  esac
-  printf '%s\n' "${!variable:-$((default + offset))}"
+  local name port
+  while read -r name port; do
+    if [[ "$name" == "$1" ]]; then
+      printf '%s\n' "$port"
+      return 0
+    fi
+  done <<<"$zone_table"
+  agent_fail "unknown zone: $1"
 }
 
 zone_origin() {
@@ -89,6 +113,7 @@ process_tree() {
 }
 
 start_services() {
+  load_zone_table
   local clean=false
   local -a zones=()
   local argument
@@ -97,16 +122,18 @@ start_services() {
       --) ;;
       --clean) clean=true ;;
       --zone=*) zones+=("${argument#--zone=}") ;;
-      --zone) agent_fail 'use --zone=<wiki|workshop|scripts|check-ip|notifications>' ;;
+      --zone) agent_fail "use --zone=<$(zone_names | paste -s -d '|' -)>" ;;
       *) agent_fail "unknown start option: $argument" ;;
     esac
   done
+  local zone pid started_pid=''
   if ((${#zones[@]} == 0)); then
-    zones=(wiki workshop scripts check-ip notifications)
+    while read -r zone; do
+      zones+=("$zone")
+    done < <(zone_names)
   fi
 
   local -a arguments=()
-  local zone pid started_pid=''
   for zone in "${zones[@]}"; do
     zone_port "$zone" >/dev/null
     arguments+=("--zone=$zone")
@@ -186,12 +213,13 @@ case "${1:-}" in
     stop_services
     ;;
   status)
+    load_zone_table
     if pid="$(running_pid)"; then
       printf 'launcher PID %s; log %s\n' "$pid" "$log_file"
     else
       printf 'no managed launcher; log %s\n' "$log_file"
     fi
-    for zone in wiki workshop scripts check-ip notifications; do
+    for zone in $(zone_names); do
       if zone_ready "$zone"; then
         printf '%s ready %s\n' "$zone" "$(zone_origin "$zone")"
       else

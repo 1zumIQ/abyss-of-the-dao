@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { isReturnedToCaller } from '@daoyuan/monitoring/entry';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { DAOYUAN_FAILURE_TAGS, isReportingEnvironment } from '@daoyuan/monitoring/failure-reference';
 import { readInvocationFacts } from '@daoyuan/monitoring/invocation';
@@ -63,4 +64,26 @@ export function cloudflareServerSentryOptions(
         },
         beforeBreadcrumb: () => null,
       };
+}
+
+/** An entry's Sentry options, built from the Worker's environment. */
+export type CloudflareSentryOptions = (environment: unknown) => CloudflareOptions;
+
+/**
+ * The Sentry options of an entrypoint or Durable Object: a failure that goes
+ * back to the caller owning the operation, which reports it (an entrypoint
+ * method or fetch, an object's RPC method), drops the event the SDK captures
+ * for it (`handled: false`, with no record or failure ID). Reports the entry
+ * makes itself are sent as before.
+ */
+export function callerReportedSentryOptions(options: CloudflareSentryOptions): CloudflareSentryOptions {
+  return (environment) => {
+    const base = options(environment);
+    return {
+      ...base,
+      beforeSend: (event, hint) => (isReturnedToCaller(hint.originalException) || base.beforeSend === undefined
+        ? null
+        : base.beforeSend(event, hint)),
+    };
+  };
 }

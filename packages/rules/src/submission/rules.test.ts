@@ -1,11 +1,11 @@
-import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
+import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import { describe, expect, it } from 'vitest';
 import { OPENING_PARAGRAPH_MAX_LENGTH, OPENING_PRESET_MAX_BYTES, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
 
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import { materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 
-import { packageLocator } from './findings';
+import { packageLocator, readmeLocator } from './findings';
 import { analyzeSnapshotResourceReferences } from './resource-analysis';
 import {
   archiveClosureRule,
@@ -67,6 +67,15 @@ describe('active Workshop validation rules', () => {
     expect(analyzeSnapshotResourceReferences(deepFreeze(separatelyReadSnapshot))).toEqual({
       findings: [], referencedAssetIds: new Set(Object.keys(draft.assets)), complete: true,
     });
+  });
+
+  it('reports Markdown its parser cannot read as a finding on that text', async () => {
+    const draft = createValidValidationDraft();
+    // Quotes nested past the parser's stack; authors can save any README text.
+    draft.readme = `${'>'.repeat(20_000)} [Snow](./assets/snow.webp)`;
+    const findings = await resourceReferencesRule.evaluate(createValidValidationSnapshot({ draft }));
+
+    expect(findings).toContainEqual(expect.objectContaining({ code: 'readme_parse_failed', locator: readmeLocator() }));
   });
 
   it('reanalyzes a mutable snapshot after its resource references change', () => {
@@ -234,7 +243,7 @@ describe('active Workshop validation rules', () => {
                 ...entry.content.worldbook.extensions,
                 match_whole_words: true,
               },
-              keys: Array.from({ length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 }, (_, index) => `key-${index}`),
+              keys: Array.from({ length: WORKSHOP_CONTENT_LIMITS.keywords + 1 }, (_, index) => `key-${index}`),
             },
           },
         },
@@ -248,7 +257,7 @@ describe('active Workshop validation rules', () => {
             runOnEdit: false,
             findRegex: 'x',
             trimStrings: Array.from(
-              { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 },
+              { length: WORKSHOP_CONTENT_LIMITS.keywords + 1 },
               (_, index) => `trim-${index}`,
             ),
             replaceString: 'y',

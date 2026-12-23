@@ -1,10 +1,8 @@
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import postcss from 'postcss';
-import tailwindcss from '@tailwindcss/postcss';
+import { compileFixtureStyles } from '@daoyuan/config/testing/browser-fixture';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -18,10 +16,9 @@ export async function startWikiModalOverlaysServer() {
     outfile: '/tmp/wiki-modal-overlays-client.js', tsconfig: 'tsconfig.json', jsx: 'automatic',
     define: { 'process.env.NODE_ENV': '"development"', 'process.env': '{}' },
   });
-  const globalsPath = `${root}apps/wiki/src/app/globals.css`;
-  const styles = await postcss([tailwindcss()]).process(await readFile(globalsPath, 'utf8'), { from: globalsPath });
+  const styles = await compileFixtureStyles(new URL('../../apps/wiki/src/app/globals.css', import.meta.url));
   const assets = new Map(client.outputFiles.map((file) => [`/${file.path.split('/').at(-1)}`, file.text]));
-  assets.set('/wiki-modal-overlays-client.css', styles.css);
+  assets.set('/wiki-modal-overlays-client.css', styles);
   const server = createServer((request, response) => {
     const path = new URL(request.url ?? '/', 'http://fixture.invalid').pathname;
     response.writeHead(200, { 'Content-Type': `${path.endsWith('.css') ? 'text/css' : path.endsWith('.js') ? 'text/javascript' : 'text/html'}; charset=utf-8` });

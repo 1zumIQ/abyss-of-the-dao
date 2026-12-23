@@ -11,18 +11,18 @@ import {
 import {
   MAX_REVIEW_PRESENCE_REVIEWERS,
   REVIEW_PRESENCE_WINDOW_SECONDS,
-  reviewPresenceReviewersSchemaV1,
   reviewSubmissionIdSchema,
   reviewSubmissionPresenceSchemaV1,
   type ReviewSubmissionPresenceV1,
 } from '@daoyuan/review/domain';
-import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import { hasWorkshopReviewCapability, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { and, eq, isNull, or, sql, type SQL } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-import { allowedReviewPackageTypes, reviewFailure } from './review-access';
+import { reviewFailure } from './review-access';
+import { submissionWorkflowJoin } from './waiting-submissions';
 
 /** A presence row still counts while its last heartbeat is inside the window. */
 const presenceIsCurrent = sql`${workshopReviewPresence.lastSeenAt}
@@ -58,10 +58,6 @@ export function presentReviewersSql(exceptProfileId?: string): SQL<unknown> {
   ), '[]'::json)`;
 }
 
-function decodePresentReviewers(raw: unknown) {
-  return reviewPresenceReviewersSchemaV1.parse(raw);
-}
-
 /**
  * Records which reviewer has which waiting submission open. A heartbeat renews the viewer's row,
  * deletes the expired rows of that submission and of that viewer, and returns the other reviewers
@@ -86,15 +82,12 @@ export function createDrizzleWorkshopReviewPresenceOperations() {
           eq(workshopPackages.packageRecordId, workshopSubmissions.packageRecordId),
         ).innerJoin(
           workshopPackageVersionWorkflows,
-          and(
-            eq(workshopPackageVersionWorkflows.workItemId, workshopSubmissions.workItemId),
-            eq(workshopPackageVersionWorkflows.packageRecordId, workshopSubmissions.packageRecordId),
-          ),
+          submissionWorkflowJoin,
         ).where(and(
           eq(workshopSubmissions.submissionId, submissionId),
           isNull(workshopPackages.deletedAt),
         )));
-        if (!submission || !allowedReviewPackageTypes(actor).includes(submission.packageType)) {
+        if (!submission || !hasWorkshopReviewCapability(actor, submission.packageType)) {
           throw reviewFailure('SUBMISSION_NOT_FOUND');
         }
 
@@ -121,9 +114,7 @@ export function createDrizzleWorkshopReviewPresenceOperations() {
         const [row] = yield* awaitPort(transaction.select({
           others: presentReviewersSql(actor.profileId),
         }).from(workshopSubmissions).where(eq(workshopSubmissions.submissionId, submissionId)));
-        return reviewSubmissionPresenceSchemaV1.parse({
-          others: decodePresentReviewers(row?.others ?? []),
-        });
+        return reviewSubmissionPresenceSchemaV1.parse({ others: row?.others ?? [] });
       }));
     },
 

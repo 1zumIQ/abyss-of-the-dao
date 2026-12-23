@@ -38,9 +38,12 @@ type CleanupItem = Omit<
   | Omit<WorkshopPublicationCleanupItemV2, 'cleanupBatchId'>
   | Omit<WorkshopScriptReviewReportCleanupItemV2, 'packageRecordId'>;
 
-type CleanupLane = 'uploads' | 'privateObjects' | 'publications' | 'scriptReviewReports';
-
 /** The lanes in the order the summary and the page show them. */
+export const CLEANUP_LANES = ['uploads', 'publications', 'privateObjects', 'scriptReviewReports'] as const;
+
+export type CleanupLane = (typeof CLEANUP_LANES)[number];
+
+/** Each lane's section, which its summary card links to. */
 const cleanupLaneIds = {
   uploads: 'cleanup-uploads',
   publications: 'cleanup-publications',
@@ -85,7 +88,7 @@ export function CleanupLaneSummary({
   const titles = useCleanupLaneTitles();
   return (
     <nav aria-label={translateCopy("cleanuplanes.label")} className="c-admin-lanes">
-      {(Object.keys(cleanupLaneIds) as CleanupLane[]).map((lane) => {
+      {CLEANUP_LANES.map((lane) => {
         const page = lanes[lane];
         const oldest = page ? Math.max(0, ...page.items.map((item) => item.overdueMilliseconds)) : 0;
         // A lane that records failures counts the failing items; the others say how late the oldest is.

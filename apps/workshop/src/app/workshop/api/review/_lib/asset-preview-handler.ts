@@ -1,14 +1,10 @@
 import 'server-only';
 
-import { assetIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { rejectMissingWorkshopActor } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   workshopReadOnlyRequestIdentity,
 } from '@/app/workshop/_lib/read-only-request-identity';
-import {
-  WorkshopReviewProtocolSchemaVersion,
-  getReviewAssetPreviewCommandSchemaV1,
-} from '@daoyuan/review/domain';
+import { reviewAssetPreviewParametersSchema } from '@daoyuan/review/domain';
 import {
   createWorkshopReviewAssetPreviewPort,
 } from '@daoyuan/review/server/asset-preview';
@@ -24,8 +20,7 @@ import {
   unwrapReviewPersistence,
 } from '@daoyuan/review/server/review-access';
 import {
-  WORKSHOP_API_NO_STORE_HEADERS,
-  hasNoQueryParameters,
+  WORKSHOP_PRIVATE_SOURCE_HEADERS,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import { createWorkshopBlobReadPlatform } from '#workshop/provider/blob-read';
@@ -39,14 +34,8 @@ import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
-
-const submissionAssetParametersSchema = getReviewAssetPreviewCommandSchemaV1.shape.data;
-
-const REVIEW_PREVIEW_HEADERS = Object.freeze({
-  ...WORKSHOP_API_NO_STORE_HEADERS,
-  'Content-Security-Policy': "default-src 'none'; sandbox",
-  'Cross-Origin-Resource-Policy': 'same-origin',
-} satisfies Readonly<Record<string, string>>);
+import { hasNoQueryParameters } from '@daoyuan/http/request-body';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 type DynamicParameters = Readonly<Record<string, string | string[]>>;
 
@@ -58,16 +47,12 @@ export function workshopReviewAssetPreviewHttpHandler(
   params: Promise<DynamicParameters>,
 ): Promise<Response> {
   return runPromise(Effect.gen(function* () {
-    if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+    if (!isWorkshopZoneEnabled(process.env)) {
       return workshopReviewHttpError('NOT_FOUND');
     }
-    const parameters = yield* readWorkshopRouteParameters(params, submissionAssetParametersSchema);
+    const parameters = yield* readWorkshopRouteParameters(params, reviewAssetPreviewParametersSchema);
     if (!parameters) return workshopReviewHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
-    const command = getReviewAssetPreviewCommandSchemaV1.parse({
-      schemaVersion: WorkshopReviewProtocolSchemaVersion,
-      data: parameters,
-    });
 
     return yield* portStep(() => respondWorkshopRoute('review', Effect.gen(function* () {
       const prepared = yield* portStep(() => workshopReadOnlyRequestIdentity.withReadOnlyActor(
@@ -78,14 +63,14 @@ export function workshopReviewAssetPreviewHttpHandler(
           const submission = yield* portStep(() => readReviewSubmissionAccess(
             readPersistence,
             transaction,
-            command.data.submissionId,
+            parameters.submissionId,
           ));
           requireVisibleReviewAccess(actor, submission);
           return unwrapReviewPersistence(
             (yield* portStep(() => assetPersistence.readSubmissionAsset(
               transaction,
               submission,
-              assetIdSchema.parse(command.data.assetId),
+              parameters.assetId,
             ))),
           );
         })),
@@ -104,7 +89,7 @@ export function workshopReviewAssetPreviewHttpHandler(
       }));
       return new Response(preview.stream, {
         headers: {
-          ...REVIEW_PREVIEW_HEADERS,
+          ...WORKSHOP_PRIVATE_SOURCE_HEADERS,
           'Content-Type': preview.metadata.contentType,
           'Content-Length': String(preview.metadata.size),
         },

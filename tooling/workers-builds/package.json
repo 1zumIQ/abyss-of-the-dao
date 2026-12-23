@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@daoyuan/effect-kit": "workspace:*",
+    "dotenv": "catalog:",
     "effect": "catalog:",
     "jsonc-parser": "catalog:",
     "typescript": "catalog:",

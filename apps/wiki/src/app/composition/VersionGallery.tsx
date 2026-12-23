@@ -1,6 +1,5 @@
 import 'server-only';
 
-import type { Route } from 'next';
 import type { LocalizedText } from '@daoyuan/i18n/core';
 import { getPreviousBeijingWeekId } from '@daoyuan/applause/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
@@ -11,6 +10,7 @@ import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessi
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { rankingsBoardPath } from '@/features/rankings/rankings-presentation';
 
 export type VersionGalleryProps = {
   version: VersionKey;
@@ -26,9 +26,7 @@ export function VersionGallery({
       portStep(() => loadVersionGalleryData(version)),
       portStep(() => loadCatalogSearchSession(version)),
     ], { concurrency: 'unbounded' });
-    const latestRankingsHref = (
-      `/applause/rankings/weekly/${getPreviousBeijingWeekId(new Date())}`
-    ) as Route;
+    const latestRankingsHref = rankingsBoardPath('weekly', getPreviousBeijingWeekId(new Date()));
 
     return (
       <CatalogSearchSessionProvider session={searchSession}>

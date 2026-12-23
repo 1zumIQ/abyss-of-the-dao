@@ -1,3 +1,4 @@
+import { availableParallelism, cpus, loadavg, totalmem } from 'node:os';
 import { z } from 'zod';
 
 // A run must contain every interaction, even when none of them produced a long task.
@@ -137,9 +138,24 @@ function resourceStats(values: readonly number[]) {
   return { median: median(values), min: Math.min(...values), max: Math.max(...values) };
 }
 
-export function formatBenchmarkRange(values: readonly number[]): string {
-  const { median, min, max } = resourceStats(values);
+/** Median [min–max], as every benchmark table prints it. */
+export function formatBenchmarkStats({ median, min, max }: Readonly<{ median: number; min: number; max: number }>): string {
   return `${median.toFixed(1)} [${min.toFixed(1)}–${max.toFixed(1)}]`;
+}
+
+export function formatBenchmarkRange(values: readonly number[]): string {
+  return formatBenchmarkStats(resourceStats(values));
+}
+
+/** The host facts a benchmark records; call it before the first run, so the load is the one at the start. */
+export function hostEvidence() {
+  return {
+    platform: `${process.platform} ${process.arch}`,
+    cpu: cpus()[0]?.model ?? null,
+    availableParallelism: availableParallelism(),
+    totalMemoryMiB: Math.round(totalmem() / 1024 / 1024),
+    loadAverageAtStart: loadavg(),
+  };
 }
 
 /** Summarize optional browser CPU and memory samples without changing timing rows. */

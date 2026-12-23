@@ -4,10 +4,7 @@ import {
   MODAL_ASSET_SCHEMA_VERSION,
   wikiModalAssetCodecV4,
 } from '@daoyuan/content/modal/asset';
-import {
-  modalAssetCodecV4,
-  workshopModalAssetCodecV4,
-} from './index';
+import { workshopModalAssetCodecV4 } from './index';
 
 const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 
@@ -96,9 +93,9 @@ function wikiData() {
 }
 
 describe('ModalAsset v4', () => {
-  it('encodes both discriminated surface branches under one current envelope', () => {
-    const wiki = modalAssetCodecV4.encode(wikiData());
-    const workshop = modalAssetCodecV4.encode({
+  it('encodes both surface branches under one envelope version', () => {
+    const wiki = wikiModalAssetCodecV4.encode(wikiData());
+    const workshop = workshopModalAssetCodecV4.encode({
       type: 'workshop',
       packageId: 'dlc:daoyuan.cloud_guest',
       version: '1.2.0',
@@ -108,15 +105,14 @@ describe('ModalAsset v4', () => {
     });
 
     expect(wiki.schemaVersion).toBe(MODAL_ASSET_SCHEMA_VERSION);
-    expect(modalAssetCodecV4.decode(wiki).data.type).toBe('wiki');
-    expect(modalAssetCodecV4.decode(workshop).data.type).toBe('workshop');
+    expect(workshop.schemaVersion).toBe(MODAL_ASSET_SCHEMA_VERSION);
     expect(workshopModalAssetCodecV4.decode(workshop).data.document.displayName)
       .toBe('云海访客');
   });
 
   it('keeps branch readers and schema lineage fail closed', () => {
-    const wiki = modalAssetCodecV4.encode(wikiData());
-    const workshop = modalAssetCodecV4.encode({
+    const wiki = wikiModalAssetCodecV4.encode(wikiData());
+    const workshop = workshopModalAssetCodecV4.encode({
       type: 'workshop',
       packageId: 'dlc:daoyuan.cloud_guest',
       version: '1.2.0',
@@ -127,13 +123,13 @@ describe('ModalAsset v4', () => {
 
     expect(() => workshopModalAssetCodecV4.decode(wiki)).toThrow(zodIssue(['data', 'type'], 'invalid_value'));
     expect(() => wikiModalAssetCodecV4.decode(workshop)).toThrow(zodIssue(['data', 'type'], 'invalid_value'));
-    expect(() => modalAssetCodecV4.decode({ ...wiki, schemaVersion: 3 })).toThrow(zodIssue(['schemaVersion'], 'invalid_value'));
-    expect(() => modalAssetCodecV4.decode({ ...wiki, schemaVersion: 5 })).toThrow(zodIssue(['schemaVersion'], 'invalid_value'));
-    expect(() => modalAssetCodecV4.decode({
+    expect(() => workshopModalAssetCodecV4.decode({ ...workshop, schemaVersion: 3 })).toThrow(zodIssue(['schemaVersion'], 'invalid_value'));
+    expect(() => workshopModalAssetCodecV4.decode({ ...workshop, schemaVersion: 5 })).toThrow(zodIssue(['schemaVersion'], 'invalid_value'));
+    expect(() => workshopModalAssetCodecV4.decode({
       ...workshop,
       data: { ...workshop.data, entryType: 'regex' },
     })).toThrow(zodIssue(['data', 'entryType'], 'invalid_value'));
-    expect(modalAssetCodecV4.decode({
+    expect(workshopModalAssetCodecV4.decode({
       ...workshop,
       data: { ...workshop.data, unexpected: true },
     }).data).not.toHaveProperty('unexpected');
@@ -145,7 +141,7 @@ describe('ModalAsset v4', () => {
       ...document,
       images: [{ ...document.images[0]!, width: 800, height: 1200 }],
     };
-    const encoded = modalAssetCodecV4.encode({
+    const encoded = workshopModalAssetCodecV4.encode({
       type: 'workshop',
       packageId: 'dlc:daoyuan.cloud_guest',
       version: '1.2.0',
@@ -167,7 +163,7 @@ describe('ModalAsset v4', () => {
         },
       },
     };
-    expect(() => modalAssetCodecV4.decode(halfPair)).toThrow(zodIssue(['data', 'document', 'images', 0], 'custom'));
+    expect(() => workshopModalAssetCodecV4.decode(halfPair)).toThrow(zodIssue(['data', 'document', 'images', 0], 'custom'));
 
     const outOfRange = {
       ...encoded,
@@ -179,6 +175,6 @@ describe('ModalAsset v4', () => {
         },
       },
     };
-    expect(() => modalAssetCodecV4.decode(outOfRange)).toThrow(zodIssue(['data', 'document', 'images', 0, 'width'], 'too_small'));
+    expect(() => workshopModalAssetCodecV4.decode(outOfRange)).toThrow(zodIssue(['data', 'document', 'images', 0, 'width'], 'too_small'));
   });
 });

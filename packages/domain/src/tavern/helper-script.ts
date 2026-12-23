@@ -7,6 +7,7 @@ import {
 import type { WorkshopControlledBody } from '@daoyuan/domain/entry-content';
 import { scriptButtonSchemaV1, scriptEntrySchemaV1, workshopScriptDataSchemaV1, type ScriptEntryV1 } from '@daoyuan/domain/entry-content/kind-content';
 import { assertStrictJson } from '@daoyuan/schema/canonical-json';
+import { codeUnitCut } from '@daoyuan/schema/text';
 import { boundedIdentifierSchema, isNativeRecord, sameHostValue } from './host-primitives';
 
 /**
@@ -72,6 +73,18 @@ const tavernHelperScriptExportSchemaV1 = z.object({
     button: z.boolean().default(true),
   }).default({ data: true, button: true }),
 });
+
+/** Fields of the nested native objects, which importers report on like the top-level ones. */
+export const TAVERN_HELPER_SCRIPT_EXPORT_NESTED_FIELDS_V1: Readonly<
+  Record<'button' | 'buttons' | 'export_with', ReadonlySet<string>>
+> = (() => {
+  const button = tavernHelperScriptExportSchemaV1.shape.button.unwrap().shape;
+  return {
+    button: new Set(Object.keys(button)),
+    buttons: new Set(Object.keys(button.buttons.unwrap().element.shape)),
+    export_with: new Set(Object.keys(tavernHelperScriptExportSchemaV1.shape.export_with.unwrap().shape)),
+  };
+})();
 
 /**
  * Reads one exported Tavern Helper script. Folders are rejected rather than
@@ -225,8 +238,9 @@ export function parseTavernHelperNativeScriptV1(input: unknown): TavernHelperNat
 function readableScriptText(value: unknown, limit: number): string | null {
   if (value === undefined || typeof value === 'object' || typeof value === 'function') return null;
   const parsed = readableTextSchema.safeParse(value);
-  return parsed.success ? parsed.data.replace(/[\p{Cc}\p{Cs}]/gu, '').slice(0, limit)
-    .replace(/[\ud800-\udbff]$/u, '') : null;
+  if (!parsed.success) return null;
+  const text = parsed.data.replace(/[\p{Cc}\p{Cs}]/gu, '');
+  return text.slice(0, codeUnitCut(text, limit));
 }
 
 /** Only top-level scripts are writable. All other IDs still occupy the namespace. */

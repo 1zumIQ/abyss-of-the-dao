@@ -25,9 +25,16 @@ function stagesFor(content: string) {
   const views = new Map<string, string>();
   return createScriptReviewToolStages<string>({
     persistence: {
-      readSubmissionScripts: async () => ({
+      readSubmissionReviewSubject: async () => ({
         ok: true,
-        value: async () => ({ ok: true, value: [{ entryId, content }] }),
+        value: async () => ({
+          ok: true,
+          value: {
+            summary: '',
+            readme: null,
+            scripts: [{ entryId, name: '', enabled: true, info: '', content, buttons: { enabled: false, buttons: [] }, data: {} }],
+          },
+        }),
       }),
     },
     runTransaction: (operation) => operation('transaction'),

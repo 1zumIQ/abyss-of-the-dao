@@ -8,7 +8,6 @@ export {
   termIndexDataSchema,
   termRecordSchema,
   type TermIndex,
-  type TermKind,
   type TermRecord,
 } from './term-index-codec';
 export { markdownPlainTextSummary } from './markdown-summary';

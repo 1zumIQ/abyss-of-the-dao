@@ -3,24 +3,20 @@ import { z } from 'zod';
 
 import { MANAGED_IMAGE_OG_PROFILE_KEY } from '@daoyuan/content/images';
 
-import { WORKSHOP_UUID_V7_SOURCE } from './index';
+import {
+  RELEASE_DIRECTORY,
+  RELEASE_VERSION,
+  SHA256,
+  WORKSHOP_PACKAGE_IMAGE_PATHNAME_PATTERN,
+  WORKSHOP_RELEASE_IMAGE_PATHNAME_PATTERN,
+  whole,
+} from './release-pathname-grammar';
 
 /**
  * The pathnames of a published release's objects, relative to the public
- * store: its ReleaseDocument, its signed artifact and its images. Every
- * pattern and schema that recognizes these pathnames takes its grammar from
- * here. A package record is a lowercase UUIDv7, a release version a stable
- * SemVer core without leading zeros, and an image is named by its lowercase
- * SHA-256.
+ * store: its ReleaseDocument, its signed artifact and its images, over the
+ * grammar in `release-pathname-grammar.ts`.
  */
-const RELEASE_VERSION = '(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)';
-const SHA256 = '[0-9a-f]{64}';
-const PACKAGE_DIRECTORY = `packages/(?<packageRecordId>${WORKSHOP_UUID_V7_SOURCE})`;
-const RELEASE_DIRECTORY = `${PACKAGE_DIRECTORY}/releases/(?<version>${RELEASE_VERSION})`;
-
-function whole(source: string): RegExp {
-  return new RegExp(`^${source}$`, 'u');
-}
 
 /**
  * `packages/<packageRecordId>/releases/<version>/release-document.json`, with
@@ -34,6 +30,27 @@ export const WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN = whole(`${RELEASE_DIREC
  */
 export const WORKSHOP_RELEASE_ARTIFACT_PATHNAME_PATTERN = whole(`${RELEASE_DIRECTORY}/artifact\\.dymod`);
 
+type ReleaseIdentity = Readonly<{ packageRecordId: string; version: string }>;
+
+/**
+ * The pathnames the patterns recognize, from a release its caller has already
+ * validated. A Registry Index formats thousands of them, so they check nothing.
+ */
+export function workshopReleaseDocumentPathname({ packageRecordId, version }: ReleaseIdentity): string {
+  return `packages/${packageRecordId}/releases/${version}/release-document.json`;
+}
+
+export function workshopReleaseArtifactPathname({ packageRecordId, version }: ReleaseIdentity): string {
+  return `packages/${packageRecordId}/releases/${version}/artifact.dymod`;
+}
+
+/** An image in the immutable V1 layout, keyed by its release. */
+export function workshopReleaseKeyedAssetPathname(
+  { packageRecordId, version, sha256 }: ReleaseIdentity & Readonly<{ sha256: string }>,
+): string {
+  return `packages/${packageRecordId}/releases/${version}/assets/${sha256}.webp`;
+}
+
 const lowercaseUuidV7Schema = z.uuidv7().refine(
   (value) => value === value.toLowerCase(),
   'Package record ID must be a lowercase UUIDv7',
@@ -46,8 +63,6 @@ export const workshopReleaseVersionSchema = z.string().regex(whole(RELEASE_VERSI
 );
 
 const lowercaseSha256Schema = z.string().regex(whole(SHA256));
-
-const workshopDymodReleaseAssetPathnamePattern = whole(`${RELEASE_DIRECTORY}/assets/(?<sha256>${SHA256})\\.webp`);
 
 export const workshopDymodReleaseAssetIdentitySchemaV1 = z.strictObject({
   packageRecordId: lowercaseUuidV7Schema,
@@ -88,7 +103,7 @@ function releaseAssetPathname<Identity extends object>(
 }
 
 const releaseKeyed = releaseAssetPathname(
-  workshopDymodReleaseAssetPathnamePattern, workshopDymodReleaseAssetIdentitySchemaV1, 'V1',
+  WORKSHOP_RELEASE_IMAGE_PATHNAME_PATTERN, workshopDymodReleaseAssetIdentitySchemaV1, 'V1',
 );
 export const workshopDymodReleaseAssetPathnameSchemaV1 = releaseKeyed.pathname;
 export const parseWorkshopDymodReleaseAssetPathnameV1 = releaseKeyed.identity.parse;
@@ -96,12 +111,8 @@ export const parseWorkshopDymodReleaseAssetPathnameV1 = releaseKeyed.identity.pa
 export function buildWorkshopDymodReleaseAssetPathnameV1(
   input: WorkshopDymodReleaseAssetIdentityV1,
 ): string {
-  const { packageRecordId, version, sha256 } =
-    workshopDymodReleaseAssetIdentitySchemaV1.parse(input);
-  return `packages/${packageRecordId}/releases/${version}/assets/${sha256}.webp`;
+  return workshopReleaseKeyedAssetPathname(workshopDymodReleaseAssetIdentitySchemaV1.parse(input));
 }
-
-const workshopDymodReleaseAssetPathnamePatternV2 = whole(`${PACKAGE_DIRECTORY}/assets/(?<sha256>${SHA256})\\.webp`);
 
 /**
  * V2 keys a published image by its package and content alone, so every release
@@ -115,7 +126,7 @@ export type WorkshopDymodReleaseAssetIdentityV2 = z.infer<
 >;
 
 const packageShared = releaseAssetPathname(
-  workshopDymodReleaseAssetPathnamePatternV2, workshopDymodReleaseAssetIdentitySchemaV2, 'V2',
+  WORKSHOP_PACKAGE_IMAGE_PATHNAME_PATTERN, workshopDymodReleaseAssetIdentitySchemaV2, 'V2',
 );
 export const workshopDymodReleaseAssetPathnameSchemaV2 = packageShared.pathname;
 export const parseWorkshopDymodReleaseAssetPathnameV2 = packageShared.identity.parse;

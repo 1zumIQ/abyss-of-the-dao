@@ -18,6 +18,7 @@ import type { WorkshopAuthoringAssetDescriptorV1 } from '@daoyuan/editor/authori
 import { WorkshopAuthoringApiError } from '../../failures';
 
 import { EntryImagePicker } from './EntryImagePicker';
+import { messages as assetMessages } from '../assets/messages';
 import { messages } from './messages';
 
 // Tooltips measure their trigger; jsdom has no ResizeObserver.
@@ -30,9 +31,11 @@ vi.stubGlobal('ResizeObserver', ResizeObserverStub);
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
+const tAssets = (key: keyof typeof assetMessages.en, parameters?: MessageParameters) =>
+  translate(assetMessages, 'en', key, parameters);
 const changeImageDialog = t('fields.changeImage');
-const dropZone = new RegExp(t('fields.pickerDropOne'), 'u');
-const useImage = t('fields.pickerUseImage');
+const dropZone = new RegExp(tAssets('imagepicker.dropImage'), 'u');
+const useImage = tAssets('imagepicker.useThisImage');
 const close = translate(uiMessages, 'en', 'close');
 // @daoyuan/ui keeps the diagnostics catalog private to its CopyErrorButton.
 const copyError = 'Copy error';
@@ -112,7 +115,7 @@ describe('EntryImagePicker library', () => {
   it('starts with the search focused and the current image selected', async () => {
     const { alpha, beta } = await openPicker();
 
-    expect(screen.getByRole('searchbox', { name: t('fields.pickerSearchLabel') })).toHaveFocus();
+    expect(screen.getByRole('searchbox', { name: tAssets('imagepicker.searchLabel') })).toHaveFocus();
     expect(beta).toHaveAttribute('aria-selected', 'true');
     expect(beta).toHaveAttribute('tabindex', '0');
     expect(alpha).toHaveAttribute('tabindex', '-1');
@@ -147,9 +150,9 @@ describe('EntryImagePicker library', () => {
     expect(within(dialog).getByText('night')).toHaveClass('c-theme-tag');
 
     fireEvent.change(within(dialog).getByRole('searchbox'), { target: { value: '' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: t('fields.pickerFilterNew') }));
+    fireEvent.click(within(dialog).getByRole('button', { name: tAssets('imagepicker.newInDraft') }));
     expect(within(dialog).queryByRole('option', { name: /Gamma/u })).not.toBeInTheDocument();
-    expect(within(dialog).getByText(t('fields.pickerCountSome', { value1: '2', value2: '3' }))).toBeInTheDocument();
+    expect(within(dialog).getByText('2 / 3')).toBeInTheDocument();
   });
 
   it('folds a folder group in place at once when motion is reduced', async () => {
@@ -157,10 +160,10 @@ describe('EntryImagePicker library', () => {
     vi.stubGlobal('matchMedia', matchMedia);
     const { dialog } = await openPicker();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: t('fields.pickerCollapse', { value1: 'characters/snow' }) }));
+    fireEvent.click(within(dialog).getByRole('button', { name: tAssets('imagegroups.collapse', { folder: 'characters/snow' }) }));
 
     expect(within(dialog).queryByRole('option', { name: /Gamma/u })).not.toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: t('fields.pickerExpand', { value1: 'characters/snow' }) }))
+    expect(within(dialog).getByRole('button', { name: tAssets('imagegroups.expand', { folder: 'characters/snow' }) }))
       .toHaveAttribute('aria-expanded', 'false');
     vi.unstubAllGlobals();
     vi.stubGlobal('ResizeObserver', ResizeObserverStub);
@@ -290,7 +293,7 @@ describe('EntryImagePicker uploads', () => {
       new File(['one'], 'one.png', { type: 'image/png' }),
       new File(['two'], 'two.png', { type: 'image/png' }),
     ];
-    fireEvent.drop(within(dialog).getByRole('button', { name: new RegExp(t('fields.pickerDrop'), 'u') }), {
+    fireEvent.drop(within(dialog).getByRole('button', { name: new RegExp(tAssets('imagepicker.dropImages'), 'u') }), {
       dataTransfer: { files },
     });
 

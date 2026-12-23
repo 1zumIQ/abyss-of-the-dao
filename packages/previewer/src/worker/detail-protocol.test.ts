@@ -19,7 +19,6 @@ function detail() {
     version: VERSION,
     availability: 'yanked' as const,
     entry: {
-      detailId: ENTRY_ID,
       entryId: ENTRY_ID,
       kind: 'regex' as const,
       title: '详情协议测试正则',
@@ -30,10 +29,6 @@ function detail() {
       proposedEnabled: true,
       defaultEnabled: false,
       switchChangedFromActual: false,
-      diagnostics: [{
-        code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED' as const,
-        effect: 'warning' as const,
-      }],
     },
     fields: [{
       fieldId: 'regex.replaceString' as const,
@@ -84,7 +79,6 @@ function node() {
     editable: true,
     canResetSwitchDefaults: false,
     canRestoreAllOriginal: true,
-    contentStatus: 'modified' as const,
     notice: { unusedAutomaticPackage: true, openingPresetCount: 2 },
     entries: [],
     entryGroups: [],

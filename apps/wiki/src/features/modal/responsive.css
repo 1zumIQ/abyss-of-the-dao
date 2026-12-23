@@ -114,7 +114,7 @@
     transform-origin: top center;
     transition:
       opacity 0.16s ease,
-      transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+      transform 0.18s var(--ease-out);
   }
 
   .c-character-modal__action-drawer[data-open="true"] {
@@ -323,10 +323,6 @@
 
   .c-character-modal .c-info-grid__alias {
     grid-column: span 2;
-  }
-
-  .c-character-modal .c-info-grid__gender {
-    display: block;
   }
 
   .c-character-modal__title-row .c-character-gender-symbol {

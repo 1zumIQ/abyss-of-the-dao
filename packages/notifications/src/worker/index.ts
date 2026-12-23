@@ -11,10 +11,12 @@ import {
   NOTIFICATION_TICKET_PROTOCOL_PREFIX,
   notificationErrorCodec,
   notificationTicketCodec,
+  type NotificationAdministrationBackend,
   type NotificationErrorCode,
 } from '@daoyuan/notifications/contracts';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { failureIdHeaderEntries } from '@daoyuan/monitoring/failure-reference';
 
 import { logNotificationFailure } from './diagnostics';
 import { NotificationFeed, notificationAccountKey } from './feed';
@@ -37,7 +39,7 @@ const NO_STORE = { 'Cache-Control': 'private, no-store' };
 function errorResponse(code: NotificationErrorCode, failureId?: string): Response {
   return Response.json(notificationErrorCodec.encode({ code }), {
     status: NOTIFICATION_ERROR_HTTP_STATUS[code],
-    headers: { ...NO_STORE, ...(failureId === undefined ? {} : { 'X-DaoYuan-Failure-Id': failureId }) },
+    headers: { ...NO_STORE, ...failureIdHeaderEntries(failureId) },
   });
 }
 
@@ -150,9 +152,8 @@ function feedOf(environment: NotificationWorkerEnvironment) {
  * topology. Every prototype member is callable over RPC, even a `private` one, so a
  * getter here would hand callers the stub and with it the unauthenticated connect path.
  */
-export class NotificationAdministration extends WorkerEntrypoint<NotificationWorkerEnvironment> {
-  /** The shipped page-numbered list, kept for Workshop deployments that still call it. */
-  list(page: number): Promise<unknown> { return forwardFeedResult(feedOf(this.env).adminList(page)); }
+export class NotificationAdministration extends WorkerEntrypoint<NotificationWorkerEnvironment>
+  implements NotificationAdministrationBackend {
   announcements(query: unknown): Promise<unknown> { return forwardFeedResult(feedOf(this.env).adminAnnouncements(query)); }
   messages(query: unknown): Promise<unknown> { return forwardFeedResult(feedOf(this.env).adminMessages(query)); }
   send(request: unknown): Promise<unknown> { return forwardFeedResult(feedOf(this.env).adminSend(request)); }
@@ -160,8 +161,6 @@ export class NotificationAdministration extends WorkerEntrypoint<NotificationWor
   senders(): Promise<unknown> { return forwardFeedResult(feedOf(this.env).adminSenders()); }
   pauseSender(command: unknown): Promise<unknown> { return forwardFeedResult(feedOf(this.env).adminPauseSender(command)); }
   get(id: string): Promise<unknown> { return forwardFeedResult(feedOf(this.env).adminGet(id)); }
-  /** The shipped single-notice create, kept for Workshop deployments that still call it; it records no sender. */
-  create(command: unknown): Promise<unknown> { return forwardFeedResult(feedOf(this.env).adminCreate(command)); }
   edit(id: string, command: unknown): Promise<unknown> { return forwardFeedResult(feedOf(this.env).adminEdit(id, command)); }
   remove(id: string, command: unknown): Promise<unknown> { return forwardFeedResult(feedOf(this.env).adminRemove(id, command)); }
 }

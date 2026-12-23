@@ -2,15 +2,15 @@ import 'server-only';
 
 import type { z } from 'zod';
 
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { timestampMilliseconds, type WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
+  representsSameInstant,
   workshopPackageReleaseModerationAuditCodec,
   workshopPackageReleaseModerationAuditDataSchemaV1,
   workshopPackageReleaseModerationMutationSchemaV1,
   workshopPackageReleaseModerationStateSchemaV1,
   WorkshopReleaseModerationError,
   type RestoreWorkshopPackageReleaseCommandDataV1,
-  type WorkshopPackageReleaseModerationAuditDataV1,
   type WorkshopPackageReleaseModerationMutationV1,
   type WorkshopPackageReleaseModerationStateV1,
   type YankWorkshopPackageReleaseCommandDataV1,
@@ -25,8 +25,6 @@ import {
   eq,
   isNotNull,
   isNull,
-  sql,
-  type SQLWrapper,
 } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -38,6 +36,7 @@ import type {
   WorkshopRestorePackageReleaseRecord,
   WorkshopYankPackageReleaseRecord,
 } from './persistence';
+import { matchesExpectedAvailability, nextAvailabilityRevision } from './availability-token';
 import type { WorkshopModerationRegistryAvailability } from './registry-availability';
 import { lockPublishedPackage } from './published-package-row';
 
@@ -48,18 +47,6 @@ type WorkshopPackageReleaseModerationRecord =
 type WorkshopPackageReleaseModerationCommand =
   | YankWorkshopPackageReleaseCommandDataV1
   | RestoreWorkshopPackageReleaseCommandDataV1;
-
-type WorkshopPackageReleaseModerationRow = Readonly<{
-  packageRecordId: string;
-  packageId: string;
-  releaseId: string;
-  version: string;
-  publishedAt: Date;
-  yankedAt: Date | null;
-  yankedByProfileId: string | null;
-  availabilityRevision: number;
-  availabilityUpdatedAt: Date;
-}>;
 
 type ReplayRead =
   | Readonly<{ kind: 'exact'; mutation: WorkshopPackageReleaseModerationMutationV1 }>
@@ -101,6 +88,12 @@ const releaseRowProjection = Object.freeze({
   availabilityUpdatedAt: workshopPackageReleases.availabilityUpdatedAt,
 });
 
+type ReleaseRow = typeof workshopPackageReleases.$inferSelect;
+type WorkshopPackageReleaseModerationRow = Readonly<
+  Pick<ReleaseRow, keyof typeof releaseRowProjection>
+  & Pick<typeof workshopPackages.$inferSelect, 'packageId'>
+>;
+
 const lockRelease = Effect.fn('governance.lock-release')(function* (
   transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
@@ -121,7 +114,7 @@ const lockRelease = Effect.fn('governance.lock-release')(function* (
     ))
     .limit(1)
     .for('update', { of: workshopPackageReleases }));
-  return release?.packageId ? { ...release, packageId: release.packageId } : null;
+  return release ?? null;
 });
 
 function projectState(
@@ -145,21 +138,6 @@ function projectState(
   return parsed;
 }
 
-function matchesExpectedState(
-  state: WorkshopPackageReleaseModerationStateV1,
-  command: WorkshopPackageReleaseModerationCommand,
-): boolean {
-  return state.availability === command.expectedAvailability
-    && state.availabilityRevision === command.expectedAvailabilityRevision
-    && Date.parse(state.availabilityUpdatedAt)
-      === Date.parse(command.expectedAvailabilityUpdatedAt);
-}
-
-function nextAvailabilityRevision(current: number): number | null {
-  const next = current + 1;
-  return Number.isSafeInteger(next) ? next : null;
-}
-
 function transitionTime(
   observedAt: string,
   row: WorkshopPackageReleaseModerationRow,
@@ -180,22 +158,6 @@ function mutationResult(
     changed: true,
     state,
   });
-}
-
-function auditState(
-  state: WorkshopPackageReleaseModerationStateV1,
-): WorkshopPackageReleaseModerationAuditDataV1['before'] {
-  return Object.freeze({
-    availability: state.availability,
-    availabilityRevision: state.availabilityRevision,
-    availabilityUpdatedAt: state.availabilityUpdatedAt,
-    yankedAt: state.yankedAt,
-    yankedByProfileId: state.yankedByProfileId,
-  });
-}
-
-function sameInstant(left: string, right: string): boolean {
-  return Date.parse(left) === Date.parse(right);
 }
 
 const readReplay = Effect.fn('governance.read-replay')(function* (
@@ -234,7 +196,6 @@ const readReplay = Effect.fn('governance.read-replay')(function* (
     event.eventType !== expectedEventType
     || event.packageRecordId !== record.command.packageRecordId
     || event.actorProfileId !== record.actor.profileId
-    || event.canonicalPackageId === null
     || details.mutationId !== record.command.mutationId
     || details.action !== action
     || details.actor.profileId !== record.actor.profileId
@@ -242,14 +203,8 @@ const readReplay = Effect.fn('governance.read-replay')(function* (
     || details.target.packageId !== event.canonicalPackageId
     || details.target.releaseId !== record.command.releaseId
     || details.reason !== record.command.reason
-    || details.before.availability !== record.command.expectedAvailability
-    || details.before.availabilityRevision
-      !== record.command.expectedAvailabilityRevision
-    || !sameInstant(
-      details.before.availabilityUpdatedAt,
-      record.command.expectedAvailabilityUpdatedAt,
-    )
-    || !sameInstant(
+    || !matchesExpectedAvailability(details.before, record.command)
+    || !representsSameInstant(
       event.occurredAt.toISOString(),
       details.after.availabilityUpdatedAt,
     )
@@ -290,10 +245,6 @@ const readReplay = Effect.fn('governance.read-replay')(function* (
     : { kind: 'conflict' };
 });
 
-function timestampMilliseconds(column: SQLWrapper) {
-  return sql<Date>`date_trunc('milliseconds', ${column})`;
-}
-
 function updateConditions(
   action: WorkshopPackageReleaseModerationAction,
   row: WorkshopPackageReleaseModerationRow,
@@ -331,7 +282,7 @@ function sameAuthority(
 ): boolean {
   return left.availability === right.availability
     && left.availabilityRevision === right.availabilityRevision
-    && sameInstant(left.availabilityUpdatedAt, right.availabilityUpdatedAt)
+    && representsSameInstant(left.availabilityUpdatedAt, right.availabilityUpdatedAt)
     && left.yankedByProfileId === right.yankedByProfileId;
 }
 
@@ -356,9 +307,8 @@ const mutateRelease = Effect.fn('governance.mutate-release')(function* (
     record.actor,
     record.command.packageRecordId,
   );
-  if (lockedPackage.status !== 'found') {
-    return notFound;
-  }
+  if (lockedPackage.status === 'not_found') return notFound;
+  if (lockedPackage.status === 'integrity') return integrityFailure;
   const row = yield* lockRelease(
     transaction,
     record.command.packageRecordId,
@@ -381,12 +331,7 @@ const mutateRelease = Effect.fn('governance.mutate-release')(function* (
     };
   }
 
-  if (!matchesExpectedState(before, record.command)) return stateConflict;
-  const changing = action === 'yank'
-    ? before.availability === 'available'
-    : before.availability === 'yanked';
-  if (!changing) return stateConflict;
-
+  if (!matchesExpectedAvailability(before, record.command)) return stateConflict;
   const availabilityRevision = nextAvailabilityRevision(
     before.availabilityRevision,
   );
@@ -403,6 +348,7 @@ const mutateRelease = Effect.fn('governance.mutate-release')(function* (
   if (!afterProjection.success) return { ...integrityFailure, cause: afterProjection.error };
   const projectedAfter = afterProjection.data;
 
+  // The audit schema keeps only the fields it names.
   const details = workshopPackageReleaseModerationAuditDataSchemaV1.parse({
     mutationId: record.command.mutationId,
     action,
@@ -413,8 +359,8 @@ const mutateRelease = Effect.fn('governance.mutate-release')(function* (
       releaseId: before.releaseId,
       version: before.version,
     },
-    before: auditState(before),
-    after: auditState(projectedAfter),
+    before,
+    after: projectedAfter,
     reason: record.command.reason,
   });
   const [claimed] = yield* awaitPort(transaction.insert(workshopPackageAuditEvents).values({

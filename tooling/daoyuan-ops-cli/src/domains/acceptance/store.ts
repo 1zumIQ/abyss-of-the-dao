@@ -6,6 +6,7 @@ import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
 
 import { blocked, failed } from '@daoyuan/cli/operation';
+import { targetSchema } from '@daoyuan/cli/target';
 import { z } from 'zod';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
@@ -52,7 +53,8 @@ const checkSchema = z.strictObject({
   suite: z.string().optional(),
   /** The exact command or test this check runs. */
   command: z.string().optional(),
-  planned: z.boolean().default(false),
+  /** Written by earlier commands and read by none; local records still carry it. */
+  planned: z.boolean().optional(),
   attempts: z.array(attemptSchema).default([]),
 });
 export type CheckRecord = z.infer<typeof checkSchema>;
@@ -64,10 +66,13 @@ const cleanupSchema = z.strictObject({
   detail: z.string().optional(),
 });
 
+/** Where a recorded resource lives: a deployment target, or this machine. */
+export const RESOURCE_TARGETS = [...targetSchema.options, 'local'] as const;
+
 export const resourceSchema = z.strictObject({
   kind: z.enum(RESOURCE_KINDS),
   id: z.string().min(1),
-  target: z.enum(['preview', 'production', 'local']),
+  target: z.enum(RESOURCE_TARGETS),
   disposition: z.enum(DISPOSITIONS),
   /** Kind-specific locator: a package's draft, a fixture manifest, a file path. */
   locator: z.record(z.string(), z.string()).default({}),
@@ -83,7 +88,7 @@ export const acceptanceRecordSchema = z.strictObject({
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
   candidate: z.strictObject({ commit: z.string() }),
-  target: z.enum(['preview', 'production']),
+  target: targetSchema,
   suites: z.array(z.string()),
   /** Identities observed while the run progressed: active deployments, manifests, fixtures. */
   identities: z.record(z.string(), z.unknown()).default({}),
@@ -216,9 +221,15 @@ export const updateAcceptance = Effect.fn('ops-cli.acceptance.update-acceptance'
   }));
 });
 
+/** Whether two spellings, either of which may be abbreviated, name the same candidate commit. */
+export function sameCandidate(recorded: string, requested: string): boolean {
+  const [left, right] = [recorded.toLowerCase(), requested.toLowerCase()];
+  return left.startsWith(right) || right.startsWith(left);
+}
+
 /** Adds one attempt to a check, creating the check when it was not planned. */
 export function withAttempt(record: AcceptanceRecord, name: string, attempt: CheckAttempt, extra: Partial<CheckRecord> = {}): AcceptanceRecord {
-  const check = record.checks[name] ?? { planned: false, attempts: [] };
+  const check = record.checks[name] ?? { attempts: [] };
   return { ...record, checks: { ...record.checks, [name]: { ...check, ...extra, attempts: [...check.attempts, attempt] } } };
 }
 

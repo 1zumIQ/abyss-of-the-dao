@@ -4,7 +4,7 @@ import * as Data from 'effect/Data';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 
-import { portStep } from '@daoyuan/effect-kit/ports';
+import { portStep, withDeadlineSignal } from '@daoyuan/effect-kit/ports';
 
 /**
  * A bounded asset call ran past its deadline. Its `name` is `TimeoutError`, as
@@ -27,9 +27,16 @@ export type WorkshopAssetDeadline = Readonly<{
   /** Names the bounded call in traces, failure spans and the expiry failure. */
   operation: string;
   durationMs: number;
-  /** The failure the caller sees when the deadline passes first; by default `WorkshopAssetDeadlineExceeded`. */
+  /**
+   * The failure the caller sees, or the abort reason the work sees, when the
+   * deadline passes first; by default `WorkshopAssetDeadlineExceeded`.
+   */
   expired?: () => unknown;
 }>;
+
+function expiryOf({ operation, durationMs, expired }: WorkshopAssetDeadline): () => unknown {
+  return expired ?? (() => new WorkshopAssetDeadlineExceeded({ operation, durationMs }));
+}
 
 export type WorkshopAssetCallOptions = Readonly<{
   /** The caller's signal: aborting it aborts the call with the caller's own reason. */
@@ -53,7 +60,7 @@ export function workshopAssetCallWithin<Result>(
   { signal: callerSignal }: WorkshopAssetCallOptions = {},
 ): Effect.Effect<Result, unknown> {
   const { operation, durationMs } = deadline;
-  const expired = deadline.expired ?? (() => new WorkshopAssetDeadlineExceeded({ operation, durationMs }));
+  const expired = expiryOf(deadline);
   return portStep((signal) => call(callerSignal === undefined ? signal : AbortSignal.any([callerSignal, signal]))).pipe(
     Effect.timeoutOrElse({
       duration: Duration.millis(durationMs),
@@ -62,14 +69,6 @@ export function workshopAssetCallWithin<Result>(
     Effect.withSpan(`assets.${operation}`),
   );
 }
-
-export type WorkshopAssetSignalDeadline = Readonly<{
-  /** Names the bounded work in traces and failure spans. */
-  operation: string;
-  durationMs: number;
-  /** The signal's abort reason when the deadline passes. */
-  expired: () => unknown;
-}>;
 
 /**
  * Runs `work` with a signal that aborts with the deadline's failure when the
@@ -82,19 +81,11 @@ export type WorkshopAssetSignalDeadline = Readonly<{
  */
 export function workshopAssetWorkWithDeadlineSignal<Result>(
   work: (signal: AbortSignal) => Effect.Effect<Result, unknown>,
-  deadline: WorkshopAssetSignalDeadline,
+  deadline: WorkshopAssetDeadline,
   { signal: callerSignal }: WorkshopAssetCallOptions = {},
 ): Effect.Effect<Result, unknown> {
-  const { operation, durationMs, expired } = deadline;
-  return Effect.gen(function* () {
-    // The signal is for the platform calls inside `work`; the deadline fiber is this scope's.
-    const deadlineSignal = new AbortController();
-    yield* Effect.forkScoped(Effect.sleep(Duration.millis(durationMs)).pipe(
-      Effect.andThen(Effect.sync(() => deadlineSignal.abort(expired()))),
-    ));
-    const signal = callerSignal === undefined
-      ? deadlineSignal.signal
-      : AbortSignal.any([callerSignal, deadlineSignal.signal]);
-    return yield* work(signal);
-  }).pipe(Effect.scoped, Effect.withSpan(`assets.${operation}`));
+  const { operation, durationMs } = deadline;
+  return withDeadlineSignal(durationMs, expiryOf(deadline), (signal) => (
+    work(callerSignal === undefined ? signal : AbortSignal.any([callerSignal, signal]))
+  )).pipe(Effect.withSpan(`assets.${operation}`));
 }

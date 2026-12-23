@@ -4,15 +4,11 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
+import { discordDisplayNameSchema, discordUsernameSchema } from '@daoyuan/auth/contracts';
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
-import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
-import {
-  packageTypeSchemaV1,
-  packageVersionSchema,
-  publisherIdSchema,
-} from '@daoyuan/domain/mod-content/manifest';
-import { packageIdSchemaV1, packageTitleSchema } from '@daoyuan/domain/mod-content/primitives';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
 import {
   workshopActorSchema,
@@ -22,6 +18,7 @@ import {
   workshopRoleSchema,
   workshopSecurityAuditEventIdSchema,
 } from './contracts';
+import { addPublishedWorkIssues, publishedWorkShape } from './published-work';
 
 export const WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_ADMIN_REASON_MAX_CHARS = 2_000;
@@ -37,6 +34,8 @@ export const WORKSHOP_PUBLISHER_ROLE_GRANTED_AUDIT_EVENT_TYPE =
   'workshop.publisher_role_granted' as const;
 export const WORKSHOP_PUBLISHER_ROLE_REVOKED_AUDIT_EVENT_TYPE =
   'workshop.publisher_role_revoked' as const;
+export const WORKSHOP_BOOTSTRAP_ADMIN_AUDIT_EVENT_TYPE =
+  'workshop.bootstrap_admin' as const;
 export const WORKSHOP_OPERATOR_ROLE_GRANT_REASON =
   'Privileged CLI role grant' as const;
 
@@ -113,6 +112,12 @@ export const revokeWorkshopPublisherRoleCommandSchemaV1 = createEnvelopeSchema(
   revokePublisherRoleDataSchemaV1,
 );
 
+export type SetWorkshopPublisherStatusCommandDataV1 = z.infer<typeof setPublisherStatusDataSchemaV1>;
+/** Each action fixes the assignment it expects: a grant finds the role missing, a revocation finds it assigned. */
+export type WorkshopPublisherRoleCommandDataV1 =
+  | z.infer<typeof grantPublisherRoleDataSchemaV1>
+  | z.infer<typeof revokePublisherRoleDataSchemaV1>;
+
 export const workshopPublisherAdminMutationResultSchemaV1 = z.object({
   mutationId: workshopSecurityAuditEventIdSchema,
   publisherId: publisherIdSchema,
@@ -140,10 +145,10 @@ export const workshopAdminSearchSchemaV1 = z.string()
   .pipe(normalizedTextSchema.max(WORKSHOP_ADMIN_SEARCH_MAX_CHARS));
 
 /** A publisher's name as administration lists show it: the account's last known display name. */
-export const workshopPublisherDisplayNameSchemaV1 = z.string().min(1).max(100);
+export const workshopPublisherDisplayNameSchemaV1 = discordDisplayNameSchema;
 
 /** A publisher's last known Discord username, which administration shows after an @. */
-export const workshopPublisherUsernameSchemaV1 = z.string().min(1).max(80);
+export const workshopPublisherUsernameSchemaV1 = discordUsernameSchema;
 
 /**
  * An account named on an administration page, such as a work's publisher or the operator who
@@ -199,49 +204,14 @@ export const workshopPublisherListResponseSchemaV1 = createEnvelopeSchema(
   workshopPublisherListReadModelSchemaV1,
 );
 
-const workshopPackageAvailabilitySchemaV1 = z.enum([
-  'available',
-  'withdrawn',
-]);
-
-const workshopPackageAvailabilityRevisionSchemaV1 =
-  z.number().int().nonnegative().safe();
-
 /**
  * One published work of a publisher, named by its latest release as the Works list names it, with
  * the availability token its moderation needs.
  */
 export const workshopPublisherWorkSchemaV1 = z.object({
-  packageRecordId: z.uuidv7(),
-  packageId: packageIdSchemaV1,
-  packageType: packageTypeSchemaV1,
-  /** The display name of the latest release. */
-  title: packageTitleSchema,
-  latestVersion: packageVersionSchema,
-  releaseCount: z.number().int().positive().safe(),
+  ...publishedWorkShape,
   lastPublishedAt: z.iso.datetime({ offset: true }),
-  availability: workshopPackageAvailabilitySchemaV1,
-  availabilityRevision: workshopPackageAvailabilityRevisionSchemaV1,
-  availabilityUpdatedAt: z.iso.datetime({ offset: true }),
-}).superRefine((item, context) => {
-  if (workshopPackageTypeOf(item.packageId) !== item.packageType) {
-    context.addIssue({
-      code: 'custom',
-      path: ['packageId'],
-      message: 'Publisher work identity must match its package type',
-    });
-  }
-  if (
-    (item.availabilityRevision % 2 === 0)
-    !== (item.availability === 'available')
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['availabilityRevision'],
-      message: 'Available package revisions must be even and withdrawn revisions odd',
-    });
-  }
-});
+}).superRefine(addPublishedWorkIssues);
 
 export const workshopPublisherWorksCursorSchemaV1 = z.object({
   lastPublishedAt: z.iso.datetime({ offset: true }),

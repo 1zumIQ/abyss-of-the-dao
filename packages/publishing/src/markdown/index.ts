@@ -1,13 +1,11 @@
 import 'server-only';
 
-import type { Root, Text, PhrasingContent } from 'mdast';
-import * as remarkParseModule from 'remark-parse';
-import * as remarkStringifyModule from 'remark-stringify';
-import type { Plugin } from 'unified';
+import type { Root } from 'mdast';
+import remarkParse from 'remark-parse';
+import remarkStringify from 'remark-stringify';
 import { unified } from 'unified';
-import { SKIP, visit } from 'unist-util-visit';
 import { stringify as stringifyYaml } from 'yaml';
-import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '@daoyuan/content/versioning';
+import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
 import {
   characterAffiliations,
   characterPrimaryPortraitFor,
@@ -17,23 +15,28 @@ import {
 } from '@daoyuan/content/character/domain';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { characterPath } from '@daoyuan/content/character/routes';
-import {
-  LORE_CATEGORIES,
-  type LoreIndexEntry,
-  type LoreRecord,
-} from '@daoyuan/content/lore/domain';
+import type { LoreIndexEntry, LoreRecord } from '@daoyuan/content/lore/domain';
 import { loreEntryPath } from '@daoyuan/content/lore/routes';
 import {
+  characterTerms,
   createResolvedTermMatcher,
+  loreTerms,
   type ResolvedTermMatcher,
   type TermResolutionCandidate,
 } from '@daoyuan/content/terms/domain';
-import type {
-  WikiEntryDocument,
-  WikiWorkshopCharacterIndex,
-  WikiWorkshopLoreIndex,
+import { linkResolvedTerms, normalizeCatalogMarkdown } from '@daoyuan/content/terms/markdown-text';
+import {
+  wikiEntryOwnSource,
+  type WikiEntryDocument,
+  type WikiWorkshopCharacterIndex,
+  type WikiWorkshopLoreIndex,
+  type WikiWorkshopPackage,
 } from '@daoyuan/content/wiki-dataset';
-import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
+import {
+  characterTermRecordId,
+  loreTermRecordId,
+  type WikiEntryKind,
+} from '@daoyuan/content/wiki-dataset/identity';
 import { WIKI_CHARACTER_FACET_FIELDS } from '@daoyuan/content/wiki-dataset/character-facets';
 import {
   distinctWikiEntryKeywords,
@@ -45,7 +48,7 @@ import {
   workshopListPathOfPackage,
 } from '@daoyuan/content/wiki-dataset/routes';
 import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
-import type { CatalogSource } from '@daoyuan/data/server/catalog';
+import { loadLoreCatalogIndex, type CatalogSource } from '@daoyuan/data/server/catalog';
 import { absolutePublicUrl } from '@daoyuan/publishing/paths';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -104,14 +107,11 @@ const YAML_STRINGIFY_OPTIONS = {
 
 const MARKDOWN_CONTENT_TYPE = 'text/markdown; charset=utf-8';
 const TEXT_CONTENT_TYPE = 'text/plain; charset=utf-8';
-const remarkParse = unwrapDefault<Plugin<[], string, Root>>(
-  remarkParseModule.default ?? remarkParseModule,
-);
-const remarkStringify = unwrapDefault<Plugin<[Record<string, unknown>?], Root, string>>(
-  remarkStringifyModule.default ?? remarkStringifyModule,
-);
 
-export function createMarkdownDetailResponse(markdown: string, canonicalUrl: string): Response {
+/** A detail page's Markdown and the canonical URL its frontmatter names. */
+export type MarkdownDetail = Readonly<{ markdown: string; canonicalUrl: string }>;
+
+export function createMarkdownDetailResponse({ markdown, canonicalUrl }: MarkdownDetail): Response {
   return new Response(markdown, {
     headers: detailMarkdownHeaders(canonicalUrl),
   });
@@ -139,7 +139,7 @@ export function createLlmsTxtResponse(text: string): Response {
   });
 }
 
-export function renderCharacterMarkdown(data: CharacterMarkdownData): Promise<string> {
+export function renderCharacterMarkdown(data: CharacterMarkdownData): Promise<MarkdownDetail> {
   return runPromise(Effect.gen(function* () {
     const { siteUrl, version, character, canonicalName } = data;
     const canonicalUrl = absolutePublicUrl(siteUrl, characterPath(version, canonicalName));
@@ -181,12 +181,12 @@ export function renderCharacterMarkdown(data: CharacterMarkdownData): Promise<st
       ['Portrait', portrait],
       ['Female portrait', femalePortrait],
     ]);
-    const linkedProfile = yield* linkMarkdownTerms(normalizeMarkdownContent(character.rawText), {
+    const linkedProfile = yield* linkMarkdownTerms(normalizeCatalogMarkdown(character.rawText), {
       matcher: versionTermMatcher(siteUrl, version, data.charactersForNavigation, data.loreEntriesForLinks),
-      excludeTerms: new Set([canonicalName, ...character.aliases]),
+      excludeTerms: new Set(characterTerms(character)),
     });
 
-    return joinMarkdownParts([
+    const markdown = joinMarkdownParts([
       serializeFrontmatter(frontmatter),
       `# ${canonicalName}`,
       '## Metadata',
@@ -194,10 +194,11 @@ export function renderCharacterMarkdown(data: CharacterMarkdownData): Promise<st
       '## Profile',
       linkedProfile,
     ]);
+    return { markdown, canonicalUrl };
   }));
 }
 
-export function renderLoreMarkdown(data: LoreMarkdownData): Promise<string> {
+export function renderLoreMarkdown(data: LoreMarkdownData): Promise<MarkdownDetail> {
   return runPromise(Effect.gen(function* () {
     const { siteUrl, version, entry } = data;
     const canonicalUrl = absolutePublicUrl(siteUrl, loreEntryPath(version, entry));
@@ -218,12 +219,12 @@ export function renderLoreMarkdown(data: LoreMarkdownData): Promise<string> {
       ['Category', entry.category],
       ['Keys', nonEmptyArray(entry.keys).join(', ')],
     ]);
-    const linkedEntry = yield* linkMarkdownTerms(normalizeMarkdownContent(entry.rawText), {
+    const linkedEntry = yield* linkMarkdownTerms(normalizeCatalogMarkdown(entry.rawText), {
       matcher: versionTermMatcher(siteUrl, version, data.characterLinks, data.loreEntriesForLinks),
-      excludeTerms: new Set([entry.title, ...entry.keys]),
+      excludeTerms: new Set(loreTerms(entry)),
     });
 
-    return joinMarkdownParts([
+    const markdown = joinMarkdownParts([
       serializeFrontmatter(frontmatter),
       `# ${entry.title}`,
       '## Metadata',
@@ -231,6 +232,7 @@ export function renderLoreMarkdown(data: LoreMarkdownData): Promise<string> {
       '## Entry',
       linkedEntry,
     ]);
+    return { markdown, canonicalUrl };
   }));
 }
 
@@ -239,13 +241,13 @@ export function renderLoreMarkdown(data: LoreMarkdownData): Promise<string> {
  * body links no builtin character or Lore terms, which belong to other
  * Datasets.
  */
-export function renderWorkshopEntryMarkdown(data: WorkshopEntryMarkdownData): string {
+export function renderWorkshopEntryMarkdown(data: WorkshopEntryMarkdownData): MarkdownDetail {
   const { siteUrl, packageId, packageTitle, document } = data;
   const canonicalUrl = absolutePublicUrl(siteUrl, workshopEntryPath(document.kind, document.id));
   const packageUrl = absolutePublicUrl(siteUrl, workshopListPathOfPackage(document.kind, packageId));
   const workshopUrl = absolutePublicUrl(siteUrl, workshopPackagePagePath(packageId));
-  const source = document.sources[0];
-  const sourceVersion = source?.kind === 'workshop' ? source.version : undefined;
+  const source = wikiEntryOwnSource(document);
+  const sourceVersion = source.kind === 'workshop' ? source.version : undefined;
   // A character's facets under their field names, then the properties they do not cover.
   const facets = document.kind === 'character'
     ? [
@@ -286,22 +288,23 @@ export function renderWorkshopEntryMarkdown(data: WorkshopEntryMarkdownData): st
     ...facets.map(([name, value]): [string, string] => [name, value]),
   ]);
 
-  return joinMarkdownParts([
+  const markdown = joinMarkdownParts([
     serializeFrontmatter(frontmatter),
     `# ${document.title}`,
     '## Metadata',
     metadata,
-    ...(document.summary.trim() ? ['## Summary', normalizeMarkdownContent(document.summary)] : []),
+    ...(document.summary.trim() ? ['## Summary', normalizeCatalogMarkdown(document.summary)] : []),
     document.kind === 'lore' ? '## Entry' : '## Profile',
-    normalizeMarkdownContent(wikiEntryBodyWithoutTitleHeadings(document.body, document.title)),
+    normalizeCatalogMarkdown(wikiEntryBodyWithoutTitleHeadings(document.body, document.title)),
   ]);
+  return { markdown, canonicalUrl };
 }
 
 /** Index entries grouped by package, in the index's package order. */
 function entriesByPackage<Entry extends Readonly<{ packageId: string }>>(
-  packages: readonly Readonly<{ packageId: string; title: string }>[],
+  packages: readonly WikiWorkshopPackage[],
   entries: readonly Entry[],
-): readonly Readonly<{ packageId: string; title: string; entries: readonly Entry[] }>[] {
+): readonly Readonly<WikiWorkshopPackage & { entries: readonly Entry[] }>[] {
   const byPackage = new Map<string, Entry[]>();
   for (const entry of entries) {
     const packageEntries = byPackage.get(entry.packageId);
@@ -375,15 +378,15 @@ type AgentMarkdownSitemapCatalog = Pick<CatalogSource, 'loadDatasetIndex' | 'loa
 export function renderAgentMarkdownSitemap(
   siteUrl: URL,
   catalog: AgentMarkdownSitemapCatalog,
-  versions: readonly VersionKey[] = VERSION_SELECTOR_ORDER,
-  workshop: WorkshopMarkdownSitemapIndexes = { characters: null, lore: null },
+  versions: readonly VersionKey[],
+  workshop: WorkshopMarkdownSitemapIndexes,
 ): Promise<string> {
   return runPromise(Effect.gen(function* () {
     const sections: string[] = ['# Daoyuan Markdown Sitemap'];
 
     for (const version of versions) {
       const datasetIndex = yield* portStep(() => catalog.loadDatasetIndex(version));
-      const loreIndex = yield* portStep(() => catalog.loadLoreIndex(version));
+      const { groups } = yield* portStep(() => loadLoreCatalogIndex(catalog, version));
       const versionSections = [`## ${version}`, '### Characters'];
 
       versionSections.push(datasetIndex.characters
@@ -391,10 +394,7 @@ export function renderAgentMarkdownSitemap(
         .join('\n'));
       versionSections.push('### Lore');
 
-      for (const category of LORE_CATEGORIES) {
-        const entries = loreIndex.entries.filter((entry) => entry.category === category);
-        if (entries.length === 0) continue;
-
+      for (const { category, entries } of groups) {
         versionSections.push(`#### ${category}`);
         versionSections.push(entries
           .map((entry) => markdownListLink(entry.title, absolutePublicUrl(siteUrl, loreEntryPath(version, entry))))
@@ -435,18 +435,6 @@ function detailMarkdownHeaders(canonicalUrl: string): HeadersInit {
     'X-Content-Type-Options': 'nosniff',
     Link: `<${canonicalUrl}>; rel="canonical"`,
   };
-}
-
-function unwrapDefault<T>(value: unknown): T {
-  let current = value;
-
-  while (current && typeof current === 'object' && 'default' in current) {
-    const next = (current as { default: unknown }).default;
-    if (next === current) break;
-    current = next;
-  }
-
-  return current as T;
 }
 
 function serializeFrontmatter(frontmatter: FrontmatterRecord): string {
@@ -503,8 +491,6 @@ function joinMarkdownParts(parts: readonly string[]): string {
     .join('\n\n');
 }
 
-type TermLinkCharacter = Pick<CharacterNavigationEntry, 'name' | 'aliases'>;
-
 type CachedVersionTermMatcher = {
   /** The link sources the matcher was built from, serialized. */
   sources: string;
@@ -524,7 +510,7 @@ const versionTermMatchers = new Map<string, CachedVersionTermMatcher>();
 function versionTermMatcher(
   siteUrl: URL,
   version: VersionKey,
-  characters: readonly TermLinkCharacter[],
+  characters: readonly CharacterLinkEntry[],
   loreEntries: readonly LoreIndexEntry[],
 ): ResolvedTermMatcher<AutoLinkTarget> {
   const key = `${siteUrl.href}\n${version}`;
@@ -551,15 +537,14 @@ function versionTermMatcher(
 function characterTargets(
   siteUrl: URL,
   version: VersionKey,
-  characters: readonly TermLinkCharacter[],
+  characters: readonly CharacterLinkEntry[],
 ): AutoLinkTarget[] {
   return characters.map((character) => ({
-    id: `character:${character.name}`,
+    id: characterTermRecordId(character.name),
     kind: 'character',
     title: character.name,
-    terms: [character.name, ...character.aliases].filter(Boolean),
+    terms: characterTerms(character),
     href: absolutePublicUrl(siteUrl, characterPath(version, character.name)),
-    priority: 10,
   }));
 }
 
@@ -569,13 +554,12 @@ function loreTargets(
   entries: readonly LoreIndexEntry[],
 ): AutoLinkTarget[] {
   return entries.map((entry) => ({
-    id: `lore:${entry.category}:${entry.id}`,
+    id: loreTermRecordId(entry),
     kind: 'lore',
     title: entry.title,
-    terms: [entry.title, ...entry.keys].filter(Boolean),
+    terms: loreTerms(entry),
     href: absolutePublicUrl(siteUrl, loreEntryPath(version, entry)),
     category: entry.category,
-    priority: 20,
   }));
 }
 
@@ -586,7 +570,11 @@ const linkMarkdownTerms = Effect.fn('publishing.link-markdown-terms')(function* 
   const processor = unified()
     .use(remarkParse)
     .use(() => (tree: Root) => {
-      linkTextNodes(tree, options.matcher, options.excludeTerms);
+      linkResolvedTerms(
+        tree,
+        (text) => options.matcher.findMatches(text, { excludeTerms: options.excludeTerms }),
+        ({ primary }) => primary.href,
+      );
     })
     .use(remarkStringify, {
       bullet: '-',
@@ -594,83 +582,9 @@ const linkMarkdownTerms = Effect.fn('publishing.link-markdown-terms')(function* 
       rule: '-',
       ruleRepetition: 3,
     });
-  const file = yield* portStep(() => processor.process(markdown));
+  const file = yield* portStep(() => processor.process(markdown.trim()));
   return String(file).trim();
 });
-
-function linkTextNodes(
-  tree: Root,
-  matcher: ResolvedTermMatcher<AutoLinkTarget>,
-  excludeTerms: ReadonlySet<string>,
-) {
-  visit(tree, (node, index, parent) => {
-    if (node.type === 'link' || node.type === 'linkReference' || node.type === 'code' || node.type === 'inlineCode') {
-      return SKIP;
-    }
-
-    if (node.type !== 'text' || !parent || index == null || !Array.isArray(parent.children)) return;
-
-    const parts = splitTextNode(node, matcher, excludeTerms);
-    if (!parts) return;
-
-    parent.children.splice(index, 1, ...parts);
-    return [SKIP, index + parts.length];
-  });
-}
-
-function splitTextNode(
-  node: Text,
-  matcher: ResolvedTermMatcher<AutoLinkTarget>,
-  excludeTerms: ReadonlySet<string>,
-): PhrasingContent[] | null {
-  const matches = matcher.findMatches(node.value, { excludeTerms });
-  if (matches.length === 0) return null;
-
-  const parts: PhrasingContent[] = [];
-  let lastIndex = 0;
-
-  for (const match of matches) {
-    const start = match.start;
-    if (start > lastIndex) {
-      parts.push({ type: 'text', value: node.value.slice(lastIndex, start) });
-    }
-    parts.push({
-      type: 'link',
-      url: match.primary.href,
-      children: [{ type: 'text', value: match.text }],
-    });
-    lastIndex = match.end;
-  }
-
-  if (lastIndex < node.value.length) {
-    parts.push({ type: 'text', value: node.value.slice(lastIndex) });
-  }
-  return parts;
-}
-
-function normalizeMarkdownContent(text: string): string {
-  if (!text) return '';
-
-  let normalized = text.replace(/[\u00A0\u3000]/g, ' ');
-  const lines = normalized.split('\n');
-  let minIndent = Infinity;
-
-  for (const line of lines) {
-    if (line.trim().length === 0) continue;
-    const match = line.match(/^([ \t]*)/);
-    if (!match) continue;
-    minIndent = Math.min(minIndent, match[1].length);
-  }
-
-  if (minIndent > 0 && minIndent !== Infinity) {
-    const indentRegex = new RegExp(`^[ \\t]{${minIndent}}`, 'gm');
-    normalized = normalized.replace(indentRegex, '');
-  }
-
-  return normalized
-    .replace(/\*\*([^\n*]*[^\s\n*]+[^\n*]*)\*\*([\u4e00-\u9fa5a-zA-Z0-9])/g, '**$1** $2')
-    .trim();
-}
 
 function markdownListLink(label: string, href: string, description?: string): string {
   const suffix = description ? `: ${description}` : '';

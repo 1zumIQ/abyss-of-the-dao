@@ -1,6 +1,5 @@
 import 'server-only';
 
-import { notFound } from 'next/navigation';
 import { cache } from 'react';
 
 import {
@@ -15,6 +14,7 @@ import {
 import {
   packageListQueryCodec,
   publisherPackageListQueryCodec,
+  DEFAULT_PACKAGE_LIST_PAGE_SIZE,
   type PackageListQueryScopeV1,
 } from '@daoyuan/registry/domain/contracts';
 import {
@@ -25,8 +25,10 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
+import { requireWorkshopZone } from './private-page-loader';
+
 function registryContext() {
-  if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') notFound();
+  requireWorkshopZone();
   return loadWorkshopMaterializedRegistryContext();
 }
 
@@ -58,7 +60,7 @@ export const loadPublicPackageDirectory = cache((
         type,
         tag,
         cursor,
-        limit: 60,
+        limit: DEFAULT_PACKAGE_LIST_PAGE_SIZE,
       }),
     )))),
   );
@@ -91,7 +93,7 @@ export const loadPublicPublisher = cache((
   return assertWorkshopBrowserJsonSize(
     consumerPublisherPageCodec.encode((yield* portStep(() => registry.getConsumerPublisherPage(
       publisherId,
-      publisherPackageListQueryCodec.encode({ query: null, cursor, limit: 60 }),
+      publisherPackageListQueryCodec.encode({ query: null, cursor, limit: DEFAULT_PACKAGE_LIST_PAGE_SIZE }),
     )))),
   );
 })));

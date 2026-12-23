@@ -2,26 +2,20 @@ import 'server-only';
 
 import { hasBearerSecret } from '@daoyuan/crypto/secret';
 
+import { readWorkshopMaintenanceSecret } from '@/platform/maintenance';
+import type { RuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
 import {
-  hasNoQueryParameters,
-  hasNoRequestBody,
-} from '@/app/workshop/api/_lib/http';
-
-import {
-  workshopMaintenanceExecutionEnvironmentSchema,
-  workshopMaintenanceSecretSchema,
-  type WorkshopMaintenanceExecutionEnvironment,
-} from '@/platform/maintenance';
-import {
+  isWorkshopZoneEnabled,
   resolveWorkshopRuntimeEnvironment,
 } from '@daoyuan/schema/workshop-runtime-environment';
+import { hasNoQueryParameters, hasNoRequestBody } from '@daoyuan/http/request-body';
 
 type WorkshopMaintenanceEnvironment = Readonly<Record<string, string | undefined>>;
 
 export type WorkshopMaintenanceRequestAuthorization =
   | Readonly<{
     ok: true;
-    executionEnvironment: WorkshopMaintenanceExecutionEnvironment;
+    executionEnvironment: RuntimeEnvironment;
   }>
   | Readonly<{
     ok: false;
@@ -29,58 +23,36 @@ export type WorkshopMaintenanceRequestAuthorization =
     status: 400 | 401 | 404;
   }>;
 
-function hasDistinctMaintenanceSecrets(
+/** Preview holds no Production secret, and Production's differs from Preview's. */
+function areMaintenanceSecretsIsolated(
   environment: WorkshopMaintenanceEnvironment,
-  expectedSecret: string,
-  executionEnvironment: WorkshopMaintenanceExecutionEnvironment,
+  secret: string,
+  executionEnvironment: RuntimeEnvironment,
 ): boolean {
-  const otherSecrets = [
-    ...(executionEnvironment === 'preview'
-      ? [environment.CRON_SECRET]
-      : [environment.DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET]),
-  ].filter((value): value is string => Boolean(value));
-  const configuredSecrets = [expectedSecret, ...otherSecrets];
-  return new Set(configuredSecrets).size === configuredSecrets.length;
-}
-
-function hasValidMaintenanceSecretScope(
-  environment: WorkshopMaintenanceEnvironment,
-  executionEnvironment: WorkshopMaintenanceExecutionEnvironment,
-): boolean {
-  if (executionEnvironment !== 'preview') return true;
-  return !environment.CRON_SECRET;
+  return executionEnvironment === 'preview'
+    ? !environment.CRON_SECRET
+    : secret !== environment.DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET;
 }
 
 export function authorizeWorkshopMaintenanceRequest(
   request: Request,
   environment: WorkshopMaintenanceEnvironment,
 ): WorkshopMaintenanceRequestAuthorization {
-  let executionEnvironment: WorkshopMaintenanceExecutionEnvironment;
+  let executionEnvironment: RuntimeEnvironment;
   try {
-    executionEnvironment = workshopMaintenanceExecutionEnvironmentSchema.parse(
-      resolveWorkshopRuntimeEnvironment(environment),
-    );
+    executionEnvironment = resolveWorkshopRuntimeEnvironment(environment);
   } catch {
     return Object.freeze({ ok: false, code: 'NOT_FOUND', status: 404 });
   }
-  const secret = executionEnvironment === 'preview'
-    ? workshopMaintenanceSecretSchema.safeParse(
-      environment.DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET,
-    )
-    : workshopMaintenanceSecretSchema.safeParse(environment.CRON_SECRET);
+  const secret = readWorkshopMaintenanceSecret(environment, executionEnvironment);
   if (
-    environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'
-    || !secret.success
-    || !hasDistinctMaintenanceSecrets(
-      environment,
-      secret.data,
-      executionEnvironment,
-    )
-    || !hasValidMaintenanceSecretScope(environment, executionEnvironment)
+    !isWorkshopZoneEnabled(environment)
+    || secret === null
+    || !areMaintenanceSecretsIsolated(environment, secret, executionEnvironment)
   ) {
     return Object.freeze({ ok: false, code: 'NOT_FOUND', status: 404 });
   }
-  if (!hasBearerSecret(request, secret.data)) {
+  if (!hasBearerSecret(request, secret)) {
     return Object.freeze({ ok: false, code: 'UNAUTHORIZED', status: 401 });
   }
   if (

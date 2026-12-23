@@ -34,7 +34,7 @@ import type {
   WorkshopDatabase,
   WorkshopDatabaseTransaction,
 } from '@daoyuan/database/workshop/contract';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { PGlite } from '@electric-sql/pglite';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
@@ -197,7 +197,7 @@ function percentile(samples: readonly number[], ratio: number): number {
 }
 
 function outputIdentity(value: unknown) {
-  const bytes = Buffer.from(requireCanonicalJson(value));
+  const bytes = Buffer.from(canonicalizeJson(value));
   return {
     outputBytes: bytes.byteLength,
     outputSha256: createHash('sha256').update(bytes).digest('hex'),

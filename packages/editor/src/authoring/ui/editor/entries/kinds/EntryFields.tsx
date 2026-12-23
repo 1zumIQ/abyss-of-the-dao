@@ -31,17 +31,23 @@ import type {
 } from '@daoyuan/editor/authoring/domain';
 
 import { WORKSHOP_CONTENT_LIMITS, WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/content-text';
-import type { WorldbookTriggerV1 } from '@daoyuan/domain/entry-content/kind-content';
+import {
+  timedEffectSchemaV1,
+  worldbookCardPosition,
+  worldbookEntrySchemaV1,
+  worldbookTriggerSchemaV1,
+  type WorldbookTriggerV1,
+} from '@daoyuan/domain/entry-content/kind-content';
+import { TAVERN_WORLDBOOK_POSITIONS } from '@daoyuan/domain/tavern/worldbook';
+import { worldbookPositionLabels } from '@daoyuan/release-presentation/domain/worldbook-positions';
+import type { z } from 'zod';
 
 import type { TextCodeEditorHandle } from '@daoyuan/ui/text-code-editor';
 import { MarkdownCodeEditor } from '@daoyuan/ui/text-code-editor/markdown';
 import { MarkdownViewTabs } from '@daoyuan/ui/markdown-view-tabs';
-import {
-  worldbookAdvancedControlId,
-  type WorldbookAdvancedFieldKey,
-} from './advanced-field-metadata';
-import type { DraftWorldbookEntityV1 } from '@daoyuan/domain/entry-content/draft-content';
+import { isIntegerText, normalizeRecursionDelay, type DraftWorldbookEntityV1 } from '@daoyuan/domain/entry-content/draft-content';
 import { blankWorldbookExtensions } from '@daoyuan/editor/domain/kinds';
+import { worldbookExtensionFieldId, worldbookTriggerFieldId } from './field-ids';
 import {
   ChangedMark,
   CheckField,
@@ -84,7 +90,7 @@ export function draftNumberInputError(
   bounds: Readonly<{ max?: number; min?: number }>, locale: Locale = DEFAULT_LOCALE,
 ): string | null {
   if (value === null) return null;
-  if (typeof value === 'string' && !/^-?(?:0|[1-9]\d*)$/u.test(value)) {
+  if (typeof value === 'string' && !isIntegerText(value)) {
     return translate(messages, locale, 'fields.errorInteger');
   }
   const parsed = typeof value === 'number' ? value : Number(value);
@@ -202,23 +208,41 @@ function sameDraftValue(value: unknown, fallback: unknown): boolean {
   return value === fallback;
 }
 
-const TRIGGERS = [
-  ['normal', 'triggerNormal', 'fields.triggerNormal'],
-  ['continue', 'triggerContinue', 'fields.triggerContinue'],
-  ['impersonate', 'triggerImpersonate', 'fields.triggerImpersonate'],
-  ['swipe', 'triggerSwipe', 'fields.triggerSwipe'],
-  ['regenerate', 'triggerRegenerate', 'fields.triggerRegenerate'],
-  ['quiet', 'triggerQuiet', 'fields.triggerQuiet'],
-] as const satisfies readonly (readonly [WorldbookTriggerV1, WorldbookAdvancedFieldKey, keyof typeof messages.en])[];
+const TRIGGER_LABELS = {
+  normal: 'fields.triggerNormal',
+  continue: 'fields.triggerContinue',
+  impersonate: 'fields.triggerImpersonate',
+  swipe: 'fields.triggerSwipe',
+  regenerate: 'fields.triggerRegenerate',
+  quiet: 'fields.triggerQuiet',
+} as const satisfies Record<WorldbookTriggerV1, keyof typeof messages.en>;
 
 const MATCH_SOURCES = [
-  ['match_persona_description', 'matchPersona', 'fields.matchPersona'],
-  ['match_character_description', 'matchCharacterDescription', 'fields.matchDescription'],
-  ['match_character_personality', 'matchCharacterPersonality', 'fields.matchPersonality'],
-  ['match_character_depth_prompt', 'matchCharacterDepth', 'fields.matchDepthPrompt'],
-  ['match_scenario', 'matchScenario', 'fields.matchScenario'],
-  ['match_creator_notes', 'matchNotes', 'fields.matchCreatorNotes'],
-] as const satisfies readonly (readonly [keyof WorldbookExtensionsDraft, WorldbookAdvancedFieldKey, keyof typeof messages.en])[];
+  ['match_persona_description', 'fields.matchPersona'],
+  ['match_character_description', 'fields.matchDescription'],
+  ['match_character_personality', 'fields.matchPersonality'],
+  ['match_character_depth_prompt', 'fields.matchDepthPrompt'],
+  ['match_scenario', 'fields.matchScenario'],
+  ['match_creator_notes', 'fields.matchCreatorNotes'],
+] as const satisfies readonly (readonly [keyof WorldbookExtensionsDraft, keyof typeof messages.en])[];
+
+/** The range publication admits, shown while the Draft still accepts any text. */
+function publishedRange({ minValue, maxValue }: z.ZodNumber) {
+  return { min: minValue ?? undefined, max: maxValue ?? undefined };
+}
+const PUBLISHED = worldbookEntrySchemaV1.shape;
+const PUBLISHED_EXTENSIONS = PUBLISHED.extensions.shape;
+const RANGES = {
+  insertion_order: publishedRange(PUBLISHED.insertion_order),
+  display_index: publishedRange(PUBLISHED_EXTENSIONS.display_index),
+  group_weight: publishedRange(PUBLISHED_EXTENSIONS.group_weight),
+  depth: publishedRange(PUBLISHED_EXTENSIONS.depth),
+  probability: publishedRange(PUBLISHED_EXTENSIONS.probability),
+  scan_depth: publishedRange(PUBLISHED_EXTENSIONS.scan_depth.unwrap()),
+  timed: publishedRange(timedEffectSchemaV1.unwrap()),
+  /** Levels above "any level", which `true` states. */
+  recursionLevel: publishedRange(PUBLISHED_EXTENSIONS.delay_until_recursion.options[1]),
+};
 
 /** The settings of the Advanced panel, in panel order. */
 const ADVANCED_KEYS = [
@@ -251,10 +275,12 @@ const ADVANCED_KEYS = [
 
 type AdvancedSettings = Pick<WorldbookExtensionsDraft, typeof ADVANCED_KEYS[number]>;
 
+/** The settings of a new entry. */
+const NEW_EXTENSIONS = blankWorldbookExtensions();
+
 /** The Advanced settings of a new entry: what Reset restores and what counts as changed. */
 function advancedDefaults(): AdvancedSettings {
-  const blank = blankWorldbookExtensions();
-  return Object.fromEntries(ADVANCED_KEYS.map((key) => [key, blank[key]])) as unknown as AdvancedSettings;
+  return Object.fromEntries(ADVANCED_KEYS.map((key) => [key, NEW_EXTENSIONS[key]])) as unknown as AdvancedSettings;
 }
 
 const ADVANCED_DEFAULTS = advancedDefaults();
@@ -337,18 +363,7 @@ export interface WorldbookFieldsHandle {
   focusContent: (position?: EditorTextPosition | null) => void;
 }
 
-/** Labels of the Worldbook insertion positions, by `extensions.position`. */
-export const WORLDBOOK_POSITION_KEYS = [
-  'worldbookfields.beforeCharacterDefinition',
-  'worldbookfields.afterCharacterDefinition',
-  'worldbookfields.beforeAuthorSNote',
-  'worldbookfields.afterAuthorSNote',
-  'worldbookfields.atSpecifiedDepth',
-  'worldbookfields.beforeExampleMessages',
-  'worldbookfields.afterExampleMessages',
-  'worldbookfields.atSpecifiedOutlet',
-] as const;
-const AT_DEPTH_POSITION = 4;
+const AT_DEPTH_POSITION = TAVERN_WORLDBOOK_POSITIONS.indexOf('at_depth');
 
 type TriState = 'global' | 'on' | 'off';
 const triState = (value: boolean | null): TriState => (value === null ? 'global' : value ? 'on' : 'off');
@@ -394,7 +409,7 @@ export const WorldbookFields = forwardRef<
     onChange({ ...content, extensions: { ...extension, [key]: value } });
   };
   const id = (suffix: string) => `${idPrefix}-${suffix}`;
-  const advancedId = (field: WorldbookAdvancedFieldKey) => worldbookAdvancedControlId(idPrefix, field);
+  const settingId = (field: Parameters<typeof worldbookExtensionFieldId>[1]) => worldbookExtensionFieldId(idPrefix, field);
   const full = variant === 'full';
   const single = variant === 'single_character';
   const lines = content.content.split('\n').length;
@@ -408,10 +423,9 @@ export const WorldbookFields = forwardRef<
     ? t('fields.keywordCountOne', { value1: String(count) })
     : t('fields.keywordCountMany', { value1: String(count) }));
 
-  const positionLabel = (position: number) => {
-    const key = WORLDBOOK_POSITION_KEYS[position];
-    return key ? t(key) : String(position);
-  };
+  const { locale } = useLocale();
+  const positionLabels = worldbookPositionLabels(locale);
+  const positionLabel = (position: number) => positionLabels[position] ?? String(position);
   /** The Changed mark of a field that differs from the original, naming the original value. */
   const changedMark = (changed: boolean, value: string) => (original && changed ? (
     <ChangedMark
@@ -632,18 +646,18 @@ export const WorldbookFields = forwardRef<
                   id={id('position')}
                   value={String(extension.position)}
                   disabled={disabled}
-                  title={WORLDBOOK_POSITION_KEYS[Number(extension.position)] ? t(WORLDBOOK_POSITION_KEYS[Number(extension.position)]!) : undefined}
+                  title={positionLabels[Number(extension.position)]}
                   onChange={(event) => {
                     const position = Number(event.currentTarget.value);
                     onChange({
                       ...content,
-                      position: position === 0 ? 'before_char' : 'after_char',
+                      position: worldbookCardPosition(position),
                       extensions: { ...extension, position },
                     });
                   }}
                 >
-                  {WORLDBOOK_POSITION_KEYS.map((key, index) => (
-                    <NativeSelectOption key={key} value={String(index)}>{t(key)}</NativeSelectOption>
+                  {positionLabels.map((label, index) => (
+                    <NativeSelectOption key={index} value={String(index)}>{label}</NativeSelectOption>
                   ))}
                 </NativeSelect>
               </div>
@@ -653,8 +667,7 @@ export const WorldbookFields = forwardRef<
                 help={t('fields.orderHelp')}
                 mark={changedMark(orderChanged, original ? String(original.insertion_order) : '')}
                 inputClassName={orderChanged ? 'c-input-changed' : undefined}
-                min={0}
-                max={9999}
+                {...RANGES.insertion_order}
                 value={content.insertion_order}
                 disabled={disabled}
                 onChange={(value) => onChange({ ...content, insertion_order: value })}
@@ -663,7 +676,7 @@ export const WorldbookFields = forwardRef<
                 id={id('display-index')}
                 label={t('fields.displayOrder')}
                 help={t('fields.displayOrderHelp')}
-                min={0}
+                {...RANGES.display_index}
                 value={extension.display_index}
                 disabled={disabled}
                 onChange={(value) => setExtension('display_index', value)}
@@ -677,10 +690,10 @@ export const WorldbookFields = forwardRef<
         <Section title={t('fields.inclusionGroup')} help={t('fields.inclusionGroupHelp')}>
           <div className="c-grid-4 c-group-fields">
             <div className="c-field c-span-2">
-              <FieldLabel label={t('fields.group')} htmlFor={advancedId('group')} />
+              <FieldLabel label={t('fields.group')} htmlFor={settingId('group')} />
               <div className="c-combo">
                 <Input
-                  id={advancedId('group')}
+                  id={settingId('group')}
                   value={group}
                   placeholder={t('fields.noGroup')}
                   title={group || undefined}
@@ -702,12 +715,11 @@ export const WorldbookFields = forwardRef<
               </div>
             </div>
             <NumberField
-              id={advancedId('groupWeight')}
+              id={settingId('group_weight')}
               label={t('fields.weight')}
               help={t('fields.weightHelp')}
-              min={1}
-              max={999999}
-              placeholder="100"
+              {...RANGES.group_weight}
+              placeholder={String(NEW_EXTENSIONS.group_weight)}
               value={extension.group_weight}
               disabled={disabled || noGroup}
               onChange={(value) => setExtension('group_weight', value)}
@@ -728,7 +740,7 @@ export const WorldbookFields = forwardRef<
             </div>
             <div className="c-span-2">
               <CheckField
-                id={advancedId('groupOverride')}
+                id={settingId('group_override')}
                 label={t('fields.prioritize')}
                 help={t('fields.prioritizeHelp')}
                 checked={extension.group_override}
@@ -738,7 +750,7 @@ export const WorldbookFields = forwardRef<
             </div>
             <div className="c-span-2">
               <CheckField
-                id={advancedId('groupScoring')}
+                id={settingId('use_group_scoring')}
                 label={t('fields.groupScoring')}
                 help={t('fields.groupScoringHelp')}
                 checked={extension.use_group_scoring}
@@ -774,9 +786,9 @@ export const WorldbookFields = forwardRef<
             <div className="c-advanced__body">
               <div className="c-adv">
                 <SettingsGroup title={t('fields.insertion')}>
-                  <SettingRow label={<FieldLabel label={t('fields.role')} htmlFor={advancedId('role')} help={t('fields.roleHelp')} />}>
+                  <SettingRow label={<FieldLabel label={t('fields.role')} htmlFor={settingId('role')} help={t('fields.roleHelp')} />}>
                     <NativeSelect
-                      id={advancedId('role')}
+                      id={settingId('role')}
                       value={String(extension.role)}
                       disabled={disabled || !atDepth}
                       onChange={(event) => setExtension('role', Number(event.currentTarget.value))}
@@ -788,12 +800,11 @@ export const WorldbookFields = forwardRef<
                   </SettingRow>
                   <NumberField
                     row
-                    id={advancedId('depth')}
+                    id={settingId('depth')}
                     label={t('fields.depth')}
                     help={t('fields.depthHelp')}
-                    min={0}
-                    max={9999}
-                    placeholder="4"
+                    {...RANGES.depth}
+                    placeholder={String(NEW_EXTENSIONS.depth)}
                     unit={t('fields.messagesUnit')}
                     value={extension.depth}
                     disabled={disabled || !atDepth}
@@ -801,10 +812,10 @@ export const WorldbookFields = forwardRef<
                   />
                   <SettingRow
                     stack
-                    label={<FieldLabel label={t('fields.outlet')} htmlFor={advancedId('outlet')} help={t('fields.outletHelp')} />}
+                    label={<FieldLabel label={t('fields.outlet')} htmlFor={settingId('outlet_name')} help={t('fields.outletHelp')} />}
                   >
                     <Input
-                      id={advancedId('outlet')}
+                      id={settingId('outlet_name')}
                       value={extension.outlet_name}
                       placeholder={t('fields.none')}
                       {...codePointLimit(WORKSHOP_CONTENT_NAME_MAX_LENGTH)}
@@ -816,7 +827,7 @@ export const WorldbookFields = forwardRef<
                 <SettingsGroup title={t('fields.probability')}>
                   <NumberField
                     row
-                    id={advancedId('probability')}
+                    id={settingId('probability')}
                     label={t('fields.chance')}
                     description={!extension.useProbability
                       ? t('fields.probabilityOff')
@@ -825,16 +836,15 @@ export const WorldbookFields = forwardRef<
                         : t('fields.probabilitySome', { value1: String(extension.probability) })}
                     leading={(
                       <Checkbox
-                        id={advancedId('useProbability')}
+                        id={settingId('useProbability')}
                         aria-label={t('fields.useProbability')}
                         checked={extension.useProbability}
                         disabled={disabled}
                         onCheckedChange={(value) => setExtension('useProbability', value === true)}
                       />
                     )}
-                    min={0}
-                    max={100}
-                    placeholder="100"
+                    {...RANGES.probability}
+                    placeholder={String(NEW_EXTENSIONS.probability)}
                     unit="%"
                     value={extension.probability}
                     disabled={disabled || !extension.useProbability}
@@ -844,11 +854,10 @@ export const WorldbookFields = forwardRef<
                 <SettingsGroup title={t('fields.matching')}>
                   <NumberField
                     row
-                    id={advancedId('scanDepth')}
+                    id={settingId('scan_depth')}
                     label={t('fields.scanDepth')}
                     help={t('fields.scanDepthHelp')}
-                    min={0}
-                    max={1000}
+                    {...RANGES.scan_depth}
                     placeholder={t('fields.global')}
                     unit={t('fields.messagesUnit')}
                     value={extension.scan_depth}
@@ -860,13 +869,13 @@ export const WorldbookFields = forwardRef<
                     label={(
                       <FieldLabel
                         label={t('fields.secondaryLogic')}
-                        htmlFor={advancedId('selectiveLogic')}
+                        htmlFor={settingId('selectiveLogic')}
                         help={t('fields.secondaryLogicHelp')}
                       />
                     )}
                   >
                     <NativeSelect
-                      id={advancedId('selectiveLogic')}
+                      id={settingId('selectiveLogic')}
                       aria-label={t('fields.secondaryLogicLabel')}
                       value={String(extension.selectiveLogic)}
                       disabled={disabled}
@@ -878,15 +887,15 @@ export const WorldbookFields = forwardRef<
                     </NativeSelect>
                   </SettingRow>
                   {([
-                    ['case_sensitive', 'caseSensitive', 'fields.caseSensitive'],
-                    ['match_whole_words', 'wholeWords', 'fields.wholeWords'],
-                  ] as const).map(([key, field, label]) => (
+                    ['case_sensitive', 'fields.caseSensitive'],
+                    ['match_whole_words', 'fields.wholeWords'],
+                  ] as const).map(([key, label]) => (
                     <SettingRow key={key} label={<FieldLabel as="div" label={t(label)} />}>
                       <Segmented
                         label={t(label)}
                         value={triState(extension[key])}
                         disabled={disabled}
-                        pressedId={advancedId(field)}
+                        pressedId={settingId(key)}
                         options={[['global', t('fields.global')], ['on', t('fields.on')], ['off', t('fields.off')]]}
                         onChange={(value) => setExtension(key, fromTriState(value))}
                       />
@@ -895,10 +904,10 @@ export const WorldbookFields = forwardRef<
                 </SettingsGroup>
                 <SettingsGroup title={t('fields.alsoMatchIn')} help={t('fields.alsoMatchInHelp')}>
                   <div className="c-adv-checks">
-                    {MATCH_SOURCES.map(([key, field, label]) => (
+                    {MATCH_SOURCES.map(([key, label]) => (
                       <CheckField
                         key={key}
-                        id={advancedId(field)}
+                        id={settingId(key)}
                         label={t(label)}
                         checked={extension[key]}
                         disabled={disabled}
@@ -909,7 +918,7 @@ export const WorldbookFields = forwardRef<
                 </SettingsGroup>
                 <SettingsGroup title={t('fields.recursion')}>
                   <CheckField
-                    id={advancedId('excludeRecursion')}
+                    id={settingId('exclude_recursion')}
                     label={t('fields.excludeRecursion')}
                     help={t('fields.excludeRecursionHelp')}
                     checked={extension.exclude_recursion}
@@ -917,7 +926,7 @@ export const WorldbookFields = forwardRef<
                     onChange={(value) => setExtension('exclude_recursion', value)}
                   />
                   <CheckField
-                    id={advancedId('preventRecursion')}
+                    id={settingId('prevent_recursion')}
                     label={t('fields.preventRecursion')}
                     help={t('fields.preventRecursionHelp')}
                     checked={extension.prevent_recursion}
@@ -927,7 +936,7 @@ export const WorldbookFields = forwardRef<
                   <SettingRow
                     label={(
                       <CheckField
-                        id={advancedId('delayUntilRecursion')}
+                        id={settingId('delay_until_recursion')}
                         label={t('fields.delayRecursion')}
                         help={t('fields.delayRecursionHelp')}
                         checked={delayRecursion}
@@ -937,29 +946,28 @@ export const WorldbookFields = forwardRef<
                     )}
                   >
                     <DelayLevelInput
-                      id={advancedId('delayRecursionCount')}
+                      id={`${settingId('delay_until_recursion')}-count`}
                       label={t('fields.recursionLevel')}
                       unit={t('fields.levelUnit')}
                       value={typeof extension.delay_until_recursion === 'boolean' ? null : extension.delay_until_recursion}
                       disabled={disabled || !delayRecursion}
-                      onChange={(value) => setExtension('delay_until_recursion', value ?? true)}
+                      onChange={(value) => setExtension('delay_until_recursion', value)}
                     />
                   </SettingRow>
                 </SettingsGroup>
                 <SettingsGroup title={t('fields.timedEffects')}>
                   {([
-                    ['sticky', 'sticky', 'fields.sticky', 'fields.stickyHelp'],
-                    ['cooldown', 'cooldown', 'fields.cooldown', 'fields.cooldownHelp'],
-                    ['delay', 'delay', 'fields.delay', 'fields.delayHelp'],
-                  ] as const).map(([key, field, label, help]) => (
+                    ['sticky', 'fields.sticky', 'fields.stickyHelp'],
+                    ['cooldown', 'fields.cooldown', 'fields.cooldownHelp'],
+                    ['delay', 'fields.delay', 'fields.delayHelp'],
+                  ] as const).map(([key, label, help]) => (
                     <NumberField
                       key={key}
                       row
-                      id={advancedId(field)}
+                      id={settingId(key)}
                       label={t(label)}
                       help={t(help)}
-                      min={0}
-                      max={999999}
+                      {...RANGES.timed}
                       placeholder={t('fields.off')}
                       unit={t('fields.messagesUnit')}
                       value={extension[key]}
@@ -971,12 +979,12 @@ export const WorldbookFields = forwardRef<
                 </SettingsGroup>
                 <SettingsGroup title={t('fields.generationTypes')} help={t('fields.generationTypesHelp')}>
                   <div className="c-chips" role="group" aria-label={t('fields.generationTypes')}>
-                    {TRIGGERS.map(([trigger, field, label]) => {
+                    {worldbookTriggerSchemaV1.options.map((trigger) => {
                       const pressed = extension.triggers.includes(trigger);
                       return (
                         <button
                           key={trigger}
-                          id={advancedId(field)}
+                          id={worldbookTriggerFieldId(idPrefix, trigger)}
                           type="button"
                           className="c-chip-toggle"
                           aria-pressed={pressed}
@@ -986,7 +994,7 @@ export const WorldbookFields = forwardRef<
                             : [...extension.triggers, trigger])}
                         >
                           <Check aria-hidden="true" />
-                          {t(label)}
+                          {t(TRIGGER_LABELS[trigger])}
                         </button>
                       );
                     })}
@@ -999,7 +1007,7 @@ export const WorldbookFields = forwardRef<
                 </SettingsGroup>
                 <SettingsGroup title={t('fields.other')}>
                   <CheckField
-                    id={advancedId('ignoreBudget')}
+                    id={settingId('ignore_budget')}
                     label={t('fields.ignoreBudget')}
                     help={t('fields.ignoreBudgetHelp')}
                     checked={extension.ignore_budget}
@@ -1007,7 +1015,7 @@ export const WorldbookFields = forwardRef<
                     onChange={(value) => setExtension('ignore_budget', value)}
                   />
                   <CheckField
-                    id={advancedId('vectorized')}
+                    id={settingId('vectorized')}
                     label={t('fields.vectorized')}
                     help={t('fields.vectorizedHelp')}
                     checked={extension.vectorized}
@@ -1023,13 +1031,13 @@ export const WorldbookFields = forwardRef<
                     label={(
                       <FieldLabel
                         label={t('fields.automationId')}
-                        htmlFor={advancedId('automation')}
+                        htmlFor={settingId('automation_id')}
                         help={t('fields.automationIdHelp')}
                       />
                     )}
                   >
                     <Input
-                      id={advancedId('automation')}
+                      id={settingId('automation_id')}
                       value={extension.automation_id}
                       placeholder={t('fields.none')}
                       {...codePointLimit(WORKSHOP_CONTENT_NAME_MAX_LENGTH)}
@@ -1055,18 +1063,27 @@ export const WorldbookFields = forwardRef<
   );
 });
 
-/** The recursion level after Delay until recursion: empty means any level. */
+/**
+ * The recursion level after Delay until recursion: empty, like 1, means any
+ * level, and 0 turns the delay off, as a submission reads them. The text stays
+ * as typed while the field has focus, so the first digit of a level decides
+ * nothing yet.
+ */
 function DelayLevelInput({ disabled, id, label, onChange, unit, value }: Readonly<{
   disabled: boolean;
   id: string;
   label: string;
-  onChange: (value: string | null) => void;
+  onChange: (value: string | boolean) => void;
   unit: string;
   value: number | string | null;
 }>) {
   const { locale } = useLocale();
   const [touched, setTouched] = useState(false);
-  const error = touched ? draftNumberInputError(value, { min: 2 }, locale) : null;
+  const [typed, setTyped] = useState<string | null>(null);
+  const meaning = value === null ? true : normalizeRecursionDelay(value);
+  const error = touched && typeof meaning !== 'boolean'
+    ? draftNumberInputError(value, RANGES.recursionLevel, locale)
+    : null;
   return (
     <div className="c-unit">
       <Input
@@ -1077,10 +1094,20 @@ function DelayLevelInput({ disabled, id, label, onChange, unit, value }: Readonl
         aria-invalid={error ? true : undefined}
         title={error ?? undefined}
         placeholder="1"
-        value={value === null ? '' : String(value)}
+        value={typed ?? (value === null ? '' : String(value))}
         disabled={disabled}
-        onChange={(event) => onChange(event.currentTarget.value === '' ? null : event.currentTarget.value)}
-        onBlur={() => setTouched(true)}
+        onChange={(event) => {
+          const text = event.currentTarget.value;
+          setTyped(text);
+          const next = text === '' ? true : normalizeRecursionDelay(text);
+          // Off would disable the field before the author finished typing.
+          if (next !== false) onChange(typeof next === 'boolean' ? next : text);
+        }}
+        onBlur={() => {
+          setTouched(true);
+          setTyped(null);
+          if (typed !== null && normalizeRecursionDelay(typed) === false) onChange(false);
+        }}
       />
       <span>{unit}</span>
     </div>

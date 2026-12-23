@@ -6,7 +6,8 @@ import semver from 'semver';
 import { z } from 'zod';
 
 import { catalogDataPackageRoot, monorepoRoot } from '@daoyuan/data/paths';
-import { renderStagedDefinitions, stagedDefinitions, unregisteredVersions } from '@daoyuan/data/testing/staged-definitions';
+import { stagedDefinitions, unregisteredVersions } from '@daoyuan/data/testing/staged-definitions';
+import { renderVersionDefinitionsSource } from '@daoyuan/data/version-registration';
 import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 
@@ -75,7 +76,7 @@ describe('new game version onboarding', () => {
         fs.mkdirSync(path.dirname(target), { recursive: true });
         fs.writeFileSync(target, JSON.stringify(source));
       }
-      fs.writeFileSync(definitionsPath, renderStagedDefinitions(definitionSource, definitions));
+      fs.writeFileSync(definitionsPath, renderVersionDefinitionsSource(definitionSource, definitions));
 
       // A clean generation must bootstrap without loading any of its own output.
       for (const target of [
@@ -84,7 +85,6 @@ describe('new game version onboarding', () => {
         'src/manifests/character-pools.ts',
         'src/bundles/generated.ts',
         'src/opening/builtin-data.json',
-        'src/opening/card-identities.json',
       ]) fs.rmSync(path.join(cardDataRoot, target), { recursive: true, force: true });
 
       // Every stage loads in a fresh module graph, as a separate `tsx` process
@@ -155,7 +155,7 @@ export default async function inspect() {
       definitions.catalogPolicy.published.push(series.key);
       definitions.catalogPolicy.default = series.key;
       definitions.catalogPolicy.termIndexLatest = series.key;
-      fs.writeFileSync(definitionsPath, renderStagedDefinitions(definitionSource, definitions));
+      fs.writeFileSync(definitionsPath, renderVersionDefinitionsSource(definitionSource, definitions));
       expect(reportSchema.parse(await inspect())).toMatchObject({
         wikiCore: patch.coreVersion,
         published: [...previousPolicy.published, series.key],

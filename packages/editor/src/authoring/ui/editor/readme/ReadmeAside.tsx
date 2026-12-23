@@ -86,7 +86,7 @@ function ReadmeInsertImage({ assets, editable, onInsert, facts }: Readonly<{
 }>) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
-  const format = (value: number) => value.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US');
+  const format = (value: number) => value.toLocaleString(locale);
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<ReadmeImageScope>('all');
   const [limit, setLimit] = useState(README_INSERT_PAGE_SIZE);

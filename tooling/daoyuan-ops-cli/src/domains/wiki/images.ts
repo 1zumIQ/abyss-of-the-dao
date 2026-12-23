@@ -1,12 +1,12 @@
 import { failed } from '@daoyuan/cli/operation';
-import { createOperatorClient, resolveOperatorCredential } from '@daoyuan/cli/operator';
 import { z } from 'zod';
 import * as Effect from 'effect/Effect';
-import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { defineOperation } from '../../kernel/operation';
 import { wikiImagesContract } from './contract';
 import { step } from '../../kernel/step';
+import { operatorClient } from '../auth/operator-client';
 
 export const WIKI_RELEASE_IMAGES_PATH = '/workshop/api/admin/wiki/release-images';
 
@@ -43,10 +43,7 @@ const responseSchema = z.object({
  * written and `pending` counts the missing ones.
  */
 export default defineOperation(wikiImagesContract, Effect.fn('ops-cli.wiki.images')(function* (input, context) {
-  const credential = yield* step(context, 'resolve-credential', portStep(() => (
-    resolveOperatorCredential(input.target, context.environment, context.repositoryRoot)
-  )));
-  const client = createOperatorClient(input.target, credential, context.signal);
+  const client = yield* operatorClient(input.target, context);
   const request = () => client.json({
     method: 'POST',
     path: WIKI_RELEASE_IMAGES_PATH,

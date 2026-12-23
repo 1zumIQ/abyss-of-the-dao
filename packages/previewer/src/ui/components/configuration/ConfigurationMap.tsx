@@ -4,6 +4,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
 import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
 
+import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 import {
@@ -52,6 +53,7 @@ import {
   configurationTypeText,
 } from './configuration-text';
 import {
+  CONFIGURATION_MAP_PADDING,
   configurationMapNodeSize,
   configurationMapPhoneGeometry,
   layoutConfigurationMap,
@@ -73,9 +75,8 @@ const FIT_PADDING = 12;
 const PHONE_MIN_FIT_SCALE = 1;
 /** Room above a phone map that is taller than the screen, for the focus chip. */
 const PHONE_TOP_CLEARANCE = 52;
-/** The board's left edge for a phone overview's first column, and the layout's own padding before it. */
+/** The board's left edge for a phone overview's first column. */
 const PHONE_LEFT_INSET = 8;
-const LAYOUT_PADDING = 16;
 
 type ConfigurationMapFocus = Readonly<{
   name: string;
@@ -90,20 +91,34 @@ export type ConfigurationMapStat = Readonly<{
   id: string;
   label: string;
   value: string;
-  /** Dimmed: nothing known yet, or a count at zero. Counts at zero read as empty when omitted. */
-  empty?: boolean;
+  /** Dimmed: nothing known yet, or a count at zero. */
+  empty: boolean;
 }>;
 
+/** The stat line under the map's head; nothing without stats. */
+export function ConfigurationMapStats({ stats = [] }: Readonly<{ stats?: readonly ConfigurationMapStat[] }>) {
+  return stats.length === 0 ? null : (
+    <dl className={styles.stats}>
+      {stats.map((stat) => (
+        <div data-empty={stat.empty || undefined} key={stat.id}>
+          <dt>{stat.label}</dt>
+          <dd>{stat.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /**
- * A missing requirement's type, from its owner ID: packages are `mod:` or `dlc:`; the core, and a card component a
- * historical release names, belong to the card.
+ * A missing requirement's type: a package has its own; the core, and a card component a historical release names,
+ * belong to the card.
  */
 function missingTargetType(
   ownerId: string,
   kind: ConfigurationOverviewMissingNodeV1['targetKind'],
 ): ConfigurationItemTypeV1 {
   if (kind !== 'package') return 'core';
-  return ownerId.startsWith('dlc:') ? 'dlc' : 'mod';
+  return workshopPackageTypeOf(ownerId) === 'dlc' ? 'dlc' : 'mod';
 }
 
 interface ConfigurationMapProps {
@@ -175,7 +190,7 @@ function Minimap({
   const width = layout.width * scale;
   const height = layout.height * scale;
   const tone = (node: ConfigurationOverviewNodeV1) => (
-    node.kind === 'item' ? node.status : node.kind === 'missing' ? 'action' : node.counts.mixed > 0 ? 'warning' : 'ok'
+    node.kind === 'missing' ? 'action' : node.status
   );
   const view = {
     x: (-viewport.x / viewport.scale) * scale,
@@ -353,7 +368,7 @@ export function ConfigurationMap({
     const x = (width - layout.width * scale) / 2;
     const y = (height - layout.height * scale) / 2;
     setViewport({
-      x: phone && x < FIT_PADDING ? PHONE_LEFT_INSET - LAYOUT_PADDING : x,
+      x: phone && x < FIT_PADDING ? PHONE_LEFT_INSET - CONFIGURATION_MAP_PADDING : x,
       y: top + (phone && y < FIT_PADDING ? PHONE_TOP_CLEARANCE : Math.max(FIT_PADDING / 2, y)),
       scale,
     });
@@ -459,18 +474,6 @@ export function ConfigurationMap({
       ? t('map.metaOverview', { items: overview.itemCount, nodes: nodeCount, action: overview.actionCount })
       : t('map.metaWhole', { items: overview.itemCount });
 
-  // An item missing a requirement names it, as its missing card does: "Requires 藏道书阁"; a phone card counts
-  // them instead: "Missing 1".
-  const requiresOf = new Map<string, string>();
-  const missingCountOf = new Map<string, number>();
-  for (const node of overview.nodes) {
-    if (node.kind !== 'missing') continue;
-    for (const id of node.requiredByNodeIds) {
-      if (!requiresOf.has(id)) requiresOf.set(id, node.targetOwnerId);
-      missingCountOf.set(id, (missingCountOf.get(id) ?? 0) + 1);
-    }
-  }
-
   const renderNode = (node: ConfigurationOverviewNodeV1) => {
     const position = layout.nodes.get(node.id);
     if (!position) return null;
@@ -490,9 +493,9 @@ export function ConfigurationMap({
       const status = configurationGroupStatus(node, labelOf, isCore, t);
       const TypeIcon = Layers3;
       return (
-        <button {...common} aria-label={t('group.label', { name, status })} data-kind="group" data-tone={node.counts.mixed > 0 ? 'warning' : 'ok'} key={node.id}>
+        <button {...common} aria-label={t('group.label', { name, status })} data-kind="group" data-tone={node.status} key={node.id}>
           <span className={styles.card__top}>
-            <span aria-hidden="true" className={styles.dot} data-tone={node.counts.mixed > 0 ? 'warning' : 'ok'} />
+            <span aria-hidden="true" className={styles.dot} data-tone={node.status} />
             <TypeIcon aria-hidden="true" className={styles.card__icon} />
             <span className={styles.card__name}>{name}</span>
           </span>
@@ -529,13 +532,15 @@ export function ConfigurationMap({
     }
     const TypeIcon = configurationTypeIcons[node.type] ?? Shapes;
     const name = labelOf(node.id);
+    // An item missing a requirement names it, as its missing card does: "Requires 藏道书阁"; a phone card counts
+    // them instead: "Missing 1".
     const status = configurationItemStatusText(
       node.node,
       node.status,
       graphT,
       t,
-      requiresOf.get(node.id) ?? null,
-      phone ? { missing: missingCountOf.get(node.id) ?? 0 } : null,
+      node.missing[0]?.targetOwnerId ?? null,
+      phone ? { missing: node.missing.length } : null,
     );
     const version = configurationItemVersion(node.node);
     const removing = configurationItemRemoving(node.node, node.status);
@@ -601,16 +606,7 @@ export function ConfigurationMap({
           ) : null}
         </div>
       )}
-      {stats.length > 0 && !phone ? (
-        <dl className={styles.stats}>
-          {stats.map((stat) => (
-            <div data-empty={(stat.empty ?? stat.value === '0') || undefined} key={stat.id}>
-              <dt>{stat.label}</dt>
-              <dd>{stat.value}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
+      {phone ? null : <ConfigurationMapStats stats={stats} />}
       <div
         aria-label={t('map.label')}
         className={styles.canvas}

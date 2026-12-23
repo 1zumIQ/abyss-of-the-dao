@@ -11,7 +11,7 @@ export default {
     grouping: 'directory',
   },
   allowedEdges: {
-    'sharing.og': ['content.character.domain', 'content.versioning', 'i18n.core', 'sharing.domain', 'sharing.server', 'effect-kit.ports', 'effect-kit.run'],
+    'sharing.og': ['content.character.domain', 'content.terms.markdown-text', 'content.versioning', 'i18n.core', 'sharing.domain', 'sharing.server', 'effect-kit.ports', 'effect-kit.run'],
     'sharing.server': [
       'content.character.domain',
       'content.versioning',
@@ -33,7 +33,9 @@ export default {
       'sharing.domain',
       'sharing.client',
       'modal.frame',
+      'ui.button',
       'ui.clipboard',
+      'ui.grid-geometry',
       'effect-kit.ports',
       'effect-kit.run',
     ],
@@ -44,6 +46,5 @@ export default {
     'ui-entry-family': ['sharing.domain'],
     'schema-entry-family': ['sharing.domain', 'sharing.client', 'sharing.ui'],
   },
-  srcTopLevelRoots: ['packages/sharing/src'],
   strictSourceRoots: ['packages/sharing/src'],
 } satisfies WorkspaceBoundaries;

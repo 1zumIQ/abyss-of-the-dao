@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto';
-
 import { z } from 'zod';
 
 import {
@@ -137,26 +135,6 @@ export type RecordedMigrationJournalRow = Readonly<{
   createdAt: string;
 }>;
 
-export type FullRecordedMigrationJournalRow = RecordedMigrationJournalRow & Readonly<{
-  id: string;
-}>;
-
-/**
- * Stable fingerprint for the complete database journal. Callers validate the
- * rows before reaching this function; the serialization is ordered compact
- * JSON over id, hash, and createdAt, encoded as UTF-8 and hashed with SHA-256.
- */
-export function fingerprintRecordedMigrationJournal(
-  rows: readonly FullRecordedMigrationJournalRow[],
-): string {
-  const serialized = JSON.stringify(rows.map(({ id, hash, createdAt }) => ({
-    id,
-    hash,
-    createdAt,
-  })));
-  return createHash('sha256').update(serialized, 'utf8').digest('hex');
-}
-
 export function assertRecordedMigrationJournalExactMatch(
   actual: readonly RecordedMigrationJournalRow[],
   expected: readonly RecordedMigrationJournalRow[],
@@ -261,13 +239,13 @@ export async function readPostgres17WorkshopCatalog(
 }
 
 export type Postgres17MigrationApplyInput = Readonly<{
-  migrationSchema: string;
-  migrationTable: string;
   statements: readonly string[];
   hash: string;
   createdAt: string;
   timeouts: Readonly<{
+    lock: string;
     statement: string;
+    idleInTransaction: string;
     transaction: string;
   }>;
 }>;
@@ -284,18 +262,14 @@ export function buildPostgres17MigrationApplyScript(
   return [
     'begin;',
     'set local search_path to public, pg_catalog, pg_temp;',
-    "set local lock_timeout = '5s';",
+    `set local lock_timeout = '${input.timeouts.lock}';`,
     `set local statement_timeout = '${input.timeouts.statement}';`,
-    "set local idle_in_transaction_session_timeout = '30s';",
+    `set local idle_in_transaction_session_timeout = '${input.timeouts.idleInTransaction}';`,
     `set local transaction_timeout = '${input.timeouts.transaction}';`,
-    `create schema if not exists ${input.migrationSchema};`,
-    `create table if not exists ${input.migrationSchema}.${input.migrationTable} (
-  id serial primary key,
-  hash text not null check (hash ~ '^[0-9a-f]{64}$'),
-  created_at bigint not null unique
-);`,
+    'create schema if not exists drizzle;',
+    `${workshopMigrationJournalDdl.trim()};`,
     ...input.statements,
-    `insert into ${input.migrationSchema}.${input.migrationTable} (hash, created_at)
+    `insert into drizzle.__workshop_migrations (hash, created_at)
 values ('${input.hash}', ${input.createdAt});`,
     'commit;',
   ].join('\n');

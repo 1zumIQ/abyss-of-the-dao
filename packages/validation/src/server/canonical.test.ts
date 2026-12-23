@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  assertValidationSnapshotIdentityMatchesRow,
   decodeValidationSnapshotIdentity,
 } from './canonical';
 
@@ -40,7 +39,7 @@ function lineage(overrides: Readonly<Record<string, unknown>> = {}) {
 
 describe('validation snapshot identity projection', () => {
   it('decodes the projected identity', () => {
-    expect(decodeValidationSnapshotIdentity(selection())).toEqual({
+    expect(decodeValidationSnapshotIdentity(selection(), lineage())).toEqual({
       packageRecordId,
       packageId: 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow',
       packageType: 'mod',
@@ -58,7 +57,7 @@ describe('validation snapshot identity projection', () => {
     // `#>` yields SQL NULL for both, so they must decode identically.
     expect(decodeValidationSnapshotIdentity(selection({
       envelopeBaseRelease: null,
-    }))).toMatchObject({ baseRelease: null });
+    }), lineage())).toMatchObject({ baseRelease: null });
   });
 
   it('rejects a JSON revision that is not a number', () => {
@@ -66,7 +65,7 @@ describe('validation snapshot identity projection', () => {
     // would turn this shape into an accepted one.
     expect(() => decodeValidationSnapshotIdentity(selection({
       envelopeRevision: '7',
-    }))).toThrow(expect.objectContaining({
+    }), lineage())).toThrow(expect.objectContaining({
       code: 'SNAPSHOT_LINEAGE_MISMATCH',
       cause: expect.objectContaining({
         issues: expect.arrayContaining([expect.objectContaining({ path: ['revision'] })]),
@@ -90,22 +89,16 @@ describe('validation snapshot identity projection', () => {
     ['a non-string catalog hash', { envelopeCatalogHash: 42 }],
     ['a missing draft id', { envelopeDraftId: undefined }],
   ])('rejects %s', (_label, overrides) => {
-    expect(() => decodeValidationSnapshotIdentity(selection(overrides))).toThrow(
+    expect(() => decodeValidationSnapshotIdentity(selection(overrides), lineage())).toThrow(
       expect.objectContaining({ code: 'SNAPSHOT_LINEAGE_MISMATCH' }),
     );
   });
 
   it('keeps the envelope copies tied to their own snapshot row', () => {
-    const identity = decodeValidationSnapshotIdentity(selection());
-
-    expect(() => assertValidationSnapshotIdentityMatchesRow(
-      identity,
-      lineage(),
-    )).not.toThrow();
-    expect(() => assertValidationSnapshotIdentityMatchesRow(identity, lineage({
+    expect(() => decodeValidationSnapshotIdentity(selection(), lineage({
       draftId: '019b1022-8a8e-7a86-96e8-3d458ac39008',
     }))).toThrow(expect.objectContaining({ code: 'SNAPSHOT_LINEAGE_MISMATCH' }));
-    expect(() => assertValidationSnapshotIdentityMatchesRow(identity, lineage({
+    expect(() => decodeValidationSnapshotIdentity(selection(), lineage({
       revision: 8,
     }))).toThrow(expect.objectContaining({ code: 'SNAPSHOT_LINEAGE_MISMATCH' }));
   });

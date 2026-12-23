@@ -3,10 +3,12 @@ import 'server-only';
 
 import { reviewDecisionDetailsCodec } from '@daoyuan/review/domain';
 
+type ReviewDecisionDetails = ReturnType<typeof reviewDecisionDetailsCodec.decode>['data'];
+
 import { authoringReadIntegrityFailure } from './draft-read-context';
 import { WorkshopAuthoringReadModelError } from './read-model';
 
-type AuthoringRejectionEvidence = Readonly<{
+type AuthoringDecisionEvidence = Readonly<{
   submissionId: string | null;
   decisionId: string | null;
   outcome: 'approved' | 'rejected' | null;
@@ -15,32 +17,30 @@ type AuthoringRejectionEvidence = Readonly<{
   decidedAt: Date | null;
 }>;
 
-export function decodeAuthoringRejection(evidence: AuthoringRejectionEvidence) {
+/** The verified details of a review decision that must have this outcome. */
+export function decodeAuthoringDecision<Outcome extends ReviewDecisionDetails['outcome']>(
+  evidence: AuthoringDecisionEvidence,
+  outcome: Outcome,
+) {
   if (
     !evidence.submissionId
     || !evidence.decisionId
-    || evidence.outcome !== 'rejected'
+    || evidence.outcome !== outcome
     || evidence.detailsEnvelope === null
     || !evidence.detailsHash
     || !evidence.decidedAt
   ) {
-    return authoringReadIntegrityFailure('Workshop rejection lineage is incomplete');
+    return authoringReadIntegrityFailure(`Workshop ${outcome} review decision lineage is incomplete`);
   }
   try {
     if (canonicalJsonSha256(evidence.detailsEnvelope) !== evidence.detailsHash) {
       return authoringReadIntegrityFailure('Workshop review decision hash does not match');
     }
     const details = reviewDecisionDetailsCodec.decode(evidence.detailsEnvelope).data;
-    if (details.outcome !== 'rejected') {
-      return authoringReadIntegrityFailure(
-        'Workshop rejection details do not match the decision',
-      );
+    if (!hasOutcome(details, outcome)) {
+      return authoringReadIntegrityFailure(`Workshop ${outcome} review decision has details of another outcome`);
     }
-    return {
-      reason: details.reason,
-      feedback: details.feedback,
-      decidedAt: evidence.decidedAt,
-    };
+    return { details, decidedAt: evidence.decidedAt };
   } catch (cause) {
     if (cause instanceof WorkshopAuthoringReadModelError) throw cause;
     return authoringReadIntegrityFailure(
@@ -48,4 +48,16 @@ export function decodeAuthoringRejection(evidence: AuthoringRejectionEvidence) {
       { cause },
     );
   }
+}
+
+function hasOutcome<Outcome extends ReviewDecisionDetails['outcome']>(
+  details: ReviewDecisionDetails,
+  outcome: Outcome,
+): details is Extract<ReviewDecisionDetails, { outcome: Outcome }> {
+  return details.outcome === outcome;
+}
+
+export function decodeAuthoringRejection(evidence: AuthoringDecisionEvidence) {
+  const { details: { reason, feedback }, decidedAt } = decodeAuthoringDecision(evidence, 'rejected');
+  return { reason, feedback, decidedAt };
 }

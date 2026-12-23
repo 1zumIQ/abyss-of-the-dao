@@ -208,8 +208,9 @@ describe('UserPreferencesProvider', () => {
     });
   });
 
-  it('updates portrait preferences independently and synchronizes the combined cookie', async () => {
+  it('updates portrait preferences independently and stores them together', async () => {
     const user = userEvent.setup();
+    const stored = () => JSON.parse(window.localStorage.getItem(PORTRAIT_STORAGE_KEY) ?? 'null');
 
     render(
       <UserPreferencesProvider initialVersion="v51">
@@ -217,26 +218,15 @@ describe('UserPreferencesProvider', () => {
       </UserPreferencesProvider>,
     );
 
-    await waitFor(() => {
-      expect(document.cookie).toContain('default-portrait=male');
-    });
-
     await user.click(screen.getByRole('button', { name: 'enable female' }));
-    await waitFor(() => {
-      expect(document.cookie).toContain('default-portrait=female');
-    });
+    await waitFor(() => expect(stored()).toEqual({ schemaVersion: 3, data: { female: true, special: false } }));
 
     await user.click(screen.getByRole('button', { name: 'enable special' }));
-    await waitFor(() => {
-      expect(screen.getByTestId('portrait')).toHaveTextContent('female+special');
-      expect(document.cookie).toContain('default-portrait=female+special');
-    });
+    await waitFor(() => expect(screen.getByTestId('portrait')).toHaveTextContent('female+special'));
 
     await user.click(screen.getByRole('button', { name: 'disable female' }));
-    await waitFor(() => {
-      expect(screen.getByTestId('portrait')).toHaveTextContent('special');
-      expect(document.cookie).toContain('default-portrait=special');
-    });
+    await waitFor(() => expect(stored()).toEqual({ schemaVersion: 3, data: { female: false, special: true } }));
+    expect(screen.getByTestId('portrait')).toHaveTextContent('special');
   });
 
   it('defaults image preferences off and persists independent toggles as a v1 envelope', async () => {
@@ -390,7 +380,7 @@ describe('UserPreferencesProvider', () => {
 
     const imported = result.current.mergeImportedPreferences({ favorites: ['wiki:139'], defaultVersion: 'v52' });
 
-    expect(imported).toMatchObject({ ok: false, code: 'migration_storage_unavailable', error: expect.any(String) });
+    expect(imported).toMatchObject({ ok: false, code: 'migration_storage_unavailable' });
     expect(result.current.favoriteList).toEqual(['wiki:251']);
     expect(result.current.defaultVersion).toBe('v49');
   });
@@ -453,7 +443,7 @@ describe('UserPreferencesProvider', () => {
 
     const imported = result.current.mergeImportedPreferences({ favorites: ['wiki:139'], defaultVersion: 'v52' });
 
-    expect(imported).toMatchObject({ ok: false, code: 'migration_favorites_unreadable', error: expect.stringContaining('could not be read') });
+    expect(imported).toMatchObject({ ok: false, code: 'migration_favorites_unreadable' });
     expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(invalidRaw);
   });
 
@@ -542,7 +532,7 @@ describe('UserPreferencesProvider', () => {
       imported = result.current.mergeImportedPreferences({ favorites: ['wiki:251'] });
     });
 
-    expect(imported).toMatchObject({ ok: true, favoriteCount: 1 });
+    expect(imported).toMatchObject({ ok: true, value: { favoriteCount: 1 } });
     expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY))
       .toBe(encodeFavoriteListPreference(['wiki:251', 'wiki:2', 'wiki:139']));
   });
@@ -560,7 +550,7 @@ describe('UserPreferencesProvider', () => {
 
     const imported = result.current.mergeImportedPreferences({ favorites: ['wiki:251'] });
 
-    expect(imported).toMatchObject({ ok: false, code: 'migration_favorites_unreadable', error: expect.stringContaining('could not be read') });
+    expect(imported).toMatchObject({ ok: false, code: 'migration_favorites_unreadable' });
     expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(newerRaw);
   });
 

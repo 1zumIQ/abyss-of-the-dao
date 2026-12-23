@@ -1,17 +1,11 @@
 import { notFound } from 'next/navigation';
 import { ModalLoreRouteView } from '@/features/modal/lore/ModalLoreRouteView';
-import { resolveModalLorePage } from '@/features/modal/queries/route-resolution';
+import { resolveModalLorePage, type ModalLorePageParams } from '@/features/modal/queries/route-resolution';
 import { notFoundOutsideRouteDomain, requirePublishedVersion, wikiCatalog } from '@/platform/catalog';
 import { resolveLoreCategory } from '@/shared/catalog/lore-reads';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
-
-type ModalLorePageParams = {
-  version: string;
-  category: string;
-  entry: string;
-};
 
 type ModalLorePageProps = {
   params: Promise<ModalLorePageParams>;

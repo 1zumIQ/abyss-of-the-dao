@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
-import { workshopAuthoringBasicValueSchemaV1 } from '@daoyuan/editor/domain/basic-value';
+import {
+  authoringDraftBasicSliceValueSchemaV1,
+  authoringDraftRelationsSliceValueSchemaV1,
+} from '@daoyuan/domain/mod-content/draft';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryContentSchemaAt,
@@ -11,13 +14,7 @@ import {
   draftEntryResourceReferenceMembers,
   isWorkshopEntryResourceKind,
 } from '@daoyuan/domain/entry-content/resource';
-import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
-
-const relationsValueSchema = z.strictObject({
-  dependencies: z.record(workshopNormalizedLabelSchema, normalizedTextSchema),
-  conflicts: z.record(workshopNormalizedLabelSchema, normalizedTextSchema),
-});
 
 /**
  * Worldbook and Character additions of the current entry-content version, the
@@ -52,8 +49,8 @@ const webMcpDraftEntryResourceSchema = z.discriminatedUnion('type', [
 ]);
 
 export const workshopDraftWebMcpValueSchemas = {
-  basic: workshopAuthoringBasicValueSchemaV1,
-  relations: relationsValueSchema,
+  basic: authoringDraftBasicSliceValueSchemaV1,
+  relations: authoringDraftRelationsSliceValueSchemaV1,
   readme: normalizedTextSchema,
   entry: webMcpDraftEntrySchema,
   entryResource: webMcpDraftEntryResourceSchema,

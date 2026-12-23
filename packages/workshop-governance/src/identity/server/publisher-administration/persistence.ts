@@ -4,35 +4,24 @@ import type {
   ListWorkshopAdminHistoryQueryV1,
   ListWorkshopPublisherWorksQueryV1,
   ListWorkshopPublishersQueryV1,
+  SetWorkshopPublisherStatusCommandDataV1,
   WorkshopPublisherAdminMutationResultV1,
   WorkshopPublisherAdministrationAuditDataV1,
   WorkshopPublisherDetailReadModelV1,
   WorkshopPublisherListReadModelV1,
   WorkshopPublisherPunishmentHistoryReadModelV1,
   WorkshopPublisherWorksReadModelV1,
+  WorkshopPublisherRoleCommandDataV1,
   WorkshopPublisherRoleHistoryReadModelV1,
 } from '@daoyuan/workshop-governance/identity/domain';
 
-export type WorkshopPublisherStatusMutationRecord = Readonly<{
+export type WorkshopPublisherStatusMutationRecord = Readonly<SetWorkshopPublisherStatusCommandDataV1 & {
   actorProfileId: string;
-  mutationId: string;
-  publisherId: string;
-  expectedStatus: 'active' | 'banned';
-  expectedSecurityRevision: number;
-  status: 'active' | 'banned';
-  reason: string;
   createOccurredAt: () => Date;
 }>;
 
-export type WorkshopPublisherRoleMutationRecord = Readonly<{
+export type WorkshopPublisherRoleMutationRecord = Readonly<WorkshopPublisherRoleCommandDataV1 & {
   actorProfileId: string;
-  mutationId: string;
-  publisherId: string;
-  role: 'moderator' | 'admin';
-  action: 'grant' | 'revoke';
-  expectedAssigned: boolean;
-  expectedSecurityRevision: number;
-  reason: string;
   createRoleGrantId: () => string;
   createOccurredAt: () => Date;
 }>;

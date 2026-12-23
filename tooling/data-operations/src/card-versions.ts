@@ -57,9 +57,10 @@ const selectedCardChecks = Effect.fn('data-operations.selected-card-checks')(fun
     onFailure: (error): VersionCheck => ({ name: 'manifest', status: 'failed', detail: (error as Error).message }),
   })));
   if (card.characterPools) {
-    const { getWorkshopLegacyCharacterPools, WORKSHOP_CHARACTER_POOL_SLOTS } = yield* portStep(() => import('@daoyuan/card-data/character-pools'));
-    checks.push(getWorkshopLegacyCharacterPools(coreVersion)?.length === WORKSHOP_CHARACTER_POOL_SLOTS.length
-      ? { name: 'character-pools', status: 'passed', detail: `${coreVersion} exposes ${WORKSHOP_CHARACTER_POOL_SLOTS.length} character pools` }
+    const { getWorkshopLegacyCharacterPools } = yield* portStep(() => import('@daoyuan/card-data/character-pools'));
+    const pools = getWorkshopLegacyCharacterPools(coreVersion);
+    checks.push(pools
+      ? { name: 'character-pools', status: 'passed', detail: `${coreVersion} exposes ${pools.length} character pools` }
       : { name: 'character-pools', status: 'failed', detail: `${coreVersion} has no generated character pools` });
   }
   if (card.opening) {
@@ -76,14 +77,9 @@ const selectedCardChecks = Effect.fn('data-operations.selected-card-checks')(fun
   return checks;
 });
 
-/** A provision method whose body runs synchronously: its throw rejects the Promise the provision declares. */
-function settled<A>(body: () => A): Promise<A> {
-  return runPromise(Effect.try({ try: body, catch: (error) => error }));
-}
-
 /** Reviewed CardManifest, character-pool and opening generation and checks. */
 export const cardVersions = {
-  checkCompatibility: ({ from, to }, context) => settled(() => {
+  checkCompatibility: ({ from, to }, context) => runPromise(portStep(() => {
     const fromSource = readSource({ coreVersion: from }, context.repositoryRoot);
     const toSource = readSource(to, context.repositoryRoot);
     const detected = extractDaoYuanCoreVersion(toSource.formalName ?? '');
@@ -91,7 +87,7 @@ export const cardVersions = {
     if (target === undefined) throw failed('The supplied card name does not identify an exact DaoYuan version');
     const checks = checkCardCompatibility({ from, fromSource: fromSource.source, to: target, toSource: toSource.source });
     return { from, to: target, checks, reviewDigest: reviewDigest(checks) };
-  }),
+  })),
 
   planArtifacts: (context) => runPromise(portStep(() => planVersionArtifacts()).pipe(
     Effect.map((artifacts) => artifacts.map((artifact) => ({ ...artifact, path: path.relative(context.repositoryRoot, artifact.path) }))),

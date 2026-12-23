@@ -5,6 +5,8 @@ import { workshopDymodEntityDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/id
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { openingIssueParams, type OpeningIssueCode } from './issues';
 
+/** The alternate greeting that opens the Creator in a card; an opening's own first turn never holds it. */
+export const OPENING_CREATOR_GREETING = '[重塑仙缘]';
 export const OPENING_PRESET_MAX_BYTES = 256 * 1024;
 export const OPENING_PRESETS_PER_PACKAGE = 64;
 export const OPENING_NAME_MAX_LENGTH = 256;
@@ -69,6 +71,12 @@ export const companionFieldsSchema = z.object({
   backstory: paragraph.optional(),
   realm: line.optional(),
 }).strict();
+/** The length limit of one optional profile text field, read from its schema. */
+export function openingFieldMaxLength(field: z.ZodOptional<z.ZodString>): number {
+  const { maxLength } = field.unwrap();
+  if (maxLength === null) throw new TypeError('An opening text field needs a length limit.');
+  return maxLength;
+}
 export const companionSchema = companionFieldsSchema.extend({ name: openingNameSchema });
 
 const openingTextSchema = wellFormedUnicodeTextSchema.max(OPENING_TEXT_MAX_LENGTH);
@@ -82,7 +90,7 @@ function openingFormatIssues(text: string, kind: 'fixed' | 'generated'): Opening
     if (/`{3,}|~{3,}/u.test(text)) issues.push('openingTextCodeFence');
     if (/\{\{/u.test(text)) issues.push('openingTextVariableControls');
   }
-  if (/\[重塑仙缘\]/u.test(text)) issues.push('openingTextCreatorPlaceholder');
+  if (text.includes(OPENING_CREATOR_GREETING)) issues.push('openingTextCreatorPlaceholder');
   return issues;
 }
 
@@ -107,6 +115,14 @@ export const openingEditableSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('fixed'), text: openingTextSchema }).strict(),
   generatedOpeningSchema,
 ]);
+type EditableOpening = z.infer<typeof openingEditableSchema>;
+/** The text an opening holds, whichever kind it is. */
+export function openingBody(opening: EditableOpening): string {
+  return opening.kind === 'fixed' ? opening.text : opening.scene;
+}
+export function openingOfKind(kind: EditableOpening['kind'], body: string): EditableOpening {
+  return kind === 'fixed' ? { kind, text: body } : { kind, scene: body };
+}
 export const openingPatchSchema = z.object({
   protagonist: protagonistFieldsSchema.optional(),
   companions: z.array(companionSchema).refine(openingUniqueNames, { message: 'Duplicate companion name', ...openingIssueParams('duplicateCompanionName') }).optional(),
@@ -132,8 +148,8 @@ const partialContentSchema = z.object({
   ...metadata, scope: z.literal('partial'), values: openingPartialValuesSchema,
 }).strict();
 
-const presetSizeError = { message: `Preset content exceeds ${OPENING_PRESET_MAX_BYTES / 1024} KiB`, ...openingIssueParams('presetTooLarge') };
-function fitsPresetSize(value: unknown): boolean {
+export const presetSizeError = { message: `Preset content exceeds ${OPENING_PRESET_MAX_BYTES / 1024} KiB`, ...openingIssueParams('presetTooLarge') };
+export function fitsPresetSize(value: unknown): boolean {
   return new TextEncoder().encode(JSON.stringify(value)).byteLength <= OPENING_PRESET_MAX_BYTES;
 }
 

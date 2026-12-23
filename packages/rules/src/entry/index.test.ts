@@ -1,6 +1,6 @@
+import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 
-import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
 import { runRulesetSync } from '@daoyuan/rule-engine/engine';
 import { describe, expect, it } from 'vitest';
 
@@ -165,7 +165,7 @@ describe('authoring entry rulesets', () => {
   it('retains shared Tavern failure identity and authoring field locations', () => {
     const entry = regexEntry();
     entry.content.trimStrings = Array.from(
-      { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 },
+      { length: WORKSHOP_CONTENT_LIMITS.keywords + 1 },
       (_, index) => `trim-${index}`,
     );
     for (const ruleset of [editorEntryRuleset, tavernJsonImportEntryRuleset]) {

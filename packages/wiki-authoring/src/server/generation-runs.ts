@@ -3,7 +3,13 @@ import 'server-only';
 import { and, count, desc, eq, gt, ilike, inArray, isNotNull, lt, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
-import { workshopContainsPattern, type WorkshopDatabase, type WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import {
+  timestampMilliseconds,
+  WORKSHOP_READ_SNAPSHOT,
+  workshopContainsPattern,
+  type WorkshopDatabase,
+  type WorkshopDatabaseTransaction,
+} from '@daoyuan/database/workshop/contract';
 import {
   wikiEntries,
   wikiEntryRevisions,
@@ -48,7 +54,7 @@ export type WikiGenerationRunRecord = Readonly<{
   releaseId: string;
   origin: WikiGenerationRunOrigin;
   /** `entries` when the request named its entries, `release` when the run took every entry of its release. */
-  scope: 'release' | 'entries';
+  scope: typeof wikiGenerationRuns.$inferSelect.scope;
   rewrite: boolean;
   fallback: boolean;
   model: string | null;
@@ -208,7 +214,7 @@ function settlementColumns(settlement: WikiGenerationEntrySettlement) {
   }
 }
 
-type SettledOutcome = 'selected' | 'proposed' | 'superseded' | 'refused' | 'failed';
+type SettledOutcome = WikiGenerationEntrySettlement['status'];
 
 type RunningRun = Pick<typeof wikiGenerationRuns.$inferSelect, 'runId' | 'written' | 'skipped' | 'failed'>;
 
@@ -460,8 +466,7 @@ export type WikiGenerationRunList = Readonly<{
   nextCursor: WikiGenerationRunCursor | null;
 }>;
 
-const startedAtMilliseconds = sql<Date>`date_trunc('milliseconds', ${wikiGenerationRuns.startedAt})`
-  .mapWith(wikiGenerationRuns.startedAt);
+const startedAtMilliseconds = timestampMilliseconds(wikiGenerationRuns.startedAt);
 
 const retryRuns = alias(wikiGenerationRuns, 'wiki_generation_retry_runs');
 
@@ -488,7 +493,6 @@ function runRowSelection() {
     packageId: workshopPackages.packageId,
     title: workshopPackageReleases.displayName,
     version: workshopPackageReleases.version,
-    releaseId: wikiGenerationRuns.releaseId,
     trigger: wikiGenerationRuns.trigger,
     event: workshopRegistryPublicationRequests.kind,
     actorDisplayName: workshopPublisherProfiles.lastKnownDisplayName,
@@ -541,8 +545,6 @@ function runRow({ actorDisplayName, actorUsername, actorPublisherId, ...run }: S
   };
 }
 
-const SNAPSHOT = { isolationLevel: 'repeatable read', accessMode: 'read only' } as const;
-
 /** Runs newest first, with the total the search and status filter match. */
 export function listWikiGenerationRuns(
   database: WorkshopDatabase,
@@ -574,19 +576,17 @@ export function listWikiGenerationRuns(
       total: total?.count ?? 0,
       nextCursor: last === undefined ? null : { startedAt: last.startedAt.toISOString(), runId: last.runId },
     };
-  }), SNAPSHOT));
+  }), WORKSHOP_READ_SNAPSHOT));
 }
 
 export type WikiGenerationRunEntryRow = Readonly<{
   entryId: string;
   /** The title of the entry's Wiki page now; null while it has none. */
   title: string | null;
-  lane: number | null;
   outcome: typeof wikiGenerationRunEntries.$inferSelect.outcome;
   reason: string | null;
   problems: string | null;
   revisionId: string | null;
-  settledAt: Date | null;
   proposal?: Readonly<{
     summary: string;
     currentSummary: string | null;
@@ -615,12 +615,10 @@ export function readWikiGenerationRun(
       .select({
         entryId: wikiGenerationRunEntries.entryId,
         title: sql<string | null>`${wikiEntryRevisions.document} -> 'data' ->> 'title'`,
-        lane: wikiGenerationRunEntries.lane,
         outcome: wikiGenerationRunEntries.outcome,
         reason: wikiGenerationRunEntries.reason,
         problems: wikiGenerationRunEntries.problems,
         revisionId: wikiGenerationRunEntries.revisionId,
-        settledAt: wikiGenerationRunEntries.settledAt,
         base: wikiEntries.headRevisionId,
         proposalSummary: sql<string | null>`${wikiGenerationRunEntries.proposal} -> 'data' ->> 'summary'`,
         acceptedRevisionPruned: wikiGenerationRunEntries.acceptedRevisionPruned,
@@ -651,7 +649,7 @@ export function readWikiGenerationRun(
         }),
       })),
     };
-  }), SNAPSHOT));
+  }), WORKSHOP_READ_SNAPSHOT));
 }
 
 /** The package and the failed or refused entries of a finished run, which a retry writes again. */

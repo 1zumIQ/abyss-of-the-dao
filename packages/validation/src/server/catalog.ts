@@ -6,10 +6,6 @@ import {
   trustedCatalogSnapshotCodec,
   type TrustedCatalogSnapshotDataV2,
 } from '@daoyuan/domain/resolution/contracts';
-import { WorkshopValidationError } from '@daoyuan/validation/domain';
-import * as Effect from 'effect/Effect';
-import { runPromise } from '@daoyuan/effect-kit/run';
-import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 
@@ -49,36 +45,5 @@ export function freezeWorkshopValidationCatalog(
     envelope,
     catalogHash: encoded.sha256,
     canonicalBytes: encoded.payloadBytes,
-  });
-}
-
-/** Creates a strict, deterministic adapter around a platform-owned catalog loader. */
-export function createWorkshopValidationCatalogPort<Transaction>(
-  load: (transaction: Transaction) => unknown | Promise<unknown>,
-): WorkshopValidationCatalogPort<Transaction> {
-  return createWorkshopValidationCatalogPortFromTrustedCatalog((transaction) => runPromise(
-    portStep(() => load(transaction)).pipe(Effect.map((data) => trustedCatalogSnapshotCodec.currentSchema.parse({
-      schemaVersion: trustedCatalogSnapshotCodec.schemaVersion,
-      data,
-    }).data)),
-  ));
-}
-
-/** Uses the parsed result of the published catalog composition boundary. */
-export function createWorkshopValidationCatalogPortFromTrustedCatalog<Transaction>(
-  load: (transaction: Transaction) => TrustedCatalogSnapshotDataV2 | Promise<TrustedCatalogSnapshotDataV2>,
-): WorkshopValidationCatalogPort<Transaction> {
-  return Object.freeze({
-    readCurrent: promiseFunction((transaction: Transaction) => portStep(() => load(transaction)).pipe(
-      Effect.map((data) => freezeWorkshopValidationCatalog(data)),
-      Effect.catchDefect(Effect.fail),
-      Effect.mapError((error) => error instanceof WorkshopValidationError
-        ? error
-        : new WorkshopValidationError(
-            'CATALOG_SNAPSHOT_FAILED',
-            'The current trusted Workshop catalog could not be frozen',
-            { cause: error },
-          )),
-    )),
   });
 }

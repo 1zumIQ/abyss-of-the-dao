@@ -18,7 +18,6 @@ import {
   type DpopAttemptState,
 } from '@daoyuan/auth/wiki/dpop-consumer';
 import {
-  claimExternalEmbedAuthAttempt,
   createExternalEmbedAuthAttempt,
   pollExternalEmbedAuthAttempt,
   type ExternalEmbedAttemptCompletion,
@@ -248,7 +247,7 @@ async function openExternalRelay(): Promise<Relay> {
   const created = await createExternalEmbedAuthAttempt(
     returnTo, DAOYUAN_WIKI_LEGAL_VERSION, config.authOrigin, attempts,
   );
-  await claimExternalEmbedAuthAttempt(created.attemptId, 'c'.repeat(64), attempts);
+  await attempts.claim(created.attemptId);
   const oauth = await runPromise(createOAuthState({
     legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     verifier: 'v'.repeat(48),

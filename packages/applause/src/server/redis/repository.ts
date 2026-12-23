@@ -4,10 +4,11 @@ import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import type {
-  ApplauseCounts,
-  ApplauseIncrement,
-  ApplausePeriods,
+import {
+  APPLAUSE_RANKING_DIMENSIONS,
+  type ApplauseCounts,
+  type ApplauseIncrement,
+  type ApplausePeriods,
 } from '@daoyuan/applause/domain';
 import type { RedisHashStore, RedisScriptExecutor, RedisScriptRunner } from '@daoyuan/redis/server';
 import type {
@@ -52,26 +53,6 @@ function parseStoredCount(value: unknown): number {
   const parsed = storedCountSchema.safeParse(value);
   if (parsed.success) return parsed.data;
   throw new ApplauseStorageError({ cause: parsed.error });
-}
-
-function countsFromValues(values: readonly unknown[]): ApplauseCounts {
-  if (values.length !== 5) {
-    throw new ApplauseStorageError();
-  }
-  return {
-    day: parseStoredCount(values[0]),
-    week: parseStoredCount(values[1]),
-    month: parseStoredCount(values[2]),
-    year: parseStoredCount(values[3]),
-    total: parseStoredCount(values[4]),
-  };
-}
-
-function valuesForFields(
-  result: Record<string, unknown> | null,
-  fields: readonly string[],
-): unknown[] {
-  return fields.map((field) => result?.[field] ?? null);
 }
 
 export class RedisApplauseRepository implements ApplauseRepository {
@@ -124,21 +105,16 @@ export class RedisApplauseRepository implements ApplauseRepository {
     periods: ApplausePeriods,
   ): Promise<Map<number, ApplauseCounts>> {
     return this.execute(Effect.gen({ self: this }, function* () {
-      const fields = characterIds.flatMap((characterId) => (
-        getApplauseCountFields(characterId, periods)
-      ));
-      const result = yield* this.readCountFields(fields);
-      const rankings = new Map<number, ApplauseCounts>();
-      for (let index = 0; index < characterIds.length; index += 1) {
-        const offset = index * 5;
-        const characterFields = fields.slice(offset, offset + 5);
-        rankings.set(
-          characterIds[index],
-          countsFromValues(valuesForFields(result, characterFields)),
-        );
-      }
-      return rankings;
-    }), { characterCount: characterIds.length, fieldCount: characterIds.length * 5 });
+      const fields = characterIds.map((characterId) => getApplauseCountFields(characterId, periods));
+      const hash = yield* this.readCountFields(fields.flatMap((byDimension) => Object.values(byDimension)));
+      return new Map(characterIds.map((characterId, index) => [
+        characterId,
+        Object.fromEntries(APPLAUSE_RANKING_DIMENSIONS.map((dimension) => [
+          dimension,
+          parseStoredCount(hash?.[fields[index][dimension]]),
+        ])) as ApplauseCounts,
+      ]));
+    }), { characterCount: characterIds.length, fieldCount: characterIds.length * APPLAUSE_RANKING_DIMENSIONS.length });
   }
 
   readQuota(
@@ -172,7 +148,7 @@ export class RedisApplauseRepository implements ApplauseRepository {
       const executor = this.writeExecutor ??= this.store.createScript(this.options.writeScript ?? APPLAUSE_WRITE_SCRIPT_SOURCE);
       const result = yield* portStep(() => executor.execute(
         [this.keyspace.counts, this.keyspace.accountDayLimit(accountIdentifier)],
-        [encodeApplauseWriteCommand({ periods, increments: [...increments] })],
+        [encodeApplauseWriteCommand({ periods, increments })],
       ));
       // The script owns admission and its business limits atomically; its
       // decoded decision is final here.

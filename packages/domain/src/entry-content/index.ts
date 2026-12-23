@@ -9,7 +9,7 @@ import {
   workshopTextPatchSchema,
   workshopEntryPatchTargetSchema,
 } from '@daoyuan/domain/entry-patch';
-import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import { entryIdSchema, stylePathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { z } from 'zod';
 
 import {
@@ -476,6 +476,19 @@ export function workshopEntryOrderingShapeAt<V extends WorkshopEntryContentVersi
   return Object.fromEntries(
     workshopEntryOrderingKeysAt(version).map((key) => [key, z.array(entryIdSchema)]),
   ) as { [Key in WorkshopEntryOrderingKeyAt<V>]: z.ZodArray<typeof entryIdSchema> };
+}
+
+/**
+ * The ordering member of every carrier tagged with an entry-content version:
+ * its entry orders beside the styles and opening presets. Typed over every
+ * version, so carrier refinements accept each member.
+ */
+export function workshopPackageOrderingSchemaAt(version: WorkshopEntryContentVersion) {
+  return z.strictObject({
+    ...workshopEntryOrderingShapeAt<WorkshopEntryContentVersion>(version),
+    styleOrder: z.array(stylePathSchemaV1),
+    openingPresetOrder: z.array(entryIdSchema),
+  });
 }
 
 /** `{ [kind]: schema }` over the kinds of one frozen version, for carriers that count entries by kind. */

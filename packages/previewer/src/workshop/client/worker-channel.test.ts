@@ -53,7 +53,7 @@ function createPreviewWorker(alterRequest: (message: unknown) => unknown): Works
   };
   const detach = attachWorkshopPreviewWorker(host, {
     acceptRegistrySnapshotBytes: async () => { throw new TypeError('Registry acceptance is not reached'); },
-    resolverKernel: { solve: async () => ({}), memoryByteLength: () => null },
+    resolverKernel: { solve: async () => ({}) },
     reportFailure: recordWorkshopPreviewWorkerFailure,
   });
   return {
@@ -98,7 +98,6 @@ describe('Local Preview Worker channel', () => {
       })),
       registryBytes: {
         loadForWorker: async () => ({
-          source: 'current',
           descriptorBytes: new Uint8Array([1]),
           indexBytes: new Uint8Array([2]),
         }),

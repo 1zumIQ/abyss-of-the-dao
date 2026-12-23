@@ -7,12 +7,6 @@ import type {
   LoreRecord,
 } from '@daoyuan/content/lore/domain';
 
-export {
-  LORE_SEARCH_QUERY_PARAM,
-  readLoreSearchQuery,
-  withLoreSearchQuery,
-} from './search-query';
-
 const LORE_SEGMENT_ESCAPE = '~';
 const LORE_SEGMENT_ESCAPED_SLASH = '~2F';
 

@@ -14,7 +14,7 @@ import {
   createDraftEntry,
 } from '@daoyuan/editor/domain/entry-mutations';
 import {
-  projectSubmissionContentToAuthoringDraft,
+  projectSubmissionContentDataToAuthoringDraft,
 } from '@daoyuan/editor/authoring/domain';
 import {
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
@@ -25,11 +25,12 @@ import {
 } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
+  submissionContentCodec,
   submissionContentEnvelopeSchemaV1,
 } from '@daoyuan/domain/submission/content';
 import { sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
 import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
@@ -255,7 +256,7 @@ function createSubmissionEnvelope(
 }
 
 function encodeEnvelope(envelope: unknown) {
-  const canonicalJson = requireCanonicalJson(envelope);
+  const canonicalJson = canonicalizeJson(envelope);
   const bytes = Buffer.from(canonicalJson, 'utf8');
   return {
     contentHash: createHash('sha256').update(bytes).digest('hex'),
@@ -595,7 +596,7 @@ describe('rejected submission authoring revision persistence', () => {
       contentHash: state.contentHash,
       payloadBytes: state.payloadBytes,
     }).data).toEqual(
-      projectSubmissionContentToAuthoringDraft(envelope),
+      projectSubmissionContentDataToAuthoringDraft(submissionContentCodec.decode(envelope).data),
     );
     expect(state).toMatchObject({
       workItemCount: 1,
@@ -637,7 +638,7 @@ describe('rejected submission authoring revision persistence', () => {
     const emptyEntry = emptyEnvelope.data.entries[entryId];
     if (!emptyEntry) throw new Error('Expected submission entry fixture');
     const emptyContentBytes = Buffer.byteLength(
-      requireCanonicalJson(emptyEntry.content),
+      canonicalizeJson(emptyEntry.content),
       'utf8',
     );
     const entryContent = 'x'.repeat(
@@ -646,10 +647,10 @@ describe('rejected submission authoring revision persistence', () => {
     const envelope = await seedRejectedSubmission({ entryContent });
     const exactEntry = envelope.data.entries[entryId];
     if (!exactEntry) throw new Error('Expected exact submission entry');
-    expect(Buffer.byteLength(requireCanonicalJson(exactEntry.content), 'utf8')).toBe(
+    expect(Buffer.byteLength(canonicalizeJson(exactEntry.content), 'utf8')).toBe(
       WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
     );
-    expect(Buffer.byteLength(requireCanonicalJson(exactEntry), 'utf8')).toBeGreaterThan(
+    expect(Buffer.byteLength(canonicalizeJson(exactEntry), 'utf8')).toBeGreaterThan(
       WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
     );
 

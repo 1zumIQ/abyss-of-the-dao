@@ -43,6 +43,33 @@ describe('CSS resource references', () => {
     expect(result.source.match(/https:\/\/public\.example\/snow\.webp/gu)).toHaveLength(2);
   });
 
+  it.each([
+    '.a { background: url(./a.webp), URL("b.webp"), src(c/d.webp); }',
+    '.a { background-image: image-set("a.webp" 1x, url(b.webp) 2x), -webkit-image-set("c.webp" 1x); }',
+    '@namespace svg url(a.webp); :root { --hero: url("b.webp"); }',
+    '@import url("a.webp"); .a { content: "url(b.webp)"; mask: image("c.webp"); }',
+  ])('visits the destinations it inspects, in the same order: %s', (source) => {
+    const visited: string[] = [];
+    transformCssResourceReferences({
+      source,
+      transformDestination: (destination) => {
+        visited.push(destination);
+        return null;
+      },
+    });
+
+    expect(visited).toEqual(
+      inspectCssResourceReferences(source).references.map(({ destination }) => destination),
+    );
+  });
+
+  it('refuses a malformed inline source map only when it inspects', () => {
+    const source = '.hero { background: url(./snow.webp); }\n/*# sourceMappingURL=data:application/json;base32,x */';
+
+    expect(() => inspectCssResourceReferences(source)).toThrow(expect.objectContaining({ code: 'CSS_PARSE_FAILED' }));
+    expect(renameSnow(source).changed).toBe(true);
+  });
+
   it('rewrites quoted and unquoted declaration url() references', () => {
     const result = renameSnow([
       '.hero {',

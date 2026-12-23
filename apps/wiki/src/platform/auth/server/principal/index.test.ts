@@ -6,7 +6,7 @@ import { readAuthPrincipal } from '.';
 
 const SESSION_SECRET = Buffer.alloc(32, 3).toString('base64');
 const ENV = {
-  VERCEL_ENV: 'development',
+  DAOYUAN_ENVIRONMENT: 'development',
   DAOYUAN_AUTH_SESSION_SECRET: SESSION_SECRET,
 };
 
@@ -63,7 +63,10 @@ describe('server-only Auth principal', () => {
   it('preserves the Wiki configuration error contract', async () => {
     await expect(readAuthPrincipal(
       new Request('http://127.0.0.1:3000/api/v1/characters/applause/quota'),
-      {},
-    )).rejects.toBeInstanceOf(AuthConfigError);
+      { DAOYUAN_ENVIRONMENT: 'development' },
+    )).rejects.toEqual(expect.objectContaining({
+      name: AuthConfigError.name,
+      invalidVariables: ['DAOYUAN_AUTH_SESSION_SECRET'],
+    }));
   });
 });

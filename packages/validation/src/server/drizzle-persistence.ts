@@ -4,13 +4,15 @@ import {
   insertFrozenEntryContentReferences,
   scheduleReleasedEntryContentObjects,
 } from '@daoyuan/assets/server/drizzle-entry-content-references';
+import { workshopAssetId } from '@daoyuan/content/workshop-identity';
 import { collectDraftEntryContentSources } from '@daoyuan/domain/mod-content/draft';
 
-import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
+import { readNormalizedImageRow } from '@daoyuan/domain/assets';
 import { hasWorkshopPackageMutationCapability } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   validationExecutionReportMatchesLineage,
+  validationReportLineage,
 } from '@daoyuan/validation/domain';
 import {
   type ValidationAssetSourceV1,
@@ -25,6 +27,8 @@ import {
   workshopValidationSnapshotPrivateImageSources,
   workshopValidationSnapshotEntryContentReferences,
   workshopValidationSnapshots,
+} from '@daoyuan/database/workshop/schema';
+import {
   WORKSHOP_VALIDATION_MAX_RETAINED_BYTES_PER_PROFILE,
   WORKSHOP_VALIDATION_MAX_RETAINED_SNAPSHOTS_PER_PROFILE,
   WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES,
@@ -32,7 +36,7 @@ import {
   WORKSHOP_VALIDATION_RETENTION_DAYS,
   WORKSHOP_VALIDATION_RETENTION_TARGET_BYTES_PER_PROFILE,
   WORKSHOP_VALIDATION_RETENTION_TARGET_SNAPSHOTS_PER_PROFILE,
-} from '@daoyuan/database/workshop/schema';
+} from './snapshot-limits';
 import {
   and,
   asc,
@@ -52,12 +56,12 @@ import { awaitPort, portStep, promiseFunction } from '@daoyuan/effect-kit/ports'
 
 import {
   ValidationCanonicalError,
-  assertValidationSnapshotIdentityMatchesRow,
   decodeValidationSnapshotIdentity,
   decodeValidationSnapshotWithLineage,
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
   validationSnapshotIdentitySelection,
+  validationSnapshotLineageSelection,
 } from './canonical';
 import { loadInheritedReleaseValidationProjection } from './drizzle-inherited-release-source';
 import type { ValidationDraftPort } from './draft-port';
@@ -68,7 +72,6 @@ import {
   validationRunColumns,
 } from './drizzle-run-read';
 import type {
-  AdmittedValidationRunPreparation,
   EncodedSubmissionContent,
   PreparedValidationRun,
   ValidationPersistenceResult,
@@ -77,14 +80,9 @@ import type {
   ValidationRunPreparationIdentity,
   WorkshopValidationPersistence,
 } from './persistence';
-import {
-  encodeValidatedSnapshotSubmissionCandidate,
-} from './submission-projection';
-import {
-  failure,
-  success,
-  type DrizzleWorkshopValidationPersistenceOptions,
-} from './drizzle-persistence/shared';
+import { encodeSubmissionCandidate } from './submission-projection';
+import { failure, success } from './persistence-result';
+import type { DrizzleWorkshopValidationPersistenceOptions } from './drizzle-persistence/shared';
 import {
   beginSubmission,
   loadSubmissionCandidate,
@@ -105,11 +103,7 @@ const readReusableValidationRunCandidate = Effect.fn('validation.read-reusable-v
     validationRunId: workshopValidationRuns.validationRunId,
     packageType: workshopPackages.type,
     ownerProfileId: workshopPackages.ownerProfileId,
-    packageRecordId: workshopValidationSnapshots.packageRecordId,
-    workItemId: workshopValidationSnapshots.workItemId,
-    draftId: workshopValidationSnapshots.draftId,
-    revision: workshopValidationSnapshots.revision,
-    sourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
+    ...validationSnapshotLineageSelection,
   }).from(workshopValidationRuns).innerJoin(
     workshopValidationSnapshots,
     eq(
@@ -156,8 +150,7 @@ const readReusableValidationRunCandidate = Effect.fn('validation.read-reusable-v
       continue;
     }
     try {
-      const snapshotIdentity = decodeValidationSnapshotIdentity(candidate);
-      assertValidationSnapshotIdentityMatchesRow(snapshotIdentity, candidate);
+      const snapshotIdentity = decodeValidationSnapshotIdentity(candidate, candidate);
       if (
         identity.catalogHash === undefined
         || snapshotIdentity.catalogHash === identity.catalogHash
@@ -202,17 +195,6 @@ const findExactReusableValidationRun = Effect.fn('validation.find-exact-reusable
     run: persisted,
   }));
 });
-
-function matchesValidationPreparationAdmission(
-  admission: AdmittedValidationRunPreparation,
-  identity: ValidationRunPreparationIdentity,
-): boolean {
-  return admission.actor.profileId === identity.actor.profileId
-    && admission.actor.publisherId === identity.actor.publisherId
-    && admission.draftId === identity.draftId
-    && admission.expectedRevision === identity.expectedRevision
-    && admission.rulesetVersion === identity.rulesetVersion;
-}
 
 const admitValidationPreparation = Effect.fn('validation.admit-validation-preparation')(function* (
   transaction: WorkshopDatabaseTransaction,
@@ -456,25 +438,15 @@ export function createDrizzleWorkshopValidationPersistence(
 
     prepareRun(transaction, record) {
       return runPromise(Effect.gen(function* () {
-        const identity: ValidationRunPreparationIdentity = {
-          actor: record.actor,
-          draftId: record.draftId,
-          expectedRevision: record.expectedRevision,
-          rulesetVersion: record.registry.rulesetVersion,
-        };
-        if (
-          !matchesValidationPreparationAdmission(record.admission, identity)
-        ) {
-          return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-        }
+        const { actor, draftId, expectedRevision, rulesetVersion } = record.admission;
         const { drafts } = options;
-        const located = yield* awaitPort(drafts.locateDraft(transaction, record.draftId));
+        const located = yield* awaitPort(drafts.locateDraft(transaction, draftId));
         if (!located) return failure('DRAFT_NOT_FOUND');
         const packageRow = yield* awaitPort(drafts.lockDraftPackage(transaction, located));
         if (
           !packageRow?.packageId
           || !hasWorkshopPackageMutationCapability(
-            record.actor,
+            actor,
             packageRow.packageType,
             packageRow.ownerProfileId,
             'submit_owned_mod',
@@ -488,11 +460,11 @@ export function createDrizzleWorkshopValidationPersistence(
         if (workflow.status !== 'draft' || draft.frozen) {
           return failure('DRAFT_NOT_EDITABLE');
         }
-        if (draft.revision !== record.expectedRevision) {
+        if (draft.revision !== expectedRevision) {
           return failure('DRAFT_REVISION_CONFLICT');
         }
-        const draftRead = yield* Effect.result(portStep(() => drafts.readMaterializedDraft(transaction, record.draftId)));
-        if (Result.isFailure(draftRead)) return failure('SOURCE_BINDING_INVALID', undefined, draftRead.failure);
+        const draftRead = yield* Effect.result(portStep(() => drafts.readMaterializedDraft(transaction, draftId)));
+        if (Result.isFailure(draftRead)) return failure('SOURCE_BINDING_INVALID', draftRead.failure);
         const decodedDraft = draftRead.success;
 
         let baseRelease: StoredValidationSnapshotData['baseRelease'] = null;
@@ -517,7 +489,7 @@ export function createDrizzleWorkshopValidationPersistence(
         const privateReferences = yield* readDraftPrivateImageSources(
           transaction,
           drafts,
-          record.draftId,
+          draftId,
         );
 
         const draftAssets = decodedDraft.data.assets;
@@ -525,19 +497,9 @@ export function createDrizzleWorkshopValidationPersistence(
           ...inheritedAssetSources,
         };
         for (const reference of privateReferences) {
-          const assetId = `asset_${reference.assetId}`;
+          const assetId = workshopAssetId(reference.assetId);
           const draftAsset = draftAssets[assetId];
-          // The stored object row is decoded once as a normalized image.
-          const image = normalizedPrivateImageMetadataSchemaV1.safeParse({
-            normalizerVersion: reference.normalizerVersion,
-            blobId: reference.blobId,
-            sha256: reference.sha256,
-            mimeType: reference.mimeType,
-            width: reference.width,
-            height: reference.height,
-            byteLength: reference.byteLength,
-            blurDataURL: reference.blurDataUrl,
-          });
+          const image = readNormalizedImageRow({ ...reference, blurDataURL: reference.blurDataUrl });
           if (
             !draftAsset
             || draftAsset.source.kind !== 'draft_private'
@@ -576,7 +538,7 @@ export function createDrizzleWorkshopValidationPersistence(
             packageId: packageRow.packageId,
             packageType: packageRow.packageType,
             workItemId: workflow.workItemId,
-            draftId: record.draftId,
+            draftId,
             revision: draft.revision,
             sourceDraftHash: draft.contentHash,
             baseRelease,
@@ -587,8 +549,8 @@ export function createDrizzleWorkshopValidationPersistence(
           });
         } catch (error) {
           return error instanceof ValidationCanonicalError
-            ? failure('VALIDATION_INFRASTRUCTURE_FAILED', undefined, error)
-            : failure('SOURCE_BINDING_INVALID', undefined, error);
+            ? failure('VALIDATION_INFRASTRUCTURE_FAILED', error)
+            : failure('SOURCE_BINDING_INVALID', error);
         }
         const snapshotPayloadBytes = encodedSnapshot.payloadBytes;
         if (snapshotPayloadBytes > WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES) {
@@ -598,7 +560,7 @@ export function createDrizzleWorkshopValidationPersistence(
         const [existingSnapshot] = yield* awaitPort(transaction.select({
           snapshotId: workshopValidationSnapshots.snapshotId,
         }).from(workshopValidationSnapshots).where(and(
-          eq(workshopValidationSnapshots.draftId, record.draftId),
+          eq(workshopValidationSnapshots.draftId, draftId),
           eq(workshopValidationSnapshots.revision, draft.revision),
           eq(workshopValidationSnapshots.snapshotHash, encodedSnapshot.snapshotHash),
         )));
@@ -608,13 +570,13 @@ export function createDrizzleWorkshopValidationPersistence(
             snapshotId,
             packageRecordId: packageRow.packageRecordId,
             workItemId: workflow.workItemId,
-            draftId: record.draftId,
+            draftId,
             revision: draft.revision,
             sourceDraftHash: draft.contentHash,
             snapshotHash: encodedSnapshot.snapshotHash,
             contentEnvelope: encodedSnapshot.envelope,
             payloadBytes: snapshotPayloadBytes,
-            createdByProfileId: record.actor.profileId,
+            createdByProfileId: actor.profileId,
           }));
           // The frozen Draft references are the evidence of the resources
           // validation reads; the snapshot retains them under its own lifetime.
@@ -643,7 +605,7 @@ export function createDrizzleWorkshopValidationPersistence(
           eq(workshopValidationRuns.snapshotId, snapshotId),
           eq(
             workshopValidationRuns.rulesetVersion,
-            record.registry.rulesetVersion,
+            rulesetVersion,
           ),
           inArray(workshopValidationRuns.status, ['queued', 'running', 'completed']),
         )).orderBy(desc(workshopValidationRuns.createdAt)).limit(1));
@@ -664,8 +626,8 @@ export function createDrizzleWorkshopValidationPersistence(
         const [insertedRun] = yield* awaitPort(transaction.insert(workshopValidationRuns).values({
           validationRunId: record.validationRunId,
           snapshotId,
-          rulesetVersion: record.registry.rulesetVersion,
-          createdByProfileId: record.actor.profileId,
+          rulesetVersion,
+          createdByProfileId: actor.profileId,
         }).returning());
         if (!insertedRun) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
         const preparedRun = yield* decodePersistedRun(transaction, options.drafts, insertedRun);
@@ -688,12 +650,7 @@ export function createDrizzleWorkshopValidationPersistence(
         const [snapshotRow] = yield* awaitPort(transaction.select({
           contentEnvelope: workshopValidationSnapshots.contentEnvelope,
           payloadBytes: workshopValidationSnapshots.payloadBytes,
-          snapshotHash: workshopValidationSnapshots.snapshotHash,
-          packageRecordId: workshopValidationSnapshots.packageRecordId,
-          workItemId: workshopValidationSnapshots.workItemId,
-          draftId: workshopValidationSnapshots.draftId,
-          revision: workshopValidationSnapshots.revision,
-          sourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
+          ...validationSnapshotLineageSelection,
         }).from(workshopValidationSnapshots).where(eq(
           workshopValidationSnapshots.snapshotId,
           run.snapshotId,
@@ -705,7 +662,7 @@ export function createDrizzleWorkshopValidationPersistence(
             snapshotRow.contentEnvelope, snapshotRow, true,
           ).envelope.data;
         } catch (cause) {
-          return failure('VALIDATION_INFRASTRUCTURE_FAILED', undefined, cause);
+          return failure('VALIDATION_INFRASTRUCTURE_FAILED', cause);
         }
 
         if (run.status === 'queued') {
@@ -752,12 +709,7 @@ export function createDrizzleWorkshopValidationPersistence(
         }
         const [snapshotRow] = yield* awaitPort(transaction.select({
           ...validationSnapshotIdentitySelection,
-          snapshotHash: workshopValidationSnapshots.snapshotHash,
-          packageRecordId: workshopValidationSnapshots.packageRecordId,
-          workItemId: workshopValidationSnapshots.workItemId,
-          draftId: workshopValidationSnapshots.draftId,
-          revision: workshopValidationSnapshots.revision,
-          sourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
+          ...validationSnapshotLineageSelection,
         }).from(workshopValidationSnapshots).where(eq(
           workshopValidationSnapshots.snapshotId,
           activeRun.snapshotId,
@@ -769,22 +721,13 @@ export function createDrizzleWorkshopValidationPersistence(
         // beginExecution verified the immutable snapshot. Reuse it after
         // checking its identity against the current execution.
         try {
-          assertValidationSnapshotIdentityMatchesRow(
-            decodeValidationSnapshotIdentity(snapshotRow), snapshotRow,
-          );
+          decodeValidationSnapshotIdentity(snapshotRow, snapshotRow);
         } catch (cause) {
-          return failure('VALIDATION_INFRASTRUCTURE_FAILED', undefined, cause);
+          return failure('VALIDATION_INFRASTRUCTURE_FAILED', cause);
         }
-        if (!validationExecutionReportMatchesLineage(report, {
-          validationRunId: activeRun.validationRunId,
-          snapshotId: activeRun.snapshotId,
-          draftId: snapshot.draftId,
-          revision: snapshot.revision,
-          sourceDraftHash: snapshot.sourceDraftHash,
-          snapshotHash: snapshotRow.snapshotHash,
-          catalogHash: snapshot.catalogHash,
-          rulesetVersion: activeRun.rulesetVersion,
-        })) {
+        if (!validationExecutionReportMatchesLineage(
+          report, validationReportLineage(activeRun, snapshotRow.snapshotHash, snapshot),
+        )) {
           return failure('VALIDATION_INFRASTRUCTURE_FAILED');
         }
         if (
@@ -796,31 +739,10 @@ export function createDrizzleWorkshopValidationPersistence(
 
         let candidate: EncodedSubmissionContent | null = null;
         if (report.status === 'completed' && report.summary.gate === 'passed') {
-          const projection = encodeValidatedSnapshotSubmissionCandidate({
-            validationRunId: activeRun.validationRunId,
-            snapshotId,
-            snapshotHash,
-            rulesetVersion: activeRun.rulesetVersion,
-            snapshot,
-            report,
-          });
-          if (projection.success) {
-            candidate = {
-              envelope: projection.envelope,
-              contentHash: projection.contentHash,
-              payloadBytes: projection.payloadBytes,
-              assetIds: projection.assetIds,
-            };
-          } else {
+          candidate = encodeSubmissionCandidate(snapshot);
+          if (candidate === null) {
             report = {
-              validationRunId: report.validationRunId,
-              snapshotId: report.snapshotId,
-              draftId: report.draftId,
-              revision: report.revision,
-              sourceDraftHash: report.sourceDraftHash,
-              snapshotHash: report.snapshotHash,
-              catalogHash: report.catalogHash,
-              rulesetVersion: report.rulesetVersion,
+              ...validationReportLineage(report, report.snapshotHash, report),
               status: 'failed',
               failure: {
                 code: 'ruleset_integrity_failed',

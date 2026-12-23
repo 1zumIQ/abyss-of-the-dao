@@ -1,18 +1,10 @@
 import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import {
-  applauseCharacterRegistryCodec,
-  type ApplauseCharacterIdentity,
-} from '@daoyuan/content/character/registry';
+import type { ApplauseCharacterIdentity } from '@daoyuan/content/character/registry';
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { z } from 'zod';
 
 const PUBLIC_APPLAUSE_CHARACTER_REGISTRY_SCHEMA_VERSION = 2 as const;
-
-type ApplauseRegistryEntry = ApplauseCharacterIdentity;
-export type ApplauseRegistry = {
-  characters: ApplauseRegistryEntry[];
-};
 
 const publicRegistryDataSchema = z.object({
   characters: z.record(z.string().min(1), z.number().int().safe().positive()),
@@ -81,48 +73,28 @@ export function validateApplauseCanonicalName(name: string): void {
   }
 }
 
-export function parseApplauseCharacterRegistry(value: unknown): ApplauseRegistry {
-  const registry = applauseCharacterRegistryCodec.decode(value).data;
-  for (const entry of registry.characters) validateApplauseCanonicalName(entry.name);
-  return { characters: registry.characters };
-}
-
+/** The published name-to-ID map: active characters that a published version has. */
 export function buildPublicApplauseCharacterRegistry(
-  registry: ApplauseRegistry,
+  registry: readonly ApplauseCharacterIdentity[],
   publishedCharacterIds: ReadonlySet<number>,
 ): PublicApplauseCharacterRegistry {
-  const ids = new Set<number>();
-  const names = new Set<string>();
-  const activeEntries: Array<[string, number]> = [];
-
-  for (const entry of registry.characters) {
-    validateApplauseCanonicalName(entry.name);
-    if (ids.has(entry.characterId)) {
-      throw new Error(`Duplicate applause registry characterId: ${entry.characterId}`);
-    }
-    if (names.has(entry.name)) {
-      throw new Error(`Duplicate applause registry name: ${JSON.stringify(entry.name)}`);
-    }
-    ids.add(entry.characterId);
-    names.add(entry.name);
-
-    if (entry.status === 'active' && publishedCharacterIds.has(entry.characterId)) {
-      activeEntries.push([entry.name, entry.characterId]);
-    }
-  }
-
-  return { characters: Object.fromEntries(activeEntries) };
+  return {
+    characters: Object.fromEntries(registry
+      .filter(({ status, characterId }) => status === 'active' && publishedCharacterIds.has(characterId))
+      .map(({ name, characterId }) => [name, characterId])),
+  };
 }
 
+/** Rejects a decoded source registry that disagrees with the identities the datasets hold. */
 export function validateApplauseCharacterRegistry(
-  registryValue: unknown,
+  registry: readonly ApplauseCharacterIdentity[],
   datasets: Record<
     ConcreteVersionKey,
     { characters: readonly Pick<CharacterRecord, 'id' | 'name'>[] }
   >,
-): ApplauseRegistry {
-  const registry = parseApplauseCharacterRegistry(registryValue);
-  const byId = new Map(registry.characters.map((entry) => [entry.characterId, entry]));
+): void {
+  for (const { name } of registry) validateApplauseCanonicalName(name);
+  const byId = new Map(registry.map((entry) => [entry.characterId, entry]));
   const seenActiveIds = new Set<number>();
 
   for (const [version, dataset] of Object.entries(datasets)) {
@@ -148,14 +120,9 @@ export function validateApplauseCharacterRegistry(
     }
   }
 
-  for (const entry of registry.characters) {
+  for (const entry of registry) {
     if (entry.status === 'active' && !seenActiveIds.has(entry.characterId)) {
       throw new Error(`Active applause character ${entry.characterId} is missing from every supported version`);
     }
-    if (entry.status === 'retired' && seenActiveIds.has(entry.characterId)) {
-      throw new Error(`Retired applause character ${entry.characterId} must be reactivated explicitly`);
-    }
   }
-
-  return registry;
 }

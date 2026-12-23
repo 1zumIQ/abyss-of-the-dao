@@ -2,7 +2,7 @@ import semver from 'semver';
 import { z } from 'zod';
 
 import { lowestWorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
-import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { workshopPackageTypeOf, DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
 import { classifyWorkshopSemverRange } from '@daoyuan/domain/mod-content/semver-policy';
 import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 
@@ -14,21 +14,13 @@ import {
   resolverIssueSchema,
   trustedPackageEntryDefinitionsSchema,
   trustedPackageReleaseBaseSchemaV1,
-  type ResolvedResponse,
-  type TrustedCardManifestV1,
   type TrustedCatalogSnapshotDataV2,
 } from './contracts';
-import { builtinDlcNode, normalizeReleaseRelations } from './historical-relations';
 import { cardCoreVersionSchema } from '@daoyuan/content/versioning/card-identity';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
-import {
-  analyzeSelectedDependencyGraph,
-  findSelectedDependencyPathToCore,
-  type SelectedDependencyDeclaration,
-  type SelectedResolutionNode,
-} from './graph';
-import { prepareWorkshopCatalog } from './solver';
+import { findSelectedDependencyPathToCore } from './graph';
+import { prepareWorkshopCatalog, toDependencyDeclaration } from './solver';
 
 const CANDIDATE_ARTIFACT_PLACEHOLDER = '0'.repeat(64);
 
@@ -166,7 +158,7 @@ export const prePublicationCandidateResolutionAttemptSchemaV1 = z.discriminatedU
         });
       }
     }
-    if (attempt.dependencyPath.at(-1)?.targetId !== 'daoyuan.core') {
+    if (attempt.dependencyPath.at(-1)?.targetId !== DAOYUAN_CORE_ID) {
       context.addIssue({
         code: 'custom',
         path: ['dependencyPath'],
@@ -221,99 +213,6 @@ function catalogWithCandidate(
   };
 }
 
-function selectedGraphNodes(
-  candidate: ParsedCandidate,
-  packagesById: ReadonlyMap<string, TrustedCatalogSnapshotDataV2['packages'][number]>,
-  manifest: TrustedCardManifestV1,
-  response: ResolvedResponse,
-): readonly SelectedResolutionNode[] {
-  if (response.core.version !== manifest.coreVersion) {
-    throw new TypeError('Resolved core is not the attempted trusted manifest');
-  }
-  // The core is the fixed root and declares no relation of its own.
-  const coreNode: SelectedResolutionNode = {
-    id: response.core.id,
-    kind: 'core',
-    version: manifest.coreVersion,
-    dependencies: [],
-    conflicts: [],
-  };
-  const packageNodes = response.packages.map((selected): SelectedResolutionNode => {
-    if ('builtin' in selected) {
-      const node = builtinDlcNode(selected.id, manifest.coreVersion);
-      return { id: selected.id, kind: selected.type, version: node.version, dependencies: node.dependencies, conflicts: [] };
-    }
-    const workshopPackage = packagesById.get(selected.id);
-    const release = workshopPackage?.releases.find((candidateRelease) => (
-      candidateRelease.version === selected.version
-      && candidateRelease.artifactSha256 === selected.artifactSha256
-    ));
-    if (
-      !workshopPackage
-      || workshopPackage.availability !== 'available'
-      || !release
-      || release.availability !== 'available'
-      || workshopPackage.type !== selected.type
-    ) {
-      throw new TypeError('Resolved package is absent from the trusted catalog selection');
-    }
-    const relations = normalizeReleaseRelations(release, manifest);
-    return {
-      id: workshopPackage.id,
-      kind: workshopPackage.type,
-      version: release.version,
-      dependencies: relations.dependencies,
-      conflicts: relations.conflicts,
-    };
-  });
-  const nodes = [coreNode, ...packageNodes];
-  if (!nodes.some(({ id }) => id === candidate.id)) {
-    throw new TypeError('Resolved graph omitted the pre-publication candidate');
-  }
-  return nodes;
-}
-
-function safeDeclaration(
-  declaration: SelectedDependencyDeclaration,
-) {
-  return {
-    declaredById: declaration.dependentId,
-    targetId: declaration.dependencyId,
-    range: declaration.range,
-  };
-}
-
-function resolvedAttempt(
-  candidate: ParsedCandidate,
-  packagesById: ReadonlyMap<string, TrustedCatalogSnapshotDataV2['packages'][number]>,
-  manifest: TrustedCardManifestV1,
-  response: ResolvedResponse,
-): PrePublicationCandidateResolutionAttemptV1 {
-  const nodes = selectedGraphNodes(candidate, packagesById, manifest, response);
-  const analysis = analyzeSelectedDependencyGraph(nodes);
-  const dependencyPath = findSelectedDependencyPathToCore(nodes, candidate.id);
-  const analyzedLoadOrder = analysis.loadOrder;
-  const responseLoadOrderIds = response.loadOrder.map(({ id }) => id);
-  if (
-    analyzedLoadOrder === null
-    || dependencyPath === null
-    || analysis.missingDependencies.length > 0
-    || analysis.cycles.length > 0
-    || analysis.unreachableFromCore.length > 0
-    || analyzedLoadOrder.length !== responseLoadOrderIds.length
-    || analyzedLoadOrder.some((id, index) => id !== responseLoadOrderIds[index])
-  ) {
-    throw new TypeError('Resolved response and selected dependency graph disagree');
-  }
-  return {
-    coreVersion: manifest.coreVersion,
-    status: 'resolved',
-    loadOrder: response.loadOrder,
-    dependencyDeclarations: analysis.declarations.map(safeDeclaration),
-    dependencyPath: dependencyPath.map(safeDeclaration),
-  };
-}
-
 /**
  * Runs the real deterministic resolver for every trusted core manifest and
  * reports whether the candidate is compatible with at least one of them.
@@ -336,7 +235,7 @@ export function resolveParsedPrePublicationCandidate(
   snapshot: TrustedCatalogSnapshotDataV2,
 ): PrePublicationCandidateResolutionV1 {
   const catalog = catalogWithCandidate(candidate, snapshot);
-  const { packagesById, resolve } = prepareWorkshopCatalog(catalog);
+  const { resolve } = prepareWorkshopCatalog(catalog);
   const attempts = [...catalog.cardManifests]
     .sort((left, right) => semver.compare(left.coreVersion, right.coreVersion))
     .map((manifest): PrePublicationCandidateResolutionAttemptV1 => {
@@ -346,14 +245,18 @@ export function resolveParsedPrePublicationCandidate(
         candidateSelections: [],
         excludedPackageIds: [],
       };
-      const response = resolve(request);
-      return response.status === 'resolved'
-        ? resolvedAttempt(candidate, packagesById, manifest, response)
-        : {
-            coreVersion: manifest.coreVersion,
-            status: 'failed',
-            issues: response.issues,
-          };
+      const { response, graph } = resolve(request);
+      if (graph === null) return { coreVersion: manifest.coreVersion, status: 'failed', issues: response.issues };
+      const dependencyPath = findSelectedDependencyPathToCore(graph.nodes, candidate.id);
+      // The solver accepts only graphs whose every node reaches the core.
+      if (dependencyPath === null) throw new TypeError(`Resolved package ${candidate.id} does not reach the core`);
+      return {
+        coreVersion: manifest.coreVersion,
+        status: 'resolved',
+        loadOrder: response.loadOrder,
+        dependencyDeclarations: graph.declarations.map(toDependencyDeclaration),
+        dependencyPath: dependencyPath.map(toDependencyDeclaration),
+      };
     });
   const compatibleCoreVersions = attempts.flatMap((attempt) => (
     attempt.status === 'resolved' ? [attempt.coreVersion] : []

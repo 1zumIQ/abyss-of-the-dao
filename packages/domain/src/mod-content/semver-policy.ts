@@ -1,4 +1,11 @@
 import semver from 'semver';
+import { z } from 'zod';
+
+/** Any range node-semver reads; `classifyWorkshopSemverRange` narrows it to stable author input. */
+export const semverRangeSchema = z.string().min(1).refine(
+  (value) => semver.validRange(value) !== null,
+  'Expected a valid SemVer range',
+);
 
 const COMPARATOR_OPERATOR_PREFIX = /^[<>=~^]+/u;
 

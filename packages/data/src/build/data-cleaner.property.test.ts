@@ -21,7 +21,6 @@ describe('character overlay maps', () => {
     }).replaceAll('"甲"', JSON.stringify(name));
 
     const overlays = resolveCharacterOverlaysForVersion(
-      {},
       parseVersionedCharacterOverlayMap(JSON.parse(source) as unknown, 'overlays'),
       version,
     );

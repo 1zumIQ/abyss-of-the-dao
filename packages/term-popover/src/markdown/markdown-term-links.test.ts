@@ -132,7 +132,7 @@ describe.each(highlightPlugins)('%s highlights', (_name, plugin) => {
 
 describe('remarkResolvedTermLinks', () => {
   const matcher = createResolvedTermMatcher(buildMarkdownTermCandidates({
-    characterNames: ['Snow'],
+    characterLinks: [{ terms: ['Snow'], href: '/snow' }],
     excludeCharacterTerms: new Set(),
     excludeLoreTerms: new Set(),
   }));
@@ -162,22 +162,8 @@ describe('remarkShareHighlight inside authored links', () => {
 });
 
 describe('normalizeSelectedFragment', () => {
-  it('drops an emoji the length limit would split', () => {
-    const result = normalizeSelectedFragment(`${'a'.repeat(799)}😀`);
-
-    expect(result).toBe('a'.repeat(799));
-  });
-
-  it('keeps an emoji that ends exactly at the length limit', () => {
-    const result = normalizeSelectedFragment(`${'a'.repeat(798)}😀b`);
-
-    expect(result).toBe(`${'a'.repeat(798)}😀`);
-  });
-
-  it('stays idempotent when dropping a boundary emoji exposes trailing whitespace', () => {
-    const result = normalizeSelectedFragment(`${'a'.repeat(798)} 😀`);
-
-    expect(result).toBe('a'.repeat(798));
-    expect(normalizeSelectedFragment(result)).toBe(result);
+  it('drops blank lines and line margins, and leaves the length to Sharing', () => {
+    expect(normalizeSelectedFragment(' 甲 \r\n\n\t乙 ')).toBe('甲\n乙');
+    expect(normalizeSelectedFragment('a'.repeat(801))).toHaveLength(801);
   });
 });

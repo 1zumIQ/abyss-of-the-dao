@@ -1,3 +1,4 @@
+import { PLACEHOLDER_FAILURE_ID, RAY_ID, RENDER_DIGEST } from '@daoyuan/monitoring/failure-facts';
 import { z } from 'zod';
 
 /**
@@ -18,12 +19,9 @@ export const LEGACY_WORKSHOP_FAILURE_ID_HEADER = 'X-Workshop-Failure-Id';
 /** Cloudflare's Ray ID on a proxied response: the Workers Logs `$metadata.requestId` of that request. */
 export const RAY_ID_HEADER = 'cf-ray';
 
-/** The nil-like fallback an older generator used; it identifies nothing. */
-const PLACEHOLDER_FAILURE_ID = '00000000-0000-4000-8000-000000000000';
-
 export const failureIdSchema = z.uuid().refine((value) => value !== PLACEHOLDER_FAILURE_ID);
 
-const rayIdSchema = z.string().regex(/^[0-9a-f]{16}(?:-[A-Z]{3})?$/u);
+const rayIdSchema = z.string().regex(RAY_ID);
 
 /** Sixteen random bytes. A reference needs to be unique, not secret, so a runtime without Web Crypto still gets one. */
 function referenceBytes(): Uint8Array {
@@ -110,7 +108,7 @@ export function readRayIdHeader(headers: Headers): string | null {
  * signals use named digests (`NEXT_REDIRECT;…`, `NEXT_HTTP_ERROR_FALLBACK;…`)
  * and are not render digests.
  */
-export const renderDigestSchema = z.string().regex(/^[0-9]{1,10}$/u);
+export const renderDigestSchema = z.string().regex(RENDER_DIGEST);
 
 /**
  * The render digest a server-rendered error carries, or null. The RSC payload,
@@ -164,6 +162,23 @@ export const DAOYUAN_FAILURE_TAGS = {
   renderDigest: 'daoyuan.render_digest',
   /** The Worker isolate that ran the invocation; joins the invocations one isolate ran together. */
   isolateId: 'daoyuan.isolate_id',
+} as const;
+
+/**
+ * Workshop's own searchable tags that more than one reporter sets: its server,
+ * its page and the separately released Tavern controller, so one search finds
+ * every side of an action. A tag with one producer stays there.
+ */
+export const WORKSHOP_FAILURE_TAGS = {
+  failureId: 'workshop.failure_id',
+  actionId: 'workshop.action_id',
+  operation: 'workshop.operation',
+  stage: 'workshop.stage',
+  field: 'workshop.field',
+  reason: 'workshop.reason',
+  origin: 'workshop.origin',
+  checkpoint: 'workshop.checkpoint',
+  hostOperation: 'workshop.host_operation',
 } as const;
 
 export type DaoYuanFailureTagInput = Readonly<Partial<Record<keyof typeof DAOYUAN_FAILURE_TAGS, unknown>>>;

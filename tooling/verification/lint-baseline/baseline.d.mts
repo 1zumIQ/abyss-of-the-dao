@@ -5,8 +5,6 @@ export type Baseline = Record<string, Record<string, number>>;
 
 export const baselineFileName: string;
 
-export function workspacePatterns(repoRoot?: string): string[];
-export function owningWorkspace(relativePath: string, patterns: readonly string[], repoRoot?: string): string;
 export function formatBaseline(baseline: Baseline): string;
 export function readBaseline(workspaceDir: string): Baseline;
 export function checkBaselineEntries(workspaceDir: string, targets: readonly string[], repoRoot?: string): string[];

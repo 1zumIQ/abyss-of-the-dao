@@ -1,7 +1,7 @@
 import {
   registryIndexWireSchemaV2,
   decodeRegistryIndexWire,
-  encodeRegistryIndexWire,
+  encodeVerifiedRegistryIndex,
   encodeRegistryIndexWireAt,
   registryIndexWireSchemaV1,
   RegistryIndexSchemaVersion,
@@ -169,7 +169,7 @@ function withdrawnPackage(available = modPackage({})) {
 
 /** Fixtures are current in-memory projections; the current writer and reader validate them. */
 function currentIndex(index: Omit<RegistryIndex, 'schemaVersion' | 'openingDirectory'>): RegistryIndex {
-  return decodeRegistryIndexWire(encodeRegistryIndexWire({
+  return decodeRegistryIndexWire(encodeRegistryIndexWireAt(RegistryIndexSchemaVersion, {
     ...index,
     schemaVersion: RegistryIndexSchemaVersion,
     openingDirectory: emptyDirectoryLocator,
@@ -256,8 +256,7 @@ async function verifiedIndex(
       left.packageId.localeCompare(right.packageId)
     )),
   });
-  const canonical = await identifyRegistryIndex(encodeRegistryIndexWire(index));
-  return verifyRegistryIndexCanonicalBytes(canonical.bytes);
+  return encodeVerifiedRegistryIndex(index);
 }
 
 async function previousBase(

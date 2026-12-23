@@ -1,12 +1,13 @@
 import { failed } from '@daoyuan/cli/operation';
-import { createOperatorClient, OPERATOR_ROUTE_ROOT, resolveOperatorCredential } from '@daoyuan/cli/operator';
+import { OPERATOR_ROUTE_ROOT } from '@daoyuan/cli/operator';
 import { z } from 'zod';
 import * as Effect from 'effect/Effect';
-import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { defineOperation } from '../../kernel/operation';
 import { authWhoamiContract } from './contract';
 import { step } from '../../kernel/step';
+import { operatorClient } from './operator-client';
 
 export const OPERATOR_WHOAMI_PATH = `${OPERATOR_ROUTE_ROOT}/whoami`;
 
@@ -25,10 +26,7 @@ const whoamiResponseSchema = z.object({
 });
 
 export default defineOperation(authWhoamiContract, Effect.fn('ops-cli.auth.whoami')(function* (input, context) {
-  const credential = yield* step(context, 'resolve-credential', portStep(() => (
-    resolveOperatorCredential(input.target, context.environment, context.repositoryRoot)
-  )));
-  const client = createOperatorClient(input.target, credential, context.signal);
+  const client = yield* operatorClient(input.target, context);
   const endpoint = client.url(OPERATOR_WHOAMI_PATH);
   const identity = yield* step(context, 'query-operator-route', Effect.gen(function* () {
   return (

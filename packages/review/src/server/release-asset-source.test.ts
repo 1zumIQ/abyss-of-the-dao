@@ -1,3 +1,7 @@
+import {
+  buildWorkshopDymodReleaseAssetPathnameV1,
+  buildWorkshopDymodReleaseAssetPathnameV2,
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -7,10 +11,6 @@ import {
 import {
   projectValidationSnapshotToSubmissionContent,
 } from '@daoyuan/domain/submission/content';
-import {
-  buildPackageImageBlobPathname,
-  buildReleaseImageBlobPathname,
-} from '@daoyuan/blob/workshop';
 
 import {
   projectReviewReleaseAssetStorageSource,
@@ -40,7 +40,7 @@ const frozen = {
   height: 1,
   blurDataURL: 'data:image/webp;base64,AAAA',
 };
-const pathname = buildReleaseImageBlobPathname({
+const pathname = buildWorkshopDymodReleaseAssetPathnameV1({
   packageRecordId: reviewTestIds.packageRecordId,
   version: projected.data.package.version,
   sha256: frozen.sha256,
@@ -73,7 +73,7 @@ const persisted: PersistedPackageReleaseAssetIdentity = {
 };
 
 /** Releases frozen with compiler profile v4 publish images at the package-shared key. */
-const sharedPathname = buildPackageImageBlobPathname({
+const sharedPathname = buildWorkshopDymodReleaseAssetPathnameV2({
   packageRecordId: reviewTestIds.packageRecordId,
   sha256: frozen.sha256,
 });
@@ -154,7 +154,7 @@ describe('inherited PackageRelease review asset source', () => {
     });
   });
 
-  const otherPackagePathname = buildPackageImageBlobPathname({
+  const otherPackagePathname = buildWorkshopDymodReleaseAssetPathnameV2({
     packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac37899',
     sha256: frozen.sha256,
   });

@@ -60,7 +60,7 @@ describe('streaming CSS highlight painter', () => {
       { runId: 'run-0', start: 3, end: 5, text: '境界', recordId: 'lore:境界' },
     ]);
 
-    expect(result).toMatchObject({ status: 'painted', paintedSpanCount: 2 });
+    expect(result).toMatchObject({ status: 'painted' });
     expect(root.innerHTML).toBe(htmlBefore);
     expect(registry.size).toBe(2);
     expect([...registry.values()].flatMap((highlight) => (
@@ -102,6 +102,5 @@ function emptySnapshot() {
     aggregateText: '',
     segments: [],
     matchableRuns: [],
-    versionToken: 'empty',
   };
 }

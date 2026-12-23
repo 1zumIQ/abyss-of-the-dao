@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_OPENING_CORE_VERSION } from '@daoyuan/content/versioning/cards';
 import { createOpeningDraft } from '@daoyuan/domain/opening/draft';
 import { createOpeningStatData, createUnstartedStatData, isUnstartedMvu } from './initial-state';
 
@@ -21,16 +22,16 @@ describe('unstarted MVU and literal-name initialization', () => {
     engineInitial.世界.遭遇冷却 = 19;
     expect(isUnstartedMvu({ stat_data: engineInitial })).toBe(false);
   });
-  it('uses the target card defaults and rejects a nonzero spirit stone balance', () => {
+  it.each(['5.7.0', DEFAULT_OPENING_CORE_VERSION])('uses the %s card defaults and rejects a nonzero spirit stone balance', (version) => {
     const draft = createOpeningDraft('simple');
-    const stat = createOpeningStatData(draft, '5.7.0');
+    const stat = createOpeningStatData(draft, version);
     expect(stat).toHaveProperty('主角.灵石', { 下品灵石: 0, 中品灵石: 0, 上品灵石: 0, 极品灵石: 0, 仙灵石: 0 });
     expect(stat).not.toHaveProperty('主角.炼丹');
     expect(createOpeningStatData(draft, '5.6.0')).toHaveProperty('主角.炼器.次数', 0);
-    const fresh = { stat_data: createUnstartedStatData('5.7.0') };
-    expect(isUnstartedMvu(fresh, '5.7.0')).toBe(true);
+    const fresh = { stat_data: createUnstartedStatData(version) };
+    expect(isUnstartedMvu(fresh, version)).toBe(true);
     expect(isUnstartedMvu(fresh, '5.6.0')).toBe(false);
-    expect(isUnstartedMvu({ stat_data: { 主角: { 灵石: { 仙灵石: 1 } } } }, '5.7.0')).toBe(false);
+    expect(isUnstartedMvu({ stat_data: { 主角: { 灵石: { 仙灵石: 1 } } } }, version)).toBe(false);
   });
   it('builds clean records with literal names and preserves specified proficiency zero', () => {
     const draft = createOpeningDraft('simple'); draft.protagonist.name = '青禾';

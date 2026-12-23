@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { changedPathsSince, pathListChangedSince, verificationCheckout } from '../change-surface/git.ts';
 import { pathInventory, pathInventoryVariable } from '../path-inventory.ts';
+import { isRequestedRoot, isScriptless } from '../turbo-dry-run.ts';
 import {
   checkManifest,
   planCache,
@@ -93,7 +94,7 @@ async function query(command: string, args: string[], env = process.env): Promis
 /** Seconds each cached task took where it ran: Turbo stores that with the entry. */
 function timings(tasks: readonly TurboTask[]): Record<string, number> {
   return Object.fromEntries(tasks
-    .filter((task) => task.command !== '<NONEXISTENT>' && task.cache.status === 'HIT' && (task.cache.timeSaved ?? 0) > 0)
+    .filter((task) => !isScriptless(task) && task.cache.status === 'HIT' && (task.cache.timeSaved ?? 0) > 0)
     .map((task) => [task.taskId, Math.max(1, Math.round(task.cache.timeSaved! / 1000))]));
 }
 
@@ -126,7 +127,7 @@ type Selection = {
 
 async function planStage(stage: PlanStage, database: boolean, { cache, affected, pathsMoved }: Selection) {
   const tasks = await dryRun(stage, database);
-  const roots = tasks.filter((task) => task.command !== '<NONEXISTENT>' && !task.dependents.length);
+  const roots = tasks.filter(isRequestedRoot);
   if (!roots.length) throw new Error(`Empty ${stage} verification plan`);
   if (stage === 'test') {
     requestedTasks([solverTask, ...(database ? databaseTasks : [])], roots);

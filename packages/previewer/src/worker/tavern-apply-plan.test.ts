@@ -1,6 +1,7 @@
+import { commitDirectSwitch, commitProposalAction, pinRelease } from '../../testing/proposal-actions';
 import { createLocalPreviewCoreReplacementSource } from '@daoyuan/previewer/domain/core-originals';
 import { localCardSnapshot } from '../../testing/card';
-import { currentTavernSnapshot, tavernRegex, emptyTavernSnapshot } from '../../testing/tavern-snapshot';
+import { createLocalSnapshotFromWorkshopTavern, currentTavernSnapshot, tavernRegex, emptyTavernSnapshot } from '../../testing/tavern-snapshot';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
   projectTavernOriginalToWorkshopEntryContent,
@@ -40,9 +41,7 @@ import {
   deepFreezeLocalPreviewValue,
 } from '@daoyuan/previewer/domain/actual-state';
 import {
-  applyLocalPreviewDirectSwitchActionV1,
   createLocalPreviewProposalStateV1,
-  executeLocalPreviewProposalActionV1,
   type LocalPreviewProposalStateV1,
 } from '@daoyuan/previewer/domain/proposal';
 import {
@@ -51,9 +50,6 @@ import {
   synchronizeLocalPreviewPackageContentSwitchesV1,
   type LocalPreviewPackageContentStateV1,
 } from '@daoyuan/previewer/domain/package-release-content';
-import {
-  createLocalSnapshotFromWorkshopTavern,
-} from '@daoyuan/previewer/domain/tavern-local-snapshot';
 import { evaluateLocalPreviewVerdictV1 } from '@daoyuan/previewer/domain/verdict';
 import { localPreviewReplacementTargetKey } from '@daoyuan/previewer/domain/replacements';
 import {
@@ -485,8 +481,6 @@ function entityPackageContentState(
       artifactSha256Prefix: CHARACTER_ARTIFACT_HASH.slice(0, 16),
       artifactSha256: CHARACTER_ARTIFACT_HASH,
       status: 'available',
-      analysisMode: 'full',
-      entryVerification: 'release-document-required',
       entries: [{
         entryId: CHARACTER_ENTRY_ID,
         sources: [{ kind: 'worldbook', sourceIndex: 0 }],
@@ -607,12 +601,11 @@ function fixture(
         }],
     regexes: capturedPoolRegexes(currentRegexes),
   });
-  const binding = poolBinding(snapshot, manifest, currentRegexes, addressable);
+  const binding = poolBinding(manifest, currentRegexes, addressable);
   const recognition: InstalledPackageRecognitionV1 =
     installedEntityPackage === undefined || installedEntityEntry === undefined
-      ? { markerCount: 0, releases: [] }
+      ? { releases: [] }
       : {
-          markerCount: 1,
           releases: [{
             packageId: installedEntityPackage.packageId,
             version: installedEntityPackage.version,
@@ -620,8 +613,6 @@ function fixture(
               installedEntityPackage.artifactSha256.slice(0, 16),
             artifactSha256: installedEntityPackage.artifactSha256,
             status: 'available',
-            analysisMode: 'full',
-            entryVerification: 'release-document-required',
             entries: [{
               entryId: installedEntityEntry.entryId,
               sources: [{ kind: 'worldbook', sourceIndex: 0 }],
@@ -660,7 +651,6 @@ function fixture(
 
 /** The exact binding of the pool card: each slot found at its capture index, unless unaddressable. */
 function poolBinding(
-  snapshot: LocalSnapshotV1,
   manifest: CardManifestData,
   currentRegexes: readonly WorkshopTavernRegexV1[],
   addressable = true,
@@ -670,10 +660,8 @@ function poolBinding(
 ): LocalCardManifestBindingV1 {
   return {
     status: 'exact',
-    coverage: snapshot.coverage,
     coreVersion: manifest.coreVersion,
     cardManifestHash: `sha256:${'c'.repeat(64)}`,
-    matchedNameKind: 'formal',
     manifest,
     entries: POOL_SOURCE_ENTRY_IDS.map((entryId, index) => (
       !addressable && index === 0
@@ -788,9 +776,9 @@ async function entityPlanInput(
   const input = fixture(true, installation, 'source', release);
   const baseline = createLocalPreviewProposalStateV1(input.actual);
   const proposal = installation === null
-    ? await executeLocalPreviewProposalActionV1(baseline, {
+    ? await commitProposalAction(baseline, {
         actionId: 'select-entity-release',
-        action: { kind: 'select-exact-release', release: release.exactRelease },
+        action: pinRelease(release.exactRelease),
         ...actionPorts([release.exactRelease]),
       })
     : baseline;
@@ -833,7 +821,7 @@ function recognizedBodyRelease(entries: InstalledPackageRecognitionV1['releases'
   return {
     packageId: BODY_PACKAGE_ID, version: BODY_VERSION,
     artifactSha256Prefix: BODY_ARTIFACT_HASH.slice(0, 16), artifactSha256: BODY_ARTIFACT_HASH,
-    status: 'available', analysisMode: 'full', entryVerification: 'release-document-required',
+    status: 'available',
     entries, diagnostics: [],
   } as const;
 }
@@ -982,7 +970,6 @@ function bodyPlanScenario(
     entries: recognitionRelease.entries.filter(({ entryId }) => !missingEntries.includes(entryId)),
   };
   const recognition: InstalledPackageRecognitionV1 = {
-    markerCount: physicalRelease.entries.length,
     releases: physicalRelease.entries.length === 0 ? [] : [physicalRelease],
   };
   const closure: HydratedReleaseDocumentClosureV1 = {
@@ -997,7 +984,6 @@ function bodyPlanScenario(
   const manifest = base.manifest;
   const binding: LocalCardManifestBindingV1 = {
     ...base.binding,
-    coverage: snapshot.coverage,
   };
   const actual = createLocalPreviewActualStateV1({
     snapshot,
@@ -1007,7 +993,7 @@ function bodyPlanScenario(
   });
   const proposal = missingEntries.length > 0 || unrecordedRegex !== null
     ? createLocalPreviewProposalStateV1(actual)
-    : applyLocalPreviewDirectSwitchActionV1(
+    : commitDirectSwitch(
     createLocalPreviewProposalStateV1(actual),
     {
       actionId: 'toggle-package-entry-with-modified-bodies',
@@ -1139,7 +1125,6 @@ function unmanagedMarkerSourceScenario(
       : [])],
   });
   const recognition: InstalledPackageRecognitionV1 = {
-    markerCount: 1,
     releases: [recognizedBodyRelease([{
         entryId,
         sources: [{
@@ -1210,8 +1195,7 @@ async function unmanagedRegexRemovalScenario(yanked = false) {
     sources: [{ kind: 'regex', sourceIndex: base.currentRegexes.length }],
   }]);
   const recognition: InstalledPackageRecognitionV1 = {
-    markerCount: 1,
-    releases: [yanked ? { ...recognized, status: 'yanked', analysisMode: 'history-diagnostic-only' } : recognized],
+    releases: [yanked ? { ...recognized, status: 'yanked' } : recognized],
   };
   const closure: HydratedReleaseDocumentClosureV1 = {
     ...completeClosure(),
@@ -1224,7 +1208,6 @@ async function unmanagedRegexRemovalScenario(yanked = false) {
   };
   const binding: LocalCardManifestBindingV1 = {
     ...base.binding,
-    coverage: snapshot.coverage,
   };
   const actual = createLocalPreviewActualStateV1({
     snapshot,
@@ -1232,7 +1215,7 @@ async function unmanagedRegexRemovalScenario(yanked = false) {
     recognition,
     closure,
   });
-  const proposal = await executeLocalPreviewProposalActionV1(
+  const proposal = await commitProposalAction(
     createLocalPreviewProposalStateV1(actual),
     {
       actionId: 'remove-unmanaged-regex-package',
@@ -1420,8 +1403,8 @@ function poolScenario(options: Readonly<{
     installation: options.installedDlc ? ledgerWithReplacements([dlc], declarations) : null,
     regexes: capturedPoolRegexes(currentRegexes),
   });
-  const binding = poolBinding(snapshot, base.manifest, currentRegexes, true, base.sourceRegexes);
-  const recognition: InstalledPackageRecognitionV1 = { markerCount: 0, releases: [] };
+  const binding = poolBinding(base.manifest, currentRegexes, true, base.sourceRegexes);
+  const recognition: InstalledPackageRecognitionV1 = { releases: [] };
   const closure: HydratedReleaseDocumentClosureV1 = {
     ...completeClosure(),
     releases: [dlc.hydrated],
@@ -1527,7 +1510,7 @@ async function packageTargetPlan(
   const scenario = poolScenario({ slots: 'original' });
   const releases = packageTargetReleases(patches);
   const selected = order.map((key) => releases[key]);
-  const proposal = await executeLocalPreviewProposalActionV1(
+  const proposal = await commitProposalAction(
     createLocalPreviewProposalStateV1(scenario.actual),
     {
       actionId: `install-${order.join('-')}`,
@@ -1549,11 +1532,11 @@ describe('Workshop Tavern built-in switch plan', () => {
   it('applies an unrelated package while leaving an unavailable built-in entry untouched', async () => {
     const release = entityReleaseFixture('worldbook');
     const base = fixture(false, null, 'source', release);
-    const proposal = await executeLocalPreviewProposalActionV1(
+    const proposal = await commitProposalAction(
       createLocalPreviewProposalStateV1(base.actual),
       {
         actionId: 'install-with-unrelated-unavailable-builtins',
-        action: { kind: 'select-exact-release', release: release.exactRelease },
+        action: pinRelease(release.exactRelease),
         ...actionPorts([release.exactRelease]),
       },
     );
@@ -1580,7 +1563,7 @@ describe('Workshop Tavern built-in switch plan', () => {
 
   it('plans a built-in Regex switch alone, with its captured identity and no body', () => {
     const input = fixture(true, null, 'custom');
-    const proposal = applyLocalPreviewDirectSwitchActionV1(
+    const proposal = commitDirectSwitch(
       createLocalPreviewProposalStateV1(input.actual),
       {
         actionId: 'enable-first-slot',
@@ -1629,7 +1612,7 @@ describe('Workshop Tavern built-in switch plan', () => {
 describe('Workshop Tavern in-place replacement plan', () => {
   it('installs the eight-patch character-pool DLC with zero physical additions', async () => {
     const scenario = poolScenario();
-    const proposal = await executeLocalPreviewProposalActionV1(
+    const proposal = await commitProposalAction(
       createLocalPreviewProposalStateV1(scenario.actual),
       {
         actionId: 'install-character-pool-dlc',
@@ -1705,7 +1688,7 @@ describe('Workshop Tavern in-place replacement plan', () => {
 
   it('names the recorded and the final core version when the card was replaced', async () => {
     const scenario = poolScenario({ installedDlc: true, slots: 'original', recordedCoreVersion: '5.1.0' });
-    const proposal = await executeLocalPreviewProposalActionV1(
+    const proposal = await commitProposalAction(
       createLocalPreviewProposalStateV1(scenario.actual),
       {
         actionId: 'remove-character-pool-dlc-after-card-replacement',
@@ -1725,7 +1708,7 @@ describe('Workshop Tavern in-place replacement plan', () => {
 
   it('restores each original when the last provider leaves while the core stays', async () => {
     const scenario = poolScenario({ installedDlc: true });
-    const proposal = await executeLocalPreviewProposalActionV1(
+    const proposal = await commitProposalAction(
       createLocalPreviewProposalStateV1(scenario.actual),
       {
         actionId: 'remove-character-pool-dlc',
@@ -1833,7 +1816,7 @@ describe('Workshop Tavern in-place replacement plan', () => {
     const actual = createLocalPreviewActualStateV1({ ...scenario, closure: gap, replacements: null });
     // An unverified external installation must never also be inferred from the legacy slot bodies.
     expect(actual.core?.installedBuiltinDlcs ?? []).not.toContain(DLC_PACKAGE_ID);
-    const proposal = await executeLocalPreviewProposalActionV1(createLocalPreviewProposalStateV1(actual), {
+    const proposal = await commitProposalAction(createLocalPreviewProposalStateV1(actual), {
       actionId: 'remove-withdrawn-dlc',
       action: { kind: 'remove-package', packageId: DLC_PACKAGE_ID },
       ...actionPorts([]),
@@ -1884,11 +1867,11 @@ describe('Workshop Tavern in-place replacement plan', () => {
       }]),
       regexes: capturedPoolRegexes(base.currentRegexes),
     });
-    const binding = poolBinding(snapshot, base.manifest, base.currentRegexes);
-    const recognition: InstalledPackageRecognitionV1 = { markerCount: 0, releases: [] };
+    const binding = poolBinding(base.manifest, base.currentRegexes);
+    const recognition: InstalledPackageRecognitionV1 = { releases: [] };
     const closure = { ...completeClosure(), releases: [releases.owner.hydrated, releases.b.hydrated] };
     const actual = createLocalPreviewActualStateV1({ snapshot, binding, recognition, closure });
-    const proposal = await executeLocalPreviewProposalActionV1(
+    const proposal = await commitProposalAction(
       createLocalPreviewProposalStateV1(actual),
       {
         actionId: 'remove-provider',
@@ -1987,12 +1970,12 @@ describe('Workshop Tavern in-place replacement plan', () => {
       },
       regexes: capturedPoolRegexes(base.currentRegexes),
     });
-    const binding = poolBinding(snapshot, base.manifest, base.currentRegexes);
+    const binding = poolBinding(base.manifest, base.currentRegexes);
     const closure = { ...completeClosure(), releases: [ineligible.hydrated] };
     const actual = createLocalPreviewActualStateV1({
       snapshot,
       binding,
-      recognition: { markerCount: 0, releases: [] },
+      recognition: { releases: [] },
       closure,
     });
 
@@ -2161,7 +2144,6 @@ describe('Workshop Tavern package apply plan', () => {
     expect(sourceRejection({
       ...scenario.input,
       recognition: {
-        markerCount: 1,
         releases: [{
           ...recognized,
           diagnostics: [{
@@ -2174,7 +2156,6 @@ describe('Workshop Tavern package apply plan', () => {
     expect(sourceRejection({
       ...scenario.input,
       recognition: {
-        markerCount: 2,
         releases: [{
           ...recognized,
           entries: [...recognized.entries, {
@@ -2329,7 +2310,6 @@ describe('Workshop Tavern package apply plan', () => {
     const scenario = bodyPlanScenario();
     const physicalRelease = scenario.input.recognition.releases[0]!;
     const recognition = {
-      markerCount: 1,
       releases: [{
         ...physicalRelease,
         entries: physicalRelease.entries.filter(
@@ -2542,7 +2522,7 @@ describe('Workshop Tavern package apply plan', () => {
           diagnostics: [{ code: 'installation-recovery-required' }],
         },
       },
-      recognition: { markerCount: 0, releases: [] },
+      recognition: { releases: [] },
       packageContent: new Map(),
     });
 
@@ -2610,7 +2590,7 @@ describe('Workshop Tavern package apply plan', () => {
         packages: [release.indexPackage],
       } as RegistryIndex,
       snapshot,
-      recognition: { markerCount: 0, releases: [] },
+      recognition: { releases: [] },
       evidenceClosure: closure,
       removePackageIds: [CHARACTER_PACKAGE_ID],
     });
@@ -2719,13 +2699,10 @@ describe('Workshop Tavern package apply plan', () => {
         }],
       } as RegistryIndex,
       recognition: {
-        markerCount: 1,
         releases: [{
           ...recognized,
           status: 'withdrawn',
           artifactSha256: BODY_ARTIFACT_HASH,
-          analysisMode: 'history-diagnostic-only',
-          entryVerification: 'unverified-withdrawn',
           entries: variant === 'missing-entry' ? recognized.entries.slice(0, 1) : recognized.entries,
         }, ...(variant === 'other-version' ? [{ ...recognized, version: '9.0.0' }] : [])],
       },
@@ -2943,7 +2920,6 @@ function structuralCorePlan(
     coverage: snapshot.coverage,
     coreVersion: '5.3.0',
     cardManifestHash: `sha256:${'f'.repeat(64)}`,
-    matchedNameKind: 'formal',
     manifest,
     entries: [{
       entryId: PEACH_ENTRY_ID,
@@ -3006,7 +2982,7 @@ function structuralCorePlan(
       };
     }
   }
-  const recognition = { markerCount: 0, releases: [] } as const;
+  const recognition = { releases: [] } as const;
   const closure = completeClosure();
   const actual = createLocalPreviewActualStateV1({
     snapshot,
@@ -3020,7 +2996,7 @@ function structuralCorePlan(
     [REGEX_ENTRY_ID, regexEnabled],
   ] as const) {
     if (enabled) continue;
-    proposal = applyLocalPreviewDirectSwitchActionV1(proposal, {
+    proposal = commitDirectSwitch(proposal, {
       actionId: `disable-${entryId === PEACH_ENTRY_ID ? 'peach' : 'regex'}`,
       action: {
         kind: 'set-entry-enabled',
@@ -3031,13 +3007,13 @@ function structuralCorePlan(
     });
   }
   if (options.groupAction !== undefined) {
-    proposal = applyLocalPreviewDirectSwitchActionV1(proposal, {
+    proposal = commitDirectSwitch(proposal, {
       actionId: `group-${options.groupAction}`,
       action: { kind: 'apply-entry-group', groupId: PEACH_GROUP_ID, action: options.groupAction },
     });
   }
   if (options.mixedScriptMembers && options.scriptEnabled !== undefined) {
-    proposal = applyLocalPreviewDirectSwitchActionV1(proposal, { actionId: 'change-readable-script',
+    proposal = commitDirectSwitch(proposal, { actionId: 'change-readable-script',
       action: { kind: 'set-entry-enabled', owner: { kind: 'core', id: CORE_ID },
         entryId: 'daoyuan.script.readable', enabled: options.scriptEnabled } });
   } else if (options.scriptEnabled === false) {

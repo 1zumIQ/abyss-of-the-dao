@@ -1,6 +1,5 @@
 {
   "daoyuan-errors/no-defect-as-failure": {
-    "src/server/image-verifier.ts": 1,
     "src/server/object-storage.ts": 2
   }
 }

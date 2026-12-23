@@ -1,6 +1,6 @@
 import type { Nodes, Root } from 'mdast';
-import * as remarkGfmModule from 'remark-gfm';
-import * as remarkParseModule from 'remark-parse';
+import remarkGfm from 'remark-gfm';
+import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 import { describe, expect, it } from 'vitest';
 
@@ -11,23 +11,7 @@ import {
 
 import { createReadmePreview } from './index';
 
-function unwrapDefault<Value>(value: unknown): Value {
-  let current = value;
-  while (current && typeof current === 'object' && 'default' in current) {
-    const next = (current as { default: unknown }).default;
-    if (next === current) break;
-    current = next;
-  }
-  return current as Value;
-}
-
-const parser = unified()
-  .use(unwrapDefault<typeof remarkParseModule.default>(
-    remarkParseModule.default ?? remarkParseModule,
-  ))
-  .use(unwrapDefault<typeof remarkGfmModule.default>(
-    remarkGfmModule.default ?? remarkGfmModule,
-  ));
+const parser = unified().use(remarkParse).use(remarkGfm);
 
 function countNodes(node: Nodes | Root): number {
   return 1 + ('children' in node

@@ -15,9 +15,8 @@ import {
   derivePublisherId,
 } from './identifiers';
 import type {
-  WorkshopExistingActorOutcome,
+  WorkshopActorOutcome,
   WorkshopExistingProfileCallback,
-  WorkshopIdentityMutationOutcome,
   WorkshopProfileMutation,
   WorkshopProfilePersistence,
 } from './profile-persistence';
@@ -28,17 +27,10 @@ import {
   type WorkshopReadOnlyIdentityService,
 } from './read-only-identity';
 
-export type {
-  WorkshopIdentityClock,
-  WorkshopReadOnlyActorOutcome,
-} from './read-only-identity';
+export type { WorkshopIdentityClock } from './read-only-identity';
+export type { WorkshopActorOutcome } from './profile-persistence';
 
 type WorkshopProfileIdGenerator = () => string;
-
-export type {
-  WorkshopExistingActorOutcome,
-  WorkshopIdentityMutationOutcome,
-} from './profile-persistence';
 
 export type WorkshopIdentityService<Transaction> =
   WorkshopReadOnlyIdentityService<Transaction> & Readonly<{
@@ -46,17 +38,17 @@ export type WorkshopIdentityService<Transaction> =
     session: VerifiedAuthSession,
     config: WorkshopIdentityKeyConfig,
     callback: WorkshopExistingProfileCallback<Transaction, Result>,
-  ) => Promise<WorkshopExistingActorOutcome<Result> | null>;
+  ) => Promise<WorkshopActorOutcome<Result> | null>;
   withMutationActor: <Result>(
     session: VerifiedAuthSession,
     config: WorkshopIdentityKeyConfig,
     mutation: WorkshopProfileMutation<Transaction, Result>,
-  ) => Promise<WorkshopIdentityMutationOutcome<Result>>;
+  ) => Promise<WorkshopActorOutcome<Result>>;
   withCallerLockedMutationActor: <Result>(
     session: VerifiedAuthSession,
     config: WorkshopIdentityKeyConfig,
     mutation: WorkshopProfileMutation<Transaction, Result>,
-  ) => Promise<WorkshopIdentityMutationOutcome<Result>>;
+  ) => Promise<WorkshopActorOutcome<Result>>;
 }>;
 
 function requireActiveMutationActor<Transaction, Result>(
@@ -83,50 +75,36 @@ export function createWorkshopIdentityService<Transaction>(
     readActor(rawSession, config) {
       return runPromise(Effect.gen(function* () {
         const { lookup } = createWorkshopIdentityLookup(rawSession, config, now);
-        const resolution = yield* awaitPort(persistence.findMaintainedProfile(lookup));
-        return resolution?.actor ?? null;
+        return yield* awaitPort(persistence.findMaintainedProfile(lookup));
       }));
     },
 
     withExistingActor(rawSession, config, callback) {
       return runPromise(Effect.gen(function* () {
         const { lookup } = createWorkshopIdentityLookup(rawSession, config, now);
-        const outcome = yield* awaitPort(persistence.withMaintainedProfile(lookup, callback));
-        if (!outcome) return null;
-        return Object.freeze({
-          ...outcome.resolution,
-          result: outcome.result,
-        });
+        return yield* awaitPort(persistence.withMaintainedProfile(lookup, callback));
       }));
     },
 
     withMutationActor(rawSession, config, mutation) {
       return runPromise(Effect.gen(function* () {
         const { session, lookup } = createWorkshopIdentityLookup(rawSession, config, now);
-        const outcome = yield* awaitPort(persistence.withMutationProfile({
+        return yield* awaitPort(persistence.withMutationProfile({
           ...lookup,
           profileId: workshopProfileIdSchema.parse(generateProfileId()),
           publisherId: derivePublisherId(session.principal.subject, config),
         }, requireActiveMutationActor(mutation)));
-        return Object.freeze({
-          ...outcome.resolution,
-          result: outcome.result,
-        });
       }));
     },
 
     withCallerLockedMutationActor(rawSession, config, mutation) {
       return runPromise(Effect.gen(function* () {
         const { session, lookup } = createWorkshopIdentityLookup(rawSession, config, now);
-        const outcome = yield* awaitPort(persistence.withCallerLockedMutationProfile({
+        return yield* awaitPort(persistence.withCallerLockedMutationProfile({
           ...lookup,
           profileId: workshopProfileIdSchema.parse(generateProfileId()),
           publisherId: derivePublisherId(session.principal.subject, config),
         }, requireActiveMutationActor(mutation)));
-        return Object.freeze({
-          ...outcome.resolution,
-          result: outcome.result,
-        });
       }));
     },
   });

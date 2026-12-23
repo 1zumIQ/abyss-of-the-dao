@@ -8,6 +8,7 @@ import {
   type DeletedDraftAsset,
   type RenameDraftAssetCommandV1,
   type RenamedDraftAsset,
+  type RewrittenDraftAssetReferences,
 } from '@daoyuan/editor/domain/asset-mutations';
 import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import { isAddedEntityEntry } from '@daoyuan/editor/domain/entry-operations';
@@ -42,7 +43,6 @@ import {
 import {
   unwrapWorkshopAuthoringPersistenceResult,
   type MutateDraftAssetRecord,
-  type PreparedDraftAssetReferenceRewrite,
 } from './persistence';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
@@ -110,7 +110,7 @@ const loadDraftForAssetMutation = Effect.fn('editor.load-draft-for-asset-mutatio
 function prepareAssetReferences(
   loaded: CurrentDraftSource,
   target: DraftAssetMutationTarget,
-): PreparedDraftAssetReferenceRewrite {
+): RewrittenDraftAssetReferences {
   if (loaded.revision !== target.expectedRevision) {
     throw new WorkshopAuthoringError(
       'DRAFT_REVISION_CONFLICT',
@@ -151,7 +151,6 @@ function prepareAssetReferences(
       entries: loaded.draft.entries,
       readme: loaded.draft.readme,
       styles: loaded.draft.styles,
-      styleOrder: loaded.draft.ordering.styleOrder,
     }, {
       fromPath: asset.path,
       toPath: target.toPath,
@@ -187,7 +186,7 @@ export function mutateWorkshopDraftAsset<Command extends DraftAssetCommand, Resu
     actor: WorkshopActor,
     transaction: WorkshopDatabaseTransaction,
     command: Command,
-    references: PreparedDraftAssetReferenceRewrite,
+    references: RewrittenDraftAssetReferences,
   ) => Promise<Result>,
   environment?: WorkshopEnvironment,
 ): Promise<Result> {
@@ -212,7 +211,7 @@ const persistAssetMutation = Effect.fn('editor.persist-asset-mutation')(function
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: DeleteDraftAssetCommandV1 | DeleteDraftCoverCommandV1 | RenameDraftAssetCommandV1,
-  references: PreparedDraftAssetReferenceRewrite,
+  references: RewrittenDraftAssetReferences,
   operation: MutateDraftAssetRecord['operation'],
 ) {
   requireWorkshopCapability(actor, 'edit_owned_mod');
@@ -230,7 +229,7 @@ export function renameWorkshopDraftAsset(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: RenameDraftAssetCommandV1,
-  references: PreparedDraftAssetReferenceRewrite,
+  references: RewrittenDraftAssetReferences,
 ): Promise<RenamedDraftAsset> {
   return runPromise(Effect.gen(function* () {
     return renamedDraftAssetSchemaV1.parse((yield* persistAssetMutation(
@@ -243,7 +242,7 @@ const deleteAssetReferences = Effect.fn('editor.delete-asset-references')(functi
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: DeleteDraftAssetCommandV1 | DeleteDraftCoverCommandV1,
-  references: PreparedDraftAssetReferenceRewrite,
+  references: RewrittenDraftAssetReferences,
   operation: Readonly<{ kind: 'delete' | 'delete_cover' }>,
   generateId: () => string,
 ): Effect.fn.Return<DeletedDraftAssetMutation, unknown> {
@@ -263,7 +262,7 @@ export function deleteWorkshopDraftAsset(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: DeleteDraftAssetCommandV1,
-  references: PreparedDraftAssetReferenceRewrite,
+  references: RewrittenDraftAssetReferences,
   generateId: () => string = uuidV7,
 ): Promise<DeletedDraftAssetMutation> {
   return runPromise(deleteAssetReferences(
@@ -276,7 +275,7 @@ export function deleteWorkshopDraftCover(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: DeleteDraftCoverCommandV1,
-  references: PreparedDraftAssetReferenceRewrite,
+  references: RewrittenDraftAssetReferences,
   generateId: () => string = uuidV7,
 ): Promise<DeletedDraftAssetMutation> {
   return runPromise(deleteAssetReferences(

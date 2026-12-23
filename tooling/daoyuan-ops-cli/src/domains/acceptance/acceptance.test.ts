@@ -139,7 +139,7 @@ describe('acceptance cleanup', () => {
       expect(new URL(url).origin).toBe('https://preview.example.com');
       if (path === `/workshop/api/drafts/${draft}/editor`) {
         return state.exists
-          ? Response.json({ schemaVersion: 1, data: { publication: null } })
+          ? editor(null)
           : Response.json({ schemaVersion: 1, data: { code: 'NOT_FOUND', message: 'gone' } }, { status: 404 });
       }
       if (path === `/workshop/api/authoring/packages/${packageId}` && init.method === 'DELETE') {
@@ -150,6 +150,16 @@ describe('acceptance cleanup', () => {
       return new Response(null, { status: 404 });
     }));
     return requests;
+  }
+
+  /** The draft editor read model, as far as the CLI decodes it. */
+  function editor(publication: unknown) {
+    return Response.json({ schemaVersion: 1, data: {
+      package: { packageRecordId: packageId, packageId: 'mod:qa', slug: 'qa' },
+      stage: publication === null ? 'draft' : 'published',
+      draft: { draftId: draft, revision: 1, frozen: publication !== null },
+      validation: null, submission: null, publication, permissions: {},
+    } });
   }
 
   it('plans owned disposable resources and explains retained and shared exclusions', async () => {
@@ -212,12 +222,26 @@ describe('acceptance cleanup', () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
       expect(init.method ?? 'GET').toBe('GET');
       expect(new URL(url).pathname).toBe(`/workshop/api/drafts/${draft}/editor`);
-      return Response.json({ schemaVersion: 1, data: { publication: { status: 'published' } } });
+      return editor({ releasePublicationId: 'publication', version: '1.0.0', status: 'succeeded' });
     }));
     expect(await runPromise(cleanup.run({ acceptance: 'qa', resource: [`workshop-package:${packageId}`], apply: true }, ctx))).toMatchObject({
       status: 'failed',
       reason: expect.stringContaining('withdrawn through moderation'),
     });
+  });
+
+  it('keeps a package whose editor it cannot decode instead of treating it as unpublished', async () => {
+    const { ctx } = await inventory();
+    const methods: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      methods.push(init.method ?? 'GET');
+      return Response.json({ schemaVersion: 2, data: { publication: null } });
+    }));
+    expect(await runPromise(cleanup.run({ acceptance: 'qa', resource: [`workshop-package:${packageId}`], apply: true }, ctx))).toMatchObject({
+      status: 'failed',
+      reason: expect.stringContaining('unrecognized response'),
+    });
+    expect(methods).toEqual(['GET']);
   });
 });
 

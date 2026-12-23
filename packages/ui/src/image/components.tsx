@@ -35,7 +35,6 @@ type ImageResourceProp =
   | 'width'
   | 'height'
   | 'fill'
-  | 'quality'
   | 'placeholder'
   | 'blurDataURL'
   | 'onError';
@@ -43,7 +42,6 @@ type ImageResourceProp =
 export type ThumbnailImageProps = Omit<ImageProps, ImageResourceProp> & {
   source?: ImageSource;
   fill?: boolean;
-  quality?: number;
   coverAspectRatio?: number;
   fallback?: ReactNode;
   onError?: ImageProps['onError'];
@@ -75,7 +73,6 @@ export type ProgressiveImageProps = Omit<ImageProps, ProgressiveControlledProp> 
 };
 
 const PROGRESSIVE_IMAGE_THUMBNAIL_WIDTH = 256;
-const DEFAULT_THUMBNAIL_QUALITY = 75;
 const SIZE_SCALE_PRECISION = 1_000_000;
 
 function sourceSizing(source: ImageSource, fill: boolean) {
@@ -183,7 +180,6 @@ export function createImageComponents(
     function ThumbnailImage({
       source,
       fill = false,
-      quality = DEFAULT_THUMBNAIL_QUALITY,
       coverAspectRatio,
       fallback = null,
       sizes,
@@ -203,7 +199,6 @@ export function createImageComponents(
           ref={ref}
           src={sourceUrl}
           sizes={coverAdjustedSizes(sizes, source, coverAspectRatio)}
-          quality={quality}
           onError={(event) => {
             setFailedSource(sourceUrl);
             onError?.(event);
@@ -287,7 +282,6 @@ export function createImageComponents(
               className={className}
               style={style}
               sizes={thumbnailDimensions ? undefined : '16rem'}
-              quality={DEFAULT_THUMBNAIL_QUALITY}
               unoptimized={Boolean(handoffResource || deterministicThumbnailResource)}
               loading="eager"
               decoding="async"

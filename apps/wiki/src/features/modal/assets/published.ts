@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { findCharacterByNameOrAlias } from '@daoyuan/content/character/domain';
 import { decodeCharacterRouteName } from '@daoyuan/content/character/routes';
 import { normalizeVersionKey, type VersionKey } from '@daoyuan/content/versioning';
 import { wikiResourceRevisionSchema } from '@daoyuan/content/wiki-dataset';
@@ -11,7 +12,7 @@ import {
   type WikiDatasetReader,
 } from '@daoyuan/data/dataset-reader';
 
-import { missingCharacterInVersion, resolveCharacterAvailability } from '@/shared/catalog/character-availability';
+import { loadPublishedDatasetIndexes, missingCharacterInVersion, resolveCharacterAvailability } from '@/shared/catalog/character-availability';
 import { listedVersionKeys } from '@/platform/catalog/listed-versions';
 
 import {
@@ -20,8 +21,6 @@ import {
   type ModalCharacterAssetRouteResolution,
 } from '@/features/modal/assets/contracts';
 import {
-  createVersionAliases,
-  loadModalCatalogIndexes,
   projectModalCharacterAsset,
   projectModalLinksAsset,
   requireModalVersionIndex,
@@ -69,7 +68,7 @@ function unavailable(status: 404 | 410): Response {
 /** The Modal projections of one catalog, over the versions it publishes. */
 function catalogModal(catalog: PinnedWikiCatalog) {
   const source = createPinnedCatalogSource(catalog);
-  return { source, indexes: loadModalCatalogIndexes(source, listedVersionKeys(catalog)) };
+  return { source, indexes: runPromise(loadPublishedDatasetIndexes(source, listedVersionKeys(catalog))) };
 }
 
 /** A character route of the request's pinned catalog, with pinned asset references. */
@@ -87,11 +86,7 @@ export function resolvePublishedModalCharacterAsset(
     const index = indexes.get(version);
     // The version route already required a published version; this catalog is the same pin.
     if (index === undefined) return yield* Effect.fail(new WikiDatasetNotListedError(builtinWikiDatasetId(version)));
-    const aliases = createVersionAliases(index.characters);
-    const entry = index.characters.find((character) => character.name === name)
-      ?? (Object.hasOwn(aliases, name)
-        ? index.characters.find((character) => character.name === aliases[name])
-        : undefined);
+    const entry = findCharacterByNameOrAlias(index.characters, name);
 
     if (entry) {
       const dataset = yield* portStep(() => catalog.dataset(builtinWikiDatasetId(version)));
@@ -104,7 +99,6 @@ export function resolvePublishedModalCharacterAsset(
         kind: 'found',
         version,
         canonicalName: entry.name,
-        matchedBy: entry.name === name ? 'name' : 'alias',
         characterAsset: toModalAssetReference(
           publishedModalCharacterAssetPath(version, entry.id, character.revision),
           character,

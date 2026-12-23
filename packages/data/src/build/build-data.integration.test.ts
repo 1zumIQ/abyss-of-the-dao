@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { buildCatalogData } from './build-data';
@@ -28,11 +27,9 @@ import {
   datasetIndexCodec,
   datasetLoreFileCodec,
   datasetLoreIndexCodec,
-  type DatasetIndex,
 } from '@daoyuan/data/artifacts';
 import { publicApplauseCharacterRegistryCodec } from '../applause/applause-character-registry';
 import { monorepoRoot } from '@daoyuan/data/paths';
-import { termSummaryFileCodec } from '@daoyuan/data/term-summaries';
 
 // Newly registered card inputs may not have Git history before their first
 // commit, and walking this repository's history for the newest source commit
@@ -202,7 +199,7 @@ describe('real data build', () => {
       const data = buildCharacterData(
         readUnknownJson(path.join(root, 'data/cards', coreVersions[index]!, 'source.json')),
         new Date('2026-06-08T00:00:00.000Z'),
-        resolveCharacterOverlaysForVersion({}, manualOverlays, version),
+        resolveCharacterOverlaysForVersion(manualOverlays, version),
         version,
         manualOverlays.textReplacements,
         loadExtractionConfig(version, extractionSettingPath),
@@ -322,7 +319,7 @@ describe('real data build', () => {
     expect(data52.characters.filter((item) => item.affiliations?.includes('妖族')).map((item) => item.name)).toEqual([]);
   });
 
-  it('writes dataset module artifacts and removes stale dataset character files', async () => {
+  it('writes dataset artifacts and removes stale dataset character files', async () => {
     // A unique output root keeps concurrent parallel turbo test runs (and the
     // pre-commit check:affected gate) from deleting each other's build state.
     fs.mkdirSync(path.join(root, '.next'), { recursive: true });
@@ -355,13 +352,6 @@ describe('real data build', () => {
         path.join(testOutputRoot, 'generated/catalog/v52/characters/2.json'),
       ));
       const linCharacterFile = linCharacterEnvelope.data;
-      const manifest = await import(pathToFileURL(
-        path.join(testOutputRoot, 'generated/catalog/manifest.ts'),
-      ).href) as typeof import('../../generated/catalog/manifest');
-      const indexManifest = await import(pathToFileURL(
-        path.join(testOutputRoot, 'generated/catalog/index-manifest.ts'),
-      ).href) as typeof import('../../generated/catalog/index-manifest');
-
       expect(fs.existsSync(publicDataPath)).toBe(false);
       const sourceRegistry = applauseCharacterRegistryCodec.decode(readUnknownJson(
         path.join(monorepoRoot, 'packages/content/src/character/registry/character-registry.json'),
@@ -412,20 +402,11 @@ describe('real data build', () => {
         aliases: ['玉灵宫圣女', '空明幻体'],
         realmTier: linCharacterFile.character.realmTier,
       });
-      await expect(manifest.datasetCharacterLoaders.v52[linEntry!.id]!())
-        .resolves.toEqual(linCharacterEnvelope);
 
-      const indexes = new Map<(typeof REGISTERED_VERSION_KEYS)[number], DatasetIndex>(
-        REGISTERED_VERSION_KEYS.map((version) => [
-          version,
-          datasetIndexCodec.currentSchema.parse(readUnknownJson(
-            path.join(testOutputRoot, `generated/catalog/${version}/index.json`),
-          )).data,
-        ]),
-      );
       for (const version of REGISTERED_VERSION_KEYS) {
-        const loaded = datasetIndexCodec.decode(await indexManifest.datasetIndexLoaders[version]());
-        expect(loaded.data).toEqual(indexes.get(version));
+        expect(datasetIndexCodec.currentSchema.parse(readUnknownJson(
+          path.join(testOutputRoot, `generated/catalog/${version}/index.json`),
+        )).data.sourceVersion).toBe(version);
       }
 
       const loreIndexEnvelope = datasetLoreIndexCodec.currentSchema.parse(readUnknownJson(
@@ -461,23 +442,11 @@ describe('real data build', () => {
         entry: { id: realmEntry?.id, category: '境界体系', title: '境界' },
       });
       expect(loreFile.entry.rawText.length).toBeGreaterThan(0);
-      await expect(manifest.datasetLoreIndexLoaders.v52()).resolves.toEqual(loreIndexEnvelope);
-      await expect(manifest.datasetLoreLoaders.v52[realmEntry!.id]!())
-        .resolves.toEqual(loreFileEnvelope);
 
       const fortuneEnvelope = datasetFortuneIndexCodec.currentSchema.parse(readUnknownJson(
         path.join(testOutputRoot, 'generated/catalog/v52/fortunes/index.json'),
       ));
       expect(fortuneEnvelope.data.sourceVersion).toBe('v52');
-      await expect(manifest.datasetFortuneIndexLoaders.v52()).resolves.toEqual(fortuneEnvelope);
-
-      const termSummaryEnvelope = termSummaryFileCodec.decode(readUnknownJson(
-        path.join(testOutputRoot, 'generated/catalog/v52/term-summaries.json'),
-      ));
-      expect(termSummaryEnvelope.data.version).toBe('v52');
-      expect(termSummaryEnvelope.data.records['character:林若悠']?.summary).toContain('玉灵宫');
-      expect(termSummaryFileCodec.decode(await manifest.termSummaryLoaders.v52()))
-        .toEqual(termSummaryEnvelope);
 
       const changelogEnvelope = catalogChangelogCodec.currentSchema.parse(readUnknownJson(
         path.join(testOutputRoot, 'generated/catalog/changelog.json'),

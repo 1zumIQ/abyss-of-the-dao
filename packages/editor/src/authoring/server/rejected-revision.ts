@@ -1,9 +1,10 @@
 import 'server-only';
 
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import { syncDraftEntryContentReferences } from '@daoyuan/assets/server/drizzle-entry-content-references';
+import { workshopAssetId } from '@daoyuan/content/workshop-identity';
 import { collectDraftEntryContentSources } from '@daoyuan/domain/mod-content/draft';
 
-import { createHash } from 'node:crypto';
 
 import {
   projectSubmissionContentDataToAuthoringDraft,
@@ -14,6 +15,7 @@ import {
 import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
 import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
+  unpublishedContentCharge,
   hasWorkshopPackageMutationCapability,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
@@ -42,8 +44,6 @@ import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-e
 import {
   workshopAuthoringDrafts,
   workshopDraftPrivateImageReferences,
-  workshopPackageAssetIdentities,
-  workshopPackageEntryIdentities,
   workshopPackages,
   workshopPackageVersionWorkflows,
   workshopPrivateImageObjects,
@@ -52,19 +52,21 @@ import {
   workshopSubmissions,
   workshopUnpublishedQuotaAllocations,
 } from '@daoyuan/database/workshop/schema';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   and,
   asc,
   eq,
-  inArray,
   isNull,
 } from 'drizzle-orm';
 import { v7 as uuidV7 } from 'uuid';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort, inTransaction } from '@daoyuan/effect-kit/ports';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 
+import { readPackageIdentitiesRegistered } from './drizzle-draft-write';
+import { initialDraftRow } from './drizzle-initial-draft';
 import { lockWorkshopProfileUsage } from './drizzle-package-usage-lock';
 
 type RejectedRevisionFailureCode =
@@ -114,7 +116,7 @@ type PrivateSubmissionSource = Readonly<{
   blobId: string;
   ownerProfileId: string;
   objectPackageRecordId: string | null;
-  environment: 'preview' | 'production';
+  environment: PackageReleaseEnvironment;
   state: string;
   objectBlobId: string;
   sha256: string;
@@ -141,27 +143,6 @@ const failure = (
   code: RejectedRevisionFailureCode,
   cause?: unknown,
 ): CreateDraftFromRejectedSubmissionResult => ({ ok: false, code, ...(cause === undefined ? {} : { cause }) });
-
-function hashEnvelope(envelope: unknown): Readonly<{
-  contentHash: string;
-  payloadBytes: number;
-}> {
-  const canonicalJson = requireCanonicalJson(envelope);
-  const bytes = Buffer.from(canonicalJson, 'utf8');
-  return Object.freeze({
-    contentHash: createHash('sha256').update(bytes).digest('hex'),
-    payloadBytes: bytes.byteLength,
-  });
-}
-
-function exactIdentityRows(
-  expectedIds: readonly string[],
-  rows: readonly Readonly<{ id: string }>[],
-): boolean {
-  if (rows.length !== expectedIds.length) return false;
-  const expected = new Set(expectedIds);
-  return expected.size === expectedIds.length && rows.every(({ id }) => expected.has(id));
-}
 
 function exactPrivateSource(
   source: PrivateSubmissionSource,
@@ -253,9 +234,8 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
   )).for('update'));
   if (
     !allocation
-    || allocation.contentOwnerProfileId !== (lockedPackage.packageType === 'mod'
-      ? lockedPackage.ownerProfileId
-      : null)
+    || allocation.contentOwnerProfileId
+      !== unpublishedContentCharge(lockedPackage, allocation.contentBytes).contentOwnerProfileId
   ) {
     return failure('SUBMISSION_DATA_INVALID');
   }
@@ -296,10 +276,9 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
     return failure('SUBMISSION_SNAPSHOT_CONFLICT');
   }
 
-  const persistedIdentity = hashEnvelope(submission.contentEnvelope);
   if (!frozenRecordIdentityMatches(
     submission.contentEnvelope,
-    { sha256: persistedIdentity.contentHash, payloadBytes: persistedIdentity.payloadBytes },
+    canonicalJsonIdentity(submission.contentEnvelope),
     { sha256: submission.contentHash, payloadBytes: submission.payloadBytes },
   )) {
     return failure('SUBMISSION_DATA_INVALID');
@@ -345,26 +324,10 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
   }
   const encodedDraft = encodeAuthoringDraftForStorage(projectedDraft);
 
-  const entryIds = Object.keys(projectedDraft.entries)
-    .map((entryId) => entryId.slice('entry_'.length));
-  const assetIds = Object.keys(projectedDraft.assets)
-    .map((assetId) => assetId.slice('asset_'.length));
-  const entryRows = entryIds.length === 0 ? [] : (yield* awaitPort(transaction.select({
-    id: workshopPackageEntryIdentities.entryId,
-  }).from(workshopPackageEntryIdentities).where(and(
-    eq(workshopPackageEntryIdentities.packageRecordId, lockedPackage.packageRecordId),
-    inArray(workshopPackageEntryIdentities.entryId, entryIds),
-  ))));
-  const assetRows = assetIds.length === 0 ? [] : (yield* awaitPort(transaction.select({
-    id: workshopPackageAssetIdentities.assetId,
-  }).from(workshopPackageAssetIdentities).where(and(
-    eq(workshopPackageAssetIdentities.packageRecordId, lockedPackage.packageRecordId),
-    inArray(workshopPackageAssetIdentities.assetId, assetIds),
-  ))));
-  if (
-    !exactIdentityRows(entryIds, entryRows)
-    || !exactIdentityRows(assetIds, assetRows)
-  ) {
+  if (!(yield* readPackageIdentitiesRegistered(transaction, lockedPackage.packageRecordId, {
+    entryIds: Object.keys(projectedDraft.entries),
+    assetIds: Object.keys(projectedDraft.assets),
+  }))) {
     return failure('SUBMISSION_DATA_INVALID');
   }
 
@@ -395,9 +358,8 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
       !existingDraft
       || existingRevision.baseReleaseId !== sourceWorkflow.baseReleaseId
       || allocation.workItemId !== existingRevision.workItemId
-      || allocation.contentBytes !== (lockedPackage.packageType === 'mod'
-        ? existingDraft.payloadBytes
-        : 0)
+      || allocation.contentBytes
+        !== unpublishedContentCharge(lockedPackage, existingDraft.payloadBytes).contentBytes
     ) {
       return failure('REJECTED_REVISION_CONFLICT');
     }
@@ -413,9 +375,8 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
 
   if (
     allocation.workItemId !== sourceWorkflow.workItemId
-    || allocation.contentBytes !== (lockedPackage.packageType === 'mod'
-      ? submission.payloadBytes
-      : 0)
+    || allocation.contentBytes
+      !== unpublishedContentCharge(lockedPackage, submission.payloadBytes).contentBytes
   ) {
     return failure('REJECTED_REVISION_CONFLICT');
   }
@@ -437,7 +398,7 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
         kind: 'draft_private';
       }> },
     ] => entry[1].source.kind === 'draft_private')
-    .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
+    .sort(([left], [right]) => compareUtf16CodeUnits(left, right));
   const privateSources = yield* awaitPort(transaction.select({
     assetId: workshopSubmissionPrivateImageReferences.assetId,
     privateObjectId: workshopSubmissionPrivateImageReferences.privateObjectId,
@@ -473,7 +434,7 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
     return failure('SUBMISSION_DATA_INVALID');
   }
   const sourceByAssetId = new Map(
-    privateSources.map((source) => [`asset_${source.assetId}`, source]),
+    privateSources.map((source) => [workshopAssetId(source.assetId), source]),
   );
   for (const [assetId, asset] of privateAssets) {
     const source = sourceByAssetId.get(assetId);
@@ -509,18 +470,12 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
     throw new Error('Rejected revision workflow insert returned no row');
   }
 
-  const [createdDraft] = yield* awaitPort(transaction.insert(workshopAuthoringDrafts).values({
+  const [createdDraft] = yield* awaitPort(transaction.insert(workshopAuthoringDrafts).values(initialDraftRow({
     draftId: record.draftId,
     workItemId: createdWorkflow.workItemId,
-    revision: 0,
-    contentEnvelope: encodedDraft.envelope,
-    contentHash: encodedDraft.contentHash,
-    payloadBytes: encodedDraft.payloadBytes,
-    baseContentHash: encodedDraft.contentHash,
-    basePayloadBytes: encodedDraft.payloadBytes,
-    createdByProfileId: record.actor.profileId,
-    updatedByProfileId: record.actor.profileId,
-  }).returning({ draftId: workshopAuthoringDrafts.draftId }));
+    profileId: record.actor.profileId,
+    encodedDraft,
+  })).returning({ draftId: workshopAuthoringDrafts.draftId }));
   if (!createdDraft) {
     throw new Error('Rejected revision Draft insert returned no row');
   }
@@ -529,7 +484,7 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
     workshopUnpublishedQuotaAllocations,
   ).set({
     workItemId: createdWorkflow.workItemId,
-    contentBytes: lockedPackage.packageType === 'mod' ? encodedDraft.payloadBytes : 0,
+    contentBytes: unpublishedContentCharge(lockedPackage, encodedDraft.payloadBytes).contentBytes,
     updatedAt: new Date(),
   }).where(and(
     eq(

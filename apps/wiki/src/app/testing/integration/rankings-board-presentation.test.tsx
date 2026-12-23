@@ -32,10 +32,10 @@ describe('weekly ranking portrait presentation', () => {
         characters: [{ characterId: character.id, week: 42 }],
       }),
     });
-    const presentation = await tryResolveBoardPresentation(board);
+    const entries = await tryResolveBoardPresentation(board);
     render(
       <WikiImageAdapterProvider>
-        <RankingsPodium entries={presentation.entries} />
+        <RankingsPodium entries={entries} />
       </WikiImageAdapterProvider>,
     );
 

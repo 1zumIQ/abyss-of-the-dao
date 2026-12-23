@@ -22,6 +22,7 @@ export default {
     'release-presentation.ui': [
       'content.template-markdown',
       'content.workshop-identity',
+      'domain.assets',
       'domain.dymod',
       'domain.opening',
       'domain.readme-preview',
@@ -37,10 +38,11 @@ export default {
       'modal.media',
       'modal.portrait-controls',
       'release-presentation.messages',
-      'ui.dialog',
+      'ui.grid-geometry',
+      'ui.image-lightbox',
+      'ui.reduced-motion',
       'workshop-client.shell',
     ],
   },
-  srcTopLevelRoots: [root],
   strictSourceRoots: [root],
 } satisfies WorkspaceBoundaries;

@@ -4,28 +4,27 @@ import { describe, expect, it } from 'vitest';
 import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 import type { WorkshopEntryPatchJson, WorkshopEntryPatchOperation } from '@daoyuan/domain/entry-patch';
 
+import { replacementDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 import { createBlankAuthoringDraft } from './blank-draft';
 import { WorkshopAuthoringError } from './contracts';
-import { createDraftEntry, createDraftEntryCommandSchema } from './entry-mutations';
+import { createDraftEntry, createDraftEntryBodySchema } from './entry-mutations';
 import {
   createDraftReplacement,
   draftReplacementEdits,
   evaluateDraftReplacement,
-  replacementDefaultEnabled,
   updateDraftReplacement,
   withOriginalSlots,
   withReplacementDefaultEnabled,
-  type DraftReplacementOriginal,
 } from './entry-replacements';
+import type { ReplacementOriginal } from '@daoyuan/domain/submission/content';
 
-const draftId = '019f7920-0000-7000-8000-000000000001';
 const replacementId = 'entry_019f7920-0000-7000-8000-0000000000aa';
 const assetId = 'asset_019f7920-0000-7000-8000-0000000000bb';
 const coreTarget = { packageId: 'daoyuan.core', entryId: 'daoyuan.character.baixue' } as const;
 const publishedImage = { url: 'https://content.example/baixue.webp', theme: 'Default', tags: ['portrait'] };
 
 /** A published Character the core owns, with one image at its published URL. */
-function characterOriginal(): DraftReplacementOriginal {
+function characterOriginal(): ReplacementOriginal {
   const { draft, entryId } = createDraftEntry(createBlankAuthoringDraft('Fixture'), { type: 'character', label: '白雪' }, {
     entryId: () => 'entry_019f7920-0000-7000-8000-000000000002',
     regexId: () => '550e8400-e29b-41d4-a716-446655440000',
@@ -34,7 +33,7 @@ function characterOriginal(): DraftReplacementOriginal {
   return { kind: 'character', ownerVersion: '5.6.0', content: { ...entry.content, images: [publishedImage] } as WorkshopEntryPatchJson };
 }
 
-function regexOriginal(): DraftReplacementOriginal {
+function regexOriginal(): ReplacementOriginal {
   return {
     kind: 'regex', ownerVersion: '5.6.0',
     content: {
@@ -57,7 +56,7 @@ function regexOriginal(): DraftReplacementOriginal {
 
 type EditableEntity = { displayName: string; worldbook: { comment: string; keys: string[] }; images: unknown[] };
 
-function content(original: DraftReplacementOriginal) {
+function content(original: ReplacementOriginal) {
   return structuredClone(original.content) as unknown as EditableEntity;
 }
 
@@ -243,11 +242,11 @@ describe('replacement Draft mutations', () => {
 
   it('accepts a V4 replacement command and rejects a tag predating replacements', () => {
     const data = {
-      draftId, expectedRevision: 0, contentVersion: 4, ownerVersion: '5.6.0',
+      expectedRevision: 0, contentVersion: 4, ownerVersion: '5.6.0',
       entry: { operation: 'replace', type: 'regex', target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.slot' }, patch: [] },
     };
-    expect(createDraftEntryCommandSchema.safeParse({ schemaVersion: 3, data }).success).toBe(true);
-    expect(createDraftEntryCommandSchema.safeParse({ schemaVersion: 3, data: { ...data, contentVersion: 3 } }).success)
+    expect(createDraftEntryBodySchema.safeParse({ schemaVersion: 3, data }).success).toBe(true);
+    expect(createDraftEntryBodySchema.safeParse({ schemaVersion: 3, data: { ...data, contentVersion: 3 } }).success)
       .toBe(false);
   });
 

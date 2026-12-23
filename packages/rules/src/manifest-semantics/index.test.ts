@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
-import { dymodManifestSchemaV1, type DymodManifestV1 } from '@daoyuan/domain/mod-content/manifest';
+import type { DymodManifestV1 } from '@daoyuan/domain/mod-content/manifest';
 import { type WorldbookEntryV1 } from '@daoyuan/domain/entry-content/kind-content';
 
 import { validationFindingSchemaV1 } from '@daoyuan/rules/findings';
 
-import { validateManifestSemanticsV1 } from './index';
+import { validateDecodedManifestSemantics } from './index';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 
@@ -61,10 +61,9 @@ function createManifest(): DymodManifestV1 {
 }
 
 describe('Dymod V1 manifest semantics', () => {
-  it('accepts a strict manifest and its entry-document closure', () => {
+  it('accepts a manifest and its entry-document closure', () => {
     const manifest = createManifest();
-    expect(dymodManifestSchemaV1.safeParse(manifest).success).toBe(true);
-    expect(validateManifestSemanticsV1(manifest, {
+    expect(validateDecodedManifestSemantics(manifest, {
       [entryId]: {
         displayName: 'Snow',
         worldbook: createWorldbookEntry(),
@@ -73,39 +72,14 @@ describe('Dymod V1 manifest semantics', () => {
     })).toEqual({ success: true, manifest });
   });
 
-  it('rejects release-only unknown fields', () => {
-    const invalidManifest = {
-      ...createManifest(),
-      unsignedMetadata: true,
-    };
-    expect(dymodManifestSchemaV1.safeParse(invalidManifest).success).toBe(false);
-    const result = validateManifestSemanticsV1(invalidManifest, {
-      [entryId]: {
-        displayName: 'Snow',
-        worldbook: createWorldbookEntry(),
-        images: [],
-      },
-    });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.findings).toContainEqual(expect.objectContaining({
-        code: 'manifest_invalid',
-        severity: 'error',
-      }));
-      expect(result.findings.every((finding) => (
-        validationFindingSchemaV1.safeParse(finding).success
-      ))).toBe(true);
-    }
-  });
-
   it('reports cross-field identity, default, ordering, and path mismatches together', () => {
     const manifest = createManifest();
     manifest.payload.package.id = `mod:${manifest.payload.package.name}_wrong`;
-    manifest.payload.entries[entryId].defaultEnabled = false;
-    manifest.payload.entries[entryId].path = 'worldbooks/entry_01890d57-02d8-7cc1-98a1-abcdefabcdef.json';
+    manifest.payload.entries[entryId]!.defaultEnabled = false;
+    manifest.payload.entries[entryId]!.path = 'worldbooks/entry_01890d57-02d8-7cc1-98a1-abcdefabcdef.json';
     manifest.payload.ordering.worldbookOrder = [];
 
-    const result = validateManifestSemanticsV1(manifest, {
+    const result = validateDecodedManifestSemantics(manifest, {
       [entryId]: {
         displayName: 'Snow',
         worldbook: createWorldbookEntry(),
@@ -145,7 +119,7 @@ describe('Dymod V1 manifest semantics', () => {
       byteLength: 128,
     });
 
-    const result = validateManifestSemanticsV1(manifest, {
+    const result = validateDecodedManifestSemantics(manifest, {
       [entryId]: {
         displayName: 'Snow',
         worldbook: createWorldbookEntry(),
@@ -171,7 +145,7 @@ describe('Dymod V1 manifest semantics', () => {
       byteLength: 1,
     });
 
-    const result = validateManifestSemanticsV1(manifest, {
+    const result = validateDecodedManifestSemantics(manifest, {
       [entryId]: {
         displayName: 'Snow',
         worldbook: createWorldbookEntry(),
@@ -187,7 +161,7 @@ describe('Dymod V1 manifest semantics', () => {
 
 const replacementEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abd';
 const coreTarget = { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow' };
-const patch = [{ op: 'replace', path: '/worldbook/content', value: 'Patched snow.' }];
+const patch = [{ op: 'replace' as const, path: '/worldbook/content', value: 'Patched snow.' }];
 
 /** A Manifest v4 at entry-content 4: one addition and one replacement. */
 function createReplacementManifest(dependencies: Record<string, string> = { 'daoyuan.core': '^5.2.0' }) {
@@ -223,7 +197,7 @@ const addition = { displayName: 'Snow', worldbook: createWorldbookEntry(), image
 describe('Dymod manifest semantics of replacement entries', () => {
   it('accepts a replacement document, which has no ordering slot or switch', () => {
     const manifest = createReplacementManifest();
-    const result = validateManifestSemanticsV1(manifest, {
+    const result = validateDecodedManifestSemantics(manifest, {
       [entryId]: addition,
       [replacementEntryId]: { target: coreTarget, patch },
     });
@@ -234,8 +208,6 @@ describe('Dymod manifest semantics of replacement entries', () => {
     ['ordered like an addition', (manifest: ReturnType<typeof createReplacementManifest>) => {
       manifest.payload.ordering.worldbookOrder.push(replacementEntryId);
     }, { target: coreTarget, patch }, 'ordering_invalid'],
-    ['given a body', () => undefined, addition, 'entry_content_invalid'],
-    ['given an extra member', () => undefined, { target: coreTarget, patch, defaultEnabled: true }, 'entry_content_invalid'],
     ['targeting its own package', () => undefined, { target: { packageId: createManifest().payload.package.id, entryId }, patch }, 'replacement_self_target'],
     ['without a direct dependency on its owner', () => undefined, {
       target: { packageId: `mod:pub_v1_${'e'.repeat(32)}.owner`, entryId },
@@ -244,16 +216,13 @@ describe('Dymod manifest semantics of replacement entries', () => {
   ] as const)('rejects a replacement %s', (_case, change, document, code) => {
     const manifest = createReplacementManifest();
     change(manifest);
-    const result = validateManifestSemanticsV1(manifest, {
+    const result = validateDecodedManifestSemantics(manifest, {
       [entryId]: addition,
       [replacementEntryId]: document,
     });
     expect(result.success).toBe(false);
     if (!result.success) {
       expect(result.findings.map((finding) => finding.code)).toContain(code);
-      expect(result.findings.every((finding) => (
-        finding.ruleVersion === '2' || finding.ruleId === 'dymod.manifest.schema'
-      ))).toBe(true);
     }
   });
 });

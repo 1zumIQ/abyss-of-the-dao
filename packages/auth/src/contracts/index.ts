@@ -18,6 +18,7 @@ export {
 } from './browser-session';
 
 export { AUTH_FAILURE_ID_HEADER, readAuthFailureId } from './failure-id';
+export * from './attempt-start';
 export * from './browser-flow';
 export * from './dpop-consumer';
 export * from './embed-cookie-probe';
@@ -29,9 +30,7 @@ export {
   EXTERNAL_AUTH_HOST_SOURCE,
   EXTERNAL_AUTH_SCHEMA_VERSION,
   decodeExternalAuthAttemptCreateRequest,
-  decodeExternalAuthAttemptCreateResponse,
   decodeExternalAuthAttemptResultRequest,
-  decodeExternalAuthAttemptResultResponse,
   decodeExternalAuthCapabilityRequest,
   decodeExternalAuthHostCapability,
   decodeExternalAuthOpenFailure,
@@ -67,19 +66,21 @@ export {
   AUTH_RETURN_TO_MAX_PATHNAME_CHARS,
   AUTH_RETURN_TO_MAX_SEARCH_CHARS,
   DISCORD_AUTH_START_SCHEMA_VERSION,
+  authRequestIdSchema,
   authReturnToPathSchema,
-  decodeDiscordAuthStartRequest,
-  decodeDiscordAuthStartResponse,
+  authSurfaceSchema,
+  isWorkshopPath,
   discordAuthStartRequestCodec,
   discordAuthStartResponseCodec,
   encodeDiscordAuthStartRequest,
   encodeDiscordAuthStartResponse,
   normalizeAuthReturnTo,
   normalizeAuthReturnToLocation,
+  normalizeWorkshopAuthReturnTo,
   type AuthReturnToPath,
+  type AuthSurface,
   type DiscordAuthStartRequest,
   type DiscordAuthStartResponse,
-  type DiscordAuthSurface,
   type DiscordAuthWindowMode,
 } from './discord-navigation';
 

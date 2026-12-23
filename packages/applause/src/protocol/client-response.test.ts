@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
-  type ApplauseCharacterIdentity,
+  APPLAUSE_CHARACTERS,
 } from '@daoyuan/content/character/registry';
 import {
   APPLAUSE_SCHEMA_VERSION,
@@ -11,7 +11,6 @@ import {
   parseApplausePostResponse,
   parseApplauseRankingResponse,
   parseApplauseWeeklyResponse,
-  isApplauseResponseIdentityAllowed,
 } from './client-response';
 
 const first = ACTIVE_APPLAUSE_CHARACTERS[0];
@@ -26,27 +25,20 @@ function weeklyCharacters() {
 }
 
 describe('applause client response validation', () => {
-  it('rejects registered retired and staged-only active identities', () => {
-    const published: ApplauseCharacterIdentity = {
-      characterId: 2,
-      name: '已发布人物',
-      status: 'active',
-    };
-    const retired: ApplauseCharacterIdentity = {
-      characterId: 3,
-      name: '已退休人物',
-      status: 'retired',
-    };
-    const staged: ApplauseCharacterIdentity = {
-      characterId: 4,
-      name: '仅 staged 人物',
-      status: 'active',
-    };
-
-    expect(isApplauseResponseIdentityAllowed(published, published)).toBe(true);
-    expect(isApplauseResponseIdentityAllowed(retired, undefined)).toBe(false);
-    expect(isApplauseResponseIdentityAllowed(staged, undefined)).toBe(false);
-    expect(isApplauseResponseIdentityAllowed(undefined, undefined)).toBe(true);
+  it('tolerates an unregistered character but rejects a retired one', () => {
+    const withCharacter = (characterId: number) => parseApplauseWeeklyResponse({
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      data: {
+        asOf: '2026-07-10T12:00:00.000Z',
+        timezone: 'Asia/Shanghai',
+        periods: { week: periods.week },
+        characters: [...weeklyCharacters(), { characterId, week: 1 }]
+          .sort((left, right) => left.characterId - right.characterId),
+      },
+    });
+    expect(withCharacter(Number.MAX_SAFE_INTEGER)?.characters).toHaveLength(ACTIVE_APPLAUSE_CHARACTERS.length + 1);
+    const retired = APPLAUSE_CHARACTERS.find((character) => character.status === 'retired');
+    if (retired) expect(withCharacter(retired.characterId)).toBeNull();
   });
 
   it('retains future characters and rejects a retired flat full ranking response', () => {

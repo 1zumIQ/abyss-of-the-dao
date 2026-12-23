@@ -144,7 +144,7 @@ export function createBrowserFailureReports<Context extends BrowserFailureContex
         } catch {}
       }
       // The delivery never rejects; a later send reads its outcome.
-      void channel.capture(state.captured, recordOf(state));
+      channel.capture(state.captured, recordOf(state));
       return state.failureId;
     },
     send,

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { worldbookTriggerSchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
+import { worldbookCardPosition, worldbookTriggerSchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 import {
   workshopContentKeywordsSchema,
   workshopContentNameSchema,
@@ -72,9 +72,36 @@ export const workshopTavernWorldbookEntrySchemaV1 = z.strictObject({
   }),
 });
 
-export type WorkshopTavernWorldbookStrategyType = z.infer<
-  typeof workshopTavernWorldbookEntrySchemaV1
->['strategy']['type'];
+type WorldbookEntryV1 = z.infer<typeof workshopTavernWorldbookEntrySchemaV1>;
+
+export type WorkshopTavernWorldbookStrategyType = WorldbookEntryV1['strategy']['type'];
+
+/**
+ * The number SillyTavern stores for each name is its index here: the host's
+ * ABI and the signed Worldbook body share these codes, so an order never
+ * changes and a new code is appended.
+ */
+export const TAVERN_WORLDBOOK_POSITIONS = Object.freeze([
+  'before_character_definition',
+  'after_character_definition',
+  'before_author_note',
+  'after_author_note',
+  'at_depth',
+  'before_example_messages',
+  'after_example_messages',
+  'outlet',
+] as const satisfies readonly WorldbookEntryV1['position']['type'][]);
+export const TAVERN_WORLDBOOK_ROLES = Object.freeze([
+  'system',
+  'user',
+  'assistant',
+] as const satisfies readonly WorldbookEntryV1['position']['role'][]);
+export const TAVERN_WORLDBOOK_SECONDARY_LOGIC = Object.freeze([
+  'and_any',
+  'not_all',
+  'not_any',
+  'and_all',
+] as const satisfies readonly WorldbookEntryV1['strategy']['keysSecondary']['logic'][]);
 
 /**
  * Constant entries activate before keyword matching. Both selective and
@@ -151,6 +178,82 @@ export const workshopTavernObservedWorldbookEntrySchemaV2 =
     ...worldbookV2Fields,
     groupWeight: finiteSafeNumberSchema,
   });
+
+type WorldbookContent = Omit<
+  z.infer<typeof workshopTavernObservedWorldbookEntrySchemaV2>,
+  'uid' | 'name' | 'enabled' | 'useGroupScoring'
+>;
+
+/**
+ * The card body whose Tavern entry is `content`: the inverse of the forward
+ * projection on every field Tavern keeps. Identity and the switch belong to
+ * the caller, and so do the two settings Tavern's entry does not decide:
+ * whether secondary keys filter, and a group scoring the card can state.
+ *
+ * Fields the forward projection does not keep take fixed values:
+ * - `extensions.vectorized` is `false` for a constant entry, whose constant
+ *   activation dominates;
+ * - `extensions.useProbability` is `true`, with `probability` the Tavern
+ *   probability, which also holds `100` for an entry that ignored it;
+ * - `extensions.sticky`, `cooldown` and `delay` are `null` when Tavern has
+ *   no effect, never `0`;
+ * - `extensions.delay_until_recursion` is `false` for no delay and `true`
+ *   for a delay of `1`;
+ * - `extensions.display_index` is `0`: a display order that never reaches
+ *   Tavern behavior;
+ * - `position` is derived from `extensions.position` and `use_regex` is
+ *   `true`, as the body's schema requires.
+ */
+export function tavernWorldbookCardContent(
+  content: WorldbookContent,
+  { selective, useGroupScoring }: Readonly<{ selective: boolean; useGroupScoring: boolean }>,
+) {
+  const position = TAVERN_WORLDBOOK_POSITIONS.indexOf(content.position.type);
+  const { delayUntil } = content.recursion;
+  return {
+    keys: [...content.strategy.keys],
+    secondary_keys: [...content.strategy.keysSecondary.keys],
+    content: content.content,
+    constant: content.strategy.type === 'constant',
+    selective,
+    insertion_order: content.position.order,
+    position: worldbookCardPosition(position),
+    use_regex: true,
+    extensions: {
+      position,
+      exclude_recursion: content.recursion.preventIncoming,
+      display_index: 0,
+      probability: content.probability,
+      useProbability: true,
+      depth: content.position.depth,
+      selectiveLogic: TAVERN_WORLDBOOK_SECONDARY_LOGIC.indexOf(content.strategy.keysSecondary.logic),
+      outlet_name: content.outletName,
+      group: content.group,
+      group_override: content.groupOverride,
+      group_weight: content.groupWeight,
+      prevent_recursion: content.recursion.preventOutgoing,
+      delay_until_recursion: delayUntil === null ? false : delayUntil === 1 ? true : delayUntil,
+      scan_depth: content.strategy.scanDepth === 'same_as_global' ? null : content.strategy.scanDepth,
+      match_whole_words: content.matchWholeWords,
+      use_group_scoring: useGroupScoring,
+      case_sensitive: content.caseSensitive,
+      automation_id: content.automationId,
+      role: TAVERN_WORLDBOOK_ROLES.indexOf(content.position.role),
+      vectorized: content.strategy.type === 'vectorized',
+      sticky: content.effect.sticky,
+      cooldown: content.effect.cooldown,
+      delay: content.effect.delay,
+      match_persona_description: content.matchPersonaDescription,
+      match_character_description: content.matchCharacterDescription,
+      match_character_personality: content.matchCharacterPersonality,
+      match_character_depth_prompt: content.matchCharacterDepthPrompt,
+      match_scenario: content.matchScenario,
+      match_creator_notes: content.matchCreatorNotes,
+      triggers: [...content.triggers],
+      ignore_budget: content.ignoreBudget,
+    },
+  };
+}
 
 /** Reads a validated V1 entry; its caller validates the migrated result. */
 export function migrateWorkshopTavernObservedWorldbookEntryV1(

@@ -4,6 +4,8 @@ import {
   WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,
 } from '@daoyuan/domain/mod-content';
 
+import { inImageScope } from '../assets/image-library';
+
 /** Images in the Insert image grid are paged this many at a time. */
 export const README_INSERT_PAGE_SIZE = 24;
 
@@ -83,7 +85,7 @@ function inScope(
 ): boolean {
   if (scope === 'all') return true;
   if (scope === 'readme') return inReadme.has(asset.path);
-  if (scope === 'new') return asset.source === 'draft_private';
+  if (scope === 'new') return inImageScope(asset, 'new');
   return assetTopFolder(asset.path) === scope.slice('folder:'.length);
 }
 
@@ -97,7 +99,7 @@ export function readmeImageScopes(
   const folders = new Map<string, number>();
   for (const asset of assets) {
     if (inReadme.has(asset.path)) readme += 1;
-    if (asset.source === 'draft_private') fresh += 1;
+    if (inImageScope(asset, 'new')) fresh += 1;
     const folder = assetTopFolder(asset.path);
     folders.set(folder, (folders.get(folder) ?? 0) + 1);
   }
@@ -116,9 +118,10 @@ export function filterInsertableImages(
   inReadme: ReadonlySet<string>,
 ): WorkshopAuthoringAssetDescriptorV1[] {
   const needle = query.trim().toLowerCase();
+  // A search may run from the end of the label into the path.
   return assets.filter((asset) => (
     inScope(asset, scope, inReadme)
-    && (!needle || `${asset.label} ${asset.path}`.toLowerCase().includes(needle))
+    && `${asset.label} ${asset.path}`.toLowerCase().includes(needle)
   ));
 }
 

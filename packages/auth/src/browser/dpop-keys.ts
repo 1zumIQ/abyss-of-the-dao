@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 
+import { publicEd25519JwkSchema, type PublicEd25519Jwk, type PublicP256Jwk } from '@daoyuan/auth/contracts';
 import { verifyEd25519Signature } from '@daoyuan/crypto/ed25519';
 import {
   deriveEd25519PublicKey,
@@ -11,33 +12,14 @@ import type { CryptoOperationError } from '@daoyuan/crypto/errors';
 import { digestSha256 } from '@daoyuan/crypto/sha256';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { encodeBase64Url } from '@daoyuan/schema/base64';
-import { z } from 'zod';
 
 import type { AuthDpopKeyHandle } from './ports';
 
-const base64UrlX = z.string().regex(/^[A-Za-z0-9_-]{43}$/u);
 const UTF8_ENCODER = new TextEncoder();
-
-export const publicP256JwkSchema = z.strictObject({
-  crv: z.literal('P-256'),
-  kty: z.literal('EC'),
-  x: base64UrlX,
-  y: base64UrlX,
-});
-
-export const publicEd25519JwkSchema = z.strictObject({
-  crv: z.literal('Ed25519'),
-  kty: z.literal('OKP'),
-  x: base64UrlX,
-});
-
-export type PublicDpopJwk =
-  | z.infer<typeof publicP256JwkSchema>
-  | z.infer<typeof publicEd25519JwkSchema>;
 
 /** RFC 7638: exactly the required members, in lexicographic order. */
 export const dpopJwkThumbprint = Effect.fn('auth.dpop.jwk-thumbprint')(function* (
-  jwk: PublicDpopJwk,
+  jwk: PublicP256Jwk | PublicEd25519Jwk,
 ): Effect.fn.Return<string, unknown> {
   const canonical = jwk.kty === 'EC'
     ? JSON.stringify({ crv: jwk.crv, kty: jwk.kty, x: jwk.x, y: jwk.y })
@@ -60,7 +42,7 @@ export function signWithDpopKey(
 
 export const createFallbackDpopKeyMaterial = Effect.fn('auth.dpop.create-fallback-key-material')(function* (): Effect.fn.Return<Readonly<{
   privateKeySeed: Uint8Array<ArrayBuffer>;
-  publicJwk: z.infer<typeof publicEd25519JwkSchema>;
+  publicJwk: PublicEd25519Jwk;
 }>, CryptoOperationError> {
   const { privateKey, publicKey } = yield* generateEd25519KeyPair();
   return {
@@ -77,7 +59,7 @@ const PAIRING_CHALLENGE = UTF8_ENCODER.encode('daoyuan-dpop-persistent-key:v2');
  */
 export const verifyFallbackDpopKeyPairing = Effect.fn('auth.dpop.verify-fallback-key-pairing')(function* (
   privateKeySeed: Uint8Array,
-  publicJwk: z.infer<typeof publicEd25519JwkSchema>,
+  publicJwk: PublicEd25519Jwk,
 ): Effect.fn.Return<boolean, unknown> {
   // The stored key is the derived key exactly when their canonical encodings match.
   const publicKeyBytes = yield* deriveEd25519PublicKey(privateKeySeed);
@@ -92,7 +74,7 @@ export const verifyFallbackDpopKeyPairing = Effect.fn('auth.dpop.verify-fallback
 
 export const verifyNativeDpopKeyPairing = Effect.fn('auth.dpop.verify-native-key-pairing')(function* (
   privateKey: CryptoKey,
-  publicJwk: z.infer<typeof publicP256JwkSchema>,
+  publicJwk: PublicP256Jwk,
 ): Effect.fn.Return<boolean, CryptoOperationError> {
   const signature = yield* signP256(privateKey, PAIRING_CHALLENGE);
   return signature.byteLength === 64 && (yield* verifyP256(publicJwk, signature, PAIRING_CHALLENGE));

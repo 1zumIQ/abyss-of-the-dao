@@ -1,3 +1,4 @@
+import type { WorkshopRelationKind } from '@daoyuan/domain/mod-content/primitives';
 import {
   reviewDecisionTransportCommandSchemaV1,
   WorkshopReviewProtocolSchemaVersion,
@@ -24,7 +25,7 @@ export type FeedbackDraft = Readonly<{
   message: string;
   area: FeedbackLocatorArea;
   targetId: string;
-  relation: 'dependency' | 'conflict';
+  relation: WorkshopRelationKind;
   path: string;
   pointer: string;
   startLine: string;
@@ -38,7 +39,7 @@ export type ReviewLocatorOptions = Readonly<{
   assets: readonly Readonly<{ id: string; label: string }>[];
   styles: readonly string[];
   relations: Readonly<Record<
-    'dependency' | 'conflict',
+    WorkshopRelationKind,
     readonly Readonly<{ id: string; label: string }>[]
   >>;
 }>;

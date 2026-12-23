@@ -17,6 +17,7 @@ import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 /**
  * How long a shared copy of this answer may trail a publication. The Wiki
@@ -47,7 +48,7 @@ export function createWikiPackagePublicationHttpHandler(options: Readonly<{
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
     return runPromise(Effect.gen(function* () {
-      if (options.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+      if (!isWorkshopZoneEnabled(options.environment)) {
         return workshopRegistryHttpError('NOT_FOUND');
       }
       const rawParams = yield* portStep(() => params).pipe(

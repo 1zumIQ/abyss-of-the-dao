@@ -48,6 +48,13 @@ export const SCRIPT_REVIEW_REPLACEMENT_PATCH_INVALID: ScriptReviewStageFailure =
   safeMessage: 'The patch of a replaced script does not apply to its original',
 });
 
+/** A webcrack output view this attempt recorded is gone from its review workspace. */
+export const SCRIPT_REVIEW_DERIVED_VIEW_MISSING = scriptReviewStageFailed(
+  'DERIVED_VIEW_MISSING',
+  true,
+  'A webcrack output view is missing from the review workspace',
+);
+
 /**
  * A stage run's own budget, which ends before the core's 15-minute step
  * timeout so a slow runtime settles as a visible timeout.
@@ -186,28 +193,3 @@ export type ScriptReviewStages = Readonly<{
     step: AgentConversationStep,
   ): Promise<ScriptReviewStageResult<ScriptReviewAgentReview>>;
 }>;
-
-const UNCONFIGURED = Object.freeze({
-  outcome: 'failed',
-  failure: Object.freeze({
-    code: 'SCRIPT_REVIEW_STAGE_UNCONFIGURED',
-    retryable: true,
-    safeMessage: 'This analysis stage is not available yet',
-  }),
-} as const);
-
-/**
- * Stages whose runtime is not configured. Each fails visibly, so an attempt
- * without them settles as incomplete analysis, never as a clean scan.
- */
-export function createUnconfiguredScriptReviewStages(): ScriptReviewStages {
-  const unconfigured = () => Promise.resolve(UNCONFIGURED);
-  return Object.freeze({
-    originalScan: unconfigured,
-    deobfuscate: unconfigured,
-    derivedScan: unconfigured,
-    classify: unconfigured,
-    configureAgent: () => Promise.resolve({ kind: 'unavailable', failure: UNCONFIGURED.failure } as const),
-    reviewWithAgent: unconfigured,
-  });
-}

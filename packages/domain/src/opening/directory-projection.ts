@@ -16,6 +16,8 @@ import {
   type AtomicOptions,
   type OpeningDirectoryV1,
 } from '@daoyuan/domain/opening/directory';
+import { isExactWorkshopOrder } from '@daoyuan/domain/entry-content';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 /** Trusted release selection belongs to Registry; this function only projects its frozen input. */
 export type OpeningDirectoryRelease = {
@@ -31,15 +33,13 @@ export function buildOpeningDirectory(releases: readonly OpeningDirectoryRelease
   const sources: OpeningDirectoryV1['data']['sources'] = [];
   const presets: OpeningDirectoryV1['data']['presets'] = [];
   const atoms: AtomicOptions = {};
-  const ordered = [...releases].sort((left, right) => left.packageId < right.packageId ? -1 : left.packageId > right.packageId ? 1 : 0);
+  const ordered = [...releases].sort((left, right) => compareUtf16CodeUnits(left.packageId, right.packageId));
   const packageIds = new Set<string>();
   for (const release of ordered) {
     if (packageIds.has(release.packageId)) throw new Error('Cannot project multiple versions of the same package');
     packageIds.add(release.packageId);
     const keys = Object.keys(release.openingPresets);
-    if (keys.length > OPENING_PRESETS_PER_PACKAGE || release.openingPresetOrder.length !== keys.length
-      || new Set(release.openingPresetOrder).size !== keys.length
-      || !release.openingPresetOrder.every((id) => Object.hasOwn(release.openingPresets, id))) {
+    if (keys.length > OPENING_PRESETS_PER_PACKAGE || !isExactWorkshopOrder(release.openingPresetOrder, keys)) {
       throw new Error('Opening preset order must be complete and unique');
     }
     if (keys.length === 0) continue;

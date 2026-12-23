@@ -1,20 +1,15 @@
 import 'server-only';
 
-import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
-import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   RegistryPackageNotFound,
   RegistryReleaseNotFound,
 } from '@daoyuan/registry/domain/errors';
+import { findVisiblePackage, findVisibleRelease } from '@daoyuan/registry/domain/visible-release';
 import type {
   ReleaseDocument,
 } from '@daoyuan/domain/registry/release-document';
-import {
-  registryPackageById,
-  registryReleaseByVersion,
-  verifyReleaseDocumentBytesAgainstIndexReleaseV1,
-} from '@daoyuan/domain/registry/snapshot';
-import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/authority';
+import { verifyReleaseDocumentBytesAgainstIndexReleaseV1 } from '@daoyuan/domain/registry/snapshot';
+import { registryContentBaseUrlSchema, registryContentUrl } from '@daoyuan/domain/registry/authority';
 import type {
   RegistryAvailablePackageReleaseV6,
   RegistryAvailablePackageV6,
@@ -68,33 +63,10 @@ export type MaterializedReleaseDocumentFailure =
 
 const unreadableDocument = (cause: unknown) => new MaterializedReleaseDocumentReadError({ cause });
 
-function requireVisiblePackage(
-  snapshot: MaterializedRegistrySnapshot,
-  rawPackageId: string,
-): Effect.Effect<RegistryAvailablePackageV6, RegistryPackageNotFound> {
-  const packageId = packageIdSchemaV1.safeParse(rawPackageId);
-  const workshopPackage = packageId.success ? registryPackageById(snapshot.index, packageId.data) : undefined;
-  return workshopPackage?.availability === 'available'
-    ? Effect.succeed(workshopPackage)
-    : Effect.fail(new RegistryPackageNotFound());
-}
-
-function requireRelease(
-  workshopPackage: RegistryAvailablePackageV6,
-  rawVersion: string,
-  admission: 'listed' | 'available',
-): Effect.Effect<RegistryAvailablePackageReleaseV6, RegistryReleaseNotFound> {
-  const version = packageVersionSchema.safeParse(rawVersion);
-  const release = version.success ? registryReleaseByVersion(workshopPackage, version.data) : undefined;
-  return release && (admission === 'listed' || release.availability === 'available')
-    ? Effect.succeed(release)
-    : Effect.fail(new RegistryReleaseNotFound());
-}
-
 function resolveImmutableContentUrl(contentBaseUrl: string, pathname: string): string {
   const baseUrl = registryContentBaseUrlSchema.parse(contentBaseUrl);
-  const resolved = new URL(pathname, baseUrl).toString();
-  if (resolved !== `${baseUrl}${pathname}`) {
+  const resolved = registryContentUrl(baseUrl, pathname);
+  if (resolved === null) {
     throw new TypeError('Invalid immutable release document locator');
   }
   return resolved;
@@ -115,8 +87,10 @@ export const readVerifiedMaterializedReleaseDocument = Effect.fn(
   admission: 'listed' | 'available' = 'listed',
   evidence?: MaterializedReleaseDocumentEvidence,
 ): Effect.fn.Return<VerifiedMaterializedReleaseDocumentV1, MaterializedReleaseDocumentFailure> {
-  const workshopPackage = yield* requireVisiblePackage(snapshot, rawPackageId);
-  const release = yield* requireRelease(workshopPackage, rawVersion, admission);
+  const workshopPackage = findVisiblePackage(snapshot.index, rawPackageId);
+  if (workshopPackage === null) return yield* Effect.fail(new RegistryPackageNotFound());
+  const release = findVisibleRelease(workshopPackage, rawVersion, admission);
+  if (release === null) return yield* Effect.fail(new RegistryReleaseNotFound());
   const verify = portStep(() => fetchBytes(
     resolveImmutableContentUrl(snapshot.descriptor.contentBaseUrl, release.releaseDocument.pathname),
     Object.freeze({

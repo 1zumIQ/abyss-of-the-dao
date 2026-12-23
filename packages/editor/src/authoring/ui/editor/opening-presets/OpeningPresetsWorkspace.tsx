@@ -1,4 +1,5 @@
 'use client';
+import { workshopEntryId } from '@daoyuan/content/workshop-identity';
 import { codePointLength, truncateCodePoints } from '@daoyuan/schema/text';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import {
@@ -21,7 +22,7 @@ import type { WorkshopAuthoringOpeningPresetsReadModelV1 } from '@daoyuan/editor
 import { quickCharacterEntry } from '@daoyuan/editor/domain/kinds';
 
 import { getEntryList } from '../../api/entries';
-import { getOpeningPresets, saveOpeningPresets, type OpeningPresetsValue } from '../../api/opening-presets';
+import { getOpeningPresets, openingPresetsSectionValue, saveOpeningPresets, type OpeningPresetsValue } from '../../api/opening-presets';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import { moveByOffset } from '@daoyuan/editor/ui/components/sortable-list';
 import * as Effect from 'effect/Effect';
@@ -39,10 +40,6 @@ import { Tip } from './opening-ui';
 
 import './opening-presets.css';
 
-function presetCollection(read: WorkshopAuthoringOpeningPresetsReadModelV1): OpeningPresetsValue {
-  return { openingPresets: read.openingPresets, openingPresetOrder: read.openingPresetOrder };
-}
-
 export interface OpeningPresetsWorkspaceProps {
   initial: WorkshopAuthoringOpeningPresetsReadModelV1;
   editable: boolean;
@@ -57,11 +54,11 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
   const adapter = useMemo(() => ({
     load: () => runPromise(Effect.gen(function* () {
       const read = yield* awaitPort(getOpeningPresets(initial.draftId));
-      return { revision: read.revision, value: presetCollection(read) };
+      return { revision: read.revision, value: openingPresetsSectionValue(read) };
     })),
     save: (value: OpeningPresetsValue, expectedRevision: number) => saveOpeningPresets(initial.draftId, expectedRevision, value),
   }), [initial.draftId]);
-  const controller = useDraftSection<OpeningPresetsValue>('opening-presets', { revision: initial.revision, value: presetCollection(initial) }, adapter);
+  const controller = useDraftSection<OpeningPresetsValue>('opening-presets', { revision: initial.revision, value: openingPresetsSectionValue(initial) }, adapter);
   useAutosave(controller);
   useDraftWebMcpStructuralAnchor('opening-presets');
   const collection = controller.snapshot.value;
@@ -105,7 +102,7 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
 
   function add(scope: OpeningPresetContent['scope']) {
     if (atLimit || !editable) return;
-    const entryId = `entry_${uuidV7()}`;
+    const entryId = workshopEntryId(uuidV7());
     const content: OpeningPresetContent = scope === 'complete'
       ? { displayName: translateCopy('openingpresetsworkspace.newCompleteOpening'), scope, values: { mode: 'simple', protagonist: { name: translateCopy('openingpresetsworkspace.newCharacter') } } }
       : { displayName: translateCopy('openingpresetsworkspace.newPartialCombination'), scope, values: {} };
@@ -116,7 +113,7 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
 
   function duplicate() {
     if (!selected || !selectedId || atLimit || !editable) return;
-    const entryId = `entry_${uuidV7()}`;
+    const entryId = workshopEntryId(uuidV7());
     const content = structuredClone(selected);
     const suffixLength = codePointLength(translateCopy('openingpresetsworkspace.copy', { value1: '' }));
     content.displayName = translateCopy('openingpresetsworkspace.copy', { value1: truncateCodePoints(content.displayName, IMAGE_NAME_MAX_LENGTH - suffixLength) });

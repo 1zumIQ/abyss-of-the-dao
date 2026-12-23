@@ -59,6 +59,36 @@ export function cleanModalRoutePath(path: string): string {
   return `${pathname}${hash}`;
 }
 
+function cleanOptionalModalRoutePath(path: string | null | undefined): string | undefined {
+  return path ? cleanModalRoutePath(path) : undefined;
+}
+
+/**
+ * Whether two paths name the same modal route. A stored display path keeps its
+ * query (`?portrait=`), which selects a view of the route and never another route.
+ */
+export function isSameModalRoute(left: string | null | undefined, right: string | null | undefined): boolean {
+  const route = cleanOptionalModalRoutePath(left);
+  return route !== undefined && route === cleanOptionalModalRoutePath(right);
+}
+
+export function buildActiveModalRoutePathSet(...paths: Array<string | null | undefined>): Set<string> {
+  return new Set(paths.map(cleanOptionalModalRoutePath).filter((path): path is string => Boolean(path)));
+}
+
+export function modalRoutePathSetHas(paths: ReadonlySet<string>, path: string | null | undefined): boolean {
+  const cleanPath = cleanOptionalModalRoutePath(path);
+  return Boolean(cleanPath && paths.has(cleanPath));
+}
+
+/** The address bar's route with its fragment; empty on the server. */
+export function currentModalAddress(): string {
+  if (typeof window === 'undefined') return '';
+  return cleanModalRoutePath(`${window.location.pathname}${window.location.search}${window.location.hash}`);
+}
+
+export const MODAL_ROUTE_NAVIGATION_OPTIONS = { scroll: false } as const;
+
 function buildModalRoutePushPath(path: string): import('next').Route {
   return cleanModalRoutePath(path) as import('next').Route;
 }

@@ -9,7 +9,6 @@ import {
 } from '@daoyuan/domain/registry/authority';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import {
-  openingDirectoryLocator,
   verifyOpeningDirectoryCanonicalBytes,
   verifyWriterOpeningDirectoryCanonicalBytes,
   type VerifiedOpeningDirectoryV1,
@@ -265,7 +264,6 @@ export function createRegistrySnapshotWriter<Transaction>(
           if (composition.openingDirectory === null) throw serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_INVALID', 'source_integrity', false, 'Opening directory is missing from the composition');
           directory = composition.openingDirectory;
         }
-        if (openingDirectoryLocator(directory).pathname !== directoryObject.pathname) throw serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_INVALID', 'source_integrity', false, 'Opening directory identity diverged');
         const publishedDirectory = yield* publishOpeningDirectoryObjectV1({store: blobPlatform.publicStore, pathname: directoryObject.pathname as ServerOwnedBlobPathname, verifiedDirectory: directory});
         yield* recordPublishedObject(requestId, directoryObject.objectId, publishedDirectory.destination);
       }

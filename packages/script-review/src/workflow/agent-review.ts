@@ -29,6 +29,7 @@ import {
   SCRIPT_REVIEW_CLASSIFIER_REQUEST_BUDGET,
   SCRIPT_REVIEW_QUESTION_SET_ID,
   SCRIPT_REVIEW_RISK_QUESTIONS,
+  scriptReviewAuthoredFields,
 } from './classifier';
 import {
   SCRIPT_REVIEW_MATERIALS_ROOT,
@@ -90,6 +91,20 @@ export type ScriptReviewAgentPreparation = Readonly<{
   classifies: boolean;
 }>;
 
+/** A script's original text under the materials root, which its citations are read from. */
+export function scriptReviewSourcePath(entryId: string): string {
+  return `scripts/${entryId}/source.txt`;
+}
+
+/** The listed derived view a citation names; the Agent's own check and the Workflow's gate read no other. */
+export function findScriptReviewDerivedView(
+  views: readonly ScriptReviewDerivedView[],
+  entryId: string,
+  derivedViewId: string,
+): ScriptReviewDerivedView | undefined {
+  return views.find((view) => view.entryId === entryId && view.derivedViewId === derivedViewId);
+}
+
 function json(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
@@ -120,7 +135,7 @@ export function scriptReviewAgentMaterials(input: Readonly<{
       const views = evidence.derivedViews.filter((view) => view.entryId === entryId);
       const findings = evidence.comments.filter((comment) => comment.entryId === entryId).length;
       return [
-        `- \`${entryId}\` (view \`original\`): \`${root}/scripts/${entryId}/source.txt\`, fields in \`${root}/scripts/${entryId}/entry.json\`;`
+        `- \`${entryId}\` (view \`original\`): \`${root}/${scriptReviewSourcePath(entryId)}\`, fields in \`${root}/scripts/${entryId}/entry.json\`;`
         + ` ${findings} tool finding${findings === 1 ? '' : 's'}`,
         ...views.map((view) => `  - derived view \`${view.derivedViewId}\`: \`${scriptReviewDerivedViewPath(view)}\``),
       ];
@@ -148,16 +163,10 @@ export function scriptReviewAgentMaterials(input: Readonly<{
     { path: 'package/summary.txt', content: `${subject.summary}\n` },
     ...(subject.readme === null ? [] : [{ path: 'package/README.md', content: subject.readme }]),
     ...subject.scripts.flatMap((script) => [
-      { path: `scripts/${script.entryId}/source.txt`, content: script.content },
+      { path: scriptReviewSourcePath(script.entryId), content: script.content },
       {
         path: `scripts/${script.entryId}/entry.json`,
-        content: json({
-          name: script.name,
-          enabled: script.enabled,
-          info: script.info,
-          buttons: script.buttons,
-          data: script.data,
-        }),
+        content: json(scriptReviewAuthoredFields(script)),
       },
     ]),
     { path: 'evidence/tool-findings.json', content: json(evidence.comments) },

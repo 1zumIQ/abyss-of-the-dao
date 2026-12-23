@@ -6,6 +6,7 @@ import {
   WorkshopModerationHttpErrorSchemaVersion,
   WorkshopReleaseModerationError,
   workshopModerationErrorCodeSchema,
+  workshopModerationPackageRecordIdSchema,
   workshopReleaseModerationErrorCodeSchema,
   type WorkshopModerationErrorCode,
   type WorkshopReleaseModerationErrorCode,
@@ -15,7 +16,6 @@ import {
 } from '@daoyuan/workshop-administration/server/http-access-error';
 import {
   WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
-  hasNoQueryParameters,
   parseWorkshopJson,
   readWorkshopRouteParameters,
   workshopApiErrorMapping,
@@ -24,9 +24,7 @@ import {
   type WorkshopApiErrorMapping,
   type WorkshopApiTransportErrorCode,
 } from '@/app/workshop/api/_lib/http';
-import type {
-  WorkshopBrowserMutationGuardResult,
-} from '@/app/workshop/api/_lib/browser-mutation';
+import { rejectHiddenWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import type {
   WorkshopCallerLockedRequestIdentity,
   WorkshopRequestIdentity,
@@ -42,6 +40,13 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { hasNoQueryParameters } from '@daoyuan/http/request-body';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
+
+/** One package, named by its route. */
+export const packageParametersSchema = z.object({
+  packageRecordId: workshopModerationPackageRecordIdSchema,
+});
 
 const workshopModerationPublicHttpErrorCodeSchema = z.union([
   workshopApiTransportErrorCodeSchema,
@@ -115,19 +120,16 @@ function publicModerationCode(code: WorkshopModerationHttpErrorCode) {
 
 export function workshopModerationHttpError(
   code: WorkshopModerationHttpErrorCode,
-  status?: number,
 ): Response {
   return moderationHttpErrorResponse(
     code,
     workshopApiErrorMapping(code, moderationCodeErrors, transportErrors),
-    status,
   );
 }
 
 function moderationHttpErrorResponse(
   code: WorkshopModerationHttpErrorCode,
   mapping: WorkshopApiErrorMapping,
-  status?: number,
 ): Response {
   return workshopBrowserJsonResponse(workshopModerationHttpErrorSchemaV1, {
     schemaVersion: WorkshopModerationHttpErrorSchemaVersion,
@@ -136,7 +138,7 @@ function moderationHttpErrorResponse(
       message: mapping.message,
     },
   }, {
-    status: status ?? mapping.status,
+    status: mapping.status,
     headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
   });
 }
@@ -191,10 +193,6 @@ export type WorkshopModerationHandlerDependencies =
 export type WorkshopModerationMutationHandlerDependencies =
   WorkshopModerationHandlerDependencies & Readonly<{
     requestIdentity: WorkshopCallerLockedRequestIdentity<WorkshopDatabaseTransaction>;
-    evaluateMutationRequest: (
-      request: Request,
-      environment: WorkshopEnvironment,
-    ) => WorkshopBrowserMutationGuardResult;
   }>;
 
 /** Runs a moderation route core; its failures are declared by the moderation projection. */
@@ -238,7 +236,7 @@ export function openWorkshopModerationRequest(
   operation: string,
 ): Promise<Response | null> {
   return runPromise(Effect.gen(function* () {
-    if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+    if (!isWorkshopZoneEnabled(dependencies.environment)) {
       return workshopModerationHttpError('NOT_FOUND');
     }
     return yield* portStep(() => respondWorkshopModerationRoute(operation, request, () => runPromise(Effect.gen(function* () {
@@ -276,22 +274,17 @@ export function handleWorkshopModerationMutation<Parameters, Command, Mutation>(
       route.operation,
     ));
     if (closed) return closed;
-    const boundary = dependencies.evaluateMutationRequest(
-      request,
-      dependencies.environment,
+    const denied = rejectHiddenWorkshopBrowserMutation(
+      request, dependencies.environment, 'moderation', route.operation, workshopModerationHttpError,
     );
-    if (!boundary.ok) {
-      return workshopModerationHttpError(
-        boundary.reason === 'CONFIGURATION_INVALID' ? 'SERVICE_UNAVAILABLE' : 'NOT_FOUND',
-      );
-    }
+    if (denied) return denied;
     const parameters = yield* readWorkshopRouteParameters(params, route.parametersSchema);
     if (!parameters) return workshopModerationHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
       return workshopModerationHttpError('INVALID_REQUEST');
     }
     const body = yield* parseWorkshopJson(request, route.commandSchema);
-    if (!body.ok) return workshopModerationHttpError(body.code, body.status);
+    if (!body.ok) return workshopModerationHttpError(body.code);
     if (!route.targetsRoute(body.value, parameters)) {
       return workshopModerationHttpError('INVALID_REQUEST');
     }

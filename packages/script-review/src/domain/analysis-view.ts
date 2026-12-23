@@ -13,11 +13,15 @@ import { scriptReviewReportDataSchemaV1 } from './report';
 
 const ScriptReviewAnalysisViewSchemaVersion = 1 as const;
 
+/** Opens every view token; a digest of the view follows it. */
+export const SCRIPT_REVIEW_VIEW_TOKEN_PREFIX = 'script_review_view_v1_';
+
 /**
  * Names the exact analysis view a reviewer saw, so their decision can record
  * it; only the server that minted it can tell what it names.
  */
-export const scriptReviewViewTokenSchema = z.string().regex(/^script_review_view_v1_[A-Za-z0-9_-]{43}$/u);
+export const scriptReviewViewTokenSchema = z.string()
+  .regex(new RegExp(`^${SCRIPT_REVIEW_VIEW_TOKEN_PREFIX}[A-Za-z0-9_-]{43}$`, 'u'));
 
 const viewAttemptSchema = z.object({
   attemptId: z.uuidv7(),

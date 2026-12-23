@@ -1,5 +1,7 @@
 import type { MouseEvent } from 'react';
 
+import { isPlainPrimaryClick } from '@daoyuan/ui/plain-primary-click';
+
 // TypeScript's lib.dom lacks a complete Navigation interface; declare only the subset used here.
 type NavigationEntryLike = Readonly<{ index: number; url: string | null }>;
 type NavigationLike = Readonly<{
@@ -33,16 +35,6 @@ export function returnTraversalDelta(destination: string): number | null {
     if (url && normalizedPathname(url) === destinationPath) return index - current.index;
   }
   return null;
-}
-
-/** A plain primary click, which a link may take over; modified clicks keep their native meaning. */
-function isPlainPrimaryClick(event: MouseEvent<HTMLElement>): boolean {
-  return !event.defaultPrevented
-    && event.button === 0
-    && !event.metaKey
-    && !event.ctrlKey
-    && !event.shiftKey
-    && !event.altKey;
 }
 
 /**

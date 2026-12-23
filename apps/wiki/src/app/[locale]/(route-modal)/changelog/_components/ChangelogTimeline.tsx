@@ -17,8 +17,8 @@ import { ChangelogCharacterLink } from '@/app/[locale]/(route-modal)/changelog/_
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 import { ChangelogModalNavigationState } from '@/app/[locale]/(route-modal)/changelog/_components/ChangelogModalNavigationState';
 import { useHydrated } from '@/shared/shell/useHydrated';
-import { resolveGridGeometry } from '@daoyuan/ui/grid-geometry';
-import { chunkRows, getRootFontSize, GRID_METRIC_DELTA } from '@/shared/shell/grid-metrics';
+import { getRootFontSize, resolveGridGeometry } from '@daoyuan/ui/grid-geometry';
+import { chunkRows, GRID_METRIC_DELTA } from '@/shared/shell/grid-metrics';
 import {
   VERSION_LABELS,
   type VersionKey,
@@ -48,8 +48,6 @@ const TEXT_FIELD_LABELS: Record<string, keyof typeof messages.en> = {
 };
 
 const STATIC_CHARACTER_LIMIT = 12;
-const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
-
 type TimelineRow = {
   item: ChangelogItem;
   key: string;
@@ -440,7 +438,7 @@ export function ChangelogTimeline({ items }: { items: ChangelogItem[] }) {
     scrollPaddingStart,
   });
 
-  useBrowserLayoutEffect(() => {
+  useLayoutEffect(() => {
     const element = container.current;
     if (!element) return;
     const update = () => {
@@ -478,7 +476,7 @@ export function ChangelogTimeline({ items }: { items: ChangelogItem[] }) {
     };
   }, [isActive, width, rem, rows, virtualizer, scrollPaddingStart]);
 
-  useBrowserLayoutEffect(() => {
+  useLayoutEffect(() => {
     if (!isActive) return;
     // Regrouping invalidates cached heights, even for rows with the same first
     // character. Unchanged headings won't trigger another ResizeObserver entry.

@@ -1,4 +1,11 @@
+import { CATALOG_SEARCH_SCOPES, type CatalogSearchScope } from '@daoyuan/content/search';
 import type { CatalogSearchAssets, CatalogSearchResourceLocator } from '@/shared/search/search-http';
+
+function catalogSearchScope(scope: string): CatalogSearchScope {
+  const known = CATALOG_SEARCH_SCOPES.find((candidate) => candidate === scope);
+  if (known === undefined) throw new Error(`Unexpected search scope ${scope}.`);
+  return known;
+}
 
 /**
  * Search resources whose URL token is the search revision they carry: the
@@ -7,6 +14,11 @@ import type { CatalogSearchAssets, CatalogSearchResourceLocator } from '@/shared
  */
 export function createRevisionSearchResourceLocator(assets: CatalogSearchAssets): CatalogSearchResourceLocator {
   return async (version, token) => (
-    await assets.loadSearchRevision(version) === `sha256:${token}` ? assets : 410
+    await assets.loadSearchRevision(version) === `sha256:${token}` ? {
+      loadManifest: (request) => assets.loadManifest(version, request),
+      loadArtifact: (scope, kind, request, manifest) => assets.loadArtifact(
+        version, catalogSearchScope(scope), kind, request, manifest,
+      ),
+    } : 410
   );
 }

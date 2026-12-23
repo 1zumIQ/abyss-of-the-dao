@@ -1,22 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { resolveCharacterAvailability } from '@/shared/catalog/character-availability';
+import { resolveCharacterAvailability, type PublishedDatasetIndexes } from '@/shared/catalog/character-availability';
 import type { VersionKey } from '@daoyuan/content/versioning';
+import type { DatasetIndex } from '@daoyuan/data/artifacts';
 
 vi.mock('server-only', () => ({}));
 
-import {
-  createVersionAliases,
-  type ModalCatalogIndexes,
-  type PublishedDatasetIndex,
-} from '@/features/modal/assets/projection';
+type IndexCharacter = DatasetIndex['characters'][number];
 
-type IndexCharacter = PublishedDatasetIndex['characters'][number];
-
-function indexes(byVersion: Record<string, readonly Pick<IndexCharacter, 'id' | 'name' | 'aliases'>[]>): ModalCatalogIndexes {
+function indexes(byVersion: Record<string, readonly Pick<IndexCharacter, 'id' | 'name' | 'aliases'>[]>): PublishedDatasetIndexes {
   return new Map(Object.entries(byVersion).map(([version, characters]) => [
     version as VersionKey,
-    { sourceVersion: version, characters } as unknown as PublishedDatasetIndex,
+    { sourceVersion: version, characters } as unknown as DatasetIndex,
   ]));
 }
 
@@ -27,11 +22,11 @@ describe('resolveCharacterAvailability', () => {
       v52: [{ id: 2, name: '林若悠', aliases: [] }, { id: 241, name: '魏喑', aliases: [] }],
     });
     expect(resolveCharacterAvailability(catalog, '林若悠'))
-      .toEqual({ matchedBy: 'name', canonicalName: '林若悠', versions: ['v51', 'v52'], aliases: [] });
+      .toEqual({ canonicalName: '林若悠', versions: ['v51', 'v52'], aliases: [] });
     expect(resolveCharacterAvailability(catalog, '圣女'))
-      .toEqual({ matchedBy: 'alias', canonicalName: '林若悠', versions: ['v51'], aliases: ['圣女'] });
+      .toEqual({ canonicalName: '林若悠', versions: ['v51'], aliases: ['圣女'] });
     expect(resolveCharacterAvailability(catalog, '魏喑'))
-      .toEqual({ matchedBy: 'name', canonicalName: '魏喑', versions: ['v52'], aliases: [] });
+      .toEqual({ canonicalName: '魏喑', versions: ['v52'], aliases: [] });
     expect(resolveCharacterAvailability(catalog, '无名')).toBeNull();
   });
 
@@ -49,20 +44,8 @@ describe('resolveCharacterAvailability', () => {
       v52: [{ id: 7, name: '甲', aliases: [] }, { id: 9, name: '青衣', aliases: [] }],
     });
     expect(resolveCharacterAvailability(catalog, '青衣'))
-      .toEqual({ matchedBy: 'name', canonicalName: '青衣', versions: ['v52'], aliases: [] });
+      .toEqual({ canonicalName: '青衣', versions: ['v52'], aliases: [] });
     expect(resolveCharacterAvailability(catalog, '甲'))
-      .toEqual({ matchedBy: 'name', canonicalName: '甲', versions: ['v51', 'v52'], aliases: [] });
-  });
-});
-
-describe('createVersionAliases', () => {
-  it('treats JavaScript prototype names as ordinary aliases', () => {
-    const aliases = createVersionAliases([
-      { name: '林若悠', aliases: ['toString', 'constructor', '__proto__'] },
-    ]);
-
-    expect(Object.keys(aliases)).toEqual(['toString', 'constructor', '__proto__']);
-    expect(Object.hasOwn(aliases, '__proto__')).toBe(true);
-    expect(aliases.__proto__).toBe('林若悠');
+      .toEqual({ canonicalName: '甲', versions: ['v51', 'v52'], aliases: [] });
   });
 });

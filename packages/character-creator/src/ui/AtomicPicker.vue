@@ -2,6 +2,7 @@
 import { ccText } from '../i18n';
 import { computed, ref } from 'vue';
 import { getOpeningAtomicValue, type AtomicField } from '@daoyuan/domain/opening/directory';
+import { OPENING_SHARED_PROFILE_FIELDS } from '@daoyuan/rules/opening';
 import type { Mode } from '@daoyuan/domain/opening/contracts';
 import type { OpeningDirectoryClientState } from '../directory/client';
 import CcIcon from './CcIcon.vue';
@@ -22,7 +23,7 @@ const searchableCandidates = computed(() => {
   if (props.field.startsWith('companion.')) {
     const name = props.field.slice('companion.'.length);
     fields.push(`companions.${name}` as AtomicField);
-    if (['name', 'gender', 'race', 'appearance', 'realm'].includes(name)) fields.push(`protagonist.${name}` as AtomicField);
+    if (OPENING_SHARED_PROFILE_FIELDS.has(name)) fields.push(`protagonist.${name}` as AtomicField);
   }
   return fields.flatMap((field) => (directory.data.atoms[field] ?? []).map((coordinate) => {
     const index = typeof coordinate === 'number' ? coordinate : coordinate.presetIndex;

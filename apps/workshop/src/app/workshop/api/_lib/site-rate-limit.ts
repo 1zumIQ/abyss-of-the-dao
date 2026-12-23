@@ -9,6 +9,7 @@ import { derivePseudonymousConsumerSubject } from '@daoyuan/auth/server/dpop-con
 import type { WorkshopRequestAdmission } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import { WorkshopHttpRejection } from '@daoyuan/workshop-observability/failure';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
+import { workshopOperatorConsumerIdentity } from '@daoyuan/workshop-governance/identity/server/operator-credential';
 
 import { admitWorkshopSiteRequest } from '@/platform/providers/site-rate-limit';
 import { WORKSHOP_ADMIN_API_NO_STORE_HEADERS } from './http';
@@ -34,7 +35,7 @@ const admitVerifiedIdentity = Effect.fn('workshop.site-rate-limit.admit-identity
   environment: Parameters<WorkshopRequestAdmission>[2],
 ) {
   const admission = yield* Effect.gen(function* () {
-    const identity = credential.kind === 'operator' ? `workshop-operator:${credential.subject}` : credential.subject;
+    const identity = credential.kind === 'operator' ? workshopOperatorConsumerIdentity(credential.subject) : credential.subject;
     const config = parseConsumerSubjectRuntimeConfigSchema(environment).config;
     if (!config) return yield* Effect.fail(new Error('Workshop consumer subject configuration is unavailable'));
     const subject = derivePseudonymousConsumerSubject(identity, config);

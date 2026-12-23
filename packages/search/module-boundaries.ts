@@ -28,6 +28,5 @@ export default {
       'search.artifacts-provider',
     ],
   },
-  srcTopLevelRoots: ['packages/search/src'],
   strictSourceRoots: ['packages/search/src'],
 } satisfies WorkspaceBoundaries;

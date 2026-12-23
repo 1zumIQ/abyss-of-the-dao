@@ -260,7 +260,7 @@ function releaseDefaultsForClosure(
   restores: ReadonlySet<string> | undefined,
 ): { hydrated: LocalPreviewReleaseDefaultsResultV1; analysis?: LocalPreviewReplacementAnalysis } {
   if (closure.status !== 'complete') {
-    return { hydrated: { status: 'incomplete', releases: [], reason: 'resolution-incomplete' } };
+    return { hydrated: { status: 'incomplete', reason: 'resolution-incomplete' } };
   }
   const selections = result.packages;
   const selected = workshopPreviewReplacementReleases(closure, selections);

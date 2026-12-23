@@ -171,7 +171,7 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
     />
   );
 
-  const formatNumber = (value: number) => value.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US');
+  const formatNumber = (value: number) => value.toLocaleString(locale);
   const lines = facts.lineCount;
   const images = facts.imageCount;
   const stats = [

@@ -1,11 +1,10 @@
 import { zodIssue, zodIssuesThrownBy } from '../../testing/zod-issues';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import {
   decodeRegistryIndexWire,
-  encodeRegistryIndexWire,
   encodeRegistryIndexWireAt,
   encodeVerifiedRegistryIndex,
   identifyRegistryIndex,
@@ -121,24 +120,40 @@ describe('Registry Index compact wire', () => {
       .toContainEqual(zodIssue(['cardManifests', 0, 'components', manifest.components.length, 'id'], 'custom'));
   });
 
+  it('rejects a V4 Index, whose card schema checks no expanded card, by the expanded manifest', () => {
+    const index = {
+      ...decodeRegistryIndexWire(frozenIndexV3),
+      cardManifests: [cardManifestCodec.decode(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE).data],
+    };
+    const wire = encodeRegistryIndexWireAt(4, index);
+    const [manifest] = wire.cardManifests;
+    if (!manifest || !('components' in manifest)) throw new Error('Expected a card manifest');
+    const invalid = { ...wire, cardManifests: [{ ...manifest, components: [...manifest.components, manifest.components[1]!] }] };
+
+    expect(registryIndexWireSchemaV4.safeParse(wire).success).toBe(true);
+    expect(registryIndexWireSchemaV4.safeParse(invalid).success).toBe(false);
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire(invalid)))
+      .toContainEqual(zodIssue([0, 'components', manifest.components.length, 'id'], 'custom'));
+  });
+
   it('retains frozen V3 identity and reconstructs its full catalog from the compact wire', async () => {
     const historical = await identifyRegistryIndex(frozenIndexV3);
     const index = decodeRegistryIndexWire(frozenIndexV3);
-    const compact = encodeRegistryIndexWire(index);
+    const compact = encodeRegistryIndexWireAt(4, index);
     const current = await identifyRegistryIndex(compact);
     const verified = await verifyRegistryIndexCanonicalBytes(current.bytes, current);
 
     expect(verified.sourceSchemaVersion).toBe(4);
     expect(verified.current).toEqual(index);
     expect(current.byteLength).toBeLessThan(historical.byteLength);
-    expect(historical.canonicalJson).toBe(requireCanonicalJson(frozenIndexV3));
+    expect(historical.canonicalJson).toBe(canonicalizeJson(frozenIndexV3));
     expect(registryIndexWireSchemaV3.safeParse(compact).success).toBe(false);
   });
 
-  it('emits down-level V4 unless a release is a later entry-content version, which only V5 represents', () => {
+  it('emits down-level V4 unless a release is a later entry-content version, which only V5 represents', async () => {
     const index = decodeRegistryIndexWire(frozenIndexV3);
-    const scriptless = encodeRegistryIndexWire(index);
-    expect(scriptless.schemaVersion).toBe(4);
+    const scriptless = encodeRegistryIndexWireAt(4, index);
+    expect((await encodeVerifiedRegistryIndex(index)).sourceSchemaVersion).toBe(4);
     // Scripts runtimes released before script support read the frozen V4 shape.
     expect(registryIndexWireSchemaV4.safeParse(scriptless).success).toBe(true);
     expect(encodeRegistryIndexWireAt(5, index)).toEqual({ ...scriptless, schemaVersion: 5 });
@@ -148,8 +163,8 @@ describe('Registry Index compact wire', () => {
     if (pkg.availability !== 'available') throw new Error('Expected available fixture');
     pkg.releases[0].contentVersion = 2;
     pkg.releases[0].counts.scriptEntries = 2;
-    const scripted = encodeRegistryIndexWire(index);
-    expect(scripted.schemaVersion).toBe(5);
+    const scripted = encodeRegistryIndexWireAt(5, index);
+    expect((await encodeVerifiedRegistryIndex(index)).sourceSchemaVersion).toBe(5);
     expect(JSON.stringify(scripted)).toContain('"contentVersion":2');
     expect(JSON.stringify(scripted)).toContain('"scriptEntries":2');
     expect(registryIndexWireSchemaV4.safeParse({ ...scripted, schemaVersion: 4 }).success).toBe(false);
@@ -166,12 +181,11 @@ describe('Registry Index compact wire', () => {
     const sharedPathname = `packages/018f0000-0000-7000-8000-000000000002/assets/${'d'.repeat(64)}.webp`;
     pkg.releases[0].thumbnail = { ...pkg.releases[0].thumbnail, pathname: sharedPathname };
 
-    const wire = encodeRegistryIndexWire(index);
-    expect(wire.schemaVersion).toBe(6);
+    const wire = encodeRegistryIndexWireAt(6, index);
+    expect((await encodeVerifiedRegistryIndex(index)).sourceSchemaVersion).toBe(6);
     expect(JSON.stringify(wire)).toContain('"pathnameVersion":2');
     expect(JSON.stringify(wire)).not.toContain(sharedPathname);
     expect(decodeRegistryIndexWire(wire)).toEqual(index);
-    expect(encodeRegistryIndexWireAt(6, index)).toEqual(wire);
     const identity = await identifyRegistryIndex(wire);
     const verified = await verifyRegistryIndexCanonicalBytes(identity.bytes, identity);
     expect(verified.sourceSchemaVersion).toBe(6);
@@ -221,9 +235,8 @@ describe('Registry Index compact wire', () => {
     const verified = await encodeVerifiedRegistryIndex(index);
 
     expect(exhaustive.schemaVersion).toBe(expected);
-    expect(encodeRegistryIndexWire(index)).toEqual(exhaustive);
     expect(verified.sourceSchemaVersion).toBe(expected);
-    expect(verified.identity.canonicalJson).toBe(requireCanonicalJson(exhaustive));
+    expect(verified.identity.canonicalJson).toBe(canonicalizeJson(exhaustive));
     expect(verified.current).toEqual(decodeRegistryIndexWire(exhaustive));
   });
 
@@ -257,14 +270,14 @@ describe('Registry Index compact wire', () => {
     ).success).toBe(false);
   });
 
-  it('isolates a release of an unknown entry-content version and checks known tags', () => {
+  it('isolates a release of an unknown entry-content version and checks known tags', async () => {
     const index = decodeRegistryIndexWire(frozenIndexV3);
     const pkg = index.packages[0];
     if (pkg.availability !== 'available') throw new Error('Expected available fixture');
     pkg.releases[0].contentVersion = 9;
     pkg.releases[0].counts = { ...pkg.releases[0].counts, widgetEntries: 1 };
-    const wire = encodeRegistryIndexWire(index);
-    expect(wire.schemaVersion).toBe(5);
+    const wire = encodeRegistryIndexWireAt(5, index);
+    expect((await encodeVerifiedRegistryIndex(index)).sourceSchemaVersion).toBe(5);
     const decoded = decodeRegistryIndexWire(wire);
     const [future, ...rest] = decoded.packages[0]!.availability === 'available' ? decoded.packages[0]!.releases : [];
     expect(future).toMatchObject({ contentVersion: 9, counts: { widgetEntries: 1 } });
@@ -283,12 +296,12 @@ describe('Registry Index compact wire', () => {
       .toContainEqual(zodIssue(['packages', 0, 'releases', 0, 'counts', 'scriptEntries'], 'custom'));
   });
 
-  it('writes the exact bytes of the shipped V4 writer for a scriptless Index', () => {
+  it('writes the exact bytes of the shipped V4 writer for a scriptless Index', async () => {
     // Golden canonical bytes from the shipped compact V4 writer at bd3063dbe, before Index V5.
     const shippedV4 = '{"cardManifests":[],"openingDirectory":{"byteLength":128,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"packages":[{"packageId":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.reader","packageRecordId":"018f0000-0000-7000-8000-000000000002","publisher":{"currentDisplayName":"Reader fixture"},"releases":[{"artifact":{"byteLength":256,"sha256":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"},"availability":"yanked","counts":{"openingPresets":2},"displayName":"Reader fixture","publishedAt":"2026-09-14T00:00:00.000Z","releaseDocument":{"byteLength":200,"sha256":"1111111111111111111111111111111111111111111111111111111111111111"},"summary":"Opening-only release","tags":["story"],"version":"1.1.0"},{"artifact":{"byteLength":512,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},"counts":{"assets":1,"regexEntries":2,"worldbookEntries":1},"dependencies":{"daoyuan.core":">=5.2.0 <6.0.0"},"displayName":"Reader fixture","publishedAt":"2026-09-13T00:00:00.000Z","releaseDocument":{"byteLength":256,"sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},"summary":"Frozen release","thumbnail":{"blurDataURL":"data:image/webp;base64,AAAA","byteLength":128,"height":32,"sha256":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","width":32},"version":"1.0.0"}]},{"availability":"withdrawn","packageId":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.withdrawn","releases":[{"artifact":{"sha256":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"},"conflicts":{"daoyuan.core":"<5.0.0"},"version":"1.0.0"}]}],"schemaVersion":4}';
     const index = decodeRegistryIndexWire(scriptlessFrozenIndexV3);
-    expect(requireCanonicalJson(encodeRegistryIndexWire(index))).toBe(shippedV4);
-    expect(requireCanonicalJson(encodeRegistryIndexWireAt(4, index))).toBe(shippedV4);
+    expect((await encodeVerifiedRegistryIndex(index)).identity.canonicalJson).toBe(shippedV4);
+    expect(canonicalizeJson(encodeRegistryIndexWireAt(4, index))).toBe(shippedV4);
   });
 
   it('preserves yanked and pure opening releases without inventing runtime dependencies', () => {
@@ -300,7 +313,7 @@ describe('Registry Index compact wire', () => {
     release.dependencies = {};
     release.counts = { dependencies: 0, conflicts: 0, worldbookEntries: 0, characterEntries: 0, regexEntries: 0, scriptEntries: 0, styles: 0, assets: 0, openingPresets: 1 };
     release.thumbnail = null;
-    expect(decodeRegistryIndexWire(encodeRegistryIndexWire(index))).toEqual(index);
+    expect(decodeRegistryIndexWire(encodeRegistryIndexWireAt(5, index))).toEqual(index);
   });
 
   it('enforces the expanded opening preset cap on authenticated compact counts', async () => {
@@ -309,12 +322,12 @@ describe('Registry Index compact wire', () => {
     if (pkg.availability === 'withdrawn') throw new Error('Expected available fixture');
     const release = pkg.releases[0];
     const invalid = { ...wire, packages: [{ ...pkg, releases: [{ ...release, counts: { openingPresets: Number.MAX_SAFE_INTEGER } }] }] };
-    const bytes = new TextEncoder().encode(requireCanonicalJson(invalid));
+    const bytes = new TextEncoder().encode(canonicalizeJson(invalid));
     await expect(verifyRegistryIndexCanonicalBytes(bytes)).rejects.toBeInstanceOf(z.ZodError);
   });
 
   it('rejects invalid compact catalog facts and unknown future versions', () => {
-    const compact = encodeRegistryIndexWire(decodeRegistryIndexWire(frozenIndexV3));
+    const compact = encodeRegistryIndexWireAt(4, decodeRegistryIndexWire(frozenIndexV3));
     expect(() => decodeRegistryIndexWire({ ...compact, schemaVersion: 99 }))
       .toThrow(expect.objectContaining({ code: 'REGISTRY_WIRE_SCHEMA_VERSION_UNSUPPORTED', schemaVersion: 99 }));
     const pkg = compact.packages[0];

@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
+import { workshopEntryId } from '@daoyuan/content/workshop-identity';
 import type { WorkshopTransactionRunner } from '@daoyuan/database/workshop/contract';
 
 import * as Effect from 'effect/Effect';
@@ -46,6 +48,7 @@ import {
   type EntryContentObjectIdentity,
 } from './entry-content-object';
 import {
+  isConcurrentIntentSettlement,
   deferCommittedCleanupOutbox,
   imagePersistenceStep,
   runCommittedImageMutation,
@@ -118,7 +121,7 @@ type CreateWorkshopEntryContentOperationsOptions<Transaction> = AssetRequestOpti
     record: AttachEntryContentRecord,
   ) => Promise<WorkshopImagePersistenceResult<PersistedAttachedEntryContent>>;
   blobPlatform: Readonly<{
-    environment: 'preview' | 'production';
+    environment: PackageReleaseEnvironment;
     privateStore: WorkshopBlobStorePort<'private'>;
   }>;
   runTransaction: WorkshopTransactionRunner<Transaction>;
@@ -130,19 +133,13 @@ type CreateWorkshopEntryContentOperationsOptions<Transaction> = AssetRequestOpti
   runner?: EffectRunner;
 }>;
 
-function attachMutationFingerprint(input: AttachEntryContentCommandV1['data']): string {
+function attachMutationFingerprint(input: AttachEntryContentCommandV1): string {
   return entryContentAttachmentFingerprint({
     draftId: input.draftId,
     uploadIntentId: input.uploadIntentId,
     expectedRevision: input.expectedRevision,
     operation: input.operation,
   });
-}
-
-/** Another request already settled the intent; its own outcome stands. */
-function isConcurrentIntentSettlement(error: unknown): boolean {
-  return isAuthenticWorkshopImageError(error)
-    && ['UPLOAD_INTENT_STATE_CONFLICT', 'UPLOAD_INTENT_NOT_FOUND'].includes(error.code);
 }
 
 type EntryStoreOptions<Transaction> = Pick<CreateWorkshopEntryContentOperationsOptions<Transaction>,
@@ -152,7 +149,7 @@ function entryContentStore<Transaction>(options: EntryStoreOptions<Transaction>)
   const { persistence, blobPlatform, runTransaction, deferCleanupOutbox, generateId = uuidV7, now = () => new Date() } = options;
   const { environment } = blobPlatform;
 
-  function reservation(data: BeginEntryContentUploadCommandV1['data']) {
+  function reservation(data: BeginEntryContentUploadCommandV1) {
     const createdAt = now();
     return Object.freeze({
       environment,
@@ -360,8 +357,8 @@ export function createWorkshopEntryContentOperations<Transaction>(
     command: BeginEntryContentUploadCommandV1,
     requestEnvironment?: Readonly<Record<string, string | undefined>>,
   ) {
-    yield* requireKindAvailable(command.data.resourceKind);
-    const record = reservation(command.data);
+    yield* requireKindAvailable(command.resourceKind);
+    const record = reservation(command);
     const reserved = yield* runCommittedImageMutation(
       requestIdentity,
       request,
@@ -387,7 +384,7 @@ export function createWorkshopEntryContentOperations<Transaction>(
     openUpload: () => WorkshopEntryContentUpload,
     requestEnvironment?: Readonly<Record<string, string | undefined>>,
   ) {
-    const { uploadIntentId } = command.data;
+    const { uploadIntentId } = command;
     const admission = yield* authorize(request, uploadIntentId, requestEnvironment);
     const rejectAfter = (error: unknown) => rejectIntent(
       request,
@@ -450,7 +447,7 @@ export function createWorkshopEntryContentOperations<Transaction>(
     command: AttachEntryContentCommandV1,
     requestEnvironment?: Readonly<Record<string, string | undefined>>,
   ) {
-    const { operation } = command.data;
+    const { operation } = command;
     const scriptAuthoringEnabled = yield* portStep(() => isScriptAuthoringEnabled());
     const attached = yield* runCommittedImageMutation(
       requestIdentity,
@@ -459,18 +456,18 @@ export function createWorkshopEntryContentOperations<Transaction>(
       (actor, transaction) => imagePersistenceStep(() => applyPreparedContent(transaction, {
         actor,
         environment,
-        draftId: command.data.draftId,
-        uploadIntentId: command.data.uploadIntentId,
-        expectedRevision: command.data.expectedRevision,
+        draftId: command.draftId,
+        uploadIntentId: command.uploadIntentId,
+        expectedRevision: command.expectedRevision,
         operation: operation.kind === 'create'
           ? {
               kind: 'create',
-              entryId: `entry_${generateId()}`,
+              entryId: workshopEntryId(generateId()),
               regexId: generateRegexId(),
               metadata: { name: operation.name, enabled: operation.enabled, localId: operation.localId },
             }
           : operation,
-        mutationFingerprint: attachMutationFingerprint(command.data),
+        mutationFingerprint: attachMutationFingerprint(command),
         attachedAt: now(),
         scriptAuthoringEnabled,
       })),

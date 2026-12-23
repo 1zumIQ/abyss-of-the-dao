@@ -5,20 +5,20 @@ import {
   workshopDymodManifestPayloadSchemaV1,
 } from '@daoyuan/domain/dymod/contracts';
 import { workshopModalImageSchemaV4 } from '@daoyuan/domain/modal-asset';
-import { dymodManifestSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
+import { historicalManifestShapeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 import { validationAssetSourceSchemaV1 } from '@daoyuan/domain/submission/validation-snapshot';
 
 import {
-  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   isNormalizedImageBlobId,
-  workshopImageBlurDataUrlSchema,
   workshopNormalizedImageByteLengthSchema,
   workshopNormalizedImageEdgeSchema,
   workshopNormalizedImageMediaTypeSchema,
 } from './index';
+import { IMAGE_BLUR_DATA_URL_MAX_LENGTH } from '@daoyuan/content/images/limits';
+import { imageBlurDataUrlSchema } from '@daoyuan/content/images';
 
 const sha256 = 'a'.repeat(64);
 
@@ -27,7 +27,7 @@ describe('normalized Workshop image', () => {
     expect(WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE).toBe('image/webp');
     expect(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE).toBe(4_096);
     expect(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES).toBe(8 * 1024 * 1024);
-    expect(WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH).toBe(2_048);
+    expect(IMAGE_BLUR_DATA_URL_MAX_LENGTH).toBe(2_048);
     // The archive limits keep only release-level image bounds.
     expect(Object.keys(WORKSHOP_DYMOD_LIMITS).filter((key) => key.startsWith('image')))
       .toEqual(['imageCount']);
@@ -49,13 +49,13 @@ describe('normalized Workshop image', () => {
   });
 
   it('admits only bounded Base64 WebP placeholders', () => {
-    expect(workshopImageBlurDataUrlSchema.safeParse('data:image/webp;base64,AAAA').success).toBe(true);
-    expect(workshopImageBlurDataUrlSchema.safeParse('data:image/png;base64,AAAA').success).toBe(false);
-    expect(workshopImageBlurDataUrlSchema.safeParse('data:image/webp;base64,AAA').success).toBe(false);
+    expect(imageBlurDataUrlSchema.safeParse('data:image/webp;base64,AAAA').success).toBe(true);
+    expect(imageBlurDataUrlSchema.safeParse('data:image/png;base64,AAAA').success).toBe(false);
+    expect(imageBlurDataUrlSchema.safeParse('data:image/webp;base64,AAA').success).toBe(false);
     const prefix = 'data:image/webp;base64,';
-    const longest = `${prefix}${'A'.repeat(Math.floor((WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH - prefix.length) / 4) * 4)}`;
-    expect(workshopImageBlurDataUrlSchema.safeParse(longest).success).toBe(true);
-    expect(workshopImageBlurDataUrlSchema.safeParse(`${longest}AAAA`).success).toBe(false);
+    const longest = `${prefix}${'A'.repeat(Math.floor((IMAGE_BLUR_DATA_URL_MAX_LENGTH - prefix.length) / 4) * 4)}`;
+    expect(imageBlurDataUrlSchema.safeParse(longest).success).toBe(true);
+    expect(imageBlurDataUrlSchema.safeParse(`${longest}AAAA`).success).toBe(false);
   });
 
   it('addresses a Blob by the image SHA-256', () => {
@@ -99,7 +99,7 @@ describe('normalized Workshop image', () => {
     expect(blob.safeParse({ ...manifestBlob, blobId: `sha256:${'b'.repeat(64)}` }).success).toBe(true);
 
     // Mod-content's Manifest v1 blob index shipped without the caps.
-    const uncapped = dymodManifestSchemaV1.shape.payload.shape.blobs.element;
+    const uncapped = historicalManifestShapeSchemaV1.shape.payload.shape.blobs.element;
     expect(uncapped.safeParse({ ...manifestBlob, width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1 }).success).toBe(true);
     expect(uncapped.safeParse({ ...manifestBlob, mimeType: 'image/png' }).success).toBe(false);
 

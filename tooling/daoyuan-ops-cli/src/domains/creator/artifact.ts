@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { failed } from '@daoyuan/cli/operation';
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntryContentSchemaAt } from '@daoyuan/domain/entry-content';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import type { z } from 'zod';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -23,7 +23,7 @@ export type LocalRegexArtifact = Readonly<{
 }>;
 
 export function contentDigest(content: unknown): string {
-  return createHash('sha256').update(requireCanonicalJson(content)).digest('hex');
+  return createHash('sha256').update(canonicalizeJson(content)).digest('hex');
 }
 
 export const readRegexArtifact = Effect.fn('ops-cli.creator.read-regex-artifact')(function* (repositoryRoot: string, artifact: string): Effect.fn.Return<LocalRegexArtifact, unknown> {

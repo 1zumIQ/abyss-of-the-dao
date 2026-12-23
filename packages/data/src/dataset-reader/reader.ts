@@ -3,6 +3,7 @@ import 'server-only';
 import * as Effect from 'effect/Effect';
 
 import {
+  wikiEntryOwnSource,
   parseWikiDatasetKey,
   WIKI_DATASET_RESOURCES,
   wikiCatalogCodec,
@@ -30,6 +31,7 @@ import {
 import type { WikiDatasetId, WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import type { VersionedEnvelopeStorageCodec } from '@daoyuan/schema/versioned-envelope';
 
 /**
  * Reads published Wiki Datasets: `wiki:current` names a catalog, the catalog
@@ -271,9 +273,8 @@ function createBoundedCache<Value>(capacity: number) {
   });
 }
 
-type EnvelopeCodec<Data> = Readonly<{
-  safeDecodeJson(raw: string): { success: true; data: { data: Data } } | { success: false; error: unknown };
-}>;
+/** What reading stored text needs of its codec. */
+export type StoredTextCodec<Data> = Pick<VersionedEnvelopeStorageCodec<Data>, 'safeDecodeJson'>;
 
 const loadEveryTime: WikiDatasetRequestLoads = (_key, load) => load();
 
@@ -351,7 +352,7 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
     : readOptional(key, () => store.getRequested(key));
 
   function decode<Data>(
-    codec: EnvelopeCodec<Data>,
+    codec: StoredTextCodec<Data>,
     key: string,
     text: string,
     resource?: string,
@@ -368,7 +369,7 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
   /** A resource Envelope a catalog names, decoded once per revision; null when the catalog names none. */
   function catalogResource<Data extends object>(
     cache: ReturnType<typeof createBoundedCache<Data>>,
-    codec: EnvelopeCodec<Data>,
+    codec: StoredTextCodec<Data>,
     resource: string,
     revision: WikiResourceRevision | undefined,
   ): Effect.Effect<Data | null, unknown> {
@@ -455,8 +456,8 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
           const edition = entries.get(`${kind}:${id}`)?.editions?.find(({ source }) => source.version === version);
           if (edition === undefined) return null;
           const document = yield* readDocument(id, kind, edition.document);
-          const [source] = document.sources;
-          if (source?.kind !== 'workshop' || source.version !== version) {
+          const source = wikiEntryOwnSource(document);
+          if (source.kind !== 'workshop' || source.version !== version) {
             const key = wikiDatasetKeys.entry(edition.document);
             return yield* Effect.fail(new WikiDatasetUnavailableError(
               `${key} is not the edition of release ${version} that ${manifestKey} references`,

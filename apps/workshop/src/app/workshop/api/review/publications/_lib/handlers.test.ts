@@ -14,6 +14,7 @@ import {
 
 const mocks = vi.hoisted(() => ({
   readActor: vi.fn(),
+  hasWorkshopSession: vi.fn(),
   readStatus: vi.fn(),
   listOperations: vi.fn(),
   retry: vi.fn(),
@@ -24,6 +25,11 @@ vi.mock('@/app/workshop/_lib/read-only-request-identity', () => ({
     readActor: mocks.readActor,
     withReadOnlyActor: vi.fn(),
   },
+}));
+
+vi.mock(import('@daoyuan/workshop-governance/identity/server/read-only-identity'), async (importOriginal) => ({
+  ...await importOriginal(),
+  hasWorkshopSession: mocks.hasWorkshopSession,
 }));
 
 vi.mock('@/app/workshop/_lib/request-identity-runtime', () => ({
@@ -153,6 +159,20 @@ describe.each([
 });
 
 describe('Workshop publication HTTP handlers', () => {
+  it.each([
+    ['status', () => getWorkshopPublicationStatusHttpHandler(request(publicationPath), publicationParameters())],
+    ['operations', () => listWorkshopPublicationOperationsHttpHandler(request('/workshop/api/review/publications'))],
+  ] as const)('asks for sign-in only without a session on %s, and forbids a session without a Profile', async (_name, read) => {
+    mocks.readActor.mockResolvedValue(null);
+    mocks.hasWorkshopSession.mockResolvedValue(false);
+    expect((await read()).status).toBe(401);
+
+    mocks.hasWorkshopSession.mockResolvedValue(true);
+    expect((await read()).status).toBe(403);
+    expect(mocks.readStatus).not.toHaveBeenCalled();
+    expect(mocks.listOperations).not.toHaveBeenCalled();
+  });
+
   it('serves strict private status and operation projections through read identity', async () => {
     const detail = await getWorkshopPublicationStatusHttpHandler(
       request(publicationPath),

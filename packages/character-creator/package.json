@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./app": "./src/main.ts",
+    "./opening-fixture-testing": "./src/opening-fixture-testing.ts",
     "./startup": "./src/startup.ts"
   },
   "scripts": {

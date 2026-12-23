@@ -23,11 +23,13 @@ import {
   useOptionalModalFrameOverlay,
   type ModalFrameOverlayRegistration,
 } from '@daoyuan/modal/frame/overlay';
+import { lockModalPageScroll } from '@daoyuan/modal/frame/page-scroll-lock';
 import { useSharingClient } from '@daoyuan/sharing/client';
+import { Button } from '@daoyuan/ui/button';
 import { writeClipboardText } from '@daoyuan/ui/clipboard';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { SHARE_MESSAGE_MAX_LENGTH } from '@daoyuan/sharing/domain';
+import { normalizeShareFragment, SHARE_MESSAGE_MAX_LENGTH } from '@daoyuan/sharing/domain';
 
 export interface ShareButtonProps {
   characterName: string;
@@ -81,7 +83,7 @@ export function ShareButton({
 }: ShareButtonProps) {
   const t = useTranslations(messages);
   const triggerLabel = providedTriggerLabel ?? t('share');
-  const { ButtonComponent: Button, createShare, formatLinkTitle, showToast } = useSharingClient();
+  const { createShare, formatLinkTitle, showToast } = useSharingClient();
   const [isOpen, setIsOpen] = useState(false);
   const [message, setMessage] = useState('');
   const [shareFailed, setShareFailed] = useState(false);
@@ -93,7 +95,8 @@ export function ShareButton({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const wasOpenRef = useRef(false);
   const titleId = useId();
-  const fragmentText = fragment?.trim();
+  // The preview shows exactly the text the share will store.
+  const fragmentText = normalizeShareFragment(fragment);
 
   const setDialogOpen = (open: boolean) => {
     setIsOpen(open);
@@ -103,14 +106,12 @@ export function ShareButton({
 
   const createShareLinkText = () => Effect.gen(function* () {
     const trimmedMessage = message.trim();
-    const trimmedFragment = fragmentText;
     const result = yield* portStep(() => createShare({
       name: characterName,
       version,
-      ...(trimmedFragment ? {} : { rev: 1 }),
       ...(portrait ? { portrait } : {}),
       ...(trimmedMessage ? { message: trimmedMessage } : {}),
-      ...(trimmedFragment ? { rev: 2, fragment: trimmedFragment } : {}),
+      ...(fragmentText ? { fragment: fragmentText } : {}),
     }));
 
     if (!result.url) {
@@ -118,7 +119,7 @@ export function ShareButton({
     }
 
     const linkTitle = formatLinkTitle(
-      trimmedFragment ? t('characterLoreExcerpt', { p0: characterName }) : characterName,
+      fragmentText ? t('characterLoreExcerpt', { p0: characterName }) : characterName,
     );
     return `[${linkTitle}](${result.url})`;
   });
@@ -155,16 +156,8 @@ export function ShareButton({
     })));
   };
 
-  useEffect(() => {
-    if (isOpen) {
-      // Prevent background scrolling when dialog is open
-      const previousOverflow = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
-      return () => {
-        document.body.style.overflow = previousOverflow;
-      };
-    }
-  }, [isOpen]);
+  // The page behind stays put, also when a ModalFrame already holds this lock.
+  useEffect(() => (isOpen ? lockModalPageScroll() : undefined), [isOpen]);
 
   // The surface owns focus while open and hands it back to its trigger. Sharing a
   // selected passage focuses the dialog itself, so the passage stays selected.

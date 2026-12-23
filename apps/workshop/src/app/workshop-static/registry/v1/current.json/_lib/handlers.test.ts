@@ -11,10 +11,10 @@ import type {
   WorkshopBlobRead,
   WorkshopRegistryCurrentPointerStorePort,
 } from '@daoyuan/blob/workshop';
+import { REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/authority';
 
 import {
   createWorkshopRegistryCurrentPointerHttpHandlers,
-  WORKSHOP_REGISTRY_CURRENT_MAXIMUM_BYTES,
 } from './handlers';
 
 function request(method: 'GET' | 'HEAD' = 'GET', headers: HeadersInit = {}): Request {
@@ -193,7 +193,7 @@ describe('Workshop Registry current pointer Route Handler', () => {
     const cancel = vi.fn();
     const response = await enabledHandlers(async () => pointerRead(
       new Uint8Array([0x7b, 0x7d]),
-      WORKSHOP_REGISTRY_CURRENT_MAXIMUM_BYTES + 1,
+      REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES + 1,
       cancel,
     )).get(request());
 

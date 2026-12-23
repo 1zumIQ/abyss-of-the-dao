@@ -45,7 +45,7 @@ import {
   workshopReleasePublicationObjects,
   workshopReleasePublications,
 } from '@daoyuan/database/workshop/schema';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
 import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
@@ -174,7 +174,7 @@ let testDatabase: WorkshopPGliteTestDatabase;
 let database: WorkshopPGliteTestDatabase['database'];
 
 function sha256(value: unknown): string {
-  return createHash('sha256').update(requireCanonicalJson(value), 'utf8').digest('hex');
+  return createHash('sha256').update(canonicalizeJson(value), 'utf8').digest('hex');
 }
 
 /**
@@ -1286,7 +1286,7 @@ describe('Workshop next-version Draft persistence', () => {
 
   it('rejects a release whose exact artifact entry overflows the mutable Draft wrapper', async () => {
     const emptyContentBytes = Buffer.byteLength(
-      requireCanonicalJson(createInheritedEntryContent('')),
+      canonicalizeJson(createInheritedEntryContent('')),
       'utf8',
     );
     const replacement = 'x'.repeat(
@@ -1303,10 +1303,10 @@ describe('Workshop next-version Draft persistence', () => {
       hostileRelease.snapshotEnvelope,
     ).data.content.data.entries[entryId];
     if (!decoded || !('content' in decoded)) throw new Error('Expected hostile release entry');
-    expect(Buffer.byteLength(requireCanonicalJson(decoded.content), 'utf8')).toBe(
+    expect(Buffer.byteLength(canonicalizeJson(decoded.content), 'utf8')).toBe(
       WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
     );
-    expect(Buffer.byteLength(requireCanonicalJson(decoded), 'utf8')).toBeGreaterThan(
+    expect(Buffer.byteLength(canonicalizeJson(decoded), 'utf8')).toBeGreaterThan(
       WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
     );
 
@@ -1608,7 +1608,7 @@ describe('Workshop reset to the existing published baseline', () => {
     if (historicalEntries === null) throw new Error('Expected a Draft of additions');
     const historical = { schemaVersion: 4, data: { ...draft, contentVersion: 2, entries: historicalEntries } };
     const storedHash = sha256(historical);
-    const storedBytes = Buffer.byteLength(requireCanonicalJson(historical), 'utf8');
+    const storedBytes = Buffer.byteLength(canonicalizeJson(historical), 'utf8');
     await withReplicaFixtureWrites(database, () => database.query(`
       update workshop_authoring_drafts
       set content_envelope = $2::jsonb, content_hash = $3, base_content_hash = $3,

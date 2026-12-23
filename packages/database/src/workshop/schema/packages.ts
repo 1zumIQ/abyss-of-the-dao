@@ -16,6 +16,13 @@ import { workshopPackageType } from './enums';
 import { workshopPublisherProfiles } from './profiles';
 import { jsSafeNonnegativeIntegerCheck } from './shared';
 
+/** The unique constraints a new package violates when its name is taken; conflict mapping matches them. */
+export const workshopPackageNameConstraints = {
+  packageId: 'workshop_packages_package_id_unique',
+  modOwnerSlug: 'workshop_packages_mod_owner_slug_unique',
+  dlcSlug: 'workshop_packages_dlc_slug_unique',
+} as const;
+
 export const workshopPackages = pgTable('workshop_packages', {
   packageRecordId: uuid('package_record_id').primaryKey(),
   type: workshopPackageType('type').notNull(),
@@ -102,11 +109,11 @@ export const workshopPackages = pgTable('workshop_packages', {
   }).onDelete('restrict'),
   unique('workshop_packages_record_package_id_unique')
     .on(table.packageRecordId, table.packageId),
-  uniqueIndex('workshop_packages_package_id_unique').on(table.packageId),
-  uniqueIndex('workshop_packages_mod_owner_slug_unique')
+  uniqueIndex(workshopPackageNameConstraints.packageId).on(table.packageId),
+  uniqueIndex(workshopPackageNameConstraints.modOwnerSlug)
     .on(table.ownerProfileId, table.slug)
     .where(sql`${table.type} = 'mod'`),
-  uniqueIndex('workshop_packages_dlc_slug_unique')
+  uniqueIndex(workshopPackageNameConstraints.dlcSlug)
     .on(table.slug)
     .where(sql`${table.type} = 'dlc'`),
   index('workshop_packages_public_catalog_idx')

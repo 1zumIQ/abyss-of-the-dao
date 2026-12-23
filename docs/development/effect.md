@@ -86,6 +86,13 @@ the `fetch` and the `response.json()` or `text()` inside the one timed
 body. A deadline that ends when the headers arrive leaves a stalled body
 waiting forever.
 
+An exchange of several steps (a `fetch`, a status check, then the body) takes
+one signal for all of them from `withExchangeSignal((signal) => …)` in
+`@daoyuan/effect-kit/ports`, with the timeout around it. Work that also
+settles state a signal does not cover, such as a transaction beside a storage
+call, must not be interrupted: `withDeadlineSignal(duration, expired, (signal)
+=> …)` aborts its platform calls at the deadline and awaits the work.
+
 ## Lifetimes
 
 Give every owner one `Scope` for its lifetime and acquire everything in it.
@@ -119,10 +126,11 @@ clock moves both.
 
 Cancellation is interruption. Pass the `AbortSignal` that `Effect.tryPromise`
 and `Effect.callback` hand you to platform APIs such as `fetch`; do not
-create an `AbortController` to cancel your own work. Work that must not be
-torn (a host write that cannot be undone) is `Effect.uninterruptible`, with a
-deadline that reports the outcome as unknown instead of abandoning it
-silently.
+create an `AbortController` to cancel your own work. Work that must stop when
+a caller's signal aborts runs in `untilAborted(effect, signal)` from
+`@daoyuan/effect-kit/dom`. Work that must not be torn (a host write that
+cannot be undone) is `Effect.uninterruptible`, with a deadline that reports
+the outcome as unknown instead of abandoning it silently.
 
 ## Failures
 

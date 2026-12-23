@@ -1,9 +1,9 @@
+import { commitDirectSwitch } from '../../testing/proposal-actions';
 import { createTestReplacementRegex, createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { describe, expect, it } from 'vitest';
 
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
 import {
-  applyLocalPreviewDirectSwitchActionV1,
   createLocalPreviewProposalStateV1,
   type LocalPreviewProposalStateV1,
 } from '@daoyuan/previewer/domain/proposal';
@@ -643,7 +643,7 @@ describe('local preview projection historical diagnostics', () => {
         }],
       }],
     }) as LocalPreviewActualStateV1;
-    const proposalState = applyLocalPreviewDirectSwitchActionV1(
+    const proposalState = commitDirectSwitch(
       createLocalPreviewProposalStateV1(actual),
       {
         actionId: 'disable-source-package',
@@ -937,7 +937,6 @@ describe('local preview projection historical diagnostics', () => {
       version: '1.0.0',
       availability: 'available',
       entries: [{
-        detailId: targetEntryId,
         entryId: targetEntryId,
         kind: 'regex',
         title: 'Retained package entry',
@@ -949,10 +948,6 @@ describe('local preview projection historical diagnostics', () => {
         proposedEnabled: true,
         defaultEnabled: true,
         switchChangedFromActual: false,
-        diagnostics: [{
-          code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED',
-          effect: 'warning',
-        }],
       }],
     };
     expect(project(
@@ -983,6 +978,10 @@ describe('local preview projection historical diagnostics', () => {
 
     const blockedActual = deepFreezeLocalPreviewValue({
       ...actual,
+      diagnostics: [
+        ...actual.diagnostics,
+        { code: 'PACKAGE_RELEASE_ENTRY_MISSING' as const, effect: 'blocking' as const },
+      ],
       packages: actual.packages.map((pkg) => pkg.id === SOURCE_ID
         ? {
             ...pkg,
@@ -1000,7 +999,7 @@ describe('local preview projection historical diagnostics', () => {
       blockedActual,
     ).capabilities.tavernApply).toBeNull();
 
-    const changed = applyLocalPreviewDirectSwitchActionV1(baseline, {
+    const changed = commitDirectSwitch(baseline, {
       actionId: 'change-alongside-removal',
       action: {
         kind: 'set-owner-activation',
@@ -1071,7 +1070,7 @@ describe('local preview projection of historical releases and in-place replaceme
     // Import never deletes or converts it: the release stays as installed.
     expect(projection.diff.summary.hasChanges).toBe(false);
     expect(projection.graph.nodes.find(({ ownerId }) => ownerId === INELIGIBLE_MOD_ID)).toMatchObject({
-      blocked: true,
+      attention: 'blocked',
       canChangeMembership: true,
       membership: { actual: true, proposed: true },
       diagnosticCodes: expect.arrayContaining(['PACKAGE_RELEASE_INELIGIBLE', 'RELEASE_INELIGIBLE']),

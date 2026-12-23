@@ -5,7 +5,7 @@ import {
   workshopDymodVersionSchemaV1,
 } from '@daoyuan/domain/dymod/identity-contracts';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
-import { openingPresetDataSchema, type OpeningPresetData } from './contracts';
+import { openingPresetDataSchema, type OpeningPresetData, fitsPresetSize, presetSizeError } from './contracts';
 
 export const OPENING_DIRECTORY_MAX_BYTES = 8 * 1024 * 1024;
 export const directorySourceSchema = z.object({
@@ -101,11 +101,8 @@ export const atomicOptionsSchema = z.object(atomsShape).strict() as z.ZodType<At
 const directoryPresetSchema = z.discriminatedUnion('scope', [
   openingPresetDataSchema.options[0].extend({ source: coordinateSchema }),
   openingPresetDataSchema.options[1].extend({ source: coordinateSchema }),
-]).superRefine((preset, context) => {
-  const body = { entryId: preset.entryId, displayName: preset.displayName, scope: preset.scope, values: preset.values };
-  const result = openingPresetDataSchema.safeParse(body);
-  if (!result.success) for (const issue of result.error.issues) context.addIssue({ code: 'custom', path: issue.path, message: issue.message });
-});
+  // Extending the options dropped the body's size limit; the directory coordinate is not part of the body.
+]).refine(({ source: _source, ...body }) => fitsPresetSize(body), presetSizeError);
 
 const directorySchema = createEnvelopeSchema(1,
   z.object({ sources: z.array(directorySourceSchema), presets: z.array(directoryPresetSchema), atoms: atomicOptionsSchema }),
@@ -161,8 +158,7 @@ export function getOpeningDirectoryPreset(directory: OpeningDirectoryV1, presetI
   const index = coordinateSchema.parse(presetIndex);
   const preset = directory.data.presets[index];
   if (!preset) throw new Error('Preset reference does not exist');
-  const body = { entryId: preset.entryId, displayName: preset.displayName, scope: preset.scope, values: preset.values };
-  return openingPresetDataSchema.parse(body);
+  return openingPresetDataSchema.parse(preset);
 }
 
 export function getOpeningAtomicValue(directory: OpeningDirectoryV1, field: AtomicField, ref: number | ItemRef) {

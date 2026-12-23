@@ -68,7 +68,6 @@ function snapshotOf(text: string): NormalizedTextSnapshot {
         segmentIndexes: [index],
       }))
       .filter((run) => run.text.length > 0),
-    versionToken: text,
   };
 }
 

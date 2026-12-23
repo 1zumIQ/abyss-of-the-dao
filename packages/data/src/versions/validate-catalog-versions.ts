@@ -10,9 +10,17 @@ import {
 } from '@daoyuan/content/versioning';
 import type { VersionDefinitions } from '@daoyuan/content/versioning/card-identity';
 import { extractDaoYuanCoreVersion } from '@daoyuan/content/versioning/core-version';
-import { catalogDataPackageRoot, monorepoRoot } from '@daoyuan/data/paths';
+import { IMAGE_DISCOVERY_MODES } from '@daoyuan/data/extraction-config';
+import {
+  catalogDataCardSourcePath,
+  catalogDataPackageRoot,
+  catalogInputPath,
+  catalogSeriesPath,
+  generatedCatalogPath,
+  monorepoRoot,
+} from '@daoyuan/data/paths';
 import { imageIndexSchemaV2 } from '@daoyuan/content/images';
-import { collectDuplicates, validateWikiVersionPolicy } from '@daoyuan/data/version-definitions';
+import { validateWikiVersionPolicy } from '@daoyuan/data/version-definitions';
 
 export type CatalogVersionValidationOptions = {
   projectRoot?: string;
@@ -21,15 +29,6 @@ export type CatalogVersionValidationOptions = {
   policy?: VersionDefinitions['catalogPolicy'];
   scanProductionSources?: boolean;
 };
-
-const GENERATED_MANIFEST_EXPORTS = [
-  ['index-manifest.ts', 'datasetIndexLoaders'],
-  ['manifest.ts', 'datasetCharacterLoaders'],
-  ['manifest.ts', 'datasetLoreIndexLoaders'],
-  ['manifest.ts', 'datasetLoreLoaders'],
-  ['manifest.ts', 'datasetFortuneIndexLoaders'],
-  ['manifest.ts', 'termSummaryLoaders'],
-] as const;
 
 const PRODUCTION_SOURCE_EXTENSIONS = new Set([
   '.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs',
@@ -45,7 +44,7 @@ const catalogSourceNameSchema = z.object({
     name: z.string(),
   }),
 });
-const imageDiscoverySchema = z.enum(['legacy', 'images-json']);
+const imageDiscoverySchema = z.enum(IMAGE_DISCOVERY_MODES);
 const imageDiscoveryBucketSchema = z.object({
   imageDiscovery: imageDiscoverySchema.optional(),
 });
@@ -83,12 +82,7 @@ export function validateImageDiscoveryInputs(
   projectRoot: string,
   registry: readonly Pick<CatalogVersionRegistration, 'key'>[],
 ): string[] {
-  const settingsPath = path.resolve(
-    projectRoot,
-    'data',
-    'catalog',
-    'extraction-settings.json',
-  );
+  const settingsPath = catalogInputPath('extraction-settings.json', projectRoot);
   if (!isFile(settingsPath)) {
     return [`Missing Catalog extraction settings: ${slash(settingsPath)}`];
   }
@@ -120,14 +114,7 @@ export function validateImageDiscoveryInputs(
     const imageDiscovery = parsedBucket?.data.imageDiscovery ?? defaultDiscovery;
     if (imageDiscovery === 'legacy') continue;
 
-    const imagesPath = path.resolve(
-      projectRoot,
-      'data',
-      'catalog',
-      'versions',
-      key,
-      'images.json',
-    );
+    const imagesPath = catalogSeriesPath(key, 'images.json', projectRoot);
     if (!isFile(imagesPath)) {
       errors.push(`Missing Catalog images snapshot: ${slash(imagesPath)}`);
       continue;
@@ -153,19 +140,10 @@ export function validateRegistryAndPolicy(
   policy: VersionDefinitions['catalogPolicy'],
 ): string[] {
   const errors = validateWikiVersionPolicy(registry, policy);
-  const sourcePaths = registry.map(({ sourceFile }) => path.resolve(projectRoot, sourceFile));
-  collectDuplicates(sourcePaths).forEach((sourcePath) => (
-    errors.push(`Registry source path is duplicated: ${sourcePath}`)
-  ));
-  const cardsRoot = path.resolve(projectRoot, 'data', 'cards');
 
   for (const registration of registry) {
-    const sourcePath = path.resolve(projectRoot, registration.sourceFile);
-    if (path.isAbsolute(registration.sourceFile) || !isPathInside(cardsRoot, sourcePath)) {
-      errors.push(
-        `Registry source file must be package-relative within data/cards: ${registration.key} ${registration.sourceFile}`,
-      );
-    } else if (!isFile(sourcePath)) {
+    const sourcePath = catalogDataCardSourcePath(registration.coreVersion, projectRoot);
+    if (!isFile(sourcePath)) {
       errors.push(`Missing Catalog source: ${slash(sourcePath)}`);
     } else {
       errors.push(...validateCatalogSourceCoreVersion(
@@ -175,14 +153,7 @@ export function validateRegistryAndPolicy(
       ));
     }
 
-    const termSummariesPath = path.resolve(
-      projectRoot,
-      'data',
-      'catalog',
-      'versions',
-      registration.key,
-      'term-summaries.json',
-    );
+    const termSummariesPath = catalogSeriesPath(registration.key, 'term-summaries.json', projectRoot);
     if (!isFile(termSummariesPath)) {
       errors.push(`Missing Catalog term summaries: ${slash(termSummariesPath)}`);
     }
@@ -197,7 +168,7 @@ export function validateGeneratedCoverage(
 ): string[] {
   const errors: string[] = [];
   const expectedKeys = registry.map(({ key }) => key);
-  const generatedRoot = path.resolve(projectRoot, 'generated', 'catalog');
+  const generatedRoot = generatedCatalogPath(projectRoot);
 
   for (const key of expectedKeys) {
     if (!fs.existsSync(path.join(generatedRoot, key))) {
@@ -205,24 +176,11 @@ export function validateGeneratedCoverage(
     }
   }
 
-  for (const [filename, exportName] of GENERATED_MANIFEST_EXPORTS) {
-    const pathname = path.join(generatedRoot, filename);
-    if (!fs.existsSync(pathname)) {
-      errors.push(`Missing generated Catalog manifest: ${slash(pathname)}`);
-      continue;
-    }
-    const actualKeys = readObjectExportKeys(pathname, exportName);
-    if (!actualKeys) {
-      errors.push(`Generated manifest ${filename} does not export ${exportName}`);
-      continue;
-    }
-    const missing = expectedKeys.filter((key) => !actualKeys.includes(key));
-    const unexpected = actualKeys.filter((key) => !expectedKeys.includes(key));
-    if (missing.length > 0) {
-      errors.push(`Generated manifest ${exportName} is missing: ${missing.join(', ')}`);
-    }
-    if (unexpected.length > 0) {
-      errors.push(`Generated manifest ${exportName} has unregistered keys: ${unexpected.join(', ')}`);
+  if (fs.existsSync(generatedRoot)) {
+    for (const entry of fs.readdirSync(generatedRoot, { withFileTypes: true })) {
+      if (entry.isDirectory() && !expectedKeys.includes(entry.name)) {
+        errors.push(`Generated Catalog directory is not a Registry version: ${entry.name}`);
+      }
     }
   }
 
@@ -296,7 +254,6 @@ function readVersionMapPropertyNames(node: ts.Node): string[] {
     .filter((key): key is string => Boolean(key));
 }
 
-
 function validateCatalogSourceCoreVersion(
   sourcePath: string,
   key: string,
@@ -325,39 +282,6 @@ function validateCatalogSourceCoreVersion(
     ];
   }
   return [];
-}
-
-
-function readObjectExportKeys(pathname: string, exportName: string): string[] | undefined {
-  const sourceFile = ts.createSourceFile(
-    pathname,
-    fs.readFileSync(pathname, 'utf8'),
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
-  for (const statement of sourceFile.statements) {
-    if (!ts.isVariableStatement(statement)) continue;
-    for (const declaration of statement.declarationList.declarations) {
-      if (!ts.isIdentifier(declaration.name) || declaration.name.text !== exportName) continue;
-      const initializer = declaration.initializer && unwrapExpression(declaration.initializer);
-      if (!initializer || !ts.isObjectLiteralExpression(initializer)) return undefined;
-      return initializer.properties
-        .map(readPropertyName)
-        .filter((key): key is string => Boolean(key));
-    }
-  }
-  return undefined;
-}
-
-function unwrapExpression(expression: ts.Expression): ts.Expression {
-  if (
-    ts.isAsExpression(expression)
-    || ts.isSatisfiesExpression(expression)
-    || ts.isParenthesizedExpression(expression)
-    || ts.isTypeAssertionExpression(expression)
-  ) return unwrapExpression(expression.expression);
-  return expression;
 }
 
 function readPropertyName(property: ts.NamedDeclaration): string | undefined {
@@ -421,14 +345,6 @@ function isConcreteVersionLiteral(node: ts.Node): boolean {
 
 function slash(value: string): string {
   return value.replaceAll(path.sep, '/');
-}
-
-function isPathInside(root: string, candidate: string): boolean {
-  const relative = path.relative(root, candidate);
-  return relative.length > 0
-    && relative !== '..'
-    && !relative.startsWith(`..${path.sep}`)
-    && !path.isAbsolute(relative);
 }
 
 function isFile(pathname: string): boolean {

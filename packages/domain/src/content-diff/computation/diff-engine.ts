@@ -3,7 +3,7 @@ import 'server-only';
 import { appendJsonPointer, jsonPointerSegments } from '@daoyuan/schema/json-pointer';
 import { diffLines } from 'diff';
 import { create as createJsonDiffPatch } from 'jsondiffpatch';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
@@ -18,7 +18,6 @@ import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/con
 
 import {
   projectSubmissionForReviewDiff,
-  type ReviewDiffAssetProjectionV1,
   type ReviewDiffEntryProjectionV1,
   type ReviewDiffProjectionV1,
 } from './diff-projection';
@@ -45,7 +44,7 @@ function objectIdentity(value: object): string | undefined {
   // inside script data, match by canonical value. Unchanged items then never
   // read as changes, and any edit, insertion or reorder still reports the
   // whole array at its own pointer.
-  return `value:${requireCanonicalJson(value)}`;
+  return `value:${canonicalizeJson(value)}`;
 }
 
 const structuredDiffOptions = {
@@ -161,15 +160,6 @@ function publicEntry(entry: ReviewDiffEntryProjectionV1) {
     type: entry.type,
     ...(entry.operation === undefined ? {} : { operation: entry.operation }),
     content: entry.content,
-  };
-}
-
-function publicAsset(asset: ReviewDiffAssetProjectionV1) {
-  return {
-    assetId: asset.assetId,
-    label: asset.label,
-    path: asset.path,
-    blobId: asset.blobId,
   };
 }
 
@@ -353,10 +343,10 @@ function assetChanges(
       const before = beforeById.get(assetId);
       const after = afterById.get(assetId);
       if (!before && after) {
-        return [{ kind: 'added' as const, assetId, after: publicAsset(after) }];
+        return [{ kind: 'added' as const, assetId, after: after }];
       }
       if (before && !after) {
-        return [{ kind: 'removed' as const, assetId, before: publicAsset(before) }];
+        return [{ kind: 'removed' as const, assetId, before: before }];
       }
       if (
         !before
@@ -370,8 +360,8 @@ function assetChanges(
       return [{
         kind: 'changed' as const,
         assetId,
-        before: publicAsset(before),
-        after: publicAsset(after),
+        before,
+        after,
         pathChange: before.path === after.path
           ? null
           : { before: before.path, after: after.path },

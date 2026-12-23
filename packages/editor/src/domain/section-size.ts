@@ -1,4 +1,4 @@
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { OPENING_PRESET_MAX_BYTES } from '@daoyuan/domain/opening/contracts';
 import { WORKSHOP_ENTRY_SOURCE_MAX_BYTES } from '@daoyuan/domain/entry-content/resource';
 
@@ -38,7 +38,7 @@ export function workshopAuthoringTextByteLength(value: string): number {
 }
 
 export function workshopAuthoringCanonicalDocumentByteLength(value: unknown): number {
-  return workshopAuthoringTextByteLength(requireCanonicalJson(value));
+  return workshopAuthoringTextByteLength(canonicalizeJson(value));
 }
 
 function requireSectionSize(

@@ -10,14 +10,12 @@ import {
   type MarkdownComponents,
 } from '@daoyuan/ui/markdown';
 import { TemplateMarkdown } from '@daoyuan/ui/template-markdown';
-import * as remarkBreaksModule from 'remark-breaks';
-import type { Root } from 'mdast';
-import type { Plugin, PluggableList } from 'unified';
+import remarkBreaks from 'remark-breaks';
+import type { PluggableList } from 'unified';
 import {
-  CHARACTER_LINK_PROTOCOL,
-  LORE_LINK_PROTOCOL,
   SHARE_HIGHLIGHT_PROTOCOL,
   TERM_LINK_PROTOCOL,
+  isGeneratedLinkUrl,
   normalizeSelectedFragment,
   normalizeShareHighlightCandidates,
   remarkResolvedTermLinks,
@@ -34,14 +32,14 @@ import {
   createTermPopoverOwner,
   navigateDocumentHref,
   type DaoTermPopoverElement,
-  type TermPopoverRecord,
   type TermPopoverOwner,
 } from '@daoyuan/term-popover/element';
 import { useOptionalModalFrameOverlayRegistrar } from '@daoyuan/modal/frame/overlay';
-import { resolveTermCandidates } from '@daoyuan/content/terms/domain';
+import { isMobileModalViewport } from '@daoyuan/modal/vertical-cover';
+import { resolveTermCandidates, type TermResolution } from '@daoyuan/content/terms/domain';
 import { prepareTemplateMarkdown } from '@daoyuan/content/template-markdown';
 import { prepareCatalogMarkdown } from '@daoyuan/content/terms/markdown-text';
-import { markdownLinkMap, markdownTermMatching } from './markdown-term-matching';
+import { markdownTermMatching } from './markdown-term-matching';
 
 export type MarkdownLinkComponentProps = Omit<ComponentPropsWithoutRef<'a'>, 'href'> & {
   href: string;
@@ -57,15 +55,11 @@ type SharedFragmentHighlightProps = {
 export interface MarkdownSectionProps {
   sourceKind?: keyof typeof bodyFormats;
   value: string;
-  characterNames: readonly string[];
   excludeNames: ReadonlySet<string> | readonly string[];
-  onNavigate?: (name: string) => void;
   onNavigateCharacterLink?: (link: MarkdownTermLink, term: string) => void;
   onNavigateLoreLink?: (link: MarkdownTermLink, term: string) => void;
-  onIntentPrefetchCharacter?: (name: string) => void;
   onIntentPrefetchCharacterLink?: (link: MarkdownTermLink, term: string) => void;
   onIntentPrefetchLoreLink?: (link: MarkdownTermLink, term: string) => void;
-  linkCharacters?: boolean;
   characterLinks?: readonly MarkdownTermLink[];
   loreLinks?: readonly MarkdownTermLink[];
   excludeLoreTerms?: readonly string[];
@@ -87,30 +81,12 @@ export interface MarkdownSectionProps {
   LinkComponent?: ComponentType<MarkdownLinkComponentProps>;
 }
 
-const MOBILE_MODAL_MAX_WIDTH_REM = 45;
-const noopNavigate: NonNullable<MarkdownSectionProps['onNavigate']> = () => {};
 // A stable default: a fresh `[]` per render would rebuild the term matcher on every render.
 const NO_EXCLUDED_LORE_TERMS: readonly string[] = [];
 
 function DocumentLink({ children, ...props }: MarkdownLinkComponentProps) {
   return <a {...props}>{children}</a>;
 }
-
-function unwrapDefault<T>(value: unknown): T {
-  let current = value;
-
-  while (current && typeof current === 'object' && 'default' in current) {
-    const next = (current as { default: unknown }).default;
-    if (next === current) break;
-    current = next;
-  }
-
-  return current as T;
-}
-
-const remarkBreaks = unwrapDefault<Plugin<[], Root>>(
-  remarkBreaksModule.default ?? remarkBreaksModule,
-);
 
 const bodyFormats = {
   builtin: { prepareSource: prepareCatalogMarkdown, skipHtml: false, remarkPlugins: [remarkBreaks] },
@@ -122,13 +98,8 @@ type MarkdownAnchorProps = ComponentPropsWithoutRef<'a'> & {
 };
 type MarkdownAnchorIntentHandlers = Pick<MarkdownAnchorProps, 'onFocus' | 'onMouseEnter' | 'onTouchStart'>;
 
-function characterUrlTransform(url: string): string {
-  return (
-    url.startsWith(CHARACTER_LINK_PROTOCOL)
-    || url.startsWith(LORE_LINK_PROTOCOL)
-    || url.startsWith(TERM_LINK_PROTOCOL)
-    || url.startsWith(SHARE_HIGHLIGHT_PROTOCOL)
-  ) ? url : defaultMarkdownUrlTransform(url);
+function markdownUrlTransform(url: string): string {
+  return isGeneratedLinkUrl(url) ? url : defaultMarkdownUrlTransform(url);
 }
 
 function intentPrefetchHandlers(
@@ -173,31 +144,13 @@ function parseTermLinkHref(href: string): { id: string; term: string } | null {
 }
 
 function termLinkClassName(candidate: MarkdownTermCandidate): string {
-  return candidate.linkKind === 'character' ? 'c-character-link' : 'c-lore-link';
-}
-
-function termPopoverRecord(candidate: MarkdownTermCandidate): TermPopoverRecord {
-  return {
-    id: candidate.id,
-    kind: candidate.kind,
-    title: candidate.title,
-    href: candidate.href,
-    category: candidate.category,
-    summary: candidate.summary,
-    badgeLabel: candidate.badgeLabel,
-  };
-}
-
-function getMobileModalMaxWidthPx(): number {
-  if (typeof window === 'undefined') return MOBILE_MODAL_MAX_WIDTH_REM * 16;
-  const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-  return MOBILE_MODAL_MAX_WIDTH_REM * rootFontSize;
+  return candidate.kind === 'character' ? 'c-character-link' : 'c-lore-link';
 }
 
 function canUseDesktopFragmentShare(): boolean {
   if (typeof window === 'undefined') return false;
   const hasFinePointer = window.matchMedia?.('(pointer: fine)').matches ?? true;
-  return hasFinePointer && window.innerWidth > getMobileModalMaxWidthPx();
+  return hasFinePointer && !isMobileModalViewport();
 }
 
 function nodeElement(node: Node): Element | null {
@@ -265,10 +218,7 @@ function useTermPopoverModalOverlay(owner: TermPopoverOwner | null) {
 export function MarkdownSection({
   sourceKind = 'builtin',
   value,
-  characterNames,
   excludeNames,
-  onNavigate = noopNavigate,
-  linkCharacters = true,
   onFragmentSelectionChange,
   isFragmentShareOpen = false,
   sharedMessageDismissSignal,
@@ -280,7 +230,6 @@ export function MarkdownSection({
   excludeLoreTerms = NO_EXCLUDED_LORE_TERMS,
   onNavigateCharacterLink,
   onNavigateLoreLink,
-  onIntentPrefetchCharacter,
   onIntentPrefetchCharacterLink,
   onIntentPrefetchLoreLink,
   termLinkNavigation = 'client',
@@ -294,21 +243,17 @@ export function MarkdownSection({
   const termPopoverOwner = useTermPopoverOwner(locale);
   const termPopoverOverlay = useTermPopoverModalOverlay(termPopoverOwner);
   const markdownCopyState = useMemo(() => createMarkdownSelectionCopyState(), []);
-  const characterLinkByTerm = markdownLinkMap(characterLinks);
-  const loreLinkByTerm = markdownLinkMap(loreLinks);
   const {
     candidates: markdownTermCandidates,
     candidateById: markdownTermCandidateById,
     matcher: markdownTermMatcher,
   } = useMemo(() => markdownTermMatching({
     locale,
-    linkCharacters,
-    characterNames,
     characterLinks,
     loreLinks,
     excludeNames,
     excludeLoreTerms,
-  }), [characterLinks, characterNames, excludeLoreTerms, excludeNames, linkCharacters, locale, loreLinks]);
+  }), [characterLinks, excludeLoreTerms, excludeNames, locale, loreLinks]);
   const shareHighlightCandidates = useMemo(() => normalizeShareHighlightCandidates(sharedFragment), [sharedFragment]);
   const remarkPlugins = useMemo(() => {
     const plugins: PluggableList = [...bodyFormats[sourceKind].remarkPlugins];
@@ -325,57 +270,28 @@ export function MarkdownSection({
     return plugins;
   }, [markdownCopyState, markdownTermMatcher, searchQuery, shareHighlightCandidates, sourceKind]);
 
-  const activateTermCandidate = useCallback((candidate: MarkdownTermCandidate, term: string) => {
-    if (candidate.linkKind === 'character') {
-      if (onNavigateCharacterLink && candidate.link.href) {
-        onNavigateCharacterLink(candidate.link, term);
-        return;
-      }
-      if (termLinkNavigation === 'document' && candidate.href) {
-        navigateTermHref(candidate.href);
-        return;
-      }
-      onNavigate(term);
-      return;
-    }
+  /** The host's own handling of a kind's links; without it, the link navigates by itself. */
+  const navigateLink = useMemo(() => ({
+    character: onNavigateCharacterLink,
+    lore: onNavigateLoreLink,
+  }), [onNavigateCharacterLink, onNavigateLoreLink]);
 
-    if (onNavigateLoreLink) {
-      onNavigateLoreLink(candidate.link, term);
-      return;
-    }
-    if (termLinkNavigation === 'document' && candidate.href) {
-      navigateTermHref(candidate.href);
-    }
-  }, [navigateTermHref, onNavigate, onNavigateCharacterLink, onNavigateLoreLink, termLinkNavigation]);
+  const activateTermCandidate = useCallback((candidate: MarkdownTermCandidate, term: string) => {
+    const navigate = navigateLink[candidate.kind];
+    if (navigate) navigate(candidate.link, term);
+    else if (termLinkNavigation === 'document') navigateTermHref(candidate.href);
+  }, [navigateLink, navigateTermHref, termLinkNavigation]);
 
   const prefetchTermCandidate = useCallback((candidate: MarkdownTermCandidate, term: string) => {
-    if (candidate.linkKind === 'character') {
-      if (onIntentPrefetchCharacterLink && candidate.link.href) {
-        onIntentPrefetchCharacterLink(candidate.link, term);
-        return;
-      }
-      onIntentPrefetchCharacter?.(term);
-      return;
-    }
-
-    onIntentPrefetchLoreLink?.(candidate.link, term);
-  }, [
-    onIntentPrefetchCharacter,
-    onIntentPrefetchCharacterLink,
-    onIntentPrefetchLoreLink,
-  ]);
+    const prefetch = candidate.kind === 'character' ? onIntentPrefetchCharacterLink : onIntentPrefetchLoreLink;
+    prefetch?.(candidate.link, term);
+  }, [onIntentPrefetchCharacterLink, onIntentPrefetchLoreLink]);
 
   const openTermPopover = useCallback((
     anchor: HTMLElement,
-    candidate: MarkdownTermCandidate,
+    { primary, alternatives, candidates }: TermResolution<MarkdownTermCandidate>,
     term: string,
   ) => {
-    const resolution = resolveTermCandidates(term, markdownTermCandidates);
-    if (!resolution || resolution.candidates.length <= 1) {
-      activateTermCandidate(candidate, term);
-      return;
-    }
-
     const activeOwner = termPopoverOwner;
     if (!activeOwner) return;
 
@@ -383,12 +299,9 @@ export function MarkdownSection({
       anchor,
       actionLabel: t('openEntry'),
       locale,
-      records: {
-        primary: termPopoverRecord(resolution.primary),
-        alternatives: resolution.alternatives.map(termPopoverRecord),
-      },
+      records: { primary, alternatives },
       onOpenRecord: (record) => {
-        const selectedCandidate = markdownTermCandidateById.get(record.id);
+        const selectedCandidate = candidates.find(({ id }) => id === record.id);
         if (!selectedCandidate) return;
         activateTermCandidate(selectedCandidate, term);
         activeOwner.remove();
@@ -398,8 +311,6 @@ export function MarkdownSection({
     termPopoverOverlay.onOpen(popover, anchor);
   }, [
     activateTermCandidate,
-    markdownTermCandidateById,
-    markdownTermCandidates,
     locale,
     t,
     termPopoverOverlay,
@@ -442,12 +353,12 @@ export function MarkdownSection({
             return (
               <a
                 {...anchorProps}
-                href={candidate.href || '#'}
+                href={candidate.href}
                 className={className}
                 {...intentHandlers}
                 onClick={(event) => {
                   event.preventDefault();
-                  openTermPopover(event.currentTarget, candidate, parsed.term);
+                  openTermPopover(event.currentTarget, resolution, parsed.term);
                 }}
               >
                 {children}
@@ -455,54 +366,7 @@ export function MarkdownSection({
             );
           }
 
-          if (candidate.linkKind === 'character') {
-            if (onNavigateCharacterLink && candidate.link.href) {
-              return (
-                <a
-                  {...anchorProps}
-                  href={candidate.href}
-                  className={className}
-                  {...intentHandlers}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    activateTermCandidate(candidate, parsed.term);
-                  }}
-                >
-                  {children}
-                </a>
-              );
-            }
-            if (candidate.href) {
-              return (
-                <LinkComponent {...anchorProps} href={candidate.href} className={className}>
-                  {children}
-                </LinkComponent>
-              );
-            }
-            return (
-              <a
-                {...anchorProps}
-                className={className}
-                role="button"
-                tabIndex={0}
-                {...intentHandlers}
-                onClick={(event) => {
-                  event.preventDefault();
-                  activateTermCandidate(candidate, parsed.term);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    activateTermCandidate(candidate, parsed.term);
-                  }
-                }}
-              >
-                {children}
-              </a>
-            );
-          }
-
-          if (onNavigateLoreLink) {
+          if (navigateLink[candidate.kind]) {
             return (
               <a
                 {...anchorProps}
@@ -524,81 +388,6 @@ export function MarkdownSection({
             </LinkComponent>
           );
         }
-        if (href?.startsWith(CHARACTER_LINK_PROTOCOL)) {
-          const name = decodeURIComponent(href.slice(CHARACTER_LINK_PROTOCOL.length));
-          const characterLink = characterLinkByTerm.get(name);
-          if (characterLink) {
-            if (onNavigateCharacterLink) {
-              return (
-                <a
-                  {...anchorProps}
-                  href={characterLink.href}
-                  className="c-character-link"
-                  {...intentPrefetchHandlers(anchorProps, onIntentPrefetchCharacterLink ? () => onIntentPrefetchCharacterLink(characterLink, name) : undefined)}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    onNavigateCharacterLink(characterLink, name);
-                  }}
-                >
-                  {children}
-                </a>
-              );
-            }
-            return (
-              <LinkComponent {...anchorProps} href={characterLink.href} className="c-character-link">
-                {children}
-              </LinkComponent>
-            );
-          }
-          return (
-            <a
-              {...anchorProps}
-              className="c-character-link"
-              role="button"
-              tabIndex={0}
-              {...intentPrefetchHandlers(anchorProps, onIntentPrefetchCharacter ? () => onIntentPrefetchCharacter(name) : undefined)}
-              onClick={(e) => {
-                e.preventDefault();
-                onNavigate(name);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onNavigate(name);
-                }
-              }}
-            >
-              {children}
-            </a>
-          );
-        }
-        if (href?.startsWith(LORE_LINK_PROTOCOL)) {
-          const term = decodeURIComponent(href.slice(LORE_LINK_PROTOCOL.length));
-          const loreLink = loreLinkByTerm.get(term);
-          if (loreLink) {
-            if (onNavigateLoreLink) {
-              return (
-                <a
-                  {...anchorProps}
-                  href={loreLink.href}
-                  className="c-lore-link"
-                  {...intentPrefetchHandlers(anchorProps, onIntentPrefetchLoreLink ? () => onIntentPrefetchLoreLink(loreLink, term) : undefined)}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    onNavigateLoreLink(loreLink, term);
-                  }}
-                >
-                  {children}
-                </a>
-              );
-            }
-            return (
-              <LinkComponent {...anchorProps} href={loreLink.href} className="c-lore-link">
-                {children}
-              </LinkComponent>
-            );
-          }
-        }
         return <a {...anchorProps} href={href}>{children}</a>;
       },
     }),
@@ -606,17 +395,10 @@ export function MarkdownSection({
       SharedFragmentHighlightComponent,
       LinkComponent,
       activateTermCandidate,
-      characterLinkByTerm,
-      loreLinkByTerm,
       markdownTermCandidateById,
       markdownTermCandidates,
       markdownTermMatcher,
-      onIntentPrefetchCharacter,
-      onIntentPrefetchCharacterLink,
-      onIntentPrefetchLoreLink,
-      onNavigate,
-      onNavigateCharacterLink,
-      onNavigateLoreLink,
+      navigateLink,
       openTermPopover,
       prefetchTermCandidate,
       sharedMessage,
@@ -684,7 +466,7 @@ export function MarkdownSection({
         components={components}
         remarkPlugins={remarkPlugins}
         source={value}
-        urlTransform={characterUrlTransform}
+        urlTransform={markdownUrlTransform}
       />
     </section>
   );

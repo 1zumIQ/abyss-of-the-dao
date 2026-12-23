@@ -52,26 +52,27 @@ describe('notification failure correlation', () => {
   });
 
   it('separates unconfirmed writes, rejected writes and failed reads', async () => {
-    const { deleteNotification, loadNotification, failureDetails: notificationFailureDetails } = client;
+    const { deleteNotification, loadNotification } = client;
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
     const lostWrite = await deleteNotification('id', {}).catch((caught: unknown) => caught);
-    expect(notificationFailureDetails(lostWrite))
-      .toMatchObject({ code: 'UNAVAILABLE', stage: 'transport', outcome: 'unknown' });
+    expect(lostWrite).toMatchObject({ code: 'UNAVAILABLE', stage: 'transport', outcomeUnknown: true });
+    expect(recordedAdministrationFailures.get(lostWrite as Error)).toMatchObject({ outcome: 'unknown' });
     const lostRead = await loadNotification('id').catch((caught: unknown) => caught);
-    expect(notificationFailureDetails(lostRead))
-      .toMatchObject({ stage: 'transport', outcome: undefined });
+    expect(lostRead).toMatchObject({ stage: 'transport', outcomeUnknown: false });
+    expect(recordedAdministrationFailures.get(lostRead as Error)).not.toHaveProperty('outcome');
 
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(
       notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), { status: 503, headers: { [FAILURE_ID_HEADER]: failureId } },
     )));
     const failedWrite = await deleteNotification('id', {}).catch((caught: unknown) => caught);
-    expect(notificationFailureDetails(failedWrite))
-      .toMatchObject({ failureId, httpStatus: 503, stage: 'rejected', outcome: 'unknown' });
+    expect(failedWrite).toMatchObject({ failureId, status: 503, stage: 'rejected', outcomeUnknown: true });
+    expect(recordedAdministrationFailures.get(failedWrite as Error)).toMatchObject({ outcome: 'unknown' });
 
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(
       notificationErrorCodec.encode({ code: 'CONTENT_REVISION_CONFLICT' }), { status: 409 },
     )));
     const conflict = await deleteNotification('id', {}).catch((caught: unknown) => caught);
-    expect(notificationFailureDetails(conflict)).toMatchObject({ httpStatus: 409, outcome: 'rejected' });
+    expect(conflict).toMatchObject({ status: 409, outcomeUnknown: false });
+    expect(recordedAdministrationFailures.get(conflict as Error)).toMatchObject({ outcome: 'rejected' });
   });
 });

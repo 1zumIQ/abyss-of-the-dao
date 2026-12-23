@@ -6,7 +6,6 @@ import * as Exit from 'effect/Exit';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { fork } from '@daoyuan/effect-kit/run';
 
-import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { View } from 'image-size/types/view';
 import { WEBP } from 'image-size/types/webp';
 import { readWorkshopImageSignature } from '@daoyuan/assets/server/image-normalization-policy';
@@ -17,11 +16,8 @@ import {
   type WorkshopImageFailurePhase,
   type WorkshopImageProviderFailureReason,
 } from '@daoyuan/domain/assets';
-import {
-  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-} from '@daoyuan/domain/normalized-image';
+import { IMAGE_BLUR_DATA_URL_MAX_LENGTH } from '@daoyuan/content/images/limits';
+import { WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE, WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE } from '@daoyuan/domain/normalized-image';
 
 export const WEBP_DATA_URL_PREFIX = `data:${WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE};base64,`;
 // Cloudflare Images defines WebP quality 100 as lossless output. Miniflare's
@@ -30,7 +26,7 @@ export const WEBP_DATA_URL_PREFIX = `data:${WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE}
 // development configures shows how hosted output meets this profile.
 export const CLOUDFLARE_LOSSLESS_WEBP_QUALITY = 100;
 export const LQIP_MAX_BYTES = Math.floor(
-  (WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH - WEBP_DATA_URL_PREFIX.length) * 3 / 4,
+  (IMAGE_BLUR_DATA_URL_MAX_LENGTH - WEBP_DATA_URL_PREFIX.length) * 3 / 4,
 );
 // Wrangler's ImagesError contract and Cloudflare's public error table own these codes.
 const CLOUDFLARE_IMAGES_INVALID_INPUT_CODE = 9412;
@@ -109,28 +105,13 @@ export function isAnimatedPng(bytes: Uint8Array): boolean {
   return false;
 }
 
-export function inspectWebpChunks(
-  bytes: Uint8Array,
-  options: Readonly<{ requireExactContainer?: boolean }> = {},
-): Readonly<{
-  animated: boolean;
-  metadata: boolean;
-}> {
+/**
+ * Whether an uploaded WebP carries animation. The walk is lenient on purpose:
+ * a wrong RIFF length or trailing bytes stay the provider's to judge. Normalized
+ * output is checked by `assertWorkshopWebpContainer`.
+ */
+export function isAnimatedWebp(bytes: Uint8Array): boolean {
   let animated = false;
-  let metadata = false;
-  if (
-    options.requireExactContainer === true
-    && (
-      bytes.byteLength < 12
-      || new DataView(bytes.buffer, bytes.byteOffset + 4, 4).getUint32(0, true) + 8
-        !== bytes.byteLength
-    )
-  ) {
-    throw new WorkshopImageError(
-      'SOURCE_DECODE_FAILED',
-      'WebP container length is invalid',
-    );
-  }
   let offset = 12;
   while (offset + 8 <= bytes.byteLength) {
     const kind = ascii(bytes, offset, 4);
@@ -147,19 +128,12 @@ export function inspectWebpChunks(
       );
     }
     if (kind === 'ANIM' || kind === 'ANMF') animated = true;
-    if (kind === 'EXIF' || kind === 'ICCP' || kind === 'XMP ') metadata = true;
     if (kind === 'VP8X' && length > 0 && (bytes[dataOffset]! & 0x02) !== 0) {
       animated = true;
     }
     offset = dataOffset + length + (length % 2);
   }
-  if (options.requireExactContainer === true && offset !== bytes.byteLength) {
-    throw new WorkshopImageError(
-      'SOURCE_DECODE_FAILED',
-      'WebP chunk boundaries are invalid',
-    );
-  }
-  return Object.freeze({ animated, metadata });
+  return animated;
 }
 
 export function inspectNormalizedWebp(
@@ -270,10 +244,6 @@ export function boundedBytes(
       reader.releaseLock();
     }),
   );
-}
-
-export function sha256(bytes: Uint8Array): Promise<string> {
-  return digestSha256Hex(bytes);
 }
 
 export function requireRasterInfo(

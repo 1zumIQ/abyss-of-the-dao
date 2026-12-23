@@ -27,7 +27,8 @@ const api = vi.hoisted(() => ({
   saveBasicSection: vi.fn(),
 }));
 
-vi.mock('../../api/basic', () => ({
+vi.mock('../../api/basic', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../api/basic')>(),
   getBasicSection: api.getBasicSection,
   saveBasicSection: api.saveBasicSection,
 }));

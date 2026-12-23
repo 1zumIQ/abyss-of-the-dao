@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { parseHttpsOrLoopbackOrigin } from '@daoyuan/schema/origin';
 import {
   runtimeEnvironmentSchema,
   type RuntimeEnvironment,
@@ -23,9 +24,19 @@ class WorkshopRuntimeEnvironmentError extends Error {
   }
 }
 
+/** Where deployed Workshop data and trust live; local development uses Preview's. */
+export type WorkshopDeploymentEnvironment = Exclude<RuntimeEnvironment, 'development'>;
+
+/** Workshop is off unless the flag is exactly `true`; checked before authentication or provider work. */
+export function isWorkshopZoneEnabled(
+  environment: Readonly<Record<string, string | undefined>> | Readonly<{ DAOYUAN_WORKSHOP_ZONE_ENABLED?: string }>,
+): boolean {
+  return environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
+}
+
 function deploymentEnvironment(
   runtimeEnvironment: RuntimeEnvironment,
-): 'preview' | 'production' {
+): WorkshopDeploymentEnvironment {
   return runtimeEnvironment === 'production'
     ? 'production'
     : 'preview';
@@ -58,7 +69,7 @@ export function resolveWorkshopRuntimeEnvironment(
  */
 export function resolveWorkshopDeploymentEnvironment(
   environment: Readonly<Record<string, string | undefined>> = process.env,
-): 'preview' | 'production' {
+): WorkshopDeploymentEnvironment {
   return environment[WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE] === undefined
     ? 'preview'
     : deploymentEnvironment(resolveWorkshopRuntimeEnvironment(environment));
@@ -67,35 +78,12 @@ export function resolveWorkshopDeploymentEnvironment(
 /** Storage and trust isolation that must not default an absent provider value. */
 export function requireWorkshopDeploymentEnvironment(
   environment: Readonly<Record<string, string | undefined>> = process.env,
-): 'preview' | 'production' {
+): WorkshopDeploymentEnvironment {
   return deploymentEnvironment(resolveWorkshopRuntimeEnvironment(environment));
-}
-
-function isLoopback(hostname: string): boolean {
-  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
 }
 
 export function resolveWorkshopPublicSiteOrigin(
   environment: Readonly<Record<string, string | undefined>>,
 ): string | null {
-  const rawOrigin = environment[WORKSHOP_PUBLIC_SITE_ORIGIN_VARIABLE];
-  if (!rawOrigin || rawOrigin !== rawOrigin.trim()) return null;
-
-  try {
-    const parsed = new URL(rawOrigin);
-    if (
-      parsed.origin !== rawOrigin
-      || parsed.username !== ''
-      || parsed.password !== ''
-      || (
-        parsed.protocol !== 'https:'
-        && !(parsed.protocol === 'http:' && isLoopback(parsed.hostname))
-      )
-    ) {
-      return null;
-    }
-    return parsed.origin;
-  } catch {
-    return null;
-  }
+  return parseHttpsOrLoopbackOrigin(environment[WORKSHOP_PUBLIC_SITE_ORIGIN_VARIABLE])?.origin ?? null;
 }

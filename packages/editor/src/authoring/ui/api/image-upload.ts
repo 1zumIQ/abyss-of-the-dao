@@ -23,7 +23,6 @@ import { noteWorkshopClientFailure } from '@daoyuan/workshop-observability/brows
 import {
   attachedNormalizedImageSchemaV1,
   begunImageUploadSchemaV1,
-  cancelledImageUploadSchemaV1,
   normalizedImageUploadSchemaV1,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   detectWorkshopSourceImageMediaType,
@@ -43,25 +42,7 @@ import {
 } from './request';
 import { DraftMutationRequestError } from '../state/draft-mutation-coordinator';
 import { authoringMutationOutcome } from '../failures';
-import { requestWithin } from './request-deadline';
-
-const UPLOAD_CANCELLATION_DEADLINE = '1500 millis';
-
-function cancelImageUploadBestEffort(uploadIntentId: string): Effect.Effect<void, unknown> {
-  return requestWithin(UPLOAD_CANCELLATION_DEADLINE, (signal) => requestEnvelope(
-    `/workshop/api/assets/upload-intents/${encoded(uploadIntentId)}/cancel`,
-    cancelledImageUploadSchemaV1,
-    { subsystem: 'assets', operation: 'cancel_upload' },
-    {
-      ...jsonRequest('POST', {
-        schemaVersion: 1,
-        data: {},
-      }),
-      keepalive: true,
-      signal,
-    },
-  ));
-}
+import { releaseFailedIntent } from './upload-intent';
 
 /**
  * Early browser feedback from the size and the file's magic number only. The
@@ -260,8 +241,6 @@ const uploadAndAttach = Effect.fn('editor.authoring.upload-and-attach-image')(fu
     const result: ImageUploadResult = { normalized: normalized.data, attached: attached.data };
     return result;
   }).pipe(
-    // Cancelling frees the reservation early; a failed cancellation leaves the
-    // intent to expire on the server, and the caller reports the upload failure.
-    Effect.tapError(() => cancelImageUploadBestEffort(begun.data.uploadIntentId).pipe(Effect.ignore)),
+    Effect.tapError(() => releaseFailedIntent(begun.data.uploadIntentId)),
   );
 });

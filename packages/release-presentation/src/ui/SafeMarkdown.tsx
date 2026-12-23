@@ -1,5 +1,6 @@
 'use client';
 
+import { canonicalHttpsUrl } from '@daoyuan/domain/assets/object-url';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 
@@ -34,28 +35,13 @@ function SafeLink({ node: _node, href, children, ...props }: SafeLinkProps) {
 
 function OmittedImage({
   alt,
-  fallback,
-}: ComponentProps<'img'> & { fallback: string }) {
+}: ComponentProps<'img'>) {
   const t = useTranslations(releasePresentationMessages);
   return (
     <span className="c-pub-markdown-image-note" role="note">
-      {alt ? t("image_value", { value1: alt }) : fallback}
+      {alt ? t("image_value", { value1: alt }) : t("image_hidden")}
     </span>
   );
-}
-
-function isCanonicalHttpsObjectUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'https:'
-      && parsed.username === ''
-      && parsed.password === ''
-      && parsed.search === ''
-      && parsed.hash === ''
-      && parsed.toString() === value;
-  } catch {
-    return false;
-  }
 }
 
 export function isAllowedReadmeImageUrl(
@@ -65,15 +51,12 @@ export function isAllowedReadmeImageUrl(
   // The set lookup is cheap and rejects most sources before any URL is parsed.
   return typeof source === 'string'
     && allowedImageUrls.has(source)
-    && isCanonicalHttpsObjectUrl(source);
+    && canonicalHttpsUrl(source)?.search === '';
 }
 
 type SafeImageProps = ComponentProps<'img'> & { node?: unknown };
 
-function createSafeImage(
-  allowedImageUrls: ReadonlySet<string>,
-  hiddenImageLabel: string,
-) {
+function createSafeImage(allowedImageUrls: ReadonlySet<string>) {
   return function SafeImage({
     node: _node,
     src,
@@ -81,7 +64,7 @@ function createSafeImage(
     title,
   }: SafeImageProps) {
     if (!isAllowedReadmeImageUrl(src, allowedImageUrls)) {
-      return <OmittedImage alt={alt} fallback={hiddenImageLabel} />;
+      return <OmittedImage alt={alt} />;
     }
 
     return (
@@ -235,8 +218,6 @@ interface SafeMarkdownProps {
   className?: string;
   /** Generate prefixed heading anchors and rewrite local fragments when specified. */
   fragmentIdPrefix?: string;
-  /** Placeholder for a hidden image without alt text. */
-  hiddenImageLabel?: string;
 }
 
 /**
@@ -247,20 +228,12 @@ export const SafeMarkdown = memo(function SafeMarkdown({
   allowedImageUrls,
   className,
   fragmentIdPrefix,
-  hiddenImageLabel: suppliedHiddenImageLabel,
   source,
 }: SafeMarkdownProps) {
-  const t = useTranslations(releasePresentationMessages);
-  const hiddenImageLabel = suppliedHiddenImageLabel ?? t("image_hidden");
-  const components = useMemo<MarkdownComponents>(() => {
-    const allowedImageUrlSet = new Set(
-      allowedImageUrls.filter(isCanonicalHttpsObjectUrl),
-    );
-    return {
-      a: SafeLink,
-      img: createSafeImage(allowedImageUrlSet, hiddenImageLabel),
-    };
-  }, [allowedImageUrls, hiddenImageLabel]);
+  const components = useMemo<MarkdownComponents>(() => ({
+    a: SafeLink,
+    img: createSafeImage(new Set(allowedImageUrls)),
+  }), [allowedImageUrls]);
   const remarkPlugins = useMemo<PluggableList>(() => [
     ...(fragmentIdPrefix === undefined ? [] : [createRemarkFragmentIds(fragmentIdPrefix)]),
     remarkLimitMarkdownNodes,

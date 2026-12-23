@@ -1,14 +1,12 @@
-import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
 import { workshopEntryPatchDeclarationRef, type WorkshopEntryPatchDeclarationRef, type WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import {
-  workshopTavernObservableHashPayloadV1,
+  workshopTavernObservableHashV1,
   type WorkshopTavernObservableEntryV1,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernReplacementTargetV1,
 } from '@daoyuan/domain/tavern';
 import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
-import { encodeCanonicalJsonBytes } from '@daoyuan/schema/canonical-json';
 import * as Effect from 'effect/Effect';
 
 import type { WorkshopTavernHostWorldbookEntry } from '../../domain';
@@ -67,12 +65,9 @@ export function replacementFailure(
   );
 }
 
-export const observableHash = Effect.fn('tavern.controller.replacement-observable-hash')(function* (
-  entry: WorkshopTavernObservableEntryV1,
-) {
-  const payload = encodeCanonicalJsonBytes(workshopTavernObservableHashPayloadV1(entry));
-  return `sha256:${yield* Effect.promise(() => digestSha256Hex(payload))}`;
-});
+export const observableHash = (entry: WorkshopTavernObservableEntryV1) => (
+  Effect.promise(() => workshopTavernObservableHashV1(entry))
+);
 
 /** Restores a published original from a Tavern value; a value no content projects to has none. */
 export function restoredOriginal(

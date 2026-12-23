@@ -7,7 +7,7 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { agentCredentialAvailable, type AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
 import { agentSdkObjectKey, readAgentSdkManifest } from '@daoyuan/agent-runtime/published-sdk';
-import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX } from '@daoyuan/content/workshop-identity';
+import { workshopEntryId, workshopEntryUuid } from '@daoyuan/content/workshop-identity';
 import { WIKI_GENERATION_MAX_WRITING_LANES, type WikiGenerationLaneRuntime } from '@daoyuan/wiki-authoring/agent/generation';
 import { parseWikiReferenceIndex, type WikiReferenceIndex } from '@daoyuan/wiki-authoring/agent/references';
 import { WIKI_SDK_REFERENCE_INDEX } from '@daoyuan/wiki-authoring/agent/sdk';
@@ -77,14 +77,14 @@ export function createWorkshopWikiGenerationLaneRuntime(
         document: loaded.document,
         publicStore: createWorkshopBlobPlatform().publicStore,
         derive: deriveReleaseImageOg,
-        entryIds: new Set(entryIds.map((entryId) => `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`)),
+        entryIds: new Set(entryIds.map((entryId) => workshopEntryId(entryId))),
       }));
       return {
         pending: preparation.pending,
         created: preparation.created,
         // The release keys its entries `entry_<uuid>`; a run names them by the UUID.
         images: Object.fromEntries(preparation.entries.map(({ entryId, images }) => (
-          [entryId.slice(WORKSHOP_RELEASE_ENTRY_ID_PREFIX.length), images]
+          [workshopEntryUuid(entryId), images]
         ))),
       };
     })),

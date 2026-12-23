@@ -1,8 +1,7 @@
-import {
-  dymodManifestContentVersion,
-  dymodReplacementDocumentSchema,
-  type DymodEntryDocumentV1,
-  type DymodReplacementDocument,
+import type {
+  DymodEntryDocumentV1,
+  DymodReplacementDocument,
+  DymodManifestWire,
 } from '@daoyuan/domain/dymod/manifest-wire';
 import { isDerivedWorkshopPackageIdentity } from '@daoyuan/content/workshop-identity';
 import { isDymodArchiveEntryDocumentPath, isDymodArchivePayloadPath } from '@daoyuan/domain/dymod/archive-profile';
@@ -13,15 +12,11 @@ import {
   WORKSHOP_ENTRY_ORDERING_KEYS,
   workshopEntryOrderingKey,
 } from '@daoyuan/domain/entry-content/facts';
-import {
-  dymodManifestWireSchema,
-  type DymodManifestWire,
-} from '@daoyuan/domain/mod-content/manifest';
 import { classifyWorkshopSemverRange } from '@daoyuan/domain/mod-content/semver-policy';
 import type { ValidationFindingV1 } from '@daoyuan/rules/findings';
 import { locatorForManifestPath } from '@daoyuan/rules/findings/locators';
 
-import { rulesEntryKind, type RulesEntryKind } from '../entry/kinds';
+import { rulesEntryKind } from '../entry/kinds';
 
 type ManifestSemanticIssueCode =
   | 'asset_blob_mismatch'
@@ -29,14 +24,12 @@ type ManifestSemanticIssueCode =
   | 'asset_reference_missing'
   | 'blob_unreferenced'
   | 'blob_duplicate'
-  | 'entry_content_invalid'
   | 'entry_default_mismatch'
   | 'entry_document_missing'
   | 'entry_document_unindexed'
   | 'entry_id_duplicate'
   | 'entry_path_mismatch'
   | 'file_inventory_invalid'
-  | 'manifest_invalid'
   | 'ordering_invalid'
   | 'package_identity_mismatch'
   | 'replacement_owner_dependency_missing'
@@ -56,79 +49,21 @@ function entryIdFromPath(path: string): string | undefined {
 }
 
 /**
+ * The signed entry documents an archive decoded: each addition's body with its
+ * signed kind and content version, and each replacement's target and edits.
+ */
+export type DecodedDymodEntryDocuments = Readonly<Record<string, DymodEntryDocumentV1 | DymodReplacementDocument>>;
+
+/**
  * Validates only the semantic relationships visible in a decoded manifest and
  * its entry documents. This deliberately does not claim archive-closure
  * success: byte inventory, URL ownership, AST references, graph resolution,
  * canonical bytes, and signature verification belong to the publication
  * builder's full closure gate.
  */
-export function validateManifestSemanticsV1(
-  manifestValue: unknown,
-  entryDocuments: Readonly<Record<string, unknown>>,
-): ManifestSemanticValidationResult {
-  const parsedManifest = dymodManifestWireSchema.safeParse(manifestValue);
-  if (!parsedManifest.success) {
-    return {
-      success: false,
-      findings: parsedManifest.error.issues.map((issue): ValidationFindingV1 => ({
-        source: 'validation',
-        ruleId: 'dymod.manifest.schema',
-        ruleVersion: '1',
-        code: 'manifest_invalid',
-        severity: 'error',
-        message: issue.message,
-        locator: locatorForManifestPath(issue.path),
-        relatedLocators: [],
-      })),
-    };
-  }
-
-  const manifest = parsedManifest.data;
-  const version = dymodManifestContentVersion(manifest.payload);
-  return validateRelationships(
-    manifest,
-    entryDocuments,
-    (kind, document) => kind.signedDocument.parse(document, version),
-    (document, kind) => {
-      const parsed = dymodReplacementDocumentSchema(kind, version).safeParse(document);
-      return parsed.success ? { success: true, document: parsed.data } : { success: false, issues: parsed.error.issues };
-    },
-  );
-}
-
-/**
- * The signed entry documents an archive decoded: each addition's body with its
- * signed kind and content version, and each replacement's target and edits.
- */
-export type DecodedDymodEntryDocuments = Readonly<Record<string, DymodEntryDocumentV1 | DymodReplacementDocument>>;
-
-/** The archive has decoded each document with its signed kind, operation and content version. */
 export function validateDecodedManifestSemantics(
   manifest: DymodManifestWire,
   entryDocuments: DecodedDymodEntryDocuments,
-): ManifestSemanticValidationResult {
-  return validateRelationships(
-    manifest,
-    entryDocuments,
-    (kind, document) => kind.signedDocument.fromDecoded(document as DymodEntryDocumentV1),
-    (document) => ({ success: true, document: document as DymodReplacementDocument }),
-  );
-}
-
-type SignedKind = RulesEntryKind<DymodManifestWire['payload']['entries'][string]['type']>;
-
-type ReplacementDocumentRead =
-  | Readonly<{ success: true; document: DymodReplacementDocument }>
-  | Readonly<{ success: false; issues: readonly Readonly<{ path: readonly PropertyKey[]; message: string }>[] }>;
-
-function validateRelationships<Document>(
-  manifest: DymodManifestWire,
-  entryDocuments: Readonly<Record<string, Document>>,
-  readDocument: (
-    kind: SignedKind,
-    document: Document,
-  ) => ReturnType<SignedKind['signedDocument']['parse']>,
-  readReplacement: (document: Document, kind: DymodManifestWire['payload']['entries'][string]['type']) => ReplacementDocumentRead,
 ): ManifestSemanticValidationResult {
   const { payload } = manifest;
   const findings: ValidationFindingV1[] = [];
@@ -200,8 +135,8 @@ function validateRelationships<Document>(
       );
     }
 
-    const rawDocument = entryDocuments[entryId];
-    if (rawDocument === undefined) {
+    const document = entryDocuments[entryId];
+    if (document === undefined) {
       addIssue(
         'entry_document_missing',
         ['payload', 'entries', entryId],
@@ -214,18 +149,7 @@ function validateRelationships<Document>(
       // A replacement has no ordering slot, switch or local ID of its own:
       // its target keeps them. It patches an entry of another owner, which
       // its package depends on directly.
-      const replacement = readReplacement(rawDocument, index.type);
-      if (!replacement.success) {
-        for (const issue of replacement.issues) {
-          addIssue(
-            'entry_content_invalid',
-            ['entries', entryId, ...issue.path],
-            issue.message,
-          );
-        }
-        continue;
-      }
-      const owner = replacement.document.target.packageId;
+      const owner = (document as DymodReplacementDocument).target.packageId;
       const issue = replacementOwnerIssue(payload.package.id, owner, Object.hasOwn(payload.dependencies, owner));
       if (issue === 'self-target') {
         addIssue(
@@ -245,18 +169,8 @@ function validateRelationships<Document>(
 
     const kind = rulesEntryKind(index.type);
     entryIdsByOrdering.get(workshopEntryOrderingKey(index.type))?.push(entryId);
-    const document = readDocument(kind, rawDocument);
-    if (!document.success) {
-      for (const issue of document.issues) {
-        addIssue(
-          'entry_content_invalid',
-          ['entries', entryId, ...issue.path],
-          issue.message,
-        );
-      }
-      continue;
-    }
-    for (const [imageIndex, imageUrl] of document.imageUrls.entries()) {
+    const facts = kind.signedDocument.describe(document as DymodEntryDocumentV1);
+    for (const [imageIndex, imageUrl] of facts.imageUrls.entries()) {
       if (!assetIdByUrl.has(imageUrl)) {
         addIssue(
           'asset_reference_missing',
@@ -265,17 +179,17 @@ function validateRelationships<Document>(
         );
       }
     }
-    if (document.localId !== null && kind.signedDocument.localIdIssue !== null) {
-      if (localIds.has(document.localId)) {
+    if (facts.localId !== null && kind.signedDocument.localIdIssue !== null) {
+      if (localIds.has(facts.localId)) {
         addIssue(
           'entry_id_duplicate',
           ['entries', entryId, ...kind.signedDocument.localIdIssue.path],
           kind.signedDocument.localIdIssue.message,
         );
       }
-      localIds.add(document.localId);
+      localIds.add(facts.localId);
     }
-    if (index.defaultEnabled !== document.defaultEnabled) {
+    if (index.defaultEnabled !== facts.defaultEnabled) {
       addIssue(
         'entry_default_mismatch',
         ['payload', 'entries', entryId, 'defaultEnabled'],

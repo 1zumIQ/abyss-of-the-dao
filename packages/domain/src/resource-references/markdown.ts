@@ -13,10 +13,10 @@ import {
 import {
   inspectWorkshopMarkdownResources,
   mayHaveWorkshopMarkdownResources,
+  type WorkshopMarkdownResourceInspection,
 } from '@daoyuan/domain/dymod/resource-inspector';
 
 import type {
-  MarkdownResourceInspection,
   RewriteResourceReferencesInput,
   RewrittenResourceReferences,
   TransformMarkdownResourceReferencesInput,
@@ -50,8 +50,12 @@ function serializeMarkdown(tree: Root): string {
 
 export function inspectMarkdownResourceReferences(
   source: string,
-): MarkdownResourceInspection {
-  return inspectWorkshopMarkdownResources(source);
+): WorkshopMarkdownResourceInspection {
+  try {
+    return inspectWorkshopMarkdownResources(source);
+  } catch (error) {
+    throw new ResourceReferenceRewriteError('MARKDOWN_PARSE_FAILED', { cause: error });
+  }
 }
 
 export function transformMarkdownResourceReferences(

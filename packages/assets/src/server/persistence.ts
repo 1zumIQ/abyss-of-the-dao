@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
+import type { workshopPrivateImageObjects } from '@daoyuan/database/workshop/schema';
 import type {
   NormalizedPrivateImageMetadataV1,
   WorkshopImageErrorCode,
@@ -59,8 +61,8 @@ export type PersistedPrivateImageObject = Readonly<{
   sourceUploadIntentId: string;
   ownerProfileId: string;
   packageRecordId: string;
-  environment: 'preview' | 'production';
-  state: 'planned' | 'active' | 'pending_delete' | 'deleted';
+  environment: PackageReleaseEnvironment;
+  state: typeof workshopPrivateImageObjects.$inferSelect.state;
   pathname: ServerOwnedBlobPathname;
   blobUrl: string | null;
   etag: string | null;
@@ -76,7 +78,7 @@ export type UploadClaim = Readonly<{
   packageRecordId: string;
   draftId: string;
   privateObjectId: string;
-  environment: 'preview' | 'production';
+  environment: PackageReleaseEnvironment;
 }>;
 
 export type NormalizeImageClaim = UploadClaim & NormalizeImageAdmission & Readonly<{ kind: 'claimed' }>;
@@ -100,10 +102,6 @@ type AuthorizeImageNormalizationRecord = UploadIntentAddress & Readonly<{
 type RejectImageNormalizationRecord = UploadIntentAddress & Readonly<{
   rejectedAt: Date;
   gcOutboxId: string;
-}>;
-
-type RejectedImageNormalization = Readonly<{
-  gcOutboxId: string | null;
 }>;
 
 type ClaimImageNormalizationRecord = UploadIntentAddress & Readonly<{
@@ -143,7 +141,7 @@ type FailedImageNormalization = Readonly<{
 
 export type AttachImageRecord = Readonly<{
   actor: WorkshopActor;
-  environment: 'preview' | 'production';
+  environment: PackageReleaseEnvironment;
   draftId: string;
   uploadIntentId: string;
   expectedRevision: number;
@@ -176,7 +174,7 @@ export type PrivateImagePreviewDescriptor = ImagePreviewDescriptor & Readonly<{ 
 
 type GetPrivateImagePreviewRecord = Readonly<{
   actor: WorkshopActor;
-  environment: 'preview' | 'production';
+  environment: PackageReleaseEnvironment;
   privateObjectId: string;
 }>;
 
@@ -185,13 +183,13 @@ export type DraftAssetPreviewDescriptor = ImagePreviewDescriptor & Readonly<{ st
 
 type GetDraftAssetPreviewRecord = Readonly<{
   actor: WorkshopActor;
-  environment: 'preview' | 'production';
+  environment: PackageReleaseEnvironment;
   draftId: string;
   assetId: string;
 }>;
 
 export type ExpireUploadRecord = Readonly<{
-  environment: 'preview' | 'production';
+  environment: PackageReleaseEnvironment;
   uploadIntentId: string;
   now: Date;
   gcOutboxId: string;
@@ -203,7 +201,7 @@ export type ExpireUploadResult =
   | Readonly<{ status: 'not_due'; retryAt: Date }>;
 
 export type PrivateImageGcRecord = Readonly<{
-  environment: 'preview' | 'production';
+  environment: PackageReleaseEnvironment;
   privateObjectId: string;
   now: Date;
 }>;
@@ -234,7 +232,7 @@ export interface WorkshopImageNormalizationPersistence<Transaction> {
   rejectNormalization(
     transaction: Transaction,
     record: RejectImageNormalizationRecord,
-  ): Promise<WorkshopImagePersistenceResult<RejectedImageNormalization>>;
+  ): Promise<WorkshopImagePersistenceResult<null>>;
   claimNormalization(
     transaction: Transaction,
     record: ClaimImageNormalizationRecord,
@@ -340,7 +338,7 @@ export type AttachEntryContentRecord = UploadIntentAddress & Readonly<{
         regexId: string;
         metadata: WorkshopEntryResourceMetadata;
       }>
-    | Readonly<Extract<AttachEntryContentCommandV1['data']['operation'], { kind: 'replace' }>>;
+    | Readonly<Extract<AttachEntryContentCommandV1['operation'], { kind: 'replace' }>>;
   mutationFingerprint: string;
   attachedAt: Date;
   /** The script flag also governs attaching an already uploaded script. */

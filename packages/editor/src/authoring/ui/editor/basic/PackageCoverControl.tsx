@@ -34,7 +34,6 @@ import {
   deleteCover,
 } from '../../api/assets';
 import { draftAssetPreviewPath } from '../../api/asset-preview';
-import { uploadAndAttachImage } from '../../api/image-upload';
 import { presentAuthoringFailureNotice, presentDraftSaveMessage, type AuthoringFailureNotice } from '../../failures';
 import { formatBytes, pickImageFile, WORKSHOP_IMAGE_ACCEPT } from '../assets/asset-files';
 import { useDraftAssets } from '../use-draft-assets';
@@ -352,22 +351,17 @@ function EditablePackageCover({
       setMessage(null);
       yield* Effect.gen(function* () {
         const file = yield* awaitPort(readFile());
-        yield* awaitPort(controller.structural('attach_image', (expectedRevision) => runPromise(Effect.gen(function* () {
-          const outcome = yield* awaitPort(uploadAndAttachImage({
-            file,
-            draftId: initial.draftId,
-            expectedRevision,
-            operation: cover
-              ? { kind: 'replace', assetId: cover.assetId }
-              : {
-                  kind: 'create',
-                  label: translateCopy("packagecovercontrol.packageCover"),
-                  path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
-                },
-            onProgress: setProgress,
-          }));
-          return { revision: outcome.attached.revision };
-        }))));
+        yield* awaitPort(controller.attachImage({
+          file,
+          operation: cover
+            ? { kind: 'replace', assetId: cover.assetId }
+            : {
+                kind: 'create',
+                label: translateCopy("packagecovercontrol.packageCover"),
+                path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
+              },
+          onProgress: setProgress,
+        }));
         setMessageTone('success');
         setMessage({ messageKey: controller.readSnapshot().message
           ? 'packagecovercontrol.coverUpdatedRefreshFailed'
@@ -392,14 +386,11 @@ function EditablePackageCover({
       setMessage(null);
       setRemoveError(null);
       yield* Effect.gen(function* () {
-        yield* awaitPort(controller.structural('delete_draft_cover', (expectedRevision) => runPromise(Effect.gen(function* () {
-          const result = yield* awaitPort(deleteCover({
-            draftId: initial.draftId,
-            assetId: cover.assetId,
-            expectedRevision,
-          }));
-          return { revision: result.revision };
-        }))));
+        yield* awaitPort(controller.changeImage('delete_draft_cover', (expectedRevision) => deleteCover({
+          draftId: initial.draftId,
+          assetId: cover.assetId,
+          expectedRevision,
+        })));
         setRemoveOpen(false);
         setMessageTone('success');
         setMessage({ messageKey: controller.readSnapshot().message

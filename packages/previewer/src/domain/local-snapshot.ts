@@ -24,11 +24,7 @@ import {
   decodeBoundedLocalJsonBytes,
   isLocalJsonObject,
   isRecord,
-  readBoundedLocalJsonFile,
   type BoundedLocalJsonDocument,
-  type BrowserJsonFile,
-  type LocalJsonObject,
-  type LocalJsonResourceUsage,
 } from './bounded-json';
 import { LocalSnapshotDecodeError } from './errors';
 import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from './limits';
@@ -141,17 +137,6 @@ export type LocalCardProjectionV1 = Readonly<{
   scripts: readonly LocalScriptProjectionV1[];
 }>;
 
-type LocalSnapshotResourceUsageV1 =
-  Pick<LocalJsonResourceUsage, 'utf8Bytes'>
-  // Only file inputs inspect arbitrary JSON depth, nodes, and string sizes.
-  & Partial<Omit<LocalJsonResourceUsage, 'utf8Bytes'>>
-  & Readonly<{
-    worldbookEntries: number;
-    regexEntries: number;
-    scriptEntries: number;
-    localEntries: number;
-  }>;
-
 type LocalSnapshotEnvironmentV1 = Readonly<{
   runtime: WorkshopTavernEnvironmentV1['runtime'];
   extensions: readonly WorkshopTavernEnvironmentV1['extensions'][number][];
@@ -232,9 +217,7 @@ export type LocalSnapshotV1 = Readonly<{
   coverage: WorkshopTavernSnapshotCoverageV2;
   environment: LocalSnapshotEnvironmentV1;
   externalRegexes: readonly LocalExternalRegexV1[];
-  raw: LocalJsonObject;
   projection: LocalCardProjectionV1;
-  resourceUsage: LocalSnapshotResourceUsageV1;
   tavern: Readonly<{
     snapshotId: string;
     /** The captured Ledger, including the installed in-place replacements. */
@@ -443,13 +426,8 @@ function createSnapshot(document: BoundedLocalJsonDocument): LocalSnapshotV1 {
     regexes,
     scripts,
   });
-  const resourceUsage: LocalSnapshotResourceUsageV1 = Object.freeze({
-    ...document.resourceUsage,
-    ...counts,
-    scriptEntries,
-    localEntries,
-  });
-
+  // Projections refer to records of this document.
+  deepFreeze(document.value);
   return Object.freeze({
     scriptIssues: report?.unusableItems ?? [],
     format: 'sillytavern-character-card-json',
@@ -463,19 +441,11 @@ function createSnapshot(document: BoundedLocalJsonDocument): LocalSnapshotV1 {
       scriptExecution: null,
     }),
     externalRegexes: [],
-    raw: deepFreeze(document.value),
     projection,
-    resourceUsage,
     tavern: null,
   });
 }
 
 export function decodeLocalSnapshotBytes(bytes: Uint8Array): LocalSnapshotV1 {
   return createSnapshot(decodeBoundedLocalJsonBytes(bytes));
-}
-
-export async function decodeLocalSnapshotFile(
-  file: BrowserJsonFile,
-): Promise<LocalSnapshotV1> {
-  return createSnapshot(await readBoundedLocalJsonFile(file));
 }

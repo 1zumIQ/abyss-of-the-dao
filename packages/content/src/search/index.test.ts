@@ -11,7 +11,6 @@ import {
   catalogSearchManifestCodec,
   wikiEntryOfSearchKey,
   wikiEntrySearchKey,
-  wikiSearchHitReference,
 } from '@daoyuan/content/search';
 
 const hash = `sha256:${'a'.repeat(64)}`;
@@ -133,12 +132,4 @@ describe('Wiki entry search keys', () => {
     'names no entry for %s',
     (key) => expect(wikiEntryOfSearchKey(key)).toBeNull(),
   );
-
-  it('identifies a hit by its Dataset: number 241 is Lore in v51 and a character in v52', () => {
-    const lore = wikiSearchHitReference('builtin:v51', 'lore:241');
-    const character = wikiSearchHitReference('builtin:v52', 'character:241');
-    expect(lore).toEqual({ datasetId: 'builtin:v51', id: 'wiki:241', kind: 'lore' });
-    expect(character).toEqual({ datasetId: 'builtin:v52', id: 'wiki:241', kind: 'character' });
-    expect(wikiSearchHitReference('builtin:v52', 'fortune:241')).toBeNull();
-  });
 });

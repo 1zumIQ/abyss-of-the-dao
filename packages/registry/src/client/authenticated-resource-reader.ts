@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 
 import { runPromise } from '@daoyuan/effect-kit/run';
 import type { RequestFailureReason } from '@daoyuan/monitoring/request-failure';
+import { declaredLengthApplies } from '@daoyuan/workshop-client/response/declared-length';
 
 import { cancelResponseBodyBestEffort } from './bounded-response';
 
@@ -110,18 +111,11 @@ function assertAuthenticatedRepresentation(
   if (contentLength === null) return;
   if (!/^(?:0|[1-9][0-9]*)$/u.test(contentLength)) reject('content-length');
   const parsedContentLength = Number(contentLength);
-  const contentEncoding = response.headers.get('content-encoding')
-    ?.trim()
-    .toLowerCase();
   if (
     !Number.isSafeInteger(parsedContentLength)
     || (
-      (
-        contentEncoding === undefined
-        || contentEncoding === ''
-        || contentEncoding === 'identity'
-      )
-      && parsedContentLength !== resource.byteLength
+      parsedContentLength !== resource.byteLength
+      && declaredLengthApplies(response, parsedContentLength, resource.byteLength)
     )
   ) reject('content-length', Number.isSafeInteger(parsedContentLength) ? parsedContentLength : undefined);
 }

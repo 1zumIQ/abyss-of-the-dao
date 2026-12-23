@@ -2,7 +2,7 @@ import 'server-only';
 
 import { ZodError } from 'zod';
 
-import { readInterruption } from '@daoyuan/monitoring/failure-facts';
+import { ownValue, readInterruption } from '@daoyuan/monitoring/failure-facts';
 import { projectWorkshopError } from '@daoyuan/workshop-observability/failure';
 import type {
   SanitizedWorkshopError,
@@ -120,7 +120,7 @@ const CODE_CLASSIFICATIONS: Readonly<Record<string, WorkshopFailureClassificatio
 function classifyFailure(chain: readonly object[]): SafeFailureClassification {
   let connectFailed = false;
   for (const error of chain) {
-    const code: unknown = Object.getOwnPropertyDescriptor(error, 'code')?.value;
+    const code: unknown = ownValue(error, 'code');
     if (code === DATABASE_CONNECT_FAILED) {
       connectFailed = true;
       continue;

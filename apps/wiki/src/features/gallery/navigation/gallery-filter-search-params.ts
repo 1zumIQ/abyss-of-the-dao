@@ -54,10 +54,10 @@ export const galleryFilterSearchParams = {
 };
 
 type GalleryFilterSearchParams = typeof galleryFilterSearchParams;
-export type GalleryFilterKey = keyof GalleryFilterSearchParams;
+type GalleryFilterKey = keyof GalleryFilterSearchParams;
 export type GalleryFilterValues = inferParserType<GalleryFilterSearchParams>;
 
-export const GALLERY_FILTER_KEYS = Object.keys(galleryFilterSearchParams) as GalleryFilterKey[];
+const GALLERY_FILTER_KEYS = Object.keys(galleryFilterSearchParams) as GalleryFilterKey[];
 
 const GALLERY_FILTER_KEYS_KEPT_ON_RESET = new Set<GalleryFilterKey>(['sort', 'searchMode']);
 

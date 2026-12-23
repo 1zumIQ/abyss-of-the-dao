@@ -3,7 +3,7 @@ import { translate } from '@daoyuan/i18n/core';
 
 import useSWR from 'swr';
 
-import type { WorkshopAuthoringEditorRelationsV1 } from '@daoyuan/editor/authoring/domain';
+import type { AuthoringDraftRelationsValue } from '@daoyuan/domain/mod-content/draft';
 import { workshopDataMismatch } from '@daoyuan/workshop-client/data';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -15,10 +15,8 @@ import { useDraftCoordinatorSelector, useDraftSectionSnapshot } from '../../stat
 import { authoringDataKeys } from '../../data-keys';
 import { messages } from './messages';
 
-type RelationsValue = Pick<WorkshopAuthoringEditorRelationsV1, 'dependencies' | 'conflicts'>;
-
 export function useDraftRelations(draftId: string) {
-  const local = useDraftSectionSnapshot<RelationsValue>('relations');
+  const local = useDraftSectionSnapshot<AuthoringDraftRelationsValue>('relations');
   const revision = useDraftCoordinatorSelector((snapshot) => snapshot.revision);
   const read = useSWR(
     local ? null : authoringDataKeys.draftRelations(draftId, revision),

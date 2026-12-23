@@ -34,6 +34,5 @@ export default {
       forbiddenPackages: ['effect'],
     },
   ],
-  srcTopLevelRoots: ['packages/effect-kit/src'],
   strictSourceRoots: ['packages/effect-kit/src'],
 } satisfies WorkspaceBoundaries;

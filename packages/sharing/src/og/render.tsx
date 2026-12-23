@@ -4,7 +4,8 @@ import 'server-only';
 import * as Effect from 'effect/Effect';
 import React from 'react';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
-import { characterPrimaryPortraitFor, displayRealmLabel, normalizePortraitVariant } from '@daoyuan/content/character/domain';
+import { characterPrimaryPortraitFor, displayRealmLabel } from '@daoyuan/content/character/domain';
+import { normalizeTypography } from '@daoyuan/content/terms/markdown-text/typography';
 import { normalizeVersionKey, type VersionKey } from '@daoyuan/content/versioning';
 import {
   DEFAULT_LOCALE,
@@ -14,12 +15,12 @@ import {
   type MessageParameters,
 } from '@daoyuan/i18n/core';
 import {
-  DEFAULT_SHARE_REV,
+  SHARE_OG_IMAGE_SIZE,
   SHARE_OG_LOCALE_PARAM,
-  normalizeShareFragment,
   normalizeShareId,
-  normalizeShareMessage,
-  normalizeShareRev,
+  normalizeShareLandingPayload,
+  shareQueryPayload,
+  type ShareLandingPayload,
 } from '@daoyuan/sharing/domain';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -133,12 +134,14 @@ const DISCORD = {
   border: 'rgba(78, 80, 88, 0.72)',
 };
 
-const OG_WIDTH = 1200;
-const OG_HEIGHT = 630;
+const { width: OG_WIDTH, height: OG_HEIGHT } = SHARE_OG_IMAGE_SIZE;
 export const OG_FONT_NAME = 'Noto Sans SC';
 const OG_FONT_FAMILY = `"${OG_FONT_NAME}", Arial, sans-serif`;
 const OG_ACCENT_WIDTH = 10;
-const REV2_CHARACTER_IMAGE_RATIO = 512 / 768;
+/** The portrait beside a shared fragment fills the image's height at the portrait's own ratio. */
+const FRAGMENT_PORTRAIT_WIDTH = Math.round(OG_HEIGHT * (512 / 768));
+/** Pixels between two fragment lines, which fitting, measuring and drawing must agree on. */
+const FRAGMENT_LINE_GAP = Object.freeze({ context: 4, selected: 7 });
 const SELECTED_FRAGMENT_PADDING_Y = 13;
 const SELECTED_FRAGMENT_BORDER_WIDTH = 1;
 const FRAGMENT_MESSAGE_FONT_SIZE = 22;
@@ -235,19 +238,13 @@ function getOgMessageLayout(message: string): OgMessageLayout {
 }
 
 function getOgMessageMaxWidth(): number {
-  const portraitWidth = Math.round(OG_HEIGHT * REV2_CHARACTER_IMAGE_RATIO);
-  const rightPanelWidth = OG_WIDTH - OG_ACCENT_WIDTH - portraitWidth;
+  const rightPanelWidth = OG_WIDTH - OG_ACCENT_WIDTH - FRAGMENT_PORTRAIT_WIDTH;
   const rightPanelInnerWidth = rightPanelWidth - 28 * 2;
   return rightPanelInnerWidth - 4 - 18 * 2;
 }
 
 function cleanInlineMarkdown(text: string): string {
-  return text
-    .replace(/^#{1,6}\s+/, '')
-    .replace(/^>\s*/, '')
-    .replace(/^(?:[-*+]|\d+[.)])\s+/, '')
-    .replace(/!\[[^\]]*]\([^)]+\)/g, '')
-    .replace(/\[([^\]]+)]\([^)]+\)/g, '$1')
+  return replaceInlineLinks(stripBlockMarkdown(text))
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/__([^_]+)__/g, '$1')
     .replace(/`([^`]+)`/g, '$1')
@@ -255,28 +252,11 @@ function cleanInlineMarkdown(text: string): string {
     .trim();
 }
 
-function normalizeMarkdown(text: string): string {
-  if (!text) return text;
-  let normalized = text.replace(/[\u00A0\u3000]/g, ' ');
-
-  const lines = normalized.split('\n');
-  let minIndent = Infinity;
-  for (const line of lines) {
-    if (line.trim().length === 0) continue;
-    const match = line.match(/^([ \t]*)/);
-    if (match) {
-      const indentLength = match[1].length;
-      if (indentLength < minIndent) {
-        minIndent = indentLength;
-      }
-    }
-  }
-  if (minIndent > 0 && minIndent !== Infinity) {
-    const indentRegex = new RegExp(`^[ \\t]{${minIndent}}`, 'gm');
-    normalized = normalized.replace(indentRegex, '');
-  }
-  
-  return normalized.replace(/\*\*([^\n*]*[^\s\n*]+[^\n*]*)\*\*([\u4e00-\u9fa5a-zA-Z0-9])/g, '**$1** $2');
+/** Drops images and keeps only the label of a link. */
+function replaceInlineLinks(text: string): string {
+  return text
+    .replace(/!\[[^\]]*]\([^)]+\)/g, '')
+    .replace(/\[([^\]]+)]\([^)]+\)/g, '$1');
 }
 
 function stripBlockMarkdown(text: string): string {
@@ -320,10 +300,7 @@ function parseInlineMarkdownSegments(text: string): FragmentInlineSegment[] {
       }
 
       return {
-        text: part
-          .replace(/!\[[^\]]*]\([^)]+\)/g, '')
-          .replace(/\[([^\]]+)]\([^)]+\)/g, '$1')
-          .replace(/__([^_]+)__/g, '$1'),
+        text: replaceInlineLinks(part).replace(/__([^_]+)__/g, '$1'),
       };
     })
     .filter((segment) => segment.text.length > 0);
@@ -523,7 +500,7 @@ function fitSelectedLines(lines: FragmentLine[], contentBudgetHeight: number): F
   if (!lines.length || contentBudgetHeight <= 0) return [];
 
   const selected: FragmentLine[] = [];
-  const gap = 7;
+  const gap = FRAGMENT_LINE_GAP.selected;
   let remainingHeight = contentBudgetHeight;
 
   for (const line of lines) {
@@ -569,8 +546,8 @@ function getFragmentLines(
   sourceText?: string,
   selectedLimitOverride?: number,
 ): FragmentLine[] {
-  const selectedRawLines = normalizeMarkdown(fragment || placeholder)
-    .replace(/\r\n?/g, '\n')
+  // A share's fragment is stored with trimmed lines and LF breaks.
+  const selectedRawLines = normalizeTypography(fragment || placeholder)
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean);
@@ -623,7 +600,6 @@ function findFragmentContext(sourceText: string | undefined, fragment: string): 
     .map((raw) => ({ raw: raw.trim(), comparable: comparableFragmentLine(raw) }))
     .filter((line) => line.raw && line.comparable);
   const fragmentLines = fragment
-    .replace(/\r\n?/g, '\n')
     .split('\n')
     .map(comparableFragmentLine)
     .filter(Boolean);
@@ -675,23 +651,13 @@ function linesReferToSameFragment(fragmentLine: string, sourceLine: string): boo
   return shorter.length >= 4 && longer.includes(shorter);
 }
 
-function directOgPayload(query: URLSearchParams) {
-  const versionParam = query.get('version');
-  const version = normalizeVersionKey(versionParam);
-  if (!version) return versionParam ? 'Invalid version' : 'Version is required';
-
-  const name = query.get('name');
-  if (!name) return 'Name is required';
-
-  const fragment = normalizeShareFragment(query.get('fragment'));
-  return {
-    name,
-    version,
-    message: normalizeShareMessage(query.get('message')),
-    fragment,
-    portrait: normalizePortraitVariant(query.get('portrait')),
-    rev: fragment ? 2 : (normalizeShareRev(query.get('rev')) ?? DEFAULT_SHARE_REV),
-  };
+/** A direct image's payload, null for a blank name, or what its request lacks. */
+function directOgPayload(query: URLSearchParams): ShareLandingPayload | string | null {
+  const version = query.get('version');
+  if (!version) return 'Version is required';
+  if (!normalizeVersionKey(version)) return 'Invalid version';
+  if (!query.get('name')) return 'Name is required';
+  return normalizeShareLandingPayload(shareQueryPayload(query));
 }
 
 export function createShareOgHandler(options: ShareOgHandlerOptions) {
@@ -727,17 +693,13 @@ export function createShareOgHandler(options: ShareOgHandlerOptions) {
           );
         }
 
-        const stored = storedPayload ? yield* storedShare(storedPayload, findCharacter) : null;
-        if (stored?.kind === 'invalid-payload') return ogErrorResponse('Invalid share payload', 400);
-        if (stored?.kind === 'character-not-found') return ogErrorResponse('Character not found', 404);
-
-        const payload = stored?.payload ?? directOgPayload(query);
-        if (typeof payload === 'string') return ogErrorResponse(payload, 400);
-        const { version, name, message, fragment, portrait, rev } = payload;
-        const character = stored?.character ?? (yield* portStep(() => findCharacter(version, name)));
-        if (!character) {
-          return ogErrorResponse('Character not found', 404);
-        }
+        const direct = storedPayload ? null : directOgPayload(query);
+        if (typeof direct === 'string') return ogErrorResponse(direct, 400);
+        const subject = storedPayload
+          ? yield* storedShare(storedPayload, findCharacter)
+          : direct && { payload: direct, character: yield* portStep(() => findCharacter(direct.version, direct.name)) };
+        if (!subject?.character) return ogErrorResponse('Character not found', 404);
+        const { character, payload: { message, fragment, portrait, rev } } = subject;
 
         const imageUrl = characterPrimaryPortraitFor(character, portrait)?.og.url ?? '';
         const fullImageUrl = resolveImageUrl(origin, imageUrl);
@@ -1180,7 +1142,7 @@ function renderDiscordFragmentOg({
   const realmColor = getRealmColor(character.realmTier);
   const embedBorderColor = getGenderColor(character.gender);
   const messageLayout = getOgMessageLayout(message);
-  const portraitWidth = Math.round(OG_HEIGHT * REV2_CHARACTER_IMAGE_RATIO);
+  const portraitWidth = FRAGMENT_PORTRAIT_WIDTH;
   const selectedLimit = messageLayout.lineCount >= 3 ? 3 : 4;
   const contextVisualLineLimit = 3;
   const contextVisualLineHeight = 28;
@@ -1564,7 +1526,7 @@ function FragmentMarkdownBlocks({
         height: '100%',
         flexDirection: 'column',
         justifyContent: align === 'end' ? 'flex-end' : 'flex-start',
-        gap: tone === 'context' ? '4px' : '7px',
+        gap: `${FRAGMENT_LINE_GAP[tone]}px`,
         overflow: 'hidden',
       }}
     >
@@ -1779,7 +1741,7 @@ function getFragmentStackHeight(
 ): number {
   if (!lines.length) return 0;
 
-  const gap = tone === 'context' ? 4 : 7;
+  const gap = FRAGMENT_LINE_GAP[tone];
   const contentHeight = lines.reduce(
     (sum, line, index) => sum + getFragmentLineLayout(line, tone, index, line.visualLineLimit ?? maxLinesPerBlock).height,
     0

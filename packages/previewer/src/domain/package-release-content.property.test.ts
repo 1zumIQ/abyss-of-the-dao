@@ -108,8 +108,6 @@ function createState(entries: readonly EntryCase[]): LocalPreviewPackageContentS
       artifactSha256Prefix: HASH.slice(0, 16),
       artifactSha256: HASH,
       status: 'available',
-      analysisMode: 'full',
-      entryVerification: 'release-document-required',
       entries: claims,
       diagnostics: [],
     },

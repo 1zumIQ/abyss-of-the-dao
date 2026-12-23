@@ -13,9 +13,11 @@ import {
   type CSSProperties,
 } from 'react';
 
-import { ImageLightbox, type LightboxImage } from './ImageLightbox';
+import { getRootFontSize } from '@daoyuan/ui/grid-geometry';
+import { ImageLightbox, type LightboxImage } from '@daoyuan/ui/image-lightbox';
+import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
 
-export type ReleaseGalleryImage = LightboxImage & Readonly<{
+type ReleaseGalleryImage = LightboxImage & Readonly<{
   /** Thumbnail DOM anchor for exact deep-link scrolling. */
   anchorId?: string;
 }>;
@@ -30,13 +32,6 @@ const VIRTUALIZATION_THRESHOLD = 24;
 /** Estimated geometry matches release-content.css and is replaced by measured dimensions. */
 const GALLERY_GAP_REM = 0.75;
 const ESTIMATED_THUMB_WIDTH_REM = 10.75;
-
-function rootFontSize(): number {
-  if (typeof window === 'undefined') return 16;
-  return Number.parseFloat(
-    window.getComputedStyle(document.documentElement).fontSize,
-  ) || 16;
-}
 
 type GalleryItemStyle = CSSProperties & {
   '--virtual-item-start'?: string;
@@ -65,10 +60,10 @@ export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
     // SSR and the first unmeasured frame mount only the initial viewport window.
     initialRect: { width: 1024, height: 160 },
     getScrollElement: () => viewportRef.current,
-    estimateSize: () => ESTIMATED_THUMB_WIDTH_REM * rootFontSize(),
+    estimateSize: () => ESTIMATED_THUMB_WIDTH_REM * getRootFontSize(),
     overscan: 4,
     horizontal: true,
-    gap: GALLERY_GAP_REM * rootFontSize(),
+    gap: GALLERY_GAP_REM * getRootFontSize(),
   });
 
   const syncScrollState = useCallback(() => {
@@ -98,12 +93,9 @@ export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
   const scrollByViewport = (direction: -1 | 1) => {
     const viewport = viewportRef.current;
     if (!viewport) return;
-    const reducedMotion = window.matchMedia(
-      '(prefers-reduced-motion: reduce)',
-    ).matches;
     viewport.scrollBy({
       left: direction * viewport.clientWidth,
-      behavior: reducedMotion ? 'auto' : 'smooth',
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
     });
   };
 
@@ -202,6 +194,10 @@ export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
         </button>
       </div>
       <ImageLightbox
+        closeLabel={t('close_image_preview')}
+        describe={({ width, height }) => (
+          width !== undefined && height !== undefined ? `${width} × ${height}` : t('preview_image')
+        )}
         images={images}
         index={selectedIndex}
         onClose={() => setSelectedIndex(null)}

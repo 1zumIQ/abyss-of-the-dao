@@ -2,7 +2,6 @@ import type { ModuleRuntimeKind } from '../../tooling/verification/module-bounda
 import type { WorkspaceBoundaries } from '../../tooling/verification/module-boundaries/workspaces.ts';
 
 const dataKinds: Readonly<Record<string, ModuleRuntimeKind>> = {
-  './server': 'server',
   './server/catalog': 'server',
   './image-normalizer': 'server',
   './image-manifest': 'build',
@@ -42,6 +41,11 @@ export default {
     { id: 'generated.public', sourceRoot: 'packages/data/generated/public', runtimeKind: 'generated' },
   ],
   testSupportEntries: [
+    {
+      id: 'data.test.generated-catalog',
+      entryFile: 'packages/data/testing/generated-catalog.ts',
+      importPath: '@daoyuan/data/testing/generated-catalog',
+    },
     { id: 'data.test.search-assets', entryFile: 'packages/data/testing/search-assets.ts', importPath: '@daoyuan/data/testing/search-assets' },
     {
       id: 'data.test.wiki-dataset-store',
@@ -57,7 +61,7 @@ export default {
   allowedEdges: {
     'data.source-diff': ['schema.deep-freeze'],
     'data.version-definitions': ['content.versioning'],
-    'data.catalog-version-validation': ['data.version-definitions', 'data.paths', 'content.versioning', 'content.images'],
+    'data.catalog-version-validation': ['data.extraction-config', 'data.version-definitions', 'data.paths', 'content.versioning', 'content.images'],
     'data.card-file': ['data.paths', 'content.versioning'],
     'data.version-registration': ['data.paths', 'data.version-definitions'],
     'data.build': [
@@ -69,15 +73,18 @@ export default {
       'content.search',
       'content.versioning',
       'content.wiki-dataset',
+      'data.catalog-sources',
       'data.extraction-config',
+      'data.image-manifest',
       'data.paths',
       'data.source-json',
-      'effect-kit.run',
       'schema.canonical-json',
+      'schema.text',
       'schema.versioned-envelope',
       'search.build',
       'search.contracts',
       'search.document',
+      'search.resource',
       'effect-kit.ports',
     ],
     // The catalog build, which `build:data` runs and summary maintenance stages.
@@ -87,14 +94,16 @@ export default {
       'content.fortune.domain',
       'content.images',
       'content.lore.domain',
+      'content.search',
       'content.terms.index',
       'content.versioning',
       'data.artifacts',
       'data.build',
       'data.catalog-sources',
-      'data.extraction-config',
       'data.image-manifest',
+      'data.paths',
       'data.term-summaries',
+      'search.resource',
       'search.substring',
       'effect-kit.ports',
       'effect-kit.run',
@@ -107,12 +116,12 @@ export default {
       'data.paths',
       'schema.text',
       'schema.versioned-envelope',
+      'schema.canonical-json',
     ],
     'data.image-sync': [
       'content.images',
       'content.versioning',
       'data.build',
-      'data.extraction-config',
       'data.image-manifest',
       'data.image-normalizer',
       'data.image-normalizer-profile',
@@ -124,48 +133,42 @@ export default {
     'data.image-cleanup': ['data.build', 'data.image-manifest', 'data.paths', 'effect-kit.run', 'effect-kit.ports'],
     'data.image-index-snapshot': ['content.images'],
     'data.image-normalizer': ['effect-kit.ports', 'effect-kit.run'],
-    'data.versions.build': ['data.version-definitions', 'content.versioning'],
+    'data.versions.build': ['data.version-definitions', 'data.version-registration', 'content.versioning'],
     'data.paths': ['content.versioning'],
-    'data.server': [
-      'content.versioning',
-      'data.server-catalog',
-      'generated.catalog',
-      'data.artifacts',
-      'data.term-summaries.contract',
-      'effect-kit.ports',
-      'effect-kit.run',
-    ],
     'data.server-catalog': [
       'content.character.domain',
       'content.lore.domain',
       'content.versioning',
+      'content.wiki-dataset',
       'data.artifacts',
       'data.term-summaries.contract',
       'effect-kit.ports',
       'effect-kit.run',
     ],
-    // Published Wiki Datasets; never the generated catalog, which this reader replaces.
+    // Published Wiki Datasets; never the generated catalog they are produced from.
     'data.dataset-reader': [
       'content.versioning',
       'content.wiki-dataset',
       'data.artifacts',
       'data.server-catalog',
       'data.term-summaries.contract',
+      'schema.versioned-envelope',
       'effect-kit.ports',
       'effect-kit.run',
     ],
     'data.search': ['content.versioning', 'content.search', 'search.artifacts-provider', 'search.resource', 'search.contracts', 'effect-kit.ports', 'effect-kit.run'],
-    'generated.catalog': ['content.versioning'],
     'data.artifacts': ['content.versioning', 'content.character.domain', 'content.fortune.domain', 'content.lore.domain'],
     'data.search-metadata': ['content.versioning'],
     'data.term-summaries': [
       'data.artifacts',
+      'data.paths',
       'data.term-summaries.contract',
       'data.term-summaries.prompt',
       'content.versioning',
       'content.character.domain',
       'content.lore.domain',
       'content.terms.index',
+      'content.wiki-dataset',
     ],
     'data.term-summaries-generate': [
       'data.paths',
@@ -198,12 +201,12 @@ export default {
       'search.resource',
       'effect-kit.ports',
       'effect-kit.run',
+      'schema.canonical-json',
     ],
   },
   entryFamilies: {
     'i18n-core-entry-family': ['data.term-summaries.prompt'],
     'schema-entry-family': [
-      'data.server',
       'data.image-normalizer',
       'data.artifacts',
       'data.search-metadata',
@@ -215,7 +218,7 @@ export default {
     ],
   },
   entryClosures: [
-    // The Dataset reader survives the removal of the generated catalog loaders.
+    // The deployed Dataset reader reaches no build module and no generated file.
     {
       entry: 'data.dataset-reader',
       allowedRoots: [
@@ -229,6 +232,6 @@ export default {
       ],
     },
   ],
-  srcTopLevelRoots: ['packages/data/src', 'packages/data/generated'],
+  additionalSourceRoots: ['packages/data/generated'],
   strictSourceRoots: ['packages/data/src/server', 'packages/data/generated'],
 } satisfies WorkspaceBoundaries;

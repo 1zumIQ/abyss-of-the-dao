@@ -23,12 +23,10 @@ import {
 import {
   type TermSummaryFile,
   readTermSummaryFile,
-  termSummaryOutputPath,
   writeTermSummaryFile,
 } from '@daoyuan/data/term-summaries';
-import { generateTermSummaries } from '@daoyuan/data/term-summaries/generate';
-import { catalogDataPackageRoot } from '@daoyuan/data/paths';
-import { PREVIEW_DIAGNOSTICS_MARKER } from './script-loader-variant';
+import { catalogSeriesPath } from '@daoyuan/data/paths';
+import { PREVIEW_DIAGNOSTICS_MARKER } from '@daoyuan/terms-widget/loader/preview-diagnostics/marker';
 
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 
@@ -74,7 +72,7 @@ function makeStrictSummaryRoot(): string {
   const summaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-summary-strict-'));
   for (const version of PUBLISHED_VERSION_KEYS) {
     const source = readTermSummaryFile(
-      path.join(catalogDataPackageRoot, 'data', 'catalog', 'versions', version, 'term-summaries.json'),
+      catalogSeriesPath(version, 'term-summaries.json'),
     );
     const strictFile: TermSummaryFile = {
       ...source,
@@ -89,7 +87,7 @@ function makeStrictSummaryRoot(): string {
         },
       ])),
     };
-    const outputPath = termSummaryOutputPath(summaryRoot, version);
+    const outputPath = catalogSeriesPath(version, 'term-summaries.json', summaryRoot);
     writeTermSummaryFile(outputPath, strictFile);
   }
   return summaryRoot;
@@ -480,12 +478,13 @@ describe('buildScriptAssets', () => {
   it('rejects no-llm baseline summaries by default', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
     const baselineSummaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-summary-baseline-'));
+    fs.cpSync(summaryRoot, baselineSummaryRoot, { recursive: true });
+    const summaryPath = catalogSeriesPath(TERM_INDEX_LATEST_VERSION_KEY, 'term-summaries.json', baselineSummaryRoot);
+    const summaryFile = readTermSummaryFile(summaryPath);
+    summaryFile.records[Object.keys(summaryFile.records)[0]].generatedBy = 'no-llm-baseline';
+    writeTermSummaryFile(summaryPath, summaryFile);
 
     try {
-      await generateTermSummaries({
-        noLlm: true,
-        outputRoot: baselineSummaryRoot,
-      });
 
       await expect(buildScriptAssets({
         outputRoot,
@@ -502,9 +501,10 @@ describe('buildScriptAssets', () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
     const staleSummaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-summary-stale-'));
     fs.cpSync(summaryRoot, staleSummaryRoot, { recursive: true });
-    const summaryPath = termSummaryOutputPath(
-      staleSummaryRoot,
+    const summaryPath = catalogSeriesPath(
       TERM_INDEX_LATEST_VERSION_KEY,
+      'term-summaries.json',
+      staleSummaryRoot,
     );
     const summaryFile = readTermSummaryFile(summaryPath);
     const firstRecordId = Object.keys(summaryFile.records)[0];

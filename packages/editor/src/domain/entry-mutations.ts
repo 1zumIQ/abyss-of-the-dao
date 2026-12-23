@@ -44,6 +44,7 @@ import {
   WORKSHOP_ENTRY_ORDERING_KEYS,
   workshopEntryLocalId,
   workshopEntryOrderingKey,
+  worldbookRecursionDisabled,
   type WorkshopEntityEntryKind,
   type WorkshopEntryOrderingKey,
 } from '@daoyuan/domain/entry-content/facts';
@@ -55,21 +56,19 @@ import {
   WorkshopAuthoringError,
   savedAuthoringDraftSchemaV1,
   draftMutationBodySchemaV1,
-  draftMutationAddressSchemaV1,
-  workshopDraftLocatorSchema,
-  workshopDraftEntryLocatorSchema,
+  type OnDraft,
+  type workshopDraftEntryLocatorSchema,
 } from './contracts';
 import { isAddedEntityEntry, isAddedEntry } from './entry-operations';
 import {
-  tavernJsonImportEntryCandidateSchemaV1,
   tavernJsonImportModeSchemaV1,
-  type TavernJsonImportEntryCandidateV2,
   type TavernJsonImportModeV1,
 } from './tavern-json-import';
 import {
   editorEntryKind,
   editorImportCandidateSchemaAt,
   type DraftEntryIdentityFactory,
+  type EditorImportCandidate,
 } from '@daoyuan/editor/domain/kinds';
 
 /**
@@ -104,8 +103,6 @@ function requireInlineEntry(entry: { type: WorkshopEntryKind }): asserts entry i
     );
   }
 }
-
-const draftAddressShape = workshopDraftLocatorSchema.shape;
 
 const createEntityEntryDataSchemaV1 = draftMutationBodySchemaV1.extend({
   type: workshopEntityEntryKindSchemaAt(1),
@@ -169,25 +166,6 @@ export const createDraftEntryBodySchema = z.union([
   createDraftEntryBodySchemaV3,
 ]);
 
-export const createDraftEntryCommandSchema = z.union([
-  createEnvelopeSchema(WorkshopAuthoringEntryCommandSchemaVersion, replacementData.extend(draftAddressShape)),
-  createEnvelopeSchema(
-    WorkshopAuthoringCommandSchemaVersion,
-    z.discriminatedUnion('type', [
-      createEntityEntryDataSchemaV1.extend(draftAddressShape),
-      createRegexEntryDataSchemaV1.extend(draftAddressShape),
-    ]),
-  ),
-  createEnvelopeSchema(
-    WorkshopAuthoringEntryCommandSchemaVersionV2,
-    byWorkshopEntryContentVersion((version) => createDraftEntryDataSchemaAt(version).safeExtend(draftAddressShape)),
-  ),
-  createEnvelopeSchema(
-    WorkshopAuthoringEntryCommandSchemaVersion,
-    byWorkshopEntryContentVersion((version) => createInlineDraftEntryDataSchemaAt(version).safeExtend(draftAddressShape)),
-  ),
-]);
-
 const updateDraftEntryBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
   entry: draftEntrySchemaV1,
 });
@@ -220,24 +198,6 @@ export const updateDraftEntryBodySchema = z.union([
   ),
 ]);
 
-const entryAddressShape = workshopDraftEntryLocatorSchema.shape;
-
-export const updateDraftEntryCommandSchema = z.union([
-  createEnvelopeSchema(WorkshopAuthoringEntryCommandSchemaVersion, replacementData.extend(entryAddressShape)),
-  createEnvelopeSchema(
-    WorkshopAuthoringCommandSchemaVersion,
-    updateDraftEntryBodyDataSchemaV1.extend(entryAddressShape),
-  ),
-  createEnvelopeSchema(
-    WorkshopAuthoringEntryCommandSchemaVersionV2,
-    byWorkshopEntryContentVersion((version) => updateDraftEntryDataSchemaAt(version).safeExtend(entryAddressShape)),
-  ),
-  createEnvelopeSchema(
-    WorkshopAuthoringEntryCommandSchemaVersion,
-    byWorkshopEntryContentVersion((version) => updateInlineDraftEntryDataSchemaAt(version).safeExtend(entryAddressShape)),
-  ),
-]);
-
 /**
  * A Regex/script name while it is a Draft: the same text a Draft reference
  * admits, so a saved or imported name can always be saved again. Submission
@@ -259,11 +219,6 @@ export const updateDraftEntryMetadataBodySchemaV3 = createEnvelopeSchema(
   updateDraftEntryMetadataDataSchemaV3,
 );
 
-export const updateDraftEntryMetadataCommandSchemaV3 = createEnvelopeSchema(
-  WorkshopAuthoringEntryCommandSchemaVersion,
-  updateDraftEntryMetadataDataSchemaV3.safeExtend(entryAddressShape),
-);
-
 const convertDraftEntryBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
   targetType: workshopEntityEntryKindSchemaAt(1),
 });
@@ -273,19 +228,9 @@ export const convertDraftEntryBodySchemaV1 = createEnvelopeSchema(
   convertDraftEntryBodyDataSchemaV1,
 );
 
-export const convertDraftEntryCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  convertDraftEntryBodyDataSchemaV1.extend(entryAddressShape),
-);
-
 export const deleteDraftEntryBodySchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
   draftMutationBodySchemaV1,
-);
-
-export const deleteDraftEntryCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  draftMutationAddressSchemaV1.extend({ entryId: entryIdSchema }),
 );
 
 const deleteDraftEntriesBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
@@ -300,19 +245,9 @@ export const deleteDraftEntriesBodySchemaV1 = createEnvelopeSchema(
   deleteDraftEntriesBodyDataSchemaV1,
 );
 
-export const deleteDraftEntriesCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  deleteDraftEntriesBodyDataSchemaV1.extend(draftAddressShape),
-);
-
 export const disableEntryRecursionBodySchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
   draftMutationBodySchemaV1,
-);
-
-export const disableEntryRecursionCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  draftMutationAddressSchemaV1,
 );
 
 const reorderDraftEntriesBodyDataSchemaV1 = draftMutationBodySchemaV1.extend(workshopEntryOrderingShapeAt(1));
@@ -335,22 +270,9 @@ export const reorderDraftEntriesBodySchema = z.union([
   )),
 ]);
 
-export const reorderDraftEntriesCommandSchema = z.union([
-  createEnvelopeSchema(
-    WorkshopAuthoringCommandSchemaVersion,
-    reorderDraftEntriesBodyDataSchemaV1.extend(draftAddressShape),
-  ),
-  ...[WorkshopAuthoringEntryCommandSchemaVersionV2, WorkshopAuthoringEntryCommandSchemaVersion].map((schemaVersion) => (
-    createEnvelopeSchema(
-      schemaVersion,
-      byWorkshopEntryContentVersion((version) => reorderDraftEntriesDataSchemaAt(version).extend(draftAddressShape)),
-    )
-  )),
-]);
-
 const importDraftEntriesBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
   mode: tavernJsonImportModeSchemaV1,
-  entries: z.array(tavernJsonImportEntryCandidateSchemaV1)
+  entries: z.array(editorImportCandidateSchemaAt(1))
     .min(1)
     .max(WORKSHOP_LOCAL_JSON_MAX_ENTRIES),
 });
@@ -414,34 +336,20 @@ export const importDraftEntriesBodySchema = z.union([
   ),
 ]);
 
-export const importDraftEntriesCommandSchema = z.union([
-  createEnvelopeSchema(
-    WorkshopAuthoringCommandSchemaVersion,
-    importDraftEntriesBodyDataSchemaV1.extend(draftAddressShape),
-  ),
-  createEnvelopeSchema(
-    WorkshopAuthoringEntryCommandSchemaVersionV2,
-    byWorkshopEntryContentVersion((version) => importDraftEntriesDataSchemaAt(version).safeExtend(draftAddressShape)),
-  ),
-  createEnvelopeSchema(
-    WorkshopAuthoringEntryCommandSchemaVersion,
-    byWorkshopEntryContentVersion((version) => importInlineDraftEntriesDataSchemaAt(version).safeExtend(draftAddressShape)),
-  ),
-]);
-
 export const createdDraftEntrySchemaV1 = savedAuthoringDraftSchemaV1.extend({
   entryId: entryIdSchema,
 });
 
-export type CreateDraftEntryCommand = z.infer<typeof createDraftEntryCommandSchema>;
-export type UpdateDraftEntryCommand = z.infer<typeof updateDraftEntryCommandSchema>;
-export type ConvertDraftEntryCommandV1 = z.infer<typeof convertDraftEntryCommandSchemaV1>;
-export type DeleteDraftEntryCommandV1 = z.infer<typeof deleteDraftEntryCommandSchemaV1>;
-export type DeleteDraftEntriesCommandV1 = z.infer<typeof deleteDraftEntriesCommandSchemaV1>;
-export type DisableEntryRecursionCommandV1 = z.infer<typeof disableEntryRecursionCommandSchemaV1>;
-export type ReorderDraftEntriesCommand = z.infer<typeof reorderDraftEntriesCommandSchema>;
-export type ImportDraftEntriesCommand = z.infer<typeof importDraftEntriesCommandSchema>;
-export type UpdateDraftEntryMetadataCommandV3 = z.infer<typeof updateDraftEntryMetadataCommandSchemaV3>;
+type EntryLocator = z.infer<typeof workshopDraftEntryLocatorSchema>;
+export type CreateDraftEntryCommand = OnDraft<typeof createDraftEntryBodySchema>;
+export type UpdateDraftEntryCommand = OnDraft<typeof updateDraftEntryBodySchema, EntryLocator>;
+export type ConvertDraftEntryCommandV1 = OnDraft<typeof convertDraftEntryBodySchemaV1, EntryLocator>;
+export type DeleteDraftEntryCommandV1 = OnDraft<typeof deleteDraftEntryBodySchemaV1, EntryLocator>;
+export type DeleteDraftEntriesCommandV1 = OnDraft<typeof deleteDraftEntriesBodySchemaV1>;
+export type DisableEntryRecursionCommandV1 = OnDraft<typeof disableEntryRecursionBodySchemaV1>;
+export type ReorderDraftEntriesCommand = OnDraft<typeof reorderDraftEntriesBodySchema>;
+export type ImportDraftEntriesCommand = OnDraft<typeof importDraftEntriesBodySchema>;
+export type UpdateDraftEntryMetadataCommandV3 = OnDraft<typeof updateDraftEntryMetadataBodySchemaV3, EntryLocator>;
 export type CreatedDraftEntry = z.infer<typeof createdDraftEntrySchemaV1>;
 
 type ImportedDraftEntries = Readonly<{
@@ -454,7 +362,7 @@ export function importDraftEntries(
   current: ReadonlyAuthoringDraftData,
   input: Readonly<{
     mode: TavernJsonImportModeV1;
-    entries: readonly TavernJsonImportEntryCandidateV2[];
+    entries: readonly EditorImportCandidate[];
   }>,
   identities: DraftEntryIdentityFactory,
 ): ImportedDraftEntries {
@@ -525,8 +433,7 @@ export function withDerivedEntryFields<Entry extends WorkshopDraftEntry>(entry: 
  */
 export function withEntryRecursionDisabled<Entry extends WorkshopDraftEntry | AuthoringDraftEntry>(entry: Entry): Entry {
   if (!isAddedEntityEntry(entry)) return entry;
-  const { exclude_recursion, prevent_recursion } = entry.content.worldbook.extensions;
-  if (exclude_recursion === true && prevent_recursion === true) return entry;
+  if (worldbookRecursionDisabled(entry.content.worldbook.extensions)) return entry;
   return {
     ...entry,
     content: {

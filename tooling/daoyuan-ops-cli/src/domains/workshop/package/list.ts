@@ -5,7 +5,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { defineOperation } from '../../../kernel/operation';
 import { workshopPackageListContract } from '../package-contract';
 import { readAuthoringPackages, readPackageList } from '../package-client';
-import { operatorClient } from '../stages';
+import { operatorClient } from '../../auth/operator-client';
 import { step } from '../../../kernel/step';
 
 export default defineOperation(workshopPackageListContract, Effect.fn('ops-cli.workshop.package.list')(function* (input, context) {

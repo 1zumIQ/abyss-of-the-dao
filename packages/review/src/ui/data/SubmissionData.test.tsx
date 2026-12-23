@@ -716,6 +716,47 @@ describe('SubmissionData rejected feedback navigation', () => {
     expect(content).toContainElement(document.activeElement as HTMLElement);
   });
 
+  describe('with more than one page', () => {
+    const [firstItem] = sections.feedback.items;
+    const secondPageMessage = 'Revise the hundred and first location.';
+    const previousPage = shell('pagerlabels.previousPage');
+    const nextPage = shell('pagerlabels.nextPage');
+
+    beforeEach(() => {
+      const path = `${apiRoot(submissionId)}/section?section=feedback`;
+      api.ok('GET', path, 3, { ...sections.feedback, total: 101, nextOffset: 100 })
+        .ok('GET', `${path}&offset=100`, 3, {
+          kind: 'feedback',
+          items: [{ ...firstItem, feedbackId: '01890d57-02d8-7cc1-98a1-123456789a12', message: secondPageMessage }],
+          total: 101,
+          nextOffset: null,
+        });
+    });
+
+    it('reads the next page of feedback and returns to the first', async () => {
+      renderSubmission();
+      await contentLoaded();
+      const workspace = openWorkspace();
+      expect(await within(workspace).findByText(firstItem.message)).toBeVisible();
+
+      fireEvent.click(within(workspace).getByRole('button', { name: nextPage }));
+      expect(await within(workspace).findByText(secondPageMessage)).toBeVisible();
+      expect(within(workspace).queryByText(firstItem.message)).not.toBeInTheDocument();
+
+      fireEvent.click(within(workspace).getByRole('button', { name: previousPage }));
+      expect(await within(workspace).findByText(firstItem.message)).toBeVisible();
+    });
+
+    it('opens the page a feedback deep link names', async () => {
+      renderSubmission({ initialSectionQuery: { kind: 'feedback', offset: 100 } });
+
+      const workspace = await screen.findByRole('dialog', { name: workspaceName });
+
+      expect(await within(workspace).findByText(secondPageMessage)).toBeVisible();
+      expect(within(workspace).getByRole('button', { name: previousPage })).toBeEnabled();
+    });
+  });
+
   it('keeps relation feedback inside the open workspace', async () => {
     renderSubmission();
     await contentLoaded();

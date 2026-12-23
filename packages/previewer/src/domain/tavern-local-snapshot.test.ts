@@ -1,18 +1,12 @@
-import { emptyTavernSnapshot } from '../../testing/tavern-snapshot';
+import { createLocalSnapshotFromWorkshopTavern, emptyTavernSnapshot } from '../../testing/tavern-snapshot';
 import { describe, expect, it } from 'vitest';
-import {
-  decodeWorkshopTavernSnapshotBytes,
-  encodeWorkshopTavernSnapshotBytesV3,
-  encodeWorkshopTavernSnapshotBytes,
-  normalizeWorkshopTavernSnapshot,
-} from '@daoyuan/domain/tavern';
-import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
+import { decodeWorkshopTavernSnapshotBytes, normalizeWorkshopTavernSnapshot } from '@daoyuan/domain/tavern';
+import { encodeWorkshopTavernSnapshotBytesV3 } from '@daoyuan/domain/tavern/testing/snapshot-writers';
 import { observeTavernHelperScriptTreesV1 } from '@daoyuan/domain/tavern/helper-script';
 
 import { decodeLocalSnapshotBytes } from './local-snapshot';
 import {
   createLocalSnapshotFromVerifiedWorkshopTavern,
-  createLocalSnapshotFromWorkshopTavern,
 } from './tavern-local-snapshot';
 
 const regexId = '123e4567-e89b-42d3-a456-426614174000';
@@ -119,20 +113,12 @@ function snapshot() {
 }
 
 describe('Workshop Tavern local snapshot projection', () => {
-  it('records the actual historical transfer bytes after canonical decoding', () => {
-    const bytes = encodeWorkshopTavernSnapshotBytesV3(snapshot());
+  it('projects a capture decoded from its historical transfer bytes', () => {
     const local = createLocalSnapshotFromVerifiedWorkshopTavern(
-      decodeWorkshopTavernSnapshotBytes(bytes),
-      bytes.byteLength,
+      decodeWorkshopTavernSnapshotBytes(encodeWorkshopTavernSnapshotBytesV3(snapshot())),
     );
 
-    expect(local.resourceUsage).toEqual({
-      utf8Bytes: bytes.byteLength,
-      worldbookEntries: 1,
-      regexEntries: 1,
-      scriptEntries: 0,
-      localEntries: 2,
-    });
+    expect(local.projection).toEqual(createLocalSnapshotFromWorkshopTavern(snapshot()).projection);
   });
 
   it('projects a rich 3,500-entry snapshot without applying arbitrary JSON node limits', () => {
@@ -148,14 +134,6 @@ describe('Workshop Tavern local snapshot projection', () => {
 
     expect(local.projection.worldbooks).toHaveLength(3_500);
     expect(local.projection.worldbooks[3_499]?.locator?.sourceId).toBe(3_499);
-    expect(local.resourceUsage).toEqual({
-      // The current encoding of the normalized snapshot.
-      utf8Bytes: encodeWorkshopTavernSnapshotBytes(normalizeWorkshopTavernSnapshot(input)).byteLength,
-      worldbookEntries: 3_500,
-      regexEntries: 1,
-      scriptEntries: 0,
-      localEntries: 3_501,
-    });
   });
 
   it('accepts a snapshot above the former 64 MiB ceiling through the unknown snapshot entry', () => {
@@ -169,27 +147,10 @@ describe('Workshop Tavern local snapshot projection', () => {
 
     const local = createLocalSnapshotFromWorkshopTavern(input);
 
-    expect(local.resourceUsage.utf8Bytes).toBeGreaterThan(64 * 1_024 * 1_024);
     expect(local.projection.worldbooks).toHaveLength(24);
     expect(local.projection.worldbooks[23]?.contentIdentity.value).toMatchObject({
       content: { content: '中'.repeat(1_024 * 1_024) },
     });
-  });
-
-  it('rejects an unknown snapshot whose canonical bytes exceed the Tavern budget', () => {
-    const input = snapshot();
-    const template = input.worldbookEntries[0]!;
-    const content = '中'.repeat(1_024 * 1_024);
-    const entries = Math.floor(WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes / new TextEncoder().encode(content).byteLength) + 1;
-    input.worldbookEntries = Array.from({ length: entries }, (_, index) => ({
-      ...template,
-      sourceId: `source_oversized_${index}`,
-      entry: { ...template.entry, uid: index, content },
-    }));
-
-    expect(() => createLocalSnapshotFromWorkshopTavern(input)).toThrowError(
-      expect.objectContaining({ resource: 'snapshotBytes', limit: WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes }),
-    );
   });
 
   it('validates the current text and combined-entry limits on unknown snapshots', () => {
@@ -266,24 +227,6 @@ describe('Workshop Tavern local snapshot projection', () => {
       sourceId: 'regex-source_0123456789',
       managed: null,
     }]);
-    expect(JSON.stringify(local.raw)).not.toContain('snapshot_0123456789');
-    expect(JSON.stringify(local.raw)).not.toContain('source_0123456789');
-    expect(local.raw).toMatchObject({
-      data: {
-        character_book: {
-          entries: [{
-            extensions: {
-              group: '欧阳灵',
-              outlet_name: '剧情出口',
-              match_scenario: true,
-            },
-          }],
-        },
-        extensions: {
-          regex_scripts: [{ substituteRegex: 2 }],
-        },
-      },
-    });
   });
 
   it('reads a historical component selection as nothing and keeps every native switch', () => {
@@ -429,7 +372,7 @@ describe('Workshop Tavern local snapshot projection', () => {
     }]);
   });
 
-  it('preserves safe controller diagnostics outside the compatibility body', () => {
+  it('preserves safe controller diagnostics beside the projection', () => {
     const local = createLocalSnapshotFromWorkshopTavern({
       ...snapshot(),
       diagnostics: [{ code: 'ownership-ambiguous' as const }],
@@ -438,7 +381,6 @@ describe('Workshop Tavern local snapshot projection', () => {
     expect(local.tavern?.diagnostics).toEqual([{
       code: 'ownership-ambiguous',
     }]);
-    expect(JSON.stringify(local.raw)).not.toContain('ownership-ambiguous');
   });
 
   it('fails closed on arbitrary snapshot fields', () => {

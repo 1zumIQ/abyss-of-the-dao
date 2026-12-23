@@ -1,6 +1,6 @@
-import type { ScriptChannel } from '../release/script-release-manifest';
+import { PREVIEW_DIAGNOSTICS_MARKER } from '@daoyuan/terms-widget/loader/preview-diagnostics/marker';
 
-export const PREVIEW_DIAGNOSTICS_MARKER = 'data-daoyuan-term-preview-diagnostics';
+import { SCRIPT_BUNDLES, type ScriptChannel } from '../release/script-release-manifest';
 
 type ScriptLoaderVariantFile = {
   relativePath: string;
@@ -12,8 +12,8 @@ export function assertTermWidgetLoaderVariant(
   files: readonly ScriptLoaderVariantFile[],
 ): void {
   const loaders = files.filter(({ relativePath }) => (
-    relativePath === 'daoyuan-term-widget.js'
-    || relativePath === 'daoyuan-term-widget.min.js'
+    relativePath === SCRIPT_BUNDLES.loader
+    || relativePath === SCRIPT_BUNDLES.loaderMin
   ));
   if (loaders.length !== 2) {
     throw new Error(`Expected readable and minified Term Widget loaders, received ${loaders.length}.`);

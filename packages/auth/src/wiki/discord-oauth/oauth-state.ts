@@ -5,6 +5,9 @@ import {
   createCurrentVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import {
+  authRequestIdSchema,
+  authSurfaceSchema,
+  authTokenIssuer,
   boundDpopAttemptCodec,
   daoyuanWikiLegalVersionSchema,
   externalAuthAttemptIdSchema,
@@ -16,26 +19,27 @@ import { z } from 'zod';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { OAUTH_STATE_TTL_SECONDS } from '@daoyuan/auth/session/config';
 
 export const OAUTH_STATE_SCHEMA_VERSION = 5 as const;
 export const OAUTH_STATE_AUDIENCE = 'daoyuan-discord-oauth-state';
 
-const oauthStateIdSchema = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/u);
+export const oauthStateIdSchema = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/u);
 const oauthStateBaseSchema = z.object({
   state: oauthStateIdSchema,
   verifier: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/u),
-  surface: z.enum(['settings', 'prompt', 'embed']),
+  surface: authSurfaceSchema,
   returnTo: z.string(),
   legalVersion: daoyuanWikiLegalVersionSchema,
 });
 const oauthStateValueSchema = z.discriminatedUnion('mode', [
   oauthStateBaseSchema.extend({
     mode: z.literal('popup'),
-    requestId: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/u).optional(),
+    requestId: authRequestIdSchema.optional(),
   }).strict(),
   oauthStateBaseSchema.extend({
     mode: z.literal('redirect'),
-    requestId: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/u).optional(),
+    requestId: authRequestIdSchema.optional(),
   }).strict(),
   oauthStateBaseSchema.extend({
     surface: z.literal('embed'),
@@ -67,8 +71,6 @@ function randomBase64Url(bytes: number): string {
   return randomBytes(bytes).toString('base64url');
 }
 
-export { normalizeAuthReturnTo } from '@daoyuan/auth/contracts';
-
 export function createPkcePair(): { verifier: string; challenge: string } {
   const verifier = randomBase64Url(48);
   const challenge = createHash('sha256').update(verifier, 'ascii').digest('base64url');
@@ -86,10 +88,10 @@ export const createOAuthState = Effect.fn('auth.create-oauth-state')(function* (
   const encryptionKey = new Uint8Array(config.sessionSecret);
   const token = yield* portStep(() => new EncryptJWT(oauthStateCodec.encode(value))
     .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'daoyuan-oauth-state+jwe' })
-    .setIssuer(`daoyuan:${config.environment}`)
+    .setIssuer(authTokenIssuer(config.environment))
     .setAudience(OAUTH_STATE_AUDIENCE)
     .setIssuedAt(issuedAt)
-    .setExpirationTime(issuedAt + 10 * 60)
+    .setExpirationTime(issuedAt + OAUTH_STATE_TTL_SECONDS)
     .encrypt(encryptionKey));
   return { value, token };
 });
@@ -100,14 +102,14 @@ export const decryptOAuthState = Effect.fn('auth.decrypt-oauth-state')(function*
   now: Date = new Date(),
 ): Effect.fn.Return<OAuthState, unknown> {
   const { payload, protectedHeader } = yield* portStep(() => jwtDecrypt(token, new Uint8Array(config.sessionSecret), {
-    issuer: `daoyuan:${config.environment}`,
+    issuer: authTokenIssuer(config.environment),
     audience: OAUTH_STATE_AUDIENCE,
     currentDate: now,
     clockTolerance: 1,
   }));
   if (protectedHeader.typ !== 'daoyuan-oauth-state+jwe') return yield* Effect.fail(new Error('Invalid OAuth state'));
   const state = yield* Effect.try({ try: () => oauthStateCodec.decode(payload).data, catch: (cause) => cause });
-  if (normalizeAuthReturnTo(state.returnTo, config.authOrigin) !== state.returnTo) {
+  if (normalizeAuthReturnTo(state.returnTo) !== state.returnTo) {
     return yield* Effect.fail(new Error('Invalid OAuth state'));
   }
   return state;

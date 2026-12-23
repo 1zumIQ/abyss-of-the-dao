@@ -3,7 +3,7 @@ import { CURRENT_WORKSHOP_ENTRY_BODY_VERSION } from '@daoyuan/domain/entry-conte
 import {
   WORKSHOP_ENTRY_CONTENT_MAX_BYTES,
   parseEntryContentResource,
-  seedWorkshopEntryResourceMetadata,
+  workshopEntryResourceMetadata,
   type WorkshopEntryResourceKind,
   type WorkshopEntryResourceMetadata,
 } from '@daoyuan/domain/entry-content/resource';
@@ -64,6 +64,6 @@ export const prepareWorkshopEntryContentResource = promiseFunction(Effect.fn('ed
     canonicalBytes,
     contentVersion: resource.contentVersion,
     // The native Regex ID is an import value; a missing one gets a managed ID.
-    seed: Object.freeze({ ...seedWorkshopEntryResourceMetadata(resource), localId: imported.sourceId }),
+    seed: Object.freeze({ ...workshopEntryResourceMetadata(resource), localId: imported.sourceId }),
   });
 }));

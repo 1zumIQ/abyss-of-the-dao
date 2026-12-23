@@ -112,7 +112,6 @@
 
   .c-catalog-loading__reader-content--fortune .c-catalog-loading__tiles {
     grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
-    gap: 0.625rem;
   }
 
   .c-catalog-loading__reader-content--lore .c-catalog-loading__tiles {

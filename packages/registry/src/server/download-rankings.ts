@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import { LIVE_STATS_FRESHNESS_MS, liveStatsTtlSeconds } from '@daoyuan/cache/live-stats';
 import type { RuntimeCache } from '@daoyuan/cache/contracts';
 import * as Effect from 'effect/Effect';
@@ -9,6 +10,7 @@ import { runServerEffect, withFailurePhase } from '@daoyuan/monitoring/effect';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
+  DownloadRankingMaxPageSize,
   PackageDownloadCountsMaxItems,
   downloadRankingPageDataSchemaV1,
   downloadRankingSnapshotCodec,
@@ -19,6 +21,7 @@ import {
   type PackageDownloadCountDataV1,
   type PackageDownloadCountsDataV1,
 } from '@daoyuan/registry/domain';
+import { RegistryPackageNotFound } from '@daoyuan/registry/domain/errors';
 
 import { registryVisibleRelease } from '@daoyuan/domain/registry/snapshot';
 
@@ -30,6 +33,7 @@ import type {
   MaterializedRegistrySnapshot,
 } from './materialized/registry-reader';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 type DownloadRankingBackgroundScheduler = Readonly<{
   schedule(task: () => Promise<void>): void;
@@ -63,7 +67,7 @@ export type DownloadRankingService = Readonly<{
 type DownloadRankingSnapshotEnvelope = ReturnType<typeof downloadRankingSnapshotCodec.encode>;
 
 function runtimeCacheKey(
-  environment: 'preview' | 'production',
+  environment: PackageReleaseEnvironment,
   registryIdentity: string,
 ): string {
   return [
@@ -77,7 +81,7 @@ function runtimeCacheKey(
 }
 
 function downloadRankingCacheTag(
-  environment: 'preview' | 'production',
+  environment: PackageReleaseEnvironment,
 ): string {
   return `workshop-artifact-download-rankings:v1:${environment}`;
 }
@@ -98,7 +102,7 @@ function projectSnapshot(
   }
   rankedPackageIds.sort((left, right) => (
     visiblePackageCounts[right]! - visiblePackageCounts[left]!
-    || (left < right ? -1 : left > right ? 1 : 0)
+    || compareUtf16CodeUnits(left, right)
   ));
   return downloadRankingSnapshotCodec.encode({
     asOf: counts.asOf,
@@ -145,7 +149,7 @@ function isNewerSnapshot(
 
 function cacheMetadata(
   snapshot: DownloadRankingSnapshotDataV2,
-  environment: 'preview' | 'production',
+  environment: PackageReleaseEnvironment,
   nowMs: number,
 ): DownloadRankingSnapshotRead {
   const authorityMs = Date.parse(snapshot.asOf);
@@ -169,7 +173,7 @@ function reportDownloadRankingCacheFailure(error: unknown, operation: string): v
 }
 
 export function createDownloadRankingService(options: Readonly<{
-  environment: 'preview' | 'production';
+  environment: PackageReleaseEnvironment;
   readCurrent: () => Promise<AuthenticatedRegistryCurrent>;
   counts: ArtifactDownloadCountAuthority;
   cache: RuntimeCache;
@@ -283,7 +287,7 @@ export function createDownloadRankingService(options: Readonly<{
         || pageNumber < 1
         || !Number.isSafeInteger(pageSize)
         || pageSize < 1
-        || pageSize > 100
+        || pageSize > DownloadRankingMaxPageSize
         || (pageNumber - 1) > Math.floor(Number.MAX_SAFE_INTEGER / pageSize)
       ) {
         throw new TypeError('Download ranking page is invalid');
@@ -309,11 +313,7 @@ export function createDownloadRankingService(options: Readonly<{
       const cache = yield* loadSnapshot();
       const downloadCount = cache.snapshot.visiblePackageCounts[packageId];
       if (downloadCount === undefined) {
-        const error = new Error('Registry package is unavailable') as Error & {
-          code: 'PACKAGE_NOT_FOUND';
-        };
-        error.code = 'PACKAGE_NOT_FOUND';
-        throw error;
+        throw new RegistryPackageNotFound();
       }
       return Object.freeze({
         data: packageDownloadCountDataSchemaV1.parse({

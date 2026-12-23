@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider, useLocale } from '@daoyuan/i18n/react';
 import { ModalFrame } from '@daoyuan/modal/frame';
+import { MOBILE_MODAL_QUERY } from '@daoyuan/modal/vertical-cover';
 
 import { MarkdownSection } from './MarkdownSection';
 
@@ -16,7 +17,6 @@ describe('MarkdownSection rendering', () => {
     render(
       <MarkdownSection
         value={'1. 灵\u200b根\n\u200b\n2. 突破\n\n```text\n甲\n\u200b\n乙\n```'}
-        characterNames={[]}
         excludeNames={[]}
       />,
     );
@@ -30,7 +30,6 @@ describe('MarkdownSection rendering', () => {
     render(
       <MarkdownSection
         value={`${directive}\n# 藏身阁\n\n位于绯红府邸。`}
-        characterNames={[]}
         excludeNames={[]}
         loreLinks={[{ terms: ['绯红府邸'], href: '/lore/manor' }]}
       />,
@@ -49,7 +48,6 @@ describe('MarkdownSection rendering', () => {
     render(
       <MarkdownSection
         value={[`\`\`\`ejs\n${example}\n\`\`\``, `文中的 \`${example}\``].join('\n\n')}
-        characterNames={[]}
         excludeNames={[]}
       />,
     );
@@ -63,7 +61,6 @@ describe('MarkdownSection rendering', () => {
       <ModalFrame ariaLabel="Character details" onRequestClose={onClose}>
         <MarkdownSection
           value="东极青木域"
-          characterNames={[]}
           excludeNames={[]}
           characterLinks={[{
             terms: ['苏琉璃', '东极青木域'],
@@ -104,7 +101,6 @@ describe('MarkdownSection rendering', () => {
     render(
       <MarkdownSection
         value={'# 一级标题\n\n## 二级标题\n\n###### 六级标题\n\n| 名称 | 状态 |\n| --- | --- |\n| 示例 | 可用 |'}
-        characterNames={[]}
         excludeNames={[]}
       />,
     );
@@ -138,7 +134,6 @@ describe('MarkdownSection rendering', () => {
         <SelectChinese />
         <MarkdownSection
           value="东极青木域"
-          characterNames={[]}
           excludeNames={[]}
           characterLinks={[characterLink]}
           loreLinks={[loreLink]}
@@ -166,6 +161,29 @@ describe('MarkdownSection rendering', () => {
       view.unmount();
       setClientLocale('en');
       document.documentElement.lang = previousLanguage;
+    }
+  });
+
+  it.each([
+    ['desktop', '灵气修行'],
+    ['phone', null],
+  ])('answers a selection in the modal\'s %s layout with %s', (layout, expected) => {
+    const matchMedia = vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+      matches: query === MOBILE_MODAL_QUERY ? layout === 'phone' : query === '(pointer: fine)',
+    }) as MediaQueryList);
+    const onFragmentSelectionChange = vi.fn();
+    const view = render(
+      <MarkdownSection value="灵气修行" excludeNames={[]} onFragmentSelectionChange={onFragmentSelectionChange} />,
+    );
+    try {
+      const paragraph = screen.getByText('灵气修行');
+      window.getSelection()!.selectAllChildren(paragraph);
+      fireEvent.keyUp(paragraph);
+      expect(onFragmentSelectionChange).toHaveBeenLastCalledWith(expected);
+    } finally {
+      window.getSelection()?.removeAllRanges();
+      view.unmount();
+      matchMedia.mockRestore();
     }
   });
 });

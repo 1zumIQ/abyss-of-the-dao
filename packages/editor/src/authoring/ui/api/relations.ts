@@ -8,6 +8,7 @@ import {
   workshopDraftResolutionPreviewSchemaV1,
   type WorkshopDraftResolutionPreviewV1,
 } from '@daoyuan/editor/authoring/domain';
+import type { AuthoringDraftRelationsValue } from '@daoyuan/domain/mod-content/draft';
 import {
   registryTargetsApiPath,
 } from '@daoyuan/registry/domain/routes';
@@ -38,6 +39,13 @@ export function getRelationsSection(
   );
 }
 
+/** The editable value of a relations read, without its Draft address. */
+export function relationsSectionValue(
+  { dependencies, conflicts }: WorkshopAuthoringEditorRelationsV1,
+): AuthoringDraftRelationsValue {
+  return { dependencies, conflicts };
+}
+
 export function getDraftResolutionPreview(
   draftId: string,
 ): Promise<WorkshopDraftResolutionPreviewV1> {
@@ -51,7 +59,7 @@ export function getDraftResolutionPreview(
 export function saveRelationsSection(
   draftId: string,
   expectedRevision: number,
-  value: Pick<WorkshopAuthoringEditorRelationsV1, 'dependencies' | 'conflicts'>,
+  value: AuthoringDraftRelationsValue,
 ): Promise<DraftSectionSaveResult> {
   return requestData(
     draftPath(draftId, '/relations'),
@@ -71,11 +79,12 @@ export function saveRelationsSection(
  */
 export type AuthoringRelationTarget = RegistryTarget;
 
+/** Searches for a query that `registryTargetSearchQuerySchemaV1` has already normalized. */
 export function searchRegistryTargets(
   query: string,
 ): Promise<readonly AuthoringRelationTarget[]> {
   return runPromise(Effect.gen(function* () {
-    const search = new URLSearchParams({ query: query.normalize('NFC').trim() });
+    const search = new URLSearchParams({ query });
     const response = yield* awaitPort(requestEnvelope(
       `${registryTargetsApiPath()}?${search.toString()}`,
       registryTargetsResponseEnvelopeSchema,

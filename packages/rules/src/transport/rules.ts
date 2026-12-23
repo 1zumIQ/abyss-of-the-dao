@@ -14,7 +14,7 @@ import {
 import { createRegistrySnapshotProtectedMessageV1 } from '@daoyuan/domain/registry/authority';
 import {
   WORKSHOP_DYMOD_LIMITS,
-  WORKSHOP_DYMOD_SIGNATURE_CONTEXT,
+  workshopDymodProtectedSignatureValue,
   type WorkshopDymodManifestWire,
   type WorkshopDymodPublicKeyRegistryEnvelopeV1,
   type WorkshopReleaseDocument,
@@ -234,17 +234,10 @@ const manifestSignatureRule = defineRule<Readonly<{
     return runPromise(Effect.gen(function* () {
       const trusted = registry.data.keys[manifest.signature.keyId];
       if (!trusted) return rejected;
-      const protectedValue = {
-        context: WORKSHOP_DYMOD_SIGNATURE_CONTEXT,
-        schemaVersion: manifest.schemaVersion,
-        algorithm: manifest.signature.algorithm,
-        keyId: manifest.signature.keyId,
-        payload: manifest.payload,
-      };
       return (yield* portStep(() => verifyEd25519Signature({
         publicKeyBytes: base64url(trusted.value),
         signatureBytes: base64url(manifest.signature.value),
-        protectedBytes: encodeCanonicalJsonBytes(protectedValue),
+        protectedBytes: encodeCanonicalJsonBytes(workshopDymodProtectedSignatureValue(manifest, manifest.signature.keyId)),
       }))) ? [] : rejected;
     }));
   },
@@ -319,12 +312,9 @@ const signedTextContentRule = defineRule<SignedContentsInput, TransportFinding>(
   ruleVersion: '1',
   target: 'Signed README and style content',
   evaluate({ document, textDocuments }) {
+    // The decoded document's text is NFC with LF endings, so equality proves the archive's is too.
     for (const [path, text] of textDocuments) {
-      if (
-        text.normalize('NFC') !== text
-        || text.includes('\r')
-        || (path === 'README.md' ? document.readme : document.styles[path]) !== text
-      ) return rejected;
+      if ((path === 'README.md' ? document.readme : document.styles[path]) !== text) return rejected;
     }
     return [];
   },

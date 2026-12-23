@@ -8,15 +8,17 @@ import {
   sql,
 } from 'drizzle-orm';
 
+import { workshopAssetId } from '@daoyuan/content/workshop-identity';
 import {
   blobCleanupItemDataSchemaV1,
   type BlobCleanupItemDataV1,
 } from '@daoyuan/publication/domain';
 import {
+  REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   publicationFailureCodec,
   type PublicationFailureV1,
 } from '@daoyuan/publication/domain/shared';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { advancedTimestamp, type WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopBlobCleanupBatches,
   workshopBlobCleanupItems,
@@ -78,7 +80,7 @@ function mapItem(row: CleanupItemRow): BlobCleanupItemDataV1 {
   const object = row.kind === 'asset'
     ? {
         kind: 'asset' as const,
-        assetId: row.assetId === null ? null : `asset_${row.assetId}`,
+        assetId: row.assetId === null ? null : workshopAssetId(row.assetId),
         blobId: row.blobId,
         sha256: row.sha256,
         normalizerVersion: row.normalizerVersion,
@@ -97,7 +99,7 @@ function mapItem(row: CleanupItemRow): BlobCleanupItemDataV1 {
           kind: 'registry_release_document' as const,
           sha256: row.sha256!,
           byteLength: row.byteLength!,
-          mediaType: 'application/json' as const,
+          mediaType: REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
         };
   const common = {
     cleanupItemId: row.cleanupItemId,
@@ -198,10 +200,6 @@ function itemIdentity(cleanupBatchId: string, cleanupItemId: string) {
   );
 }
 
-function updateTime(column: typeof workshopBlobCleanupBatches.updatedAt | typeof workshopBlobCleanupItems.updatedAt, now: Date) {
-  return sql`greatest(${now}, ${column} + interval '1 microsecond')`;
-}
-
 const setBatchFailure = Effect.fn('publication.set-batch-failure')(function* (
   transaction: WorkshopDatabaseTransaction,
   batch: CleanupBatchRow,
@@ -215,7 +213,7 @@ const setBatchFailure = Effect.fn('publication.set-batch-failure')(function* (
     failureHash: canonicalJsonSha256(envelope),
     startedAt: batch.startedAt ?? new Date(Math.max(failedAt.getTime(), batch.requestedAt.getTime())),
     finishedAt: sql`greatest(${failedAt}, ${workshopBlobCleanupBatches.startedAt}, ${workshopBlobCleanupBatches.requestedAt})`,
-    updatedAt: updateTime(workshopBlobCleanupBatches.updatedAt, failedAt),
+    updatedAt: advancedTimestamp(workshopBlobCleanupBatches.updatedAt, failedAt),
   }).where(eq(workshopBlobCleanupBatches.cleanupBatchId, batch.cleanupBatchId)));
 });
 
@@ -264,7 +262,7 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
         yield* awaitPort(transaction.update(workshopBlobCleanupBatches).set({
           pendingWorkflowRunIds,
           status: pendingWorkflowRunIds.length === 0 ? 'pending' : 'waiting_for_workflows',
-          updatedAt: updateTime(workshopBlobCleanupBatches.updatedAt, input.now),
+          updatedAt: advancedTimestamp(workshopBlobCleanupBatches.updatedAt, input.now),
         }).where(eq(workshopBlobCleanupBatches.cleanupBatchId, batch.cleanupBatchId)));
       }));
     },
@@ -283,7 +281,7 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
           downloadUrl: input.destination.store === 'public' ? input.destination.downloadUrl : null,
           etag: input.destination.etag,
           contentType: input.destination.contentType,
-          updatedAt: updateTime(workshopBlobCleanupItems.updatedAt, input.now),
+          updatedAt: advancedTimestamp(workshopBlobCleanupItems.updatedAt, input.now),
         }).where(where).returning({ id: workshopBlobCleanupItems.cleanupItemId }));
         return updated ? input.destination : null;
       }));
@@ -296,13 +294,13 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
         const [updated] = yield* awaitPort(transaction.update(workshopBlobCleanupItems).set({
           status: 'deleted',
           deletedAt: sql`greatest(${input.now}, ${workshopBlobCleanupItems.createdAt})`,
-          updatedAt: updateTime(workshopBlobCleanupItems.updatedAt, input.now),
+          updatedAt: advancedTimestamp(workshopBlobCleanupItems.updatedAt, input.now),
         }).where(itemIdentity(input.cleanupBatchId, input.cleanupItemId))
           .returning({ id: workshopBlobCleanupItems.cleanupItemId }));
         if (!updated) return;
         yield* awaitPort(transaction.update(workshopBlobCleanupBatches).set({
           deletedItemCount: sql`${workshopBlobCleanupBatches.deletedItemCount} + 1`,
-          updatedAt: updateTime(workshopBlobCleanupBatches.updatedAt, input.now),
+          updatedAt: advancedTimestamp(workshopBlobCleanupBatches.updatedAt, input.now),
         }).where(eq(workshopBlobCleanupBatches.cleanupBatchId, batch.cleanupBatchId)));
       }));
     },
@@ -319,7 +317,7 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
           failureHash: null,
           startedAt: batch.startedAt ?? new Date(Math.max(input.now.getTime(), batch.requestedAt.getTime())),
           finishedAt: sql`greatest(${input.now}, ${workshopBlobCleanupBatches.startedAt}, ${workshopBlobCleanupBatches.requestedAt})`,
-          updatedAt: updateTime(workshopBlobCleanupBatches.updatedAt, input.now),
+          updatedAt: advancedTimestamp(workshopBlobCleanupBatches.updatedAt, input.now),
         }).where(eq(workshopBlobCleanupBatches.cleanupBatchId, batch.cleanupBatchId)));
         return 'completed';
       }));

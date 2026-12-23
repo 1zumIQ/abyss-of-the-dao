@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  getApplauseMonthId,
   getApplausePeriodEndMs,
+  getApplauseWeekMonday,
   getBeijingPeriods,
   getPreviousBeijingWeekId,
   periodsMatchInstant,
@@ -37,5 +39,18 @@ describe('applause Beijing periods', () => {
     expect(getApplausePeriodEndMs('week', '2026-W54')).toBeNull();
     expect(getApplausePeriodEndMs('month', '2026-13')).toBeNull();
     expect(getApplausePeriodEndMs('year', '26')).toBeNull();
+  });
+
+  it('names a calendar month with zero padding', () => {
+    expect(getApplauseMonthId(2026, 7)).toBe('2026-07');
+    expect(getApplauseMonthId(2026, 12)).toBe('2026-12');
+  });
+
+  it('starts a week on its Monday, and no week on an invalid ID', () => {
+    expect(getApplauseWeekMonday('2026-W28')).toEqual(new Date('2026-07-06T00:00:00.000Z'));
+    // The first ISO week of a year can start in the year before.
+    expect(getApplauseWeekMonday('2026-W01')).toEqual(new Date('2025-12-29T00:00:00.000Z'));
+    expect(getApplauseWeekMonday('2026-W54')).toBeNull();
+    expect(getApplauseWeekMonday('2026-07')).toBeNull();
   });
 });

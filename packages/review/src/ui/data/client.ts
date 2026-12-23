@@ -22,7 +22,6 @@ import {
   requestWorkshopData,
 } from '@daoyuan/workshop-client/data';
 import {
-  workshopPublicationStatusDataSchemaV1,
   workshopPublicationStatusResponseSchemaV1,
   type WorkshopPublicationOperationsQuery,
   type WorkshopPublicationStatusDataV1,
@@ -123,12 +122,11 @@ export function getReviewPublication(
   releasePublicationId: string,
 ): Promise<WorkshopPublicationStatusDataV1> {
   return runPromise(Effect.gen(function* () {
-    const response = yield* awaitPort(requestWorkshopData(
+    return (yield* awaitPort(requestWorkshopData(
       reviewPublicationApiPath(releasePublicationId),
       workshopPublicationStatusResponseSchemaV1,
       { subsystem: 'publication', operation: 'get_publication_status' },
-    ));
-    return workshopPublicationStatusDataSchemaV1.parse(response.data);
+    ))).data;
   }));
 }
 

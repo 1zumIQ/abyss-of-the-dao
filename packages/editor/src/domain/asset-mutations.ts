@@ -13,8 +13,8 @@ import {
   WorkshopAuthoringError,
   savedAuthoringDraftSchemaV1,
   draftMutationBodySchemaV1,
-  draftMutationAddressSchemaV1,
-  workshopDraftLocatorSchema,
+  type OnDraft,
+  type workshopDraftAssetLocatorSchema,
 } from './contracts';
 import { mapWorkshopEntryPatchImages } from '@daoyuan/domain/entry-content';
 import { isAddedEntityEntry } from './entry-operations';
@@ -28,22 +28,9 @@ export const renameDraftAssetBodySchemaV1 = createEnvelopeSchema(
   renameDraftAssetBodyDataSchemaV1,
 );
 
-export const renameDraftAssetCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  renameDraftAssetBodyDataSchemaV1.extend({
-    ...workshopDraftLocatorSchema.shape,
-    assetId: assetIdSchema,
-  }),
-);
-
 export const deleteDraftAssetBodySchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
   draftMutationBodySchemaV1,
-);
-
-export const deleteDraftAssetCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  draftMutationAddressSchemaV1.extend({ assetId: assetIdSchema }),
 );
 
 const deleteDraftCoverBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
@@ -55,11 +42,6 @@ export const deleteDraftCoverBodySchemaV1 = createEnvelopeSchema(
   deleteDraftCoverBodyDataSchemaV1,
 );
 
-export const deleteDraftCoverCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  deleteDraftCoverBodyDataSchemaV1.extend(workshopDraftLocatorSchema.shape),
-);
-
 export const renamedDraftAssetSchemaV1 = savedAuthoringDraftSchemaV1.extend({
   assetId: assetIdSchema,
   path: assetPathSchemaV1,
@@ -69,13 +51,15 @@ export const deletedDraftAssetSchemaV1 = savedAuthoringDraftSchemaV1.extend({
   assetId: assetIdSchema,
 });
 
-export type RenameDraftAssetCommandV1 = z.infer<typeof renameDraftAssetCommandSchemaV1>;
-export type DeleteDraftAssetCommandV1 = z.infer<typeof deleteDraftAssetCommandSchemaV1>;
-export type DeleteDraftCoverCommandV1 = z.infer<typeof deleteDraftCoverCommandSchemaV1>;
+type AssetLocator = z.infer<typeof workshopDraftAssetLocatorSchema>;
+export type RenameDraftAssetCommandV1 = OnDraft<typeof renameDraftAssetBodySchemaV1, AssetLocator>;
+export type DeleteDraftAssetCommandV1 = OnDraft<typeof deleteDraftAssetBodySchemaV1, AssetLocator>;
+export type DeleteDraftCoverCommandV1 = OnDraft<typeof deleteDraftCoverBodySchemaV1>;
 export type RenamedDraftAsset = z.infer<typeof renamedDraftAssetSchemaV1>;
 export type DeletedDraftAsset = z.infer<typeof deletedDraftAssetSchemaV1>;
 
-type RewrittenDraftAssetReferences = Readonly<{
+/** The Draft's text after an asset path is rewritten or removed, read from the Draft at `sourcePath`. */
+export type RewrittenDraftAssetReferences = Readonly<{
   sourcePath: string;
   entryContents: Readonly<Record<string, string>>;
   readme: string | null;

@@ -24,8 +24,8 @@ import {
   probeRegionalAvailability,
   readCachedRegionalAvailability,
   recordRegionalAvailability,
-  REGIONAL_AVAILABILITY_HEADER,
 } from '@daoyuan/embed/host/regional-availability';
+import { REGIONAL_AVAILABILITY_HEADER } from '@daoyuan/embed/protocol/regional-availability';
 import { decodeExternalAuthHostCapability } from '@daoyuan/auth/contracts';
 import {
   DAOYUAN_APPLAUSE_READY_TIMEOUT_MS,

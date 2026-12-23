@@ -3,11 +3,10 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
-import { isAppEntranceActive } from '@daoyuan/ui/app-entrance';
+import { REVEAL_STAGGER_CAP_MS, isAppEntranceActive } from '@daoyuan/ui/app-entrance';
 
 /** Single source of reveal timing for the Workshop catalog; the Wiki gallery keeps its own card timing (gallery-reveal.ts) and passes its window to useRevealPhase. reveal.css consumes injected custom properties instead of millisecond literals. The reveal window uses the same constants, so animation changes do not leave duplicate values to synchronize. */
 const REVEAL_STAGGER_STEP_MS = 30;
-const REVEAL_STAGGER_CAP_MS = 240;
 const REVEAL_RISE_MS = 420;
 const REVEAL_SKELETON_EXIT_DELAY_MS = 100;
 const REVEAL_SKELETON_EXIT_MS = 300;

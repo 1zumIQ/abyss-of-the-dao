@@ -137,7 +137,7 @@ describe('Workshop content of the request catalog', () => {
     };
     publishWorkshopDatasets(memory, [template, mod]);
 
-    const characters = await datasets().requireIndex('character');
+    const characters = await datasets().findIndex('character');
     expect(characters?.characters.map(({ title, packageId }) => [title, packageId]))
       .toEqual([['Lin', TEMPLATE_PACKAGE_ID], ['Mayor', MOD_PACKAGE_ID]]);
     expect(characters?.packages.map(({ packageId }) => packageId)).toEqual([TEMPLATE_PACKAGE_ID, MOD_PACKAGE_ID]);
@@ -151,7 +151,7 @@ describe('Workshop content of the request catalog', () => {
 
   it('reads no index from a catalog without Workshop Datasets', async () => {
     publishWorkshopDatasets(memory, []);
-    await expect(datasets().requireIndex('character')).resolves.toBeNull();
+    await expect(datasets().findIndex('character')).resolves.toBeNull();
     await expect(datasets().findIndex('lore')).resolves.toBeNull();
     expect(cacheLife).not.toHaveBeenCalled();
   });
@@ -161,7 +161,7 @@ describe('Workshop content of the request catalog', () => {
 
     await expect(datasets().requireEntry(workshopEntryUuid(1), 'character')).rejects.toThrow('NEXT_NOT_FOUND');
     await expect(datasets().requireEntry(workshopEntryUuid(4), 'lore')).rejects.toThrow('NEXT_NOT_FOUND');
-    await expect(datasets().requireIndex('character')).resolves.toEqual({ packages: [], characters: [] });
+    await expect(datasets().findIndex('character')).resolves.toEqual({ packages: [], characters: [] });
   });
 
   it('fails with the retryable reader error when referenced bytes are unusable', async () => {
@@ -175,6 +175,6 @@ describe('Workshop content of the request catalog', () => {
     await expect(fresh.requireEntry(workshopEntryUuid(2), 'lore')).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
 
     memory.pointer = null;
-    await expect(fresh.requireIndex('character')).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+    await expect(fresh.findIndex('character')).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
   });
 });

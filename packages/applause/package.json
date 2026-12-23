@@ -10,7 +10,6 @@
     "./client/core-boundary": "./src/client/ApplauseCoreBoundary.tsx",
     "./client/display": "./src/client/display.ts",
     "./client/feedback-events": "./src/client/feedback-events.ts",
-    "./client/feedback-presentation": "./src/client/feedback-presentation.ts",
     "./client/inert-store": "./src/client/inert-client-store.ts",
     "./client/long-press-events": "./src/client/long-press-events.ts",
     "./client/provider": "./src/client/ApplauseProvider.tsx",

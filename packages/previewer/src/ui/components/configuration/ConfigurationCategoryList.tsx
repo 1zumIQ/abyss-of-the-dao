@@ -14,6 +14,7 @@ import {
   type ConfigurationItemStatusV1,
   type ConfigurationItemTypeV1,
 } from '@daoyuan/previewer/view-model';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import styles from './configuration.module.css';
 
@@ -136,7 +137,7 @@ export function ConfigurationCategoryList({
           const byType = TYPE_RANK[left.type] - TYPE_RANK[right.type];
           if (byType !== 0) return byType;
         }
-        return rowNameCollator.compare(left.name, right.name) || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+        return rowNameCollator.compare(left.name, right.name) || compareUtf16CodeUnits(left.id, right.id);
       });
   }, [chip, filter, publisher, rows, sort]);
 

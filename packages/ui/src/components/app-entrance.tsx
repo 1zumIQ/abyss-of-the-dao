@@ -92,11 +92,13 @@ const REGION_TIMINGS = {
 }>>;
 /** app-entrance.css indexes at most this many cascading children; later ones share the last step. */
 const CASCADE_LIMIT = 8;
-/** Cards rise in a wave on their owner's reveal stagger (capped at 240ms), widened by this factor. */
+/** The longest delay one card's reveal stagger may reach (see revealDelayMs). */
+export const REVEAL_STAGGER_CAP_MS = 240;
+/** Cards rise in a wave on their owner's reveal stagger, widened by this factor. */
 const CARD_DELAY_MS = 140;
 const CARD_RISE_MS = 640;
 const CARD_STAGGER_FACTOR = 1.5;
-const CARD_STAGGER_CAP_MS = 240 * CARD_STAGGER_FACTOR;
+const CARD_STAGGER_CAP_MS = REVEAL_STAGGER_CAP_MS * CARD_STAGGER_FACTOR;
 /** The gold indicator pill unfurls behind its segment once the capsule carrying it has begun to land. */
 const INDICATOR_DELAY_MS = 320;
 const INDICATOR_DURATION_MS = 480;

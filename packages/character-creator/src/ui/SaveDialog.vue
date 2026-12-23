@@ -5,6 +5,7 @@ export type DraftBackup = 'original' | 'earlier' | 'uncertain';
 
 <script setup lang="ts">
 import { textLimit } from './text-limit';
+import { workshopEntryId } from '@daoyuan/content/workshop-identity';
 import { codePointLength, truncateCodePoints } from '@daoyuan/schema/text';
 import { ccText, CreatorError, type CreatorMessage } from '../i18n';
 import { creatorFailureOf, isCreatorFailure, type CreatorFeedback } from '../diagnostics';
@@ -74,7 +75,7 @@ function exportDraft() {
     const { mode, companions, opening } = props.draft;
     const values = { protagonist: props.draft.protagonist, companions, opening };
     const protagonist = { ...values.protagonist, spiritRoot: getOpeningEffectiveSpiritRoot(props.draft), fortunes: getOpeningEffectiveFortunes(props.draft) };
-    const metadata = { entryId: `entry_${uuidv7()}`, displayName: label.value };
+    const metadata = { entryId: workshopEntryId(uuidv7()), displayName: label.value };
     const preset: OpeningPresetData = protagonist.name.trim()
       ? { ...metadata, scope: 'complete', values: { ...values, mode, protagonist } }
       : { ...metadata, scope: 'partial', values: { ...values, protagonist: { ...protagonist, name: undefined } } };

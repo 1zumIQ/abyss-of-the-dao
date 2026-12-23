@@ -4,13 +4,8 @@ import { queryLimit, readWorkshopQuery } from '@/app/workshop/_lib/query';
 
 import { z } from 'zod';
 
-import type {
-  WorkshopBrowserMutationGuardResult,
-} from '@/app/workshop/api/_lib/browser-mutation';
 import {
   WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
-  hasNoQueryParameters,
-  hasNoRequestBody,
   parseWorkshopJson,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
@@ -36,11 +31,11 @@ import {
 import {
   createDrizzleCleanupAdministrationPersistence,
 } from '@daoyuan/workshop-administration/server/cleanup/drizzle-persistence';
-import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { workshopValidatedBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { workshopCleanupAdministrationCollaborators } from '@/app/workshop/_lib/cleanup-administration-runtime';
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
 import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
-import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
+import { rejectHiddenWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
   requirePrimaryAdministrationSession,
 } from '@daoyuan/workshop-administration/server/access-policy';
@@ -53,6 +48,8 @@ import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { hasNoQueryParameters, hasNoRequestBody } from '@daoyuan/http/request-body';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 type DynamicParameters = Readonly<Record<string, string>>;
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
@@ -68,16 +65,8 @@ type WorkshopCleanupAdministrationHandlerDependencies = Readonly<{
     request: Request,
     environment: WorkshopEnvironment,
   ) => Promise<void>;
-  evaluateMutationRequest: (
-    request: Request,
-    environment: WorkshopEnvironment,
-  ) => WorkshopBrowserMutationGuardResult;
   environment: WorkshopEnvironment;
 }>;
-
-function isWorkshopEnabled(environment: WorkshopEnvironment): boolean {
-  return environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
-}
 
 /**
  * A cleanup list's query parser: `cursorPlannedAt` and the lane's cursor ID
@@ -124,7 +113,6 @@ const parseScriptReviewReportQuery = cleanupListQuery(
 );
 
 type ResponseCodec<Data> = Readonly<{
-  currentSchema: z.ZodType<unknown>;
   encode: (data: Data) => unknown;
 }>;
 
@@ -132,20 +120,9 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
   dependencies: WorkshopCleanupAdministrationHandlerDependencies,
 ) {
   function disabled(): Response | null {
-    return isWorkshopEnabled(dependencies.environment)
+    return isWorkshopZoneEnabled(dependencies.environment)
       ? null
       : workshopCleanupAdministrationHttpError('NOT_FOUND');
-  }
-
-  function assertMutationBoundary(request: Request): Response | null {
-    const result = dependencies.evaluateMutationRequest(
-      request,
-      dependencies.environment,
-    );
-    if (result.ok) return null;
-    return workshopCleanupAdministrationHttpError(
-      result.reason === 'CONFIGURATION_INVALID' ? 'SERVICE_UNAVAILABLE' : 'NOT_FOUND',
-    );
   }
 
   const assertPrimarySession = Effect.fn('workshop.api.assert-primary-session')(function* (
@@ -172,8 +149,7 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
     return runPromise(Effect.gen(function* () {
       return yield* portStep(() => respondWorkshopRoute('administration', Effect.gen(function* () {
         const { data, status } = yield* portStep(() => run());
-        return workshopBrowserJsonResponse(
-          codec.currentSchema,
+        return workshopValidatedBrowserJsonResponse(
           codec.encode(data),
           { status: status ?? 200, headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
         );
@@ -230,7 +206,9 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
     return runPromise(Effect.gen(function* () {
       const unavailable = disabled();
       if (unavailable) return unavailable;
-      const denied = assertMutationBoundary(request);
+      const denied = rejectHiddenWorkshopBrowserMutation(
+        request, dependencies.environment, 'administration', operation, workshopCleanupAdministrationHttpError,
+      );
       if (denied) return denied;
       const unauthenticated = yield* assertPrimarySession(request, operation);
       if (unauthenticated) return unauthenticated;
@@ -240,7 +218,7 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
         return workshopCleanupAdministrationHttpError('INVALID_REQUEST');
       }
       const body = yield* parseWorkshopJson(request, cleanupReprocessCommandSchemaV1);
-      if (!body.ok) return workshopCleanupAdministrationHttpError(body.code, body.status);
+      if (!body.ok) return workshopCleanupAdministrationHttpError(body.code);
       return yield* portStep(() => respond(request, operation, codec, () => runPromise(Effect.gen(function* () {
         const outcome = yield* portStep(() => run(parameters, body.value, dependencies.environment));
         return { data: outcome.data, status: outcome.created ? 201 : 200 };
@@ -349,6 +327,5 @@ export const workshopCleanupAdministrationHttpHandlers =
       deferOutbox: deferWorkshopCleanupOutbox,
     }),
     requirePrimarySession: requirePrimaryAdministrationSession,
-    evaluateMutationRequest: evaluateWorkshopBrowserMutation,
     environment: process.env,
   });

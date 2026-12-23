@@ -5,7 +5,7 @@ import {
   createWorkshopValidationExecutionService,
 } from '@daoyuan/validation/server/execution-runtime';
 import type { WorkshopValidationService } from '@daoyuan/validation/server/service';
-import { createWorkshopRuntimeDatabaseExecutor } from '@/platform/database';
+import { withWorkshopDb } from '@/platform/database';
 import { createWorkshopBlobReadPlatform } from '#workshop/provider/blob-read';
 import { workshopValidationReplacementOriginals } from '@/platform/replacements/runtime';
 
@@ -16,7 +16,7 @@ function createWorkshopValidationWorkflowExecutionService(
 ): WorkshopValidationService<WorkshopDatabaseTransaction> {
   return createWorkshopValidationExecutionService(environment, {
     ...workshopValidationBindings,
-    runDatabaseOperation: createWorkshopRuntimeDatabaseExecutor(),
+    runDatabaseOperation: withWorkshopDb,
     entryContentStore: createWorkshopBlobReadPlatform().privateStore,
     replacementOriginals: workshopValidationReplacementOriginals,
   });

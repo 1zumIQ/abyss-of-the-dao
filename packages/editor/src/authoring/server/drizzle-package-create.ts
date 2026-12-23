@@ -1,24 +1,10 @@
 import 'server-only';
 
+import { workshopEntryUuid } from '@daoyuan/content/workshop-identity';
 import type { CreatedPackageDraft } from '@daoyuan/editor/authoring/domain';
-import {
-  hasWorkshopPackageMutationCapability,
-  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
-} from '@daoyuan/workshop-governance/identity/domain';
+import { WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import {
-  workshopAuthoringDrafts,
-  workshopPackageCreationIntents,
-  workshopPackageVersionWorkflows,
-} from '@daoyuan/database/workshop/schema';
 import { workshopPackageEntryIdentities, workshopPackages } from '@daoyuan/database/workshop/schema';
-import {
-  workshopProfileUsage,
-} from '@daoyuan/database/workshop/schema';
-import {
-  workshopUnpublishedQuotaAllocations,
-} from '@daoyuan/database/workshop/schema';
-import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import { awaitPort, inTransaction } from '@daoyuan/effect-kit/ports';
 
@@ -27,7 +13,9 @@ import type {
   PersistenceFailure,
   PersistenceResult,
 } from './persistence';
-import { lockAndReadWorkshopCreationReplay } from './drizzle-creation-replay';
+import { replayWorkshopCreation } from './drizzle-creation-replay';
+import { insertCreatedDraft } from './drizzle-initial-draft';
+import { lockWorkshopProfileUsage } from './drizzle-package-usage-lock';
 
 const failure = (code: PersistenceFailure['code']): PersistenceFailure => ({ ok: false, code });
 
@@ -44,44 +32,19 @@ export const persistWorkshopPackageDraft = Effect.fn('editor.persist-workshop-pa
 ): Effect.fn.Return<PersistenceResult<CreatedPackageDraft>, unknown> {
   const { actor } = record;
   return yield* inTransaction(transaction, (savepoint) => Effect.gen(function* () {
-    const replay = yield* lockAndReadWorkshopCreationReplay(
-      savepoint,
-      actor.profileId,
-      record.clientRequestId,
-    );
+    const replay = yield* replayWorkshopCreation(savepoint, record);
     if (replay) {
-      if (replay.commandHash !== record.creationCommandHash) {
-        return failure('CREATE_REQUEST_CONFLICT');
-      }
-      if (replay.disposition === 'discarded') return failure('PACKAGE_NOT_FOUND');
-      if (replay.baseReleaseId !== null || replay.baseVersion !== null) {
+      if (!replay.ok) return replay;
+      const { created, lineage } = replay.value;
+      if (lineage.baseReleaseId !== null || lineage.baseVersion !== null) {
         throw new Error('Workshop initial package creation replay has next-version lineage');
       }
-      if (
-        replay.deletedAt !== null
-        || !hasWorkshopPackageMutationCapability(
-          actor,
-          replay.packageType,
-          replay.ownerProfileId,
-          'edit_owned_mod',
-        )
-      ) {
-        return failure('PACKAGE_NOT_FOUND');
-      }
-      return {
-        ok: true as const,
-        value: {
-          packageRecordId: replay.packageRecordId,
-          packageId: replay.packageId,
-          workItemId: replay.workItemId,
-          draftId: replay.draftId,
-          revision: 0 as const,
-        },
-      };
+      return { ok: true as const, value: created };
     }
     const encodedDraft = typeof record.encodedDraft === 'function'
-      ? (yield* awaitPort(record.encodedDraft()))
+      ? record.encodedDraft()
       : record.encodedDraft;
+    const ownerProfileId = record.type === 'mod' ? actor.profileId : null;
     /*
      * Package deletion locks package -> usage. Insert first here as well: the
      * uncommitted package row and slug unique-index entry establish the same
@@ -92,7 +55,7 @@ export const persistWorkshopPackageDraft = Effect.fn('editor.persist-workshop-pa
       type: record.type,
       authoringMode: record.authoringMode ?? 'full',
       slug: record.slug,
-      ownerProfileId: record.type === 'mod' ? actor.profileId : null,
+      ownerProfileId,
       publisherId: record.type === 'mod' ? actor.publisherId : null,
       createdByProfileId: actor.profileId,
     }).returning({ packageId: workshopPackages.packageId }));
@@ -103,17 +66,13 @@ export const persistWorkshopPackageDraft = Effect.fn('editor.persist-workshop-pa
     const initialEntryIds = Object.keys(encodedDraft.envelope.data.entries);
     if (initialEntryIds.length > 0) {
       yield* awaitPort(savepoint.insert(workshopPackageEntryIdentities).values(initialEntryIds.map((entryId) => ({
-        entryId: entryId.slice('entry_'.length),
+        entryId: workshopEntryUuid(entryId),
         packageRecordId: record.packageRecordId,
       }))));
     }
 
     if (record.type === 'mod') {
-      const [usage] = yield* awaitPort(savepoint
-        .select({ unpublishedContentBytes: workshopProfileUsage.unpublishedContentBytes })
-        .from(workshopProfileUsage)
-        .where(eq(workshopProfileUsage.profileId, actor.profileId))
-        .for('update'));
+      const usage = yield* lockWorkshopProfileUsage(savepoint, actor.profileId);
       // A declared failure rolls the savepoint back and is answered below; a throw would be a defect.
       if (!usage) return yield* Effect.fail(new PackageDraftCreationRollback('PROFILE_USAGE_NOT_FOUND'));
 
@@ -124,37 +83,13 @@ export const persistWorkshopPackageDraft = Effect.fn('editor.persist-workshop-pa
       }
     }
 
-    yield* awaitPort(savepoint.insert(workshopPackageVersionWorkflows).values({
-      workItemId: record.workItemId,
-      packageRecordId: record.packageRecordId,
-      status: 'draft',
-      createdByProfileId: actor.profileId,
-    }));
-    yield* awaitPort(savepoint.insert(workshopAuthoringDrafts).values({
-      draftId: record.draftId,
-      workItemId: record.workItemId,
-      revision: 0,
-      contentEnvelope: encodedDraft.envelope,
-      contentHash: encodedDraft.contentHash,
-      payloadBytes: encodedDraft.payloadBytes,
-      baseContentHash: encodedDraft.contentHash,
-      basePayloadBytes: encodedDraft.payloadBytes,
-      createdByProfileId: actor.profileId,
-      updatedByProfileId: actor.profileId,
-    }));
-    yield* awaitPort(savepoint.insert(workshopPackageCreationIntents).values({
-      createdByProfileId: actor.profileId,
-      clientRequestId: record.clientRequestId,
-      commandHash: record.creationCommandHash,
-      packageRecordId: record.packageRecordId,
-      workItemId: record.workItemId,
-    }));
-    yield* awaitPort(savepoint.insert(workshopUnpublishedQuotaAllocations).values({
-      packageRecordId: record.packageRecordId,
-      workItemId: record.workItemId,
-      contentOwnerProfileId: record.type === 'mod' ? actor.profileId : null,
-      contentBytes: record.type === 'mod' ? encodedDraft.payloadBytes : 0,
-    }));
+    yield* insertCreatedDraft(savepoint, {
+      ...record,
+      target: { packageRecordId: record.packageRecordId, packageType: record.type, ownerProfileId },
+      baseReleaseId: null,
+      profileId: actor.profileId,
+      encodedDraft,
+    });
 
     return {
       ok: true as const,

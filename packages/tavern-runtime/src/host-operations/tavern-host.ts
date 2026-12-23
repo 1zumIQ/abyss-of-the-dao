@@ -1,6 +1,6 @@
 import { runScopedHostRead, waitForHostState, withHostReadDeadline, withHostWriteDeadline } from './deadline';
 import { WorkshopTavernHostError } from './errors';
-import { subscribeHostEvent, type HostEventListener } from './events';
+import { subscribeHostEvent } from './events';
 import {
   callContextFunction,
   callWindowFunction,
@@ -9,7 +9,7 @@ import {
   requireHostFunction,
   showTavernToast,
 } from './host-function';
-import { findTavernOwnerWindow, findTavernHelper, readSillyTavernContext } from './host-window';
+import { findTavernOwnerWindow, findTavernHelper, nativeTavernEvents, readSillyTavernContext } from './host-window';
 import { postTavernJson } from './http';
 import { isTavernGenerating, startNativeReply, type NativeReply, type NativeReplyRequest } from './native-reply';
 import type { HostOperationScope } from './scope';
@@ -155,15 +155,6 @@ export function connectTavernHost(frameWindow: Window, options: TavernHostOption
     return requireHostFunction(helper, name).call(ownerWindow, ...args);
   };
   const callFrame = (name: string, ...args: unknown[]): unknown => callWindowFunction(frameWindow, name, ...args);
-  const events = (event: string, listener: HostEventListener, first = false) => {
-    const emitter = context().eventSource;
-    if (!isHostRecord(emitter)) throw hostCapabilityUnavailable('eventSource');
-    const on = requireHostFunction(emitter, first && typeof emitter.makeFirst === 'function' ? 'makeFirst' : 'on');
-    const removeListener = requireHostFunction(emitter, 'removeListener');
-    on.call(emitter, event, listener);
-    return () => { removeListener.call(emitter, event, listener); };
-  };
-
   const read = <T>(
     scope: HostOperationScope,
     hostOperation: string,
@@ -226,6 +217,8 @@ export function connectTavernHost(frameWindow: Window, options: TavernHostOption
     readGlobalWorldbookNames: () => callHelper('getGlobalWorldbookNames'),
     readCharacterWorldbookNames: () => callHelper('getCharWorldbookNames', 'current'),
     onChatChanged: (scope: HostOperationScope, listener: () => void) => {
+      const events = nativeTavernEvents(context());
+      if (events === undefined) throw hostCapabilityUnavailable('eventSource');
       subscribeHostEvent(scope, events, 'chat_id_changed', listener);
     },
 

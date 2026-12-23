@@ -17,8 +17,8 @@ import { inTransaction, portStep } from '@daoyuan/effect-kit/ports';
 
 /**
  * The rules that relate a Wiki entry to Workshop releases, stated once for
- * the editor reads, the revision operations, generation planning and the
- * publication source.
+ * the editor reads, the revision operations, generation planning, the
+ * publication source and history pruning.
  * See docs/architecture/wiki-datasets-and-workshop-publishing.md, "Visibility
  * and retained sources".
  */
@@ -48,8 +48,8 @@ export type WikiGeneratedResultSupersession = WikiAutomaticSelectionRefusal | 'c
 
 /** What the automatic rule reads of an entry's head. */
 export type WikiAutomaticSelectionHead = Readonly<{
-  visibility: 'listed' | 'hidden';
-  contentAuthor: 'agent' | 'human';
+  visibility: typeof wikiEntryRevisions.$inferSelect.visibility;
+  contentAuthor: typeof wikiEntryRevisions.$inferSelect.contentAuthor;
   sourceVersion: string;
   sourceAvailable: boolean;
   /**
@@ -185,7 +185,7 @@ export function wikiEntryMember(
  * planning all decide through this function.
  */
 export function wikiEntryPublic(facts: Readonly<{
-  head: Readonly<{ visibility: 'listed' | 'hidden'; sourceAvailable: boolean }> | null;
+  head: Readonly<{ visibility: typeof wikiEntryRevisions.$inferSelect.visibility; sourceAvailable: boolean }> | null;
   packageWithdrawn: boolean;
   member: boolean;
 }>): boolean {
@@ -194,6 +194,27 @@ export function wikiEntryPublic(facts: Readonly<{
     && facts.head.sourceAvailable
     && !facts.packageWithdrawn
     && facts.member;
+}
+
+/**
+ * The edition a release gives its entry's history: the newest revision
+ * written from an available release older than the head's, when that revision
+ * is listed; null when the release gives none. A hidden newest revision hides
+ * the whole edition. A release the head trails is not one: its editor chose
+ * the older text. `newestFirst` are the entry's revisions from that release.
+ */
+export function wikiReleaseEdition<Revision extends Readonly<{
+  visibility: typeof wikiEntryRevisions.$inferSelect.visibility;
+}>>(
+  newestFirst: readonly Revision[],
+  release: Readonly<{ version: string; available: boolean }>,
+  headVersion: string | undefined,
+): Revision | null {
+  const [newest] = newestFirst;
+  return newest !== undefined && newest.visibility === 'listed'
+    && release.available && headVersion !== undefined && semver.lt(release.version, headVersion)
+    ? newest
+    : null;
 }
 
 type SourceReader = Pick<WorkshopDatabase, 'selectDistinct'>;

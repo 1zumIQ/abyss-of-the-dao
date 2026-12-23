@@ -4,8 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo } from 'reac
 import type { ReactNode } from 'react';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
-import { mergeImportedFavoriteLists, type MigrationDiagnosticCode } from '@/features/preferences/migration/preference-migration';
-import { DEFAULT_IMAGE_PREFERENCES, DEFAULT_PORTRAIT_PREFERENCES, DEFAULT_VERSION_COOKIE_NAME, FAVORITES_STORAGE_KEY, IMAGE_PREFERENCES_STORAGE_KEY, PORTRAIT_STORAGE_KEY, VERSION_STORAGE_KEY, buildDefaultVersionCookie, readCookieValue, writeDefaultPortraitCookie, writeDefaultVersionCookie, type AlternatePortraitVariant, type ImagePreferenceKey, type ImagePreferences, type PortraitPreferences } from '@/features/preferences/preferences';
+import { mergeImportedFavoriteLists, migrationFailure, migrationOk, type MigrationResult } from '@/features/preferences/migration/preference-migration';
+import { DEFAULT_IMAGE_PREFERENCES, DEFAULT_PORTRAIT_PREFERENCES, DEFAULT_VERSION_COOKIE_NAME, FAVORITES_STORAGE_KEY, IMAGE_PREFERENCES_STORAGE_KEY, PORTRAIT_STORAGE_KEY, VERSION_STORAGE_KEY, buildDefaultVersionCookie, readCookieValue, writeDefaultVersionCookie, type AlternatePortraitVariant, type ImagePreferenceKey, type ImagePreferences, type PortraitPreferences } from '@/features/preferences/preferences';
 import { encodeFavoriteListPreference, encodeVersionPreference, favoriteListStorageCodec, imagePreferencesStorageCodec, portraitStorageCodec, versionStorageCodec } from '@/features/preferences/preference-storage-codecs';
 import { unreadableStoredValue, useLocalStorageState, type LocalStorageStatus } from "./useLocalStorage";
 
@@ -14,25 +14,10 @@ type ImportedPreferences = {
   defaultVersion?: VersionKey;
 };
 
-type ImportedPreferencesResult = {
-  ok: true;
+type ImportedPreferencesResult = MigrationResult<Readonly<{
   favoriteCount: number;
   defaultVersionImported: boolean;
-} | {
-  ok: false;
-  code: MigrationDiagnosticCode;
-  error: string;
-};
-
-function migrationFailure(code: MigrationDiagnosticCode, error: string): ImportedPreferencesResult {
-  return { ok: false, code, error };
-}
-
-const migrationDiagnostics = {
-  unavailable: 'This environment cannot save migration data.',
-  notSaved: 'The browser did not save migration data. Try again or use a manual migration code.',
-  unreadable: 'Saved favorites in this browser could not be read, so migration data was not merged.',
-} as const;
+}>>;
 
 type UserPreferencesContextValue = {
   favoriteIds: Set<WikiEntryId>;
@@ -112,10 +97,6 @@ export function UserPreferencesProvider({
     writeDefaultVersionCookie(defaultVersion);
   }, [defaultVersion]);
 
-  useEffect(() => {
-    writeDefaultPortraitCookie(portraitPreferences);
-  }, [portraitPreferences]);
-
   const setPortraitPreference = useCallback((
     variant: AlternatePortraitVariant,
     enabled: boolean,
@@ -140,12 +121,12 @@ export function UserPreferencesProvider({
 
   const mergeImportedPreferences = useCallback((preferences: ImportedPreferences): ImportedPreferencesResult => {
     if (typeof window === 'undefined' || typeof document === 'undefined') {
-      return migrationFailure('migration_storage_unavailable', migrationDiagnostics.unavailable);
+      return migrationFailure('migration_storage_unavailable');
     }
     const favoriteIssue = favoriteStorage.issue;
     if (favoriteIssue?.kind === 'unreadable' || (favoriteIssue?.kind === 'unavailable' && favoriteIssue.operation === 'read')) {
       // Merging would write over favorites this page could not read.
-      return migrationFailure('migration_favorites_unreadable', migrationDiagnostics.unreadable);
+      return migrationFailure('migration_favorites_unreadable');
     }
 
     let previousFavoriteListRaw: string | null;
@@ -158,11 +139,11 @@ export function UserPreferencesProvider({
         ? readCookieValue(DEFAULT_VERSION_COOKIE_NAME)
         : undefined;
     } catch {
-      return migrationFailure('migration_storage_unavailable', migrationDiagnostics.unavailable);
+      return migrationFailure('migration_storage_unavailable');
     }
     // Another tab, possibly running a newer build, may have written since hydration.
     if (unreadableStoredValue(previousFavoriteListRaw, favoriteListStorageCodec) !== null) {
-      return migrationFailure('migration_favorites_unreadable', migrationDiagnostics.unreadable);
+      return migrationFailure('migration_favorites_unreadable');
     }
     // Favorites another tab stored may not have reached this tab yet; keep them.
     const stored = previousFavoriteListRaw === null
@@ -199,7 +180,7 @@ export function UserPreferencesProvider({
         restoreDefaultVersionCookie(previousDefaultVersionCookie);
       }
 
-      return migrationFailure('migration_storage_not_saved', migrationDiagnostics.notSaved);
+      return migrationFailure('migration_storage_not_saved');
     }
 
     setStoredFavoriteList(nextFavoriteList);
@@ -207,11 +188,10 @@ export function UserPreferencesProvider({
       setStoredVersion(preferences.defaultVersion);
     }
 
-    return {
-      ok: true,
+    return migrationOk({
       favoriteCount: preferences.favorites.length,
       defaultVersionImported: Boolean(preferences.defaultVersion),
-    };
+    });
   }, [favoriteList, favoriteStorage.issue, setStoredFavoriteList, setStoredVersion]);
 
   // The favorite toggle is a memoized card prop; creating it inside the context memo

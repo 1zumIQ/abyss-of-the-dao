@@ -8,10 +8,8 @@ import {
 } from '@daoyuan/domain/card-manifest';
 import {
   createCardManifestExactNameIndex,
-  validateCardManifestCatalogIntegrity,
-  validateDecodedCardManifestCoreIntegrity,
-  validateCardManifestCoreTargetIntegrity,
-  validateCardManifestCatalogTargetIntegrity,
+  validateCardManifestIntegrity,
+  validateCardManifestTargets,
   type CardManifestExternalNodeV1,
 } from '@daoyuan/rules/card-manifest-integrity';
 import semver from 'semver';
@@ -28,6 +26,7 @@ import {
 } from '@daoyuan/registry/domain/snapshot-publication';
 
 import type { RegistryMetadataPublicationRequestKind, RegistryQueueWriteResult } from './metadata-queue';
+import { requestRetryKeyPrefix, type RegistryPreparedRequest } from './request-preparation';
 import {
   RegistryCardManifestDriftError,
   recomputeRegistryCardManifestDriftV1,
@@ -51,11 +50,7 @@ export type RegistryMaintenanceBaseV1 =
       verifiedIndex: VerifiedRegistryIndex;
     }>;
 
-export type RegistryMaintenancePreparedRequestV1 = Readonly<{
-  requestId: string;
-  kind: RegistryMetadataPublicationRequestKind;
-  status: 'pending' | 'running' | 'succeeded';
-}>;
+export type RegistryMaintenancePreparedRequestV1 = RegistryPreparedRequest<RegistryMetadataPublicationRequestKind>;
 
 export type RegistryMaintenancePreparationInputV1 = Readonly<{
   idempotencyPrefix: string;
@@ -235,16 +230,14 @@ export const validateCardManifestDrift = Effect.fn('registry.publication.validat
   try {
     if (currentIndex === null || currentIndex.packages.length === 0) {
       for (const manifest of target.manifests) {
-        if ('components' in manifest) validateCardManifestCatalogIntegrity(manifest);
-        else validateDecodedCardManifestCoreIntegrity(manifest);
+        validateCardManifestIntegrity(manifest);
       }
       return;
     }
 
     const externalTargets = packageTargetStubs(currentIndex);
     for (const manifest of target.manifests) {
-      if ('components' in manifest) validateCardManifestCatalogTargetIntegrity(manifest, externalTargets);
-      else validateCardManifestCoreTargetIntegrity(manifest, externalTargets);
+      validateCardManifestTargets(manifest, externalTargets);
     }
   } catch (error) {
     throw catalogError(error);
@@ -288,7 +281,7 @@ export const revalidateQueuedCardManifestDrift = Effect.fn('registry.publication
   );
   // Preparation proved compatibility against the head locked into this key.
   // Redrive can compose against a newer head containing additional releases.
-  if (idempotencyKey.startsWith(`${prefix}:retry:`)) return;
+  if (idempotencyKey.startsWith(requestRetryKeyPrefix(prefix))) return;
   yield* validateCardManifestDrift(target, currentIndex).pipe(
     Effect.catchDefect(Effect.fail),
     Effect.mapError((cause) => cause instanceof WorkshopRegistryMaintenanceError

@@ -10,13 +10,14 @@ import { FortuneGallery } from '@/app/[locale]/[version]/fortunes/_components/Fo
 import { FortunePageProvider } from '@/app/[locale]/[version]/fortunes/_components/FortunePageProvider';
 import { getFortuneSummaryData } from '@/features/fortune/data';
 import { PUBLISHED_VERSION_KEYS, normalizeVersionKey, VERSION_LABELS } from '@daoyuan/content/versioning';
-import { fortuneIndexPath } from '@/features/fortune/routes';
+import { fortuneIndexPath } from '@/shared/routing/catalog-list-path';
 import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/metadata';
 import { loadCatalogSearchSession } from '@/platform/catalog';
 import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { ReaderSeparator } from '@/shared/shell/ReaderSeparator';
 
 type FortunePageParams = {
   version: string;
@@ -85,15 +86,7 @@ export default function FortunePage({ params }: { params: Promise<FortunePagePar
                     </div>
                   </div>
 
-                  <div
-                    className="c-character-detail__separator"
-                    role="separator"
-                    aria-orientation="horizontal"
-                  >
-                    <div className="c-character-detail__separator-line" />
-                    <span className="c-character-detail__separator-icon">✦</span>
-                    <div className="c-character-detail__separator-line" />
-                  </div>
+                  <ReaderSeparator />
 
                   <FortuneGallery />
                 </section>

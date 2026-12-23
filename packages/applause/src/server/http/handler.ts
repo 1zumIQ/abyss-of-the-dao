@@ -15,7 +15,6 @@ import type { ApplauseEnvironment, ApplauseRepository } from '@daoyuan/applause/
 import { BoundedExpiryCache } from '@daoyuan/applause/server/expiry-cache';
 import {
   encodeRankingSnapshot,
-  getApplauseRankingSnapshotFreshUntilMs,
   type RankingSnapshot,
 } from '@daoyuan/applause/server/ranking-cache';
 import type { ApplauseRankingSnapshots } from '@daoyuan/applause/server/ranking-snapshots';
@@ -25,7 +24,6 @@ import {
   applausePostSuccessResponse,
   applauseQuotaResponse,
   applauseSuccessResponse,
-  getApplauseQuotaResponseMetadata,
   type ApplauseCdnCacheHeaders,
 } from './response';
 import type { DpopSecurityFailure } from '@daoyuan/auth/wiki/dpop-consumer';
@@ -124,13 +122,9 @@ function rankingSnapshotResponse(
   request: Request,
 ): Response {
   const snapshotAtMs = parseCanonicalIsoTimestamp(snapshot.asOf);
-  const freshUntilMs = getApplauseRankingSnapshotFreshUntilMs(snapshot);
   const responseAtMs = responseAt.getTime();
-  if (snapshotAtMs === null || freshUntilMs === null || !Number.isFinite(responseAtMs)) {
-    throw new Error('Invalid applause ranking snapshot cache metadata');
-  }
-  if (snapshotAtMs > responseAtMs || freshUntilMs < snapshotAtMs) {
-    throw new Error('Invalid applause cache policy ordering');
+  if (snapshotAtMs === null || !Number.isFinite(responseAtMs) || snapshotAtMs > responseAtMs) {
+    throw new Error('Applause ranking snapshot is newer than its response');
   }
   const ageSeconds = Math.ceil((responseAtMs - snapshotAtMs) / 1_000);
   return applauseSuccessResponse(request, encodeRankingSnapshot(snapshot), head, ageSeconds, cdnCacheHeaders);
@@ -290,78 +284,36 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
     );
   });
 
-  const weeklyGetEffect = Effect.fn('applause.weekly_get')(function* (request: Request, head: boolean) {
-    const route = 'weekly-rankings' as const;
-    if (hasQueryParameters(request)) {
-      return applauseErrorResponse({ status: 400, code: 'INVALID_REQUEST', head });
-    }
-    const resolved = getServices(deps, deps.getRankingServices, route, request.method, head);
-    if (resolved instanceof Response) return resolved;
-    const services = resolved;
-
-    const asOf = deps.now();
-    if (!Number.isFinite(asOf.getTime())) {
-      return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
-    }
-    const periods = getBeijingPeriods(asOf);
-    return yield* Effect.gen(function* () {
-      const snapshot = yield* portStep(() => traceOperation('wiki.applause.read_weekly', () => services.rankingSnapshots.readWeekly(asOf)));
-      if (snapshot.periods.week !== periods.week) {
-        return yield* Effect.fail(new Error('Applause weekly snapshot period mismatch'));
+  function rankingGet(
+    route: Extract<ApplauseRouteName, 'rankings' | 'weekly-rankings'>,
+    trace: 'wiki.applause.read_rankings' | 'wiki.applause.read_weekly',
+    read: (snapshots: ApplauseRankingSnapshots, asOf: Date) => Promise<RankingSnapshot>,
+  ) {
+    return function* (request: Request, head: boolean) {
+      if (hasQueryParameters(request)) {
+        return applauseErrorResponse({ status: 400, code: 'INVALID_REQUEST', head });
       }
-      return rankingSnapshotResponse(
-        deps.cdnCacheHeaders,
-        snapshot,
-        deps.now(),
-        head,
-        request,
+      const services = getServices(deps, deps.getRankingServices, route, request.method, head);
+      if (services instanceof Response) return services;
+      // The snapshot service binds the snapshot to this instant's periods.
+      return yield* portStep(() => traceOperation(trace, () => read(services.rankingSnapshots, deps.now()))).pipe(
+        Effect.map((snapshot) => rankingSnapshotResponse(deps.cdnCacheHeaders, snapshot, deps.now(), head, request)),
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => serviceUnavailable(deps, services, route, request.method, 'read-store', head, undefined, error))),
       );
-    }).pipe(
-      Effect.catchDefect(Effect.fail),
-      Effect.catch((error) => Effect.sync(() => serviceUnavailable(deps, services, route, request.method, 'read-store', head, undefined, error))),
-    );
-  });
+    };
+  }
+
+  const weeklyGetEffect = Effect.fn('applause.weekly_get')(
+    rankingGet('weekly-rankings', 'wiki.applause.read_weekly', (snapshots, asOf) => snapshots.readWeekly(asOf)),
+  );
+  const rankingsGetEffect = Effect.fn('applause.rankings_get')(
+    rankingGet('rankings', 'wiki.applause.read_rankings', (snapshots, asOf) => snapshots.readFull(asOf)),
+  );
 
   function weeklyGet(request: Request, head = false): Promise<Response> {
     return runPromise(weeklyGetEffect(request, head));
   }
-
-  const rankingsGetEffect = Effect.fn('applause.rankings_get')(function* (request: Request, head: boolean) {
-    const route = 'rankings' as const;
-    if (hasQueryParameters(request)) {
-      return applauseErrorResponse({ status: 400, code: 'INVALID_REQUEST', head });
-    }
-    const resolved = getServices(deps, deps.getRankingServices, route, request.method, head);
-    if (resolved instanceof Response) return resolved;
-    const services = resolved;
-
-    const asOf = deps.now();
-    if (!Number.isFinite(asOf.getTime())) {
-      return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
-    }
-    const periods = getBeijingPeriods(asOf);
-    return yield* Effect.gen(function* () {
-      const snapshot = yield* portStep(() => traceOperation('wiki.applause.read_rankings', () => services.rankingSnapshots.readFull(asOf)));
-      if (
-        snapshot.periods.day !== periods.day
-        || snapshot.periods.week !== periods.week
-        || snapshot.periods.month !== periods.month
-        || snapshot.periods.year !== periods.year
-      ) {
-        return yield* Effect.fail(new Error('Applause ranking snapshot period mismatch'));
-      }
-      return rankingSnapshotResponse(
-        deps.cdnCacheHeaders,
-        snapshot,
-        deps.now(),
-        head,
-        request,
-      );
-    }).pipe(
-      Effect.catchDefect(Effect.fail),
-      Effect.catch((error) => Effect.sync(() => serviceUnavailable(deps, services, route, request.method, 'read-store', head, undefined, error))),
-    );
-  });
 
   function rankingsGet(request: Request, head = false): Promise<Response> {
     return runPromise(rankingsGetEffect(request, head));
@@ -428,12 +380,10 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
         });
       }
       if (result.kind === 'quota-rate-limited') {
-        const { resetAfterSeconds } = getApplauseQuotaResponseMetadata(result.quota);
         report(deps, services, route, request.method, 'write-limit', 'RATE_LIMITED');
         return applauseErrorResponse({
           status: 429,
           code: 'RATE_LIMITED',
-          retryAfterSeconds: resetAfterSeconds,
           quota: result.quota,
         });
       }

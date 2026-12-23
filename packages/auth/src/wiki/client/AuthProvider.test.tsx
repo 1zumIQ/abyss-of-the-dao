@@ -4,7 +4,7 @@ import { getAuthMessage, type AuthMessageKey } from '@daoyuan/auth/browser';
 import {
   AUTH_POPUP_MESSAGE_TYPE,
   AUTH_SESSION_STORAGE_RESULT_KEY,
-  decodeDiscordAuthStartRequest,
+  discordAuthStartRequestCodec,
   encodeAuthResultMessage,
 } from '@daoyuan/auth/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -147,7 +147,7 @@ describe('restored Wiki account confirmation', () => {
         const encoded = new FormData(this).get('request');
         if (typeof encoded === 'string') {
           const decoded: unknown = JSON.parse(encoded);
-          requestId = decodeDiscordAuthStartRequest(decoded)?.requestId;
+          requestId = discordAuthStartRequestCodec.decode(decoded).data?.requestId;
         }
       });
       renderAuth();

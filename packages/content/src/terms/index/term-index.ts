@@ -4,6 +4,9 @@ import type { CharacterRecord } from '@daoyuan/content/character/domain/contract
 import { characterPath } from '@daoyuan/content/character/routes';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import { loreEntryPath } from '@daoyuan/content/lore/routes';
+import { characterTerms, defaultTermPriority, loreTerms } from '@daoyuan/content/terms/domain';
+import { characterTermRecordId, loreTermRecordId } from '@daoyuan/content/wiki-dataset/identity';
+import { WIKI_EMBED_PATH_PREFIX } from '@daoyuan/content/wiki-dataset/routes';
 import { markdownPlainTextSummary } from './markdown-summary';
 import type { TermIndex, TermRecord } from './term-index-codec';
 
@@ -44,19 +47,16 @@ function buildCharacterTermRecord(
   character: CharacterRecord,
 ): TermRecord {
   const path = characterPath(version, character.name);
-  const id = `character:${character.name}`;
-  const record: TermRecord = {
-    id,
+  return {
+    id: characterTermRecordId(character.name),
     kind: 'character',
     title: character.name,
-    terms: uniqueTerms([character.name, ...character.aliases]),
+    terms: uniqueTerms(characterTerms(character)),
     summary: characterCardSummary(character),
     href: absoluteUrl(origin, path),
-    embedHref: absoluteUrl(origin, `/embed${path}`),
-    priority: 10,
+    embedHref: absoluteUrl(origin, `${WIKI_EMBED_PATH_PREFIX}${path}`),
+    priority: defaultTermPriority('character'),
   };
-
-  return record;
 }
 
 function buildLoreTermRecord(
@@ -65,19 +65,18 @@ function buildLoreTermRecord(
   entry: LoreRecord,
 ): TermRecord {
   const path = loreEntryPath(version, entry);
-  const id = `lore:${entry.category}:${entry.id}`;
   const fallbackSummary = `${entry.category} · ${markdownPlainTextSummary(firstMeaningfulLine(entry.rawText), 48)}`;
 
   return {
-    id,
+    id: loreTermRecordId(entry),
     kind: 'lore',
     title: entry.title,
-    terms: uniqueTerms([entry.title, ...entry.keys]),
+    terms: uniqueTerms(loreTerms(entry)),
     summary: fallbackSummary,
     href: absoluteUrl(origin, path),
-    embedHref: absoluteUrl(origin, `/embed${path}`),
+    embedHref: absoluteUrl(origin, `${WIKI_EMBED_PATH_PREFIX}${path}`),
     category: entry.category,
-    priority: 20,
+    priority: defaultTermPriority('lore'),
   };
 }
 

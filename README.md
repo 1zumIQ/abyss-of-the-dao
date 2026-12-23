@@ -162,7 +162,7 @@ code by responsibility.
 
 - Extract a package for a concrete dependency, runtime, verification or maintenance
   benefit. Consumer count alone does not justify extra layers or forwarding entries.
-- Apps use `@daoyuan/data/server` or other explicit exports. Avoid direct imports
+- Apps use `@daoyuan/data/dataset-reader` or other explicit exports. Avoid direct imports
   of generated files or another app's source. Packages never depend on app source.
 - Wiki's content dependencies stay outside Domain, Rules and Card Data so changes
   to those packages do not invalidate Wiki tasks.
@@ -270,7 +270,7 @@ defines the boundaries. Expand a group to locate the implementation.
 | Wiki series | `packages/data/data/catalog/versions/<version>/{term-summaries.json,images.json,cover.png}` |
 | Shared catalog inputs | `packages/data/data/catalog/{character-overrides.json,extraction-settings.json,image-assets.json}` |
 | Permanent applause identity | `packages/content/src/character/registry/character-registry.json` |
-| Runtime generated catalog | `packages/data/generated/catalog/<version>` |
+| Generated catalog, the source of the builtin Wiki Datasets | `packages/data/generated/catalog/<version>` |
 | Public registry | `packages/data/generated/public/applause-character-registry.json` |
 | Ignored Scripts assets | `apps/scripts/public/scripts/<channel>/latest` |
 
@@ -551,8 +551,8 @@ files, exports, types, dependencies and catalog entries.
    the compiler or JavaScript lint flags as unused.
 
 `tooling/verification/code-health/knip.config.ts` owns global ignores and the
-root workspace. It registers `module-boundaries.ts`, `frozen-fixtures.ts`,
-`daoyuan.config.ts` and `knip.workspace.ts` as entries wherever present.
+root workspace. Its `registrationFiles` names the workspace files that loaders
+read by path; each is an entry wherever present.
 
 </details>
 

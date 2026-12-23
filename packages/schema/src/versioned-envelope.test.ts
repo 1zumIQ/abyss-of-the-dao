@@ -7,6 +7,7 @@ import {
   createUnversionedLegacySchema,
   createVersionedEnvelopeCodec,
   lowestRepresentableDownlevel,
+  schemaVersionLabel,
   type SchemaEnvelope,
 } from '@daoyuan/schema/versioned-envelope';
 
@@ -174,9 +175,8 @@ describe('versioned envelope codec', () => {
       migrate: (persisted) => persisted.data,
     });
 
-    expect(storageCodec.decodeJsonOrLegacyScalar('legacy').data).toBe('legacy');
-    expect(storageCodec.safeDecodeJsonOrLegacyScalar('legacy').success).toBe(true);
-    expect(storageCodec.decodeJsonOrLegacyScalar(storageCodec.encodeJson('current')).data).toBe('current');
+    expect(storageCodec.safeDecodeJsonOrLegacyScalar('legacy').data?.data).toBe('legacy');
+    expect(storageCodec.safeDecodeJsonOrLegacyScalar(storageCodec.encodeJson('current')).data?.data).toBe('current');
     expect(storageCodec.safeDecodeJsonOrLegacyScalar(JSON.stringify({
       schemaVersion: 2,
       data: 'future',
@@ -275,3 +275,17 @@ describe('versioned envelope down-level emission', () => {
   });
 });
 
+
+describe('the version label of an undecodable value', () => {
+  it.each([
+    [{ schemaVersion: 7 }, '7'],
+    [{ schemaVersion: 'next' }, 'next'],
+    [{ schemaVersion: null }, 'invalid'],
+    [{ data: {} }, 'missing'],
+    [[], 'missing'],
+    [null, 'missing'],
+    ['text', 'missing'],
+  ])('names %j as %s', (value, label) => {
+    expect(schemaVersionLabel(value)).toBe(label);
+  });
+});

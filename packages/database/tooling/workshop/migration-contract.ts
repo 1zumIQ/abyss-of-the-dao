@@ -33,11 +33,7 @@ export type WorkshopMigration = Readonly<{
 
 export type WorkshopMigrationPlan = readonly WorkshopMigration[];
 
-type WorkshopDatabaseJournalRow = Readonly<{
-  id: string;
-  hash: string;
-  createdAt: string;
-}>;
+type WorkshopDatabaseJournalRow = Readonly<z.infer<typeof databaseJournalRowSchema>>;
 
 export type WorkshopMigrationReconciliation = Readonly<{
   appliedCount: number;
@@ -79,7 +75,14 @@ export const workshopMigrationJournalSchema = z.object({
   }).strict()).min(initialMigrationTags.length),
 }).strict();
 
-const databaseJournalRowSchema = z.object({
+/** Where drizzle's migrators and ours record applied migrations. */
+export const workshopMigrationJournalTable = {
+  migrationsSchema: 'drizzle',
+  migrationsTable: '__workshop_migrations',
+} as const;
+
+/** One row of `workshopMigrationJournalSql`. */
+export const databaseJournalRowSchema = z.object({
   id: z.string().regex(/^[1-9][0-9]*$/u),
   hash: z.string().regex(/^[0-9a-f]{64}$/u),
   createdAt: z.string().regex(/^[1-9][0-9]*$/u),

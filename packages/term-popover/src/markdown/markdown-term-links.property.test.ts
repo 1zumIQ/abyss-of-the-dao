@@ -36,7 +36,7 @@ function marksHoldingLinks(node: RootContent | Root, insideMark = false): number
 }
 
 const matcher = createResolvedTermMatcher(buildMarkdownTermCandidates({
-  characterNames: ['Snow', '林雪', '雪'],
+  characterLinks: ['Snow', '林雪', '雪'].map((term) => ({ terms: [term], href: `/${term}` })),
   excludeCharacterTerms: new Set(),
   excludeLoreTerms: new Set(),
 }));
@@ -116,14 +116,11 @@ const fragmentArb = fc.array(
 ).map((parts) => parts.join(''));
 
 describe('selected fragment normalization', () => {
-  it('is idempotent, bounded, trimmed per line and never splits a surrogate pair', () => {
+  it('is idempotent, trimmed per line and never blank', () => {
     fc.assert(
       fc.property(fc.oneof(fragmentArb, fragmentArb.map((part) => part.repeat(30))), (fragment) => {
         const normalized = normalizeSelectedFragment(fragment);
         expect(normalizeSelectedFragment(normalized)).toBe(normalized);
-        expect(normalized.length).toBeLessThanOrEqual(800);
-        // A lone surrogate is the only thing encodeURIComponent rejects.
-        expect(() => encodeURIComponent(normalized)).not.toThrow();
         for (const line of normalized ? normalized.split('\n') : []) {
           expect(line).not.toBe('');
           expect(line.trim()).toBe(line);

@@ -3,10 +3,10 @@ import {
   workshopEntryDefaultEnabled,
   workshopEntryLocalId,
 } from '@daoyuan/domain/entry-content/facts';
-import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
+import { regexEntrySchemaV1, type RegexEntryV1 } from '@daoyuan/domain/entry-content/kind-content';
 import { entryTavernProjections } from './effective';
 
-import { signedDocumentFacts, type RulesDraftEntry, type RulesEntryKind } from './behavior';
+import { describeSignedDocument, type RulesDraftEntry, type RulesEntryKind } from './behavior';
 
 export const regexRulesKind: RulesEntryKind<'regex'> = {
   parseContent: (content) => regexEntrySchemaV1.safeParse(content),
@@ -18,17 +18,14 @@ export const regexRulesKind: RulesEntryKind<'regex'> = {
   // A patched result passed the published body schema, which an authored body shares.
   patchedResultAsAddition: (content) => ({ type: 'regex', operation: 'add', content }) as RulesDraftEntry<'regex'>,
   signedDocument: {
-    ...signedDocumentFacts(
-      () => regexEntrySchemaV1,
-      (document) => {
-        const entry = { type: 'regex' as const, content: document };
-        return {
-          defaultEnabled: workshopEntryDefaultEnabled(entry),
-          localId: workshopEntryLocalId(entry),
-          imageUrls: [],
-        };
-      },
-    ),
+    describe: describeSignedDocument((document: RegexEntryV1) => {
+      const entry = { type: 'regex' as const, content: document };
+      return {
+        defaultEnabled: workshopEntryDefaultEnabled(entry),
+        localId: workshopEntryLocalId(entry),
+        imageUrls: [],
+      };
+    }),
     localIdIssue: { path: ['id'], message: 'Regex UUIDs must be unique within a release' },
     defaultEnabledMessage: 'Regex defaultEnabled must be derived from disabled',
   },

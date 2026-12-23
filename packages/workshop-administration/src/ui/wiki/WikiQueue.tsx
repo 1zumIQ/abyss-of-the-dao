@@ -1,13 +1,15 @@
 'use client';
-import { selectMessage, translate, type LocalizedText } from '@daoyuan/i18n/core';
+import { selectMessage } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import type { MobileShellSearchRegistration } from '@daoyuan/ui/mobile-shell';
+import { ListRowMenu, ListRowMenuCopy } from '@daoyuan/ui/list-controls';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 import { Bot, Check, EyeOff, FileText, Sparkles } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import {
+  WIKI_HIDE_REASON_MAX_CHARS,
   WIKI_REGENERATE_MAX_ENTRIES,
   type WikiBulkTarget,
   type WikiQueueFilter,
@@ -30,10 +32,7 @@ import { useModerationReasonAction } from '../actions/moderation-reason-action';
 import { ModerationReasonDialog } from '../actions/moderation-reason-dialog';
 import {
   AdministrationEmptyResults,
-  AdministrationFilter,
   AdministrationList,
-  AdministrationRowMenu,
-  AdministrationRowMenuCopy,
   AdministrationRowMenuLink,
   AdministrationSearchField,
   AdministrationStackRow,
@@ -43,7 +42,7 @@ import { formatAdministrationDateTime } from '../format';
 import { sendWikiBulkAction, WIKI_BULK_ACTION_REPORT } from './client';
 import { messages } from './messages';
 import { WikiGenerateDialog } from './WikiGenerateDialog';
-import { useWikiNumber, WikiChipFilter, WikiTabs } from './wiki-destination';
+import { useWikiNumber, WikiChipFilter, WikiKindFilter, WikiTabs } from './wiki-destination';
 import './wiki.css';
 
 /** A filter-wide review mark or hide repeats until nothing it matches remains, within this bound. */
@@ -51,13 +50,6 @@ const BULK_ROUNDS = 100;
 
 function entryTitle(item: WikiQueueItem): string {
   return item.head?.title ?? item.name ?? item.entryId;
-}
-
-function localized(key: keyof typeof messages.en, values: Record<string, string>): LocalizedText {
-  return {
-    en: translate(messages, 'en', key, values),
-    zh: translate(messages, 'zh', key, values),
-  };
 }
 
 type Selection = Readonly<{ key: string; ids: ReadonlySet<string>; all: boolean }>;
@@ -90,13 +82,8 @@ export function WikiQueue({
   const t = useTranslations(messages);
   const { locale } = useLocale();
   const number = useWikiNumber();
-  const filter: WikiQueueFilter = {
-    queue: query.queue,
-    search: query.search,
-    packageRecordId: query.packageRecordId,
-    kind: query.kind,
-    model: query.model,
-  };
+  // The filter alone: links return to the first page, and a bulk action sends it as its target.
+  const { cursor: _cursor, ...filter } = query;
   const href = (next: Partial<WikiQueueFilter>) => wikiAdministrationRoute({ ...filter, ...next });
   const filtered = query.search !== '' || query.packageRecordId !== null || query.kind !== 'all' || query.model !== null;
 
@@ -157,7 +144,7 @@ export function WikiQueue({
       if (outcome.status === 'committed') {
         select(new Set());
         setNotice((yield* awaitPort(outcome.reloaded))
-          ? { tone: 'success', text: localized('queue.reviewed', { count: number(outcome.value) }) }
+          ? { tone: 'success', text: selectMessage(messages, 'queue.reviewed', { count: number(outcome.value) }) }
           : { tone: 'error', text: selectMessage(messages, 'queue.reloadFailed') });
       } else if (outcome.status !== 'ignored') {
         setNotice({ tone: 'error', text: selectMessage(messages, 'queue.reviewFailed'), error: outcome.error });
@@ -215,15 +202,7 @@ export function WikiQueue({
           options={workOptions}
           value={query.packageRecordId ?? ''}
         />
-        <AdministrationFilter
-          label={t('packages.kind')}
-          options={[
-            { value: 'all', label: t('packages.all'), href: href({ kind: 'all' }) },
-            { value: 'character', label: t('kind.character'), href: href({ kind: 'character' }) },
-            { value: 'lore', label: t('kind.lore'), href: href({ kind: 'lore' }) },
-          ]}
-          value={query.kind}
-        />
+        <WikiKindFilter hrefFor={(kind) => href({ kind })} value={query.kind} />
         <WikiChipFilter
           hrefFor={(value) => href({ model: value === '' ? null : value })}
           label={t('queue.model')}
@@ -370,15 +349,15 @@ export function WikiQueue({
                               {item.head === null ? t('packages.write') : t('queue.review')}
                             </NavigationLink>
                           </Button>
-                          <AdministrationRowMenu disabled={busy} label={t('queue.moreFor', { title })}>
+                          <ListRowMenu disabled={busy} label={t('queue.moreFor', { title })}>
                             <AdministrationRowMenuLink
                               href={wikiPackageAdministrationRoute(item.work.packageRecordId)}
                               icon={<FileText aria-hidden="true" />}
                             >
                               {t('queue.openWorkWiki')}
                             </AdministrationRowMenuLink>
-                            <AdministrationRowMenuCopy label={t('queue.copyEntryId')} operation="copy_wiki_entry_id" value={item.entryId} />
-                          </AdministrationRowMenu>
+                            <ListRowMenuCopy label={t('queue.copyEntryId')} operation="copy_wiki_entry_id" value={item.entryId} />
+                          </ListRowMenu>
                         </div>
                       </td>
                     </tr>
@@ -409,6 +388,7 @@ export function WikiQueue({
         reasonId="wiki-hide-reason"
         reasonInvalid={hide.reasonInvalid}
         reasonLabel={t('queue.hideReason')}
+        reasonMaxLength={WIKI_HIDE_REASON_MAX_CHARS}
         target={{
           title: selected.all
             ? t('queue.allSelected', { count: number(view.total), queue: t(`wiki.queue.${query.queue}`) })
@@ -428,7 +408,7 @@ export function WikiQueue({
         }}
         onStarted={(pages) => {
           select(new Set());
-          setNotice({ tone: 'success', text: localized('generate.started', { count: number(pages) }) });
+          setNotice({ tone: 'success', text: selectMessage(messages, 'generate.started', { count: number(pages) }) });
           void onReadModelChanged?.();
         }}
         open={generateOpen || regenerating}

@@ -10,7 +10,12 @@ import {
   ModalPortraitControls,
   projectDefaultModalImageGroups,
 } from '@daoyuan/modal/portrait-controls';
-import type { CatalogTermLink, CharacterTermLinkSource, LoreTermLinkSource } from '@daoyuan/content/terms/domain';
+import {
+  loreTerms,
+  type CatalogTermLink,
+  type CharacterTermLinkSource,
+  type LoreTermLinkSource,
+} from '@daoyuan/content/terms/domain';
 import { workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
 import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
 import { WorkshopReleaseSelect } from '@/shared/workshop/WorkshopReleaseSelect';
@@ -33,7 +38,6 @@ import { MarkdownSection } from '@/shared/terms/MarkdownSection';
 import { EmbedWikiLink } from '../EmbedWikiLink';
 import { messages as modalMessages } from '../messages';
 import { resolveModalSurface, type ModalSurfaceName } from '../modal-surface';
-import type { ModalSurfaceRouteAdapter } from '@/features/modal/navigation/route-types';
 import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
 import { prefetchWikiModalImageThumbnails, WikiModalMediaImage, WikiModalPortraitPreviewImage } from '../WikiModalImage';
 import { useImageAdapter } from '@daoyuan/ui/image/client';
@@ -45,7 +49,6 @@ type LoreModalShellProps = {
   loreEntries?: readonly LoreTermLinkSource[];
   characterLinks?: readonly CharacterTermLinkSource[];
   surface: ModalSurfaceName;
-  routeAdapter?: ModalSurfaceRouteAdapter;
 };
 
 const EMPTY_LORE_ENTRIES: readonly LoreTermLinkSource[] = [];
@@ -83,7 +86,6 @@ function LoreModalShellContent({
   loreEntries = EMPTY_LORE_ENTRIES,
   characterLinks = EMPTY_CHARACTER_LINKS,
   surface,
-  routeAdapter: routeAdapterOverride,
   workshopRelease,
 }: LoreModalShellProps & {
   /** The release switch of a Workshop entry, which stands for its source badge. */
@@ -95,11 +97,10 @@ function LoreModalShellContent({
   const { getImageRequest } = useImageAdapter();
   const sourceLabel = useLoreSourceLabel(source);
   const entry = useMemo(() => loreEntryView(source), [source]);
-  const excludeLoreTerms = useMemo(() => [entry.title, ...entry.keys], [entry.keys, entry.title]);
+  const excludeLoreTerms = useMemo(() => loreTerms(entry), [entry]);
   const canonicalPath = loreEntrySourcePath(source) as import('next').Route;
   const modalSurface = useMemo(() => resolveModalSurface(surface), [surface]);
-  const { routeAdapter: surfaceRouteAdapter, policy: surfacePolicy } = modalSurface;
-  const routeAdapter = routeAdapterOverride ?? surfaceRouteAdapter;
+  const { routeAdapter, policy: surfacePolicy } = modalSurface;
   const {
     modalNavigationDepth,
     isOpeningCancelled,
@@ -212,7 +213,6 @@ function LoreModalShellContent({
       <MarkdownSection
         sourceKind={source.kind}
         value={entry.body}
-        characterNames={NO_NAMES}
         excludeNames={NO_NAMES}
         characterLinks={termLinks.characters}
         loreLinks={termLinks.lore}

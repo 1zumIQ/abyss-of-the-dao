@@ -109,13 +109,15 @@ export const draftScriptEntrySchemaV1 = scriptEntrySchemaV1.extend({
 });
 
 export type DraftWorldbookEntityV1 = z.infer<typeof draftWorldbookEntitySchemaV1>;
-export type DraftRegexEntryV1 = z.infer<typeof draftRegexEntrySchemaV1>;
-export type DraftScriptEntryV1 = z.infer<typeof draftScriptEntrySchemaV1>;
+/** Text a submission turns into an integer, however large. */
+export function isIntegerText(value: string): boolean {
+  return /^-?(?:0|[1-9]\d*)$/u.test(value);
+}
 
 /** Tavern stores some integers as strings; submissions keep the number. */
 export function normalizeInteger(value: number | string): number | string {
   if (typeof value === 'number') return value;
-  if (!/^-?(?:0|[1-9]\d*)$/u.test(value)) return value;
+  if (!isIntegerText(value)) return value;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) ? parsed : value;
 }
@@ -126,7 +128,8 @@ export function normalizeNullableInteger(
   return value === null ? null : normalizeInteger(value);
 }
 
-function normalizeRecursionDelay(
+/** A recursion delay as a submission reads it: level 1 is any level, which `true` states, and 0 is no delay. */
+export function normalizeRecursionDelay(
   value: boolean | number | string,
 ): boolean | number | string {
   if (typeof value === 'boolean') return value;

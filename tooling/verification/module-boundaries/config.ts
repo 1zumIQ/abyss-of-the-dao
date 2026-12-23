@@ -98,7 +98,6 @@ export type TestSupportEntryDefinition = {
 };
 
 export type ModuleBoundaryConfig = {
-  srcTopLevelRoots: readonly string[];
   strictSourceRoots: readonly string[];
   retiredSourceRoots: readonly string[];
   /**

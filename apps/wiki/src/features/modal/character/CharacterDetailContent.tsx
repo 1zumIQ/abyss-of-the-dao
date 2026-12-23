@@ -10,19 +10,17 @@ import {
 } from 'react';
 import type { PortraitVariant } from '@daoyuan/content/character/domain';
 import type { PortraitAsset } from '@daoyuan/content/character/domain/contracts';
+import { characterTerms } from '@daoyuan/content/terms/domain';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
-import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
-import { FavoriteButton } from '@/features/preferences/FavoriteButton';
 import { CharacterGenderSymbol } from '@/shared/character/CharacterGenderSymbol';
 import { TextAvatar } from '@/shared/character/TextAvatar';
 import { messages as workshopMessages } from '@/shared/workshop/messages';
 import { MarkdownSection, type MarkdownTermLink } from '@/shared/terms/MarkdownSection';
-import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
 import { WorkshopReleaseSelect } from '@/shared/workshop/WorkshopReleaseSelect';
 import type { WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
 import { ModalVersionSelect } from "./ModalVersionSelect";
-import { ShareButton, SharedFragmentHighlight } from '@daoyuan/sharing/ui';
+import { SharedFragmentHighlight } from '@daoyuan/sharing/ui';
 import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
 import type { ModalOpeningImage } from '@/features/modal/navigation/RouteModalCoordinator';
 import {
@@ -42,15 +40,12 @@ import {
 } from './character-entry';
 import { CharacterEntryFacts } from './CharacterEntryFacts';
 
-const NO_CHARACTER_NAMES: string[] = [];
 
 export interface CharacterDetailContentProps {
   entry: CharacterEntry;
   /** The characters and Lore entries the body links, which `characterEntryTermLinks` answers. */
   characterLinks?: readonly MarkdownTermLink[];
   loreLinks?: readonly MarkdownTermLink[];
-  favorite: boolean;
-  onToggleFavorite?: (id: WikiEntryId) => void;
   /** Switches a game version's character to another version; without it the version is a static tag. */
   onVersionChange?: (version: VersionKey, characterName: string) => void;
   /** The release switch of a Workshop character; without it the source is a static tag. */
@@ -64,9 +59,6 @@ export interface CharacterDetailContentProps {
   onFragmentSelectionChange?: (fragment: string | null) => void;
   isFragmentShareOpen?: boolean;
   sharedMessageDismissSignal?: number;
-  className?: string;
-  showDesktopActions?: boolean;
-  linkCharacters?: boolean;
   openingImage?: ModalOpeningImage;
   mediaPreviewCloseSignal?: number;
   contentRef?: Ref<HTMLDivElement>;
@@ -79,20 +71,14 @@ export interface CharacterDetailContentProps {
   isMobileViewport?: boolean;
   excludedPortraitThemes?: ReadonlySet<string>;
   activePortraitVariant?: PortraitVariant;
-  sharePortraitVariant?: PortraitVariant;
   onPortraitVariantChange?: (variant: PortraitVariant) => void;
-  activePortraitIndex?: number;
-  onPortraitIndexChange?: (index: number) => void;
   onActivePortraitChange?: (portrait: PortraitAsset) => void;
   /** Whether page links in the entry's info open in a new tab, as an embed's do. */
   openLinksInNewTab?: boolean;
 }
 
-const noopToggleFavorite: NonNullable<CharacterDetailContentProps['onToggleFavorite']> = () => {};
-
 type CharacterPortraitMediaProps = Pick<
   CharacterDetailContentProps,
-  | 'activePortraitIndex'
   | 'activePortraitVariant'
   | 'entry'
   | 'excludedPortraitThemes'
@@ -100,13 +86,11 @@ type CharacterPortraitMediaProps = Pick<
   | 'mediaAction'
   | 'mediaPreviewCloseSignal'
   | 'onActivePortraitChange'
-  | 'onPortraitIndexChange'
   | 'onPortraitVariantChange'
   | 'openingImage'
 > & { initialPortraitVariant?: PortraitVariant; view: CharacterEntryView };
 
 function CharacterPortraitMedia({
-  activePortraitIndex,
   activePortraitVariant,
   entry,
   excludedPortraitThemes,
@@ -115,7 +99,6 @@ function CharacterPortraitMedia({
   mediaAction,
   mediaPreviewCloseSignal,
   onActivePortraitChange,
-  onPortraitIndexChange,
   onPortraitVariantChange,
   openingImage,
   view: { name, stateKey, images },
@@ -153,7 +136,6 @@ function CharacterPortraitMedia({
       label={name}
       groups={groups}
       activeGroupId={activePortraitVariant}
-      activeIndex={activePortraitIndex}
       defaultGroupId={effectivePortraitVariant}
       renderImage={renderPortrait}
       warmImages={warmPortraits}
@@ -169,12 +151,11 @@ function CharacterPortraitMedia({
       action={mediaAction}
       previewCloseSignal={mediaPreviewCloseSignal}
       onActiveImageChange={onActivePortraitChange}
-      onSelectionChange={({ groupId, index }) => {
+      onSelectionChange={({ groupId }) => {
         const variant = groupId as PortraitVariant;
         if (variant !== effectivePortraitVariant) {
           onPortraitVariantChange?.(variant);
         }
-        onPortraitIndexChange?.(index);
       }}
       renderControls={(controls) => {
         const showControls = controls.groups.length > 1
@@ -197,8 +178,6 @@ export function CharacterDetailContent({
   entry,
   characterLinks,
   loreLinks,
-  favorite,
-  onToggleFavorite = noopToggleFavorite,
   onVersionChange,
   workshopRelease,
   availableVersions,
@@ -210,9 +189,6 @@ export function CharacterDetailContent({
   onFragmentSelectionChange,
   isFragmentShareOpen = false,
   sharedMessageDismissSignal,
-  className,
-  showDesktopActions = true,
-  linkCharacters = true,
   openingImage,
   mediaPreviewCloseSignal,
   contentRef,
@@ -225,10 +201,7 @@ export function CharacterDetailContent({
   isMobileViewport = false,
   excludedPortraitThemes,
   activePortraitVariant,
-  sharePortraitVariant,
   onPortraitVariantChange,
-  activePortraitIndex,
-  onPortraitIndexChange,
   onActivePortraitChange,
   openLinksInNewTab,
 }: CharacterDetailContentProps) {
@@ -239,42 +212,19 @@ export function CharacterDetailContent({
   const version = entry.kind === 'builtin' ? entry.version : null;
 
   const currentExcludeNames = useMemo(
-    () => new Set([view.name, ...view.aliases.filter(Boolean)]),
-    [view.name, view.aliases],
+    () => new Set(characterTerms(view)),
+    [view],
   );
   const activeShareLanding = shareLanding?.name === view.name && shareLanding.version === version
     ? shareLanding
     : undefined;
   const showFemalePortraitToggle = characterEntryPortraitVariants(entry).female;
-  const sharedFragment = activeShareLanding?.fragment?.trim();
+  const sharedFragment = activeShareLanding?.fragment;
   const sharedMessage = activeShareLanding?.message;
 
   return (
-    <div className={['c-character-detail-content', 'c-modal-portrait__layout', className].filter(Boolean).join(' ')}>
-      {showDesktopActions ? (
-        <div className="c-character-detail-content__actions">
-          {version === null ? null : (
-            <ShareButton characterName={view.name} version={version} portrait={sharePortraitVariant} />
-          )}
-          {entry.kind === 'workshop' ? (
-            <WorkshopInfoButton
-              entry={entry.workshop}
-              openLinksInNewTab={openLinksInNewTab}
-              className="c-character-modal__control-btn"
-            />
-          ) : null}
-          <FavoriteButton
-            characterName={view.name}
-            favoriteId={view.entryId}
-            favorite={favorite}
-            onToggleFavorite={onToggleFavorite}
-            className="c-character-modal__control-btn"
-          />
-        </div>
-      ) : null}
-
+    <div className="c-character-detail-content c-modal-portrait__layout">
       <CharacterPortraitMedia
-        activePortraitIndex={activePortraitIndex}
         activePortraitVariant={activePortraitVariant}
         entry={entry}
         view={view}
@@ -284,7 +234,6 @@ export function CharacterDetailContent({
         mediaAction={mediaAction}
         onActivePortraitChange={onActivePortraitChange}
         mediaPreviewCloseSignal={mediaPreviewCloseSignal}
-        onPortraitIndexChange={onPortraitIndexChange}
         onPortraitVariantChange={onPortraitVariantChange}
         openingImage={openingImage}
       />
@@ -344,13 +293,11 @@ export function CharacterDetailContent({
           <MarkdownSection
             sourceKind={entry.kind}
             value={view.body}
-            characterNames={NO_CHARACTER_NAMES}
             excludeNames={currentExcludeNames}
             onNavigateCharacterLink={onNavigateCharacterLink}
             onNavigateLoreLink={onNavigateLoreLink}
             onIntentPrefetchCharacterLink={onIntentPrefetchCharacterLink}
             onIntentPrefetchLoreLink={onIntentPrefetchLoreLink}
-            linkCharacters={linkCharacters}
             characterLinks={characterLinks}
             loreLinks={loreLinks}
             onFragmentSelectionChange={onFragmentSelectionChange}

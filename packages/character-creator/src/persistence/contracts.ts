@@ -106,6 +106,8 @@ const openingChatDraftSchema = openingChatDraftSchemaV4.extend({
 export type OpeningChatDraft = z.infer<typeof openingChatDraftSchema>;
 const chatDraftV4 = createEnvelopeSchema(4, openingChatDraftSchemaV4);
 const chatDraftV5 = createEnvelopeSchema(5, openingChatDraftSchemaV5);
+/** Opens the JSON prose a shipped v1 opening wrote as its guide. */
+export const LEGACY_OPENING_SETTING_PREFIX = '本聊天开局设定（人物事实）：\n';
 export const openingChatDraftCodec = createVersionedEnvelopeCodec({
   schemaVersion: 6, dataSchema: openingChatDraftSchema,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
@@ -132,7 +134,7 @@ export const openingChatDraftCodec = createVersionedEnvelopeCodec({
     const draft = pending.values;
     // Shipped v1 reconstructed this exact JSON prose on every retry. Retain it only
     // for historical attempts, including books committed before pending cleanup.
-    const settingText = `本聊天开局设定（人物事实）：\n${canonicalizeJson({
+    const settingText = `${LEGACY_OPENING_SETTING_PREFIX}${canonicalizeJson({
       protagonist: { ...draft.protagonist, spiritRoot: getOpeningEffectiveSpiritRoot(draft),
         fortunes: getOpeningEffectiveFortunes(draft) },
       companions: draft.companions,

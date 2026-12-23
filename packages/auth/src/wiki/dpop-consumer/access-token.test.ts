@@ -7,11 +7,13 @@ import {
 } from '@daoyuan/auth/contracts';
 import type { AuthEnvironment } from '@daoyuan/auth/session/config';
 import {
-  DPOP_ACCESS_TOKEN_SCHEMA_VERSION,
   mintDpopConsumerAccessToken,
-  verifyDpopConsumerAccessToken,
 } from './access-token';
-import { WIKI_APPLAUSE_CONSUMER_POLICY } from './consumer-policy';
+import {
+  DPOP_ACCESS_TOKEN_SCHEMA_VERSION,
+  WIKI_APPLAUSE_CONSUMER_POLICY,
+  verifyDpopAccessToken,
+} from '@daoyuan/auth/server/dpop-consumer';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 const NOW = new Date('2026-07-23T08:00:00.000Z');
@@ -68,31 +70,26 @@ describe('DPoP consumer access token', () => {
       NOW,
     ));
 
-    await expect(runPromise(verifyDpopConsumerAccessToken(
+    await expect(runPromise(verifyDpopAccessToken(
       minted.accessToken,
       WIKI_APPLAUSE_CONSUMER_POLICY,
       CONFIG,
-      NOW,
-    ))).resolves.toMatchObject({
-      subject: SUBJECT,
-      jkt: JKT,
-      policyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
-      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-    });
+      { now: () => NOW },
+    ))).resolves.toEqual({ subject: SUBJECT, jkt: JKT });
     const [header, payload, signature] = minted.accessToken.split('.');
     const tampered = `${header}.${payload}.`
       + `${signature?.startsWith('a') ? 'b' : 'a'}${signature?.slice(1)}`;
-    await expect(runPromise(verifyDpopConsumerAccessToken(
+    await expect(runPromise(verifyDpopAccessToken(
       tampered,
       WIKI_APPLAUSE_CONSUMER_POLICY,
       CONFIG,
-      NOW,
+      { now: () => NOW },
     ))).resolves.toBeNull();
-    await expect(runPromise(verifyDpopConsumerAccessToken(
+    await expect(runPromise(verifyDpopAccessToken(
       minted.accessToken,
       WIKI_APPLAUSE_CONSUMER_POLICY,
       CONFIG,
-      new Date(NOW.getTime() + 6 * 60 * 1_000),
+      { now: () => new Date(NOW.getTime() + 6 * 60 * 1_000) },
     ))).resolves.toBeNull();
   });
 });

@@ -1,10 +1,7 @@
 import { windowTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 
 import { WorkshopBootstrapError } from './bootstrap-error';
-import {
-  findAccessibleParentWindow,
-  isTavernChatWindow,
-} from '@daoyuan/embed/host/parent-window';
+import { findTavernPageWindow } from '@daoyuan/embed/host/parent-window';
 import {
   importWindowModule,
   type WindowModuleOutcome,
@@ -90,13 +87,6 @@ type BootstrapOptions = Readonly<{
 }>;
 
 type InitializeGlobal = (name: string, value: unknown) => void;
-
-function findParent(sourceWindow: Window): Window | undefined {
-  const parent = findAccessibleParentWindow(sourceWindow, isTavernChatWindow);
-  // Tavern Helper proxies window.parent, binding constructors and reverting
-  // runner-owned writes on pagehide. The controller belongs to the host page.
-  return parent?.document.defaultView ?? undefined;
-}
 
 function requireInitializeGlobal(value: unknown): InitializeGlobal {
   if (typeof value !== 'function') {
@@ -275,7 +265,7 @@ export async function bootstrapWorkshopTavern(
 ): Promise<DaoyuanWorkshopRuntime> {
   const initializeGlobal = requireInitializeGlobal(options.initializeGlobal);
   const registration = normalizeWorkshopTavernRegistration(options.registration);
-  const targetWindow = findParent(options.sourceWindow);
+  const targetWindow = findTavernPageWindow(options.sourceWindow);
   if (!targetWindow) throw new WorkshopBootstrapError('host-unavailable', 'Accessible SillyTavern parent window was not found');
   // Report an unsupported engine when Tavern loads the script, before the user
   // opens Workshop and before a controller that would fail midway is loaded.
@@ -403,7 +393,7 @@ export function runWorkshopTavernBootstrap(options: BootstrapOptions): void {
   const open = (): void => {
     void ready.then((runtime) => {
       if (!live) return;
-      const target = findParent(options.sourceWindow);
+      const target = findTavernPageWindow(options.sourceWindow);
       if (!target || installedHost(target, options.registration)?.runtime !== runtime) {
         throw new WorkshopRuntimeAdmissionError('incomplete');
       }
@@ -416,7 +406,7 @@ export function runWorkshopTavernBootstrap(options: BootstrapOptions): void {
     failed(error);
   }
   void ready.then((runtime) => {
-    const target = live && findParent(options.sourceWindow);
+    const target = live && findTavernPageWindow(options.sourceWindow);
     if (target) getHostLifecycle(target, runtime)?.installSlashCommand();
   }).catch(failed);
 }

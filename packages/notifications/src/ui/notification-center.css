@@ -471,16 +471,6 @@
   font-size: 0.875rem;
 }
 
-.c-notifications__spin {
-  animation: c-notifications-spin 1s linear infinite;
-}
-
-@keyframes c-notifications-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .c-notifications__more {
   display: flex;
   justify-content: center;
@@ -714,280 +704,47 @@
   border-radius: var(--radius-full);
 }
 
-/* Fullscreen option-illustration preview with prev/next controls and swipe navigation. */
 /*
- * Transparent fullscreen content centers bounded media and floating glass controls, following the Workshop
- * release lightbox pattern. The nested preview must stack above the detail dialog or drawer (both sit at
- * --z-modal + 31), so the overlay and content get explicit higher indices. Load order between dialog.css and
- * this file varies between dev and builds, so appearance overrides use compound selectors.
+ * The poll's image lightbox (@daoyuan/ui/image-lightbox). It opens above the detail dialog or drawer (both sit at
+ * --z-modal + 31), so its overlay and content get explicit higher indices.
  */
-.c-dialog__overlay.c-notifications__image-preview-overlay {
+.c-dialog__overlay.c-image-lightbox__overlay.c-notifications__image-preview-overlay {
   z-index: calc(var(--z-modal, 50) + 32);
-  background: rgba(5, 6, 4, 0.86);
-  backdrop-filter: blur(0.75rem) saturate(0.9);
-  -webkit-backdrop-filter: blur(0.75rem) saturate(0.9);
-  animation: c-notifications-preview-fade 220ms ease-out;
 }
 
-[data-theme='light'] .c-dialog__overlay.c-notifications__image-preview-overlay {
-  background: rgba(28, 27, 23, 0.62);
-}
-
-.c-dialog__content.c-notifications__image-preview {
-  inset: 0;
+.c-dialog__content.c-image-lightbox.c-notifications__image-preview {
   z-index: calc(var(--z-modal, 50) + 33);
-  display: grid;
-  width: auto;
-  height: auto;
-  max-height: none;
-  padding: 0;
-  grid-template-rows: minmax(0, 1fr) auto;
-  overflow: hidden;
-  transform: none;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  animation: none;
-
-  /* The preview chrome stays dark-glass themed in both color schemes. */
-  --preview-text: #f2ead8;
-  --preview-text-muted: rgba(242, 234, 216, 0.74);
-  --preview-glass: rgba(16, 19, 12, 0.6);
-  --preview-glass-hover: rgba(28, 32, 21, 0.82);
-  --preview-line: rgba(242, 234, 216, 0.14);
-  color: var(--preview-text);
+  --lightbox-hover-line: var(--gold);
+  --lightbox-hover-fill: rgba(200, 164, 90, 0.14);
+  --lightbox-image-radius: var(--radius);
+  --lightbox-chrome-gap: 0.625rem;
+  /*
+   * The footer row is sized by its content, so a long choice label ends in an ellipsis after a few lines instead of
+   * taking the image's row; shorter screens allow fewer lines. The dialog's name and the choice keep the whole label.
+   */
+  --lightbox-label-lines: 6;
+  --lightbox-enter: 340ms var(--ease-standard);
+  --lightbox-enter-scale: 0.96;
+  --lightbox-leave: 260ms cubic-bezier(0.4, 0, 1, 1);
+  --lightbox-leave-scale: 0.97;
 }
 
-.c-notifications__image-preview:focus-visible {
-  outline: none;
-}
-
-.c-notifications__image-preview .c-dialog__close {
-  top: calc(1rem + env(safe-area-inset-top, 0rem));
-  right: calc(1rem + env(safe-area-inset-right, 0rem));
-  z-index: 2;
-  width: 2.5rem;
-  height: 2.5rem;
-  border-color: var(--preview-line);
-  border-radius: var(--radius-full);
-  background: var(--preview-glass);
-  backdrop-filter: blur(0.75rem);
-  -webkit-backdrop-filter: blur(0.75rem);
-  color: var(--preview-text-muted);
-  box-shadow: 0 0.5rem 1.75rem rgba(0, 0, 0, 0.35);
-  animation: c-notifications-preview-fade 280ms 60ms ease-out both;
-}
-
-.c-notifications__image-preview .c-dialog__close:hover {
-  border-color: var(--gold);
-  background: var(--preview-glass-hover);
-  color: var(--gold-bright);
-}
-
-.c-notifications__image-preview-stage {
-  display: grid;
-  /* One explicit minmax(0, 1fr) track keeps a reference height for image max-height percentages. */
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  min-width: 0;
-  min-height: 0;
-  place-items: center;
-  padding: clamp(0.75rem, 3vmin, 2.5rem);
-  cursor: zoom-out;
-}
-
-.c-notifications__image-preview-img {
-  display: block;
-  grid-area: 1 / 1;
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-  border-radius: var(--radius);
-  background: var(--panel-soft);
-  box-shadow:
-    0 0 0 0.0625rem rgba(242, 234, 216, 0.08),
-    0 1.75rem 4.5rem rgba(0, 0, 0, 0.6);
-  cursor: default;
-  user-select: none;
-  -webkit-user-drag: none;
-  animation: c-notifications-preview-image-in 340ms var(--ease-standard) both;
-}
-
-.c-notifications__image-preview-img--out {
-  pointer-events: none;
-  animation: c-notifications-preview-image-out 260ms cubic-bezier(0.4, 0, 1, 1) both;
-}
-
-.c-notifications__image-preview-chrome {
-  display: grid;
-  justify-items: center;
-  gap: 0.625rem;
-  padding: 0.5rem 1rem calc(1rem + env(safe-area-inset-bottom, 0rem));
-  animation: c-notifications-preview-chrome-in 320ms 60ms var(--ease-standard) both;
-}
-
-/*
- * The footer row is sized by its content, so a long choice label ends in an ellipsis after a few lines instead of
- * taking the image's row; shorter screens allow fewer lines. The dialog's name and the choice keep the whole label.
- */
-.c-notifications__image-preview-title {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 6;
-  margin: 0;
-  max-width: min(38rem, 84vw);
+.c-image-lightbox.c-notifications__image-preview .c-image-lightbox__label {
   font-family: inherit;
   font-size: 0.9375rem;
-  font-weight: 600;
   letter-spacing: 0.01em;
-  text-align: center;
-  overflow-wrap: anywhere;
-  text-shadow: 0 0.125rem 0.75rem rgba(0, 0, 0, 0.65);
+  line-height: inherit;
 }
 
-.c-notifications__image-preview-controls {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.25rem;
-  border: 0.0625rem solid var(--preview-line);
-  border-radius: var(--radius-full);
-  background: var(--preview-glass);
-  backdrop-filter: blur(1rem) saturate(1.15);
-  -webkit-backdrop-filter: blur(1rem) saturate(1.15);
-  box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.4);
-}
-
-.c-notifications__image-preview-nav {
-  display: grid;
-  width: 2.25rem;
-  height: 2.25rem;
-  padding: 0;
-  place-items: center;
-  border: 0.0625rem solid transparent;
-  border-radius: var(--radius-full);
-  color: var(--preview-text-muted);
-  cursor: pointer;
-  background: transparent;
-  transition:
-    border-color 160ms ease,
-    color 160ms ease,
-    background 160ms ease,
-    transform 120ms ease;
-}
-
-.c-notifications__image-preview-nav:hover:not(:disabled) {
-  border-color: var(--gold);
-  background: rgba(200, 164, 90, 0.14);
-  color: var(--gold-bright);
-}
-
-.c-notifications__image-preview-nav:active:not(:disabled) {
-  transform: scale(0.9);
-}
-
-.c-notifications__image-preview-nav:disabled {
-  cursor: default;
-  opacity: 0.4;
-}
-
-.c-notifications__image-preview-nav svg {
-  width: 1rem;
-  height: 1rem;
-}
-
-.c-notifications__image-preview-counter {
-  min-width: 3.5rem;
-  color: var(--preview-text-muted);
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-
-@keyframes c-notifications-preview-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes c-notifications-preview-image-in {
-  from {
-    opacity: 0;
-    transform: translateX(calc(var(--notifications-preview-direction, 0) * 1.5rem)) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0) scale(1);
-  }
-}
-
-@keyframes c-notifications-preview-image-out {
-  from {
-    opacity: 1;
-    transform: translateX(0) scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: translateX(calc(var(--notifications-preview-direction, 0) * -1.5rem)) scale(0.97);
-  }
-}
-
-@keyframes c-notifications-preview-chrome-in {
-  from {
-    opacity: 0;
-    transform: translateY(0.75rem);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* Reduce chrome space on short screens to preserve media height. */
 @media (max-height: 30rem) {
-  .c-notifications__image-preview-stage {
-    padding: 0.5rem;
-  }
-
-  .c-notifications__image-preview-chrome {
-    gap: 0.5rem;
-    padding-top: 0;
-    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0rem));
-  }
-
-  .c-notifications__image-preview-title {
-    -webkit-line-clamp: 2;
+  .c-dialog__content.c-image-lightbox.c-notifications__image-preview {
+    --lightbox-label-lines: 2;
   }
 }
 
 @media (max-height: 20rem) {
-  .c-notifications__image-preview-title {
-    -webkit-line-clamp: 1;
-  }
-}
-
-/* Transparent pseudo-elements extend mobile touch targets without changing control geometry. */
-@media (max-width: 40rem) {
-  .c-notifications__image-preview-nav {
-    position: relative;
-  }
-
-  .c-notifications__image-preview-nav::before,
-  .c-notifications__image-preview .c-dialog__close::before {
-    position: absolute;
-    content: "";
-  }
-
-  .c-notifications__image-preview-nav::before {
-    inset: -0.25rem;
-  }
-
-  .c-notifications__image-preview .c-dialog__close::before {
-    inset: -0.125rem;
+  .c-dialog__content.c-image-lightbox.c-notifications__image-preview {
+    --lightbox-label-lines: 1;
   }
 }
 
@@ -1070,26 +827,15 @@
 @media (prefers-reduced-motion: reduce) {
   .c-notification-bell[data-unread] .c-notification-bell__icon,
   .c-notifications__entry,
-  .c-notifications__spin,
-  .c-notifications__rank-fill,
-  .c-notifications__image-preview-overlay,
-  .c-notifications__image-preview .c-dialog__close,
-  .c-notifications__image-preview-img,
-  .c-notifications__image-preview-chrome {
+  .c-notifications__rank-fill {
     animation: none;
-  }
-
-  /* The exit animation never runs under reduced motion, so hide outgoing media instead of animating it away. */
-  .c-notifications__image-preview-img--out {
-    display: none;
   }
 
   .c-notification-popover,
   .c-notifications__item,
   .c-notifications__item-chevron,
   .c-notifications__choice,
-  .c-notifications__choice-image-button,
-  .c-notifications__image-preview-nav {
+  .c-notifications__choice-image-button {
     transition: none;
   }
 }

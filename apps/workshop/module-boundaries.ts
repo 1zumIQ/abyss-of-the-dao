@@ -10,12 +10,9 @@ export default {
     },
     {
       id: 'workshop.monitoring',
-      entryFile: 'apps/workshop/src/platform/monitoring/enablement.ts',
+      entryFile: 'apps/workshop/src/platform/monitoring/readiness.ts',
       runtimeKind: 'server',
-      additionalEntryFiles: [
-        'apps/workshop/src/platform/monitoring/registry-readiness.ts',
-        'apps/workshop/src/platform/monitoring/readiness.ts',
-      ],
+      additionalEntryFiles: ['apps/workshop/src/platform/monitoring/registry-readiness.ts'],
     },
     {
       id: 'workshop.dymod-keys.server',
@@ -106,7 +103,6 @@ export default {
         'apps/workshop/src/platform/publication/administration-runtime.ts',
         'apps/workshop/src/platform/publication/cleanup-runtime.ts',
         'apps/workshop/src/platform/publication/registry-publication-runtime.ts',
-        'apps/workshop/src/platform/publication/runtime-config.ts',
         'apps/workshop/src/platform/publication/runtime-configuration.ts',
         'apps/workshop/src/platform/publication/workflow-start.ts',
       ],
@@ -133,7 +129,6 @@ export default {
   testSupportEntries: [
     { id: 'workshop.test.vinext-cdn-admission', entryFile: 'apps/workshop/tooling/testing/vinext-cdn-admission.ts' },
   ],
-  srcTopLevelRoots: ['apps/workshop/src/app', 'apps/workshop/src/platform'],
   strictSourceRoots: ['apps/workshop/src/platform'],
   // Business capabilities live in packages; the App keeps delivery and bindings.
   retiredSourceRoots: ['apps/workshop/src/modules'],

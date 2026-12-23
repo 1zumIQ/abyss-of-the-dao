@@ -2,6 +2,7 @@ import {
   createSingleVersionEnvelopeCodec,
   type SchemaEnvelope,
 } from '@daoyuan/schema/versioned-envelope';
+import type { RuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
 import { canonicalIsoTimestampSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 import { daoyuanWikiLegalVersionSchema } from './legal';
@@ -22,6 +23,29 @@ export const consumerPolicyIdSchema = z.enum([
 ]);
 export const dpopAttemptIdSchema = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/u);
 export const dpopJwkThumbprintSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/u);
+/** The `jti` of a DPoP proof, which the server accepts once. */
+export const dpopProofIdSchema = z.string().regex(/^[A-Za-z0-9_-]{22,128}$/u);
+
+const jwkCoordinateSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/u);
+/** The public keys a proof header may carry. Strict objects refuse private members. */
+export const publicP256JwkSchema = z.strictObject({
+  crv: z.literal('P-256'),
+  kty: z.literal('EC'),
+  x: jwkCoordinateSchema,
+  y: jwkCoordinateSchema,
+});
+export const publicEd25519JwkSchema = z.strictObject({
+  crv: z.literal('Ed25519'),
+  kty: z.literal('OKP'),
+  x: jwkCoordinateSchema,
+});
+export type PublicP256Jwk = Readonly<z.infer<typeof publicP256JwkSchema>>;
+export type PublicEd25519Jwk = Readonly<z.infer<typeof publicEd25519JwkSchema>>;
+
+/** The issuer of every token Auth seals or signs in one environment. */
+export function authTokenIssuer(environment: RuntimeEnvironment): `daoyuan:${RuntimeEnvironment}` {
+  return `daoyuan:${environment}`;
+}
 /** Structural claims only. The verifier also binds the signature, issuer, key, policy and time. */
 export const dpopGrantHeaderSchema = z.strictObject({
   alg: z.literal('HS256'),
@@ -77,7 +101,7 @@ export const dpopCompactJwtSchema = z.string()
 
 /**
  * Unknown extension members are stripped so every boundary normalizes back to
- * the same three binding facts. HTTP request parsers separately reject
+ * the same binding facts. HTTP request parsers separately reject
  * policy-like override fields such as audience, scope and TTL.
  */
 const boundDpopAttemptDataSchema = z.object({
@@ -135,6 +159,16 @@ const dpopTokenExchangeErrorSchema = z.enum([
   'service-unavailable',
 ]);
 
+/** The status each exchange error answers with; the browser refuses an error under any other. */
+export const DPOP_TOKEN_EXCHANGE_ERROR_STATUS = {
+  'invalid-request': 400,
+  'invalid-dpop-proof': 400,
+  'reauth-required': 401,
+  'consumer-not-authorized': 403,
+  'rate-limited': 429,
+  'service-unavailable': 503,
+} as const satisfies Record<z.infer<typeof dpopTokenExchangeErrorSchema>, number>;
+
 const dpopTokenExchangeRequestDataSchema = z.strictObject({
   grant: dpopCompactJwtSchema,
   consumerPolicyId: consumerPolicyIdSchema,
@@ -188,68 +222,44 @@ export type DpopTokenExchangeErrorResponse = z.infer<
   typeof dpopTokenExchangeErrorDataSchema
 >;
 
-function decodedData<T>(
-  decoded: { success: true; data: { data: T } } | { success: false },
-): T | null {
-  return decoded.success ? decoded.data.data : null;
+/** Whether one of the page's grants covers the consumer. A Cookie session covers every consumer. */
+export function hasConsumerAuthorization(
+  authorizations: readonly Readonly<{ consumerPolicyId: ConsumerPolicyId }>[],
+  consumerPolicyId: ConsumerPolicyId,
+): boolean {
+  return authorizations.some((authorization) => authorization.consumerPolicyId === consumerPolicyId);
+}
+
+/** Whether two attempts bind the same facts. The completion script compares them again atomically. */
+export function sameBoundDpopAttempt(left: BoundDpopAttempt, right: BoundDpopAttempt): boolean {
+  return left.attemptId === right.attemptId
+    && left.consumerPolicyId === right.consumerPolicyId
+    && left.jkt === right.jkt
+    && left.legalVersion === right.legalVersion;
 }
 
 export function encodeBoundDpopAttempt(value: BoundDpopAttempt): BoundDpopAttemptEnvelope {
   return boundDpopAttemptCodec.encode(value);
 }
 
-export function decodeBoundDpopAttempt(value: unknown): BoundDpopAttempt | null {
-  return decodedData(boundDpopAttemptCodec.safeDecode(value));
-}
-
 export function encodeDpopAttemptCreateResponse(value: DpopAttemptCreateResponse) {
   return dpopAttemptCreateResponseCodec.encode(value);
-}
-
-export function decodeDpopAttemptCreateResponse(
-  value: unknown,
-): DpopAttemptCreateResponse | null {
-  return decodedData(dpopAttemptCreateResponseCodec.safeDecode(value));
 }
 
 export function encodeDpopAttemptResultRequest(value: DpopAttemptResultRequest) {
   return dpopAttemptResultRequestCodec.encode(value);
 }
 
-export function decodeDpopAttemptResultRequest(
-  value: unknown,
-): DpopAttemptResultRequest | null {
-  return decodedData(dpopAttemptResultRequestCodec.safeDecode(value));
-}
-
 export function encodeDpopAttemptResultResponse(value: DpopAttemptResultResponse) {
   return dpopAttemptResultResponseCodec.encode(value);
-}
-
-export function decodeDpopAttemptResultResponse(
-  value: unknown,
-): DpopAttemptResultResponse | null {
-  return decodedData(dpopAttemptResultResponseCodec.safeDecode(value));
 }
 
 export function encodeDpopTokenExchangeRequest(value: DpopTokenExchangeRequest) {
   return dpopTokenExchangeRequestCodec.encode(value);
 }
 
-export function decodeDpopTokenExchangeRequest(
-  value: unknown,
-): DpopTokenExchangeRequest | null {
-  return decodedData(dpopTokenExchangeRequestCodec.safeDecode(value));
-}
-
 export function encodeDpopTokenExchangeSuccess(value: DpopTokenExchangeSuccess) {
   return dpopTokenExchangeSuccessCodec.encode(value);
-}
-
-export function decodeDpopTokenExchangeSuccess(
-  value: unknown,
-): DpopTokenExchangeSuccess | null {
-  return decodedData(dpopTokenExchangeSuccessCodec.safeDecode(value));
 }
 
 export function encodeDpopTokenExchangeError(
@@ -258,64 +268,73 @@ export function encodeDpopTokenExchangeError(
   return dpopTokenExchangeErrorCodec.encode(value);
 }
 
-export function decodeDpopTokenExchangeError(
-  value: unknown,
-): DpopTokenExchangeErrorResponse | null {
-  return decodedData(dpopTokenExchangeErrorCodec.safeDecode(value));
-}
+type ConsumerResource = Readonly<{
+  method: 'GET' | 'HEAD' | 'POST';
+  /** A `:name` segment stands for any non-empty segment; it grants nothing by itself. */
+  pathTemplate: string;
+  query: 'forbidden' | 'resource-defined';
+}>;
+
+const APPLAUSE_QUOTA_PATH = '/api/v1/characters/applause/quota';
+const RELEASE_PATH = '/workshop/api/registry/packages/:packageId/releases/:version';
+const OPENING_DIRECTORY_PATH = '/workshop/api/registry/opening-directory';
+
+/**
+ * Every request each consumer may make. The browser refuses any other before
+ * it exchanges a token, and the resource server refuses it again.
+ */
+const CONSUMER_RESOURCES: Readonly<Record<ConsumerPolicyId, readonly ConsumerResource[]>> = {
+  [WIKI_APPLAUSE_CONSUMER_POLICY_ID]: [
+    { method: 'POST', pathTemplate: '/api/v1/characters/applause', query: 'forbidden' },
+    { method: 'GET', pathTemplate: APPLAUSE_QUOTA_PATH, query: 'resource-defined' },
+    { method: 'HEAD', pathTemplate: APPLAUSE_QUOTA_PATH, query: 'resource-defined' },
+  ],
+  // Preview responses are authenticated projections of currently downloadable
+  // published artifacts. They share the existing reader authority, never an actor.
+  [WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID]: [
+    { method: 'GET', pathTemplate: `${RELEASE_PATH}/artifact`, query: 'forbidden' },
+    { method: 'HEAD', pathTemplate: `${RELEASE_PATH}/artifact`, query: 'forbidden' },
+    { method: 'GET', pathTemplate: `${RELEASE_PATH}/entries/:entryId/preview`, query: 'forbidden' },
+    { method: 'HEAD', pathTemplate: `${RELEASE_PATH}/entries/:entryId/preview`, query: 'forbidden' },
+    { method: 'GET', pathTemplate: OPENING_DIRECTORY_PATH, query: 'forbidden' },
+    { method: 'HEAD', pathTemplate: OPENING_DIRECTORY_PATH, query: 'forbidden' },
+  ],
+};
 
 const CONSUMER_REQUEST_BASE = 'https://daoyuan.invalid';
 
-export function isWikiApplauseConsumerRequest(method: string, path: string): boolean {
-  let url: URL;
-  try {
-    url = new URL(path, CONSUMER_REQUEST_BASE);
-  } catch {
-    return false;
-  }
-  if (
-    url.origin !== CONSUMER_REQUEST_BASE
-    || url.hash
-    || `${url.pathname}${url.search}` !== path
-  ) return false;
-  const normalizedMethod = method.toUpperCase();
-  if (url.pathname === '/api/v1/characters/applause') {
-    return normalizedMethod === 'POST' && url.search === '';
-  }
-  if (url.pathname === '/api/v1/characters/applause/quota') {
-    return normalizedMethod === 'GET' || normalizedMethod === 'HEAD';
-  }
-  return false;
+function pathTemplateMatches(pathname: string, template: string): boolean {
+  const pathnameSegments = pathname.split('/');
+  const templateSegments = template.split('/');
+  return pathnameSegments.length === templateSegments.length
+    && templateSegments.every((segment, index) => (
+      segment.startsWith(':')
+        ? pathnameSegments[index].length > 0
+        : pathnameSegments[index] === segment
+    ));
 }
 
-// Preview responses are authenticated projections of currently downloadable
-// published artifacts. They share the existing reader authority, never an actor.
-const WORKSHOP_ARTIFACT_READ_PATH =
-  /^\/workshop\/api\/registry\/packages\/[^/]+\/releases\/[^/]+\/(?:artifact|entries\/[^/]+\/preview)$/u;
-
+/** Whether the consumer may make this request, given its canonical path with its query. */
 export function isDpopConsumerRequest(
   consumerPolicyId: ConsumerPolicyId,
   method: string,
   pathWithQuery: string,
 ): boolean {
-  if (consumerPolicyId === WIKI_APPLAUSE_CONSUMER_POLICY_ID) {
-    return isWikiApplauseConsumerRequest(method, pathWithQuery);
-  }
   let url: URL;
   try {
     url = new URL(pathWithQuery, CONSUMER_REQUEST_BASE);
   } catch {
     return false;
   }
-  return (
-    url.origin === CONSUMER_REQUEST_BASE
-    && `${url.pathname}${url.search}` === pathWithQuery
-    && url.search === ''
-    && url.hash === ''
-    && (method.toUpperCase() === 'GET' || method.toUpperCase() === 'HEAD')
-    && (
-      WORKSHOP_ARTIFACT_READ_PATH.test(url.pathname)
-      || url.pathname === '/workshop/api/registry/opening-directory'
-    )
-  );
+  if (
+    url.origin !== CONSUMER_REQUEST_BASE
+    || url.hash !== ''
+    || `${url.pathname}${url.search}` !== pathWithQuery
+  ) return false;
+  const normalizedMethod = method.toUpperCase();
+  return CONSUMER_RESOURCES[consumerPolicyId].some((resource) => (
+    resource.method === normalizedMethod
+    && (resource.query === 'resource-defined' || url.search === '')
+    && pathTemplateMatches(url.pathname, resource.pathTemplate)
+  ));
 }

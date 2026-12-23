@@ -72,7 +72,7 @@ describe('Workshop Registry deployment hook', () => {
       accountId: ACCOUNT_ID,
       apiToken: null,
       target: 'production',
-    })).rejects.toMatchObject({ name: 'ZodError', issues: [expect.objectContaining({ code: 'invalid_type' })] });
+    })).rejects.toMatchObject({ code: 'QUEUE_CONFIGURATION_INVALID' });
 
     const missingQueue = await prepareWorkshopRegistryDeploymentHook({
       accountId: ACCOUNT_ID,

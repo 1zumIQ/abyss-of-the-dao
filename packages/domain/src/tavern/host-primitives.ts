@@ -12,8 +12,8 @@ import {
  * `entries` bounds one plan's logical entry closure. The preview derives its
  * client profile from these two values instead of carrying its own numbers, so
  * a previewable closure is always appliable. Raising either only widens what a
- * reader admits. Closure counts and per-field capacities come from the shared
- * content limits, so Tavern installability and writes use exactly the
+ * reader admits. Closure counts come from the shared content limits, which also
+ * own the per-field capacities, so Tavern installability and writes use exactly the
  * constraints authoring validation, observations and the runtime index use.
  * `artifactAggregateBytes` keeps eight maximal artifacts (`WORKSHOP_DYMOD_LIMITS`)
  * and is released to Scripts before a writer can produce them; see the script
@@ -26,11 +26,7 @@ export const WORKSHOP_TAVERN_PROTOCOL_LIMITS = Object.freeze({
   diagnostics: 256,
   entries: WORKSHOP_CONTENT_LIMITS.entries,
   identifier: 256,
-  keywords: WORKSHOP_CONTENT_LIMITS.keywords,
-  keyword: WORKSHOP_CONTENT_LIMITS.keyword,
-  name: WORKSHOP_CONTENT_LIMITS.name,
   packages: WORKSHOP_CONTENT_LIMITS.packages,
-  text: WORKSHOP_CONTENT_LIMITS.text,
 } as const);
 
 // Value schemas shared by the host lineages and their per-kind modules.

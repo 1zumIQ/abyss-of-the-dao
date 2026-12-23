@@ -8,7 +8,7 @@ import { workshopListPathOfPackage } from '@daoyuan/content/wiki-dataset/routes'
 import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
 
 import { messages } from './messages';
-import type { WorkshopEntryView } from './workshop-entry';
+import { workshopEntryRelease, type WorkshopEntryView } from './workshop-entry';
 
 const NEW_TAB_PROPS = { target: '_blank', rel: 'noopener noreferrer' } as const;
 
@@ -21,14 +21,15 @@ const NEW_TAB_PROPS = { target: '_blank', rel: 'noopener noreferrer' } as const;
  * page alone and opens every link in a new tab.
  */
 export function WorkshopProvenance({
-  entry: { packageId, packageTitle, document, citations = [] },
+  entry,
   openInNewTab = false,
 }: {
   entry: WorkshopEntryView;
   openInNewTab?: boolean;
 }) {
   const t = useTranslations(messages);
-  const source = document.sources[0];
+  const { packageId, packageTitle, document, citations = [] } = entry;
+  const release = workshopEntryRelease(entry);
   const packageList = workshopListPathOfPackage(document.kind, packageId);
   const newTab = openInNewTab ? NEW_TAB_PROPS : {};
   return (
@@ -53,10 +54,10 @@ export function WorkshopProvenance({
           </a>
         </dd>
       </div>
-      {source?.kind === 'workshop' ? (
+      {release !== undefined ? (
         <div className="c-workshop-provenance__fact">
           <dt>{t('sourceRelease')}</dt>
-          <dd><span className="c-workshop-provenance__version">{source.version}</span></dd>
+          <dd><span className="c-workshop-provenance__version">{release}</span></dd>
         </div>
       ) : null}
       {citations.length > 0 ? (

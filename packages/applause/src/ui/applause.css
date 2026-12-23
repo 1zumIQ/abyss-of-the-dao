@@ -43,7 +43,7 @@
 
 .c-applause-button[data-hold-state="arming"]::after {
   opacity: 1;
-  animation: c-applause-hold-progress 400ms linear forwards;
+  animation: c-applause-hold-progress var(--applause-hold-delay) linear forwards;
 }
 
 .c-applause-button[data-hold-state="active"]::after {
@@ -88,7 +88,7 @@
   --icon-button-bg: color-mix(in srgb, var(--panel) 94%, transparent);
   position: absolute;
   right: var(--character-card-applause-inline-end);
-  bottom: calc(var(--character-card-body-height, 8.5rem) + 0.4375rem);
+  bottom: calc(var(--character-card-body-height) + 0.4375rem);
   z-index: 3;
   display: flex;
   align-items: center;
@@ -236,7 +236,7 @@
 }
 
 .c-applause-count-popover[data-state="closed"] {
-  animation: c-applause-count-popover-out 100ms ease both;
+  animation: c-applause-count-popover-out var(--applause-count-exit) ease both;
 }
 
 .c-applause-count-popover::before {
@@ -1111,10 +1111,6 @@
   .c-applause-button[data-hold-state="arming"]::after {
     --applause-hold-progress: 180deg;
     opacity: 0.7;
-  }
-
-  .c-applause-button[data-hold-state="active"]::after {
-    --applause-hold-progress: 360deg;
   }
 
   .c-applause-stats-trigger:active {

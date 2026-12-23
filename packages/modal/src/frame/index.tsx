@@ -28,13 +28,7 @@ import {
   type DeferredModalCleanup,
 } from './page-scroll-lock';
 
-export {
-  deferModalCleanup,
-  lockModalPageScroll,
-  lockModalPageScrollWithReplayGuard,
-  primeModalPageScrollLock,
-  type DeferredModalCleanup,
-} from './page-scroll-lock';
+export { primeModalPageScrollLock, useModalPageScrollLock } from './page-scroll-lock';
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 

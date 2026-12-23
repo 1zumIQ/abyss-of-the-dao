@@ -1,10 +1,11 @@
 import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
+import { entryIdSchema, packageVersionSchema } from '@daoyuan/domain/mod-content/primitives';
 import { z } from 'zod';
 
 import { defineOperationContract, inCli, inProvision } from '../../kernel/operation';
-import { WORKSHOP_VALIDATION_WAIT_MS } from '../workshop/contract';
-import { reviewAnalysisViewTokenFlag } from '../workshop/review-contract';
+import { WORKSHOP_VALIDATION_WAIT_MS, workshopDraftFlag } from '../workshop/contract';
+import { approvalNoteFlag, reviewAnalysisViewTokenFlag, submissionIdFlag } from '../workshop/review-contract';
 
 /** Character Creator operations; contracts only, so `--help` loads no Vite build graph. */
 export const creatorBuildContract = defineOperationContract({
@@ -26,15 +27,10 @@ export const creatorBuildContract = defineOperationContract({
  * existing Workshop routes. Draft commands are addressed by draft ID because
  * every authoring route is draft-keyed.
  */
-const draftIdSchema = z.uuidv7().describe('Workshop draft ID');
-const entryIdSchema = z.string()
-  .regex(/^entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u)
-  .describe('Draft entry ID of the Regex entry');
+const entryIdFlag = entryIdSchema.describe('Draft entry ID of the Regex entry');
 const artifactSchema = z.string().min(1)
   .describe('Character Creator Regex JSON written by creator build, relative to the repository root');
-const submissionIdSchema = z.uuidv7().describe('Review submission ID');
-const noteSchema = z.string().min(1).max(2_000).optional().describe('Approval note');
-
+export const CREATOR_PUBLICATION_WAIT_MS = 300_000;
 export const CREATOR_SNAPSHOT_WAIT_MS = 180_000;
 
 export const creatorDraftGetContract = defineOperationContract({
@@ -42,8 +38,8 @@ export const creatorDraftGetContract = defineOperationContract({
   summary: 'Read a Workshop draft: stage, revision, validation, submission, publication and optionally one entry',
   input: z.strictObject({
     target: targetSchema,
-    draft: draftIdSchema,
-    entryId: entryIdSchema.optional(),
+    draft: workshopDraftFlag,
+    entryId: entryIdFlag.optional(),
   }),
   mutating: false,
   runsIn: inCli(),
@@ -55,8 +51,8 @@ export const creatorDraftUpdateContract = defineOperationContract({
   summary: 'Plan replacing a draft Regex entry with the local artifact; with --apply, save it and read the saved content back',
   input: z.strictObject({
     target: targetSchema,
-    draft: draftIdSchema,
-    entryId: entryIdSchema,
+    draft: workshopDraftFlag,
+    entryId: entryIdFlag,
     artifact: artifactSchema,
     apply: switchFlag('Save the artifact into the draft entry'),
   }),
@@ -68,7 +64,7 @@ export const creatorDraftUpdateContract = defineOperationContract({
 export const creatorSubmissionStatusContract = defineOperationContract({
   id: 'creator.submission.status',
   summary: 'Read a review submission: package version, validation summary and findings, decision',
-  input: z.strictObject({ target: targetSchema, submissionId: submissionIdSchema }),
+  input: z.strictObject({ target: targetSchema, submissionId: submissionIdFlag }),
   mutating: false,
   runsIn: inCli(),
   timeoutMs: 60_000,
@@ -79,9 +75,9 @@ export const creatorSubmissionApproveContract = defineOperationContract({
   summary: 'Report a submission decision; with --apply, approve it as the operator',
   input: z.strictObject({
     target: targetSchema,
-    submissionId: submissionIdSchema,
+    submissionId: submissionIdFlag,
     analysisViewToken: reviewAnalysisViewTokenFlag,
-    note: noteSchema,
+    note: approvalNoteFlag,
     apply: switchFlag('Approve the submission'),
   }),
   mutating: true,
@@ -95,7 +91,7 @@ export const creatorPublicationVerifyContract = defineOperationContract({
   input: z.strictObject({
     target: targetSchema,
     package: z.string().min(1).max(256).describe('Published package ID'),
-    version: z.string().regex(/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u).describe('Published release version'),
+    version: packageVersionSchema.describe('Published release version'),
     artifact: artifactSchema,
   }),
   mutating: false,
@@ -108,13 +104,13 @@ export const creatorReleaseContract = defineOperationContract({
   summary: 'Plan the Creator release of a built Regex artifact; with --apply, save, validate, submit, approve, wait for publication and verify the download',
   input: z.strictObject({
     target: targetSchema,
-    draft: draftIdSchema,
-    entryId: entryIdSchema,
+    draft: workshopDraftFlag,
+    entryId: entryIdFlag,
     artifact: artifactSchema,
-    note: noteSchema,
+    note: approvalNoteFlag,
     apply: switchFlag('Write each remaining step on the target'),
   }),
   mutating: true,
   runsIn: inCli(),
-  timeoutMs: WORKSHOP_VALIDATION_WAIT_MS + 300_000 + CREATOR_SNAPSHOT_WAIT_MS + 240_000,
+  timeoutMs: WORKSHOP_VALIDATION_WAIT_MS + CREATOR_PUBLICATION_WAIT_MS + CREATOR_SNAPSHOT_WAIT_MS + 240_000,
 });

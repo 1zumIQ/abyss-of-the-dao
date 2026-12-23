@@ -4,7 +4,7 @@ import * as Schedule from 'effect/Schedule';
 
 import { fork, type EffectRunner } from '@daoyuan/effect-kit/run';
 
-import type { TavernFrame } from '../host-operations/tavern-frame';
+import { findSillyTavernScriptUrl, type TavernFrame } from '../host-operations/tavern-frame';
 import { isHostRecord } from '../host-operations/values';
 import { tavernText } from '../messages';
 import { hostCall } from '../shared/host-effect';
@@ -17,17 +17,9 @@ const CHAT_SAVE_WAIT = '60 seconds';
 /** Loads SillyTavern's evaluated `script.js`, whose exported `isChatSaving` is live. */
 export type SillyTavernScriptLoader = (owner: Window) => Promise<unknown>;
 
-/**
- * The bridge runs in the Tavern page. The exact loaded URL, query included,
- * makes the import return the evaluated module rather than run it again.
- */
+/** The bridge runs in the Tavern page, so its import shares the page's modules. */
 export const loadSillyTavernScript: SillyTavernScriptLoader = (owner) => {
-  const entry = new URL('script.js', owner.document.baseURI);
-  const url = Array.from(owner.document.scripts).find((script) => {
-    if (script.type !== 'module' || script.src === '') return false;
-    const source = new URL(script.src);
-    return source.origin === entry.origin && source.pathname === entry.pathname;
-  })?.src;
+  const url = findSillyTavernScriptUrl(owner);
   return url === undefined ? Promise.resolve(undefined) : import(/* @vite-ignore */ url) as Promise<unknown>;
 };
 

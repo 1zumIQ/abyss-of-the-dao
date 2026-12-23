@@ -41,18 +41,14 @@ export function ThemeProvider({
 export function useThemeMode(): {
   /** Effective theme; server rendering and pre-mount state fall back to dark. */
   mode: ThemeMode;
-  mounted: boolean;
   setMode: (mode: ThemeMode) => void;
   toggleMode: () => void;
 } {
   const { resolvedTheme, setTheme } = useTheme();
-  const [mounted, setMounted] = React.useState(false);
-  React.useEffect(() => setMounted(true), []);
   const mode: ThemeMode = resolvedTheme === 'light' ? 'light' : 'dark';
 
   return {
     mode,
-    mounted,
     setMode: setTheme,
     toggleMode: React.useCallback(
       () => setTheme(mode === 'dark' ? 'light' : 'dark'),

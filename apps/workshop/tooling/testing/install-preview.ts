@@ -12,7 +12,7 @@ export const prepare: PrepareInstall = async (fixture, { snapshot, snapshotBytes
       return worker;
     },
     registryBytes: { async loadForWorker() {
-      return { source: 'current', descriptorBytes: Uint8Array.from(fixture.descriptorBytes), indexBytes: Uint8Array.from(fixture.indexBytes) };
+      return { descriptorBytes: Uint8Array.from(fixture.descriptorBytes), indexBytes: Uint8Array.from(fixture.indexBytes) };
     } },
     registryResources: { async fetchReleaseDocuments(resources) {
       return resources.map(({ url }) => {

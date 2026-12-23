@@ -1,10 +1,13 @@
 import * as TestClock from 'effect/testing/TestClock';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import * as publicIndexQuery from '@daoyuan/registry/domain/public-index-query';
 
+import { cardManifestDataSchemaV2 } from '@daoyuan/domain/card-manifest';
 import {
   decodeRegistryIndexWire,
+  type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import { createdAt, expiresAt, snapshotHandle } from '../../testing/snapshot-handle';
 
@@ -35,8 +38,12 @@ const indexBytes = new Uint8Array([4, 5, 6]);
 function acceptance(
   source: WorkshopRegistrySnapshotAcceptance['source'] = 'current',
   generation = '1',
+  cardManifests: RegistryIndex['cardManifests'] = [],
 ): WorkshopRegistrySnapshotAcceptance {
-  const index = decodeRegistryIndexWire({ schemaVersion: 1, cardManifests: [], packages: [] });
+  const index = {
+    ...decodeRegistryIndexWire({ schemaVersion: 1, cardManifests: [], packages: [] }),
+    cardManifests,
+  };
   const handle = snapshotHandle(index, generation, 'a'.repeat(64), descriptorBytes, indexBytes);
   return Object.freeze({ handle, source });
 }
@@ -65,13 +72,24 @@ describe('WorkshopConsumerRegistrySession', () => {
   });
 
   it('reads a card manifest from the pinned Index and answers null for a card it does not list', async () => {
-    const load = vi.fn(async () => acceptance());
+    const manifest = cardManifestDataSchemaV2.parse((await loadPublishedCardCoreSnapshot('5.7.0')).published.data);
+    const load = vi.fn(async () => acceptance('current', '1', [manifest]));
     const session = createWorkshopConsumerRegistrySession({
       createSnapshotClient: () => ({ load }),
       now: () => createdAt + 1,
     });
-    await expect(session.cardManifest('5.7.0')).resolves.toBeNull();
+    await expect(session.cardManifest('5.7.0')).resolves.toEqual(manifest);
+    await expect(session.cardManifest('5.1.0')).resolves.toBeNull();
     expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a card manifest from an expired snapshot', async () => {
+    const manifest = cardManifestDataSchemaV2.parse((await loadPublishedCardCoreSnapshot('5.7.0')).published.data);
+    const session = createWorkshopConsumerRegistrySession({
+      createSnapshotClient: () => ({ load: async () => acceptance('current', '1', [manifest]) }),
+      now: () => expiresAt,
+    });
+    await expect(session.cardManifest('5.7.0')).rejects.toThrow('snapshot expired');
   });
 
   it('eagerly pins one verified handle without loading Preview content', async () => {
@@ -93,7 +111,6 @@ describe('WorkshopConsumerRegistrySession', () => {
       failureReason: null,
       failure: null,
       registrySnapshotSource: 'current',
-      readOnly: false,
     });
 
     await expect(session.consumerRegistry.query({
@@ -110,7 +127,6 @@ describe('WorkshopConsumerRegistrySession', () => {
     first.indexBytes[0] = 99;
     const second = await session.copyPinnedBytesForPreview();
     expect(second).toEqual({
-      source: 'current',
       descriptorBytes,
       indexBytes,
     });
@@ -122,7 +138,6 @@ describe('WorkshopConsumerRegistrySession', () => {
       failureReason: null,
       failure: null,
       registrySnapshotSource: 'current',
-      readOnly: true,
     });
     await expect(session.copyPinnedBytesForPreview()).rejects.toThrow(
       'snapshot expired',
@@ -138,7 +153,7 @@ describe('WorkshopConsumerRegistrySession', () => {
     disconnect();
   });
 
-  it('turns read-only when the signed expiry passes', async () => {
+  it('expires when the signed expiry passes', async () => {
     const clock = makeTestRunner();
     await clock.runner.runPromiseExit(TestClock.setTime(createdAt + 1));
     const session = createWorkshopConsumerRegistrySession({
@@ -148,9 +163,9 @@ describe('WorkshopConsumerRegistrySession', () => {
     expect(await session.retry()).toBe(true);
 
     await clock.advance(expiresAt - createdAt - 2);
-    expect(session.getSnapshot()).toMatchObject({ status: 'ready', readOnly: false });
+    expect(session.getSnapshot()).toMatchObject({ status: 'ready' });
     await clock.advance(1);
-    expect(session.getSnapshot()).toMatchObject({ status: 'expired', readOnly: true });
+    expect(session.getSnapshot()).toMatchObject({ status: 'expired' });
     await clock.dispose();
   });
 
@@ -174,8 +189,6 @@ describe('WorkshopConsumerRegistrySession', () => {
     expect(await session.retry()).toBe(true);
     expect(session.getSnapshot().failureReason).toBeNull();
     expect(session.getSnapshot().registrySnapshotSource).toBe('last-known-good');
-    expect((await session.copyPinnedBytesForPreview()).source)
-      .toBe('last-known-good');
 
     expect(await session.retry()).toBe(true);
     expect(load).toHaveBeenCalledTimes(2);

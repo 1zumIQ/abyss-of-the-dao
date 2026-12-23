@@ -2,8 +2,8 @@
 import { ccText, creatorLocale, connectCreatorLocale } from '../i18n';
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, useId, watch } from 'vue';
 import type { AtomicField } from '@daoyuan/domain/opening/directory';
-import { type Fortune, type Technique } from '@daoyuan/domain/opening/contracts';
-import { openingModeRules } from '@daoyuan/rules/opening';
+import { openingBody, openingOfKind, type Fortune, type Technique } from '@daoyuan/domain/opening/contracts';
+import { openingFortuneRollsLeft, openingModeRules } from '@daoyuan/rules/opening';
 import type { OpeningDraft } from '@daoyuan/domain/opening/draft';
 import { DEFAULT_OPENING_CORE_VERSION, formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
 import { workshopExactReleasePagePath } from '@daoyuan/content/workshop-identity';
@@ -237,7 +237,7 @@ function randomChange(next: OpeningDraft, rolled: boolean, picked?: { name: stri
   else {
     const rules = openingModeRules(next.mode, version);
     const rootRolled = next.random.spiritRootRolls > previous.random.spiritRootRolls;
-    const left = rootRolled ? rules.spiritRootRolls - next.random.spiritRootRolls : rules.fortuneRolls === null ? null : rules.fortuneRolls - next.random.fortuneRolls;
+    const left = rootRolled ? rules.spiritRootRolls - next.random.spiritRootRolls : openingFortuneRollsLeft(next);
     status.value = rootRolled
       ? { key: 'Rolled {result}. {left} rolls left.', params: { result: next.random.spiritRootResult ?? '', left: left ?? 0 } }
       : left === null ? { key: 'Fortunes rerolled. Used rolls cannot be refunded.' } : { key: 'Fortunes rerolled. {left} rolls left.', params: { left } };
@@ -251,7 +251,7 @@ function removeItem(kind: 'techniques' | 'fortunes', index: number) { edit((next
 function removeCompanion(index: number) { edit((next) => { next.companions.splice(index, 1); }, true); selectedCompanion.value = draft.value.companions.length ? Math.min(index, draft.value.companions.length - 1) : undefined; status.value = { key: 'Companion deleted. You can undo this change.' }; }
 function switchOpening(kind: 'fixed' | 'generated') {
   if (kind === draft.value.opening.kind) return;
-  edit((next) => { const text = next.opening.kind === 'fixed' ? next.opening.text : next.opening.scene; next.opening = kind === 'fixed' ? { kind, text } : { kind, scene: text }; }, true);
+  edit((next) => { next.opening = openingOfKind(kind, openingBody(next.opening)); }, true);
   status.value = { key: 'Opening type changed. Text is preserved and the change can be undone.' };
 }
 </script>
@@ -642,7 +642,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
               :draft="draft"
               :disabled="!canEdit"
               @kind="switchOpening"
-              @text="(text) => edit((next) => { next.opening = next.opening.kind === 'fixed' ? { kind: 'fixed', text } : { kind: 'generated', scene: text }; })"
+              @text="(text) => edit((next) => { next.opening = openingOfKind(next.opening.kind, text); })"
               @preset="openField('opening')"
             />
           </main>
