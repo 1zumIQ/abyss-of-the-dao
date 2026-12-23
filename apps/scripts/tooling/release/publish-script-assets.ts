@@ -100,8 +100,9 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
     try {
       await downloadObject(key);
       return true;
-    } catch {
-      return false;
+    } catch (error) {
+      if (isMissingObjectError(error)) return false;
+      throw error;
     }
   });
   const purgeLatestPrefix = options.purgeLatestPrefix ?? ((purgeChannel) => (
@@ -448,13 +449,8 @@ function rewriteTermIndexRecord(record: TermRecord, appOrigin: string): TermReco
 }
 
 function rebaseSameSiteUrl(value: string, appOrigin: string): string {
-  try {
-    const url = new URL(value);
-    const nextOrigin = new URL(appOrigin).origin;
-    return `${nextOrigin}${url.pathname}${url.search}${url.hash}`;
-  } catch {
-    return value;
-  }
+  const url = new URL(value);
+  return `${new URL(appOrigin).origin}${url.pathname}${url.search}${url.hash}`;
 }
 
 function contentTypeForPath(relativePath: string): ScriptUpload['contentType'] {
@@ -552,15 +548,23 @@ async function retryWranglerOperation<T>(
   throw lastError;
 }
 
-function isTransientWranglerError(error: unknown): boolean {
+function wranglerErrorDetails(error: unknown): string {
   const output = error as { stdout?: unknown; stderr?: unknown };
-  const details = [
+  return [
     error instanceof Error ? error.message : String(error),
     typeof output?.stdout === 'string' ? output.stdout : '',
     typeof output?.stderr === 'string' ? output.stderr : '',
   ].join('\n');
+}
+
+function isTransientWranglerError(error: unknown): boolean {
   return /fetch failed|connectivity issue|network error|socket hang up|EAI_AGAIN|ECONNRESET|ETIMEDOUT|ENETUNREACH/iu
-    .test(details);
+    .test(wranglerErrorDetails(error));
+}
+
+/** What `wrangler r2 object get` says for a missing key. Any other failure leaves its existence unknown. */
+function isMissingObjectError(error: unknown): boolean {
+  return /the specified key does not exist/iu.test(wranglerErrorDetails(error));
 }
 
 async function defaultPurgeLatestPrefix(
