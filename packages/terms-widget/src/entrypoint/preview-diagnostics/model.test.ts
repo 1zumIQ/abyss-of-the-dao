@@ -1,3 +1,4 @@
+import { termWidgetText } from '../../messages';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import {
@@ -71,7 +72,7 @@ describe('preview diagnostics model', () => {
 
     expect(concludePreviewDiagnostics({ state, environment })).toEqual({
       severity: 'error',
-      message: 'loader failed: Failed to load module',
+      message: termWidgetText('Loader failed: {message}', { message: 'Failed to load module' }),
     });
   });
 
@@ -90,7 +91,7 @@ describe('preview diagnostics model', () => {
 
     expect(concludePreviewDiagnostics(snapshot)).toEqual({
       severity: 'error',
-      message: expect.stringContaining('autoInstall failed: Term index request failed with HTTP 503.'),
+      message: expect.stringContaining(termWidgetText('Install failed: {message}', { message: 'Term index request failed with HTTP 503.' })),
     });
     expect(formatPreviewDiagnosticsReport(snapshot)).toContain('autoInstall failure: Term index request failed with HTTP 503.');
   });
@@ -109,7 +110,7 @@ describe('preview diagnostics model', () => {
     applyLoaderEvent(state, { type: 'install-completed', instance: { id: 'dao-instance', refresh: () => undefined, uninstall: () => undefined } });
 
     const conclusion = concludePreviewDiagnostics({ state, environment: readPreviewDiagnosticsEnvironment(window) });
-    expect(conclusion.message).not.toContain('autoInstall failed');
+    expect(conclusion.message).not.toContain('Install failed');
     expect(state.errors).toEqual([]);
   });
 

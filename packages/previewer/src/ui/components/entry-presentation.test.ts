@@ -54,7 +54,7 @@ describe('script entry presentation', () => {
     expect(entryFacts(scriptEntry({ content }))).toEqual([expect.objectContaining({ summary: true })]);
     expect(entryFacts(scriptEntry({
       content: { ...content, canRestoreOriginal: false, changedFromInstalled: true },
-    }))).toEqual([{ label: 'Content', value: 'Content restored.' }]);
+    }))).toEqual([{ label: localPreviewExplorerMessages.en.content, value: localPreviewExplorerMessages.en.content_restored }]);
   });
 
   it('says a version change replaces local script variables and buttons', () => {

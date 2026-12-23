@@ -51,7 +51,7 @@ function KindGlyph({ kind }: Readonly<{ kind: ChangeKind }>) {
   const translateCopy = useTranslations(messages);
   const KIND_LABEL: Readonly<Record<ChangeKind, string>> = {
   added: translateCopy("kindLabel.added"),
-  removed: translateCopy("feedbacklocatoreditor.remove"),
+  removed: translateCopy("kindLabel.removed"),
   changed: translateCopy("kindLabel.modified"),
 };
   return (
@@ -269,7 +269,7 @@ function VisibilityNotice({
 function getDiffTabs(locale: Locale = DEFAULT_LOCALE) {
   return [
   { id: 'package', label: translate(messages, locale, "diffTabs.workInformation") },
-  { id: 'relations', label: translate(messages, locale, "relationchangerow.dependency") },
+  { id: 'relations', label: translate(messages, locale, "arealabels.dependenciesAndConflicts") },
   { id: 'entries', label: translate(messages, locale, "reviewsubmissionmodal.entry") },
   { id: 'assets', label: translate(messages, locale, "diffTabs.imageAndFileInformation") },
   { id: 'text', label: translate(messages, locale, "diffTabs.text") },

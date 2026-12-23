@@ -12,7 +12,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
-import { uiMessages } from '@daoyuan/ui/messages';
+import { diagnosticsMessages, uiMessages } from '@daoyuan/ui/messages';
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { forgetRememberedState } from '@daoyuan/workshop-client/shell/use-remembered-state';
@@ -214,7 +214,7 @@ describe('Settings › Migration section', () => {
       status: 'failed', reason: 'controller-incompatible', failure: { operation: 'connection_deadline', code: 'connection-timeout' },
     });
     expect(screen.getByRole('alert')).toHaveTextContent(t('connection.failed'));
-    expect(screen.getByRole('button', { name: 'Copy error' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics })).toBeInTheDocument();
   });
 
   it('lists what every host deletes, and counts what every host keeps', async () => {
@@ -485,9 +485,9 @@ describe('Settings › Migration section', () => {
     // Met while draining the binding's own save, after its readback, the
     // binding may have taken effect, so the notice never says it was not written.
     it.each([
-      { origin: 'settings-save-pending', checkpoint: 'settings-admission', shown: /wait until Tavern finishes saving/iu, hidden: /reload Tavern/iu },
-      { origin: 'settings-save-indeterminate', checkpoint: 'settings-admission', shown: /reload Tavern/iu, hidden: /wait until Tavern finishes saving/iu },
-      { origin: 'settings-save-indeterminate', checkpoint: 'settings-receipt', shown: /whether it took effect is unknown.*reload Tavern/iu, hidden: /nothing was written/iu },
+      { origin: 'settings-save-pending', checkpoint: 'settings-admission', shown: /wait until Tavern finishes saving/iu, hidden: /refresh Tavern/iu },
+      { origin: 'settings-save-indeterminate', checkpoint: 'settings-admission', shown: /refresh Tavern/iu, hidden: /wait until Tavern finishes saving/iu },
+      { origin: 'settings-save-indeterminate', checkpoint: 'settings-receipt', shown: /whether it took effect is unknown.*refresh Tavern/iu, hidden: /nothing was written/iu },
     ] as const)('says how to clear a repair refused by a $origin settings save at $checkpoint', async ({
       origin, checkpoint, shown, hidden,
     }) => {
@@ -608,8 +608,7 @@ describe('Settings › Migration section', () => {
       const clipboard = { text: '' };
       vi.stubGlobal('navigator', { clipboard: { writeText: async (text: string) => { clipboard.text = text; } } });
       const { reporter, alert } = await renderFailedCheck(true);
-      // The copy button's name belongs to @daoyuan/ui's diagnostics catalog, which the package keeps private.
-      await act(async () => { fireEvent.click(within(alert).getByRole('button', { name: 'Copy error' })); });
+      await act(async () => { fireEvent.click(within(alert).getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics })); });
       const copiedId = /^Diagnostic ID: (\S+)$/mu.exec(clipboard.text)?.[1];
       reporter.settleAs('accepted');
       const earlier = reporter.reports.length;
@@ -626,7 +625,7 @@ describe('Settings › Migration section', () => {
       const { alert } = await renderFailedCheck(false);
 
       expect(within(alert).queryByRole('switch')).not.toBeInTheDocument();
-      expect(within(alert).getByRole('button', { name: 'Copy error' })).toBeEnabled();
+      expect(within(alert).getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics })).toBeEnabled();
     });
   });
 

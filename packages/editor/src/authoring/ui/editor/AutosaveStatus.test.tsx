@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { diagnosticsMessages, diagnosticsUploadMessages } from '@daoyuan/ui/messages';
 import { DraftMutationRequestError } from '../failures';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -203,8 +204,7 @@ describe('AutosaveStatus reload-required failures', () => {
 });
 
 describe('AutosaveStatus failure send', () => {
-  /** Copy owned by @daoyuan/ui's diagnostics disclosure, whose catalog isn't exported. */
-  const diagnostics = 'Diagnostics';
+  const diagnostics = diagnosticsMessages.en.diagnostics;
 
   afterEach(() => {
     // Unmount first: the switch follows the stored preference.
@@ -236,7 +236,7 @@ describe('AutosaveStatus failure send', () => {
     const details = await screen.findByRole('dialog', { name: t('autosavestatus.saveDidNotComplete') });
     fireEvent.click(within(details).getByText(diagnostics, { selector: 'summary' }));
 
-    await act(async () => { fireEvent.click(within(details).getByRole('switch', { name: diagnostics })); });
+    await act(async () => { fireEvent.click(within(details).getByRole('switch', { name: diagnosticsUploadMessages.en.sendAutomatically })); });
 
     expect(details).toHaveTextContent(failureId);
     await waitFor(() => expect(reporter.reports.at(-1)?.failure).toMatchObject({

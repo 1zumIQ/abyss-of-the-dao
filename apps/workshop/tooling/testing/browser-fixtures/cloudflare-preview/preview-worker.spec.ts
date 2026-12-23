@@ -12,6 +12,10 @@ import {
   CLOUDFLARE_PREVIEW_FIXTURE_PATH_VARIABLE,
   CLOUDFLARE_PREVIEW_ORIGIN,
 } from './fixture-contract';
+import { messages } from '../../../../src/app/workshop/_lib/application-messages';
+
+const previewHeading = messages.en['localpreviewpageheader.configuration'];
+const previewTitle = messages.en['metadata.titleTemplate'].replace('%s', previewHeading);
 
 // Worker file names are hash-only; the built Preview Provider closure names the Preview Worker.
 const previewWorkerPath = () => readCloudflarePreviewWorkerPath(fileURLToPath(new URL('../../../..', import.meta.url)));
@@ -198,8 +202,8 @@ test('fresh Cloudflare dist keeps the preloader visible until scripts and styles
   await expect(progress).toBeHidden({ timeout: 4_000 });
 
   expect(response?.status()).toBe(200);
-  await expect(page).toHaveTitle(/Configuration/u);
-  await expect(page.getByRole('heading', { level: 1, name: 'Configuration', exact: true }))
+  await expect(page).toHaveTitle(previewTitle);
+  await expect(page.getByRole('heading', { level: 1, name: previewHeading, exact: true }))
     .toBeVisible();
   await expect(page.getByText('Select a character card', { exact: true }).first())
     .toBeVisible();
@@ -250,9 +254,9 @@ test('fresh Cloudflare dist bootstraps the Preview Worker from a completed prefe
     await route.abort();
   });
   await target.click();
-  await expect(page).toHaveTitle(/Configuration/u);
+  await expect(page).toHaveTitle(previewTitle);
   await expect(
-    page.getByRole('heading', { level: 1, name: "Configuration", exact: true }),
+    page.getByRole('heading', { level: 1, name: previewHeading, exact: true }),
   ).toBeVisible();
   await expect(page.getByText("Select a character card", { exact: true }).first())
     .toBeVisible();
@@ -335,7 +339,7 @@ test('fresh Cloudflare dist shows the known Configuration loading shell before i
     releaseResponse();
   }
   await expect(page).toHaveURL(`${CLOUDFLARE_PREVIEW_ORIGIN}/workshop/configurations`);
-  await expect(page.getByRole('region', { name: 'Configuration', exact: true }))
+  await expect(page.getByRole('region', { name: previewHeading, exact: true }))
     .toBeVisible();
   expect(browserErrors).toEqual([]);
 });

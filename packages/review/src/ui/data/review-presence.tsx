@@ -1,5 +1,5 @@
 'use client';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import * as Clock from 'effect/Clock';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
@@ -138,9 +138,10 @@ export function useReviewSubmissionPresence(
 
 /** Warns that other reviewers have the submission open: only the first decision is recorded. */
 export function ReviewPresenceNotice({ others }: Readonly<{ others: PresentReviewers }>) {
+  const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   if (others.length === 0) return null;
-  const names = others.map((reviewer) => `${reviewer.displayName} @${reviewer.username}`).join(', ');
+  const names = others.map((reviewer) => `${reviewer.displayName} @${reviewer.username}`).join(locale === 'zh' ? '、' : ', ');
   return (
     <p className="c-review-presence" role="status">
       <Users aria-hidden="true" />

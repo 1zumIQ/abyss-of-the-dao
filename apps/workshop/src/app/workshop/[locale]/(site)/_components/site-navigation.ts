@@ -108,7 +108,7 @@ export function buildWorkshopSiteNavigation(
       {
         key: 'wiki',
         standalone: true,
-        label: 'WIKI',
+        label: translateCopy('sitenavigation.wikiTab'),
         icon: BookOpen,
         href: '/',
         external: true,

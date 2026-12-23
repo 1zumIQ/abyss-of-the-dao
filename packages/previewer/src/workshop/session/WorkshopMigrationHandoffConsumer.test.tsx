@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { diagnosticsMessages } from '@daoyuan/ui/messages';
 import { translate } from '@daoyuan/i18n/core';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -131,7 +132,7 @@ describe('Workshop migration handoff consumer', () => {
     const partial = screen.getByRole('alertdialog', { hidden: true });
     expect(partial).toHaveTextContent(translate(workshopMigrationHandoffMessages, 'en', 'dependencyConflict'));
     expect(partial).toHaveTextContent('Not added: Two.');
-    const copyError = within(partial).getByRole('button', { name: 'Copy error', hidden: true });
+    const copyError = within(partial).getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics, hidden: true });
     expect(copyError).toBeVisible();
     const source = second.sourceLabel;
     expect(screen.getByRole('dialog')).toHaveAccessibleName(
@@ -170,7 +171,7 @@ describe('Workshop migration handoff consumer', () => {
     // The rejection stays on screen with its own report.
     const blocked = screen.getByRole('alertdialog', { hidden: true });
     expect(blocked).toHaveTextContent(translate(workshopMigrationHandoffMessages, 'en', 'blocked'));
-    expect(within(blocked).getByRole('button', { name: 'Copy error', hidden: true })).toBeVisible();
+    expect(within(blocked).getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics, hidden: true })).toBeVisible();
     expect(record).toHaveBeenCalledExactlyOnceWith(
       expect.stringContaining('session.local_preview_migrate_packages failed'), expect.objectContaining({ message: 'Read failed' }),
     );

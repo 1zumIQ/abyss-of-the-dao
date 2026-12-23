@@ -10,7 +10,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-const messages = defineMessages({
+export const sharePageMessages = defineMessages({
   en: {
     characterLoreExcerpt: '{name} lore excerpt',
     expiredTitle: 'Share expired',
@@ -36,12 +36,12 @@ export function metadataFromShareLanding(
   locale: Locale,
 ): Metadata {
   const title = formatWikiTitle(result.kind === 'expired'
-    ? translate(messages, locale, 'expiredTitle')
+    ? translate(sharePageMessages, locale, 'expiredTitle')
     : result.shareLanding.rev === 2
-      ? translate(messages, locale, 'characterLoreExcerpt', { name: result.shareLanding.name })
+      ? translate(sharePageMessages, locale, 'characterLoreExcerpt', { name: result.shareLanding.name })
       : result.shareLanding.name);
   const description = result.kind === 'expired'
-    ? translate(messages, locale, 'expiredDescription', { siteName: WIKI_SITE_NAME })
+    ? translate(sharePageMessages, locale, 'expiredDescription', { siteName: WIKI_SITE_NAME })
     : result.description;
   const page = localizedPageMetadata(sharePath, locale);
   const ogImagePath = shareOgImagePathForLocale(result.ogImagePath, locale);
@@ -78,7 +78,7 @@ export function ShareLandingBackground({ result }: {
 }) {
   return runPromise(Effect.gen(function* () {
     const initialShareToastMessage = result.kind === 'expired'
-      ? selectMessage(messages, 'expiredToast')
+      ? selectMessage(sharePageMessages, 'expiredToast')
       : undefined;
 
     return (

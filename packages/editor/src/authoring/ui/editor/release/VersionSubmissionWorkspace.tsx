@@ -556,9 +556,10 @@ export function VersionSubmissionWorkspace({
               </ol>
               {releaseNote ? <p className="c-hint" role="note">{releaseNote}</p> : null}
               {editor.publication?.failure ? (
-                <p className="c-workshop-notice" data-tone="warning" role="alert">
-                  {presentPublicationFailure(editor.publication.failure, locale)}
-                </p>
+                <div className="c-workshop-notice" data-tone="warning" role="alert">
+                  <span>{presentPublicationFailure(editor.publication.failure, locale)}</span>
+                  <FailureDetails compact operation="publication" code={editor.publication.failure.code} stage={editor.publication.failure.classification} />
+                </div>
               ) : null}
               {publicationReadFailure ? (
                 <div className="c-workshop-notice c-validation__poll" data-tone="warning" role="alert">

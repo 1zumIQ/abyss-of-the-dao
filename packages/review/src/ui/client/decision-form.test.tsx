@@ -156,7 +156,7 @@ function renderForm(props: FormProps = {}, options: Readonly<{
 
 const approveButton = () => screen.getByRole('button', { name: t('reviewdecisionform.approveAndPublish') });
 const approvedButton = () => screen.getByRole('button', { name: t('reviewdecisionform.approvalDecisionSaved') });
-const rejectButton = () => screen.getByRole('button', { name: t('reviewdecisionform.confirmRejection') });
+const rejectButton = () => screen.getByRole('button', { name: t('reviewdecisionform.rejectAndRequestRevisions') });
 const approvalDialogName = t('reviewdecisionconfirmationpolicy.approveAndStartPublication');
 const textbox = (key: keyof typeof messages.en) => screen.getByRole('textbox', { name: t(key) });
 

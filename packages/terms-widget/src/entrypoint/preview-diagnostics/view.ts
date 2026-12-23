@@ -153,7 +153,7 @@ export async function mountPreviewDiagnosticsView({
     status.dataset.state = conclusion.severity;
     status.textContent = conclusion.message;
     summary.textContent = [
-      `API: ${snapshot.state.runtimeReady ? termWidgetText("Ready") : termWidgetText("Not ready")}`,
+      `${termWidgetText("API")}: ${snapshot.state.runtimeReady ? termWidgetText("Ready") : termWidgetText("Not ready")}`,
       `${termWidgetText("Instance")}: ${snapshot.state.instanceId ?? termWidgetText("None")}`,
       `${termWidgetText("Message bodies")}: ${snapshot.environment.rootCount}`,
       `${termWidgetText("Eligible messages")}: ${snapshot.environment.eligibleMessageCount}`,

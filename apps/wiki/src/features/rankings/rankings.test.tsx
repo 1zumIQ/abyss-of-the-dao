@@ -1,3 +1,4 @@
+import { messages as rankingsCopy } from '@/features/rankings/messages';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -132,7 +133,7 @@ describe('RankingsBoard', () => {
       expect.stringContaining('乙'),
       expect.stringContaining('丙'),
     ]);
-    const standings = screen.getByRole('region', { name: 'Standings' });
+    const standings = screen.getByRole('region', { name: rankingsCopy.en.standings });
     expect(within(standings).getByText('5 characters ranked')).toBeInTheDocument();
     expect(within(standings).getAllByRole('listitem')).toHaveLength(2);
   });

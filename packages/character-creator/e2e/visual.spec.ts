@@ -13,6 +13,7 @@ import { ccText, creatorLocale, type CreatorMessageKey } from '../src/i18n';
 type Observations = { errors: string[]; requests: Array<{ method: string; url: string; type: string }> };
 
 test.beforeAll(() => {
+  creatorLocale.value = 'zh';
   const input = process.env.OPENING_CREATOR_VISUAL_URL;
   if (!input) throw new Error('Set OPENING_CREATOR_VISUAL_URL to the compiled local creator/debug.html.');
   const url = new URL(input);
@@ -161,7 +162,7 @@ test('main form keeps step edits and selects only the current atomic field', asy
   const dialog = page.getByRole('dialog', { name: '保存与导入' });
   await expect(dialog).toBeVisible();
   await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
-  await expect(dialog.getByRole('button', { name: '保存本机草稿', exact: true })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: ccText('Save local draft'), exact: true })).toBeDisabled();
   await assertNoHorizontalOverflow(page, 'save dialog');
   await page.keyboard.press('Escape');
   await expect(dialog).not.toBeVisible();
@@ -216,7 +217,7 @@ test('gallery search stays local and returns to the actual creator form', async 
   await expect(page.getByText(/暂无局部组合预设/u)).toBeVisible();
   await page.getByRole('button', { name: '完整开局', exact: true }).click();
   await search.fill('沈知微');
-  await page.getByRole('button', { name: '载入开局', exact: true }).click();
+  await page.getByRole('button', { name: ccText('Load opening'), exact: true }).click();
   await expect(page.getByRole('textbox', { name: /^姓名/u })).toHaveValue('沈知微');
   await expect(page.getByLabel('种族', { exact: true })).toHaveValue('人族');
   await expect(page.getByRole('group', { name: '开局模式' }).getByRole('button', { name: '普通', exact: true })).toHaveAttribute('aria-pressed', 'true');

@@ -139,7 +139,7 @@ export function ReviewQueue({ queue, query, pager, now = new Date() }: ReviewQue
     reviewer.viewer ? translateCopy('reviewqueue.you') : reviewer.displayName
   );
   const reviewingContext = (row: ReviewQueueRowTransportV1) => (
-    row.reviewers.length === 0 ? null : row.reviewers.map(reviewing).join(', ')
+    row.reviewers.length === 0 ? null : row.reviewers.map(reviewing).join(locale === 'zh' ? '、' : ', ')
   );
   const contents = (row: ReviewQueueRowTransportV1) => {
     const parts = [

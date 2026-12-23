@@ -1,3 +1,4 @@
+import { applauseNoticeText } from '@daoyuan/applause/client/provider';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, fireEvent, render as renderTree, screen, waitFor, type RenderOptions } from '@testing-library/react';
 import * as Clock from 'effect/Clock';
@@ -569,7 +570,7 @@ describe('ApplauseButton', () => {
     await waitFor(() => {
       expect(feedback()).toHaveTextContent('…');
     });
-    expect(screen.getByText("Applause unconfirmed; it may not have counted")).toBeInTheDocument();
+    expect(screen.getByText(applauseNoticeText({ messageKey: 'applauseUnconfirmed' }).en)).toBeInTheDocument();
     expect(warn.mock.calls.map(([line]) => line)).toEqual(['[applause] Sending applause failed.']);
   });
 

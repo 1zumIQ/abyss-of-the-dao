@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { diagnosticsMessages, diagnosticsUploadMessages } from '@daoyuan/ui/messages';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,7 +33,7 @@ function renderScreen(reporting: RouteFailureReporting, error = new Error('priva
 }
 
 async function openDiagnostics(): Promise<void> {
-  fireEvent.click(await screen.findByText('Diagnostics', { selector: 'summary' }));
+  fireEvent.click(await screen.findByText(diagnosticsMessages.en.diagnostics, { selector: 'summary' }));
 }
 
 beforeEach(() => {
@@ -87,9 +88,9 @@ describe('route error screen', () => {
     const reportFailure = new Error('reporter unavailable');
     renderScreen({ report: () => pending.promise });
 
-    expect(screen.queryByText('Diagnostics')).toBeNull();
+    expect(screen.queryByText(diagnosticsMessages.en.diagnostics)).toBeNull();
     await act(async () => { pending.reject(reportFailure); });
-    expect(screen.queryByText('Diagnostics')).toBeNull();
+    expect(screen.queryByText(diagnosticsMessages.en.diagnostics)).toBeNull();
     expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
     // The failed report is not swallowed: the console keeps its cause.
     expect(warn).toHaveBeenCalledWith(expect.any(String), reportFailure);
@@ -99,19 +100,19 @@ describe('route error screen', () => {
     renderScreen({ report: async () => diagnostics });
 
     await openDiagnostics();
-    expect(screen.getByRole('button', { name: 'Copy diagnostics' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics })).toBeTruthy();
     expect(screen.queryByRole('switch')).toBeNull();
   });
 
-  it.each<[DiagnosticsUploadOutcome, RegExp]>([
-    ['unavailable', /reporting can’t start/iu],
-    ['unconfirmed', /couldn’t confirm sending/iu],
+  it.each<[DiagnosticsUploadOutcome, string]>([
+    ['unavailable', diagnosticsUploadMessages.en.unavailable],
+    ['unconfirmed', diagnosticsUploadMessages.en.unconfirmed],
   ])('sends the failure in view when the user turns reporting on (%s)', async (outcome, message) => {
     const upload = vi.fn(async (): Promise<DiagnosticsUploadOutcome> => outcome);
     const { error } = renderScreen({ report: async () => diagnostics, upload });
 
     await openDiagnostics();
-    const toggle = screen.getByRole('switch', { name: 'Diagnostics' });
+    const toggle = screen.getByRole('switch', { name: diagnosticsUploadMessages.en.sendAutomatically });
     expect(upload).not.toHaveBeenCalled();
     fireEvent.click(toggle);
 

@@ -1,7 +1,7 @@
 import type { Locale } from '@daoyuan/i18n/core';
 import { openGraphLocale } from '@daoyuan/i18n/routing';
 
-export const WIKI_SITE_NAME = "Daoyuan WIKI";
+export const WIKI_SITE_NAME = "DaoYuan WIKI";
 
 export function formatWikiTitle(...parts: string[]): string {
   return [...parts, WIKI_SITE_NAME].join(' - ');

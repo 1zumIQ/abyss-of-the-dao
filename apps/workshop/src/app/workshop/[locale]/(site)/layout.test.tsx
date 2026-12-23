@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { accountSettingsMessages } from '@daoyuan/ui/messages';
 import {
   act,
   fireEvent,
@@ -148,9 +149,8 @@ describe('Workshop root layout lifecycle', () => {
       }));
     });
 
-    // The account settings dialog's catalog is private to @daoyuan/ui.
     expect(await screen.findByRole('button', {
-      name: 'Sign in with Discord',
+      name: translate(accountSettingsMessages, 'en', 'signIn', { provider: 'Discord' }),
     })).toBeInTheDocument();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       '/api/auth/session',

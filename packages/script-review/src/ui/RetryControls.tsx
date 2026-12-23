@@ -86,7 +86,7 @@ export function RetryControls({
           },
         }),
         responseSchema: scriptReviewRetryResponseSchemaV1,
-        operationLabel: 'Script analysis retry',
+        operationLabel: t('retry.action'),
       })));
       requestId.settle(outcome);
       if (outcome.status === 'failed' && isRetryConflict(outcome.error)) yield* portStep(() => refreshWorkshopProjection(reload));

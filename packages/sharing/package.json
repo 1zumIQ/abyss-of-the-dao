@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./ui/messages": "./src/ui/messages.ts",
     "./client": "./src/client/index.ts",
     "./domain": "./src/domain/index.ts",
     "./og": "./src/og/render.tsx",

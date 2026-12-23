@@ -1,3 +1,4 @@
+import { messages as filterCopy } from '@/features/gallery/components/messages';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -14,7 +15,7 @@ describe('GalleryFilterControls', () => {
     const user = userEvent.setup();
     render(<StatefulControls />);
     await user.click(screen.getByRole('tab', { name: 'Sect / faction' }));
-    const search = screen.getByRole('searchbox', { name: 'Find a sect or faction' });
+    const search = screen.getByRole('searchbox', { name: filterCopy.en.searchFactions });
     await user.type(search, '广寒宫');
     await user.click(screen.getByRole('button', { name: '广寒宫', exact: true }));
     expect(screen.getByRole('button', { name: '广寒宫', exact: true })).toHaveAttribute('aria-pressed', 'false');

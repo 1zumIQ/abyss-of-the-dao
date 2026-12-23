@@ -1770,7 +1770,7 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(view.queryByRole('link')).toBeNull();
     expect(statusFrame).toHaveAttribute('src', 'https://status.daoyuan.mayuworld.com/badge?theme=light');
     expect(statusFrame.getAttribute('sandbox')).not.toContain('allow-scripts');
-    expect(view.getByAltText('ip-check')).toHaveAttribute('src', 'https://check-ip.mayuworld.com');
+    expect(view.getByAltText(enFrame.ipCheckAlt)).toHaveAttribute('src', 'https://check-ip.mayuworld.com');
     expect(view.getByRole('button', { name: enFrame.closeLabel })).toBeVisible();
 
     frame.setAttribute('lang', 'zh-CN');
@@ -1950,7 +1950,7 @@ describe('DaoYuanTermWidget browser API', () => {
     const view = shadowView(frame);
     expect(view.getByRole('status')).toHaveTextContent(enFrame.fallbackTitle);
     expect(view.queryByTitle(enFrame.frameLabel)).toBeNull();
-    expect(view.getByAltText('ip-check')).toBeVisible();
+    expect(view.getByAltText(enFrame.ipCheckAlt)).toBeVisible();
     view.getByRole('button', { name: enFrame.closeLabel }).click();
     expect(document.querySelector('dao-modal-frame')).toBeNull();
     expect(clock.pending()).toBe(0);

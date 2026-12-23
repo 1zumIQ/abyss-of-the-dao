@@ -77,6 +77,7 @@ export function PackageIntentRegistryStatus({
   status,
 }: PackageIntentRegistryStatusProps) {
   const t = useTranslations(packageInstallMessages);
+  const { locale } = useLocale();
   const { showToast, closeToast } = useToast();
   const { title: failureTitle, description: failureDescription } = failurePresentation;
   const loading = status === 'loading';
@@ -111,7 +112,7 @@ export function PackageIntentRegistryStatus({
       showToast({
         id: REGISTRY_FAILED_TOAST_ID,
         message: failureTitle,
-        description: `${failureDescription} ${t("installation_adjustments_paused")}`,
+        description: `${failureDescription}${locale === 'zh' ? '' : ' '}${t("installation_adjustments_paused")}`,
         tone: 'error',
         persistent: true,
         onDismiss: () => setDismissedFeedback(feedbackKey),
@@ -123,7 +124,7 @@ export function PackageIntentRegistryStatus({
     } else {
       closeToast(REGISTRY_FAILED_TOAST_ID);
     }
-  }, [failed, active, feedbackKey, failureTitle, failureDescription, failure, t, onRetry, showToast, closeToast]);
+  }, [failed, active, feedbackKey, failureTitle, failureDescription, failure, locale, t, onRetry, showToast, closeToast]);
 
   useEffect(() => () => {
     closeToast(REGISTRY_STATUS_TOAST_ID);

@@ -57,7 +57,6 @@ export default function ChangelogPage() {
                     <LocalizedMessage message={selectMessage(messages, 'characterChangeTracking')} /></p>
                 </div>
                 <div className="c-character-detail__meta-badges c-character-detail__hero-badges">
-                  <Badge variant="secondary"><LocalizedMessage message={selectMessage(messages, 'wikiTool')} /></Badge>
                   <Badge variant="outline"><LocalizedMessage message={selectMessage(messages, 'changelog')} /></Badge>
                 </div>
               </div>

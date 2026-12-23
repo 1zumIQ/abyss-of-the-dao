@@ -74,7 +74,7 @@ export function AnnouncementList({ url, busy, onOpen, renderTabs, onAccessFailur
           ]}
           onChange={(value) => url.update({ polls: value === 'all' ? null : value })}
         />
-        <AdministrationCount>{copy(filtered ? 'shown' : 'announcementTotal', { count: number(data.total) })}</AdministrationCount>
+        <AdministrationCount>{copy(filtered ? 'shown' : data.total === 1 ? 'announcementTotalOne' : 'announcementTotal', { count: number(data.total) })}</AdministrationCount>
       </AdministrationToolbar>
     </> : null}
   >
@@ -110,7 +110,7 @@ export function AnnouncementList({ url, busy, onOpen, renderTabs, onAccessFailur
             <td>{date(announcement.publishedAt)}</td>
             <td data-cell="actions">
               <div className="c-notification-admin-table__actions">
-                <Button size="sm" variant="outline" disabled={busy} aria-label={`${copy('edit')}: ${announcement.title}`} onClick={() => onOpen(announcement.id, 'edit')}>
+                <Button size="sm" variant="outline" disabled={busy} aria-label={copy('editAnnouncement', { title: announcement.title })} onClick={() => onOpen(announcement.id, 'edit')}>
                   {copy('edit')}
                 </Button>
                 <ListRowMenu label={copy('moreFor', { title: announcement.title })} disabled={paused}>

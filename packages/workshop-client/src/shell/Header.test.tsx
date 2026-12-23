@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { accountSettingsMessages } from '@daoyuan/ui/messages';
 import {
   act,
   fireEvent,
@@ -77,12 +78,11 @@ const t = (key: keyof typeof messages.en, parameters?: MessageParameters, locale
 const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
   translate(uiMessages, 'en', key, parameters);
 
-/** Copy owned by @daoyuan/ui's account settings dialog, whose catalog isn't exported. */
 const accountCopy = {
-  account: 'Account',
-  settings: 'Settings',
-  signIn: 'Sign in with Discord',
-  signOut: 'Sign out',
+  account: accountSettingsMessages.en.account,
+  settings: accountSettingsMessages.en.settings,
+  signIn: translate(accountSettingsMessages, 'en', 'signIn', { provider: 'Discord' }),
+  signOut: accountSettingsMessages.en.logout,
 } as const;
 
 const legalDocument = getDaoyuanWikiLegalDocument('en');

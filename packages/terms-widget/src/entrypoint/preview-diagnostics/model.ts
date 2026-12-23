@@ -1,4 +1,5 @@
 import { isDomEligibleTavernMessage } from '../../adapters/silly-tavern/scan-eligibility';
+import { termWidgetText } from '../../messages';
 import type {
   TermWidgetLoaderEvent,
   TermWidgetLoaderTarget,
@@ -173,6 +174,21 @@ export function readPreviewDiagnosticsEnvironment(
   };
 }
 
+function formatDiagnosticStageError(error: PreviewDiagnosticError): string {
+  switch (error.stage) {
+    case 'autoInstall':
+      return termWidgetText('Install failed: {message}', { message: error.message });
+    case 'loader':
+      return termWidgetText('Loader failed: {message}', { message: error.message });
+    case 'term index':
+      return termWidgetText('Term index failed: {message}', { message: error.message });
+    case 'refresh-highlights':
+      return termWidgetText('Highlight refresh failed: {message}', { message: error.message });
+    default:
+      return termWidgetText('{stage} failed: {message}', { stage: error.stage, message: error.message });
+  }
+}
+
 export function concludePreviewDiagnostics(
   snapshot: PreviewDiagnosticsSnapshot,
 ): PreviewDiagnosticConclusion {
@@ -184,64 +200,66 @@ export function concludePreviewDiagnostics(
     return {
       severity: 'error',
       message: error
-        ? `${error.stage} failed: ${error.message}`
-        : 'Term Widget loader failed.',
+        ? formatDiagnosticStageError(error)
+        : termWidgetText('Preview loader failed.'),
     };
   }
   if (missingFeatures.length > 0) {
     return {
       severity: 'error',
-      message: `The WebView lacks ${missingFeatures.join(', ')} required by the Widget.`,
+      message: termWidgetText('This browser or app lacks features required by the Term Widget: {features}.', {
+        features: missingFeatures.join(', '),
+      }),
     };
   }
   if (!environment.hasChat) {
     return {
       severity: state.loaderStatus === 'loading' ? 'loading' : 'error',
-      message: 'The visible page has no #chat. The loader cannot identify a Tavern host.',
+      message: termWidgetText('No Tavern chat area found on this page.'),
     };
   }
   // Every failure of the run is recorded here, including one the loader survived.
   const failure = state.errors.at(-1);
-  if (failure) return { severity: 'error', message: `${failure.stage} failed: ${failure.message}` };
+  if (failure) return { severity: 'error', message: formatDiagnosticStageError(failure) };
   if (state.loaderStatus === 'loading' || state.index.status === 'loading') {
     return {
       severity: 'loading',
-      message: 'Loading the runtime and term index, then checking highlights…',
+      message: termWidgetText('Loading the Term Widget and term index, then checking highlights…'),
     };
   }
   if (!state.runtimeReady) {
     return {
       severity: 'error',
-      message: 'The runtime is not ready on the target page.',
+      message: termWidgetText('The Term Widget is not ready on this page.'),
     };
   }
   if (!state.installComplete || !state.instanceId) {
     return {
       severity: 'warning',
-      message: 'The runtime is ready, but autoInstall returned no instance. Check host detection and message structure.',
+      message: termWidgetText('The Term Widget loaded but didn’t finish installing. Check the host page and message structure.'),
     };
   }
   if (environment.rootCount === 0) {
     return {
       severity: 'warning',
-      message: 'The Widget is installed, but no #chat > .mes .mes_text was found.',
+      message: termWidgetText('The Term Widget is installed, but no message text was found.'),
     };
   }
   if (environment.eligibleMessageCount === 0) {
     return {
       severity: 'warning',
-      message: 'The Widget is installed, but there are no eligible assistant messages.',
+      message: termWidgetText('The Term Widget is installed, but there are no scannable assistant messages.'),
     };
   }
   if (environment.highlightCount === 0) {
     return {
       severity: 'warning',
-      message: 'Installation succeeded. No terms matched, or message metadata excluded the content.',
+      message: termWidgetText('Installed, but no terms matched or message metadata excluded the content.'),
     };
   }
   return {
     severity: 'success',
-    message: 'The runtime, term index, and highlights are healthy.',
+    message: termWidgetText('Term Widget, term index, and highlights are ready.'),
   };
 }
 

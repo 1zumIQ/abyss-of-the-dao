@@ -1,3 +1,4 @@
+import { chromeMessages } from '@/app/composition/chrome-messages';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { renderWithNotificationOwner as render } from '@daoyuan/notifications/testing/notification-owner';
@@ -73,7 +74,7 @@ describe('WikiRouteHeader leading slot and rankings view', () => {
     expect(trophy).toHaveAttribute('title', 'Back to characters');
 
     // The gallery's bar: its brand, section menu, version and search mode.
-    expect(within(topbar()).getByRole('link', { name: 'DaoyuanWIKI' })).toBeInTheDocument();
+    expect(within(topbar()).getByRole('link', { name: chromeMessages.en.daoyuan + 'WIKI' })).toBeInTheDocument();
     expect(within(topbar()).getByRole('search')).toContainElement(within(topbar()).getByRole('button', { name: /Keywords/ }));
     expect(within(topbar()).getByRole('searchbox', { name: 'Search characters' })).toHaveAttribute('placeholder', 'Search characters');
 

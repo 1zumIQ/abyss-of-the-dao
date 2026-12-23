@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
 
+import { translate } from '@daoyuan/i18n/core';
+import { messages } from '../src/authoring/ui/editor/release/messages';
 import { startReleaseLayoutFixture } from './fixtures/release-layout/server';
 
 let fixture: StaticReactSpa;
@@ -16,7 +18,9 @@ test('desktop keeps the change list inside its card beside the Publication aside
   await changesCard(page).getByRole('button', { name: /^Entries/u }).click();
   const list = changesCard(page).getByRole('list', { name: 'Entries', exact: true });
   await expect(list.getByRole('listitem').first()).toContainText('北冥 · 内门规矩');
-  await expect(changesCard(page)).toContainText('Showing 256 of 312. Open Entries for the rest.');
+  await expect(changesCard(page)).toContainText(translate(messages, 'en', 'releasechanges.showing', {
+    value1: 256, value2: 312, value3: messages.en['releasechanges.entries'],
+  }));
 
   const changes = (await changesCard(page).boundingBox())!;
   const publication = (await publicationCard(page).boundingBox())!;

@@ -256,7 +256,7 @@ test('the inspector tabs move with the arrow keys and carry each tab’s own con
   await page.keyboard.press('ArrowRight');
   await expect(tabs.getByRole('tab', { name: adjustmentsTab })).toHaveAttribute('aria-selected', 'true');
   await expect(tabs.getByRole('tab', { name: adjustmentsTab })).toBeFocused();
-  await expect(inspector.getByText(graph('graph.nodeStatus.will-change-version'))).toBeVisible();
+  await expect(inspector.getByRole('heading', { name: workspace('diff.group.version-changed') })).toBeVisible();
   await expect(inspector.getByRole('button', { name: startingWith(workbench('adjustments.undo', { count: slot })) }))
     .toBeEnabled();
   for (const theme of ['dark', 'light']) {

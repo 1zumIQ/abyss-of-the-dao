@@ -4,7 +4,7 @@ import { DAOYUAN_CORE_ID, injectionId } from '@daoyuan/content/workshop-identity
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
 import { localPreviewExplorerMessages } from '@daoyuan/previewer/ui/explorer-messages';
 
@@ -299,6 +299,7 @@ export function ConfigurationItemDetail({
   variant = 'inspector',
 }: ConfigurationItemDetailProps) {
   const t = useTranslations(configurationWorkbenchMessages);
+  const { locale } = useLocale();
   const sheet = variant === 'sheet';
   const [sheetTab, setSheetTab] = useState<'relations' | 'entries'>(openedEntryId === undefined ? 'relations' : 'entries');
   const entryPageSize = sheet ? 7 : ENTRY_PAGE_SIZE;
@@ -339,7 +340,7 @@ export function ConfigurationItemDetail({
         ) : (
           <DetailFailure
             className={styles.muted}
-            message={`${explorerT('details_temporarily_unavailable')} ${explorerT('select_it_again_and_retry')}`}
+            message={`${explorerT('details_temporarily_unavailable')}${locale === 'zh' ? '，' : '. '}${explorerT('select_it_again_and_retry')}`}
             report={visible.report}
           />
         )}

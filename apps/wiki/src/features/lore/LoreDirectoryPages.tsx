@@ -170,7 +170,6 @@ export function LoreCategoryPage({ source, category, entries }: LoreCategoryPage
           <div className="c-character-detail__title-row">
             <h1 id="lore-category-title">{category}</h1>
           </div>
-          <p>{t('categoryIntroduction')}</p>
         </div>
         <div className="c-character-detail__meta-badges c-character-detail__hero-badges" aria-label={t('categoryProperties')}>
           <Badge variant="secondary">{sourceLabel}</Badge>

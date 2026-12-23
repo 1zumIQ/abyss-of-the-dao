@@ -102,7 +102,7 @@ export function WikiRunsData({ query }: Readonly<{ query: WikiRunsQuery }>) {
         initialScope="missing"
         onOpenChange={setGenerateOpen}
         onStarted={(count) => {
-          setStarted({ tone: 'success', text: selectMessage(messages, 'generate.started', { count: number(count) }) });
+          setStarted({ tone: 'success', text: selectMessage(messages, count === 1 ? 'generate.startedOne' : 'generate.started', { count: number(count) }) });
           void reloadRuns();
         }}
         open={generateOpen}

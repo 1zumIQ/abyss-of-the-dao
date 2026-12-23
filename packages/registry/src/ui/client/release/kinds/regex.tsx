@@ -46,7 +46,7 @@ function RegexEntryModalContent({
           <dd>
             {regex.placement
               .map((placement) => regexPlacementLabelsForLocale(locale)[placement] ?? String(placement))
-              .join('、')}
+              .join(locale === 'zh' ? '、' : ', ')}
           </dd>
         </div>
         <div className="c-facts__row">

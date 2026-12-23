@@ -4,14 +4,19 @@ import * as React from "react"
 import { Slot } from "radix-ui"
 import { ChevronRight } from "lucide-react"
 
+import { useTranslations } from "@daoyuan/i18n/react"
 import { cn } from "@daoyuan/ui/cn"
+import { uiMessages } from "@daoyuan/ui/messages"
 
 const Breadcrumb = React.forwardRef<
   HTMLElement,
   React.ComponentPropsWithoutRef<"nav"> & {
     separator?: React.ReactNode
   }
->(({ ...props }, ref) => <nav ref={ref} aria-label="breadcrumb" {...props} />)
+>(({ ...props }, ref) => {
+  const t = useTranslations(uiMessages)
+  return <nav ref={ref} aria-label={t("breadcrumb")} {...props} />
+})
 Breadcrumb.displayName = "Breadcrumb"
 
 const BreadcrumbList = React.forwardRef<

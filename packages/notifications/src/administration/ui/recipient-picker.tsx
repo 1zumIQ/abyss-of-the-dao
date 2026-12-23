@@ -130,7 +130,7 @@ export function RecipientPicker({ value, disabled, onChange }: Readonly<{
     </div> : null}
     <span className="c-notification-form__hint-row">
       <span>{copy('recipientHint')}</span>
-      <span>{copy('recipientCount', { count: number(value.length) })}</span>
+      <span>{copy(value.length === 1 ? 'recipientCountOne' : 'recipientCount', { count: number(value.length) })}</span>
     </span>
   </div>;
 }

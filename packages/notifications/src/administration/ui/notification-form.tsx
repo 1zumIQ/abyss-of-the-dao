@@ -213,7 +213,7 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
   }
 
   const submitLabel = busy ? copy('saving') : retrying ? copy('retry') : current ? copy('save')
-    : audience === 'people' ? copy('sendToPeople', { count: recipients.length })
+    : audience === 'people' ? recipients.length === 1 ? copy('sendToPerson') : copy('sendToPeople', { count: recipients.length })
       : audience === 'role' ? directory.data
         ? directory.data.roles[role] === 1
           ? copy(`sendToRoleOne.${role}`)

@@ -16,10 +16,8 @@ function copy(item: Pick<LocalPreviewDiagnosticOverlayItemV1, 'code' | 'titleVar
 describe('local preview diagnostic copy', () => {
   it('explains that incomplete installation content is restored after confirming the proposal', () => {
     const { title, description } = copy({ code: 'TAVERN_INSTALLATION_RECOVERY_REQUIRED' });
-    expect(title).toContain("Installed content incomplete");
-    expect(description).toContain("before applying");
-    expect(description).toContain("will be restored");
-    expect(description).not.toMatch(/previous.*unfinished/i);
+    expect(title).toBe(localPreviewGraphMessages.en.workshop_installation_content_incomplete);
+    expect(description).toBe(localPreviewGraphMessages.en.installation_records_differ_from_the_current_state_check_the_plan_conf);
   });
 
   it.each(['en', 'zh'] as const)('narrows the locator title from candidate evidence in %s', (locale) => {

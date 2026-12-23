@@ -25,7 +25,7 @@ import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
-import { uiMessages } from '@daoyuan/ui/messages';
+import { accountSettingsMessages, diagnosticsMessages, errorReportingMessages, uiMessages } from '@daoyuan/ui/messages';
 
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 import { LoginAction } from './LoginAction';
@@ -39,19 +39,19 @@ const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
 const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
   translate(uiMessages, 'en', key, parameters);
 
-/** Copy owned by @daoyuan/ui's account settings and error reporting sections, whose catalogs aren't exported. */
 const settingsCopy = {
-  account: 'Account',
-  connected: 'Connected',
-  diagnostics: 'Diagnostics',
-  language: 'Language',
-  reportContents: /stack traces.*Tavern versions.*may be private/u,
-  reportingUnavailable: 'Reporting unavailable',
-  retryLogout: 'Retry',
-  sections: 'Settings sections',
-  settingNotSaved: 'Couldn’t save setting',
-  signIn: 'Sign in with Discord',
-  signOut: 'Sign out',
+  account: accountSettingsMessages.en.account,
+  autoSendErrorReports: errorReportingMessages.en.automaticallySend,
+  connected: accountSettingsMessages.en.connected,
+  diagnostics: diagnosticsMessages.en.diagnostics,
+  language: accountSettingsMessages.en.language,
+  reportContents: errorReportingMessages.en.reportContents,
+  reportingUnavailable: errorReportingMessages.en.unavailable,
+  retryLogout: accountSettingsMessages.en.retryLogout,
+  sections: accountSettingsMessages.en.sections,
+  settingNotSaved: errorReportingMessages.en.notSaved,
+  signIn: translate(accountSettingsMessages, 'en', 'signIn', { provider: 'Discord' }),
+  signOut: accountSettingsMessages.en.logout,
 } as const;
 
 const legalTitle = getDaoyuanWikiLegalDocument('en').title;
@@ -76,7 +76,7 @@ async function openAccountError(): Promise<void> {
 
 async function openDiagnostics(): Promise<HTMLElement> {
   fireEvent.click(screen.getByRole('button', { name: settingsCopy.diagnostics }));
-  return screen.getByRole('switch', { name: settingsCopy.diagnostics });
+  return screen.getByRole('switch', { name: settingsCopy.autoSendErrorReports });
 }
 
 type AuthPorts = NonNullable<BrowserAuthFacadeOptions['ports']>;
@@ -654,7 +654,7 @@ describe('Workshop account settings consumer authorization', () => {
       const control = await openDiagnostics();
 
       expect(control).toHaveAttribute('aria-checked', 'false');
-      expect(control).toHaveAccessibleDescription(settingsCopy.reportContents);
+      expect(control).toHaveAccessibleDescription(expect.stringContaining(settingsCopy.reportContents));
     });
 
     it('keeps a signed-out user’s choice across sections', async () => {

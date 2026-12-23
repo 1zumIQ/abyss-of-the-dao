@@ -16,10 +16,10 @@ import type { LocalPreviewProfileViolationV1 } from '@daoyuan/previewer/view-mod
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 import type { WorkshopRegistrySnapshotFailureReason } from '@daoyuan/domain/registry/consumer-failure';
 
-const workshopPreviewFailureMessages = defineMessages({
+export const workshopPreviewFailureMessages = defineMessages({
   en: {
     titled: '{title}. {description}',
-    presetOnlyPackage: 'Select these presets in the opening settings; no installation is needed.',
+    presetOnlyPackage: 'Select these presets in the opening creator; no installation is needed.',
     originalUnavailable: 'The original of this entry could not be read and verified, so nothing was changed. Check your connection and restore it again.',
     cardInvalid: 'Import failed. Re-export the card as JSON from SillyTavern.',
     snapshotExpired: 'Preview expired. Refresh and retry.',
@@ -28,32 +28,32 @@ const workshopPreviewFailureMessages = defineMessages({
     checkEngineUnavailable: 'Checks could not start. Retry or refresh.',
     checkEngineFailed: 'Checks failed; nothing was applied. Retry.',
     browserUnsupported: 'This browser lacks features preview needs: {capabilities}. Update it or switch browsers.',
-    tavernPlanRejected: 'Save plan rejected: {reason}.{subject} SillyTavern was not modified. {next}',
-    'tavernPlanNext.recheck': 'Check again to reload release info.',
-    'tavernPlanNext.reread': 'Read the character again; if it still fails, copy the diagnostics when reporting.',
-    tavernPlanInvalid: 'Some entries could not be identified. Read the character again and check for duplicates.',
-    tavernBaselineRefreshRequired: 'Applied, but the new state could not be loaded. Read the character again.',
-    'artifact.authorizationRequired': 'Session expired; nothing applied. Sign in again and retry.',
-    'artifact.permissionDenied': 'No permission to download; nothing applied.',
-    'artifact.releaseUnavailable': 'Version unavailable; nothing applied. Reload the directory and choose another.',
-    'artifact.rateLimited': 'Too many downloads; nothing applied. Retry later.',
-    'artifact.rateLimitedWait': 'Too many downloads; nothing applied. Retry in {seconds} seconds.',
-    'artifact.downloadExpired': 'Download authorization failed; nothing applied. Download again.',
-    'artifact.unavailable': 'Installation content unavailable; nothing applied. Retry later.',
-    'artifact.unavailableWait': 'Installation content unavailable; nothing applied. Retry in {seconds} seconds.',
-    'artifact.invalid': 'Installation content failed validation; nothing applied. Retry.',
-    'artifact.verification.http': 'Download failed; nothing applied. Reload the directory and retry.',
-    'artifact.verification.response-format': 'Download unreadable; nothing applied. Retry later.',
-    'artifact.verification.response-decode': 'Download could not start; nothing applied. Retry later.',
-    'artifact.verification.byte-length': 'Download incomplete; nothing applied. Download again.',
-    'artifact.verification.digest': 'Download unverified; nothing applied. Download again.',
-    'artifact.verification.release-mismatch': 'Downloaded version doesn’t match your selection; nothing applied. Reload the directory and retry.',
+    tavernPlanRejected: 'Save plan rejected: {reason}. Tavern wasn’t modified. {next}',
+    'tavernPlanNext.recheck': 'Check again to reload version info.',
+    'tavernPlanNext.reread': 'Read the character again; if this persists, copy diagnostics.',
+    tavernPlanInvalid: 'Some entries couldn’t be identified. Read the character again and check for duplicate or changed entries.',
+    tavernBaselineRefreshRequired: 'Saved, but the new state couldn’t be loaded. Read the character again.',
+    'artifact.authorizationRequired': 'Session expired; nothing saved. Sign in again and retry.',
+    'artifact.permissionDenied': 'No permission to download; nothing saved. Check your account access or pick another item.',
+    'artifact.releaseUnavailable': 'Version unavailable; nothing saved. Refresh the directory and choose another.',
+    'artifact.rateLimited': 'Too many downloads; nothing saved. Retry later.',
+    'artifact.rateLimitedWait': 'Too many downloads; nothing saved. Retry in {seconds} seconds.',
+    'artifact.downloadExpired': 'Download link expired; nothing saved. Download again; copy diagnostics if this persists.',
+    'artifact.unavailable': 'Installation content unavailable; nothing saved. Retry later.',
+    'artifact.unavailableWait': 'Installation content unavailable; nothing saved. Retry in {seconds} seconds.',
+    'artifact.invalid': 'Installation content failed verification; nothing saved. Reload and retry.',
+    'artifact.verification.http': 'Download failed; nothing saved. Refresh the directory and retry.',
+    'artifact.verification.response-format': 'Download unreadable; nothing saved. Retry later, or copy diagnostics if this persists.',
+    'artifact.verification.response-decode': 'Download info couldn’t be read; nothing saved. Retry later, or copy diagnostics if this persists.',
+    'artifact.verification.byte-length': 'Download incomplete; nothing saved. Download again, or refresh the directory if this persists.',
+    'artifact.verification.digest': 'Download unverified; nothing saved. Download again, or copy diagnostics if this persists.',
+    'artifact.verification.release-mismatch': 'Downloaded version doesn’t match your selection; nothing saved. Refresh the directory and retry.',
     'input.LOCAL_SNAPSHOT_FILE_INVALID': 'Unrecognized file. Select a card JSON exported from Tavern.',
     'input.LOCAL_SNAPSHOT_FILE_READ_FAILED': 'Could not read the file. Select it again.',
     'input.LOCAL_SNAPSHOT_DECLARED_BYTES_EXCEEDED': 'Card file too large. Reduce content and re-export.',
     'input.LOCAL_SNAPSHOT_INPUT_BYTES_EXCEEDED': 'Card content too large. Reduce it and re-export.',
-    'input.LOCAL_SNAPSHOT_INVALID_UTF8': 'Unreadable encoding. Re-export JSON from SillyTavern.',
-    'input.LOCAL_SNAPSHOT_INVALID_JSON': 'Invalid file format. Re-export the card from SillyTavern.',
+    'input.LOCAL_SNAPSHOT_INVALID_UTF8': 'Unreadable encoding. Save as UTF-8 or re-export JSON from SillyTavern.',
+    'input.LOCAL_SNAPSHOT_INVALID_JSON': 'Invalid JSON or duplicate fields. Re-export the card from SillyTavern.',
     'input.LOCAL_SNAPSHOT_JSON_DEPTH_EXCEEDED': 'Card nested too deeply. Simplify and re-export.',
     'input.LOCAL_SNAPSHOT_JSON_NODE_LIMIT_EXCEEDED': 'Card has too much content. Trim it and re-export.',
     'input.LOCAL_SNAPSHOT_JSON_STRING_LIMIT_EXCEEDED': 'A card text segment is too long. Shorten it and re-export.',
@@ -78,33 +78,33 @@ const workshopPreviewFailureMessages = defineMessages({
     titled: '{title}。{description}',
     presetOnlyPackage: '仅含开局预设，无需安装，请在开局创建器中选用。',
     originalUnavailable: '无法读取并验证该条目的原版内容，未作任何改动。请检查网络后重新还原。',
-    cardInvalid: '导入失败，请从酒馆重新导出 JSON 文件。',
+    cardInvalid: '导入失败，请从酒馆重新导出角色卡 JSON。',
     snapshotExpired: '预览已过期，请刷新后重试。',
     sessionEnded: '预览已结束，请刷新后重试。',
     checkIncomplete: '检查未完成，部分内容加载失败，请重试。',
     checkEngineUnavailable: '检查无法启动，请重试或刷新页面。',
     checkEngineFailed: '检查失败，调整未应用，请重试。',
     browserUnsupported: '当前浏览器缺少预览所需功能：{capabilities}。请更新或换用其他浏览器。',
-    tavernPlanRejected: '保存方案未通过检查：{reason}。{subject}SillyTavern 未被修改。{next}',
-    'tavernPlanNext.recheck': '请重新检查以载入版本信息。',
-    'tavernPlanNext.reread': '请重新读取当前角色；仍未通过时，反馈请附上诊断信息。',
+    tavernPlanRejected: '保存方案未通过检查：{reason}。酒馆未被修改。{next}',
+    'tavernPlanNext.recheck': '请重新检查以加载版本信息。',
+    'tavernPlanNext.reread': '请重新读取当前角色；仍未通过时，请复制诊断信息。',
     tavernPlanInvalid: '无法确认要修改的条目，请重新读取角色并检查重复或已变化的条目。',
-    tavernBaselineRefreshRequired: '已应用，但未能载入新状态，请重新读取角色。',
-    'artifact.authorizationRequired': '登录已失效，未应用；请重新登录后重试。',
-    'artifact.permissionDenied': '无下载权限，未应用；请确认账号权限或选择其他内容。',
-    'artifact.releaseUnavailable': '所选版本已无法下载，未应用；请重新加载目录并选择其他版本。',
-    'artifact.rateLimited': '下载过于频繁，未应用；请稍后重试。',
-    'artifact.rateLimitedWait': '下载过于频繁，未应用；请 {seconds} 秒后重试。',
-    'artifact.downloadExpired': '下载授权已失效，未应用；请重新下载，仍失败请稍后重试或附诊断反馈。',
-    'artifact.unavailable': '安装内容暂时无法读取，未应用；请稍后重试。',
-    'artifact.unavailableWait': '安装内容暂时无法读取，未应用；请 {seconds} 秒后重试。',
-    'artifact.invalid': '安装内容校验未通过，未应用；请重新读取后重试。',
-    'artifact.verification.http': '下载失败，未应用；请重新加载目录后重试。',
-    'artifact.verification.response-format': '下载内容格式不正确，未应用；请稍后重试，仍失败请附诊断反馈。',
-    'artifact.verification.response-decode': '下载信息无法读取，未应用；请稍后重试，仍失败请附诊断反馈。',
-    'artifact.verification.byte-length': '安装文件不完整，未应用；请重新下载，仍失败请重新加载目录。',
-    'artifact.verification.digest': '安装内容校验不一致，未应用；请重新下载，仍失败请附诊断反馈。',
-    'artifact.verification.release-mismatch': '下载的版本与所选不一致，未应用；请重新加载目录后重试。',
+    tavernBaselineRefreshRequired: '已保存，但未能加载新状态，请重新读取角色。',
+    'artifact.authorizationRequired': '登录已失效，未保存；请重新登录后重试。',
+    'artifact.permissionDenied': '无下载权限，未保存；请确认账户权限或选择其他内容。',
+    'artifact.releaseUnavailable': '所选版本已无法下载，未保存；请刷新目录并选择其他版本。',
+    'artifact.rateLimited': '下载过于频繁，未保存；请稍后重试。',
+    'artifact.rateLimitedWait': '下载过于频繁，未保存；请 {seconds} 秒后重试。',
+    'artifact.downloadExpired': '下载授权已失效，未保存；请重新下载，仍失败请复制诊断信息。',
+    'artifact.unavailable': '安装内容暂时无法读取，未保存；请稍后重试。',
+    'artifact.unavailableWait': '安装内容暂时无法读取，未保存；请 {seconds} 秒后重试。',
+    'artifact.invalid': '安装内容校验未通过，未保存；请重新加载后重试。',
+    'artifact.verification.http': '下载失败，未保存；请刷新目录后重试。',
+    'artifact.verification.response-format': '下载内容格式不正确，未保存；请稍后重试，仍失败请复制诊断信息。',
+    'artifact.verification.response-decode': '下载信息读取失败，未保存；请稍后重试，仍失败请复制诊断信息。',
+    'artifact.verification.byte-length': '安装文件不完整，未保存；请重新下载，仍失败请刷新目录。',
+    'artifact.verification.digest': '安装内容校验不一致，未保存；请重新下载，仍失败请复制诊断信息。',
+    'artifact.verification.release-mismatch': '下载的版本与所选不一致，未保存；请刷新目录后重试。',
     'input.LOCAL_SNAPSHOT_FILE_INVALID': '无法识别文件，请选择从酒馆导出的角色卡 JSON。',
     'input.LOCAL_SNAPSHOT_FILE_READ_FAILED': '文件读取失败，请重新选择。',
     'input.LOCAL_SNAPSHOT_DECLARED_BYTES_EXCEEDED': '角色卡文件过大，请减少内容后重新导出。',
@@ -152,8 +152,6 @@ export type WorkshopPreviewUiMessage =
   | Readonly<{
     kind: 'tavern-plan-rejection';
     reason: WorkshopTavernApplyPlanFailureReasonV1;
-    packageId: string | null;
-    entryId: string | null;
     next: 'recheck' | 'reread';
   }>;
 
@@ -208,21 +206,8 @@ export function presentWorkshopPreviewUiMessage(
       });
     }
     case 'tavern-plan-rejection': {
-      // The same reason and subject text the preflight overlay shows.
-      const shared = (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => (
-        translate(localPreviewMessages, locale, key, params)
-      );
-      const subject = message.packageId === null
-        ? ''
-        : message.entryId === null
-          ? shared('diagnostic.detail.tavernApplyPackage', { packageId: message.packageId })
-          : shared('diagnostic.detail.tavernApplyEntry', {
-            packageId: message.packageId,
-            entryId: message.entryId,
-          });
       return t('tavernPlanRejected', {
-        reason: shared(`diagnostic.detail.tavernApplyReason.${message.reason}`),
-        subject,
+        reason: translate(localPreviewMessages, locale, `diagnostic.detail.tavernApplyReason.${message.reason}`),
         next: t(`tavernPlanNext.${message.next}`),
       });
     }

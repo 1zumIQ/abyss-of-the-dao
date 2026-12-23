@@ -233,7 +233,9 @@ function ReplacementPickerSession({
             {targets.data ? (
               <small>
                 {shown.length === all.length
-                  ? translateCopy('browser.entriesCount', { value1: String(all.length) })
+                  ? all.length === 1
+                    ? translateCopy('browser.entriesCountOne')
+                    : translateCopy('browser.entriesCount', { value1: String(all.length) })
                   : translateCopy('browser.countOf', { value1: String(shown.length), value2: String(all.length) })}
               </small>
             ) : null}

@@ -744,8 +744,8 @@ describe('ApplauseStore', () => {
 
     expect(store.getGlobalSnapshot().notice?.id).toBe(firstNotice);
     expect(failures).toEqual([
-      { messageKey: 'applauseFailed', message: 'Applause failed', writes: [{ characterId: character.characterId, sequence: 1 }] },
-      { messageKey: 'applauseFailed', message: 'Applause failed', writes: [{ characterId: character.characterId, sequence: 2 }] },
+      { messageKey: 'applauseFailed', writes: [{ characterId: character.characterId, sequence: 1 }] },
+      { messageKey: 'applauseFailed', writes: [{ characterId: character.characterId, sequence: 2 }] },
     ]);
   });
 
@@ -773,8 +773,8 @@ describe('ApplauseStore', () => {
       cause: listenerFailure,
     }));
     expect(failures).toEqual([
-      { messageKey: 'applauseFailed', message: 'Applause failed', writes: [{ characterId: character.characterId, sequence: 1 }] },
-      { messageKey: 'applauseFailed', message: 'Applause failed', writes: [{ characterId: character.characterId, sequence: 2 }] },
+      { messageKey: 'applauseFailed', writes: [{ characterId: character.characterId, sequence: 1 }] },
+      { messageKey: 'applauseFailed', writes: [{ characterId: character.characterId, sequence: 2 }] },
     ]);
     expect(store.getGlobalSnapshot().notice?.messageKey).toBe('applauseFailed');
   });
@@ -905,7 +905,7 @@ describe('ApplauseStore', () => {
       optimisticDelta: 0,
       writeDisabled: true,
     });
-    expect(store.getGlobalSnapshot().notice?.messageKey).toBe('applauseTooFast');
+    expect(store.getGlobalSnapshot().notice).toMatchObject({ messageKey: 'applauseTooFast', retryAfterSeconds: 2 });
     store.applaud(character.characterId);
     expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(0);
     await env.advance(2000);

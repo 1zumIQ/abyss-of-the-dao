@@ -13,7 +13,7 @@ import { useEffect, type ComponentProps, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-import { uiMessages } from '@daoyuan/ui/messages';
+import { diagnosticsMessages, uiMessages } from '@daoyuan/ui/messages';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 import type { LocalPreviewPackageSelectionViewModelV1 } from '@daoyuan/previewer/view-model';
@@ -39,8 +39,7 @@ const t = (key: keyof typeof packageInstallMessages.en, parameters?: MessagePara
 );
 
 const close = translate(uiMessages, 'en', 'close');
-// The copy button's catalog is private to @daoyuan/ui's diagnostics component.
-const copyError = 'Copy error';
+const copyError = diagnosticsMessages.en.copyDiagnostics;
 
 const failurePresentation = { title: 'Directory unavailable fixture', description: 'Directory content could not be verified fixture' };
 

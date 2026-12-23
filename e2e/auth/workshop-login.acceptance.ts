@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { messages } from '@daoyuan/workshop-client/shell/messages';
 import { startCookieAuthFixture } from '../fixtures/cookie-auth-server';
 
 for (const transport of ['cookie', 'dpop'] as const) {
@@ -25,12 +26,12 @@ for (const transport of ['cookie', 'dpop'] as const) {
         const entryButton = entry === 'settings' ? 'Open settings' : entry === 'inline' ? 'Show inline sign-in' : 'Download content';
         await app.getByRole('button', { name: entryButton, exact: true }).click();
         await app.getByRole('checkbox', { name: /I have read and agree to/u }).check();
-        await app.getByRole('button', { name: "Sign in with Discord", exact: true }).click();
+        await app.getByRole('button', { name: messages.en['workshoploginaction.signInWithDiscord'], exact: true }).click();
         await expect(app.getByRole('button', { name: 'Continue sign-in', exact: true })).toBeVisible();
         // Cancel prepared login before navigation. Reusing the same entry must
         // require fresh consent and must not let the old attempt open a window.
         if (entry === 'inline') {
-          await app.getByRole('button', { name: "Cancel", exact: true }).click();
+          await app.getByRole('button', { name: messages.en['workshoploginaction.cancelSignIn'], exact: true }).click();
         } else {
           await app.getByRole('button', { name: 'Close', exact: true }).click();
           await app.getByRole('button', { name: entryButton, exact: true }).click();
@@ -39,7 +40,7 @@ for (const transport of ['cookie', 'dpop'] as const) {
         expect(context.pages()).toHaveLength(1);
         expect(fixture.evidence.filter((event) => event.path === '/api/auth/discord/start')).toHaveLength(0);
         await app.getByRole('checkbox', { name: /I have read and agree to/u }).check();
-        await app.getByRole('button', { name: "Sign in with Discord", exact: true }).click();
+        await app.getByRole('button', { name: messages.en['workshoploginaction.signInWithDiscord'], exact: true }).click();
         const opened = context.waitForEvent('page');
         await app.getByRole('button', { name: 'Continue sign-in', exact: true }).click();
         const popup = await opened;
@@ -70,12 +71,12 @@ for (const transport of ['cookie', 'dpop'] as const) {
         await expect(app.getByRole('status', { name: 'Download result' })).toHaveText('Resource response: 204');
         await app.getByRole('button', { name: 'Open settings', exact: true }).click();
         await app.getByRole('button', { name: 'Sign out', exact: true }).click();
-        await expect(app.getByRole('button', { name: "Sign in with Discord", exact: true })).toBeVisible();
+        await expect(app.getByRole('button', { name: messages.en['workshoploginaction.signInWithDiscord'], exact: true })).toBeVisible();
         await app.getByRole('button', { name: 'Close', exact: true }).click();
         await expect(app.getByRole('status', { name: 'Shared authentication state' })).toHaveText('Not connected');
         const resourceCount = fixture.evidence.filter((event) => event.path.endsWith('/artifact')).length;
         await app.getByRole('button', { name: 'Download content', exact: true }).click();
-        await expect(app.getByRole('dialog').getByRole('button', { name: "Sign in with Discord", exact: true })).toBeVisible();
+        await expect(app.getByRole('dialog').getByRole('button', { name: messages.en['workshoploginaction.signInWithDiscord'], exact: true })).toBeVisible();
         expect(fixture.evidence.filter((event) => event.path.endsWith('/artifact'))).toHaveLength(resourceCount);
         expect(fixture.evidence.filter((event) => event.path === '/api/auth/discord/start')).toHaveLength(1);
         expect(pageErrors).toEqual([]);

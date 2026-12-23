@@ -305,6 +305,7 @@ function ItemNote({
 }>) {
   const t = useTranslations(configurationWorkbenchMessages);
   const graphT = useTranslations(localPreviewGraphMessages);
+  const { locale } = useLocale();
   const [pending, setPending] = useState(false);
   const name = labelOf(node.nodeId);
   const warning = overlay.items.find((item) => item.severity === 'warning' && item.nodeIds.includes(node.nodeId));
@@ -332,7 +333,7 @@ function ItemNote({
       text = [
         t(short ? 'note.conflictWithShort' : 'note.conflictWith', { name: labelOf(partner.nodeId), version: versionOf(partner) }),
         builtOn(),
-      ].filter(Boolean).join(' ');
+      ].filter(Boolean).join(locale === 'zh' ? '' : ' ');
     } else if (missing) {
       text = t('note.requires', { name: missing.targetOwnerId, range: configurationRangeText(missing.ranges.proposed, t) });
     } else {
@@ -727,7 +728,7 @@ export function ConfigurationChecksPane({
         blocked.some(({ nodeIds }) => nodeIds.length === 0)
           ? t('checks.summaryWithoutNode')
           : counts.folded ? t('checks.summaryGrouped', { count: counts.needNothing, total: counts.total }) : null,
-      ].filter(Boolean).join(' ')
+      ].filter(Boolean).join(locale === 'zh' ? '' : ' ')
     : summary.description;
   const summaryTone = tone === 'danger' || tone === 'warning' ? tone : 'muted';
   const SummaryIcon = SUMMARY_ICONS[summaryTone];
@@ -737,7 +738,7 @@ export function ConfigurationChecksPane({
       {sheet ? null : (
         <div className={styles.note} data-tone={summaryTone === 'warning' ? 'muted' : summaryTone} role="status">
           <SummaryIcon aria-hidden="true" className={styles.note__icon} />
-          <p><strong>{summary.title}.</strong> {summaryDescription}</p>
+          <p><strong>{summary.title}{locale === 'zh' ? '。' : '.'}</strong>{locale === 'zh' ? '' : ' '}{summaryDescription}</p>
           {summaryAction ? <div className={styles.note__actions}>{summaryAction}</div> : null}
         </div>
       )}

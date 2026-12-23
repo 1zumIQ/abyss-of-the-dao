@@ -44,6 +44,7 @@ import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
 import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { basicFieldIdForPointer, focusEditorElement } from '../navigation';
+import { formatBytes } from '../assets/asset-files';
 import { DirectoryCardPreview } from './DirectoryCardPreview';
 import { PackageCoverControl } from './PackageCoverControl';
 import { PackageTagSelector } from './PackageTagSelector';
@@ -355,8 +356,8 @@ export function BasicInformationForm({
               </div>
               <p className="c-basic-hint">
                 {translateCopy("basicinformationform.sizeUsage", {
-                  used: bytes.toLocaleString(locale),
-                  max: `${WORKSHOP_EDITOR_BASIC_MAX_BYTES / 1_024} KiB`,
+                  used: formatBytes(bytes),
+                  max: formatBytes(WORKSHOP_EDITOR_BASIC_MAX_BYTES),
                 })}
               </p>
             </section>

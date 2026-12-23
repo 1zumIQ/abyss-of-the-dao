@@ -59,8 +59,8 @@ describe('Markdown directories', () => {
     const editions = markdown.split('\n').filter((line) => /\/md\/v\d+\)/u.test(line));
     expect(editions.map((line) => /\/md\/(v\d+)\)/u.exec(line)?.[1])).toEqual(['v53', 'v52']);
     expect(editions.map((line) => line.includes('current edition'))).toEqual([false, true]);
-    expect(editions[0]).toMatch(/characters: 2, Lore entries: 1, fortunes: 3$/u);
-    expect(markdown).toMatch(/\/md\/vws\): packages: 2, characters: 2, Lore entries: 1$/mu);
+    expect(editions[0]).toMatch(/characters: 2, lore entries: 1, fortunes: 3$/u);
+    expect(markdown).toMatch(/\/md\/vws\): packages: 2, characters: 2, lore entries: 1$/mu);
   });
 
   it('names no community source for a catalog that publishes none', async () => {

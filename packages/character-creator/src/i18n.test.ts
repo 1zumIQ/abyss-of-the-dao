@@ -17,7 +17,7 @@ describe('character creator failure messages', () => {
     const error = new CreatorError('The active character or chat is temporarily unavailable or changed. Wait for the chat to reload or reopen the creator.',
       undefined, 'Changed fields: /target (chatState.characterId unavailable).');
     const message = render(error);
-    expect(message).toContain(locale === 'en' ? 'reload or reopen the creator' : '重新载入或重新打开创建器');
+    expect(message).toBe(ccText(error.key));
     expect(message).not.toContain('Changed fields');
   });
 

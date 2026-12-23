@@ -455,7 +455,7 @@ function TavernJsonImportReview({
     ['all', translateCopy("tavernimport.filterAll"), rows.length],
     ['ready', translateCopy("tavernimport.statusReady"), counts.ready],
     ['converted', translateCopy("tavernimport.statusConverted"), counts.converted],
-    ['not-imported', translateCopy("tavernimport.statusNotImported"), counts['not-imported']],
+    ['not-imported', translateCopy("tavernimport.statusBlocked"), counts['not-imported']],
   ];
   const replace = mode === 'replace';
   const replacesScripts = existingEntries.some(({ type }) => editorEntryKind(type).requiresScriptEditing);
@@ -541,8 +541,8 @@ function TavernJsonImportReview({
           onClick={onConfirm}
         >
           {replace
-            ? translateCopy("tavernimport.confirmReplace", { value1: String(preview.counts.total) })
-            : translateCopy("tavernimport.confirmAppend", { value1: String(preview.counts.total) })}
+            ? translateCopy(preview.counts.total === 1 ? "tavernimport.confirmReplaceOne" : "tavernimport.confirmReplace", { value1: String(preview.counts.total) })
+            : translateCopy(preview.counts.total === 1 ? "tavernimport.confirmAppendOne" : "tavernimport.confirmAppend", { value1: String(preview.counts.total) })}
         </Button>
       </div>
     </>
@@ -560,7 +560,7 @@ function TavernJsonImportRows({ rows }: Readonly<{ rows: readonly TavernImportRo
   const statusLabel = {
     ready: translateCopy("tavernimport.statusReady"),
     converted: translateCopy("tavernimport.statusConverted"),
-    'not-imported': translateCopy("tavernimport.statusNotImported"),
+    'not-imported': translateCopy("tavernimport.statusBlocked"),
   } as const;
 
   return (
@@ -631,21 +631,22 @@ function TavernJsonImportDone({
     : review.rows
       .filter(({ candidate, status }) => status === 'converted' && candidate !== null && !failed.has(candidate))
       .length;
+  const importedCount = Math.max(total - failures.length, 0);
   const summary = [
-    converted > 0 ? translateCopy("tavernimport.doneConverted", { value1: String(converted) }) : null,
-    translateCopy("tavernimport.doneNotImported", { value1: String(failures.length) }),
+    converted > 0 ? translateCopy(converted === 1 ? "tavernimport.doneConvertedOne" : "tavernimport.doneConverted", { value1: String(converted) }) : null,
+    translateCopy(failures.length === 1 ? "tavernimport.doneNotImportedOne" : "tavernimport.doneNotImported", { value1: String(failures.length) }),
   ].filter(Boolean).join(' ');
 
   return (
     <>
       <div className="c-tavern-import__body c-tavern-import__status c-tavern-import__done">
         <span className="c-tavern-import__ok" aria-hidden="true"><Check /></span>
-        <b>{translateCopy("tavernimport.doneTitle", { value1: String(Math.max(total - failures.length, 0)) })}</b>
+        <b>{translateCopy(importedCount === 1 ? "tavernimport.doneTitleOne" : "tavernimport.doneTitle", { value1: String(importedCount) })}</b>
         <p className="c-tavern-import__hint">{summary}</p>
         <ul
           className="c-tavern-import__list"
           role="alert"
-          aria-label={translateCopy("tavernjsonimportsession.entriesNotImported", { value1: String(failures.length) })}
+          aria-label={translateCopy(failures.length === 1 ? "tavernjsonimportsession.entriesNotImportedOne" : "tavernjsonimportsession.entriesNotImported", { value1: String(failures.length) })}
         >
           {failures.map(({ candidate, error }, index) => (
             <li key={index} className="c-tavern-import__row c-tavern-import__row--not-imported">
@@ -666,10 +667,7 @@ function TavernJsonImportDone({
           {translateCopy("tavernjsonimportsession.retryFailedEntries")}
         </Button>
         <DialogClose asChild>
-          <Button type="button" variant="outline" disabled={busy}>{translateCopy("tavernimport.closeDone")}</Button>
-        </DialogClose>
-        <DialogClose asChild>
-          <Button type="button" disabled={busy}>{translateCopy("tavernimport.showEntries")}</Button>
+          <Button type="button" disabled={busy}>{translateCopy("tavernimport.closeDone")}</Button>
         </DialogClose>
       </div>
     </>
