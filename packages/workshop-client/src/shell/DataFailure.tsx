@@ -62,6 +62,8 @@ export type DataFailureProps = Readonly<{
   onRetry: () => void | Promise<unknown>;
   /** The page or list that failed, which a failure's title names: "Works couldn’t load". */
   pageLabel?: string;
+  /** The page beside the failure holds work that leaving for Discord would lose. */
+  preserveDocument?: boolean;
   returnTo: string;
   /** The section the page belongs to, which the sign-in state names: "Administration needs a Discord sign-in." */
   scopeLabel: string;
@@ -115,9 +117,10 @@ function AuthenticationFailure({
   error,
   headingLevel,
   onRetry,
+  preserveDocument,
   returnTo,
   scopeLabel,
-}: Pick<DataFailureProps, 'details' | 'error' | 'headingLevel' | 'onRetry' | 'returnTo' | 'scopeLabel'>) {
+}: Pick<DataFailureProps, 'details' | 'error' | 'headingLevel' | 'onRetry' | 'preserveDocument' | 'returnTo' | 'scopeLabel'>) {
   const translateCopy = useTranslations(messages);
   const { facade, snapshot } = useWorkshopBrowserAuth();
   const retryRef = useRef(onRetry);
@@ -187,7 +190,7 @@ function AuthenticationFailure({
     title = translateCopy("failurestate.signInToManageTheWorkshop");
     description = translateCopy("failurestate.needsADiscordSignIn", { scope: scopeLabel });
     action = (
-      <LoginAction returnTo={returnTo} />
+      <LoginAction preserveDocument={preserveDocument} returnTo={returnTo} />
     );
   } else if (reconciliation.status === 'mismatch') {
     title = translateCopy("workshopauthenticationfailure.signInStateIsOutOfSync");
@@ -195,6 +198,7 @@ function AuthenticationFailure({
     action = (
       <>
         <LoginAction
+          preserveDocument={preserveDocument}
           returnTo={returnTo}
           secondaryAction={(
             <RefreshActionButton
@@ -284,6 +288,7 @@ export function DataFailure({
   notFoundWhenMissing = false,
   onRetry,
   pageLabel,
+  preserveDocument,
   returnTo,
   scopeLabel,
 }: DataFailureProps) {
@@ -317,6 +322,7 @@ export function DataFailure({
           error={error}
           headingLevel={headingLevel}
           onRetry={onRetry}
+          preserveDocument={preserveDocument}
           returnTo={returnTo}
           scopeLabel={scopeLabel}
         />

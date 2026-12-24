@@ -217,6 +217,9 @@ export function WorkshopAccountSettingsDialog({
         facade.startLogin(consumerPolicyId ? 'prompt' : 'settings', {
           returnTo: safeReturnTo,
           consumerPolicyId: loginPolicyId,
+          // The dialog opens over whatever the page holds: a configuration, a
+          // preview, or the download that asked for this sign-in.
+          preserveDocument: true,
         });
         loginGeneration.current = facade.getSnapshot().flow.generation;
       }}
