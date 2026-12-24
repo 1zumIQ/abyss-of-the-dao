@@ -156,17 +156,6 @@ export function createScene(stage: HTMLElement, world: Bounds, onReady: () => vo
     }
   }
 
-  /** The place the camera stands at, whose own motes fill the air. */
-  function nearest(): string | null {
-    const { view, size } = camera;
-    let best: { id: string; distance: number } | null = null;
-    for (const [id, { view: [east, north, half] }] of Object.entries(SITES)) {
-      const distance = Math.hypot(east - view.east, north - view.north) / half;
-      if (half * view.scale * 2 > size.height * 0.34 && distance < (best?.distance ?? 1.15)) best = { id, distance };
-    }
-    return best?.id ?? null;
-  }
-
   const paint = (now: number) => {
     frame = requestAnimationFrame(paint);
     // At rest the effects run at half the display's rate, and a still map only looks for new tiles.
@@ -184,7 +173,7 @@ export function createScene(stage: HTMLElement, world: Bounds, onReady: () => vo
     }
     const { view, size } = camera;
     pan = [pan[0] - (view.east - before.east) * view.scale, pan[1] - (view.north - before.north) * view.scale];
-    const shown = painting?.draw(view, { now, seconds, clock, still, near: nearest(), pan }) ?? true;
+    const shown = painting?.draw(view, { now, seconds, clock, still, pan }) ?? true;
     if (view !== before) movedAt = following ? movedAt : now;
     drawn = view;
     nameMarks(now);

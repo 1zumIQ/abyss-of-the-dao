@@ -1,13 +1,20 @@
 import { createLifetime, type Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner } from '@daoyuan/effect-kit/run';
 import * as Effect from 'effect/Effect';
-import { effectsUrl, FINEST_LEVEL, ORIGIN, TILE_PIXELS, TILE_UNITS, tileUrl, wandererUrl } from './art/index';
+import { bareAround, effectsUrl, FINEST_LEVEL, MOTION_WINDOWS, ORIGIN, TILE_OVERLAP, TILE_PIXELS, TILE_UNITS, tileUrl, wandererUrl } from './art/index';
 import { SITES, wandererAt } from './art/sites';
-import { EFFECTS, PLACE_MOTES, weatherAt, type Motes } from './atmosphere';
+import { EFFECTS, FLOATS, LAYERS, PLACE_MOTES } from './atmosphere';
 import type { View } from './camera';
-import { BEACON, MOTE, MOTES, RECTANGLE, SCENE, TILE } from './shaders';
+import { program, type Program } from './graphics';
+import { smooth, type Point } from './living';
+import { createLivingLayers } from './living-layers';
+import { driftOf } from './movement';
+import { BEACON, FLOW, GLOW, PICTURE, RECTANGLE, SCENE, TILE } from './shaders';
+import { flashesAt } from './storm';
 
-type Tile = Readonly<{ key: string; level: number; west: number; north: number; units: number; url: string }>;
+/** A picture to load. */
+type Wanted = Readonly<{ key: string; url: string }>;
+type Tile = Wanted & Readonly<{ level: number; west: number; north: number; units: number; bare: number }>;
 type Loaded = { texture: WebGLTexture; since: number; used: number };
 
 const LOADING = 10;
@@ -15,10 +22,12 @@ const UPLOADS_PER_FRAME = 2;
 const RETRY_MS = 5000;
 /** Tiles kept beyond those on screen, at 6 MB of graphics memory each. */
 const SPARE_TILES = 14;
-const SEEDS = 260;
+/** Width in CSS pixels from which a window of the motion map is worth loading. */
+const MOVING_FROM = 170;
+/** What one frame can hold of each: places whose light plays, painted things that float and flashes. */
+const [MOST_EFFECTS, MOST_FLOATS, MOST_FLASHES] = [8, 16, 4];
 /** A level fades in over half a doubling, before the coarser one under it looks soft. */
 const FADE_FROM = 0.74;
-const smooth = (value: number) => { const t = Math.min(1, Math.max(0, value)); return t * t * (3 - 2 * t); };
 
 const decode = (url: string) => Effect.tryPromise({
   try: async (signal) => createImageBitmap(await (await fetch(url, { signal })).blob(), { premultiplyAlpha: 'premultiply', colorSpaceConversion: 'none' }),
@@ -48,28 +57,6 @@ function noise(side: number): Uint8Array {
   return pixels;
 }
 
-function program(gl: WebGL2RenderingContext, vertex: string, fragment: string) {
-  const linked = gl.createProgram();
-  for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
-    const shader = gl.createShader(type);
-    if (!shader) throw new Error('WebGL refused a shader');
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`World map shader: ${gl.getShaderInfoLog(shader)}`);
-    gl.attachShader(linked, shader);
-  }
-  gl.bindAttribLocation(linked, 0, vertex === MOTES ? 'seed' : 'corner');
-  gl.linkProgram(linked);
-  const places = new Map<string, WebGLUniformLocation | null>();
-  return {
-    use: () => { gl.useProgram(linked); },
-    at(name: string) {
-      if (!places.has(name)) places.set(name, gl.getUniformLocation(linked, name));
-      return places.get(name) ?? null;
-    },
-  };
-}
-
 type Frame = Readonly<{
   now: number;
   /** Since the last frame. */
@@ -78,8 +65,6 @@ type Frame = Readonly<{
   clock: number;
   /** The reader asked for less motion: nothing moves by itself. */
   still: boolean;
-  /** The place the camera is at. */
-  near: string | null;
   /** How far the reader has dragged the scene, in CSS pixels. */
   pan: readonly [x: number, y: number];
 }>;
@@ -100,19 +85,15 @@ export function createPainting(canvas: HTMLCanvasElement): Painting | null {
   if (!context) return null;
   const gl = context;
   const life = createLifetime(liveRunner);
-  const [tileProgram, sceneProgram, moteProgram, beaconProgram] = [program(gl, RECTANGLE, TILE), program(gl, RECTANGLE, SCENE), program(gl, MOTES, MOTE), program(gl, BEACON, MOTE)];
+  const [tileProgram, flowProgram, sceneProgram, pictureProgram, beaconProgram] = [program(gl, RECTANGLE, TILE), program(gl, RECTANGLE, FLOW), program(gl, RECTANGLE, SCENE), program(gl, RECTANGLE, PICTURE), program(gl, BEACON, GLOW)];
+  for (const needed of [tileProgram, flowProgram, sceneProgram, pictureProgram, beaconProgram]) needed.ready(true);
 
-  const buffer = (size: number, data: Float32Array) => {
-    const array = gl.createVertexArray();
-    gl.bindVertexArray(array);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, size, gl.FLOAT, false, 0, 0);
-    return array;
-  };
-  const corners = buffer(2, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
-  const seeds = buffer(4, Float32Array.from({ length: SEEDS * 4 }, () => Math.random()));
+  const corners = gl.createVertexArray();
+  gl.bindVertexArray(corners);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
   const texture = (wrap: number, filter: number) => {
     const made = gl.createTexture();
@@ -139,9 +120,11 @@ export function createPainting(canvas: HTMLCanvasElement): Painting | null {
     return made;
   };
   const [where, wanderer] = [picture(effectsUrl), picture(wandererUrl)];
+  const living = createLivingLayers({ gl, grain, living: LAYERS });
 
-  const scene = texture(gl.CLAMP_TO_EDGE, gl.LINEAR_MIPMAP_LINEAR);
-  const target = gl.createFramebuffer();
+  const [scene, target] = [texture(gl.CLAMP_TO_EDGE, gl.LINEAR_MIPMAP_LINEAR), gl.createFramebuffer()];
+  // Streams are soft at their edges, so half the pixels show them as well.
+  const [motion, motionTarget] = [texture(gl.CLAMP_TO_EDGE, gl.LINEAR), gl.createFramebuffer()];
   let [width, height, ratio] = [1, 1, 1];
 
   const loaded = new Map<string, Loaded>();
@@ -149,28 +132,34 @@ export function createPainting(canvas: HTMLCanvasElement): Painting | null {
   const arrived: { key: string; bitmap: ImageBitmap }[] = [];
   /** When a tile failed to load; it is asked for again later. */
   const failed = new Map<string, number>();
-  let prepared: readonly Tile[] = [];
+  let prepared: readonly Wanted[] = [];
 
-  /** The tiles a view shows, coarse to fine. */
+  /** The tiles a view shows, coarse to fine and each level from the north-west on, the order in which they hand over to each other. */
   function tilesOf({ east, north, scale }: View): Tile[] {
     const finest = Math.min(FINEST_LEVEL, Math.max(0, Math.floor(Math.log2((scale * ratio) / 0.08) + FADE_FROM)));
     const [halfWidth, halfHeight] = [width / 2 / ratio / scale, height / 2 / ratio / scale];
     const tiles: Tile[] = [];
     for (let level = 0; level <= finest; level += 1) {
       const units = TILE_UNITS / 2 ** level;
+      const beyond = (units * TILE_OVERLAP) / TILE_PIXELS;
       const column = (value: number) => Math.floor((value - ORIGIN.west) / units);
       const row = (value: number) => Math.floor((ORIGIN.north - value) / units);
-      for (let j = row(north + halfHeight); j <= row(north - halfHeight); j += 1) {
-        for (let i = column(east - halfWidth); i <= column(east + halfWidth); i += 1) {
+      for (let j = row(north + halfHeight + beyond); j <= row(north - halfHeight - beyond); j += 1) {
+        for (let i = column(east - halfWidth - beyond); i <= column(east + halfWidth + beyond); i += 1) {
           const url = tileUrl(level, i, j);
-          if (url) tiles.push({ key: `${level}/${i}/${j}`, level, west: ORIGIN.west + i * units, north: ORIGIN.north - j * units, units, url });
+          if (url) tiles.push({ key: `${level}/${i}/${j}`, level, west: ORIGIN.west + i * units - beyond, north: ORIGIN.north - j * units + beyond, units: units + 2 * beyond, bare: bareAround(level, i, j), url });
         }
       }
     }
     return tiles;
   }
 
-  function load(wanted: readonly Tile[], now: number) {
+  /** The windows of the motion map a view shows, coarse to fine. */
+  const flowsOf = ({ east, north, scale }: View) => MOTION_WINDOWS.filter(({ at: [e, n, half] }) => (
+    half * 2 * scale > MOVING_FROM && Math.abs(e - east) < half + width / 2 / ratio / scale && Math.abs(n - north) < half + height / 2 / ratio / scale
+  ));
+
+  function load(wanted: readonly Wanted[], now: number) {
     const keys = new Set(wanted.map(({ key }) => key));
     for (const [key, request] of loading) {
       if (keys.has(key)) continue;
@@ -195,7 +184,7 @@ export function createPainting(canvas: HTMLCanvasElement): Painting | null {
   function upload(now: number) {
     for (const { key, bitmap } of arrived.splice(0, UPLOADS_PER_FRAME)) {
       const made = texture(gl.CLAMP_TO_EDGE, gl.LINEAR_MIPMAP_LINEAR);
-      gl.texStorage2D(gl.TEXTURE_2D, Math.log2(TILE_PIXELS) + 1, gl.RGBA8, TILE_PIXELS, TILE_PIXELS);
+      gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(bitmap.width)) + 1, gl.RGBA8, bitmap.width, bitmap.height);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
       gl.generateMipmap(gl.TEXTURE_2D);
       bitmap.close();
@@ -210,29 +199,49 @@ export function createPainting(canvas: HTMLCanvasElement): Painting | null {
     }
   }
 
-  const quad = (x: number, y: number, w: number, h: number) => {
-    gl.uniform4f(tileProgram.at('area'), (x / width) * 2 - 1, (y / height) * 2 - 1, (w / width) * 2, (h / height) * 2);
+  const quad = (used: Program, x: number, y: number, w: number, h: number) => {
+    gl.uniform4f(used.at('area'), (x / width) * 2 - 1, (y / height) * 2 - 1, (w / width) * 2, (h / height) * 2);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
 
-  function drawMotes(motes: Motes, amount: number, around: readonly [x: number, y: number, radius: number], pan: readonly [x: number, y: number]) {
-    gl.uniform3f(moteProgram.at('hue'), ...motes.hue);
-    gl.uniform1f(moteProgram.at('solid'), motes.solid ?? 0);
-    gl.uniform1f(moteProgram.at('slender'), motes.slender ?? 0);
-    gl.uniform1f(moteProgram.at('size'), motes.size);
-    gl.uniform1f(moteProgram.at('sway'), motes.sway ?? 0);
-    gl.uniform1f(moteProgram.at('spin'), motes.spin ?? 0);
-    gl.uniform1f(moteProgram.at('amount'), amount);
-    gl.uniform2f(moteProgram.at('speed'), ...motes.speed);
-    gl.uniform2f(moteProgram.at('pan'), pan[0] * ratio, -pan[1] * ratio);
-    gl.uniform3f(moteProgram.at('around'), ...around);
-    gl.drawArrays(gl.POINTS, 0, motes.count);
+  /** Whether something shows in a view and is more than so many pixels wide there. */
+  const shows = ({ east, north, scale }: View, [e, n]: Point, half: number, least: number) => (
+    half * scale * ratio > least && Math.abs(e - east) < half + width / 2 / ratio / scale && Math.abs(n - north) < half + height / 2 / ratio / scale
+  );
+
+  /** Tells the scene where the painted things are that float. */
+  function carry(view: View, clock: number, still: boolean) {
+    const scale = view.scale * ratio;
+    const [floats, drifts, leans] = [new Float32Array(MOST_FLOATS * 4), new Float32Array(MOST_FLOATS * 4), new Float32Array(MOST_FLOATS * 2)];
+    if (!still) {
+      const afloat = FLOATS.filter(({ at, half, rise }) => rise * scale > 0.6 && shows(view, at, Math.max(...half) * 1.6, 4)).sort((a, b) => b.half[0] - a.half[0]).slice(0, MOST_FLOATS);
+      for (const [index, float] of afloat.entries()) {
+        const { half, tilt = 0, air, below = air } = float;
+        floats.set([(float.at[0] - view.east) * scale + width / 2, (float.at[1] - view.north) * scale + height / 2, half[0] * scale, half[1] * scale], index * 4);
+        drifts.set([...driftOf(float, clock), air, below].map((value) => value * scale), index * 4);
+        leans.set([Math.cos(tilt), Math.sin(tilt)], index * 2);
+      }
+    }
+    gl.uniform4fv(sceneProgram.at('afloat[0]'), floats);
+    gl.uniform4fv(sceneProgram.at('moved[0]'), drifts);
+    gl.uniform2fv(sceneProgram.at('leaning[0]'), leans);
+  }
+
+  /** Lights the scene by the strikes that burn at this moment. */
+  function flash(view: View, clock: number, still: boolean) {
+    const scale = view.scale * ratio;
+    const [spots, hues] = [new Float32Array(MOST_FLASHES * 4), new Float32Array(MOST_FLASHES * 3)];
+    const flashes = still ? [] : flashesAt(clock, { at: [view.east, view.north], radius: Math.hypot(width, height) / 2 / scale });
+    for (const [index, { at, radius, brightness, hue }] of flashes.entries()) {
+      spots.set([(at[0] - view.east) * scale + width / 2, (at[1] - view.north) * scale + height / 2, radius * scale, brightness], index * 4);
+      hues.set(hue, index * 3);
+    }
+    gl.uniform4fv(sceneProgram.at('flash[0]'), spots);
+    gl.uniform3fv(sceneProgram.at('flashHue[0]'), hues);
   }
 
   let rush = 0;
   let lastScale = 0;
-  let air: { motes: Motes; amount: number } | null = null;
-  let company: { id: string; amount: number } | null = null;
 
   return {
     resize(cssWidth, cssHeight, nextRatio) {
@@ -240,18 +249,20 @@ export function createPainting(canvas: HTMLCanvasElement): Painting | null {
       [width, height] = [Math.max(1, Math.round(cssWidth * ratio)), Math.max(1, Math.round(cssHeight * ratio))];
       canvas.width = width;
       canvas.height = height;
-      gl.bindTexture(gl.TEXTURE_2D, scene);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, target);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, scene, 0);
+      for (const [picture, frame, w, h] of [[scene, target, width, height], [motion, motionTarget, Math.ceil(width / 2), Math.ceil(height / 2)]] as const) {
+        gl.bindTexture(gl.TEXTURE_2D, picture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, picture, 0);
+      }
     },
-    prepare(view) { prepared = tilesOf(view); },
-    draw(view, { now, seconds, clock, still, near, pan }) {
+    prepare(view) { prepared = [...tilesOf(view), ...flowsOf(view)]; },
+    draw(view, { now, seconds, clock, still, pan }) {
       if (gl.isContextLost()) return false;
-      const tiles = tilesOf(view);
+      const [tiles, flows] = [tilesOf(view), still ? [] : flowsOf(view)];
       // A prepared tile is asked for once; after that it stays only as long as others do.
       prepared = prepared.filter(({ key }) => !loaded.has(key) && !failed.has(key));
-      load([...tiles, ...prepared], now);
+      load([...tiles, ...flows, ...prepared], now);
       upload(now);
 
       const pixelScale = view.scale * ratio;
@@ -269,6 +280,7 @@ export function createPainting(canvas: HTMLCanvasElement): Painting | null {
       gl.bindVertexArray(corners);
       tileProgram.use();
       gl.uniform1i(tileProgram.at('picture'), 0);
+      gl.uniform1f(tileProgram.at('overlap'), TILE_OVERLAP / TILE_PIXELS);
       for (const tile of tiles) {
         const paint = loaded.get(tile.key);
         if (!paint) continue;
@@ -277,15 +289,29 @@ export function createPainting(canvas: HTMLCanvasElement): Painting | null {
         if (opacity <= 0) continue;
         gl.bindTexture(gl.TEXTURE_2D, paint.texture);
         gl.uniform1f(tileProgram.at('opacity'), opacity);
+        gl.uniform1i(tileProgram.at('bare'), tile.bare);
         // Rows run south and textures run down, so the tile is drawn from its north edge.
-        quad(x(tile.west), y(tile.north), tile.units * pixelScale, -tile.units * pixelScale);
+        quad(tileProgram, x(tile.west), y(tile.north), tile.units * pixelScale, -tile.units * pixelScale);
       }
-      const [east, north] = wandererAt(clock);
-      // Its picture carries the cloud it stands in, wide enough to be found from afar.
-      const span = Math.max(104 * ratio, Math.min(560 * pixelScale, 900 * ratio));
-      gl.bindTexture(gl.TEXTURE_2D, wanderer);
-      gl.uniform1f(tileProgram.at('opacity'), 0.93 + 0.05 * Math.sin(clock * 0.7));
-      quad(x(east) - span / 2, y(north) + span * 0.46 + Math.sin(clock * 0.5) * span * 0.012, span, -span * 0.875);
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, motionTarget);
+      gl.viewport(0, 0, Math.ceil(width / 2), Math.ceil(height / 2));
+      // Every channel at its middle means that nothing moves.
+      gl.clearColor(128 / 255, 128 / 255, 0.5, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      flowProgram.use();
+      gl.uniform1i(flowProgram.at('picture'), 0);
+      for (const { key, at: [east, north, half] } of flows) {
+        const flow = loaded.get(key);
+        if (!flow) continue;
+        flow.used = now;
+        gl.bindTexture(gl.TEXTURE_2D, flow.texture);
+        gl.uniform1f(flowProgram.at('opacity'), smooth((now - flow.since) / 900));
+        quad(flowProgram, x(east - half), y(north + half), half * 2 * pixelScale, -half * 2 * pixelScale);
+      }
+      gl.viewport(0, 0, width, height);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
       gl.bindTexture(gl.TEXTURE_2D, scene);
       gl.generateMipmap(gl.TEXTURE_2D);
@@ -293,7 +319,7 @@ export function createPainting(canvas: HTMLCanvasElement): Painting | null {
       gl.disable(gl.BLEND);
       sceneProgram.use();
       gl.uniform4f(sceneProgram.at('area'), -1, -1, 2, 2);
-      for (const [unit, [name, bound]] of ([['scene', scene], ['where', where], ['grainMap', grain]] as const).entries()) {
+      for (const [unit, [name, bound]] of ([['scene', scene], ['where', where], ['grainMap', grain], ['motion', motion]] as const).entries()) {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, bound);
         gl.uniform1i(sceneProgram.at(name), unit);
@@ -307,51 +333,44 @@ export function createPainting(canvas: HTMLCanvasElement): Painting | null {
       gl.uniform1f(sceneProgram.at('time'), clock);
       gl.uniform1f(sceneProgram.at('ratio'), ratio);
       gl.uniform1f(sceneProgram.at('rush'), still ? 0 : rush);
+      gl.uniform1f(sceneProgram.at('alive'), still ? 0 : 1);
       const shown = EFFECTS.map((effect) => ({ effect, px: x(effect.at[0]), py: y(effect.at[1]), radius: effect.radius * pixelScale }))
         .filter(({ px, py, radius }) => radius > 9 * ratio && px > -radius && py > -radius && px < width + radius && py < height + radius)
-        .sort((a, b) => b.radius - a.radius).slice(0, 8);
-      const [placed, tints] = [new Float32Array(32), new Float32Array(32)];
+        .sort((a, b) => b.radius - a.radius).slice(0, MOST_EFFECTS);
+      const [placed, tints] = [new Float32Array(MOST_EFFECTS * 4), new Float32Array(MOST_EFFECTS * 4)];
       for (const [index, { effect, px, py, radius }] of shown.entries()) {
         placed.set([px, py, radius, effect.kind], index * 4);
         tints.set([...effect.hue, effect.strength], index * 4);
       }
       gl.uniform4fv(sceneProgram.at('place'), placed);
       gl.uniform4fv(sceneProgram.at('tint'), tints);
+      carry(view, clock, still);
+      flash(view, clock, still);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
       gl.enable(gl.BLEND);
+      const [east, north] = wandererAt(clock);
+      // Its picture carries the cloud it stands in, wide enough to be found from afar.
+      const span = Math.max(104 * ratio, Math.min(560 * pixelScale, 900 * ratio));
+      pictureProgram.use();
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, wanderer);
+      gl.uniform1i(pictureProgram.at('picture'), 0);
+      gl.uniform1f(pictureProgram.at('opacity'), 0.93 + 0.05 * Math.sin(clock * 0.7));
+      quad(pictureProgram, x(east) - span / 2, y(north) + span * 0.46 + Math.sin(clock * 0.5) * span * 0.012, span, -span * 0.875);
+      living.draw({ view, width, height, ratio, clock, still, pan });
+      gl.bindVertexArray(corners);
       const beacon = 1 - smooth((level - 2.4) / 1.7);
       if (beacon > 0) {
         beaconProgram.use();
         gl.uniform2f(beaconProgram.at('pixels'), width, height);
         gl.uniform1f(beaconProgram.at('size'), 46 * ratio);
-        gl.uniform1f(beaconProgram.at('solid'), 0);
-        gl.uniform1f(beaconProgram.at('slender'), 0);
         for (const [index, [id, { anchor }]] of Object.entries(SITES).entries()) {
           const [e, n] = anchor ?? SITES[id].view;
           gl.uniform3f(beaconProgram.at('hue'), ...PLACE_MOTES[id].hue);
           gl.uniform1f(beaconProgram.at('amount'), beacon * (0.34 + 0.12 * Math.sin(clock * 0.9 + index * 2.4)));
           gl.uniform2f(beaconProgram.at('spot'), x(e), y(n));
           gl.drawArrays(gl.POINTS, 0, 1);
-        }
-      }
-      if (!still) {
-        const step = Math.min(1, seconds * 1.6);
-        const weather = weatherAt(view.east, view.north);
-        if (air?.motes === weather) air = weather && { motes: weather, amount: air.amount + (smooth((level - 2.2) / 1.8) * 0.85 - air.amount) * step };
-        else air = air && air.amount > 0.03 ? { ...air, amount: air.amount * (1 - step) } : weather && { motes: weather, amount: 0 };
-        if (company?.id === near) company = near === null ? null : { id: near, amount: company.amount + (1 - company.amount) * step };
-        else company = company && company.amount > 0.03 ? { ...company, amount: company.amount * (1 - step) } : near === null ? null : { id: near, amount: 0 };
-        gl.bindVertexArray(seeds);
-        moteProgram.use();
-        gl.uniform2f(moteProgram.at('pixels'), width, height);
-        gl.uniform1f(moteProgram.at('time'), clock);
-        gl.uniform1f(moteProgram.at('ratio'), ratio);
-        if (air && air.amount > 0.01) drawMotes(air.motes, air.amount, [0, 0, 0], pan);
-        const motes = company && PLACE_MOTES[company.id];
-        if (company && motes) {
-          const [e, n, half] = SITES[company.id].view;
-          drawMotes(motes, company.amount, [x(e), y(n), half * pixelScale], pan);
         }
       }
       return loaded.has('0/0/0') || failed.has('0/0/0');

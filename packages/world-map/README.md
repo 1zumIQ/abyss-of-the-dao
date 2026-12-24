@@ -71,15 +71,25 @@ stay consistent through a zoom):
 3. `gpt-image-2.6-sunburst` painted each window over that render, with the finished neighbours
    in the same picture. Places were painted into their ground from their lore entry and, where
    one exists, the lore's own painting.
-4. Each window was laid back onto its guide by optical flow, taken only from ground both pictures
-   share, matched in tone to its surroundings, cut along the least visible path through the
-   overlap and joined band by band.
+4. Each window was laid back onto its guide, matched in tone to its surroundings, cut along the
+   least visible path through the overlap and joined band by band. From level 4 on a window is
+   moved and scaled as a whole and never bent, so halls and towers stay straight. The wider ones,
+   which show only land, follow their guide by optical flow.
 5. Every closer level was painted over the one above it. The coarser levels are the closest one
    shrunk, so zooming never swaps the picture. From afar small contrasts fade, as distance does,
    and places keep a little more colour.
 6. Small counts from the lore were checked and corrected by hand: 万宝楼's nine storeys, 血神宫's
    twelve pillars, 大雷音寺's nine rings. Large ones, such as 太阳神宫's thirty-six chains, 昆仑's
    thirty-six falls and 星辰塔's ninety-nine storeys, are suggested rather than exact.
+7. The faults still left were repainted one by one: towers that leaned, roads and banks that
+   missed each other, things cut off where a window ended. Each faulty spot was emptied before the
+   model painted it from words, from the old view and from its finished surroundings, so it could
+   not copy the fault. The repaint was laid back by one scale and one shift and joined like a
+   window. Only what changed inside its outline was added to the painting; everything outside stays
+   as it was.
+8. For the motion map an image model marked each window's falls, open water, mist and fire in flat
+   colours. Only those marks are used. The way of each stream was then measured from the strokes
+   of the paint, and roads, floors and lit windows taken for water were struck out by hand.
 
 | Level | Pixels per 亿里 | Covers |
 | --- | --- | --- |
@@ -88,14 +98,33 @@ stay consistent through a zoom):
 | 5 | 2.56 | 中央神州, and the surroundings of every other place |
 | 6, 7 | 5.12, 10.24 | Every place and immortal seat |
 
-The tiles present under `src/ui/art/tiles` decide how far each spot can be enlarged.
+The tiles under `src/ui/art/tiles` are cut from the painting itself, never from one another, and
+exist where their level has paint of its own. They decide how far each spot can be enlarged.
 `art.test.ts` checks that every place has its closest level and stands where the atlas puts it.
 
 ## How it is drawn
 
-`painting.ts` draws the tiles with WebGL 2 and passes them through one scene shader.
-`effects.webp` says where water, fire and mist may move, and the paint's own colour picks the
-pixels. `atmosphere.ts` lists what moves at each place, beside the words of the lore that call
-for it. `labels.ts` finds room for every name, so the whole-world view shows the small places
-too. Without WebGL 2 the names, marks and index still work, on a dark ground. The artwork loads
-when a reader opens the map, tile by tile.
+`painting.ts` draws the tiles with WebGL 2 and passes them through one scene shader. `labels.ts`
+finds room for every name, so the whole-world view shows the small places too. Without WebGL 2
+the names, marks and index still work, on a dark ground. The artwork loads when a reader opens
+the map, tile by tile. Each tile is compressed on its own, so its tone never quite meets its
+neighbour's. It therefore shows 12 pixels beyond its square, where the two hand over to each other,
+and it fades out towards ground without a tile of its level. No edge of a tile shows.
+
+What moves is first of all the paint itself:
+
+- **Streams.** `art/motion` holds the motion map, a small picture for each window. Red and green
+  give the way and pace of the paint. Blue is at its middle where the paint stands still, above it
+  where it runs and below it on open water. Falls, rivers, lava, mist and whirls travel along it as
+  two samples that take turns, and a sample counts only where it belongs to the same stream, so
+  banks and halls are never dragged along. From afar, where no window is loaded, `effects.webp`
+  says where water, fire and mist may move and the paint's own colour picks the pixels.
+- **Floating things.** `movement.ts` moves the rocks of 五行碎层, 太阳神宫 on its chains and the
+  like, and the air around them gives way. Each has a moment of its own.
+- **Layers.** `atmosphere.ts` lists the lights, arrays, petals, flames and storms of each place,
+  beside the words of the lore that call for them. `living.ts` describes their kinds and
+  `living-layers.ts` draws them. `storm.ts` gives every storm a schedule that follows from its
+  place, so no two strike in step.
+
+Everything follows from one clock, and nothing is kept between frames. For a reader who asks for
+less motion the clock stands still.

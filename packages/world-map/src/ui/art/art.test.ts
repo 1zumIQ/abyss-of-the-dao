@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DISTANCES, LANDS, PLACES } from '@daoyuan/world-map/atlas';
-import { FINEST_LEVEL, ORIGIN, SCROLL, TILE_UNITS, tileUrl } from './index';
+import { bareAround, FINEST_LEVEL, MOTION_WINDOWS, ORIGIN, SCROLL, TILE_UNITS, tileUrl } from './index';
 import { PLACE_MOTES } from '../atmosphere';
 import { SITES, wandererAt } from './sites';
 
@@ -29,6 +29,18 @@ describe('the painting', () => {
     for (let level = 0; level <= finest; level += 1) expect(tileAt(level, east, north), `level ${level}`).toBeDefined();
   });
 
+  it('tells a tile on which side its level stops', () => {
+    // Level 3 covers the whole scroll, and nothing is missing beyond its corner.
+    expect(bareAround(3, 0, 7)).toBe(0);
+    const units = TILE_UNITS / 2 ** FINEST_LEVEL;
+    const [east, north] = SITES.wanbaolou.view;
+    const row = Math.floor((ORIGIN.north - north) / units);
+    let column = Math.floor((east - ORIGIN.west) / units);
+    while (tileUrl(FINEST_LEVEL, column + 1, row)) column += 1;
+    const [itself, eastward] = [1 << 4, 1 << 5];
+    expect(bareAround(FINEST_LEVEL, column, row) & (itself | eastward)).toBe(eastward);
+  });
+
   it('shows every place and immortal domain', () => {
     const immortal = LANDS.filter(({ plane }) => plane === 'immortal');
     expect(new Set(Object.keys(SITES))).toEqual(new Set([...placed, ...immortal].map(({ id }) => id)));
@@ -49,6 +61,14 @@ describe('the painting', () => {
     const [east, north] = SITES.suiceng.anchor ?? [0, 0];
     const capital = PLACES.find(({ id }) => id === statement?.to)?.at ?? [0, 0];
     expect(Math.hypot(east - capital[0], north - capital[1])).toBeCloseTo(statement?.distance ?? 0, 0);
+  });
+
+  it('has a picture for every window of the motion map, the widest first', () => {
+    expect(MOTION_WINDOWS.length).toBeGreaterThan(0);
+    for (const [index, { key, url, at: [, , half] }] of MOTION_WINDOWS.entries()) {
+      expect(url, key).toBeDefined();
+      expect(half).toBeLessThanOrEqual(MOTION_WINDOWS[index - 1]?.at[2] ?? Infinity);
+    }
   });
 
   it('keeps 天机阁 inside the wall of heaven', () => {
