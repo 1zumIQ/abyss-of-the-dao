@@ -24,7 +24,7 @@ A single version covers both named browsers; `/` separates differing versions.
 | [CSS `interpolate-size`][modal-styles] · intrinsic-size animation | 129+ | — | — | Layout remains; intrinsic-size interpolation is lost. |
 | [CSS `content-visibility`][portrait-styles] · offscreen rendering | 85+ | 125+ | 18+ | Render normally without this optimization. |
 | [`ResizeObserver`][scroll-progress] · UI measurement | 64+ / 79+ | 69+ | 13.1+ / 13.4+ | Initial measurement remains; ongoing tracking varies by component. |
-| [`BroadcastChannel`][auth-adapters] · auth/session signals | 54+ / 79+ | 38+ | 15.4+ | Available opener transport and explicit session reads remain. |
+| [`BroadcastChannel`][auth-adapters] · auth/session signals | 54+ / 79+ | 38+ | 15.4+ | Explicit session reads remain, on the next visible page. |
 | [CSS Custom Highlight][highlight-painter] · streaming terms | 105+ | 140+ | 17.2+ | Use interactive DOM highlighting during streaming. |
 
 1. Chromium 103–123 times out with `AbortError`; 124+ uses `TimeoutError`.

@@ -5,7 +5,7 @@ import { startCookieAuthFixture } from '../fixtures/cookie-auth-server';
 for (const transport of ['cookie', 'dpop'] as const) {
   for (const entry of ['settings', 'inline', 'download'] as const) {
     test(`Workshop React shared login ${transport} from ${entry}`, async ({ context, page }) => {
-      const fixture = await startCookieAuthFixture(true, {
+      const fixture = await startCookieAuthFixture({
         consumer: 'workshop', workshopReact: true, cookieAvailable: transport === 'cookie',
       });
       const pageErrors: string[] = [];
@@ -87,3 +87,28 @@ for (const transport of ['cookie', 'dpop'] as const) {
     });
   }
 }
+
+test('Workshop React shared login keeps a top-level page open and resumes its download once', async ({ context, page }) => {
+  const fixture = await startCookieAuthFixture({ consumer: 'workshop', workshopReact: true, cookieAvailable: true });
+  try {
+    await page.goto(`${fixture.authOrigin}/workshop/__e2e__/dpop`);
+    // Work that lives only in this document, beside the operation that asks for the sign-in.
+    await page.evaluate(() => { document.body.dataset.unsavedWork = 'kept'; });
+    await page.getByRole('button', { name: 'Download content', exact: true }).click();
+    await page.getByRole('checkbox', { name: /I have read and agree to/u }).check();
+    await page.getByRole('button', { name: messages.en['workshoploginaction.signInWithDiscord'], exact: true }).click();
+    const opened = context.waitForEvent('page');
+    await page.getByRole('button', { name: 'Continue sign-in', exact: true }).click();
+    await (await opened).getByRole('link', { name: 'Authorize Discord', exact: true }).click();
+
+    await expect(page.getByRole('status', { name: 'Download result' })).toHaveText('Resource response: 204');
+    await expect(page.locator('body')).toHaveAttribute('data-unsaved-work', 'kept');
+    expect(fixture.evidence.filter((event) => event.path.endsWith('/artifact')))
+      .toEqual([expect.objectContaining({ status: 204 })]);
+    expect(fixture.evidence.filter((event) => event.path === '/api/auth/discord/start'))
+      .toEqual([expect.objectContaining({ method: 'GET' })]);
+    expect(fixture.errors).toEqual([]);
+  } finally {
+    await fixture.stop();
+  }
+});

@@ -1,7 +1,7 @@
 import { createBrowserAuthFacade, getAuthMessage, isBrowserAuthLoginPending } from '@daoyuan/auth/browser';
 
-// Deliberately use the default browser ports: form navigation, Storage Access,
-// result messages, grant bootstrap, and session reads all execute in the browser.
+// Deliberately use the default browser ports: form and link navigation, Storage
+// Access, result polls and session reads all execute in the browser.
 const embedded = window.self !== window.top;
 const auth = createBrowserAuthFacade({ surface: embedded ? 'wiki-iframe' : 'wiki-top-level' });
 const login = document.querySelector<HTMLButtonElement>('#login')!;
@@ -32,7 +32,7 @@ consent.addEventListener('change', render);
 login.addEventListener('click', () => {
   if (!consent.checked) return;
   consent.checked = false;
-  auth.startLogin('prompt', { returnTo: embedded ? '/embed/applause' : '/v52' });
+  auth.startLogin('prompt');
   render();
 });
 continuation.addEventListener('click', () => auth.continueLogin());
