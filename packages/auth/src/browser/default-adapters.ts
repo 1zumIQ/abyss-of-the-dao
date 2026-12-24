@@ -2,7 +2,6 @@ import {
   AUTH_BROWSER_SCHEMA_VERSION,
   readAuthFailureId,
   AUTH_PENDING_REDIRECT_STORAGE_KEY,
-  AUTH_RESULT_CHANNEL_NAME,
   AUTH_SESSION_CHANNEL_NAME,
   AUTH_SESSION_STORAGE_RESULT_KEY,
   EXTERNAL_AUTH_FRAME_SOURCE,
@@ -10,7 +9,6 @@ import {
   EMBED_COOKIE_PROBE_SCHEMA_VERSION,
   DPOP_CONSUMER_SCHEMA_VERSION,
   DPOP_TOKEN_EXCHANGE_ERROR_STATUS,
-  decodeAuthResultChannelMessage,
   decodeAuthSessionBroadcast,
   authSessionResponseCodec,
   externalAuthAttemptCreateResponseCodec,
@@ -23,7 +21,6 @@ import {
   dpopTokenExchangeSuccessCodec,
   decodePendingAuthRedirect,
   encodeAuthSessionBroadcast,
-  encodeEmbedBootstrapRequest,
   encodeEmbedCookieProbeRequest,
   encodeDpopAttemptResultRequest,
   encodeDpopTokenExchangeRequest,
@@ -348,15 +345,6 @@ function createHttpPort(
             };
       }));
     },
-    bootstrapEmbedSession(grant, signal) {
-      return runPromise(requestEmpty('/api/auth/embed/bootstrap', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(encodeEmbedBootstrapRequest({ grant })),
-        signal,
-      }, 'credential-establishment'));
-    },
     synchronizeEmbedFallback(signal) {
       return runPromise(requestEmpty('/api/auth/embed/fallback', {
         method: 'PUT',
@@ -487,18 +475,6 @@ function currentReturnTo(): string {
   return normalizeAuthReturnToLocation(window.location) ?? '/';
 }
 
-function isMobileOrEmbeddedBrowser(): boolean {
-  const userAgent = navigator.userAgent;
-  const ipadDesktopMode = /Macintosh/iu.test(userAgent) && navigator.maxTouchPoints > 1;
-  return ipadDesktopMode
-    || /Android|iPhone|iPad|iPod|Mobile|; wv\)|WebView|FBAN|FBAV|Instagram|Line\//iu.test(userAgent)
-    || (
-      typeof window.matchMedia === 'function'
-      && window.matchMedia('(pointer: coarse)').matches
-      && window.innerWidth < 768
-    );
-}
-
 function storePendingRedirect(pending: PendingAuthRedirect): void {
   const encoded = JSON.stringify(encodePendingAuthRedirect(pending));
   try {
@@ -553,8 +529,7 @@ function createNavigationPort(): AuthNavigationPort {
   return Object.freeze({
     currentOrigin: () => window.location.origin,
     currentReturnTo,
-    prefersRedirect: isMobileOrEmbeddedBrowser,
-    createRequestId() {
+    createAttemptId() {
       const bytes = new Uint8Array(16);
       window.crypto.getRandomValues(bytes);
       return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -567,8 +542,7 @@ function createNavigationPort(): AuthNavigationPort {
         form.method = 'post';
         form.action = new URL('/api/auth/discord/start', window.location.origin).href;
         form.enctype = 'application/x-www-form-urlencoded';
-        form.target = request.mode === 'popup' ? '_blank' : '_self';
-        if (request.mode === 'popup') form.rel = 'opener';
+        form.target = '_self';
         form.hidden = true;
         const input = document.createElement('input');
         input.type = 'hidden';
@@ -610,66 +584,8 @@ function createNavigationPort(): AuthNavigationPort {
         return false;
       }
     },
-    popupSource(source) {
-      if (typeof source !== 'object' || source === null) return null;
-      try {
-        if (source === window || source === window.parent) return null;
-        const candidate = source as { window?: unknown; postMessage?: unknown };
-        return candidate.window === source && typeof candidate.postMessage === 'function'
-          ? source
-          : null;
-      } catch {
-        // A window another origin controls refuses the reads, so it is not this page's popup.
-        return null;
-      }
-    },
-    closePopup(popup) {
-      try {
-        (popup as Window).close();
-        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A popup that navigated cross-origin or was severed may refuse close(); the generation is cancelled either way.
-      } catch {
-        // The generation is still cancelled even if the popup rejects access.
-      }
-    },
-    isPopupClosed(popup) {
-      if (!popup) return true;
-      try {
-        return (popup as Window).closed;
-      } catch {
-        // A popup that cannot be read says nothing about closing, so its result is still awaited.
-        return false;
-      }
-    },
-    isPopupSource(popup, source) {
-      return source === popup;
-    },
     storePendingRedirect,
     readStoredRedirectResult,
-    subscribeWindowMessages(listener) {
-      const onMessage = (event: MessageEvent<unknown>) => {
-        listener({ data: event.data, origin: event.origin, source: event.source });
-      };
-      window.addEventListener('message', onMessage);
-      return () => window.removeEventListener('message', onMessage);
-    },
-    subscribeResultChannel(listener) {
-      const onMessage = (event: MessageEvent<unknown>) => {
-        const decoded = decodeAuthResultChannelMessage(event.data);
-        if (decoded) listener(decoded);
-      };
-      let channel: BroadcastChannel;
-      try {
-        channel = new BroadcastChannel(AUTH_RESULT_CHANNEL_NAME);
-      } catch {
-        // The opener transport can still deliver the callback result.
-        return () => undefined;
-      }
-      channel.addEventListener('message', onMessage);
-      return () => {
-        channel.removeEventListener('message', onMessage);
-        channel.close();
-      };
-    },
   });
 }
 
@@ -685,28 +601,19 @@ function createStorageAccessPort(): AuthStorageAccessPort {
         Effect.orElseSucceed(() => false),
       ));
     },
-    request(onResult) {
-      const report = (result: StorageAccessResult): StorageAccessResult => {
-        onResult?.(result);
-        return result;
-      };
-      if (granted) return Promise.resolve(report({ attempted: false, granted: true }));
+    request() {
+      if (granted) return Promise.resolve({ attempted: false, granted: true });
       if (typeof document.requestStorageAccess !== 'function') {
-        return Promise.resolve(report({ attempted: false, granted: false }));
+        return Promise.resolve({ attempted: false, granted: false });
       }
-      let nativeRequest: Promise<void>;
-      try {
-        nativeRequest = document.requestStorageAccess();
-      } catch {
-        return Promise.resolve(report({ attempted: true, granted: false }));
-      }
-      // WebKit associates the granted gesture with this native fulfillment
-      // handler; an outer async continuation can lose it before navigation.
-      // oxlint-disable-next-line daoyuan-effect/no-promise-plumbing -- the continuation must run in the native fulfillment handler, which an Effect step would leave
-      return nativeRequest.then(() => {
-        granted = true;
-        return report({ attempted: true, granted: true });
-      }, () => report({ attempted: true, granted: false }));
+      return runPromise(portStep(() => document.requestStorageAccess()).pipe(
+        Effect.map((): StorageAccessResult => {
+          granted = true;
+          return { attempted: true, granted: true };
+        }),
+        // A refusal is the browser's or the user's answer.
+        Effect.orElseSucceed((): StorageAccessResult => ({ attempted: true, granted: false })),
+      ));
     },
   });
 }

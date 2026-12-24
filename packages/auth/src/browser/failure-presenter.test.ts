@@ -3,17 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { presentAuthFailure, presentUserCancelled } from './failure-presenter';
 import { authFailureReason, type AuthAdapterFailure } from './types';
 
-const context = {
-  surface: 'wiki-iframe',
-  navigation: 'popup',
-  session: 'embed-cookie',
-} as const;
+const context = { navigation: 'new-tab' } as const;
 
 describe('Auth failure presenter', () => {
   it.each(['network', 'deadline-exceeded'] as const)('keeps a %s logout failure retryable without claiming the session is cleared', (reason) => {
     const presentation = presentAuthFailure({
       kind: 'retryable', stage: 'session-confirmation', reason,
-    }, { ...context, operation: 'logout' });
+    }, { operation: 'logout' });
     expect(presentation.messageKey).toBe('logoutUnconfirmed');
     expect(presentation.actions).toEqual(['retry-current-stage']);
   });
@@ -21,17 +17,17 @@ describe('Auth failure presenter', () => {
   it('preserves the storage recovery instructions when logout cannot clear persistent credentials', () => {
     const presentation = presentAuthFailure({
       kind: 'terminal', stage: 'credential-storage', reason: 'storage-unavailable',
-    }, { ...context, operation: 'logout' });
+    }, { operation: 'logout' });
     expect(presentation.messageKey).toBe('logoutStorageUnavailable');
     expect(presentation.actions).toEqual(['update-host', 'retry-current-stage']);
   });
 
-  it.each(['popup', 'external-browser'] as const)(
+  it.each(['new-tab', 'external-browser'] as const)(
     'distinguishes session confirmation timeout from authorization waiting with %s navigation',
     (navigation) => {
       const presentation = presentAuthFailure({
         kind: 'retryable', stage: 'session-confirmation', reason: 'deadline-exceeded',
-      }, { ...context, surface: 'workshop-tavern-iframe', navigation });
+      }, { navigation });
       expect(presentation.severity).toBe('error');
       expect(presentation.messageKey).toBe('sessionTimeout');
       expect(presentation.actions).toEqual(['restart-login']);
@@ -92,11 +88,7 @@ describe('Auth failure presenter', () => {
       kind: 'terminal',
       stage: 'session-confirmation',
       reason: 'cookie-missing',
-    }, {
-      ...context,
-      surface: 'tauri-wiki-iframe',
-      navigation: 'external-browser',
-    }).messageKey).toBe('tauriSessionStorageFailed');
+    }, { navigation: 'external-browser' }).messageKey).toBe('tauriSessionStorageFailed');
   });
 
   it('maps the two explicit capability-unavailable reasons without an unknown fallback', () => {

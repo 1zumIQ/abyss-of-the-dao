@@ -116,7 +116,7 @@ export const completeDiscordOAuthCallback = Effect.fn('auth.complete-discord-oau
     createOAuthUnconfirmedRelayResponse,
   } = createOAuthCallbackPages(dependencies.noStoreHeaders);
   const context = yield* readOAuthCallbackContext(request, config);
-  if (!context) return { response: createOAuthRecoveryResponse(config) };
+  if (!context) return { response: createOAuthRecoveryResponse() };
   const { cookieName, query, state } = context;
   type CallbackResult = Parameters<typeof createOAuthCallbackResponse>[2] | 'unconfirmed';
   type CallbackOutcome = Readonly<{ result: CallbackResult; sessionToken?: string }>;

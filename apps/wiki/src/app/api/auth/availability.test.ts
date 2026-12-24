@@ -1,7 +1,7 @@
 import {
   AUTH_FAILURE_ID_HEADER,
   encodeAuthErrorResponse,
-  encodeEmbedBootstrapRequest,
+  AUTH_BROWSER_SCHEMA_VERSION,
   encodeEmbedCookieProbeRequest,
   readAuthFailureId,
 } from '@daoyuan/auth/contracts';
@@ -25,7 +25,7 @@ describe('Auth service failure response correlation', () => {
   it.each([
     { path: 'session', method: 'GET', handler: session },
     { path: 'logout', method: 'POST', handler: logout },
-    { path: 'embed/bootstrap', method: 'POST', handler: bootstrap, body: encodeEmbedBootstrapRequest({ grant: 'g'.repeat(32) }) },
+    { path: 'embed/bootstrap', method: 'POST', handler: bootstrap, body: { schemaVersion: AUTH_BROWSER_SCHEMA_VERSION, data: { grant: 'g'.repeat(32) } } },
     { path: 'embed/fallback', method: 'PUT', handler: synchronizeFallback },
     { path: 'embed/fallback', method: 'DELETE', handler: clearFallback },
     { path: 'embed/cookie-probe', method: 'POST', handler: cookieProbe, body: encodeEmbedCookieProbeRequest({ operation: 'issue' }) },

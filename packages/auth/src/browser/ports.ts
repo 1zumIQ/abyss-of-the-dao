@@ -1,5 +1,4 @@
 import type {
-  AuthResultChannelMessage,
   AuthSessionResponse,
   BoundDpopAttemptEnvelope,
   DpopAttemptCreateResponse,
@@ -102,7 +101,6 @@ export type AuthDpopConsumerPort = Readonly<{
 export type AuthHttpPort = Readonly<{
   readSession(signal?: AbortSignal): Promise<AuthHttpResult<AuthSessionResponse>>;
   probeEmbedCookie(signal: AbortSignal): Promise<AuthHttpResult<'available'>>;
-  bootstrapEmbedSession(grant: string, signal: AbortSignal): Promise<AuthEmptyHttpResult>;
   synchronizeEmbedFallback(signal: AbortSignal): Promise<AuthEmptyHttpResult>;
   logout(signal: AbortSignal): Promise<AuthEmptyHttpResult>;
   createExternalAttempt(
@@ -131,44 +129,28 @@ export type AuthHttpPort = Readonly<{
   ): Promise<AuthDpopTokenExchangeResult>;
 }>;
 
-export type AuthPopupHandle = object;
-
-export type AuthWindowMessage = Readonly<{
-  data: unknown;
-  origin: string;
-  source: unknown;
-}>;
-
 export type AuthNavigationPort = Readonly<{
   currentOrigin(): string;
   currentReturnTo(): string;
-  prefersRedirect(): boolean;
-  createRequestId(): string;
-  /** True means native submission was dispatched, not that a popup was opened. */
-  submitLoginForm(request: DiscordAuthStartRequest): boolean;
-  /** Dispatches native navigation on a fresh gesture; no popup handle is required. */
+  createAttemptId(): string;
+  /** Leaves this document. True means that native submission was dispatched. */
+  submitLoginForm(request: DiscordAuthStartRequest & Readonly<{ mode: 'redirect' }>): boolean;
+  /** Opens a tab from a click. True means that native navigation was dispatched, not that a tab opened. */
   submitAuthAttempt(href: string): boolean;
-  popupSource(source: unknown): AuthPopupHandle | null;
-  closePopup(popup: AuthPopupHandle): void;
-  isPopupClosed(popup: AuthPopupHandle | null): boolean;
-  isPopupSource(popup: AuthPopupHandle, source: unknown): boolean;
   storePendingRedirect(pending: PendingAuthRedirect): void;
   readStoredRedirectResult(): ResolvedAuthResultMessage | null;
-  subscribeWindowMessages(listener: (message: AuthWindowMessage) => void): () => void;
-  subscribeResultChannel(
-    listener: (message: AuthResultChannelMessage) => void,
-  ): () => void;
 }>;
 
 export type StorageAccessResult = Readonly<{
+  /** Whether the browser was asked, so a refusal may change after a first-party visit. */
   attempted: boolean;
   granted: boolean;
 }>;
 
 export type AuthStorageAccessPort = Readonly<{
   query(): Promise<boolean>;
-  /** The continuation runs in native fulfillment, or synchronously for known access. */
-  request(onResult?: (result: StorageAccessResult) => void): Promise<StorageAccessResult>;
+  /** Asks the browser; call it inside a click. */
+  request(): Promise<StorageAccessResult>;
 }>;
 
 export type ExternalAuthBridge = Readonly<{

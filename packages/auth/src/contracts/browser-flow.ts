@@ -88,7 +88,6 @@ export type AuthStatus = 'unknown' | 'loading' | 'authenticated' | 'unauthentica
 export type AuthPromptReason = 'required' | 'expired';
 export type AuthResultMessage = z.infer<typeof authResultMessageDataSchema>;
 export type ResolvedAuthResultMessage = AuthResultMessage & { surface: AuthSurface };
-export type AuthResultChannelMessage = z.infer<typeof authResultChannelDataSchema>;
 export type PendingAuthRedirect = z.infer<typeof pendingAuthRedirectDataSchema>;
 export type EmbedBootstrapRequestData = z.infer<typeof embedBootstrapRequestDataSchema>;
 
@@ -119,11 +118,6 @@ export function encodeAuthResultChannelMessage(
   return authResultChannelCodec.encode({ type: 'auth-result', requestId, message });
 }
 
-export function decodeAuthResultChannelMessage(value: unknown): AuthResultChannelMessage | null {
-  const decoded = authResultChannelCodec.safeDecode(value);
-  return decoded.success ? decoded.data.data : null;
-}
-
 export function encodePendingAuthRedirect(value: PendingAuthRedirect) {
   return pendingAuthRedirectCodec.encode(value);
 }
@@ -133,28 +127,18 @@ export function decodePendingAuthRedirect(value: unknown): PendingAuthRedirect |
   return decoded.success ? decoded.data.data : null;
 }
 
-export function encodeEmbedBootstrapRequest(value: EmbedBootstrapRequestData) {
-  return embedBootstrapRequestCodec.encode(value);
-}
-
 export function decodeEmbedBootstrapRequest(value: unknown): EmbedBootstrapRequestData | null {
   const decoded = embedBootstrapRequestCodec.safeDecode(value);
   return decoded.success ? decoded.data.data : null;
 }
 
+/** Reads a stored result, which must match the surface that the redirect left from. */
 export function resolveAuthResultMessage(
   value: unknown,
   expectedSurface?: AuthSurface,
 ): ResolvedAuthResultMessage | null {
   const message = decodeAuthResultMessage(value);
-  return message ? resolveAuthResultSurface(message, expectedSurface) : null;
-}
-
-/** Binds an already-decoded result, such as a result-channel member, to the pending surface. */
-export function resolveAuthResultSurface(
-  message: AuthResultMessage,
-  expectedSurface?: AuthSurface,
-): ResolvedAuthResultMessage | null {
+  if (!message) return null;
   if (message.surface && expectedSurface && message.surface !== expectedSurface) return null;
   const surface = message.surface ?? expectedSurface;
   return surface ? { ...message, surface } : null;
