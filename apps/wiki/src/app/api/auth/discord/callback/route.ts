@@ -15,7 +15,6 @@ import { AUTH_NO_STORE_HEADERS } from '@/platform/auth/server/response';
 import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 import {
   createRuntimeDpopAttemptRepository,
-  createRuntimeEmbedGrantRepository,
   createRuntimeExternalEmbedAttemptRepository,
 } from '@/platform/auth/repositories';
 
@@ -34,7 +33,6 @@ const completeCallback = Effect.fn('wiki.auth.discord-callback')(function* (requ
   const result = yield* Effect.promise(() => completeDiscordOAuthCallback(request, config, {
     createDpopAttemptRepository: () => createRuntimeDpopAttemptRepository(config.environment),
     createExternalEmbedAttemptRepository: () => createRuntimeExternalEmbedAttemptRepository(config.environment),
-    createEmbedGrantRepository: () => createRuntimeEmbedGrantRepository(config.environment),
     resolveDpopSubject: discordId => derivePseudonymousConsumerSubject(discordId, readConsumerSubjectRuntimeConfig()),
     reportFailure: logWikiServerFailure,
     reportWarning: (facts) => { logWikiServerFailure(facts, undefined, 'warning'); },

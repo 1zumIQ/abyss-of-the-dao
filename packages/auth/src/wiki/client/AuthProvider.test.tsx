@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { getAuthMessage, type AuthMessageKey } from '@daoyuan/auth/browser';
 import {
-  AUTH_POPUP_MESSAGE_TYPE,
+  AUTH_REDIRECT_RESULT_TYPE,
   AUTH_SESSION_STORAGE_RESULT_KEY,
   encodeAuthResultMessage,
 } from '@daoyuan/auth/contracts';
@@ -63,7 +63,7 @@ function sessionResponse() {
 /** Leaves the result that Discord's callback page stores before it returns to settings. */
 function storeRedirectResult(result: { ok: true } | { ok: false; error: 'cancelled' | 'failed' }) {
   sessionStorage.setItem(AUTH_SESSION_STORAGE_RESULT_KEY, JSON.stringify(encodeAuthResultMessage({
-    type: AUTH_POPUP_MESSAGE_TYPE, surface: 'settings', ...result,
+    type: AUTH_REDIRECT_RESULT_TYPE, surface: 'settings', ...result,
   })));
 }
 

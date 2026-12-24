@@ -36,7 +36,7 @@ describe('Workshop Auth failure reporting', () => {
         error,
         status: 503,
         failureId: '690fcd74-6c21-4c7f-a475-8fc5a6b1d894',
-        request: { endpoint: '/embed/bootstrap', elapsedMs: 60, pageHidden: false },
+        request: { endpoint: '/embed/external/attempt/result', elapsedMs: 60, pageHidden: false },
         attempts: 3,
         sessionBefore: 'authenticated',
       },
@@ -49,7 +49,7 @@ describe('Workshop Auth failure reporting', () => {
         operation: 'browser_auth',
         failureId: '690fcd74-6c21-4c7f-a475-8fc5a6b1d894',
         httpStatus: 503,
-        endpoint: '/embed/bootstrap',
+        endpoint: '/embed/external/attempt/result',
         attempt: 3,
         retryable: true,
         errorProjection: {

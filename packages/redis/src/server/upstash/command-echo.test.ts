@@ -9,13 +9,13 @@ import type { RedisStore } from '../redis-store';
 import { createUpstashRedisStore } from './redis-store';
 
 // Distinctive stand-ins for the credentials Auth repositories keep in keys, values and script arguments.
-const grant = 'grant-5f1c9e2a7b3d4e6f';
+const externalAttemptId = 'attempt-5f1c9e2a7b3d4e6f';
 const sessionToken = 'session-token-8d2b4f6a1c3e5a7b';
 const attemptId = 'attempt-3c7e9a1b5d2f4c6e';
 const dpopGrant = 'eyJhbGciOiJFUzI1NiJ9.dpop-grant-6a8c0e2f.c2lnbmF0dXJl';
-const credentials = [grant, sessionToken, attemptId, dpopGrant];
+const credentials = [externalAttemptId, sessionToken, attemptId, dpopGrant];
 
-const grantKey = `daoyuan:auth:preview:embed-grant:v1:${grant}`;
+const externalKey = `daoyuan:auth:preview:external-embed-attempt:v2:${externalAttemptId}`;
 const attemptKey = `daoyuan:auth:preview:dpop-attempt:v2:${attemptId}`;
 
 /** A store whose Upstash REST endpoint answers every command with `response`. */
@@ -38,17 +38,17 @@ afterEach(() => {
 describe('Redis store failures', () => {
   it.each([
     {
-      command: 'SET NX of an embed grant and its session token',
+      command: 'SET NX with a sensitive value',
       response: () => Response.json({ error: 'ERR max requests limit exceeded' }, { status: 400 }),
       run: (store: RedisStore) => store.setIfAbsentWithExpiry(
-        grantKey, { schemaVersion: 1, data: { sessionToken } }, { seconds: 60 },
+        externalKey, { schemaVersion: 1, data: { sessionToken } }, { seconds: 60 },
       ),
       error: errors.UpstashError, errorType: 'UpstashError', phase: 'test.redis.set', detail: 'ERR max requests limit exceeded',
     },
     {
-      command: 'GETDEL of an embed grant',
+      command: 'GETDEL of an external attempt',
       response: () => Response.json({ error: 'WRONGPASS invalid password' }, { status: 401 }),
-      run: (store: RedisStore) => store.getAndDelete(grantKey),
+      run: (store: RedisStore) => store.getAndDelete(externalKey),
       error: errors.UpstashError, errorType: 'UpstashError', phase: 'test.redis.getdel', detail: 'WRONGPASS invalid password',
     },
     {
@@ -62,9 +62,9 @@ describe('Redis store failures', () => {
     {
       command: 'GETDEL Redis does not know',
       response: () => Response.json({
-        error: `ERR unknown command 'getdel', with args beginning with: '${grantKey}' `,
+        error: `ERR unknown command 'getdel', with args beginning with: '${externalKey}' `,
       }),
-      run: (store: RedisStore) => store.getAndDelete(grantKey),
+      run: (store: RedisStore) => store.getAndDelete(externalKey),
       error: errors.UpstashError, errorType: 'UpstashError', phase: 'test.redis.getdel', detail: "ERR unknown command 'getdel'",
     },
     {

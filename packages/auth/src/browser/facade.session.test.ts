@@ -1,13 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  AUTH_POPUP_MESSAGE_TYPE,
+  AUTH_REDIRECT_RESULT_TYPE,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
 import {
   AUTHENTICATED_SESSION,
   REPLACEMENT_SESSION,
-  REQUEST_ID,
   UNAUTHENTICATED_SESSION,
   createHarness,
     persistentDpopState,
@@ -303,8 +302,7 @@ describe('browser Auth facade session reads and logout', () => {
   it('restores a validated redirect result without an eager anonymous session read', async () => {
     const harness = createHarness();
     harness.setStoredResult({
-      type: AUTH_POPUP_MESSAGE_TYPE,
-      requestId: REQUEST_ID,
+      type: AUTH_REDIRECT_RESULT_TYPE,
       ok: true,
       surface: 'settings',
     });
@@ -324,8 +322,7 @@ describe('browser Auth facade session reads and logout', () => {
   it('bounds a stalled restored redirect confirmation and ignores its late result', async () => {
     const harness = createHarness();
     harness.setStoredResult({
-      type: AUTH_POPUP_MESSAGE_TYPE,
-      requestId: REQUEST_ID,
+      type: AUTH_REDIRECT_RESULT_TYPE,
       ok: true,
       surface: 'settings',
     });
@@ -353,8 +350,7 @@ describe('browser Auth facade session reads and logout', () => {
   it('keeps a newer session refresh alive when restored confirmation times out', async () => {
     const harness = createHarness();
     harness.setStoredResult({
-      type: AUTH_POPUP_MESSAGE_TYPE,
-      requestId: REQUEST_ID,
+      type: AUTH_REDIRECT_RESULT_TYPE,
       ok: true,
       surface: 'settings',
     });
@@ -383,7 +379,7 @@ describe('browser Auth facade session reads and logout', () => {
   it.each(['read', 'clear'] as const)(
     'ends loading without committing when restored confirmation times out during DPoP %s', async (stage) => {
       const harness = createHarness();
-      harness.setStoredResult({ type: AUTH_POPUP_MESSAGE_TYPE, requestId: REQUEST_ID, ok: true, surface: 'settings' });
+      harness.setStoredResult({ type: AUTH_REDIRECT_RESULT_TYPE, ok: true, surface: 'settings' });
       if (stage === 'clear') harness.setDpopState(persistentDpopState());
       const read = stage === 'read' ? harness.hold('dpop-read') : undefined;
       const clear = stage === 'clear' ? harness.hold('dpop-clear') : undefined;
@@ -476,7 +472,7 @@ describe('browser Auth facade session reads and logout', () => {
 
   it('syncs a completed DPoP clear after retry without committing the old session', async () => {
     const harness = createHarness();
-    harness.setStoredResult({ type: AUTH_POPUP_MESSAGE_TYPE, requestId: REQUEST_ID, ok: true, surface: 'settings' });
+    harness.setStoredResult({ type: AUTH_REDIRECT_RESULT_TYPE, ok: true, surface: 'settings' });
     const original = persistentDpopState();
     const cleared = { ...original, generation: '00000000-0000-4000-8000-000000000003', credential: null };
     harness.setDpopState(original);
@@ -571,8 +567,7 @@ describe('browser Auth facade session reads and logout', () => {
   it('confirms a restored redirect that completes within its bound', async () => {
     const harness = createHarness();
     harness.setStoredResult({
-      type: AUTH_POPUP_MESSAGE_TYPE,
-      requestId: REQUEST_ID,
+      type: AUTH_REDIRECT_RESULT_TYPE,
       ok: true,
       surface: 'settings',
     });
