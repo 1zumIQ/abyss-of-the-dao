@@ -219,10 +219,11 @@ The transparent iframe follows the host's normal color scheme; host overflow,
 transforms, hover animation and ordinary z-index do not resize/crop its viewport.
 
 Authentication is centered inside the iframe. Ordinary browsers use the explicit
-Discord action for Storage Access/OAuth popup. When the official runtime verifies
-the stable TauriTavern ABI, a second click asks the top-level host to open the
-system browser without popup features; bounded polling completes the original
-partitioned session after return. Neither path replays the discarded applause.
+Discord action for Storage Access, then a second one that opens Discord in a new
+tab. When the official runtime verifies the stable TauriTavern ABI, the first
+action asks the top-level host to open the system browser instead. Bounded polling
+completes the original partitioned session after return. Neither path replays the
+discarded applause.
 The relay was released with Wiki V5.2-0726; installed macOS/real iOS acceptance
 remains required.
 
@@ -244,5 +245,5 @@ validates the exact iframe window/origin/bridge ID and server-generated Auth URL
 Before release, verify one trusted origin; valid IDs; static noninteractive slots;
 focus/busy/disabled/blocked visuals; real-host overflow/transform/card overlays;
 repeated short/long presses and outside closure while feedback is open; Discord,
-Storage Access, popup, and recoverable network/CSP failures. Tauri releases also
+Storage Access, the new tab, and recoverable network/CSP failures. Tauri releases also
 require macOS/real-iOS browser-open, return-login and reload-session acceptance.

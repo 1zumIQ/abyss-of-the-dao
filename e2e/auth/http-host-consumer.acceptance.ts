@@ -44,7 +44,7 @@ const parents = [{
 for (const scenario of ['wiki', 'workshop'] as const) {
   for (const parent of parents) {
     test(`${scenario}: between nonsecure and secure parents, ${parent.name}`, async ({ context, page }) => {
-      const fixture = await startCookieAuthFixture(true, { consumer: scenario, httpHost: true });
+      const fixture = await startCookieAuthFixture({ consumer: scenario, httpHost: true });
       const pageErrors: string[] = [];
       page.on('pageerror', (error) => pageErrors.push(error.message));
       await context.addInitScript(() => {

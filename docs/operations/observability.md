@@ -633,7 +633,7 @@ Wiki Auth 503 responses carry the server's diagnostic UUID in
 `X-DaoYuan-Failure-Id`. Fixed same-origin Auth fetch adapters validate that UUID and
 reject it after a cross-origin redirect; the Wiki browser event reuses it as
 `wiki.failure_id`. Old responses without the header still get a local ID. Navigation
-and popup responses do not gain a synthetic cross-window correlation channel.
+responses do not gain a synthetic cross-window correlation channel.
 
 Workshop HTTP failures can produce both server and browser events. Failure
 responses carry the record's ID in `X-DaoYuan-Failure-Id` and the original
