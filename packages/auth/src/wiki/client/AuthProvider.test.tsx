@@ -4,7 +4,6 @@ import { getAuthMessage, type AuthMessageKey } from '@daoyuan/auth/browser';
 import {
   AUTH_POPUP_MESSAGE_TYPE,
   AUTH_SESSION_STORAGE_RESULT_KEY,
-  discordAuthStartRequestCodec,
   encodeAuthResultMessage,
 } from '@daoyuan/auth/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -61,6 +60,13 @@ function sessionResponse() {
   });
 }
 
+/** Leaves the result that Discord's callback page stores before it returns to settings. */
+function storeRedirectResult(result: { ok: true } | { ok: false; error: 'cancelled' | 'failed' }) {
+  sessionStorage.setItem(AUTH_SESSION_STORAGE_RESULT_KEY, JSON.stringify(encodeAuthResultMessage({
+    type: AUTH_POPUP_MESSAGE_TYPE, surface: 'settings', ...result,
+  })));
+}
+
 describe('restored Wiki account confirmation', () => {
   let reads: Array<(response: Response) => void>;
   /** The facade's deadlines run on this virtual clock. */
@@ -69,12 +75,7 @@ describe('restored Wiki account confirmation', () => {
   beforeEach(() => {
     test = makeTestRunner();
     reads = [];
-    sessionStorage.setItem(AUTH_SESSION_STORAGE_RESULT_KEY, JSON.stringify(encodeAuthResultMessage({
-      type: AUTH_POPUP_MESSAGE_TYPE,
-      requestId: 'r'.repeat(32),
-      ok: true,
-      surface: 'settings',
-    })));
+    storeRedirectResult({ ok: true });
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
       if (String(input) !== '/api/auth/session') throw new Error(`Unexpected request: ${String(input)}`);
       return new Promise<Response>((resolve) => reads.push(resolve));
@@ -113,8 +114,6 @@ describe('restored Wiki account confirmation', () => {
     fireEvent.click(login);
     expect(submit).toHaveBeenCalledOnce();
     expect(reads).toHaveLength(2);
-    expect(login).toBeVisible();
-    expect(login).toBeDisabled();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     await act(async () => { await test.advance(0); });
 
@@ -138,44 +137,22 @@ describe('restored Wiki account confirmation', () => {
   });
 
   it.each([
-    { outcome: 'failed', messageKey: 'signInFailed' },
-    { outcome: 'cancelled', messageKey: 'cancelled' },
-  ] as const)(
-    'does not start a passive read after the retry is $outcome', async ({ outcome, messageKey }) => {
-      let requestId: string | undefined;
-      vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(function (this: HTMLFormElement) {
-        const encoded = new FormData(this).get('request');
-        if (typeof encoded === 'string') {
-          const decoded: unknown = JSON.parse(encoded);
-          requestId = discordAuthStartRequestCodec.decode(decoded).data?.requestId;
-        }
-      });
-      renderAuth();
-      await act(async () => { await test.advance(0); });
-      await act(async () => { await test.advance(10_000); });
-      fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-      expect(requestId).toBeDefined();
-      expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled();
+    { error: 'failed', messageKey: 'signInFailed' },
+    { error: 'cancelled', messageKey: 'cancelled' },
+  ] as const)('reopens settings with a $error return and a way to sign in again', async ({ error, messageKey }) => {
+    storeRedirectResult({ ok: false, error });
+    renderAuth();
+    await act(async () => { await test.advance(0); });
+    await act(async () => {
+      reads[0]?.(Response.json({ schemaVersion: 2, data: { authenticated: false, reason: 'cookie-missing' } }));
+      await test.advance(0);
+    });
 
-      const popup = { window: null as unknown, postMessage: vi.fn(), close: vi.fn() };
-      popup.window = popup;
-      const message = new MessageEvent('message', {
-        data: encodeAuthResultMessage({
-          type: AUTH_POPUP_MESSAGE_TYPE, requestId, ok: false, surface: 'settings', error: outcome,
-        }),
-        origin: window.location.origin,
-      });
-      Object.defineProperty(message, 'source', { value: popup });
-      await act(async () => {
-        window.dispatchEvent(message);
-        await test.advance(0);
-      });
-
-      expect(screen.getByText(authMessage(messageKey))).toBeVisible();
-      expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
-      expect(reads).toHaveLength(2);
-    },
-  );
+    expect(screen.getByText(authMessage(messageKey))).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+    // Only the page's own session check: a refused sign-in left nothing to confirm.
+    expect(reads).toHaveLength(1);
+  });
 
   it('does not repeat a passive session read after it reports a service failure', async () => {
     sessionStorage.removeItem(AUTH_SESSION_STORAGE_RESULT_KEY);

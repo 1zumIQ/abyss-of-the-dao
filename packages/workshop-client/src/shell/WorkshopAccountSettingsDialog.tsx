@@ -162,6 +162,13 @@ export function WorkshopAccountSettingsDialog({
     }).pipe(Effect.ensuring(Effect.sync(() => { setLogoutPending(false); }))));
   }
 
+  const login = [consumerPolicyId ? 'prompt' : 'settings', {
+    returnTo: safeReturnTo,
+    consumerPolicyId: loginPolicyId,
+    // The dialog opens over whatever the page holds: a configuration, a
+    // preview, or the download that asked for this sign-in.
+    preserveDocument: true,
+  }] as const satisfies Parameters<typeof facade.startLogin>;
   const errorReportingSection = useErrorReportingSettingsSection(reportingAvailable);
   const session = snapshot.session;
   const hasDownloadAuthorization = hasConsumerAuthorization(
@@ -211,13 +218,18 @@ export function WorkshopAccountSettingsDialog({
       } : undefined}
       logoutPending={logoutPending}
       logoutFailed={logoutFailed}
+      onLegalAcceptedChange={(accepted) => {
+        if (!accepted) {
+          cancelOwnLogin();
+          return;
+        }
+        facade.prepareLogin(...login);
+        loginGeneration.current = facade.getSnapshot().flow.generation;
+      }}
       onLogin={() => {
         setError(undefined);
         setLogoutFailed(false);
-        facade.startLogin(consumerPolicyId ? 'prompt' : 'settings', {
-          returnTo: safeReturnTo,
-          consumerPolicyId: loginPolicyId,
-        });
+        facade.startLogin(...login);
         loginGeneration.current = facade.getSnapshot().flow.generation;
       }}
       onLogout={logout}

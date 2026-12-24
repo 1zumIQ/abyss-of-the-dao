@@ -261,13 +261,13 @@ describe('browser Auth facade session reads and logout', () => {
     });
   });
 
-  it('cancels popup confirmation without Storage Access and ignores its late response', async () => {
+  it('cancels a session confirmation and ignores its late response', async () => {
     const harness = createHarness();
-    harness.answerStorageAccess({ attempted: true, granted: false });
+    harness.signOut();
     const { facade, results } = startFacade(harness, 'wiki-iframe', { adoptGrantedStorageAccessOnStart: false });
-    facade.startLogin('prompt'); await settle();
-    facade.continueLogin(); await settle();
+    facade.startLogin('prompt', { returnTo: '/embed/applause' }); await settle();
     const pending = harness.hold('session');
+    facade.continueLogin();
     await advance(500);
     expect(facade.getSnapshot().status).toBe('loading');
     facade.cancelLogin();
@@ -566,24 +566,6 @@ describe('browser Auth facade session reads and logout', () => {
     await settle();
 
     expect(facade.getSnapshot().consumerAuthorizations).toEqual([]);
-  });
-
-  it('stops polled embed adoption when its login is cancelled', async () => {
-    const harness = createHarness();
-    harness.answerStorageAccess({ attempted: true, granted: true });
-    const { facade } = startFacade(harness, 'wiki-iframe', { adoptGrantedStorageAccessOnStart: false });
-    facade.startLogin('prompt');
-    await settle();
-    const visibleSession = harness.hold('session');
-    harness.popup.closed = true;
-    await advance(500);
-    expect(harness.requests('embed-sync')).toEqual([]);
-
-    facade.cancelLogin();
-    visibleSession.resolve(success(AUTHENTICATED_SESSION));
-    await settle();
-
-    expect(harness.requests('embed-sync')).toEqual([]);
   });
 
   it('confirms a restored redirect that completes within its bound', async () => {

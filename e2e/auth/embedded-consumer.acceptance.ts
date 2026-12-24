@@ -14,7 +14,7 @@ for (const scenario of ['wiki', 'workshop'] as const) {
   test(`${scenario} cross-site settings login completes bound DPoP OAuth, restores and logs out`, async ({
     browserName, context, page,
   }, testInfo) => {
-    const fixture = await startCookieAuthFixture(true, { consumer: scenario });
+    const fixture = await startCookieAuthFixture({ consumer: scenario });
     const pageErrors: string[] = [];
     const consoleMessages: string[] = [];
     const nativeStarts: Request[] = [];

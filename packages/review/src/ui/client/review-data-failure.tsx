@@ -46,6 +46,8 @@ export function ReviewDataFailure({
       forbiddenDescription={translateCopy("reviewdatafailure.communityModsRequireReviewerOrAdministratorPermissionsOnlyAdministrators")}
       forbiddenTitle={translateCopy("reviewdatafailure.thisAccountDoesNotHaveReviewPermissions")}
       onRetry={onRetry}
+      // A section or Diff that failed stands beside the reviewer's unsaved decision.
+      preserveDocument
       returnTo={returnTo}
       scopeLabel={scopeLabel ?? translateCopy("reviewdatafailure.reviewDesk")}
     />

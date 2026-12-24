@@ -14,7 +14,7 @@ import {
   UNAUTHENTICATED_SESSION,
   WORKSHOP_EXTERNAL_AUTH_START_URL,
   createHarness,
-    startFacade,
+  startFacade,
   stopStartedFacades,
   success,
   advance,
@@ -35,7 +35,7 @@ describe('browser Auth facade Workshop iframe login', () => {
     vi.restoreAllMocks();
   });
 
-  it('confirms Workshop iframe login from its actual session without a popup handle', async () => {
+  it('confirms Workshop iframe login that finds a readable session', async () => {
     const harness = createHarness();
     const { facade, results } = startFacade(harness, 'workshop-tavern-iframe');
     facade.startLogin('settings', { returnTo: '/workshop/configurations' });
@@ -95,20 +95,16 @@ describe('browser Auth facade Workshop iframe login', () => {
     expect(harness.requests('embed-probe')).toEqual([]);
   });
 
-  it('fails closed if the Workshop session disappears after fallback persistence', async () => {
+  it('asks for a new sign-in if the Workshop session disappears after fallback persistence', async () => {
     const harness = createHarness();
     harness.answerStorageAccess({ attempted: true, granted: true });
     harness.sessionAfter('embed-sync', UNAUTHENTICATED_SESSION);
     const { facade, results } = startFacade(harness, 'workshop-tavern-iframe', { adoptGrantedStorageAccessOnStart: false });
     facade.startLogin('settings', { returnTo: '/workshop/configurations' });
     await settle();
-    expect(results).toMatchObject([{
-      kind: 'failure',
-      failure: { kind: 'terminal', stage: 'session-confirmation', reason: 'cookie-missing' },
-    }]);
-    expect(facade.getSnapshot().status).toBe('unauthenticated');
-    expect(harness.requests('embed-probe')).toEqual([]);
-    expect(harness.navigationsOf('auth-attempt')).toEqual([]);
+    expect(results).toEqual([]);
+    expect(facade.getSnapshot()).toMatchObject({ status: 'unauthenticated', flow: { continuation: 'authorize' } });
+    expect(harness.navigations).toEqual([]);
   });
 
   it('does not borrow another session when the final Workshop adoption read is superseded', async () => {
@@ -159,8 +155,11 @@ describe('browser Auth facade Workshop iframe login', () => {
     const { facade, results } = startFacade(harness, 'workshop-tavern-iframe', { adoptGrantedStorageAccessOnStart: false });
     facade.startLogin('settings', { returnTo: '/workshop/configurations' });
     await settle();
-    harness.signIn(REPLACEMENT_SESSION);
+    harness.sessionAfter('external-poll', REPLACEMENT_SESSION);
     facade.startLogin('prompt', { returnTo: '/workshop/drafts/active' });
+    await settle();
+    facade.continueLogin();
+    await advance(500);
     await settle();
     expect(results.some((result) => result.kind === 'authenticated')).toBe(false);
     // The older write lands last and stores the session it saw.
@@ -430,7 +429,7 @@ describe('browser Auth facade Workshop iframe login', () => {
     expect(facade.getSnapshot().session?.sessionKey).toBe(refreshed.sessionKey);
   });
 
-  it('uses the verified external relay after the Workshop Cookie preflight without reserving a popup', async () => {
+  it('uses the verified external relay after the Workshop Cookie preflight', async () => {
     const harness = createHarness();
     harness.setExternalBridge(EXTERNAL_BRIDGE);
     harness.signOut();
@@ -514,7 +513,7 @@ describe('browser Auth facade Workshop iframe login', () => {
     expect(harness.requests('external-create')).toEqual([]);
   });
 
-  it('does not fall back to a Workshop popup after a verified external attempt fails', async () => {
+  it('does not fall back to another navigation after a verified external attempt fails', async () => {
     const { harness, results } = await startRelayedLogin((target) => target.fail(
       'external-create',
       { kind: 'terminal', stage: 'attempt-create', reason: 'unauthorized' },
@@ -527,14 +526,13 @@ describe('browser Auth facade Workshop iframe login', () => {
         reason: 'unauthorized',
       },
     });
-    expect(harness.navigationsOf('login-form')).toEqual([]);
+    expect(harness.navigations).toEqual([]);
   });
 
   it('does not cache explicit Cookie unavailability', async () => {
     const { harness, facade, results } = await startRelayedLogin((target) => target.blockEmbedCookies());
     expect(facade.getSnapshot().flow.continuation).toBeUndefined();
 
-    harness.popup.closed = false;
     facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
     await settle();
 

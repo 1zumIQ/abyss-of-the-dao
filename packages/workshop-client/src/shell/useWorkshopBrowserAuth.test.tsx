@@ -90,6 +90,7 @@ function createFacade(
       reason: 'missing',
     })),
     requireConsumer: vi.fn(requireConsumer),
+    prepareLogin: vi.fn(),
     startLogin: vi.fn(),
     continueLogin: vi.fn(),
     fetchConsumer: vi.fn(async () => new Response(null, { status: 401 })),

@@ -1,209 +1,160 @@
 import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
-import { expect, test, type BrowserContext, type FrameLocator, type Page, type Request } from '@playwright/test';
-import { DAOYUAN_WIKI_LEGAL_VERSION, decodeAuthSessionResponse } from '@daoyuan/auth/contracts';
-import { startCookieAuthFixture } from '../fixtures/cookie-auth-server';
+import { expect, test, type FrameLocator, type Page, type Request } from '@playwright/test';
+import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
+  decodeAuthResultMessage,
+  decodeAuthSessionResponse,
+  encodeDiscordAuthStartRequest,
+  externalAuthAttemptCreateResponseCodec,
+} from '@daoyuan/auth/contracts';
+import { startCookieAuthFixture, type AuthHttpEvidence } from '../fixtures/cookie-auth-server';
 
-for (const withoutOpener of [false, true]) {
-  test(`native cross-site iframe OAuth confirms a real session ${withoutOpener ? 'after returning without an opener' : 'with an opener'}`, async ({ browserName, context, page }, testInfo) => {
-    const fixture = await startCookieAuthFixture(withoutOpener);
-    const startRequests: Request[] = [];
-    const pageErrors: string[] = [];
-    let storageAccessAfterReload: boolean | null = null;
-    let iframeLogout: 'success' | 'cookie-write-blocked' | null = null;
-    context.on('request', (request) => {
-      if (new URL(request.url()).pathname === '/api/auth/discord/start') startRequests.push(request);
-    });
-    context.on('page', (opened) => opened.on('pageerror', (error) => pageErrors.push(error.message)));
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+type Fixture = Awaited<ReturnType<typeof startCookieAuthFixture>>;
 
-    try {
-      await page.goto(`${fixture.hostOrigin}/host`);
-      const embed = page.frameLocator('iframe[title="Wiki login"]');
-      const login = embed.getByRole('button', { name: 'Sign in with Discord', exact: true });
-      await expect(login).toBeDisabled();
-      await embed.getByRole('checkbox', { name: 'I have read and agree to the current terms' }).check();
-      const iframe = page.frames().find((frame) => frame.url().startsWith(fixture.authOrigin))!;
-      const initialStorageAccess = await iframe.evaluate(async () => (
-        typeof document.hasStorageAccess === 'function' ? document.hasStorageAccess() : null
-      ));
-      const authorizeContinuation = embed.getByRole('button', { name: 'Continue Discord sign-in', exact: true });
-      const { popup, neededAuthorizationContinuation } = await openNativeLogin(context, embed);
-      expect(await popup.evaluate(() => {
-        const opener = window.opener as Window | null;
-        return opener !== null && opener !== opener.top;
-      })).toBe(!withoutOpener);
-      await expect(embed.getByRole('status')).not.toContainText('Signed in: ');
+const consentName = 'I have read and agree to the current terms';
+const loginName = 'Sign in with Discord';
+const authorizeName = 'Continue Discord sign-in';
+const confirmName = 'Authorization complete; continue';
 
-      expect(startRequests).toHaveLength(1);
-      expect(startRequests[0]!.method()).toBe('POST');
-      expect(startRequests[0]!.isNavigationRequest()).toBe(true);
-      expect(startRequests[0]!.frame()).toBe(popup.mainFrame());
-      expect(startRequests[0]!.headers()['content-type']).toContain('application/x-www-form-urlencoded');
-      const start = fixture.evidence.find((entry) => entry.path === '/api/auth/discord/start')!;
-      expect(start).toMatchObject({ status: 303, origin: fixture.authOrigin });
-      expect(fixture.providerNavigations).toEqual([{ referer: null }]);
-      const form = new URLSearchParams(start.body);
-      expect([...form.keys()]).toEqual(['request']);
-      expect(JSON.parse(form.get('request')!)).toMatchObject({
-        schemaVersion: 1,
-        data: { surface: 'embed', mode: 'popup', legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-          requestId: expect.stringMatching(/^[a-f0-9]{32}$/u) },
-      });
-      const authorize = new URL(start.location!);
-      const stateCookieName = start.setCookies.find((cookie) => cookie.startsWith('__Host-daoyuan-oauth-'))!.split('=')[0]!;
-      const stateCookie = (await context.cookies(fixture.authOrigin)).find((cookie) => cookie.name === stateCookieName);
-      expect(stateCookie).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Lax' });
-      expect(stateCookie).not.toHaveProperty('partitionKey');
+const requestsTo = (fixture: Fixture, path: string): AuthHttpEvidence[] => (
+  fixture.evidence.filter((entry) => entry.path === path)
+);
+const embedFrame = (fixture: Fixture, page: Page) => (
+  page.frames().find((frame) => frame.url().startsWith(fixture.authOrigin))!
+);
 
-      if (withoutOpener) {
-        expect(await popup.evaluate(() => window.opener === null)).toBe(true);
-        // Confirming too early must remain truthful and must not restart OAuth.
-        await embed.getByRole('button', { name: 'Authorization complete; continue', exact: true }).click();
-        await expect(embed.getByRole('status')).not.toContainText('Signed in: ');
-        await expect(embed.getByRole('button', { name: 'Authorization complete; continue', exact: true })).toBeEnabled();
-        expect(startRequests).toHaveLength(1);
-      }
-      const storageAccessBeforeCallback = await iframe.evaluate(() => document.hasStorageAccess());
-      await popup.getByRole('link', { name: 'Authorize Discord' }).click();
-
-      if (!withoutOpener) {
-        // Native Storage Access differs across WebKit ports and browser profiles.
-        // Assert the path implied by the granted capability, not the browser name.
-        const credentialPath = storageAccessBeforeCallback
-          ? '/api/auth/embed/fallback' : '/api/auth/embed/bootstrap';
-        await expect.poll(() => fixture.evidence.some((entry) => entry.path === credentialPath && entry.status === 204)).toBe(true);
-      }
-      const confirm = embed.getByRole('button', { name: 'Authorization complete; continue', exact: true });
-      if (!withoutOpener) {
-        await expect.poll(async () => popup.isClosed() || await confirm.isVisible()).toBe(true);
-      }
-      if (!popup.isClosed()) {
-        await expect(popup.getByRole('heading', { name: "Discord connected" })).toBeVisible();
-        await expect(popup.getByRole('button', { name: "Return" })).toBeVisible();
-        await returnFromNativePopup(popup, page);
-        await expect.poll(() => popup.isClosed()).toBe(true);
-        await page.bringToFront();
-        if (await confirm.isVisible()) await confirm.click();
-      }
-      await confirmIframeSession(page);
-      await expect(embed.getByRole('status')).toContainText('Signed in: Browser Fixture');
-
-      const callback = fixture.evidence.find((entry) => entry.path === '/api/auth/discord/callback')!;
-      expect(callback.status).toBe(200);
-      expect(callback.cookie).toContain(`${stateCookieName}=${stateCookie!.value}`);
-      expect((await context.cookies(fixture.authOrigin)).some((cookie) => cookie.name === stateCookieName)).toBe(false);
-      const tokenRequest = fixture.providerRequests.find((request) => request.url.endsWith('/api/oauth2/token'))!;
-      const exchange = new URLSearchParams(tokenRequest.body);
-      expect(exchange.get('code')).toBe('fixture_authorization_code');
-      expect(createHash('sha256').update(exchange.get('code_verifier')!).digest('base64url'))
-        .toBe(authorize.searchParams.get('code_challenge'));
-      expect(fixture.evidence.some((entry) => (
-        entry.path === '/api/auth/session'
-        && decodeAuthSessionResponse(JSON.parse(entry.responseBody))?.authenticated === true
-      ))).toBe(true);
-      if (!withoutOpener && !storageAccessBeforeCallback) {
-        const bootstrap = fixture.evidence.find((entry) => entry.path === '/api/auth/embed/bootstrap')!;
-        expect(bootstrap.status).toBe(204);
-        const frame = page.frames().find((candidate) => candidate.url().startsWith(fixture.authOrigin))!;
-        const replay = await frame.evaluate(async (body) => (
-          await fetch('/api/auth/embed/bootstrap', {
-            method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body,
-          })
-        ).status, bootstrap.body);
-        expect(replay).toBe(401);
-      }
-      expect(startRequests).toHaveLength(1);
-      expect(fixture.errors).toEqual([]);
-      expect(pageErrors).toEqual([]);
-      const screenshotPath = testInfo.outputPath('authenticated-iframe.png');
-      await page.screenshot({ path: screenshotPath });
-      await testInfo.attach('authenticated-iframe', {
-        path: screenshotPath, contentType: 'image/png',
-      });
-
-      if (!withoutOpener) {
-        await test.step('retains native Storage Access permission through logout and reload, then opens OAuth in one click', async () => {
-          expect(await iframe.evaluate(() => document.hasStorageAccess())).toBe(true);
-          const logoutResponse = page.waitForResponse(`${fixture.authOrigin}/api/auth/logout`);
-          await embed.getByRole('button', { name: 'Sign out', exact: true }).click();
-          expect((await logoutResponse).status()).toBe(204);
-          await expect(embed.getByText(/^Signed out$|^Sign-out failed: /u)).toBeVisible();
-          const afterLogout: unknown = await iframe.evaluate(async (): Promise<unknown> => (
-            await fetch('/api/auth/session', { credentials: 'include', cache: 'no-store' })
-          ).json());
-          const session = decodeAuthSessionResponse(afterLogout);
-          expect(session).not.toBeNull();
-          if (session?.authenticated) {
-            // Linux WebKit permits reading the top-level Cookie but rejects
-            // third-party Set-Cookie. A 204 must not become a false UI logout.
-            iframeLogout = 'cookie-write-blocked';
-            await expect(embed.getByText(/^Sign-out failed: /u)).toBeVisible();
-            await expect(embed.getByRole('status')).toContainText('Signed in: Browser Fixture');
-            await expect(embed.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
-            // Separately verify the same production logout in a writable first-
-            // party context. This is not an automatic iframe recovery feature.
-            const firstParty = await context.newPage();
-            try {
-              await firstParty.goto(`${fixture.authOrigin}/v52`);
-              await firstParty.getByRole('button', { name: 'Sign out', exact: true }).click();
-              await expect(firstParty.getByText('Signed out', { exact: true })).toBeVisible();
-              await expect(firstParty.getByRole('status')).not.toContainText('Signed in: ');
-            } finally {
-              await firstParty.close();
-            }
-          } else {
-            iframeLogout = 'success';
-            await expect(embed.getByText('Signed out', { exact: true })).toBeVisible();
-            await expect(embed.getByRole('status')).not.toContainText('Signed in: ');
-          }
-          await page.reload();
-          await expect(embed.getByRole('checkbox')).not.toBeChecked();
-          await expect(login).toBeDisabled();
-          const reloadedIframe = page.frames().find((frame) => frame.url().startsWith(fixture.authOrigin))!;
-          const sessionAfterLogout = await reloadedIframe.evaluate(async (): Promise<unknown> => (
-            await fetch('/api/auth/session', { credentials: 'include', cache: 'no-store' })
-          ).json());
-          expect(decodeAuthSessionResponse(sessionAfterLogout)?.authenticated).toBe(false);
-          storageAccessAfterReload = await reloadedIframe.evaluate(() => document.hasStorageAccess());
-          await embed.getByRole('checkbox', { name: 'I have read and agree to the current terms' }).check();
-          const reopened = context.waitForEvent('page', { timeout: 8_000 });
-          await login.click();
-          // Do not click a denial continuation: the browser already granted this
-          // origin's Storage Access permission in the completed first attempt.
-          const nextPopup = await reopened;
-          await expect(nextPopup).toHaveTitle('Discord provider fixture');
-          await expect(authorizeContinuation).not.toBeVisible();
-          expect(startRequests).toHaveLength(2);
-          expect(startRequests[1]!.isNavigationRequest()).toBe(true);
-          expect(startRequests[1]!.frame()).toBe(nextPopup.mainFrame());
-          expect(fixture.evidence.filter((entry) => entry.path === '/api/auth/discord/start'))
-            .toEqual([expect.objectContaining({ status: 303 }), expect.objectContaining({ status: 303 })]);
-        });
-      }
-
-      expect(fixture.errors).toEqual([]);
-      expect(pageErrors).toEqual([]);
-      const evidencePath = testInfo.outputPath('native-cookie-flow-evidence.json');
-      await writeFile(evidencePath, JSON.stringify({
-        browser: browserName, authOrigin: fixture.authOrigin, hostOrigin: fixture.hostOrigin,
-        initialStorageAccess, storageAccessBeforeCallback, neededAuthorizationContinuation, withoutOpener, storageAccessAfterReload, iframeLogout,
-        providerNavigations: fixture.providerNavigations,
-        requests: fixture.evidence.map(({ method, path, origin, destination, status, cookie }) => ({
-          method, path, origin, destination, status, hasCookie: cookie.length > 0,
-        })),
-      }, null, 2));
-      await testInfo.attach('native-cookie-flow-evidence', { path: evidencePath, contentType: 'application/json' });
-    } finally {
-      await fixture.stop();
-    }
+test('a cross-site embed signs in through one bound link and keeps its session', async ({ browserName, context, page }, testInfo) => {
+  const fixture = await startCookieAuthFixture();
+  const starts: Request[] = [];
+  const pageErrors: string[] = [];
+  context.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/auth/discord/start') starts.push(request);
   });
-}
+  context.on('page', (opened) => opened.on('pageerror', (error) => pageErrors.push(error.message)));
+  page.on('pageerror', (error) => pageErrors.push(error.message));
 
-// Keep grant redemption coverage deterministic even on ports that grant native
-// Storage Access immediately. Only this capability is injected; OAuth, PKCE,
-// postMessage delivery, grant storage and HTTP handlers remain the real fixture.
-test('a denied Storage Access capability redeems the OAuth grant only once', async ({ browserName, context, page }) => {
+  try {
+    await page.goto(`${fixture.hostOrigin}/host`);
+    const embed = page.frameLocator('iframe[title="Wiki login"]');
+    const login = embed.getByRole('button', { name: loginName, exact: true });
+    await expect(login).toBeDisabled();
+    const iframe = embedFrame(fixture, page);
+    const tab = await openBoundLogin(fixture, page, embed);
+
+    // The link carries the whole request. The frame sends no form, and the page
+    // it opens can reach neither the frame nor the attempt's poll secret.
+    expect(starts).toHaveLength(1);
+    expect(starts[0]!.method()).toBe('GET');
+    expect(starts[0]!.frame()).toBe(tab.mainFrame());
+    expect(await tab.evaluate(() => window.opener === null)).toBe(true);
+    const created = externalAuthAttemptCreateResponseCodec
+      .decode(JSON.parse(requestsTo(fixture, '/api/auth/embed/external/attempt')[0]!.responseBody)).data!;
+    expect(starts[0]!.url()).toBe(created.startUrl);
+    expect(starts[0]!.url()).not.toContain(created.pollSecret);
+    expect(fixture.providerNavigations).toEqual([{ referer: null }]);
+    const start = requestsTo(fixture, '/api/auth/discord/start')[0]!;
+    const authorize = new URL(start.location!);
+    const stateCookieName = start.setCookies.find((cookie) => cookie.startsWith('__Host-daoyuan-oauth-'))!.split('=')[0]!;
+    const stateCookie = (await context.cookies(fixture.authOrigin)).find((cookie) => cookie.name === stateCookieName);
+    expect(stateCookie).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Lax' });
+    expect(stateCookie).not.toHaveProperty('partitionKey');
+    await expect(embed.getByRole('status')).not.toContainText('Signed in: ');
+
+    const storageAccessBeforeCallback = await iframe.evaluate(() => document.hasStorageAccess());
+    await tab.getByRole('link', { name: 'Authorize Discord' }).click();
+    await expect(tab.getByRole('heading', { name: 'Discord connected' })).toBeVisible();
+    const signedIn = embed.getByRole('status').getByText('Signed in: Browser Fixture');
+    const confirm = embed.getByRole('button', { name: confirmName, exact: true });
+    await expect(signedIn.or(confirm)).toBeVisible();
+    const neededConfirmation = await confirm.isVisible();
+    await returnToEmbed(tab, page);
+    if (neededConfirmation) await confirm.click();
+    await expect(signedIn).toBeVisible();
+
+    const callback = requestsTo(fixture, '/api/auth/discord/callback')[0]!;
+    expect(callback.status).toBe(200);
+    expect(callback.cookie).toContain(`${stateCookieName}=${stateCookie!.value}`);
+    expect((await context.cookies(fixture.authOrigin)).some((cookie) => cookie.name === stateCookieName)).toBe(false);
+    const tokenRequest = fixture.providerRequests.find((request) => request.url.endsWith('/api/oauth2/token'))!;
+    const exchange = new URLSearchParams(tokenRequest.body);
+    expect(exchange.get('code')).toBe('fixture_authorization_code');
+    expect(createHash('sha256').update(exchange.get('code_verifier')!).digest('base64url'))
+      .toBe(authorize.searchParams.get('code_challenge'));
+    expect(await readsAuthenticatedSession(iframe)).toBe(true);
+    // The delivered result is gone: whoever learns the poll secret later gets nothing.
+    const result = requestsTo(fixture, '/api/auth/embed/external/attempt/result').at(-1)!;
+    expect(result.status).toBe(200);
+    expect(await postFrom(iframe, '/api/auth/embed/external/attempt/result', result.body)).toBe(401);
+    expect(requestsTo(fixture, '/api/auth/embed/bootstrap')).toEqual([]);
+    expect(starts).toHaveLength(1);
+    const screenshotPath = testInfo.outputPath('authenticated-iframe.png');
+    await page.screenshot({ path: screenshotPath });
+    await testInfo.attach('authenticated-iframe', { path: screenshotPath, contentType: 'image/png' });
+
+    let iframeLogout: 'success' | 'cookie-write-blocked' | null = null;
+    let storageAccessAfterReload: boolean | null = null;
+    await test.step('signs out, reloads and signs in again without a second permission prompt', async () => {
+      const logoutResponse = page.waitForResponse(`${fixture.authOrigin}/api/auth/logout`);
+      await embed.getByRole('button', { name: 'Sign out', exact: true }).click();
+      expect((await logoutResponse).status()).toBe(204);
+      await expect(embed.getByText(/^Signed out$|^Sign-out failed: /u)).toBeVisible();
+      const stillSignedIn = await readsAuthenticatedSession(iframe);
+      expect(stillSignedIn).toBeDefined();
+      if (stillSignedIn) {
+        // Linux WebKit permits reading the top-level Cookie but rejects
+        // third-party Set-Cookie. A 204 must not become a false UI logout.
+        iframeLogout = 'cookie-write-blocked';
+        await expect(embed.getByText(/^Sign-out failed: /u)).toBeVisible();
+        await expect(embed.getByRole('status')).toContainText('Signed in: Browser Fixture');
+        await expect(embed.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
+        // Separately verify the same production logout in a writable first-
+        // party context. This is not an automatic iframe recovery feature.
+        const firstParty = await context.newPage();
+        try {
+          await firstParty.goto(`${fixture.authOrigin}/v52`);
+          await firstParty.getByRole('button', { name: 'Sign out', exact: true }).click();
+          await expect(firstParty.getByText('Signed out', { exact: true })).toBeVisible();
+          await expect(firstParty.getByRole('status')).not.toContainText('Signed in: ');
+        } finally {
+          await firstParty.close();
+        }
+      } else {
+        iframeLogout = 'success';
+        await expect(embed.getByText('Signed out', { exact: true })).toBeVisible();
+        await expect(embed.getByRole('status')).not.toContainText('Signed in: ');
+      }
+      await page.reload();
+      await expect(embed.getByRole('checkbox')).not.toBeChecked();
+      await expect(login).toBeDisabled();
+      const reloadedIframe = embedFrame(fixture, page);
+      expect(await readsAuthenticatedSession(reloadedIframe)).toBe(false);
+      storageAccessAfterReload = await reloadedIframe.evaluate(() => document.hasStorageAccess());
+      await openBoundLogin(fixture, page, embed);
+      expect(starts.map((request) => request.method())).toEqual(['GET', 'GET']);
+      expect(starts[1]!.url()).not.toBe(starts[0]!.url());
+    });
+
+    expect(fixture.errors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+    const evidencePath = testInfo.outputPath('native-cookie-flow-evidence.json');
+    await writeFile(evidencePath, JSON.stringify({
+      browser: browserName, authOrigin: fixture.authOrigin, hostOrigin: fixture.hostOrigin,
+      storageAccessBeforeCallback, neededConfirmation, storageAccessAfterReload, iframeLogout,
+      providerNavigations: fixture.providerNavigations,
+      requests: fixture.evidence.map(({ method, path, origin, destination, status, cookie }) => ({
+        method, path, origin, destination, status, hasCookie: cookie.length > 0,
+      })),
+    }, null, 2));
+    await testInfo.attach('native-cookie-flow-evidence', { path: evidencePath, contentType: 'application/json' });
+  } finally {
+    await fixture.stop();
+  }
+});
+
+// Only the Storage Access capability is injected, so that both engines refuse it.
+// OAuth, PKCE, the Cookie probe and the HTTP handlers remain the real fixture.
+test('a refused Storage Access request still signs in through the Cookie that the embed can read', async ({ browserName, context, page }) => {
   await context.addInitScript(() => {
     document.hasStorageAccess = async () => false;
     document.requestStorageAccess = async () => { throw new DOMException('Denied by test policy', 'NotAllowedError'); };
@@ -212,188 +163,186 @@ test('a denied Storage Access capability redeems the OAuth grant only once', asy
   try {
     await page.goto(`${fixture.hostOrigin}/host`);
     const embed = page.frameLocator('iframe[title="Wiki login"]');
-    await embed.getByRole('checkbox', { name: 'I have read and agree to the current terms' }).check();
-    const { popup } = await openNativeLogin(context, embed);
-    await expect(embed.getByRole('status')).not.toContainText('Signed in: ');
-    await popup.getByRole('link', { name: 'Authorize Discord' }).click();
-    await expect.poll(() => fixture.evidence.some((entry) => entry.path === '/api/auth/embed/bootstrap' && entry.status === 204)).toBe(true);
-    const bootstrap = fixture.evidence.find((entry) => entry.path === '/api/auth/embed/bootstrap')!;
-    const iframe = page.frames().find((frame) => frame.url().startsWith(fixture.authOrigin))!;
-    const replayStatus = await iframe.evaluate(async (body) => (
-      await fetch('/api/auth/embed/bootstrap', {
-        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body,
-      })
-    ).status, bootstrap.body);
-    expect(replayStatus).toBe(401);
-    // CHIPS persistence is a Chromium capability. Use the real session issued by
-    // the production bootstrap handler, then authenticate again after reloading
-    // the third-party host without another OAuth or bootstrap request.
+    const tab = await openBoundLogin(fixture, page, embed);
+    await tab.getByRole('link', { name: 'Authorize Discord' }).click();
+    await expect(tab.getByRole('heading', { name: 'Discord connected' })).toBeVisible();
+
+    await expect(embed.getByRole('status')).toContainText('Signed in: Browser Fixture');
+    expect(await readsAuthenticatedSession(embedFrame(fixture, page))).toBe(true);
+
+    // CHIPS persistence is a Chromium capability. Linux WebKit reads the primary Cookie instead.
     if (browserName === 'chromium') {
-      await test.step('retains the real partitioned session across the host reload', async () => {
-        await expect(embed.getByRole('status')).toContainText('Signed in: Browser Fixture');
-        const cookie = (await context.cookies(fixture.authOrigin))
-          .find(({ name }) => name === '__Host-daoyuan-embed-session');
-        expect(cookie).toMatchObject({
-          httpOnly: true,
-          secure: true,
-          sameSite: 'None',
-          partitionKey: 'https://localhost',
-        });
-        const beforeReload = fixture.evidence.length;
-        await page.reload();
-        await expect(embed.getByRole('status')).toContainText('Signed in: Browser Fixture');
-        const reloadedRequests = fixture.evidence.slice(beforeReload);
-        const sessionReads = reloadedRequests.filter((entry) => entry.path === '/api/auth/session');
-        expect(sessionReads).toEqual(expect.arrayContaining([expect.objectContaining({
-          status: 200,
-          cookie: expect.stringContaining(`${cookie!.name}=${cookie!.value}`),
-        })]));
-        expect(sessionReads.some((entry) => (
-          decodeAuthSessionResponse(JSON.parse(entry.responseBody))?.authenticated === true
-        ))).toBe(true);
-        expect(reloadedRequests.filter((entry) => (
-          entry.path === '/api/auth/embed/bootstrap' || entry.path === '/api/auth/embed/fallback'
-        ))).toEqual([]);
+      const cookie = (await context.cookies(fixture.authOrigin))
+        .find(({ name }) => name === '__Host-daoyuan-embed-session');
+      expect(cookie).toMatchObject({
+        httpOnly: true, secure: true, sameSite: 'None', partitionKey: 'https://localhost',
       });
+      const beforeReload = fixture.evidence.length;
+      await page.reload();
+      await expect(embed.getByRole('status')).toContainText('Signed in: Browser Fixture');
+      const reads = fixture.evidence.slice(beforeReload);
+      expect(reads.some((entry) => (
+        entry.path === '/api/auth/session' && entry.cookie.includes(`${cookie!.name}=${cookie!.value}`)
+      ))).toBe(true);
+      expect(reads.filter((entry) => entry.path !== '/api/auth/session')).toEqual([]);
     }
-    expect(fixture.evidence.filter((entry) => entry.path === '/api/auth/discord/start')).toHaveLength(1);
+    expect(requestsTo(fixture, '/api/auth/discord/start')).toHaveLength(1);
+    expect(requestsTo(fixture, '/api/auth/embed/external/attempt')).toHaveLength(1);
     expect(fixture.errors).toEqual([]);
   } finally {
     await fixture.stop();
   }
 });
 
-for (const navigation of ['popup', 'redirect'] as const) {
-  test.describe(`top-level ${navigation}`, () => {
-    if (navigation === 'redirect') {
-      test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1' });
-    }
+test('a top-level page signs in on its own tab and returns to the exact location', async ({ context, page }) => {
+  const fixture = await startCookieAuthFixture();
+  try {
+    const location = `${fixture.authOrigin}/v52?tab=profile#account`;
+    await page.goto(location);
+    await page.getByRole('checkbox', { name: consentName }).check();
+    await page.getByRole('button', { name: loginName, exact: true }).click();
+    await expect(page).toHaveTitle('Discord provider fixture');
 
-    test('native OAuth preserves the request origin and completes the session', async ({ context, page }) => {
-      const fixture = await startCookieAuthFixture();
-      try {
-        await page.goto(`${fixture.authOrigin}/v52`);
-        await page.getByRole('checkbox', { name: 'I have read and agree to the current terms' }).check();
-        const opened = navigation === 'popup' ? context.waitForEvent('page') : null;
-        await page.getByRole('button', { name: 'Sign in with Discord', exact: true }).click();
-        const authorizationPage = opened ? await opened : page;
-        await expect(authorizationPage).toHaveTitle('Discord provider fixture');
+    const starts = requestsTo(fixture, '/api/auth/discord/start');
+    expect(starts).toHaveLength(1);
+    expect(starts[0]).toMatchObject({ method: 'POST', status: 303, origin: fixture.authOrigin });
+    expect(starts[0]!.setCookies.some((cookie) => cookie.startsWith('__Host-daoyuan-oauth-'))).toBe(true);
+    const request: unknown = JSON.parse(new URLSearchParams(starts[0]!.body).get('request')!);
+    expect(request).toMatchObject({ data: { mode: 'redirect', returnTo: '/v52?tab=profile#account' } });
+    expect(fixture.providerNavigations).toEqual([{ referer: null }]);
 
-        const starts = fixture.evidence.filter((entry) => entry.path === '/api/auth/discord/start');
-        expect(starts).toHaveLength(1);
-        expect(starts[0]).toMatchObject({ method: 'POST', status: 303, origin: fixture.authOrigin });
-        expect(starts[0]!.setCookies.some((cookie) => cookie.startsWith('__Host-daoyuan-oauth-'))).toBe(true);
-        const request: unknown = JSON.parse(new URLSearchParams(starts[0]!.body).get('request')!);
-        expect(request).toMatchObject({ data: { mode: navigation, returnTo: '/v52' } });
-        expect(fixture.providerNavigations).toEqual([{ referer: null }]);
+    await page.getByRole('link', { name: 'Authorize Discord' }).click();
+    await expect(page.getByRole('status')).toContainText('Signed in: Browser Fixture');
+    expect(page.url()).toBe(location);
+    expect(context.pages()).toHaveLength(1);
+    expect(decodeAuthSessionResponse(JSON.parse(requestsTo(fixture, '/api/auth/session').at(-1)!.responseBody))?.authenticated).toBe(true);
+    // Only the consented form starts a redirect.
+    expect((await context.request.get(`${fixture.authOrigin}/api/auth/discord/start`)).status()).toBe(400);
+    expect(fixture.errors).toEqual([]);
+  } finally {
+    await fixture.stop();
+  }
+});
 
-        await authorizationPage.getByRole('link', { name: 'Authorize Discord' }).click();
-        await expect(page.getByRole('status')).toContainText('Signed in: Browser Fixture');
-        expect(fixture.evidence.some((entry) => entry.path === '/api/auth/discord/callback' && entry.status === 200)).toBe(true);
-        expect(fixture.evidence.some((entry) => (
-          entry.path === '/api/auth/session'
-          && decodeAuthSessionResponse(JSON.parse(entry.responseBody))?.authenticated === true
-        ))).toBe(true);
-        expect(fixture.errors).toEqual([]);
-      } finally {
-        await fixture.stop();
-      }
-    });
-  });
-}
-
-test('an invalid OAuth state stays readable and permits cancellation followed by fresh consent', async ({ context, page }, testInfo) => {
+test('an invalid OAuth state stays readable and permits cancellation followed by fresh consent', async ({ page }, testInfo) => {
   const fixture = await startCookieAuthFixture();
   try {
     await page.goto(`${fixture.hostOrigin}/host`);
     const embed = page.frameLocator('iframe[title="Wiki login"]');
-    const consent = embed.getByRole('checkbox', { name: 'I have read and agree to the current terms' });
-    await consent.check();
-    const { popup } = await openNativeLogin(context, embed);
-    await expect(consent).not.toBeChecked();
+    const consent = embed.getByRole('checkbox', { name: consentName });
+    const tab = await openBoundLogin(fixture, page, embed);
 
-    // Exercise the actual unverifiable-state producer. It cannot supply the
-    // request ID or surface, so the iframe must not accept its result as bound.
-    const invalidCallback = await popup.goto(`${fixture.authOrigin}/api/auth/discord/callback?code=fixture_authorization_code`);
+    // Exercise the actual unverifiable-state producer. It cannot name the
+    // attempt that it failed, so the embed keeps waiting until it is cancelled.
+    const invalidCallback = await tab.goto(`${fixture.authOrigin}/api/auth/discord/callback?code=fixture_authorization_code`);
     expect(invalidCallback?.status()).toBe(400);
-    await expect(popup.getByRole('heading', { name: /failed/i })).toBeVisible();
-    await expect(popup.getByText(/expired/i)).toBeVisible();
-    const returnButton = popup.getByRole('button', { name: "Return" });
-    await expect(returnButton).toBeVisible();
-    expect(popup.isClosed()).toBe(false);
-    await expect(embed.getByRole('status')).not.toContainText('Signed in: ');
-    expect(fixture.providerRequests).toEqual([]);
-
+    await expect(tab.getByRole('heading', { name: /failed/i })).toBeVisible();
+    await expect(tab.getByText(/expired/i)).toBeVisible();
     const failureScreenshot = testInfo.outputPath('invalid-state-recovery.png');
-    await popup.screenshot({ path: failureScreenshot });
+    await tab.screenshot({ path: failureScreenshot });
     await testInfo.attach('invalid-state-recovery', { path: failureScreenshot, contentType: 'image/png' });
-    await returnFromNativePopup(popup, page);
-    await expect.poll(() => popup.isClosed()).toBe(true);
-    await page.bringToFront();
-    const cancel = embed.getByRole('button', { name: "Cancel sign-in", exact: true });
-    await expect(cancel).toBeVisible();
+    await returnToEmbed(tab, page);
+
+    const cancel = embed.getByRole('button', { name: 'Cancel sign-in', exact: true });
     await cancel.click();
     await expect(cancel).not.toBeVisible();
-    await expect(embed.getByRole('button', { name: 'Authorization complete; continue', exact: true })).not.toBeVisible();
     await expect(consent).not.toBeChecked();
-    await expect(embed.getByRole('button', { name: 'Sign in with Discord', exact: true })).toBeDisabled();
-    expect(fixture.evidence.filter((entry) => entry.path === '/api/auth/discord/start')).toHaveLength(1);
+    await expect(embed.getByRole('button', { name: loginName, exact: true })).toBeDisabled();
 
-    await consent.check();
-    const { popup: retryPopup } = await openNativeLogin(context, embed);
-    await expect(consent).not.toBeChecked();
-    const starts = fixture.evidence.filter((entry) => entry.path === '/api/auth/discord/start');
-    expect(starts).toHaveLength(2);
-    expect(starts.map(({ method, status }) => ({ method, status })))
-      .toEqual([{ method: 'POST', status: 303 }, { method: 'POST', status: 303 }]);
-    expect(starts[1]!.body).not.toBe(starts[0]!.body);
+    await openBoundLogin(fixture, page, embed);
+    const attempts = requestsTo(fixture, '/api/auth/embed/external/attempt').map((entry) => (
+      externalAuthAttemptCreateResponseCodec.decode(JSON.parse(entry.responseBody)).data!.attemptId
+    ));
+    expect(new Set(attempts).size).toBe(2);
     expect(fixture.providerRequests).toEqual([]);
     expect(fixture.errors).toEqual([]);
-    await retryPopup.close();
   } finally {
     await fixture.stop();
   }
 });
 
-async function returnFromNativePopup(popup: Page, host: Page): Promise<void> {
-  // A real return action (or confirmed session completion) can close the popup
-  // before the browser acknowledges native input. Other failures still fail.
-  const closed = popup.waitForEvent('close', { timeout: 8_000 });
-  const [closure, click] = await Promise.allSettled([
-    closed,
-    popup.getByRole('button', { name: "Return" }).click({ noWaitAfter: true }),
-  ]);
-  if (closure.status === 'rejected') throw closure.reason;
-  if (click.status === 'rejected' && (!(click.reason instanceof Error)
-    || click.reason.message.split('\n')[0] !== 'locator.click: Target page, context or browser has been closed')) {
-    throw click.reason;
+// The bytes a page of an older release still sends, played without that release.
+// Remove this with the popup delivery it covers (packages/auth/README.md).
+test('an older release\'s popup still delivers its grant, which redeems once', async ({ context, page }) => {
+  const fixture = await startCookieAuthFixture();
+  try {
+    await page.goto(`${fixture.hostOrigin}/host`);
+    await expect(page.frameLocator('iframe[title="Wiki login"]').getByRole('status')).toHaveText('Not signed in');
+    const iframe = embedFrame(fixture, page);
+    const requestId = 'r'.repeat(32);
+    const opened = context.waitForEvent('page');
+    const delivered = iframe.evaluate((request) => new Promise<unknown>((resolve) => {
+      window.addEventListener('message', (event) => { if (event.origin === location.origin) resolve(event.data); });
+      const form = document.createElement('form');
+      Object.assign(form, { method: 'post', action: '/api/auth/discord/start', target: '_blank' });
+      form.setAttribute('rel', 'opener');
+      const input = Object.assign(document.createElement('input'), { type: 'hidden', name: 'request', value: request });
+      form.append(input);
+      document.body.append(form);
+      form.submit();
+    }), JSON.stringify(encodeDiscordAuthStartRequest({
+      surface: 'embed', mode: 'popup', returnTo: '/embed/applause', requestId,
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    })));
+    const popup = await opened;
+    await popup.getByRole('link', { name: 'Authorize Discord' }).click();
+
+    const result = decodeAuthResultMessage(await delivered);
+    expect(result).toMatchObject({ ok: true, surface: 'embed', requestId, grant: expect.any(String) });
+    const body = JSON.stringify({ schemaVersion: 2, data: { grant: result!.ok ? result!.grant : '' } });
+    expect(await postFrom(iframe, '/api/auth/embed/bootstrap', body)).toBe(204);
+    expect(await postFrom(iframe, '/api/auth/embed/bootstrap', body)).toBe(401);
+    expect(fixture.errors).toEqual([]);
+  } finally {
+    await fixture.stop();
   }
-  expect(popup.context().browser()?.isConnected()).toBe(true);
-  expect(host.isClosed()).toBe(false);
+});
+
+/**
+ * Consents and opens Discord. An embed that already has Storage Access
+ * prepares its link on consent and opens it in the sign-in click. Any other
+ * asks for access in that click, so its link takes a click of its own.
+ */
+async function openBoundLogin(fixture: Fixture, host: Page, embed: FrameLocator): Promise<Page> {
+  const consent = embed.getByRole('checkbox', { name: consentName });
+  const signIn = embed.getByRole('button', { name: loginName, exact: true });
+  const authorize = embed.getByRole('button', { name: authorizeName, exact: true });
+  const hasAccess = await embedFrame(fixture, host).evaluate(() => document.hasStorageAccess());
+  const prepared = host.waitForResponse(`${fixture.authOrigin}/api/auth/embed/external/attempt`);
+  await consent.check();
+  if (!hasAccess) {
+    await signIn.click();
+    await expect(authorize).toBeVisible();
+    await expect(consent).not.toBeChecked();
+  }
+  await (await prepared).finished();
+  const opened = host.context().waitForEvent('page');
+  await (hasAccess ? signIn : authorize).click();
+  const tab = await opened;
+  await expect(tab).toHaveTitle('Discord provider fixture');
+  return tab;
 }
 
-async function openNativeLogin(context: BrowserContext, embed: FrameLocator) {
-  const pageCount = context.pages().length;
-  const opened = context.waitForEvent('page');
-  await embed.getByRole('button', { name: 'Sign in with Discord', exact: true }).click();
-  const authorizeContinuation = embed.getByRole('button', { name: 'Continue Discord sign-in', exact: true });
-  await expect.poll(async () => (
-    context.pages().length > pageCount || await authorizeContinuation.isVisible()
-  )).toBe(true);
-  const neededAuthorizationContinuation = await authorizeContinuation.isVisible();
-  if (neededAuthorizationContinuation) await authorizeContinuation.click();
-  const popup = await opened;
-  await expect(popup).toHaveTitle('Discord provider fixture');
-  return { popup, neededAuthorizationContinuation };
+/** Uses the callback page's own way back. A tab that its browser refuses to close leaves for the site. */
+async function returnToEmbed(tab: Page, host: Page): Promise<void> {
+  const callbackUrl = tab.url();
+  // The page can close before the browser acknowledges the click that closed it.
+  await tab.getByRole('button', { name: 'Return' }).click({ noWaitAfter: true }).catch((error: unknown) => {
+    if (!tab.isClosed()) throw error;
+  });
+  await expect.poll(() => tab.isClosed() || tab.url() !== callbackUrl).toBe(true);
+  await host.bringToFront();
 }
 
-async function confirmIframeSession(page: Page) {
-  const frame = page.frames().find((candidate) => candidate.url().includes('/embed/applause'))!;
-  await expect.poll(async () => {
-    const body = await frame.evaluate(async (): Promise<unknown> => {
-      const response = await fetch('/api/auth/session', { credentials: 'include', cache: 'no-store' });
-      return response.json();
-    });
-    return decodeAuthSessionResponse(body)?.authenticated;
-  }).toBe(true);
+function postFrom(frame: ReturnType<typeof embedFrame>, path: string, body: string): Promise<number> {
+  return frame.evaluate(async ([url, content]) => (await fetch(url!, {
+    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: content!,
+  })).status, [path, body]);
+}
+
+async function readsAuthenticatedSession(frame: ReturnType<typeof embedFrame>): Promise<boolean | undefined> {
+  const body: unknown = await frame.evaluate(async (): Promise<unknown> => (
+    await fetch('/api/auth/session', { credentials: 'include', cache: 'no-store' })
+  ).json());
+  return decodeAuthSessionResponse(body)?.authenticated;
 }

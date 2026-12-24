@@ -78,7 +78,7 @@ function createAuthFacade(): BrowserAuthFacade {
     getSnapshot: () => snapshot,
     loadSession, requireSession: loadSession,
     requireConsumer: async () => ({ kind: 'unauthenticated', reason: 'cookie-missing' }),
-    startLogin: retry, continueLogin: retry, cancelLogin() {},
+    prepareLogin() {}, startLogin: retry, continueLogin: retry, cancelLogin() {},
     fetchConsumer: async () => new Response(null, { status: 401 }),
     openTopLevelWorkshop: () => false, expireSession() {}, logout: async () => ({ kind: 'success' }),
   };
