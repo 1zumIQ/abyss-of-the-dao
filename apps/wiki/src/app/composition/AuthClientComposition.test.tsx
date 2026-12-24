@@ -1,3 +1,4 @@
+import { getAuthMessage } from '@daoyuan/auth/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { IDBFactory } from 'fake-indexeddb';
@@ -26,9 +27,7 @@ import { NotificationBell } from '@daoyuan/notifications/ui/notification-center'
 import { NOTIFICATION_PATHS } from '@daoyuan/notifications/contracts';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import {
-  AUTH_PENDING_REDIRECT_STORAGE_KEY,
-  AUTH_RESULT_CHANNEL_NAME,
-  AUTH_POPUP_MESSAGE_TYPE,
+  AUTH_REDIRECT_RESULT_TYPE,
   AUTH_SESSION_CHANNEL_NAME,
   AUTH_SESSION_STORAGE_RESULT_KEY,
   DAOYUAN_WIKI_LEGAL_VERSION,
@@ -38,14 +37,12 @@ import {
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   discordAuthStartRequestCodec,
   decodeEmbedCookieProbeRequest,
-  encodeAuthResultChannelMessage,
   encodeAuthSessionBroadcast,
   encodeAuthSessionResponse,
   encodeAuthResultMessage,
   encodeDpopAttemptCreateResponse,
   encodeDpopAttemptResultResponse,
   encodeDpopTokenExchangeSuccess,
-  encodeEmbedBootstrapRequest,
   encodeEmbedCookieProbeResponse,
   type BoundDpopAttemptEnvelope,
   EXTERNAL_AUTH_HOST_SOURCE,
@@ -57,7 +54,7 @@ import {
   getDiscordLoginDisclosure,
 } from '@daoyuan/auth/contracts';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { uiMessages } from '@daoyuan/ui/messages';
+import { accountSettingsMessages, uiMessages } from '@daoyuan/ui/messages';
 import { AuthClientComposition } from './AuthClientComposition';
 import { authPromptMessages } from './auth-prompt-messages';
 import { chromeMessages } from './chrome-messages';
@@ -93,17 +90,12 @@ const AUTHENTICATED_SESSION = {
   expiresAt: new Date(Date.now() + 60_000).toISOString(),
 } as const;
 
-let submittedStarts: Array<ReturnType<typeof discordAuthStartRequestCodec.decode>['data']> = [];
+const EXTERNAL_ATTEMPT_ID = 'a'.repeat(32);
+const EXTERNAL_START_URL = `http://localhost:3000/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${EXTERNAL_ATTEMPT_ID}`;
 
-const REPLACEMENT_AUTHENTICATED_SESSION = {
-  ...AUTHENTICATED_SESSION,
-  profile: {
-    ...AUTHENTICATED_SESSION.profile,
-    username: 'replacement_user',
-    displayName: '新道友',
-  },
-  sessionKey: 'replacement_auth_session_key_5678',
-} as const;
+/** The bound links that an embed opened in a new tab. */
+let openedLinks: string[] = [];
+let submittedStarts: Array<ReturnType<typeof discordAuthStartRequestCodec.decode>['data']> = [];
 
 function dpopGrant(jkt: string): string {
   const encoded = (value: unknown) => (
@@ -235,7 +227,6 @@ function mockAuthSessionChannel() {
   };
   return {
     emitSessionChanged: () => emit(AUTH_SESSION_CHANNEL_NAME, encodeAuthSessionBroadcast()),
-    emitResult: (data: unknown) => emit(AUTH_RESULT_CHANNEL_NAME, data),
     restore: () => vi.unstubAllGlobals(),
   };
 }
@@ -298,12 +289,6 @@ const AUTH_RESULT_POLL_DELAY_MS = 500;
 /** Lets an external or DPoP attempt reach its first result poll once the host was asked to open it. */
 async function pollAfterExternalOpen(parent: Window): Promise<void> {
   await waitFor(() => expect(externalAuthOpenCalls(parent)).toHaveLength(1));
-  await clock.advance(AUTH_RESULT_POLL_DELAY_MS);
-}
-
-/** Lets a submitted embed login reach its first poll for the session it left behind. */
-async function pollAfterLoginSubmit(): Promise<void> {
-  await waitFor(() => expect(submittedStarts).toHaveLength(1));
   await clock.advance(AUTH_RESULT_POLL_DELAY_MS);
 }
 
@@ -374,10 +359,36 @@ async function clickDiscordLogin(): Promise<void> {
   });
 }
 
-function readDiscordStartRequest() {
-  const request = submittedStarts.at(-1);
-  if (!request) throw new Error('Expected a submitted Discord start form');
-  return request;
+/**
+ * Answers a Cookie sign-in from `/embed/applause`: a working partitioned
+ * Cookie, and a bound attempt that has succeeded by its first poll.
+ */
+function mockEmbedAuthServer(server: { session(): object; synchronizeFallback?(): void }) {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    switch (String(input)) {
+      case '/api/auth/session': return Response.json(server.session());
+      case '/api/auth/embed/cookie-probe': {
+        const request = decodeEmbedCookieProbeRequest(JSON.parse(String(init?.body)));
+        return Response.json(encodeEmbedCookieProbeResponse(request?.operation === 'issue'
+          ? { operation: 'issued', challenge: 'c'.repeat(43) }
+          : { operation: 'confirmed', cookieRoundTrip: 'available' }));
+      }
+      case '/api/auth/embed/external/attempt':
+        return Response.json(encodeExternalAuthAttemptCreateResponse({
+          attemptId: EXTERNAL_ATTEMPT_ID,
+          pollSecret: 's'.repeat(43),
+          expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
+          startUrl: EXTERNAL_START_URL,
+        }), { status: 201 });
+      case '/api/auth/embed/external/attempt/result':
+        return Response.json(encodeExternalAuthAttemptResultResponse({ status: 'succeeded' }));
+      case '/api/auth/embed/fallback':
+        expect(init?.method).toBe('PUT');
+        server.synchronizeFallback?.();
+        return new Response(null, { status: 204 });
+      default: throw new Error(`Unexpected request ${String(input)}`);
+    }
+  });
 }
 
 function advertiseExternalAuthCapability(
@@ -427,11 +438,16 @@ describe('AuthProvider', () => {
     vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(function (this: HTMLFormElement) {
       expect(this.method).toBe('post');
       expect(new URL(this.action).pathname).toBe('/api/auth/discord/start');
-      expect(this.target).toBe('_blank');
+      expect(this.target).toBe('_self');
       const value = new FormData(this).get('request');
       const decoded = discordAuthStartRequestCodec.decode(JSON.parse(String(value))).data;
       if (!decoded) throw new Error('Expected a current Discord start form');
       submittedStarts.push(decoded);
+    });
+    openedLinks = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      expect(this.target).toBe('_blank');
+      openedLinks.push(this.href);
     });
     if (originalIndexedDbDescriptor) {
       Object.defineProperty(globalThis, 'indexedDB', originalIndexedDbDescriptor);
@@ -559,106 +575,45 @@ describe('AuthProvider', () => {
     expect(screen.getByText('道', { exact: true })).toBeInTheDocument();
   });
 
-  it('keeps cancellation visible in settings and permits a fresh consented login', async () => {
+  it('returns a cancelled settings sign-in to settings, where a fresh consented one starts', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
       Response.json({ authenticated: false }),
     );
-    const popup = {
-      closed: false,
-      focus: vi.fn(),
-      location: { replace: vi.fn() },
-    } as unknown as Window;
-    vi.spyOn(window, 'open').mockReturnValue(popup);
-    renderProvider();
-
+    const leftPage = renderProvider();
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
     await clickDiscordLogin();
+    expect(submittedStarts).toEqual([expect.objectContaining({
+      surface: 'settings',
+      mode: 'redirect',
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    })]);
 
-    expect(submittedStarts).toHaveLength(1);
-    expect(window.open).not.toHaveBeenCalled();
-    expect(readDiscordStartRequest()).toEqual(
-      expect.objectContaining({
-        surface: 'settings',
-        mode: 'popup',
-        legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-      }),
-    );
-
-    const message = new MessageEvent('message', {
-      data: encodeAuthResultMessage({
-        type: AUTH_POPUP_MESSAGE_TYPE,
-        requestId: readDiscordStartRequest().requestId,
-        ok: false,
-        surface: 'settings',
-        error: 'cancelled',
-      }),
-      origin: window.location.origin,
-    });
-    Object.defineProperties(popup, {
-      window: { value: popup },
-      postMessage: { value: vi.fn() },
-    });
-    Object.defineProperty(message, 'source', { value: popup });
-    await act(async () => {
-      window.dispatchEvent(message);
-      await Promise.resolve();
-    });
+    leftPage.unmount();
+    window.sessionStorage.setItem(AUTH_SESSION_STORAGE_RESULT_KEY, JSON.stringify(encodeAuthResultMessage({
+      type: AUTH_REDIRECT_RESULT_TYPE, surface: 'settings', ok: false, error: 'cancelled',
+    })));
+    renderProvider();
 
     expect(await screen.findByRole('alert')).toHaveTextContent("Discord sign-in cancelled");
     expect(screen.getByRole('heading', { name: "Settings" })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: signInWithDiscord })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: signInWithDiscord })).toBeDisabled();
     await clickDiscordLogin();
     expect(submittedStarts).toHaveLength(2);
   });
 
-  it('requires fresh settings consent after closing and forwards manual confirmation for the new attempt', async () => {
-    let authenticated = false;
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      if (String(input) === '/api/auth/session') {
-        return Response.json(authenticated ? AUTHENTICATED_SESSION : { authenticated: false });
-      }
-      throw new Error(`Unexpected request ${String(input)}`);
-    });
+  it('drops an unused settings consent when settings close', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ authenticated: false }));
     renderProvider();
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
-    await clickDiscordLogin();
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: chrome('continueAfterAuthorization') })).toBeEnabled();
-    const previousRequestId = readDiscordStartRequest().requestId;
+    await userEvent.click(await screen.findByRole('checkbox'));
     await userEvent.click(screen.getByRole('button', { name: closeLabel }));
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
+
     expect(await screen.findByRole('button', { name: signInWithDiscord })).toBeDisabled();
     expect(screen.getByRole('checkbox')).not.toBeChecked();
-    await clickDiscordLogin();
-    expect(readDiscordStartRequest().requestId).not.toBe(previousRequestId);
-    authenticated = true;
-    await userEvent.click(screen.getByRole('button', { name: chrome('continueAfterAuthorization') }));
-    expect(await screen.findByText('道友')).toBeInTheDocument();
-    expect(submittedStarts).toHaveLength(2);
-    expect(screen.queryByRole('button', { name: chrome('continueAfterAuthorization') })).not.toBeInTheDocument();
   });
 
-  it('submits the embed OAuth form only after explicit legal consent', async () => {
-    pathname = '/embed/v52/characters/example';
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-      Response.json({ authenticated: false }),
-    );
-    vi.spyOn(window, 'open').mockReturnValue(null);
-    renderProvider();
-
-    await userEvent.click(screen.getByRole('button', { name: 'require session' }));
-    const login = await screen.findByRole('button', { name: signInWithDiscord });
-    expect(login).toBeDisabled();
-    expect(window.open).not.toHaveBeenCalled();
-    expect(screen.getByRole('link', { name: termsLabel }))
-      .toHaveAttribute('href', '/legal/disclaimer');
-    await clickDiscordLogin();
-
-    expect(submittedStarts).toHaveLength(1);
-    expect(window.open).not.toHaveBeenCalled();
-  });
-
-  it('allows initially blocked embed storage to request access from the confirmed login click', async () => {
+  it('asks for Storage Access and opens the bound link only from consented embed clicks', async () => {
     pathname = '/embed/applause';
     window.history.replaceState(null, '', pathname);
     const requestStorageAccess = vi.fn(async () => undefined);
@@ -666,24 +621,44 @@ describe('AuthProvider', () => {
       configurable: true,
       value: requestStorageAccess,
     });
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      if (String(input) === '/api/auth/session') {
-        return Response.json(encodeAuthSessionResponse({ authenticated: false, reason: 'cookie-missing' }));
-      }
-      throw new Error(`Unexpected request ${String(input)}`);
-    });
+    mockEmbedAuthServer({ session: () => ({ authenticated: false }) });
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause consumer' }));
     expect(await screen.findByRole('button', { name: signInWithDiscord })).toBeDisabled();
+    expect(screen.getByRole('link', { name: termsLabel })).toHaveAttribute('href', '/legal/disclaimer');
     expect(requestStorageAccess).not.toHaveBeenCalled();
     await clickDiscordLogin();
 
+    const proceed = await screen.findByRole('button', { name: chrome('continueLogin') });
     expect(requestStorageAccess).toHaveBeenCalledTimes(1);
-    expect(submittedStarts).toHaveLength(1);
-    expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/embed/cookie-probe', expect.anything());
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: chrome('continueAfterAuthorization') })).toBeEnabled();
+    expect(openedLinks).toEqual([]);
+    await userEvent.click(proceed);
+    expect(openedLinks).toEqual([EXTERNAL_START_URL]);
+    expect(submittedStarts).toEqual([]);
+  });
+
+  it('opens the bound link from the sign-in click of an embed that already has Storage Access', async () => {
+    pathname = '/embed/applause';
+    window.history.replaceState(null, '', pathname);
+    Object.defineProperty(document, 'hasStorageAccess', { configurable: true, value: async () => true });
+    const fetchMock = mockEmbedAuthServer({ session: () => ({ authenticated: false }) });
+    const attempts = () => fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/embed/external/attempt');
+    renderProvider();
+
+    await userEvent.click(screen.getByRole('button', { name: 'require applause consumer' }));
+    const consent = await screen.findByRole('checkbox');
+    await userEvent.click(consent);
+    await waitFor(() => expect(attempts()).toHaveLength(1));
+    await userEvent.click(consent);
+    expect(screen.getByRole('button', { name: signInWithDiscord })).toBeDisabled();
+    await userEvent.click(consent);
+    await waitFor(() => expect(attempts()).toHaveLength(2));
+    expect(openedLinks).toEqual([]);
+
+    await userEvent.click(screen.getByRole('button', { name: signInWithDiscord }));
+    expect(openedLinks).toEqual([EXTERNAL_START_URL]);
   });
 
   it('continues a denied storage request with the same consent and drops it when the prompt closes', async () => {
@@ -694,28 +669,15 @@ describe('AuthProvider', () => {
       configurable: true,
       value: requestStorageAccess,
     });
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      if (String(input) === '/api/auth/embed/cookie-probe') {
-        const request = decodeEmbedCookieProbeRequest(JSON.parse(String(init?.body)));
-        return Response.json(encodeEmbedCookieProbeResponse(request?.operation === 'issue'
-          ? { operation: 'issued', challenge: 'c'.repeat(43) }
-          : { operation: 'confirmed', cookieRoundTrip: 'available' }));
-      }
-      if (String(input) === '/api/auth/session') {
-        return Response.json(encodeAuthSessionResponse({ authenticated: false, reason: 'cookie-missing' }));
-      }
-      throw new Error(`Unexpected request ${String(input)}`);
-    });
+    mockEmbedAuthServer({ session: () => ({ authenticated: false }) });
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause consumer' }));
     await clickDiscordLogin();
-    expect(submittedStarts).toHaveLength(0);
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: chrome('continueLogin') }));
-    expect(submittedStarts).toHaveLength(1);
+    expect(openedLinks).toHaveLength(1);
     expect(requestStorageAccess).toHaveBeenCalledTimes(1);
-    expect(readDiscordStartRequest().legalVersion).toBe(DAOYUAN_WIKI_LEGAL_VERSION);
 
     await userEvent.click(screen.getByRole('button', { name: closeLabel }));
     await userEvent.click(screen.getByRole('button', { name: 'require applause consumer' }));
@@ -724,7 +686,7 @@ describe('AuthProvider', () => {
     expect(screen.queryByRole('button', { name: chrome('continueAfterAuthorization') })).not.toBeInTheDocument();
     await clickDiscordLogin();
     expect(requestStorageAccess).toHaveBeenCalledTimes(2);
-    expect(submittedStarts).toHaveLength(1);
+    expect(openedLinks).toHaveLength(1);
   });
 
   it('uses the external relay when the verified parent advertises TauriTavern capability', async () => {
@@ -992,7 +954,7 @@ describe('AuthProvider', () => {
       blockedOpen.mockRestore();
       blockedDelete.mockRestore();
       await userEvent.click(screen.getByRole('button', { name: 'View Account error' }));
-      await userEvent.click(screen.getByRole('button', { name: 'Retry sign-out' }));
+      await userEvent.click(screen.getByRole('button', { name: accountSettingsMessages.en.retryLogout }));
       await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
       await expectSignedOutOfDpop();
     });
@@ -1051,8 +1013,8 @@ describe('AuthProvider', () => {
       const url = String(input);
       if (url === '/api/auth/session') {
         sessionRequestCount += 1;
-        if (sessionRequestCount <= 2) return Response.json({ authenticated: false });
-        if (sessionRequestCount === 3) return Response.json(AUTHENTICATED_SESSION);
+        if (sessionRequestCount === 1) return Response.json({ authenticated: false });
+        if (sessionRequestCount === 2) return Response.json(AUTHENTICATED_SESSION);
         return Response.json(encodeAuthSessionResponse({
           authenticated: false,
           reason: 'cookie-missing',
@@ -1100,12 +1062,12 @@ describe('AuthProvider', () => {
       });
 
       expect(await screen.findByText(
-        /Update TauriTavern or your system/u,
+        getAuthMessage('tauriSessionStorageFailed'),
       )).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: chrome('signInToViewNotifications') })).toBeInTheDocument();
       expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated');
       expect(screen.queryByText("Discord connected")).not.toBeInTheDocument();
-      expect(sessionRequestCount).toBe(4);
+      expect(sessionRequestCount).toBe(3);
     } finally {
       channel.restore();
     }
@@ -1127,7 +1089,7 @@ describe('AuthProvider', () => {
       const url = String(input);
       if (url === '/api/auth/session') {
         sessionRequestCount += 1;
-        if (sessionRequestCount <= 2) return Response.json({ authenticated: false });
+        if (sessionRequestCount === 1) return Response.json({ authenticated: false });
         finalSessionSignal = init?.signal ?? undefined;
         markFinalSessionStarted?.();
         return new Promise<Response>((_resolve, reject) => {
@@ -1204,7 +1166,7 @@ describe('AuthProvider', () => {
       const url = String(input);
       if (url === '/api/auth/session') {
         sessionRequestCount += 1;
-        if (sessionRequestCount <= 2) return Response.json({ authenticated: false });
+        if (sessionRequestCount === 1) return Response.json({ authenticated: false });
         return await finalSession();
       }
       if (url === '/api/auth/embed/external/attempt') {
@@ -1231,7 +1193,12 @@ describe('AuthProvider', () => {
       await exhaustSessionReadRetries();
     }
 
-    expect(await screen.findByRole('alert')).not.toBeEmptyDOMElement();
+    // The result is consumed, so an outage leaves the attempt for another click instead of ending it.
+    if (expectedStatus === 'error') {
+      expect(await screen.findByRole('button', { name: chrome('continueAfterAuthorization') })).toBeEnabled();
+    } else {
+      expect(await screen.findByRole('alert')).not.toBeEmptyDOMElement();
+    }
     expect(screen.getByRole('heading', { name: chrome('signInToViewNotifications') })).toBeInTheDocument();
     expect(screen.getByTestId('auth-status')).toHaveTextContent(expectedStatus);
     expect(screen.queryByText("Discord connected")).not.toBeInTheDocument();
@@ -1422,398 +1389,9 @@ describe('AuthProvider', () => {
     )).toBeInTheDocument();
   });
 
-  it('settles an embed OAuth cancellation without leaving the result wait notice', async () => {
-    pathname = '/embed/v52/characters/example';
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-      Response.json({ authenticated: false }),
-    );
-    const popup = {
-      closed: false,
-      focus: vi.fn(),
-      location: { replace: vi.fn() },
-    } as unknown as Window;
-    vi.spyOn(window, 'open').mockReturnValue(popup);
-    renderProvider();
-
-    await userEvent.click(screen.getByRole('button', { name: 'require session' }));
-    await clickDiscordLogin();
-
-    const message = new MessageEvent('message', {
-      data: encodeAuthResultMessage({
-        type: AUTH_POPUP_MESSAGE_TYPE,
-        requestId: readDiscordStartRequest().requestId,
-        ok: false,
-        surface: 'embed',
-        error: 'cancelled',
-      }),
-      origin: window.location.origin,
-    });
-    Object.defineProperties(popup, {
-      window: { value: popup },
-      postMessage: { value: vi.fn() },
-    });
-    Object.defineProperty(message, 'source', { value: popup });
-    await act(async () => {
-      window.dispatchEvent(message);
-      await Promise.resolve();
-    });
-
-    expect(await screen.findByText("Discord sign-in cancelled")).toBeInTheDocument();
-    expect(screen.queryByText(/Waiting for authorization/u)).not.toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps the embed attempt retryable without a popup handle when storage access is unavailable', async () => {
-    pathname = '/embed/v52/characters/example';
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      if (String(input) === '/api/auth/session') return Response.json({ authenticated: false });
-      throw new Error(`Unexpected request ${String(input)}`);
-    });
-    renderProvider();
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'require session' }));
-    });
-    await clickDiscordLogin();
-    // Ten seconds of result polls: each poll sleeps again, with backoff, once its session read settles.
-    await pollAfterLoginSubmit();
-    for (const backoffMs of [1_000, 2_000, 2_000, 2_000, 2_000]) await advanceToScheduledSleep(backoffMs);
-    await clock.advance(AUTH_RESULT_POLL_DELAY_MS);
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: chrome('continueAfterAuthorization') }));
-    });
-    expect(screen.queryByText("Discord sign-in cancelled")).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: chrome('signInToViewNotifications') })).toBeInTheDocument();
-    expect(screen.getByText(/Finish on Discord/u)).toHaveAttribute('role', 'status');
-    expect(screen.getByRole('button', { name: chrome('continueAfterAuthorization') })).toBeEnabled();
-    expect(submittedStarts).toHaveLength(1);
-  });
-
-  it('keeps session confirmation failures retryable without a popup handle', async () => {
-    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    pathname = '/embed/v52/characters/example';
-    let sessionRequestCount = 0;
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      if (String(input) !== '/api/auth/session') {
-        throw new Error(`Unexpected request ${String(input)}`);
-      }
-      sessionRequestCount += 1;
-      if (sessionRequestCount === 1) return Response.json({ authenticated: false });
-      throw new TypeError('offline');
-    });
-
-    renderProvider();
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'require session' }));
-      await Promise.resolve();
-    });
-    await clickDiscordLogin();
-    await pollAfterLoginSubmit();
-    expect(output).not.toHaveBeenCalled();
-    await exhaustSessionReadRetries();
-
-    await waitFor(() => expect(screen.getByTestId('auth-status')).toHaveTextContent('error'));
-    expect(screen.getByRole('status', { name: translate(authPromptMessages, 'en', 'login') })).not.toBeEmptyDOMElement();
-    expect(screen.queryByText("Discord sign-in cancelled")).not.toBeInTheDocument();
-    expect(output).toHaveBeenCalledExactlyOnceWith(
-      expect.stringContaining('[DaoYuan Wiki] auth failed'), expect.any(TypeError),
-      expect.objectContaining({ stage: 'session-confirmation', reason: 'network' }),
-    );
-    expect(screen.getByRole('button', { name: chrome('continueAfterAuthorization') })).toBeEnabled();
-  });
-
-  it('does not reopen the embed prompt when it is dismissed during auth completion', async () => {
-    pathname = '/embed/v52/characters/example';
-    let resolveBootstrap: ((response: Response) => void) | undefined;
-    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-      if (String(input) === '/api/auth/session') {
-        return Promise.resolve(Response.json({ authenticated: false }));
-      }
-      if (String(input) === '/api/auth/embed/bootstrap') {
-        return new Promise<Response>((resolve) => {
-          resolveBootstrap = resolve;
-        });
-      }
-      return Promise.reject(new Error(`Unexpected request ${String(input)}`));
-    });
-    const popup = {
-      closed: false,
-      close: vi.fn(),
-      focus: vi.fn(),
-      location: { replace: vi.fn() },
-    } as unknown as Window;
-    vi.spyOn(window, 'open').mockReturnValue(popup);
-    renderProvider();
-
-    await userEvent.click(screen.getByRole('button', { name: 'require session' }));
-    await clickDiscordLogin();
-
-    const message = new MessageEvent('message', {
-      data: encodeAuthResultMessage({
-        type: AUTH_POPUP_MESSAGE_TYPE,
-        requestId: readDiscordStartRequest().requestId,
-        ok: true,
-        surface: 'embed',
-        grant: 'g'.repeat(32),
-      }),
-      origin: window.location.origin,
-    });
-    Object.defineProperties(popup, {
-      window: { value: popup },
-      postMessage: { value: vi.fn() },
-    });
-    Object.defineProperty(message, 'source', { value: popup });
-    await act(async () => {
-      window.dispatchEvent(message);
-      await Promise.resolve();
-    });
-    expect(resolveBootstrap).toBeDefined();
-
-    await userEvent.click(screen.getByRole('button', { name: closeLabel }));
-    expect(screen.queryByRole('heading', { name: chrome('signInToViewNotifications') })).not.toBeInTheDocument();
-
-    await act(async () => {
-      resolveBootstrap?.(new Response(null, { status: 204 }));
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(screen.queryByRole('heading', { name: chrome('signInToViewNotifications') })).not.toBeInTheDocument();
-  });
-
-  it('finishes embed auth through the result channel without an opener callback', async () => {
-    pathname = '/embed/v52/characters/example';
-    const channel = mockAuthSessionChannel();
-    const sessions = [
-      { authenticated: false },
-      AUTHENTICATED_SESSION,
-    ];
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      if (String(input) === '/api/auth/session') return Response.json(sessions.shift());
-      if (String(input) === '/api/auth/embed/bootstrap') return new Response(null, { status: 204 });
-      throw new Error(`Unexpected request ${String(input)}`);
-    });
-    renderProvider();
-
-    try {
-      await userEvent.click(screen.getByRole('button', { name: 'require session' }));
-      await clickDiscordLogin();
-
-      expect(submittedStarts).toHaveLength(1);
-      const requestId = readDiscordStartRequest().requestId;
-      expect(requestId).toMatch(/^[A-Za-z0-9_-]{16,64}$/u);
-      if (!requestId) throw new Error('Expected an auth request id');
-
-      await act(async () => {
-        channel.emitResult(encodeAuthResultChannelMessage(requestId, {
-          type: AUTH_POPUP_MESSAGE_TYPE,
-        requestId: readDiscordStartRequest().requestId,
-          ok: true,
-          surface: 'embed',
-          grant: 'g'.repeat(32),
-        }));
-        await Promise.resolve();
-      });
-
-      await waitFor(() => {
-        expect(screen.queryByRole('heading', { name: chrome('signInToViewNotifications') })).not.toBeInTheDocument();
-      });
-      expect(fetchMock).toHaveBeenCalledWith('/api/auth/embed/bootstrap', expect.objectContaining({
-        method: 'POST',
-        body: JSON.stringify(encodeEmbedBootstrapRequest({ grant: 'g'.repeat(32) })),
-      }));
-      expect(await screen.findByText("Discord connected")).toBeInTheDocument();
-    } finally {
-      channel.restore();
-    }
-  });
-
-  it('finishes embed auth through Storage Access when popup channels are unavailable', async () => {
-    pathname = '/embed/v52/characters/example';
-    Object.defineProperty(document, 'requestStorageAccess', {
-      configurable: true,
-      value: vi.fn().mockResolvedValue(undefined),
-    });
-    const sessions = [
-      { authenticated: false },
-      { authenticated: false },
-      AUTHENTICATED_SESSION,
-      AUTHENTICATED_SESSION,
-    ];
-    const fallbackAttempts: boolean[] = [];
-    let primarySessionReady = false;
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      if (String(input) === '/api/auth/session') {
-        const session = sessions.shift();
-        if (!session) throw new Error('Unexpected session request');
-        primarySessionReady = session.authenticated;
-        return Response.json(session);
-      }
-      if (String(input) === '/api/auth/embed/fallback') {
-        fallbackAttempts.push(primarySessionReady);
-        return new Response(null, { status: primarySessionReady ? 204 : 401 });
-      }
-      throw new Error(`Unexpected request ${String(input)}`);
-    });
-    const previous = Object.getOwnPropertyDescriptor(globalThis, 'BroadcastChannel');
-    Reflect.deleteProperty(globalThis, 'BroadcastChannel');
-    renderProvider();
-
-    try {
-      await userEvent.click(screen.getByRole('button', { name: 'require session' }));
-      await clickDiscordLogin();
-      await pollAfterLoginSubmit();
-
-        await waitFor(() => {
-        expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session'))
-          .toHaveLength(2);
-      });
-      expect(fallbackAttempts).toEqual([]);
-
-      // Session polling remains available when navigation does not return a handle
-      // and neither opener nor BroadcastChannel can deliver the callback.
-      await advanceToScheduledSleep(2 * AUTH_RESULT_POLL_DELAY_MS);
-      await waitFor(() => {
-        expect(screen.queryByRole('heading', { name: chrome('signInToViewNotifications') })).not.toBeInTheDocument();
-      });
-      expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session')).toHaveLength(4);
-      expect(fetchMock.mock.calls.filter(([input, init]) => (
-        String(input) === '/api/auth/embed/fallback'
-        && init?.method === 'PUT'
-      ))).toHaveLength(1);
-      expect(fallbackAttempts).toEqual([true]);
-      expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/embed/bootstrap', expect.objectContaining({
-        method: 'POST',
-      }));
-      expect(await screen.findByText("Discord connected")).toBeInTheDocument();
-    } finally {
-      if (previous) Object.defineProperty(globalThis, 'BroadcastChannel', previous);
-      else Reflect.deleteProperty(globalThis, 'BroadcastChannel');
-      fetchMock.mockRestore();
-    }
-  });
-
-  it('resynchronizes the fallback after OAuth replaces an in-flight primary session', async () => {
-    pathname = '/embed/applause';
-    Object.defineProperty(document, 'requestStorageAccess', {
-      configurable: true,
-      value: vi.fn().mockResolvedValue(undefined),
-    });
-    let resolveInitialSynchronization: ((response: Response) => void) | undefined;
-    const initialSynchronization = new Promise<Response>((resolve) => {
-      resolveInitialSynchronization = resolve;
-    });
-    let currentPrimary: 'old' | 'replacement' = 'old';
-    let synchronizedFallback: 'old' | 'replacement' | undefined;
-    let sessionRequestCount = 0;
-    const synchronizedAccounts: Array<'old' | 'replacement'> = [];
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input);
-      if (url === '/api/auth/session') {
-        sessionRequestCount += 1;
-        if (sessionRequestCount === 1) return Response.json({ authenticated: false });
-        return Response.json(
-          currentPrimary === 'replacement'
-            ? REPLACEMENT_AUTHENTICATED_SESSION
-            : AUTHENTICATED_SESSION,
-        );
-      }
-      if (url === '/api/auth/embed/fallback' && init?.method === 'PUT') {
-        const capturedPrimary = currentPrimary;
-        synchronizedAccounts.push(capturedPrimary);
-        if (synchronizedAccounts.length === 1) {
-          const response = await initialSynchronization;
-          synchronizedFallback = capturedPrimary;
-          return response;
-        }
-        synchronizedFallback = capturedPrimary;
-        return new Response(null, { status: 204 });
-      }
-      throw new Error(`Unexpected request ${url}`);
-    });
-    const popup = {
-      closed: false,
-      close: vi.fn(),
-      focus: vi.fn(),
-      location: { replace: vi.fn() },
-    };
-    vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
-    renderProvider();
-
-    await userEvent.click(screen.getByRole('button', { name: 'require session' }));
-    await clickDiscordLogin();
-    await pollAfterLoginSubmit();
-    await waitFor(() => {
-      expect(synchronizedAccounts).toEqual(['old']);
-    });
-
-    currentPrimary = 'replacement';
-    const message = new MessageEvent('message', {
-      data: encodeAuthResultMessage({
-        type: AUTH_POPUP_MESSAGE_TYPE,
-        requestId: readDiscordStartRequest().requestId,
-        ok: true,
-        surface: 'embed',
-      }),
-      origin: window.location.origin,
-    });
-    Object.defineProperties(popup, {
-      window: { value: popup },
-      postMessage: { value: vi.fn() },
-    });
-    Object.defineProperty(message, 'source', { value: popup });
-    await act(async () => {
-      window.dispatchEvent(message);
-      resolveInitialSynchronization?.(new Response(null, { status: 204 }));
-      await initialSynchronization;
-    });
-
-    await waitFor(() => {
-      expect(screen.queryByRole('heading', { name: chrome('signInToViewNotifications') })).not.toBeInTheDocument();
-    });
-    expect(synchronizedAccounts).toEqual(['old', 'replacement']);
-    expect(synchronizedFallback).toBe('replacement');
-    expect(screen.getByTestId('auth-status')).toHaveTextContent(/^authenticated$/u);
-  });
-
-  it('commits the session synchronized after primary changes between discovery and fallback sync', async () => {
-    pathname = '/embed/applause';
-    Object.defineProperty(document, 'requestStorageAccess', {
-      configurable: true,
-      value: vi.fn().mockResolvedValue(undefined),
-    });
-    let currentPrimary: 'old' | 'replacement' = 'old';
-    let sessionRequestCount = 0;
-    const synchronizedAccounts: Array<'old' | 'replacement'> = [];
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input);
-      if (url === '/api/auth/session') {
-        sessionRequestCount += 1;
-        if (sessionRequestCount === 1) return Response.json({ authenticated: false });
-        const visibleSession = currentPrimary === 'old'
-          ? AUTHENTICATED_SESSION
-          : REPLACEMENT_AUTHENTICATED_SESSION;
-        if (sessionRequestCount === 2) currentPrimary = 'replacement';
-        return Response.json(visibleSession);
-      }
-      if (url === '/api/auth/embed/fallback' && init?.method === 'PUT') {
-        synchronizedAccounts.push(currentPrimary);
-        return new Response(null, { status: 204 });
-      }
-      throw new Error(`Unexpected request ${url}`);
-    });
-    renderProvider();
-
-    await userEvent.click(screen.getByRole('button', { name: 'require session' }));
-    await clickDiscordLogin();
-    await pollAfterLoginSubmit();
-
-    expect(await screen.findByText("Discord connected")).toBeInTheDocument();
-    expect(synchronizedAccounts).toEqual(['replacement']);
-    expect(screen.getByTestId('auth-session-key'))
-      .toHaveTextContent(REPLACEMENT_AUTHENTICATED_SESSION.sessionKey);
-  });
-
   it('keeps Safari third-party applause authenticated after adopting a primary session and reloading', async () => {
     pathname = '/embed/applause';
+    window.history.replaceState(null, '', pathname);
     let storageAccessGranted = false;
     const requestStorageAccess = vi.fn().mockImplementation(async () => {
       storageAccessGranted = true;
@@ -1823,39 +1401,29 @@ describe('AuthProvider', () => {
       value: requestStorageAccess,
     });
     let fallbackSynchronized = false;
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      if (String(input) === '/api/auth/session') {
-        return Response.json(
-          storageAccessGranted || fallbackSynchronized
-            ? AUTHENTICATED_SESSION
-            : { authenticated: false },
-        );
-      }
-      if (String(input) === '/api/auth/embed/fallback') {
-        expect(init?.method).toBe('PUT');
-        fallbackSynchronized = true;
-        return new Response(null, { status: 204 });
-      }
-      throw new Error(`Unexpected request ${String(input)}`);
+    const fetchMock = mockEmbedAuthServer({
+      session: () => (
+        (storageAccessGranted && openedLinks.length > 0) || fallbackSynchronized
+          ? AUTHENTICATED_SESSION
+          : { authenticated: false }
+      ),
+      synchronizeFallback: () => { fallbackSynchronized = true; },
     });
+    const fallbackWrites = () => fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/embed/fallback');
     const firstPage = renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'require session' }));
     await clickDiscordLogin();
-    await pollAfterLoginSubmit();
+    await userEvent.click(await screen.findByRole('button', { name: chrome('continueLogin') }));
+    await clock.advance(AUTH_RESULT_POLL_DELAY_MS);
 
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: chrome('signInToViewNotifications') })).not.toBeInTheDocument();
     });
-    expect(submittedStarts).toHaveLength(1);
+    expect(await screen.findByText("Discord connected")).toBeInTheDocument();
+    expect(openedLinks).toHaveLength(1);
     expect(requestStorageAccess).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith('/api/auth/embed/fallback', expect.objectContaining({
-      method: 'PUT',
-      credentials: 'include',
-    }));
-    expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/embed/bootstrap', expect.objectContaining({
-      method: 'POST',
-    }));
+    expect(fallbackWrites()).toHaveLength(1);
 
     // WebKit resets active Storage Access on a top-level reload. The synced
     // partitioned fallback remains available to this third-party site.
@@ -1870,8 +1438,7 @@ describe('AuthProvider', () => {
     });
     expect(screen.queryByRole('heading', { name: chrome('signInToViewNotifications') })).not.toBeInTheDocument();
     expect(requestStorageAccess).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/embed/fallback'))
-      .toHaveLength(1);
+    expect(fallbackWrites()).toHaveLength(1);
   });
 
   it('synchronizes a persisted embed fallback and revalidates the primary session on focus', async () => {
@@ -1910,37 +1477,6 @@ describe('AuthProvider', () => {
     }));
     expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session'))
       .toHaveLength(3);
-  });
-
-  it('ignores an uncorrelated recovery error and lets the user close settings before starting a fresh consented attempt', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ authenticated: false }));
-    const popup = { window: undefined as unknown, postMessage: vi.fn(), close: vi.fn() };
-    popup.window = popup;
-    renderProvider();
-
-    await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
-    await clickDiscordLogin();
-    const previousRequestId = readDiscordStartRequest().requestId;
-    await act(async () => {
-      window.dispatchEvent(new MessageEvent('message', {
-        // Invalid/expired OAuth state cannot prove a surface or request ID.
-        data: encodeAuthResultMessage({ type: AUTH_POPUP_MESSAGE_TYPE, ok: false, error: 'failed' }),
-        origin: window.location.origin,
-        source: popup as unknown as Window,
-      }));
-    });
-
-    expect(screen.getByRole('heading', { name: "Settings" })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: chrome('continueAfterAuthorization') })).toBeEnabled();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: closeLabel }));
-    await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
-    expect(await screen.findByRole('button', { name: signInWithDiscord })).toBeDisabled();
-    expect(screen.getByRole('checkbox')).not.toBeChecked();
-    await clickDiscordLogin();
-    expect(readDiscordStartRequest().requestId).not.toBe(previousRequestId);
-    expect(submittedStarts).toHaveLength(2);
   });
 
   it('loads real settings quota and refreshes it when the same account signs in again', async () => {
@@ -2282,10 +1818,6 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'require session' }));
     await waitFor(() => expect(document.body.dataset.authAllowed).toBe('true'));
     expect(requestStorageAccess).not.toHaveBeenCalled();
-    expect(fetchMock).not.toHaveBeenCalledWith(
-      '/api/auth/embed/bootstrap',
-      expect.anything(),
-    );
     expect(screen.queryByRole('heading', { name: chrome('signInToViewNotifications') })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: "Settings" })).not.toBeInTheDocument();
   });

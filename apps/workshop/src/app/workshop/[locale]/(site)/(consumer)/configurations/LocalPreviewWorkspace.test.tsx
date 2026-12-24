@@ -1,3 +1,4 @@
+import { tavernSnapshotMessages } from '@daoyuan/previewer/workshop/panel/tavern-snapshot-messages';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 
@@ -624,8 +625,7 @@ describe('LocalPreviewWorkspace', () => {
       const undo = screen.getByRole('button', {
         name: panel('undo_adjustment_value_undo_steps_available', { value1: cardState.undoDepth }),
       });
-      // TavernSnapshotPicker's catalog is not exported by @daoyuan/previewer.
-      const readAgain = screen.getByRole('button', { name: 'Read again' });
+      const readAgain = screen.getByRole('button', { name: tavernSnapshotMessages.en.read_again });
       expect(undo.compareDocumentPosition(readAgain) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
@@ -716,9 +716,8 @@ describe('LocalPreviewWorkspace', () => {
           snapshotAvailable: false,
         },
       });
-      // TavernSnapshotPicker's catalog is not exported by @daoyuan/previewer.
       expect(screen.getByRole('toolbar', { name: ui('pageActions') })).toContainElement(
-        screen.getByRole('button', { name: 'Read character' }),
+        screen.getByRole('button', { name: tavernSnapshotMessages.en.read_current_character }),
       );
       expect(screen.getByRole('heading', { name: workbench('map.emptyTavern.title') })).toBeInTheDocument();
     });

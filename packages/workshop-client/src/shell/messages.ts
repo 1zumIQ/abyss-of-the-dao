@@ -1,3 +1,5 @@
+'use client';
+
 import { defineMessages } from '@daoyuan/i18n/core';
 
 export const messages = defineMessages({
@@ -69,7 +71,7 @@ export const messages = defineMessages({
     "copyfor.needsToRefresh": "{value1} needs to refresh",
     "copyfor.thisPageCannotRecognizeTheServerResponseRefreshThe": "A newer version may be available. Refresh the page and try again.",
     "failurestate.couldNotLoad": "{page} couldn’t load",
-    "failurestate.theServerDidNotAnswer": "The server didn’t answer. Your search and filters are kept; try again in a moment.",
+    "failurestate.theServerDidNotAnswer": "Couldn’t retrieve the latest data. Try again in a moment.",
     "failurestate.tryAgain": "Try again",
     "failurestate.reloadPage": "Reload page",
     "failurestate.signInToManageTheWorkshop": "Sign in to manage the Workshop",
@@ -163,7 +165,7 @@ export const messages = defineMessages({
     "copyfor.needsToRefresh": "{value1}需要刷新",
     "copyfor.thisPageCannotRecognizeTheServerResponseRefreshThe": "页面版本可能已更新，请刷新后重试。",
     "failurestate.couldNotLoad": "{page}无法加载",
-    "failurestate.theServerDidNotAnswer": "服务器没有响应。你的搜索和筛选都已保留，请稍后重试。",
+    "failurestate.theServerDidNotAnswer": "未能获取最新数据，请稍后重试。",
     "failurestate.tryAgain": "重试",
     "failurestate.reloadPage": "刷新页面",
     "failurestate.signInToManageTheWorkshop": "登录后管理工坊",

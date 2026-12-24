@@ -1,8 +1,8 @@
 # Cloud development
 
 Cloud- and CI-specific provisioning for Claude Code Cloud, Codex Cloud and the
-existing GitHub workflows. Use the [README](../../README.md#local-development)
-for ordinary local setup, service commands and verification. Agent-specific
+existing GitHub workflows. Use the [local guide](../development/local-development.md)
+for setup and service commands, and the [verification guide](../development/verification.md) for checks. Agent-specific
 instruction files link here rather than duplicating this runbook.
 
 Platform references:
@@ -67,7 +67,7 @@ Node and tsx links skips installation. Runtime verification and missing-file
 setup still run. If a partial restore left broken dependencies, delete
 `node_modules/.daoyuan-core` and retry `pnpm bootstrap:cloud`.
 
-Start and inspect services using the README or the shared
+Start and inspect services using the [local guide](../development/local-development.md) or the shared
 [`daoyuan-start` Skill](../../.agents/skills/daoyuan-start/SKILL.md). Shared
 Skills live in `.agents/skills/`; `.claude/skills/` contains relative links to
 those same directories, not copies. Add a corresponding link when adding a
@@ -348,7 +348,7 @@ pnpm services status
 pnpm services stop
 ```
 
-Then run the README's checks-by-change rows and its full gate when required.
+Then run the [checks by change](../development/verification.md#checks-by-change) and its full gate when required.
 Full five-zone startup additionally proves the isolated Preview configuration;
 a successful build or smoke test is not evidence that remote-backed Workshop
 development is ready.
@@ -356,7 +356,7 @@ development is ready.
 ## Platform limits
 
 - Cloud VM resources vary. Use the existing concurrency controls documented in
-  the README on constrained machines; never reduce the required test coverage.
+  the [verification guide](../development/verification.md) on constrained machines; never reduce the required test coverage.
 - Claude snapshots and Codex published filesystems do not preserve running
   processes. Start services in each task and synchronize dependencies after a
   repository refresh.

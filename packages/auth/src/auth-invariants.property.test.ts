@@ -152,31 +152,26 @@ function cookieConfig(secureCookies: boolean): AuthSessionRuntimeConfig {
 }
 
 describe('Auth start, external return path and embed probe Cookie contracts', () => {
-  it('round-trips every accepted Discord start request with its return path normalized, and binds embeds to a request-bound popup', () => {
+  it('round-trips every accepted Discord start request with its return path normalized', () => {
     fc.assert(
       fc.property(
-        fc.constantFrom('settings', 'prompt', 'embed'),
-        fc.constantFrom('popup', 'redirect'),
-        fc.option(fc.stringMatching(/^[A-Za-z0-9_-]{16,64}$/u), { nil: undefined }),
+        fc.constantFrom('settings', 'prompt'),
         returnToArb,
-        (surface, mode, requestId, returnTo) => {
-          const request = {
+        (surface, returnTo) => {
+          const request: DiscordAuthStartRequest = {
             surface,
-            mode,
+            mode: 'redirect',
             returnTo,
             legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-            ...(requestId === undefined ? {} : { requestId }),
-          } as DiscordAuthStartRequest;
+          };
           const normalized = normalizeAuthReturnTo(returnTo);
-          const embedAllowed = surface !== 'embed' || (mode === 'popup' && requestId !== undefined);
           let encoded: ReturnType<typeof encodeDiscordAuthStartRequest>;
           try {
             encoded = encodeDiscordAuthStartRequest(request);
           } catch {
-            expect(normalized === null || !embedAllowed).toBe(true);
+            expect(normalized).toBeNull();
             return;
           }
-          expect(embedAllowed).toBe(true);
           expect(normalized).not.toBeNull();
           expect(discordAuthStartRequestCodec.decode(JSON.parse(JSON.stringify(encoded))).data).toEqual({
             ...request,

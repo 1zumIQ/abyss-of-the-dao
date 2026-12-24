@@ -66,7 +66,6 @@ export {
   AUTH_RETURN_TO_MAX_PATHNAME_CHARS,
   AUTH_RETURN_TO_MAX_SEARCH_CHARS,
   DISCORD_AUTH_START_SCHEMA_VERSION,
-  authRequestIdSchema,
   authReturnToPathSchema,
   authSurfaceSchema,
   isWorkshopPath,
@@ -81,7 +80,6 @@ export {
   type AuthSurface,
   type DiscordAuthStartRequest,
   type DiscordAuthStartResponse,
-  type DiscordAuthWindowMode,
 } from './discord-navigation';
 
 export const discordSubjectSchema = z.string().regex(/^\d{1,32}$/u);

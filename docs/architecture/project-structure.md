@@ -30,6 +30,14 @@ The root package schedules public commands and declares no internal workspace de
 
 ## 4. Apps
 
+| Workspace | Deployment |
+| --- | --- |
+| [Wiki](../../apps/wiki) | Cloudflare Worker for the main site and authentication |
+| [Workshop](../../apps/workshop) | Cloudflare Worker for the editor, Registry and review tools |
+| [Scripts](../../apps/scripts) | Vercel test assets and independently published CDN bundles |
+| [Check IP](../../apps/check-ip) | Standalone [IP and country badge](https://check-ip.mayuworld.com) on Cloudflare Workers |
+| [Notifications](../../apps/notification-worker) | Cloudflare Worker and Durable Objects for notifications and administration |
+
 ### 4.1 Wiki
 
 `apps/wiki` delivers the default zone, global `/api/auth/**` and `/api/v1/**`,
@@ -219,7 +227,7 @@ CF Wiki's local loopback exception can compose explicitly enabled Workshop rewri
 
 ## 6. Shared packages
 
-Packages may serve a single app under the capability rule above. The root README's [repository structure](../../README.md#repository-structure) records each package's implemented ownership; target boundaries are defined in the [capability-package specification](./capability-package-boundaries.md).
+Packages may serve a single app under the capability rule above. The [package inventory](#package-inventory) records each package's implemented ownership; target boundaries are defined in the [capability-package specification](./capability-package-boundaries.md).
 
 `packages/*/package.json` and boundary policy own the complete current export lists. No root barrel substitutes for those explicit entries.
 
@@ -240,6 +248,115 @@ Shared UI owns appearance and neutral contracts. Feature state, data loading, tr
 Catalog Search uses three independent character/lore/fortune scopes with the same document contract and Orama/substring closure. Workshop Registry Search only wraps its pinned Index in substring provider and never reads Catalog artifacts. Build-time pinyin stays in Data; `pinyin-pro` does not enter shared search browser closure.
 
 The shared Workshop entry-index protocol contains only current controlled/enabled Character/Worldbook identities, metadata, and primary keys. It excludes body, secondary keys, Regex, bytes, Registry locator, mutation, and session data. Lightweight identity/image-limit leaves keep SemVer, Host, content runtime, and artifact verifier out of term matcher bundles; reproducible baseline/metafile gates prove this.
+
+### Package inventory
+
+<details>
+<summary>Game data, rules and search</summary>
+
+| Workspace | Ownership |
+| --- | --- |
+| `packages/content` | Game versions, characters, lore, fortunes, terms, permanent applause identity and content-specific models and constraints |
+| `packages/data` | Game inputs, base-card source exports, content generators, committed generated data and server loaders |
+| `packages/card-data` | CardManifest data, character pools and opening data derived from the base-card exports |
+| `packages/domain` | Mod/DLC, CardManifest, Registry, Tavern and opening-preset models, protocols and foundational operations |
+| `packages/schema` | Unicode text boundaries, RFC 8785 canonical JSON, versioned Envelope primitives and the public Discord avatar URL contract shared by Auth and Registry snapshots |
+| `packages/rules` | Shared judgments, checked Tavern projection, transport verification, card-manifest integrity and opening policies |
+| `packages/rule-engine` | Code-owned ordered rulesets, scoped bindings, sync/async execution and severity counts |
+| `packages/search` | Query/matching/ranking, index build and restoration, search document formats, resource validation, provider cache and fallback. Data supplies game-content projections and admission |
+
+</details>
+
+<details>
+<summary>Wiki, Tavern, publishing and notifications</summary>
+
+| Workspace | Ownership |
+| --- | --- |
+| `packages/tavern-runtime`<br>`packages/terms-widget`<br>`packages/character-creator` | Tavern host runtime, Term Widget and Vue character creator. Scripts binds and delivers them |
+| `packages/applause`<br>`packages/sharing`<br>`packages/publishing` | Applause (including its HTTP handlers and the Wiki embed client), share links, landing and OG images, and Markdown/agent publishing and knowledge search. Wiki composes them |
+| `packages/world-map` | World map location selector: the atlas of lands, places and distances taken from the latest lore, its artwork and the `WorldMap` UI. The Wiki's version galleries filter characters with it |
+| `packages/term-popover` | Term popover element, its host mounting and the term-linking Markdown section shared by the Wiki and the Term Widget. Content keeps the term models and matching |
+| `packages/notifications` | Notification contracts, Worker backend, notification center UI and notification management (HTTP adapter, page, form and client). Wiki and Workshop mount the center |
+| `packages/wiki-authoring` | Reads current selections, projects Datasets and the catalog into Workers KV and retains keys. See the [Wiki Datasets design](./wiki-datasets-and-workshop-publishing.md) |
+| `packages/ip-badge` | IP badge request interpretation, address normalization, SVG construction and failure diagnostics. Check IP binds its route |
+
+</details>
+
+<details>
+<summary>Workshop authoring, review and publication</summary>
+
+| Workspace | Ownership |
+| --- | --- |
+| `packages/editor` | Draft changes, read models, queries, commands and repositories. Dashboard, creation flow, editor workbench, reusable components and local checks. Workshop binds the validation catalog |
+| `packages/previewer` | Workshop local configuration preview including models, Worker runtime, graph UI, the Rust/WASM resolver, and the preview session, panel and Tavern client. Workshop composes auth, Registry bytes and the configured Worker |
+| `packages/validation` | Workshop validation snapshots, rules, report settlement and trusted catalog acquisition. Workshop binds the Workflow |
+| `packages/review` | Workshop review contracts, diff and baseline reads, queue and submission reads, the atomic decision and publication admission, and review views. Workshop binds the validation catalog and Publication starter |
+| `packages/script-review` | Advisory analysis, attempt admission, failures and private reports. The workflow runs JS-X-Ray, webcrack, classification and Agent review. Review pages display the results |
+| `packages/agent-runtime` | Script Review and Wiki summaries share conversation correction, turn restarts, model retries, settings, Agent SDK publication and sandbox contracts. Workshop binds Cloudflare |
+| `packages/publication` | Release models, repositories, fenced artifact and asset execution, retries, recovery, cleanup and Workflow steps. Workshop binds signing keys, Blob and image verification |
+| `packages/registry` | Workshop Registry contracts and presentation, verified consumer client, materialized reads, private downloads, rankings, snapshot publication and browsing/release views. Workshop binds the configured origin and keys, Queue, CDN purge and HTTP adapters |
+| `packages/release-presentation` | Registry and Review share Markdown, README views, galleries, badges, themes, script details, inventory, source pagers, labels and styles. Editor reuses opening fields and tags. Script Review reuses safe Markdown |
+| `packages/assets`<br>`packages/blob` | Workshop upload/attachment/normalization/maintenance operations, and the object-storage layout, ports and R2 configuration. Workshop binds the R2 buckets |
+
+</details>
+
+<details>
+<summary>Workshop client, access and administration</summary>
+
+| Workspace | Ownership |
+| --- | --- |
+| `packages/workshop-client` | Workshop scoped data plane, browser JSON contract, auth/embed coordination, route failure reporting, the access gate's state views and shell views receiving App navigation, search and notification slots |
+| `packages/workshop-governance` | Workshop identity/RBAC, access policy and moderation, which other capabilities authorize against. It renders nothing |
+| `packages/workshop-administration` | Workshop administration console including management frame and views, contracts, routes and administration server operations over Governance's policy. Workshop composes Registry, Assets and Publication operations |
+| `packages/database` | Workshop PostgreSQL schema, migration history, executor/transaction mechanisms, cleanup outbox, lineage tooling and the PGlite test harness. Workshop binds the connection and operator commands |
+
+</details>
+
+<details>
+<summary>Shared UI, embedding and browser tools</summary>
+
+| Workspace | Ownership |
+| --- | --- |
+| `packages/ui`<br>`packages/config` | Shared design tokens, UI primitives and engineering configuration. See the [design system](./design-system.md) |
+| `packages/i18n` | Shared English/Chinese locale and message primitives |
+| `packages/modal` | Shared content-detail frame, media, portrait controls, mobile cover and the iframe frame host, status view and lifecycle bridge over Embed's protocol. Concrete routes, data and authorization remain with their owners |
+| `packages/embed` | React-free iframe message and theme protocol and business-free host-embedding mechanisms. Depends on Schema alone |
+| `packages/webmcp` | Progressive browser WebMCP tool registration and cleanup with owning Zod input decoding |
+
+</details>
+
+<details>
+<summary>Authentication, networking, storage and diagnostics</summary>
+
+| Workspace | Ownership |
+| --- | --- |
+| `packages/auth` | Browser contracts, coordinator, external-auth bridge and consumer-subject key. Session, principal and DPoP verification. Wiki issuer and consumer, Discord OAuth, grants, Redis repositories and Auth client |
+| `packages/redis` | Redis REST configuration, Upstash clients, the shared site request quota, command contracts, Lua rendering and deadlines |
+| `packages/cache` | Disposable JSON cache contracts and Cloudflare Cache API storage. Capabilities own keys, schemas, freshness and failure policy |
+| `packages/http` | Delivery-neutral request mechanisms including bounded bodies, strict JSON bodies, origin parsing and browser-write attestation over the origins a delivery trusts |
+| `packages/crypto` | Reusable SHA-256, Ed25519 verification and signing, and native P-256 operations with their native or fallback selection. See [compatibility](./compatibility.md#cryptography-ownership) |
+| `packages/cloudflare-waf` | Shared Cloudflare WAF fingerprinting, rule planning, client and phase synchronization |
+| `packages/effect-kit` | Promise and callback runners preserve failure identity, spans and cancellation. Reporters flatten `Cause`. Also owns scoped DOM listeners, timed React work, `TimerPort` and virtual clocks. See [writing code with Effect](../development/effect.md) |
+| `packages/monitoring` | Health, readiness, Bearer checks and browser Sentry policy. Failure IDs, headers, Ray IDs, `daoyuan.*` tags, request context, tracing and failure phases. Apps read the environment |
+| `packages/workshop-observability` | Workshop failure contract, sanitization, consented browser failure channel and server failure logging. Workshop binds the Sentry SDK, and Workshop Client holds the route error screen's reporting hook |
+| `packages/wiki-observability` | Wiki server failure logging and request-error records, consented browser failure channel, route failure reporting and Sentry event sanitizer. Wiki binds the Sentry SDK |
+
+</details>
+
+<details>
+<summary>Source files and generated data</summary>
+
+| Data | Path |
+| --- | --- |
+| [Exact cards and provenance](../../packages/data/data/cards/README.md) | `packages/data/data/cards/<coreVersion>/source.json` |
+| Wiki series | `packages/data/data/catalog/versions/<version>/{term-summaries.json,images.json,cover.png}` |
+| Shared catalog inputs | `packages/data/data/catalog/{character-overrides.json,extraction-settings.json,image-assets.json}` |
+| Permanent applause identity | `packages/content/src/character/registry/character-registry.json` |
+| Generated catalog, the source of the builtin Wiki Datasets | `packages/data/generated/catalog/<version>` |
+| Public registry | `packages/data/generated/public/applause-character-registry.json` |
+| Ignored Scripts assets | `apps/scripts/public/scripts/<channel>/latest` |
+
+</details>
 
 ## 7. Auth
 
@@ -277,7 +394,7 @@ Game version definitions in Content alone own exact core identity/capability; so
 
 Use `pnpm dev` (`daoyuan dev start`) for all Cloudflare zones, or `daoyuan dev start --zone <zone>` for focused zones. Reuse matching listeners first. `daoyuan dev start` runs a non-deployed launcher (`tooling/dev/run-development.ts`) that composes zone environment and forwards to Turbo; `DAOYUAN_DEV_PORT_OFFSET` shifts all zone/inspector ports and local origins so a second worktree can run concurrently. Cloudflare development wrappers invoke the Vite development CLI with `--host` at the same configured ports/environment; vinext supplies framework runtime through Vite rather than the retired vinext `--hostname` option. Zone topology is unchanged. The root `build` defaults to Cloudflare; `build:cloudflare` validates the active target.
 
-The README's [builds and validation](../../README.md#builds-and-validation) section owns the `check`, `check:affected`, `check:related` and `check:ci` mechanics. Type-aware checks include tests through `tsconfig.test.json` where production configs exclude them. Root checks keep tooling/E2E in ordinary owned Turbo tasks. Capability behavior suites and dedicated browser fixtures live with their package under `e2e`; Workshop retains multi-capability composition and runtime fixtures, while root `e2e` retains App acceptance and cross-zone flows. `@daoyuan/config/testing/browser-fixture` owns the shared static React server and CSS compiler. Package browser fixtures may import their own private source without adding production exports; cross-workspace imports still use explicit exports.
+The [builds and validation](../development/verification.md) section owns the `check`, `check:affected`, `check:related` and `check:ci` mechanics. Type-aware checks include tests through `tsconfig.test.json` where production configs exclude them. Root checks keep tooling/E2E in ordinary owned Turbo tasks. Capability behavior suites and dedicated browser fixtures live with their package under `e2e`; Workshop retains multi-capability composition and runtime fixtures, while root `e2e` retains App acceptance and cross-zone flows. `@daoyuan/config/testing/browser-fixture` owns the shared static React server and CSS compiler. Package browser fixtures may import their own private source without adding production exports; cross-workspace imports still use explicit exports.
 
 Dev, release, publish, remote synchronization, migrations, and real-provider tests are never cached. Deterministic build/data/script/typecheck/lint/unit/validation can be cached. Ordinary builds use commit timestamp or `SOURCE_DATE_EPOCH`; only explicit release uses wall-clock identity. Transit excludes stylesheets (`src/**/*.css`, CSS modules included): TypeScript types them through ambient wildcard declarations, no lint rule reads them, and Vitest replaces each with an empty module or a class-name proxy keyed by file name, so a stylesheet edit reruns typecheck, lint and unit tests only in its owner. A no-op `stylesheets` chain (`dependsOn: ["^stylesheets"]`) carries them instead; `build:cloudflare:compile` and every browser suite whose fixtures load stylesheets depend on it, and scriptless `^build` nodes hash them for App builds. Graph validation fails on an imported stylesheet that does not exist, because Vite and esbuild in dependent suites still resolve it. Wiki's built-cache suite (`test:built-cache`, run by `pnpm test:e2e:wiki-built-cache` in the full gate) depends on `build:cloudflare:compile`, the compilation Workers Builds runs: that task's hash carries the Worker's sources, stylesheets, environment files and `CLOUDFLARE_ENV`, and the suite hashes its runner, its Workshop Dataset fixture and the root Playwright spec and configuration it runs, so preview and default-target artifacts never share a cache entry.
 

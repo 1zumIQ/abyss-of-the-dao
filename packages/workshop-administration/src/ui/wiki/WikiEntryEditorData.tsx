@@ -435,7 +435,7 @@ function WikiEntryEditor({
           </Field>
           <div className="c-toolbar">
             <Button disabled={pending || stale} type="submit">
-              {pending ? t('form.saving') : t('form.save')}
+              {pending ? t('form.saving') : t(view.head?.revision.visibility === 'hidden' ? 'form.saveHidden' : 'form.save')}
             </Button>
             {view.head === null ? null : (
               <Button

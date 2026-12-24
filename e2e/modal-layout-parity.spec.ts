@@ -299,8 +299,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 390, height: 720 }
         await workshop.getByRole('button', { name: "image 2" }).click();
         await expect(workshop.getByRole('button', { name: "image 2" })).toHaveAttribute('aria-pressed', 'true');
         // Both surfaces draw the one Lore layout: the read toggle opens the body under the artwork strip.
-        await expect(wiki.getByRole('button', { name: 'Read entry' })).toBeVisible();
-        await workshop.getByRole('button', { name: 'Read entry' }).click();
+        await expect(wiki.getByRole('button', { name: modalMessages.en.readEntry })).toBeVisible();
+        await workshop.getByRole('button', { name: modalMessages.en.readEntry }).click();
       } else {
         // The Lore dialog rises in; compare the settled frames.
         await settleAnimations(page);
@@ -309,7 +309,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 390, height: 720 }
         const actual = (await workshop.boundingBox())!;
         expect(actual.width).toBeCloseTo(baseline.width, 0);
         expect(actual.height).toBeCloseTo(baseline.height, 0);
-        await expect(workshop.getByRole('button', { name: 'Read entry' })).toHaveCount(0);
+        await expect(workshop.getByRole('button', { name: modalMessages.en.readEntry })).toHaveCount(0);
       }
       await expect(workshop.getByRole('heading', { name: '正文起点' })).toBeVisible();
       inside((await wiki.boundingBox())!, viewport);

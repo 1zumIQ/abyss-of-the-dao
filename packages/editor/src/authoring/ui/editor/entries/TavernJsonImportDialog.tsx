@@ -455,7 +455,7 @@ function TavernJsonImportReview({
     ['all', translateCopy("tavernimport.filterAll"), rows.length],
     ['ready', translateCopy("tavernimport.statusReady"), counts.ready],
     ['converted', translateCopy("tavernimport.statusConverted"), counts.converted],
-    ['not-imported', translateCopy("tavernimport.statusNotImported"), counts['not-imported']],
+    ['not-imported', translateCopy("tavernimport.statusBlocked"), counts['not-imported']],
   ];
   const replace = mode === 'replace';
   const replacesScripts = existingEntries.some(({ type }) => editorEntryKind(type).requiresScriptEditing);
@@ -560,7 +560,7 @@ function TavernJsonImportRows({ rows }: Readonly<{ rows: readonly TavernImportRo
   const statusLabel = {
     ready: translateCopy("tavernimport.statusReady"),
     converted: translateCopy("tavernimport.statusConverted"),
-    'not-imported': translateCopy("tavernimport.statusNotImported"),
+    'not-imported': translateCopy("tavernimport.statusBlocked"),
   } as const;
 
   return (

@@ -1,13 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  AUTH_POPUP_MESSAGE_TYPE,
+  AUTH_REDIRECT_RESULT_TYPE,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
 import {
   AUTHENTICATED_SESSION,
   REPLACEMENT_SESSION,
-  REQUEST_ID,
   UNAUTHENTICATED_SESSION,
   createHarness,
     persistentDpopState,
@@ -261,13 +260,13 @@ describe('browser Auth facade session reads and logout', () => {
     });
   });
 
-  it('cancels popup confirmation without Storage Access and ignores its late response', async () => {
+  it('cancels a session confirmation and ignores its late response', async () => {
     const harness = createHarness();
-    harness.answerStorageAccess({ attempted: true, granted: false });
+    harness.signOut();
     const { facade, results } = startFacade(harness, 'wiki-iframe', { adoptGrantedStorageAccessOnStart: false });
-    facade.startLogin('prompt'); await settle();
-    facade.continueLogin(); await settle();
+    facade.startLogin('prompt', { returnTo: '/embed/applause' }); await settle();
     const pending = harness.hold('session');
+    facade.continueLogin();
     await advance(500);
     expect(facade.getSnapshot().status).toBe('loading');
     facade.cancelLogin();
@@ -303,8 +302,7 @@ describe('browser Auth facade session reads and logout', () => {
   it('restores a validated redirect result without an eager anonymous session read', async () => {
     const harness = createHarness();
     harness.setStoredResult({
-      type: AUTH_POPUP_MESSAGE_TYPE,
-      requestId: REQUEST_ID,
+      type: AUTH_REDIRECT_RESULT_TYPE,
       ok: true,
       surface: 'settings',
     });
@@ -324,8 +322,7 @@ describe('browser Auth facade session reads and logout', () => {
   it('bounds a stalled restored redirect confirmation and ignores its late result', async () => {
     const harness = createHarness();
     harness.setStoredResult({
-      type: AUTH_POPUP_MESSAGE_TYPE,
-      requestId: REQUEST_ID,
+      type: AUTH_REDIRECT_RESULT_TYPE,
       ok: true,
       surface: 'settings',
     });
@@ -353,8 +350,7 @@ describe('browser Auth facade session reads and logout', () => {
   it('keeps a newer session refresh alive when restored confirmation times out', async () => {
     const harness = createHarness();
     harness.setStoredResult({
-      type: AUTH_POPUP_MESSAGE_TYPE,
-      requestId: REQUEST_ID,
+      type: AUTH_REDIRECT_RESULT_TYPE,
       ok: true,
       surface: 'settings',
     });
@@ -383,7 +379,7 @@ describe('browser Auth facade session reads and logout', () => {
   it.each(['read', 'clear'] as const)(
     'ends loading without committing when restored confirmation times out during DPoP %s', async (stage) => {
       const harness = createHarness();
-      harness.setStoredResult({ type: AUTH_POPUP_MESSAGE_TYPE, requestId: REQUEST_ID, ok: true, surface: 'settings' });
+      harness.setStoredResult({ type: AUTH_REDIRECT_RESULT_TYPE, ok: true, surface: 'settings' });
       if (stage === 'clear') harness.setDpopState(persistentDpopState());
       const read = stage === 'read' ? harness.hold('dpop-read') : undefined;
       const clear = stage === 'clear' ? harness.hold('dpop-clear') : undefined;
@@ -476,7 +472,7 @@ describe('browser Auth facade session reads and logout', () => {
 
   it('syncs a completed DPoP clear after retry without committing the old session', async () => {
     const harness = createHarness();
-    harness.setStoredResult({ type: AUTH_POPUP_MESSAGE_TYPE, requestId: REQUEST_ID, ok: true, surface: 'settings' });
+    harness.setStoredResult({ type: AUTH_REDIRECT_RESULT_TYPE, ok: true, surface: 'settings' });
     const original = persistentDpopState();
     const cleared = { ...original, generation: '00000000-0000-4000-8000-000000000003', credential: null };
     harness.setDpopState(original);
@@ -568,29 +564,10 @@ describe('browser Auth facade session reads and logout', () => {
     expect(facade.getSnapshot().consumerAuthorizations).toEqual([]);
   });
 
-  it('stops polled embed adoption when its login is cancelled', async () => {
-    const harness = createHarness();
-    harness.answerStorageAccess({ attempted: true, granted: true });
-    const { facade } = startFacade(harness, 'wiki-iframe', { adoptGrantedStorageAccessOnStart: false });
-    facade.startLogin('prompt');
-    await settle();
-    const visibleSession = harness.hold('session');
-    harness.popup.closed = true;
-    await advance(500);
-    expect(harness.requests('embed-sync')).toEqual([]);
-
-    facade.cancelLogin();
-    visibleSession.resolve(success(AUTHENTICATED_SESSION));
-    await settle();
-
-    expect(harness.requests('embed-sync')).toEqual([]);
-  });
-
   it('confirms a restored redirect that completes within its bound', async () => {
     const harness = createHarness();
     harness.setStoredResult({
-      type: AUTH_POPUP_MESSAGE_TYPE,
-      requestId: REQUEST_ID,
+      type: AUTH_REDIRECT_RESULT_TYPE,
       ok: true,
       surface: 'settings',
     });

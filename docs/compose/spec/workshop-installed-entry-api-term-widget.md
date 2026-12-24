@@ -28,6 +28,6 @@ Merge overlay and Wiki into one synchronous matcher. Replace that matcher and st
 
 ## Embedded access gate
 
-Denied exact Workshop embed documents render a dedicated gate using the same `EmbedModalBridge`. It sends ready/route-change before presenting unauthenticated, denied or provider-unavailable outcomes. Login/account switching reuses BrowserAuth popup/Tavern relay and refreshes the original safe URL after session changes; unavailable offers honest same-URL retry. Ordinary pages retain their ordinary gate. Preserve auth, cookies, CSP, sandbox, origin checks, noindex and integrity/withdrawn-release 404 behavior.
+Denied exact Workshop embed documents render a dedicated gate using the same `EmbedModalBridge`. It sends ready/route-change before presenting unauthenticated, denied or provider-unavailable outcomes. Login/account switching reuses the bound BrowserAuth sign-in and refreshes the original safe URL after session changes; unavailable offers honest same-URL retry. Ordinary pages retain their ordinary gate. Preserve auth, cookies, CSP, sandbox, origin checks, noindex and integrity/withdrawn-release 404 behavior.
 
 Verify actual public API, generation outcomes, same-revision no-ops, late API/results, matcher alternatives, safe-origin canonical links, real embed handshake and access recovery. Dependency graphs must keep broad host/artifact contracts out of term runtime. Shared UI and existing safety checks remain the owners.

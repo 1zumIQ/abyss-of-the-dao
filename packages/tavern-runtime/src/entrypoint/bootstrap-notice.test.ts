@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { tavernText } from '../messages';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { brandWorkshopTavernFailure } from '../host-operations/errors';
@@ -11,7 +12,7 @@ const reference = { failureId: '0123456789abcdef0123456789abcdef', releaseId: '2
 
 function notice(failure: unknown) {
   const error = vi.fn();
-  showWorkshopBootstrapFailure({ toastr: { error } } as unknown as Window, failure, reference);
+  showWorkshopBootstrapFailure({ toastr: { error, warning: error } } as unknown as Window, failure, reference);
   return error.mock.calls[0]!;
 }
 
@@ -34,8 +35,8 @@ function frameOnTavernPage(writeText: (text: string) => Promise<void>) {
 describe('Workshop bootstrap failure notice', () => {
   it('offers an escalation for unknown errors without exposing arbitrary payloads', () => {
     const [message, title, options] = notice(new TypeError('<private error payload>'));
-    expect(title).toContain('startup error');
-    expect(message).toContain('still fails');
+    expect(title).toBe(tavernText('Workshop startup error'));
+    expect(options.onclick).toEqual(expect.any(Function));
     expect(message).toContain(reference.failureId);
     expect(message).not.toContain('private error payload');
     expect(options).toMatchObject({ timeOut: 0, closeButton: true, escapeHtml: true });
@@ -43,44 +44,50 @@ describe('Workshop bootstrap failure notice', () => {
 
   it('asks for a refresh or restart for a recognized legacy runtime', () => {
     const [message, title] = notice(new WorkshopRuntimeAdmissionError('legacy'));
-    expect(title).toContain('update available');
-    expect(message).toContain('Refresh or restart Tavern');
-    expect(message).toContain('disable older Workshop scripts');
+    expect(title).toBe(tavernText('Workshop needs a page refresh'));
+    expect(message).toContain(tavernText("This page is running an older Workshop version. Save your edits and refresh the Tavern page. If this notice returns, check for enabled older scripts."));
+    expect(message).not.toContain(reference.failureId);
   });
 
   it('explains update or mismatch first and asks to keep one script only if it returns', () => {
     const [message, title] = notice(new WorkshopRuntimeAdmissionError('different-release'));
-    expect(title).toContain('update detected');
-    expect(message).toContain('Refresh or restart Tavern');
-    expect(message).toContain('keep only one Workshop script enabled');
+    expect(title).toBe(tavernText('Workshop version conflict'));
+    expect(message).not.toContain(reference.failureId);
+    expect(message).toContain(tavernText("The startup script and loaded Workshop have different versions. Check global and character scripts, keep the intended version and channel, save your work, and refresh the Tavern page."));
+  });
+
+  it('waits for an in-flight mutation instead of prompting a refresh', () => {
+    const [message, , options] = notice(new WorkshopRuntimeAdmissionError('disposing'));
+    expect(message).toContain(tavernText("Workshop has not finished cleaning up. Save your edits, refresh the Tavern page, and reopen Workshop."));
+    expect(options).not.toHaveProperty('onclick');
   });
 
   it('does not infer a known diagnosis from an arbitrary error message', () => {
     const [, title] = notice(new Error('JS-Slash-Runner initializeGlobal is unavailable'));
-    expect(title).toContain('startup error');
+    expect(title).toBe(tavernText('Workshop startup error'));
   });
 
-  it('names the missing interface and its restore path for capability failures', () => {
+  it('keeps the interface name out of the recovery instructions', () => {
     const [message, title] = notice(new WorkshopBootstrapError(
       'host-api-missing',
       'JS-Slash-Runner capability is missing: getCurrentCharacterId',
       'getCurrentCharacterId',
     ));
-    expect(title).toContain('Tavern features unavailable');
-    expect(message).toContain('getCurrentCharacterId');
-    expect(message).toContain('Tavern Helper');
-    expect(message).toContain(reference.failureId);
+    expect(title).toBe(tavernText('Incomplete Tavern API'));
+    expect(message).not.toContain('getCurrentCharacterId');
+    expect(message).toContain(tavernText("Tavern is missing the “{capability}” API required by Workshop. Update Tavern Helper to a supported version. If this continues, check Tavern compatibility. Save your work and refresh the Tavern page to retry."));
+    expect(message).not.toContain(reference.failureId);
   });
 
-  it('names the missing browser features and points to a browser update', () => {
+  it('keeps browser API names in the copied report', () => {
     const [message, title] = notice(new WorkshopBootstrapError(
       'browser-capabilities-missing',
       'Browser lacks features required by Workshop: structuredClone, MessageChannel',
       'structuredClone, MessageChannel',
     ));
-    expect(title).toContain('Browser not supported');
-    expect(message).toContain('structuredClone, MessageChannel');
-    expect(message).toContain('Update it');
+    expect(title).toBe(tavernText('Browser not supported'));
+    expect(message).not.toContain('structuredClone');
+    expect(message).toContain(tavernText("This browser or WebView lacks features required by Workshop: {capability}. Update it or open Tavern in another browser."));
   });
 
   it('renders a capability failure without the template placeholder when the name is absent', () => {
@@ -102,7 +109,7 @@ describe('Workshop bootstrap failure notice', () => {
     const futureReleaseError = new Error('Workshop runtime requires a newer loader');
     brandWorkshopTavernFailure(futureReleaseError, 'future-reason');
     const [message, title] = notice(futureReleaseError);
-    expect(title).toContain('startup error');
+    expect(title).toBe(tavernText('Workshop startup error'));
     expect(message).not.toContain('future-reason');
   });
 

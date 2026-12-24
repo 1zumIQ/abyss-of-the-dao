@@ -94,12 +94,7 @@ export function CatalogAccountSettingsDialog({
         } : undefined}
         connected={hasApplauseAuthorization}
         error={settings.error}
-        notice={settings.notice}
         loginPending={settings.loginPending}
-        loginContinuation={settings.continuation ? {
-          label: settings.continuation === 'authorize' ? t('continueLogin') : t('continueAfterAuthorization'),
-          onContinue: settings.onContinueLogin,
-        } : undefined}
         onLogin={settings.onLogin}
         onLogout={settings.onLogout}
         logoutPending={settings.logoutPending}

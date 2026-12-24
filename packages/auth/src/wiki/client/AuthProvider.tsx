@@ -62,30 +62,30 @@ export type AuthNotice = {
   tone: 'info' | 'success' | 'error';
 };
 
-type AuthLoginDialogRenderProps = {
-  loginPending: boolean;
-  continuation?: BrowserAuthSnapshot['flow']['continuation'];
-  onContinueLogin(): void;
-};
-
-export type AuthSettingsDialogRenderProps = AuthLoginDialogRenderProps & {
+export type AuthSettingsDialogRenderProps = {
   open: boolean;
   onOpenChange(open: boolean): void;
   status: AuthStatus;
   session?: Extract<AuthSessionResponse, { authenticated: true }>;
   consumerAuthorizations: readonly BrowserConsumerAuthorization[];
   error?: string;
-  notice?: string;
+  loginPending: boolean;
   logoutPending: boolean;
   logoutFailed: boolean;
   onLogin(): void;
   onLogout(): void;
 };
 
-type AuthPromptDialogRenderProps = AuthLoginDialogRenderProps & {
+type AuthPromptDialogRenderProps = {
+  loginPending: boolean;
+  /** What the click that a sign-in in an embed waits for will do. */
+  continuation?: BrowserAuthSnapshot['flow']['continuation'];
+  onContinueLogin(): void;
   state: AuthPromptState;
   consumerPolicyId?: ConsumerPolicyId;
   onOpenChange(open: boolean): void;
+  /** The user accepted the terms, or took that back, before signing in. */
+  onLegalAcceptedChange(accepted: boolean): void;
   onLogin(): void;
 };
 
@@ -429,11 +429,6 @@ export function AuthProvider({
   ]);
 
   const loginPending = isBrowserAuthLoginPending(snapshot.flow);
-  const loginFlow = {
-    loginPending,
-    continuation: snapshot.flow.continuation,
-    onContinueLogin: () => facade.continueLogin(),
-  };
 
   const promptState: AuthPromptState = {
     open: prompt.open,
@@ -455,8 +450,7 @@ export function AuthProvider({
                 if (!open) facade.cancelLogin();
                 setSettingsOpen(open);
               },
-              ...loginFlow,
-              notice: snapshot.flow.noticeKey ? getAuthMessage(snapshot.flow.noticeKey, locale) : undefined,
+              loginPending,
               status,
               consumerAuthorizations: snapshot.consumerAuthorizations,
               logoutPending,
@@ -471,7 +465,9 @@ export function AuthProvider({
             },
           } : {})}
           prompt={{
-            ...loginFlow,
+            loginPending,
+            continuation: snapshot.flow.continuation,
+            onContinueLogin: () => facade.continueLogin(),
             state: promptState,
             consumerPolicyId: prompt.consumerPolicyId,
             onOpenChange: (open) => {
@@ -481,6 +477,10 @@ export function AuthProvider({
               }
               dismissPrompt();
               if (isEmbed) onPromptDismiss?.();
+            },
+            onLegalAcceptedChange: (accepted) => {
+              if (accepted) facade.prepareLogin('prompt');
+              else facade.cancelLogin();
             },
             onLogin: () => startDiscordLogin('prompt'),
           }}

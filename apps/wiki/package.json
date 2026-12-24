@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./testing/messages": "./tooling/testing/messages.ts"
+  },
   "scripts": {
     "dev": "pnpm dev:cloudflare",
     "predev:cloudflare": "pnpm verify:vinext-patches && DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare pnpm sync:catalog-public && pnpm seed:wiki-datasets",

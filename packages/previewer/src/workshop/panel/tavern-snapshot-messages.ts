@@ -1,3 +1,5 @@
+'use client';
+
 import { defineMessages } from '@daoyuan/i18n/core';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 
@@ -9,7 +11,7 @@ export const tavernSnapshotMessages = defineMessages({
     'diff.summary.none': 'No changes',
     'diff.summary.counts': '{adjustments} adjustments, {entries} entries',
     writing_to_sillytavern_keep_tavern_open: "Saving; keep Tavern open",
-    copy_failure_details: "Copy failure details",
+    copy_failure_details: "Copy diagnostics",
     verifying_sillytavern_write_results: "Verifying",
     rechecking_local_state: "Rechecking",
     reading: "Reading",
@@ -35,7 +37,7 @@ export const tavernSnapshotMessages = defineMessages({
     'diff.summary.none': '暂无调整',
     'diff.summary.counts': '{adjustments} 项调整，{entries} 个条目',
     writing_to_sillytavern_keep_tavern_open: "保存中，请保持酒馆开启",
-    copy_failure_details: "复制失败详情",
+    copy_failure_details: "复制诊断信息",
     verifying_sillytavern_write_results: "核对中",
     rechecking_local_state: "重新检查中",
     reading: "读取中",

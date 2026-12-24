@@ -122,22 +122,3 @@ export const createRuntimeDpopAttemptRepository = () => attempts;
 export const createRuntimeDpopReplayPort = () => replay;
 export const admitWikiSiteRequest = () => Promise.resolve({ allowed: true as const });
 export const createRuntimeExternalEmbedAttemptRepository = () => externalAttempts;
-
-class MemoryEmbedGrantRepository {
-  private readonly grants = new Map<string, { token: string; expiresAt: number }>();
-
-  async storeOneTimeGrant(grant: string, token: string, seconds: number) {
-    if (this.grants.has(grant)) return false;
-    this.grants.set(grant, { token, expiresAt: Date.now() + seconds * 1_000 });
-    return true;
-  }
-
-  async consumeOneTimeGrant(grant: string) {
-    const value = this.grants.get(grant);
-    this.grants.delete(grant);
-    return value && value.expiresAt > Date.now() ? value.token : null;
-  }
-}
-
-const embedGrants = new MemoryEmbedGrantRepository();
-export const createRuntimeEmbedGrantRepository = () => embedGrants;

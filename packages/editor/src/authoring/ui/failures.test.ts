@@ -1,3 +1,6 @@
+import { translate } from '@daoyuan/i18n/core';
+import { WORKSHOP_RAW_IMAGE_MAX_BYTES } from '@daoyuan/domain/assets';
+import { messages } from './messages';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
@@ -166,27 +169,29 @@ describe('authoring failure send', () => {
 
 describe('authoring failure copy', () => {
   it.each([
-    ['IMAGE_EMPTY', /is empty/u, /不能为空/u],
-    ['IMAGE_TOO_LARGE', /10 MiB/u, /10 MiB/u],
-    ['IMAGE_CONTENT_UNSUPPORTED', /isn’t a JPEG, PNG, or WebP image/u, /文件不是 JPEG、PNG 或 WebP/u],
-    ['IMAGE_UNREADABLE', /Couldn’t read this file/u, /无法读取该文件/u],
-  ] as const)('retains English diagnostics and localized guidance for %s', (code, en, zh) => {
+    ['IMAGE_EMPTY', 'failure.imageEmpty'],
+    ['IMAGE_TOO_LARGE', 'failure.imageTooLarge'],
+    ['IMAGE_CONTENT_UNSUPPORTED', 'failure.imageContentUnsupported'],
+    ['IMAGE_UNREADABLE', 'failure.imageUnreadable'],
+  ] as const)('retains English diagnostics and localized guidance for %s', (code, key) => {
     const error = new WorkshopAuthoringValidationError(code);
-    expect(error.message).toMatch(en);
-    expect(presentWorkshopAuthoringFailure(error, undefined, 'en')).toMatch(en);
-    expect(presentWorkshopAuthoringFailure(error, undefined, 'zh')).toMatch(zh);
+    const params = { value1: WORKSHOP_RAW_IMAGE_MAX_BYTES / (1024 * 1024) };
+    expect(error.message).toBe(translate(messages, 'en', key, params));
+    for (const locale of ['en', 'zh'] as const) {
+      expect(presentWorkshopAuthoringFailure(error, undefined, locale)).toBe(translate(messages, locale, key, params));
+    }
   });
 
   it.each([
-    ['workflow_start_failed', /start/iu, /启动/u],
-    ['runner_input_invalid', /validate this draft version/iu, /校验当前草稿版本/u],
-    ['ruleset_integrity_failed', /couldn’t run right now/iu, /无法运行校验/u],
-    ['rule_execution_failed', /complete/iu, /完成/u],
-    ['rule_execution_timed_out', /timed out/iu, /超时/u],
-  ] as const)('localizes validation execution code %s without concatenating diagnostics', (code, en, zh) => {
-    expect(presentAuthoringValidationFailure(code, 'en')).toMatch(en);
-    expect(presentAuthoringValidationFailure(code, 'zh')).toMatch(zh);
-    expect(presentAuthoringValidationFailure(code, 'zh')).not.toContain(code);
+    ['workflow_start_failed', 'failure.validationWorkflowStart'],
+    ['runner_input_invalid', 'failure.validationRunnerInput'],
+    ['ruleset_integrity_failed', 'failure.validationRulesetIntegrity'],
+    ['rule_execution_failed', 'failure.validationRuleExecution'],
+    ['rule_execution_timed_out', 'failure.validationRuleTimedOut'],
+  ] as const)('localizes validation execution code %s without concatenating diagnostics', (code, key) => {
+    for (const locale of ['en', 'zh'] as const) {
+      expect(presentAuthoringValidationFailure(code, locale)).toBe(messages[locale][key]);
+    }
   });
 
   it.each(['future_execution_failure', 'constructor', '__proto__'])('gives unknown validation code %s localized fallback guidance', (code) => {
@@ -216,12 +221,9 @@ describe('authoring failure copy', () => {
   });
 
   // A mismatch can now only come from a stale page or a hand-made request, so it says to reload, not "unsupported type".
-  it.each([
-    ['en', /didn’t match its contents.*Reload/u],
-    ['zh', /与实际内容不一致.*重新加载/u],
-  ] as const)('tells a signature mismatch apart from an unsupported type in %s', (locale, copy) => {
+  it.each(['en', 'zh'] as const)('tells a signature mismatch apart from an unsupported type in %s', (locale) => {
     const mismatch = presentWorkshopAuthoringFailure(new WorkshopAuthoringApiError(415, 'SOURCE_MEDIA_TYPE_MISMATCH', 'private'), 'fallback', locale);
-    expect(mismatch).toMatch(copy);
+    expect(mismatch).toBe(messages[locale]['failure.imageTypeMismatch']);
     expect(mismatch).not.toBe(presentWorkshopAuthoringFailure(new WorkshopAuthoringApiError(415, 'SOURCE_MEDIA_TYPE_UNSUPPORTED', 'private'), 'fallback', locale));
   });
 

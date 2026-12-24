@@ -20,7 +20,7 @@ requested environment through deployment and acceptance without hand-assembling
 provider commands, writing ad-hoc verification scripts, or clicking through browser UI.
 Preview and Production are independent targets: Production delivery does not
 require deploying or accepting Preview. Reuse relevant existing verification and
-run the selected target's checks under the [release scope](../../../README.md#contributions-and-releases).
+run the selected target's checks under the [release scope](../../operations/releases.md).
 
 The CLI is the single entry point for development and agent work. It replaces,
 domain by domain, the operational scripts each App maintains today (`pnpm workshop:*`,
@@ -327,7 +327,7 @@ Still Planned:
 
 `--target` selects `preview` or `production`. Commands marked **Implemented** are
 registered; **Planned** commands are not. Until a Planned command lands, use the
-fallback named in this section, the [README](../../../README.md), or the owning
+fallback named in this section, the [release guide](../../operations/releases.md), or the owning
 runbook. Where none is documented, stop and ask the user rather than improvising a
 script, provider call or browser step. An unimplemented command is a usage error,
 not a `manual_required` result.
@@ -424,7 +424,7 @@ Used by CD and agents to coordinate, verify, and recover Cloudflare Workers Buil
   daoyuan deploy trigger --target preview|production --worker wiki|workshop|check-ip|notifications [--commit <sha>]
   ```
 
-  The README's direct deploy scripts are remote writes that need explicit
+  The [direct deploy scripts](../../operations/releases.md#worker-deployments) are remote writes that need explicit
   authorization per Worker and target.
 
 
@@ -1002,8 +1002,9 @@ resorting to temporary script creation:
 The [`daoyuan-cli` skill](../../../.agents/skills/daoyuan-cli/SKILL.md) helps agents
 discover and operate the CLI, interpret its envelope and recover from failures. It
 also points CLI development to the capability contracts in this specification.
-Delivery and verification requirements belong in the [README](../../../README.md)
-and owning runbooks; Creator publication belongs in its
+See the [release guide](../../operations/releases.md) and
+[verification guide](../../development/verification.md) for delivery requirements.
+Creator publication belongs in its
 [release runbook](../../operations/character-creator-release.md), game version work
 in the [maintenance guide](../../operations/maintenance.md), and Preview acceptance
 in its [skill](../../../.agents/skills/daoyuan-preview-acceptance/SKILL.md). This
@@ -1140,7 +1141,7 @@ validates.
 
 ## References
 
-- [Current commands and verification](../../../README.md).
+- [Operations CLI](../../operations/releases.md#operations-cli) and [verification](../../development/verification.md).
 - [Capability ownership](../../architecture/capability-package-boundaries.md).
 - [Current GitHub check workflow decision](../../decisions/2026-10-20-github-check-workflow.md).
 - [Creator build and release](../../operations/character-creator-release.md).

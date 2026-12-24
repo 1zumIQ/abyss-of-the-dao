@@ -46,7 +46,7 @@ describe('cookie auth fixture lifecycle', () => {
       const fixtures = [];
       try {
         for (const options of [{}, { consumer: 'wiki' }, { consumer: 'workshop', workshopReact: true }, {}]) {
-          fixtures.push(await startCookieAuthFixture(false, options));
+          fixtures.push(await startCookieAuthFixture(options));
         }
         const [cookie, dpop, workshop, repeatedCookie] = fixtures;
         assert.equal(new Set(fixtures.map(fixture => fixture.authOrigin)).size, fixtures.length);

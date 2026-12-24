@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { accountSettingsMessages } from '@daoyuan/ui/messages';
 import {
   act,
   fireEvent,
@@ -15,6 +16,7 @@ import {
   EXTERNAL_AUTH_HOST_SOURCE,
   discordAuthStartRequestCodec,
   decodeEmbedCookieProbeRequest,
+  decodeExternalAuthAttemptCreateRequest,
   decodeExternalAuthOpenRequest,
   encodeAuthSessionBroadcast,
   encodeExternalAuthAttemptCreateResponse,
@@ -22,6 +24,7 @@ import {
   encodeExternalAuthHostCapability,
   encodeEmbedCookieProbeResponse,
   getDaoyuanWikiLegalDocument,
+  type ExternalAuthAttemptCreateRequest,
 } from '@daoyuan/auth/contracts';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
@@ -77,12 +80,11 @@ const t = (key: keyof typeof messages.en, parameters?: MessageParameters, locale
 const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
   translate(uiMessages, 'en', key, parameters);
 
-/** Copy owned by @daoyuan/ui's account settings dialog, whose catalog isn't exported. */
 const accountCopy = {
-  account: 'Account',
-  settings: 'Settings',
-  signIn: 'Sign in with Discord',
-  signOut: 'Sign out',
+  account: accountSettingsMessages.en.account,
+  settings: accountSettingsMessages.en.settings,
+  signIn: translate(accountSettingsMessages, 'en', 'signIn', { provider: 'Discord' }),
+  signOut: accountSettingsMessages.en.logout,
 } as const;
 
 const legalDocument = getDaoyuanWikiLegalDocument('en');
@@ -185,7 +187,7 @@ function captureSubmittedStarts() {
   vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(function (this: HTMLFormElement) {
     expect(this.method).toBe('post');
     expect(new URL(this.action).pathname).toBe('/api/auth/discord/start');
-    expect(this.target).toBe('_blank');
+    expect(this.target).toBe('_self');
     const request = discordAuthStartRequestCodec.decode(JSON.parse(String(new FormData(this).get('request')))).data;
     if (!request) throw new Error('Expected a current Discord start form');
     requests.push(request);
@@ -196,25 +198,26 @@ function captureSubmittedStarts() {
 const EXTERNAL_ATTEMPT_ID = 'a'.repeat(32);
 const EXTERNAL_BRIDGE_ID = 'b'.repeat(32);
 
-function externalStartUrl() {
-  return `${window.location.origin}/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fworkshop%2Fconfigurations&attemptId=${EXTERNAL_ATTEMPT_ID}`;
+function externalStartUrl(returnTo = '/workshop/configurations') {
+  const query = new URLSearchParams({ surface: 'embed', mode: 'external', returnTo, attemptId: EXTERNAL_ATTEMPT_ID });
+  return `${window.location.origin}/api/auth/discord/start?${query}`;
 }
 
-function externalAttemptResponse() {
+function externalAttemptResponse(returnTo: string) {
   return Response.json(encodeExternalAuthAttemptCreateResponse({
     attemptId: EXTERNAL_ATTEMPT_ID,
     pollSecret: 's'.repeat(43),
     expiresAt: new Date(Date.now() + 300_000).toISOString(),
-    startUrl: externalStartUrl(),
+    startUrl: externalStartUrl(returnTo),
   }), { status: 201 });
 }
 
 /**
- * An embedded Wiki whose native Cookie probe answers `confirm` through
+ * A signed-out Wiki whose native Cookie probe answers `confirm` through
  * `confirmProbe`; the external attempt stays pending.
  */
-function embeddedCookieServer(confirmProbe: () => Response | Promise<Response>) {
-  const server = { confirmedProbes: 0 };
+function signedOutCookieServer(confirmProbe: () => Response | Promise<Response>) {
+  const server = { confirmedProbes: 0, attempts: [] as ExternalAuthAttemptCreateRequest[] };
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     if (String(input) === '/api/auth/session') {
       return sessionResponse({ authenticated: false, reason: 'cookie-missing' });
@@ -229,7 +232,12 @@ function embeddedCookieServer(confirmProbe: () => Response | Promise<Response>) 
         return confirmProbe();
       }
     }
-    if (String(input) === '/api/auth/embed/external/attempt') return externalAttemptResponse();
+    if (String(input) === '/api/auth/embed/external/attempt') {
+      const attempt = decodeExternalAuthAttemptCreateRequest(JSON.parse(String(init?.body)));
+      if (!attempt) throw new Error('Expected a current external attempt request');
+      server.attempts.push(attempt);
+      return externalAttemptResponse(attempt.returnTo);
+    }
     if (String(input) === '/api/auth/embed/external/attempt/result') {
       return Response.json(encodeExternalAuthAttemptResultResponse({ status: 'pending' }));
     }
@@ -570,8 +578,9 @@ describe('Header', () => {
         .toHaveAttribute('href', legalDocument.href);
     });
 
-    it('starts Discord sign-in with the current page as its return target', async () => {
+    it('signs in beside the current page and names it as the return target', async () => {
       const requests = captureSubmittedStarts();
+      const server = signedOutCookieServer(() => probeResponse({ operation: 'confirmed', cookieRoundTrip: 'available' }));
       await act(async () => { renderHeader(); });
       const navigation = await openMobileNavigation();
       fireEvent.click(within(navigation).getByRole('button', { name: t('workshopheader.settings') }));
@@ -580,14 +589,13 @@ describe('Header', () => {
       acceptLegalConsent();
       fireEvent.click(screen.getByRole('button', { name: accountCopy.signIn }));
 
-      expect(requests).toEqual([expect.objectContaining({
-        surface: 'settings',
-        mode: 'popup',
+      expect(await screen.findByRole('button', { name: t('workshopaccountsettingsdialog.continueDiscordSignIn') }))
+        .toBeEnabled();
+      expect(server.attempts).toEqual([{
         returnTo: '/workshop/configurations?entry=entry-1#details',
         legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-      })]);
-      expect(screen.getByRole('button', { name: t('workshopaccountsettingsdialog.authorizationCompleteContinue') }))
-        .toBeEnabled();
+      }]);
+      expect(requests).toEqual([]);
     });
   });
 
@@ -652,7 +660,7 @@ describe('Header', () => {
     }
 
     it('keeps host sign-in disabled until legal consent', async () => {
-      embeddedCookieServer(() => new Promise<Response>(() => undefined));
+      signedOutCookieServer(() => new Promise<Response>(() => undefined));
       await act(async () => { renderHeader(); });
       advertiseExternalHost();
       await openSettingsDialog();
@@ -662,7 +670,7 @@ describe('Header', () => {
 
     it('holds the external host closed while the Cookie probe is pending', async () => {
       const probeAnswered = vi.fn(() => new Promise<Response>(() => undefined));
-      embeddedCookieServer(probeAnswered);
+      signedOutCookieServer(probeAnswered);
 
       await startHostSignIn();
 
@@ -673,7 +681,7 @@ describe('Header', () => {
 
     it('opens the verified external host once the Cookie probe confirms', async () => {
       const requests = captureSubmittedStarts();
-      embeddedCookieServer(() => probeResponse({ operation: 'confirmed', cookieRoundTrip: 'available' }));
+      signedOutCookieServer(() => probeResponse({ operation: 'confirmed', cookieRoundTrip: 'available' }));
 
       await startHostSignIn();
 
@@ -688,7 +696,7 @@ describe('Header', () => {
     });
 
     it('refuses host sign-in and resets consent when the Cookie round trip is unavailable', async () => {
-      embeddedCookieServer(() => probeResponse({ operation: 'confirmed', cookieRoundTrip: 'unavailable' }));
+      signedOutCookieServer(() => probeResponse({ operation: 'confirmed', cookieRoundTrip: 'unavailable' }));
 
       await startHostSignIn();
 
@@ -704,7 +712,7 @@ describe('Header', () => {
     it('rechecks the Cookie with fresh consent on the next attempt', async () => {
       const requests = captureSubmittedStarts();
       let cookieRoundTrip: 'available' | 'unavailable' = 'unavailable';
-      const server = embeddedCookieServer(() => probeResponse({ operation: 'confirmed', cookieRoundTrip }));
+      const server = signedOutCookieServer(() => probeResponse({ operation: 'confirmed', cookieRoundTrip }));
       await startHostSignIn();
       await screen.findByRole('alert');
 

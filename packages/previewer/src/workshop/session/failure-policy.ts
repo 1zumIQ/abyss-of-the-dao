@@ -537,8 +537,7 @@ export function classifyWorkshopPreviewFailure(
     const reason = error.workerReason ?? 'plan-contract-invalid';
     const internal = reason === 'plan-contract-invalid';
     const next = internal ? null : workshopTavernApplyPlanRecoveryV1(reason);
-    // The notice names the same reason and subject as the preflight overlay,
-    // and offers a retry only when a new check can load what was missing.
+    // Keep identifiers in the copied diagnostics. Offer a recheck only for missing loadable evidence.
     const presentation = next === null
       ? withFailure(WORKSHOP_PREVIEW_UI_ERRORS.checkEngineFailed, {
         category: 'internal',
@@ -548,8 +547,6 @@ export function classifyWorkshopPreviewFailure(
         message: Object.freeze({
           kind: 'tavern-plan-rejection',
           reason,
-          packageId: error.subject?.packageId ?? null,
-          entryId: error.subject?.entryId ?? null,
           next,
         }),
       });

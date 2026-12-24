@@ -4,7 +4,7 @@ import { expectContainedHorizontally, expectNoPageOverflow } from '@daoyuan/conf
 import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
 import { WIKI_ENTRY_TEXT_LIMITS } from '@daoyuan/content/wiki-dataset/entry-content';
 import { uiMessages } from '@daoyuan/ui/messages';
-import { wikiLore } from './fixtures/app-copy';
+import { wikiGalleryState, wikiLore } from './fixtures/app-copy';
 import { copy } from './fixtures/copy';
 
 let fixture: StaticReactSpa;
@@ -30,7 +30,7 @@ test('gallery facets retain touch selections across tabs and restore focus on co
   const trigger = await openFilters(page);
   const sheet = page.getByRole('dialog', { name: 'Character filters', exact: true });
   await sheet.getByRole('tab', { name: 'Sect / faction', exact: true }).tap();
-  const search = sheet.getByRole('searchbox', { name: 'Find a sect or faction', exact: true });
+  const search = sheet.getByRole('searchbox', { name: wikiGalleryState('searchFactions'), exact: true });
   await search.fill('广寒宫');
   await sheet.getByRole('button', { name: '广寒宫', exact: true }).tap();
   await expect(search).toHaveValue('广寒宫');

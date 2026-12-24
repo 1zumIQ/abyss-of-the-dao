@@ -1374,6 +1374,12 @@ importers:
       '@daoyuan/modal':
         specifier: workspace:*
         version: link:../packages/modal
+      '@daoyuan/notifications':
+        specifier: workspace:*
+        version: link:../packages/notifications
+      '@daoyuan/previewer':
+        specifier: workspace:*
+        version: link:../packages/previewer
       '@daoyuan/registry':
         specifier: workspace:*
         version: link:../packages/registry
@@ -1389,9 +1395,21 @@ importers:
       '@daoyuan/term-popover':
         specifier: workspace:*
         version: link:../packages/term-popover
+      '@daoyuan/terms-widget':
+        specifier: workspace:*
+        version: link:../packages/terms-widget
       '@daoyuan/ui':
         specifier: workspace:*
         version: link:../packages/ui
+      '@daoyuan/wiki':
+        specifier: workspace:*
+        version: link:../apps/wiki
+      '@daoyuan/workshop':
+        specifier: workspace:*
+        version: link:../apps/workshop
+      '@daoyuan/workshop-client':
+        specifier: workspace:*
+        version: link:../packages/workshop-client
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.61.1

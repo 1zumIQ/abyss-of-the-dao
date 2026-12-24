@@ -1,5 +1,7 @@
 // @vitest-environment node
 
+import { messages as workshopCopy } from '@/features/workshop-dataset/messages';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
@@ -321,11 +323,11 @@ describe('Workshop list pages', () => {
 
   it('describe the lists and entries at their language addresses with a Markdown alternate', async () => {
     await expect(galleryMetadata(listParams)).resolves.toMatchObject({
-      title: 'Workshop characters - DaoYuan WIKI',
+      title: formatWikiTitle(workshopCopy.en.workshopCharacters),
       alternates: { canonical: '/vws/characters' },
     });
     await expect(loreListMetadata({ params: Promise.resolve({ locale: 'zh' }) })).resolves.toMatchObject({
-      title: '工坊设定 - DaoYuan WIKI',
+      title: formatWikiTitle(workshopCopy.zh.workshopLore),
       alternates: {
         canonical: '/zh/vws/lore',
         languages: { en: '/vws/lore', zh: '/zh/vws/lore', 'x-default': '/vws/lore' },
@@ -334,7 +336,7 @@ describe('Workshop list pages', () => {
 
     const character = await characterMetadata({ params: Promise.resolve({ locale: 'zh', entryId: workshopEntryUuid(1) }) });
     expect(character).toMatchObject({
-      title: 'Lin - Template Characters - DaoYuan WIKI',
+      title: formatWikiTitle('Lin', 'Template Characters'),
       description: 'A swordswoman of the sky city.',
       alternates: {
         canonical: `/zh/vws/characters/${workshopEntryUuid(1)}`,

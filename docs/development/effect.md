@@ -321,6 +321,6 @@ lists the rules and their baselines.
 A workspace that adds Effect declares `effect: catalog:` in its own
 `package.json` (and `@effect/vitest` as a development dependency when its
 tests use `it.effect`), then runs the rows of
-[checks by change](../../README.md#checks-by-change) that apply, including
+[checks by change](./verification.md#checks-by-change) that apply, including
 `pnpm validate:unused` and, for a Scripts bundle, a before-and-after size of
 the built artifact.

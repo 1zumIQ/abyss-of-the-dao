@@ -1,6 +1,6 @@
 # @daoyuan/database
 
-The root README's [repository structure](../../README.md#repository-structure) records this package's ownership.
+The [package inventory](../../docs/architecture/project-structure.md#package-inventory) records this package's ownership.
 
 ## Wire lineages
 

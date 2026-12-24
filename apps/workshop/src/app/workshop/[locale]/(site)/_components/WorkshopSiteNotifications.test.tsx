@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { diagnosticsMessages } from '@daoyuan/ui/messages';
 import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
 import { encodeAuthSessionResponse, type AuthSessionResponse } from '@daoyuan/auth/contracts';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
@@ -126,7 +127,7 @@ describe('Workshop notification center diagnostics', () => {
     vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }));
 
     await openCenter();
-    fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Copy diagnostics' }));
+    fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics }));
 
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledOnce());
     expect(writeText.mock.calls[0]?.[0]).toContain(failureId);

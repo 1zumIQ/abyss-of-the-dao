@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./ui/messages": "./src/ui/messages.ts",
     "./application": "./src/application/index.ts",
     "./build": "./src/build/index.ts",
     "./client/auth-events": "./src/client/auth-events.ts",

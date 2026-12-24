@@ -25,7 +25,7 @@ import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
-import { uiMessages } from '@daoyuan/ui/messages';
+import { accountSettingsMessages, diagnosticsMessages, errorReportingMessages, uiMessages } from '@daoyuan/ui/messages';
 
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 import { LoginAction } from './LoginAction';
@@ -39,20 +39,19 @@ const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
 const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
   translate(uiMessages, 'en', key, parameters);
 
-/** Copy owned by @daoyuan/ui's account settings and error reporting sections, whose catalogs aren't exported. */
 const settingsCopy = {
-  account: 'Account',
-  autoSendErrorReports: 'Auto-send error reports',
-  connected: 'Connected',
-  diagnostics: 'Diagnostics',
-  language: 'Language',
-  reportContents: /stack traces.*Tavern versions.*may be private/u,
-  reportingUnavailable: 'Error reporting unavailable',
-  retryLogout: 'Retry sign-out',
-  sections: 'Settings sections',
-  settingNotSaved: 'Couldn’t save setting',
-  signIn: 'Sign in with Discord',
-  signOut: 'Sign out',
+  account: accountSettingsMessages.en.account,
+  autoSendErrorReports: errorReportingMessages.en.automaticallySend,
+  connected: accountSettingsMessages.en.connected,
+  diagnostics: diagnosticsMessages.en.diagnostics,
+  language: accountSettingsMessages.en.language,
+  reportContents: errorReportingMessages.en.reportContents,
+  reportingUnavailable: errorReportingMessages.en.unavailable,
+  retryLogout: accountSettingsMessages.en.retryLogout,
+  sections: accountSettingsMessages.en.sections,
+  settingNotSaved: errorReportingMessages.en.notSaved,
+  signIn: translate(accountSettingsMessages, 'en', 'signIn', { provider: 'Discord' }),
+  signOut: accountSettingsMessages.en.logout,
 } as const;
 
 const legalTitle = getDaoyuanWikiLegalDocument('en').title;
@@ -176,7 +175,6 @@ function createSettingsFixture(
         kind: 'failure',
         failure: { kind: 'capability-unavailable', reason: 'cookie-roundtrip-missed' },
       }),
-      bootstrapEmbedSession: unexpected,
       synchronizeEmbedFallback: unexpected,
       createExternalAttempt: async (returnTo) => {
         if (!options.cookieRelay) return unexpected();
@@ -210,26 +208,15 @@ function createSettingsFixture(
     navigation: {
       currentOrigin: () => window.location.origin,
       currentReturnTo: () => '/workshop',
-      prefersRedirect: () => false,
-      createRequestId: () => 'r'.repeat(32),
+      createAttemptId: () => 'r'.repeat(32),
       submitLoginForm: unexpected,
       submitAuthAttempt: (href) => { navigatedUrls.push(href); return !options.navigationBlocked; },
-      popupSource: () => null,
-      closePopup: unexpected,
-      isPopupClosed: () => false,
-      isPopupSource: () => false,
       storePendingRedirect: unexpected,
       readStoredRedirectResult: () => null,
-      subscribeWindowMessages: subscribe,
-      subscribeResultChannel: subscribe,
     },
     storageAccess: {
       query: async () => false,
-      request: async (onResult) => {
-        const result = { attempted: false, granted: false };
-        onResult?.(result);
-        return result;
-      },
+      request: async () => ({ attempted: false, granted: false }),
     },
     externalBrowser: {
       currentCapability: () => null,
@@ -328,7 +315,7 @@ describe('Workshop account settings consumer authorization', () => {
       expect(start.searchParams.get('mode')).toBe('external');
     });
 
-    it('shows the relayed account without a popup confirmation', async () => {
+    it('shows the relayed account without another confirmation', async () => {
       const fixture = cookieRelayFixture();
       await startLogin();
 
@@ -382,15 +369,15 @@ describe('Workshop account settings consumer authorization', () => {
       return fixture;
     }
 
-    it('reports the blocked popup', async () => {
+    it('reports the blocked navigation', async () => {
       await failBlockedLogin();
 
-      expect(await screen.findByRole('alert')).toHaveTextContent(getAuthMessage('popupBlocked'));
+      expect(await screen.findByRole('alert')).toHaveTextContent(getAuthMessage('navigationUnavailable'));
     });
 
     it('offers a browser continuation that opens Workshop natively', async () => {
       const fixture = await failBlockedLogin();
-      await screen.findByText(getAuthMessage('popupBlocked'));
+      await screen.findByText(getAuthMessage('navigationUnavailable'));
 
       await openAccountError();
       const recovery = screen.getByRole('link', { name: t('workshoploginaction.continueUsingWorkshopInTheBrowser') });
@@ -559,7 +546,9 @@ describe('Workshop account settings consumer authorization', () => {
     expect(await screen.findByRole('button', { name: settingsCopy.signIn })).toBeInTheDocument();
     expect(screen.queryByText(settingsCopy.connected)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: settingsCopy.signOut })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(legalTitle, 'u') }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(legalTitle, 'u') }));
+    });
     expect(screen.getByRole('button', { name: settingsCopy.signIn })).toBeEnabled();
   });
 
@@ -655,7 +644,7 @@ describe('Workshop account settings consumer authorization', () => {
       const control = await openDiagnostics();
 
       expect(control).toHaveAttribute('aria-checked', 'false');
-      expect(control).toHaveAccessibleDescription(settingsCopy.reportContents);
+      expect(control).toHaveAccessibleDescription(expect.stringContaining(settingsCopy.reportContents));
     });
 
     it('keeps a signed-out user’s choice across sections', async () => {

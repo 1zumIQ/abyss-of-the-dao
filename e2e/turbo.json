@@ -8,6 +8,7 @@
       "inputs": [
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/playwright.config.ts",
+        "$TURBO_ROOT$/apps/{wiki,workshop}/tooling/testing/messages.ts",
         "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
         "$TURBO_ROOT$/packages/config/testing/{browser-fixture,browser-geometry,playwright}.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
@@ -17,6 +18,7 @@
       "inputs": [
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/playwright.config.ts",
+        "$TURBO_ROOT$/apps/{wiki,workshop}/tooling/testing/messages.ts",
         "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
         "$TURBO_ROOT$/packages/config/testing/{browser-fixture,browser-geometry,playwright}.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
@@ -258,6 +260,7 @@
         "modal-portrait-index-rail.spec.ts",
         "wiki-detail-long-values.spec.ts",
         "wiki-modal-overlays.spec.ts",
+        "$TURBO_ROOT$/apps/wiki/tooling/testing/messages.ts",
         "fixtures/app-copy.ts",
         "fixtures/copy.ts",
         "fixtures/mobile-controls/**",
@@ -341,7 +344,9 @@
         "wiki-scroll-navigation.spec.ts",
         "wiki-sidebar-reflow.spec.ts",
         "android/modal-display-analysis.ts",
+        "$TURBO_ROOT$/apps/wiki/tooling/testing/messages.ts",
         "fixtures/app-copy.ts",
+        "fixtures/copy.ts",
         "fixtures/settle.ts",
         "fixtures/weekly-rankings.ts",
         "fixtures/wiki-gallery-cards.ts",
@@ -403,6 +408,7 @@
         "gallery-modal-routing.spec.ts",
         "modal-background-identity.spec.ts",
         "modal-opening-layout.spec.ts",
+        "$TURBO_ROOT$/apps/wiki/tooling/testing/messages.ts",
         "fixtures/app-copy.ts",
         "fixtures/changelog.ts",
         "fixtures/copy.ts",
@@ -541,7 +547,8 @@
         "cross-zone/workshop-tavern.spec.ts",
         "locale-routing.spec.ts",
         "workshop-prefetch-budget.spec.ts",
-        "fixtures/app-copy.ts",
+        "$TURBO_ROOT$/apps/wiki/tooling/testing/messages.ts",
+        "$TURBO_ROOT$/apps/workshop/tooling/testing/messages.ts",
         "fixtures/copy.ts",
         "fixtures/host-document.ts",
         "fixtures/js-slash-runner-parent.ts",
@@ -560,7 +567,12 @@
       "outputs": []
     },
     "transit": {
-      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/config/testing/{browser-fixture,browser-geometry,playwright}.ts", "$TURBO_ROOT$/packages/config/development-ports.ts"],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/apps/wiki/tooling/testing/messages.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,browser-geometry,playwright}.ts",
+        "$TURBO_ROOT$/packages/config/development-ports.ts"
+      ],
       "dependsOn": [
         "$TURBO_EXTENDS$",
         "^testing"

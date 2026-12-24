@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./markdown/messages": "./src/markdown/messages.ts",
     "./element": "./src/element/index.ts",
     "./markdown": "./src/markdown/index.ts",
     "./markdown.css": "./src/markdown/markdown.css"

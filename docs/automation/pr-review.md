@@ -60,7 +60,7 @@ other affected paths and failure modes.
    and [writing tests](../development/writing-tests.md). Would the test fail
    with the original bug? Does a mock bypass the changed behavior? Check
    that rejected inputs still fail and that removed assertions have equivalent
-   coverage where behavior survives. Use [checks by change](../../README.md#checks-by-change)
+   coverage where behavior survives. Use [checks by change](../development/verification.md#checks-by-change)
    to select focused verification. Compare failures against the base under
    the same conditions when practical. Record what remains unverified.
 

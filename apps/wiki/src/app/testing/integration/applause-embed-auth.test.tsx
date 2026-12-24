@@ -1,3 +1,4 @@
+import { applauseNoticeText } from '@daoyuan/applause/client/provider';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { translate } from '@daoyuan/i18n/core';
@@ -316,7 +317,7 @@ describe('ApplauseEmbedClient', () => {
           ...owner(1),
           payload: {
             code: 'applause-unconfirmed',
-            message: 'Applause unconfirmed. Check the count before retrying.',
+            message: applauseNoticeText({ messageKey: 'applauseUnconfirmed' }).en,
             retryable: false,
           },
         }),
@@ -397,14 +398,11 @@ describe('ApplauseEmbedClient', () => {
     const login = await screen.findByRole('button', { name: translate(authPromptMessages, 'en', 'loginDiscord') });
     fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
     fireEvent.click(login);
-    // The embed polls for the session the sign-in left behind, first after 500 ms.
-    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
-    await clock.advance(500);
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: signInToApplaud })).not.toBeInTheDocument();
     });
     expect(requestStorageAccess).toHaveBeenCalledTimes(1);
-    expect(submit).toHaveBeenCalledTimes(1);
+    expect(submit).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/embed/fallback', expect.objectContaining({
       method: 'PUT',
       credentials: 'include',

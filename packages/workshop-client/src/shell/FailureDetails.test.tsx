@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { diagnosticsMessages, diagnosticsUploadMessages } from '@daoyuan/ui/messages';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
@@ -14,12 +15,11 @@ import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
 
-/** Copy owned by @daoyuan/ui's diagnostics disclosure, whose catalog isn't exported. */
 const diagnosticsCopy = {
-  summary: 'Diagnostics',
-  sendAutomatically: 'Auto-send error reports',
-  copy: 'Copy diagnostics',
-  copied: /copied.*copy diagnostics/iu,
+  summary: diagnosticsMessages.en.diagnostics,
+  sendAutomatically: diagnosticsUploadMessages.en.sendAutomatically,
+  copy: diagnosticsMessages.en.copyDiagnostics,
+  copied: translate(diagnosticsMessages, 'en', 'copiedCopyAgain', { action: diagnosticsMessages.en.copyDiagnostics }),
 } as const;
 
 const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';

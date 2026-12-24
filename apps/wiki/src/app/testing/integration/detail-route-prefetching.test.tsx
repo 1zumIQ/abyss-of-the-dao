@@ -1,3 +1,4 @@
+import { messages as galleryCopy } from '@/features/gallery/gallery-client-messages';
 import { beforeEach, describe, expect, it, vi, type MockedFunction } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithNotificationOwner as render } from '@daoyuan/notifications/testing/notification-owner';
@@ -431,7 +432,7 @@ describe('StandaloneCharacterPage detail route navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: "Switch section: Characters" }));
     expect(screen.getByRole('link', { name: "Characters", current: "page" })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: "Lore" })).toHaveAttribute('href', '/v51/lore');
-    expect(screen.getByRole('link', { name: "DaoYuan Workshop" })).toHaveAttribute('href', '/workshop');
+    expect(screen.getByRole('link', { name: galleryCopy.en.daoyuanWorkshop })).toHaveAttribute('href', '/workshop');
   });
 
   it('renders the neighboring character links it is given', () => {

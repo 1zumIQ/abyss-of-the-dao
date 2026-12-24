@@ -3,6 +3,7 @@ import type {
   AuthSessionResponse,
   AuthSessionUnauthenticatedReason,
   AuthStatus,
+  DiscordAuthStartRequest,
   ConsumerPolicyId as ContractConsumerPolicyId,
 } from '@daoyuan/auth/contracts';
 import type { RequestLifetimeFacts } from '@daoyuan/monitoring/request-lifetime';
@@ -12,24 +13,14 @@ export type ConsumerPolicyId = ContractConsumerPolicyId;
 export type AuthSurface =
   | 'wiki-top-level'
   | 'wiki-iframe'
-  | 'tauri-wiki-iframe'
   | 'workshop-top-level'
   | 'workshop-tavern-iframe';
 
-export type AuthNavigation = 'redirect' | 'popup' | 'external-browser';
-
-export type AuthPlan =
-  | Readonly<{
-      kind: 'cookie-session';
-      navigation: AuthNavigation;
-      session: 'primary-cookie' | 'embed-cookie';
-    }>
-  | Readonly<{
-      kind: 'dpop-consumer';
-      navigation: Exclude<AuthNavigation, 'redirect'>;
-      session: 'dpop';
-      consumerPolicyId: ConsumerPolicyId;
-    }>;
+/**
+ * How a sign-in reaches Discord: by leaving this document, or beside it in a
+ * new tab or in the browser that a verified host opens.
+ */
+export type AuthNavigation = 'redirect' | 'new-tab' | 'external-browser';
 
 export type AuthFailureStage =
   | 'capability-probe'
@@ -121,7 +112,6 @@ export function authFailureReason(failure: AuthAdapterFailure): AuthAdapterFailu
 export type AuthRecoveryAction =
   | 'retry-current-stage'
   | 'restart-login'
-  | 'allow-popup'
   | 'open-top-level-workshop'
   | 'refresh-page'
   | 'update-host'
@@ -136,6 +126,8 @@ export type AuthTerminalPresentation = Readonly<{
 
 export type AuthFlowPhase =
   | 'idle'
+  /** A link is being prepared for a sign-in the user has not asked for yet. */
+  | 'preparing'
   | 'probing'
   | 'authorizing'
   | 'waiting-result'
@@ -151,7 +143,7 @@ export type BrowserConsumerAuthorization = Readonly<{
   expiresAt: string;
 }>;
 
-export type BrowserAuthLoginIntent = 'settings' | 'prompt';
+export type BrowserAuthLoginIntent = DiscordAuthStartRequest['surface'];
 export type AuthenticatedSession = Extract<AuthSessionResponse, { authenticated: true }>;
 
 export type BrowserAuthLoginResult =
@@ -195,6 +187,7 @@ export type BrowserAuthSnapshot = Readonly<{
     generation: number;
     phase: AuthFlowPhase;
     noticeKey?: AuthMessageKey;
+    /** The click the sign-in waits for: to open Discord, or to read the session afterwards. */
     continuation?: 'authorize' | 'confirm-session';
   }>;
 }>;

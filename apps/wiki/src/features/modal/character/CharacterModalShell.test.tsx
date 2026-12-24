@@ -1,3 +1,4 @@
+import { messages as sharingCopy } from '@daoyuan/sharing/ui/messages';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -739,7 +740,7 @@ describe('CharacterModalShell', () => {
 
     expandDetailsAfterTransition();
 
-    fireEvent.click(screen.getByRole('button', { name: "View message" }));
+    fireEvent.click(screen.getByRole('button', { name: sharingCopy.en.viewShareComment }));
     expect(screen.getByText('这段很关键')).toBeInTheDocument();
 
     content.scrollTop = 1;

@@ -141,7 +141,7 @@ async function buildRouteBundle(workshopReact: boolean): Promise<{ text: string;
     `);
     const routeModules = {
       start: 'discord/start', callback: 'discord/callback',
-      bootstrap: 'embed/bootstrap', fallback: 'embed/fallback', session: 'session', logout: 'logout',
+      fallback: 'embed/fallback', session: 'session', logout: 'logout',
       cookieProbe: 'embed/cookie-probe', dpopAttempt: 'dpop/attempt',
       dpopResult: 'dpop/attempt/result', dpopToken: 'dpop/token',
       externalAttempt: 'embed/external/attempt', externalResult: 'embed/external/attempt/result',
@@ -271,7 +271,6 @@ export async function authFixtureFiles(
 }
 
 export async function startCookieAuthFixture(
-  withoutOpener = false,
   options: Readonly<{ consumer?: DpopBrowserScenario; workshopReact?: boolean; cookieAvailable?: boolean; httpHost?: boolean }> = {},
 ) {
   const directory = await mkdtemp(path.join(tmpdir(), 'daoyuan-cookie-auth-'));
@@ -336,7 +335,6 @@ export async function startCookieAuthFixture(
           callback.searchParams.set('state', url.searchParams.get('state')!);
           callback.searchParams.set('code', 'fixture_authorization_code');
           outgoing.setHeader('Content-Type', 'text/html; charset=utf-8');
-          if (withoutOpener) outgoing.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
           outgoing.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Discord provider fixture</title><h1>Discord provider fixture</h1>
             <a href="${callback.href.replaceAll('&', '&amp;')}">Authorize Discord</a>`);
           return;
@@ -444,7 +442,7 @@ export async function startCookieAuthFixture(
 
 // Optional manual acceptance uses the identical provider and real auth routes.
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const fixture = await startCookieAuthFixture(process.argv.includes('--no-opener'));
+  const fixture = await startCookieAuthFixture();
   process.stdout.write(`Browser fixture: ${fixture.hostOrigin}/host\nCertificate: ${fixture.certificatePath}\n`);
   process.once('SIGINT', () => void fixture.stop());
   process.once('SIGTERM', () => void fixture.stop());

@@ -874,7 +874,7 @@ export function TavernMigrationSection({
           title={t('failureTitle')}
           tone="error"
         >
-          {presentWorkshopTavernActionError(failure.action, failure.error, locale)}
+          {presentWorkshopTavernActionError(failure.action, failure.error, locale, 'notice')}
           <FailureUploadSwitch upload={failure.diagnostic.upload} />
         </Notice>
       )}
@@ -1069,7 +1069,7 @@ function CoverageNotices({ inspection, busy, onRetry, onContinue, t }: Readonly<
       )}
     >
       {notes.map((note) => <p key={note}>{note}</p>)}
-      <p>{t('coverage.canCopy')}</p>
+      {onContinue ? <p>{t('coverage.canCopy')}</p> : null}
     </Notice>
   );
 }

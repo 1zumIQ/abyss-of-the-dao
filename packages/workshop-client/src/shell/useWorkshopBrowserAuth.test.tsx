@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { accountSettingsMessages } from '@daoyuan/ui/messages';
 import type {
   BrowserAuthConsumerResult,
   BrowserAuthFacade,
@@ -32,8 +33,7 @@ import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
   translate(uiMessages, 'en', key, parameters);
 
-/** Copy owned by @daoyuan/ui's account settings dialog, whose catalog isn't exported. */
-const settingsCopy = { account: 'Account', signIn: 'Sign in with Discord' } as const;
+const settingsCopy = { account: accountSettingsMessages.en.account, signIn: translate(accountSettingsMessages, 'en', 'signIn', { provider: 'Discord' }) } as const;
 
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(
   window,
@@ -90,6 +90,7 @@ function createFacade(
       reason: 'missing',
     })),
     requireConsumer: vi.fn(requireConsumer),
+    prepareLogin: vi.fn(),
     startLogin: vi.fn(),
     continueLogin: vi.fn(),
     fetchConsumer: vi.fn(async () => new Response(null, { status: 401 })),
