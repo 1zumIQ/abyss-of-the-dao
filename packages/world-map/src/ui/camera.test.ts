@@ -34,16 +34,16 @@ describe('flightPath', () => {
 describe('createCamera', () => {
   it('opens a tall stage on the whole scroll and a wide one on the mortal world', () => {
     const tall = at(390, 700);
-    tall.flyTo(WORLD, true);
+    tall.flyTo(WORLD, 0);
     expect(tall.view.north - 350 / tall.view.scale).toBeGreaterThanOrEqual(SCROLL[1] - 1);
     const wide = at(1100, 900);
-    wide.flyTo(WORLD, true);
+    wide.flyTo(WORLD, 0);
     expect(wide.view.north + 450 / wide.view.scale).toBeLessThan(6000);
   });
 
   it('keeps the spot under the pointer while it zooms', () => {
     const camera = at(1000, 800);
-    camera.flyTo(CAPITAL, true);
+    camera.flyTo(CAPITAL, 0);
     camera.zoom(0.5, 200, 650, false);
     const under = (x: number, y: number) => [camera.view.east + (x - 500) / camera.view.scale, camera.view.north - (y - 400) / camera.view.scale];
     const before = under(200, 650);
@@ -56,16 +56,16 @@ describe('createCamera', () => {
     expect(levelAt(0, -283)).toBe(7);
     expect(levelAt(-600, -3300)).toBe(4);
     const [place, wilds] = [at(1000, 800), at(1000, 800)];
-    place.flyTo(CAPITAL, true);
-    wilds.flyTo([-900, -3600, -300, -3000], true);
+    place.flyTo(CAPITAL, 0);
+    wilds.flyTo([-900, -3600, -300, -3000], 0);
     for (const camera of [place, wilds]) camera.zoom(1000, 500, 400, false);
     expect(place.view.scale).toBeGreaterThan(wilds.view.scale * 4);
   });
 
   it('flies, then rests where it was sent', () => {
     const camera = at(1000, 800);
-    camera.flyTo(WORLD, true);
-    camera.flyTo(CAPITAL, false);
+    camera.flyTo(WORLD, 0);
+    camera.flyTo(CAPITAL);
     expect(camera.moving).toBe(true);
     for (let now = 0; now <= 3000; now += 16) camera.step(now, 0.016);
     expect(camera.moving).toBe(false);
@@ -75,8 +75,8 @@ describe('createCamera', () => {
 
   it('never shows what lies above the scroll while it flies up', () => {
     const camera = at(1000, 800);
-    camera.flyTo(CAPITAL, true);
-    camera.flyTo([550, 11_990, 970, 12_410], false);
+    camera.flyTo(CAPITAL, 0);
+    camera.flyTo([550, 11_990, 970, 12_410]);
     for (let now = 0; now <= 3000; now += 16) {
       camera.step(now, 0.016);
       expect(camera.view.north + 400 / camera.view.scale).toBeLessThanOrEqual(12_678 + 1e-6);
@@ -86,7 +86,7 @@ describe('createCamera', () => {
 
   it('holds the framed area when the stage changes size', () => {
     const camera = at(1000, 800);
-    camera.flyTo(CAPITAL, true);
+    camera.flyTo(CAPITAL, 0);
     camera.resize({ width: 500, height: 800 });
     expect(camera.view.scale).toBeCloseTo(500 / 260, 3);
   });

@@ -1,3 +1,4 @@
+import { CUTOUTS } from './cutouts';
 import { MOTION } from './motion';
 
 /**
@@ -37,13 +38,26 @@ export function bareAround(level: number, column: number, row: number): number {
 
 /**
  * How the paint moves, window by window and coarse to fine. Red and green hold its way and
- * pace; blue is at its middle where the paint stands still, above it where it runs and
- * below it on open water.
+ * pace; blue is at its middle where the paint stands still, above it where something other than
+ * water runs, and below it on water, the lower the farther from the shore.
  */
 const moving = import.meta.glob<string>('./motion/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
 export const MOTION_WINDOWS = Object.entries(MOTION).map(([id, at]) => ({ key: `motion/${id}`, url: moving[`./motion/${id}.avif`], at })).sort((a, b) => b.at[2] - a.at[2]);
 
+/** What stands before water, mist and spray, outlined as finely as it is painted: white where it is solid. Only the places have one. */
+const standing = import.meta.glob<string>('./fronts/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
+export const FRONTS = Object.entries(MOTION).flatMap(([id, at]) => {
+  const url = standing[`./fronts/${id}.avif`];
+  return url ? [{ key: `fronts/${id}`, url, at, grey: true }] : [];
+});
+
+/** What was cut out of the painting to move by itself, place by place. */
+const sheets = import.meta.glob<string>('./cutouts/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
+export const SHEETS = Object.entries(CUTOUTS).map(([id, sheet]) => ({ key: `cutouts/${id}`, url: sheets[`./cutouts/${id}.avif`], ...sheet }));
+
 /** Where water, fire and mist may move, over the whole scroll, in the red, green and blue channels. */
 export const effectsUrl = new URL('./effects.webp', import.meta.url).href;
+/** The sea and the great lakes of the mortal world: how far the coast is, and how much surf runs up it. */
+export const seaUrl = new URL('./sea.webp', import.meta.url).href;
 /** 天机阁, which has no fixed place and drifts over the map. */
 export const wandererUrl = new URL('./wanderer.webp', import.meta.url).href;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DISTANCES, LANDS, PLACES } from '@daoyuan/world-map/atlas';
-import { bareAround, FINEST_LEVEL, MOTION_WINDOWS, ORIGIN, SCROLL, TILE_UNITS, tileUrl } from './index';
+import { bareAround, FINEST_LEVEL, FRONTS, MOTION_WINDOWS, ORIGIN, SCROLL, TILE_UNITS, tileUrl } from './index';
 import { PLACE_MOTES } from '../atmosphere';
 import { SITES, wandererAt } from './sites';
 
@@ -69,6 +69,11 @@ describe('the painting', () => {
       expect(url, key).toBeDefined();
       expect(half).toBeLessThanOrEqual(MOTION_WINDOWS[index - 1]?.at[2] ?? Infinity);
     }
+  });
+
+  it('outlines what stands before water and mist in the windows the maps have', () => {
+    const windows = new Map(MOTION_WINDOWS.map(({ key, at }) => [key.replace('motion/', 'fronts/'), at]));
+    for (const { key, at } of FRONTS) expect(windows.get(key), key).toEqual(at);
   });
 
   it('keeps 天机阁 inside the wall of heaven', () => {

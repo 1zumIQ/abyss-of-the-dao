@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Storm } from './living';
-import { boltOf, flare, flashesAt, strikesAt, type Strike } from './storm';
+import { boltOf, chargeAt, flare, flashesAt, type Strike, strikesAt } from './storm';
 
 const HOUR = 3600;
 const storm = (east: number, every = 8): Storm => ({ kind: 'storm', at: [east, 0], radius: 30, hue: [1, 1, 1], every, reach: [20, 60], forks: 5, strength: 1 });
@@ -88,5 +88,26 @@ describe('flashesAt', () => {
   it('leaves out strikes whose light falls elsewhere', () => {
     const here = { at: [1e6, 0], radius: 1000 } as const;
     expect(Array.from({ length: 400 }, (_, index) => flashesAt(index * 0.3, here)).flat()).toEqual([]);
+  });
+});
+
+describe('a storm with a source', () => {
+  const orb = { ...storm(0), source: 5 };
+
+  it('gathers light before a strike and is spent after it', () => {
+    const strikes = beginnings(orb, 600);
+    expect(strikes.length).toBeGreaterThan(20);
+    for (const at of strikes.filter((each, index) => index === 0 || each - strikes[index - 1] > 5)) {
+      expect(chargeAt(orb, at - 0.3)).toBeGreaterThan(0.8);
+      expect(chargeAt(orb, at - 0.3)).toBeGreaterThan(chargeAt(orb, at - 2));
+    }
+  });
+
+  it('sends its bolts upward from its middle', () => {
+    for (let seed = 0; seed < 30; seed += 1) {
+      const [{ points }] = boltOf({ seed, age: 0, storm: orb });
+      expect(points[0]).toEqual([0, 0]);
+      expect(points[points.length - 1][1]).toBeGreaterThan(0);
+    }
   });
 });

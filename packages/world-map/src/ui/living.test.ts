@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LAYERS } from './atmosphere';
-import { lengthOf, presence, reachOf, samplesOf, type Path } from './living';
+import { flownBy, lengthOf, milesOf, presence, processionAt, reachOf, samplesOf, surgeAt, turnsAt, wander, type Flight, type Path, type Procession, type Way } from './living';
 
 const RING: Path = { form: 'ellipse', at: [10, 20], radius: 8, squash: 0.5 };
 const COIL: Path = { form: 'helix', at: [0, 0], radius: [9, 3], height: 40, turns: 3, squash: 0.4 };
@@ -11,6 +11,39 @@ describe('presence', () => {
     expect(presence(20)).toBe(0);
     expect(presence(40)).toBeCloseTo(0.5, 1);
     expect(presence(60)).toBe(1);
+  });
+});
+
+describe('reachOf', () => {
+  it('holds every line of a vein and the outermost ring of a dial', () => {
+    const vein = reachOf({ kind: 'vein', paths: [[[0, 0], [4, 0]], [[10, 0], [10, 6]]], hue: [1, 1, 1], width: 1, gap: 5, tail: 2, speed: 1, strength: 1 });
+    expect(vein.at).toEqual([5, 3]);
+    expect(vein.radius).toBeCloseTo(Math.hypot(5, 3));
+    expect(reachOf({ kind: 'dial', rings: [[1, 1, 2, 1], [0, 0, 9, 4]], turn: 1, beam: { east: 0, half: 1, foot: 0, top: 1 }, hue: [1, 1, 1], strength: 1 })).toEqual({ at: [0, 0], radius: 9 });
+  });
+});
+
+describe('surgeAt', () => {
+  const beats = (late = 0) => {
+    const moments = Array.from({ length: 6000 }, (_, index) => index * 0.05);
+    return moments.filter((clock, index) => index > 0 && surgeAt({ every: 4, source: 3, late }, clock).since < surgeAt({ every: 4, source: 3, late }, moments[index - 1]).since);
+  };
+
+  it('sends out light about as often as asked, and never evenly', () => {
+    const pauses = beats().map((at, index, all) => at - all[index - 1]).slice(1);
+    expect(pauses.reduce((sum, pause) => sum + pause, 0) / pauses.length).toBeCloseTo(4, 0);
+    expect(Math.max(...pauses) - Math.min(...pauses)).toBeGreaterThan(1);
+  });
+
+  it('lets a late one answer the others after the same time each time', () => {
+    const [first, answers] = [beats(), beats(1.5)];
+    for (const at of answers.slice(1)) expect(Math.min(...first.map((other) => Math.abs(at - 1.5 - other)))).toBeLessThan(0.11);
+  });
+
+  it('knows the light before the last one', () => {
+    const [last, before] = [surgeAt({ every: 4, source: 3 }, 50), surgeAt({ every: 4, source: 3 }, 50, 1)];
+    expect(last.since).toBeGreaterThanOrEqual(0);
+    expect(before.since).toBeGreaterThan(last.since);
   });
 });
 
@@ -55,5 +88,68 @@ describe('reachOf', () => {
       const { at, radius } = reachOf(trail);
       for (const { x, y } of samplesOf(trail.path)) expect(Math.hypot(x - at[0], y - at[1])).toBeLessThanOrEqual(radius + 1e-6);
     }
+  });
+});
+
+describe('processionAt', () => {
+  const souls: Procession = { kind: 'procession', look: 'soul', way: [[0, 0], [40, -20], [30, -60], [90, -80]], count: 5, speed: 5, size: [8, 16], hue: [1, 1, 1], strength: 1 };
+  const film = Array.from({ length: 900 }, (_, moment) => processionAt(souls, moment / 10));
+
+  it('keeps them few, and lets nobody appear or vanish in plain sight', () => {
+    for (const [moment, now] of film.entries()) {
+      expect(now).toHaveLength(5);
+      for (const [each, { at, shown }] of now.entries()) {
+        const before = film[moment - 1]?.[each];
+        if (before && Math.hypot(at[0] - before.at[0], at[1] - before.at[1]) > 2) expect(Math.max(shown, before.shown)).toBeLessThan(0.05);
+      }
+    }
+  });
+
+  it('leads them onward, and they grow as they come nearer', () => {
+    const [first, last] = [film[0], film[60]].map((now) => now.filter(({ shown }) => shown > 0.9));
+    const heights = (now: typeof first) => now.map(({ height }) => height);
+    expect(Math.min(...heights([...first, ...last]))).toBeGreaterThan(8 * 0.7);
+    expect(Math.max(...heights([...first, ...last]))).toBeLessThan(16);
+    for (const { seed, height } of last) for (const earlier of first.filter((other) => other.seed === seed)) expect(height).toBeGreaterThan(earlier.height);
+  });
+});
+
+describe('wander', () => {
+  it('never leaps, and never repeats itself', () => {
+    const film = Array.from({ length: 400 }, (_, moment) => wander(moment / 20, 7));
+    expect(Math.min(...film)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...film)).toBeLessThanOrEqual(1);
+    for (const [moment, value] of film.slice(1).entries()) expect(Math.abs(value - film[moment])).toBeLessThan(0.08);
+    expect(new Set(Array.from({ length: 20 }, (_, beat) => wander(beat, 7).toFixed(6))).size).toBe(20);
+  });
+});
+
+describe('a flight', () => {
+  const way: Way = [[0, 0, 0], [40, 0, 0], [80, 30, 1], [80, 80, 1]];
+  const miles = milesOf(way, 50);
+  const flight: Flight = { kind: 'flight', look: 'sword', turns: [[way], [way, way], [], [way]], every: 2, speed: 50, length: 10, hue: [1, 1, 1], strength: 1 };
+
+  it('seems slower far away than near', () => {
+    const paceAt = (index: number) => (miles[index + 1].gone - miles[index].gone) / (miles[index + 1].when - miles[index].when);
+    expect(paceAt(2)).toBeCloseTo(30, 0);
+    expect(paceAt(miles.length - 4)).toBeCloseTo(50, 0);
+  });
+
+  it('is stiff over its own length, and draws its streak along the curve behind it', () => {
+    const [ahead, tip, hilt, ...streak] = flownBy(miles, miles[miles.length - 1].when * 0.7, 10, 4);
+    expect((tip.x - hilt.x) * (ahead.y - hilt.y) - (tip.y - hilt.y) * (ahead.x - hilt.x)).toBeCloseTo(0);
+    expect([ahead.along, tip.along, hilt.along].map((along) => Math.round(along * 100) / 100)).toEqual([-0.5, 0, 1]);
+    expect(streak.length).toBeGreaterThan(4);
+    for (const [index, { along }] of streak.entries()) expect(along).toBeGreaterThan(streak[index - 1]?.along ?? 1);
+    expect(Math.max(...streak.map(({ along }) => along))).toBeLessThan(4);
+  });
+
+  it('gives every turn once a round, the pause among them, and never at even times', () => {
+    const halfway = new Map(Array.from({ length: 320 }, (_, moment) => moment / 10).flatMap((clock) => turnsAt(flight, clock).map(({ turn, since }) => [(clock - since).toFixed(4), turn] as const)));
+    const turns = [...halfway].sort(([a], [b]) => Number(a) - Number(b)).slice(1);
+    const rounds = Array.from({ length: 3 }, (_, round) => turns.slice(round * 4, round * 4 + 4).map(([, turn]) => turn));
+    for (const round of rounds) expect([...round].sort()).toEqual([0, 1, 2, 3]);
+    const gaps = turns.slice(1).map(([at], index) => Number(at) - Number(turns[index][0]));
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeGreaterThan(0.5);
   });
 });

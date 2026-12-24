@@ -1,4 +1,5 @@
 import type { Motes } from './living';
+import { OPEN } from './living-shaders';
 
 /**
  * How a mote flies. Its whole flight follows from its seed and the time. Weather fills
@@ -15,14 +16,17 @@ uniform float time, ratio, size, sway, amount, spin;
 vec3 flight(float t) {
   float near = .35 + .65 * seed.z, gust = sin(t * .43 + seed.y * 2.) + .6 * sin(t * .97 + seed.x * 3.) + .35 * sin(t * 1.9 + seed.w * 6.);
   if (around.z <= 0.) {
-    vec2 p = seed.xy * pixels + (speed * ratio * t + pan) * near + sway * ratio * vec2(sin(t * (.4 + seed.w) + seed.x * 40.) + gust * .4, gust * .15);
+    // Each goes its own way, a little steeper or flatter than the others.
+    vec2 own_ = speed + abs(speed.x) * vec2(seed.w - .5, (seed.x - .5) * .5) * .7;
+    vec2 p = seed.xy * pixels + (own_ * ratio * t + pan) * near + sway * ratio * vec2(sin(t * (.4 + seed.w) + seed.x * 40.) + gust * .4, gust * .15);
     return vec3(mod(p, pixels + 160.) - 80., near * (.55 + .45 * sin(t * (.6 + seed.y * 1.8) + seed.w * 40.)));
   }
   if (spin != 0.) {
-    // They circle the place, some high and some low, dimmer on the far side of the round.
-    float a = seed.x * 6.2832 + spin * t * (.6 + .7 * seed.w), r = .30 + .62 * sqrt(seed.y);
-    vec2 p = vec2(cos(a) * r, sin(a) * r * .42 + (seed.z - .5) * .7) + sway * vec2(sin(t * .7 + seed.y * 40.), cos(t * .9 + seed.x * 40.)) * .05;
-    return vec3(around.xy + p * around.z, .62 - .38 * sin(a));
+    // They circle the place, some high and some low, dimmer on the far side of the round, and with a speed upward they wind up.
+    float a = seed.x * 6.2832 + spin * t * (.6 + .7 * seed.w), r = .30 + .62 * sqrt(seed.y), high = fract(seed.z + t * speed.y * .1);
+    vec2 p = vec2(cos(a) * r, sin(a) * r * .42 + (high - .5) * mix(.7, 1.8, step(.001, speed.y))) + sway * vec2(sin(t * .7 + seed.y * 40.), cos(t * .9 + seed.x * 40.)) * .05;
+    // Those that wind upward come and go at the ends of their way.
+    return vec3(around.xy + p * around.z, (.62 - .38 * sin(a)) * mix(1., sin(3.1416 * high), step(.001, speed.y)));
   }
   float life = fract(seed.w + t * (.05 + .06 * seed.z));
   vec2 p = (seed.xy * 2. - 1.) * vec2(.95, .72) + speed * (life - .5) * near;
@@ -61,7 +65,8 @@ void main() {
 
 export const SPARK = `#version 300 es
 precision highp float;
-uniform sampler2D grain;
+uniform sampler2D grain, painting;
+uniform vec2 pixels;
 uniform vec3 hue, second;
 uniform float time, solid, soft;
 uniform highp int shape;
@@ -71,6 +76,7 @@ in float shine;
 flat in vec4 own;
 flat in float run;
 out vec4 color;
+${OPEN}
 void main() {
   float r = length(at), a = 0.;
   vec3 c = hue;
@@ -93,15 +99,18 @@ void main() {
     a *= .25 + beat;
     c = mix(hue, vec3(1.), exp(-r * 8.) * .7);
   } else if (shape == ${SHAPES.wisp[1]}) {
-    // A pale light that trails smoke of its own colour.
-    float head = at.x * .5 + .5, y = at.y + (texture(grain, vec2(head * .35 - time * .12 + own.z, own.x)).r - .5) * (1. - head) * 1.6;
-    float tail = exp(-y * y * mix(16., 3.5, head)) * smoothstep(0., .8, head) * smoothstep(1., .86, head) * (.35 + 1.1 * texture(grain, vec2(head * .5 - time * .2, y * .3 + own.z)).g);
-    vec2 q = vec2((head - .84) * 5.2, at.y * 1.3);
-    float core = exp(-dot(q, q) * 9.);
-    a = (tail * .55 + core * 1.1 + exp(-dot(q, q) * 1.8) * .35) * smoothstep(1., .7, abs(at.y));
-    c = mix(hue, vec3(1.), .6 * core);
+    // A will-o'-the-wisp: a small soft flame whose tip bends and wavers as it drifts.
+    float h = at.y * .5 + .5, t = time * (.8 + .5 * own.x) + own.z * 40.;
+    vec4 n = texture(grain, vec2(own.z + t * .05, h * .28 - t * .17));
+    float x = at.x + ((n.r - .5) * 1.5 + .4 * sin(t * .8)) * h * h, broad = .07 + .20 * smoothstep(.75, .15, h);
+    float body = exp(-x * x / (broad * broad) * 1.3) * smoothstep(.04, .24, h) * smoothstep(1., .3, h + (n.g - .5) * .5), core = exp(-(x * x * 60. + (h - .28) * (h - .28) * 110.));
+    a = (body * .75 + core * 1.1 + exp(-r * r * 4.) * .22 * smoothstep(1., .6, r)) * (.7 + .5 * n.b);
+    c = mix(hue, vec3(1.), .65 * core);
+    // The small ones are far away, and what stands there hides them.
+    a *= open(own.y);
   } else {
-    a = exp(-at.y * at.y * 5.) * smoothstep(1., .0, abs(at.x)) * .8;
+    // Sand flies over the dunes, and is lost before dark rock.
+    a = exp(-at.y * at.y * 5.) * smoothstep(1., .0, abs(at.x)) * .8 * smoothstep(.22, .52, textureLod(painting, gl_FragCoord.xy / pixels, 5.).r);
   }
   a = min(a * shine, 1.);
   color = vec4(c * a, a * max(solid, max(c.r, max(c.g, c.b)) * .85));
@@ -177,8 +186,11 @@ uniform float time, squash, turn, way, size;
 out vec2 p;
 flat out vec4 left, right;    // the inner and the outer half of each wing
 flat out vec3 ahead;          // the way it heads, and half its span in pixels
+flat out float near;          // 0 on the far side of the round, where peaks and roofs hide it, 1 on the near side
 void main() {
-  float a = (turn + (seed.x - .5) * .09) * 6.2832, span = size * (.8 + .4 * seed.z) * .5;
+  float a = (turn + (seed.x - .5) * .09) * 6.2832;
+  near = .5 - .5 * sin(a);
+  float span = size * (.8 + .4 * seed.z) * (.74 + .26 * near) * .5;
   vec2 q = around.xy + vec2(cos(a), sin(a) * squash) * around.z * (1. + (seed.y - .5) * .28);
   q += vec2(sin(time * .31 + seed.w * 9.), cos(time * .43 + seed.x * 9.)) * span * .8 + vec2(0., (seed.w - .5) * span * 5.);
   vec2 g = vec2(-sin(a), cos(a)) * way, flat_ = vec2(1., .5), up = vec2(0., .87), aside = vec2(g.y, -g.x) * flat_;
@@ -194,12 +206,15 @@ void main() {
 
 export const BIRD = `#version 300 es
 precision highp float;
+uniform vec2 pixels;
 uniform vec3 hue;
 uniform float amount;
 in vec2 p;
 flat in vec4 left, right;
 flat in vec3 ahead;
+flat in float near;
 out vec4 color;
+${OPEN}
 /** How far inside a tapering limb the point is. */
 float limb(vec2 from, vec2 to, float r0, float r1) {
   vec2 q = p - from, d = to - from;
@@ -225,6 +240,6 @@ void main() {
     ink = max(ink, clamp(.5 + b.x * ahead.z, 0., 1.) * smoothstep(.35, .75, b.y));
   }
   ink = max(ink, clamp(.5 + dark * ahead.z, 0., 1.));
-  float a = clamp(.5 + max(white, dark) * ahead.z, 0., 1.) * amount;
+  float a = clamp(.5 + max(white, dark) * ahead.z, 0., 1.) * amount * open(near);
   color = vec4(hue * mix(1., .16, ink) * a, a);
 }`;

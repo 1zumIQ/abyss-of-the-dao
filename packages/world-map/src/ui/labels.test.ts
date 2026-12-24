@@ -18,7 +18,7 @@ function worldView(width: number, height: number, seconds: number): Readonly<{ m
   const glyph = 13;
   const camera = createCamera(2);
   camera.resize({ width, height });
-  camera.flyTo(WORLD, true);
+  camera.flyTo(WORLD, 0);
   const { east, north, scale } = camera.view;
   const marks = PLACES.map(({ id, name, at }) => {
     const [x, y] = id === 'tianji' ? wandererAt(seconds) : SITES[id].anchor ?? at ?? [0, 0];

@@ -1,8 +1,8 @@
 import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner } from '@daoyuan/effect-kit/run';
 import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
-import { LANDS, PLACES } from '@daoyuan/world-map/atlas';
-import { SITES, wandererAt } from './art/sites';
+import { LANDS } from '@daoyuan/world-map/atlas';
+import { markOf, SITES, wandererAt } from './art/sites';
 import { createCamera, HEAVEN, type Bounds, type View } from './camera';
 import { leaderEnd, placeNames, slotOffset, type Box, type Mark } from './labels';
 import { createPainting } from './painting';
@@ -16,6 +16,10 @@ export const LAND_NAMES: Readonly<Record<string, readonly [east: number, north: 
 };
 const LABELS_EVERY_MS = 110;
 const DRAG_FROM = 5;
+/** At rest the effects keep this time between frames: every frame of an ordinary display, every other one of a fast display. A still map only looks for new tiles. */
+const [RESTING_MS, STILL_MS] = [13, 200];
+/** The map opens a little closer than it settles, and draws back while the painting fades in. */
+const [OPENING_ZOOM, OPENING_MS] = [1.3, 2600];
 
 /** The bounds that show a location whole. */
 function boundsOf(id: string): Bounds | null {
@@ -30,7 +34,7 @@ function boundsOf(id: string): Bounds | null {
   return [east - half * 1.12, north - half * 1.12, east + half * 1.12, north + half * 1.12];
 }
 
-const anchorOf = (id: string, clock: number) => (id === WANDERER ? wandererAt(clock) : SITES[id]?.anchor ?? PLACES.find((place) => place.id === id)?.at ?? null);
+const anchorOf = (id: string, clock: number) => (id === WANDERER ? wandererAt(clock) : markOf(id));
 
 export type Scene = Readonly<{
   /** Flies to a location, or to the whole mortal world. */
@@ -75,7 +79,7 @@ export function createScene(stage: HTMLElement, world: Bounds, onReady: () => vo
   let pan: [number, number] = [0, 0];
   let sizes = new Map<string, { width: number; height: number }>();
   let slots = new Map<string, number | null>();
-  let [placedAt, movedAt, last, slow, frame, skipped] = [0, 0, 0, 0, 0, 0];
+  let [placedAt, movedAt, last, slow, frame] = [0, 0, 0, 0, 0];
   let [ready, close, settled] = [false, false, false];
   let drawn: View | null = null;
 
@@ -158,15 +162,14 @@ export function createScene(stage: HTMLElement, world: Bounds, onReady: () => vo
 
   const paint = (now: number) => {
     frame = requestAnimationFrame(paint);
-    // At rest the effects run at half the display's rate, and a still map only looks for new tiles.
     const resting = !camera.moving && !following && camera.view === drawn;
-    if (resting && ready && skipped < (still ? 12 : 1)) { skipped += 1; return; }
-    skipped = 0;
+    if (resting && ready && now - last < (still ? STILL_MS : RESTING_MS)) return;
     const seconds = last > 0 ? Math.min(0.08, (now - last) / 1000) : 0;
     last = now;
     if (!still) clock += seconds;
     const before = drawn ?? camera.view;
-    camera.step(now, seconds);
+    // The camera waits until there is something to see.
+    if (ready) camera.step(now, seconds);
     if (following && !camera.moving) {
       const [east, north] = wandererAt(clock);
       camera.follow(east, north, 1 - Math.exp(-seconds * 3));
@@ -268,13 +271,17 @@ export function createScene(stage: HTMLElement, world: Bounds, onReady: () => vo
   });
 
   resize();
-  camera.flyTo(world, true);
+  camera.flyTo(world, 0);
+  if (!still) {
+    camera.zoom(OPENING_ZOOM, undefined, undefined, false);
+    camera.flyTo(world, OPENING_MS);
+  }
   frame = requestAnimationFrame(paint);
   life.defer(() => { cancelAnimationFrame(frame); });
 
   const fly = (bounds: Bounds) => {
     painting?.prepare(camera.fitting(bounds));
-    camera.flyTo(bounds, still);
+    camera.flyTo(bounds, still ? 0 : undefined);
     placedAt = 0;
   };
   return {

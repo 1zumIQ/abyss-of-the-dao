@@ -1,4 +1,4 @@
-/** Windows of the motion map, by file in `./motion`: the middle of each and half its width, in 亿里. */
+/** Windows whose maps are in `./motion`, by file: the middle of each and half its width, in 亿里. */
 export const MOTION: Readonly<Record<string, readonly [east: number, north: number, half: number]>> = {
   luoyang: [-10, -250, 122],
   qianzhen: [272, -395, 112],

@@ -1,3 +1,5 @@
+import { PLACES } from '@daoyuan/world-map/atlas';
+
 type Point = readonly [east: number, north: number];
 
 export type Site = Readonly<{
@@ -52,6 +54,9 @@ export const SITES: Readonly<Record<string, Site>> = {
   taibai: { view: [-2850, 9345, 162], anchor: [-2850, 9330] },
   xuanming: { view: [800, 10_880, 168], anchor: [740, 10_860] },
 };
+
+/** Where a place is marked: where it is painted, or else at its recorded position. */
+export const markOf = (id: string): Point | null => SITES[id]?.anchor ?? PLACES.find((place) => place.id === id)?.at ?? null;
 
 /** 天机阁 游移不定: it drifts around the mortal world in half an hour, never twice on the same path. */
 export function wandererAt(seconds: number): Point {

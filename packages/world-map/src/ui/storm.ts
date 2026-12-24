@@ -14,6 +14,13 @@ export type Flash = Readonly<{ at: Point; radius: number; brightness: number; hu
 /** One channel of a bolt: its points from the middle of the storm, how wide it is beside the main channel, and how much of the bolt has struck when it starts. */
 export type Channel = Readonly<{ points: readonly Point[]; width: number; from: number }>;
 
+/** The number a storm draws its luck from, the length of its beats in seconds, and how many of them have passed. */
+function beatOf(storm: Storm, clock: number) {
+  const seed = Math.round(storm.at[0] * 7919 + storm.at[1] * 104_729 + storm.radius);
+  const beat = storm.every * (1 - PAUSE) * (0.9 + 0.2 * chance(seed, 1));
+  return { seed, beat, now: clock / beat + chance(seed, 2) };
+}
+
 /**
  * The strikes of a storm that burn at a moment. Time is cut into the storm's own
  * uneven beats; each beat holds a volley of one to three strikes at a random moment,
@@ -21,9 +28,7 @@ export type Channel = Readonly<{ points: readonly Point[]; width: number; from: 
  * so no storm keeps step with another.
  */
 export function strikesAt(storm: Storm, clock: number): Strike[] {
-  const seed = Math.round(storm.at[0] * 7919 + storm.at[1] * 104_729 + storm.radius);
-  const beat = storm.every * (1 - PAUSE) * (0.9 + 0.2 * chance(seed, 1));
-  const now = clock / beat + chance(seed, 2);
+  const { seed, beat, now } = beatOf(storm, clock);
   const strikes: Strike[] = [];
   for (let index = Math.floor(now - VOLLEY / beat); index <= now; index += 1) {
     if (chance(seed, index, 3) < PAUSE) continue;
@@ -35,6 +40,19 @@ export function strikesAt(storm: Storm, clock: number): Strike[] {
     }
   }
   return strikes;
+}
+
+/** Seconds over which the source of a storm gathers its light. */
+const CHARGE = 4;
+
+/** How far the source of a storm has gathered light for the strike to come, from 0 to 1. */
+export function chargeAt(storm: Storm, clock: number): number {
+  const { seed, beat, now } = beatOf(storm, clock);
+  for (let index = Math.floor(now); index <= now + CHARGE / beat; index += 1) {
+    const wait = (index + chance(seed, index, 5) - now) * beat;
+    if (wait >= 0 && chance(seed, index, 3) >= PAUSE) return Math.max(0, 1 - wait / CHARGE);
+  }
+  return 0;
 }
 
 /** How bright a strike is: it flares at once, flickers as the channel fires again, and dies. */
@@ -75,6 +93,10 @@ function spanOf({ seed, storm }: Strike): readonly [from: Point, to: Point] {
   const [turn, out] = [chance(seed, 11) * Math.PI * 2, storm.radius * Math.sqrt(chance(seed, 12))];
   const heading = storm.wild ? chance(seed, 14) * Math.PI * 2 : (chance(seed, 14) - 0.5) * 1.1 - Math.PI / 2;
   const half = (storm.reach[0] + (storm.reach[1] - storm.reach[0]) * chance(seed, 13) ** 1.5) / 2;
+  if (storm.source !== undefined) {
+    const upward = Math.PI / 2 + (chance(seed, 14) - 0.5) * 1.8;
+    return [[0, 0], [2 * half * Math.cos(upward), 2 * half * Math.sin(upward)]];
+  }
   // A flat cloud is half as deep as it is wide in this view.
   const [x, y, dx, dy] = [out * Math.cos(turn), (out * Math.sin(turn)) / 2, half * Math.cos(heading), half * Math.sin(heading)];
   return [[x - dx, y - dy], [x + dx, y + dy]];

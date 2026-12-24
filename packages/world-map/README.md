@@ -87,9 +87,14 @@ stay consistent through a zoom):
    not copy the fault. The repaint was laid back by one scale and one shift and joined like a
    window. Only what changed inside its outline was added to the painting; everything outside stays
    as it was.
-8. For the motion map an image model marked each window's falls, open water, mist and fire in flat
-   colours. Only those marks are used. The way of each stream was then measured from the strokes
-   of the paint, and roads, floors and lit windows taken for water were struck out by hand.
+8. Nothing was painted for the animation. What moves by itself was cut out of the finished painting,
+   exactly along its outline, by a segmentation model that runs locally, and the ground behind it was
+   continued from its surroundings: beasts, boats, banners, bells, floating land. The wheels of 万法宗
+   were rebuilt from their own sharpest sector, so that their teeth and spokes come round evenly.
+9. Everything else that is alive is marked in maps. A small classifier on the features of the same
+   model tells water, mist, leaves, lamps and stone apart. Streams follow from one table of springs
+   and mouths for the whole world: Laplace's equation between the banks gives the way of the water,
+   so it parts round islands and never runs against itself, and no window contradicts another.
 
 | Level | Pixels per 亿里 | Covers |
 | --- | --- | --- |
@@ -111,20 +116,31 @@ the map, tile by tile. Each tile is compressed on its own, so its tone never qui
 neighbour's. It therefore shows 12 pixels beyond its square, where the two hand over to each other,
 and it fades out towards ground without a tile of its level. No edge of a tile shows.
 
-What moves is first of all the paint itself:
+What moves is the paint itself, or light that lies in it. Solid things never bend: a tower stands
+still while mist passes before it.
 
-- **Streams.** `art/motion` holds the motion map, a small picture for each window. Red and green
-  give the way and pace of the paint. Blue is at its middle where the paint stands still, above it
-  where it runs and below it on open water. Falls, rivers, lava, mist and whirls travel along it as
-  two samples that take turns, and a sample counts only where it belongs to the same stream, so
-  banks and halls are never dragged along. From afar, where no window is loaded, `effects.webp`
-  says where water, fire and mist may move and the paint's own colour picks the pixels.
-- **Floating things.** `movement.ts` moves the rocks of 五行碎层, 太阳神宫 on its chains and the
-  like, and the air around them gives way. Each has a moment of its own.
-- **Layers.** `atmosphere.ts` lists the lights, arrays, petals, flames and storms of each place,
-  beside the words of the lore that call for them. `living.ts` describes their kinds and
-  `living-layers.ts` draws them. `storm.ts` gives every storm a schedule that follows from its
-  place, so no two strike in step.
+- **Maps.** `art/motion` holds three small squares for each window, one under the other. The first
+  gives the way and pace of the paint: blue is at its middle where it stands still, below it on water,
+  the lower the farther from the shore, and above it where lava, fire or cloud runs. The second says how
+  much mist hangs over a spot, where falling water breaks into spray and where dry sand runs. The third
+  says how far leaves and soft things give way to the wind, and marks lamps and edges that can flash.
+  From afar, where no window is loaded, `effects.webp` says where water, fire and mist may move, and
+  `sea.webp` how far the coast is.
+- **Outlines.** The maps are coarser than the paint. `art/fronts` therefore outlines, as finely as the paint,
+  what stands before water and mist in a place: eaves, chains, posts, boats. No effect touches what stands
+  there. A place without such a picture relies on its maps.
+- **Scene.** `shaders/scene.ts` calls one part after the other for every pixel: `movement.ts` the
+  wind, `water.ts`, `sand.ts`, `light.ts` with lamps and glints, and `air.ts` with mist, clouds, the
+  aurora and the wall of heaven. Patterns are tied to the ground, so nothing swims under the camera.
+- **Cut-outs.** `art/cutouts` holds one sheet for each place. `movement.ts` says where a piece is at a
+  moment and `cutouts.ts` paints it over the tiles before the scene is drawn, so water, mist and light
+  lie over it. It also writes its outline into the maps and outlines, wherever it is by then.
+- **Layers.** `atmosphere.ts` lists what else lives over each place, beside the words of the lore that
+  call for it. `living.ts` describes the kinds and `living-layers.ts` draws them. Most of them change
+  the paint: light runs through painted strands, painted rings turn, painted fire licks.
+  `painted-light.ts` holds the lines they follow, traced from the painting. `ways.ts` holds the paths of
+  what flies, and how near it is, so that it passes behind a tower or before it. `storm.ts` gives every
+  storm a schedule of its own.
 
 Everything follows from one clock, and nothing is kept between frames. For a reader who asks for
 less motion the clock stands still.

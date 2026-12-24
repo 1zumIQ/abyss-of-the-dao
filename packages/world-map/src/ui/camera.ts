@@ -98,13 +98,14 @@ export function createCamera(ratio: number) {
     },
     /** Where a flight to `bounds` would end. */
     fitting,
-    flyTo(bounds: Bounds, instantly: boolean) {
+    /** Flies to `bounds` in the time their distance asks for, or in so many milliseconds; 0 is at once. */
+    flyTo(bounds: Bounds, milliseconds?: number) {
       halt();
       goal = { bounds };
       const to = fitting(bounds);
-      if (instantly) { view = to; return; }
+      if (milliseconds === 0) { view = to; return; }
       const path = flightPath(view, to, size.width);
-      flight = { ...path, begun: null, duration: clamp(path.length * 760, 450, 2600) };
+      flight = { ...path, begun: null, duration: milliseconds ?? clamp(path.length * 760, 450, 2600) };
     },
     /** Closes a share of the way to a moving point. */
     follow(east: number, north: number, share: number) {
