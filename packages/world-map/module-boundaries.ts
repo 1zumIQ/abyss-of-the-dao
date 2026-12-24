@@ -8,7 +8,7 @@ export default {
     grouping: 'directory',
   },
   allowedEdges: {
-    'world-map.ui': ['effect-kit.lifetime', 'effect-kit.run', 'ui.button', 'ui.cn', 'ui.input', 'ui.reduced-motion', 'world-map.atlas'],
+    'world-map.ui': ['effect-kit.lifetime', 'effect-kit.run', 'ui.plain-primary-click', 'ui.reduced-motion', 'world-map.atlas'],
   },
   entryFamilies: {
     'i18n-core-entry-family': ['world-map.ui'],

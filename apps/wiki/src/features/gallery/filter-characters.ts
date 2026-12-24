@@ -148,18 +148,51 @@ function livesInOne(character: GalleryCharacter, locationIds: ReadonlySet<string
   return [...locations].some((id) => locationIds.has(id));
 }
 
+/** The filters a gallery combines: a character is shown when it passes every one. */
+export type GalleryFilter = GalleryFilterGroup['key'] | 'place' | 'favorites';
+
+/** The filters a character does not pass. */
+function filterFailures(filters: CharacterFilters): (character: GalleryCharacter) => GalleryFilter[] {
+  const facetMatchers = GALLERY_FACETS.map((facet) => ({ facet, matches: facetMatcher(facet, filters.facets[facet]) }));
+  return (character) => {
+    const failures: GalleryFilter[] = facetMatchers.filter(({ matches }) => !matches(character)).map(({ facet }) => facet);
+    if (filters.packageIds && 'packageId' in character && !filters.packageIds.has(character.packageId)) failures.push('package');
+    if (filters.favoritesOnly && !filters.favoriteIds.has(character.entryId)) failures.push('favorites');
+    if (filters.locationIds.size > 0 && !livesInOne(character, filters.locationIds)) failures.push('place');
+    return failures;
+  };
+}
+
 export function filterCharacters(
   characters: readonly GalleryCharacter[],
   filters: CharacterFilters,
 ): GalleryCharacter[] {
-  const facetMatchers = GALLERY_FACETS.map((facet) => facetMatcher(facet, filters.facets[facet]));
-  return characters.filter((character) => {
-    if (!facetMatchers.every((matches) => matches(character))) return false;
-    if (filters.packageIds && 'packageId' in character && !filters.packageIds.has(character.packageId)) return false;
-    if (filters.favoritesOnly && !filters.favoriteIds.has(character.entryId)) return false;
-    if (filters.locationIds.size > 0 && !livesInOne(character, filters.locationIds)) return false;
-    return true;
-  });
+  const failuresOf = filterFailures(filters);
+  return characters.filter((character) => failuresOf(character).length === 0);
+}
+
+/** What each filter could still show if it were set anew and the others stayed. */
+export type FilterReach = Readonly<{
+  /** The options that would show a character. */
+  options: Readonly<Record<GalleryFilterGroup['key'], ReadonlySet<string>>>;
+  /** The characters the world map could show. */
+  mapped: readonly GalleryCharacter[];
+}>;
+
+export function filterReach(characters: readonly GalleryCharacter[], filters: CharacterFilters): FilterReach {
+  const failuresOf = filterFailures(filters);
+  const options = { gender: new Set<string>(), world: new Set<string>(), realm: new Set<string>(), affiliation: new Set<string>(), package: new Set<string>() };
+  const mapped: GalleryCharacter[] = [];
+  for (const character of characters) {
+    const [failure, ...more] = failuresOf(character);
+    if (more.length > 0) continue;
+    for (const facet of GALLERY_FACETS) {
+      if (failure === undefined || failure === facet) for (const value of FACET_VALUES[facet](character)) options[facet].add(value);
+    }
+    if ((failure === undefined || failure === 'package') && 'packageId' in character) options.package.add(character.packageId);
+    if (failure === undefined || failure === 'place') mapped.push(character);
+  }
+  return { options, mapped };
 }
 
 /**
@@ -168,32 +201,63 @@ export function filterCharacters(
  */
 export type GalleryFilterGroup = Readonly<{
   key: GalleryFacet | 'package';
-  sections: readonly Readonly<{ title?: GalleryFilterSection['title']; values: readonly string[]; disabled?: boolean }>[];
+  sections: readonly (GalleryFilterSection & Readonly<{ disabled?: boolean }>)[];
   /** What an option is shown as when not its value, as a package's title. */
   optionLabels?: ReadonlyMap<string, string>;
   selected: ReadonlySet<string>;
+  /** The options that would show a character while the other filters stay. */
+  reach: ReadonlySet<string>;
   onChange: (selected: Set<string>) => void;
 }>;
 
-/** A group with nothing to choose from is not shown. */
+/** Every option of a group, whatever section it is in. */
+export function groupOptions(group: GalleryFilterGroup): string[] {
+  return filterSectionValues(group.sections);
+}
+
+/** Fewer options than this cannot tell characters apart, so a filter that has fewer is not offered. */
+export const MIN_FILTER_OPTIONS = 2;
+
 export function hasFilterOptions(group: GalleryFilterGroup): boolean {
-  return group.sections.some((section) => section.values.length > 0);
+  return groupOptions(group).length >= MIN_FILTER_OPTIONS;
+}
+
+/**
+ * The facets a choice of worlds narrows: options of a world that is no longer selected are let go, so none of them
+ * filters unseen. A facet left with none of its options selects every one again.
+ */
+export function facetsWithinWorlds(
+  options: GalleryFilterOptions,
+  filters: FacetFilters,
+  worlds: ReadonlySet<string>,
+): Partial<Record<GalleryFacet, ReadonlySet<string>>> {
+  const narrowed: Partial<Record<GalleryFacet, ReadonlySet<string>>> = {};
+  for (const facet of GALLERY_FACETS) {
+    const gone = new Set(options[facet].flatMap(({ world, values }) => (world === undefined || worlds.has(world) ? [] : values)));
+    if (gone.size === 0 || everyOptionSelected(filters[facet])) continue;
+    const kept = new Set([...filters[facet].selected].filter((value) => !gone.has(value)));
+    narrowed[facet] = kept.size > 0 ? kept : new Set(filters[facet].options);
+  }
+  return narrowed;
 }
 
 /** The facets' groups, a world's sections disabled while that world is not selected. */
 export function galleryFacetFilterGroups(
   options: GalleryFilterOptions,
   filters: FacetFilters,
+  reach: FilterReach['options'],
   onChange: (facet: GalleryFacet, selected: Set<string>) => void,
 ): GalleryFilterGroup[] {
   return GALLERY_FACETS.map((facet) => ({
     key: facet,
     sections: options[facet].map(({ title, world, values }) => ({
       title,
+      world,
       values,
       disabled: world !== undefined && !filters.world.selected.has(world),
     })),
     selected: filters[facet].selected,
+    reach: reach[facet],
     onChange: (selected: Set<string>) => onChange(facet, selected),
   }));
 }

@@ -99,27 +99,12 @@
     overscroll-behavior: contain;
   }
 
-  .c-filter-panel__desktop {
-    display: grid;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-
   .c-filter-panel {
     box-shadow: 0 1.5rem 3rem -1.5rem color-mix(in srgb, var(--shadow-color) 60%, transparent);
   }
 
   [data-theme='light'] .c-filter-panel {
     box-shadow: 0 1.25rem 2.5rem -1.25rem color-mix(in srgb, var(--shadow-color) 24%, transparent);
-  }
-
-  .c-filter-panel__toolbar {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .c-filter-panel__toolbar-status {
-    flex-wrap: wrap;
   }
 
   .c-gallery-filter-toggle {
@@ -134,17 +119,6 @@
     clip-path: inset(0 100% 0 0 round var(--radius-xl));
     transition: var(--grid-sidebar-transition);
     transition-delay: var(--grid-sidebar-hide-delay);
-  }
-}
-
-@media (width > 45rem) {
-  .c-filter-panel__desktop .c-filter-group__realm-options {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .c-filter-panel__desktop .c-filter-option [data-slot="field-label"] {
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
 }
 

@@ -91,4 +91,34 @@ describe('createCamera', () => {
     camera.resize({ width: 500, height: 800 });
     expect(camera.view.scale).toBeCloseTo(500 / 260, 3);
   });
+
+  it('eases to the framed area while a visible stage changes size', () => {
+    const camera = at(1000, 800);
+    camera.flyTo(CAPITAL, 0);
+    const before = camera.view;
+    camera.resize({ width: 500, height: 800 }, { eased: true });
+    expect(camera.view).toBe(before);
+    for (let now = 0; now <= 3000; now += 16) camera.step(now, 0.016);
+    expect(camera.moving).toBe(false);
+    expect(camera.view.scale).toBeCloseTo(500 / 260, 3);
+  });
+
+  it('frames an area in what the inscription leaves free', () => {
+    const camera = at(1600, 1000);
+    camera.resize({ width: 1600, height: 1000 }, { margins: { left: 650, right: 84, bottom: 0 } });
+    camera.flyTo(CAPITAL, 0);
+    const [middle] = camera.at([-10, -250]);
+    expect(middle).toBeCloseTo(650 + (1600 - 650 - 84) / 2, 0);
+    expect(camera.view.scale).toBeCloseTo((1600 - 650 - 84) / 260, 2);
+  });
+
+  it('spans the whole zoom between 0 and 1', () => {
+    const camera = at(1000, 800);
+    camera.flyTo(CAPITAL, 0);
+    for (const nearness of [0, 0.5, 1]) {
+      camera.flyTo(CAPITAL, 0);
+      camera.approach(nearness);
+      expect(camera.nearness).toBeCloseTo(nearness, 1);
+    }
+  });
 });

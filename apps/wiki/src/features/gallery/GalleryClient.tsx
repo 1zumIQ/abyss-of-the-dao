@@ -2,6 +2,7 @@
 
 import { publicPathname } from '@daoyuan/i18n/routing';
 import { messages } from './gallery-client-messages';
+import { messages as componentMessages } from './components/messages';
 import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
 import type { LocalizedText } from '@daoyuan/i18n/core';
 import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
@@ -42,15 +43,17 @@ import { FilterPanel, GalleryFilterSheet, SortModeControl } from '@/features/gal
 import { GalleryLoadingState } from '@/features/gallery/components/GalleryLoadingState';
 import { GalleryResultsState } from '@/features/gallery/components/StateViews';
 import { VersionControl } from '@/features/gallery/components/VersionControl';
-import { WorldMapDialog, WorldMapEntry } from '@/features/gallery/components/WorldMapFilter';
+import { GalleryMap, WorldMapEntry } from '@/features/gallery/components/WorldMapFilter';
 import { VersionMenuGroup } from '@/shared/shell/VersionSelect';
 import { VirtualizedCharacterGrid } from '@/features/gallery/components/VirtualizedCharacterGrid';
 import { ThemeToggle } from '@daoyuan/ui/theme';
+import { LOCATIONS } from '@daoyuan/world-map/atlas';
+import type { MapSize } from '@daoyuan/world-map/ui';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { versionPath } from '@daoyuan/content/versioning';
 import { ZONE_PATHS } from '@daoyuan/content/zones';
 import type { GalleryData, GalleryOrderMode, GalleryPackage, GallerySource } from '@/features/gallery/gallery';
-import { gallerySourcePath, gallerySourceVersion } from '@/features/gallery/gallery-source';
+import { galleryCharacterPath, gallerySourcePath, gallerySourceVersion } from '@/features/gallery/gallery-source';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
 import { useModalInteractionActions, useModalInteractionSelector, type ModalInteractionState } from '@/features/modal/navigation/ModalInteractionProvider';
 import { useRouteModalStatus, type RouteModalStatus } from '@/features/modal/navigation/RouteModalCoordinator';
@@ -91,6 +94,8 @@ const MENU_SECTION_LABELS = {
   changelog: 'changelog',
 } as const;
 const NO_PACKAGES: readonly GalleryPackage[] = [];
+/** Characters the map's inscription names. */
+const NAMED_RESIDENTS = 6;
 
 // Narrow subscriptions: a modal's sequence patch or presence change that keeps
 // these values re-renders nothing here.
@@ -105,8 +110,10 @@ const selectHasRouteModal = (status: RouteModalStatus) => status.isRouteModalOpe
 function GalleryPageRoot({
   pending,
   filterPanelCollapsed,
+  covered,
+  map,
   children,
-}: Readonly<{ pending: boolean; filterPanelCollapsed: boolean; children: ReactNode }>) {
+}: Readonly<{ pending: boolean; filterPanelCollapsed: boolean; /** Whether the map takes the whole screen. */ covered: boolean; map: ReactNode; children: ReactNode }>) {
   const revealPhase = useRevealPhase(pending, GALLERY_REVEAL_WINDOW_MS);
 
   if (pending) {
@@ -114,11 +121,15 @@ function GalleryPageRoot({
   }
 
   return (
-    <main
-      className={`l-app-shell c-gallery-page${filterPanelCollapsed ? ' is-filter-panel-collapsed' : ''}${revealPhase === 'revealing' ? ` ${REVEAL_STATE_CLASS}` : ''}`}
-    >
-      {children}
-    </main>
+    <>
+      <main
+        inert={covered}
+        className={`l-app-shell c-gallery-page${filterPanelCollapsed ? ' is-filter-panel-collapsed' : ''}${revealPhase === 'revealing' ? ` ${REVEAL_STATE_CLASS}` : ''}`}
+      >
+        {children}
+      </main>
+      {map}
+    </>
   );
 }
 
@@ -139,6 +150,7 @@ function GalleryClientContent({
   children,
 }: GalleryClientProps) {
   const t = useTranslations(messages);
+  const componentText = useTranslations(componentMessages);
   const searchModes = useGallerySearchModes();
   const hydrated = useHydrated();
   const weeklyRanking = useApplauseWeeklyConsumer();
@@ -190,7 +202,8 @@ function GalleryClientContent({
     setSearchMode,
     filterGroups,
     locationIds,
-    setLocationIds,
+    setLocation,
+    mappedCharacters,
     favoritesOnly,
     setFavoritesOnly,
     orderMode,
@@ -200,8 +213,7 @@ function GalleryClientContent({
     searchIndexState,
     preloadSearchIndex,
     retrySearchIndex,
-    activeFilterCount,
-    isFilteredView,
+    activeFilters,
     hasFemalePortraits,
     hasSpecialPortraits,
     galleryBackgroundSearch,
@@ -214,6 +226,8 @@ function GalleryClientContent({
     preservedBackgroundSearch: preserveBackgroundSearch ? modalBackgroundSearch : undefined,
     onResetModalBackgroundFilters: resetModalBackgroundFilters,
   });
+  const activeFilterCount = activeFilters.length;
+  const canResetFilters = activeFilterCount > 0;
   const ordering = useGalleryOrdering({
     candidates,
     searchActive,
@@ -221,7 +235,7 @@ function GalleryClientContent({
     weeklyRanking,
     featuredTop: 'featuredTop' in data ? data.featuredTop : undefined,
     featuredColumnCount: gridColumnCount,
-    featureEnabled: !isFilteredView,
+    featureEnabled: !canResetFilters,
     freezeWeeklyRanking: freezeGridMeasurements,
   });
   const {
@@ -279,17 +293,26 @@ function GalleryClientContent({
   }, [applauseStore, setOrderMode]);
 
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
-  const [mapOpen, setMapOpen] = useState(false);
+  const [mapSize, setMapSize] = useState<MapSize>('folded');
+  const placeNames = [...locationIds].map((id) => LOCATIONS.get(id)?.name ?? componentText('unrecordedPlace'));
   const mapEntry = version === null ? undefined : (
     <WorldMapEntry selected={locationIds} onOpen={() => {
       setFilterSheetOpen(false);
-      setMapOpen(true);
+      setMapSize('full');
     }} />
   );
+  const residents = locationIds.size === 0 ? [] : ordering.characters.slice(0, NAMED_RESIDENTS).map((character) => {
+    const target = buildCharacterRouteTarget(character);
+    return {
+      name: character.name,
+      href: target.displayPath ?? galleryCharacterPath(source, character),
+      onOpen: () => selectCharacter(character),
+      onIntent: () => prefetchCharacterRoute(target),
+    };
+  });
   const filterReturnFocusRef = useRef<(() => void) | null>(null);
   const [isFilterPanelCollapsed, setIsFilterPanelCollapsed] = useSidebarState(false);
   const changeSidebar = setIsFilterPanelCollapsed;
-  const canResetFilters = activeFilterCount > 0;
   const searchProgress = getCatalogSearchProgress(searchIndexState);
   const searchStatusLabel = searchProgress === 'initial-loading'
     ? t('loadingCharacterSearch')
@@ -421,7 +444,10 @@ function GalleryClientContent({
   ));
 
   return (
-    <GalleryPageRoot pending={galleryPending} filterPanelCollapsed={isFilterPanelCollapsed}>
+    <GalleryPageRoot pending={galleryPending} filterPanelCollapsed={isFilterPanelCollapsed} covered={mapSize === 'full'} map={version === null ? null : (
+      <GalleryMap size={mapSize} onSizeChange={setMapSize} characters={mappedCharacters} placeNames={placeNames}
+        selected={locationIds} onSelect={setLocation} resultCount={candidates.length} residents={residents} />
+    )}>
       <PageScrollProgress label={t('characterBrowsingProgress')} />
       <CatalogSearchProgressStatus label={searchProgress ? searchStatusLabel : undefined} />
       <MobileShellChrome
@@ -445,10 +471,6 @@ function GalleryClientContent({
         groups={filterGroups}
         mapEntry={mapEntry}
       />
-      {version === null ? null : (
-        <WorldMapDialog open={mapOpen} onOpenChange={setMapOpen} characters={data.characters}
-          selected={locationIds} onSelectedChange={setLocationIds} resultCount={candidates.length} />
-      )}
       <header className="c-gallery-topbar c-app-entrance__topbar">
         <Topbar className="c-app-entrance__cascade">
           <button type="button" className="c-topbar__icon" aria-label={isFilterPanelCollapsed ? t('expandCharacterFilters') : t('collapseCharacterFilters')}
@@ -491,7 +513,6 @@ function GalleryClientContent({
       <div className="l-content-layout">
         <FilterPanel
           groups={filterGroups}
-          mapEntry={mapEntry}
           favoritesOnly={favoritesOnly}
           onFavoritesOnlyChange={setFavoritesOnly}
           sortable={version !== null}
@@ -505,7 +526,9 @@ function GalleryClientContent({
           totalCount={data.characters.length}
           resultCount={candidates.length}
           resultStatusLabel={searchStatusLabel}
-          activeFilterCount={activeFilterCount}
+          activeFilters={activeFilters}
+          placeNames={placeNames}
+          onReset={resetFilters}
           isCollapsed={isFilterPanelCollapsed}
           onCollapsedChange={changeSidebar}
         />
@@ -523,7 +546,7 @@ function GalleryClientContent({
           ) : candidates.length === 0 ? (
             <GalleryResultsState
               state="empty"
-              onResetFilters={activeFilterCount > 0 ? resetFilters : undefined}
+              onResetFilters={canResetFilters ? resetFilters : undefined}
             />
           ) : (
             <VirtualizedCharacterGrid

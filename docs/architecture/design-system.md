@@ -50,7 +50,7 @@ title stays on the bar's centre on every page:
 | Title and status line | The page title, then one line of state: the page's own (autosave) before the session's (Tavern connection) | `MobileShellChrome` `title`, `MobileShellStatus`, `MobileShellSession` `status` |
 | Tools (two controls) | The page's one tool (search or an issues trigger), then the menu | `MobileShellChrome` `search`, `MobileShellTopBarTool`, `MobileShellChrome` `menu` |
 | Dock, above the tab bar | The page's task as labelled actions, one of them primary: create, pick a file, save, confirm, retry | `MobileShellDock` with `MobileShellDockAction` |
-| Float, beside the dock | Back to top, after scrolling | `MobileShell` `scrollToTop` |
+| Float, beside the dock | Back to top, after scrolling | `MobileShell` `scrollToTop`, which shows `ScrollTopButton`; the desktop gallery uses that button too |
 
 Both sides of the bar keep two controls' width, so a long title ends in an
 ellipsis instead of moving. When a back link holds the lead, the session's

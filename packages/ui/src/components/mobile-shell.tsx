@@ -5,7 +5,6 @@ import { DocumentLink } from '@daoyuan/ui/document-link';
 import { uiMessages } from '@daoyuan/ui/messages';
 
 import {
-  ArrowUpToLine,
   Check,
   ChevronRight,
   Ellipsis,
@@ -39,7 +38,7 @@ import { cn } from '@daoyuan/ui/cn';
 import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { DropdownMenuItem, DropdownMenuCheckboxItem, DropdownMenuSubTrigger } from '@daoyuan/ui/dropdown-menu';
-import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
+import { ScrollTopButton } from '@daoyuan/ui/scroll-top';
 import { useThemeMode } from '@daoyuan/ui/theme';
 
 /* Public contracts */
@@ -1263,42 +1262,8 @@ function MobileTabBar({ appearance, tabs, linkComponent: Link, navigationLabel }
   );
 }
 
-const SCROLL_TOP_VISIBILITY_THRESHOLD = 24;
-
-/**
- * Tracks whether the document has left the page top and batches scroll reads to
- * one animation frame. Consumers can coordinate related chrome from one state.
- */
-function useScrollTopVisibility(enabled: boolean): boolean {
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    if (!enabled) {
-      setVisible(false);
-      return;
-    }
-
-    let frame = 0;
-
-    const updateVisibility = () => {
-      if (frame !== 0) return;
-      frame = window.requestAnimationFrame(() => {
-        frame = 0;
-        setVisible(window.scrollY > SCROLL_TOP_VISIBILITY_THRESHOLD);
-      });
-    };
-
-    window.addEventListener('scroll', updateVisibility, { passive: true });
-    updateVisibility();
-
-    return () => {
-      window.removeEventListener('scroll', updateVisibility);
-      if (frame !== 0) window.cancelAnimationFrame(frame);
-    };
-  }, [enabled]);
-
-  return visible;
-}
+/** The scroll distance from which Back to top shows. */
+const SCROLL_TOP_FROM = 24;
 
 /**
  * The floating layer above the tab bar: the page's dock, centred, and Back to top at the end. Both share one
@@ -1320,8 +1285,7 @@ function MobileFloatingLayer({
   const hasDock = (state?.dockCount ?? 0) > 0;
   const floatAction = state?.floatAction?.value;
   // A page's own float action takes the end slot from Back to top.
-  const scrollTopVisible = useScrollTopVisibility(scrollToTop && !floatAction);
-  const showScrollTop = scrollToTop && !floatAction && !searchOpen && scrollTopVisible;
+  const offersScrollTop = scrollToTop && !floatAction && !searchOpen;
 
   return (
     <div className="c-mobile-float" data-appearance={appearance}>
@@ -1339,29 +1303,7 @@ function MobileFloatingLayer({
           {floatAction.icon}
         </button>
       ) : null}
-      {showScrollTop ? <ScrollTopAction /> : null}
+      {offersScrollTop ? <ScrollTopButton className="c-mobile-float__top" from={SCROLL_TOP_FROM} /> : null}
     </div>
-  );
-}
-
-function ScrollTopAction() {
-  const t = useTranslations(uiMessages);
-  const handleClick = useCallback(() => {
-    window.scrollTo({
-      top: 0,
-      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-    });
-  }, []);
-
-  return (
-    <button
-      type="button"
-      className="c-mobile-float__top"
-      aria-label={t('backToTop')}
-      title={t('backToTop')}
-      onClick={handleClick}
-    >
-      <ArrowUpToLine aria-hidden="true" />
-    </button>
   );
 }

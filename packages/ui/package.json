@@ -83,6 +83,7 @@
     "./reveal": "./src/components/reveal.ts",
     "./reveal.css": "./src/styles/reveal.css",
     "./route-error": "./src/components/route-error.tsx",
+    "./scroll-top": "./src/components/scroll-top.tsx",
     "./scroll-to-top-on-navigation": "./src/components/scroll-to-top-on-navigation.tsx",
     "./scrollbars.css": "./src/styles/scrollbars.css",
     "./search-mode": "./src/components/search-mode.tsx",

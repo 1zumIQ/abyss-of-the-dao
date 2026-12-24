@@ -77,7 +77,7 @@ async function openGallery(page: Page) {
 
 test('Tab skips a filter group while it fades out', async ({ page }) => {
   await openGallery(page);
-  const toggle = page.getByRole('button', { name: galleryState('collapseFilterGroup'), exact: true }).first();
+  const toggle = page.getByRole('button', { name: galleryState('realm'), exact: true });
   const panel = page.locator(`id=${await toggle.getAttribute('aria-controls')}`);
   await toggle.press('Tab');
   expect(await panel.evaluate((element) => element.contains(document.activeElement))).toBe(true);
