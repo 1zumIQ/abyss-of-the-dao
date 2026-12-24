@@ -119,6 +119,9 @@ describe('/api/auth/discord/start', () => {
   });
 
   it.each([
+    ['shipped Workshop popup', { ...FORM_REQUEST, data: {
+      ...FORM_REQUEST.data, mode: 'popup', requestId: 'r'.repeat(32), returnTo: '/workshop',
+    } }, ORIGIN, 400],
     ['obsolete consent', { ...FORM_REQUEST, data: { ...FORM_REQUEST.data, legalVersion: '2026-01-01' } }, ORIGIN, 400],
     ['foreign origin', FORM_REQUEST, 'https://other.example', 403],
   ])('renders a readable form error for %s without state cookies', async (_reason, body, origin, status) => {
@@ -130,6 +133,11 @@ describe('/api/auth/discord/start', () => {
     expect(response.headers.get('set-cookie')).toBeNull();
     const page = new DOMParser().parseFromString(await response.text(), 'text/html');
     expect(page.querySelector('h1')?.textContent?.trim()).toBeTruthy();
+    if (status === 400) {
+      const link = page.querySelector('section:not([hidden]) a');
+      expect(link?.getAttribute('href')).toBe('/');
+      expect(link?.hasAttribute('target')).toBe(false);
+    }
   });
 
   it('renders a readable unavailable form error when OAuth configuration is unavailable', async () => {

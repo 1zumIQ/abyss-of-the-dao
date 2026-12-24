@@ -118,11 +118,11 @@ describe('OAuth callback response', () => {
     expect(browser.location.replace).not.toHaveBeenCalled();
   });
 
-  it('offers the shared return action from a rejected native form', async () => {
-    const response = createOAuthStartErrorResponse(400);
+  it('offers the shared return action from a forbidden native form', async () => {
+    const response = createOAuthStartErrorResponse(403);
     const { page, browser, runTimers } = await openCallbackPage(response);
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(403);
     expect(page.querySelector('p')?.textContent).toContain('sign in again');
     expect(browser.close).not.toHaveBeenCalled();
     expect(browser.location.replace).not.toHaveBeenCalled();
