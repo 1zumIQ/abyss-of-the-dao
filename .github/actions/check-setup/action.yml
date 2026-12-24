@@ -76,6 +76,21 @@ runs:
         mkdir -p "$(dirname "$LOG")"
         cp "$RUNNER_TEMP/lockfile-verification/lockfile-verified.jsonl" "$LOG"
 
+    # Every download from Git LFS counts against a monthly quota, so jobs
+    # share the objects here. The planner runs first and seeds the cache.
+    - name: Name the Git LFS objects
+      id: lfs
+      shell: bash
+      run: echo "key=git-lfs-$(git ls-files -s ':(attr:filter=lfs)' | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore the Git LFS objects
+      id: lfs-objects
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .git/lfs/objects
+        key: ${{ steps.lfs.outputs.key }}
+        restore-keys: git-lfs-
+
     - name: Install dependencies
       shell: bash
       run: |
@@ -84,6 +99,13 @@ runs:
         distro=$(grep '^PRETTY_NAME=' /etc/os-release)
         toolchain="$RUNNER_ENVIRONMENT/${distro#*=}/$RUNNER_ARCH/$(node --version)/$(pnpm --version)"
         echo "DAOYUAN_CI_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+
+    - name: Save the Git LFS objects
+      if: steps.lfs-objects.outputs.cache-hit != 'true' && !github.event.inputs.candidate_pr
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .git/lfs/objects
+        key: ${{ steps.lfs.outputs.key }}
 
     # Copy the log out of the hidden cache directory before any later step
     # runs workspace code.

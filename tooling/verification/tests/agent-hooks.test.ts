@@ -15,7 +15,7 @@ describe('cloud session startup', () => {
     try {
       execFileSync('git', ['init', '-q'], { cwd, env });
       mkdirSync(resolve(cwd, scripts), { recursive: true });
-      for (const file of ['bootstrap.sh', 'common.sh', 'claude-session-start.sh']) {
+      for (const file of ['bootstrap.sh', 'common.sh', 'lfs.sh', 'claude-session-start.sh']) {
         copyFileSync(resolve(root, scripts, file), resolve(cwd, scripts, file));
       }
       mkdirSync(resolve(cwd, 'e2e'));

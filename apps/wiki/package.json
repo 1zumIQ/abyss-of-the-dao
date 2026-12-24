@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "pnpm dev:cloudflare",
-    "predev:cloudflare": "pnpm verify:vinext-patches && DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare pnpm sync:catalog-public && pnpm seed:wiki-datasets",
+    "predev:cloudflare": "pnpm verify:vinext-patches && (bash ../../tooling/agent-environment/lfs.sh || true) && DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare pnpm sync:catalog-public && pnpm seed:wiki-datasets",
     "dev:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ENV=preview CLOUDFLARE_INCLUDE_PROCESS_ENV=true node --env-file-if-exists=.env.local node_modules/vite/bin/vite.js dev --host 127.0.0.1 --port ${DAOYUAN_WIKI_PORT:-3000}",
     "build": "tsx tooling/build/platform/run-build.ts",
     "sync:catalog-public": "pnpm --filter @daoyuan/data sync:wiki-public",

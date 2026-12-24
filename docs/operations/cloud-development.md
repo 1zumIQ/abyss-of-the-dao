@@ -37,6 +37,11 @@ It writes missing local environment files as described under
 [full five-zone development](#full-five-zone-development). A shallow cloud
 checkout also needs full history for the Catalog Data build. Bootstrap tries
 to fetch it once per invocation while the checkout is shallow.
+It also downloads the [Git LFS files](../development/local-development.md#1-install-dependencies),
+installing Git LFS when it runs as root on Linux. GitHub's LFS API is asked
+directly and without credentials. If the platform refuses it, the files come
+from `media.githubusercontent.com`, which has only pushed commits. When both
+are blocked, bootstrap warns and continues, and only the Wiki build fails.
 
 Prepare only what your task uses. The flags combine in one invocation:
 
@@ -78,7 +83,9 @@ shared Skill.
 ### Environment fields
 
 Create a dedicated environment for this repository. Select **Limited** network
-access with **Allow package managers** enabled, and use this Setup Script:
+access with **Allow package managers** enabled. Add `github-cloud.githubusercontent.com`
+and `media.githubusercontent.com` to **Allowed domains** for the Git LFS files,
+and use this Setup Script:
 
 ```bash
 bash tooling/agent-environment/system.sh --prefetch --minimal
@@ -281,6 +288,8 @@ security.ubuntu.com
 github.com
 codeload.github.com
 raw.githubusercontent.com
+github-cloud.githubusercontent.com
+media.githubusercontent.com
 sh.rustup.rs
 static.rust-lang.org
 index.crates.io
