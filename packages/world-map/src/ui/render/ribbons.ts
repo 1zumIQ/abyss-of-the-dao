@@ -2,11 +2,6 @@ import type { Point } from '@daoyuan/world-map/atlas';
 import { lengthOf, samplesOf, type Fire, type Sample, type Vein } from '../life/living';
 import type { Channel } from '../life/storm';
 
-/** The numbers of a ribbon's vertices: where it lies and which way it runs, then what its shader reads along it. */
-export const RIBBON = [4, 4] as const;
-/** Those of a bolt: where it lies and the way across it, then its side, how much of the bolt has struck before here, and its width beside the main channel. */
-export const STROKE = [4, 3] as const;
-
 /** A band of triangles between the two sides of a line. It begins and ends with one that has no area, so that the next band can follow in the same strip. */
 const stripOf = (sides: readonly ((side: number) => readonly number[])[]) => [...sides[0](-1), ...sides.flatMap((side) => [...side(-1), ...side(1)]), ...sides[sides.length - 1](1)];
 

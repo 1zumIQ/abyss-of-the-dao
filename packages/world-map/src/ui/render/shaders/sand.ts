@@ -1,0 +1,111 @@
+/** Dry sand, and loose snow like it: it pours over an edge and frays into dust, creeps along its ripples and blows over the crests in gusts. */
+export const SAND = `
+/** Patterns that run for ever lie along one of 32 ways, so a bend in the stream never drags them. */
+const WAYS = 32.;
+/** The angle of a way by its number. Due west is reached from both sides, as 16 and as -16, and has to be the same way. */
+fn angleOf(way: f32) -> f32 { return wrapped(way, WAYS) * 6.2832 / WAYS; }
+
+/** Where a pixel lies along and across a way, in CSS pixels that keep their size from one zoom level to the next. */
+fn alongAcross(angle: f32, zoom: f32) -> vec2f {
+  let d = vec2f(cos(angle), sin(angle));
+  return vec2f(dot(ground, d), dot(ground, vec2f(-d.y, d.x))) * COARSEST * exp2(floor(frame.level) + zoom) / frame.ratio;
+}
+/** Noise drawn out along a way and running along it: 'size' pixels to a repeat across, 'long_' times as many along. */
+fn combedAlong(angle: f32, size: vec2f, speed: f32) -> f32 {
+  let sharp = log2(256. / (size.y * frame.ratio));
+  var found: vec2f;
+  for (var i = 0; i < 2; i++) {
+    let q = alongAcross(angle, f32(i));
+    // Leaning the rows against each other hides that the noise repeats.
+    found[i] = textureSampleLevel(grainMap, tiled, vec2f((q.x - frame.time * speed) / size.x + q.y * .382 / size.y, q.y / size.y) + angle * vec2f(1.7, 2.9), sharp + f32(i)).r;
+  }
+  return mix(found.x, found.y, fract(frame.level));
+}
+/** The same along any way, about 0. It lies in the nearest of 32 ways, so a bend never drags it. */
+fn combed(way: vec2f, size: vec2f, speed: f32) -> f32 {
+  let turn = atan2(way.y, way.x) * WAYS / 6.2832; let low = floor(turn); let next = smoothstep(.25, .75, turn - low); var found = -.5;
+  if (next < 1.) { found += (1. - next) * combedAlong(angleOf(low), size, speed); }
+  if (next > 0.) { found += next * combedAlong(angleOf(low + 1.), size, speed); }
+  return found;
+}
+/** Single grains that fall in rows, each row at its own speed. 'often' is the share of places that hold one. */
+fn grains(way: vec2f, size: vec2f, speed: f32, often: f32) -> f32 {
+  let angle = angleOf(floor(atan2(way.y, way.x) * WAYS / 6.2832 + .5));
+  var found: vec2f;
+  for (var i = 0; i < 2; i++) {
+    var q = alongAcross(angle, f32(i)) / size;
+    let row = floor(q.y);
+    let own = fract(sin(row * vec4f(12.9898, 78.233, 37.719, 93.989) + angle * 7.) * 43758.5453);
+    q.x += own.x * 31. - frame.time * speed / size.x * (.75 + .5 * own.y);
+    let one = fract(sin(vec2f(dot(vec2f(floor(q.x), row), vec2f(127.1, 311.7)), dot(vec2f(floor(q.x), row), vec2f(269.5, 183.3)))) * 43758.5453);
+    let d = vec2f(fract(q.x) - .5, (fract(q.y) - .5 - (own.z - .5) * .5) * 2.4);
+    found[i] = step(1. - often, one.x) * smoothstep(1., 0., abs(d.y)) * smoothstep(-.5, .38, d.x) * smoothstep(.5, .38, d.x) * (.4 + .6 * one.y);
+  }
+  return mix(found.x, found.y, fract(frame.level));
+}
+
+/** Sand that falls: threads and single grains, uneven swells that travel down with them, and dust where they end. */
+fn pouring(c_: vec3f, way: vec2f, pace: f32) -> vec3f {
+  var c = c_;
+  let gold = smoothstep(.03, .20, c.r - c.b); let quick = smoothstep(.45, .75, pace);
+  var slow = vec2f(0.); var fast = vec2f(0.);
+  // At the lip it still bends too sharply for long threads.
+  if (quick < 1.) { slow = vec2f(combed(way, vec2f(230., 24.), 110.) * .5, grains(way, vec2f(17., 3.), 120., .15)); }
+  if (quick > 0.) { fast = vec2f(combed(way, vec2f(420., 24.), 300.), grains(way, vec2f(34., 3.), 320., .13)); }
+  let run = mix(slow, fast, quick);
+  let swell = smoothstep(.25, .75, grain(ground * vec2f(1.6, .5), 300., vec2f(.004, .24) * frame.time).b) - .5;
+  // Where the stream thins, the dark behind it shows.
+  let behind = textureSampleLevel(scene, clamped, at, 6.).rgb;
+  let before = gold * smoothstep(.04, .30, dot(c - behind, LUMA));
+  c = mix(c, behind + (c - behind) * (.8 + .6 * swell), before) * (1. + gold * run.x * .8);
+  // Around it and past its end hangs dust: it sinks slowly, curls and goes dark. The void is blue, so the least gold above a spot tells.
+  let stray = (calm(ground, 340., vec2f(.022, .060) * frame.time).rg - .5) * 64.;
+  let over = textureSampleLevel(scene, clamped, here + (stray + vec2f(0., 30.)) * frame.ratio / frame.pixels, 4.2).rgb; let higher = textureSampleLevel(scene, clamped, here + (stray * 1.6 + vec2f(0., 88.)) * frame.ratio / frame.pixels, 5.).rgb;
+  let laden = smoothstep(-.02, .13, over.r - over.b); let trace = smoothstep(-.09, .06, higher.r - higher.b);
+  let puffs = grain((ground + stray * frame.ratio * frame.camera.z) * vec2f(1.25, .8), 190., vec2f(-.016, .17) * frame.time);
+  let dust = max(laden * .8, trace * .75) * (1. - gold) * smoothstep(.36, .82, puffs.g * .6 + puffs.b * .4) * smoothstep(.45, .75, pace);
+  c = 1. - (1. - c) * (1. - vec3f(1., .74, .42) * dust * .47);
+  return c + gleam(over) * run.y * max(gold, laden * .45) * (.40 + .3 * swell);
+}
+
+/** Sand or snow on the ground: grains creep along its ripples, fastest at a lip, and in gusts with calm between them a low veil of it streams over the crests and trails off the ridges. */
+fn blown(c_: vec3f, way: vec2f, much: f32, pace: f32) -> vec3f {
+  var c = c_;
+  // A front runs over the land every ten seconds or so.
+  let gust = smoothstep(.49, .67, stream(ground * vec2f(1., 1.5), 2300., vec2f(.078, .008)).r) * calmed; let lip = smoothstep(.18, .32, pace);
+  // Where there is most of it, it is in the air already, unless it is about to fall.
+  if (known > .01) { c *= 1. + known * combed(way, vec2f(300., 26.), 46.) * mix(min(much, 1. - much) * (.14 + .40 * gust), .55 * much, lip); }
+  // Between two gusts the ground lies clear and a little deeper.
+  c *= 1. - .09 * min(much * 3., 1.) * (1. - gust);
+  let smoke = gust * smoothstep(.04, .60, much) * (1. - lip);
+  if (smoke <= .01) { return c; }
+  let around = textureSampleLevel(scene, clamped, at, 5.).rgb;
+  // From afar all of it goes with the wind, and one noise is enough.
+  var torn = 0.;
+  if (known < .99) { torn = smoothstep(.30, .80, grain(ground * vec2f(.23, 1.), 130., vec2f(-.37 * wind, 0.) * frame.time).g); }
+  if (known > .01) { torn = mix(torn, smoothstep(-.20, .30, combed(way, vec2f(560., 130.), 210.)) * (1. + .9 * combed(way, vec2f(260., 34.), 290.)), known); }
+  return mix(c, 1. - (1. - around) * (1. - around * .9), smoke * (.07 + .58 * torn));
+}
+
+/** Sand of the western desert and snow of the north where no map knows them, told by their colour. */
+fn loose() -> f32 {
+  let desert = ground.x < -1330. && abs(ground.y) < 1850.;
+  if (!desert && (wind > 0. || abs(ground.x) > 1750.)) { return 0.; }
+  let near = textureSampleLevel(scene, clamped, here, 2.5).rgb;
+  let dye = near.r - near.b; let light = dot(near, LUMA);
+  let dry = select(smoothstep(.50, .74, light), smoothstep(.08, .20, dye) * (1. - smoothstep(.54, .66, dye / max(near.r, .01))) * smoothstep(.30, .52, light), desert);
+  return .38 * dry * smoothstep(.4, 2., frame.level);
+}
+/** The maps say how much of it lies at a spot, and where it does, in place of a stream, which way it runs: half as long at rest as at full pace. They take over slowly as the reader comes closer. */
+fn drySand(c_: vec3f) -> vec3f {
+  var c = c_;
+  let sure = known * smoothstep(1.4, 2.8, frame.level); var much = hung.b * sure;
+  if (sure < .99) { much += loose() * (1. - sure); }
+  much *= frame.alive;
+  if (much <= .01) { return c; }
+  let way = mix(vec2f(70. * wind, 0.), moving.rg * 255. - 128., sure);
+  let pace = length(way) / 63.5 - 1.; let falls = smoothstep(.35, .8, -way.y / max(length(way), 1.)) * smoothstep(.2, .34, pace);
+  if (falls < .99) { c = mix(blown(c, way, much, pace), c, falls); }
+  if (falls > .01) { c = mix(c, pouring(c, way, pace), much * falls); }
+  return c;
+}`;

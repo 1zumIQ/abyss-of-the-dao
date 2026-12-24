@@ -61,7 +61,8 @@ export function createScene(stage: HTMLElement, graphics: Graphics, onReady: () 
   let ratio = Math.min(MOST_RATIO, window.devicePixelRatio || 1);
   const camera = createCamera(ratio);
   const names = createNames(stage, camera);
-  let painting: Painting | undefined;
+  /** Nothing while the graphics are being opened, and null where there are none. */
+  let painting: Painting | null | undefined;
 
   let clock = Math.random() * 9000;
   let following = false;
@@ -83,7 +84,7 @@ export function createScene(stage: HTMLElement, graphics: Graphics, onReady: () 
     names.resize();
   };
   graphics(canvas, life, (device, session) => {
-    painting = createPainting(device, session, still);
+    painting = device ? createPainting(device, session, still) : null;
     sizeCanvas();
   });
   const observer = life.acquire(() => new ResizeObserver(resize), (made) => { made.disconnect(); });
@@ -106,7 +107,7 @@ export function createScene(stage: HTMLElement, graphics: Graphics, onReady: () 
     }
     const { view, size } = camera;
     pan = [pan[0] - (view.east - before.east) * view.scale, pan[1] - (view.north - before.north) * view.scale];
-    const shown = painting?.draw(view, { now, seconds, clock, pan }) ?? true;
+    const shown = painting === null || painting?.draw(view, { now, seconds, clock, pan }) === true;
     if (view !== before && !following) movedAt = now;
     drawn = view;
     names.place(now, clock, movedAt);

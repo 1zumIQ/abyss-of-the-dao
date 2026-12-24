@@ -1,70 +1,59 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
-import type { Patch } from '../life/living';
+import type { Pipeline, PlaneName, RowName, TargetName } from './pipelines';
 
 /**
- * What the map asks of a graphics API. Everything that decides what a frame shows is written against this
- * and knows no API; `webgl/` answers it with WebGL 2. Another API is another folder beside it, with its own
- * shaders for every `Pipeline` and the numbers of `contract.ts`.
+ * What the map asks of a graphics API. Everything that decides what a frame shows is written against this and knows no API;
+ * `webgpu/` and `webgl/` answer it, both from the tables of `pipelines.ts` and with the shaders of `shaders/`.
  *
- * Positions on a target are in its pixels from the south-west corner, and colours are premultiplied.
+ * Positions on a target are in pixels of the canvas from its south-west corner, and colours are premultiplied.
  */
 export type Device = Readonly<{
   /** The driver took the graphics away, and nothing can be drawn until `begin` is called anew. */
   readonly lost: boolean;
+  /** So many bytes apart the numbers of two draws have to begin. */
+  alignment: number;
+  /** What the passes paint for later ones. They live as long as the device, whatever the size of the canvas. */
+  planes: Readonly<Record<PlaneName, Texture>>;
   /** Sizes the canvas, and every target with it. */
   resize(width: number, height: number): void;
-  /** Whether pipelines can draw. Where the driver compiles in the background, asking never waits for it. */
+  /** Whether pipelines can draw. They are made in the background, so asking never waits. */
   ready(...pipelines: readonly Pipeline[]): boolean;
-  texture(source: ImageBitmap | Pixels, options?: Readonly<{ grey?: boolean; repeats?: boolean }>): Texture;
-  target(scale: number, planes: readonly Plane[]): Target;
-  /** Strips of triangles over so many numbers a vertex. With `instances` the mesh is drawn once for each of them. */
-  mesh(vertices: Attributes, instances?: Attributes): Mesh;
-  pass(pass: Pass, paint: (draw: Draw) => void): void;
+  texture(source: ImageBitmap | Pixels, options?: Readonly<{ grey?: boolean }>): Texture;
+  /** Strips of triangles. With `instances` the mesh is drawn once for each of them. */
+  mesh(vertices: Rows, instances?: Rows): Mesh;
+  /** Draws a recorded frame, but for the draws whose pipelines are not ready. */
+  submit(recording: Recording): void;
 }>;
 
-/** Opens a graphics API on a canvas. Calls `begin` with a device, and again with a new one after the driver took the last away; never where the API is missing. */
-export type Graphics = (canvas: HTMLCanvasElement, life: Lifetime, begin: (device: Device, life: Lifetime) => void) => void;
-
-/** Every way of drawing, by what it draws. */
-export type Pipeline =
-  | 'tile' | 'window' | 'picture' | 'beacon' | 'haze' | 'scene'
-  | 'piece' | 'pieceMaps' | 'pieceOutline' | 'wheel'
-  | Exclude<Patch['look'], 'twinkle'> | 'dial' | 'meteor' | 'glare' | 'soul'
-  | 'trail' | 'vein' | 'air' | 'halo' | 'sword' | 'furnace' | 'fire' | 'star' | 'bolt'
-  | 'spark' | 'sheet' | 'bird';
+/**
+ * Opens a graphics API on a canvas. Calls `begin` with a device, and again with a new one after the driver took the last
+ * away, or once without any where there is no such API. A canvas serves one life only.
+ */
+export type Graphics = (canvas: HTMLCanvasElement, life: Lifetime, begin: (device: Device | undefined, life: Lifetime) => void) => void;
 
 /** Colours by rows, four bytes each. */
 export type Pixels = Readonly<{ width: number; height: number; data: Uint8Array }>;
 export type Texture = Readonly<{ release(): void }>;
 /** Lives as long as its device. */
 export type Mesh = Readonly<{ kind: 'mesh' }>;
+/** Without `data` every draw brings its own. */
+export type Rows = Readonly<{ row: RowName; data?: Float32Array }>;
 
-/** Numbers that follow each other attribute by attribute; without `data` every draw brings its own. */
-export type Attributes = Readonly<{ sizes: readonly number[]; data?: Float32Array }>;
-
-/** One picture of a target: `fine` has more than eight bits a channel where the device can, and `levels` makes coarser ones of it after each pass. */
-export type Plane = Readonly<{ format: 'colour' | 'grey' | 'fine'; levels?: boolean }>;
-/** Pictures that a pass paints and later ones read, so many times the size of the canvas. */
-export type Target = Readonly<{ textures: readonly Texture[] }>;
-
-export type Pass = Readonly<{
-  /** The canvas, where there is none. */
-  target?: Target;
-  /** How paint meets what is there: `over` it, `mixed` by an alpha that is not multiplied in yet, the `brightest` of both, or in its place. */
-  blend: 'over' | 'mixed' | 'brightest' | 'replace';
-  /** What each picture of the target holds before; without it the last pass shows through. */
-  clear?: readonly (readonly [red: number, green: number, blue: number, alpha: number])[];
+/** A frame as numbers: all that its draws read lies in one list and all that they bring for their meshes in another, so that each goes to the graphics card in one piece. */
+export type Recording = Readonly<{
+  /** The numbers of the frame come first. */
+  numbers: Float32Array;
+  streams: Float32Array;
+  passes: readonly Readonly<{ on: TargetName; draws: readonly RecordedDraw[] }>[];
 }>;
-
-/** Draws a mesh, or nothing while its pipeline is not ready. */
-export type Draw = (call: Readonly<{
+export type RecordedDraw = Readonly<{
   pipeline: Pipeline;
   mesh: Mesh;
-  /** The numbers the mesh was made without. */
-  stream?: Float32Array;
+  /** In the order in which the pipeline names them. */
+  textures: readonly Texture[];
+  /** Where its own numbers begin. */
+  numbers: number;
+  stream?: Readonly<{ from: number; length: number }>;
   /** How many of a mesh's instances to draw; all of them unless told. */
   count?: number;
-  /** All that the pipeline reads, by the names its shaders give; what it does not read is passed over. */
-  uniforms: Readonly<Record<string, number | readonly number[] | Float32Array>>;
-  textures?: Readonly<Record<string, Texture>>;
-}>) => void;
+}>;

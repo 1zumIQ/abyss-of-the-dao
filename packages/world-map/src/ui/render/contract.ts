@@ -1,9 +1,6 @@
 import type { Motes } from '../life/living';
 
-/** What the frame hands to the shaders by number or by place. Every graphics API reads its own shaders from these. */
-
-/** Squares of a window's picture, one under the other: how the paint moves, what hangs in the air, and what else is alive. */
-export const MAPS = ['motion', 'air', 'things'] as const;
+/** Numbers that the layers and the shaders share: how many of a thing there may be, and which one stands for what. */
 
 /** What one frame can hold of each: places whose light plays, flashes, and boats that lie still. */
 export const [MOST_EFFECTS, MOST_FLASHES, MOST_RESTING] = [16, 4, 12] as const;

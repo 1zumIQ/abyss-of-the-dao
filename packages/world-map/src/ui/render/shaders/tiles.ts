@@ -1,0 +1,65 @@
+import { MAPS } from './numbers';
+
+/** A rectangle of the canvas, for a tile, a window of the maps or the wanderer. */
+export const RECTANGLE = `
+struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
+@vertex fn vertex(@location(0) corner: vec2f) -> Between { return Between(clip(its.area.xy + corner * its.area.zw), corner); }
+`;
+
+export const PICTURE = `
+@fragment fn fragment(in: Between) -> @location(0) vec4f { return textureSample(picture, clamped, in.at) * its.opacity; }
+`;
+
+/**
+ * A tile of the painting. Every tile is compressed on its own, so two of them never meet quite evenly:
+ * where they overlap one hands over to the other, and towards ground that was not painted this closely
+ * the tile fades into the coarser one below. No edge of a tile shows.
+ */
+export const TILE = `
+fn wayTo(row: vec3f, bits: u32) -> vec3f { return select(vec3f(1.), row, (vec3u(bits) & vec3u(1u, 2u, 4u)) != vec3u(0u)); }
+@fragment fn fragment(in: Between) -> @location(0) vec4f {
+  let overlap = its.overlap; let spot = in.at * (1. + 2. * overlap) - overlap;
+  // The square of the way to each of the nine squares around it, row by row, or 1 where the square has paint: tiles lie deep over each other, so nothing here may loop or branch.
+  let beyond = max(max(-spot, spot - 1.), vec2f(0.)); let near = max(spot, vec2f(0.)); let far = max(1. - spot, vec2f(0.));
+  let across = vec3f(near.x, beyond.x, far.x) * vec3f(near.x, beyond.x, far.x); let down = vec3f(near.y, beyond.y, far.y) * vec3f(near.y, beyond.y, far.y);
+  let bits = vec3u(u32(its.bare)) >> vec3u(0u, 3u, 6u);
+  let ways = min(min(wayTo(across + down.x, bits.x), wayTo(across + down.y, bits.y)), wayTo(across + down.z, bits.z));
+  let shown = its.opacity * smoothstep(0., .12, sqrt(min(ways.x, min(ways.y, ways.z))));
+  // The shares of the neighbours. Those to the east and the south are drawn later and cover this one, so it gives way by that much less.
+  let before = 1. - smoothstep(vec2f(-overlap), vec2f(overlap), spot); let after = smoothstep(vec2f(1. - overlap), vec2f(1. + overlap), spot); let own = 1. - before - after;
+  let later = after.y + own.y * after.x;
+  return textureSample(picture, clamped, in.at) * shown * own.x * own.y / max(1. - shown * later, .001);
+}
+`;
+
+/** What a pass over the maps writes. */
+export const WRITTEN = `struct Written { ${MAPS.map((map, index) => `@location(${index}) ${map}: vec4f`).join(', ')} }`;
+/** Lays one window of the maps over the coarser ones under it, and in alpha how sure they are. */
+export const WINDOW = `
+${WRITTEN}
+@fragment fn fragment(in: Between) -> Written {
+  let edge = min(in.at, 1. - in.at);
+  let sure = smoothstep(0., .06, min(edge.x, edge.y)) * its.opacity;
+  return Written(${MAPS.map((_, index) => `vec4f(textureSample(picture, clamped, vec2f(in.at.x, (in.at.y + ${index}.) / ${MAPS.length}.)).rgb, sure)`).join(', ')});
+}
+`;
+
+/** The star of a place seen from afar, before its painting is large enough to speak for itself. */
+export const BEACON = `
+struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) hue: vec3f, @location(2) @interpolate(flat) size: f32, @location(3) @interpolate(flat) breath: f32 }
+@vertex fn vertex(@location(0) corner: vec2f, @location(1) star: vec4f, @location(2) hue: vec3f) -> Between {
+  return Between(clip(star.xy + (corner - .5) * star.z), corner, hue, star.z, star.w);
+}
+`;
+
+export const GLOW = `
+@fragment fn fragment(in: Between) -> @location(0) vec4f {
+  let q = abs(in.at - .5) * in.size / frame.ratio;
+  let r = length(q); let wide = in.size / frame.ratio; let heart = exp(-r * r / 3.4); let full = .5 + .5 * in.breath;
+  // Its rays reach out from under the mark that stands on it, and draw breath with it.
+  let rays = exp(-q.x * q.x * 1.3 - q.y / (.19 * wide * full)) + .8 * exp(-q.y * q.y * 1.3 - q.x / (.16 * wide * full)); let halo = .60 * full * exp(-r * r / (1.4 * wide)) + .12 * exp(-r / (.13 * wide));
+  let light = min(heart + rays * full + halo, 1.) * smoothstep(.5, .25, r / wide) * its.amount;
+  // Its air and its rays have the place's own colour, only deeper, and its heart is almost white. It covers what it outshines, so that it is a star on snow as well.
+  return vec4f(mix(pow(in.hue, vec3f(1.8)), vec3f(1.), clamp(heart * .85 + rays * .7 * exp(-r / 9.), 0., .9)) * light, light * .85);
+}
+`;

@@ -1,0 +1,174 @@
+import type { Patch } from '../life/living';
+import { DIAL_RINGS, JOINTS, MOST_EFFECTS, MOST_FLASHES, MOST_RESTING } from './contract';
+
+/**
+ * What every way of drawing paints on, how its paint meets what is there, and what it reads. The layers hand over exactly
+ * this, the shaders find it under the same names, and every graphics API lays its buffers and bindings out from it.
+ */
+
+/** How many numbers go under a name: up to four, or a list of so many times four. */
+type Size = 1 | 2 | 3 | 4 | Readonly<{ rows: number }>;
+export type Sizes = Readonly<Record<string, Size>>;
+export type Values<Names extends Sizes> = Readonly<{ [Name in keyof Names]: Names[Name] extends 1 ? number : readonly number[] | Float32Array }>;
+
+const [DARK, NOTHING] = [[0.026, 0.045, 0.078, 1], [0, 0, 0, 0]] as const;
+
+/** A picture that a pass paints and later ones read. `fine` has more than eight bits a channel where the device can, and `levels` makes coarser ones of it after each pass. */
+export type Plane = Readonly<{ format: 'colour' | 'grey' | 'fine'; levels?: boolean; /** What it holds before anything is painted. */ clear: readonly [red: number, green: number, blue: number, alpha: number] }>;
+type Target = Readonly<{ /** How many times as large as the canvas. */ scale: number; planes: Readonly<Record<string, Plane>> }>;
+
+/** What a pass paints on: pictures for later passes, the names in the order in which shaders write them, or the canvas. */
+export const TARGETS = {
+  /** The painting as it lies on the screen, with what was cut out of it where that is now. */
+  ground: { scale: 1, planes: { scene: { format: 'colour', levels: true, clear: DARK } } },
+  /** How the paint moves, what hangs in the air, and what else is alive. The maps are soft at their edges, so half the pixels show them as well. In the first one every channel at its middle means that nothing moves; in the others nothing does where they are empty. */
+  maps: { scale: 1 / 2, planes: { motion: { format: 'colour', clear: [128 / 255, 128 / 255, 0.5, 0] }, air: { format: 'colour', clear: NOTHING }, things: { format: 'colour', clear: NOTHING } } },
+  /** What stands before water and mist is outlined to the pixel. */
+  fronts: { scale: 1, planes: { front: { format: 'grey', clear: NOTHING } } },
+  /** Mist is softer than all of them, and so is the way it heaves. Its thinnest traces keep their hue only in finer steps than eight bits have. */
+  mist: { scale: 1 / 4, planes: { haze: { format: 'fine', levels: true, clear: NOTHING }, heaves: { format: 'fine', clear: NOTHING } } },
+  canvas: { scale: 1, planes: {} },
+} as const satisfies Readonly<Record<string, Target>>;
+export type TargetName = keyof typeof TARGETS;
+export type PlaneName = { [Name in TargetName]: keyof (typeof TARGETS)[Name]['planes'] }[TargetName];
+
+/** The numbers of a vertex or an instance, attribute by attribute. */
+export const ROWS = {
+  /** A corner of the unit square, or of a grid over it. */
+  corner: [2],
+  /** Where a ribbon lies and which way it runs, then what its shader reads along it. */
+  ribbon: [4, 4],
+  /** Where a bolt lies and the way across it, then its side, how much of the bolt has struck before here, and its width beside the main channel. */
+  stroke: [4, 3],
+  /** Where a star is, its width, and a number of its own. */
+  star: [4],
+  /** Where a place is in pixels, the size of its star and its breath, and its colour. */
+  beacon: [4, 3],
+  /** Four chance numbers from which the whole flight of a mote follows. */
+  seed: [4],
+  piece: [4, 4, 4, 4, 4, 4, 4],
+  /** Two rings of a wheel, and how they are tilted and which rows of its band lie on them. */
+  stretch: [4, 4, 4],
+} as const;
+export type RowName = keyof typeof ROWS;
+
+/** What every shader reads of a frame. */
+export const FRAME = {
+  /** Where the middle of the canvas is, and how many 亿里 a pixel has. */
+  camera: 3,
+  /** The level of the painting that has as many pixels as the canvas. */
+  level: 1,
+  /** The size of the canvas. */
+  pixels: 2,
+  time: 1,
+  /** Pixels of the canvas to a CSS pixel. */
+  ratio: 1,
+  /** Pixels in an 亿里. */
+  scale: 1,
+  /** 0 for a reader who wants nothing to move. */
+  alive: 1,
+} as const;
+
+type TextureName =
+  | PlaneName
+  /** What a pipeline draws, and the maps of the window it was painted in. */
+  | 'picture' | 'home'
+  /** Four fields of soft noise that repeat, one per channel. */
+  | 'grainMap'
+  /** Where water, fire and mist may move, as far as it can be told from afar, and how far the coast is. */
+  | 'regions' | 'sea';
+type Layout = Readonly<{
+  on: TargetName;
+  /** How paint meets what is there: `over` it, `mixed` by an alpha that is not multiplied in yet, the `brightest` of both, or in its place. */
+  blend: 'over' | 'mixed' | 'brightest' | 'replace';
+  vertices: RowName;
+  instances?: RowName;
+  textures: readonly TextureName[];
+  numbers: Sizes;
+}>;
+
+/** A picture on a rectangle of the canvas: its corner and its size, in pixels. */
+const PICTURE = { vertices: 'corner', textures: ['picture'], numbers: { area: 4, opacity: 1 } } as const;
+/** `halo` is how many pixels of the sheet a boat and the water it left are drawn beyond their pictures, `awake` how far the maps of the window have come in, and `window` its north-west corner and size in pixels. */
+const PIECE = { vertices: 'corner', instances: 'piece', numbers: { window: 3, opacity: 1, halo: 1, awake: 1 } } as const;
+
+/** What every living layer is drawn with, so that nothing has to be bound anew between two of them. */
+const LIVING = { on: 'canvas', blend: 'over', textures: ['grainMap', 'scene', 'air', 'front'] } as const;
+const INK = { hue: 3, amount: 1, second: 3, strength: 1, seed: 1 } as const;
+/** The middle and half the size of a rectangle in pixels, and the cosine and the sine of its tilt. */
+const PANEL_NUMBERS = { ...INK, area: 4, lean: 2 } as const;
+/** `surge` is how many seconds ago the source of a layer sent out light and how strongly, `level` how bright that is just now over its rest. */
+const PATCH = { ...LIVING, vertices: 'corner', numbers: { ...PANEL_NUMBERS, surge: 2, speed: 1, level: 1 } } as const;
+/** Where a ribbon begins and half its width, in pixels. */
+const RIBBON_NUMBERS = { ...INK, origin: 2, reach: 1 } as const;
+const RIBBON = { ...LIVING, vertices: 'ribbon' } as const;
+/** A painted line and how far the lights on it have run. `loose` is 1 where water or fire moves its paint, and `surges` says when its source sent out the last two lights and how strongly; without one they run in a row. */
+const RUNNING_NUMBERS = { ...RIBBON_NUMBERS, width: 1, phase: 1, gap: 1, tail: 1, speed: 1, loose: 1, surges: 4 } as const;
+/** Something that flies: its length in pixels where it is now, and its way on the screen. */
+const FLYING = { ...RIBBON, numbers: { ...RIBBON_NUMBERS, blade: 1, way: 2 } } as const;
+/** `time` is the swarm's own, `around` its middle and radius in pixels, where a radius of 0 is the whole screen, and `drawn` the seconds of its way that a mote draws out. */
+const MOTES = { ...LIVING, vertices: 'corner', instances: 'seed', numbers: { ...INK, around: 3, time: 1, pan: 2, speed: 2, size: 1, sway: 1, spin: 1, solid: 1, soft: 1, drawn: 1, shape: 1 } } as const;
+
+/** Every way of drawing, by what it draws. */
+export const PIPELINES = {
+  /** `overlap` is a share of the tile's own square on each side, and `bare` has a bit for each of the nine squares around it without paint of its level. */
+  tile: { ...PICTURE, on: 'ground', blend: 'over', numbers: { ...PICTURE.numbers, overlap: 1, bare: 1 } },
+  piece: { ...PIECE, on: 'ground', blend: 'over', textures: ['picture', 'grainMap'] },
+  /** The paint of a wheel and what lies over it, by corner and size in pixels of the sheet, and the turns it has made. */
+  wheel: { on: 'ground', blend: 'over', vertices: 'corner', instances: 'stretch', textures: ['picture'], numbers: { band: 4, veil: 4, opacity: 1, turned: 1 } },
+  window: { ...PICTURE, on: 'maps', blend: 'mixed' },
+  pieceMaps: { ...PIECE, on: 'maps', blend: 'mixed', textures: ['picture', 'grainMap', 'home'] },
+  outline: { ...PICTURE, on: 'fronts', blend: 'brightest' },
+  pieceOutline: { ...PIECE, on: 'fronts', blend: 'brightest', textures: ['picture', 'grainMap'] },
+  haze: { on: 'mist', blend: 'replace', vertices: 'corner', textures: ['scene', 'motion', 'air', 'front', 'grainMap', 'regions'], numbers: {} },
+  scene: {
+    on: 'canvas', blend: 'replace', vertices: 'corner', textures: ['scene', 'motion', 'air', 'front', 'grainMap', 'regions', 'things', 'haze', 'heaves', 'sea'],
+    numbers: {
+      /** The places whose light plays: middle and radius in pixels, and the effect, then colour and strength. */
+      place: { rows: MOST_EFFECTS }, tint: { rows: MOST_EFFECTS },
+      /** Strikes: middle and radius in pixels, and brightness, then colour. */
+      flash: { rows: MOST_FLASHES }, flashHue: { rows: MOST_FLASHES },
+      /** Boats that lie still: where, half their length in pixels, and a number of their own. */
+      resting: { rows: MOST_RESTING },
+      /** How fast the camera zooms, from 0 to 1. */
+      rush: 1,
+    },
+  },
+  wanderer: { ...PICTURE, on: 'canvas', blend: 'over' },
+  beacon: { ...LIVING, vertices: 'corner', instances: 'beacon', numbers: { amount: 1 } },
+
+  flame: PATCH, plume: PATCH, column: PATCH, ripples: PATCH, glow: PATCH, sun: PATCH, burn: PATCH, jet: PATCH, cast: PATCH, swell: PATCH, sign: PATCH, soul: PATCH,
+  dial: {
+    ...LIVING, vertices: 'corner',
+    numbers: {
+      ...PANEL_NUMBERS,
+      /** The middle and the axes of each ring in pixels from the middle of the dial, from the inmost out, then how far it has turned and the light on it. */
+      rings: { rows: DIAL_RINGS }, turns: { rows: DIAL_RINGS },
+      /** Where a beam stands before the rings: its middle, half its width, its foot and its top. */
+      beam: 4,
+      surge: 2,
+      /** How many runes of light go round on the outermost ring. */
+      runes: 1,
+    },
+  },
+  meteor: { ...LIVING, vertices: 'corner', numbers: PANEL_NUMBERS },
+  /** `cloudy` is 1 for a bolt that comes out of a cloud. */
+  glare: { ...LIVING, vertices: 'corner', numbers: { ...PANEL_NUMBERS, joints: { rows: JOINTS }, cloudy: 1 } },
+  trail: { ...RIBBON, numbers: { ...RIBBON_NUMBERS, width: 1, phase: 1, span: 1, line: 1, lights: 1, row: 1, tail: 1, ends: 1 } },
+  vein: { ...RIBBON, numbers: { ...RUNNING_NUMBERS, body: 1 } },
+  /** `halo` is how far in pixels a light shines around the line, and how strongly. */
+  air: { ...RIBBON, numbers: { ...RUNNING_NUMBERS, halo: 2 } },
+  halo: { ...RIBBON, numbers: { ...RIBBON_NUMBERS, width: 1, phase: 1 } },
+  sword: FLYING, furnace: FLYING,
+  fire: { ...RIBBON, numbers: RIBBON_NUMBERS },
+  /** `chase` holds the seconds from one post to the next and how many there are, or 0 for stars. */
+  star: { ...LIVING, vertices: 'corner', instances: 'star', numbers: { ...INK, origin: 2, chase: 2 } },
+  /** `struck` is how much of the bolt has come down. */
+  bolt: { ...LIVING, vertices: 'stroke', numbers: { ...INK, origin: 2, width: 1, struck: 1 } },
+  spark: MOTES, sheet: MOTES,
+  /** `turn` is how far they are on their round and `way` 1 or -1 as they fly it. */
+  bird: { ...LIVING, vertices: 'corner', instances: 'seed', numbers: { ...INK, around: 3, squash: 1, turn: 1, way: 1, size: 1 } },
+} as const satisfies Readonly<Record<string, Layout> & Record<Exclude<Patch['look'], 'twinkle'>, Layout>>;
+export type Pipeline = keyof typeof PIPELINES;
+export type Numbers<Name extends Pipeline> = Values<(typeof PIPELINES)[Name]['numbers']>;
+export type Reads<Name extends Pipeline> = (typeof PIPELINES)[Name]['textures'][number];

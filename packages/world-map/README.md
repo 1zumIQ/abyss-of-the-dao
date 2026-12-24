@@ -115,22 +115,33 @@ The code under `src/ui` has four parts. Each builds only on those above it, exce
 | --- | --- |
 | `art` | The painting: its tiles, maps, outlines and cut-outs, and where each place stands on it |
 | `life` | What lives on it, as data and as functions of the clock |
-| `render` | What a frame shows, written against `device.ts`, and in `webgl` the only code that knows a graphics API |
+| `render` | What a frame shows, written against `device.ts`. Only `webgpu` and `webgl` in it know a graphics API |
 | `stage` | The camera, the reader's gestures, the names, and the loop that paints |
 
 `render/painting.ts` puts a frame together. It draws the tiles, leaves out those that finer ones hide, and passes them
 through one scene shader. `contents.ts` says which pictures a view needs and `pictures.ts` loads and keeps them.
-`stage/labels.ts` finds room for every name, so the whole-world view shows the small places too. Without WebGL 2
-the names, marks and index still work, on a dark ground. The artwork loads when a reader opens
+`stage/labels.ts` finds room for every name, so the whole-world view shows the small places too. Without
+any graphics the names, marks and index still work, on a dark ground. The artwork loads when a reader opens
 the map, tile by tile. Each tile is compressed on its own, so its tone never quite meets its
 neighbour's. It therefore shows 12 pixels beyond its square, where the two hand over to each other,
 and it fades out towards ground without a tile of its level. No edge of a tile shows.
 
-**Another graphics API**, such as WebGPU, is another folder beside `render/webgl`. It answers `Device` in
-`render/device.ts` and brings its own shaders for every `Pipeline`, which read the numbers in `render/contract.ts`
-and the names of the uniforms and textures that the frame hands over. `ui/index.tsx` chooses it by handing it to
-`createScene`. The device may come later, as WebGPU's does; until it is there the scene behaves as without graphics.
-Everything is drawn as strips of triangles, because WebGPU has no points of more than a pixel.
+**Graphics.** `render/graphics.ts` opens WebGPU, and WebGL 2 only where the browser has no WebGPU or no graphics card
+for it. A reader loads the code of one of them. Both work from the same parts:
+
+- `pipelines.ts` is the one table of everything that can be drawn: on which target, how it blends, and which numbers
+  and textures its shader reads. The types of every draw, the layout of the buffers and the declarations at the head
+  of every WGSL shader follow from it. To add a way of drawing, add it there first.
+- `recorder.ts` records a frame: all numbers go into one list and all moving vertices into another, so each reaches the
+  graphics card in one piece. A backend gets the finished recording in `Device.submit`.
+- `shaders` holds the shaders in WGSL, put together by `source.ts`. The GLSL of WebGL is generated from them with
+  [naga](https://github.com/gfx-rs/wgpu/tree/trunk/naga). After a change to a shader or to `pipelines.ts` run
+  `pnpm --filter @daoyuan/world-map generate:webgl-shaders`; a test fails while `shaders.generated.ts` is out of date.
+
+Rows are counted from the south on every target. WebGPU counts them from the north, so `source.ts` turns the targets
+upside down there and the canvas not. In WGSL both sides of `select` are always worked out: use `if` where one of them
+reads a texture. Where neighbouring pixels may skip a read, give its level, because the driver cannot tell it there.
+After a lost device `begin` is called again with a new one, and everything is loaded anew.
 
 What moves is the paint itself, or light that lies in it. Solid things never bend: a tower stands
 still while mist passes before it.
@@ -145,7 +156,7 @@ still while mist passes before it.
 - **Outlines.** The maps are coarser than the paint. `art/fronts` therefore outlines, as finely as the paint,
   what stands before water and mist in a place: eaves, chains, posts, boats. No effect touches what stands
   there. Between the places the maps have to do.
-- **Scene.** `render/webgl/shaders/scene.ts` calls one part after the other for every pixel: `movement.ts` the
+- **Scene.** `render/shaders/scene.ts` calls one part after the other for every pixel: `movement.ts` the
   wind, `water.ts`, `sand.ts`, `light.ts` with lamps and glints, and `air.ts` with mist, clouds, the
   aurora and the wall of heaven. A small pass before it gathers the mist without what stands in it, so
   that thin mist keeps its colour beside towers. Patterns are tied to the ground, so nothing swims under
