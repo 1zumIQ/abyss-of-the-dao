@@ -17,8 +17,6 @@ import { messages as workshopMessages } from '@/features/workshop-dataset/messag
 import { markdownPathOfPage } from '@/platform/publishing/markdown-pages';
 import { catalogListPath } from '@/shared/routing/catalog-list-path';
 
-import { WorkshopBrowsingGate } from './WorkshopBrowsingGate';
-
 const messages = defineMessages({
   en: {
     label: 'Sources and formats',
@@ -42,10 +40,11 @@ function sectionPath(section: PageSourceSection, version: VersionKey | null): st
 }
 
 /**
- * The foot of a content page: its Markdown document, the directory of its
- * source, and the same section in every other source. A page renders it with
- * its own canonical path once it has found its content, so no missing page
- * offers a document.
+ * Links for a client that follows a page's anchors without running it: the
+ * page's Markdown document, the directory of its source, and the same section
+ * in the game versions. They stay in the served HTML and are hidden from
+ * readers. A page renders them with its own canonical path once it has found
+ * its content, so no missing page offers a document.
  */
 export function PageSources({ locale: rawLocale, page, section, version }: Readonly<{
   locale: string;
@@ -86,7 +85,7 @@ export function PageSources({ locale: rawLocale, page, section, version }: Reado
     );
 
     return (
-      <footer className="c-page-sources">
+      <footer hidden>
         <nav aria-label={translate(messages, locale, 'label')}>
           {documents.length === 0 ? null : (
             <section>
@@ -99,8 +98,8 @@ export function PageSources({ locale: rawLocale, page, section, version }: Reado
             <h2>{translate(messages, locale, 'versions')}</h2>
             {versions.map((key) => source(sectionPath(section, key), VERSION_LABELS[key], key === version))}
           </section>
-          {/* A builtin page is stored for both states of Workshop browsing; a Workshop page exists in one. */}
-          {version === null ? community : <WorkshopBrowsingGate>{community}</WorkshopBrowsingGate>}
+          {/* A builtin page is stored for both states of Workshop browsing, so only a Workshop page names the Workshop. */}
+          {version === null ? community : null}
         </nav>
       </footer>
     );
