@@ -27,6 +27,7 @@
 @import "@daoyuan/ui/toast.css";
 @import "../features/preferences/migration.css";
 @import "../features/gallery/components/gallery.css";
+@import "../features/gallery/components/filter-panel.css";
 @import "@daoyuan/world-map/styles.css";
 @import "../features/gallery/components/world-map-filter.css";
 @import "../shared/character/character.css";

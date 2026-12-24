@@ -26,6 +26,7 @@ import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { messages as galleryClientMessages } from './gallery-client-messages';
 import { messages as galleryComponentMessages } from './components/messages';
 import { uiMessages } from '@daoyuan/ui/messages';
+import { messages as worldMapMessages } from '@daoyuan/world-map/ui/messages';
 import { startQueryStateNavigation } from '@/tooling/testing/query-state-navigation';
 
 const galleryClient = (key: keyof typeof galleryClientMessages.en, parameters?: MessageParameters) =>
@@ -110,9 +111,7 @@ vi.mock('@/features/gallery/components/FilterPanel', async (importOriginal) => (
     onCollapsedChange,
     favoritesOnly,
     onFavoritesOnlyChange,
-    mapEntry,
   }: {
-    mapEntry?: ReactNode;
     portraitPreferences: PortraitPreferences;
     onPortraitPreferenceChange: (variant: AlternatePortraitVariant, enabled: boolean) => void;
     hasFemalePortraits: boolean;
@@ -125,7 +124,6 @@ vi.mock('@/features/gallery/components/FilterPanel', async (importOriginal) => (
     onFavoritesOnlyChange: (value: boolean) => void;
   }) => (
     <div role="group" aria-label="Character filters">
-      {mapEntry}
       <button
         type="button"
         aria-label="Female portraits"
@@ -549,10 +547,14 @@ describe('GalleryClient', () => {
   });
 
   it('filters a version by map location, and never the Workshop', async () => {
+    const user = userEvent.setup();
     window.history.replaceState(null, '', '?place=qinghua');
     const version = renderGallery();
     await waitFor(() => expect(characterNames()).toEqual(['林若悠']));
-    expect(screen.getAllByRole('button', { name: /^World map/ }).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: galleryComponents('openMapAt', { p0: '青华仙域' }) })).toHaveTextContent('青华仙域');
+    await user.click(screen.getByRole('button', { name: translate(worldMapMessages, 'en', 'resetMap') }));
+    await waitFor(() => expect(characterNames()).toHaveLength(data.characters.length));
+    expect(window.location.search).not.toContain('place');
     version.unmount();
 
     renderGallery(undefined, undefined, {
@@ -563,7 +565,7 @@ describe('GalleryClient', () => {
       })),
     });
     await waitFor(() => expect(characterNames()).toHaveLength(data.characters.length));
-    expect(screen.queryByRole('button', { name: /^World map/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: galleryComponents('worldMap') })).not.toBeInTheDocument();
   });
 
   it('keeps the current search while hiding and restoring the desktop filters', async () => {

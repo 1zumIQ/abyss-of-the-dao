@@ -2,13 +2,17 @@
 
 The world map: one painting of the mortal world and the immortal realm above it, zoomed
 without a break from the whole scroll to a single hall, and a location selector over it.
-The Wiki's version galleries open it to filter characters by land, sect or secret realm.
+The Wiki's version galleries filter characters with it, by land, sect or secret realm.
 It has no Workshop counterpart, because Workshop characters carry nothing that places them.
 
 | Entry | Holds |
 | --- | --- |
 | `./atlas` | Lands, places, recorded distances and `characterLocations`. No artwork, no React |
-| `./ui`, `./styles.css` | `WorldMap`, controlled by a set of location ids |
+| `./ui`, `./styles.css` | `WorldMap`, small or full screen, controlled by a set of location ids of which it chooses one at a time |
+
+`WorldMap` fills the element that holds it, a `.c-world-map` with `data-size`: `folded`, `mini` or `full`.
+That element belongs to the page, which draws the folded button without loading the map. At full screen the
+chosen place is told on the picture; what the atlas records beyond that, such as distances, shows only as lines.
 
 ## Where positions come from
 
@@ -33,7 +37,7 @@ repeat, or that satisfies more of the others:
 | 湮丹宗 to 烬骨荒原 (245) | 300 | 417 | 800 from 神都 |
 | 尸魔宗 beside 烬骨荒原 (35, 114) | adjacent | 190 | 幽林血沼 300 from it and still outside 中央神州 |
 
-The lore leaves these open, and the map says so where a reader opens them:
+The lore leaves these open:
 
 - 蓬莱仙岛 and 陨圣乱墟 have no latitude, 广寒宫 and the places below it no longitude.
   They stand on their land's middle line.
@@ -120,8 +124,10 @@ The code under `src/ui` has four parts. Each builds only on those above it, exce
 
 `render/painting.ts` puts a frame together. It draws the tiles, leaves out those that finer ones hide, and passes them
 through one scene shader. `contents.ts` says which pictures a view needs and `pictures.ts` loads and keeps them.
-`stage/labels.ts` finds room for every name, so the whole-world view shows the small places too. Without
-any graphics the names, marks and index still work, on a dark ground. The artwork loads when a reader opens
+`stage/labels.ts` names a place only where its name stands right beside it with air around it, the places with the
+most characters first. The others are small points, which name themselves under the pointer and grow into marks as
+the reader comes closer. The minimap shows no places until then. Without any graphics the names and marks still
+work, on a dark ground. The artwork loads when a reader opens
 the map, tile by tile. Each tile is compressed on its own, so its tone never quite meets its
 neighbour's. It therefore shows 12 pixels beyond its square, where the two hand over to each other,
 and it fades out towards ground without a tile of its level. No edge of a tile shows.

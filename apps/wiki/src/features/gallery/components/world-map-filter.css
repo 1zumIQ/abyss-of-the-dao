@@ -5,14 +5,6 @@
 .c-world-map-entry__label { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-6) var(--space-3) var(--space-2); background: linear-gradient(transparent, rgb(0 0 0 / 0.78)); font-size: var(--text-sm); }
 .c-world-map-entry__label strong { display: flex; align-items: center; gap: var(--space-2); font-family: var(--font-serif); font-size: var(--text-md); }
 .c-world-map-entry__label svg { width: 1rem; color: #e4c878; }
-
-.c-world-map-dialog.c-dialog__content { inset: 0; width: 100%; max-width: none; height: 100dvh; max-height: none; padding: 0; overflow: hidden; border: 0; border-radius: 0; transform: none; animation: c-dialog-overlay-in var(--duration-slow) var(--ease-out); }
-@media (max-width: 767px) {
-  /* There the close button lies on the painting. */
-  .c-world-map-dialog .c-dialog__close { border-color: rgb(247 240 222 / 0.22); background: rgb(8 12 20 / 0.82); color: #f7f0de; }
-}
-.c-world-map-dialog__status { display: grid; height: 100%; place-items: center; color: var(--text-muted); }
 @media (prefers-reduced-motion: reduce) {
   .c-world-map-entry__image { transition: none; }
-  .c-world-map-dialog.c-dialog__content { animation: none; }
 }

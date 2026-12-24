@@ -8,19 +8,16 @@ import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { ChangingCount } from '@daoyuan/ui/changing-count';
-import { Checkbox } from '@daoyuan/ui/checkbox';
-import { Field, FieldContent, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@daoyuan/ui/field';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@daoyuan/ui/input-group';
-import { Separator } from '@daoyuan/ui/separator';
 import { DrawerClose } from '@daoyuan/ui/drawer';
 import { FilterSheet, FilterSheetSection } from '@daoyuan/ui/filter-sheet';
-import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
+import { ScrollTopButton } from '@daoyuan/ui/scroll-top';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@daoyuan/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@daoyuan/ui/toggle-group';
 import { cn } from '@daoyuan/ui/cn';
-import { memo, type AnimationEvent, type ComponentProps, type MouseEvent, type ReactNode, useId, useLayoutEffect, useRef, useState, useEffect } from 'react';
+import { memo, type AnimationEvent, type ComponentProps, type ReactNode, useId, useLayoutEffect, useRef, useState, useEffect } from 'react';
 import {
-  ArrowUpToLine,
+  Check,
   ChevronDown,
   Flame,
   ListOrdered,
@@ -28,9 +25,9 @@ import {
   Search,
   Shuffle,
 } from 'lucide-react';
-import { Badge } from '@daoyuan/ui/badge';
 import { GALLERY_ORDER_MODES, type GalleryOrderMode } from '@/features/gallery/gallery';
-import type { GalleryFilterGroup } from '@/features/gallery/filter-characters';
+import { everyOptionSelected, groupOptions, type GalleryFilterGroup } from '@/features/gallery/filter-characters';
+import type { ActiveGalleryFilter } from '@/features/gallery/use-gallery-filters';
 import type { AlternatePortraitVariant, PortraitPreferences } from '@/features/preferences/preferences';
 import {
   FavoritesOnlyButton,
@@ -43,8 +40,6 @@ import { GalleryFilterPanelToggle } from "./GalleryFilterPanelToggle";
 export interface FilterPanelProps {
   /** What the gallery filters by, in order; the panel shows each group as it is given. */
   groups: readonly GalleryFilterGroup[];
-  /** The world map's entry, above the groups; a gallery without a map gives none. */
-  mapEntry?: ReactNode;
   favoritesOnly: boolean;
   onFavoritesOnlyChange: (value: boolean) => void;
   /** Whether the gallery offers its order modes; a gallery without weekly rankings keeps one order. */
@@ -59,12 +54,20 @@ export interface FilterPanelProps {
   totalCount: number;
   resultCount: number;
   resultStatusLabel?: string;
-  activeFilterCount: number;
+  /** What narrows the gallery now, in the order the panel names it. */
+  activeFilters: readonly ActiveGalleryFilter[];
+  /** The chosen places by name. */
+  placeNames: readonly string[];
+  /** Lets go of every filter. */
+  onReset: () => void;
   isCollapsed: boolean;
   onCollapsedChange: (value: boolean) => void;
 }
 
-export type GalleryFilterControlsProps = Pick<FilterPanelProps, 'groups' | 'mapEntry'>;
+export type GalleryFilterControlsProps = Pick<FilterPanelProps, 'groups'> & {
+  /** The world map's entry, above the groups; a gallery without a map gives none. */
+  mapEntry?: ReactNode;
+};
 
 function toggleSetValue<T>(set: ReadonlySet<T>, value: T): Set<T> {
   const next = new Set(set);
@@ -77,77 +80,46 @@ function countSelectedValues<T>(values: readonly T[], selected: ReadonlySet<T>):
   return values.filter((value) => selected.has(value)).length;
 }
 
-/** A group of more options than this starts collapsed. */
-const EXPANDED_OPTION_LIMIT = 20;
+/** A group of more options than this starts folded: a Workshop gallery may carry hundreds. */
+const UNFOLDED_OPTION_LIMIT = 60;
 /** The mobile sheet gives these large groups a tab each; the others share the first tab. */
 const MOBILE_TAB_GROUPS = ['realm', 'affiliation'] as const;
 
-function groupValues(group: GalleryFilterGroup): string[] {
-  return group.sections.flatMap((section) => section.values);
+const searchText = (value: string) => value.normalize('NFC').trim().toLocaleLowerCase();
+
+/** The scroll distance from which Back to top shows. */
+const BACK_TO_TOP_FROM = 240;
+
+/** A funnel let go of. */
+function ResetAllIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12.531 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14v6a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341l.427-.473" />
+      <g><path d="m16.5 3.5 5 5" /><path d="m21.5 3.5-5 5" /></g>
+    </svg>
+  );
 }
 
 export function FilterPanel(props: FilterPanelProps) {
   const t = useTranslations(messages);
-  const { activeFilterCount, isCollapsed, sortable = true } = props;
-  const [isPinned, setIsPinned] = useState(false);
-
-  useEffect(() => {
-    let frame = 0;
-    const handleScroll = () => {
-      if (frame !== 0) return;
-      frame = window.requestAnimationFrame(() => {
-        frame = 0;
-        setIsPinned(window.scrollY > 20);
-      });
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    handleScroll();
-
-    return () => {
-      window.removeEventListener('scroll', handleScroll);
-      if (frame !== 0) window.cancelAnimationFrame(frame);
-    };
-  }, []);
-
-  function handleScrollToTop() {
-    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
-  }
+  const { activeFilters, isCollapsed, sortable = true } = props;
+  const filtered = activeFilters.length > 0;
+  const activeNames = activeFilters.flatMap((filter) => (filter === 'place' ? props.placeNames : [t(filter)]));
+  const status = props.resultStatusLabel ?? (filtered ? activeNames.join(t('listSeparator')) : t('everyone'));
 
   return (
     <>
       <section
         id="gallery-filter-panel"
-        className={cn('c-filter-panel', 'c-grid-sidebar', 'c-grid-reflow-sidebar', 'c-app-entrance__sidebar', isPinned && 'is-pinned', isCollapsed && 'is-collapsed')}
+        className={cn('c-filter-panel', 'c-grid-sidebar', 'c-grid-reflow-sidebar', 'c-app-entrance__sidebar', isCollapsed && 'is-collapsed')}
         aria-label={t('characterFilters')}
       >
-        <div className="c-filter-panel__toolbar">
-          <div className="c-filter-panel__toolbar-status" aria-label={t('filterStatusActions')}>
-            <div className="c-filter-panel__toolbar-meta" aria-label={t('filterStatus')}>
-              <Badge variant="secondary">
-                <ChangingCount count={props.resultCount}>
-                  {props.resultStatusLabel
-                    ?? t('characterResultsCount', { p0: props.resultCount, p1: props.totalCount })}
-                </ChangingCount>
-              </Badge>
-              {activeFilterCount > 0 ? (
-                <Badge variant="outline" className="c-filter-panel__active-count">
-                  {activeFilterCount} {t(activeFilterCount === 1 ? 'activeFilter' : 'activeFilters')}</Badge>
-              ) : null}
-            </div>
-
-            <div className="c-filter-panel__toolbar-actions">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                className="c-filter-panel__scroll-top"
-                onClick={handleScrollToTop}
-                aria-label={t('backToTop')}
-                title={t('backToTop')}
-              >
-                <ArrowUpToLine aria-hidden="true" />
-              </Button>
+        <div className="c-filter-panel__head">
+          <div className="c-filter-panel__bar">
+            <p className="c-filter-panel__count" role="status" aria-label={t('visibleCharacterCount', { p0: props.resultCount, p1: props.totalCount })}>
+              <strong><ChangingCount count={props.resultCount}>{props.resultCount}</ChangingCount></strong><span>/ {props.totalCount}</span>
+            </p>
+            <div className="c-filter-panel__tools">
               {sortable ? (
                 <SortModeControl
                   mode={props.orderMode}
@@ -155,35 +127,40 @@ export function FilterPanel(props: FilterPanelProps) {
                   onModeChange={props.onOrderModeChange}
                 />
               ) : null}
-              <PortraitVariantButton
-                id="toolbar-portrait-default"
-                active={props.portraitPreferences.female}
-                onActiveChange={(enabled) => props.onPortraitPreferenceChange('female', enabled)}
-                disabled={!props.hasFemalePortraits}
-              />
-              <SpecialPortraitButton
-                id="toolbar-portrait-special"
-                active={props.portraitPreferences.special}
-                onActiveChange={(enabled) => props.onPortraitPreferenceChange('special', enabled)}
-                disabled={!props.hasSpecialPortraits}
-              />
-              <FavoritesOnlyButton
-                id="toolbar-favorites-only"
-                favoritesOnly={props.favoritesOnly}
-                onFavoritesOnlyChange={props.onFavoritesOnlyChange}
-              />
+              <div className="c-filter-panel__toggles">
+                <PortraitVariantButton
+                  id="toolbar-portrait-default"
+                  active={props.portraitPreferences.female}
+                  onActiveChange={(enabled) => props.onPortraitPreferenceChange('female', enabled)}
+                  disabled={!props.hasFemalePortraits}
+                />
+                <SpecialPortraitButton
+                  id="toolbar-portrait-special"
+                  active={props.portraitPreferences.special}
+                  onActiveChange={(enabled) => props.onPortraitPreferenceChange('special', enabled)}
+                  disabled={!props.hasSpecialPortraits}
+                />
+                <FavoritesOnlyButton
+                  id="toolbar-favorites-only"
+                  favoritesOnly={props.favoritesOnly}
+                  onFavoritesOnlyChange={props.onFavoritesOnlyChange}
+                />
+              </div>
             </div>
           </div>
-        </div>
-
-        <div className="c-filter-panel__desktop c-scroll-region">
-          <div className="c-filter-panel__groups">
-            {props.mapEntry}
-            {props.groups.map((group) => <FilterGroup key={group.key} group={group} idPrefix={`desktop-${group.key}`} />)}
+          <div className="c-filter-panel__status">
+            <span className="c-filter-panel__status-text" data-active={filtered} title={status}>{status}</span>
+            {filtered ? (
+              <button type="button" className="c-filter-panel__reset" aria-label={t('resetAll')} title={t('resetAll')} onClick={props.onReset}><ResetAllIcon /></button>
+            ) : null}
           </div>
+        </div>
+        <div className="c-filter-panel__body">
+          {props.groups.map((group) => <FilterGroup key={group.key} group={group} />)}
         </div>
       </section>
 
+      <ScrollTopButton className="c-gallery-back-to-top" from={BACK_TO_TOP_FROM} />
       <GalleryFilterPanelToggle
         isCollapsed={isCollapsed}
         onCollapsedChange={props.onCollapsedChange}
@@ -268,7 +245,7 @@ function CharacterFilterSheet({
 export function GalleryFilterControls({ groups, mapEntry }: GalleryFilterControlsProps) {
   const t = useTranslations(messages);
   const [affiliationQuery, setAffiliationQuery] = useState('');
-  const query = affiliationQuery.normalize('NFC').trim().toLocaleLowerCase();
+  const query = searchText(affiliationQuery);
   const tabGroups = MOBILE_TAB_GROUPS.flatMap((key) => groups.find((group) => group.key === key) ?? []);
   const basicGroups = groups.filter((group) => !tabGroups.includes(group));
   return (
@@ -308,7 +285,7 @@ function MobileGroupChoices({ group, query = '', empty = null }: { group: Galler
   const sections = group.sections
     .map((section) => ({
       ...section,
-      matches: section.values.filter((value) => optionLabel(group, value).toLocaleLowerCase().includes(query)),
+      matches: section.values.filter((value) => searchText(optionLabel(group, value)).includes(query)),
     }))
     .filter((section) => section.matches.length > 0);
   if (sections.length === 0) return query ? empty : null;
@@ -432,27 +409,12 @@ export function SortModeControl({
   );
 }
 
-function FilterAccordionSection({
-  title,
-  countLabel,
-  actions,
-  children,
-  className,
-  defaultOpen = true,
-}: {
-  title: string;
-  countLabel: string;
-  actions: ReactNode;
-  children: ReactNode;
-  className?: string;
-  defaultOpen?: boolean;
-}) {
-  const t = useTranslations(messages);
+/** Folds a group's options away. They fade out before they are hidden, and Tab skips them meanwhile. */
+function useFold(defaultOpen: boolean) {
   const panelId = useId();
   const [state, setState] = useState<'open' | 'opening' | 'closing' | 'closed'>(defaultOpen ? 'open' : 'closed');
   const panelRef = useRef<HTMLDivElement>(null);
   const expanded = state === 'open' || state === 'opening';
-  const toggle = () => setState(expanded ? 'closing' : 'opening');
 
   useLayoutEffect(() => {
     if (state !== 'closing') return;
@@ -471,143 +433,207 @@ function FilterAccordionSection({
     };
   }, [state]);
 
-  return (
-    <FieldSet className={className ? `c-filter-group ${className}` : 'c-filter-group'} aria-label={title}>
-      <FieldLegend className="sr-only">{title}</FieldLegend>
-      <div className="c-filter-group__head">
-        <Button type="button" variant="ghost" size="sm" className="c-filter-group__accordion-trigger" aria-expanded={expanded} aria-controls={panelId} onClick={toggle}>
-          <span className="c-filter-group__accordion-label">
-            <span>{title}</span>
-            <span>{countLabel}</span>
-          </span>
-        </Button>
-        <div className="c-filter-group__actions">{actions}</div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="c-filter-group__accordion-toggle"
-          aria-label={expanded ? t('collapseFilterGroup') : t('expandFilterGroup')}
-          aria-expanded={expanded}
-          aria-controls={panelId}
-          onClick={toggle}
-        >
-          <ChevronDown data-icon="inline-end" aria-hidden="true" />
-        </Button>
-      </div>
-      <div
-        ref={panelRef}
-        id={panelId}
-        className={cn('c-filter-group__accordion-panel', state === 'opening' && 'is-revealing', state === 'closing' && 'is-collapsing')}
-        hidden={state === 'closed'}
-        inert={state === 'closing'}
-        onAnimationEnd={(event) => {
-          if (state === 'opening' && event.target === event.currentTarget) setState('open');
-        }}
-      >
-        {children}
-      </div>
-    </FieldSet>
-  );
+  return {
+    expanded,
+    unfold: () => { if (!expanded) setState('opening'); },
+    trigger: { 'aria-expanded': expanded, 'aria-controls': panelId, onClick: () => setState(expanded ? 'closing' : 'opening') },
+    panel: {
+      ref: panelRef,
+      id: panelId,
+      className: cn('c-filter-group__panel', state === 'opening' && 'is-revealing', state === 'closing' && 'is-collapsing'),
+      hidden: state === 'closed',
+      inert: state === 'closing',
+      onAnimationEnd: (event: AnimationEvent<HTMLDivElement>) => {
+        if (state === 'opening' && event.target === event.currentTarget) setState('open');
+      },
+    },
+  };
 }
 
-/**
- * Checking a box pops its mark once. The pop belongs to the reader's click, not to the checked state: a keyframe on
- * the state would replay whenever the box renders or its scroll region remeasures.
- */
-function popCheckOnCheck(event: MouseEvent<HTMLButtonElement>) {
-  if (event.currentTarget.getAttribute('data-state') !== 'checked') event.currentTarget.dataset.popping = 'true';
+/** The options a reader has ticked. A group that lets every character pass has none ticked, and ticking none lets every one pass. */
+function ticksOf(group: GalleryFilterGroup): ReadonlySet<string> {
+  return everyOptionSelected({ options: groupOptions(group), selected: group.selected }) ? new Set() : group.selected;
 }
 
-function endCheckPop(event: AnimationEvent<HTMLButtonElement>) {
-  // The shared check mark's own entrance ends inside the box first; only the box's pop clears the flag.
-  if (event.target === event.currentTarget) delete event.currentTarget.dataset.popping;
+function tick(group: GalleryFilterGroup, ticked: Set<string>) {
+  group.onChange(ticked.size > 0 ? ticked : new Set(groupOptions(group)));
 }
 
-/**
- * One group of the desktop panel. Titled sections head their own options and
- * counts; a group without them is one grid.
- */
-const FilterGroup = memo(function FilterGroup({ group, idPrefix }: { group: GalleryFilterGroup; idPrefix: string }) {
-  const t = useTranslations(messages);
-  const { selected, onChange } = group;
-  const values = groupValues(group);
-  const selectedCount = countSelectedValues(values, selected);
-  const titled = group.sections.some((section) => section.title);
+/** An option that would show no one while the other filters stay is muted, unless the reader has ticked it. */
+const mutes = (group: GalleryFilterGroup, ticked: ReadonlySet<string>, value: string) => (!ticked.has(value) && !group.reach.has(value)) || undefined;
 
-  function options(section: GalleryFilterGroup['sections'][number]) {
-    const disabled = section.disabled ?? false;
-    return section.values.map((value) => {
-      const id = `${idPrefix}-${value}`;
-      return (
-        <Field className="c-filter-option" data-disabled={disabled} orientation="horizontal" key={value}>
-          <Checkbox id={id} checked={selected.has(value)} disabled={disabled} onCheckedChange={() => onChange(toggleSetValue(selected, value))}
-            onClick={popCheckOnCheck} onAnimationEnd={endCheckPop} />
-          <FieldContent>
-            <FieldLabel htmlFor={id}>{optionLabel(group, value)}</FieldLabel>
-          </FieldContent>
-        </Field>
-      );
-    });
+function TickBoxes({ group, values }: { group: GalleryFilterGroup; values: readonly string[] }) {
+  const ticked = ticksOf(group);
+  return values.map((value) => (
+    <button key={value} type="button" role="checkbox" className="c-filter-option" aria-checked={ticked.has(value)} data-empty={mutes(group, ticked, value)}
+      onClick={() => tick(group, toggleSetValue(ticked, value))}>
+      <i aria-hidden="true"><Check /></i><span>{optionLabel(group, value)}</span>
+    </button>
+  ));
+}
+
+type GroupSection = GalleryFilterGroup['sections'][number];
+
+/** The realms of the worlds, each a row of seals in order of ascent, with the higher world above. A press marks one, and a drag every one it crosses. */
+function RealmSeals({ group, sections }: { group: GalleryFilterGroup; sections: readonly GroupSection[] }) {
+  const ticked = ticksOf(group);
+  // A drag may cross several seals before the gallery renders again, so it keeps its own marks.
+  const drag = useRef<{ marks: boolean; ticked: Set<string> } | null>(null);
+  useEffect(() => {
+    const end = () => { drag.current = null; };
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    return () => {
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+    };
+  }, []);
+
+  function mark(value: string) {
+    if (!drag.current || drag.current.ticked.has(value) === drag.current.marks) return;
+    drag.current.ticked = toggleSetValue(drag.current.ticked, value);
+    tick(group, new Set(drag.current.ticked));
   }
 
   return (
-    <FilterAccordionSection
-      title={t(group.key)}
-      countLabel={`${selectedCount}/${values.length}`}
-      className={`c-filter-group--${group.key}`}
-      defaultOpen={values.length <= EXPANDED_OPTION_LIMIT}
-      actions={
-        <>
-          <Button type="button" variant="ghost" size="xs" onClick={() => onChange(new Set(values))} disabled={selectedCount === values.length}>
-            {t('selectAll')}</Button>
-          <Button type="button" variant="ghost" size="xs" onClick={() => onChange(new Set())} disabled={selectedCount === 0}>
-            {t('clear')}</Button>
-        </>
-      }
-    >
-      {titled ? (
-        <FieldGroup className="c-filter-group__realm-list">
-          {group.sections.map((section, index) => {
-            const title = t(section.title ?? group.key);
-            const disabled = section.disabled ?? false;
-            return (
-              <div className="c-filter-group__realm-block" key={title}>
-                {index > 0 ? <Separator className="c-filter-group__realm-separator" /> : null}
-                <FieldSet className="c-filter-group__realm-subgroup" aria-label={title} data-disabled={disabled} disabled={disabled}>
-                  <FieldLegend variant="label" className="c-filter-group__realm-subgroup-title">
-                    {title}
-                    <span>{countSelectedValues(section.values, selected)}/{section.values.length}</span>
-                  </FieldLegend>
-                  <FilterOptionGrid className="c-filter-group__realm-options">{options(section)}</FilterOptionGrid>
-                </FieldSet>
-              </div>
-            );
-          })}
-        </FieldGroup>
-      ) : (
-        <>
-          <Separator className="c-filter-group__accordion-separator" />
-          <FilterOptionGrid>{group.sections.map(options)}</FilterOptionGrid>
-        </>
-      )}
-    </FilterAccordionSection>
-  );
-});
-
-function FilterOptionGrid({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <FieldGroup
-      data-slot="checkbox-group"
-      className="c-filter-group__options-scroll c-scroll-region"
-    >
-      <div className={cn('c-filter-group__options', className)}>{children}</div>
-    </FieldGroup>
+    // A finger's pointer is captured by the seal it presses, which would keep every move to itself.
+    <div className="c-realm-seals" onGotPointerCapture={(event) => (event.target as Element).releasePointerCapture(event.pointerId)}>
+      {[...sections].reverse().map(({ title, world, values, disabled }) => (
+        <div key={title} className="c-realm-seals__row" role="group" aria-label={world}>
+          <h3>{world}</h3>
+          <div>
+            {values.map((value) => {
+              const name = value.replace(/[期境]$/u, '');
+              return (
+                <button key={value} type="button" className="c-realm-seal" aria-label={value} title={value} aria-pressed={ticked.has(value)} data-empty={mutes(group, ticked, value)} disabled={disabled}
+                  onPointerDown={(event) => {
+                    if (event.button !== 0) return;
+                    drag.current = { marks: !ticked.has(value), ticked: new Set(ticked) };
+                    mark(value);
+                  }}
+                  onPointerEnter={() => mark(value)}
+                  onClick={(event) => {
+                    // The press has marked it already; a click without one comes from the keyboard.
+                    if (event.detail === 0) tick(group, toggleSetValue(ticked, value));
+                  }}>
+                  <span data-long={name.length > 2 || undefined}>{name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
+
+/** The chosen realms in words: one by name, a run by its ends, others by their number. */
+function useRealmSummary(group: GalleryFilterGroup): string {
+  const t = useTranslations(messages);
+  const values = groupOptions(group);
+  const ticked = ticksOf(group);
+  const chosen = values.filter((value) => ticked.has(value));
+  const [lowest, highest] = [chosen.at(0), chosen.at(-1)];
+  if (lowest === undefined || highest === undefined) return '';
+  if (chosen.length === 1) return lowest;
+  return values.indexOf(highest) - values.indexOf(lowest) === chosen.length - 1
+    ? t('realmRange', { p0: lowest, p1: highest })
+    : t('realmCount', { p0: chosen.length });
+}
+
+function GroupTitle({ children, summary, ...trigger }: ComponentProps<'button'> & { summary?: string }) {
+  return (
+    <h2><button type="button" className="c-filter-group__title" {...trigger}><span>{children}</span>{summary ? <small>{summary}</small> : null}<ChevronDown aria-hidden="true" /></button></h2>
+  );
+}
+
+/** A group's own way back: a quiet icon with its name in the tooltip. */
+function ResetButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return <button type="button" className="c-filter-group__reset" aria-label={label} title={label} onClick={onClick}><RotateCcw aria-hidden="true" /></button>;
+}
+
+function RealmGroup({ group }: { group: GalleryFilterGroup }) {
+  const t = useTranslations(messages);
+  const fold = useFold(true);
+  const summary = useRealmSummary(group);
+  const titled = group.sections.filter((section) => section.world);
+  return (
+    <div className="c-filter-group" role="group" aria-label={t('realm')}>
+      <div className="c-filter-group__head">
+        <GroupTitle summary={summary} {...fold.trigger}>{t('realm')}</GroupTitle>
+        {summary ? <ResetButton label={t('clearRealms')} onClick={() => tick(group, new Set())} /> : null}
+      </div>
+      <div {...fold.panel}>
+        {titled.length > 0
+          ? <RealmSeals group={group} sections={titled} />
+          : <div className="c-filter-options"><TickBoxes group={group} values={groupOptions(group)} /></div>}
+      </div>
+    </div>
+  );
+}
+
+/** Sects, factions or packages, each world's under its name; sects can be searched. */
+function ListGroup({ group }: { group: GalleryFilterGroup }) {
+  const t = useTranslations(messages);
+  const fold = useFold(groupOptions(group).length <= UNFOLDED_OPTION_LIMIT);
+  const [query, setQuery] = useState('');
+  const search = useRef<HTMLInputElement>(null);
+  const searchable = group.key === 'affiliation';
+  const wanted = searchText(query);
+  const sections = group.sections
+    .filter((section) => !section.disabled)
+    .map((section) => ({ ...section, values: section.values.filter((value) => searchText(optionLabel(group, value)).includes(wanted)) }))
+    .filter((section) => section.values.length > 0);
+  const ticked = ticksOf(group);
+  return (
+    <div className="c-filter-group" role="group" aria-label={t(group.key)}>
+      <div className="c-filter-group__head">
+        <GroupTitle {...fold.trigger}>{t(group.key)}</GroupTitle>
+        {searchable ? (
+          <div className="c-filter-search">
+            <label>
+              <Search aria-hidden="true" />
+              <input ref={search} type="search" aria-label={t('searchFactions')} placeholder={t('search')} value={query} onFocus={fold.unfold} onChange={(event) => setQuery(event.target.value)} />
+            </label>
+            {query !== '' || ticked.size > 0 ? (
+              <ResetButton label={t('clearFactions')} onClick={() => {
+                setQuery('');
+                tick(group, new Set());
+                search.current?.focus();
+              }} />
+            ) : null}
+          </div>
+        ) : ticked.size > 0 ? (
+          <ResetButton label={t('clear')} onClick={() => tick(group, new Set())} />
+        ) : null}
+      </div>
+      <div {...fold.panel}>
+        {sections.map(({ title, world, values }) => (
+          <div key={title ?? group.key} className="c-filter-group__section">
+            {world ? <h3>{world}</h3> : null}
+            <div className="c-filter-options"><TickBoxes group={group} values={values} /></div>
+          </div>
+        ))}
+        {sections.length === 0 ? <p className="c-filter-group__none">{t('noMatchingFactions')}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+/** Gender or world: its name with its options beside it. */
+function RowGroup({ group }: { group: GalleryFilterGroup }) {
+  const t = useTranslations(messages);
+  return (
+    <div className="c-filter-row" role="group" aria-label={t(group.key)}>
+      <h2>{t(group.key)}</h2>
+      <div className="c-filter-options"><TickBoxes group={group} values={groupOptions(group)} /></div>
+    </div>
+  );
+}
+
+/** One group of the desktop panel. */
+const FilterGroup = memo(function FilterGroup({ group }: { group: GalleryFilterGroup }) {
+  if (group.key === 'realm') return <RealmGroup group={group} />;
+  if (group.key === 'gender' || group.key === 'world') return <RowGroup group={group} />;
+  return <ListGroup group={group} />;
+});

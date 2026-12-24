@@ -160,5 +160,8 @@ export function characterLocations(character: MapCharacter): ReadonlySet<string>
   return locations.size > 0 ? locations : new Set([UNRECORDED]);
 }
 
+/** Every land and place by its id. */
+export const LOCATIONS: ReadonlyMap<string, Land | Place> = new Map([...LANDS, ...PLACES].map((location) => [location.id, location]));
+
 /** Every value a location selection may hold. */
-export const LOCATION_IDS: readonly string[] = [...LANDS.map(({ id }) => id), ...PLACES.map(({ id }) => id), UNRECORDED];
+export const LOCATION_IDS: readonly string[] = [...LOCATIONS.keys(), UNRECORDED];

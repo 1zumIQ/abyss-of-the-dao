@@ -1,45 +1,59 @@
 import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner } from '@daoyuan/effect-kit/run';
 import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
-import { LANDS, WANDERER, type Extent } from '@daoyuan/world-map/atlas';
-import { SITES, wandererAt } from '../art/sites';
+import { WANDERER, type Extent } from '@daoyuan/world-map/atlas';
+import { wandererAt } from '../art/sites';
 import type { Graphics } from '../render/device';
 import { createPainting, type Painting } from '../render/painting';
 import type { View } from '../render/look';
-import { createCamera, HEAVEN, WORLD } from './camera';
+import { around, boundsOf, landAt } from './bounds';
+import { createCamera, HEAVEN, WORLD, type Margins } from './camera';
 import { listenToGestures } from './gestures';
 import { createNames } from './names';
+import { overlaysOf, type Overlays } from './overlays';
 
 /** At rest the effects keep this time between frames: every frame of an ordinary display, every other one of a fast display. A still map only looks for new tiles. */
 const [RESTING_MS, STILL_MS] = [13, 200];
-/** The map opens a little closer than it settles, and draws back while the painting fades in. */
-const [OPENING_ZOOM, OPENING_MS] = [1.3, 2600];
-/** 亿里 around a land and, as a share of its own size, around a place that is visited. */
-const [LAND_MARGIN, SITE_MARGIN] = [180, 1.12];
+/** Milliseconds in which the stage still grows out of the button that opened it. The view keeps to its size then, instead of easing after it. */
+const OPENING_MS = 700;
 /** Half the width of the view that follows 天机阁, in 亿里. */
 const FOLLOWING = 330;
 /** A device that takes longer than so many seconds for a frame, so many frames in a row, paints fewer pixels. */
 const [SLOW_FRAME, SLOW_FRAMES] = [0.045, 45];
 const [LEAST_RATIO, MOST_RATIO, RATIO_STEP] = [0.75, 2, 0.35];
+/** CSS pixels the tools take at the right of the minimap and of a full screen, beside an inscription and without one. */
+const TOOLS = { mini: 48, full: 68, told: 84 };
+/** The most an inscription takes of the left of a full screen, in CSS pixels and as a share of its width. */
+const [TOLD, TOLD_SHARE] = [650, 0.45];
+/** An inscription that reaches beyond this share of the stage lies along its bottom instead. */
+const BESIDE = 0.65;
+/** A stage up to this wide, in CSS pixels, has no room to spare beside its tools. */
+const NARROW = 720;
 
-const around = (east: number, north: number, half: number): Extent => [east - half, north - half, east + half, north + half];
-
-/** The bounds that show a location whole. */
-function boundsOf(id: string): Extent | null {
-  const land = LANDS.find((candidate) => candidate.id === id);
-  if (land?.extent) {
-    const [west, south, east, north] = land.extent;
-    return [west - LAND_MARGIN, south - LAND_MARGIN, east + LAND_MARGIN, north + LAND_MARGIN];
-  }
-  const view = SITES[id]?.view;
-  return view ? around(view[0], view[1], view[2] * SITE_MARGIN) : null;
+/** The edges of a stage that its tools and inscription lie over. */
+function marginsOf({ mini, tale }: Overlays, width: number, height: number): Margins {
+  if (mini) return { left: 0, right: TOOLS.mini, bottom: 0 };
+  if (!tale) return { left: 0, right: width > NARROW ? TOOLS.full : 0, bottom: 0 };
+  if (tale.x + tale.width / 2 > width * BESIDE) return { left: 0, right: 0, bottom: height - tale.y + tale.height / 2 };
+  return { left: Math.min(TOLD, width * TOLD_SHARE), right: TOOLS.told, bottom: 0 };
 }
+
+/** What the reader sees: how near, from 0 to 1, and the ground that shows, or will once a flight ends. */
+export type Sight = Readonly<{ nearness: number; ground: Extent }>;
 
 export type Scene = Readonly<{
   /** Flies to a location, or to the whole mortal world. */
   visit(id: string | null): void;
+  /** Fits the location to a stage of a new size, and flies back to it if the reader has left it. */
+  frame(id: string | null): void;
+  /** Stays where the view is, on no location. */
+  release(): void;
   ascend(): void;
   zoom(factor: number): void;
+  /** Zooms at once to a nearness between 0 and 1. */
+  approach(nearness: number): void;
+  /** The land under a point of the stage, in CSS pixels from its corner. */
+  landAt(x: number, y: number): string | null;
   close(): void;
 }>;
 
@@ -47,7 +61,7 @@ export type Scene = Readonly<{
  * Runs the map on its stage: one loop moves the camera, paints with the graphics it is given, and keeps the names
  * and the distance lines at their places. Without graphics the names and marks still work, on a dark ground.
  */
-export function createScene(stage: HTMLElement, graphics: Graphics, onReady: () => void): Scene {
+export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, onSight }: Readonly<{ onReady: () => void; onSight: (sight: Sight) => void }>): Scene {
   const life = createLifetime(liveRunner);
   const still = prefersReducedMotion();
   const canvas = life.acquire(() => {
@@ -66,34 +80,52 @@ export function createScene(stage: HTMLElement, graphics: Graphics, onReady: () 
 
   let clock = Math.random() * 9000;
   let following = false;
+  /** The location the view is framed for, null for the whole world; undefined once the reader has moved it. */
+  let framed: string | null | undefined = null;
+  const letGo = () => {
+    following = false;
+    framed = undefined;
+  };
+  let reported: View | null = null;
   let pan: [number, number] = [0, 0];
   let [movedAt, last, slow, frame] = [0, 0, 0, 0];
   let ready = false;
+  const madeAt = performance.now();
   let drawn: View | null = null;
 
-  /** Sizes the canvas for the stage, at as many pixels to a CSS pixel as the device keeps up with. */
+  /** Whether the canvas has the stage's size. */
+  let sized = false;
+  /**
+   * Sizes the canvas for the stage, at as many pixels to a CSS pixel as the device keeps up with. That empties it, so
+   * it is done just before a frame is drawn: until then the last frame stretches with the stage.
+   */
   const sizeCanvas = () => {
+    sized = true;
     const { width, height } = camera.size;
     painting?.resize({ width: Math.max(1, Math.round(width * ratio)), height: Math.max(1, Math.round(height * ratio)), ratio });
   };
-  const resize = () => {
+  /** Fits the view and the names to the stage and to what lies over it. */
+  const arrange = () => {
     const { clientWidth: width, clientHeight: height } = stage;
     if (width === 0 || height === 0) return;
-    camera.resize({ width, height });
-    sizeCanvas();
-    names.resize();
+    const overlays = overlaysOf(stage);
+    camera.resize({ width, height }, { margins: marginsOf(overlays, width, height), eased: ready && !still && performance.now() - madeAt > OPENING_MS });
+    names.arrange(overlays);
   };
   graphics(canvas, life, (device, session) => {
     painting = device ? createPainting(device, session, still) : null;
-    sizeCanvas();
+    sized = false;
   });
-  const observer = life.acquire(() => new ResizeObserver(resize), (made) => { made.disconnect(); });
+  const observer = life.acquire(() => new ResizeObserver(() => {
+    sized = false;
+    arrange();
+  }), (made) => { made.disconnect(); });
   observer.observe(stage);
-  listenToGestures(stage, camera, life, { still, onTake: () => { following = false; } });
+  listenToGestures(stage, camera, life, { still, onTake: letGo });
 
   const paint = (now: number) => {
     frame = requestAnimationFrame(paint);
-    const resting = !camera.moving && !following && camera.view === drawn;
+    const resting = sized && !camera.moving && !following && camera.view === drawn;
     if (resting && ready && now - last < (still ? STILL_MS : RESTING_MS)) return;
     const seconds = last > 0 ? Math.min(0.08, (now - last) / 1000) : 0;
     last = now;
@@ -107,9 +139,16 @@ export function createScene(stage: HTMLElement, graphics: Graphics, onReady: () 
     }
     const { view, size } = camera;
     pan = [pan[0] - (view.east - before.east) * view.scale, pan[1] - (view.north - before.north) * view.scale];
+    if (!sized) sizeCanvas();
     const shown = painting === null || painting?.draw(view, { now, seconds, clock, pan }) === true;
     if (view !== before && !following) movedAt = now;
     drawn = view;
+    const { bound } = camera;
+    if (view !== before || bound !== reported) {
+      reported = bound;
+      const [halfWidth, halfHeight] = [size.width / 2 / bound.scale, size.height / 2 / bound.scale];
+      onSight({ nearness: camera.nearness, ground: [bound.east - halfWidth, bound.north - halfHeight, bound.east + halfWidth, bound.north + halfHeight] });
+    }
     names.place(now, clock, movedAt);
     lines?.setAttribute('viewBox', `${view.east - size.width / 2 / view.scale} ${-view.north - size.height / 2 / view.scale} ${size.width / view.scale} ${size.height / view.scale}`);
     if (shown && !ready) {
@@ -120,36 +159,52 @@ export function createScene(stage: HTMLElement, graphics: Graphics, onReady: () 
     if (slow > SLOW_FRAMES && ratio > LEAST_RATIO) {
       ratio = Math.max(LEAST_RATIO, ratio - RATIO_STEP);
       slow = 0;
-      sizeCanvas();
+      sized = false;
     }
   };
 
-  resize();
+  arrange();
   camera.flyTo(WORLD, 0);
-  if (!still) {
-    camera.zoom(OPENING_ZOOM, undefined, undefined, false);
-    camera.flyTo(WORLD, OPENING_MS);
-  }
   frame = requestAnimationFrame(paint);
   life.defer(() => { cancelAnimationFrame(frame); });
 
   const fly = (bounds: Extent) => {
     painting?.prepare(camera.fitting(bounds));
-    camera.flyTo(bounds, still ? 0 : undefined);
-    names.renew();
+    // The map opens where it was sent.
+    camera.flyTo(bounds, still || !ready ? 0 : undefined);
+  };
+  const visit = (id: string | null) => {
+    following = id === WANDERER;
+    framed = id;
+    arrange();
+    fly(following ? around(...wandererAt(clock + 2), FOLLOWING) : (id === null ? null : boundsOf(id)) ?? WORLD);
   };
   return {
-    visit(id) {
-      following = id === WANDERER;
-      fly(following ? around(...wandererAt(clock + 2), FOLLOWING) : (id === null ? null : boundsOf(id)) ?? WORLD);
+    visit,
+    frame(id) {
+      if (id === framed) arrange();
+      else visit(id);
+    },
+    release() {
+      letGo();
+      camera.hold();
+      arrange();
     },
     ascend() {
-      following = false;
+      letGo();
       fly(HEAVEN);
     },
     zoom(factor) {
-      following = false;
+      letGo();
       camera.zoom(factor, undefined, undefined, !still);
+    },
+    approach(nearness) {
+      letGo();
+      camera.approach(nearness);
+    },
+    landAt(x, y) {
+      const { view, size } = camera;
+      return landAt(view.east + (x - size.width / 2) / view.scale, view.north - (y - size.height / 2) / view.scale);
     },
     close: () => { life.close(); },
   };

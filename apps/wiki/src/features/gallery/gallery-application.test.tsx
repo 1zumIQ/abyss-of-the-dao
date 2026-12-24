@@ -48,6 +48,7 @@ const MODAL_NAVIGATION_OPTIONS = { scroll: false };
 
 // Keep the gallery adapter and useCatalogSearch real; control only provider outcomes.
 
+const shownCount = (shown: number, all: number) => galleryComponents('visibleCharacterCount', { p0: shown, p1: all });
 const viewDetails = (name: string) => translate(cardMessages, 'en', 'viewCharacterDetails', { p0: name });
 
 /** The gallery card a character's details link sits on. */
@@ -388,7 +389,7 @@ describe('Gallery application integration', () => {
     );
     renderGallery({ showModalInteractionSnapshot: true });
 
-    expect(await screen.findByText('2/2 characters')).toBeInTheDocument();
+    expect(await screen.findByRole('status', { name: shownCount(2, 2) })).toBeInTheDocument();
     const linCard = cardOf('林若悠')!;
     await user.click(within(linCard).getByRole('link', { name: viewDetails('林若悠') }));
 
@@ -410,7 +411,7 @@ describe('Gallery application integration', () => {
       };
       expect(state.backgroundSearch).toBe(backgroundSearch);
     });
-    expect(screen.getByText('2/2 characters')).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: shownCount(2, 2) })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: "Search mode: + Content" })[0]!).toBeInTheDocument();
   });
 
@@ -422,18 +423,32 @@ describe('Gallery application integration', () => {
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     const filterPanel = screen.getByRole('region', { name: "Character filters" });
     const affiliationGroup = within(filterPanel).getByRole('group', { name: "Sect / faction" });
-    await user.click(within(affiliationGroup).getByRole('button', { name: /Sect \/ faction/ }));
-    await user.click(within(affiliationGroup).getByRole('button', { name: "Clear" }));
+    await user.click(within(affiliationGroup).getByRole('checkbox', { name: '玉灵宫' }));
 
     await waitFor(() => {
-      expect(window.location.search).toBe('?sort=legacy&searchMode=fulltext&favorites=false&affiliation=');
+      expect(window.location.search).toBe(`?sort=legacy&searchMode=fulltext&favorites=false&affiliation=${encodeURIComponent('玉灵宫')}`);
     });
 
-    await user.click(screen.getByRole('button', { name: galleryComponents('clearFilters') }));
+    await user.click(screen.getByRole('button', { name: galleryComponents('resetAll') }));
 
     await waitFor(() => {
       expect(window.location.search).toBe('?sort=legacy&searchMode=fulltext');
     });
+  });
+
+  it('lets go of realms and sects of a world the reader leaves', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', `/v51?realm=${encodeURIComponent('玄仙境')}&affiliation=${encodeURIComponent('玉灵宫,阵天宗')}`);
+    renderGallery();
+
+    expect(await screen.findByText('林若悠')).toBeInTheDocument();
+    await user.click(within(screen.getByRole('group', { name: galleryComponents('world') })).getByRole('checkbox', { name: '玄天界' }));
+
+    await waitFor(() => {
+      const search = new URLSearchParams(window.location.search);
+      expect([search.get('world'), search.get('realm'), search.get('affiliation')]).toEqual(['玄天界', null, '阵天宗']);
+    });
+    expect(await screen.findByText('乔梦玉')).toBeInTheDocument();
   });
 
   it('opens a pending share modal target after returning to the gallery background', async () => {
@@ -507,7 +522,7 @@ describe('Gallery application integration', () => {
     renderGallery();
     const searchbox = screen.getByRole('searchbox', { name: galleryClient('searchCharacters') });
     await user.type(searchbox, '灵根设定');
-    expect(await screen.findByRole('status')).toHaveTextContent("Loading search");
+    expect((await screen.findAllByText(galleryClient('loadingCharacterSearch'))).length).toBeGreaterThan(0);
     expect(screen.getByRole('region', { name: "Character list" })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: '林若悠' }) })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: '乔梦玉' }) })).toBeInTheDocument();
@@ -600,17 +615,20 @@ describe('Gallery application integration', () => {
     const filterPanel = screen.getByRole('region', { name: "Character filters" });
     const affiliationGroup = within(filterPanel).getByRole('group', { name: "Sect / faction" });
 
-    await user.click(within(affiliationGroup).getByRole('button', { name: /Sect \/ faction/ }));
-    await user.click(within(affiliationGroup).getByRole('button', { name: "Clear" }));
+    await user.click(within(affiliationGroup).getByRole('checkbox', { name: '玉灵宫' }));
+    expect(screen.queryByText('乔梦玉')).not.toBeInTheDocument();
+    expect(screen.getByRole('status', { name: shownCount(1, 2) })).toBeInTheDocument();
+    await user.click(within(affiliationGroup).getByRole('checkbox', { name: '玉灵宫' }));
+    await user.click(within(affiliationGroup).getByRole('checkbox', { name: '蜀山剑门' }));
 
-    expect(screen.getByText("0/2 characters")).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: shownCount(0, 2) })).toBeInTheDocument();
     expect(screen.getByText(galleryComponents('noMatchingCharacters'))).toBeInTheDocument();
     expect(screen.queryByText('林若悠')).not.toBeInTheDocument();
     expect(screen.queryByText('乔梦玉')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: galleryComponents('clearFilters') }));
 
-    expect(await screen.findByText("2/2 characters")).toBeInTheDocument();
+    expect(await screen.findByRole('status', { name: shownCount(2, 2) })).toBeInTheDocument();
     expect(screen.getByText('林若悠')).toBeInTheDocument();
     expect(screen.getByText('乔梦玉')).toBeInTheDocument();
   });
@@ -632,19 +650,6 @@ describe('Gallery application integration', () => {
 
     expect(cardOf('林若悠')).toBeDefined();
     expect(cardOf('乔梦玉')).toBeUndefined();
-  });
-
-  it('scrolls the gallery back to the top from the toolbar shortcut', async () => {
-    const user = userEvent.setup();
-    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
-
-    renderGallery();
-
-    expect(await screen.findByText('林若悠')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: "Back to top" }));
-
-    expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
   });
 
   it('switches page versions by updating the default version preference and replacing the version route', async () => {
@@ -865,7 +870,7 @@ describe('Gallery with the Workshop source', () => {
 
     function options(group: string) {
       return within(screen.getByRole('group', { name: group })).getAllByRole('checkbox')
-        .map((checkbox) => (checkbox as HTMLInputElement).labels?.[0]?.textContent);
+        .map((checkbox) => checkbox.textContent);
     }
     expect(options('Gender')).toEqual(['男', '女']);
     expect(options('World')).toEqual(['玄天界', '未知']);
@@ -873,21 +878,21 @@ describe('Gallery with the Workshop source', () => {
     expect(options('Sect / faction')).toEqual(['蜀山剑门', '天剑宗']);
     expect(screen.queryByText('Xuantian factions')).not.toBeInTheDocument();
 
-    // Mayor names no faction, so it is shown only while every faction is selected.
+    // Mayor names no faction, so it is shown only while no faction is ticked.
     const factions = screen.getByRole('group', { name: 'Sect / faction' });
-    await user.click(within(factions).getByRole('checkbox', { name: '蜀山剑门' }));
+    await user.click(within(factions).getByRole('checkbox', { name: '天剑宗' }));
     await waitFor(() => expect(shownCharacters()).toEqual(['Lin', 'Su']));
     expect(new URLSearchParams(window.location.search).get('affiliation')).toBe('天剑宗');
-    await user.click(within(factions).getByRole('checkbox', { name: '蜀山剑门' }));
+    await user.click(within(factions).getByRole('checkbox', { name: '天剑宗' }));
     await waitFor(() => expect(shownCharacters()).toEqual(['Lin', 'Su', 'Mayor']));
     await waitFor(() => expect(new URLSearchParams(window.location.search).has('affiliation')).toBe(false));
   });
 
-  it('offers no filter group for a facet with nothing to choose from', async () => {
+  it('offers no filter group for a facet with fewer than two options', async () => {
     renderWorkshopGallery({ ...workshopData, characters: [mayor] });
 
     expect(await screen.findByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: 'Mayor' }) })).toBeInTheDocument();
-    expect(within(screen.getByRole('group', { name: 'Gender' })).getAllByRole('checkbox')).toHaveLength(1);
+    expect(screen.queryByRole('group', { name: 'Gender' })).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Sect / faction' })).not.toBeInTheDocument();
   });
 
@@ -938,7 +943,7 @@ describe('Gallery with the Workshop source', () => {
     searchMocks.get.mockClear();
     renderWorkshopGallery();
     expect(await screen.findByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: 'Lin' }) })).toBeInTheDocument();
-    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('searchbox', { name: galleryClient('searchCharacters') })).not.toBeInTheDocument();
     expect(searchMocks.get).not.toHaveBeenCalled();
   });
 

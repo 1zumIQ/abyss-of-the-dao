@@ -6,9 +6,17 @@ import type { CSSProperties } from 'react';
 import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
 import { LoadingSkeleton } from '@/shared/shell/LoadingSkeleton';
 import { CharacterCardSkeleton } from "./CharacterCardSkeleton";
-import { GALLERY_FACETS } from '../filter-characters';
+import type { GalleryFacet } from '../filter-characters';
 import { GALLERY_REVEAL_TIMING, galleryRevealDelay } from './gallery-reveal';
 import { INITIAL_STATIC_CARD_COUNT } from "./grid-window";
+
+/** The panel's groups with about the room their options take. */
+const LOADING_GROUPS = [
+  { key: 'gender', options: 2 },
+  { key: 'world', options: 2 },
+  { key: 'realm', options: 6 },
+  { key: 'affiliation', options: 16 },
+] as const satisfies readonly { key: GalleryFacet; options: number }[];
 
 function GalleryTopbarLoading() {
   const t = useTranslations(messages);
@@ -35,40 +43,30 @@ function GalleryFilterLoading() {
   const t = useTranslations(messages);
   return (
     <section className="c-grid-sidebar c-filter-panel c-filter-panel--loading" aria-label={t('loadingCharacterFilters')}>
-      <div className="c-filter-panel__toolbar">
-        <div className="c-filter-panel__toolbar-status" aria-hidden="true">
-          <div className="c-filter-panel__toolbar-meta">
-            <LoadingSkeleton className="c-skeleton--badge" />
-          </div>
-
-          <div className="c-filter-panel__toolbar-actions">
-            <LoadingSkeleton className="c-skeleton--quick-toggle" />
+      <div className="c-filter-panel__head" aria-hidden="true">
+        <div className="c-filter-panel__bar">
+          <LoadingSkeleton className="c-skeleton--filter-count" />
+          <div className="c-filter-panel__tools">
             <LoadingSkeleton className="c-skeleton--control" />
             <LoadingSkeleton className="c-skeleton--quick-toggle" />
             <LoadingSkeleton className="c-skeleton--quick-toggle" />
             <LoadingSkeleton className="c-skeleton--quick-toggle" />
           </div>
         </div>
+        <div className="c-filter-panel__status">
+          <LoadingSkeleton className="c-skeleton--filter-status" />
+        </div>
       </div>
 
-      <div className="c-filter-panel__desktop" aria-hidden="true">
-        <div className="c-filter-panel__groups">
-          {GALLERY_FACETS.map((group) => (
-            <div className="c-filter-group c-filter-group--loading" key={group}>
-              <div className="c-filter-group__head">
-                <LoadingSkeleton className="c-skeleton--group-title" />
-                <LoadingSkeleton className="c-skeleton--tiny-action" />
-                <LoadingSkeleton className="c-skeleton--tiny-action" />
-              </div>
-              <div className="c-filter-group__options">
-                <LoadingSkeleton className="c-skeleton--option" />
-                <LoadingSkeleton className="c-skeleton--option c-skeleton--option-long" />
-                <LoadingSkeleton className="c-skeleton--option" />
-                <LoadingSkeleton className="c-skeleton--option c-skeleton--option-short" />
-              </div>
+      <div className="c-filter-panel__body" aria-hidden="true">
+        {LOADING_GROUPS.map(({ key, options }) => (
+          <div className={options > 2 ? 'c-filter-group' : 'c-filter-row'} key={key}>
+            <div className={options > 2 ? 'c-filter-group__head' : undefined}><LoadingSkeleton className="c-skeleton--filter-title" /></div>
+            <div className="c-filter-options">
+              {Array.from({ length: options }, (_, index) => <LoadingSkeleton key={index} className="c-skeleton--filter-option" />)}
             </div>
-          ))}
-        </div>
+          </div>
+        ))}
       </div>
     </section>
   );
