@@ -43,6 +43,8 @@ import { GalleryFilterPanelToggle } from "./GalleryFilterPanelToggle";
 export interface FilterPanelProps {
   /** What the gallery filters by, in order; the panel shows each group as it is given. */
   groups: readonly GalleryFilterGroup[];
+  /** The world map's entry, above the groups; a gallery without a map gives none. */
+  mapEntry?: ReactNode;
   favoritesOnly: boolean;
   onFavoritesOnlyChange: (value: boolean) => void;
   /** Whether the gallery offers its order modes; a gallery without weekly rankings keeps one order. */
@@ -62,7 +64,7 @@ export interface FilterPanelProps {
   onCollapsedChange: (value: boolean) => void;
 }
 
-export type GalleryFilterControlsProps = Pick<FilterPanelProps, 'groups'>;
+export type GalleryFilterControlsProps = Pick<FilterPanelProps, 'groups' | 'mapEntry'>;
 
 function toggleSetValue<T>(set: ReadonlySet<T>, value: T): Set<T> {
   const next = new Set(set);
@@ -176,6 +178,7 @@ export function FilterPanel(props: FilterPanelProps) {
 
         <div className="c-filter-panel__desktop c-scroll-region">
           <div className="c-filter-panel__groups">
+            {props.mapEntry}
             {props.groups.map((group) => <FilterGroup key={group.key} group={group} idPrefix={`desktop-${group.key}`} />)}
           </div>
         </div>
@@ -262,7 +265,7 @@ function CharacterFilterSheet({
  * The mobile sheet's groups: realms and factions on a tab each, where a
  * gallery has them, and the other groups on the first.
  */
-export function GalleryFilterControls({ groups }: GalleryFilterControlsProps) {
+export function GalleryFilterControls({ groups, mapEntry }: GalleryFilterControlsProps) {
   const t = useTranslations(messages);
   const [affiliationQuery, setAffiliationQuery] = useState('');
   const query = affiliationQuery.normalize('NFC').trim().toLocaleLowerCase();
@@ -275,6 +278,7 @@ export function GalleryFilterControls({ groups }: GalleryFilterControlsProps) {
         {tabGroups.map((group) => <TabsTrigger key={group.key} value={group.key}>{t(group.key)}</TabsTrigger>)}
       </TabsList>
       <TabsContent value="basic" className="c-gallery-filter-controls__panel">
+        {mapEntry}
         {basicGroups.map((group) => <MobileGroupChoices key={group.key} group={group} />)}
       </TabsContent>
       {tabGroups.map((group) => (

@@ -1,0 +1,3 @@
+# Nothing downloads LFS files on its own; tooling/agent-environment/lfs.sh does.
+[lfs]
+	fetchexclude = *

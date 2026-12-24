@@ -62,6 +62,12 @@ fi
 
 agent_pnpm verify:runtime
 
+if ! bash "$AGENT_ENV_ROOT/tooling/agent-environment/lfs.sh"; then
+  # A cloud network policy can block the download, and most tasks do without it.
+  [[ "$cloud" == true ]] || agent_fail 'the Git LFS files are missing'
+  agent_log 'warning: Git LFS files are missing; the Wiki build and its world map need them'
+fi
+
 if [[ "$rust" == true ]]; then
   agent_install_rustup
   rust_key="$(agent_stage_key rust-v1 \

@@ -85,7 +85,7 @@ function facets(selection: Selection = {}, options: GalleryFilterOptions = BUILT
 }
 
 function filters(selection: Selection = {}, overrides: Partial<CharacterFilters> = {}): CharacterFilters {
-  return { facets: facets(selection), packageIds: null, favoritesOnly: false, favoriteIds: new Set(), ...overrides };
+  return { facets: facets(selection), packageIds: null, locationIds: new Set(), favoritesOnly: false, favoriteIds: new Set(), ...overrides };
 }
 
 describe('normalizeRealmTier', () => {
@@ -115,6 +115,17 @@ describe('carriedGalleryFilterOptions', () => {
 });
 
 describe('filterCharacters', () => {
+  it('keeps the characters of any selected map location', () => {
+    const [template] = characters;
+    const named = (name: string, affiliation: string): BuiltinGalleryCharacter => ({ ...template!, name, affiliation, affiliations: [affiliation] });
+    const all = [named('白薇', '蜀山剑门'), named('绯月', '血神宫'), named('霜甄', '守护者'), named('韩立', '散修')];
+    const namesIn = (...ids: string[]) => filterCharacters(all, filters({}, { locationIds: new Set(ids) })).map(({ name }) => name);
+    expect(namesIn()).toHaveLength(all.length);
+    expect(namesIn('shushan')).toEqual(['白薇']);
+    expect(namesIn('nanli', 'jianzhong')).toEqual(['绯月', '霜甄']);
+    expect(namesIn('unrecorded')).toEqual(['韩立']);
+  });
+
   it('filters by the options the characters carry, their own factions and the unknown value included', () => {
     const own = { ...characters[1]!, affiliation: '青木商会', affiliations: ['青木商会'] };
     const unknown = characters[2]!;

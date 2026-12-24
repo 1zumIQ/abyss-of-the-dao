@@ -9,3 +9,5 @@ export { messages as modal } from '../../src/features/modal/messages';
 export { messages as route } from '../../src/app/composition/route-messages';
 export { messages as workshop } from '../../src/shared/workshop/messages';
 export { messages as character } from '../../src/shared/character/messages';
+export { messages as versionSelect } from '../../src/shared/shell/version-select-messages';
+export { messages as characterPage } from '../../src/app/[locale]/[version]/characters/[name]/_components/messages';

@@ -1,0 +1,2 @@
+command -v git-lfs >/dev/null 2>&1 || { echo 'Git LFS is required to push: https://git-lfs.com' >&2; exit 1; }
+git lfs pre-push "$@"

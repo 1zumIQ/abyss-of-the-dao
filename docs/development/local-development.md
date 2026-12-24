@@ -13,6 +13,16 @@ pnpm bootstrap
 ```
 
 Rerun bootstrap after branch, dependency or toolchain changes.
+
+New binary assets are stored in [Git LFS](https://git-lfs.com); install it first.
+A clone, checkout or pull leaves them as small pointer files, because every
+download counts against the repository's monthly LFS bandwidth. Bootstrap, the
+Wiki build and the Wiki development server replace the pointers through
+[`lfs.sh`](../../tooling/agent-environment/lfs.sh), from objects any worktree
+of the clone already has where possible. Do not run `git lfs install`: Husky
+owns the hooks, and its `pre-push` uploads new objects.
+[`.gitattributes`](../../.gitattributes) lists the file types, and the
+older binaries that stay ordinary Git files.
 See [cloud development](../operations/cloud-development.md) for platform setup,
 caches and CI, or [third-party repositories](./third-party.md)
 for local Tavern hosts, extensions and upstream data.

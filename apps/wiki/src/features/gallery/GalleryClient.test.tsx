@@ -110,7 +110,9 @@ vi.mock('@/features/gallery/components/FilterPanel', async (importOriginal) => (
     onCollapsedChange,
     favoritesOnly,
     onFavoritesOnlyChange,
+    mapEntry,
   }: {
+    mapEntry?: ReactNode;
     portraitPreferences: PortraitPreferences;
     onPortraitPreferenceChange: (variant: AlternatePortraitVariant, enabled: boolean) => void;
     hasFemalePortraits: boolean;
@@ -123,6 +125,7 @@ vi.mock('@/features/gallery/components/FilterPanel', async (importOriginal) => (
     onFavoritesOnlyChange: (value: boolean) => void;
   }) => (
     <div role="group" aria-label="Character filters">
+      {mapEntry}
       <button
         type="button"
         aria-label="Female portraits"
@@ -543,6 +546,24 @@ describe('GalleryClient', () => {
     expect(trigger).toHaveFocus();
     await waitFor(() => expect(window.location.search).toBe(''));
     expect(characterNames()).toHaveLength(3);
+  });
+
+  it('filters a version by map location, and never the Workshop', async () => {
+    window.history.replaceState(null, '', '?place=qinghua');
+    const version = renderGallery();
+    await waitFor(() => expect(characterNames()).toEqual(['林若悠']));
+    expect(screen.getAllByRole('button', { name: /^World map/ }).length).toBeGreaterThan(0);
+    version.unmount();
+
+    renderGallery(undefined, undefined, {
+      source: { kind: 'workshop' },
+      packages: [],
+      characters: data.characters.map(({ id, ...character }) => ({
+        ...character, entryId: `workshop:0198c0de-0000-7000-8000-00000000000${id}`, packageId: 'dlc:daoyuan.sky',
+      })),
+    });
+    await waitFor(() => expect(characterNames()).toHaveLength(data.characters.length));
+    expect(screen.queryByRole('button', { name: /^World map/ })).not.toBeInTheDocument();
   });
 
   it('keeps the current search while hiding and restoring the desktop filters', async () => {

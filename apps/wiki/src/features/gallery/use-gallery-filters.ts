@@ -26,6 +26,7 @@ import {
 } from "./filter-characters";
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { WORKSHOP_LIST_PACKAGE_PARAM } from '@daoyuan/content/wiki-dataset/routes';
+import { LOCATION_IDS } from '@daoyuan/world-map/atlas';
 import { buildGalleryFilterBackgroundSearch, GALLERY_FILTER_RESET, galleryFilterSearchParams, GALLERY_SEARCH_MODE_VALUES, mergeGalleryFilterSearch, type GalleryFilterValues } from '@/features/gallery/navigation/gallery-filter-search-params';
 import { useGallerySearchIndex } from "./use-gallery-search-index";
 import { rankCatalogSearchItems } from '@daoyuan/search/ranking';
@@ -45,6 +46,7 @@ type UseGalleryFiltersInput = {
 const QUERY_URL_UPDATES = throttle(300);
 const RESET_QUERY_URL_UPDATES = throttle(50);
 const NO_FAVORITES: ReadonlySet<WikiEntryId> = new Set();
+const NO_LOCATIONS: ReadonlySet<string> = new Set();
 /** A package filter needs two packages to tell characters apart. */
 const MIN_FILTERED_PACKAGES = 2;
 
@@ -150,6 +152,16 @@ export function useGalleryFilters({
     () => selectedPackageIds(packageSelection, packageIds),
     [packageIds, packageSelection],
   );
+  // The atlas describes the game's own characters; a Workshop character carries nothing that places it.
+  const placeSelection = source.kind === 'builtin' ? effectiveFilters.place : null;
+  const locationIds = useMemo(() => {
+    if (!placeSelection) return NO_LOCATIONS;
+    const named = new Set(placeSelection);
+    return new Set(LOCATION_IDS.filter((id) => named.has(id)));
+  }, [placeSelection]);
+  const setLocationIds = useCallback((selected: ReadonlySet<string>) => {
+    void setFilters({ place: selected.size === 0 ? null : LOCATION_IDS.filter((id) => selected.has(id)) });
+  }, [setFilters]);
   const effectiveFavoritesOnly = effectiveFilters.favorites;
   const effectiveOrderMode = effectiveFilters.sort;
   // A catalog that publishes no search of the gallery's source offers no search: a query is ignored.
@@ -192,6 +204,7 @@ export function useGalleryFilters({
       {
         facets,
         packageIds: packageIds.length === 0 ? null : effectivePackageIds,
+        locationIds,
         favoritesOnly: effectiveFavoritesOnly,
         favoriteIds: filterFavoriteIds,
       },
@@ -201,6 +214,7 @@ export function useGalleryFilters({
     effectivePackageIds,
     facets,
     filterFavoriteIds,
+    locationIds,
     packageIds,
     searchedCharacters,
   ]);
@@ -226,11 +240,13 @@ export function useGalleryFilters({
     searchActive,
     ...GALLERY_FACETS.map((facet) => !everyOptionSelected(facets[facet])),
     !hasSameMembers(effectivePackageIds, packageIds),
+    locationIds.size > 0,
     effectiveFavoritesOnly,
   ].filter(Boolean).length, [
     effectiveFavoritesOnly,
     effectivePackageIds,
     facets,
+    locationIds,
     packageIds,
     searchActive,
   ]);
@@ -252,6 +268,8 @@ export function useGalleryFilters({
     searchMode: effectiveSearchMode,
     setSearchMode,
     filterGroups,
+    locationIds,
+    setLocationIds,
     favoritesOnly: effectiveFavoritesOnly,
     setFavoritesOnly,
     orderMode: effectiveOrderMode,

@@ -2,7 +2,6 @@
 
 import { PageLink } from '@daoyuan/ui/page-link';
 import { ChevronDown, History, ImageIcon, Package } from 'lucide-react';
-import { defineMessages } from '@daoyuan/i18n/core';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '@daoyuan/content/versioning';
 import { useWorkshopWikiVisibility } from '@daoyuan/content/wiki-dataset/visibility';
@@ -10,11 +9,7 @@ import { workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
 import { Button } from '@daoyuan/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@daoyuan/ui/collapsible';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@daoyuan/ui/dropdown-menu';
-
-const messages = defineMessages({
-  en: { versions: 'Game versions', community: 'Community', history: 'Older versions', latest: 'Latest', current: 'Current', workshop: 'Workshop characters' },
-  zh: { versions: '游戏版本', community: '社区', history: '历史版本', latest: '最新', current: '当前', workshop: '工坊人物' },
-});
+import { messages } from './version-select-messages';
 
 type VersionChoiceProps = {
   /** The chosen version; null while the Workshop gallery is shown. */

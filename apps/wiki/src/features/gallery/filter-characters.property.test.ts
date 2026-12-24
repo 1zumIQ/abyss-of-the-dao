@@ -43,7 +43,7 @@ const carriedBy: Record<GalleryFacet, (character: WorkshopGalleryCharacter) => r
 };
 const GAME_ORDER: Partial<Record<GalleryFacet, readonly string[]>> = { gender: GENDERS, world: WORLDS, realm: REALM_TIERS };
 
-const noOtherFilters = { packageIds: null, favoritesOnly: false, favoriteIds: new Set<never>() };
+const noOtherFilters = { packageIds: null, locationIds: new Set(), favoritesOnly: false, favoriteIds: new Set<never>() };
 
 describe('Workshop gallery filters', () => {
   it('offers each carried value exactly once, the game values first in game order', () => {
