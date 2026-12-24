@@ -36,6 +36,8 @@ import {
 export type LoginActionProps = Readonly<{
   children?: ReactNode;
   returnTo: string;
+  /** The page around the action holds work that leaving for Discord would lose. */
+  preserveDocument?: boolean;
   secondaryAction?: ReactNode;
 } & Pick<ComponentProps<typeof Button>, 'size' | 'variant'>>;
 
@@ -69,6 +71,7 @@ export function WorkshopBrowserContinuationLink({ returnTo }: Readonly<{ returnT
 export function LoginAction({
   children,
   returnTo,
+  preserveDocument,
   secondaryAction,
   size,
   variant,
@@ -139,6 +142,7 @@ export function LoginAction({
               facade.startLogin('prompt', {
                 returnTo: safeReturnTo,
                 consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+                preserveDocument,
               });
               loginGeneration.current = facade.getSnapshot().flow.generation;
             }}
