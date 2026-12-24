@@ -27,7 +27,7 @@ const authMessages = defineMessages({
     "resultMissing": "Couldn’t finish sign-in. Refresh and try again.",
     "requestFailed": "Sign-in request failed. Refresh and try again.",
     "systemBrowserUnavailable": "TauriTavern couldn’t open the browser. Try again.",
-    "popupBlocked": "Sign-in popup blocked. Allow popups or open this page in your browser.",
+    "navigationUnavailable": "Couldn’t open Discord sign-in. Try again, or open this page in your browser.",
     "tauriSessionStorageFailed": "TauriTavern couldn’t save sign-in. Update TauriTavern or your system and try again.",
     "browserSessionStorageFailed": "Browser couldn’t save sign-in. Allow cookies and site data, then try again.",
     "sessionInactive": "Sign-in didn’t finish. Sign in again.",
@@ -42,10 +42,7 @@ const authMessages = defineMessages({
     "completeAuthorization": "Finish signing in on Discord, then return here.",
     "ready": "Sign in with Discord.",
     "embeddedStorageNotGranted": "Continue with Discord, then allow sign-in access when prompted after returning.",
-    "storageIncomplete": "Sign-in setup incomplete. Continue with Discord.",
-    "returnAfterAuthorization": "Return here after signing in with Discord. If nothing happens, continue manually.",
-    "sessionNotReceived": "Not signed in here yet. Finish on Discord, allow access when prompted, and try again.",
-    "sessionUnconfirmed": "Couldn’t confirm session. Try again.",
+    "sessionNotReceived": "Signed in with Discord, but this page can’t read it yet. Continue and allow access when prompted.",
     "systemBrowserRequested": "Finish signing in in your browser, then return to TauriTavern."
   },
   "zh": {
@@ -74,7 +71,7 @@ const authMessages = defineMessages({
     "resultMissing": "无法完成登录，请刷新页面后重试。",
     "requestFailed": "登录请求失败，请刷新页面后重试。",
     "systemBrowserUnavailable": "TauriTavern 无法打开浏览器，请重试。",
-    "popupBlocked": "登录弹窗被拦截。请允许弹窗，或在浏览器中打开此页面。",
+    "navigationUnavailable": "无法打开 Discord 登录页面。请重试，或在浏览器中打开此页面。",
     "tauriSessionStorageFailed": "TauriTavern 无法保存登录状态，请更新 TauriTavern 或系统后重试。",
     "browserSessionStorageFailed": "浏览器无法保存登录状态，请允许此网站使用 Cookie 或网站数据后重试。",
     "sessionInactive": "登录未完成，请重新登录。",
@@ -89,10 +86,7 @@ const authMessages = defineMessages({
     "completeAuthorization": "在 Discord 完成登录后返回此页面。",
     "ready": "使用 Discord 登录。",
     "embeddedStorageNotGranted": "继续 Discord 登录，返回后按提示允许访问登录状态。",
-    "storageIncomplete": "登录准备未完成，请继续 Discord 登录。",
-    "returnAfterAuthorization": "在 Discord 完成登录后返回此页面；若未自动继续，请手动继续。",
-    "sessionNotReceived": "此页面尚未登录。在 Discord 完成登录并按提示允许访问后重试。",
-    "sessionUnconfirmed": "无法确认登录状态，请重试。",
+    "sessionNotReceived": "已完成 Discord 登录，但此页面尚无法读取。请继续，并在提示时允许访问。",
     "systemBrowserRequested": "在浏览器中完成登录后返回 TauriTavern。"
   }
 });

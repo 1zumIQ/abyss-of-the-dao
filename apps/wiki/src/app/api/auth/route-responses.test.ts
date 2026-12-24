@@ -2,7 +2,7 @@ import {
   AUTH_FAILURE_ID_HEADER,
   DAOYUAN_WIKI_LEGAL_VERSION,
   encodeDpopTokenExchangeRequest,
-  encodeEmbedBootstrapRequest,
+  AUTH_BROWSER_SCHEMA_VERSION,
   encodeEmbedCookieProbeRequest,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
@@ -323,7 +323,7 @@ function configure(valid: boolean): void {
   vi.stubEnv('DAOYUAN_DISCORD_CLIENT_SECRET', valid ? 'discord-secret' : '');
 }
 
-const embedBootstrap = encodeEmbedBootstrapRequest({ grant: 'g'.repeat(32) });
+const embedBootstrap = { schemaVersion: AUTH_BROWSER_SCHEMA_VERSION, data: { grant: 'g'.repeat(32) } };
 const tokenExchange = encodeDpopTokenExchangeRequest({
   grant: 'grant.payload.signature',
   consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,

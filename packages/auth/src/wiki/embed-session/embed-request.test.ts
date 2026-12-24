@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseEmbedBootstrapRequest } from './embed-request';
-import { encodeEmbedBootstrapRequest } from '@daoyuan/auth/contracts';
+import { AUTH_BROWSER_SCHEMA_VERSION } from '@daoyuan/auth/contracts';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 describe('Auth embed bootstrap request parser', () => {
@@ -8,7 +8,7 @@ describe('Auth embed bootstrap request parser', () => {
     await expect(runPromise(parseEmbedBootstrapRequest(new Request('https://example.test', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(encodeEmbedBootstrapRequest({ grant: 'opaque_grant' })),
+      body: JSON.stringify({ schemaVersion: AUTH_BROWSER_SCHEMA_VERSION, data: { grant: 'opaque_grant' } }),
     })))).resolves.toBe('opaque_grant');
   });
 
@@ -21,7 +21,7 @@ describe('Auth embed bootstrap request parser', () => {
   });
 
   it('enforces the byte budget even for an otherwise valid JSON envelope', async () => {
-    const body = JSON.stringify(encodeEmbedBootstrapRequest({ grant: 'opaque_grant' }));
+    const body = JSON.stringify({ schemaVersion: AUTH_BROWSER_SCHEMA_VERSION, data: { grant: 'opaque_grant' } });
     const parseBody = (value: string) => runPromise(parseEmbedBootstrapRequest(new Request('https://example.test', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

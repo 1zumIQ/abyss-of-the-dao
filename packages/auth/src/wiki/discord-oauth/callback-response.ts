@@ -3,15 +3,15 @@ import { callbackMessages } from './callback-messages';
 import 'server-only';
 
 import {
-  AUTH_RESULT_CHANNEL_NAME,
   AUTH_POPUP_MESSAGE_TYPE,
   AUTH_SESSION_STORAGE_RESULT_KEY,
-  encodeAuthResultChannelMessage,
   encodeAuthResultMessage,
   type AuthResultMessage,
 } from '@daoyuan/auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
 import type { OAuthState } from './oauth-state';
+import { popupDeliveryScript } from './popup-delivery';
+import { safeJson } from './script-json';
 
 /** Uncached response headers, including the deployment's CDN directives. */
 type NoStoreHeaders = Readonly<Record<string, string>>;
@@ -27,99 +27,22 @@ type CallbackView = {
   showReturnAction?: boolean;
 };
 
-type PopupScriptOptions = {
-  closeAfterOpenerPost: boolean;
-  resultChannelMessage?: ReturnType<typeof encodeAuthResultChannelMessage>;
-};
-
-function safeJson(value: unknown): string {
-  return JSON.stringify(value)
-    .replace(/</gu, '\\u003c')
-    .replace(/\u2028/gu, '\\u2028')
-    .replace(/\u2029/gu, '\\u2029');
-}
-
 /*
- * The callback page's scripts deliver a result by whatever path the browser
- * allows, and their empty catches are deliberate; the page bytes are a
+ * The scripts below keep their empty catches deliberately; the page bytes are a
  * shipped response, so the reasons live here rather than in the scripts:
- * - popupScript, opener: a cross-origin or closing opener refuses access, and
- *   the result channel delivers instead.
- * - popupScript, BroadcastChannel: without it the opener's own deadline ends
- *   the attempt, and this page offers a way back.
- * - redirectScript, sessionStorage: blocked storage leaves the returning page
- *   without a result, so it shows the signed-out state to retry from.
- * - recoveryScript, opener and sessionStorage: each is one of two delivery
- *   paths, and this page's own recovery actions remain when both are refused.
+ * - storeResultScript: blocked storage leaves the returning page without a
+ *   result, so it shows the signed-out state to retry from.
  * - renderCallbackPage, opener.focus(): focusing a cross-origin opener can be
  *   refused, and closing the page still returns the user to it.
  */
-function popupScript(
-  message: ReturnType<typeof encodeAuthResultMessage>,
-  targetOrigin: string,
-  options: PopupScriptOptions,
-): string {
-  const { closeAfterOpenerPost, resultChannelMessage } = options;
-  const channelName = resultChannelMessage ? safeJson(AUTH_RESULT_CHANNEL_NAME) : 'null';
-  return `
-    const message = ${safeJson(message)};
-    let delivered = false;
-    try {
-      if (window.opener && !window.opener.closed) {
-        window.opener.postMessage(message, ${safeJson(targetOrigin)});
-        delivered = true;
-      }
-    } catch {}
-    if (!delivered && ${resultChannelMessage ? 'true' : 'false'}) {
-      try {
-        const channel = new BroadcastChannel(${channelName});
-        channel.postMessage(${resultChannelMessage ? safeJson(resultChannelMessage) : 'null'});
-        window.setTimeout(() => channel.close(), 150);
-      } catch {}
-    }
-    if (delivered && ${closeAfterOpenerPost ? 'true' : 'false'}) {
-      // Embeds close from their original page only after session confirmation;
-      // a posted grant alone cannot prove that iframe Cookies are usable.
-      window.setTimeout(() => window.close(), 150);
-    }
-    document.documentElement.dataset.complete = 'true';
-  `;
-}
-
-function redirectScript(
-  message: ReturnType<typeof encodeAuthResultMessage>,
-  returnTo: string,
-): string {
+function storeResultScript(message: AuthResultMessage): string {
   return `
     try {
       window.sessionStorage.setItem(
         ${safeJson(AUTH_SESSION_STORAGE_RESULT_KEY)},
-        JSON.stringify(${safeJson(message)}),
+        JSON.stringify(${safeJson(encodeAuthResultMessage(message))}),
       );
     } catch {}
-    window.location.replace(${safeJson(returnTo)});
-  `;
-}
-
-function recoveryScript(
-  message: ReturnType<typeof encodeAuthResultMessage>,
-  targetOrigin: string,
-): string {
-  return `
-    const message = ${safeJson(message)};
-    const targetOrigin = ${safeJson(targetOrigin)};
-    try {
-      if (window.opener && !window.opener.closed) {
-        window.opener.postMessage(message, targetOrigin);
-      }
-    } catch {}
-    try {
-      window.sessionStorage.setItem(
-        ${safeJson(AUTH_SESSION_STORAGE_RESULT_KEY)},
-        JSON.stringify(message),
-      );
-    } catch {}
-    document.documentElement.dataset.complete = 'true';
   `;
 }
 
@@ -206,73 +129,58 @@ function renderCallbackPage(
 
 /** The OAuth start, callback and recovery pages, served with the deployment's no-store headers. */
 export function createOAuthCallbackPages(noStoreHeaders: NoStoreHeaders) {
+  /**
+   * A result for a page that is still open elsewhere. The return click is also
+   * the first-party interaction WebKit wants before that page may ask for
+   * Storage Access.
+   */
+  function relayPage(result: OAuthCallbackResult, script = ''): Response {
+    return renderCallbackPage(noStoreHeaders, {
+      title: result.ok ? 'connected' : result.error,
+      description: result.ok
+        ? 'connectedReturn'
+        : result.error === 'cancelled' ? 'cancelledReturn' : 'failedLater',
+      succeeded: result.ok,
+      showReturnAction: true,
+    }, script);
+  }
+
   function createOAuthCallbackResponse(
     config: DiscordOAuthRuntimeConfig,
     state: OAuthState,
     result: OAuthCallbackResult,
   ): Response {
-    const title = result.ok ? 'connected' : result.error;
-    if (state.mode === 'dpop') {
-      const description = result.ok
-        ? 'completed'
-        : result.error === 'cancelled'
-          ? 'cancelledReturn'
-          : 'authorizationFailed';
-      const script = `
-        if (window.opener && !window.opener.closed) {
-          window.setTimeout(() => window.close(), 150);
-        }
-        document.documentElement.dataset.complete = 'true';
-      `;
-      return renderCallbackPage(noStoreHeaders, { title, description, succeeded: result.ok }, script);
-    }
-    if (state.mode === 'external') {
-      const description = result.ok
-        ? 'connectedReturn'
-        : result.error === 'cancelled'
-          ? 'cancelledReturn'
-          : 'failedLater';
-      return renderCallbackPage(noStoreHeaders, { title, description, succeeded: result.ok });
-    }
+    if (state.mode === 'dpop' || state.mode === 'external') return relayPage(result);
     const message: AuthResultMessage = {
       type: AUTH_POPUP_MESSAGE_TYPE,
       surface: state.surface,
       ...(state.requestId ? { requestId: state.requestId } : {}),
       ...result,
     };
-    const encodedMessage = encodeAuthResultMessage(message);
-    const description = state.mode === 'popup'
-      ? (result.ok
-        ? 'completed'
-        : 'incomplete')
-      : 'returning';
-    const script = state.mode === 'popup'
-      ? popupScript(encodedMessage, config.authOrigin, {
-        closeAfterOpenerPost: state.surface !== 'embed',
-        ...(state.requestId ? {
-          resultChannelMessage: encodeAuthResultChannelMessage(state.requestId, message),
-        } : {}),
-      })
-      : redirectScript(encodedMessage, state.returnTo);
+    if (state.mode === 'popup') {
+      return relayPage(result, popupDeliveryScript(config.authOrigin, message));
+    }
     return renderCallbackPage(noStoreHeaders, {
-      title,
-      description,
+      title: result.ok ? 'connected' : result.error,
+      description: 'returning',
       succeeded: result.ok,
-      showReturnAction: state.mode === 'popup',
-    }, script);
+    }, `
+      ${storeResultScript(message)}
+      window.location.replace(${safeJson(state.returnTo)});
+    `);
   }
 
   /**
    * A DPoP or external relay whose attempt store could neither confirm nor rule
-   * out the stored success. The page stays open, even for a DPoP popup that
-   * closes on a definite result, because the polling frame may never learn more.
+   * out the stored success, so the polling page may never learn more.
    */
   function createOAuthUnconfirmedRelayResponse(): Response {
     return renderCallbackPage(noStoreHeaders, {
       title: 'unconfirmed',
       description: 'unconfirmedReturn',
       succeeded: false,
-    }, "document.documentElement.dataset.complete = 'true';", 503);
+      showReturnAction: true,
+    }, '', 503);
   }
 
   function createOAuthStartErrorResponse(status: 400 | 403 | 503): Response {
@@ -286,18 +194,13 @@ export function createOAuthCallbackPages(noStoreHeaders: NoStoreHeaders) {
     }, '', status);
   }
 
-  function createOAuthRecoveryResponse(config: DiscordOAuthRuntimeConfig): Response {
-    const message: AuthResultMessage = {
-      type: AUTH_POPUP_MESSAGE_TYPE,
-      ok: false,
-      error: 'failed',
-    };
+  function createOAuthRecoveryResponse(): Response {
     return renderCallbackPage(noStoreHeaders, {
       title: 'failed',
       description: 'unverifiedState',
       succeeded: false,
       showReturnAction: true,
-    }, recoveryScript(encodeAuthResultMessage(message), config.authOrigin));
+    }, storeResultScript({ type: AUTH_POPUP_MESSAGE_TYPE, ok: false, error: 'failed' }));
   }
 
   return Object.freeze({

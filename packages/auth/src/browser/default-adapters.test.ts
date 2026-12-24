@@ -9,13 +9,11 @@ import {
   encodeDpopTokenExchangeError,
   encodeEmbedCookieProbeRequest,
   encodeEmbedCookieProbeResponse,
-  type DiscordAuthStartRequest,
 } from '@daoyuan/auth/contracts';
 import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createDefaultBrowserAuthPorts, type DefaultBrowserAuthPortsOptions } from './default-adapters';
-import type { StorageAccessResult } from './ports';
 import type { AuthAdapterFailure } from './types';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -481,13 +479,12 @@ describe('default native login navigation', () => {
     vi.unstubAllGlobals();
   });
 
-  const popupRequest: DiscordAuthStartRequest = {
-    surface: 'embed',
-    mode: 'popup',
+  const redirectRequest = {
+    surface: 'settings',
+    mode: 'redirect',
     returnTo: '/wiki?query=角色&from=登录#详情',
-    requestId: 'a'.repeat(32),
     legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-  };
+  } as const;
 
   function formFixture(submitFailure?: Error) {
     // The stubbed window's timer task queue: the adapter defers detaching the element to one.
@@ -551,23 +548,18 @@ describe('default native login navigation', () => {
     };
   }
 
-  it.each([
-    ['popup', popupRequest, '_blank', 'opener'],
-    ['redirect', { ...popupRequest, surface: 'settings', mode: 'redirect' }, '_self', ''],
-  ] as const)('dispatches a native %s POST with only the current request envelope', (
-    _label, request, target, rel,
-  ) => {
+  it('leaves this document through a native POST with only the current request envelope', () => {
     const fixture = formFixture();
 
-    expect(fixture.navigation.submitLoginForm(request)).toBe(true);
+    expect(fixture.navigation.submitLoginForm(redirectRequest)).toBe(true);
 
     expect(fixture.submissions).toEqual([{
       action: 'https://wiki.example/api/auth/discord/start',
       method: 'post',
       enctype: 'application/x-www-form-urlencoded',
-      target,
-      rel,
-      fields: [['request', JSON.stringify(encodeDiscordAuthStartRequest(request))]],
+      target: '_self',
+      rel: '',
+      fields: [['request', JSON.stringify(encodeDiscordAuthStartRequest(redirectRequest))]],
     }]);
     expect(fixture.fetchMock).not.toHaveBeenCalled();
     expect(window.open).not.toHaveBeenCalled();
@@ -603,39 +595,9 @@ describe('default native login navigation', () => {
   it('reports a dispatch failure without leaving the attempted form attached', () => {
     const fixture = formFixture(new Error('Navigation is unavailable'));
 
-    expect(fixture.navigation.submitLoginForm(popupRequest)).toBe(false);
+    expect(fixture.navigation.submitLoginForm(redirectRequest)).toBe(false);
     expect(fixture.submissions).toEqual([]);
     expect(fixture.isConnected()).toBe(false);
-  });
-
-  it('accepts another Window source without reading cross-origin location or using its realm', () => {
-    const source = {
-      get window() { return this; },
-      get location(): never { throw new DOMException('Cross-origin', 'SecurityError'); },
-      postMessage: vi.fn(),
-    };
-    vi.stubGlobal('window', { parent: {} });
-
-    expect(createDefaultBrowserAuthPorts().navigation.popupSource(source)).toBe(source);
-  });
-
-  it('rejects absent, self, parent, non-Window, and inaccessible message sources', () => {
-    const parent = { get window() { return this; }, postMessage: vi.fn() };
-    const self = { get window() { return this; }, postMessage: vi.fn(), parent };
-    vi.stubGlobal('window', self);
-    const { port1, port2 } = new MessageChannel();
-    const navigation = createDefaultBrowserAuthPorts().navigation;
-    try {
-      for (const source of [
-        null, undefined, self, parent, {}, { postMessage: vi.fn() }, port1,
-        { get window(): never { throw new DOMException('Detached', 'SecurityError'); } },
-      ]) {
-        expect(navigation.popupSource(source)).toBeNull();
-      }
-    } finally {
-      port1.close();
-      port2.close();
-    }
   });
 });
 
@@ -643,52 +605,6 @@ describe('default Storage Access adapter', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
-  });
-
-  it('runs the continuation inside native Storage Access fulfillment before the returned promise', async () => {
-    let grant: (() => void) | undefined;
-    const nativeRequest = new Promise<void>((resolve) => { grant = resolve; });
-    let nativeGestureActive = false;
-    vi.stubGlobal('document', {
-      requestStorageAccess: () => ({
-        then(
-          fulfilled: () => StorageAccessResult,
-          rejected: (error: unknown) => StorageAccessResult,
-        ) {
-          return nativeRequest.then(() => {
-            nativeGestureActive = true;
-            try {
-              return fulfilled();
-            } finally {
-              nativeGestureActive = false;
-            }
-          }, rejected);
-        },
-      }),
-    });
-    const observed: Array<{ stage: string; nativeGestureActive: boolean; result: StorageAccessResult }> = [];
-    const storage = createDefaultBrowserAuthPorts().storageAccess;
-
-    const request = storage.request((result) => {
-      observed.push({ stage: 'continuation', nativeGestureActive, result });
-    }).then((result) => {
-      observed.push({ stage: 'returned-promise', nativeGestureActive, result });
-    });
-    grant?.();
-    await request;
-
-    expect(observed).toEqual([
-      {
-        stage: 'continuation',
-        nativeGestureActive: true,
-        result: { attempted: true, granted: true },
-      },
-      {
-        stage: 'returned-promise',
-        nativeGestureActive: false,
-        result: { attempted: true, granted: true },
-      },
-    ]);
   });
 
   it('requests access synchronously before the returned promise can settle', async () => {
@@ -704,10 +620,7 @@ describe('default Storage Access adapter', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     grant?.();
     await expect(result).resolves.toEqual({ attempted: true, granted: true });
-    const onGranted = vi.fn();
-    const existingGrant = storage.request(onGranted);
-    expect(onGranted).toHaveBeenCalledWith({ attempted: false, granted: true });
-    await expect(existingGrant).resolves.toEqual({ attempted: false, granted: true });
+    await expect(storage.request()).resolves.toEqual({ attempted: false, granted: true });
     expect(requestStorageAccess).toHaveBeenCalledTimes(1);
   });
 
@@ -717,23 +630,16 @@ describe('default Storage Access adapter', () => {
       .mockResolvedValueOnce(undefined);
     vi.stubGlobal('document', { requestStorageAccess });
     const storage = createDefaultBrowserAuthPorts().storageAccess;
-    const onResult = vi.fn();
 
-    await expect(storage.request(onResult)).resolves.toEqual({ attempted: true, granted: false });
-    expect(onResult).toHaveBeenLastCalledWith({ attempted: true, granted: false });
-    await expect(storage.request(onResult)).resolves.toEqual({ attempted: true, granted: true });
-    expect(onResult).toHaveBeenLastCalledWith({ attempted: true, granted: true });
+    await expect(storage.request()).resolves.toEqual({ attempted: true, granted: false });
+    await expect(storage.request()).resolves.toEqual({ attempted: true, granted: true });
     expect(requestStorageAccess).toHaveBeenCalledTimes(2);
   });
 
   it('allows an unsupported browser to continue without a storage request', async () => {
     vi.stubGlobal('document', {});
-    const onResult = vi.fn();
 
-    const request = createDefaultBrowserAuthPorts().storageAccess.request(onResult);
-
-    expect(onResult).toHaveBeenCalledWith({ attempted: false, granted: false });
-    await expect(request).resolves.toEqual({
+    await expect(createDefaultBrowserAuthPorts().storageAccess.request()).resolves.toEqual({
       attempted: false,
       granted: false,
     });
