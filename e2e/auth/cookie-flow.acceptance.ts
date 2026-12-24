@@ -5,6 +5,7 @@ import {
   DAOYUAN_WIKI_LEGAL_VERSION,
   decodeAuthResultMessage,
   decodeAuthSessionResponse,
+  embedCookieProbeResponseCodec,
   encodeDiscordAuthStartRequest,
   externalAuthAttemptCreateResponseCodec,
 } from '@daoyuan/auth/contracts';
@@ -154,7 +155,7 @@ test('a cross-site embed signs in through one bound link and keeps its session',
 
 // Only the Storage Access capability is injected, so that both engines refuse it.
 // OAuth, PKCE, the Cookie probe and the HTTP handlers remain the real fixture.
-test('a refused Storage Access request still signs in through the Cookie that the embed can read', async ({ browserName, context, page }) => {
+test('after Storage Access denial only a session the frame can read completes sign-in', async ({ browserName, context, page }) => {
   await context.addInitScript(() => {
     document.hasStorageAccess = async () => false;
     document.requestStorageAccess = async () => { throw new DOMException('Denied by test policy', 'NotAllowedError'); };
@@ -167,10 +168,30 @@ test('a refused Storage Access request still signs in through the Cookie that th
     await tab.getByRole('link', { name: 'Authorize Discord' }).click();
     await expect(tab.getByRole('heading', { name: 'Discord connected' })).toBeVisible();
 
-    await expect(embed.getByRole('status')).toContainText('Signed in: Browser Fixture');
-    expect(await readsAuthenticatedSession(embedFrame(fixture, page))).toBe(true);
+    const signedIn = embed.getByRole('status').getByText('Signed in: Browser Fixture');
+    const confirm = embed.getByRole('button', { name: confirmName, exact: true });
+    await expect(signedIn.or(confirm)).toBeVisible();
+    const iframe = embedFrame(fixture, page);
+    const authenticated = await readsAuthenticatedSession(iframe);
+    const result = requestsTo(fixture, '/api/auth/embed/external/attempt/result').at(-1)!;
+    expect(result.setCookies.some((cookie) => cookie.startsWith('__Host-daoyuan-embed-session='))).toBe(true);
+    // Some engines can read the primary Cookie after the callback even if the probe missed.
+    if (authenticated) {
+      await expect(signedIn).toBeVisible();
+    } else {
+      const probe = requestsTo(fixture, '/api/auth/embed/cookie-probe').at(-1)!;
+      expect(embedCookieProbeResponseCodec.decode(JSON.parse(probe.responseBody)).data)
+        .toEqual({ operation: 'confirmed', cookieRoundTrip: 'unavailable' });
+      expect(authenticated).toBe(false);
+      expect(Boolean(requestsTo(fixture, '/api/auth/session').at(-1)!.cookie)).toBe(false);
+      await expect(confirm).toBeVisible();
+      await expect(embed.getByRole('button', { name: 'Sign out', exact: true })).toBeHidden();
+      await embed.getByRole('button', { name: 'Cancel sign-in', exact: true }).click();
+      await expect(confirm).toBeHidden();
+      await expect(embed.getByRole('checkbox')).not.toBeChecked();
+    }
 
-    // CHIPS persistence is a Chromium capability. Linux WebKit reads the primary Cookie instead.
+    // Chromium must retain the partitioned session across reload even with access denied.
     if (browserName === 'chromium') {
       const cookie = (await context.cookies(fixture.authOrigin))
         .find(({ name }) => name === '__Host-daoyuan-embed-session');
@@ -186,6 +207,7 @@ test('a refused Storage Access request still signs in through the Cookie that th
       ))).toBe(true);
       expect(reads.filter((entry) => entry.path !== '/api/auth/session')).toEqual([]);
     }
+    expect(requestsTo(fixture, '/api/auth/dpop/attempt')).toHaveLength(0);
     expect(requestsTo(fixture, '/api/auth/discord/start')).toHaveLength(1);
     expect(requestsTo(fixture, '/api/auth/embed/external/attempt')).toHaveLength(1);
     expect(fixture.errors).toEqual([]);
