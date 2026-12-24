@@ -51,6 +51,7 @@ export type AuthErrorResponse = z.infer<typeof authErrorResponseDataSchema>;
 export type AuthStatus = 'unknown' | 'loading' | 'authenticated' | 'unauthenticated' | 'error';
 export type AuthPromptReason = 'required' | 'expired';
 export type AuthResultMessage = z.infer<typeof authResultMessageDataSchema>;
+export type AuthRefusal = Extract<AuthResultMessage, { ok: false }>['error'];
 export type ResolvedAuthResultMessage = AuthResultMessage & { surface: AuthSurface };
 export type PendingAuthRedirect = z.infer<typeof pendingAuthRedirectDataSchema>;
 

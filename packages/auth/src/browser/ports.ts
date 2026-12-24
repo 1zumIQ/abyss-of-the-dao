@@ -134,7 +134,7 @@ export type AuthNavigationPort = Readonly<{
   currentReturnTo(): string;
   createAttemptId(): string;
   /** Leaves this document. True means that native submission was dispatched. */
-  submitLoginForm(request: DiscordAuthStartRequest & Readonly<{ mode: 'redirect' }>): boolean;
+  submitLoginForm(request: DiscordAuthStartRequest): boolean;
   /** Opens a tab from a click. True means that native navigation was dispatched, not that a tab opened. */
   submitAuthAttempt(href: string): boolean;
   storePendingRedirect(pending: PendingAuthRedirect): void;

@@ -86,9 +86,12 @@ describe('Discord OAuth start request', () => {
       .resolves.toBeNull();
   });
 
-  it('accepts the same redirect consent envelope as JSON', async () => {
-    await expect(runPromise(parseDiscordOAuthStartRequest(jsonRequest(FORM_REQUEST))))
-      .resolves.toEqual(FORM_REQUEST.data);
+  it('canonicalizes a raw JSON return path before it enters OAuth state', async () => {
+    const request = jsonRequest({
+      ...FORM_REQUEST,
+      data: { ...FORM_REQUEST.data, returnTo: '/old/../v52?tab=settings' },
+    });
+    await expect(runPromise(parseDiscordOAuthStartRequest(request))).resolves.toMatchObject({ returnTo: '/v52?tab=settings' });
   });
 
   it('rejects bare, old-version, extended, compressed, and oversized actions', async () => {

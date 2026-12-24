@@ -9,6 +9,7 @@ import {
   readAuthAttemptStartUrl,
   sameBoundDpopAttempt,
   type AuthAttemptStart,
+  type AuthRefusal,
   type BoundDpopAttempt,
   type ConsumerPolicyId,
   type ResolvedAuthResultMessage,
@@ -748,7 +749,7 @@ export class BrowserAuthLogin {
   }
 
   /** Ends the flow as Discord's page did: by the user's own cancellation, or by a failed callback. */
-  #settleRefused({ flow, intent }: LoginAttempt, refusal: 'cancelled' | 'failed'): void {
+  #settleRefused({ flow, intent }: LoginAttempt, refusal: AuthRefusal): void {
     if (refusal === 'failed') {
       flow.fail({ kind: 'terminal', stage: 'oauth-callback', reason: 'invalid-credential' });
       return;

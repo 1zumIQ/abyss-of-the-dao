@@ -86,7 +86,7 @@ export function normalizeAuthReturnToLocation(location: BrowserAuthLocation): Au
   return normalizeAuthReturnTo(`${location.pathname}${location.search}${location.hash}`);
 }
 
-export const authReturnToPathSchema = z.unknown().transform((value, context) => {
+export const authReturnToPathSchema = z.string().transform((value, context): string => {
   const normalized = normalizeAuthReturnTo(value);
   if (normalized === null) {
     context.addIssue({
@@ -101,7 +101,7 @@ export const authReturnToPathSchema = z.unknown().transform((value, context) => 
 const discordAuthStartRequestDataSchema = z.strictObject({
   surface: authSurfaceSchema,
   mode: z.literal('redirect'),
-  returnTo: z.string(),
+  returnTo: authReturnToPathSchema,
   legalVersion: daoyuanWikiLegalVersionSchema,
 });
 
@@ -122,11 +122,7 @@ export type DiscordAuthStartRequest = z.infer<typeof discordAuthStartRequestData
 export type DiscordAuthStartResponse = z.infer<typeof discordAuthStartResponseDataSchema>;
 
 export function encodeDiscordAuthStartRequest(value: DiscordAuthStartRequest) {
-  const parsed = discordAuthStartRequestDataSchema.parse(value);
-  return discordAuthStartRequestCodec.encode({
-    ...parsed,
-    returnTo: authReturnToPathSchema.parse(parsed.returnTo),
-  });
+  return discordAuthStartRequestCodec.encode(value);
 }
 
 export function encodeDiscordAuthStartResponse(value: DiscordAuthStartResponse) {
