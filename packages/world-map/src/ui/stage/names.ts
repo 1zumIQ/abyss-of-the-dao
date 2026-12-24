@@ -1,11 +1,11 @@
 import { LANDS } from '@daoyuan/world-map/atlas';
 import { LAND_NAMES, markOf } from '../art/sites';
 import type { Camera } from './camera';
-import { leaderEnd, placeNames, slotOffset, type Box } from './labels';
+import { MARK, meets, nameOffset, placeNames, type Box } from './labels';
 import type { Overlays } from './overlays';
 
 const LABELS_EVERY_MS = 110;
-/** Milliseconds after a movement at which the names take their best places. */
+/** Milliseconds after a movement at which the names go back to their best sides. */
 const RESTS_AFTER = 260;
 /** CSS pixels per 亿里 from which a place fills enough of the stage for its mark to say more. */
 const CLOSE_FROM = 0.85;
@@ -19,6 +19,8 @@ const LEAST_LAND_NAME = 14;
 const CHOSEN_GAP = { mini: 6, full: 10 };
 /** CSS pixels per 亿里 from which the minimap has room for more marks than the chosen one. */
 const MINIMAP_MARKS_FROM = 0.05;
+/** A mark without a name is a point this large, in CSS pixels; it hides where it would touch a named one or its name. */
+const POINT = { width: 5, height: 5 };
 
 const isChosen = (element: HTMLElement) => element.getAttribute('aria-pressed') === 'true';
 const between = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -27,7 +29,7 @@ type Measure = Readonly<{ width: number; height: number }>;
 export type Names = Readonly<{
   /** Puts every name and mark where the camera shows its spot. */
   place(now: number, clock: number, movedAt: number): void;
-  /** Measures the names anew and looks for their best places: the stage, or what lies over it, has changed. */
+  /** Measures the names anew: the stage, or what lies over it, has changed. */
   arrange(overlays: Overlays): void;
 }>;
 
@@ -55,7 +57,7 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
   let { mini, tools, tale }: Overlays = { mini: false, tools: [], tale: null };
   let leastShrink = 1;
   let slots = new Map<string, number | null>();
-  let [placedAt, close, settled] = [0, false, false];
+  let [placedAt, close] = [0, false];
 
   function measureAll() {
     leastShrink = Math.min(1, LEAST_LAND_NAME / parseFloat(getComputedStyle(lands[0].element).fontSize));
@@ -79,9 +81,11 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
     const opacity = between((1.25 - width / Math.max(size.width, 480)) / 0.45, 0, 1) * between((width - 50) / 40, 0, 1);
     return lands.flatMap(({ element, at }) => {
       const box = measure(element);
-      const [painted, y] = camera.at(at);
-      const x = clearOfTools(painted, y, box);
-      const shown = opacity > 0.3 && untold(x, y);
+      const [painted, paintedY] = camera.at(at);
+      // A name whose spot is in sight is never cut off.
+      const y = between(paintedY, box.height * shrink / 2, size.height - box.height * shrink / 2);
+      const x = clearOfTools(between(painted, box.width * shrink / 2, size.width - box.width * shrink / 2), y, box);
+      const shown = opacity > 0.3 && painted > 0 && painted < size.width && paintedY > 0 && paintedY < size.height && untold(x, y);
       element.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${shrink})`;
       element.style.opacity = String(opacity);
       element.toggleAttribute('data-away', !shown);
@@ -116,20 +120,22 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
       const seen = moveMarks(clock);
       if (now - placedAt < LABELS_EVERY_MS) return;
       placedAt = now;
-      // While the map moves names keep their slots; once it rests they take the best ones.
-      const resting = now - movedAt > RESTS_AFTER;
-      slots = placeNames(seen.map(({ element, ...mark }) => ({ ...mark, first: element.matches(active) })), [...tools, ...tale ? [tale] : [], ...reserved], { previous: resting && !settled ? undefined : slots, width: camera.size.width });
-      settled = resting;
-      for (const { id, element, name, width, height } of seen) {
+      // The chosen place comes first, then those where most of the characters live.
+      const weight = ({ element }: typeof seen[number]) => (isChosen(element) ? Infinity : Number(element.dataset.people));
+      const marked = seen.sort((a, b) => weight(b) - weight(a) || 0).map(({ element, ...mark }) => ({ ...mark, always: element.matches(active) }));
+      slots = placeNames(marked, [...tools, ...tale ? [tale] : [], ...reserved], { previous: slots, moving: now - movedAt < RESTS_AFTER, stage: camera.size });
+      const taken = marked.flatMap(({ id, x, y, width, height }): Box[] => {
+        const slot = slots.get(id) ?? null;
+        return slot === null ? [] : [{ x, y, ...MARK }, { x: x + nameOffset(slot, width), y, width, height }];
+      });
+      for (const { id, element, name, x, y, width } of seen) {
         const slot = slots.get(id) ?? null;
         element.toggleAttribute('data-nameless', slot === null);
+        element.toggleAttribute('data-covered', slot === null && taken.some((other) => meets({ x, y, ...POINT }, other)));
         if (slot === null || !name) continue;
-        const [offset, end] = [slotOffset(slot, { width, height }), leaderEnd(slot, { width, height })];
-        const push = !end && isChosen(element) ? CHOSEN_GAP[mini ? 'mini' : 'full'] : 0;
-        element.style.setProperty('--dx', `${offset.x + Math.sign(offset.x) * push}px`);
-        element.style.setProperty('--dy', `${offset.y + Math.sign(offset.y) * push}px`);
-        element.style.setProperty('--lead', `${end ? Math.hypot(end.x, end.y) : 0}px`);
-        element.style.setProperty('--turn', `${end ? Math.atan2(end.y, end.x) : 0}rad`);
+        const offset = nameOffset(slot, width);
+        const push = isChosen(element) ? CHOSEN_GAP[mini ? 'mini' : 'full'] : 0;
+        element.style.setProperty('--dx', `${offset + Math.sign(offset) * push}px`);
       }
     },
     arrange(overlays) {

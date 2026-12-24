@@ -66,15 +66,18 @@
 .c-world-map__land:focus-visible strong, .c-world-map__land[aria-pressed='true'] { color: var(--map-gold); }
 .c-world-map__land[aria-disabled='true'] > * { opacity: 0.5; }
 
-.c-world-map__mark { z-index: 10; width: 1rem; height: 1rem; margin: -0.5rem 0 0 -0.5rem; }
-.c-world-map__mark::before { content: ''; position: absolute; top: calc(50% - 4.5px); left: calc(50% - 4.5px); width: 9px; height: 9px; rotate: 45deg; background: #f0e3bf; box-shadow: 0 0 0 1.5px #0a0f17, 1px 1px 5px 1px rgb(0 0 0 / 0.6); transition: scale 260ms var(--ease-spring), background-color 160ms var(--ease-out); }
+.c-world-map__mark { z-index: 10; width: 1rem; height: 1rem; margin: -0.5rem 0 0 -0.5rem; transition: opacity 320ms var(--ease-out), visibility 320ms; }
+.c-world-map__mark[data-away] { opacity: 0; }
+.c-world-map__mark[data-nameless] { z-index: 5; }
+.c-world-map__mark::before { content: ''; position: absolute; top: calc(50% - 4.5px); left: calc(50% - 4.5px); width: 9px; height: 9px; rotate: 45deg; background: #f0e3bf; box-shadow: 0 0 0 1.5px #0a0f17, 1px 1px 5px 1px rgb(0 0 0 / 0.6); transition: scale 320ms var(--ease-spring), opacity 320ms var(--ease-out), background-color 160ms var(--ease-out); }
 /* A hollow mark stands where the painting puts a place, not where the lore does. */
 .c-world-map__mark[data-unrecorded]:not([aria-pressed='true'])::before { border: 1.5px solid #f0e3bf; background: #0b0f18; }
-/* The leader from a mark to a name that found no room beside it. */
-.c-world-map__mark::after { content: ''; position: absolute; top: 50%; left: 50%; width: var(--lead, 0); border-top: 1px solid rgb(247 240 222 / 0.75); transform-origin: 0 0; rotate: var(--turn, 0rad); }
-.c-world-map__mark [data-name] { position: absolute; top: 50%; left: 50%; translate: calc(-50% + var(--dx, 0px)) calc(-50% + var(--dy, 0px)); padding: 0.125rem 0.375rem; border-radius: 0.375rem; white-space: nowrap; font: 500 0.8125rem / 1.4 var(--font-serif); letter-spacing: 0.04em; text-shadow: 0 0 2px #05080f, 0 0 4px #05080f, 0 1px 6px #05080f, 0 0 12px rgb(5 8 15 / 0.7); transition: translate 220ms var(--ease-out), opacity 180ms var(--ease-out); }
+/* A place without room for its name is a quiet point, and grows into its mark once the map is close enough. */
+.c-world-map__mark[data-nameless]:not(:hover, :focus-visible)::before { scale: 0.45; border: 0; background: #f7f0de; box-shadow: 0 0 0 1.5px rgb(10 15 23 / 0.45); opacity: 0.85; }
+.c-world-map__mark[data-covered]:not(:focus-visible) { opacity: 0; pointer-events: none; }
+.c-world-map__mark [data-name] { position: absolute; top: 50%; left: 50%; translate: calc(-50% + var(--dx, 0px)) -50%; padding: 0.125rem 0.375rem; border-radius: 0.375rem; white-space: nowrap; font: 500 0.8125rem / 1.4 var(--font-serif); letter-spacing: 0.04em; text-shadow: 0 0 2px #05080f, 0 0 4px #05080f, 0 1px 6px #05080f, 0 0 12px rgb(5 8 15 / 0.7); transition: translate 220ms var(--ease-out), opacity 320ms var(--ease-out); }
 .c-world-map[data-size='full'] .c-world-map__mark [data-name] { font-size: 0.9375rem; }
-.c-world-map__mark[data-nameless]:not(:hover, :focus-visible) [data-name], .c-world-map__mark[data-nameless]::after { opacity: 0; pointer-events: none; }
+.c-world-map__mark[data-nameless]:not(:hover, :focus-visible) [data-name] { opacity: 0; pointer-events: none; }
 .c-world-map__mark[aria-disabled='true']::before, .c-world-map__mark[aria-disabled='true']:not([data-nameless]) [data-name] { opacity: 0.5; }
 .c-world-map__mark:is(:focus-visible, [aria-pressed='true']) { z-index: 30; }
 .c-world-map__mark:focus-visible::before { scale: 1.45; }

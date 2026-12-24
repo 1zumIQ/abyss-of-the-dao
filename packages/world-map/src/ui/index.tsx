@@ -123,8 +123,14 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
   const place = location && 'seat' in location ? location : undefined;
   const chosenNow = useRef(chosen);
 
-  /** The locations someone lives at. */
-  const inhabited = useMemo(() => new Set(characters.flatMap((character) => [...characterLocations(character)])), [characters]);
+  /** How many live at each location. The places where most do are the first to be named. */
+  const people = useMemo(() => {
+    const living = new Map<string, number>();
+    for (const character of characters) {
+      for (const id of characterLocations(character)) living.set(id, (living.get(id) ?? 0) + 1);
+    }
+    return living;
+  }, [characters]);
 
   useEffect(() => {
     if (!stage.current) return undefined;
@@ -154,7 +160,7 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
   /** Choosing the chosen location again lets go of it. */
   const choose = (id: string) => {
     if (selected.has(id)) onSelect(null);
-    else if (inhabited.has(id)) onSelect(id);
+    else if (people.has(id)) onSelect(id);
   };
   const deselect = () => {
     onSelect(null);
@@ -173,7 +179,7 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
     else if (selected.size > 0) onSelect(null);
   };
 
-  const state = (id: string) => ({ 'aria-pressed': selected.has(id), 'aria-disabled': !inhabited.has(id) && !selected.has(id) });
+  const state = (id: string) => ({ 'aria-pressed': selected.has(id), 'aria-disabled': !people.has(id) && !selected.has(id) });
   return (
     <>
       <div ref={stage} className="c-world-map__stage" role="group" tabIndex={0} aria-label={t('mapHelp')} data-ready={ready || undefined}
@@ -188,7 +194,7 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
           </button>
         ))}
         {PLACES.map(({ id, name, at }) => (
-          <button key={id} type="button" className="c-world-map__mark" data-mark={id} {...state(id)} data-unrecorded={at === null || undefined} onClick={() => choose(id)}>
+          <button key={id} type="button" className="c-world-map__mark" data-mark={id} data-people={people.get(id) ?? 0} {...state(id)} data-unrecorded={at === null || undefined} onClick={() => choose(id)}>
             <span data-name>{name}</span>
           </button>
         ))}

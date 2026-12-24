@@ -124,8 +124,9 @@ The code under `src/ui` has four parts. Each builds only on those above it, exce
 
 `render/painting.ts` puts a frame together. It draws the tiles, leaves out those that finer ones hide, and passes them
 through one scene shader. `contents.ts` says which pictures a view needs and `pictures.ts` loads and keeps them.
-`stage/labels.ts` finds room for every name, so the whole-world view shows the small places too; the minimap
-marks them once it is closer. Without WebGL 2 the names and marks still work, on a dark ground. The artwork loads when a reader opens
+`stage/labels.ts` names a place only where its name stands right beside it with air around it, the places with the
+most characters first. The others are small points, which name themselves under the pointer and grow into marks as
+the reader comes closer. The minimap shows no places until then. Without WebGL 2 the names and marks still work, on a dark ground. The artwork loads when a reader opens
 the map, tile by tile. Each tile is compressed on its own, so its tone never quite meets its
 neighbour's. It therefore shows 12 pixels beyond its square, where the two hand over to each other,
 and it fades out towards ground without a tile of its level. No edge of a tile shows.
