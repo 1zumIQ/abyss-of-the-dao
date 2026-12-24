@@ -3,6 +3,7 @@ import type {
   AuthSessionResponse,
   AuthSessionUnauthenticatedReason,
   AuthStatus,
+  DiscordAuthStartRequest,
   ConsumerPolicyId as ContractConsumerPolicyId,
 } from '@daoyuan/auth/contracts';
 import type { RequestLifetimeFacts } from '@daoyuan/monitoring/request-lifetime';
@@ -142,7 +143,7 @@ export type BrowserConsumerAuthorization = Readonly<{
   expiresAt: string;
 }>;
 
-export type BrowserAuthLoginIntent = 'settings' | 'prompt';
+export type BrowserAuthLoginIntent = DiscordAuthStartRequest['surface'];
 export type AuthenticatedSession = Extract<AuthSessionResponse, { authenticated: true }>;
 
 export type BrowserAuthLoginResult =

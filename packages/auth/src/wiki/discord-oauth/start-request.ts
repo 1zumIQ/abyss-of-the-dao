@@ -69,7 +69,6 @@ export const parseDiscordOAuthStartRequest = Effect.fn('auth.parse-discord-oauth
   const decoded = discordAuthStartRequestCodec.safeDecode(value);
   if (!decoded.success) return null;
   const parsed = decoded.data.data;
-  if (isForm && parsed.mode === 'popup' && !parsed.requestId) return null;
   const returnTo = normalizeAuthReturnTo(parsed.returnTo);
   return returnTo ? { ...parsed, returnTo } : null;
 });

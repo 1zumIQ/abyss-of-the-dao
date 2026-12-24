@@ -201,7 +201,6 @@ function callbackDependencies(
   return {
     createDpopAttemptRepository: () => repositories.dpop ?? unused(),
     createExternalEmbedAttemptRepository: () => repositories.external ?? unused(),
-    createEmbedGrantRepository: unused,
     resolveDpopSubject,
     reportFailure,
     reportWarning: () => undefined,

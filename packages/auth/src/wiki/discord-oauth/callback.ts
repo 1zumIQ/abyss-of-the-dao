@@ -3,7 +3,6 @@ import 'server-only';
 import { serializeFailure } from '@daoyuan/monitoring/failure-phase';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
-import { createEmbedGrant, type EmbedGrantRepository } from '@daoyuan/auth/wiki/embed-session';
 import { holdsExternalEmbedAuthCompletion } from '@daoyuan/auth/wiki/external-embed';
 import {
   holdsDpopConsumerCompletion,
@@ -25,7 +24,6 @@ type CallbackFailureStage =
   | 'dpop-grant'
   | 'dpop-relay'
   | 'external-relay'
-  | 'embed-grant'
   | 'callback-response';
 
 /**
@@ -68,7 +66,6 @@ type CallbackFailure = {
   mode: OAuthState['mode'];
   stage: CallbackFailureStage;
   reason: 'operation-failed' | 'attempt-unavailable';
-  requestId?: string;
   providerRequest?: DiscordProviderError['request'];
   providerReason?: DiscordProviderError['reason'];
   providerStatus?: number;
@@ -102,7 +99,6 @@ export const completeDiscordOAuthCallback = Effect.fn('auth.complete-discord-oau
   request: Request,
   config: DiscordOAuthRuntimeConfig,
   dependencies: DiscordOAuthAttemptRepositories & {
-    createEmbedGrantRepository(): EmbedGrantRepository;
     resolveDpopSubject(discordId: string): string;
     reportFailure(facts: CallbackFailure, error?: unknown): void;
     /** An expected outcome, counted in logs but not reported as a failure. */
@@ -118,13 +114,13 @@ export const completeDiscordOAuthCallback = Effect.fn('auth.complete-discord-oau
   const context = yield* readOAuthCallbackContext(request, config);
   if (!context) return { response: createOAuthRecoveryResponse() };
   const { cookieName, query, state } = context;
-  type CallbackResult = Parameters<typeof createOAuthCallbackResponse>[2] | 'unconfirmed';
+  type CallbackResult = Parameters<typeof createOAuthCallbackResponse>[1] | 'unconfirmed';
   type CallbackOutcome = Readonly<{ result: CallbackResult; sessionToken?: string }>;
   function respond(result: CallbackResult, sessionToken?: string): DiscordOAuthCallbackResult {
     return {
       response: result === 'unconfirmed'
         ? createOAuthUnconfirmedRelayResponse()
-        : createOAuthCallbackResponse(config, state, result),
+        : createOAuthCallbackResponse(state, result),
       stateCookieName: cookieName,
       ...(sessionToken === undefined ? {} : { sessionToken }),
     };
@@ -152,7 +148,6 @@ export const completeDiscordOAuthCallback = Effect.fn('auth.complete-discord-oau
       mode: state.mode,
       stage,
       reason,
-      ...('requestId' in state && state.requestId ? { requestId: state.requestId } : {}),
       ...(error instanceof DiscordProviderError ? {
         providerRequest: error.request,
         providerReason: error.reason,
@@ -309,11 +304,7 @@ export const completeDiscordOAuthCallback = Effect.fn('auth.complete-discord-oau
         sessionToken: created.token,
       };
     }
-    stage = 'embed-grant';
-    const grant = state.surface === 'embed'
-      ? yield* createEmbedGrant(created.token, dependencies.createEmbedGrantRepository())
-      : undefined;
-    return { result: { ok: true, grant }, sessionToken: created.token };
+    return { result: { ok: true }, sessionToken: created.token };
   });
 
   const settleFailure = Effect.fn('auth.oauth-callback.settle-failure')(function* (

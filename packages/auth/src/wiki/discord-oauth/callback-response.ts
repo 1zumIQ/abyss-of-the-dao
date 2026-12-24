@@ -3,21 +3,19 @@ import { callbackMessages } from './callback-messages';
 import 'server-only';
 
 import {
-  AUTH_POPUP_MESSAGE_TYPE,
+  AUTH_REDIRECT_RESULT_TYPE,
   AUTH_SESSION_STORAGE_RESULT_KEY,
   encodeAuthResultMessage,
   type AuthResultMessage,
 } from '@daoyuan/auth/contracts';
-import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
 import type { OAuthState } from './oauth-state';
-import { popupDeliveryScript } from './popup-delivery';
 import { safeJson } from './script-json';
 
 /** Uncached response headers, including the deployment's CDN directives. */
 type NoStoreHeaders = Readonly<Record<string, string>>;
 
 type OAuthCallbackResult =
-  | { ok: true; grant?: string }
+  | { ok: true }
   | { ok: false; error: 'cancelled' | 'failed' };
 
 type CallbackView = {
@@ -134,7 +132,7 @@ export function createOAuthCallbackPages(noStoreHeaders: NoStoreHeaders) {
    * the first-party interaction WebKit wants before that page may ask for
    * Storage Access.
    */
-  function relayPage(result: OAuthCallbackResult, script = ''): Response {
+  function relayPage(result: OAuthCallbackResult): Response {
     return renderCallbackPage(noStoreHeaders, {
       title: result.ok ? 'connected' : result.error,
       description: result.ok
@@ -142,24 +140,19 @@ export function createOAuthCallbackPages(noStoreHeaders: NoStoreHeaders) {
         : result.error === 'cancelled' ? 'cancelledReturn' : 'failedLater',
       succeeded: result.ok,
       showReturnAction: true,
-    }, script);
+    });
   }
 
   function createOAuthCallbackResponse(
-    config: DiscordOAuthRuntimeConfig,
     state: OAuthState,
     result: OAuthCallbackResult,
   ): Response {
     if (state.mode === 'dpop' || state.mode === 'external') return relayPage(result);
     const message: AuthResultMessage = {
-      type: AUTH_POPUP_MESSAGE_TYPE,
+      type: AUTH_REDIRECT_RESULT_TYPE,
       surface: state.surface,
-      ...(state.requestId ? { requestId: state.requestId } : {}),
       ...result,
     };
-    if (state.mode === 'popup') {
-      return relayPage(result, popupDeliveryScript(config.authOrigin, message));
-    }
     return renderCallbackPage(noStoreHeaders, {
       title: result.ok ? 'connected' : result.error,
       description: 'returning',
@@ -200,7 +193,7 @@ export function createOAuthCallbackPages(noStoreHeaders: NoStoreHeaders) {
       description: 'unverifiedState',
       succeeded: false,
       showReturnAction: true,
-    }, storeResultScript({ type: AUTH_POPUP_MESSAGE_TYPE, ok: false, error: 'failed' }));
+    }, storeResultScript({ type: AUTH_REDIRECT_RESULT_TYPE, ok: false, error: 'failed' }));
   }
 
   return Object.freeze({

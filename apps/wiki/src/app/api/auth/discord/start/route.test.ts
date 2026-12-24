@@ -66,10 +66,9 @@ function postRequest(body: unknown, attested = true): NextRequest {
 }
 
 const FORM_REQUEST = encodeDiscordAuthStartRequest({
-  surface: 'embed',
-  mode: 'popup',
+  surface: 'settings',
+  mode: 'redirect',
   returnTo: '/embed/applause',
-  requestId: 'r'.repeat(32),
   legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
 });
 
@@ -149,14 +148,7 @@ describe('/api/auth/discord/start', () => {
   });
 
   it('creates ordinary OAuth state only from an attested current consent POST', async () => {
-    const body = encodeDiscordAuthStartRequest({
-      surface: 'embed',
-      mode: 'popup',
-      returnTo: '/embed/applause',
-      requestId: 'r'.repeat(32),
-      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-    });
-    const response = await POST(postRequest(body));
+    const response = await POST(postRequest(FORM_REQUEST));
     const decoded = discordAuthStartResponseCodec.decode(await response.json()).data;
 
     expect(response.status).toBe(201);

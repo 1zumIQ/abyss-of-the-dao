@@ -2,11 +2,8 @@ import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { expect, test, type FrameLocator, type Page, type Request } from '@playwright/test';
 import {
-  DAOYUAN_WIKI_LEGAL_VERSION,
-  decodeAuthResultMessage,
   decodeAuthSessionResponse,
   embedCookieProbeResponseCodec,
-  encodeDiscordAuthStartRequest,
   externalAuthAttemptCreateResponseCodec,
 } from '@daoyuan/auth/contracts';
 import { startCookieAuthFixture, type AuthHttpEvidence } from '../fixtures/cookie-auth-server';
@@ -87,7 +84,6 @@ test('a cross-site embed signs in through one bound link and keeps its session',
     const result = requestsTo(fixture, '/api/auth/embed/external/attempt/result').at(-1)!;
     expect(result.status).toBe(200);
     expect(await postFrom(iframe, '/api/auth/embed/external/attempt/result', result.body)).toBe(401);
-    expect(requestsTo(fixture, '/api/auth/embed/bootstrap')).toEqual([]);
     expect(starts).toHaveLength(1);
     const screenshotPath = testInfo.outputPath('authenticated-iframe.png');
     await page.screenshot({ path: screenshotPath });
@@ -277,43 +273,6 @@ test('an invalid OAuth state stays readable and permits cancellation followed by
     ));
     expect(new Set(attempts).size).toBe(2);
     expect(fixture.providerRequests).toEqual([]);
-    expect(fixture.errors).toEqual([]);
-  } finally {
-    await fixture.stop();
-  }
-});
-
-// The bytes a page of an older release still sends, played without that release.
-// Remove this with the popup delivery it covers (packages/auth/README.md).
-test('an older release\'s popup still delivers its grant, which redeems once', async ({ context, page }) => {
-  const fixture = await startCookieAuthFixture();
-  try {
-    await page.goto(`${fixture.hostOrigin}/host`);
-    await expect(page.frameLocator('iframe[title="Wiki login"]').getByRole('status')).toHaveText('Not signed in');
-    const iframe = embedFrame(fixture, page);
-    const requestId = 'r'.repeat(32);
-    const opened = context.waitForEvent('page');
-    const delivered = iframe.evaluate((request) => new Promise<unknown>((resolve) => {
-      window.addEventListener('message', (event) => { if (event.origin === location.origin) resolve(event.data); });
-      const form = document.createElement('form');
-      Object.assign(form, { method: 'post', action: '/api/auth/discord/start', target: '_blank' });
-      form.setAttribute('rel', 'opener');
-      const input = Object.assign(document.createElement('input'), { type: 'hidden', name: 'request', value: request });
-      form.append(input);
-      document.body.append(form);
-      form.submit();
-    }), JSON.stringify(encodeDiscordAuthStartRequest({
-      surface: 'embed', mode: 'popup', returnTo: '/embed/applause', requestId,
-      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-    })));
-    const popup = await opened;
-    await popup.getByRole('link', { name: 'Authorize Discord' }).click();
-
-    const result = decodeAuthResultMessage(await delivered);
-    expect(result).toMatchObject({ ok: true, surface: 'embed', requestId, grant: expect.any(String) });
-    const body = JSON.stringify({ schemaVersion: 2, data: { grant: result!.ok ? result!.grant : '' } });
-    expect(await postFrom(iframe, '/api/auth/embed/bootstrap', body)).toBe(204);
-    expect(await postFrom(iframe, '/api/auth/embed/bootstrap', body)).toBe(401);
     expect(fixture.errors).toEqual([]);
   } finally {
     await fixture.stop();

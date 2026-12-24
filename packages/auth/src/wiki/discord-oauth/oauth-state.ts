@@ -5,7 +5,6 @@ import {
   createCurrentVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import {
-  authRequestIdSchema,
   authSurfaceSchema,
   authTokenIssuer,
   boundDpopAttemptCodec,
@@ -35,12 +34,7 @@ const oauthStateBaseSchema = z.object({
 });
 const oauthStateValueSchema = z.discriminatedUnion('mode', [
   oauthStateBaseSchema.extend({
-    mode: z.literal('popup'),
-    requestId: authRequestIdSchema.optional(),
-  }).strict(),
-  oauthStateBaseSchema.extend({
     mode: z.literal('redirect'),
-    requestId: authRequestIdSchema.optional(),
   }).strict(),
   oauthStateBaseSchema.extend({
     surface: z.literal('embed'),

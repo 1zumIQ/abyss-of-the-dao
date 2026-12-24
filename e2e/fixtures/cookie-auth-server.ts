@@ -141,7 +141,7 @@ async function buildRouteBundle(workshopReact: boolean): Promise<{ text: string;
     `);
     const routeModules = {
       start: 'discord/start', callback: 'discord/callback',
-      bootstrap: 'embed/bootstrap', fallback: 'embed/fallback', session: 'session', logout: 'logout',
+      fallback: 'embed/fallback', session: 'session', logout: 'logout',
       cookieProbe: 'embed/cookie-probe', dpopAttempt: 'dpop/attempt',
       dpopResult: 'dpop/attempt/result', dpopToken: 'dpop/token',
       externalAttempt: 'embed/external/attempt', externalResult: 'embed/external/attempt/result',

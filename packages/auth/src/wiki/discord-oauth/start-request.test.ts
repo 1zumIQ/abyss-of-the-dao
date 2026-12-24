@@ -10,7 +10,6 @@ import {
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 const ORIGIN = 'https://daoyuan.example';
-const REQUEST_ID = 'r'.repeat(32);
 const ATTEMPT_ID = 'a'.repeat(32);
 
 function jsonRequest(
@@ -34,9 +33,8 @@ function formRequest(body: string, headers: Record<string, string> = {}): Reques
 
 const FORM_REQUEST = encodeDiscordAuthStartRequest({
   surface: 'settings',
-  mode: 'popup',
+  mode: 'redirect',
   returnTo: '/v52?tab=settings',
-  requestId: REQUEST_ID,
   legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
 });
 
@@ -51,15 +49,15 @@ describe('Discord OAuth start request', () => {
     })))).resolves.toEqual(FORM_REQUEST.data);
   });
 
-  it('requires a request ID for form popups while preserving JSON popup compatibility', async () => {
-    const unbound = { ...FORM_REQUEST, data: { ...FORM_REQUEST.data, requestId: undefined } };
-    await expect(runPromise(parseDiscordOAuthStartRequest(formRequest(formBody(unbound)))))
-      .resolves.toBeNull();
-    await expect(runPromise(parseDiscordOAuthStartRequest(jsonRequest(unbound))))
-      .resolves.toMatchObject({ mode: 'popup', surface: 'settings' });
-    const redirect = { ...unbound, data: { ...unbound.data, mode: 'redirect' } };
-    await expect(runPromise(parseDiscordOAuthStartRequest(formRequest(formBody(redirect)))))
-      .resolves.toMatchObject({ mode: 'redirect', surface: 'settings' });
+  it.each([
+    { mode: 'popup' },
+    { mode: 'popup', surface: 'embed', requestId: 'r'.repeat(32) },
+    { surface: 'embed' },
+    { requestId: 'r'.repeat(32) },
+  ])('rejects unsupported start fields in both representations: %j', async (fields) => {
+    const body = { ...FORM_REQUEST, data: { ...FORM_REQUEST.data, ...fields } };
+    await expect(runPromise(parseDiscordOAuthStartRequest(formRequest(formBody(body))))).resolves.toBeNull();
+    await expect(runPromise(parseDiscordOAuthStartRequest(jsonRequest(body)))).resolves.toBeNull();
   });
 
   it.each([
@@ -88,25 +86,9 @@ describe('Discord OAuth start request', () => {
       .resolves.toBeNull();
   });
 
-  it('accepts only current-version popup and redirect consent actions', async () => {
-    const popup = encodeDiscordAuthStartRequest({
-      surface: 'embed',
-      mode: 'popup',
-      returnTo: '/embed/applause',
-      requestId: REQUEST_ID,
-      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-    });
-    const redirect = encodeDiscordAuthStartRequest({
-      surface: 'settings',
-      mode: 'redirect',
-      returnTo: '/v52?tab=settings',
-      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-    });
-
-    await expect(runPromise(parseDiscordOAuthStartRequest(jsonRequest(popup))))
-      .resolves.toEqual(popup.data);
-    await expect(runPromise(parseDiscordOAuthStartRequest(jsonRequest(redirect))))
-      .resolves.toEqual(redirect.data);
+  it('accepts the same redirect consent envelope as JSON', async () => {
+    await expect(runPromise(parseDiscordOAuthStartRequest(jsonRequest(FORM_REQUEST))))
+      .resolves.toEqual(FORM_REQUEST.data);
   });
 
   it('rejects bare, old-version, extended, compressed, and oversized actions', async () => {

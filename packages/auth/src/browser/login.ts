@@ -303,7 +303,7 @@ export class BrowserAuthLogin {
   /** Confirms the session of a redirect that returned to this new document. */
   restore(result: ResolvedAuthResultMessage): void {
     const attempt = this.#begin({
-      intent: result.surface === 'settings' ? 'settings' : 'prompt',
+      intent: result.surface,
       navigation: 'redirect',
       returnTo: this.#ports.navigation.currentReturnTo(),
       bridge: null,

@@ -20,7 +20,6 @@ const repository = vi.hoisted(() => ({
   read: vi.fn(),
   consume: vi.fn(),
 }));
-const embedRepository = vi.hoisted(() => ({ storeOneTimeGrant: vi.fn(), consumeOneTimeGrant: vi.fn() }));
 
 const dpopRepository = vi.hoisted(() => ({
   create: vi.fn(),
@@ -32,7 +31,6 @@ const dpopRepository = vi.hoisted(() => ({
 
 vi.mock('@/platform/auth/repositories', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/platform/auth/repositories')>(),
-  createRuntimeEmbedGrantRepository: () => embedRepository,
   createRuntimeExternalEmbedAttemptRepository: () => repository,
   createRuntimeDpopAttemptRepository: () => dpopRepository,
 }));
@@ -77,15 +75,14 @@ async function externalCallbackRequest(query: Record<string, string>): Promise<N
   });
 }
 
-async function homepagePopupCallbackRequest(query: Record<string, string>, surface: 'settings' | 'embed' = 'settings'): Promise<NextRequest> {
+async function homepageRedirectCallbackRequest(query: Record<string, string>): Promise<NextRequest> {
   const config = readDiscordOAuthRuntimeConfig();
   const oauth = await runPromise(createOAuthState({
     legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     verifier: 'v'.repeat(48),
-    surface,
-    mode: 'popup',
+    surface: 'settings',
+    mode: 'redirect',
     returnTo: '/',
-    requestId: 'p'.repeat(32),
   }, config));
   const url = new URL('/api/auth/discord/callback', ORIGIN);
   for (const [key, value] of Object.entries({ state: oauth.value.state, ...query })) {
@@ -139,7 +136,7 @@ describe('/api/auth/discord/callback', () => {
     vi.restoreAllMocks();
   });
 
-  it('keeps an ordinary homepage popup login working for a historical Discord grant', async () => {
+  it('keeps an ordinary homepage redirect login working for a historical Discord grant', async () => {
     vi.stubEnv('CONSUMER_SUBJECT_HMAC_SECRET', undefined);
     const fetchMock = vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(Response.json({
@@ -156,12 +153,12 @@ describe('/api/auth/discord/callback', () => {
         verified: true,
       }));
 
-    const response = await GET(await homepagePopupCallbackRequest({ code: 'discord_code' }));
+    const response = await GET(await homepageRedirectCallbackRequest({ code: 'discord_code' }));
     const html = await response.text();
     const setCookie = response.headers.get('set-cookie') ?? '';
 
     expect(response.status).toBe(200);
-    expect(html).toContain('window.opener.postMessage');
+    expect(html).toContain('window.location.replace');
     expect(html).toContain('"ok":true');
     expect(setCookie).toContain('__Host-daoyuan-session=');
     expect(setCookie).toContain('HttpOnly');
@@ -286,7 +283,7 @@ describe('/api/auth/discord/callback', () => {
     expect(setCookie).not.toContain('__Host-daoyuan-session=');
     expect(setCookie).toContain('Max-Age=0');
   });
-  it.each(['discord-exchange', 'embed-grant', 'external-relay', 'dpop-relay'] as const)(
+  it.each(['discord-exchange', 'external-relay', 'dpop-relay'] as const)(
     'logs the actual %s failure while preserving historical failed results', async (stage) => {
       const logs = vi.spyOn(console, 'error').mockImplementation(() => {});
       const failure = new Error('Relay storage unavailable at https://redis.example/v2/relay');
@@ -295,14 +292,13 @@ describe('/api/auth/discord/callback', () => {
       else fetchMock
         .mockResolvedValueOnce(Response.json({ access_token: 'discord-token-1234', token_type: 'Bearer', scope: 'identify' }))
         .mockResolvedValueOnce(Response.json({ id: '123456789012345678', username: 'dao_user', global_name: '道友', avatar: null }));
-      if (stage === 'embed-grant') embedRepository.storeOneTimeGrant.mockRejectedValueOnce(failure);
       if (stage === 'external-relay') repository.complete.mockRejectedValueOnce(failure);
       if (stage === 'dpop-relay') dpopRepository.complete.mockRejectedValueOnce(failure);
       const request = stage === 'external-relay'
         ? await externalCallbackRequest({ code: 'private_code' })
         : stage === 'dpop-relay'
           ? await dpopCallbackRequest({ code: 'private_code' })
-          : await homepagePopupCallbackRequest({ code: 'private_code' }, 'embed');
+          : await homepageRedirectCallbackRequest({ code: 'private_code' });
       const response = await GET(request);
       const html = await response.text();
       expect(response.status).toBe(400);
@@ -317,9 +313,8 @@ describe('/api/auth/discord/callback', () => {
       // The whole token: the log names the failed operation `auth.discord-token`.
       expect(serialized).not.toContain('discord-token-1234');
       expect(serialized).not.toContain(ATTEMPT_ID);
-      if (stage === 'embed-grant' || stage === 'discord-exchange') {
+      if (stage === 'discord-exchange') {
         expect(html).toContain('"error":"failed"');
-        expect(logs).toHaveBeenCalledWith(expect.stringContaining(`"requestId":"${'p'.repeat(32)}"`));
       }
     },
   );
