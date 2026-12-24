@@ -98,7 +98,7 @@ vec4 look() {
   vec2 q = vec2(x * 7., (h - .17) * 5.5), away = vec2(at.x, (h - .28) * 1.7);
   float core = exp(-dot(q, q)) * (.7 + .6 * m.b), flicker = .75 + .5 * texture(grain, vec2(t * .19, seed)).a;
   float halo = exp(-dot(away, away) * 4.5) * smoothstep(1., .4, length(at)) * .20;
-  return shine((hue * (tongue * 1.5 + core * .5 + halo) + second * (core * 1.5 + tongue * fold * .4)) * strength * flicker);
+  return shine((hue * (tongue * 1.5 + core * .5 + halo) + second * (core * 1.5 + tongue * fold * .4)) * strength * flicker * smoothstep(0., .16, h));
 }`),
   /** Steam or smoke: thin sheets of it that rise, fold over each other, lean with the wind and thin out. */
   plume: panel(`
@@ -162,6 +162,22 @@ vec4 look() {
   // It brightens only as far as its strongest colour allows, so fire never turns to lemon.
   return instead(was, was * min(1. + shine * .8, max(1., .97 / max(high, .01))) + hue * shine * .10 * (1. - high));
 }`),
+  /** A painted sun, as wide as five eighths of its patch. Its paint never moves: light runs out from the heart along its net, the cells between glow up and cool down, and long rays play in the air around it. */
+  sun: panel(`
+uniform float speed;
+vec4 look() {
+  float r = length(at) * 1.6, turn = atan(at.y, at.x) / TAU, t = time * speed + seed * 7.3, inside = smoothstep(.96, .84, r) * smoothstep(.22, .46, r);
+  vec3 was = paint(vec2(0.), 0.);
+  // A line of the net is brighter than what lies around it, a cell is not.
+  vec3 soft = paint(vec2(0.), log2(max(area.z * .05, 1.)));
+  float net = smoothstep(.0, .18, dot(was - soft, LUMA));
+  float run = textureLod(grain, vec2(turn * 3., r * .42 - t * .075), 2.).g, cell = textureLod(grain, at * .55 + t * vec2(.008, -.005), 3.).r * .55 + textureLod(grain, at * 1.4 - t * vec2(.006, .009), 2.).b * .45;
+  vec3 cooled = mix(vec3(1.), vec3(1., .74, .38), smoothstep(.68, .32, cell) * smoothstep(.85, .45, soft.b) * (1. - net)), golden = mix(vec3(1.), vec3(1., .90, .60), net * smoothstep(.72, .42, run));
+  vec3 now = lit(was * mix(vec3(1.), cooled * golden, inside), vec3(1., .86, .52) * net * smoothstep(.52, .82, run) * inside);
+  float ray = textureLod(grain, vec2(turn * 3., .4 - t * .012 + r * .05), 0.).r;
+  now = lit(now, hue * own(was) * smoothstep(.35, .85, ray) * smoothstep(1.02, 1.12, r) * smoothstep(1.6, 1.05, r) * strength);
+  return instead(was, now) * step(r, 1.6);
+}`),
   /** Painted fire that licks. The heat draws its paint up and aside, more the higher it stands, and nothing but fire moves. */
   burn: panel(`
 uniform float speed;
@@ -170,12 +186,14 @@ vec4 look() {
   vec2 q = vec2(at.x * .16 + seed * .31, h * tall * .32);
   vec4 n = texture(grain, q - vec2(0., t * .10)) - .5, m = texture(grain, q * 2.1 - vec2(.3, t * .22)) - .5;
   vec2 shift = vec2(n.x * .9 + m.y * .4, -.10 - n.z * .45 - m.a * .25) * area.z * .42 * smoothstep(.04, .8, h);
-  vec3 was = paint(vec2(0.), 0.), moved = paint(shift, 0.);
-  float inside = smoothstep(1., .45, length(vec2(at.x, max(at.y, at.y * .72)))) * smoothstep(0., .08, h);
+  vec3 was = paint(vec2(0.), 0.), moved = paint(shift, 0.), air = paint(vec2(0.), log2(max(area.z * .16, 1.)));
+  // It narrows as it rises, so that what stands beside its tip never sways with it.
+  float inside = smoothstep(1., .45, length(vec2(at.x * (1. + 2.8 * smoothstep(.22, .60, h)), max(at.y, at.y * .72)))) * smoothstep(0., .08, h);
   // Fire is brighter than what lies around it, though that may be lit in the same colour.
   float dim = .8 * dot(paint(vec2(0.), log2(max(area.z, 1.)) + .5), LUMA), least = max(.10, dim) + .16 * h, full = least + .22;
-  float fire = max(own(was) * smoothstep(least, full, dot(was, LUMA)), own(moved) * smoothstep(least, full, dot(moved, LUMA))) * inside;
-  // It covers what it burns before, because the scene may already have moved the paint there.
+  float fire = max(own(was) * smoothstep(least, full, dot(was, LUMA)), max(own(moved) * smoothstep(least, full, dot(moved, LUMA)), own(air) * smoothstep(least, full, dot(air, LUMA) * 1.15))) * inside;
+  // It covers what it burns before, because the scene may already have moved the paint there; between its tongues the air glows, and no dark paint is drawn into it.
+  moved = max(moved, air * .92);
   return vec4(lit(moved, moved * strength * (.35 + n.a * 1.6 + m.r)), 1.) * fire;
 }`),
   /**
@@ -368,7 +386,7 @@ void main() { color = look() * amount; }`;
 
 /** Lights with tails that run along a path. */
 export const TRAIL = ribbon(`
-uniform float span, line, lights, tail, ends;
+uniform float span, line, lights, row, tail, ends;
 vec4 look() {
   float d = abs(v.x), front = mix(.22, 1., smoothstep(-.5, .35, v.z));
   vec4 n = texture(grain, vec2(v.y * span * .021 - time * .03, v.x / reach * .22 + seed));
@@ -376,8 +394,8 @@ vec4 look() {
   float rest = line * ((.55 + .9 * n.r) * stroke(d, width) + .5 * exp(-d * d / (reach * reach * .10)) * smoothstep(.45, .8, n.g));
   float u = v.y * lights - phase, room = span / max(lights, 1.), run = 0., head = 0.;
   for (float i = -1.; i < 2.; i++) {
-    // Each light keeps its own brightness and its own place in the row all the way round.
-    float k = floor(u) + i, id = mod(k, max(lights, 1.)), behind = (k + .5 + .7 * (chance(id, 1.) - .5) - u) * room, bright = .55 + .45 * chance(id, 2.);
+    // Each light keeps its own brightness and its own place in the row all the way.
+    float k = floor(u) + i, id = mod(k, row), behind = (k + .5 + .8 * (chance(id, 1.) - .5) - u) * room, bright = .30 + .70 * chance(id, 2.);
     float fade = exp(-max(behind, 0.) / tail * 2.6), away = length(vec2(behind * scale, v.x)) / (width * 1.8 + 1.8 * ratio);
     run += bright * fade * stroke(length(vec2(min(behind, 0.) * scale, v.x)), width * (.6 + 1.5 * fade * fade));
     head += bright * (exp(-away * away) * 1.7 + .30 * exp(-away * .8));
@@ -488,7 +506,8 @@ vec4 look() {
   float line = own(soft) * max(smoothstep(-.04, .12, light - around), .85 * white) * exp(-side * side * 2.2), hot = line * power.x;
   // The light has the colour of the line and is white only at its hottest.
   vec3 now = was + (1. - was) * mix(second, vec3(1.), .45 * line * power.y) * hot;
-  now = mix(now, mix(second, now * second, .5), hot * .8 * white);
+  // On a pale ground it shows by its colour, but what glows white itself only gains.
+  now = mix(now, mix(second, now * second, .5), hot * .8 * white * (1. - smoothstep(.03, .12, light - around)));
   now += (1. - now) * mix(second, vec3(1.), power.y * .75) * body * exp(-side * side * 7.) * power.x;
   return laid(was, now);
 }`);
@@ -566,7 +585,8 @@ void main() {
     gl_PointSize = broad;
     return;
   }
-  float beat = sin(time * (.5 + star.w * 1.7) + star.w * 91.) * .5 + .5, flash = pow(sin(time * (.11 + .13 * star.w) + star.w * 47.) * .5 + .5, 24.);
+  // Its pace wanders, or it would blink like a signal.
+  float beat = sin(time * (.5 + star.w * 1.7) + star.w * 91. + 1.7 * sin(time * (.17 + .21 * star.w) + star.w * 31.) + .9 * sin(time * .113 + star.w * 63.)) * .5 + .5, flash = pow(sin(time * (.11 + .13 * star.w) + star.w * 47.) * .5 + .5, 24.);
   bright = .35 + .4 * beat + .9 * flash;
   broad = clamp(star.z * scale, 5. * ratio, 60. * ratio) * (.85 + .5 * flash);
   gl_Position = vec4((origin + star.xy * scale) / pixels * 2. - 1., 0., 1.);

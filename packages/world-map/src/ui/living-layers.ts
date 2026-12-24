@@ -310,7 +310,10 @@ export function createLivingLayers({ gl, grain, painting, air: hangs, front, liv
       if (!line) return;
       const { path, lights, speed, tail } = layer;
       const thick = Math.max(0.7 * ratio, layer.width * scale);
-      along(trail, line, layer, amount, { span: line.span, width: thick, reach: thick * 5 + 7 * ratio, line: layer.line, lights, tail, phase: (((clock * speed) / line.span) % 1) * lights, ends: path.form === 'ellipse' ? 0 : 0.08 });
+      const round = path.form === 'ellipse';
+      // The lights of a ring come round again; along any other path new ones follow each other for a long time.
+      const row = round ? Math.max(lights, 1) : 997;
+      along(trail, line, layer, amount, { span: line.span, width: thick, reach: thick * 5 + 7 * ratio, line: layer.line, lights, row, tail, phase: ((clock * speed * lights) / line.span) % row, ends: round ? 0 : 0.08 });
       drawStars(layer, amount);
     }
 
@@ -333,7 +336,7 @@ export function createLivingLayers({ gl, grain, painting, air: hangs, front, liv
         set(patches.cast, { speed: 1, level: 2.6 * chargeAt(storm, clock) ** 2 });
         panel(patches.cast, on(at), source * scale, source * scale);
       }
-      for (const strike of strikesAt(storm, clock)) drawStrike(strike, amount);
+      for (const strike of strikesAt(clock)) if (strike.storm === storm) drawStrike(strike, amount);
     }
 
     function drawStrike(strike: Strike, amount: number) {

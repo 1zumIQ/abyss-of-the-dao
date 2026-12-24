@@ -25,13 +25,14 @@ test('restores gallery sorting from a direct URL and keeps the switch in sync', 
 });
 
 test('filters a version by a place picked on the world map', async ({ page }) => {
+  test.setTimeout(60_000);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/v57');
   const opener = page.getByRole('button', { name: /^World map/u });
   await opener.click();
   const map = page.getByRole('dialog', { name: 'World map', exact: true });
-  // The whole world shows its small places too, not only its lands.
-  await expect(map.getByRole('button', { name: /^中央神州, /u })).toBeVisible();
+  // The code that draws the map loads when it first opens. The whole world shows its small places too, not only its lands.
+  await expect(map.getByRole('button', { name: /^中央神州, /u })).toBeVisible({ timeout: 20_000 });
   await expect(map.getByRole('button', { name: /^太阳神宫, /u })).toBeVisible();
 
   await map.getByRole('button', { name: /^蜀山剑门, /u }).click();

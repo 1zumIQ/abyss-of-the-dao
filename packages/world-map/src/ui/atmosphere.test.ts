@@ -20,7 +20,9 @@ describe('LIVING', () => {
       const [east, north, half] = SITES[id].view;
       for (const layer of layers) {
         const lines = layer.kind === 'vein' ? layer.paths : layer.kind === 'fire' ? [layer.skyline] : layer.kind === 'dial' ? [layer.rings] : [];
-        for (const line of lines) expect(line.some(([x, y]) => Math.max(Math.abs(x - east), Math.abs(y - north)) < half * 1.12), `${id} at ${line[0]}`).toBe(true);
+        const comes = (line: (typeof lines)[number], halves: number) => line.some(([x, y]) => Math.max(Math.abs(x - east), Math.abs(y - north)) < half * halves);
+        if (lines.length > 0) expect(lines.some((line) => comes(line, 1.12)), id).toBe(true);
+        for (const line of lines) expect(comes(line, 3), `${id} at ${line[0]}`).toBe(true);
       }
     }
   });

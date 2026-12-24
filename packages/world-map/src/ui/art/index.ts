@@ -36,6 +36,33 @@ export function bareAround(level: number, column: number, row: number): number {
   return bits;
 }
 
+/** A piece of ground in 亿里. */
+type Ground = readonly [west: number, south: number, east: number, north: number];
+
+/** The squares of a level whose tiles, with what they show beyond their edges, touch a piece of ground, row by row from the north-west. */
+export function squaresOver(level: number, [west, south, east, north]: Ground) {
+  const units = TILE_UNITS / 2 ** level;
+  const beyond = (units * TILE_OVERLAP) / TILE_PIXELS;
+  const column = (value: number) => Math.floor((value - ORIGIN.west) / units);
+  const row = (value: number) => Math.floor((ORIGIN.north - value) / units);
+  const squares: { key: string; column: number; row: number }[] = [];
+  for (let j = row(north + beyond); j <= row(south - beyond); j += 1) {
+    for (let i = column(west - beyond); i <= column(east + beyond); i += 1) squares.push({ key: `${level}/${i}/${j}`, column: i, row: j });
+  }
+  return squares;
+}
+
+/** Leaves out of a view's tiles, coarse to fine, those that finer ones hide. `full` tells which of them cover all of their square. */
+export function unhidden<Tile extends Readonly<{ key: string; level: number; west: number; north: number; units: number }>>(tiles: readonly Tile[], [west, south, east, north]: Ground, full: (tile: Tile) => boolean): Tile[] {
+  const covered = new Set<string>();
+  return [...tiles].reverse().filter((tile) => {
+    const seen: Ground = [Math.max(west, tile.west), Math.max(south, tile.north - tile.units), Math.min(east, tile.west + tile.units), Math.min(north, tile.north)];
+    const hidden = squaresOver(tile.level + 1, seen).every(({ key }) => covered.has(key));
+    if (hidden || full(tile)) covered.add(tile.key);
+    return !hidden;
+  }).reverse();
+}
+
 /**
  * How the paint moves, window by window and coarse to fine. Red and green hold its way and
  * pace; blue is at its middle where the paint stands still, above it where something other than

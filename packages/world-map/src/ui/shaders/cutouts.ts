@@ -19,11 +19,11 @@ uniform vec3 window;                    // the window it was painted in: north-w
 uniform float time, halo;               // how many pixels of the sheet a boat and the water it left are drawn beyond their pictures
 uniform sampler2D picture, grainMap;
 out vec2 at, over, painted;
-out float light, high;                  // high: how far above its hinge, in lengths from there to its free end
+out float light, high;                  // high: how far above the line of a hull, in lengths from the hinge to the free end
 flat out vec4 frame;
 flat out float layer, shown;
-/** A chain is held at its hinge and only stretches; a bird has a free end on either side. */
-const float STRETCHES = 1., WINGS = 2.;
+/** A chain is held at its hinge and only stretches; a bird has a free end on either side; what hangs swings with the wind. */
+const float STRETCHES = 1., WINGS = 2., SWINGS = 3.;
 ${WIND}
 void main() {
   layer = spot.z;
@@ -38,9 +38,9 @@ void main() {
   float reach = length(held.zw);
   vec2 along = held.zw / reach, across = vec2(-along.y, along.x);
   vec2 q = vec2(dot(p, along), dot(p, across) / pose.w);
-  high = q.y / reach;
+  high = (q.y - .17 * q.x) / reach;           // all boats are painted from the same side, their sterns a little higher
   float share = q.x / reach, side = more.x == WINGS ? sign(share) : 1.;
-  float turn = pose.z + side * smoothstep(0., .22, share * side) * mix(give.x, give.y, clamp(share * side, 0., 1.));
+  float turn = pose.z * (more.x == SWINGS ? .3 + .7 * gust(spot.xy) : 1.) + side * smoothstep(0., .22, share * side) * mix(give.x, give.y, clamp(share * side, 0., 1.));
   // The flank of a sleeper rises; its feet, its head and its tail do not.
   q.x = q.x * more.y + more.z * smoothstep(0., .8, share) * exp(-q.y * q.y / (1.4 * reach * reach));
   q = vec2(q.x * cos(turn) - q.y * sin(turn), q.x * sin(turn) + q.y * cos(turn));
@@ -77,9 +77,10 @@ in float high;
 flat in float layer;
 out vec4 color;
 void main() {
-  // An isle stands in the mist with its foot, and the lamps mirrored below the hull of a boat are water.
-  float bare = layer == 7. ? smoothstep(1., .62, over.y) : layer == 4. ? smoothstep(-.42, -.26, high) : 1.;
-  color = vec4(opacity * smoothstep(.62, .85, texture(picture, at).a) * bare);
+  // An isle stands in the mist with its foot. The glow round the lamps of a boat belongs to it, and their mirrored light below its hull to the water.
+  float a = texture(picture, at).a, firm = layer == 4. ? smoothstep(.10, .34, a) : smoothstep(.62, .85, a);
+  float bare = layer == 7. ? smoothstep(1., .62, over.y) : layer == 4. ? smoothstep(-.34, -.22, high) : 1.;
+  color = vec4(opacity * firm * bare);
 }`;
 
 /**

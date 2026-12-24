@@ -87,19 +87,19 @@ const jet = (at: Point, size: Patch['size'], hue: Hue, speed: number, surge?: Su
 /** The light a source throws on what stands around it. */
 const cast = (at: Point, size: Patch['size'], hue: Hue, strength: number, surge?: Surge): Patch => ({ kind: 'patch', look: 'cast', at, size, hue, strength, seed: surge?.source, surge });
 /** Light that runs out from the heart of a web of painted threads. */
-const web = (at: Point, size: Patch['size'], hue: Hue, every: number, source: number): Patch => ({ kind: 'patch', look: 'swell', at, size, hue, strength: 2.4, speed: 0.42, seed: source, surge: { every, source } });
+const web = (at: Point, size: Patch['size'], hue: Hue, late: number): Patch => ({ kind: 'patch', look: 'swell', at, size, hue, strength: 2.4, speed: 0.42, seed: 29 + late, surge: { every: 6, source: 29, late } });
 /** A painted sign that lights up when its turn has come. */
 const sign = (at: Point, size: Patch['size'], hue: Hue, turn: number): Patch => ({ kind: 'patch', look: 'sign', at, size, hue, strength: 1.3, surge: { every: 9, source: 21, late: turn * 0.5, fade: 1.5 } });
 /** The talismans of 云符山 from the foot of the mountain up: where the middle of each is, how wide and how high, and whether it is written in gold. */
 const TALISMANS: readonly (readonly [east: number, north: number, across: number, up: number, gold?: true])[] = [
-  [14.7, 359.5, 4, 24], [40, 390.5, 8, 19], [-17.2, 397, 4.6, 28], [-31.7, 405, 5, 14], [-37.2, 420, 5, 12], [-14.4, 432.8, 6, 9], [-4.7, 433, 5, 14], [2.8, 433.2, 7, 11, true], [13.3, 434.5, 6, 19, true], [20.9, 434.6, 6, 12], [28.2, 433.4, 5, 13], [49.7, 425.5, 6, 18], [70.7, 423.5, 5, 10],
+  [14.7, 359.5, 4, 24], [-17.2, 397, 4.6, 28], [-31.7, 405, 5, 14], [-37.2, 420, 5, 12], [-14.4, 432.8, 6, 9], [-4.7, 433, 5, 14], [2.8, 433.2, 7, 11, true], [13.3, 434.5, 6, 19, true], [20.9, 434.6, 6, 12], [28.2, 433.4, 5, 13], [49.7, 425.5, 6, 18], [70.7, 423.5, 5, 10],
 ];
 /** Painted fire that stands on a spot. */
 const fire = (at: Point, size: Patch['size'], hue: Hue, seed: number): Patch => ({ kind: 'patch', look: 'burn', at, size, hue, strength: 0.6, speed: 1.2, seed });
 const ghostFlame = (id: string, east: number, north: number, height: number, hue: Hue, seed: number): Living => ({ kind: 'patch', look: 'flame', at: off(id, east, north), size: [height * 0.6, height], hue, second: [0.8, 1, 0.94], strength: 0.95, seed });
 /** Steam or smoke, where the painting shows it rise. */
 const plume = (at: Point, width: number, height: number, seed: number, strength = 0.6): Living => ({ kind: 'patch', look: 'plume', at, size: [width, height], hue: [0.96, 0.98, 0.98], second: [0.55, 0.66, 0.7], strength, speed: 0.6, seed });
-const arc = (at: Point, hue: Hue, strength = 0.8): Living => ({ kind: 'storm', at, radius: 9, hue, every: 2.6, reach: [18, 42], forks: 5, strength, wild: true });
+const arc = (at: Point, hue: Hue, strength = 0.8): Living => ({ kind: 'storm', at, radius: 9, hue, every: 7.5, reach: [18, 42], forks: 5, strength, wild: true });
 /** One of the nine golden rings over the summit of 须弥山, where it is painted. */
 const ring = ([north, east, radius, squash]: readonly number[], index: number): Living => ({ kind: 'halo', at: [east, north], radius, squash, turn: (index % 2 ? -1 : 1) * (2.4 + index * 0.4), hue: [1, 0.74, 0.28], second: [1, 0.95, 0.74], strength: 0.75 });
 
@@ -147,28 +147,29 @@ export const LIVING: Readonly<Record<string, readonly Living[]>> = {
   qingyinhu: [{ kind: 'patch', look: 'ripples', at: [-462, -690], size: [150, 74], hue: [0.8, 0.96, 0.97], second: [0.01, 0.12, 0.16], strength: 0.34, speed: 0.6 }],
   // 无数玄金齿轮、上古阵盘昼夜咬合运转
   wanfa: [
+    // The three arrays light up in turn, and never closer than half a second.
     // Light falls into the first array, spreads over its disc, falls on the wheels around it and runs on through the small blue lights of the city.
-    cast([1165.6, -780], [92, 66], CYAN, 3, { every: 2.7, source: 1, late: 0.45 }),
+    cast([1165.6, -780], [92, 66], CYAN, 3, { every: 2.7, source: 1, late: 0.5 }),
     { ...dial([[1165.7, -784.8, 1.9, 0.42], [1165.5, -784.9, 4.5, 0.8], [1165.6, -785.1, 7.3, 1.1]], 5, [1165.7, 1.2], CYAN, 1), strength: 1.6, surge: { every: 2.7, source: 1, late: 0.5 } },
     jet([1165.65, -784.9], [2.3, 17.6], [0.26, 0.68, 1], -15, { every: 2.7, source: 1 }),
     { ...vein(PAINTED_LINES.wanfaRings, CYAN, [0.8, 9, 5, 9], 2), halo: 1.6 },
-    { kind: 'patch', look: 'swell', at: [1165.6, -781], size: [400, 240], hue: [0.24, 0.72, 1], strength: 3, speed: 0.3, seed: 5, surge: { every: 5.4, source: 5, late: 0.5 } },
+    { kind: 'patch', look: 'swell', at: [1165.6, -781], size: [400, 240], hue: [0.24, 0.72, 1], strength: 3, speed: 0.3, seed: 5, surge: { every: 2.7, source: 1, late: 0.5, each: 2 } },
     { kind: 'motes', at: [1165.6, -780], radius: 7, shape: 'glow', hue: [0.55, 0.88, 1], count: 160, size: 6, speed: [0.05, 1.3], sway: 0.7 },
     // 赤火符阵: it crackles and throws sparks.
-    cast([1206.8, -788], [74, 54], ORANGE, 2.8, { every: 1.9, source: 2, fade: 0.45 }),
-    { ...dial([[1205.9, -792.2, 5.5, 0.95], [1205.8, -792.35, 8.2, 1.52]], 0, [1207.2, 0.6], ORANGE, 2), strength: 1.5, runes: 22, surge: { every: 1.9, source: 2, late: 0.1 } },
+    cast([1206.8, -788], [74, 54], ORANGE, 2.8, { every: 2.7, source: 1, late: 1.05, fade: 0.45 }),
+    { ...dial([[1205.9, -792.2, 5.5, 0.95], [1205.8, -792.35, 8.2, 1.52]], 0, [1207.2, 0.6], ORANGE, 2), strength: 1.5, runes: 22, surge: { every: 2.7, source: 1, late: 1.05 } },
     { kind: 'patch', look: 'burn', at: [1207.2, -793], size: [6.5, 11.4], hue: ORANGE, strength: 0.8, speed: 1.9, seed: 2 },
-    { ...vein(PAINTED_LINES.wanfaBolt, [1, 0.8, 0.5], [0.8, 0, 9, 34], 2), loose: true, join: 0.7, halo: 2.6, body: 1, surge: { every: 1.9, source: 2 } },
+    { ...vein(PAINTED_LINES.wanfaBolt, [1, 0.8, 0.5], [0.8, 0, 9, 34], 2), loose: true, join: 0.7, halo: 2.6, body: 1, surge: { every: 2.7, source: 1, late: 1.05 } },
     { kind: 'motes', at: [1207.3, -788.5], radius: 8, ...embers(), count: 200, size: 5, speed: [0.12, 1.5] },
     // The violet one streams upward, and motes wind about it.
-    cast([1004.8, -768], [50, 38], [0.84, 0.52, 1], 0.9, { every: 3.1, source: 3 }),
-    { ...dial([[1004.9, -771.15, 4.7, 0.5], [1005, -771.25, 7, 0.88]], 0, [1004.7, 0.5], [1, 0.66, 0.6], 3), strength: 0.8, runes: 20, surge: { every: 3.1, source: 3 } },
-    { ...jet([1004.65, -771.1], [1.7, 10.6], [0.8, 0.46, 0.98], 7, { every: 3.1, source: 3 }), strength: 0.6 },
+    cast([1004.8, -768], [50, 38], [0.84, 0.52, 1], 0.9, { every: 2.7, source: 1, late: 1.6 }),
+    { ...dial([[1004.9, -771.15, 4.7, 0.5], [1005, -771.25, 7, 0.88]], 0, [1004.7, 0.5], [1, 0.66, 0.6], 3), strength: 0.8, runes: 20, surge: { every: 2.7, source: 1, late: 1.6 } },
+    { ...jet([1004.65, -771.1], [1.7, 10.6], [0.8, 0.46, 0.98], 7, { every: 2.7, source: 1, late: 1.6 }), strength: 0.6 },
     { kind: 'motes', at: [1004.7, -766], radius: 4.2, shape: 'glow', hue: [0.9, 0.62, 1], count: 110, size: 15, speed: [0, 1.6], sway: 0.3, spin: 1.7 },
     // Light runs out over the great compass, along its spokes and round its rim.
     { ...dial([[1049.9, -835.8, 3.9, 1.28], [1050.1, -836.2, 6.63, 2.35], [1050.4, -836.4, 10.5, 3.63], [1049.8, -837.6, 18.6, 6.6]], 2.4, [1049.7, 0.4], [1, 0.78, 0.42], 4), beam: { east: 1049.7, half: 0.5, foot: -836.1, top: -832.6 }, strength: 2, surge: { every: 4.2, source: 4 } },
   ],
-  // 阵盘: the painted rings of every platform turn, light rises in the beams on them, and each sends out a ring of light in its own time.
+  // 阵盘: the painted rings of every platform turn, light rises in the beams on them, and a ring of light goes from one to the next.
   qianzhen: [
     ...[
       dial([[294.2, -396.7, 4, 1.17], [294.5, -396.8, 6.57, 2], [295.3, -396.9, 10.1, 3.38], [295.5, -397, 17.8, 5.75]], 2.6, [294.6, 1], VIOLET, 1),
@@ -179,7 +180,7 @@ export const LIVING: Readonly<Record<string, readonly Living[]>> = {
       dial([[295.5, -354.3, 3.92, 0.74], [295.4, -354.5, 6.4, 1.35]], -3, [295.7, 0.7], VIOLET, 6),
       dial([[231.1, -379.3, 4.45, 1.05], [231.5, -379.4, 7.4, 1.68]], 2.8, [231.3, 0.6], VIOLET, 7),
       dial([[350.6, -371.7, 3.8, 0.71], [350.9, -371.9, 6.3, 1.25]], -2.6, [350.7, 0.6], VIOLET, 8),
-    ].map((platform, index) => ({ ...platform, strength: 1.2, surge: { every: 4, source: 33 + index } })),
+    ].map((platform, index) => ({ ...platform, strength: 1.2, surge: { every: 7.5, source: 33, late: index * 0.55 } })),
     { kind: 'vein', paths: [
       [[294.4, -396.4], [294.6, -391], [294.8, -386.6]], [[241.5, -419], [241.2, -409], [240.8, -396.5]], [[220, -387], [220.2, -380], [220.4, -372]],
       [[309, -362], [309.2, -358], [309.4, -353]], [[341.5, -381.5], [341.7, -377], [341.9, -372.5]], [[295.6, -354.2], [295.7, -346], [295.9, -336.5]], [[231.3, -379.2], [231.3, -374], [231.3, -367]], [[350.7, -371.6], [350.7, -368]],
@@ -247,7 +248,7 @@ export const LIVING: Readonly<Record<string, readonly Living[]>> = {
   ],
   xumi: [
     // 亿万佛光自发流转: it wells up under the nine golden rings and runs down the mountain, now strong and now faint, and only gold answers.
-    ...([[2.6, 0.2, 11, 25], [1.2, 0.27, 7.3, 41]] as const).map(([strength, speed, every, source]): Patch => ({ kind: 'patch', look: 'swell', at: [-1927, 60], size: [430, 760], hue: [1, 0.7, 0.08], strength, speed, seed: source, surge: { every, source } })),
+    ...([[2.6, 0.2, 0], [1.2, 0.27, 4.2]] as const).map(([strength, speed, late]): Patch => ({ kind: 'patch', look: 'swell', at: [-1927, 60], size: [430, 760], hue: [1, 0.7, 0.08], strength, speed, seed: 25 + late, surge: { every: 9.2, source: 25, late } })),
     // 九重金轮
     ...[[48.1, -1926.6, 38.6, 0.101], [57.5, -1926.9, 33.2, 0.115], [67, -1926.9, 28.3, 0.122], [75.8, -1927.3, 23.6, 0.133], [84.1, -1927.4, 19, 0.137], [91.5, -1927.3, 15, 0.154], [98.1, -1927.5, 10.5, 0.168], [103.5, -1927.6, 6.4, 0.19], [107.7, -1927.5, 4.2, 0.18]].map(ring),
     // 雷霆锁链缠玄黑石塔
@@ -258,11 +259,11 @@ export const LIVING: Readonly<Record<string, readonly Living[]>> = {
     { ...vein(PAINTED_LINES.tianyuan, [1, 0.84, 0.68], [64, 640, 300, 170], 2.2), second: [1, 0.76, 0.52], loose: true, join: 60, halo: 40, body: 0.12 },
     { kind: 'storm', at: off('tianyuan'), radius: 380, hue: [0.7, 0.66, 1], every: 12, reach: [160, 420], forks: 9, strength: 1 },
   ],
-  // The dragon of light circles the palace: a wave runs through it from head to tail, its mane shimmers after it, and the crystal wall answers.
+  // The dragon of light circles the palace: a wave runs through it from head to tail, its mane shimmers and the crystal wall answers.
   heiyuan: [
     { ...vein(PAINTED_LINES.heiyuan, [0.62, 0.86, 1], [14, 0, 78, 46], 2.6), second: [0.14, 0.5, 1], onward: true, loose: true, halo: 7.5, body: 0.25, surge: { every: 10, source: 11 } },
-    { ...vein(PAINTED_LINES.heiyuanMane, [0.62, 0.86, 1], [9, 0, 60, 30], 2), second: [0.14, 0.5, 1], loose: true, halo: 6, surge: { every: 10, source: 11, late: 0.3 } },
-    { ...vein(PAINTED_LINES.heiyuanWall, [0.6, 0.88, 1], [4.4, 0, 34, 24], 2), second: [0.2, 0.62, 1], onward: true, halo: 6, body: 0.4, surge: { every: 10, source: 11, late: 0.6 } },
+    { ...vein(PAINTED_LINES.heiyuanMane, [0.62, 0.86, 1], [9, 0, 60, 30], 2), second: [0.14, 0.5, 1], loose: true, halo: 6, surge: { every: 10, source: 11 } },
+    { ...vein(PAINTED_LINES.heiyuanWall, [0.6, 0.88, 1], [4.4, 0, 34, 24], 2), second: [0.2, 0.62, 1], onward: true, halo: 6, body: 0.4, surge: { every: 10, source: 11 } },
   ],
   // Light climbs the stairs and the tower of glass, and spreads over its rings of walls.
   jingyue: [
@@ -279,7 +280,7 @@ export const LIVING: Readonly<Record<string, readonly Living[]>> = {
   wuse: [
     vein(PAINTED_LINES.wuse, GOLD, [3, 24, 14, 8]),
     breath([2690, -643], [70, 26], GOLD, 0.6, 1),
-    web([2646, -716], [112, 92], [1, 0.46, 0.44], 4.6, 29), web([2817, -677], [112, 96], [0.62, 0.86, 1], 4.1, 30), web([2768, -601], [100, 60], [0.62, 1, 0.88], 5.2, 31), web([2858, -728], [80, 50], [0.86, 0.92, 1], 5.8, 32),
+    web([2646, -716], [112, 92], [1, 0.46, 0.44], 0), web([2817, -677], [112, 96], [0.62, 0.86, 1], 1.8), web([2768, -601], [100, 60], [0.62, 1, 0.88], 0.9), web([2858, -728], [80, 50], [0.86, 0.92, 1], 2.7),
   ],
   // 主峰矿脉赤金裸露: it glows in its seams, and again and again a wave of light runs through the whole peak.
   wanyao: [
@@ -288,15 +289,15 @@ export const LIVING: Readonly<Record<string, readonly Living[]>> = {
   ],
   // 霞光万丈
   penglai: [{ ...vein(PAINTED_LINES.penglai, [1, 0.84, 0.6], [15, 62, 30, 17], 1.4), halo: 8 }],
-  // The pillars draw light out of the sea of blood, one after the other: it climbs in their red banners, seams and windows.
+  // The pillars draw light out of the sea of blood, two and two, one pair after the other: it climbs in their red banners, seams and windows.
   xuehai: [
-    ...PAINTED_LINES.xuehai.map(([[east, foot], , [, top]], index): Patch => ({ kind: 'patch', look: 'swell', at: [east, foot], size: [22, (top - foot) * 2.4], hue: [1, 0.17, 0.14], strength: 3.4, speed: 0.55, seed: index, surge: { every: 4.4, source: 42, late: index * 0.4 } })),
-    ...PAINTED_LINES.xuehai.map(([[east, foot], , [, top]], index) => cast([east, foot * 0.55 + top * 0.45], [32, (top - foot) * 1.6], [1, 0.3, 0.24], 1.7, { every: 4.4, source: 42, late: index * 0.4 + 0.4, fade: 0.8 })),
+    ...PAINTED_LINES.xuehai.map(([[east, foot], , [, top]], index): Patch => ({ kind: 'patch', look: 'swell', at: [east, foot], size: [22, (top - foot) * 2.4], hue: [1, 0.17, 0.14], strength: 3.4, speed: 0.55, seed: index, surge: { every: 6.5, source: 42, late: Math.floor(index / 2) * 0.55 } })),
+    ...PAINTED_LINES.xuehai.map(([[east, foot], , [, top]], index) => cast([east, foot * 0.55 + top * 0.45], [28, (top - foot) * 1.6], [1, 0.3, 0.24], 1.7, { every: 6.5, source: 42, late: (Math.floor(index / 2) + 1) * 0.55, fade: 0.8 })),
     breath([28, -1926], [12, 16], [1, 0.36, 0.2], 1, 1),
   ],
   // 随岩浆脉冲起伏: fire falls from the palace into the crater, and its lake answers in rings.
   taiyang: [
-    cast([-47.3, -2064], [96, 60], [1, 0.62, 0.3], 1, { every: 3.2, source: 15, late: 1.2 }),
+    cast([-47.3, -2064], [96, 60], [1, 0.62, 0.3], 1, { every: 3.2, source: 15, late: 1.1 }),
     jet([-47.3, -2073.5], [1.5, 30], [1, 0.72, 0.36], -20, { every: 3.2, source: 15 }),
     { kind: 'patch', look: 'swell', at: [-47.3, -2074.5], size: [58, 17], hue: [1, 0.68, 0.36], strength: 1.6, speed: 0.9, seed: 2, surge: { every: 3.2, source: 15, late: 1.1 } },
     breath([-47.3, -2012], [9, 11], [1, 0.72, 0.3], 1.2, 2),
@@ -316,10 +317,13 @@ export const LIVING: Readonly<Record<string, readonly Living[]>> = {
     { ...vein(PAINTED_LINES.galaxy, [0.72, 0.8, 1], [20, 104, 48, 17], 2.6), second: [0.3, 0.5, 1], halo: 7 },
     { kind: 'patch', look: 'twinkle', at: [-1552, -184], size: [170, 66], hue: [0.8, 0.88, 1], strength: 1.8, stars: PAINTED_STARS.jingxiang },
   ],
-  biyu: [[-57, 62, 18, 30], [-35, 70, 44, 46], [-18, 46, 78, 84], [17, 57, 26, 30], [71, 62, 34, 46], [46, 32, 26, 30]].map(([east, north, width, height], seed) => plume(off('biyu', east, north), width, height, seed + 1)),
+  // The great columns of steam are painted and rise by themselves; the thinnest gets some of its own.
+  biyu: [plume(off('biyu', 17, 57), 26, 30, 4)],
   // 金道横空: waves of light travel along all the golden roads to the palace.
   juntian: [
-    { ...vein(PAINTED_LINES.juntian, [1, 0.82, 0.36], [13, 74, 34, 30], 2.6), halo: 8 },
+    // Great lights travel to the palace from every side, far through the clouds.
+    { ...vein(PAINTED_LINES.juntian, [1, 0.86, 0.46], [17, 310, 110, 58], 1.5), halo: 20 },
+    { ...vein(PAINTED_LINES.juntianStair, [1, 0.82, 0.36], [3, 74, 34, 30], 2.6), halo: 3 },
     { kind: 'patch', look: 'swell', at: [742, 9712], size: [330, 110], hue: [1, 0.86, 0.5], strength: 1.4, speed: 0.4, seed: 7, surge: { every: 4.6, source: 16 } },
     { kind: 'birds', at: [743, 9696], radius: 142, squash: 0.17, count: 9, hue: [1, 0.99, 0.95], minutes: -1.7, size: 8 },
   ],
@@ -327,6 +331,8 @@ export const LIVING: Readonly<Record<string, readonly Living[]>> = {
   qinghua: [{ ...vein(PAINTED_LINES.qinghua, [1, 0.8, 0.36], [6, 86, 38, 30], 2), join: 7, halo: 5, body: 0.4 }],
   // 仙火熔岩长流不息
   yanji: [
+    // Three suns hang over the burning land.
+    ...([[788, 8164, 88], [-141, 8022, 91], [1683, 8021, 87]] as const).map(([east, north, radius], seed): Patch => ({ kind: 'patch', look: 'sun', at: [east, north], size: [radius * 3.2, radius * 3.2], hue: [1, 0.55, 0.14], strength: 0.5, seed })),
     { ...vein(PAINTED_LINES.yanji, LAVA, [4, 58, 24, 15], 2), halo: 4.5, body: 0.3 },
     { kind: 'fire', skyline: PAINTED_SKYLINE, height: 50, hue: [1, 0.52, 0.2], strength: 1, seed: 1 },
     breath([770, 7716], [150, 60], [1, 0.62, 0.24], 0.8, 2),
@@ -334,11 +340,12 @@ export const LIVING: Readonly<Record<string, readonly Living[]>> = {
   ],
   // A light climbs the blade, and the knot in it answers.
   taibai: [{ ...vein(PAINTED_LINES.taibai, [0.42, 0.68, 1], [8, 92, 30, 25], 1.9), halo: 9, body: 0.45 }, vein(PAINTED_LINES.taibaiKnot, [0.42, 0.68, 1], [2.4, 92, 30, 25], 2.6)],
-  // 幽蓝磷光
-  xuanming: [
-    fire([697, 10_948], [12, 26], CYAN, 1), fire([741, 10_956], [12, 22], CYAN, 2), fire([788, 11_004], [14, 24], CYAN, 3), fire([667, 10_876], [16, 26], CYAN, 4), fire([685, 10_840], [24, 36], CYAN, 5),
-    fire([715, 10_820], [16, 32], CYAN, 6), fire([752.5, 10_878], [8, 14], CYAN, 7), fire([708.7, 10_837], [8, 14], CYAN, 11), fire([766, 10_860], [8, 14], CYAN, 8), fire([807, 10_864], [16, 28], CYAN, 9), fire([928, 10_932], [8, 14], CYAN, 10),
-  ],
+  // 幽蓝磷光, each flame where it is painted, a few of them hanging in the air
+  xuanming: ([
+    [696.7, 10_950.4, 9, 19], [742, 10_957, 8, 14], [787.6, 11_005.3, 9, 16], [663.9, 10_882, 7, 15], [671.4, 10_876.5, 9, 21], [683.7, 10_844, 10, 19], [688.1, 10_854, 6, 16], [692.8, 10_839, 7, 14],
+    [715.3, 10_822, 12, 20], [708.4, 10_836, 6, 14], [753.1, 10_876.5, 6, 15], [766.9, 10_858.3, 6, 14], [757.1, 10_845.2, 6, 14], [764.9, 10_833.6, 7, 15], [736, 10_819, 6, 15], [807.3, 10_865.5, 9, 20],
+    [928.4, 10_931.6, 5, 11], [873.9, 10_948.2, 5, 9],
+  ] as const).map(([east, north, width, height], seed) => fire([east, north], [width, height], CYAN, seed)),
 };
 
 /** Every layer, with the air of each place over what lives there. */

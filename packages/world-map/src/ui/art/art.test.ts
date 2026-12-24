@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DISTANCES, LANDS, PLACES } from '@daoyuan/world-map/atlas';
-import { bareAround, FINEST_LEVEL, FRONTS, MOTION_WINDOWS, ORIGIN, SCROLL, TILE_UNITS, tileUrl } from './index';
+import { bareAround, FINEST_LEVEL, FRONTS, MOTION_WINDOWS, ORIGIN, SCROLL, squaresOver, TILE_UNITS, tileUrl, unhidden } from './index';
 import { PLACE_MOTES } from '../atmosphere';
 import { SITES, wandererAt } from './sites';
 
@@ -27,6 +27,24 @@ describe('the painting', () => {
     // The void in the wall of heaven has no form to look at more closely.
     const finest = id === 'tianyuan' ? 4 : FINEST_LEVEL;
     for (let level = 0; level <= finest; level += 1) expect(tileAt(level, east, north), `level ${level}`).toBeDefined();
+  });
+
+  it('leaves out the tiles that finer ones hide, and none that shows through', () => {
+    const [east, north] = SITES.shushan.view;
+    const ground = [east - 40, north - 30, east + 40, north + 30] as const;
+    const tiles = Array.from({ length: FINEST_LEVEL + 1 }, (_, level) => squaresOver(level, ground).map(({ key, column, row }) => {
+      const units = TILE_UNITS / 2 ** level;
+      return { key, level, units, west: ORIGIN.west + column * units, north: ORIGIN.north - row * units };
+    })).flat();
+    const levels = (shown: typeof tiles) => [...new Set(shown.map(({ level }) => level))];
+    expect(levels(unhidden(tiles, ground, () => true))).toEqual([FINEST_LEVEL]);
+    // While the finest level fades in, all of the one below it shows.
+    expect(levels(unhidden(tiles, ground, ({ level }) => level < FINEST_LEVEL))).toEqual([FINEST_LEVEL - 1, FINEST_LEVEL]);
+    // Under a hole every coarser tile is asked, but only the next one shows.
+    const missing = tiles.find(({ level }) => level === FINEST_LEVEL);
+    const holed = unhidden(tiles.filter((tile) => tile !== missing), ground, () => true);
+    expect(holed.filter(({ level }) => level < FINEST_LEVEL).map(({ level }) => level)).toContain(FINEST_LEVEL - 1);
+    expect(levels(holed)).not.toContain(FINEST_LEVEL - 2);
   });
 
   it('tells a tile on which side its level stops', () => {

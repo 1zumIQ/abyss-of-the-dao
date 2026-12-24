@@ -1,7 +1,7 @@
 import { createLifetime, type Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner } from '@daoyuan/effect-kit/run';
 import * as Effect from 'effect/Effect';
-import { bareAround, effectsUrl, FINEST_LEVEL, FRONTS, MOTION_WINDOWS, ORIGIN, seaUrl, SHEETS, TILE_OVERLAP, TILE_PIXELS, TILE_UNITS, tileUrl, wandererUrl } from './art/index';
+import { bareAround, effectsUrl, FINEST_LEVEL, FRONTS, MOTION_WINDOWS, ORIGIN, seaUrl, SHEETS, squaresOver, TILE_OVERLAP, TILE_PIXELS, TILE_UNITS, tileUrl, unhidden, wandererUrl } from './art/index';
 import { wandererAt } from './art/sites';
 import { BEACONS, EFFECTS, LAYERS } from './atmosphere';
 import type { View } from './camera';
@@ -132,8 +132,9 @@ export function createPainting(canvas: HTMLCanvasElement): Painting | null {
   const [maps, mapsTarget] = [MAPS.map((name) => ({ name, bound: texture(gl.CLAMP_TO_EDGE, gl.LINEAR) })), gl.createFramebuffer()];
   // What stands before water and mist is outlined to the pixel.
   const [front, frontTarget] = [texture(gl.CLAMP_TO_EDGE, gl.LINEAR), gl.createFramebuffer()];
-  // Mist is softer than all of them.
-  const [haze, hazeTarget] = [texture(gl.CLAMP_TO_EDGE, gl.LINEAR_MIPMAP_LINEAR), gl.createFramebuffer()];
+  // Mist is softer than all of them, and so is the way it heaves. Its thinnest traces keep their hue only in finer steps than eight bits have.
+  const fine = gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float');
+  const [haze, heaves, hazeTarget] = [texture(gl.CLAMP_TO_EDGE, gl.LINEAR_MIPMAP_LINEAR), texture(gl.CLAMP_TO_EDGE, gl.LINEAR), gl.createFramebuffer()];
   const living = createLivingLayers({ gl, grain, painting: scene, air: maps[MAPS.indexOf('air')].bound, front, living: LAYERS });
   let [width, height, ratio] = [1, 1, 1];
 
@@ -144,21 +145,22 @@ export function createPainting(canvas: HTMLCanvasElement): Painting | null {
   const failed = new Map<string, number>();
   let prepared: readonly Wanted[] = [];
 
-  /** The tiles a view shows, coarse to fine and each level from the north-west on, the order in which they hand over to each other. */
-  function tilesOf({ east, north, scale }: View): Tile[] {
-    const finest = Math.min(FINEST_LEVEL, Math.max(0, Math.floor(Math.log2((scale * ratio) / 0.08) + FADE_FROM)));
+  /** The ground a view shows. */
+  const groundOf = ({ east, north, scale }: View) => {
     const [halfWidth, halfHeight] = [width / 2 / ratio / scale, height / 2 / ratio / scale];
+    return [east - halfWidth, north - halfHeight, east + halfWidth, north + halfHeight] as const;
+  };
+
+  /** The tiles a view shows, coarse to fine and each level from the north-west on, the order in which they hand over to each other. */
+  function tilesOf(view: View): Tile[] {
+    const finest = Math.min(FINEST_LEVEL, Math.max(0, Math.floor(Math.log2((view.scale * ratio) / 0.08) + FADE_FROM)));
     const tiles: Tile[] = [];
     for (let level = 0; level <= finest; level += 1) {
       const units = TILE_UNITS / 2 ** level;
       const beyond = (units * TILE_OVERLAP) / TILE_PIXELS;
-      const column = (value: number) => Math.floor((value - ORIGIN.west) / units);
-      const row = (value: number) => Math.floor((ORIGIN.north - value) / units);
-      for (let j = row(north + halfHeight + beyond); j <= row(north - halfHeight - beyond); j += 1) {
-        for (let i = column(east - halfWidth - beyond); i <= column(east + halfWidth + beyond); i += 1) {
-          const url = tileUrl(level, i, j);
-          if (url) tiles.push({ key: `${level}/${i}/${j}`, level, west: ORIGIN.west + i * units - beyond, north: ORIGIN.north - j * units + beyond, units: units + 2 * beyond, bare: bareAround(level, i, j), url });
-        }
+      for (const { key, column, row } of squaresOver(level, groundOf(view))) {
+        const url = tileUrl(level, column, row);
+        if (url) tiles.push({ key, level, west: ORIGIN.west + column * units - beyond, north: ORIGIN.north - row * units + beyond, units: units + 2 * beyond, bare: bareAround(level, column, row), url });
       }
     }
     return tiles;
@@ -244,15 +246,16 @@ export function createPainting(canvas: HTMLCanvasElement): Painting | null {
       [width, height] = [Math.max(1, Math.round(cssWidth * ratio)), Math.max(1, Math.round(cssHeight * ratio))];
       canvas.width = width;
       canvas.height = height;
-      const attach = (picture: WebGLTexture, frame: WebGLFramebuffer, index: number, w: number, h: number, grey = false) => {
+      const attach = (picture: WebGLTexture, frame: WebGLFramebuffer, index: number, w: number, h: number, format: 'colour' | 'grey' | 'fine' = 'colour') => {
         gl.bindTexture(gl.TEXTURE_2D, picture);
-        gl.texImage2D(gl.TEXTURE_2D, 0, grey ? gl.R8 : gl.RGBA8, w, h, 0, grey ? gl.RED : gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.texImage2D(gl.TEXTURE_2D, 0, format === 'grey' ? gl.R8 : format === 'fine' && fine ? gl.RGBA16F : gl.RGBA8, w, h, 0, format === 'grey' ? gl.RED : gl.RGBA, format === 'fine' && fine ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
         gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + index, gl.TEXTURE_2D, picture, 0);
       };
       attach(scene, target, 0, width, height);
-      attach(front, frontTarget, 0, width, height, true);
-      attach(haze, hazeTarget, 0, Math.ceil(width / 4), Math.ceil(height / 4));
+      attach(front, frontTarget, 0, width, height, 'grey');
+      for (const [index, picture] of [haze, heaves].entries()) attach(picture, hazeTarget, index, Math.ceil(width / 4), Math.ceil(height / 4), 'fine');
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
       for (const [index, { bound }] of maps.entries()) attach(bound, mapsTarget, index, Math.ceil(width / 2), Math.ceil(height / 2));
       gl.drawBuffers(maps.map((_, index) => gl.COLOR_ATTACHMENT0 + index));
     },
@@ -281,14 +284,16 @@ export function createPainting(canvas: HTMLCanvasElement): Painting | null {
       tileProgram.use();
       gl.uniform1i(tileProgram.at('picture'), 0);
       gl.uniform1f(tileProgram.at('overlap'), TILE_OVERLAP / TILE_PIXELS);
-      for (const tile of tiles) {
+      const present = tiles.flatMap((tile) => {
         const paint = loaded.get(tile.key);
-        if (!paint) continue;
+        if (!paint) return [];
         paint.used = now;
         const opacity = smooth((now - paint.since) / 280) * (tile.level === 0 ? 1 : smooth((level - tile.level + FADE_FROM) / 0.5));
-        if (opacity <= 0) continue;
-        gl.bindTexture(gl.TEXTURE_2D, paint.texture);
-        gl.uniform1f(tileProgram.at('opacity'), opacity);
+        return opacity > 0 ? [{ ...tile, texture: paint.texture, opacity }] : [];
+      });
+      for (const tile of unhidden(present, groundOf(view), ({ opacity, bare }) => opacity === 1 && bare === 0)) {
+        gl.bindTexture(gl.TEXTURE_2D, tile.texture);
+        gl.uniform1f(tileProgram.at('opacity'), tile.opacity);
         gl.uniform1i(tileProgram.at('bare'), tile.bare);
         // Rows run south and textures run down, so the tile is drawn from its north edge.
         quad(tileProgram, x(tile.west), y(tile.north), tile.units * pixelScale, -tile.units * pixelScale);
@@ -355,7 +360,7 @@ export function createPainting(canvas: HTMLCanvasElement): Painting | null {
       const look = (used: Program) => {
         used.use();
         gl.uniform4f(used.at('area'), -1, -1, 2, 2);
-        for (const [unit, [name, bound]] of ([['scene', scene], ['where', where], ['sea', sea], ['grainMap', grain], ['front', front], ...maps.map(({ name, bound }) => [name, bound] as const), ['haze', haze]] as const).entries()) {
+        for (const [unit, [name, bound]] of ([['scene', scene], ['where', where], ['sea', sea], ['grainMap', grain], ['front', front], ...maps.map(({ name, bound }) => [name, bound] as const), ['heaves', heaves], ['haze', haze]] as const).entries()) {
           gl.activeTexture(gl.TEXTURE0 + unit);
           gl.bindTexture(gl.TEXTURE_2D, bound);
           gl.uniform1i(used.at(name), unit);
@@ -363,6 +368,8 @@ export function createPainting(canvas: HTMLCanvasElement): Painting | null {
         gl.uniform2f(used.at('pixels'), width, height);
         gl.uniform3f(used.at('camera'), view.east, view.north, 1 / pixelScale);
         gl.uniform1f(used.at('level'), level);
+        gl.uniform1f(used.at('time'), clock);
+        gl.uniform1f(used.at('ratio'), ratio);
       };
       gl.bindFramebuffer(gl.FRAMEBUFFER, hazeTarget);
       gl.viewport(0, 0, Math.ceil(width / 4), Math.ceil(height / 4));
@@ -376,8 +383,6 @@ export function createPainting(canvas: HTMLCanvasElement): Painting | null {
       const speed = lastScale > 0 && seconds > 0 ? Math.abs(Math.log2(view.scale / lastScale)) / seconds : 0;
       lastScale = view.scale;
       rush += (Math.min(1, speed / 3) - rush) * Math.min(1, seconds * 5);
-      gl.uniform1f(sceneProgram.at('time'), clock);
-      gl.uniform1f(sceneProgram.at('ratio'), ratio);
       gl.uniform1f(sceneProgram.at('rush'), still ? 0 : rush);
       gl.uniform1f(sceneProgram.at('alive'), still ? 0 : 1);
       const shown = EFFECTS.map((effect) => ({ effect, px: x(effect.at[0]), py: y(effect.at[1]), radius: effect.radius * pixelScale }))

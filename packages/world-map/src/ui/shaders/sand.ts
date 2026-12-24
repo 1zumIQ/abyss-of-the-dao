@@ -72,14 +72,15 @@ vec3 blown(vec3 c, vec2 way, float much, float pace) {
   // A front runs over the land every ten seconds or so.
   float gust = smoothstep(.49, .67, stream(ground * vec2(1., 1.5), 2300., vec2(.078, .008)).r) * calmed, lip = smoothstep(.18, .32, pace);
   // Where there is most of it, it is in the air already, unless it is about to fall.
-  if (known > .01) c *= 1. + combed(way, vec2(300., 26.), 46.) * mix(min(much, 1. - much) * (.14 + .40 * gust), .55 * much, lip);
+  if (known > .01) c *= 1. + known * combed(way, vec2(300., 26.), 46.) * mix(min(much, 1. - much) * (.14 + .40 * gust), .55 * much, lip);
   // Between two gusts the ground lies clear and a little deeper.
   c *= 1. - .09 * min(much * 3., 1.) * (1. - gust);
   float smoke = gust * smoothstep(.04, .60, much) * (1. - lip);
   if (smoke <= .01) return c;
   vec3 around = textureLod(scene, at, 5.).rgb;
   // From afar all of it goes with the wind, and one noise is enough.
-  float torn = known > .01 ? smoothstep(-.20, .30, combed(way, vec2(560., 130.), 210.)) * (1. + .9 * combed(way, vec2(260., 34.), 290.)) : smoothstep(.30, .80, grain(ground * vec2(.23, 1.), 130., vec2(-.37 * wind, 0.) * time).g);
+  float torn = known < .99 ? smoothstep(.30, .80, grain(ground * vec2(.23, 1.), 130., vec2(-.37 * wind, 0.) * time).g) : 0.;
+  if (known > .01) torn = mix(torn, smoothstep(-.20, .30, combed(way, vec2(560., 130.), 210.)) * (1. + .9 * combed(way, vec2(260., 34.), 290.)), known);
   return mix(c, 1. - (1. - around) * (1. - around * .9), smoke * (.07 + .58 * torn));
 }
 

@@ -7,6 +7,8 @@ export type Surge = Readonly<{
   every: number;
   source: number;
   late?: number;
+  /** It answers only one of so many. */
+  each?: number;
   /** Seconds until what it lit has died down to a third. */
   fade?: number;
 }>;
@@ -139,7 +141,7 @@ export type Patch = Readonly<{
    * throws on what is around it, a `swell` is a wave of light that wakes all paint of one colour on its way outward, and a
    * `sign` lights up where it is written.
    */
-  look: 'flame' | 'plume' | 'column' | 'ripples' | 'twinkle' | 'glow' | 'burn' | 'jet' | 'cast' | 'swell' | 'sign';
+  look: 'flame' | 'plume' | 'column' | 'ripples' | 'twinkle' | 'glow' | 'burn' | 'jet' | 'cast' | 'swell' | 'sign' | 'sun';
   at: Point;
   size: readonly [width: number, height: number];
   hue: Hue;
@@ -255,11 +257,11 @@ export function wander(beats: number, ...keys: readonly number[]): number {
 }
 
 /** Seconds since a source last sent out light, or so many times `before` that, and how strongly it did. */
-export function surgeAt({ every, source, late = 0 }: Surge, clock: number, before = 0): Readonly<{ since: number; power: number }> {
+export function surgeAt({ every, source, late = 0, each = 1 }: Surge, clock: number, before = 0): Readonly<{ since: number; power: number }> {
   const now = clock - late;
   const start = (beat: number) => (beat + 0.4 * chance(source, beat, 31)) * every;
-  const latest = Math.floor(now / every);
-  const beat = (start(latest) > now ? latest - 1 : latest) - before;
+  const latest = Math.floor(now / every / each) * each;
+  const beat = (start(latest) > now ? latest - each : latest) - before * each;
   return { since: now - start(beat), power: 0.7 + 0.3 * chance(source, beat, 32) };
 }
 
@@ -390,7 +392,7 @@ export function turnsAt({ turns, every }: Flight, clock: number): readonly Reado
   });
 }
 
-const LYING: ReadonlySet<Patch['look']> = new Set(['ripples', 'twinkle', 'glow', 'cast', 'swell', 'sign']);
+const LYING: ReadonlySet<Patch['look']> = new Set(['ripples', 'twinkle', 'glow', 'cast', 'swell', 'sign', 'sun']);
 /** Whether a patch lies around its spot instead of standing on it. */
 export const lies = ({ look }: Patch) => LYING.has(look);
 

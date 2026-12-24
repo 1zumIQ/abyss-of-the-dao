@@ -89,8 +89,8 @@ stay consistent through a zoom):
    as it was.
 8. Nothing was painted for the animation. What moves by itself was cut out of the finished painting,
    exactly along its outline, by a segmentation model that runs locally, and the ground behind it was
-   continued from its surroundings: beasts, boats, banners, bells, floating land. The wheels of 万法宗
-   were rebuilt from their own sharpest sector, so that their teeth and spokes come round evenly.
+   continued from its surroundings: beasts, boats, banners, bells, hanging lamps, floating land. Of the
+   wheels of 万法宗 only rim and teeth turn, rebuilt from their own sharpest sector.
 9. Everything else that is alive is marked in maps. A small classifier on the features of the same
    model tells water, mist, leaves, lamps and stone apart. Streams follow from one table of springs
    and mouths for the whole world: Laplace's equation between the banks gives the way of the water,
@@ -109,7 +109,8 @@ exist where their level has paint of its own. They decide how far each spot can 
 
 ## How it is drawn
 
-`painting.ts` draws the tiles with WebGL 2 and passes them through one scene shader. `labels.ts`
+`painting.ts` draws the tiles with WebGL 2, leaves out those that finer ones hide, and passes them
+through one scene shader. `labels.ts`
 finds room for every name, so the whole-world view shows the small places too. Without WebGL 2
 the names, marks and index still work, on a dark ground. The artwork loads when a reader opens
 the map, tile by tile. Each tile is compressed on its own, so its tone never quite meets its
@@ -128,10 +129,12 @@ still while mist passes before it.
   `sea.webp` how far the coast is.
 - **Outlines.** The maps are coarser than the paint. `art/fronts` therefore outlines, as finely as the paint,
   what stands before water and mist in a place: eaves, chains, posts, boats. No effect touches what stands
-  there. A place without such a picture relies on its maps.
+  there. Between the places the maps have to do.
 - **Scene.** `shaders/scene.ts` calls one part after the other for every pixel: `movement.ts` the
   wind, `water.ts`, `sand.ts`, `light.ts` with lamps and glints, and `air.ts` with mist, clouds, the
-  aurora and the wall of heaven. Patterns are tied to the ground, so nothing swims under the camera.
+  aurora and the wall of heaven. A small pass before it gathers the mist without what stands in it, so
+  that thin mist keeps its colour beside towers. Patterns are tied to the ground, so nothing swims under
+  the camera.
 - **Cut-outs.** `art/cutouts` holds one sheet for each place. `movement.ts` says where a piece is at a
   moment and `cutouts.ts` paints it over the tiles before the scene is drawn, so water, mist and light
   lie over it. It also writes its outline into the maps and outlines, wherever it is by then.
@@ -139,8 +142,8 @@ still while mist passes before it.
   call for it. `living.ts` describes the kinds and `living-layers.ts` draws them. Most of them change
   the paint: light runs through painted strands, painted rings turn, painted fire licks.
   `painted-light.ts` holds the lines they follow, traced from the painting. `ways.ts` holds the paths of
-  what flies, and how near it is, so that it passes behind a tower or before it. `storm.ts` gives every
-  storm a schedule of its own.
+  what flies, and how near it is, so that it passes behind a tower or before it. `storm.ts` holds one
+  timetable for the storms of the whole map, so that no view ever flashes more than twice in a second.
 
 Everything follows from one clock, and nothing is kept between frames. For a reader who asks for
 less motion the clock stands still.

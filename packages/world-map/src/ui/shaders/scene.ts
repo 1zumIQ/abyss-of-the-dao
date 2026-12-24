@@ -1,19 +1,18 @@
 import { AIR, MIST } from './air';
 import { LIGHT } from './light';
-import { MOVEMENT } from './movement';
+import { MOVEMENT, WIND } from './movement';
 import { SAND } from './sand';
 import { MAPS } from './tiles';
 import { WATER } from './water';
 
 /** What every part of the scene reads: the painting as it lies on the screen, the maps that say what may move in it, and the clock. */
 const GROUND = `
-uniform sampler2D scene, where, grainMap, front, haze, ${MAPS.join(', ')};
+uniform sampler2D scene, where, grainMap, front, haze, heaves, ${MAPS.join(', ')};
 uniform vec2 pixels;
 uniform vec3 camera;          // east, north, 亿里 per pixel
 uniform float level, time, ratio, rush;
 uniform float alive;          // 0 for a reader who wants nothing to move
 in vec2 at;
-out vec4 color;
 
 const vec4 SCROLL = vec4(-5660., -6522., 7140., 12678.);
 const vec3 LUMA = vec3(.299, .587, .114);
@@ -38,12 +37,15 @@ float within(vec2 offset) {
 /** How far something solid stands at a spot, before water, mist and spray: an eave, a chain, a post, a boat. It is outlined to the pixel, the maps are not. */
 float stands(vec2 offset) { return texture(front, here + offset / pixels).r; }
 
+float windOver(vec2 ground);
 /** Tells where a pixel lies, which spot of the painting it shows and what is known of it. */
 void locate(vec2 spot) {
   here = spot;
   there = texture(where, (ground - SCROLL.xw) / (SCROLL.zy - SCROLL.xw)).rgb;
   known = texture(motion, here).a;
   heaven = smoothstep(6350., 7050., ground.y);
+  wind = sign(windOver(ground));
+  calmed = smoothstep(0., 1., abs(windOver(ground)));
 }
 
 /** Noise fixed to the ground whose grain stays the same size on screen at every zoom. */
@@ -57,11 +59,13 @@ vec3 gleam(vec3 c) { return mix(c / max(max(c.r, c.g), max(c.b, .05)), vec3(1.),
 
 /**
  * The mist alone, weighed by how much of it hangs at a spot and freed of all that stands in it: so it may drift, and lend
- * its colour, without anything solid coming along. A pixel stands for sixteen of the scene.
+ * its colour, without anything solid coming along; and how it heaves. A pixel stands for sixteen of the scene.
  */
 export const HAZE = `#version 300 es
 precision highp float;
-${GROUND}${MIST}
+${GROUND}${WIND}${MIST}
+layout(location = 0) out vec4 mist;
+layout(location = 1) out vec4 heave;
 void main() {
   px = at * pixels;
   ground = camera.xy + (px - .5 * pixels) * camera.z;
@@ -74,7 +78,8 @@ void main() {
     // Mist is soft: what stands out from its surroundings is a blade or a branch in it.
     free += vec4(c, 1.) * (1. - stands(spot)) * (1. - smoothstep(.06, .14, distance(c, around))) * .25;
   }
-  color = free * misty(4.);
+  mist = free * misty(4.);
+  heave = heaving() * .5 + .5;
 }`;
 
 /**
@@ -85,14 +90,13 @@ void main() {
 export const SCENE = `#version 300 es
 precision highp float;
 ${GROUND}${MOVEMENT}${WATER}${MIST}${AIR}${SAND}${LIGHT}
+out vec4 color;
 void main() {
   px = at * pixels;
   ground = camera.xy + (px - .5 * pixels) * camera.z;
   locate(at - bent() / pixels);
   float far = distance(ground, vec2(740., -122.));
   wall = smoothstep(5150., 5500., far) * (1. - smoothstep(6250., 6650., far)) * (1. - heaven);
-  wind = sign(windOver(ground));
-  calmed = smoothstep(0., 1., abs(windOver(ground)));
   vec3 c = rolling();
   hot = smoothstep(.20, .52, c.r - c.b) * smoothstep(.40, .82, c.r);
   c = rustle(c);

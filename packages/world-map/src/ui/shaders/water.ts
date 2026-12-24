@@ -8,6 +8,8 @@ const vec3 SEAS = vec3(-5660., 6278., 12800.);
 
 /** Seconds a sample travels before another takes its place, and its speed at full pace in CSS pixels a second. */
 const float SPAN = 1.7, PACE = 84.;
+/** CSS pixels of an 亿里 at the closest zoom. */
+const float CLOSEST = 10.24;
 
 /** Way and pace of the paint, how far it moves at all and how far it is water, from what the map holds. */
 vec4 course(vec4 m) {
@@ -46,84 +48,100 @@ float kin(vec2 way, vec2 offset) {
   vec4 map = texture(motion, here + offset / pixels), from = course(map);
   return within(offset) * open(offset) * smoothstep(.1, .9, from.z) * smoothstep(.2, .7, dot(way, from.xy) / max(dot(way, way), dot(from.xy, from.xy))) * min(1., (inner(map) + .02) / max(inner(lies.map), .1));
 }
+/** A way along the stream follows its bend, so that a line of the paint stays the line it is. */
+vec2 round_(vec2 way) {
+  vec4 half_ = flowing(way * .5);
+  float turned = dot(half_.xy, way) < 0. ? -1. : 1.;
+  return mix(way, length(way) * turned * half_.xy / max(length(half_.xy), .01), half_.z * step(.05, length(half_.xy)));
+}
 /** 0 for a sample of rock, moss or lamps on its way over water that is not as warm. */
 float hue(vec3 from, vec3 own) { return smoothstep(.05, 0., max(from.r - from.b, 0.) - max(own.r - own.b, 0.)); }
-/** Threads of light that run along a stream, from -.5 to .5, new ones each time a sample starts afresh. In a fall they come down in two sheets, the nearer one faster. */
-float threads(vec2 way, vec2 back, vec2 on, float turn, float share, float falls) {
-  float run = 0., fall = 0.;
-  if (falls < .99) {
-    for (int i = 0; i < 2; i++) {
-      vec2 along = way * (float(i) - .5) * 20. * ratio;
-      run += mix(grain(ground + (along + back) * camera.z, 78., vec2(.37, .61) * floor(turn)).r, grain(ground + (along + on) * camera.z, 78., vec2(.37, .61) * floor(turn + .5) + .19).r, share);
-    }
-    run = run * .5 - .5;
+/** 0 for a sample of the crust on its way over glowing lava. */
+float glows(vec3 from, vec3 own) { return smoothstep(.12, .03, dot(own - from, LUMA)); }
+/** Threads of light that run along a stream, from -.5 to .5, new ones each time a sample starts afresh. */
+float threads(vec2 way, vec2 back, vec2 on, float turn, float share) {
+  float run = 0.;
+  for (int i = 0; i < 2; i++) {
+    vec2 along = way * (float(i) - .5) * 20. * ratio;
+    run += mix(grain(ground + (along + back) * camera.z, 78., vec2(.37, .61) * floor(turn)).r, grain(ground + (along + on) * camera.z, 78., vec2(.37, .61) * floor(turn + .5) + .19).r, share);
   }
-  if (falls > .01) {
-    vec2 slim = ground * vec2(1., .15);
-    fall = grain(slim, 105., vec2(0., .12) * time).r * .55 + grain(slim * vec2(1.7, 1.2), 120., vec2(.41, .19) * time).g * .45 - .5;
-  }
-  return mix(run, fall * 1.3, falls);
+  return run * .5 - .5;
+}
+/**
+ * A fall is a veil of many fine threads. Its paint stays where it is, so nothing tears at a lip, on a ledge or in the mist it goes
+ * down in: only light runs down in it, in long runs that overtake each other and in threads finer than the painted ones.
+ */
+vec3 falling(vec3 c, float much) {
+  // It lies on water painted lighter than what is around it, the more the plainer that stands out: not on the rock or
+  // the mist between, not on a pale stone, and it ends softly where the map does.
+  vec3 own = paint(vec2(0.)), low = textureLod(scene, here, 5.5 + log2(ratio)).rgb;
+  float light = dot(c, LUMA), stands_out = dot(own - low, LUMA), thread = dot(own - textureLod(scene, here, 3.5 + log2(ratio)).rgb, LUMA);
+  float veil = smoothstep(-.08, .12, thread) * max(smoothstep(.02, .15, stands_out), smoothstep(.01, .07, thread)) * hue(own, low) * smoothstep(.30, .42, 1. - lies.map.b * 2.);
+  float runs = grain(ground * vec2(1., .14), 110., vec2(0., .16) * time).r * .5 + grain(ground * vec2(1.6, .18), 130., vec2(.41, .30) * time).g * .5 - .5;
+  float threads_ = grain(ground * vec2(2.4, .16), 74., vec2(.17, .62) * time).b - .5;
+  float gain = clamp(runs * 2.1 + threads_ * 1.8, -.55, .6) * much * veil;
+  return c * (1. + min(gain, 0.) * smoothstep(.10, .25, stands_out) * vec3(.62, .52, .44)) + c * (1. - light) * max(gain, 0.) * 1.5;
 }
 
 /**
- * Falls fall, rivers and lava run, mist drifts and whirls turn: two samples of the paint travel
- * along the stream and take turns, so it moves for ever and never leaves its place.
+ * Rivers and lava run, mist drifts and whirls turn: two samples of the paint travel along the stream
+ * and take turns, so it moves for ever and never leaves its place. A fall is lit instead.
  */
 vec3 streams(vec3 c, vec4 m) {
   lies = waterHere(m);
-  float pace = length(m.xy);
-  float moves = m.z * lies.bare;
+  float pace = length(m.xy), liquid = m.w / max(m.z, .01);  // 1 on water, up to its very edge; 0 on lava and cloud
+  // Lava and cloud stand still along their rims, which lie on rock.
+  float moves = m.z * lies.bare * mix(smoothstep(.2, .8, lies.map.b * 2. - 1.), 1., liquid);
   if (pace <= .02 || moves <= .01) return c;
-  float room = lies.room, liquid = m.w / m.z;             // 1 on water, up to its very edge; 0 on lava and mist
-  float falls = smoothstep(.52, .7, pace) * smoothstep(.5, .85, -m.y / pace) * (1. - lies.wide) * liquid;
-  // A fall comes down in strands, each with its own beat. Its paint stands upright already and hardly
-  // needs to travel: what falls is the light on it.
-  vec2 strand = falls > .01 ? grain(vec2(ground.x, ground.y * .05), 150., vec2(0.)).rg : vec2(0.);
-  float reach = PACE * SPAN * ratio * exp2((min(level, 7.) - 6.6) * .6), far = reach * mix(1., .22 + .24 * strand.g, falls);
+  float room = lies.room;
+  float falls = smoothstep(.46, .60, pace) * (1. - lies.wide) * liquid;
+  if (falls > .01) c = falling(c, falls * moves);
+  moves *= 1. - falls;
+  if (moves <= .01) return c;
+  float reach = PACE * SPAN * ratio * exp2((min(level, 7.) - 6.6) * .6);
   // Places far apart change samples at different moments, so the change never shows as a beat. Close
   // neighbours must agree, or the paint between them would be stretched.
-  float turn = time / SPAN + dot(ground, vec2(.0011, .0007)) + falls * strand.r * .8;
+  float turn = time / SPAN + dot(ground, vec2(.0011, .0007));
   float a = fract(turn), b = fract(turn + .5), share = abs(1. - 2. * a);
   // Every sample sets out from another spot, or the stream would show the same picture again and again.
   vec2 off = (fract(sin(vec2(floor(turn), floor(turn + .5) + .5) * 12.9898) * 43758.5453) - .5) * .7 - .5;
-  vec2 back = -m.xy * (a + off.x), on = -m.xy * (b + off.y);
-  // Where the pace changes within a few pixels, as at the foot of a fall, a sample would be squeezed into a line.
+  vec2 back = round_(-m.xy * (a + off.x) * reach), on = round_(-m.xy * (b + off.y) * reach);
+  // Where the pace changes within a few pixels, as at the lip of a fall, a sample would be squeezed into a line.
   float step_ = 3. * ratio;
   vec4 change = vec4(texture(motion, here + vec2(step_, 0.) / pixels).rg, texture(motion, here + vec2(0., step_) / pixels).rg) - lies.map.rgrg;
-  float torn = length(change) * 2. / step_ * far;
+  float torn = length(change) * 2. / step_ * reach;
   // A sample from outside the stream counts for nothing, so banks and halls are never dragged along.
-  // Light and shade belong to the place, and only the grain of the paint travels. So the dark under a bridge
-  // stays there, and bright water is never laid over mist or the brown of the lip over a fall.
-  float broad = 3.5 + log2(ratio);
-  vec3 low = textureLod(scene, here, broad).rgb, first = paint(back * far), second = paint(on * far);
-  float one = (1. - share) * kin(m.xy, back * far) * smoothstep(.8, .3, torn * abs(a + off.x)) * hue(first, c);
-  float two = share * kin(m.xy, on * far) * smoothstep(.8, .3, torn * abs(b + off.y)) * hue(second, c);
+  // Light and shade belong to the place, and only the grain of the paint travels: so the dark under a bridge stays there.
+  // Close to a bank it is measured in a smaller circle, or the bank itself would darken the water.
+  float broad = mix(3.5, min(3.5, log2(max(room, 1.)) + .5), liquid) + log2(ratio);
+  vec3 low = textureLod(scene, here, broad).rgb, own = paint(vec2(0.)), first = paint(back), second = paint(on);
+  float one = (1. - share) * kin(m.xy, back) * smoothstep(.8, .3, torn * abs(a + off.x)) * mix(glows(first, own), hue(first, own), liquid);
+  float two = share * kin(m.xy, on) * smoothstep(.8, .3, torn * abs(b + off.y)) * mix(glows(second, own), hue(second, own), liquid);
   // Where a stream ends one of them is missing, and the paint that stays takes its turn.
   float rest = .05 + .8 * (1. - one - two);
   vec3 parts = vec3(one, two, rest) / (one + two + rest);
-  first -= textureLod(scene, here + back * far / pixels, broad).rgb;
-  second -= textureLod(scene, here + on * far / pixels, broad).rgb;
-  vec3 moved = first * parts.x + second * parts.y + (c - low) * parts.z;
+  first -= textureLod(scene, here + back / pixels, broad).rgb;
+  second -= textureLod(scene, here + on / pixels, broad).rgb;
+  own -= low;
+  vec3 moved = first * parts.x + second * parts.y + own * parts.z;
   // Laid over each other the samples are flatter than one alone, which would show as breathing.
-  moved = max(low + moved * mix(1., 1. / length(parts), .6 * (1. - falls) * (1. - .8 * hot)), 0.);
-  c = mix(c, moved, moves);
+  // What others have moved here already, such as mist, stays.
+  c = max(c + (moved * mix(1., 1. / length(parts), .6 * (1. - .8 * hot)) - own) * moves, 0.);
 
   // Threads of light run along with it, but not on a sea, which is too wide for them and keeps the light of open water while it turns.
-  float river = smoothstep(.10, .45, pace) * (1. - lies.wide), lava = hot * (1. - liquid);
+  float river = smoothstep(.10, .45, pace) * (1. - max(lies.wide, smoothstep(2., 8., lies.coast * camera.z * ratio))), lava = hot * (1. - liquid);
   // From afar a river is a few pixels wide, and all of it is lit.
-  float bank = mix(.8, 7., smoothstep(2.4, 5.2, level)), stream = max(max(river, falls) * liquid * smoothstep(0., bank, room), lava * .7) * moves;
+  float bank = mix(.8, 7., smoothstep(2.4, 5.2, level)), stream = max(river * liquid * smoothstep(0., bank, room), lava * .7) * moves;
   if (stream <= .01) return c;
-  // The light of a fall runs down its painted strands, not over the mist and the rock between them.
-  float light = dot(c, LUMA), stroke = light - dot(low, LUMA), strands = mix(1., .15 + .85 * smoothstep(-.02, .05, stroke), falls);
-  float thread = threads(m.xy / pace, back * reach, on * reach, turn, share, falls) * strands, water = stream * (1. - lava) * mix(1.6, 1., smoothstep(2.4, 5.2, level));
-  float gain = thread * stream * mix(.55, .9, falls), heat = thread * stream * 2.6;
+  float light = dot(c, LUMA), thread = threads(m.xy / pace, back, on, turn, share), water = stream * (1. - lava) * mix(1.6, 1., smoothstep(2.4, 5.2, level));
+  float gain = thread * stream * .55, heat = thread * stream * 2.6;
   // What is bright already gains little, so that mist and foam never burn out. Fire glows up in its own colour and cools to a dark red.
   vec3 lit = c * (1. + min(gain, 0.)) + c * 1.4 * (1. - c) * max(gain, 0.);
-  vec3 burns = heat < 0. ? c * mix(vec3(1.), vec3(.62, .30, .22), min(-heat, 1.)) : 1. - (1. - c) * (1. - vec3(.80, .34, .07) * light * min(heat, 1.));
+  vec3 burns = heat < 0. ? c * mix(vec3(1.), vec3(.86, .40, .25), min(-heat, 1.)) : 1. - (1. - c) * (1. - vec3(.80, .34, .07) * light * min(heat, 1.));
   c = mix(lit, burns, lava);
-  c += gleam(c) * (1. - light) * smoothstep(.03, .28, thread) * water * mix(.12, .38 * smoothstep(.15, .5, light), falls);
+  c += gleam(c) * (1. - light) * smoothstep(.03, .28, thread) * water * .12;
   // Close up the foam that is painted where a river brushes its banks and the rocks in it comes and goes.
-  return c + gleam(c) * (1. - light) * smoothstep(0., .06, stroke) * smoothstep(9., 3., room) * smoothstep(.02, .2, thread) * water * (1. - falls) * smoothstep(5., 6.4, level) * .2;
+  return c + gleam(c) * (1. - light) * smoothstep(0., .06, light - dot(low, LUMA)) * smoothstep(9., 3., room) * smoothstep(.02, .2, thread) * water * smoothstep(5., 6.4, level) * .2;
 }
 
 /** Where a fall breaks, white mist churns, rises and drifts off. */
@@ -162,12 +180,12 @@ float ringing(float r, float age) {
   return sin(behind * (.34 + .006 * behind)) * exp(-behind * .055) * smoothstep(0., 3., behind) * smoothstep(4.6, 1., age) * smoothstep(0., .2, age);
 }
 /** Where a fish rose or a drop fell: the slope of its rings, and how bright they are. */
-vec3 rings(vec2 p, vec2 cell, float beat, float grow) {
+vec3 rings(vec2 p, vec2 cell, float beat) {
   vec2 id = floor(p / cell);
   float turn = time / beat + chances(id, 0.).x * 7., age = fract(turn) * beat;
   vec3 h = chances(id, floor(turn) + 1.);
   if (h.z < .5 || age > 4.6) return vec3(0.);
-  vec2 d = (p - (id + .5 + (h.xy - .5) * .3) * cell) * grow * vec2(1., 2.);
+  vec2 d = (p - (id + .5 + (h.xy - .5) * .3) * cell) * vec2(1., 2.);
   float r = length(d);
   return vec3(d / max(r, 1.), 1.) * ringing(r, age);
 }
@@ -176,8 +194,8 @@ vec3 rocking() {
   vec3 sum = vec3(0.);
   for (int i = 0; i < 12; i++) {
     if (resting[i].z <= 0.) break;
-    vec2 d = (px - resting[i].xy) / ratio;
-    float half_ = resting[i].z / ratio;
+    vec2 d = (px - resting[i].xy) * camera.z * CLOSEST;
+    float half_ = resting[i].z * camera.z * CLOSEST;
     d = vec2(sign(d.x) * max(abs(d.x) - half_ * .8, 0.), d.y * 2.);
     float r = length(d);
     if (r > 90.) continue;
@@ -221,23 +239,25 @@ Surface surface(vec2 p) {
 }
 
 /**
- * Swell rolls in along the coast, closer and closer together, rises here and there into a crest, breaks
- * at the foot of the rock and draws back; the fronts pass by a single rock, the foam does not; no wave is like the next. How bright its crests are, and its foam.
+ * Surf: how much foam there is. Here and there a wave runs up the foot of the rock, breaks into lace and draws back, while the water
+ * beside it lies calm. No stretch of a coast has its waves when the next has them, so nowhere do they draw the line of it.
  */
-vec2 surf(float room, float coast, vec4 torn, vec4 lace, float own) {
-  float crest = 0., foam = 0.;
+float surf(float room, vec4 torn, vec4 lace) {
+  float foam = 0.;
   for (int i = 0; i < 2; i++) {
-    float grow = exp2(fract(level) - float(i)), share = i == 0 ? 1. - fract(level) : fract(level), off = coast / grow, rock = room / grow;
-    float beat = time * .13 + own * 3., phase = 2.5 * log(1. + off / 52.) + beat, n = floor(phase), f = phase - n;
-    vec3 luck = chances(vec2(n, 7.), 0.);
-    // A crest is a piece of a line that tapers to both ends, another piece for every wave.
-    float piece = smoothstep(.50, .70, mix(torn.r, torn.g, luck.y) * .8 + luck.x * .22);
-    crest += share * piece * smoothstep(.10, .28, f) * exp(-(f - .28) * mix(8., 5., smoothstep(10., 60., off))) * exp(-off / 70.);
-    // The water runs up the rock when a wave arrives and sinks back through its own lace.
-    float since = fract(beat - .22), last = .35 + .65 * chances(vec2(ceil(beat - .22), 7.), 0.).x, reach = (1.5 + 6.5 * last * torn.b) * exp(-since * 1.6) * smoothstep(0., .08, since);
-    foam += share * exp(-since * 1.1) * smoothstep(.0, .34, lace.r * .55 + lace.g * .45 + (torn.a - .5) * 1.1 - .56 - rock / max(reach, .5) * .22);
+    float grow = exp2(fract(level) - float(i)), share = i == 0 ? 1. - fract(level) : fract(level);
+    float turn = time * .13 + torn.a * 3., f = fract(turn);
+    vec3 luck = chances(vec2(floor(turn), 7.), 0.);
+    float stretch = smoothstep(.46, .62, mix(torn.r, torn.g, luck.y) + luck.x * .06), reach = (3. + 9. * luck.z * torn.b) * smoothstep(0., .22, f) * smoothstep(1., .30, f);
+    foam += share * stretch * smoothstep(0., .10, f) * smoothstep(1., .45, f) * smoothstep(0., .34, lace.r * .6 + lace.g * .4 - .28 - room / grow / max(reach, .5) * .30);
   }
-  return vec2(crest, foam);
+  return foam;
+}
+
+/** How plainly the paint shows a shore. The maps may end where the paint goes on, in mist above all. */
+float shored() {
+  float near = 5. * ratio;
+  return smoothstep(.05, .16, max(distance(paint(vec2(0., near)), paint(vec2(0., -near))), distance(paint(vec2(near, 0.)), paint(vec2(-near, 0.)))));
 }
 
 /**
@@ -247,8 +267,8 @@ vec2 surf(float room, float coast, vec4 torn, vec4 lace, float own) {
 vec3 openWater(vec3 c, vec4 m) {
   if (lies.much * alive <= .01) return c;
   float room = lies.room, still = 1. - smoothstep(.12, .45, length(m.xy));
-  // The water is calmest at its shore, so the waves grow out from there; mist that hangs over it hides them, and at the wall of heaven they end.
-  float wet = lies.much * smoothstep(-.5, 8., room) * (1. - texture(air, here).r) * (1. - smoothstep(5400., 5750., distance(ground, vec2(740., -122.)))) * alive * max(still, lies.wide);
+  // The water is calmest at its shore, so the waves grow out from there; mist that hangs over it hides them, and at the wall of heaven and under its void they end.
+  float wet = lies.much * smoothstep(-.5, 8., room) * (1. - texture(air, here).r) * (1. - smoothstep(5400., 5750., distance(ground, vec2(740., -122.)))) * smoothstep(5200., 4950., ground.y) * alive * max(still, lies.wide);
   if (wet <= .01) return c;
   float part = fract(level), grow = exp2(part);
   vec2 p = ground * .08 * exp2(floor(level)) / ratio;           // CSS pixels at a whole level
@@ -257,8 +277,10 @@ vec3 openWater(vec3 c, vec4 m) {
   vec4 swell = s.swell;
   // Strokes of the wind fade where a current crosses them.
   float gust = s.gust, glade = s.glade, lively = mix(.26, 1., gust) * mix(.35, 1., still);
-  // A fish is seen from close by alone, and not in a current.
-  vec3 ring = level < 4.9 || still < .5 ? vec3(0.) : smoothstep(4.9, 6., level) * smoothstep(.5, .9, still) * ((1. - part) * rings(p, vec2(360., 200.), 11., grow) + part * rings(p * 2., vec2(360., 200.), 11., grow * .5) + .8 * rocking());
+  // Rings and the net of light keep their size on the ground, that of the closest zoom, and fade before they get too fine. A current bears no rings.
+  float high = level - log2(ratio);
+  vec2 q = ground * CLOSEST;
+  vec3 ring = high < 5.3 || still < .5 ? vec3(0.) : smoothstep(5.3, 6.3, high) * smoothstep(.5, .9, still) * (rings(q, vec2(460., 260.), 11.) + .8 * rocking());
   vec2 shift = (vec2(lean.x * 10., lean.y * 1.5) * mix(.55, 1.25, gust) + (swell.rg - .5) * vec2(8., 7.) + ring.xy * vec2(7., 4.)) * min(1., room / 24.);
   // What stands or sails in the water is not to be bent with it.
   float free = mix(1., flowing(shift * ratio).w, known) * open(shift * ratio);
@@ -269,39 +291,39 @@ vec3 openWater(vec3 c, vec4 m) {
   float bright = dot(tone, LUMA), cold = smoothstep(.02, .14, tone.b - tone.r);
   // Dark, wide water shows little by itself: there the sky lies on it, in glades that wander.
   float open = smoothstep(6., 60., room) * (1. - smoothstep(.12, .30, bright));
-  c *= 1. + wet * (lean.y * .34 * lively + (swell.b - .5) * .14 - gust * .05 + ring.z * .22);
-  c += wet * glow * (smoothstep(.35, 1.1, lean.y * lively) * (.05 + min(light, bright * 1.2) * .55) + max(ring.z, 0.) * .20);
+  // A trough is the deeper colour of the water and never black.
+  float relief = wet * (lean.y * .27 * lively + (swell.b - .5) * .14 - gust * .05 + ring.z * .22);
+  c *= relief > 0. ? vec3(1. + relief) : 1. + max(relief, -.45) * vec3(.80, .62, .48);
+  c += wet * glow * (smoothstep(.35, 1.1, lean.y * lively) * (.04 + min(light, bright * 1.2) * .32) + max(ring.z, 0.) * .20);
   c += wet * open * vec3(.30, .52, .80) * (smoothstep(.10, .95, lean.y * mix(.5, 1., gust)) * (.06 + .24 * glade) + .025 + .070 * glade * (.5 + swell.r));
 
   // Sparks gather in the light of lamps and the moon, in the glades and where a gust passes, on the crests alone.
   float path = (smoothstep(.16, .70, bright) + gust * .35 + open * glade * .7) * smoothstep(.05, .55, lean.y);
   if (path > .01) c += wet * mix(glow, vec3(.9, .97, 1.), cold * .6) * path * 1.1 * ((1. - part) * spark(p, vec2(17., 9.), 1.5, grow) + part * spark(p * 2., vec2(17., 9.), 1.5, grow * .5));
 
-  // Clear water over a bright bottom.
-  float clear = wet * smoothstep(.16, .30, tone.g - tone.r) * smoothstep(.31, .48, bright) * smoothstep(3., 12., room) * smoothstep(4.4, 5.8, level) * smoothstep(.25, .6, swell.a);
+  // Clear water over a bottom that can be seen, because it is pale or because stones are painted on it.
+  float clear = high < 5.1 ? 0. : wet * smoothstep(.12, .24, tone.g - tone.r) * smoothstep(3., 12., room) * smoothstep(5.1, 6.1, high) * smoothstep(.40, .68, swell.a);
+  if (clear > .02) clear *= max(smoothstep(.48, .60, bright), smoothstep(.31, .37, bright) * smoothstep(.015, .06, dot(textureLod(scene, here, 3. + log2(ratio)).rgb - tone, LUMA)));
   if (clear > .02) {
-    vec2 q = (p + (lean * vec2(3.4, 1.6) + (swell.rg - .5) * vec2(26., 14.)) / grow) * vec2(1., 1.7) / 30.;
-    c += glow * clear * pow(1. - smoothstep(0., .40, mix(net(q, time * .9), net(q * 2., time * .9), part)), 2.) * .24;
+    q += lean * vec2(3.4, 1.6) + (swell.rg - .5) * vec2(26., 14.);
+    c += glow * clear * pow(1. - smoothstep(0., .40, net(q * vec2(1., 1.7) / 38., time * .9)), 2.) * .17;
   }
 
-  // A lake laps at the foot of what stands behind it, where the paint shows a shore: a soft light runs up, broken along it, and draws back.
+  // A lake laps at the foot of what stands behind it: a soft light runs up, broken along the shore, and draws back.
   float calm_ = (1. - smoothstep(.0, .3, lies.surf)) * still * known;
   if (room < 18. && calm_ > .01) {
     vec4 shoal = grain(ground, 210., vec2(.004, .003) * time);
     float beat = sin(time * .75 + shoal.r * 9. + swell.a * 5.), off = room - 5. - 3.4 * beat, foot = smoothstep(.2, 2.4, room - shore(texture(motion, here + vec2(0., 5. * ratio) / pixels)));
     float run = exp(-off * off / (off > 0. ? 5. : 26.)) * smoothstep(.36, .62, shoal.g) * (.75 - .25 * beat) * smoothstep(0., 2.5, room);
-    c += wet * calm_ * foot * run * glow * (.06 + light * .42) * smoothstep(.02, .09, abs(light - bright));
+    c += wet * calm_ * foot * run * glow * (.06 + light * .42) * shored();
   }
   // Mist that turns with the sea lies at no distance from its shore, and has no surf.
   float breaks = lies.surf * lies.much * alive * still * smoothstep(.1, 1.2, room) * mix(.35, 1., smoothstep(.6, 2.6, level));
-  if (breaks > .02 && min(room, lies.coast) < 200.) {
-    // Foam reaches no farther than its lace.
-    vec4 torn = grain(ground, 330., vec2(.006, .004) * time), lace = room < 72. ? grain(ground, 74., vec2(-.02, .014) * time) : vec4(0.);
-    vec2 waves = surf(room, lies.coast, torn, lace, swell.a + gust * .3) * breaks;
-    c += waves.x * smoothstep(200., 120., lies.coast) * vec3(.26, .38, .48) * (.30 + .70 * torn.b);
-    // The lace the painter laid along the rock swells and sinks with them.
-    float painted = smoothstep(.16, .40, light) * smoothstep(9., 3., room);
-    c = mix(c * (1. + painted * breaks * (.55 * lace.g - .30)), vec3(.76, .86, .92), min(waves.y * (.45 + .4 * painted), 1.));
+  if (breaks > .02 && room < 30.) {
+    vec4 torn = grain(ground, 330., vec2(.006, .004) * time), lace = grain(ground, 52., vec2(-.03, .02) * time);
+    // The lace the painter laid along the rock swells and sinks with it.
+    float painted = smoothstep(.16, .40, light) * smoothstep(9., 3., room), foam = surf(room, torn, lace) * breaks * shored();
+    c = mix(c * (1. + painted * breaks * (.55 * lace.g - .30)), vec3(.76, .86, .92), foam * (.42 + .40 * painted));
   }
   return c;
 }

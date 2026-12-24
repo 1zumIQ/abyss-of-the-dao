@@ -22,6 +22,34 @@ float misty(float step) {
   float pale = max(smoothstep(-.03, .12, dot(near - around, LUMA)), heaven * smoothstep(.36, .60, dot(near, LUMA))) * (1. - smoothstep(.12, .30, high - low));
   return cloudy + hazy + (1. - mapped) * there.b * pale * (1. - there.r);
 }
+/**
+ * Four smooth fields from -1 to 1 that wander along \`way\`, at \`pace\` CSS pixels a second at the closest zoom. Their heaps are \`size\` CSS pixels
+ * wide at the closest zoom and smaller from afar, where the painted ones are as well.
+ */
+vec4 swell(vec2 spot, float size, vec2 way, float pace) {
+  float part = fract(level);
+  vec4 fields[2];
+  for (int i = 0; i < 2; i++) {
+    float n = floor(level) + float(i), wide = 4. * size * exp2((n - 7.) * .5) * sqrt(ratio);
+    vec2 q = (spot * .08 * exp2(n) - way * pace * ratio * exp2((n - 7.) * .5) * time) / wide * 16. + .5, f = fract(q);
+    fields[i] = textureLod(grainMap, (floor(q) + f * f * f * (f * (f * 6. - 15.) + 10.) - .5) / 16., 4.) * 2. - 1.;
+  }
+  return mix(fields[0], fields[1], part) / length(vec2(1. - part, part));
+}
+/** Which way steam rises at a spot, as the maps tell, or nothing where none does. */
+vec2 rises() {
+  vec2 up = texture(motion, here).rg * 2. - 1.;
+  return up.y > .25 && cloudy > .01 ? normalize(up) : vec2(0.);
+}
+/** How far mist has rolled at a spot, as a share of 24 CSS pixels at the closest zoom, how much light its slope catches, and which moment of its own it has, all from -1 to 1. */
+vec4 heaving() {
+  float steams = step(.5, length(rises()));
+  vec2 blows = steams > 0. ? vec2(.45, .89) : vec2(wind, .06);
+  // The same field a quarter of a wave farther on: together they carry the paint round in circles.
+  vec2 ahead = 135. * exp2((level - 7.) * .5) * sqrt(ratio) * camera.z * vec2(blows.x, blows.y * steams);
+  float rise = swell(ground, 270., blows, 85.).r, lean = swell(ground + ahead, 270., blows, 85.).r;
+  return vec4(-(vec2(lean * wind, rise * 1.15) * 14. + swell(ground, 90., blows, 60.).gb * 3.) / 24., rise * .6 + lean * .4, swell(ground, 560., vec2(0.), 0.).a);
+}
 `;
 
 /** What hangs in the air: mist, clouds, the wall of heaven and the lights over the northern snow. */
@@ -37,67 +65,60 @@ vec4 calm(vec2 ground, float size, vec2 drift) {
   return mix(fields[0], fields[1], fract(level));
 }
 
-/**
- * Four smooth fields from -1 to 1 that wander with the wind, at \`pace\` CSS pixels a second at the closest zoom. Their heaps are \`size\` CSS pixels
- * wide at the closest zoom and smaller from afar, where the painted ones are as well.
- */
-vec4 swell(vec2 spot, float size, float pace) {
-  float part = fract(level);
-  vec4 fields[2];
-  for (int i = 0; i < 2; i++) {
-    float n = floor(level) + float(i), wide = 4. * size * exp2((n - 7.) * .5) * sqrt(ratio);
-    vec2 q = (spot * .08 * exp2(n) - vec2(wind, .06) * pace * ratio * exp2((n - 7.) * .5) * time) / wide * 16. + .5, f = fract(q);
-    fields[i] = textureLod(grainMap, (floor(q) + f * f * f * (f * (f * 6. - 15.) + 10.) - .5) / 16., 4.) * 2. - 1.;
-  }
-  return mix(fields[0], fields[1], part) / length(vec2(1. - part, part));
-}
 /** How much mist hangs at a pixel, and how much light its slope catches, from -1 to 1. */
 float much, slope;
+/** Whether it is steam, which goes a way of its own. */
+bool steams;
 /** The mist around a spot. Where there is hardly any, the little that was kept of its colour is too coarse to use, and a wider ground answers. */
 vec4 nearby(vec2 q) {
   vec4 some = textureLod(haze, q, 3.);
   return some * smoothstep(.03, .25, some.a) + textureLod(haze, q, 6.) * .03;
 }
 /** The mist alone at a spot, and what hangs around it where something stands or none is. */
-vec3 alone(vec2 offset) {
+vec4 alone(vec2 offset) {
   vec2 q = here + offset / pixels;
   vec4 own = textureLod(haze, q, 0.), mist = own * smoothstep(.05, .30, own.a) + nearby(q) * .05;
-  return mist.rgb / max(mist.a, .0001);
+  // Of a mere trace no colour can be told.
+  return vec4(mist.rgb / max(mist.a, 1e-9), smoothstep(.0002, .002, mist.a));
 }
 /**
  * The mist as it was a way upwind. The way grows only slowly from the edge of the mist inwards, so nothing tears there.
  * In open cloud the paint itself comes along; where something stands in the mist or before it, that stays as it was painted and only the mist goes on.
  */
-vec3 upwind(vec2 way, float most) {
+vec3 upwind(vec2 way, float most, float open) {
   way *= min(1., most / max(length(way), .01));
-  float goes = cloudy * (1. - stands(way));
+  float goes = open * (1. - stands(way));
   vec3 c = paint(way * goes);
-  return goes > .99 ? c : c + (alone(way) - alone(way * goes)) * much;
+  if (goes > .99) return c;
+  vec4 from = alone(way), own = alone(way * goes);
+  return c + (from.rgb - own.rgb) * much * min(from.a, own.a);
 }
 /** Seconds in which a heap of the painted cloud crosses its place before another has risen there. */
 const float CROSSING = 5.;
 /**
  * The painted mist itself moves. Its heaps rise, lean over with the wind and sink again, their edges curl, and all of it
- * drifts. For that two samples of the paint take turns; they are never laid over each other: the bright crowns of the
- * one that comes rise through the one that goes, so nothing blurs.
+ * drifts. For that two samples of the paint take turns; they are never laid over each other, so nothing blurs: where a heap
+ * rises, the bright crowns of the one that comes appear first, and where it sinks, its hollows. So the cloud as a whole never flares.
  */
 vec3 rolling() {
   misty(1.);
   much = textureLod(haze, here, 0.).a * (1. - stands(vec2(0.))) * alive * calmed;
   slope = 0.;
-  if (much <= .01) return paint(vec2(0.));
-  float size = exp2((level - 7.) * .5) * sqrt(ratio);
-  // The same field a quarter of a wave farther on: together they carry the paint round in circles.
-  vec2 ahead = vec2(135. * size * wind * camera.z, 0.);
-  float rise = swell(ground, 270., 85.).r, lean = swell(ground + ahead, 270., 85.).r;
-  slope = rise * .6 + lean * .4;
-  vec2 rolled = -(vec2(lean * wind, rise * 1.15) * 14. + swell(ground, 90., 60.).gb * 3.) * size, drift = vec2(wind, .05) * 56. * size;
+  steams = false;
+  if (max(much, cloudy) * alive * calmed <= .01) return paint(vec2(0.));
+  // From afar it moves a little farther than its size asks for, or a sea of cloud would seem to stand. There the paint comes along where nothing but cloud lies around.
+  float near = exp2((level - 7.) * .5), size = mix(max(near, .4), near, mapped) * sqrt(ratio), open = max(cloudy, (1. - mapped) * smoothstep(.80, .97, textureLod(haze, here, 3.).a));
+  vec4 heave = texture(heaves, here);
+  vec2 up = rises();
+  steams = up != vec2(0.);
+  slope = heave.b * 2. - 1.;
+  vec2 rolled = (heave.rg * 2. - 1.) * 24. * size, drift = (steams ? up * 90. : vec2(wind, .05) * 56.) * size;
   // Every spot has a moment of its own, or the sea would pulse.
-  float turn = time / CROSSING + .5 * sin(ground.x * .021 + 1.3 * sin(ground.y * .017)) + .4 * sin(ground.y * .027 - ground.x * .011), a = fract(turn) * 2. - 1., b = fract(turn + .5) * 2. - 1.;
-  float most = cloudy * .5 * room / camera.z + (hazy + much * (1. - mapped)) * 34. * size;
-  vec3 old = upwind(rolled - drift * a, most), new = upwind(rolled - drift * b, most);
+  float turn = time / CROSSING * (steams ? 1.6 : 1.) + heave.a * 1.8 - .9, a = fract(turn) * 2. - 1., b = fract(turn + .5) * 2. - 1.;
+  float most = (cloudy * .5 * room / camera.z + (hazy + much * (1. - mapped)) * 34. * size) * calmed;
+  vec3 old = upwind(rolled - drift * a, most, open), new = upwind(rolled - drift * b, most, open);
   float brighter = dot(new - old, LUMA);
-  return mix(old, new, smoothstep(-.15, .15, abs(a) - .5 + .34 * brighter / (abs(brighter) + .05)));
+  return mix(old, new, smoothstep(-.15, .15, abs(a) - .5 + .34 * clamp(slope * 4., -1., 1.) * brighter / (abs(brighter) + .05)));
 }
 /** Noise drawn out along the wind and streaming with it: \`size\` CSS pixels to a repeat, \`way\` repeats a second in the view of a whole place, faster close up and slower from afar. */
 vec4 stream(vec2 spot, float size, vec2 way) {
@@ -109,30 +130,42 @@ vec4 stream(vec2 spot, float size, vec2 way) {
 }
 /** Where the five colours of 五色谷 rise and which way each drifts: 五行灵气升腾交织成笼罩整片山谷的浩瀚五色灵瘴. */
 const vec4 SPRINGS[5] = vec4[](vec4(2665., -640., .97, -.24), vec4(2790., -612., -.94, -.34), vec4(2815., -690., -.99, -.12), vec4(2630., -728., 1., .06), vec4(2850., -740., -.98, .18));
-const vec3 HUES[5] = vec3[](vec3(1.24, .98, .50), vec3(.60, 1.20, .86), vec3(.70, 1.01, 1.70), vec3(1.62, .75, .73), vec3(1.10, 1.12, 1.18));
-/** Each colour drifts from the tree it rises from, through the others. */
-vec3 miasma(vec3 c, float hangs) {
+/** Each as bright as white, so that a colour is light in the mist and never a stain on it. */
+const vec3 HUES[5] = vec3[](vec3(1.16, 1.00, .58), vec3(.70, 1.13, .94), vec3(.72, .98, 1.72), vec3(1.42, .78, .98), vec3(1.02, 1., 1.03));
+/** Each colour drifts from the tree it rises from. Where two meet they are white again. */
+vec3 miasma(vec3 c) {
   vec2 out_ = ground - vec2(2735., -690.);
   if (dot(out_, out_) > 40000.) return c;
+  vec3 dye = vec3(0.);
+  float laden = 0.;
   for (int i = 0; i < 5; i++) {
-    vec2 way = SPRINGS[i].zw, d = ground - SPRINGS[i].xy - way * 48.;
-    d = vec2(dot(d, way) / 116., dot(d, vec2(-way.y, way.x)) / 44.);
-    float reach = exp(-dot(d, d));
-    if (reach < .04) continue;
-    float tongue = stream(ground * vec2(.6, 1.5) + float(i) * vec2(37., 91.), 520., way * vec2(.040, .060)).g;
-    // It dyes the mist and keeps its light.
-    c = mix(c, HUES[i] * (dot(c, LUMA) * 1.06 + .03), reach * smoothstep(.36, .74, tongue) * (.14 + .62 * hangs));
+    vec2 way = SPRINGS[i].zw, d = ground - SPRINGS[i].xy - way * 40.;
+    float reach = exp(-dot(d, d) / 3600.) * smoothstep(.25, .80, calm(ground * vec2(.8, 1.2) + float(i) * vec2(37., 91.), 1100., -way * .022 * time).g);
+    dye += (HUES[i] - 1.) * reach;
+    laden += reach;
   }
-  return c;
+  // Only pale mist takes a colour, the more the farther it is from the edge, and grows paler with it. What is dark shows through as it was painted.
+  // Both are told softly, or the colour would end in a contour.
+  float light = dot(c, LUMA), deep = smoothstep(.15, .85, textureLod(haze, here, 3.5).a), share = min(laden * 1.4, 1.) * smoothstep(.26, .74, dot(textureLod(scene, here, 4.).rgb, LUMA)) * deep * (1. - stands(vec2(0.)));
+  return mix(c, mix(c, vec3(light), .55) * (1. + .7 * dye / max(laden, .45)) + .10 * (1. - light), share * .75);
 }
 /** Light on what rises, soft shade on what sinks. */
 vec3 lit(vec3 c, vec3 tone, float relief) {
-  if (relief > 0.) return 1. - (1. - c) * (1. - c * relief * .8);
+  if (relief > 0.) return 1. - (1. - c) * (1. - c * relief * .45);
   // The shade is the painter's own soft shadow: a fifth darker than the cloud as a whole, in heaven a tenth, blue-grey where that is cool, pearl to lilac where it is warm, and with little of the sun's gold.
   // What is as dark already, or shows through where the cloud is thin, stays as it was painted.
   float light = dot(c, LUMA), soft = mix(.8, .9, heaven) * max(dot(tone, LUMA), dot(textureLod(scene, at, 7.).rgb, LUMA)), room = clamp((light - soft) / (.2 * light + .001), 0., 1.);
   vec3 shade = vec3(c.rg, mix(c.b, max(c.b, min(c.r, c.g)), .65)) * mix(vec3(.81, .785, .83), vec3(.77, .813, .85), smoothstep(-.02, .07, tone.b - tone.r));
   return mix(c, shade, min(-relief * 1.3, 1.) * room);
+}
+/** How far a bank may rise at a spot, as the maps tell. On its way from one range to another their value passes through a third for a pixel or two, so it is asked a little to all sides. */
+float mayRise() {
+  float sum = 0.;
+  for (int i = 0; i < 4; i++) {
+    float mist = texture(air, here + (vec2(i & 1, i >> 1) * 6. - 3.) * ratio / pixels).r / max(known, .02);
+    sum += smoothstep(0., .22, mist) * (1. - smoothstep(.24, .30, mist)) + smoothstep(.36, .42, mist) * (1. - smoothstep(.64, .70, mist)) + smoothstep(0., .35, (mist - .76) / .24);
+  }
+  return sum * .25;
 }
 /** What the mist does beside drifting: its heaps catch the light, and banks rise in it. */
 vec3 veils(vec3 c) {
@@ -140,21 +173,24 @@ vec3 veils(vec3 c) {
   if (max(much, near) <= .01) return c;
   // The colour of the mist as a whole, taken a little lower down, where it lies before the foot of a rock.
   vec4 wide = nearby(here - vec2(0., 26.) * ratio / pixels);
-  vec3 tone = wide.rgb / max(wide.a, .0001);
+  vec3 tone = wide.rgb / max(wide.a, 1e-9);
   c = lit(c, tone, slope * .2 * much);
   // Now and then a bank rises, swallows the foot of what stands in it and lets it go again. It is densest there and thins out into the open cloud.
-  // What differs from it and has mist all around stands before it, a chain or a blade say, and stays clear.
-  float before = smoothstep(.08, .24, abs(dot(c - tone, LUMA))) * mix(.35, 1., smoothstep(.15, .50, textureLod(haze, here, 3.5).a));
-  float bank = (1. - stands(vec2(0.))) * (1. - before) * known * calmed * smoothstep(0., .22, near) * (1. - smoothstep(0., 4., room)) * smoothstep(.50, .74, calm(ground * vec2(1., 1.6), 1300., vec2(-.034 * wind, 0.) * time).b);
-  c = mix(c, tone, bank * .8 * smoothstep(.02, .15, dot(tone - c, LUMA)));
-  return miasma(c, much);
+  float bank = steams ? 0. : (1. - smoothstep(0., 4., room)) * smoothstep(.0005, .004, wide.a) * known * calmed;
+  if (bank > .01) bank *= mayRise() * smoothstep(.50, .74, calm(ground * vec2(1., 1.6), 1300., vec2(-.034 * wind, 0.) * time).b);
+  if (bank > .01) {
+    // What differs from it and has mist all around stands before it, a chain or a blade say, and stays clear.
+    float before = smoothstep(.10, .28, distance(c, tone)) * mix(.35, 1., smoothstep(.15, .50, textureLod(haze, here, 3.5).a));
+    c = mix(c, tone, bank * (1. - stands(vec2(0.))) * (1. - before) * .8 * smoothstep(.02, .15, dot(tone - c, LUMA)));
+  }
+  return miasma(c);
 }
 
 /** The wall of heaven flows around the world and light runs along in it. At its void the currents of chaos whirl and pour over the edge. */
 vec3 wallOfHeaven(vec3 c) {
   if (wall <= .01 || alive <= 0.) return c;
   vec2 out_ = ground - vec2(740., -122.), eye = (ground - vec2(700., 5960.)) / vec2(430., 185.);
-  float far = length(out_), rim = length(eye), pit = 1. - smoothstep(1.3, 2.6, rim), pours = pit * smoothstep(5800., 5740., ground.y);
+  float far = length(out_), rim = length(eye), pit = 1. - smoothstep(1.3, 2.6, rim), pours = smoothstep(5800., 5740., ground.y) * (1. - smoothstep(380., 700., abs(ground.x - 720.)));
   vec2 along = vec2(-out_.y, out_.x) / far, whirl = normalize(vec2(-eye.y * 430., eye.x * 185.) + .001);
   vec2 way = mix(mix(along, whirl * smoothstep(.45, .9, rim), pit), vec2(0., -1.), pours);
   // Two samples of the paint take turns, so it runs for ever and never leaves its place.
@@ -163,7 +199,8 @@ vec3 wallOfHeaven(vec3 c) {
   vec2 back = -flow * (a - .5), on = -flow * (fract(a + .5) - .5);
   c = mix(c, mix(paint(back), paint(on), share), wall * within(back) * within(on));
   float light = grain(vec2(atan(out_.y, out_.x) * far * .42, far), 420., vec2(-.045, .003) * time).r - .5;
-  return c * (1. + light * wall * (1. - pit) * 1.1);
+  // Only the painted currents carry it. The night between them stays clear.
+  return c * (1. + light * wall * (1. - pit) * 1.1 * smoothstep(.08, .34, dot(c, LUMA)));
 }
 
 /** The primordial lights over the northern snow: curtains that hang in slow folds, brightest at their hem, with rays that wander along them. */
@@ -197,7 +234,7 @@ vec3 clouds(vec3 c) {
   if (level > 5.) return c;
   // They thin out over the land, long before and after the coast itself.
   float sea = textureLod(where, (ground - SCROLL.xw) / (SCROLL.zy - SCROLL.xw), 3.6).r;
-  c *= 1. - .22 * smoothstep(.55, .78, cloud(ground + vec2(420., -520.))) * (1. - heaven) * (1. - smoothstep(3., 5., level)) * (1. - sea * .8);
+  c *= 1. - .22 * smoothstep(.55, .78, cloud(ground + vec2(420., -520.))) * (1. - heaven) * (1. - wall) * (1. - smoothstep(3., 5., level)) * (1. - sea * .8);
   // The nearer the camera comes the faster they part before it.
   float near = 1. - 1.25 * ratio / 2. / camera.z, over = smoothstep(.10, .45, near) * (1. - heaven) * (1. - wall);
   if (over <= .01) return c;

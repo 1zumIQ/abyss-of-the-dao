@@ -45,8 +45,8 @@ const SHEET_SCALE = 10.24;
  */
 const LAYER = { ground: 0, runs: 1, water: 2, solid: 3, boat: 4, behind: 5, ghost: 6, isle: 7 } as const;
 const SOLID: ReadonlySet<number> = new Set([LAYER.solid, LAYER.boat, LAYER.isle]);
-/** How the mesh of a piece gives way, by the number its shader takes: at its free end, held at its hinge, or at both wings. */
-const MANNER = { bends: 0, stretches: 1, wings: 2 } as const;
+/** How the mesh of a piece gives way, by the number its shader takes: at its free end, held at its hinge, at both wings, or as a whole, as far as the wind swings it. */
+const MANNER = { bends: 0, stretches: 1, wings: 2, swings: 3 } as const;
 /** Radians of the waves that lie between a hinge and a free end: a spirit bends in one long wave. */
 const WAVES = { cloth: 7, spirit: 4.5 } as const;
 /** How many pixels of the sheet the lamps of a boat shine beyond it. */
@@ -121,7 +121,7 @@ export function createCutouts({ gl, grain }: Readonly<{ gl: WebGL2RenderingConte
         return [
           x, y, w / smaller, h / smaller, ...on(at), w * size, h * size, ...from, to[0] - from[0], to[1] - from[1],
           move[0] * scale, move[1] * scale, tilt, flat, root, tip, wave, phase, ...hinge, layer, shown,
-          kind === 'chain' ? MANNER.stretches : kind === 'bird' ? MANNER.wings : MANNER.bends, wide, swell * scale, kind === 'ghost' ? WAVES.spirit : WAVES.cloth,
+          kind === 'chain' ? MANNER.stretches : kind === 'bird' ? MANNER.wings : kind === 'hanging' ? MANNER.swings : MANNER.bends, wide, swell * scale, kind === 'ghost' ? WAVES.spirit : WAVES.cloth,
         ];
       };
       const layerOf = ({ kind, runs }: Piece) => (runs || kind === 'chain' ? LAYER.runs : kind === 'boat' ? LAYER.boat : kind === 'ghost' ? LAYER.ghost : kind === 'isle' ? LAYER.isle : LAYER.solid);

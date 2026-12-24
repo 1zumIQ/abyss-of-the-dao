@@ -34,10 +34,12 @@ vec2 bent() {
   vec2 edge = min(px, pixels - px);
   return shift * smoothstep(0., 1., min(edge.x, edge.y) / (2. * abs(shift.x) + 1.));
 }
-/** A gust turns the leaves, and their pale undersides catch the light. */
+/** A gust turns the leaves, and their pale undersides catch the light. A smooth meadow has none to turn: only what is painted leaf by leaf shows it. */
 vec3 rustle(vec3 c) {
   if (soft <= .01) return c;
+  float fine = 1. + log2(ratio), broad = dot(textureLod(scene, here, fine + 2.5).rgb, LUMA);
+  float drawn = smoothstep(.04, .20, abs(dot(textureLod(scene, here, fine).rgb, LUMA) - broad) / (broad + .08)) * smoothstep(.03, .3, soft);
   float leaf = grain(ground, 58., vec2(.05, .01) * time).r - .42, light = dot(c, LUMA);
-  return c * (1. + smoothstep(.03, .3, soft) * (.16 * (blow - .3) + .9 * leaf * blow * (1. - light)));
+  return c * (1. + drawn * (.16 * (blow - .3) + .9 * leaf * blow * (1. - light)));
 }
 `;

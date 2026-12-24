@@ -241,8 +241,8 @@ export function poseOf(piece: Piece, clock: number, age: number): Pose {
     case 'boat': return sail(piece, clock, age);
     case 'isle':
     case 'chain': return hover(piece, clock);
-    // The longer it hangs the slower it swings, and more when the wind has pushed it for a while.
-    case 'hanging': return { ...PAINTED, tilt: DEGREE * 3.2 * (piece.loose ?? 1) * swing(clock, Math.sqrt(1.1 + 0.62 * lengthOf(piece) / 2), ownOf(piece.hinge)) * (0.6 + 0.4 * Math.sin(clock / 13 + ownOf(piece.hinge, 1))) };
+    // The longer it hangs the slower it swings. How far, the wind over its hook decides.
+    case 'hanging': return { ...PAINTED, tilt: DEGREE * 3.2 * (piece.loose ?? 1) * swing(clock, Math.sqrt(4 + 0.35 * lengthOf(piece)), ownOf(piece.hinge)) };
     case 'disc': return { ...PAINTED, tilt: turnedBy(piece.turn ?? 0, clock) };
     case 'ground':
     case 'front': return PAINTED;
