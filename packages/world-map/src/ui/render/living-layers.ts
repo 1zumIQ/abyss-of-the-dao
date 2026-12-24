@@ -1,0 +1,350 @@
+import type { Point } from '@daoyuan/world-map/atlas';
+import { weatherAt } from '../life/atmosphere';
+import { carrierOf } from '../life/isles';
+import {
+  chance, flownBy, gaugeOf, lengthOf, lies, milesOf, presence, processionOf, reachOf, samplesOf, smooth, surgeAt, turnsAt,
+  type Birds, type Dial, type Fire, type Flight, type Halo, type Hue, type Living, type Motes, type Patch, type Path, type Procession, type Sample, type Storm, type Surge, type Swarm, type Trail, type Vein,
+} from '../life/living';
+import { boltOf, chargeAt, flare, strikesAt, type Strike } from '../life/storm';
+import { DIAL_RINGS, JET_SPREAD, JOINTS, PLUME_FOOT, SHAPES, STREAK } from './contract';
+import type { Device, Draw, Mesh, Pipeline, Texture } from './device';
+import { latest, touches, type Frame, type Look } from './look';
+import { gridOf, QUAD } from './meshes';
+import { airOf, curtainOf, forkedOf, linesOf, RIBBON, ribbonOf, STROKE } from './ribbons';
+
+export type LivingLayers = Readonly<{
+  /** Draws the layers of the places in view, in the order they are listed. */
+  paint(draw: Draw, frame: Frame): void;
+  /** Draws what falls or drifts before all of them. */
+  weather(draw: Draw, frame: Frame): void;
+}>;
+
+/** What a layer is drawn with at a moment. */
+type Brush = Readonly<{
+  draw: Draw;
+  frame: Frame;
+  /** How much of the layer shows. */
+  amount: number;
+  /** Where a spot is on the canvas, or something `depth` nearer than it, with all that carries it. */
+  on(spot: Point, depth?: number): Point;
+  /** The strikes that burn on the whole map. */
+  strikes: readonly Strike[];
+}>;
+type Painter = (brush: Brush) => void;
+type Ink = Readonly<{ hue: Hue; second?: Hue; strength?: number; seed?: number }>;
+type Uniforms = Parameters<Draw>[0]['uniforms'];
+
+/** Layers drawn at once. The largest go first, so no device pays for what is hardly there. */
+const MOST = 64;
+const SEEDS = 260;
+/** Seconds of its way that a mote draws out behind it. */
+const DRAWN: Readonly<Partial<Record<Motes['shape'], number>>> = { ember: 0.22, sand: 0.05, snow: 0.015 };
+/** Width in 亿里 of the light on a post. */
+const POST = 7.5;
+/** Seconds between the moments at which a star field may drop a star, and how long one falls. */
+const [METEOR_BEAT, METEOR_LIFE] = [9, 0.8];
+/** What belongs to the picture of a place when nothing moves. All else changes the paint, which is finished without it. */
+const STILL: ReadonlySet<string> = new Set(['halo', 'trail', 'birds', 'flame', 'plume', 'column', 'ripples', 'twinkle']);
+/** Turns a minute of the light on the inmost ring of a dial. */
+const LIGHT_TURN = 8.5;
+
+/** Whether a layer has a place in a map on which nothing moves. */
+const standsStill = (layer: Living) => STILL.has(layer.kind === 'patch' ? layer.look : layer.kind) && !('chase' in layer && layer.chase);
+
+/** Where the stars of a path stand. */
+const nodesOf = (path: Path): readonly Point[] => ('points' in path ? path.points : samplesOf(path).filter((_, index) => index % 16 === 8).map(({ x, y }) => [x, y]));
+
+/** The stars of a trail or a patch: each its spot from the origin, its width and a number of its own. */
+function starsOf(layer: Trail | Patch, index: number): Readonly<{ origin: Point; stars: readonly (readonly number[])[] }> {
+  if (layer.kind === 'trail') {
+    const nodes = nodesOf(layer.path);
+    const [origin] = nodes;
+    return { origin, stars: nodes.map(([x, y], node) => [x - origin[0], y - origin[1], layer.stars * (0.7 + 0.6 * chance(index, node, 1)), chance(index, node, 2)]) };
+  }
+  const { at, size: [across, up], stars: painted, chase } = layer;
+  if (painted) {
+    return { origin: at, stars: painted.map(([x, y], each) => [x - at[0], y - at[1], ...(chase ? [POST, each] : [1.4 + 2.6 * (1 - each / painted.length) ** 2, chance(index, each, 4)])]) };
+  }
+  return { origin: at, stars: Array.from({ length: Math.round(Math.min(160, 40 + (across * up) / 160)) }, (_, each) => {
+    const [turn, out] = [chance(index, each, 1) * Math.PI * 2, Math.sqrt(chance(index, each, 2)) / 2];
+    // Few are large.
+    return [Math.cos(turn) * out * across, Math.sin(turn) * out * up, 0.9 + 3.6 * chance(index, each, 3) ** 5, chance(index, each, 4)];
+  }) };
+}
+
+/** Seconds since a source sent out light, the last time or the one `before`, and how strongly. What has no source stays without. */
+function surging(surge: Surge | undefined, clock: number, before = 0): readonly [since: number, power: number] {
+  if (!surge) return [-1, 0];
+  const { since, power } = surgeAt(surge, clock, before);
+  return [since, power];
+}
+
+/** Draws every living layer over the finished scene, and the weather over them. With `still` nothing moves by itself, so what only exists in motion stays away. */
+export function createLivingLayers(device: Device, textures: Readonly<{
+  /** Four fields of soft noise that repeat, one per channel. */
+  grain: Texture;
+  /** The painting as it lies on the screen, with what was cut out of it where that is now, and its coarser levels. */
+  painting: Texture;
+  /** How much mist hangs over each spot of the screen, and nothing where something stands. */
+  air: Texture;
+  /** What stands before the mist, to the pixel. */
+  front: Texture;
+}>, living: readonly Living[], still: boolean): LivingLayers {
+  const seeds = { sizes: [4], data: Float32Array.from({ length: SEEDS * 4 }, (_, index) => chance(index, 1)) };
+  const corners = device.mesh({ sizes: [2], data: QUAD });
+  const motes = { spark: device.mesh({ sizes: [2], data: QUAD }, seeds), sheet: device.mesh({ sizes: [2], data: gridOf(4, 6) }, seeds) };
+  /** A band and a bolt that are another at every moment. */
+  const [streak, bolt] = [device.mesh({ sizes: RIBBON }), device.mesh({ sizes: STROKE })];
+
+  const put = ({ draw, frame: { look: { width, height, ratio, scale }, clock }, amount }: Brush, pipeline: Pipeline, mesh: Mesh, { hue, second = hue, strength = 1, seed = 0 }: Ink, uniforms: Uniforms, more?: Readonly<{ stream?: Float32Array; count?: number }>) => {
+    draw({ pipeline, mesh, textures, uniforms: { pixels: [width, height], time: clock, ratio, scale, amount, strength, seed, hue, second, ...uniforms }, ...more });
+  };
+  const panel = (brush: Brush, pipeline: Pipeline, ink: Ink, [x, y]: Point, halfWidth: number, halfHeight: number, uniforms: Uniforms = {}, tilt = 0) => {
+    put(brush, pipeline, corners, ink, { area: [x, y, halfWidth, halfHeight], lean: [Math.cos(tilt), Math.sin(tilt)], ...uniforms });
+  };
+  /** Lines that never change, as bands around them. */
+  const ribbons = (lines: readonly (readonly Sample[])[]) => {
+    const [[{ x, y }]] = lines;
+    const origin: Point = [x, y];
+    return { origin, mesh: device.mesh({ sizes: RIBBON, data: Float32Array.from(lines.flatMap((samples) => ribbonOf(samples, origin))) }) };
+  };
+
+  function haloPainter(layer: Halo): Painter {
+    const { mesh, origin } = ribbons([samplesOf({ form: 'ellipse', at: layer.at, radius: layer.radius, squash: layer.squash })]);
+    return (brush) => {
+      const { look: { ratio, scale }, clock } = brush.frame;
+      const thick = Math.max(0.8 * ratio, layer.radius * 0.0045 * scale);
+      put(brush, 'halo', mesh, layer, { origin: brush.on(origin), width: thick, reach: thick * 9 + 5 * ratio, phase: (clock * layer.turn) / 60 });
+    };
+  }
+
+  function dialPainter(layer: Dial): Painter {
+    const { rings, turn, beam, surge, runes = 0 } = layer;
+    const [east, north, across, up] = rings[rings.length - 1];
+    const all = Array.from({ length: DIAL_RINGS }, (_, index) => rings[index] ?? [east, north, 0, 0]);
+    return (brush) => {
+      const { look: { scale }, clock } = brush.frame;
+      panel(brush, 'dial', layer, brush.on([east, north]), across * scale, up * scale, {
+        rings: all.flatMap(([x, y, a, b]) => [(x - east) * scale, (y - north) * scale, a * scale, b * scale]),
+        // The light goes round faster than the rings, and against the ring next to it as well.
+        turns: all.flatMap((_, index) => [index < rings.length - 1 ? turn : 0, LIGHT_TURN].map((each) => (((clock * each) / 60) * (-0.78) ** index) % 1)),
+        beam: [beam.east - east, beam.half, beam.foot - north, beam.top - north].map((value) => value * scale),
+        surge: surging(surge, clock), runes,
+      });
+    };
+  }
+
+  function starPainter(layer: Trail | Patch, index: number): Painter {
+    const { origin, stars } = starsOf(layer, index);
+    const mesh = device.mesh({ sizes: [2], data: QUAD }, { sizes: [4], data: Float32Array.from(stars.flat()) });
+    const chase = 'chase' in layer && layer.chase ? [layer.chase, stars.length] : [0, 0];
+    return (brush) => { put(brush, 'star', mesh, layer, { origin: brush.on(origin), chase }); };
+  }
+
+  function trailPainter(layer: Trail, index: number): Painter {
+    const { path, lights, speed, tail, width, line } = layer;
+    const samples = samplesOf(path);
+    const span = lengthOf(samples);
+    const { mesh, origin } = ribbons([samples]);
+    const round = path.form === 'ellipse';
+    // The lights of a ring come round again; along any other path new ones follow each other for a long time.
+    const row = round ? Math.max(lights, 1) : 997;
+    const paintStars = starPainter(layer, index);
+    return (brush) => {
+      const { look: { ratio, scale }, clock } = brush.frame;
+      const thick = Math.max(0.7 * ratio, width * scale);
+      put(brush, 'trail', mesh, layer, { origin: brush.on(origin), span, width: thick, reach: thick * 5 + 7 * ratio, line, lights, row, tail, phase: ((clock * speed * lights) / span) % row, ends: round ? 0 : 0.08 });
+      paintStars(brush);
+    };
+  }
+
+  function veinPainter(layer: Vein): Painter {
+    const { gap, tail, speed, width, surge, halo, body = 0, loose = false } = layer;
+    const lines = linesOf(layer);
+    const [line, air] = [ribbons(lines), ribbons(lines.map((each) => airOf(each, 2 * (halo ?? width / 2))))];
+    return (brush) => {
+      const { look: { ratio, scale }, clock } = brush.frame;
+      const thick = Math.max(1.2 * ratio, (width / 2) * scale);
+      const [wide, bright] = halo === undefined ? [thick / 1.48, 0.4] : [Math.max(halo * scale, 3 * ratio), 0.75];
+      // The row of lights repeats after so many of them, which keeps the number short.
+      const lights = { width: thick, gap, tail, loose: Number(loose), speed, surges: [...surging(surge, clock), ...surging(surge, clock, 1)], phase: ((clock * speed) / gap) % 97 };
+      put(brush, 'air', air.mesh, layer, { ...lights, origin: brush.on(air.origin), reach: wide * 2, halo: [wide, bright] });
+      put(brush, 'vein', line.mesh, layer, { ...lights, origin: brush.on(line.origin), reach: thick * 1.7, body });
+    };
+  }
+
+  function firePainter(layer: Fire): Painter {
+    const [origin] = layer.skyline;
+    const mesh = device.mesh({ sizes: RIBBON, data: Float32Array.from(curtainOf(layer, origin)) });
+    return (brush) => { put(brush, 'fire', mesh, layer, { origin: brush.on(origin), reach: (layer.height / 2) * brush.frame.look.scale }); };
+  }
+
+  const stormPainter = (storm: Storm): Painter => (brush) => {
+    const { at, hue, source } = storm;
+    const { look: { scale }, clock } = brush.frame;
+    // It holds its breath before it strikes, and is spent after.
+    if (source !== undefined) panel(brush, 'cast', { hue }, brush.on(at), source * scale, source * scale, { speed: 1, level: 2.6 * chargeAt(storm, clock) ** 2 });
+    for (const strike of brush.strikes) if (strike.storm === storm) paintStrike(brush, strike);
+  };
+
+  function paintStrike(brush: Brush, strike: Strike) {
+    const { storm: { at, hue, strength, wild = false } } = strike;
+    const { ratio, scale } = brush.frame.look;
+    const lit = { hue, strength: flare(strike) * strength, seed: strike.seed % 97 };
+    const channels = boltOf(strike);
+    const [{ points }] = channels;
+    const joints = Array.from({ length: JOINTS }, (_, joint) => points[Math.round((joint / (JOINTS - 1)) * (points.length - 1))]);
+    const [first, middle, last] = [joints[0], joints[(JOINTS - 1) / 2], joints[JOINTS - 1]];
+    const reach = Math.hypot(last[0] - first[0], last[1] - first[1]) * scale;
+    const half = reach * 0.8 + 60 * ratio;
+    // A short arc is too small a lamp to light the air as far as a bolt does.
+    panel(brush, 'glare', { ...lit, strength: lit.strength * Math.min(1, 0.3 + reach / (320 * ratio)) }, brush.on([at[0] + middle[0], at[1] + middle[1]]), half, half, {
+      cloudy: wild ? 0 : 1, joints: joints.flatMap(([x, y]) => [(x - middle[0]) * scale, (y - middle[1]) * scale]),
+    });
+    put(brush, 'bolt', bolt, lit, { origin: brush.on(at), width: Math.min(3.4 * ratio, Math.max(1.1 * ratio, reach / 160)), struck: strike.age / 0.045 + 0.1 }, { stream: Float32Array.from(forkedOf(channels)) });
+  }
+
+  function patchPainter(layer: Patch, index: number): Painter {
+    const { look: kind, at, size: [across, up], speed = 1, surge } = layer;
+    if (kind === 'twinkle') {
+      const paintStars = starPainter(layer, index);
+      if (still || layer.chase) return paintStars;
+      return (brush) => {
+        paintStars(brush);
+        paintMeteor(brush, layer, index);
+      };
+    }
+    const spot: Point = [at[0] + (kind === 'plume' ? (across / 2) * PLUME_FOOT : 0), at[1] + (lies(layer) ? 0 : up / 2)];
+    const spread = kind === 'jet' ? JET_SPREAD : 1;
+    return (brush) => {
+      const { look: { scale }, clock } = brush.frame;
+      const [since, power] = surging(surge, clock);
+      const level = 1.7 * power * smooth(since / 0.15) * Math.exp(-Math.max(since, 0) / (surge?.fade ?? 0.7));
+      panel(brush, kind, layer, brush.on(spot), (across / 2) * scale * spread, (up / 2) * scale, { speed, surge: [since, power], level });
+    };
+  }
+
+  /** Now and then a star falls from a field, each time from another spot. */
+  function paintMeteor(brush: Brush, layer: Patch, index: number) {
+    const { at, size: [across, up] } = layer;
+    const { look: { ratio, scale }, clock } = brush.frame;
+    const beats = clock / METEOR_BEAT + chance(index, 1);
+    const beat = Math.floor(beats);
+    const age = (beats - beat - 0.8 * chance(index, beat, 2)) * METEOR_BEAT;
+    if (age < 0 || age > METEOR_LIFE) return;
+    const lean = -0.35 - 0.5 * chance(index, beat, 3) - (chance(index, beat, 4) < 0.5 ? Math.PI / 2 : 0);
+    const fallen = across * (0.35 * age - 0.1);
+    const spot = brush.on([at[0] + across * (chance(index, beat, 5) - 0.5) * 0.6 + Math.cos(lean) * fallen, at[1] + up * 0.35 * chance(index, beat, 6) + Math.sin(lean) * fallen]);
+    panel(brush, 'meteor', layer, spot, across * 0.09 * scale, 4 * ratio, { amount: brush.amount * smooth(age / 0.12) * smooth((METEOR_LIFE - age) / 0.45) }, lean);
+  }
+
+  function processionPainter(layer: Procession): Painter {
+    const marching = processionOf(layer);
+    return (brush) => {
+      const { look: { scale }, clock } = brush.frame;
+      for (const { at, height, shown, seed } of marching(clock)) {
+        if (shown === 0) continue;
+        const [ink, amount] = [{ ...layer, seed }, brush.amount * shown];
+        // A flame lights what it passes.
+        if (layer.look === 'flame') panel(brush, 'cast', ink, brush.on([at[0], at[1] - height * 0.4]), height * 1.4 * scale, height * 0.8 * scale, { amount, speed: 2, level: 0.5 });
+        panel(brush, layer.look, ink, brush.on(at), height * 0.36 * scale, (height / 2) * scale, { amount, speed: 1 });
+      }
+    };
+  }
+
+  function flightPainter(layer: Flight): Painter {
+    const measured = layer.turns.map((together) => together.map((way) => milesOf(way, layer.speed)));
+    return (brush) => {
+      const { look: { scale }, clock } = brush.frame;
+      for (const { turn, since } of turnsAt(layer, clock)) {
+        for (const miles of measured[turn]) {
+          const whole = miles[miles.length - 1].when;
+          const when = since + whole / 2;
+          // It comes out of the mist, or from behind a peak, and is gone in the same way.
+          const shown = smooth(when / 0.3) * smooth((whole - when) / 0.3);
+          if (shown === 0) continue;
+          const flown = flownBy(miles, when, layer.length, STREAK);
+          const [, tip, hilt] = flown;
+          const long = Math.hypot(tip.x - hilt.x, tip.y - hilt.y);
+          put(brush, layer.look, streak, layer, {
+            amount: brush.amount * shown, origin: brush.on([tip.x, tip.y]), reach: long * 0.8 * scale, blade: long * scale, way: [(tip.x - hilt.x) / long, (tip.y - hilt.y) / long],
+          }, { stream: Float32Array.from(ribbonOf(flown, [tip.x, tip.y])) });
+        }
+      }
+    };
+  }
+
+  /** Motes that fill the screen, or keep within `radius` pixels of a spot. */
+  function paintMotes(brush: Brush, { shape, hue, second, speed, size, sway = 0, spin = 0, solid = 0, soft = 0, count: most }: Motes, [x, y]: Point = [0, 0], radius = 0, index = 0) {
+    const { look: { width, height, ratio }, clock, pan } = brush.frame;
+    const [pipeline, number] = SHAPES[shape];
+    // Around a small place there are fewer of them, and smaller ones.
+    const share = radius > 0 ? Math.min(1, radius / (200 * ratio)) : 1;
+    // What passes close by may not fill a phone.
+    const room = radius > 0 ? Math.min(1, Math.min(width, height) / (700 * ratio)) : 1;
+    const count = Math.round(Math.min(most, SEEDS) * share * share);
+    if (count === 0) return;
+    put(brush, pipeline, motes[pipeline], { hue, second }, {
+      // Each swarm lives at a time of its own, or two that stand side by side would fly in step.
+      time: clock + index * 37.3, around: [x, y, radius], pan: [pan[0] * ratio, -pan[1] * ratio], speed, size: size * room * Math.max(0.5, share), sway, spin, solid, soft, drawn: DRAWN[shape] ?? 0, shape: number,
+    }, { count });
+  }
+  const swarmPainter = (layer: Swarm, index: number): Painter => (brush) => { paintMotes(brush, layer, brush.on(layer.at, layer.depth), layer.radius * brush.frame.look.scale, index); };
+
+  const birdPainter = ({ at, radius, squash, count, hue, minutes, size }: Birds): Painter => (brush) => {
+    const { look: { ratio, scale }, clock } = brush.frame;
+    put(brush, 'bird', motes.spark, { hue }, { around: [...brush.on(at), radius * scale], squash, turn: (clock / minutes / 60) % 1, way: minutes < 0 ? -1 : 1, size: Math.max(9 * ratio, size * scale) }, { count });
+  };
+
+  function painterOf(layer: Living, index: number): Painter {
+    switch (layer.kind) {
+      case 'halo': return haloPainter(layer);
+      case 'dial': return dialPainter(layer);
+      case 'trail': return trailPainter(layer, index);
+      case 'vein': return veinPainter(layer);
+      case 'fire': return firePainter(layer);
+      case 'storm': return stormPainter(layer);
+      case 'patch': return patchPainter(layer, index);
+      case 'procession': return processionPainter(layer);
+      case 'flight': return flightPainter(layer);
+      case 'motes': return swarmPainter(layer, index);
+      case 'birds': return birdPainter(layer);
+    }
+  }
+
+  const layers = living.flatMap((layer, index) => {
+    if (still && !standsStill(layer)) return [];
+    const { at, radius } = reachOf(layer);
+    let painter: Painter | undefined;
+    // Most readers never come near most places, so a layer is made ready when it first shows.
+    return [{ index, at, radius, gauge: gaugeOf(layer), carried: still ? undefined : carrierOf(at), paint: (brush: Brush) => { (painter ??= painterOf(layer, index))(brush); } }];
+  });
+  const layersIn = latest((look: Look) => {
+    const shown = layers.flatMap(({ gauge, at, radius, ...layer }) => {
+      const half = radius * look.scale;
+      const amount = touches(look, look.on(at), half) ? presence(gauge * look.scale) : 0;
+      return amount > 0.004 ? [{ ...layer, amount, half }] : [];
+    });
+    return shown.sort((a, b) => b.half * b.amount - a.half * a.amount).slice(0, MOST).sort((a, b) => a.index - b.index);
+  });
+  const brushOf = (draw: Draw, frame: Frame, amount: number, strikes: readonly Strike[], [aside, up]: Point = [0, 0]): Brush => {
+    const { view, width, height, scale } = frame.look;
+    return {
+      draw, frame, amount, strikes,
+      on: ([east, north], depth = 0) => [width / 2 + ((east - view.east) * (1 + depth) + aside) * scale, height / 2 + ((north - view.north) * (1 + depth) + up) * scale],
+    };
+  };
+
+  return {
+    paint(draw, frame) {
+      const strikes = still ? [] : strikesAt(frame.clock);
+      for (const { amount, carried, paint } of layersIn(frame.look)) paint(brushOf(draw, frame, amount, strikes, carried?.(frame.clock)));
+    },
+    weather(draw, frame) {
+      if (still) return;
+      const { view, level } = frame.look;
+      const thick = smooth((level - 2.2) / 1.8) * 0.85;
+      for (const { motes: falling, amount } of weatherAt(view.east, view.north)) if (thick * amount > 0.01) paintMotes(brushOf(draw, frame, thick * amount, []), falling);
+    },
+  };
+}

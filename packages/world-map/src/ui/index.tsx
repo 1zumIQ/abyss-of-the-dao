@@ -6,10 +6,10 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 import { Input } from '@daoyuan/ui/input';
-import { characterLocations, DISTANCES, LANDS, PLACES, UNRECORDED, type Land, type MapCharacter, type Place } from '@daoyuan/world-map/atlas';
-import { WORLD } from './camera';
+import { characterLocations, DISTANCES, LANDS, PLACES, UNRECORDED, WANDERER, type Land, type MapCharacter, type Place } from '@daoyuan/world-map/atlas';
 import { messages } from './messages';
-import { createScene, type Scene } from './scene';
+import { openWebgl } from './render/webgl/device';
+import { createScene, type Scene } from './stage/scene';
 
 export type WorldMapProps = Readonly<{
   characters: readonly MapCharacter[];
@@ -23,7 +23,7 @@ export type WorldMapProps = Readonly<{
 
 const NAMED_RESIDENTS = 12;
 const byId = new Map<string, Land | Place>([...LANDS, ...PLACES].map((location) => [location.id, location]));
-const placeAt = (id: string) => PLACES.find((place) => place.id === id)?.at ?? null;
+const placeAt = new Map(PLACES.map(({ id, at }) => [id, at]));
 /** Lands with their places, the places no land holds, and each immortal domain by itself. */
 const GROUPS: readonly Readonly<{ land: Land | null; places: readonly Place[] }>[] = [
   ...LANDS.filter(({ plane }) => plane === 'xuantian').map((land) => ({ land, places: PLACES.filter((place) => place.land === land.id) })),
@@ -37,7 +37,7 @@ function DistanceLines({ place }: { place: Place | undefined }) {
   return (
     <svg className="c-world-map__lines" aria-hidden="true" preserveAspectRatio="none">
       {statements.map(({ from, to, distance, quote }) => {
-        const [start, end] = [placeAt(from), placeAt(to)];
+        const [start, end] = [placeAt.get(from), placeAt.get(to)];
         if (!end) return null;
         return start
           ? <line key={from + quote} x1={start[0]} y1={-start[1]} x2={end[0]} y2={-end[1]} />
@@ -58,7 +58,7 @@ export default function WorldMap({ characters, selected, onSelectedChange, resul
 
   useEffect(() => {
     if (!stage.current) return undefined;
-    const made = createScene(stage.current, WORLD, () => setReady(true));
+    const made = createScene(stage.current, openWebgl, () => setReady(true));
     scene.current = made;
     return () => { made.close(); };
   }, []);
@@ -107,7 +107,7 @@ export default function WorldMap({ characters, selected, onSelectedChange, resul
 
   const here = focus ? residents.get(focus) ?? [] : [];
   const notes = place ? [
-    place.id === 'tianji' ? t('wandering') : place.at === null ? t('noPosition', { p0: place.seat }) : null,
+    place.id === WANDERER ? t('wandering') : place.at === null ? t('noPosition', { p0: place.seat }) : null,
     place.open ? t(place.open === 'latitude' ? 'openLatitude' : 'openLongitude') : null,
     place.height ? t(place.height > 0 ? 'above' : 'below') : null,
   ].filter((note) => note !== null) : focused && 'bearing' in focused ? [t('directionsOnly')] : [];
@@ -170,7 +170,7 @@ export default function WorldMap({ characters, selected, onSelectedChange, resul
           {groups.map(({ land, places }) => (
             <section key={land?.id ?? 'wandering'} className={cn(places.length === 0 && 'c-world-map__domain')}>
               {land ? entry(land.id, land.name, land.bearing) : null}
-              {places.map(({ id, name, seat, at }) => entry(id, name, at === null && id !== 'tianji' ? `${seat} · ${t('unplaced')}` : seat))}
+              {places.map(({ id, name, seat, at }) => entry(id, name, at === null && id !== WANDERER ? `${seat} · ${t('unplaced')}` : seat))}
             </section>
           ))}
           {groups.length === 0 ? <p className="c-world-map__note">{t('noMatches')}</p> : null}

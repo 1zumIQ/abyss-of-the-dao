@@ -109,13 +109,28 @@ exist where their level has paint of its own. They decide how far each spot can 
 
 ## How it is drawn
 
-`painting.ts` draws the tiles with WebGL 2, leaves out those that finer ones hide, and passes them
-through one scene shader. `labels.ts`
-finds room for every name, so the whole-world view shows the small places too. Without WebGL 2
+The code under `src/ui` has four parts. Each builds only on those above it, except that `life` says what a cut-out is:
+
+| Folder | Holds |
+| --- | --- |
+| `art` | The painting: its tiles, maps, outlines and cut-outs, and where each place stands on it |
+| `life` | What lives on it, as data and as functions of the clock |
+| `render` | What a frame shows, written against `device.ts`, and in `webgl` the only code that knows a graphics API |
+| `stage` | The camera, the reader's gestures, the names, and the loop that paints |
+
+`render/painting.ts` puts a frame together. It draws the tiles, leaves out those that finer ones hide, and passes them
+through one scene shader. `contents.ts` says which pictures a view needs and `pictures.ts` loads and keeps them.
+`stage/labels.ts` finds room for every name, so the whole-world view shows the small places too. Without WebGL 2
 the names, marks and index still work, on a dark ground. The artwork loads when a reader opens
 the map, tile by tile. Each tile is compressed on its own, so its tone never quite meets its
 neighbour's. It therefore shows 12 pixels beyond its square, where the two hand over to each other,
 and it fades out towards ground without a tile of its level. No edge of a tile shows.
+
+**Another graphics API**, such as WebGPU, is another folder beside `render/webgl`. It answers `Device` in
+`render/device.ts` and brings its own shaders for every `Pipeline`, which read the numbers in `render/contract.ts`
+and the names of the uniforms and textures that the frame hands over. `ui/index.tsx` chooses it by handing it to
+`createScene`. The device may come later, as WebGPU's does; until it is there the scene behaves as without graphics.
+Everything is drawn as strips of triangles, because WebGPU has no points of more than a pixel.
 
 What moves is the paint itself, or light that lies in it. Solid things never bend: a tower stands
 still while mist passes before it.
@@ -130,16 +145,16 @@ still while mist passes before it.
 - **Outlines.** The maps are coarser than the paint. `art/fronts` therefore outlines, as finely as the paint,
   what stands before water and mist in a place: eaves, chains, posts, boats. No effect touches what stands
   there. Between the places the maps have to do.
-- **Scene.** `shaders/scene.ts` calls one part after the other for every pixel: `movement.ts` the
+- **Scene.** `render/webgl/shaders/scene.ts` calls one part after the other for every pixel: `movement.ts` the
   wind, `water.ts`, `sand.ts`, `light.ts` with lamps and glints, and `air.ts` with mist, clouds, the
   aurora and the wall of heaven. A small pass before it gathers the mist without what stands in it, so
   that thin mist keeps its colour beside towers. Patterns are tied to the ground, so nothing swims under
   the camera.
-- **Cut-outs.** `art/cutouts` holds one sheet for each place. `movement.ts` says where a piece is at a
-  moment and `cutouts.ts` paints it over the tiles before the scene is drawn, so water, mist and light
+- **Cut-outs.** `art/cutouts` holds one sheet for each place. `life/movement.ts` says where a piece is at a
+  moment and `render/cutouts.ts` paints it over the tiles before the scene is drawn, so water, mist and light
   lie over it. It also writes its outline into the maps and outlines, wherever it is by then.
-- **Layers.** `atmosphere.ts` lists what else lives over each place, beside the words of the lore that
-  call for it. `living.ts` describes the kinds and `living-layers.ts` draws them. Most of them change
+- **Layers.** `life/atmosphere.ts` lists what else lives over each place, beside the words of the lore that
+  call for it. `living.ts` describes the kinds and `render/living-layers.ts` draws them. Most of them change
   the paint: light runs through painted strands, painted rings turn, painted fire licks.
   `painted-light.ts` holds the lines they follow, traced from the painting. `ways.ts` holds the paths of
   what flies, and how near it is, so that it passes behind a tower or before it. `storm.ts` holds one

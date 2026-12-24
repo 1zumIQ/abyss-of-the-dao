@@ -1,0 +1,93 @@
+import type { Point } from '@daoyuan/world-map/atlas';
+import { lengthOf, samplesOf, type Fire, type Sample, type Vein } from '../life/living';
+import type { Channel } from '../life/storm';
+
+/** The numbers of a ribbon's vertices: where it lies and which way it runs, then what its shader reads along it. */
+export const RIBBON = [4, 4] as const;
+/** Those of a bolt: where it lies and the way across it, then its side, how much of the bolt has struck before here, and its width beside the main channel. */
+export const STROKE = [4, 3] as const;
+
+/** A band of triangles between the two sides of a line. It begins and ends with one that has no area, so that the next band can follow in the same strip. */
+const stripOf = (sides: readonly ((side: number) => readonly number[])[]) => [...sides[0](-1), ...sides.flatMap((side) => [...side(-1), ...side(1)]), ...sides[sides.length - 1](1)];
+
+/** The vertices of a ribbon: where it lies from its origin, which way it runs, its side, and what its shader reads along it. */
+export function ribbonOf(samples: readonly Sample[], [east, north]: Point): number[] {
+  const last = samples.length - 1;
+  const closed = Math.hypot(samples[0].x - samples[last].x, samples[0].y - samples[last].y) < 1e-6;
+  const steps = samples.map(({ x, y }, index) => {
+    const before = samples[index - 1] ?? samples[closed ? last - 1 : 0];
+    const after = samples[index + 1] ?? samples[closed ? 1 : last];
+    const [ax, ay, bx, by] = [x - before.x, y - before.y, after.x - x, after.y - y];
+    const run = Math.hypot(after.x - before.x, after.y - before.y);
+    // How it bends: the reciprocal of the radius of the turn, positive to the left.
+    return { way: [(ax + bx) / run, (ay + by) / run], bend: (2 * (ax * by - ay * bx)) / (Math.hypot(ax, ay) * Math.hypot(bx, by) * run || 1), come: Math.hypot(ax, ay) };
+  });
+  // A bend leaves its inner side only so much room, and that side narrows no faster than the ribbon runs, or its edge would jump.
+  const [right, left] = [-1, 1].map((side) => {
+    const rooms = steps.map(({ bend }) => 1 / Math.max(side * bend, 1e-6));
+    for (let index = 1; index <= last; index += 1) rooms[index] = Math.min(rooms[index], rooms[index - 1] + steps[index].come);
+    for (let index = last; index > 0; index -= 1) rooms[index - 1] = Math.min(rooms[index - 1], rooms[index] + steps[index].come);
+    return rooms;
+  });
+  return stripOf(samples.map(({ x, y, along, front }, index) => (side: number) => [x - east, y - north, ...steps[index].way, side, along, front, (side < 0 ? right : left)[index]]));
+}
+
+/** The vertices of a bolt's channels, as wide at their corners as between them. */
+export function forkedOf(channels: readonly Channel[]): number[] {
+  return channels.flatMap(({ points, width, from }) => {
+    const last = points.length - 1;
+    const sides = points.map((point, index) => {
+      const [before, after] = [points[Math.max(0, index - 1)], points[Math.min(last, index + 1)]];
+      const run = Math.hypot(after[0] - before[0], after[1] - before[1]) || 1;
+      return (side: number) => [...point, (before[1] - after[1]) / run, (after[0] - before[0]) / run, side, from + (1 - from) * (index / last), width];
+    });
+    return stripOf(sides);
+  });
+}
+
+/** The line of a vein, measured in 亿里: how far along its lights each point lies, and how far from the nearer end. */
+function measured(points: readonly Point[], from: number): Sample[] {
+  const samples = samplesOf({ form: 'curve', points });
+  const length = lengthOf(samples);
+  return samples.map(({ x, y, along }) => ({ x, y, along: from + along * length, front: Math.min(along, 1 - along) * length }));
+}
+
+/** The lines of a vein, each with the place in the row of lights at which it starts. */
+export function linesOf({ paths, onward, join = 0, gap }: Vein): readonly (readonly Sample[])[] {
+  const lines: Sample[][] = [];
+  for (const [index, points] of paths.entries()) {
+    const [[x, y], before] = [points[0], lines.at(-1)?.at(-1)];
+    const away = (sample: Sample) => Math.hypot(sample.x - x, sample.y - y);
+    const root = lines.flat().reduce<Sample | undefined>((nearest, sample) => (nearest && away(nearest) <= away(sample) ? nearest : sample), undefined);
+    // A line of its own starts at any other place in the row.
+    const from = onward && before ? before.along + away(before) : root && away(root) <= join ? root.along : index * gap * 7.3;
+    lines.push(measured(points, from));
+  }
+  return lines;
+}
+
+/** The course of the light in the air around a line. It is as smooth as the light is wide, or it would fold over itself in the bends. */
+export function airOf(line: readonly Sample[], width: number): readonly Sample[] {
+  // Beyond its ends the line goes on as its own mirror image, so it keeps them and leaves them straight.
+  const beyond = (end: Sample) => line.filter((sample) => sample !== end && Math.abs(sample.along - end.along) < width)
+    .map((sample) => ({ ...sample, x: 2 * end.x - sample.x, y: 2 * end.y - sample.y, along: 2 * end.along - sample.along })).reverse();
+  const whole = [...beyond(line[0]), ...line, ...beyond(line[line.length - 1])];
+  let first = 0;
+  return line.map((sample) => {
+    while (whole[first].along <= sample.along - width) first += 1;
+    let [x, y, sum] = [0, 0, 0];
+    for (let each = first; each < whole.length && whole[each].along < sample.along + width; each += 1) {
+      const [before, at, after] = [whole[each - 1] ?? whole[each], whole[each], whole[each + 1] ?? whole[each]];
+      // The samples do not lie equally close, so each counts for its stretch of the line.
+      const weight = (1 - Math.abs(at.along - sample.along) / width) * (after.along - before.along);
+      [x, y, sum] = [x + at.x * weight, y + at.y * weight, sum + weight];
+    }
+    return { ...sample, x: x / sum, y: y / sum };
+  });
+}
+
+/** The vertices of a fire: a band that stands on its skyline. Its flames are read from one level, so they do not break where the skyline steps. */
+export const curtainOf = ({ skyline, height }: Fire, [east, north]: Point) => {
+  const [first, last] = [skyline[0][0], skyline[skyline.length - 1][0]];
+  return stripOf(skyline.map(([x, y]) => (side: number) => [x - east, y + height / 2 - north, 1, 0, side, x - first, Math.min(x - first, last - x), y - north]));
+};

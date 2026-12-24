@@ -1,4 +1,4 @@
-import type { Sheet } from '../movement';
+import type { Sheet } from '../life/movement';
 
 /** What was cut out of the painting to move by itself, by the picture in `./cutouts` that holds it. */
 export const CUTOUTS: Readonly<Record<string, Sheet>> = {

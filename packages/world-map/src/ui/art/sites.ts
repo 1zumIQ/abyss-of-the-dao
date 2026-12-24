@@ -1,6 +1,4 @@
-import { PLACES } from '@daoyuan/world-map/atlas';
-
-type Point = readonly [east: number, north: number];
+import { PLACES, WANDERER, type Point } from '@daoyuan/world-map/atlas';
 
 export type Site = Readonly<{
   /** The middle of the painted place and half the width that shows it whole. */
@@ -55,12 +53,21 @@ export const SITES: Readonly<Record<string, Site>> = {
   xuanming: { view: [800, 10_880, 168], anchor: [740, 10_860] },
 };
 
-/** Where a place is marked: where it is painted, or else at its recorded position. */
-export const markOf = (id: string): Point | null => SITES[id]?.anchor ?? PLACES.find((place) => place.id === id)?.at ?? null;
+/** Where each land's name stands on the painting, clear of its places. */
+export const LAND_NAMES: Readonly<Record<string, Point>> = {
+  zhongzhou: [0, 780], qingmu: [3900, -1500], nanli: [0, -3150], beiming: [0, 3800], ximo: [-2950, 640],
+  juntian: [740, 8980], qinghua: [4500, 8640], yanji: [740, 7290], taibai: [-2850, 8800], xuanming: [740, 10_420], yaochi: [1960, 12_180],
+};
 
 /** 天机阁 游移不定: it drifts around the mortal world in half an hour, never twice on the same path. */
 export function wandererAt(seconds: number): Point {
   const turn = seconds / 290;
   const reach = 3650 + 620 * Math.sin(turn * 2.3) + 280 * Math.sin(turn * 5.1);
   return [740 + reach * Math.cos(turn), -100 + reach * 0.88 * Math.sin(turn)];
+}
+
+/** Where a location is marked: where it is painted, or else at its recorded position; 天机阁 wherever it is at that moment. */
+export function markOf(id: string, seconds = 0): Point | null {
+  if (id === WANDERER) return wandererAt(seconds);
+  return SITES[id]?.anchor ?? PLACES.find((place) => place.id === id)?.at ?? null;
 }

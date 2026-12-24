@@ -1,0 +1,140 @@
+import type { Point } from '@daoyuan/world-map/atlas';
+import { FINEST_LEVEL, scaleOf } from '../art/index';
+import { eased, PAINTED, poseOf, wakeOf, type Piece, type Pose, type Sheet } from '../life/movement';
+import { LAYER, MANNER } from './contract';
+import type { Device, Draw, Pipeline, Texture } from './device';
+import type { Frame } from './look';
+import { gridOf } from './meshes';
+
+/** The maps of the window a sheet was cut out of, and how far they have come in. */
+type Home = Readonly<{ texture: Texture; at: Sheet['at']; opacity: number }>;
+type State = Readonly<{
+  sheet: Sheet;
+  texture: Texture;
+  home?: Home;
+  opacity: number;
+  /** How far everything has come from the painted pose to the one it moves in, so that nothing jumps when a sheet comes in or goes. */
+  settled: number;
+  /** Seconds since the sheet came in. */
+  age: number;
+}>;
+/** What lies on one sheet, laid out for a moment: the ground behind the pieces, then the pieces themselves. */
+type Laid = State & Readonly<{
+  grounds: Float32Array;
+  pieces: Float32Array;
+  both: Float32Array;
+  /** Those of the pieces that stand before water and mist. */
+  solid: Float32Array;
+}>;
+
+export type Cutouts = Readonly<{
+  /** Works out where everything on a sheet is at a moment. */
+  lay(state: State, frame: Frame): Laid;
+  /** Paints them over the tiles. */
+  paint(draw: Draw, laid: readonly Laid[], frame: Frame): void;
+  /** Writes into the maps that the paint of a piece holds still, wherever it is now, and takes its lamps and leaves along. */
+  hold(draw: Draw, laid: readonly Laid[], frame: Frame): void;
+  /** Draws the outlines of what is solid, wherever it is now. */
+  stand(draw: Draw, laid: readonly Laid[], frame: Frame): void;
+}>;
+
+/** Pixels of a sheet to an 亿里: as many as the closest tiles have. */
+const SHEET_SCALE = scaleOf(FINEST_LEVEL);
+const SOLID: ReadonlySet<number> = new Set([LAYER.solid, LAYER.boat, LAYER.isle]);
+/** Radians of the waves that lie between a hinge and a free end: a spirit bends in one long wave. */
+const WAVES = { cloth: 7, spirit: 4.5 } as const;
+/** How many pixels of the sheet the lamps of a boat shine beyond it. */
+const HALO = 26;
+/** Cells of a mesh: fine enough for a piece to bend, and for a wheel to look round. */
+const [BENDS, ROUND] = [[14, 14], [96, 1]] as const;
+/** What the shaders read of a piece and of a stretch of a wheel, four numbers at a time. */
+const [PIECE_ROW, WHEEL_ROW] = [[4, 4, 4, 4, 4, 4, 4], [4, 4, 4]] as const;
+
+const layerOf = ({ kind, runs }: Piece) => (runs || kind === 'chain' ? LAYER.runs : kind === 'boat' ? LAYER.boat : kind === 'ghost' ? LAYER.ghost : kind === 'isle' ? LAYER.isle : LAYER.solid);
+const mannerOf = ({ kind }: Piece) => (kind === 'chain' ? MANNER.stretches : kind === 'bird' ? MANNER.wings : kind === 'hanging' ? MANNER.swings : MANNER.bends);
+
+/** The numbers of a piece in a pose, or of the ground behind it. */
+function rowOf({ look: { scale, on } }: Frame, piece: Piece, ground: Piece['ground'], { move, tilt, root, tip, wave, phase, swell, wide }: Pose, layer: number): readonly number[] {
+  const { kind, sheet: [left, top, width, height], at, hinge, end, flat = 1 } = piece;
+  const [x, y, smaller] = ground ?? [left, top, 1];
+  const [size, from, to] = [scale / SHEET_SCALE, on(hinge), on(end)];
+  return [
+    x, y, width / smaller, height / smaller, ...on(at), width * size, height * size, ...from, to[0] - from[0], to[1] - from[1],
+    move[0] * scale, move[1] * scale, tilt, flat, root, tip, wave, phase, ...hinge, layer, 1,
+    mannerOf(piece), wide, swell * scale, kind === 'ghost' ? WAVES.spirit : WAVES.cloth,
+  ];
+}
+
+function groundsOf(frame: Frame, piece: Piece): (readonly number[])[] {
+  if (piece.kind === 'ground') return [rowOf(frame, piece, undefined, PAINTED, LAYER.ground)];
+  return piece.ground ? [rowOf(frame, piece, piece.ground, PAINTED, piece.runs ? LAYER.runs : piece.kind === 'boat' ? LAYER.water : LAYER.behind)] : [];
+}
+
+/** The numbers of what the boats of a sheet draw behind them. */
+function wakesOf({ look: { scale, on } }: Frame, { sheet: { wake, pieces }, age, settled }: State): (readonly number[])[] {
+  if (!wake) return [];
+  const [, , width, height] = wake;
+  return pieces.filter(({ course }) => course).map((boat) => {
+    const { move, tilt, length, shown } = wakeOf(boat, age);
+    const [size, [x, y]] = [length * scale, on(boat.hinge)];
+    const high = (size * height) / width;
+    return [...wake, x, y + high * 0.375, size, high, x, y, size, 0, move[0] * scale * settled, move[1] * scale * settled, tilt, 1, 0, 0, 0, 0, ...boat.hinge, LAYER.runs, shown * settled, MANNER.bends, 1, 0, 0];
+  });
+}
+
+/** Things cut out of the painting, each on a mesh that can turn, bend and wave. */
+export function createCutouts(device: Device, { grain, blank }: Readonly<{ grain: Texture; /** Stands for the maps of a window that is not loaded: nothing is alive there. */ blank: Texture }>): Cutouts {
+  const pieceMesh = device.mesh({ sizes: [2], data: gridOf(...BENDS) }, { sizes: PIECE_ROW });
+  const wheelMesh = device.mesh({ sizes: [2], data: gridOf(...ROUND) }, { sizes: WHEEL_ROW });
+
+  const drawPieces = (draw: Draw, pipeline: Pipeline, stream: Float32Array, { texture, opacity }: Laid, { look: { width, height }, clock }: Frame, uniforms = {}, textures = {}) => {
+    draw({ pipeline, mesh: pieceMesh, stream, uniforms: { opacity, pixels: [width, height], time: clock, halo: 0, ...uniforms }, textures: { picture: texture, grainMap: grain, ...textures } });
+  };
+  const drawWheels = (draw: Draw, { sheet: { wheels = [] }, texture, opacity }: Laid, { look: { width, height, scale, on }, clock }: Frame) => {
+    const lie = ([east, north, halfWidth, halfHeight]: readonly number[]) => [...on([east, north]), halfWidth * scale, halfHeight * scale];
+    for (const { sheet: band, veil, turn, rings } of wheels) {
+      const stretches = rings.slice(1).flatMap((outer, index) => {
+        const inner = rings[index];
+        return [...lie(inner), ...lie(outer), inner[4], outer[4], inner[5], outer[5]];
+      });
+      draw({ pipeline: 'wheel', mesh: wheelMesh, stream: Float32Array.from(stretches), uniforms: { opacity, pixels: [width, height], band, veil, turned: ((clock * turn) / 60) % 1 }, textures: { picture: texture } });
+    }
+  };
+
+  return {
+    lay(state, frame) {
+      const { sheet, age, settled } = state;
+      const rows = sheet.pieces.filter(({ kind }) => kind !== 'ground').map((piece) => {
+        const layer = layerOf(piece);
+        return { layer, row: rowOf(frame, piece, undefined, eased(poseOf(piece, frame.clock, age), settled), layer) };
+      });
+      // The ground behind every piece comes first: one may stand where another was painted.
+      const grounds = [...sheet.pieces.flatMap((piece) => groundsOf(frame, piece)), ...wakesOf(frame, state)].flat();
+      const both = Float32Array.from([...grounds, ...rows.flatMap(({ row }) => row)]);
+      return {
+        ...state, both, grounds: both.subarray(0, grounds.length), pieces: both.subarray(grounds.length),
+        solid: Float32Array.from(rows.filter(({ layer }) => SOLID.has(layer)).flatMap(({ row }) => row)),
+      };
+    },
+    paint(draw, laid, frame) {
+      // Without the wheels their bare ground would show.
+      if (!device.ready('piece', 'wheel')) return;
+      for (const each of laid) {
+        drawPieces(draw, 'piece', each.grounds, each, frame);
+        drawWheels(draw, each, frame);
+        drawPieces(draw, 'piece', each.pieces, each, frame);
+      }
+    },
+    hold(draw, laid, frame) {
+      const { scale, on } = frame.look;
+      for (const each of laid) {
+        const { texture, at: [east, north, half], opacity } = each.home ?? { texture: blank, at: each.sheet.at, opacity: 0 };
+        const corner: Point = on([east - half, north + half]);
+        drawPieces(draw, 'pieceMaps', each.both, each, frame, { awake: opacity, halo: HALO, window: [...corner, half * 2 * scale] }, { home: texture });
+      }
+    },
+    stand(draw, laid, frame) {
+      for (const each of laid) drawPieces(draw, 'pieceOutline', each.solid, each, frame);
+    },
+  };
+}
