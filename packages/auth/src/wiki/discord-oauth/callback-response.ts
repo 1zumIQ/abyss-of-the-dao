@@ -6,6 +6,7 @@ import {
   AUTH_REDIRECT_RESULT_TYPE,
   AUTH_SESSION_STORAGE_RESULT_KEY,
   encodeAuthResultMessage,
+  type AuthRefusal,
   type AuthResultMessage,
 } from '@daoyuan/auth/contracts';
 import type { OAuthState } from './oauth-state';
@@ -14,9 +15,9 @@ import { safeJson } from './script-json';
 /** Uncached response headers, including the deployment's CDN directives. */
 type NoStoreHeaders = Readonly<Record<string, string>>;
 
-type OAuthCallbackResult =
+export type OAuthCallbackResult =
   | { ok: true }
-  | { ok: false; error: 'cancelled' | 'failed' };
+  | { ok: false; error: AuthRefusal };
 
 type CallbackView = {
   title: keyof typeof callbackMessages.en;

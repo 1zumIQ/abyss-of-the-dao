@@ -79,16 +79,16 @@ export const createOAuthState = Effect.fn('auth.create-oauth-state')(function* (
 ): Effect.fn.Return<{ value: OAuthState; token: string }, unknown> {
   const state = randomBase64Url(24);
   const issuedAt = Math.floor(now.getTime() / 1000);
-  const value = oauthStateValueSchema.parse({ state, ...input }) as OAuthState;
+  const envelope = oauthStateCodec.encode({ state, ...input });
   const encryptionKey = new Uint8Array(config.sessionSecret);
-  const token = yield* portStep(() => new EncryptJWT(oauthStateCodec.encode(value))
+  const token = yield* portStep(() => new EncryptJWT(envelope)
     .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'daoyuan-oauth-state+jwe' })
     .setIssuer(authTokenIssuer(config.environment))
     .setAudience(OAUTH_STATE_AUDIENCE)
     .setIssuedAt(issuedAt)
     .setExpirationTime(issuedAt + OAUTH_STATE_TTL_SECONDS)
     .encrypt(encryptionKey));
-  return { value, token };
+  return { value: envelope.data, token };
 });
 
 export const decryptOAuthState = Effect.fn('auth.decrypt-oauth-state')(function* (
