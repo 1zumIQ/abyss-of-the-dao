@@ -52,7 +52,10 @@ function DiscordLoginButton({
   );
 }
 
-function AuthPromptLoginAction({ onLogin }: { onLogin: () => void }) {
+function AuthPromptLoginAction({
+  onLegalAcceptedChange,
+  onLogin,
+}: Pick<AuthDialogsRenderProps['prompt'], 'onLegalAcceptedChange' | 'onLogin'>) {
   const { locale } = useLocale();
   const [legalAccepted, setLegalAccepted] = useState(false);
 
@@ -62,7 +65,10 @@ function AuthPromptLoginAction({ onLogin }: { onLogin: () => void }) {
         checked={legalAccepted}
         document={getDaoyuanWikiLegalDocument(locale)}
         version={DAOYUAN_WIKI_LEGAL_VERSION}
-        onCheckedChange={setLegalAccepted}
+        onCheckedChange={(accepted) => {
+          setLegalAccepted(accepted);
+          onLegalAcceptedChange(accepted);
+        }}
       />
       <DiscordLoginButton
         disabled={!legalAccepted}
@@ -84,6 +90,7 @@ export function AuthPromptDialog({
   state,
   title,
   onOpenChange,
+  onLegalAcceptedChange,
   onLogin,
 }: Omit<AuthDialogsRenderProps['prompt'], 'consumerPolicyId'> & { title: ReactNode }) {
   const t = useTranslations(authPromptMessages);
@@ -120,7 +127,7 @@ export function AuthPromptDialog({
           </button>
         ) : null}
         {state.open && !continuation && !loginPending ? (
-          <AuthPromptLoginAction onLogin={onLogin} />
+          <AuthPromptLoginAction onLegalAcceptedChange={onLegalAcceptedChange} onLogin={onLogin} />
         ) : null}
       </DialogContent>
     </Dialog>

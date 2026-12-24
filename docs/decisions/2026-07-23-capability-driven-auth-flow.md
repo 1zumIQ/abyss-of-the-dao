@@ -9,6 +9,8 @@
 > Scope: Wiki, Workshop, Scripts/TauriTavern host adapters, `@daoyuan/auth`
 >
 > Ownership amendment, 2026-10-25: the [capability-package specification](../architecture/capability-package-boundaries.md) assigns complete Auth implementation and repositories to explicit package entries. Wiki remains the exclusive deployed issuer; changing source ownership does not grant issuer authority to Workshop or claim that extraction is complete.
+>
+> Navigation amendment, 2026-12-24 (#1456): the popup below is superseded. See [the amendment](#amendment-navigation-by-document-lifetime).
 
 ## Context
 
@@ -88,3 +90,20 @@ Navigation/transports share lifecycle without allowing every combination. Probin
 First establish structural equivalence through characterization of redirect/popup/Storage Access/external success/cancel/network/deadline/resume/source refusal, move Wiki into the single facade, and delete old branches without policy changes. Only then migrate Workshop and separately verify probes, Cookie sources/embed principals, document preservation, admin headers/links, RBAC/source drift, and accepted limits. Both stages and `wiki.applause.v1` were implemented locally.
 
 Minimum DPoP invariants: Cookie plans have no policy; unregistered DPoP plans cannot be constructed; redirect/popup denial cannot persist keys or silently downgrade; callback policy/key mismatch fails closed; server registration alone defines token resource and risk parameters. Later persistence/wire evolution follows its own ADR and the current specification.
+
+## Amendment: navigation by document lifetime
+
+Date: 2026-12-24 (#1456). This replaces every popup choice above; the credential rules, risk boundaries and single coordinator stand.
+
+**Context.** The first design opened Discord in a popup and let desktop or mobile hints choose between popup and redirect. In-app browsers open no usable popup, so the hint chose wrong. An embed posted a form across windows, tracked the window, and accepted results from an opener message, a BroadcastChannel, a grant and a session poll, while the TauriTavern relay already did the same job with one link and one poll.
+
+**Decision.** Choose navigation by the lifetime of the document, and credentials by the requested capability and the evidence in the requesting context. A top-level page that may be replaced leaves through the same-tab form. Every other page keeps its document and opens one bound link, whose attempt it polls; the host bridge changes only how that link opens. `AuthPlanPolicy` no longer names plans: `selectAuthNavigation` takes the surface, the host capability and whether the document must stay, and the credential follows from Storage Access and the Cookie probe. The [specification](../architecture/discord-auth-spec.md#shared-browser-orchestration) owns the table of entries and the order of steps.
+
+**Rejected.**
+
+- Keep the popup for browsers that granted Storage Access. It keeps the whole second protocol to save a click that a link prepared on consent saves too.
+- Detect in-app browsers. The list is never complete, and the redirect needs no detection.
+- Redirect live Workshop pages with a saved draft. It needs snapshots of file bytes, configuration and pending plans, and a rule for replaying them.
+- Open the tab in the first click and navigate it later. It needs a window handle, an intermediate page and a way to clean up both.
+
+**Consequences.** Accepting the terms prepares the link where the sign-in click has no Storage Access to ask for, so live Workshop pages and embeds with that access still take one click. An embed without it takes two. A prepared link that nobody opens leaves an attempt that expires within five minutes. Top-level Wiki pages take one click and lose no state worth keeping. Popup tracking, popup results and their two channels, the grant redemption and the redundant session poll leave the browser client. The server keeps its popup readers until the [lineage rows](../../packages/auth/README.md#wire-lineages) record that no deployed client opens one, so the retirement is not complete with this change.

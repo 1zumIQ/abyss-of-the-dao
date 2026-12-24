@@ -19,6 +19,7 @@ import {
 import { LegalConsent } from '@daoyuan/ui/legal-consent';
 import { useRouter } from 'next/navigation';
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -36,6 +37,8 @@ import {
 export type LoginActionProps = Readonly<{
   children?: ReactNode;
   returnTo: string;
+  /** The page around the action holds work that leaving for Discord would lose. */
+  preserveDocument?: boolean;
   secondaryAction?: ReactNode;
 } & Pick<ComponentProps<typeof Button>, 'size' | 'variant'>>;
 
@@ -69,6 +72,7 @@ export function WorkshopBrowserContinuationLink({ returnTo }: Readonly<{ returnT
 export function LoginAction({
   children,
   returnTo,
+  preserveDocument,
   secondaryAction,
   size,
   variant,
@@ -99,12 +103,19 @@ export function LoginAction({
     if (result.kind === 'authenticated') router.refresh();
   }), [facade, router]);
 
-  useEffect(() => () => {
+  const cancelOwnLogin = useCallback(() => {
     if (loginGeneration.current === facade.getSnapshot().flow.generation) {
       facade.cancelLogin();
     }
     loginGeneration.current = undefined;
-  }, [facade, safeReturnTo]);
+  }, [facade]);
+  useEffect(() => cancelOwnLogin, [cancelOwnLogin, safeReturnTo]);
+
+  const login = ['prompt', {
+    returnTo: safeReturnTo,
+    consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+    preserveDocument,
+  }] as const satisfies Parameters<typeof facade.startLogin>;
 
   return (
     <div className="c-workshop-login-action">
@@ -116,7 +127,15 @@ export function LoginAction({
           checked={legalAccepted}
           document={getDaoyuanWikiLegalDocument(locale)}
           version={DAOYUAN_WIKI_LEGAL_VERSION}
-          onCheckedChange={setLegalAccepted}
+          onCheckedChange={(accepted) => {
+            setLegalAccepted(accepted);
+            if (!accepted) {
+              cancelOwnLogin();
+              return;
+            }
+            facade.prepareLogin(...login);
+            loginGeneration.current = facade.getSnapshot().flow.generation;
+          }}
         />
       ) : null}
       {!consumerConnected || pending || secondaryAction ? (
@@ -136,10 +155,7 @@ export function LoginAction({
               if (pending || !legalAccepted) return;
               setEnded(undefined);
               setLegalAccepted(false);
-              facade.startLogin('prompt', {
-                returnTo: safeReturnTo,
-                consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-              });
+              facade.startLogin(...login);
               loginGeneration.current = facade.getSnapshot().flow.generation;
             }}
           >

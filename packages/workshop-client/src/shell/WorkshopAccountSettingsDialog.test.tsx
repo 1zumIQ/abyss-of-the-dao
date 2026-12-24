@@ -175,7 +175,6 @@ function createSettingsFixture(
         kind: 'failure',
         failure: { kind: 'capability-unavailable', reason: 'cookie-roundtrip-missed' },
       }),
-      bootstrapEmbedSession: unexpected,
       synchronizeEmbedFallback: unexpected,
       createExternalAttempt: async (returnTo) => {
         if (!options.cookieRelay) return unexpected();
@@ -209,26 +208,15 @@ function createSettingsFixture(
     navigation: {
       currentOrigin: () => window.location.origin,
       currentReturnTo: () => '/workshop',
-      prefersRedirect: () => false,
-      createRequestId: () => 'r'.repeat(32),
+      createAttemptId: () => 'r'.repeat(32),
       submitLoginForm: unexpected,
       submitAuthAttempt: (href) => { navigatedUrls.push(href); return !options.navigationBlocked; },
-      popupSource: () => null,
-      closePopup: unexpected,
-      isPopupClosed: () => false,
-      isPopupSource: () => false,
       storePendingRedirect: unexpected,
       readStoredRedirectResult: () => null,
-      subscribeWindowMessages: subscribe,
-      subscribeResultChannel: subscribe,
     },
     storageAccess: {
       query: async () => false,
-      request: async (onResult) => {
-        const result = { attempted: false, granted: false };
-        onResult?.(result);
-        return result;
-      },
+      request: async () => ({ attempted: false, granted: false }),
     },
     externalBrowser: {
       currentCapability: () => null,
@@ -327,7 +315,7 @@ describe('Workshop account settings consumer authorization', () => {
       expect(start.searchParams.get('mode')).toBe('external');
     });
 
-    it('shows the relayed account without a popup confirmation', async () => {
+    it('shows the relayed account without another confirmation', async () => {
       const fixture = cookieRelayFixture();
       await startLogin();
 
@@ -381,15 +369,15 @@ describe('Workshop account settings consumer authorization', () => {
       return fixture;
     }
 
-    it('reports the blocked popup', async () => {
+    it('reports the blocked navigation', async () => {
       await failBlockedLogin();
 
-      expect(await screen.findByRole('alert')).toHaveTextContent(getAuthMessage('popupBlocked'));
+      expect(await screen.findByRole('alert')).toHaveTextContent(getAuthMessage('navigationUnavailable'));
     });
 
     it('offers a browser continuation that opens Workshop natively', async () => {
       const fixture = await failBlockedLogin();
-      await screen.findByText(getAuthMessage('popupBlocked'));
+      await screen.findByText(getAuthMessage('navigationUnavailable'));
 
       await openAccountError();
       const recovery = screen.getByRole('link', { name: t('workshoploginaction.continueUsingWorkshopInTheBrowser') });
@@ -558,7 +546,9 @@ describe('Workshop account settings consumer authorization', () => {
     expect(await screen.findByRole('button', { name: settingsCopy.signIn })).toBeInTheDocument();
     expect(screen.queryByText(settingsCopy.connected)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: settingsCopy.signOut })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(legalTitle, 'u') }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(legalTitle, 'u') }));
+    });
     expect(screen.getByRole('button', { name: settingsCopy.signIn })).toBeEnabled();
   });
 

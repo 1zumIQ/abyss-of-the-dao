@@ -15,15 +15,13 @@ import * as TestClock from 'effect/testing/TestClock';
 import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 
 import {
-  AUTH_POPUP_MESSAGE_TYPE,
   DAOYUAN_WIKI_LEGAL_VERSION,
   DPOP_GRANT_AUDIENCE,
   DPOP_GRANT_SCHEMA_VERSION,
   DPOP_GRANT_TTL_SECONDS,
   DPOP_GRANT_TYPE,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
-  encodeAuthResultMessage,
-  type AuthResultChannelMessage,
+  buildAuthAttemptStartUrl,
   type AuthSessionResponse,
   type DiscordAuthStartRequest,
   type PendingAuthRedirect,
@@ -42,7 +40,6 @@ import type {
   AuthHttpPort,
   AuthHttpResult,
   AuthStorageAccessPort,
-  AuthWindowMessage,
   BrowserAuthPorts,
   ExternalAuthBridge,
   StorageAccessResult,
@@ -194,7 +191,6 @@ export function advance(duration: Duration.Input): Promise<void> {
 type Operations = {
   'session': AuthHttpPort['readSession'];
   'embed-probe': AuthHttpPort['probeEmbedCookie'];
-  'embed-bootstrap': AuthHttpPort['bootstrapEmbedSession'];
   'embed-sync': AuthHttpPort['synchronizeEmbedFallback'];
   'logout': AuthHttpPort['logout'];
   'external-create': AuthHttpPort['createExternalAttempt'];
@@ -219,7 +215,6 @@ type Handler<Name extends OperationName> = (...args: Args<Name>) => Promise<Resu
 const SIGNAL_ARGUMENT: Partial<Record<OperationName, number>> = {
   'session': 0,
   'embed-probe': 0,
-  'embed-bootstrap': 1,
   'embed-sync': 0,
   'logout': 0,
   'external-create': 2,
@@ -280,18 +275,14 @@ export function createHarness(options: { sharing?: FakeBrowserAuth } = {}) {
     dpopGeneration: 1,
     tabs: new Set(),
   };
-  const popup = { closed: false };
   const navigations: Navigation[] = [];
   const pendingRedirects: PendingAuthRedirect[] = [];
-  const windowListeners = new Set<(message: AuthWindowMessage) => void>();
-  const resultChannelListeners = new Set<(message: AuthResultChannelMessage) => void>();
   const broadcastListeners = new Set<() => void>();
   const visibleListeners = new Set<() => void>();
   const openFailureListeners = new Set<() => void>();
   let broadcasts = 0;
   let externalBridge: ExternalAuthBridge | null = null;
   let visible = true;
-  let prefersRedirect = false;
   let navigationAvailable = true;
   let embedCookies: 'available' | 'blocked' = 'available';
   let storageAccess: StorageAccessResult = { attempted: false, granted: false };
@@ -299,7 +290,7 @@ export function createHarness(options: { sharing?: FakeBrowserAuth } = {}) {
   const visibleSession = () => (
     firstPartyCookies === 'needs-storage-access' ? shared.fallbackSession : shared.session
   );
-  let externalStartUrl = EXTERNAL_AUTH_START_URL;
+  let externalStartUrl: string | undefined;
   let grantedConsumers: readonly ConsumerPolicyId[] = [WIKI_APPLAUSE_CONSUMER_POLICY_ID];
   let dpopStorageSupported = true;
   let clockOffsetMs = 0;
@@ -377,7 +368,6 @@ export function createHarness(options: { sharing?: FakeBrowserAuth } = {}) {
           ? success('available' as const)
           : { kind: 'failure', failure: COOKIE_ROUNDTRIP_MISSED }
       )),
-      bootstrapEmbedSession: operation('embed-bootstrap', async () => success(undefined)),
       synchronizeEmbedFallback: operation('embed-sync', async () => {
         if (firstPartyCookies === 'needs-storage-access') {
           return { kind: 'failure', failure: { kind: 'terminal', stage: 'credential-establishment', reason: 'unauthorized' } };
@@ -389,11 +379,13 @@ export function createHarness(options: { sharing?: FakeBrowserAuth } = {}) {
         if (!shared.rejectsCookieDeletion) shared.session = UNAUTHENTICATED_SESSION;
         return success(undefined);
       }),
-      createExternalAttempt: operation('external-create', async () => success({
+      createExternalAttempt: operation('external-create', async (returnTo) => success({
         attemptId: 'a'.repeat(32),
         pollSecret: 's'.repeat(43),
         expiresAt: new Date(fixtureNow() + AUTH_ATTEMPT_TIMEOUT_MS).toISOString(),
-        startUrl: externalStartUrl,
+        startUrl: externalStartUrl ?? buildAuthAttemptStartUrl('https://wiki.example', {
+          surface: 'embed', mode: 'external', returnTo, attemptId: 'a'.repeat(32),
+        }),
       })),
       pollExternalAttempt: operation('external-poll', async () => success({ status: 'succeeded' as const })),
       createDpopAttempt: operation('dpop-create', async (attempt) => success({
@@ -417,43 +409,25 @@ export function createHarness(options: { sharing?: FakeBrowserAuth } = {}) {
     navigation: {
       currentOrigin: () => 'https://wiki.example',
       currentReturnTo: () => '/v52?tab=auth#account',
-      prefersRedirect: () => prefersRedirect,
-      createRequestId: () => REQUEST_ID,
+      createAttemptId: () => REQUEST_ID,
       submitLoginForm(request) {
         if (!navigationAvailable) return false;
         navigations.push({ kind: 'login-form', request });
         return true;
       },
       submitAuthAttempt(href) {
+        if (!navigationAvailable) return false;
         navigations.push({ kind: 'auth-attempt', href });
         return true;
       },
-      popupSource: (source) => source === popup ? popup : null,
-      closePopup(handle) {
-        if (handle === popup) popup.closed = true;
-      },
-      isPopupClosed: (handle) => handle === null || (handle as typeof popup).closed,
-      isPopupSource: (handle, source) => handle === source,
       storePendingRedirect(pending) {
         pendingRedirects.push(pending);
       },
       readStoredRedirectResult: () => storedResult,
-      subscribeWindowMessages(listener) {
-        windowListeners.add(listener);
-        return () => windowListeners.delete(listener);
-      },
-      subscribeResultChannel(listener) {
-        resultChannelListeners.add(listener);
-        return () => resultChannelListeners.delete(listener);
-      },
     },
     storageAccess: {
       query: operation('storage-access-query', async () => false),
-      request(onResult) {
-        const result = requestStorageAccess();
-        if (onResult) void result.then(onResult);
-        return result;
-      },
+      request: () => requestStorageAccess(),
     },
     externalBrowser: {
       openWorkshop: () => false,
@@ -496,7 +470,6 @@ export function createHarness(options: { sharing?: FakeBrowserAuth } = {}) {
   return {
     shared,
     ports,
-    popup,
 
     // Server and browser state.
     signIn(session: AuthSessionResponse = AUTHENTICATED_SESSION) {
@@ -529,6 +502,7 @@ export function createHarness(options: { sharing?: FakeBrowserAuth } = {}) {
     answerStorageAccess(result: StorageAccessResult) {
       storageAccess = result;
     },
+    /** The server answers external attempts with `url` instead of the requested attempt's start URL. */
     setExternalStartUrl(url: string) {
       externalStartUrl = url;
     },
@@ -543,9 +517,6 @@ export function createHarness(options: { sharing?: FakeBrowserAuth } = {}) {
     },
     setVisible(value: boolean) {
       visible = value;
-    },
-    setPrefersRedirect(value: boolean) {
-      prefersRedirect = value;
     },
     setExternalBridge(value: ExternalAuthBridge | null) {
       externalBridge = value;
@@ -654,25 +625,6 @@ export function createHarness(options: { sharing?: FakeBrowserAuth } = {}) {
     // Events from the page's surroundings.
     reportHostOpenFailure() {
       for (const listener of [...openFailureListeners]) listener();
-    },
-    emitWindowMessage(message: AuthWindowMessage) {
-      for (const listener of [...windowListeners]) listener(message);
-    },
-    /** The login popup posts a successful result from the Wiki origin. */
-    completePopup(result: { surface: 'embed' | 'settings' | 'prompt'; grant?: string }) {
-      this.emitWindowMessage({
-        origin: 'https://wiki.example',
-        source: popup,
-        data: encodeAuthResultMessage({
-          type: AUTH_POPUP_MESSAGE_TYPE,
-          requestId: REQUEST_ID,
-          ok: true,
-          ...result,
-        } as Parameters<typeof encodeAuthResultMessage>[0]),
-      });
-    },
-    emitResultChannel(message: AuthResultChannelMessage) {
-      for (const listener of [...resultChannelListeners]) listener(message);
     },
     emitSessionBroadcast() {
       tab.deliverBroadcast();

@@ -69,6 +69,8 @@ type AccountSettingsDialogCommonProps = Readonly<{
   notice?: string;
   loginPending?: boolean;
   loginContinuation?: Readonly<{ label: ReactNode; onContinue(): void }>;
+  /** The user accepted the terms, or took that back, before signing in. */
+  onLegalAcceptedChange?(accepted: boolean): void;
   logoutPending?: boolean;
   logoutFailed?: boolean;
   onLogout(): void;
@@ -159,6 +161,7 @@ function DisconnectedAccount({
   loginHref,
   loginPending,
   loginContinuation,
+  onLegalAcceptedChange,
   onLogin,
   privacyDescription,
   providerLabel,
@@ -169,6 +172,7 @@ function DisconnectedAccount({
   loginHref?: string;
   loginPending: boolean;
   loginContinuation?: AccountSettingsDialogCommonProps['loginContinuation'];
+  onLegalAcceptedChange?: AccountSettingsDialogCommonProps['onLegalAcceptedChange'];
   onLogin?: () => void;
   privacyDescription: ReactNode;
   providerLabel: string;
@@ -186,7 +190,10 @@ function DisconnectedAccount({
             checked={legalAccepted}
             document={legalDocument}
             version={legalVersion}
-            onCheckedChange={setLegalAccepted}
+            onCheckedChange={(accepted) => {
+              setLegalAccepted(accepted);
+              onLegalAcceptedChange?.(accepted);
+            }}
           />
         </>
       ) : null}
@@ -279,6 +286,7 @@ export function AccountSettingsDialog({
   notice,
   loginPending = false,
   loginContinuation,
+  onLegalAcceptedChange,
   logoutPending = false,
   logoutFailed = false,
   onLogout,
@@ -400,6 +408,7 @@ export function AccountSettingsDialog({
                   loginHref={loginHref}
                   loginPending={loginPending}
                   loginContinuation={loginContinuation}
+                  onLegalAcceptedChange={onLegalAcceptedChange}
                   onLogin={onLogin}
                   privacyDescription={privacyDescription}
                   providerLabel={providerLabel}

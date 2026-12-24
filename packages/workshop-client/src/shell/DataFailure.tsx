@@ -5,7 +5,7 @@ import { CircleAlert, FileQuestion, ShieldCheck } from 'lucide-react';
 import { messages } from './messages';
 
 
-import type { AuthAdapterFailure } from '@daoyuan/auth/browser';
+import { isBrowserAuthLoginPending, type AuthAdapterFailure } from '@daoyuan/auth/browser';
 import { notFound } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -62,6 +62,8 @@ export type DataFailureProps = Readonly<{
   onRetry: () => void | Promise<unknown>;
   /** The page or list that failed, which a failure's title names: "Works couldn’t load". */
   pageLabel?: string;
+  /** The page beside the failure holds work that leaving for Discord would lose. */
+  preserveDocument?: boolean;
   returnTo: string;
   /** The section the page belongs to, which the sign-in state names: "Administration needs a Discord sign-in." */
   scopeLabel: string;
@@ -115,9 +117,10 @@ function AuthenticationFailure({
   error,
   headingLevel,
   onRetry,
+  preserveDocument,
   returnTo,
   scopeLabel,
-}: Pick<DataFailureProps, 'details' | 'error' | 'headingLevel' | 'onRetry' | 'returnTo' | 'scopeLabel'>) {
+}: Pick<DataFailureProps, 'details' | 'error' | 'headingLevel' | 'onRetry' | 'preserveDocument' | 'returnTo' | 'scopeLabel'>) {
   const translateCopy = useTranslations(messages);
   const { facade, snapshot } = useWorkshopBrowserAuth();
   const retryRef = useRef(onRetry);
@@ -170,10 +173,14 @@ function AuthenticationFailure({
     };
   }, [checkedAccount]);
 
+  const mismatch = reconciliation.status === 'mismatch';
+  // A sign-in reads the session itself. Its action stays in place through those reads, because
+  // removing it cancels the sign-in.
   const unauthenticated = snapshot.status === 'unauthenticated'
-    || reconciliation.status === 'unauthenticated';
+    || reconciliation.status === 'unauthenticated'
+    || (!mismatch && isBrowserAuthLoginPending(snapshot.flow));
   // The out-of-sync and could-not-be-confirmed states below; otherwise the check is still running.
-  const signInConcluded = reconciliation.status === 'mismatch'
+  const signInConcluded = mismatch
     || snapshot.status === 'error'
     || reconciliation.status === 'session-unavailable';
   const sessionFailure = reconciliation.status === 'session-unavailable' && reconciliation.failure !== undefined
@@ -187,25 +194,24 @@ function AuthenticationFailure({
     title = translateCopy("failurestate.signInToManageTheWorkshop");
     description = translateCopy("failurestate.needsADiscordSignIn", { scope: scopeLabel });
     action = (
-      <LoginAction returnTo={returnTo} />
+      <LoginAction preserveDocument={preserveDocument} returnTo={returnTo} />
     );
-  } else if (reconciliation.status === 'mismatch') {
+  } else if (mismatch) {
     title = translateCopy("workshopauthenticationfailure.signInStateIsOutOfSync");
     description = translateCopy("workshopauthenticationfailure.theBrowserShowsAConnectionButTheServerDid");
     action = (
-      <>
-        <LoginAction
-          returnTo={returnTo}
-          secondaryAction={(
-            <RefreshActionButton
-              label={translateCopy("workshopauthenticationfailure.reload")}
-              onClick={onRetry}
-              presentation="label"
-            />
-          )}
-        >
-          {translateCopy("workshopauthenticationfailure.signInAgain")}</LoginAction>
-      </>
+      <LoginAction
+        preserveDocument={preserveDocument}
+        returnTo={returnTo}
+        secondaryAction={(
+          <RefreshActionButton
+            label={translateCopy("workshopauthenticationfailure.reload")}
+            onClick={onRetry}
+            presentation="label"
+          />
+        )}
+      >
+        {translateCopy("workshopauthenticationfailure.signInAgain")}</LoginAction>
     );
   } else if (
     snapshot.status === 'error'
@@ -284,6 +290,7 @@ export function DataFailure({
   notFoundWhenMissing = false,
   onRetry,
   pageLabel,
+  preserveDocument,
   returnTo,
   scopeLabel,
 }: DataFailureProps) {
@@ -317,6 +324,7 @@ export function DataFailure({
           error={error}
           headingLevel={headingLevel}
           onRetry={onRetry}
+          preserveDocument={preserveDocument}
           returnTo={returnTo}
           scopeLabel={scopeLabel}
         />

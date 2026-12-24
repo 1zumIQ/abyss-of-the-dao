@@ -6,7 +6,6 @@ import {
   AUTH_RESULT_CHANNEL_NAME,
   AUTH_SESSION_STORAGE_RESULT_KEY,
   DAOYUAN_WIKI_LEGAL_VERSION,
-  decodeAuthResultChannelMessage,
   decodeAuthResultMessage,
 } from '@daoyuan/auth/contracts';
 import { translate } from '@daoyuan/i18n/core';
@@ -97,7 +96,7 @@ async function openCallbackPage(response: Response, options: {
 
 describe('OAuth callback response', () => {
   it('keeps an expired-state failure visible until the user returns, preserving an uncorrelated stored error', async () => {
-    const response = createOAuthRecoveryResponse(CONFIG);
+    const response = createOAuthRecoveryResponse();
     const { page, browser, runTimers } = await openCallbackPage(response);
 
     expect(response.status).toBe(400);
@@ -121,10 +120,10 @@ describe('OAuth callback response', () => {
     expect(browser.location.replace).toHaveBeenCalledWith('/');
   });
 
-  it('keeps the actual uncorrelated recovery result visible with an opener, then closes only on explicit return', async () => {
+  it('keeps a recovery page open beside its opener in the opener language, then closes only on explicit return', async () => {
     const openerDocument = new DOMParser().parseFromString('<html lang="zh"><body></body></html>', 'text/html');
     const opener = { document: openerDocument, closed: false, postMessage: vi.fn(), focus: vi.fn() };
-    const response = createOAuthRecoveryResponse(CONFIG);
+    const response = createOAuthRecoveryResponse();
     const { page, browser, runTimers } = await openCallbackPage(response, { opener, canClose: true });
     const view = within(page.body);
     expect(page.documentElement.lang).toBe('zh');
@@ -134,11 +133,8 @@ describe('OAuth callback response', () => {
     expect(view.getByRole('button', { name: 'Return' })).toBeVisible();
     fireEvent.change(language, { target: { value: 'zh' } });
 
-    const [encoded, origin] = opener.postMessage.mock.calls[0]!;
-    expect(origin).toBe(CONFIG.authOrigin);
-    expect(decodeAuthResultMessage(encoded)).toMatchObject({ ok: false, error: 'failed' });
-    expect(encoded.data).not.toHaveProperty('requestId');
-    expect(encoded.data).not.toHaveProperty('surface');
+    // Without a verified state nothing says which attempt failed, so no page is told.
+    expect(opener.postMessage).not.toHaveBeenCalled();
     expect(browser.close).not.toHaveBeenCalled();
     expect(browser.location.replace).not.toHaveBeenCalled();
     expect(view.getByText(/重新登录/)).toBeVisible();
@@ -148,22 +144,6 @@ describe('OAuth callback response', () => {
     expect(browser.close).toHaveBeenCalledOnce();
     runTimers();
     expect(browser.location.replace).not.toHaveBeenCalled();
-  });
-
-  it('offers explicit recovery even if opener messaging is unavailable', async () => {
-    const opener = {
-      closed: false,
-      postMessage: vi.fn(() => { throw new Error('Unavailable'); }),
-      focus: vi.fn(),
-    };
-    const response = createOAuthRecoveryResponse(CONFIG);
-    const { page, browser, runTimers } = await openCallbackPage(response, { opener });
-
-    expect(browser.close).not.toHaveBeenCalled();
-    expect(browser.location.replace).not.toHaveBeenCalled();
-    page.querySelector('button')!.click();
-    runTimers();
-    expect(browser.location.replace).toHaveBeenCalledWith('/');
   });
 
   it('offers the shared return action from a rejected native form', async () => {
@@ -216,9 +196,11 @@ describe('OAuth callback response', () => {
       const { page, browser, broadcast } = await openCallbackPage(response);
 
       expect(broadcast.name).toBe(AUTH_RESULT_CHANNEL_NAME);
-      expect(decodeAuthResultChannelMessage(broadcast.postMessage.mock.calls[0]![0])).toMatchObject({
-        requestId: POPUP_STATE.requestId,
-        message: { requestId: POPUP_STATE.requestId, surface, ok: true },
+      expect(broadcast.postMessage.mock.calls[0]![0]).toMatchObject({
+        data: {
+          requestId: POPUP_STATE.requestId,
+          message: { requestId: POPUP_STATE.requestId, surface, ok: true },
+        },
       });
       expect(broadcast.close).toHaveBeenCalledOnce();
       expect(browser.close).not.toHaveBeenCalled();
@@ -267,7 +249,7 @@ describe('OAuth callback response', () => {
     { ok: true },
     { ok: false, error: 'cancelled' },
     { ok: false, error: 'failed' },
-  ] as const)('renders an external completion page without browser transport (%j)', async (result) => {
+  ] as const)('leaves a bound result to its poll and offers the way back (%j)', async (result) => {
     const response = createOAuthCallbackResponse(CONFIG, {
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       state: 'a'.repeat(32),
@@ -280,9 +262,10 @@ describe('OAuth callback response', () => {
     const { page, browser, broadcast } = await openCallbackPage(response);
 
     expect(response.status).toBe(result.ok ? 200 : 400);
-    expect(page.querySelector('p')?.textContent).toContain('Return to the original page');
     expect(browser.close).not.toHaveBeenCalled();
     expect(browser.sessionStorage.setItem).not.toHaveBeenCalled();
     expect(broadcast.postMessage).not.toHaveBeenCalled();
+    within(page.body).getByRole('button', { name: t('returnAction') }).click();
+    expect(browser.close).toHaveBeenCalledOnce();
   });
 });
