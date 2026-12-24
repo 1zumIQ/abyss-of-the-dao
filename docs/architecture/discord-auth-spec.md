@@ -69,7 +69,22 @@ Environment-specific origins, callback registration, shared session secret, cons
 
 Verify callback state/PKCE/one-time consumption, Cookie flags/source/partition, legal-version rejection, exact host origin/source correlation, same document state survival, lazy authority/Storage Access gesture, one bound GET and no cross-window form from an embed, logout/account switch/cross-tab, Cookie precedence, consumer no-actor/no-high-risk, provider-offline/type failures and constrained native URL. Real main-domain OAuth and macOS/iOS WebView/device acceptance are separate evidence from unit/fixture success; accepted client logout revocation and browser storage limitations remain documented in DPoP.
 
-Open device acceptance: the Antigravity in-app browser completes the same-tab redirect on Preview; Safari on macOS and on a physical iPhone or iPad completes an embed's bound sign-in and its return click, which Playwright WebKit does not prove; on installed macOS TauriTavern the login action opens the system browser without an embedded WebView and returning completes the original iframe session; on a real iOS device returning completes login and a reload recovers it in the same top-level partition; and the target WKWebView's actual Partitioned Cookie support is measured, with platform limits reported rather than met with JS-readable bearer tokens or weaker HttpOnly/origin/source/URL validation. The external Redis provider's CAS/KEEPTTL/GETDEL contract also awaits the opt-in provider run.
+### Browser and host acceptance
+
+Verify the session from the requesting frame after the bound result is consumed. A successful callback and a response carrying `Set-Cookie` establish delivery only. [Cookie acceptance](../../e2e/auth/cookie-flow.acceptance.ts) denies Storage Access independently of the browser's Cookie policy. A readable session must complete login. If the probe missed and the frame sends no Cookie, keep confirmation available, allow cancellation and require fresh consent. Neither outcome starts a second OAuth exchange or switches credentials.
+
+The [#1456 local runs](https://github.com/1zumIQ/abyss-of-the-dao/issues/1456) used revision `66c656ec2`, HTTPS, production Auth handlers, a fixture provider and in-memory stores. These observations describe the tested configurations. Runtime decisions still use capability checks.
+
+| Context | Observed behavior |
+| --- | --- |
+| macOS Playwright WebKit 26.5 | Forced denial left the cross-site frame without a session. The same-site control signed in. With native Storage Access, clicking Return on the callback and Continue in the frame restored identity in the original attempt. |
+| iOS 26.5 simulator | Safari returned the partitioned Cookie while `hasStorageAccess()` returned false. The same cross-site probe missed in both a minimal WKWebView and TauriTavern 2.2.0. Top-level and same-site WKWebView controls passed. |
+| Android emulators | With ordinary third-party Cookies disabled, the minimal WebView probe missed on API 33 / WebView 109 and passed on API 37 / WebView 145, including with a simulated Tavern parent origin. Both OS and engine changed. The newer run establishes neither a minimum version nor full APK login. |
+| TauriTavern 2.2.0 on both simulators | Safari and Chrome received the exact bound GET. A late callback after cancellation left applause unauthorized. A fresh attempt after denial succeeded. The pending Workshop fixture download resumed once with DPoP and no Cookie. Android 2.5.1 also passed the download check. |
+
+Test [credential retention](./auth-dpop-v2.md#credential-and-persistence-model) separately across frame reload and host restart. Record the host, OS, engine, top-level origin and frame origin when repeating these checks.
+
+**Open acceptance.** Verify the Antigravity Preview round trip with the live provider, macOS Safari and physical iOS Safari permission and recovery gestures, installed macOS TauriTavern handoff, and physical iOS return and reload in the same partition. Measure partitioned Cookie support on the target WKWebView without weakening HttpOnly, origin, source or URL checks or exposing bearer tokens to JavaScript. Repeat full Cookie login in an installed Android host with a current WebView. Exercise a real local card with unsaved edits and a pending operation. The opt-in external Redis CAS/KEEPTTL/GETDEL run remains separate.
 
 ## Accepted deployment and partition limits
 
