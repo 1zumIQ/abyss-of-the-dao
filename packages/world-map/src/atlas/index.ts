@@ -8,8 +8,8 @@
  * 中央神州.
  */
 export type Plane = 'xuantian' | 'immortal';
-type Point = readonly [east: number, north: number];
-type Frame = readonly [west: number, south: number, east: number, north: number];
+export type Point = readonly [east: number, north: number];
+export type Extent = readonly [west: number, south: number, east: number, north: number];
 
 type Residence = Readonly<{
   /** Factions seated here. */
@@ -27,7 +27,7 @@ export type Land = Residence & Readonly<{
   /** Where an immortal domain lies, as the lore words it. */
   bearing?: string;
   /** Its recorded extent as [west, south, east, north]; an immortal domain has a direction but no distances. */
-  extent?: Frame;
+  extent?: Extent;
 }>;
 
 export type Place = Residence & Readonly<{
@@ -48,6 +48,9 @@ export type Place = Residence & Readonly<{
 }>;
 
 export type Distance = Readonly<{ from: string; to: string; distance: number; lore: number; quote: string }>;
+
+/** 天机阁, the place that has no place: it drifts. */
+export const WANDERER = 'tianji';
 
 export const LANDS: readonly Land[] = [
   { id: 'zhongzhou', plane: 'xuantian', name: '中央神州', lore: 27, extent: [-1500, -1500, 1500, 1500], scene: '存在大量悬浮于空中的仙山岛屿与广阔的人族仙城与凡人城郭', residents: ['萝敏'] },
@@ -100,7 +103,7 @@ export const PLACES: readonly Place[] = [
   { id: 'jianzhong', name: '庚金剑冢', seat: '叹息沙海地下千丈', lore: 178, land: 'ximo', at: [-1560, 0], scene: '无边地下峡谷，大地倒插亿万残破飞剑', residents: ['霜甄'] },
   { id: 'jingxiang', name: '无垠沙海镜像', seat: '叹息沙海背面', lore: 181, land: 'ximo', at: null, scene: '天空为沙砾长河，大地是映星虚空', residents: ['蜃娆'] },
   { id: 'tianyuan', name: '天渊起源地', seat: '玄天界界壁护罩最深层夹缝', lore: 184, land: null, at: null, scene: '无具体形态，为充斥开天混沌气流的绝对虚无', residents: ['玄曦'] },
-  { id: 'tianji', name: '天机阁', seat: '游移不定', lore: 29, land: null, at: null, scene: '总阁是悬浮虚空的缥缈蜃楼飞阁，依托虚空气流自在漂泊游走', affiliations: ['天机阁'] },
+  { id: WANDERER, name: '天机阁', seat: '游移不定', lore: 29, land: null, at: null, scene: '总阁是悬浮虚空的缥缈蜃楼飞阁，依托虚空气流自在漂泊游走', affiliations: ['天机阁'] },
 ];
 
 /** The recorded distances the positions satisfy. */

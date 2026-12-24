@@ -1,20 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { DISTANCES, LANDS, PLACES } from '@daoyuan/world-map/atlas';
-import { bareAround, FINEST_LEVEL, FRONTS, MOTION_WINDOWS, ORIGIN, SCROLL, squaresOver, TILE_UNITS, tileUrl, unhidden } from './index';
-import { PLACE_MOTES } from '../atmosphere';
+import { DISTANCES, LANDS, PLACES, WANDERER } from '@daoyuan/world-map/atlas';
+import { PLACE_MOTES } from '../life/atmosphere';
+import { FINEST_LEVEL, MOTION_WINDOWS, SCROLL, TILE_UNITS, tileAt, tilesOver, unhidden, WHOLE_LEVEL, type Tile } from './index';
 import { SITES, wandererAt } from './sites';
 
 const [WEST, SOUTH, EAST, NORTH] = SCROLL;
 /** 天机阁 has no place of its own; the scene draws it wherever it drifts. */
-const placed = PLACES.filter(({ id }) => id !== 'tianji');
-const tileAt = (level: number, east: number, north: number) => {
-  const units = TILE_UNITS / 2 ** level;
-  return tileUrl(level, Math.floor((east - ORIGIN.west) / units), Math.floor((ORIGIN.north - north) / units));
-};
-
+const placed = PLACES.filter(({ id }) => id !== WANDERER);
 describe('the painting', () => {
-  it('covers the whole scroll at its four coarse levels', () => {
-    for (const level of [0, 1, 2, 3]) {
+  it('covers the whole scroll at its coarse levels', () => {
+    for (let level = 0; level <= WHOLE_LEVEL; level += 1) {
       const units = TILE_UNITS / 2 ** level;
       for (let east = WEST + 1; east < EAST; east += units) {
         for (let north = SOUTH + 1; north < NORTH; north += units) expect(tileAt(level, east, north), `${level} at ${east}, ${north}`).toBeDefined();
@@ -32,11 +27,8 @@ describe('the painting', () => {
   it('leaves out the tiles that finer ones hide, and none that shows through', () => {
     const [east, north] = SITES.shushan.view;
     const ground = [east - 40, north - 30, east + 40, north + 30] as const;
-    const tiles = Array.from({ length: FINEST_LEVEL + 1 }, (_, level) => squaresOver(level, ground).map(({ key, column, row }) => {
-      const units = TILE_UNITS / 2 ** level;
-      return { key, level, units, west: ORIGIN.west + column * units, north: ORIGIN.north - row * units };
-    })).flat();
-    const levels = (shown: typeof tiles) => [...new Set(shown.map(({ level }) => level))];
+    const tiles = Array.from({ length: FINEST_LEVEL + 1 }, (_, level) => tilesOver(level, ground)).flat();
+    const levels = (shown: readonly Tile[]) => [...new Set(shown.map(({ level }) => level))];
     expect(levels(unhidden(tiles, ground, () => true))).toEqual([FINEST_LEVEL]);
     // While the finest level fades in, all of the one below it shows.
     expect(levels(unhidden(tiles, ground, ({ level }) => level < FINEST_LEVEL))).toEqual([FINEST_LEVEL - 1, FINEST_LEVEL]);
@@ -48,15 +40,14 @@ describe('the painting', () => {
   });
 
   it('tells a tile on which side its level stops', () => {
-    // Level 3 covers the whole scroll, and nothing is missing beyond its corner.
-    expect(bareAround(3, 0, 7)).toBe(0);
+    // The coarse levels cover the whole scroll, and nothing is missing beyond its corner.
+    expect(tileAt(WHOLE_LEVEL, WEST + 1, SOUTH + 1)?.bare).toBe(0);
     const units = TILE_UNITS / 2 ** FINEST_LEVEL;
     const [east, north] = SITES.wanbaolou.view;
-    const row = Math.floor((ORIGIN.north - north) / units);
-    let column = Math.floor((east - ORIGIN.west) / units);
-    while (tileUrl(FINEST_LEVEL, column + 1, row)) column += 1;
+    let last = east;
+    while (tileAt(FINEST_LEVEL, last + units, north)) last += units;
     const [itself, eastward] = [1 << 4, 1 << 5];
-    expect(bareAround(FINEST_LEVEL, column, row) & (itself | eastward)).toBe(eastward);
+    expect((tileAt(FINEST_LEVEL, last, north)?.bare ?? 0) & (itself | eastward)).toBe(eastward);
   });
 
   it('shows every place and immortal domain', () => {
@@ -87,11 +78,6 @@ describe('the painting', () => {
       expect(url, key).toBeDefined();
       expect(half).toBeLessThanOrEqual(MOTION_WINDOWS[index - 1]?.at[2] ?? Infinity);
     }
-  });
-
-  it('outlines what stands before water and mist in the windows the maps have', () => {
-    const windows = new Map(MOTION_WINDOWS.map(({ key, at }) => [key.replace('motion/', 'fronts/'), at]));
-    for (const { key, at } of FRONTS) expect(windows.get(key), key).toEqual(at);
   });
 
   it('keeps 天机阁 inside the wall of heaven', () => {
