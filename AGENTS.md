@@ -10,7 +10,7 @@ Read and enforce the applicable repository standards before designing, implement
 - Before reviewing any pull request, read and execute the review procedure in [`docs/automation/pr-review.md`](./docs/automation/pr-review.md) before fetching the candidate or submitting a review.
 - Follow [data modeling](./docs/architecture/data-modeling.md). Compose or derive TypeScript variants from the owning definition. Reuse validated data within each trust boundary.
 - Before adding fields or state, trace the data from its producer to each [production consumer](./docs/automation/pr-review.md#review-the-code).
-- Run the narrowest matching row of the README's [checks by change](./README.md#checks-by-change) before committing.
+- Run the narrowest matching row of the [checks by change](./docs/development/verification.md#checks-by-change) before committing.
 - Write comments, logs, errors and documentation in English. Interface copy goes through the typed `en`/`zh` message catalogs.
 - A commit driven by an issue carries `Fixes #N` or `Refs #N` in its body. Pull requests target `dev-cf`.
 
@@ -27,7 +27,7 @@ Read and enforce the applicable repository standards before designing, implement
 | Game versions | [Maintenance guide](./docs/operations/maintenance.md) |
 | Operator commands (`pnpm -s daoyuan …`) | The [`daoyuan-cli` skill](./.agents/skills/daoyuan-cli/SKILL.md) |
 | Sentry issues and events | [Sentry issue lookup](./.agents/skills/daoyuan-start/SKILL.md#sentry-issue-lookup) with the workspace CLI |
-| Development setup, running or debugging services | [Local development](./README.md#local-development); also [cloud development](./docs/operations/cloud-development.md) for Claude Code Cloud, Codex Cloud or CI |
-| Releases and deploys | [Contributions and releases](./README.md#contributions-and-releases) |
+| Development setup, running or debugging services | [Local development](./docs/development/local-development.md); also [cloud development](./docs/operations/cloud-development.md) for Claude Code Cloud, Codex Cloud or CI |
+| Releases and deploys | [Releases](./docs/operations/releases.md) |
 
 Run commands from the repository root.

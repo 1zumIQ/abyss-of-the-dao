@@ -31,7 +31,7 @@ host/extension versions when reporting a reproduction.
 
 ## Worktree initialization
 
-The [standard bootstrap](../../README.md#local-development) clones the public
+The [standard bootstrap](./local-development.md) clones the public
 SillyTavern and JS-Slash-Runner test fixtures. In a cloud session, run
 `pnpm bootstrap:cloud --with-fixtures` when you need them. To prepare every source-inspection
 checkout and attempt the optional private SDKs, run:

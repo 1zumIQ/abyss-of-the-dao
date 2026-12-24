@@ -1,6 +1,6 @@
 # @daoyuan/data-operations
 
-The data packages' bindings to the [`daoyuan` CLI](../../README.md#operations-cli).
+The data packages' bindings to the [`daoyuan` CLI](../../docs/operations/releases.md#operations-cli).
 `@daoyuan/data` and `@daoyuan/card-data` depend on neither the App manifest
 (`@daoyuan/app-manifest`) nor the CLI; this workspace declares their provisions
 for them, so a change to the manifest contract does not rerun the data closure.
