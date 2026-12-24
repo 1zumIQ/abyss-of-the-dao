@@ -14,8 +14,8 @@ import { overlaysOf, type Overlays } from './overlays';
 
 /** At rest the effects keep this time between frames: every frame of an ordinary display, every other one of a fast display. A still map only looks for new tiles. */
 const [RESTING_MS, STILL_MS] = [13, 200];
-/** The map opens a little closer than it settles, and draws back while the painting fades in. */
-const [OPENING_ZOOM, OPENING_MS] = [1.3, 2600];
+/** Milliseconds in which the stage still grows out of the button that opened it. The view keeps to its size then, instead of easing after it. */
+const OPENING_MS = 700;
 /** Half the width of the view that follows 天机阁, in 亿里. */
 const FOLLOWING = 330;
 /** A device that takes longer than so many seconds for a frame, so many frames in a row, paints fewer pixels. */
@@ -89,6 +89,7 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
   let pan: [number, number] = [0, 0];
   let [movedAt, last, slow, frame] = [0, 0, 0, 0];
   let ready = false;
+  const madeAt = performance.now();
   let drawn: View | null = null;
 
   /** Whether the canvas has the stage's size. */
@@ -107,7 +108,7 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
     const { clientWidth: width, clientHeight: height } = stage;
     if (width === 0 || height === 0) return;
     const overlays = overlaysOf(stage);
-    camera.resize({ width, height }, { margins: marginsOf(overlays, width, height), eased: ready && !still });
+    camera.resize({ width, height }, { margins: marginsOf(overlays, width, height), eased: ready && !still && performance.now() - madeAt > OPENING_MS });
     names.arrange(overlays);
   };
   graphics(canvas, life, (device, session) => {
@@ -163,16 +164,13 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
 
   arrange();
   camera.flyTo(WORLD, 0);
-  if (!still) {
-    camera.zoom(OPENING_ZOOM, undefined, undefined, false);
-    camera.flyTo(WORLD, OPENING_MS);
-  }
   frame = requestAnimationFrame(paint);
   life.defer(() => { cancelAnimationFrame(frame); });
 
   const fly = (bounds: Extent) => {
     painting?.prepare(camera.fitting(bounds));
-    camera.flyTo(bounds, still ? 0 : undefined);
+    // The map opens where it was sent.
+    camera.flyTo(bounds, still || !ready ? 0 : undefined);
   };
   const visit = (id: string | null) => {
     following = id === WANDERER;

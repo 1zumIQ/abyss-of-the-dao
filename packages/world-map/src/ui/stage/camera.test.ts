@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Extent } from '@daoyuan/world-map/atlas';
 import { SCROLL } from '../art/index';
-import { createCamera, flightPath, levelAt, WORLD } from './camera';
+import { createCamera, flightPath, HEAVEN, levelAt, REALM_BORDER, WORLD } from './camera';
 
 const CAPITAL: Extent = [-140, -380, 120, -120];
 
@@ -101,6 +101,23 @@ describe('createCamera', () => {
     for (let now = 0; now <= 3000; now += 16) camera.step(now, 0.016);
     expect(camera.moving).toBe(false);
     expect(camera.view.scale).toBeCloseTo(500 / 260, 3);
+  });
+
+  it('ends a flight where the stage has room for it by then', () => {
+    const camera = at(176, 56);
+    camera.flyTo(WORLD, 0);
+    camera.flyTo(CAPITAL, 1000);
+    camera.step(0, 0.016);
+    camera.resize({ width: 384, height: 304 });
+    camera.step(1000, 0.016);
+    expect(camera.moving).toBe(false);
+    expect(camera.view.scale).toBeCloseTo(304 / 260, 3);
+  });
+
+  it('shows nothing but the immortal realm on a wide stage', () => {
+    const camera = at(1600, 1000);
+    camera.flyTo(HEAVEN, 0);
+    expect(camera.view.north - 500 / camera.view.scale).toBeGreaterThan(REALM_BORDER);
   });
 
   it('frames an area in what the inscription leaves free', () => {

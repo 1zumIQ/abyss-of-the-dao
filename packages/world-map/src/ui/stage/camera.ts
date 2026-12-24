@@ -8,8 +8,8 @@ export type Margins = Readonly<{ left: number; right: number; bottom: number }>;
 
 /** The mortal world, which the map opens on. */
 export const WORLD: Extent = [-4560, -5080, 6060, 4660];
-/** The immortal realm above it. */
-export const HEAVEN: Extent = [-5300, 6700, 6780, 12_600];
+/** The immortal realm above it. Its outer domains run on past the sides, so that it fills the stage instead of sharing it with the mortal world. */
+export const HEAVEN: Extent = [-3850, 6700, 5350, 12_600];
 
 /** How far north the immortal realm begins, between the two. */
 export const REALM_BORDER = 5700;
@@ -60,7 +60,8 @@ export function createCamera(ratio: number) {
   let goal: Readonly<{ bounds: Extent }> | null = { bounds: WORLD };
   /** Whether the view still eases to its goal after the stage changed. */
   let settling = false;
-  let flight: (ReturnType<typeof flightPath> & { to: View; begun: number | null; duration: number }) | null = null;
+  /** `planned` is where its path ends, and `to` where it shall end now that the stage may have changed. */
+  let flight: (ReturnType<typeof flightPath> & { planned: View; to: View; begun: number | null; duration: number }) | null = null;
   let glide = { x: 0, y: 0 };
   let zooming: { scale: number; x: number; y: number } | null = null;
 
@@ -109,6 +110,7 @@ export function createCamera(ratio: number) {
     resize(next: Size, { margins: around = margins, eased = false }: Readonly<{ margins?: Margins; eased?: boolean }> = {}) {
       size = next;
       margins = around;
+      if (flight && goal) flight = { ...flight, to: fitting(goal.bounds) };
       if (!goal || flight) view = settle(view);
       else if (eased) settling = true;
       else view = fitting(goal.bounds);
@@ -122,7 +124,7 @@ export function createCamera(ratio: number) {
       const to = fitting(bounds);
       if (milliseconds === 0) { view = to; return; }
       const path = flightPath(view, to, size.width);
-      flight = { ...path, to, begun: null, duration: milliseconds ?? clamp(path.length * 760, 450, 2600) };
+      flight = { ...path, planned: to, to, begun: null, duration: milliseconds ?? clamp(path.length * 760, 450, 2600) };
     },
     /** Stays where it is, whatever it was framed for. */
     hold: halt,
@@ -154,12 +156,14 @@ export function createCamera(ratio: number) {
       if (flight) {
         flight.begun ??= now;
         const time = clamp((now - flight.begun) / flight.duration, 0, 1);
-        // A wide moment of the path may not show what lies beyond the scroll.
-        view = settle(flight.at(flight.length * (time < 0.5 ? 2 * time * time : 1 - 2 * (1 - time) ** 2)));
+        const share = time < 0.5 ? 2 * time * time : 1 - 2 * (1 - time) ** 2;
+        const { planned, to } = flight;
+        const { east, north, scale } = flight.at(flight.length * share);
+        // The path bends to its new end as it goes. A wide moment of it may not show what lies beyond the scroll.
+        view = settle({ east: east + (to.east - planned.east) * share, north: north + (to.north - planned.north) * share, scale: scale * (to.scale / planned.scale) ** share });
         if (time < 1) return;
+        view = to;
         flight = null;
-        // The stage may have changed on the way.
-        settling = true;
       } else if (settling && goal) {
         const to = fitting(goal.bounds);
         const share = 1 - Math.exp(-seconds * 8);
