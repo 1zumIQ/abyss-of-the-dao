@@ -639,6 +639,28 @@ describe('AuthProvider', () => {
     expect(submittedStarts).toEqual([]);
   });
 
+  it('opens the bound link from the sign-in click of an embed that already has Storage Access', async () => {
+    pathname = '/embed/applause';
+    window.history.replaceState(null, '', pathname);
+    Object.defineProperty(document, 'hasStorageAccess', { configurable: true, value: async () => true });
+    const fetchMock = mockEmbedAuthServer({ session: () => ({ authenticated: false }) });
+    const attempts = () => fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/embed/external/attempt');
+    renderProvider();
+
+    await userEvent.click(screen.getByRole('button', { name: 'require applause consumer' }));
+    const consent = await screen.findByRole('checkbox');
+    await userEvent.click(consent);
+    await waitFor(() => expect(attempts()).toHaveLength(1));
+    await userEvent.click(consent);
+    expect(screen.getByRole('button', { name: signInWithDiscord })).toBeDisabled();
+    await userEvent.click(consent);
+    await waitFor(() => expect(attempts()).toHaveLength(2));
+    expect(openedLinks).toEqual([]);
+
+    await userEvent.click(screen.getByRole('button', { name: signInWithDiscord }));
+    expect(openedLinks).toEqual([EXTERNAL_START_URL]);
+  });
+
   it('continues a denied storage request with the same consent and drops it when the prompt closes', async () => {
     pathname = '/embed/applause';
     window.history.replaceState(null, '', pathname);
@@ -991,8 +1013,8 @@ describe('AuthProvider', () => {
       const url = String(input);
       if (url === '/api/auth/session') {
         sessionRequestCount += 1;
-        if (sessionRequestCount <= 2) return Response.json({ authenticated: false });
-        if (sessionRequestCount === 3) return Response.json(AUTHENTICATED_SESSION);
+        if (sessionRequestCount === 1) return Response.json({ authenticated: false });
+        if (sessionRequestCount === 2) return Response.json(AUTHENTICATED_SESSION);
         return Response.json(encodeAuthSessionResponse({
           authenticated: false,
           reason: 'cookie-missing',
@@ -1045,7 +1067,7 @@ describe('AuthProvider', () => {
       expect(screen.getByRole('heading', { name: chrome('signInToViewNotifications') })).toBeInTheDocument();
       expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated');
       expect(screen.queryByText("Discord connected")).not.toBeInTheDocument();
-      expect(sessionRequestCount).toBe(4);
+      expect(sessionRequestCount).toBe(3);
     } finally {
       channel.restore();
     }
@@ -1067,7 +1089,7 @@ describe('AuthProvider', () => {
       const url = String(input);
       if (url === '/api/auth/session') {
         sessionRequestCount += 1;
-        if (sessionRequestCount <= 2) return Response.json({ authenticated: false });
+        if (sessionRequestCount === 1) return Response.json({ authenticated: false });
         finalSessionSignal = init?.signal ?? undefined;
         markFinalSessionStarted?.();
         return new Promise<Response>((_resolve, reject) => {
@@ -1144,7 +1166,7 @@ describe('AuthProvider', () => {
       const url = String(input);
       if (url === '/api/auth/session') {
         sessionRequestCount += 1;
-        if (sessionRequestCount <= 2) return Response.json({ authenticated: false });
+        if (sessionRequestCount === 1) return Response.json({ authenticated: false });
         return await finalSession();
       }
       if (url === '/api/auth/embed/external/attempt') {

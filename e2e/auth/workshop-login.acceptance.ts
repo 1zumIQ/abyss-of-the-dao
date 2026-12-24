@@ -95,10 +95,13 @@ test('Workshop React shared login keeps a top-level page open and resumes its do
     // Work that lives only in this document, beside the operation that asks for the sign-in.
     await page.evaluate(() => { document.body.dataset.unsavedWork = 'kept'; });
     await page.getByRole('button', { name: 'Download content', exact: true }).click();
+    // Accepting the terms prepares the link, so the sign-in click itself opens Discord.
+    const prepared = page.waitForResponse(`${fixture.authOrigin}/api/auth/embed/external/attempt`);
     await page.getByRole('checkbox', { name: /I have read and agree to/u }).check();
-    await page.getByRole('button', { name: messages.en['workshoploginaction.signInWithDiscord'], exact: true }).click();
+    await (await prepared).finished();
+    expect(context.pages()).toHaveLength(1);
     const opened = context.waitForEvent('page');
-    await page.getByRole('button', { name: 'Continue sign-in', exact: true }).click();
+    await page.getByRole('button', { name: messages.en['workshoploginaction.signInWithDiscord'], exact: true }).click();
     await (await opened).getByRole('link', { name: 'Authorize Discord', exact: true }).click();
 
     await expect(page.getByRole('status', { name: 'Download result' })).toHaveText('Resource response: 204');

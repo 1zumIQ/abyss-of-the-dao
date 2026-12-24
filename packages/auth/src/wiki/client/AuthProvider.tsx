@@ -84,6 +84,8 @@ type AuthPromptDialogRenderProps = {
   state: AuthPromptState;
   consumerPolicyId?: ConsumerPolicyId;
   onOpenChange(open: boolean): void;
+  /** The user accepted the terms, or took that back, before signing in. */
+  onLegalAcceptedChange(accepted: boolean): void;
   onLogin(): void;
 };
 
@@ -475,6 +477,10 @@ export function AuthProvider({
               }
               dismissPrompt();
               if (isEmbed) onPromptDismiss?.();
+            },
+            onLegalAcceptedChange: (accepted) => {
+              if (accepted) facade.prepareLogin('prompt');
+              else facade.cancelLogin();
             },
             onLogin: () => startDiscordLogin('prompt'),
           }}

@@ -55,6 +55,9 @@ const ATTEMPT_MAX_TTL_MS = 6 * 60 * 1_000;
 const ATTEMPT_RESULT_EXPIRED = Object.freeze({
   kind: 'retryable', stage: 'result-poll', reason: 'deadline-exceeded',
 } as const) satisfies AuthAdapterFailure;
+const CAPABILITY_PROBE_EXPIRED = Object.freeze({
+  kind: 'retryable', stage: 'capability-probe', reason: 'deadline-exceeded',
+} as const) satisfies AuthAdapterFailure;
 const SESSION_CONFIRMATION_EXPIRED = Object.freeze({
   kind: 'retryable', stage: 'session-confirmation', reason: 'deadline-exceeded',
 } as const) satisfies AuthAdapterFailure;
@@ -72,13 +75,13 @@ export type BrowserAuthLoginOptions = Readonly<{
   preserveDocument?: boolean;
 }>;
 
-type LoginAttempt = Readonly<{
-  flow: AuthFlowHandle<BrowserAuthLoginResult>;
+type LoginRequest = Readonly<{
   intent: BrowserAuthLoginIntent;
   navigation: AuthNavigation;
   returnTo: string;
   bridge: ExternalAuthBridge | null;
 }>;
+type LoginAttempt = LoginRequest & Readonly<{ flow: AuthFlowHandle<BrowserAuthLoginResult> }>;
 
 /**
  * The wait before a bound attempt's next poll: a random share of the backoff
@@ -125,6 +128,8 @@ export class BrowserAuthLogin {
   #attempt: LoginAttempt | undefined;
   /** Resumes the attempt that waits for a click; present only while one waits. */
   #resume: (() => void) | undefined;
+  /** The active attempt was prepared, and no sign-in click has opened its link yet. */
+  #preparing = false;
 
   constructor(options: Readonly<{
     ports: BrowserAuthPorts;
@@ -144,9 +149,16 @@ export class BrowserAuthLogin {
       onState: (generation, phase) => this.#state.publish({ flow: { generation, phase } }),
       onTerminal: (_generation, terminal) => {
         const attempt = this.#attempt;
+        const prepared = this.#preparing;
         this.#attempt = undefined;
         this.#resume = undefined;
+        this.#preparing = false;
         if (!attempt || terminal.kind === 'cancelled') return;
+        if (prepared && terminal.kind === 'failed') {
+          // Nobody asked for this sign-in yet. The click starts over and shows what fails then.
+          this.#state.notifyFailure(terminal.failure);
+          return;
+        }
         this.#emitResult(terminal.kind === 'completed' ? terminal.value : {
           kind: 'failure',
           intent: attempt.intent,
@@ -157,9 +169,9 @@ export class BrowserAuthLogin {
     });
   }
 
-  /** How the active attempt reaches Discord; undefined without one. */
+  /** How the sign-in that the user started reaches Discord; undefined without one. */
   get navigation(): AuthNavigation | undefined {
-    return this.#attempt?.navigation;
+    return this.#preparing ? undefined : this.#attempt?.navigation;
   }
 
   subscribeResults(listener: (result: BrowserAuthLoginResult) => void): () => void {
@@ -176,23 +188,43 @@ export class BrowserAuthLogin {
     this.#resume?.();
   }
 
+  /**
+   * Prepares the bound link once the user has accepted the terms, so that the
+   * sign-in click itself can open it. Only a page that opens a tab gains from
+   * it, and only when it needs no click before that: a frame without Storage
+   * Access must ask for it, and one that does not know its session must read it.
+   */
+  prepare(surface: AuthSurface, intent: BrowserAuthLoginIntent, options: BrowserAuthLoginOptions = {}): void {
+    const { request, returnTo } = this.#describe(surface, intent, options);
+    if (
+      request.navigation !== 'new-tab'
+      || !returnTo
+      || this.#mayHaveUnreadSession(NO_STORAGE_ACCESS)
+    ) return;
+    const attempt = this.#begin(request, 'preparing');
+    this.#preparing = true;
+    this.#run(attempt, Effect.gen({ self: this }, function* () {
+      this.#setDeadline(attempt.flow, AUTH_PREFLIGHT_TIMEOUT_MS, CAPABILITY_PROBE_EXPIRED);
+      const embedded = isEmbeddedAuthSurface(surface);
+      const granted = embedded && (yield* portStep(() => this.#ports.storageAccess.query()));
+      if (!attempt.flow.isActive()) return;
+      if (embedded && !granted) {
+        this.cancel('dismissed');
+        return;
+      }
+      yield* this.#authorize(
+        attempt,
+        undefined,
+        { attempted: false, granted },
+        this.#storageAccessRequest(surface, attempt),
+      );
+    }));
+  }
+
   start(surface: AuthSurface, intent: BrowserAuthLoginIntent, options: BrowserAuthLoginOptions = {}): void {
-    const embedded = isEmbeddedAuthSurface(surface);
-    const bridge = embedded ? this.#ports.externalBrowser.currentCapability() : null;
-    const requested = options.returnTo ?? this.#ports.navigation.currentReturnTo();
-    const returnTo = surface === 'wiki-top-level' || surface === 'wiki-iframe'
-      ? normalizeAuthReturnTo(requested)
-      : normalizeWorkshopAuthReturnTo(requested);
-    const attempt = this.#begin({
-      intent,
-      navigation: selectAuthNavigation({
-        surface,
-        externalBrowser: bridge !== null,
-        preserveDocument: options.preserveDocument ?? false,
-      }),
-      returnTo: returnTo ?? requested,
-      bridge,
-    }, 'probing');
+    const { request, returnTo } = this.#describe(surface, intent, options);
+    if (this.#openPrepared(request)) return;
+    const attempt = this.#begin(request, 'probing');
     if (!returnTo) {
       attempt.flow.fail({ kind: 'terminal', stage: 'navigation', reason: 'invalid-request' });
       return;
@@ -206,18 +238,66 @@ export class BrowserAuthLogin {
       && this.#ports.dpop.isSupported()
       ? options.consumerPolicyId
       : undefined;
-    // A frame asks for Storage Access on this click. A host's browser shares no
-    // Cookies with it, and a top-level page already reads its own.
-    const requestStorageAccess = () => (embedded && !bridge
+    this.#run(attempt, this.#runBound(attempt, consumerPolicyId, this.#storageAccessRequest(surface, attempt)));
+  }
+
+  /** What a sign-in asks for; `returnTo` is null when the surface refuses the requested one. */
+  #describe(surface: AuthSurface, intent: BrowserAuthLoginIntent, options: BrowserAuthLoginOptions) {
+    const bridge = isEmbeddedAuthSurface(surface) ? this.#ports.externalBrowser.currentCapability() : null;
+    const requested = options.returnTo ?? this.#ports.navigation.currentReturnTo();
+    const returnTo = surface === 'wiki-top-level' || surface === 'wiki-iframe'
+      ? normalizeAuthReturnTo(requested)
+      : normalizeWorkshopAuthReturnTo(requested);
+    const request: LoginRequest = {
+      intent,
+      navigation: selectAuthNavigation({
+        surface,
+        externalBrowser: bridge !== null,
+        preserveDocument: options.preserveDocument ?? false,
+      }),
+      returnTo: returnTo ?? requested,
+      bridge,
+    };
+    return { request, returnTo };
+  }
+
+  /**
+   * Asks for Storage Access on the click that calls it. A host's browser
+   * shares no Cookies with the frame, and a top-level page already reads its own.
+   */
+  #storageAccessRequest(surface: AuthSurface, { bridge }: LoginAttempt): () => Promise<StorageAccessResult> {
+    return () => (isEmbeddedAuthSurface(surface) && !bridge
       ? this.#ports.storageAccess.request()
       : Promise.resolve(NO_STORAGE_ACCESS));
-    fork(this.#runBound(attempt, consumerPolicyId, requestStorageAccess).pipe(
+  }
+
+  #run({ flow }: LoginAttempt, steps: Effect.Effect<void, unknown>): void {
+    fork(steps.pipe(
       failWithRecordedDefects,
       Effect.catch((error) => Effect.sync(() => {
-        if (!attempt.flow.isActive() || isAbortError(error)) return;
-        attempt.flow.fail(unexpectedFailure('result-poll', error));
+        if (!flow.isActive() || isAbortError(error)) return;
+        flow.fail(unexpectedFailure('result-poll', error));
       })),
     ));
+  }
+
+  /**
+   * Opens the link prepared for this request inside the click that asks for
+   * it. A link that is not ready yet is left behind: the click then starts the
+   * whole sign-in, with its own chance to ask for Storage Access.
+   */
+  #openPrepared(request: LoginRequest): boolean {
+    const attempt = this.#attempt;
+    if (
+      !this.#preparing
+      || !this.#resume
+      || attempt?.intent !== request.intent
+      || attempt.navigation !== request.navigation
+      || attempt.returnTo !== request.returnTo
+    ) return false;
+    this.#preparing = false;
+    this.#resume();
+    return true;
   }
 
   /** Confirms the session of a redirect that returned to this new document. */
@@ -248,12 +328,12 @@ export class BrowserAuthLogin {
   }
 
   #begin(
-    attempt: Omit<LoginAttempt, 'flow'>,
+    request: LoginRequest,
     phase: Exclude<AuthFlowPhase, 'idle' | 'failed' | 'cancelled'>,
   ): LoginAttempt {
     this.#session.abortLogout('Login replaced logout');
     const flow = this.#coordinator.begin(phase);
-    this.#attempt = { ...attempt, flow };
+    this.#attempt = { ...request, flow };
     return this.#attempt;
   }
 
@@ -280,8 +360,20 @@ export class BrowserAuthLogin {
   }
 
   /**
-   * Signs in while this document stays open. A session it can already read
-   * needs no Discord round trip, and an unreadable server never starts one.
+   * Whether a session may exist that this page has not read: it has no answer
+   * from the server yet, or its click just opened the primary Cookie to it. A
+   * page that shows a session and still signs in asks to replace that one.
+   */
+  #mayHaveUnreadSession(storage: StorageAccessResult): boolean {
+    const { status } = this.#state.snapshot;
+    if (status === 'authenticated') return false;
+    return status !== 'unauthenticated' || (storage.attempted && storage.granted);
+  }
+
+  /**
+   * Signs in while this document stays open. A session nobody has read yet is
+   * read first: one that exists needs no Discord round trip, and an unreadable
+   * server never starts one.
    */
   readonly #runBound = Effect.fn('auth.browser.login')({ self: this }, function* (
     this: BrowserAuthLogin,
@@ -297,22 +389,34 @@ export class BrowserAuthLogin {
     if (!flow.isActive()) return;
 
     this.#setDeadline(flow, AUTH_PREFLIGHT_TIMEOUT_MS, SESSION_CONFIRMATION_EXPIRED);
-    const existing = yield* this.#readSession(attempt, storage);
-    if (!flow.isActive()) return;
-    if (existing.kind === 'authenticated') {
-      flow.complete({ kind: 'authenticated', intent: attempt.intent, session: existing.session });
-      return;
-    }
-    if (existing.kind !== 'unauthenticated') {
-      flow.fail(sessionFailure(existing));
-      return;
+    if (this.#mayHaveUnreadSession(storage)) {
+      const existing = yield* this.#readSession(attempt, storage);
+      if (!flow.isActive()) return;
+      if (existing.kind === 'authenticated') {
+        flow.complete({ kind: 'authenticated', intent: attempt.intent, session: existing.session });
+        return;
+      }
+      if (existing.kind !== 'unauthenticated') {
+        flow.fail(sessionFailure(existing));
+        return;
+      }
     }
 
+    yield* this.#authorize(attempt, consumerPolicyId, storage, requestStorageAccess);
+  });
+
+  /** Chooses the credential this document can hold, and authorizes it through Discord. */
+  readonly #authorize = Effect.fn('auth.browser.authorize')({ self: this }, function* (
+    this: BrowserAuthLogin,
+    attempt: LoginAttempt,
+    consumerPolicyId: ConsumerPolicyId | undefined,
+    storage: StorageAccessResult,
+    requestStorageAccess: () => Promise<StorageAccessResult>,
+  ): Effect.fn.Return<void, unknown> {
+    const { flow } = attempt;
     // Granted access reads the primary Cookie, whatever a partitioned one can do.
     if (!storage.granted) {
-      this.#setDeadline(flow, AUTH_PREFLIGHT_TIMEOUT_MS, {
-        kind: 'retryable', stage: 'capability-probe', reason: 'deadline-exceeded',
-      });
+      this.#setDeadline(flow, AUTH_PREFLIGHT_TIMEOUT_MS, CAPABILITY_PROBE_EXPIRED);
       const probe = yield* portStep(() => this.#ports.http.probeEmbedCookie(flow.signal));
       if (!flow.isActive()) return;
       if (probe.kind === 'failure') {
@@ -520,7 +624,10 @@ export class BrowserAuthLogin {
         flow.fail({ kind: 'terminal', stage: 'attempt-create', reason: bound.refusal });
         return undefined;
       }
-      flow.setDeadline(deadline, ATTEMPT_RESULT_EXPIRED);
+      // A prepared link that waits past half its life would leave Discord too
+      // little of the rest, so it is dropped then and the click makes a new one.
+      const now = this.#ports.clock.now();
+      flow.setDeadline(this.#preparing ? now + (deadline - now) / 2 : deadline, ATTEMPT_RESULT_EXPIRED);
       // Only a click may open a tab, and the one that started this sign-in has
       // been spent on the requests since. The host needs none.
       const navigated = bridge
@@ -535,6 +642,7 @@ export class BrowserAuthLogin {
         flow.fail({ kind: 'terminal', stage: 'navigation', reason: 'navigation-unavailable' });
         return undefined;
       }
+      flow.setDeadline(deadline, ATTEMPT_RESULT_EXPIRED);
       if (bridge) this.#failWhenHostOpenFails(flow, bridge);
       this.#publishStep(flow, { phase: 'waiting-result', noticeKey: bound.waitingKey });
 
@@ -623,7 +731,7 @@ export class BrowserAuthLogin {
         // An action that throws is a bug, which fails the flow with it.
         resume(this.#runner.runSync(Effect.exit(Effect.sync(act))));
       };
-      this.#publishStep(flow, step);
+      if (!this.#preparing) this.#publishStep(flow, step);
     });
   }
 

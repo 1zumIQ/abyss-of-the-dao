@@ -144,6 +144,124 @@ describe('browser Auth facade login', () => {
     expect(results).toMatchObject([{ kind: 'authenticated', intent: 'settings' }]);
   });
 
+  describe('with a link prepared once the terms were accepted', () => {
+    const LIVE_PAGE = { returnTo: '/workshop/drafts/active', preserveDocument: true } as const;
+
+    async function prepareLivePage(harness = createHarness()) {
+      harness.signOut();
+      const started = startFacade(harness, 'workshop-top-level');
+      await started.facade.loadSession();
+      started.facade.prepareLogin('settings', LIVE_PAGE);
+      await settle();
+      return { harness, ...started };
+    }
+
+    it('opens it inside the sign-in click of a live top-level page', async () => {
+      const harness = createHarness();
+      harness.sessionAfter('external-poll');
+      const { facade, results } = await prepareLivePage(harness);
+      expect(harness.navigations).toEqual([]);
+      expect(facade.getSnapshot().flow).toEqual({ generation: 1, phase: 'preparing' });
+
+      facade.startLogin('settings', LIVE_PAGE);
+      // Nothing was awaited, so the browser still sees the click.
+      expect(harness.navigations).toEqual([{ kind: 'auth-attempt', href: WORKSHOP_EXTERNAL_AUTH_START_URL }]);
+      await advance(500);
+      await settle();
+      expect(results).toMatchObject([{ kind: 'authenticated', intent: 'settings' }]);
+      expect(harness.requests('external-create')).toHaveLength(1);
+    });
+
+    it('opens it inside the sign-in click of an embed that already has Storage Access', async () => {
+      const harness = createHarness();
+      harness.signOut();
+      harness.blockEmbedCookies();
+      harness.respond('storage-access-query', async () => true);
+      harness.sessionAfter('external-poll');
+      const { facade, results } = startFacade(harness, 'wiki-iframe');
+      const options = { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID, returnTo: RETURN_TO };
+      await settle();
+      facade.prepareLogin('prompt', options);
+      await settle();
+
+      facade.startLogin('prompt', options);
+      expect(harness.navigations).toEqual([{ kind: 'auth-attempt', href: EXTERNAL_AUTH_START_URL }]);
+      await advance(500);
+      await settle();
+      expect(results).toMatchObject([{ kind: 'authenticated' }]);
+      expect(harness.requests('embed-sync')).toHaveLength(1);
+      expect(harness.requests('dpop-create')).toEqual([]);
+    });
+
+    it.each([
+      { page: 'a disposable page', surface: 'workshop-top-level', preserveDocument: false, bridge: null },
+      { page: 'an embed that must ask for Storage Access', surface: 'workshop-tavern-iframe', preserveDocument: false, bridge: null },
+      { page: 'an embed whose host opens the browser', surface: 'workshop-tavern-iframe', preserveDocument: false, bridge: EXTERNAL_BRIDGE },
+    ] as const)('prepares nothing for $page', async ({ surface, preserveDocument, bridge }) => {
+      const harness = createHarness();
+      harness.signOut();
+      harness.setExternalBridge(bridge);
+      const { facade, results } = startFacade(harness, surface);
+      await facade.loadSession();
+      facade.prepareLogin('prompt', { returnTo: '/workshop/drafts/active', preserveDocument });
+      await settle();
+      expect(harness.requests('external-create')).toEqual([]);
+      expect(harness.requests('storage-access')).toEqual([]);
+      expect(harness.navigations).toEqual([]);
+      expect(results).toEqual([]);
+    });
+
+    it('leaves the whole sign-in to a click that comes before the link', async () => {
+      const harness = createHarness();
+      const held = harness.hold('external-create', { onAbort: 'reject' });
+      const { facade } = await prepareLivePage(harness);
+      facade.startLogin('settings', LIVE_PAGE);
+      expect(held.signal?.aborted).toBe(true);
+      await settle();
+      expect(harness.navigations).toEqual([]);
+      expect(facade.getSnapshot().flow.continuation).toBe('authorize');
+    });
+
+    it.each([
+      ['the terms are declined again', async (facade: ReturnType<typeof startFacade>['facade']) => { facade.cancelLogin(); }],
+      ['half of its life has passed', async () => { await advance(AUTH_ATTEMPT_TIMEOUT_MS / 2); }],
+    ] as const)('drops it when %s', async (_reason, end) => {
+      const { facade, harness, results } = await prepareLivePage();
+      await end(facade);
+      expect(results).toEqual([]);
+
+      facade.startLogin('settings', LIVE_PAGE);
+      expect(harness.navigations).toEqual([]);
+      await settle();
+      expect(harness.requests('external-create')).toHaveLength(2);
+      expect(facade.getSnapshot().flow.continuation).toBe('authorize');
+    });
+
+    it('does not open it for a sign-in that returns elsewhere', async () => {
+      const { facade, harness } = await prepareLivePage();
+      facade.startLogin('settings', { ...LIVE_PAGE, returnTo: '/workshop/dashboard' });
+      await settle();
+      expect(harness.navigations).toEqual([]);
+      expect(harness.requests('external-create').map(([returnTo]) => returnTo))
+        .toEqual(['/workshop/drafts/active', '/workshop/dashboard']);
+    });
+
+    it('shows a failure only to the click that asks for the sign-in', async () => {
+      const failure = {
+        kind: 'retryable', stage: 'attempt-create', reason: 'network', diagnostics: { error: new Error('offline') },
+      } as const satisfies AuthAdapterFailure;
+      const harness = createHarness();
+      harness.fail('external-create', failure);
+      const { facade, failures, results } = await prepareLivePage(harness);
+      expect(failures).toEqual([failure]);
+      expect(results).toEqual([]);
+
+      facade.startLogin('settings', LIVE_PAGE);
+      await settle();
+      expect(results).toMatchObject([{ kind: 'failure', failure: { reason: 'network' } }]);
+    });
+  });
+
   it('keeps the attempt that a repeated prompt click finds', async () => {
     const harness = createHarness();
     harness.signOut();
@@ -174,6 +292,25 @@ describe('browser Auth facade login', () => {
     expect(harness.requests('embed-sync')).toHaveLength(1);
     expect(harness.requests('external-create')).toEqual([]);
     expect(harness.navigations).toEqual([]);
+  });
+
+  it.each([
+    ['workshop-top-level', '/workshop/review'],
+    ['workshop-tavern-iframe', '/workshop/embed/access-gate'],
+  ] as const)('replaces the session that a %s page already shows', async (surface, returnTo) => {
+    const harness = createHarness();
+    harness.answerStorageAccess({ attempted: true, granted: true });
+    harness.sessionAfter('external-poll', REPLACEMENT_SESSION);
+    const { facade, results } = startFacade(harness, surface);
+    await facade.loadSession();
+    facade.startLogin('prompt', { returnTo, preserveDocument: true });
+    await settle();
+    expect(results).toEqual([]);
+    facade.continueLogin();
+    await advance(500);
+    await settle();
+    expect(harness.navigationsOf('auth-attempt')).toHaveLength(1);
+    expect(results).toMatchObject([{ kind: 'authenticated', session: { sessionKey: REPLACEMENT_SESSION.sessionKey } }]);
   });
 
   it('signs in through granted Storage Access where a partitioned Cookie cannot return', async () => {

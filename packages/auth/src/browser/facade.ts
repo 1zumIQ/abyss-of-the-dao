@@ -56,6 +56,12 @@ export type BrowserAuthFacade = Readonly<{
   requireConsumer(
     consumerPolicyId: ConsumerPolicyId,
   ): Promise<BrowserAuthConsumerResult>;
+  /**
+   * Prepares the link that `startLogin` with the same arguments then opens in
+   * its own click. Call it once the user has accepted the terms, and
+   * `cancelLogin` when they withdraw that; a page that gains nothing ignores it.
+   */
+  prepareLogin(intent: BrowserAuthLoginIntent, options?: BrowserAuthLoginOptions): void;
   startLogin(intent: BrowserAuthLoginIntent, options?: BrowserAuthLoginOptions): void;
   fetchConsumer(
     consumerPolicyId: ConsumerPolicyId,
@@ -171,6 +177,7 @@ export function createBrowserAuthFacade(options: BrowserAuthFacadeOptions): Brow
       return session.load();
     }),
     requireConsumer: (consumerPolicyId) => consumers.require(surface, consumerPolicyId),
+    prepareLogin: (intent, loginOptions) => login.prepare(surface, intent, loginOptions),
     startLogin(intent, loginOptions) {
       // A second click on an embed prompt keeps the attempt the first one
       // started. Through a host it starts over, which opens the browser again.

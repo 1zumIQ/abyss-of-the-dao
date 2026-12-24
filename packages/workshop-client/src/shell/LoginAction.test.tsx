@@ -32,6 +32,9 @@ import {
   type MockedFunction,
 } from 'vitest';
 
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
+
+import { DataFailure } from './DataFailure';
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 import { LoginAction } from './LoginAction';
 import { messages } from './messages';
@@ -102,11 +105,11 @@ function captureSubmittedStarts() {
   return requests;
 }
 
-function cookieRelayFixture() {
+function cookieRelayFixture({ signedIn = false } = {}) {
   const forms = captureSubmittedStarts();
   const navigations: URL[] = [];
   const attempts: Array<ExternalAuthAttemptCreateRequest & { attemptId: string }> = [];
-  let authenticated = false;
+  let authenticated = signedIn;
   let completeResult: (() => void) | undefined;
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
     navigations.push(new URL(this.href));
@@ -278,6 +281,85 @@ describe('Workshop login surfaces', () => {
       await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
       expect(screen.getByRole('checkbox')).not.toBeChecked();
       expect(screen.getByRole('button', { name: INLINE_SIGN_IN })).toBeDisabled();
+    });
+  });
+
+  describe('in place of a private read that answered 401', () => {
+    async function renderFailedRead(signedIn: boolean, onRetry: () => Promise<unknown>) {
+      mockUseRouter.mockReturnValue({ refresh: vi.fn() });
+      const relay = cookieRelayFixture({ signedIn });
+      await act(async () => {
+        render(
+          <WorkshopBrowserAuthProvider>
+            <DataFailure
+              error={new WorkshopDataError('http-status', 'unauthorized', 401)}
+              forbiddenDescription=""
+              forbiddenTitle=""
+              onRetry={onRetry}
+              preserveDocument
+              returnTo="/workshop/review"
+              scopeLabel="Review desk"
+            />
+          </WorkshopBrowserAuthProvider>,
+        );
+      });
+      return relay;
+    }
+
+    it('keeps the sign-in through its own session reads, then retries the read', async () => {
+      const onRetry = vi.fn(async () => undefined);
+      const relay = await renderFailedRead(false, onRetry);
+
+      await acceptAndLogin();
+      await continueToDiscord();
+      expect(relay.navigations).toHaveLength(1);
+      expect(onRetry).not.toHaveBeenCalled();
+      await relay.complete();
+
+      await waitFor(() => expect(onRetry).toHaveBeenCalledOnce());
+    });
+
+    it('replaces a session that the server no longer accepts', async () => {
+      const relay = await renderFailedRead(true, () => Promise.reject(new Error('still unauthorized')));
+      const signInAgain = t('workshopauthenticationfailure.signInAgain');
+      await screen.findByRole('button', { name: signInAgain });
+
+      await acceptAndLogin(signInAgain);
+      await continueToDiscord();
+
+      expect(relay.navigations).toHaveLength(1);
+    });
+  });
+
+  describe('link prepared by the terms checkbox', () => {
+    async function acceptTerms() {
+      await act(async () => {
+        fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(legalDocument.title, 'u') }));
+      });
+    }
+
+    it.each([
+      ['inline', <LoginAction key="inline" preserveDocument returnTo="/workshop" />, INLINE_SIGN_IN],
+      ['settings', <SettingsHost key="settings" />, SETTINGS_SIGN_IN],
+    ] as const)('opens Discord from the %s sign-in click, and never after the terms are declined', async (_surface, login, signIn) => {
+      mockUseRouter.mockReturnValue({ refresh: vi.fn() });
+      const relay = cookieRelayFixture();
+      await act(async () => { render(<WorkshopBrowserAuthProvider>{login}</WorkshopBrowserAuthProvider>); });
+
+      await acceptTerms();
+      await waitFor(() => expect(relay.attempts).toHaveLength(1));
+      await acceptTerms();
+      expect(screen.getByRole('checkbox')).not.toBeChecked();
+      expect(screen.getByRole('button', { name: signIn })).toBeDisabled();
+
+      await acceptTerms();
+      await waitFor(() => expect(relay.attempts).toHaveLength(2));
+      expect(screen.getByRole('checkbox')).toBeChecked();
+      expect(relay.navigations).toEqual([]);
+
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: signIn })); });
+      expect(relay.navigations.map((url) => url.searchParams.get('attemptId')))
+        .toEqual([relay.attempts[1]!.attemptId]);
     });
   });
 

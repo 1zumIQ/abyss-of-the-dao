@@ -28,7 +28,11 @@ function render() {
     : snapshot.flow.noticeKey ? getAuthMessage(snapshot.flow.noticeKey) : 'Not signed in';
 }
 
-consent.addEventListener('change', render);
+consent.addEventListener('change', () => {
+  if (consent.checked) auth.prepareLogin('prompt');
+  else auth.cancelLogin();
+  render();
+});
 login.addEventListener('click', () => {
   if (!consent.checked) return;
   consent.checked = false;

@@ -101,9 +101,9 @@ Date: 2026-12-24 (#1456). This replaces every popup choice above; the credential
 
 **Rejected.**
 
-- Keep the popup for browsers that granted Storage Access. It saves one click there and keeps the whole second protocol.
+- Keep the popup for browsers that granted Storage Access. It keeps the whole second protocol to save a click that a link prepared on consent saves too.
 - Detect in-app browsers. The list is never complete, and the redirect needs no detection.
 - Redirect live Workshop pages with a saved draft. It needs snapshots of file bytes, configuration and pending plans, and a rule for replaying them.
 - Open the tab in the first click and navigate it later. It needs a window handle, an intermediate page and a way to clean up both.
 
-**Consequences.** A sign-in in a browser tab always takes a second click. Top-level Wiki pages take one and lose no state worth keeping. Popup tracking, popup results and their two channels, the grant redemption and the redundant session poll leave the browser client. The server keeps its popup readers until the [lineage rows](../../packages/auth/README.md#wire-lineages) record that no deployed client opens one, so the retirement is not complete with this change.
+**Consequences.** Accepting the terms prepares the link where the sign-in click has no Storage Access to ask for, so live Workshop pages and embeds with that access still take one click. An embed without it takes two. A prepared link that nobody opens leaves an attempt that expires within five minutes. Top-level Wiki pages take one click and lose no state worth keeping. Popup tracking, popup results and their two channels, the grant redemption and the redundant session poll leave the browser client. The server keeps its popup readers until the [lineage rows](../../packages/auth/README.md#wire-lineages) record that no deployed client opens one, so the retirement is not complete with this change.
