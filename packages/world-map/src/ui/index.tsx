@@ -8,7 +8,7 @@ import { cn } from '@daoyuan/ui/cn';
 import { Input } from '@daoyuan/ui/input';
 import { characterLocations, DISTANCES, LANDS, PLACES, UNRECORDED, WANDERER, type Land, type MapCharacter, type Place } from '@daoyuan/world-map/atlas';
 import { messages } from './messages';
-import { openWebgl } from './render/webgl/device';
+import { openGraphics } from './render/graphics';
 import { createScene, type Scene } from './stage/scene';
 
 export type WorldMapProps = Readonly<{
@@ -58,7 +58,7 @@ export default function WorldMap({ characters, selected, onSelectedChange, resul
 
   useEffect(() => {
     if (!stage.current) return undefined;
-    const made = createScene(stage.current, openWebgl, () => setReady(true));
+    const made = createScene(stage.current, openGraphics, () => setReady(true));
     scene.current = made;
     return () => { made.close(); };
   }, []);

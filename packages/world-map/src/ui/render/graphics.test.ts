@@ -1,0 +1,40 @@
+import { createLifetime } from '@daoyuan/effect-kit/lifetime';
+import { liveRunner } from '@daoyuan/effect-kit/run';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Graphics } from './device';
+import { openGraphics } from './graphics';
+
+const { opened } = vi.hoisted(() => ({ opened: vi.fn<(api: string, card?: unknown) => void>() }));
+vi.mock('./webgpu/device', () => ({ openWebgpu: (card: unknown): Graphics => () => { opened('webgpu', card); } }));
+vi.mock('./webgl/device', () => ({ openWebgl: () => { opened('webgl'); } }));
+
+describe('openGraphics', () => {
+  const life = { current: createLifetime(liveRunner) };
+  const open = (gpu?: unknown) => {
+    vi.stubGlobal('navigator', gpu ? { gpu } : {});
+    openGraphics({} as HTMLCanvasElement, life.current, () => {});
+  };
+
+  beforeEach(() => { life.current = createLifetime(liveRunner); });
+  afterEach(() => {
+    life.current.close();
+    opened.mockClear();
+    vi.unstubAllGlobals();
+  });
+
+  it('opens WebGPU with the card that it was given', async () => {
+    const card = {};
+    open({ requestAdapter: () => Promise.resolve({ requestDevice: () => Promise.resolve(card) }) });
+    await vi.waitFor(() => { expect(opened).toHaveBeenCalledWith('webgpu', card); });
+  });
+
+  it.each([
+    ['the browser has no WebGPU', undefined],
+    ['there is no card for it', { requestAdapter: () => Promise.resolve(null) }],
+    ['the card is refused', { requestAdapter: () => Promise.resolve({ requestDevice: () => Promise.reject(new Error('refused')) }) }],
+  ])('opens WebGL where %s', async (_, gpu) => {
+    open(gpu);
+    await vi.waitFor(() => { expect(opened).toHaveBeenCalledWith('webgl'); });
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+});

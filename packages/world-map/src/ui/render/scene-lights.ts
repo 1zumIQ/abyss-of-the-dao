@@ -43,6 +43,6 @@ export function flashesIn({ view, width, height, scale, on }: Look, clock: numbe
   const flashes = still ? [] : flashesAt(clock, { at: [view.east, view.north], radius: Math.hypot(width, height) / 2 / scale }).slice(0, MOST_FLASHES);
   return {
     flash: packed(flashes.map(({ at, radius, brightness }) => [...on(at), radius * scale, brightness]), MOST_FLASHES * 4),
-    flashHue: packed(flashes.map(({ hue }) => hue), MOST_FLASHES * 3),
+    flashHue: packed(flashes.map(({ hue }) => [...hue, 0]), MOST_FLASHES * 4),
   };
 }
