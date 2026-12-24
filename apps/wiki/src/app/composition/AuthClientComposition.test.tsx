@@ -27,7 +27,7 @@ import { NotificationBell } from '@daoyuan/notifications/ui/notification-center'
 import { NOTIFICATION_PATHS } from '@daoyuan/notifications/contracts';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import {
-  AUTH_POPUP_MESSAGE_TYPE,
+  AUTH_REDIRECT_RESULT_TYPE,
   AUTH_SESSION_CHANNEL_NAME,
   AUTH_SESSION_STORAGE_RESULT_KEY,
   DAOYUAN_WIKI_LEGAL_VERSION,
@@ -590,7 +590,7 @@ describe('AuthProvider', () => {
 
     leftPage.unmount();
     window.sessionStorage.setItem(AUTH_SESSION_STORAGE_RESULT_KEY, JSON.stringify(encodeAuthResultMessage({
-      type: AUTH_POPUP_MESSAGE_TYPE, surface: 'settings', ok: false, error: 'cancelled',
+      type: AUTH_REDIRECT_RESULT_TYPE, surface: 'settings', ok: false, error: 'cancelled',
     })));
     renderProvider();
 
@@ -1818,10 +1818,6 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'require session' }));
     await waitFor(() => expect(document.body.dataset.authAllowed).toBe('true'));
     expect(requestStorageAccess).not.toHaveBeenCalled();
-    expect(fetchMock).not.toHaveBeenCalledWith(
-      '/api/auth/embed/bootstrap',
-      expect.anything(),
-    );
     expect(screen.queryByRole('heading', { name: chrome('signInToViewNotifications') })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: "Settings" })).not.toBeInTheDocument();
   });

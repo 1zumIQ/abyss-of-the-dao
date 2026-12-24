@@ -67,11 +67,7 @@ export const parseDiscordOAuthStartRequest = Effect.fn('auth.parse-discord-oauth
     return null;
   }
   const decoded = discordAuthStartRequestCodec.safeDecode(value);
-  if (!decoded.success) return null;
-  const parsed = decoded.data.data;
-  if (isForm && parsed.mode === 'popup' && !parsed.requestId) return null;
-  const returnTo = normalizeAuthReturnTo(parsed.returnTo);
-  return returnTo ? { ...parsed, returnTo } : null;
+  return decoded.success ? decoded.data.data : null;
 });
 
 /** Reads a bound attempt's start query, with the return path in canonical form. */

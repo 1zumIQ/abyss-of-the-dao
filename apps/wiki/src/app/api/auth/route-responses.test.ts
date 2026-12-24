@@ -2,7 +2,6 @@ import {
   AUTH_FAILURE_ID_HEADER,
   DAOYUAN_WIKI_LEGAL_VERSION,
   encodeDpopTokenExchangeRequest,
-  AUTH_BROWSER_SCHEMA_VERSION,
   encodeEmbedCookieProbeRequest,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
@@ -16,7 +15,6 @@ const fixtures = vi.hoisted(() => ({
   pollSecret: 'p'.repeat(43),
   attemptId: 'a'.repeat(32),
   /** Set by a test to fail a route partway through. */
-  redeemFailure: undefined as Error | undefined,
   exchangeOutcome: undefined as unknown,
 }));
 
@@ -62,19 +60,11 @@ vi.mock('@daoyuan/auth/wiki/external-embed', async (importOriginal) => ({
   parseExternalAuthAttemptResultRequest: async () => ({ attemptId: fixtures.attemptId, pollSecret: fixtures.pollSecret }),
   pollExternalEmbedAuthAttempt: async () => ({ kind: 'pending' }),
 }));
-vi.mock('@daoyuan/auth/wiki/embed-session', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@daoyuan/auth/wiki/embed-session')>(),
-  redeemEmbedGrant: async () => {
-    if (fixtures.redeemFailure) throw fixtures.redeemFailure;
-    return null;
-  },
-}));
 vi.mock('@/platform/auth/repositories', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/platform/auth/repositories')>(),
   createRuntimeDpopAttemptRepository: () => ({}),
   createRuntimeDpopReplayPort: () => ({}),
   createRuntimeExternalEmbedAttemptRepository: () => ({}),
-  createRuntimeEmbedGrantRepository: () => ({}),
 }));
 
 import { GET as readAvatar } from './discord/avatar/route';
@@ -82,7 +72,6 @@ import { GET as startDiscordAttempt, POST as startDiscordOAuth } from './discord
 import { POST as pollDpopAttempt } from './dpop/attempt/result/route';
 import { POST as createDpopAttempt } from './dpop/attempt/route';
 import { POST as exchangeDpopToken } from './dpop/token/route';
-import { POST as bootstrapEmbed } from './embed/bootstrap/route';
 import { POST as probeEmbedCookie } from './embed/cookie-probe/route';
 import { POST as pollExternalAttempt } from './embed/external/attempt/result/route';
 import { POST as createExternalAttempt } from './embed/external/attempt/route';
@@ -128,8 +117,9 @@ const OAUTH_START_PAGE_HEADERS = Object.freeze({
   'x-content-type-options': 'nosniff',
   'x-frame-options': 'DENY',
 });
-const OAUTH_START_ERROR_PAGE = 'sha256:d4e1c0ba1cafa959380569ae7e353fb7a6f2465e18a4b8537dceaa1be6ed0890';
-const OAUTH_START_UNAVAILABLE_PAGE = 'sha256:5bdcd15140cbd96316c7ba35b9530b27e61a377858d2cdc345a0aba6357c83cb';
+const OAUTH_START_OPEN_WIKI_PAGE = 'sha256:2d688378a750b5b08063589f728ffae1abc8ff671fbb177d3331bb82d96ddd20';
+const OAUTH_START_FORBIDDEN_PAGE = 'sha256:9cc2ed659b4393bd41f0b6fafeb8e403de5dfbb30a3ba9cc57c6c16e829c13eb';
+const OAUTH_START_UNAVAILABLE_PAGE = 'sha256:176a0347413aac6b300978720f2c922cfe0174d6c065bbb361bda33677022665';
 const CLEARED = Object.freeze({
   primary: '__Host-daoyuan-session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Secure; HttpOnly; SameSite=none',
   embed: '__Host-daoyuan-embed-session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Secure; HttpOnly; SameSite=none; Partitioned',
@@ -197,7 +187,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
     answer: INVALID_REQUEST,
   },
   'POST discord/start form': {
-    forbidden: { status: 403, headers: OAUTH_START_PAGE_HEADERS, cookies: [], body: OAUTH_START_ERROR_PAGE },
+    forbidden: { status: 403, headers: OAUTH_START_PAGE_HEADERS, cookies: [], body: OAUTH_START_FORBIDDEN_PAGE },
     unavailable: {
       operation: 'start_discord_oauth',
       stage: 'config',
@@ -208,7 +198,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
         body: OAUTH_START_UNAVAILABLE_PAGE,
       },
     },
-    answer: { status: 400, headers: OAUTH_START_PAGE_HEADERS, cookies: [], body: OAUTH_START_ERROR_PAGE },
+    answer: { status: 400, headers: OAUTH_START_PAGE_HEADERS, cookies: [], body: OAUTH_START_OPEN_WIKI_PAGE },
   },
   'GET discord/start': {
     unavailable: { operation: 'start_discord_attempt', stage: 'config' },
@@ -239,10 +229,6 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       accessToken: 'access.payload.signature',
       expiresAt: '2026-10-21T00:05:00.000Z',
     }),
-  },
-  'POST embed/bootstrap': {
-    unavailable: { operation: 'bootstrap_embed_session', stage: 'config' },
-    answer: json(401, { error: 'UNAUTHORIZED' }),
   },
   'POST embed/cookie-probe': {
     unavailable: { operation: 'probe_embed_cookie', stage: 'config' },
@@ -323,7 +309,6 @@ function configure(valid: boolean): void {
   vi.stubEnv('DAOYUAN_DISCORD_CLIENT_SECRET', valid ? 'discord-secret' : '');
 }
 
-const embedBootstrap = { schemaVersion: AUTH_BROWSER_SCHEMA_VERSION, data: { grant: 'g'.repeat(32) } };
 const tokenExchange = encodeDpopTokenExchangeRequest({
   grant: 'grant.payload.signature',
   consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
@@ -339,7 +324,6 @@ const routes: readonly RouteCase[] = [
   { name: 'POST dpop/attempt', handler: createDpopAttempt, method: 'POST', path: 'dpop/attempt', body: {}, attested: true },
   { name: 'POST dpop/attempt/result', handler: pollDpopAttempt, method: 'POST', path: 'dpop/attempt/result', body: {}, attested: true },
   { name: 'POST dpop/token', handler: exchangeDpopToken, method: 'POST', path: 'dpop/token', body: tokenExchange, attested: false },
-  { name: 'POST embed/bootstrap', handler: bootstrapEmbed, method: 'POST', path: 'embed/bootstrap', body: embedBootstrap, attested: true },
   {
     name: 'POST embed/cookie-probe',
     handler: probeEmbedCookie,
@@ -355,7 +339,6 @@ const routes: readonly RouteCase[] = [
 ];
 
 afterEach(() => {
-  fixtures.redeemFailure = undefined;
   fixtures.exchangeOutcome = undefined;
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -390,20 +373,6 @@ describe('Auth route responses', () => {
     const response = await route.handler(request(route));
 
     expect(await envelope(response)).toEqual(EXPECTED[route.name]!.answer);
-  });
-
-  it('reports the step that failed partway through a route', async () => {
-    configure(true);
-    fixtures.redeemFailure = new Error('grant store unavailable');
-    using output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const bootstrap = routeCase('POST embed/bootstrap');
-
-    const response = await bootstrap.handler(request(bootstrap));
-
-    const record = failureReport(output);
-    expect({ operation: record.operation, stage: record.stage })
-      .toEqual({ operation: 'bootstrap_embed_session', stage: 'redeem_grant' });
-    expect(await envelope(response, record.failureId)).toEqual(UNAVAILABLE);
   });
 
   it('answers a reported token exchange outage like a thrown one', async () => {

@@ -162,7 +162,6 @@ real identifiers.
 ```text
 applause:v2:development:counts
 applause:v2:development:rl:account-day:v1:*
-daoyuan:auth:development:embed-grant:v1:*
 ```
 
 Old fingerprint-day keys expire naturally. Before authorized cleanup: exact

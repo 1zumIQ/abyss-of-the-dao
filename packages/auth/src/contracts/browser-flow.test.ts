@@ -2,41 +2,36 @@ import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import {
   AUTH_BROWSER_SCHEMA_VERSION,
-  AUTH_POPUP_MESSAGE_TYPE,
+  AUTH_REDIRECT_RESULT_TYPE,
   decodeAuthResultMessage,
   decodeAuthSessionBroadcast,
   decodeAuthSessionResponse,
-  decodeEmbedBootstrapRequest,
   decodePendingAuthRedirect,
-  encodeAuthResultChannelMessage,
   encodeAuthResultMessage,
   encodeAuthErrorResponse,
   encodeAuthSessionBroadcast,
   encodeAuthSessionResponse,
   encodePendingAuthRedirect,
   resolveAuthResultMessage,
-  type AuthResultMessage,
 } from './index';
 
 describe('auth result messages', () => {
   it('encodes the current envelope and resolves its normalized data', () => {
     const encoded = encodeAuthResultMessage({
-      type: AUTH_POPUP_MESSAGE_TYPE,
+      type: AUTH_REDIRECT_RESULT_TYPE,
       ok: true,
-      surface: 'embed',
-      grant: 'grant',
+      surface: 'settings',
     });
 
     expect(encoded).toEqual({
       schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
       data: {
-        type: AUTH_POPUP_MESSAGE_TYPE,
+        type: AUTH_REDIRECT_RESULT_TYPE,
         ok: true,
-        surface: 'embed',
-        grant: 'grant',
+        surface: 'settings',
       },
     });
-    expect(resolveAuthResultMessage(encoded, 'embed')).toEqual(encoded.data);
+    expect(resolveAuthResultMessage(encoded, 'settings')).toEqual(encoded.data);
   });
 
   it('rejects the retired :v1 popup type', () => {
@@ -52,35 +47,11 @@ describe('auth result messages', () => {
     })).toBeNull();
   });
 
-  it.each([true, false])('retains an optional request ID on current popup results (ok=%s)', (ok) => {
-    const message: AuthResultMessage = {
-      type: AUTH_POPUP_MESSAGE_TYPE,
-      surface: 'embed' as const,
-      requestId: 'r'.repeat(32),
-      ...(ok ? { ok: true as const, grant: 'grant' } : {
-        ok: false as const, error: 'failed' as const,
-      }),
-    };
-    const encoded = encodeAuthResultMessage(message);
-
-    expect(encoded.schemaVersion).toBe(AUTH_BROWSER_SCHEMA_VERSION);
-    expect(decodeAuthResultMessage(encoded)).toEqual(message);
-    expect(decodeAuthResultMessage({
-      ...encoded, data: { ...encoded.data, requestId: 'invalid' },
-    })).toBeNull();
-  });
-
-  it('keeps the shipped result-channel bytes that older releases read', () => {
-    expect(JSON.stringify(encodeAuthResultChannelMessage('a'.repeat(32), {
-      type: AUTH_POPUP_MESSAGE_TYPE, ok: false, error: 'failed',
-    }))).toBe('{"schemaVersion":2,"data":{"type":"auth-result","requestId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","message":{"type":"daoyuan:discord-auth-result","ok":false,"error":"failed"}}}');
-  });
-
   it('does not downgrade a future result envelope through the bare legacy decoder', () => {
     expect(decodeAuthResultMessage({
       schemaVersion: 99,
       data: {},
-      type: AUTH_POPUP_MESSAGE_TYPE,
+      type: AUTH_REDIRECT_RESULT_TYPE,
       ok: false,
       error: 'failed',
     })).toBeNull();
@@ -90,22 +61,21 @@ describe('auth result messages', () => {
     // Frozen bytes of the shipped v2 callback writers, which keep new required
     // fields from silently rejecting an in-flight sign-in. The flat pre-envelope
     // bytes were last written before Production c41e68ed5 (2026-07-17).
-    expect(decodeFrozenBytes({ decode: decodeAuthResultMessage }, '{"schemaVersion":2,"data":{"type":"daoyuan:discord-auth-result","ok":true,"surface":"embed","grant":"grant"}}')).toEqual({
-      type: AUTH_POPUP_MESSAGE_TYPE,
+    expect(decodeFrozenBytes({ decode: decodeAuthResultMessage }, '{"schemaVersion":2,"data":{"type":"daoyuan:discord-auth-result","ok":true,"surface":"settings"}}')).toEqual({
+      type: AUTH_REDIRECT_RESULT_TYPE,
       ok: true,
-      surface: 'embed',
-      grant: 'grant',
+      surface: 'settings',
     });
-    expect(decodeFrozenBytes({ decode: decodeAuthResultMessage }, '{"type":"daoyuan:discord-auth-result","ok":true,"surface":"embed","grant":"grant"}')).toBeNull();
+    expect(decodeFrozenBytes({ decode: decodeAuthResultMessage }, '{"type":"daoyuan:discord-auth-result","ok":true,"surface":"settings"}')).toBeNull();
   });
 
   it('resolves a generic callback failure against the pending auth surface', () => {
     expect(resolveAuthResultMessage(encodeAuthResultMessage({
-      type: AUTH_POPUP_MESSAGE_TYPE,
+      type: AUTH_REDIRECT_RESULT_TYPE,
       ok: false,
       error: 'failed',
     }), 'settings')).toEqual({
-      type: AUTH_POPUP_MESSAGE_TYPE,
+      type: AUTH_REDIRECT_RESULT_TYPE,
       ok: false,
       surface: 'settings',
       error: 'failed',
@@ -114,7 +84,7 @@ describe('auth result messages', () => {
 
   it('rejects a callback result for a different pending surface', () => {
     expect(resolveAuthResultMessage(encodeAuthResultMessage({
-      type: AUTH_POPUP_MESSAGE_TYPE,
+      type: AUTH_REDIRECT_RESULT_TYPE,
       ok: false,
       surface: 'prompt',
       error: 'failed',
@@ -124,7 +94,7 @@ describe('auth result messages', () => {
   it('requires successful results to carry their server-validated surface', () => {
     expect(decodeAuthResultMessage({
       schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
-      data: { type: AUTH_POPUP_MESSAGE_TYPE, ok: true },
+      data: { type: AUTH_REDIRECT_RESULT_TYPE, ok: true },
     })).toBeNull();
   });
 });
@@ -256,19 +226,5 @@ describe('other browser auth envelopes', () => {
     expect(decodeAuthSessionBroadcast(encoded)).toEqual({ type: 'session-changed' });
     expect(decodeAuthSessionBroadcast({ schemaVersion: 1, type: 'session-changed' })).toBeNull();
     expect(decodeAuthSessionBroadcast({ schemaVersion: 99, type: 'session-changed' })).toBeNull();
-  });
-
-  it('normalizes current and legacy embed bootstrap requests', () => {
-    const encoded = { schemaVersion: AUTH_BROWSER_SCHEMA_VERSION, data: { grant: 'opaque_grant' } };
-
-    expect(decodeEmbedBootstrapRequest(encoded)).toEqual({ grant: 'opaque_grant' });
-    expect(decodeEmbedBootstrapRequest({ grant: 'opaque_grant', extra: true })).toEqual({
-      grant: 'opaque_grant',
-    });
-    expect(decodeEmbedBootstrapRequest({
-      ...encoded,
-      schemaVersion: 99,
-      grant: 'legacy-looking-grant',
-    })).toBeNull();
   });
 });

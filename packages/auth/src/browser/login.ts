@@ -9,6 +9,7 @@ import {
   readAuthAttemptStartUrl,
   sameBoundDpopAttempt,
   type AuthAttemptStart,
+  type AuthRefusal,
   type BoundDpopAttempt,
   type ConsumerPolicyId,
   type ResolvedAuthResultMessage,
@@ -303,7 +304,7 @@ export class BrowserAuthLogin {
   /** Confirms the session of a redirect that returned to this new document. */
   restore(result: ResolvedAuthResultMessage): void {
     const attempt = this.#begin({
-      intent: result.surface === 'settings' ? 'settings' : 'prompt',
+      intent: result.surface,
       navigation: 'redirect',
       returnTo: this.#ports.navigation.currentReturnTo(),
       bridge: null,
@@ -748,7 +749,7 @@ export class BrowserAuthLogin {
   }
 
   /** Ends the flow as Discord's page did: by the user's own cancellation, or by a failed callback. */
-  #settleRefused({ flow, intent }: LoginAttempt, refusal: 'cancelled' | 'failed'): void {
+  #settleRefused({ flow, intent }: LoginAttempt, refusal: AuthRefusal): void {
     if (refusal === 'failed') {
       flow.fail({ kind: 'terminal', stage: 'oauth-callback', reason: 'invalid-credential' });
       return;

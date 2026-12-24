@@ -91,55 +91,19 @@ describe('browser-safe Discord auth navigation', () => {
     });
     expect(discordAuthStartResponseCodec.decode(response).data).toEqual(response.data);
   });
-
-  it('validates request identity and embedded popup coupling', () => {
-    const requestId = 'a'.repeat(32);
-    expect(encodeDiscordAuthStartRequest({
-      surface: 'embed',
-      mode: 'popup',
-      returnTo: '/embed/v52/characters/example',
-      requestId,
-      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-    }).data.requestId).toBe(requestId);
-    expect(() => encodeDiscordAuthStartRequest({
-      surface: 'embed',
-      mode: 'redirect',
-      returnTo: '/embed/v52/characters/example',
-      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-    })).toThrow();
-    expect(() => encodeDiscordAuthStartRequest({
-      surface: 'prompt',
-      mode: 'popup',
-      returnTo: '/v52',
-      requestId: 'short',
-      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-    })).toThrow();
-    expect(discordAuthStartRequestCodec.safeDecode({
-      schemaVersion: DISCORD_AUTH_START_SCHEMA_VERSION,
-      data: {
-        surface: 'prompt',
-        mode: 'popup',
-        returnTo: '/v52',
-        legalVersion: '2026-01-01',
-      },
-    }).success).toBe(false);
-  });
 });
 
 describe('frozen Discord auth start bytes', () => {
-  const FROZEN_REQUEST_ID = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-
   it('pins the shipped v1 start-request and start-response bytes', () => {
     // The start envelope has shipped only schemaVersion 1; freezing its bytes
     // keeps request/response field additions from rejecting in-flight pages.
     expect(decodeFrozenBytes(
       { decode: (value: unknown) => discordAuthStartRequestCodec.decode(value).data },
-      '{"schemaVersion":1,"data":{"surface":"embed","mode":"popup","returnTo":"/embed/v52/characters/example","requestId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","legalVersion":"2026-08-28"}}',
+      '{"schemaVersion":1,"data":{"surface":"settings","mode":"redirect","returnTo":"/embed/v52/characters/example","legalVersion":"2026-08-28"}}',
     )).toEqual({
-      surface: 'embed',
-      mode: 'popup',
+      surface: 'settings',
+      mode: 'redirect',
       returnTo: '/embed/v52/characters/example',
-      requestId: FROZEN_REQUEST_ID,
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     });
 
@@ -153,10 +117,9 @@ describe('frozen Discord auth start bytes', () => {
     expect(discordAuthStartRequestCodec.safeDecode({
       schemaVersion: DISCORD_AUTH_START_SCHEMA_VERSION + 1,
       data: {
-        surface: 'embed',
-        mode: 'popup',
+        surface: 'settings',
+        mode: 'redirect',
         returnTo: '/embed/v52',
-        requestId: FROZEN_REQUEST_ID,
         legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       },
     }).success).toBe(false);

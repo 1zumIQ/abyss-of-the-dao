@@ -2,14 +2,11 @@ import { fireEvent, within } from '@testing-library/react';
 import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  AUTH_BROWSER_SCHEMA_VERSION,
-  AUTH_RESULT_CHANNEL_NAME,
   AUTH_SESSION_STORAGE_RESULT_KEY,
   DAOYUAN_WIKI_LEGAL_VERSION,
   decodeAuthResultMessage,
 } from '@daoyuan/auth/contracts';
 import { translate } from '@daoyuan/i18n/core';
-import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
 import { callbackMessages } from './callback-messages';
 import { createOAuthCallbackPages } from './callback-response';
 
@@ -21,35 +18,11 @@ const {
 } = createOAuthCallbackPages({ 'Cache-Control': 'private, no-store' });
 const t = (key: keyof typeof callbackMessages.en) => translate(callbackMessages, 'en', key);
 
-const CONFIG: DiscordOAuthRuntimeConfig = {
-  environment: 'development',
-  sessionSecret: new Uint8Array(32),
-  primaryCookieName: 'daoyuan-session-development',
-  embedCookieName: 'daoyuan-embed-session-development',
-  oauthCookiePrefix: 'daoyuan-oauth-development-',
-  secureCookies: false,
-  authOrigin: 'http://127.0.0.1:3000',
-  clientId: '1234',
-  clientSecret: 'secret',
-  callbackUrl: 'http://127.0.0.1:3000/api/auth/discord/callback',
-};
-
-const POPUP_STATE = {
-  legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-  state: 'a'.repeat(32),
-  verifier: 'v'.repeat(48),
-  surface: 'embed' as const,
-  mode: 'popup' as const,
-  returnTo: '/embed/v52/characters/example',
-  requestId: 'b'.repeat(32),
-};
-
 const callbackFrames: HTMLIFrameElement[] = [];
 afterEach(() => { callbackFrames.splice(0).forEach((frame) => frame.remove()); });
 
 async function openCallbackPage(response: Response, options: {
   opener?: { document?: Document; closed: boolean; postMessage: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn> };
-  broadcastUnavailable?: boolean;
   canClose?: boolean;
 } = {}) {
   const inert = new DOMParser().parseFromString(await response.text(), 'text/html');
@@ -77,7 +50,6 @@ async function openCallbackPage(response: Response, options: {
     window: browser,
     BroadcastChannel: class {
       constructor(name: string) {
-        if (options.broadcastUnavailable) throw new Error('Unavailable');
         broadcast.name = name;
       }
       postMessage = broadcast.postMessage;
@@ -146,11 +118,11 @@ describe('OAuth callback response', () => {
     expect(browser.location.replace).not.toHaveBeenCalled();
   });
 
-  it('offers the shared return action from a rejected native form', async () => {
-    const response = createOAuthStartErrorResponse(400);
+  it('offers the shared return action from a forbidden native form', async () => {
+    const response = createOAuthStartErrorResponse(403);
     const { page, browser, runTimers } = await openCallbackPage(response);
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(403);
     expect(page.querySelector('p')?.textContent).toContain('sign in again');
     expect(browser.close).not.toHaveBeenCalled();
     expect(browser.location.replace).not.toHaveBeenCalled();
@@ -160,70 +132,10 @@ describe('OAuth callback response', () => {
     expect(browser.location.replace).toHaveBeenCalledWith('/');
   });
 
-  it('sends the verified request ID while leaving an embed popup open for session confirmation', async () => {
-    const opener = { closed: false, postMessage: vi.fn(), focus: vi.fn() };
-    const response = createOAuthCallbackResponse(CONFIG, POPUP_STATE, { ok: true, grant: 'g'.repeat(32) });
-    const { browser, broadcast } = await openCallbackPage(response, { opener });
-
-    const [message, origin] = opener.postMessage.mock.calls[0]!;
-    expect(origin).toBe(CONFIG.authOrigin);
-    expect(message.schemaVersion).toBe(AUTH_BROWSER_SCHEMA_VERSION);
-    expect(decodeAuthResultMessage(message)).toMatchObject({
-      ok: true,
-      surface: 'embed',
-      requestId: POPUP_STATE.requestId,
-      grant: 'g'.repeat(32),
-    });
-    expect(broadcast.postMessage).not.toHaveBeenCalled();
-    expect(browser.close).not.toHaveBeenCalled();
-  });
-
-  it('preserves main-site popup closing after opener delivery', async () => {
-    const opener = { closed: false, postMessage: vi.fn(), focus: vi.fn() };
-    const response = createOAuthCallbackResponse(CONFIG, {
-      ...POPUP_STATE, surface: 'settings',
-    }, { ok: true });
-    const { browser } = await openCallbackPage(response, { opener });
-
-    expect(opener.postMessage).toHaveBeenCalledOnce();
-    expect(browser.close).toHaveBeenCalledOnce();
-  });
-
-  it.each(['embed', 'settings'] as const)(
-    'keeps a no-opener %s completion open even when BroadcastChannel posting succeeds',
-    async (surface) => {
-      const response = createOAuthCallbackResponse(CONFIG, { ...POPUP_STATE, surface }, { ok: true });
-      const { page, browser, broadcast } = await openCallbackPage(response);
-
-      expect(broadcast.name).toBe(AUTH_RESULT_CHANNEL_NAME);
-      expect(broadcast.postMessage.mock.calls[0]![0]).toMatchObject({
-        data: {
-          requestId: POPUP_STATE.requestId,
-          message: { requestId: POPUP_STATE.requestId, surface, ok: true },
-        },
-      });
-      expect(broadcast.close).toHaveBeenCalledOnce();
-      expect(browser.close).not.toHaveBeenCalled();
-      expect(page.querySelector('p')?.textContent).toContain('Return to the original page');
-      const button = [...page.querySelectorAll('button')].find((candidate) => candidate.textContent?.includes('Return'));
-      button!.click();
-      expect(browser.close).toHaveBeenCalledOnce();
-    },
-  );
-
-  it('keeps a failed popup visible when both result transports are unavailable', async () => {
-    const response = createOAuthCallbackResponse(CONFIG, POPUP_STATE, { ok: false, error: 'failed' });
-    const { page, browser } = await openCallbackPage(response, { broadcastUnavailable: true });
-
-    expect(response.status).toBe(400);
-    expect(page.querySelector('h1')?.textContent).toContain('failed');
-    expect(browser.close).not.toHaveBeenCalled();
-    expect(page.querySelector('p')?.textContent).toContain('try again');
-  });
-
   it('retains redirect result storage and the verified return destination', async () => {
-    const response = createOAuthCallbackResponse(CONFIG, {
-      ...POPUP_STATE, mode: 'redirect', surface: 'settings', returnTo: '/v52?settings=1',
+    const response = createOAuthCallbackResponse({
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION, state: 'a'.repeat(32), verifier: 'v'.repeat(48),
+      mode: 'redirect', surface: 'settings', returnTo: '/v52?settings=1',
     }, { ok: true });
     const { browser } = await openCallbackPage(response);
 
@@ -233,7 +145,7 @@ describe('OAuth callback response', () => {
     expect(decodeAuthResultMessage(JSON.parse(value))).toMatchObject({ ok: true, surface: 'settings' });
   });
 
-  it('keeps an unconfirmed relay outcome open in its popup without browser transport', async () => {
+  it('keeps an unconfirmed relay outcome open in its tab without browser transport', async () => {
     const opener = { closed: false, postMessage: vi.fn(), focus: vi.fn() };
     const response = createOAuthUnconfirmedRelayResponse();
     const { page, browser, broadcast } = await openCallbackPage(response, { opener, canClose: true });
@@ -250,7 +162,7 @@ describe('OAuth callback response', () => {
     { ok: false, error: 'cancelled' },
     { ok: false, error: 'failed' },
   ] as const)('leaves a bound result to its poll and offers the way back (%j)', async (result) => {
-    const response = createOAuthCallbackResponse(CONFIG, {
+    const response = createOAuthCallbackResponse({
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       state: 'a'.repeat(32),
       verifier: 'v'.repeat(48),

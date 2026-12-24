@@ -13,15 +13,10 @@ export const AUTH_RETURN_TO_MAX_SEARCH_CHARS = 1_536;
 export const AUTH_RETURN_TO_MAX_HASH_CHARS = 512;
 
 const AUTH_RETURN_TO_VALIDATION_ORIGIN = 'https://auth-return.daoyuan.invalid';
-/** Where a sign-in began: account settings, the sign-in prompt or an embedded frame. */
-export const authSurfaceSchema = z.enum(['settings', 'prompt', 'embed']);
-const authWindowModeSchema = z.enum(['popup', 'redirect']);
-/** Binds one popup's start request, OAuth state and result to each other. */
-export const authRequestIdSchema = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/u);
+export const authSurfaceSchema = z.enum(['settings', 'prompt']);
 
 export type AuthReturnToPath = string & z.BRAND<'AuthReturnToPath'>;
 export type AuthSurface = z.infer<typeof authSurfaceSchema>;
-export type DiscordAuthWindowMode = z.infer<typeof authWindowModeSchema>;
 
 type BrowserAuthLocation = Readonly<{
   pathname: string;
@@ -91,7 +86,7 @@ export function normalizeAuthReturnToLocation(location: BrowserAuthLocation): Au
   return normalizeAuthReturnTo(`${location.pathname}${location.search}${location.hash}`);
 }
 
-export const authReturnToPathSchema = z.unknown().transform((value, context) => {
+export const authReturnToPathSchema = z.string().transform((value, context): string => {
   const normalized = normalizeAuthReturnTo(value);
   if (normalized === null) {
     context.addIssue({
@@ -105,17 +100,9 @@ export const authReturnToPathSchema = z.unknown().transform((value, context) => 
 
 const discordAuthStartRequestDataSchema = z.strictObject({
   surface: authSurfaceSchema,
-  mode: authWindowModeSchema,
-  returnTo: z.string(),
-  requestId: authRequestIdSchema.optional(),
+  mode: z.literal('redirect'),
+  returnTo: authReturnToPathSchema,
   legalVersion: daoyuanWikiLegalVersionSchema,
-}).superRefine(({ mode, requestId, surface }, context) => {
-  if (surface === 'embed' && (mode !== 'popup' || requestId === undefined)) {
-    context.addIssue({
-      code: 'custom',
-      message: 'Embedded authentication requires a request-bound popup',
-    });
-  }
 });
 
 const discordAuthStartResponseDataSchema = z.strictObject({
@@ -135,11 +122,7 @@ export type DiscordAuthStartRequest = z.infer<typeof discordAuthStartRequestData
 export type DiscordAuthStartResponse = z.infer<typeof discordAuthStartResponseDataSchema>;
 
 export function encodeDiscordAuthStartRequest(value: DiscordAuthStartRequest) {
-  const parsed = discordAuthStartRequestDataSchema.parse(value);
-  return discordAuthStartRequestCodec.encode({
-    ...parsed,
-    returnTo: authReturnToPathSchema.parse(parsed.returnTo),
-  });
+  return discordAuthStartRequestCodec.encode(value);
 }
 
 export function encodeDiscordAuthStartResponse(value: DiscordAuthStartResponse) {

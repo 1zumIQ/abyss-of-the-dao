@@ -1,9 +1,9 @@
 import 'server-only';
 
 import { serializeFailure } from '@daoyuan/monitoring/failure-phase';
+import type { AuthRefusal } from '@daoyuan/auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
-import { createEmbedGrant, type EmbedGrantRepository } from '@daoyuan/auth/wiki/embed-session';
 import { holdsExternalEmbedAuthCompletion } from '@daoyuan/auth/wiki/external-embed';
 import {
   holdsDpopConsumerCompletion,
@@ -14,7 +14,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { DiscordProviderError, exchangeDiscordCode } from './discord';
 import { readOAuthCallbackContext } from './callback-request';
-import { createOAuthCallbackPages } from './callback-response';
+import { createOAuthCallbackPages, type OAuthCallbackResult } from './callback-response';
 import type { OAuthState } from './oauth-state';
 import type { DiscordOAuthAttemptRepositories } from './start';
 
@@ -25,7 +25,6 @@ type CallbackFailureStage =
   | 'dpop-grant'
   | 'dpop-relay'
   | 'external-relay'
-  | 'embed-grant'
   | 'callback-response';
 
 /**
@@ -47,10 +46,9 @@ type RelayState = Extract<OAuthState, { mode: 'external' | 'dpop' }>;
 
 /** One relay's writes and read-back for a successful completion. */
 type SuccessRelay = Readonly<{
+  attempt: RelayState;
   /** Stores the success; false when the attempt is not `started`. */
   complete: Effect.Effect<boolean, unknown>;
-  /** Stores `failed`; false when the attempt is not `started`. */
-  fail: Effect.Effect<boolean, unknown>;
   /** Whether the attempt holds the success. */
   holds: Effect.Effect<boolean, unknown>;
 }>;
@@ -68,7 +66,6 @@ type CallbackFailure = {
   mode: OAuthState['mode'];
   stage: CallbackFailureStage;
   reason: 'operation-failed' | 'attempt-unavailable';
-  requestId?: string;
   providerRequest?: DiscordProviderError['request'];
   providerReason?: DiscordProviderError['reason'];
   providerStatus?: number;
@@ -102,7 +99,6 @@ export const completeDiscordOAuthCallback = Effect.fn('auth.complete-discord-oau
   request: Request,
   config: DiscordOAuthRuntimeConfig,
   dependencies: DiscordOAuthAttemptRepositories & {
-    createEmbedGrantRepository(): EmbedGrantRepository;
     resolveDpopSubject(discordId: string): string;
     reportFailure(facts: CallbackFailure, error?: unknown): void;
     /** An expected outcome, counted in logs but not reported as a failure. */
@@ -118,13 +114,13 @@ export const completeDiscordOAuthCallback = Effect.fn('auth.complete-discord-oau
   const context = yield* readOAuthCallbackContext(request, config);
   if (!context) return { response: createOAuthRecoveryResponse() };
   const { cookieName, query, state } = context;
-  type CallbackResult = Parameters<typeof createOAuthCallbackResponse>[2] | 'unconfirmed';
+  type CallbackResult = OAuthCallbackResult | 'unconfirmed';
   type CallbackOutcome = Readonly<{ result: CallbackResult; sessionToken?: string }>;
   function respond(result: CallbackResult, sessionToken?: string): DiscordOAuthCallbackResult {
     return {
       response: result === 'unconfirmed'
         ? createOAuthUnconfirmedRelayResponse()
-        : createOAuthCallbackResponse(config, state, result),
+        : createOAuthCallbackResponse(state, result),
       stateCookieName: cookieName,
       ...(sessionToken === undefined ? {} : { sessionToken }),
     };
@@ -152,7 +148,6 @@ export const completeDiscordOAuthCallback = Effect.fn('auth.complete-discord-oau
       mode: state.mode,
       stage,
       reason,
-      ...('requestId' in state && state.requestId ? { requestId: state.requestId } : {}),
       ...(error instanceof DiscordProviderError ? {
         providerRequest: error.request,
         providerReason: error.reason,
@@ -211,7 +206,7 @@ export const completeDiscordOAuthCallback = Effect.fn('auth.complete-discord-oau
 
   function completeFailedAttempt(
     attempt: RelayState,
-    error: 'cancelled' | 'failed',
+    error: AuthRefusal,
   ): Effect.Effect<boolean, unknown> {
     return portStep(() => (attempt.mode === 'external'
       ? dependencies.createExternalEmbedAttemptRepository().complete(attempt.attemptId, { ok: false, error })
@@ -228,8 +223,7 @@ export const completeDiscordOAuthCallback = Effect.fn('auth.complete-discord-oau
   // have consumed the success, the attempt may have expired, or the store failed
   // again, and the page says the outcome is unconfirmed instead of inventing one.
   const relaySuccess = Effect.fn('auth.oauth-callback.relay-success')(function* (
-    stage: 'dpop-relay' | 'external-relay',
-    relay: SuccessRelay & Readonly<{ attempt: RelayState }>,
+    relay: SuccessRelay,
   ): Effect.fn.Return<CallbackResult> {
     const written = yield* Effect.result(relay.complete);
     if (written._tag === 'Success') {
@@ -238,32 +232,27 @@ export const completeDiscordOAuthCallback = Effect.fn('auth.complete-discord-oau
       return { ok: false, error: 'failed' };
     }
     const settled = yield* Effect.result(Effect.gen(function* () {
-      if (yield* relay.fail) return 'failed' as const;
+      if (yield* completeFailedAttempt(relay.attempt, 'failed')) return 'failed' as const;
       return (yield* relay.holds) ? 'delivered' as const : 'unconfirmed' as const;
     }));
     const outcome: RelayOutcome = settled._tag === 'Success' ? settled.success : 'unconfirmed';
-    reportFailure(stage, written.failure, outcome);
-    if (settled._tag === 'Failure') reportFailure(stage, settled.failure, outcome);
+    const relayStage = `${relay.attempt.mode}-relay` as const;
+    reportFailure(relayStage, written.failure, outcome);
+    if (settled._tag === 'Failure') reportFailure(relayStage, settled.failure, outcome);
     if (outcome === 'unconfirmed') return 'unconfirmed';
     return outcome === 'delivered' ? { ok: true } : { ok: false, error: 'failed' };
   });
 
-  const settleDenial = Effect.fn('auth.oauth-callback.settle-denial')(function* (
-    error: 'cancelled' | 'failed',
+  const settleFailure = Effect.fn('auth.oauth-callback.settle-failure')(function* (
+    error: AuthRefusal,
   ): Effect.fn.Return<CallbackOutcome> {
-    const callbackResult = { ok: false as const, error };
-    if (state.mode === 'external' || state.mode === 'dpop') {
-      const relayStage = `${state.mode}-relay` as const;
-      const completed = yield* Effect.result(completeFailedAttempt(state, callbackResult.error));
-      if (completed._tag === 'Failure') {
-        reportFailure(relayStage, completed.failure);
-        callbackResult.error = 'failed';
-      } else if (!completed.success) {
-        callbackResult.error = 'failed';
-        yield* reportUnavailable(state);
-      }
-    }
-    return { result: callbackResult };
+    const result = { ok: false as const, error };
+    if (state.mode === 'redirect') return { result };
+    const completed = yield* Effect.result(completeFailedAttempt(state, error));
+    if (completed._tag === 'Failure') reportFailure(`${state.mode}-relay`, completed.failure);
+    else if (completed.success) return { result };
+    else yield* reportUnavailable(state);
+    return { result: { ok: false, error: 'failed' } };
   });
 
   let stage: CallbackFailureStage = 'discord-exchange';
@@ -280,10 +269,9 @@ export const completeDiscordOAuthCallback = Effect.fn('auth.complete-discord-oau
       const completion = { ok: true as const, grant };
       const { attempt } = state;
       return {
-        result: yield* relaySuccess('dpop-relay', {
+        result: yield* relaySuccess({
           attempt: state,
           complete: portStep(() => dependencies.createDpopAttemptRepository().complete(attempt, completion)),
-          fail: completeFailedAttempt(state, 'failed'),
           holds: openRepository(dependencies.createDpopAttemptRepository).pipe(
             Effect.flatMap((repository) => holdsDpopConsumerCompletion(attempt, completion, repository)),
           ),
@@ -298,10 +286,9 @@ export const completeDiscordOAuthCallback = Effect.fn('auth.complete-discord-oau
       const { attemptId } = state;
       // The first-party Cookie is issued whatever the relay outcome.
       return {
-        result: yield* relaySuccess('external-relay', {
+        result: yield* relaySuccess({
           attempt: state,
           complete: portStep(() => dependencies.createExternalEmbedAttemptRepository().complete(attemptId, completion)),
-          fail: completeFailedAttempt(state, 'failed'),
           holds: openRepository(dependencies.createExternalEmbedAttemptRepository).pipe(
             Effect.flatMap((repository) => holdsExternalEmbedAuthCompletion(attemptId, completion, repository)),
           ),
@@ -309,35 +296,19 @@ export const completeDiscordOAuthCallback = Effect.fn('auth.complete-discord-oau
         sessionToken: created.token,
       };
     }
-    stage = 'embed-grant';
-    const grant = state.surface === 'embed'
-      ? yield* createEmbedGrant(created.token, dependencies.createEmbedGrantRepository())
-      : undefined;
-    return { result: { ok: true, grant }, sessionToken: created.token };
-  });
-
-  const settleFailure = Effect.fn('auth.oauth-callback.settle-failure')(function* (
-    error: unknown,
-  ): Effect.fn.Return<CallbackOutcome> {
-    reportFailure(stage, error);
-    if (state.mode === 'external' || state.mode === 'dpop') {
-      const relayStage = `${state.mode}-relay` as const;
-      yield* completeFailedAttempt(state, 'failed').pipe(
-        Effect.catch((relayError) => Effect.sync(() => {
-          reportFailure(relayStage, relayError);
-        })),
-      );
-    }
-    return { result: { ok: false, error: 'failed' } };
+    return { result: { ok: true }, sessionToken: created.token };
   });
 
   const outcome = query.kind !== 'success'
-    ? yield* settleDenial(query.kind === 'error' && query.error === 'access_denied' ? 'cancelled' : 'failed')
+    ? yield* settleFailure(query.kind === 'error' && query.error === 'access_denied' ? 'cancelled' : 'failed')
     : yield* settleSuccess(query.code).pipe(
       // Every stage's failure, including a configuration fault or bug that throws, is reported
       // with its stage and settles the relay, so the polling frame does not wait for its expiry.
       failWithRecordedDefects,
-      Effect.catch(settleFailure),
+      Effect.catch((error) => {
+        reportFailure(stage, error);
+        return settleFailure('failed');
+      }),
     );
   return yield* Effect.try({
     try: () => respond(outcome.result, outcome.sessionToken),

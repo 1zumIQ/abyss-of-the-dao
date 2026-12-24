@@ -7,7 +7,7 @@ import {
   encodeDiscordAuthStartRequest,
 } from '@daoyuan/auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
-import { AUTH_POPUP_MESSAGE_TYPE, encodeAuthResultMessage } from '@daoyuan/auth/contracts';
+import { AUTH_REDIRECT_RESULT_TYPE, encodeAuthResultMessage } from '@daoyuan/auth/contracts';
 import { createOAuthState, decryptOAuthState, oauthStateCookieName } from './oauth-state';
 import { startDiscordOAuth } from './start';
 import { completeDiscordOAuthCallback } from './callback';
@@ -23,7 +23,7 @@ vi.mock('./callback-response', async (importOriginal) => {
       return {
         ...pages,
         createOAuthCallbackResponse(...args: Parameters<typeof pages.createOAuthCallbackResponse>) {
-          if (rendering.failNextSuccess && args[2].ok) {
+          if (rendering.failNextSuccess && args[1].ok) {
             rendering.failNextSuccess = false;
             throw new Error('render failed');
           }
@@ -55,13 +55,11 @@ const attempt = encodeBoundDpopAttempt({
 });
 const external = { create: vi.fn(), claim: vi.fn(), complete: vi.fn(), read: vi.fn(), consume: vi.fn() };
 const dpop = { create: vi.fn(), claim: vi.fn(), complete: vi.fn(), read: vi.fn(), consume: vi.fn() };
-const embed = { storeOneTimeGrant: vi.fn(), consumeOneTimeGrant: vi.fn() };
 const reportFailure = vi.fn();
 const reportWarning = vi.fn();
 const dependencies = {
   createDpopAttemptRepository: () => dpop,
   createExternalEmbedAttemptRepository: () => external,
-  createEmbedGrantRepository: () => embed,
   resolveDpopSubject: () => 'f'.repeat(64),
   reportFailure,
   reportWarning,
@@ -69,15 +67,13 @@ const dependencies = {
 };
 
 async function callback(
-  mode: 'external' | 'dpop' | 'popup',
+  mode: 'external' | 'dpop',
   query: Record<string, string>,
 ) {
   const common = { legalVersion: DAOYUAN_WIKI_LEGAL_VERSION, verifier: 'v'.repeat(48) };
   const oauth = await runPromise(createOAuthState(mode === 'dpop'
     ? { ...common, surface: 'embed', mode, returnTo: '/embed/applause', attempt }
-    : mode === 'external'
-      ? { ...common, surface: 'embed', mode, returnTo: '/embed/v52/characters/example', attemptId }
-      : { ...common, surface: 'embed', mode, returnTo: '/', requestId: 'p'.repeat(32) }, config));
+    : { ...common, surface: 'embed', mode, returnTo: '/embed/v52/characters/example', attemptId }, config));
   const url = new URL(config.callbackUrl);
   for (const [key, value] of Object.entries({ state: oauth.value.state, ...query })) url.searchParams.set(key, value);
   return runPromise(completeDiscordOAuthCallback(new Request(url, {
@@ -85,14 +81,13 @@ async function callback(
   }), config, dependencies));
 }
 
-function popupState(now?: Date) {
+function redirectState(now?: Date) {
   return runPromise(createOAuthState({
     legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     verifier: 'v'.repeat(48),
-    surface: 'embed',
-    mode: 'popup',
+    surface: 'settings',
+    mode: 'redirect',
     returnTo: '/',
-    requestId: 'p'.repeat(32),
   }, config, now));
 }
 
@@ -107,7 +102,6 @@ beforeEach(() => {
   rendering.failNextSuccess = false;
   external.complete.mockResolvedValue(true);
   dpop.complete.mockResolvedValue(true);
-  embed.storeOneTimeGrant.mockResolvedValue(true);
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -115,14 +109,13 @@ afterEach(() => vi.restoreAllMocks());
  * One ordinary sign-in callback, and the same callback URL again as the
  * browser sends it once the response has cleared the state Cookie.
  */
-async function ordinaryCallback(mode: 'popup' | 'redirect', surface: 'settings' | 'embed') {
+async function ordinaryCallback() {
   const oauth = await runPromise(createOAuthState({
     legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     verifier: 'v'.repeat(48),
-    surface,
-    mode,
+    surface: 'settings',
+    mode: 'redirect',
     returnTo: '/v52?tab=auth#account',
-    requestId: 'p'.repeat(32),
   }, config));
   const url = new URL(config.callbackUrl);
   url.searchParams.set('state', oauth.value.state);
@@ -150,7 +143,7 @@ describe('OAuth provider rejection', () => {
       { status },
     ));
 
-    const { cookieName, result, replay } = await ordinaryCallback('redirect', 'settings');
+    const { cookieName, result, replay } = await ordinaryCallback();
 
     expect(discord).toHaveBeenCalledOnce();
     expect(reportFailure).toHaveBeenCalledOnce();
@@ -169,7 +162,7 @@ describe('OAuth provider rejection', () => {
     const page = await result.response.text();
     expect(result.response.status).toBe(400);
     expect(page).toContain(JSON.stringify(encodeAuthResultMessage({
-      type: AUTH_POPUP_MESSAGE_TYPE, surface: 'settings', requestId: 'p'.repeat(32), ok: false, error: 'failed',
+      type: AUTH_REDIRECT_RESULT_TYPE, surface: 'settings', ok: false, error: 'failed',
     })));
     expect(page).toContain('window.location.replace("/v52?tab=auth#account")');
     expect(page).not.toContain('private-code');
@@ -182,58 +175,17 @@ describe('OAuth provider rejection', () => {
     expect(replayed.sessionToken).toBeUndefined();
     expect(await replayed.response.text()).toContain('Couldn’t verify sign-in');
   });
-
-  it.each(['settings', 'embed'] as const)('ends a %s popup with a terminal failure when the token endpoint answers 500', async (surface) => {
-    // #1087: Discord's token endpoint failed with HTTP 500 during popup login.
-    const discord = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json(
-      { message: '500: Internal Server Error', code: 0 },
-      { status: 500 },
-    ));
-
-    const { cookieName, result, replay } = await ordinaryCallback('popup', surface);
-
-    expect(discord).toHaveBeenCalledOnce();
-    expect(reportFailure).toHaveBeenCalledOnce();
-    expect(reportFailure).toHaveBeenCalledWith(expect.objectContaining({
-      mode: 'popup',
-      stage: 'discord-exchange',
-      requestId: 'p'.repeat(32),
-      providerRequest: 'token',
-      providerReason: 'status',
-      providerStatus: 500,
-    }), expect.any(Error));
-    expect(reportFailure.mock.calls[0]![0]).not.toHaveProperty('providerError');
-    // The popup posts a terminal failure for this request to the opener, and
-    // to the result channel when the opener is gone.
-    const page = await result.response.text();
-    const message = encodeAuthResultMessage({
-      type: AUTH_POPUP_MESSAGE_TYPE, surface, requestId: 'p'.repeat(32), ok: false, error: 'failed',
-    });
-    expect(result.response.status).toBe(400);
-    expect(page).toContain(`const message = ${JSON.stringify(message)};`);
-    expect(page).toContain('window.opener.postMessage(message, "https://daoyuan.mayuworld.com")');
-    expect(page).toContain('new BroadcastChannel(');
-    expect(page).toContain('<button type="button">');
-    expect(result.stateCookieName).toBe(cookieName);
-    expect(result.sessionToken).toBeUndefined();
-    expect(embed.storeOneTimeGrant).not.toHaveBeenCalled();
-
-    const replayed = await replay();
-    expect(discord).toHaveBeenCalledOnce();
-    expect(replayed.sessionToken).toBeUndefined();
-  });
 });
 
 describe('OAuth admission', () => {
   it('binds ordinary state to the admitted consent request', async () => {
-    const input = { surface: 'settings' as const, mode: 'popup' as const, returnTo: '/', legalVersion: DAOYUAN_WIKI_LEGAL_VERSION };
+    const input = { surface: 'settings' as const, mode: 'redirect' as const, returnTo: '/', legalVersion: DAOYUAN_WIKI_LEGAL_VERSION };
     const started = await runPromise(startDiscordOAuth(new Request(config.authOrigin, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(encodeDiscordAuthStartRequest(input)),
     }), config, vi.fn()));
     await expect(runPromise(decryptOAuthState(started!.stateCookie.value, config))).resolves.toMatchObject(input);
   });
-
 });
 
 describe('OAuth completion', () => {
@@ -315,27 +267,18 @@ describe('OAuth completion', () => {
     expect(JSON.stringify(reportFailure.mock.calls)).not.toContain('private-code');
   });
 
-  it('withholds session delivery when the embed grant cannot be stored', async () => {
-    successfulDiscord();
-    embed.storeOneTimeGrant.mockRejectedValueOnce(new Error('grant unavailable'));
-    const result = await callback('popup', { code: 'private-code' });
-    expect(result.sessionToken).toBeUndefined();
-    expect(result.response.status).toBe(400);
-    expect(reportFailure).toHaveBeenCalledWith(expect.objectContaining({ stage: 'embed-grant', requestId: 'p'.repeat(32) }), expect.any(Error));
-  });
-
   it.each([
     ['a fresh state without its Cookie', async () => {
-      const fresh = await popupState();
+      const fresh = await redirectState();
       return { state: fresh.value.state, token: undefined };
     }],
     ['an expired state', async () => {
-      const expired = await popupState(new Date(Date.now() - 11 * 60 * 1_000));
+      const expired = await redirectState(new Date(Date.now() - 11 * 60 * 1_000));
       return { state: expired.value.state, token: expired.token };
     }],
     ['a state Cookie bound to another state', async () => {
-      const requested = await popupState();
-      const other = await popupState();
+      const requested = await redirectState();
+      const other = await redirectState();
       return { state: requested.value.state, token: other.token };
     }],
   ])('describes %s as unverified without asserting expiry', async (_case, prepare) => {
@@ -357,7 +300,6 @@ describe('OAuth completion', () => {
     }
     expect(result.sessionToken).toBeUndefined();
     expect(discord).not.toHaveBeenCalled();
-    expect(embed.storeOneTimeGrant).not.toHaveBeenCalled();
     expect(reportFailure).not.toHaveBeenCalled();
   });
 
