@@ -117,8 +117,9 @@ const OAUTH_START_PAGE_HEADERS = Object.freeze({
   'x-content-type-options': 'nosniff',
   'x-frame-options': 'DENY',
 });
-const OAUTH_START_ERROR_PAGE = 'sha256:d4e1c0ba1cafa959380569ae7e353fb7a6f2465e18a4b8537dceaa1be6ed0890';
-const OAUTH_START_UNAVAILABLE_PAGE = 'sha256:5bdcd15140cbd96316c7ba35b9530b27e61a377858d2cdc345a0aba6357c83cb';
+const OAUTH_START_OPEN_WIKI_PAGE = 'sha256:2d688378a750b5b08063589f728ffae1abc8ff671fbb177d3331bb82d96ddd20';
+const OAUTH_START_FORBIDDEN_PAGE = 'sha256:9cc2ed659b4393bd41f0b6fafeb8e403de5dfbb30a3ba9cc57c6c16e829c13eb';
+const OAUTH_START_UNAVAILABLE_PAGE = 'sha256:176a0347413aac6b300978720f2c922cfe0174d6c065bbb361bda33677022665';
 const CLEARED = Object.freeze({
   primary: '__Host-daoyuan-session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Secure; HttpOnly; SameSite=none',
   embed: '__Host-daoyuan-embed-session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Secure; HttpOnly; SameSite=none; Partitioned',
@@ -186,7 +187,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
     answer: INVALID_REQUEST,
   },
   'POST discord/start form': {
-    forbidden: { status: 403, headers: OAUTH_START_PAGE_HEADERS, cookies: [], body: OAUTH_START_ERROR_PAGE },
+    forbidden: { status: 403, headers: OAUTH_START_PAGE_HEADERS, cookies: [], body: OAUTH_START_FORBIDDEN_PAGE },
     unavailable: {
       operation: 'start_discord_oauth',
       stage: 'config',
@@ -197,7 +198,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
         body: OAUTH_START_UNAVAILABLE_PAGE,
       },
     },
-    answer: { status: 400, headers: OAUTH_START_PAGE_HEADERS, cookies: [], body: OAUTH_START_ERROR_PAGE },
+    answer: { status: 400, headers: OAUTH_START_PAGE_HEADERS, cookies: [], body: OAUTH_START_OPEN_WIKI_PAGE },
   },
   'GET discord/start': {
     unavailable: { operation: 'start_discord_attempt', stage: 'config' },
