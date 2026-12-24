@@ -33,7 +33,7 @@ const squareOf = (look: Look, west: number, north: number, units: number) => [..
  * the scene that brings all of it to life, and what lives over it. For a reader who wants it `still` nothing moves by itself.
  */
 export function createPainting(device: Device, life: Lifetime, still: boolean): Painting {
-  const record = createRecorder(device);
+  let record = createRecorder(device);
   const quad = device.mesh({ row: 'corner', data: QUAD });
   const whole = device.mesh({ row: 'corner', data: WHOLE });
   const stars = device.mesh({ row: 'corner', data: QUAD }, { row: 'beacon' });
@@ -144,6 +144,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       size = next;
       look = undefined;
       device.resize(next.width, next.height);
+      record = createRecorder(device);
     },
     prepare(view) { prepared = picturesIn(contentsOf(lookAt(view, size), still)); },
     draw(view, moment) {
@@ -159,30 +160,22 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       if (!device.ready('tile', 'window', 'outline', 'haze', 'scene', 'wanderer', 'beacon')) return false;
 
       const laid = layCutouts(frame, contents);
+      const within = laid.flatMap((sheet) => sheet.within);
       const { width, height, ratio, scale, level } = look;
       const seen = { ...around, regions: pictures.show(EFFECTS_PICTURE, now)?.texture ?? blank, sea: pictures.show(SEA_PICTURE, now)?.texture ?? blank };
-      record({ camera: [view.east, view.north, 1 / scale], level, pixels: [width, height], time: clock, ratio, scale, alive: still ? 0 : 1 }, (pass) => {
-        pass('ground', (draw) => {
-          paintTiles(draw, frame, contents.tiles);
-          cutouts.paint(draw, laid, frame);
-        });
-        pass('maps', (draw) => {
-          paintWindows(draw, frame, contents.windows);
-          cutouts.hold(draw, laid, frame);
-        });
+      record({ camera: [view.east, view.north, 1 / scale], level, pixels: [width, height], time: clock, ratio, scale, alive: still ? 0 : 1 }, within, (pass) => {
+        pass('ground', { rests: (draw) => { paintTiles(draw, frame, contents.tiles); }, moves: (draw) => { cutouts.paint(draw, laid, frame); } });
+        pass('maps', { rests: (draw) => { paintWindows(draw, frame, contents.windows); }, moves: (draw) => { cutouts.hold(draw, laid, frame); } });
         // Where two outlines meet the plainer one counts.
-        pass('fronts', (draw) => {
-          paintFronts(draw, frame, contents.fronts);
-          cutouts.stand(draw, laid);
-        });
-        pass('mist', (draw) => { draw({ pipeline: 'haze', mesh: whole, numbers: {}, textures: seen }); });
-        pass('canvas', (draw) => {
+        pass('fronts', { rests: (draw) => { paintFronts(draw, frame, contents.fronts); }, moves: (draw) => { cutouts.stand(draw, laid); } });
+        pass('mist', { moves: (draw) => { draw({ pipeline: 'haze', mesh: whole, numbers: {}, textures: seen }); } });
+        pass('canvas', { moves: (draw) => {
           draw({ pipeline: 'scene', mesh: whole, numbers: { ...litBy(frame.look), ...flashesIn(frame.look, clock, still), rush: still ? 0 : rushing(frame) }, textures: seen });
           living.paint(draw, frame);
           paintWanderer(draw, frame);
           living.weather(draw, frame);
           paintBeacons(draw, frame);
-        });
+        } });
       });
       return pictures.answered(contents.tiles[0]);
     },

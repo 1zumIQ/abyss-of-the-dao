@@ -133,14 +133,28 @@ for it. A reader loads the code of one of them. Both work from the same parts:
   and textures its shader reads. The types of every draw, the layout of the buffers and the declarations at the head
   of every WGSL shader follow from it. To add a way of drawing, add it there first.
 - `recorder.ts` records a frame: all numbers go into one list and all moving vertices into another, so each reaches the
-  graphics card in one piece. A backend gets the finished recording in `Device.submit`.
+  graphics card in one piece. A backend gets the finished recording in `Device.submit`. The recorder compares it with the
+  last one: what rests on a target, such as its tiles, stays as long as it is recorded alike, and what moves over it is
+  painted anew only in the squares of the canvas that it touches.
 - `shaders` holds the shaders in WGSL, put together by `source.ts`. The GLSL of WebGL is generated from them with
   [naga](https://github.com/gfx-rs/wgpu/tree/trunk/naga). After a change to a shader or to `pipelines.ts` run
   `pnpm --filter @daoyuan/world-map generate:webgl-shaders`; a test fails while `shaders.generated.ts` is out of date.
 
 Rows are counted from the south on every target. WebGPU counts them from the north, so `source.ts` turns the targets
 upside down there and the canvas not. In WGSL both sides of `select` are always worked out: use `if` where one of them
-reads a texture. Where neighbouring pixels may skip a read, give its level, because the driver cannot tell it there.
+reads a texture. The scene and the mist also run as compute shaders, where the driver cannot tell the level of a texture,
+so everything they call has to give it.
+
+**What is kept.** While the view rests, WebGPU works out only the parts of the scene that have changed enough to be seen.
+`webgpu/kept-scene.ts` cuts the canvas into tiles of 8 pixels and measures by how many of the 255 steps of a colour each
+has moved since it was last worked out. From that follows for how many frames it can be left alone, so what a
+tile shows is hardly ever more than two steps off. A tile is due at once when the painting under it changes or lightning strikes beside it.
+An effect that begins suddenly would come late in a tile that has been still for long. Every part of the scene therefore
+says with `stir` that it goes with the time, `SUDDENLY` or `SLOWLY`; **a new effect has to do so as well**, right after
+the line that returns where it has nothing to do. While the camera moves, the scene is drawn straight to the canvas.
+Every render pass has a cost of its own, however little it draws, so the mist, the scene and the coarser levels of the
+targets share one compute pass.
+
 After a lost device `begin` is called again with a new one, and everything is loaded anew.
 
 What moves is the paint itself, or light that lies in it. Solid things never bend: a tower stands
@@ -171,5 +185,5 @@ still while mist passes before it.
   what flies, and how near it is, so that it passes behind a tower or before it. `storm.ts` holds one
   timetable for the storms of the whole map, so that no view ever flashes more than twice in a second.
 
-Everything follows from one clock, and nothing is kept between frames. For a reader who asks for
-less motion the clock stands still.
+Everything follows from one clock, and a frame shows the same whatever came before it, but for those two steps. For a
+reader who asks for less motion the clock stands still.

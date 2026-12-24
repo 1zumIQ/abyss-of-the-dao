@@ -53,7 +53,7 @@ fn pouring(c_: vec3f, way: vec2f, pace: f32) -> vec3f {
   if (quick < 1.) { slow = vec2f(combed(way, vec2f(230., 24.), 110.) * .5, grains(way, vec2f(17., 3.), 120., .15)); }
   if (quick > 0.) { fast = vec2f(combed(way, vec2f(420., 24.), 300.), grains(way, vec2f(34., 3.), 320., .13)); }
   let run = mix(slow, fast, quick);
-  let swell = smoothstep(.25, .75, grain(ground * vec2f(1.6, .5), 300., vec2f(.004, .24) * frame.time).b) - .5;
+  let swell = smoothstep(.25, .75, grainOver(ground, vec2f(1.6, .5), 300., vec2f(.004, .24) * frame.time).b) - .5;
   // Where the stream thins, the dark behind it shows.
   let behind = textureSampleLevel(scene, clamped, at, 6.).rgb;
   let before = gold * smoothstep(.04, .30, dot(c - behind, LUMA));
@@ -62,7 +62,7 @@ fn pouring(c_: vec3f, way: vec2f, pace: f32) -> vec3f {
   let stray = (calm(ground, 340., vec2f(.022, .060) * frame.time).rg - .5) * 64.;
   let over = textureSampleLevel(scene, clamped, here + (stray + vec2f(0., 30.)) * frame.ratio / frame.pixels, 4.2).rgb; let higher = textureSampleLevel(scene, clamped, here + (stray * 1.6 + vec2f(0., 88.)) * frame.ratio / frame.pixels, 5.).rgb;
   let laden = smoothstep(-.02, .13, over.r - over.b); let trace = smoothstep(-.09, .06, higher.r - higher.b);
-  let puffs = grain((ground + stray * frame.ratio * frame.camera.z) * vec2f(1.25, .8), 190., vec2f(-.016, .17) * frame.time);
+  let puffs = grainOver(ground + stray * frame.ratio * frame.camera.z, vec2f(1.25, .8), 190., vec2f(-.016, .17) * frame.time);
   let dust = max(laden * .8, trace * .75) * (1. - gold) * smoothstep(.36, .82, puffs.g * .6 + puffs.b * .4) * smoothstep(.45, .75, pace);
   c = 1. - (1. - c) * (1. - vec3f(1., .74, .42) * dust * .47);
   return c + gleam(over) * run.y * max(gold, laden * .45) * (.40 + .3 * swell);
@@ -82,7 +82,7 @@ fn blown(c_: vec3f, way: vec2f, much: f32, pace: f32) -> vec3f {
   let around = textureSampleLevel(scene, clamped, at, 5.).rgb;
   // From afar all of it goes with the wind, and one noise is enough.
   var torn = 0.;
-  if (known < .99) { torn = smoothstep(.30, .80, grain(ground * vec2f(.23, 1.), 130., vec2f(-.37 * wind, 0.) * frame.time).g); }
+  if (known < .99) { torn = smoothstep(.30, .80, grainOver(ground, vec2f(.23, 1.), 130., vec2f(-.37 * wind, 0.) * frame.time).g); }
   if (known > .01) { torn = mix(torn, smoothstep(-.20, .30, combed(way, vec2f(560., 130.), 210.)) * (1. + .9 * combed(way, vec2f(260., 34.), 290.)), known); }
   return mix(c, 1. - (1. - around) * (1. - around * .9), smoke * (.07 + .58 * torn));
 }
@@ -103,6 +103,7 @@ fn drySand(c_: vec3f) -> vec3f {
   if (sure < .99) { much += loose() * (1. - sure); }
   much *= frame.alive;
   if (much <= .01) { return c; }
+  stir(SUDDENLY);
   let way = mix(vec2f(70. * wind, 0.), moving.rg * 255. - 128., sure);
   let pace = length(way) / 63.5 - 1.; let falls = smoothstep(.35, .8, -way.y / max(length(way), 1.)) * smoothstep(.2, .34, pace);
   if (falls < .99) { c = mix(blown(c, way, much, pace), c, falls); }

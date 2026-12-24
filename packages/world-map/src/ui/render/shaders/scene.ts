@@ -29,7 +29,13 @@ var<private> known: f32;
 var<private> heaven: f32; var<private> wall: f32; var<private> hot: f32;
 /** Which way the wind blows here, 1 east or -1 west, and how much of it is left where the two meet. */
 var<private> wind: f32; var<private> calmed: f32;
+/** How many frames may go by until something that the pixel shows could look another, however still it lies now: many where nothing goes with the time. All of these are powers of two. */
+var<private> waits: u32 = 64u;
+const SLOWLY = 32u; const SUDDENLY = 8u;
+fn stir(frames: u32) { waits = min(waits, frames); }
 
+/** The level at which a picture is as fine as the canvas, where two neighbouring pixels lie so much of its width apart. The driver cannot tell where pixels are worked out one by one. */
+fn levelOf(picture: texture_2d<f32>, apart: f32) -> f32 { return log2(apart * f32(textureDimensions(picture).x)); }
 fn paint(offset: vec2f) -> vec3f { return textureSampleLevel(scene, clamped, here + offset / frame.pixels, 0.).rgb; }
 /** 0 where a displaced sample would leave the frame, beyond which nothing is painted. */
 fn within(offset: vec2f) -> f32 {
@@ -41,7 +47,8 @@ fn stands(offset: vec2f) -> f32 { return textureSampleLevel(front, clamped, here
 /** Tells where a pixel lies, which spot of the painting it shows and what is known of it. */
 fn locate(spot: vec2f) {
   here = spot;
-  there = textureSample(regions, clamped, (ground - SCROLL.xw) / (SCROLL.zy - SCROLL.xw)).rgb;
+  let whole = SCROLL.zy - SCROLL.xw;
+  there = textureSampleLevel(regions, clamped, (ground - SCROLL.xw) / whole, levelOf(regions, frame.camera.z / whole.x)).rgb;
   moving = textureSampleLevel(motion, clamped, here, 0.);
   hung = textureSampleLevel(air, clamped, here, 0.);
   stood = stands(vec2f(0.));
@@ -51,11 +58,12 @@ fn locate(spot: vec2f) {
   calmed = smoothstep(0., 1., abs(windOver(ground)));
 }
 
-/** Noise fixed to the ground whose grain stays the same size on screen at every zoom. */
-fn grain(ground: vec2f, size: f32, drift: vec2f) -> vec4f {
-  let k = COARSEST * exp2(floor(frame.level)) / (size * frame.ratio);
-  return mix(textureSample(grainMap, tiled, ground * k + drift), textureSample(grainMap, tiled, ground * k * 2. + drift), fract(frame.level));
+/** Noise fixed to the ground whose grain stays the same size on screen at every zoom. A pattern may be stretched, by which it gets finer. */
+fn grainOver(ground: vec2f, stretch: vec2f, size: f32, drift: vec2f) -> vec4f {
+  let k = COARSEST * exp2(floor(frame.level)) / (size * frame.ratio); let q = ground * stretch * k; let level = levelOf(grainMap, frame.camera.z * k * max(stretch.x, stretch.y));
+  return mix(textureSampleLevel(grainMap, tiled, q + drift, level), textureSampleLevel(grainMap, tiled, q * 2. + drift, level + 1.), fract(frame.level));
 }
+fn grain(ground: vec2f, size: f32, drift: vec2f) -> vec4f { return grainOver(ground, vec2f(1.), size, drift); }
 /** The light a moving surface throws back has its own colour, be it a lake, golden sand, the blood sea or the yellow river. */
 fn gleam(c: vec3f) -> vec3f { return mix(c / max(max(c.r, c.g), max(c.b, .05)), vec3f(1.), .28); }`;
 
@@ -68,8 +76,8 @@ ${GROUND}
 ${WIND}
 ${MIST}
 struct Mist { @location(0) haze: vec4f, @location(1) heaves: vec4f }
-@fragment fn fragment(in: Between) -> Mist {
-  at = in.at;
+fn mistAt(spot: vec2f) -> Mist {
+  at = spot;
   px = at * frame.pixels;
   ground = frame.camera.xy + (px - .5 * frame.pixels) * frame.camera.z;
   locate(at);
@@ -85,16 +93,20 @@ struct Mist { @location(0) haze: vec4f, @location(1) heaves: vec4f }
   let haze = free * misty(4.);
   return Mist(haze, heaving() * .5 + .5);
 }`;
+export const MISTS = `
+${HAZE}
+@fragment fn fragment(in: Between) -> Mist { return mistAt(in.at); }
+`;
 
 /**
  * Brings the painted scene to life without painting over it. Close up, the maps of a window say
  * spot by spot how the paint runs, where water lies open and what else is alive; from afar, where
  * they are not loaded, `regions` says which ground may move and the paint's own colour picks the pixels.
  */
-export const SCENE = `
+export const SCENERY = `
 ${[GROUND, MOVEMENT, WATER, MIST, AIR, SAND, LIGHT].join('\n')}
-@fragment fn fragment(in: Between) -> @location(0) vec4f {
-  at = in.at;
+fn scenery(spot: vec2f) -> vec3f {
+  at = spot;
   px = at * frame.pixels;
   ground = frame.camera.xy + (px - .5 * frame.pixels) * frame.camera.z;
   locate(at - bent() / frame.pixels);
@@ -124,6 +136,9 @@ ${[GROUND, MOVEMENT, WATER, MIST, AIR, SAND, LIGHT].join('\n')}
   c = mix(vec3f(.026, .045, .078), c, smoothstep(0., 620., rim));
   let v = at - .5;
   c *= 1. - .30 * dot(v, v);
-  c += (fract(sin(dot(px, vec2f(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
-  return vec4f(c, 1.);
+  return c + (fract(sin(dot(px, vec2f(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
 }`;
+export const SCENE = `
+${SCENERY}
+@fragment fn fragment(in: Between) -> @location(0) vec4f { return vec4f(scenery(in.at), 1.); }
+`;

@@ -13,20 +13,20 @@ export type Values<Names extends Sizes> = Readonly<{ [Name in keyof Names]: Name
 
 const [DARK, NOTHING] = [[0.026, 0.045, 0.078, 1], [0, 0, 0, 0]] as const;
 
-/** A picture that a pass paints and later ones read. `fine` has more than eight bits a channel where the device can, and `levels` makes coarser ones of it after each pass. */
-export type Plane = Readonly<{ format: 'colour' | 'grey' | 'fine'; levels?: boolean; /** What it holds before anything is painted. */ clear: readonly [red: number, green: number, blue: number, alpha: number] }>;
+/** A picture that a pass paints and later ones read. `fine` has more than eight bits a channel where the device can. `levels` is how many coarser ones are made of it after each pass, as many as shaders read. */
+export type Plane = Readonly<{ format: 'colour' | 'grey' | 'fine'; levels?: number; /** What it holds before anything is painted. */ clear: readonly [red: number, green: number, blue: number, alpha: number] }>;
 type Target = Readonly<{ /** How many times as large as the canvas. */ scale: number; planes: Readonly<Record<string, Plane>> }>;
 
 /** What a pass paints on: pictures for later passes, the names in the order in which shaders write them, or the canvas. */
 export const TARGETS = {
   /** The painting as it lies on the screen, with what was cut out of it where that is now. */
-  ground: { scale: 1, planes: { scene: { format: 'colour', levels: true, clear: DARK } } },
+  ground: { scale: 1, planes: { scene: { format: 'colour', levels: 8, clear: DARK } } },
   /** How the paint moves, what hangs in the air, and what else is alive. The maps are soft at their edges, so half the pixels show them as well. In the first one every channel at its middle means that nothing moves; in the others nothing does where they are empty. */
   maps: { scale: 1 / 2, planes: { motion: { format: 'colour', clear: [128 / 255, 128 / 255, 0.5, 0] }, air: { format: 'colour', clear: NOTHING }, things: { format: 'colour', clear: NOTHING } } },
   /** What stands before water and mist is outlined to the pixel. */
   fronts: { scale: 1, planes: { front: { format: 'grey', clear: NOTHING } } },
   /** Mist is softer than all of them, and so is the way it heaves. Its thinnest traces keep their hue only in finer steps than eight bits have. */
-  mist: { scale: 1 / 4, planes: { haze: { format: 'fine', levels: true, clear: NOTHING }, heaves: { format: 'fine', clear: NOTHING } } },
+  mist: { scale: 1 / 4, planes: { haze: { format: 'fine', levels: 6, clear: NOTHING }, heaves: { format: 'fine', clear: NOTHING } } },
   canvas: { scale: 1, planes: {} },
 } as const satisfies Readonly<Record<string, Target>>;
 export type TargetName = keyof typeof TARGETS;
@@ -49,6 +49,8 @@ export const ROWS = {
   piece: [4, 4, 4, 4, 4, 4, 4],
   /** Two rings of a wheel, and how they are tilted and which rows of its band lie on them. */
   stretch: [4, 4, 4],
+  /** A rectangle by its south-west and its north-east corner, as shares of the canvas. */
+  area: [4],
 } as const;
 export type RowName = keyof typeof ROWS;
 

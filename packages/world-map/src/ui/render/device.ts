@@ -43,8 +43,21 @@ export type Rows = Readonly<{ row: RowName; data?: Float32Array }>;
 export type Recording = Readonly<{
   /** The numbers of the frame come first. */
   numbers: Float32Array;
+  /** The areas come first. */
   streams: Float32Array;
-  passes: readonly Readonly<{ on: TargetName; draws: readonly RecordedDraw[] }>[];
+  /** The squares in which something moves over what rests, now or in the last frame: so many rows of `area`. */
+  areas: number;
+  /** Whether the view and all that rests in it are as they were in the last frame, so that only time has gone by. */
+  steady: boolean;
+  passes: readonly RecordedPass[];
+}>;
+export type RecordedPass = Readonly<{
+  on: TargetName;
+  /** What rests, and what is drawn over it. */
+  rests: readonly RecordedDraw[];
+  moves: readonly RecordedDraw[];
+  /** Whether what rests is as it was in the last frame. Then the target needs painting only in the areas, or not at all where there are none. */
+  resting: boolean;
 }>;
 export type RecordedDraw = Readonly<{
   pipeline: Pipeline;

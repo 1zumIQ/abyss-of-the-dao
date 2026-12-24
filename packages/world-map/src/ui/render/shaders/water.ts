@@ -32,8 +32,10 @@ fn shore(m: vec4f) -> f32 {
 struct Water { much: f32, room: f32, coast: f32, surf: f32, wide: f32, bare: f32 }
 var<private> lies: Water;
 fn waterHere(m: vec4f) -> Water {
+  // Most ground is dry, and close up the maps know it.
+  if (known >= 1. && max(m.z, m.w) <= 0.) { return Water(0., 0., 0., 0., 0., 1. - stood); }
   let css = 1. / (frame.camera.z * frame.ratio);          // CSS pixels in an 亿里
-  let far = textureSample(sea, clamped, vec2f(ground.x - WORLD.x, WORLD.y - ground.y) / WORLD.z).rgb;
+  let far = textureSampleLevel(sea, clamped, vec2f(ground.x - WORLD.x, WORLD.y - ground.y) / WORLD.z, levelOf(sea, frame.camera.z / WORLD.z)).rgb;
   var off = min((far.rg - .12) / .88, vec2f(.97));
   off = 90. * off / (1. - off);
   // The maps of a window know the shore exactly, but count in coarser and coarser steps farther out.
@@ -75,8 +77,8 @@ fn falling(c: vec3f, much: f32) -> vec3f {
   let own = paint(vec2f(0.)); let low = textureSampleLevel(scene, clamped, here, 5.5 + log2(frame.ratio)).rgb;
   let light = dot(c, LUMA); let stands_out = dot(own - low, LUMA); let thread = dot(own - textureSampleLevel(scene, clamped, here, 3.5 + log2(frame.ratio)).rgb, LUMA);
   let veil = smoothstep(-.08, .12, thread) * max(smoothstep(.02, .15, stands_out), smoothstep(.01, .07, thread)) * warmth(own, low) * smoothstep(.30, .42, 1. - moving.b * 2.);
-  let runs = grain(ground * vec2f(1., .14), 110., vec2f(0., .16) * frame.time).r * .5 + grain(ground * vec2f(1.6, .18), 130., vec2f(.41, .30) * frame.time).g * .5 - .5;
-  let threads_ = grain(ground * vec2f(2.4, .16), 74., vec2f(.17, .62) * frame.time).b - .5;
+  let runs = grainOver(ground, vec2f(1., .14), 110., vec2f(0., .16) * frame.time).r * .5 + grainOver(ground, vec2f(1.6, .18), 130., vec2f(.41, .30) * frame.time).g * .5 - .5;
+  let threads_ = grainOver(ground, vec2f(2.4, .16), 74., vec2f(.17, .62) * frame.time).b - .5;
   let gain = clamp(runs * 2.1 + threads_ * 1.8, -.55, .6) * much * veil;
   return c * (1. + min(gain, 0.) * smoothstep(.10, .25, stands_out) * vec3f(.62, .52, .44)) + c * (1. - light) * max(gain, 0.) * 1.5;
 }
@@ -92,6 +94,7 @@ fn streams(c_: vec3f, m: vec4f) -> vec3f {
   // Lava and cloud stand still along their rims, which lie on rock.
   var moves = m.z * lies.bare * mix(smoothstep(.2, .8, moving.b * 2. - 1.), 1., liquid);
   if (pace <= .02 || moves <= .01) { return c; }
+  stir(SUDDENLY);
   let room = lies.room;
   let falls = smoothstep(.46, .60, pace) * (1. - lies.wide) * liquid;
   if (falls > .01) { c = falling(c, falls * moves); }
@@ -147,9 +150,10 @@ fn streams(c_: vec3f, m: vec4f) -> vec3f {
 fn spray(c: vec3f) -> vec3f {
   let near = hung.g * lies.bare * frame.alive;
   if (near <= .01) { return c; }
+  stir(SUDDENLY);
   // Billows bend far and puffs a little, and the thinner the mist the fewer of them are left, so that it frays and ends nowhere in a line.
   let bend = (grain(ground, 240., vec2f(.02, -.06) * frame.time).rg - .5) * frame.camera.z * frame.ratio;
-  let puffs = grain((ground + bend * 46.) * vec2f(1., .8), 210., vec2f(.032, -.14) * frame.time).r * .55 + grain(ground + bend * 20., 76., vec2f(-.05, -.42) * frame.time).g * .45;
+  let puffs = grainOver(ground + bend * 46., vec2f(1., .8), 210., vec2f(.032, -.14) * frame.time).r * .55 + grain(ground + bend * 20., 76., vec2f(-.05, -.42) * frame.time).g * .45;
   let body = near * smoothstep(.34, .84, puffs + near * .32);
   // It takes its light from the place: over a black abyss there is none, and where the air is bright with mist already there is little to add.
   let around = textureSampleLevel(scene, clamped, here, 6.).rgb; let tone = mix(min(around * 1.45, vec3f(.9)), vec3f(.86, .93, .97), .45 + .3 * near);
@@ -218,23 +222,25 @@ fn net(p: vec2f, t: f32) -> f32 {
 }
 /** The surface as the wind leaves it: the slope of its ripples, sideways and towards the reader, how hard a gust blows, how much light lies on it, and its slow swell. */
 struct Surface { lean: vec2f, gust: f32, glade: f32, swell: vec4f }
-fn surfaceAt(p_: vec2f) -> Surface {
+fn surfaceAt(p_: vec2f, apart: f32) -> Surface {
   var p = p_;
-  let breeze = textureSample(grainMap, tiled, p * vec2f(.62, 1.35) / 1250. + vec2f(-.014, .009) * frame.time); let swell = textureSample(grainMap, tiled, p * vec2f(.35, 1.2) / 760. + vec2f(.006, .022) * frame.time);
+  let breeze = textureSampleLevel(grainMap, tiled, p * vec2f(.62, 1.35) / 1250. + vec2f(-.014, .009) * frame.time, levelOf(grainMap, apart * 1.35 / 1250.)); let swell = textureSampleLevel(grainMap, tiled, p * vec2f(.35, 1.2) / 760. + vec2f(.006, .022) * frame.time, levelOf(grainMap, apart * 1.2 / 760.));
   let gust = smoothstep(.49, .70, breeze.r * .8 + swell.a * .2);
   // A gust draws short, crowded strokes, and between gusts the water lies calm under a few long ones. They are bent
   // and crowded unevenly, so that they never lie like the ribs of a cloth.
   p += (breeze.gb - .5) * vec2f(150., 62.);
   let rise = vec2f(0., 2.4); let crowded = vec2f(.40, 1.9) / 260.; let long_ = vec2f(.13, .80) / 330.; let one = vec2f(.016, .070) * frame.time; let two = vec2f(-.010, .034) * frame.time;
-  let a = textureSample(grainMap, tiled, p * crowded + one).rg; let b = textureSample(grainMap, tiled, p * long_ + two).ba;
-  let up = textureSample(grainMap, tiled, (p + rise) * crowded + one).r; let over = textureSample(grainMap, tiled, (p + rise) * long_ + two).b;
+  let sharp = levelOf(grainMap, apart * crowded.y); let soft_ = levelOf(grainMap, apart * long_.y);
+  let a = textureSampleLevel(grainMap, tiled, p * crowded + one, sharp).rg; let b = textureSampleLevel(grainMap, tiled, p * long_ + two, soft_).ba;
+  let up = textureSampleLevel(grainMap, tiled, (p + rise) * crowded + one, sharp).r; let over = textureSampleLevel(grainMap, tiled, (p + rise) * long_ + two, soft_).b;
   let calm_ = vec2f((b.y - .5) * 1.1, (over - b.x) * 4.6); let windy = vec2f((a.y - .5) * .45 + (b.y - .5) * .9, (up - a.x) * 5.2 + (over - b.x) * 2.6);
   return Surface(mix(calm_, windy, gust), gust, smoothstep(.44, .76, breeze.a * .7 + swell.b * .3), swell);
 }
 /** The surface keeps its size on screen at every zoom: as the camera comes nearer a finer one takes over. Laid over each other the two are flatter than one alone, which is made up for. */
 fn surface(p: vec2f) -> Surface {
   let part = fract(frame.level); let whole = 1. / length(vec2f(part, 1. - part));
-  var a = surfaceAt(p); let b = surfaceAt(p * 2.);
+  let apart = exp2(-part) / frame.ratio;          // CSS pixels at a whole level between two neighbouring pixels
+  let a = surfaceAt(p, apart); let b = surfaceAt(p * 2., apart * 2.);
   return Surface(mix(a.lean, b.lean, part) * whole, mix(a.gust, b.gust, part), mix(a.glade, b.glade, part), .5 + (mix(a.swell, b.swell, part) - .5) * whole);
 }
 
@@ -271,6 +277,7 @@ fn openWater(c_: vec3f, m: vec4f) -> vec3f {
   // The water is calmest at its shore, so the waves grow out from there; mist that hangs over it hides them, and at the wall of heaven and under its void they end.
   let wet = lies.much * smoothstep(-.5, 8., room) * (1. - hung.r) * (1. - smoothstep(5400., 5750., distance(ground, MIDDLE))) * smoothstep(5200., 4950., ground.y) * frame.alive * max(still, lies.wide);
   if (wet <= .01) { return c; }
+  stir(SUDDENLY);
   let part = fract(frame.level); let grow = exp2(part);
   let p = ground * COARSEST * exp2(floor(frame.level)) / frame.ratio;          // CSS pixels at a whole level
   var s = surface(p);

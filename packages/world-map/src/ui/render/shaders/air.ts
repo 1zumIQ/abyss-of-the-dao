@@ -6,14 +6,20 @@ var<private> cloudy: f32; var<private> hazy: f32;
 var<private> mapped: f32;
 /** How far painted cloud is from anything solid, in 亿里 up to 16. */
 var<private> room: f32;
+/** What the map says of the mist beside a pixel. */
+fn hangs(offset: vec2f) -> f32 { let q = here + offset / frame.pixels; return textureSampleLevel(air, clamped, q, 0.).r / max(textureSampleLevel(motion, clamped, q, 0.).a, .02); }
 /** How much of what a pixel shows is mist, from 0 to 1; 'step' is how many pixels of the scene it stands for. */
 fn misty(step: f32) -> f32 {
   // The maps take over slowly as the reader comes closer, so that nobody sees them arrive.
   mapped = known * smoothstep(1.4, 2.8, frame.level);
   let mist = hung.r / max(known, .02);
   // Between .40 and .66 lies cloud. The value climbs through that range once more where low mist ends at a rock, but far more steeply.
-  let gently = 1. - smoothstep(.10, .25, fwidth(mist) / (frame.camera.z * step)); let span = clamp((mist - .40) / .26, 0., 1.);
-  cloudy = mapped * smoothstep(.30, .40, mist) * (1. - smoothstep(.68, .74, mist)) * gently;
+  let span = clamp((mist - .40) / .26, 0., 1.);
+  cloudy = mapped * smoothstep(.30, .40, mist) * (1. - smoothstep(.68, .74, mist));
+  if (cloudy > 0.) {
+    let steep = max(abs(hangs(vec2f(step, 0.)) - mist), abs(hangs(vec2f(-step, 0.)) - mist)) + max(abs(hangs(vec2f(0., step)) - mist), abs(hangs(vec2f(0., -step)) - mist));
+    cloudy *= 1. - smoothstep(.10, .25, steep / (frame.camera.z * step));
+  }
   hazy = mapped * clamp((mist - .76) / .24, 0., 1.);
   room = cloudy * span * span * 16.;
   // From afar no map says where mist hangs, but it has no colour of its own and is paler than what lies around it. Heaven is all pale cloud.
@@ -108,6 +114,7 @@ fn rolling() -> vec3f {
   slope = 0.;
   steams = false;
   if (max(much, cloudy) * frame.alive * calmed <= .01) { return paint(vec2f(0.)); }
+  stir(SLOWLY);
   // From afar it moves a little farther than its size asks for, or a sea of cloud would seem to stand. There the paint comes along where nothing but cloud lies around.
   let near = exp2((frame.level - 7.) * .5); let size = mix(max(near, .4), near, mapped) * sqrt(frame.ratio); let open = max(cloudy, (1. - mapped) * smoothstep(.80, .97, textureSampleLevel(haze, clamped, here, 3.).a));
   let heave = textureSampleLevel(heaves, clamped, here, 0.);
@@ -174,6 +181,7 @@ fn veils(c_: vec3f) -> vec3f {
   var c = c_;
   let near = hung.r;
   if (max(much, near) <= .01) { return c; }
+  stir(SLOWLY);
   // The colour of the mist as a whole, taken a little lower down, where it lies before the foot of a rock.
   let wide = nearby(here - vec2f(0., 26.) * frame.ratio / frame.pixels);
   let tone = wide.rgb / max(wide.a, 1e-9);
@@ -193,6 +201,7 @@ fn veils(c_: vec3f) -> vec3f {
 fn wallOfHeaven(c_: vec3f) -> vec3f {
   var c = c_;
   if (wall <= .01 || frame.alive <= 0.) { return c; }
+  stir(SLOWLY);
   let out_ = ground - MIDDLE; let eye = (ground - vec2f(700., 5960.)) / vec2f(430., 185.);
   let far = length(out_); let rim = length(eye); let pit = 1. - smoothstep(1.3, 2.6, rim); let pours = smoothstep(5800., 5740., ground.y) * (1. - smoothstep(380., 700., abs(ground.x - 720.)));
   let along = vec2f(-out_.y, out_.x) / far; let whirl = normalize(vec2f(-eye.y * 430., eye.x * 185.) + .001);
@@ -211,11 +220,12 @@ fn wallOfHeaven(c_: vec3f) -> vec3f {
 fn aurora(c: vec3f) -> vec3f {
   let north = smoothstep(1500., 2300., ground.y) * (1. - smoothstep(4400., 5300., ground.y)) * (1. - smoothstep(1500., 2500., abs(ground.x)));
   if (north <= 0.) { return c; }
-  var lights = vec3f(0.);
+  stir(SLOWLY);
+  var lights = vec3f(0.); let fine = levelOf(grainMap, frame.camera.z * 2.3 / 2600.);
   for (var i = 0; i < 3; i++) {
     let n = f32(i); let x = ground.x / 2600.;
     let fold = textureSampleLevel(grainMap, tiled, vec2f(x * .34 + frame.time * (.0024 + n * .0008), .17 + n * .31), 2.).r - .5; let up = ground.y - 2150. - n * 640. - 900. * fold;
-    let ray = vec2f(textureSample(grainMap, tiled, vec2f(x * 2.3 + fold - frame.time * .007 * (n + 1.), .43 + n * .21)).g, textureSample(grainMap, tiled, vec2f(x * 8.5 + fold * 3. - frame.time * .013, .11 + n * .37)).b);
+    let ray = vec2f(textureSampleLevel(grainMap, tiled, vec2f(x * 2.3 + fold - frame.time * .007 * (n + 1.), .43 + n * .21), fine).g, textureSampleLevel(grainMap, tiled, vec2f(x * 8.5 + fold * 3. - frame.time * .013, .11 + n * .37), fine + 1.9).b);
     let wave = .62 + .38 * sin(x * 8. + n * 2.4 - frame.time * .23 * (1. + n * .3)); let high = max(up, 0.);
     let light = smoothstep(-30., 60., up) * (exp(-high / (230. + 640. * ray.x)) + .8 * exp(-high / 75.)) * smoothstep(.24, .78, ray.x * .72 + ray.y * .28) * wave;
     lights += light * mix(vec3f(.10, .95, .66), vec3f(.50, .32, 1.), clamp(up / 620., 0., 1.));
@@ -226,28 +236,29 @@ fn aurora(c: vec3f) -> vec3f {
   return mix(c, c * mix(vec3f(.78), lights / max(.001, max(lights.r, max(lights.g, lights.b))), .52) + lights * .36, power * .85);
 }
 
-/** How dense the clouds are over a spot of the ground: heaps with puffs on them, torn at their edges. */
-fn cloud(spot: vec2f) -> f32 {
+/** How dense the clouds are over a spot of the ground, where neighbouring pixels lie so many 亿里 apart: heaps with puffs on them, torn at their edges. */
+fn cloud(spot: vec2f, apart: f32) -> f32 {
   let bend = textureSampleLevel(grainMap, tiled, spot / 7400. - vec2f(frame.time * .0009, .4), 3.).rg - .5;
-  let q = spot * vec2f(1., 1.45) + bend * 700.;
-  let puffs = 1. - abs(vec3f(textureSample(grainMap, tiled, q / 3100. - vec2f(frame.time * .0029, .3)).g, textureSample(grainMap, tiled, q / 1300. - vec2f(frame.time * .0046, .6)).b, textureSample(grainMap, tiled, q / 560. - vec2f(frame.time * .0080, .1)).a) * 2. - 1.);
-  return textureSample(grainMap, tiled, q / 6400. - vec2f(frame.time * .0018, 0.)).r * .56 + dot(puffs, vec3f(.24, .14, .06 * smoothstep(.5, 2.2, frame.level)));
+  let q = spot * vec2f(1., 1.45) + bend * 700.; let fine = levelOf(grainMap, apart * 1.45);
+  let puffs = 1. - abs(vec3f(textureSampleLevel(grainMap, tiled, q / 3100. - vec2f(frame.time * .0029, .3), fine - log2(3100.)).g, textureSampleLevel(grainMap, tiled, q / 1300. - vec2f(frame.time * .0046, .6), fine - log2(1300.)).b, textureSampleLevel(grainMap, tiled, q / 560. - vec2f(frame.time * .0080, .1), fine - log2(560.)).a) * 2. - 1.);
+  return textureSampleLevel(grainMap, tiled, q / 6400. - vec2f(frame.time * .0018, 0.), fine - log2(6400.)).r * .56 + dot(puffs, vec3f(.24, .14, .06 * smoothstep(.5, 2.2, frame.level)));
 }
 /** Clouds over sea and coasts: a layer the camera dives through, lit from the north-west, and its shadow on the land. */
 fn clouds(c_: vec3f) -> vec3f {
   var c = c_;
   let open = (1. - heaven) * (1. - wall);
   if (frame.level > 5. || open <= 0.) { return c; }
+  stir(SLOWLY);
   // They thin out over the land, long before and after the coast itself.
   let sea = textureSampleLevel(regions, clamped, (ground - SCROLL.xw) / (SCROLL.zy - SCROLL.xw), 3.6).r;
-  c *= 1. - .22 * smoothstep(.55, .78, cloud(ground + vec2f(420., -520.))) * open * (1. - smoothstep(3., 5., frame.level)) * (1. - sea * .8);
+  c *= 1. - .22 * smoothstep(.55, .78, cloud(ground + vec2f(420., -520.), frame.camera.z)) * open * (1. - smoothstep(3., 5., frame.level)) * (1. - sea * .8);
   // The nearer the camera comes the faster they part before it.
   let near = 1. - 1.25 * frame.ratio / 2. / frame.camera.z; let over = smoothstep(.10, .45, near) * open;
   if (over <= .01) { return c; }
   let spot = frame.camera.xy + (ground - frame.camera.xy) * near;
-  let dense = cloud(spot); let thick = smoothstep(.58, .86, dense + its.rush * .10 - (1. - sea) * .09);
+  let dense = cloud(spot, frame.camera.z * near); let thick = smoothstep(.58, .86, dense + its.rush * .10 - (1. - sea) * .09);
   if (thick <= .01) { return c; }
   // A heap is bright where it falls away towards the light, and its thin edges let light through.
-  let lit = clamp(.46 + (dense - cloud(spot + vec2f(-150., 210.))) * 1.9 + (1. - thick) * .16, 0., 1.);
+  let lit = clamp(.46 + (dense - cloud(spot + vec2f(-150., 210.), frame.camera.z * near)) * 1.9 + (1. - thick) * .16, 0., 1.);
   return mix(c, mix(vec3f(.24, .30, .46), vec3f(.93, .93, .94), lit * lit * (3. - 2. * lit)), thick * over * mix(.24, .72, sea));
 }`;

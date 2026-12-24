@@ -24,6 +24,7 @@ var<private> soft: f32; var<private> blow: f32;
 fn bent() -> vec2f {
   soft = textureSampleLevel(things, clamped, at, 0.).r * frame.alive;
   if (soft <= .01) { return vec2f(0.); }
+  stir(SUDDENLY);
   blow = gust(ground);
   // Every part has a moment of its own; within a plant the motion runs from the root to the free ends.
   let own = grain(ground, 210., vec2f(0.)).b * 9.; let time_ = frame.time * 1.9 + own - soft * 4.;

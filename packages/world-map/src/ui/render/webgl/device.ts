@@ -10,6 +10,8 @@ type Made = Readonly<{ array: WebGLVertexArrayObject; vertices: Buffer; instance
 type Target = Readonly<{ frame: WebGLFramebuffer; planes: readonly (Plane & Readonly<{ texture: WebGLTexture }>)[] }>;
 
 const BYTES = Float32Array.BYTES_PER_ELEMENT;
+/** More levels than any picture has. */
+const ALL_LEVELS = 1000;
 
 function createDevice(gl: WebGL2RenderingContext): Device {
   // Compiling starts at once, so that most of it is done when the first pictures have arrived.
@@ -37,13 +39,14 @@ function createDevice(gl: WebGL2RenderingContext): Device {
     bind(texture);
     gl.activeTexture(gl.TEXTURE0);
   }
-  /** A texture that is soft at every size. It ends at its edges, but for the grain, which repeats. */
-  function textureOf(levels: boolean): readonly [Texture, WebGLTexture] {
+  /** A texture that is soft at every size down to so many levels. It ends at its edges, but for the grain, which repeats. */
+  function textureOf(levels: number): readonly [Texture, WebGLTexture] {
     const made = gl.createTexture();
     hold(made);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, levels ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, levels > 0 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, levels);
     const texture: Texture = { release() {
       gl.deleteTexture(made);
       for (const [unit, held] of bound.entries()) if (held === made) bound[unit] = undefined;
@@ -57,7 +60,7 @@ function createDevice(gl: WebGL2RenderingContext): Device {
 
   const planes = Object.fromEntries((Object.keys(TARGETS) as TargetName[]).flatMap((name) => {
     if (name === 'canvas') return [];
-    const made = Object.entries<Plane>(TARGETS[name].planes).map(([plane, kind]) => ({ plane, kind, texture: textureOf(kind.levels === true) }));
+    const made = Object.entries<Plane>(TARGETS[name].planes).map(([plane, kind]) => ({ plane, kind, texture: textureOf(kind.levels ?? 0) }));
     targets.set(name, { frame: gl.createFramebuffer(), planes: made.map(({ kind, texture: [, texture] }) => ({ ...kind, texture })) });
     return made.map(({ plane, texture: [texture] }) => [plane, texture]);
   })) as Record<PlaneName, Texture>;
@@ -112,7 +115,7 @@ function createDevice(gl: WebGL2RenderingContext): Device {
     // Every one is asked, or the driver would be asked for the second only after the first.
     ready: (...pipelines) => pipelines.map((name) => programs[name].ready()).every(Boolean),
     texture(source, { grey = false } = {}) {
-      const [texture] = textureOf(true);
+      const [texture] = textureOf(ALL_LEVELS);
       const { width, height } = source;
       const [stored, channels, type] = formats[grey ? 'grey' : 'colour'];
       gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(width, height))) + 1, stored, width, height);
@@ -128,17 +131,19 @@ function createDevice(gl: WebGL2RenderingContext): Device {
       meshes.set(mesh, { array, vertices: bufferOf(vertices, 0, 0), instances: instances && bufferOf(instances, ROWS[vertices.row].length, 1) });
       return mesh;
     },
-    submit({ numbers, streams, passes }) {
+    submit({ numbers, streams, areas, passes }) {
       gl.bindBuffer(gl.UNIFORM_BUFFER, uniforms);
       gl.bufferData(gl.UNIFORM_BUFFER, numbers, gl.STREAM_DRAW);
       bindNumbers(FRAME_BLOCK, 0, FRAME);
-      for (const { on, draws } of passes) {
+      for (const { on, rests, moves, resting } of passes) {
+        // What was painted for the last frame is still there.
+        if (resting && areas === 0) continue;
         const { frame = null, planes: painted = [] } = targets.get(on) ?? {};
         const [width, height] = sizeOf(on);
         gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
         gl.viewport(0, 0, width, height);
         for (const [index, { clear }] of painted.entries()) gl.clearBufferfv(gl.COLOR, index, clear);
-        for (const { pipeline: name, mesh, textures: read, numbers: from, stream, count } of draws) {
+        for (const { pipeline: name, mesh, textures: read, numbers: from, stream, count } of [...rests, ...moves]) {
           const [pipeline, made, own] = [programs[name], meshes.get(mesh), PIPELINES[name].numbers];
           if (!made || !pipeline.ready()) continue;
           const { array, vertices, instances } = made;

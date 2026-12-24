@@ -12,6 +12,7 @@ fn lamps(c_: vec3f) -> vec3f {
   // From the view of a whole place a lamp is a point or two, so there it swings farther to be felt at all.
   let high = frame.level - log2(frame.ratio); let far = smoothstep(6.4, 4.6, high) * smoothstep(1.8, 3.8, high); let lamp = min(living.g * frame.alive * (1. + 2.2 * far), 1.);
   if (lamp <= .02) { return c; }
+  stir(SUDDENLY);
   // Close neighbours differ; from afar, where lamps run together, whole quarters do.
   let near = min(high, 5.); let k = COARSEST * exp2(floor(near)) / 410.;
   let own = mix(textureSampleLevel(grainMap, tiled, ground * k, 0.), textureSampleLevel(grainMap, tiled, ground * k * 2., 0.), fract(near));
@@ -42,6 +43,7 @@ fn lamps(c_: vec3f) -> vec3f {
 fn embers(c_: vec3f) -> vec3f {
   var c = c_;
   let ember = there.g * hot;
+  if (ember > 0.) { stir(SUDDENLY); }
   let breath = (grain(ground, 300., vec2f(.02, -.045) * frame.time).r * 1.25 - .4) * ember * (1. - smoothstep(.72, .92, dot(c, LUMA)) * .8);
   c = 1. - (1. - c) * (1. - c * max(breath, 0.) * .8);
   return lamps(c * (1. + min(breath, 0.) * .5));
@@ -56,6 +58,7 @@ fn placeLights(c_: vec3f) -> vec3f {
     let d = px - p.xy;
     let r = length(d * vec2f(1., 1.25)) / p.z;
     if (r >= 1.) { continue; }
+    stir(SLOWLY);
     let hue = its.tint[i].rgb;
     let strength = its.tint[i].a * smoothstep(1., .55, r); let light = dot(c, LUMA);
     if (p.w == ${float(EFFECT.glow)}) {          // light of one hue wanders over the place, now here and now there
@@ -69,7 +72,8 @@ fn placeLights(c_: vec3f) -> vec3f {
     } else {          // rays stand over a holy place, from no single point
       let rises = smoothstep(.05, .38, r) * smoothstep(-.25, .6, d.y / (length(d) + 1.));
       let turn = atan2(d.y, d.x) / 6.2832;
-      let ray = textureSample(grainMap, tiled, vec2f(turn * 2., frame.time * .005)).r * .62 + textureSample(grainMap, tiled, vec2f(turn * 5., .4 - frame.time * .008)).g * .38;
+      let fine = levelOf(grainMap, 2. / (6.2832 * max(length(d), 1.)));
+      let ray = textureSampleLevel(grainMap, tiled, vec2f(turn * 2., frame.time * .005), fine).r * .62 + textureSampleLevel(grainMap, tiled, vec2f(turn * 5., .4 - frame.time * .008), fine + log2(2.5)).g * .38;
       let shaft = smoothstep(.40, .82, ray) * rises;
       // On bright cloud a ray shows by its colour, elsewhere by its light.
       c = 1. - (1. - c * mix(vec3f(1.), hue, min(shaft * strength * .42 * light * light, 1.))) * (1. - hue * shaft * strength * .5 * (1. - light * .5));
@@ -82,6 +86,7 @@ fn placeLights(c_: vec3f) -> vec3f {
 fn glints(c: vec3f) -> vec3f {
   let edge = living.b * frame.alive;
   if (edge <= .03) { return c; }
+  stir(SUDDENLY);
   const SQUARE = ${float(GLINTS.square)}; const BLOCK = ${float(GLINTS.block)}; const REST = ${float(GLINTS.round)};
   let square = floor(ground / SQUARE); let seat = wrapped2(square, vec2f(BLOCK));
   let own = fract(sin(dot(square, vec2f(12.9898, 78.233))) * 43758.5453); let turn = frame.time / REST + fract(${float(GLINTS.stride)} * (seat.x + BLOCK * seat.y) / (BLOCK * BLOCK)); let k = floor(turn); let since = fract(turn) * REST;

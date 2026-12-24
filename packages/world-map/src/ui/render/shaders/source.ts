@@ -2,14 +2,14 @@ import { FRAME, PIPELINES, type Pipeline, type Sizes } from '../pipelines';
 import { BAND, OUTLINE, PAINT, PIECE, RING, STILL } from './cutouts';
 import { AIR, BOLT, CORE, CURTAIN, DIAL, FIRE, FURNACE, GLARE, HALO, METEOR, PANEL, PATCHES, RIBBON, SOUL, STAR, STARS, SWORD, TRAIL, VEIN } from './living';
 import { BIRD, BIRDS, SHEET, SHEETS, SPARK, SPARKS } from './motes';
-import { HAZE, SCENE, WHOLE } from './scene';
+import { MISTS, SCENE, WHOLE } from './scene';
 import { BEACON, GLOW, PICTURE, RECTANGLE, TILE, WINDOW } from './tiles';
 
 /** What the vertex and the fragment shader of every pipeline add to what all of them read. */
 const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: string]>> = {
   tile: [RECTANGLE, TILE], window: [RECTANGLE, WINDOW], outline: [RECTANGLE, PICTURE], wanderer: [RECTANGLE, PICTURE],
   piece: [PIECE, PAINT], pieceMaps: [PIECE, STILL], pieceOutline: [PIECE, OUTLINE], wheel: [RING, BAND],
-  haze: [WHOLE, HAZE], scene: [WHOLE, SCENE], beacon: [BEACON, GLOW],
+  haze: [WHOLE, MISTS], scene: [WHOLE, SCENE], beacon: [BEACON, GLOW],
   flame: [PANEL, PATCHES.flame], plume: [PANEL, PATCHES.plume], column: [PANEL, PATCHES.column], ripples: [PANEL, PATCHES.ripples],
   glow: [PANEL, PATCHES.glow], sun: [PANEL, PATCHES.sun], burn: [PANEL, PATCHES.burn], jet: [PANEL, PATCHES.jet],
   cast: [PANEL, PATCHES.cast], swell: [PANEL, PATCHES.swell], sign: [PANEL, PATCHES.sign], soul: [PANEL, SOUL],
@@ -23,11 +23,11 @@ const structOf = (name: string, sizes: Sizes) => `struct ${name} {\n${Object.ent
 )).join('\n')}\n}`;
 
 /**
- * The shaders of a pipeline as one WGSL module. The map counts rows from the south everywhere, as OpenGL does. WebGPU counts
+ * What the shaders of a pipeline read, declared in WGSL. The map counts rows from the south everywhere, as OpenGL does. WebGPU counts
  * them from the north, so there targets are painted upside down, which leaves every row where the map looks for it, and the
  * canvas is painted upright.
  */
-export function shadersOf(pipeline: Pipeline, rowsFrom: 'south' | 'north'): string {
+export function headOf(pipeline: Pipeline, rowsFrom: 'south' | 'north'): string {
   const { on, textures, numbers } = PIPELINES[pipeline];
   const [upsideDown, upright] = [rowsFrom === 'north' && on !== 'canvas', rowsFrom === 'north' && on === 'canvas'];
   return `diagnostic(off, derivative_uniformity);
@@ -44,6 +44,8 @@ fn clip(pixel: vec2f) -> vec4f { return vec4f((pixel / frame.pixels * 2. - 1.) *
 fn pixelOf(position: vec4f) -> vec2f { return ${upright ? 'vec2f(position.x, frame.pixels.y - position.y)' : 'position.xy'}; }
 /** The rest of a division, which has the sign of the divisor. */
 fn wrapped(value: f32, by: f32) -> f32 { return value - by * floor(value / by); }
-fn wrapped2(value: vec2f, by: vec2f) -> vec2f { return value - by * floor(value / by); }
-${STAGES[pipeline].join('\n')}`;
+fn wrapped2(value: vec2f, by: vec2f) -> vec2f { return value - by * floor(value / by); }`;
 }
+
+/** The shaders of a pipeline as one WGSL module. */
+export const shadersOf = (pipeline: Pipeline, rowsFrom: 'south' | 'north') => [headOf(pipeline, rowsFrom), ...STAGES[pipeline]].join('\n');
