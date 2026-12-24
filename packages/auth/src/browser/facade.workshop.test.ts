@@ -155,8 +155,11 @@ describe('browser Auth facade Workshop iframe login', () => {
     const { facade, results } = startFacade(harness, 'workshop-tavern-iframe', { adoptGrantedStorageAccessOnStart: false });
     facade.startLogin('settings', { returnTo: '/workshop/configurations' });
     await settle();
-    harness.signIn(REPLACEMENT_SESSION);
+    harness.sessionAfter('external-poll', REPLACEMENT_SESSION);
     facade.startLogin('prompt', { returnTo: '/workshop/drafts/active' });
+    await settle();
+    facade.continueLogin();
+    await advance(500);
     await settle();
     expect(results.some((result) => result.kind === 'authenticated')).toBe(false);
     // The older write lands last and stores the session it saw.

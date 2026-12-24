@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
-import { expect, test, type BrowserContext, type FrameLocator, type Page, type Request } from '@playwright/test';
+import { expect, test, type FrameLocator, type Page, type Request } from '@playwright/test';
 import {
   DAOYUAN_WIKI_LEGAL_VERSION,
   decodeAuthResultMessage,
@@ -40,7 +40,7 @@ test('a cross-site embed signs in through one bound link and keeps its session',
     const login = embed.getByRole('button', { name: loginName, exact: true });
     await expect(login).toBeDisabled();
     const iframe = embedFrame(fixture, page);
-    const tab = await openBoundLogin(context, embed);
+    const tab = await openBoundLogin(fixture, page, embed);
 
     // The link carries the whole request. The frame sends no form, and the page
     // it opens can reach neither the frame nor the attempt's poll secret.
@@ -130,7 +130,7 @@ test('a cross-site embed signs in through one bound link and keeps its session',
       const reloadedIframe = embedFrame(fixture, page);
       expect(await readsAuthenticatedSession(reloadedIframe)).toBe(false);
       storageAccessAfterReload = await reloadedIframe.evaluate(() => document.hasStorageAccess());
-      await openBoundLogin(context, embed);
+      await openBoundLogin(fixture, page, embed);
       expect(starts.map((request) => request.method())).toEqual(['GET', 'GET']);
       expect(starts[1]!.url()).not.toBe(starts[0]!.url());
     });
@@ -163,7 +163,7 @@ test('a refused Storage Access request still signs in through the Cookie that th
   try {
     await page.goto(`${fixture.hostOrigin}/host`);
     const embed = page.frameLocator('iframe[title="Wiki login"]');
-    const tab = await openBoundLogin(context, embed);
+    const tab = await openBoundLogin(fixture, page, embed);
     await tab.getByRole('link', { name: 'Authorize Discord' }).click();
     await expect(tab.getByRole('heading', { name: 'Discord connected' })).toBeVisible();
 
@@ -224,13 +224,13 @@ test('a top-level page signs in on its own tab and returns to the exact location
   }
 });
 
-test('an invalid OAuth state stays readable and permits cancellation followed by fresh consent', async ({ context, page }, testInfo) => {
+test('an invalid OAuth state stays readable and permits cancellation followed by fresh consent', async ({ page }, testInfo) => {
   const fixture = await startCookieAuthFixture();
   try {
     await page.goto(`${fixture.hostOrigin}/host`);
     const embed = page.frameLocator('iframe[title="Wiki login"]');
     const consent = embed.getByRole('checkbox', { name: consentName });
-    const tab = await openBoundLogin(context, embed);
+    const tab = await openBoundLogin(fixture, page, embed);
 
     // Exercise the actual unverifiable-state producer. It cannot name the
     // attempt that it failed, so the embed keeps waiting until it is cancelled.
@@ -249,7 +249,7 @@ test('an invalid OAuth state stays readable and permits cancellation followed by
     await expect(consent).not.toBeChecked();
     await expect(embed.getByRole('button', { name: loginName, exact: true })).toBeDisabled();
 
-    await openBoundLogin(context, embed);
+    await openBoundLogin(fixture, page, embed);
     const attempts = requestsTo(fixture, '/api/auth/embed/external/attempt').map((entry) => (
       externalAuthAttemptCreateResponseCodec.decode(JSON.parse(entry.responseBody)).data!.attemptId
     ));
@@ -298,15 +298,26 @@ test('an older release\'s popup still delivers its grant, which redeems once', a
   }
 });
 
-/** Consents and signs in, then opens the prepared link with its own click. */
-async function openBoundLogin(context: BrowserContext, embed: FrameLocator): Promise<Page> {
-  await embed.getByRole('checkbox', { name: consentName }).check();
-  await embed.getByRole('button', { name: loginName, exact: true }).click();
+/**
+ * Consents and opens Discord. An embed that already has Storage Access
+ * prepares its link on consent and opens it in the sign-in click. Any other
+ * asks for access in that click, so its link takes a click of its own.
+ */
+async function openBoundLogin(fixture: Fixture, host: Page, embed: FrameLocator): Promise<Page> {
+  const consent = embed.getByRole('checkbox', { name: consentName });
+  const signIn = embed.getByRole('button', { name: loginName, exact: true });
   const authorize = embed.getByRole('button', { name: authorizeName, exact: true });
-  await expect(authorize).toBeVisible();
-  await expect(embed.getByRole('checkbox', { name: consentName })).not.toBeChecked();
-  const opened = context.waitForEvent('page');
-  await authorize.click();
+  const hasAccess = await embedFrame(fixture, host).evaluate(() => document.hasStorageAccess());
+  const prepared = host.waitForResponse(`${fixture.authOrigin}/api/auth/embed/external/attempt`);
+  await consent.check();
+  if (!hasAccess) {
+    await signIn.click();
+    await expect(authorize).toBeVisible();
+    await expect(consent).not.toBeChecked();
+  }
+  await (await prepared).finished();
+  const opened = host.context().waitForEvent('page');
+  await (hasAccess ? signIn : authorize).click();
   const tab = await opened;
   await expect(tab).toHaveTitle('Discord provider fixture');
   return tab;

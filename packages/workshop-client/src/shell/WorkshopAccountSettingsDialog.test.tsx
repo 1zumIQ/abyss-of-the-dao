@@ -546,7 +546,9 @@ describe('Workshop account settings consumer authorization', () => {
     expect(await screen.findByRole('button', { name: settingsCopy.signIn })).toBeInTheDocument();
     expect(screen.queryByText(settingsCopy.connected)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: settingsCopy.signOut })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(legalTitle, 'u') }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(legalTitle, 'u') }));
+    });
     expect(screen.getByRole('button', { name: settingsCopy.signIn })).toBeEnabled();
   });
 

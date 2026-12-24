@@ -125,6 +125,8 @@ export type AuthTerminalPresentation = Readonly<{
 
 export type AuthFlowPhase =
   | 'idle'
+  /** A link is being prepared for a sign-in the user has not asked for yet. */
+  | 'preparing'
   | 'probing'
   | 'authorizing'
   | 'waiting-result'
