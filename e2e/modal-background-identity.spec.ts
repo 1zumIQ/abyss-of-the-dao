@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { getPreviousBeijingWeekId } from '@daoyuan/applause/domain';
 import { changelogUpdateLink } from './fixtures/changelog';
+import { wikiGalleryState } from './fixtures/app-copy';
 
 /**
  * A route modal opens over its background page without replacing it. The
@@ -73,7 +74,7 @@ test('a searched Gallery stays mounted and filtered while a character modal open
   const title = await mobileShellTitle(page);
   await watchBackground(page, probe);
 
-  await card.getByRole('link', { name: `View ${TARGET_NAME} details` }).click();
+  await card.getByRole('link', { name: wikiGalleryState('viewCharacterDetails', { p0: TARGET_NAME }) }).click();
   const dialog = page.getByRole('dialog', { name: TARGET_NAME, exact: true });
   await expect(dialog).toBeVisible();
   await expect(dialog).not.toHaveAttribute('aria-busy', 'true');

@@ -2,8 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { getPreviousBeijingWeekId } from '@daoyuan/applause/domain';
 import { createRscRequestUrl } from 'vinext/internal/server/app-rsc-cache-busting';
-import { wikiGallery } from './fixtures/app-copy';
+import { wikiGallery, wikiLore, wikiModal, wikiVersionSelect } from './fixtures/app-copy';
 import { waitForSettledPage } from './fixtures/settle';
+import { modalMessages } from '@daoyuan/modal/messages';
 
 type RscRequest = {
   pathname: string;
@@ -130,15 +131,15 @@ test.describe('production Wiki prefetch budget', { tag: '@production-artifact' }
     expect(requests.filter(({ pathname }) => pathname === `/modal/v51/characters/${character}`))
       .toContainEqual(expect.objectContaining({ mountedSlots: null }));
 
-    await dialog.getByRole('button', { name: 'Detail version' }).click();
-    await page.getByRole('menuitem', { name: /Older versions/ }).click();
+    await dialog.getByRole('button', { name: wikiModal('detailVersion') }).click();
+    await page.getByRole('menuitem', { name: wikiVersionSelect('history') }).click();
     await page.getByRole('menuitemradio', { name: '5.0', exact: true }).click();
     await expect(page).toHaveURL(`/v50/characters/${character}`);
     await expect(dialog).toBeVisible();
     expect(requests.filter(({ pathname }) => pathname === `/modal/v50/characters/${character}`))
       .toContainEqual(expect.objectContaining({ mountedSlots: expect.stringContaining('slot:modal:') }));
 
-    await dialog.getByRole('button', { name: 'Close details' }).click();
+    await dialog.getByRole('button', { name: modalMessages.en.closeDetails }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page).toHaveURL(`/v51?q=${character}`);
     requests.splice(0);
@@ -241,7 +242,7 @@ test.describe('production Wiki prefetch budget', { tag: '@production-artifact' }
     expect(rscRequests).toEqual([]);
     documentRequests.splice(0);
 
-    const directory = page.getByRole('navigation', { name: "Lore directory" });
+    const directory = page.getByRole('navigation', { name: wikiLore('loreDirectory') });
     const target = directory.getByRole('link', { name: '炼虚期' });
     // Directory entries prefetch the complete entry, with the search query, on intent.
     const prefetched = page.waitForResponse((response) => {

@@ -1410,6 +1410,9 @@ importers:
       '@daoyuan/workshop-client':
         specifier: workspace:*
         version: link:../packages/workshop-client
+      '@daoyuan/world-map':
+        specifier: workspace:*
+        version: link:../packages/world-map
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.61.1

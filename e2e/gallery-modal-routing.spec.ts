@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { getPreviousBeijingWeekId } from '@daoyuan/applause/domain';
 import { modalMessages } from '@daoyuan/modal/messages';
-import { wikiGallery, wikiModal } from './fixtures/app-copy';
+import { wikiCharacterPage, wikiGallery, wikiGalleryState, wikiModal, wikiVersionSelect } from './fixtures/app-copy';
 import { changelogUpdateLink } from './fixtures/changelog';
 import { copy } from './fixtures/copy';
 
@@ -32,7 +32,7 @@ async function expectLocation(page: Page, pathname: string, search = '', timeout
 
 async function expandModalDetails(dialog: Locator) {
   // The cue belongs to the dialog through aria-owns, outside its DOM subtree.
-  await dialog.page().getByRole('button', { name: "Expand details", exact: true }).click();
+  await dialog.page().getByRole('button', { name: wikiModal('expandDetails'), exact: true }).click();
 }
 
 async function expectModalRouteReady(
@@ -108,14 +108,14 @@ test('Gallery modal keeps background state across target routes and history', as
 
   await page.goto(BACKGROUND_PATH, { waitUntil: 'domcontentloaded' });
 
-  await page.getByRole('button', { name: "Search characters" }).click();
-  const search = page.getByRole('searchbox', { name: "Search characters" });
+  await page.getByRole('button', { name: wikiGallery('searchCharacters') }).click();
+  const search = page.getByRole('searchbox', { name: wikiGallery('searchCharacters') });
   const card = page.getByTestId(`character-card-${TARGET_NAME}`);
 
   await expect(search).toHaveValue(TARGET_NAME);
   await expect(card).toBeVisible();
 
-  await card.getByRole('link', { name: `View ${TARGET_NAME} details` }).click();
+  await card.getByRole('link', { name: wikiGalleryState('viewCharacterDetails', { p0: TARGET_NAME }) }).click();
 
   const characterDialog = await expectModalRouteReady(page, TARGET_NAME, V51_CHARACTER_PATH);
   await expect(search).toHaveValue(TARGET_NAME);
@@ -124,14 +124,14 @@ test('Gallery modal keeps background state across target routes and history', as
     `/v51/characters/${TARGET_NAME}`,
   )).toBe(true);
 
-  await characterDialog.getByRole('button', { name: "Detail version" }).click();
-  await page.getByRole('menuitem', { name: /Older versions/ }).click();
+  await characterDialog.getByRole('button', { name: wikiModal('detailVersion') }).click();
+  await page.getByRole('menuitem', { name: wikiVersionSelect('history') }).click();
   await page.getByRole('menuitemradio', { name: '4.9' }).click();
 
   const v49CharacterDialog = await expectModalRouteReady(page, TARGET_NAME, V49_CHARACTER_PATH);
   await expandModalDetails(v49CharacterDialog);
   await expect(v49CharacterDialog
-    .getByRole('button', { name: "Detail version" })).toHaveText('4.9');
+    .getByRole('button', { name: wikiModal('detailVersion') })).toHaveText('4.9');
   await expect(search).toHaveValue(TARGET_NAME);
   await expect.poll(() => requestedModalRoute(
     requestedUrls,
@@ -168,7 +168,7 @@ test('Gallery modal keeps background state across target routes and history', as
   await expectLocation(page, '/v51', `?q=${TARGET_NAME_SEGMENT}`);
   await expect(search).toHaveValue(TARGET_NAME);
 
-  await card.getByRole('link', { name: `View ${TARGET_NAME} details` }).click();
+  await card.getByRole('link', { name: wikiGalleryState('viewCharacterDetails', { p0: TARGET_NAME }) }).click();
   await expectModalRouteReady(page, TARGET_NAME, V51_CHARACTER_PATH);
   await page.goBack();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -180,8 +180,8 @@ test('switching Gallery versions clears the filter and opens the new version’s
   const search = page.getByRole('searchbox', { name: wikiGallery('searchCharacters') });
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(search).toHaveValue(TARGET_NAME);
-  await page.getByRole('button', { name: 'Version', exact: true }).click();
-  await page.getByRole('menuitem', { name: /Older versions/ }).click();
+  await page.getByRole('button', { name: wikiGalleryState('version'), exact: true }).click();
+  await page.getByRole('menuitem', { name: wikiVersionSelect('history') }).click();
   await page.getByRole('menuitemradio', { name: '4.9', exact: true }).click();
   await expectLocation(page, '/v49');
   await expect(search).toHaveValue('');
@@ -213,13 +213,13 @@ test('hidden modal routes reject direct document requests', async ({ request }) 
 
 test('rapid double close returns to the Gallery background route once', async ({ page }) => {
   await page.goto(BACKGROUND_PATH, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: "Search characters" }).click();
-  const search = page.getByRole('searchbox', { name: "Search characters" });
+  await page.getByRole('button', { name: wikiGallery('searchCharacters') }).click();
+  const search = page.getByRole('searchbox', { name: wikiGallery('searchCharacters') });
   await search.fill(TARGET_NAME);
 
   const card = page.getByTestId(`character-card-${TARGET_NAME}`);
   await expect(card).toBeVisible();
-  await card.getByRole('link', { name: `View ${TARGET_NAME} details` }).click();
+  await card.getByRole('link', { name: wikiGalleryState('viewCharacterDetails', { p0: TARGET_NAME }) }).click();
   const characterDialog = await expectModalRouteReady(page, TARGET_NAME, V51_CHARACTER_PATH);
 
   // A second close while the first close transition still keeps the modal
@@ -232,14 +232,14 @@ test('rapid double close returns to the Gallery background route once', async ({
 
 test('linked modal history restores modal layers in both directions', async ({ page }) => {
   await page.goto(BACKGROUND_PATH, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: "Search characters" }).click();
+  await page.getByRole('button', { name: wikiGallery('searchCharacters') }).click();
   await page.getByTestId(`character-card-${TARGET_NAME}`)
-    .getByRole('link', { name: `View ${TARGET_NAME} details` })
+    .getByRole('link', { name: wikiGalleryState('viewCharacterDetails', { p0: TARGET_NAME }) })
     .click();
 
   const characterDialog = await expectModalRouteReady(page, TARGET_NAME, V51_CHARACTER_PATH);
-  await characterDialog.getByRole('button', { name: "Detail version" }).click();
-  await page.getByRole('menuitem', { name: /Older versions/ }).click();
+  await characterDialog.getByRole('button', { name: wikiModal('detailVersion') }).click();
+  await page.getByRole('menuitem', { name: wikiVersionSelect('history') }).click();
   await page.getByRole('menuitemradio', { name: '4.9' }).click();
 
   const v49CharacterDialog = await expectModalRouteReady(page, TARGET_NAME, V49_CHARACTER_PATH);
@@ -253,7 +253,7 @@ test('linked modal history restores modal layers in both directions', async ({ p
   const restoredCharacterDialog = await expectModalRouteReady(page, TARGET_NAME, V49_CHARACTER_PATH);
   await page.goForward();
   const forwardLoreDialog = await expectModalRouteReady(page, '境界', V49_LORE_PATH);
-  await expect(page.getByRole('searchbox', { name: 'Search characters' })).toHaveValue(TARGET_NAME);
+  await expect(page.getByRole('searchbox', { name: wikiGallery('searchCharacters') })).toHaveValue(TARGET_NAME);
   await forwardLoreDialog.getByRole('button', { name: modal('closeDetails') }).click();
   await expectLocation(page, '/v51', `?q=${TARGET_NAME_SEGMENT}`);
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -276,16 +276,16 @@ test('Gallery modal keeps an explicit portrait when changing versions', async ({
   const name = '韩立';
   const characterPath = `/characters/${encodeURIComponent(name)}`;
   await page.goto(`/v53?q=${encodeURIComponent(name)}`);
-  await page.getByRole('link', { name: `View ${name} details`, exact: true }).click();
+  await page.getByRole('link', { name: wikiGalleryState('viewCharacterDetails', { p0: name }), exact: true }).click();
   const dialog = await expectModalRouteReady(page, name, `/v53${characterPath}`);
 
-  const femalePortrait = dialog.getByRole('switch', { name: 'Use female portrait' });
+  const femalePortrait = dialog.getByRole('switch', { name: wikiCharacterPage('useFemalePortrait') });
   await femalePortrait.click();
   await expect(femalePortrait).toBeChecked();
   await expectLocation(page, `/v53${characterPath}`, '?portrait=female');
 
-  await dialog.getByRole('button', { name: 'Detail version' }).click();
-  await page.getByRole('menuitem', { name: /Older versions/ }).click();
+  await dialog.getByRole('button', { name: wikiModal('detailVersion') }).click();
+  await page.getByRole('menuitem', { name: wikiVersionSelect('history') }).click();
   await page.getByRole('menuitemradio', { name: '5.2', exact: true }).click();
 
   await expectLocation(page, `/v52${characterPath}`, '?portrait=female');
@@ -294,9 +294,9 @@ test('Gallery modal keeps an explicit portrait when changing versions', async ({
 
 test('linked modal navigation retains the current modal until the target is ready', async ({ page }) => {
   await page.goto(BACKGROUND_PATH, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: "Search characters" }).click();
+  await page.getByRole('button', { name: wikiGallery('searchCharacters') }).click();
   await page.getByTestId(`character-card-${TARGET_NAME}`)
-    .getByRole('link', { name: `View ${TARGET_NAME} details` })
+    .getByRole('link', { name: wikiGalleryState('viewCharacterDetails', { p0: TARGET_NAME }) })
     .click();
 
   const characterDialog = await expectModalRouteReady(page, TARGET_NAME, V51_CHARACTER_PATH);
@@ -438,9 +438,9 @@ test('an upright tablet keeps the embed title whole and its version clear of the
 
 test('desktop lore route and embed surfaces keep body scrolling actionable', async ({ page }) => {
   await page.goto(BACKGROUND_PATH, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: "Search characters" }).click();
+  await page.getByRole('button', { name: wikiGallery('searchCharacters') }).click();
   await page.getByTestId(`character-card-${TARGET_NAME}`)
-    .getByRole('link', { name: `View ${TARGET_NAME} details` })
+    .getByRole('link', { name: wikiGalleryState('viewCharacterDetails', { p0: TARGET_NAME }) })
     .click();
 
   const characterDialog = await expectModalRouteReady(page, TARGET_NAME, V51_CHARACTER_PATH);

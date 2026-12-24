@@ -6,7 +6,8 @@
   "exports": {
     "./atlas": "./src/atlas/index.ts",
     "./styles.css": "./src/ui/world-map.css",
-    "./ui": "./src/ui/index.tsx"
+    "./ui": "./src/ui/index.tsx",
+    "./ui/messages": "./src/ui/messages.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",

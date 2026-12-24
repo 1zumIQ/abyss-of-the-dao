@@ -2,6 +2,9 @@ import { PUBLISHED_VERSION_KEYS, VERSION_LABELS } from '@daoyuan/content/version
 import { uiMessages } from '@daoyuan/ui/messages';
 import { expect, test } from '@playwright/test';
 import { startMobileControlsFixture } from './fixtures/mobile-controls-server';
+import { versionSelect } from '@daoyuan/wiki/testing/messages';
+import { wikiGalleryState, wikiModal, wikiVersionSelect } from './fixtures/app-copy';
+import { copy } from './fixtures/copy';
 
 let fixture: Awaited<ReturnType<typeof startMobileControlsFixture>>;
 test.beforeAll(async () => { fixture = await startMobileControlsFixture(); });
@@ -101,7 +104,7 @@ for (const app of ['workshop', 'wiki']) {
     await search.click();
     const input = page.getByRole('searchbox', { name: 'Search', exact: true });
     await input.fill('test');
-    for (const action of [page.getByRole('button', { name: 'Clear search' }), page.getByRole('button', { name: 'Cancel', exact: true })]) {
+    for (const action of [page.getByRole('button', { name: uiMessages.en.clearSearch }), page.getByRole('button', { name: uiMessages.en.cancel, exact: true })]) {
       expect(await action.boundingBox()).toMatchObject({ height: 40 });
     }
   });
@@ -110,14 +113,14 @@ for (const app of ['workshop', 'wiki']) {
 test('desktop topbar folds older releases and preserves the current version', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${fixture.wikiOrigin}/?topbar`);
-  const trigger = page.getByRole('banner').getByRole('button', { name: 'Version', exact: true });
+  const trigger = page.getByRole('banner').getByRole('button', { name: wikiGalleryState('version'), exact: true });
   await trigger.click();
-  const menu = page.getByRole('menu', { name: 'Version', exact: true });
+  const menu = page.getByRole('menu', { name: wikiGalleryState('version'), exact: true });
   await expect(menu.getByRole('menuitemradio')).toHaveCount(3);
   await expect(menu.getByRole('menuitemradio', { name: newestVersionLabel, exact: true })).toBeChecked();
   const oldestOption = menu.getByRole('menuitemradio', { name: oldestVersionLabel, exact: true });
   await expect(oldestOption).toHaveCount(0);
-  const history = menu.getByRole('menuitem', { name: /Older versions/ });
+  const history = menu.getByRole('menuitem', { name: wikiVersionSelect('history') });
   await expect(history).toHaveAttribute('aria-expanded', 'false');
   await history.click();
   await expect(history).toHaveAttribute('aria-expanded', 'true');
@@ -130,7 +133,7 @@ test('desktop topbar folds older releases and preserves the current version', as
   await trigger.click();
   await expect(menu.getByRole('menuitemradio')).toHaveCount(4);
   await expect(oldestOption).toBeChecked();
-  await expect(menu.getByRole('menuitem', { name: /Older versions/ })).toHaveAttribute('aria-expanded', 'false');
+  await expect(menu.getByRole('menuitem', { name: wikiVersionSelect('history') })).toHaveAttribute('aria-expanded', 'false');
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
 });
@@ -138,13 +141,13 @@ test('desktop topbar folds older releases and preserves the current version', as
 test('detail version history supports keyboard selection and unavailable versions', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(fixture.wikiOrigin);
-  const trigger = page.getByRole('button', { name: 'Detail version' });
+  const trigger = page.getByRole('button', { name: wikiModal('detailVersion') });
   await trigger.focus();
   await page.keyboard.press('Enter');
-  const menu = page.getByRole('menu', { name: 'Detail version' });
+  const menu = page.getByRole('menu', { name: wikiModal('detailVersion') });
   await expect(menu.getByRole('menuitemradio', { name: newestVersionLabel, exact: true })).toBeDisabled();
   await page.keyboard.press('End');
-  const history = menu.getByRole('menuitem', { name: /Older versions/ });
+  const history = menu.getByRole('menuitem', { name: wikiVersionSelect('history') });
   await expect(history).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(history).toHaveAttribute('aria-expanded', 'true');
@@ -182,7 +185,7 @@ test('mobile version group matches menu rows and folds history without closing t
 
   await version.click();
   await expect(page.getByRole('menuitemradio')).toHaveCount(3);
-  const history = page.getByRole('menuitem', { name: /历史版本/ });
+  const history = page.getByRole('menuitem', { name: copy(versionSelect, 'zh')('history') });
   const oldestOption = page.getByRole('menuitemradio', { name: oldestVersionLabel, exact: true });
   await expect(history).toHaveAttribute('aria-expanded', 'false');
   await history.click();

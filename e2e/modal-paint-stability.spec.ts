@@ -22,6 +22,9 @@ import {
 import { startBrowserResourceProbe, writeBenchmark, type BenchmarkMetric } from '@daoyuan/config/testing/benchmark';
 import { serveEmptyWeeklyRankings } from './fixtures/weekly-rankings';
 import { nextFrames, waitForSettledPage } from './fixtures/settle';
+import { modalMessages } from '@daoyuan/modal/messages';
+import { translate } from '@daoyuan/i18n/core';
+import { wikiGallery, wikiGalleryState } from './fixtures/app-copy';
 
 type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
 
@@ -81,8 +84,8 @@ async function navigateToGallery(
   { waitUntil = 'load' }: { waitUntil?: 'domcontentloaded' | 'load' } = {},
 ) {
   await page.goto('/v53', { waitUntil });
-  const searchButton = page.getByRole('button', { name: "Search characters" });
-  const searchbox = page.getByRole('searchbox', { name: "Search characters" });
+  const searchButton = page.getByRole('button', { name: wikiGallery('searchCharacters') });
+  const searchbox = page.getByRole('searchbox', { name: wikiGallery('searchCharacters') });
   await searchButton.or(searchbox).first().waitFor({ state: 'visible' });
   return { searchButton, searchbox };
 }
@@ -96,7 +99,7 @@ async function openingGalleryCharacterLink(
   expect(await galleryLinks.count()).toBeGreaterThan(2);
 
   const link = page.getByRole('link', {
-    name: `View ${OPENING_TARGET_NAME} details`,
+    name: wikiGalleryState('viewCharacterDetails', { p0: OPENING_TARGET_NAME }),
   });
   await expect(link).toBeVisible();
 
@@ -124,7 +127,7 @@ async function targetCharacterLink(page: Page) {
 
   const link = page
     .getByTestId(`character-card-${TARGET_NAME}`)
-    .getByRole('link', { name: `View ${TARGET_NAME} details` });
+    .getByRole('link', { name: wikiGalleryState('viewCharacterDetails', { p0: TARGET_NAME }) });
   await expect(link).toBeVisible({ timeout: 20_000 });
   return link;
 }
@@ -493,7 +496,7 @@ async function expectResolvedPortraitPaint(
   attachmentName: string,
 ) {
   await expect(dialog).toBeVisible();
-  const surface = dialog.getByRole('button', { name: `Preview ${name} at full size` });
+  const surface = dialog.getByRole('button', { name: translate(modalMessages, 'en', 'previewLarge', { name }) });
   await expect(surface).toBeVisible();
   const bounds = await surface.boundingBox();
   if (!bounds) throw new Error('Missing resolved portrait bounds');
@@ -726,7 +729,7 @@ test('desktop route modal presents interactive media and restores preview focus'
 
   await link.click();
   const dialog = page.getByRole('dialog', { name, exact: true });
-  const trigger = dialog.getByRole('button', { name: `Preview ${name} at full size` });
+  const trigger = dialog.getByRole('button', { name: translate(modalMessages, 'en', 'previewLarge', { name }) });
   await expect(trigger).toBeVisible();
   expect(await measureImagePaintContribution(
     trigger,
@@ -735,7 +738,7 @@ test('desktop route modal presents interactive media and restores preview focus'
   )).toBeGreaterThan(0.02);
 
   await trigger.click();
-  const preview = page.getByRole('dialog', { name: `${name} image preview` });
+  const preview = page.getByRole('dialog', { name: translate(modalMessages, 'en', 'imagePreview', { name }) });
   await expect(preview).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(preview).toHaveCount(0, { timeout: 3_000 });
@@ -752,7 +755,7 @@ test('initial route media handoff has no selection animation', async ({ page }) 
     await session.send('Animation.setPlaybackRate', { playbackRate: 0.05 });
     await link.click();
     const dialog = page.getByRole('dialog', { name, exact: true });
-    const trigger = dialog.getByRole('button', { name: `Preview ${name} at full size` });
+    const trigger = dialog.getByRole('button', { name: translate(modalMessages, 'en', 'previewLarge', { name }) });
     await expect(trigger).toBeVisible();
     expect(await trigger.evaluate((element) => (
       element.getAnimations({ subtree: true }).filter((animation) => (

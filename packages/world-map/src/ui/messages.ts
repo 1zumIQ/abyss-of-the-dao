@@ -1,3 +1,5 @@
+'use client';
+
 import { defineMessages } from '@daoyuan/i18n/core';
 
 export const messages = defineMessages({

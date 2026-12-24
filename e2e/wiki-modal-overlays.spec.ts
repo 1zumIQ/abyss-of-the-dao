@@ -11,6 +11,7 @@ import {
   sharedLoreAlias,
   type AliasCategory,
 } from './fixtures/wiki-modal-overlays-terms';
+import { uiMessages } from '@daoyuan/ui/messages';
 
 const popularity = copy(popularityMessages);
 const shareDialog = copy(shareMessages);
@@ -75,7 +76,7 @@ for (const { label, viewport } of viewports) {
     await page.keyboard.press('Enter');
 
     const card = page.getByRole('dialog', { name: '东极青木域', exact: true });
-    const open = card.getByRole('button', { name: 'Open entry', exact: true });
+    const open = card.getByRole('button', { name: termPopoverMarkdown('openEntry'), exact: true });
     const character = card.getByRole('button', { name: /苏琉璃/u });
     await expect(term, 'opening the card leaves focus on its term').toBeFocused();
     await page.keyboard.press('Tab');
@@ -89,7 +90,7 @@ for (const { label, viewport } of viewports) {
     await page.keyboard.press('Enter');
     const selected = page.getByRole('dialog', { name: '苏琉璃', exact: true });
     await expect(selected.getByRole('button', { name: /苏琉璃/u }), 'choosing a candidate keeps its focus').toBeFocused();
-    await pressUntilFocused(page, 'Shift+Tab', selected.getByRole('button', { name: 'Open entry', exact: true }));
+    await pressUntilFocused(page, 'Shift+Tab', selected.getByRole('button', { name: termPopoverMarkdown('openEntry'), exact: true }));
     await page.keyboard.press('Enter');
     await expect(page.getByRole('status')).toHaveText('Opened /v54/characters/%E8%8B%8F%E7%90%89%E7%92%83');
     await expect(selected).toHaveCount(0);
@@ -104,7 +105,7 @@ for (const { label, viewport } of viewports) {
     await expect(modal, 'Escape closes only the card').toBeVisible();
 
     await term.click();
-    await card.getByRole('button', { name: 'Open entry', exact: true }).click();
+    await card.getByRole('button', { name: termPopoverMarkdown('openEntry'), exact: true }).click();
     await expect(page.getByRole('status'), 'pointer navigation still works').toHaveText(/^Opened \/v54\//u);
   });
 }
@@ -209,7 +210,7 @@ test('on a phone, candidate cards keep complete titles in the accessibility tree
 test('Share inside the detail modal owns Escape and keyboard focus', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const modal = await openModal(page);
-  const trigger = modal.getByRole('button', { name: 'Share', exact: true });
+  const trigger = modal.getByRole('button', { name: shareDialog('share'), exact: true });
   await trigger.focus();
   await page.keyboard.press('Enter');
 
@@ -246,7 +247,7 @@ test('the share link and close control stay reachable on a short screen', async 
     document.execCommand = () => false;
   });
   const modal = await openModal(page, { characterName: '苏琉璃'.repeat(66) });
-  await modal.getByRole('button', { name: 'Share', exact: true }).click();
+  await modal.getByRole('button', { name: shareDialog('share'), exact: true }).click();
   const share = page.getByRole('dialog', { name: /苏琉璃/u });
   await share.getByRole('button', { name: shareDialog('shareToDiscord'), exact: true }).click();
   const link = share.getByRole('textbox', { name: shareDialog('shareLink'), exact: true });
@@ -262,8 +263,8 @@ test('the share link and close control stay reachable on a short screen', async 
 test('toast controls stay keyboard reachable inside the detail modal', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const modal = await openModal(page);
-  await modal.getByRole('button', { name: 'Dismiss notice', exact: true }).click();
-  const region = page.getByRole('region', { name: 'Notifications', exact: true });
+  await modal.getByRole('button', { name: uiMessages.en.dismissNotice, exact: true }).click();
+  const region = page.getByRole('region', { name: uiMessages.en.notifications, exact: true });
   const undo = region.getByRole('button', { name: 'Undo', exact: true });
   await expect(undo).toBeVisible();
   await page.keyboard.press('F6');

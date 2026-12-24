@@ -2,6 +2,9 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { startBrowserResourceProbe, writeBenchmark, type BenchmarkMetric } from '@daoyuan/config/testing/benchmark';
 import { catalogAssetOrigin } from './fixtures/catalog-asset-origin-address';
 import { nextFrames, waitForSettledPage } from './fixtures/settle';
+import { modalMessages } from '@daoyuan/modal/messages';
+import { translate } from '@daoyuan/i18n/core';
+import { wikiGallery, wikiGalleryState, wikiModal } from './fixtures/app-copy';
 
 type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
 
@@ -22,8 +25,8 @@ async function openTargetModal(
 ): Promise<Locator> {
   await page.setViewportSize(viewport);
   await page.goto('/v53');
-  const searchButton = page.getByRole('button', { name: "Search characters" });
-  const searchbox = page.getByRole('searchbox', { name: "Search characters" });
+  const searchButton = page.getByRole('button', { name: wikiGallery('searchCharacters') });
+  const searchbox = page.getByRole('searchbox', { name: wikiGallery('searchCharacters') });
   await searchButton.or(searchbox).first().waitFor({ state: 'visible' });
   if (await searchButton.isVisible()) await searchButton.click();
   await searchbox.fill(targetName);
@@ -31,7 +34,7 @@ async function openTargetModal(
 
   const card = page.getByTestId(`character-card-${targetName}`);
   await expect(card).toBeVisible({ timeout: 20_000 });
-  await card.getByRole('link', { name: `View ${targetName} details` }).click();
+  await card.getByRole('link', { name: wikiGalleryState('viewCharacterDetails', { p0: targetName }) }).click();
 
   const dialog = page.getByRole('dialog', { name: targetName, exact: true });
   await expect(dialog).toBeVisible();
@@ -159,8 +162,8 @@ for (const viewport of [MOBILE_VIEWPORT, { width: 1_280, height: 900 }]) {
   test(`portrait fullscreen preview stays centered across loading and selection at ${viewport.width}px`, async ({ page }) => {
     const name = '许千寻';
     const dialog = await openTargetModal(page, viewport, name);
-    const trigger = dialog.getByRole('button', { name: `Preview ${name} at full size` });
-    const preview = page.getByRole('dialog', { name: `${name} image preview` });
+    const trigger = dialog.getByRole('button', { name: translate(modalMessages, 'en', 'previewLarge', { name }) });
+    const preview = page.getByRole('dialog', { name: translate(modalMessages, 'en', 'imagePreview', { name }) });
     const image = preview.getByRole('img', { name, exact: true });
     const runtimeErrors: string[] = [];
     page.on('pageerror', (error) => runtimeErrors.push(error.message));
@@ -192,7 +195,7 @@ for (const viewport of [MOBILE_VIEWPORT, { width: 1_280, height: 900 }]) {
       img.complete && img.naturalWidth > 0
     ))).toBe(true);
     await expectCenteredPixels();
-    await preview.getByRole('button', { name: "Close preview" }).click();
+    await preview.getByRole('button', { name: modalMessages.en.closePreview }).click();
     await expect(preview).toBeHidden();
 
     let releaseOriginals!: () => void;
@@ -236,7 +239,7 @@ for (const viewport of [MOBILE_VIEWPORT, { width: 1_280, height: 900 }]) {
         img.complete && img.naturalWidth > 0
       ))).toBe(true);
       await expectCenteredPixels();
-      await preview.getByRole('button', { name: "Close preview" }).click();
+      await preview.getByRole('button', { name: modalMessages.en.closePreview }).click();
       await expect(preview).toBeHidden();
       await expect(trigger).toBeFocused();
 
@@ -244,7 +247,7 @@ for (const viewport of [MOBILE_VIEWPORT, { width: 1_280, height: 900 }]) {
       await trigger.click();
       await expectCenteredPixels();
       expect(runtimeErrors).toEqual([]);
-      await preview.getByRole('button', { name: "Close preview" }).click();
+      await preview.getByRole('button', { name: modalMessages.en.closePreview }).click();
       await expect(preview).toBeHidden();
       await trigger.click();
       await expectCenteredPixels();
@@ -383,7 +386,7 @@ test('wide modal stays inside the viewport while browser height shrinks', async 
 test('portrait reading keeps both gutters on a short mobile viewport', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const dialog = await openTargetModal(page);
-  const expand = page.getByRole('button', { name: 'Expand details' });
+  const expand = page.getByRole('button', { name: wikiModal('expandDetails') });
   await expand.click();
   await expect(expand).toBeHidden();
   await page.setViewportSize({ width: 700, height: 320 });
@@ -406,8 +409,8 @@ test('vertical portrait controls stay usable after collapse and touch drag', asy
 
   await thirdPortrait.click();
   await expect(thirdPortrait).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: "Expand details" }).click();
-  await expect(page.getByRole('button', { name: "Expand details" })).toBeHidden();
+  await page.getByRole('button', { name: wikiModal('expandDetails') }).click();
+  await expect(page.getByRole('button', { name: wikiModal('expandDetails') })).toBeHidden();
   await waitForSettledPage(page);
 
   await expect(portraitGroup).toBeVisible();
