@@ -145,7 +145,7 @@ export const LIVING: Readonly<Record<string, readonly Living[]>> = {
   qingyinhu: [{ kind: 'patch', look: 'ripples', at: [-462, -690], size: [150, 74], hue: [0.8, 0.96, 0.97], second: [0.01, 0.12, 0.16], strength: 0.34, speed: 0.6 }],
   // 无数玄金齿轮、上古阵盘昼夜咬合运转
   wanfa: [
-    // The three arrays light up in turn, and never closer than half a second.
+    // The arrays light up in turn, and never closer than half a second.
     // Light falls into the first array, spreads over its disc, falls on the wheels around it and runs on through the small blue lights of the city.
     cast([1165.6, -780], [92, 66], CYAN, 3, { every: 2.7, source: 1, late: 0.5 }),
     { ...dial([[1165.7, -784.8, 1.9, 0.42], [1165.5, -784.9, 4.5, 0.8], [1165.6, -785.1, 7.3, 1.1]], 5, [1165.7, 1.2], CYAN, 1), strength: 1.6, surge: { every: 2.7, source: 1, late: 0.5 } },
@@ -164,6 +164,14 @@ export const LIVING: Readonly<Record<string, readonly Living[]>> = {
     { ...dial([[1004.9, -771.15, 4.7, 0.5], [1005, -771.25, 7, 0.88]], 0, [1004.7, 0.5], [1, 0.66, 0.6], 3), strength: 0.8, runes: 20, surge: { every: 2.7, source: 1, late: 1.6 } },
     { ...jet([1004.65, -771.1], [1.7, 10.6], [0.8, 0.46, 0.98], 7, { every: 2.7, source: 1, late: 1.6 }), strength: 0.6 },
     { kind: 'motes', at: [1004.7, -766], radius: 4.2, shape: 'glow', hue: [0.9, 0.62, 1], count: 110, size: 15, speed: [0, 1.6], sway: 0.3, spin: 1.7 },
+    // Its violet sister in the east is a lotus of light. Both open together: light wells up in its heart, runs through the rays and round the petals, and the rings on the floor answer. In between it breathes and sparkles.
+    cast([1252.4, -786], [40, 30], [0.62, 0.4, 1], 0.8, { every: 2.7, source: 1, late: 1.6 }),
+    { ...dial([[1250.2, -791.1, 5.7, 0.8], [1251.1, -791.25, 6.9, 0.96], [1251.5, -791.6, 8.35, 1.32]], 0, [1252.45, 0.5], [0.74, 0.56, 1], 5), strength: 0.8, runes: 24, surge: { every: 2.7, source: 1, late: 1.6 } },
+    breath([1252.4, -784.6], [15, 14], [0.6, 0.38, 1], 0.4, 3),
+    { ...vein(PAINTED_LINES.wanfaLotus, [0.78, 0.62, 1], [0.7, 0, 4.5, 8], 2), second: [0.7, 0.46, 1], join: 1.4, halo: 1.2, body: 0.4, surge: { every: 2.7, source: 1, late: 1.6 } },
+    { kind: 'patch', look: 'swell', at: [1252.4, -789.6], size: [19, 23], hue: [0.64, 0.44, 1], strength: 1.3, speed: 0.7, seed: 11, surge: { every: 2.7, source: 1, late: 1.6 } },
+    { kind: 'motes', at: [1252.4, -783.5], radius: 6.5, shape: 'glow', hue: [0.8, 0.6, 1], count: 100, size: 8, speed: [0.05, 1.2], sway: 0.7 },
+    { kind: 'motes', at: [1252.3, -783.8], radius: 6, shape: 'star', hue: [0.9, 0.8, 1], count: 14, size: 11, speed: [0, 0], sway: 0.2 },
     // Light runs out over the great compass, along its spokes and round its rim.
     { ...dial([[1049.9, -835.8, 3.9, 1.28], [1050.1, -836.2, 6.63, 2.35], [1050.4, -836.4, 10.5, 3.63], [1049.8, -837.6, 18.6, 6.6]], 2.4, [1049.7, 0.4], [1, 0.78, 0.42], 4), beam: { east: 1049.7, half: 0.5, foot: -836.1, top: -832.6 }, strength: 2, surge: { every: 4.2, source: 4 } },
   ],

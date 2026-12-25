@@ -88,9 +88,10 @@ stay consistent through a zoom):
 7. The faults still left were repainted one by one: towers that leaned, roads and banks that
    missed each other, things cut off where a window ended. Each faulty spot was emptied before the
    model painted it from words, from the old view and from its finished surroundings, so it could
-   not copy the fault. The repaint was laid back by one scale and one shift and joined like a
-   window. Only what changed inside its outline was added to the painting; everything outside stays
-   as it was.
+   not copy the fault. A crooked building was first built as a plain solid model, turned and seen as
+   it was painted, and the model was painted over: straightened by words alone, it came back as a
+   flat front view. The repaint was laid back by one scale and one shift and joined like a window.
+   Only what changed inside its outline was added to the painting; everything outside stays as it was.
 8. Nothing was painted for the animation. What moves by itself was cut out of the finished painting,
    exactly along its outline, by a segmentation model that runs locally, and the ground behind it was
    continued from its surroundings: beasts, boats, banners, bells, hanging lamps, floating land. Of the
