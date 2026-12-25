@@ -70,7 +70,10 @@ import {
   entryContentAttachmentFingerprint,
   readEntryContentAttachmentReplay,
 } from '@daoyuan/assets/server/drizzle-entry-content-attachment';
-import { effectivePrivateResourceOwner } from '@daoyuan/assets/server/drizzle-persistence-primitives';
+import {
+  effectivePrivateResourceOwner,
+  readAuthorizedDraftPackageScope,
+} from '@daoyuan/assets/server/drizzle-persistence-primitives';
 import { attachCreatedResourceEntries } from '@daoyuan/editor/domain/entry-resource-mutations';
 import type { DraftEntryIdentityFactory } from '@daoyuan/editor/domain/kinds';
 import { eq } from 'drizzle-orm';
@@ -79,7 +82,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
-import { loadAuthoringDraftContext } from './draft-read-context';
+import { drizzleDraftAdmission } from './drizzle-draft-admission';
 import { applyPreparedEntryContentUploads } from './prepared-entry-content';
 
 import {
@@ -424,10 +427,10 @@ export function importWorkshopDraftEntries(
     const entryContent = yield* awaitPort(options.entryContent());
     const { draftId, expectedRevision } = command.data;
     const attachedAt = (entryContent.now ?? (() => new Date()))();
-    const context = yield* loadAuthoringDraftContext(transaction, actor, draftId);
-    if (!context) throw new WorkshopAuthoringError('DRAFT_NOT_FOUND', 'The Workshop Draft does not exist');
+    const scope = yield* readAuthorizedDraftPackageScope(transaction, drizzleDraftAdmission, actor, draftId);
+    if (!scope) throw new WorkshopAuthoringError('DRAFT_NOT_FOUND', 'The Workshop Draft does not exist');
     const replayRecord = {
-      ownerProfileId: effectivePrivateResourceOwner(actor, context.row),
+      ownerProfileId: effectivePrivateResourceOwner(actor, scope),
       environment: entryContent.environment,
       draftId,
       uploadIntentIds: attachments.map((attachment) => attachment.uploadIntentId),
