@@ -1,6 +1,7 @@
 import { LANDS, type Point } from '@daoyuan/world-map/atlas';
 import { markOf, SITES } from '../art/sites';
-import { smooth, type Dial, type Hue, type Living, type Motes, type Patch, type Ring, type Surge, type Swarm, type Trail, type Vein } from './living';
+import { clamp, smooth } from '../math';
+import type { Dial, Hue, Living, Motes, Patch, Ring, Surge, Swarm, Trail, Vein } from './living';
 import { PAINTED_LINES, PAINTED_POSTS, PAINTED_RIVER, PAINTED_SKYLINE, PAINTED_STARS } from './painted-light';
 import { FURNACE_WAYS, SWORD_WAYS } from './ways';
 
@@ -64,7 +65,7 @@ const MARKED_FROM = 0.26;
  * How far a view is from there, from -1 to 1 over half a doubling of the zoom. Below 0 every place is a light, which draws together
  * into a point; from 0 on it is a mark, which grows out of that point. The painting and the names both go by this, so no place ever shows both.
  */
-export const markedness = (scale: number) => Math.min(1, Math.max(-1, Math.log2(scale / MARKED_FROM) * 4));
+export const markedness = (scale: number) => clamp(Math.log2(scale / MARKED_FROM) * 4, -1, 1);
 
 /** A spot so many 亿里 from the middle of a place. */
 const off = (id: string, east = 0, north = 0): Point => [SITES[id].view[0] + east, SITES[id].view[1] + north];

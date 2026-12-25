@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest';
+import { chance, clamp, wander } from './math';
+
+describe('clamp', () => {
+  it('gives the lower bound where the two leave no room', () => {
+    expect([clamp(-3), clamp(0.4), clamp(9, 0, 5), clamp(4, 6, 2)]).toEqual([0, 0.4, 5, 6]);
+  });
+});
+
+describe('chance', () => {
+  it('spreads evenly over neighbouring keys', () => {
+    const shares = Array.from({ length: 10 }, () => 0);
+    for (let east = 0; east < 40; east += 1) for (let north = 0; north < 50; north += 1) shares[Math.floor(chance(east, north) * 10)] += 1;
+    for (const share of shares) expect(Math.abs(share - 200)).toBeLessThan(60);
+  });
+});
+
+describe('wander', () => {
+  it('never leaps, and never repeats itself', () => {
+    const film = Array.from({ length: 400 }, (_, moment) => wander(moment / 20, 7));
+    expect(Math.min(...film)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...film)).toBeLessThanOrEqual(1);
+    for (const [moment, value] of film.slice(1).entries()) expect(Math.abs(value - film[moment])).toBeLessThan(0.08);
+    expect(new Set(Array.from({ length: 20 }, (_, beat) => wander(beat, 7).toFixed(6))).size).toBe(20);
+  });
+});

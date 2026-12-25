@@ -1,5 +1,6 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { FINEST_LEVEL, scaleOf, SCROLL, tileAt, WHOLE_LEVEL } from '../art/index';
+import { clamp } from '../math';
 import type { View } from '../render/look';
 import type { Size } from './labels';
 
@@ -21,7 +22,6 @@ export const REALM_BORDER = 5700;
 /** How much farther than its painted pixels a spot may be enlarged. */
 const OVERZOOM = 1.7;
 const RHO = Math.SQRT2;
-const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), Math.max(low, high));
 
 /** What the mount of a stage leaves free: its middle, from the middle of the stage, and its shorter side, in CSS pixels. */
 type Opening = Readonly<{ x: number; y: number; reach: number }>;

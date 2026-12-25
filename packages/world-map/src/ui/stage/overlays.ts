@@ -15,6 +15,12 @@ export function overlaysOf(stage: HTMLElement): Overlays {
   return { mini, tools: boxes('tools'), tale: mini ? null : boxes('tale').at(0) ?? null };
 }
 
+/** Where a point of the screen is on the stage. */
+export function pointOn(stage: Element, x: number, y: number): readonly [x: number, y: number] {
+  const { left, top } = stage.getBoundingClientRect();
+  return [x - left, y - top];
+}
+
 export function sizeOf(element: Element): Size {
   const { width, height } = element.getBoundingClientRect();
   return { width, height };

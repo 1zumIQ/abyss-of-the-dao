@@ -1,5 +1,6 @@
 import { isPlace, LOCATIONS, WANDERER, type Point } from '@daoyuan/world-map/atlas';
-import type { Window } from './motion';
+import { clamp } from '../math';
+import type { Window } from './ground';
 import { PRECINCTS } from './precincts';
 
 export type Site = Readonly<{
@@ -69,7 +70,7 @@ export function wandererAt(seconds: number): Point {
 }
 
 /** How wide 天机阁 is drawn, in CSS pixels, at so many of them per 亿里: wide enough to be found from afar. */
-export const wandererWidth = (scale: number) => Math.max(104, Math.min(560 * scale, 900));
+export const wandererWidth = (scale: number) => clamp(560 * scale, 104, 900);
 /** The line around it, in shares of that width from where it is. */
 const WANDERING: readonly Point[] = [[-0.28, 0.09], [-0.17, 0.18], [-0.07, 0.24], [-0.01, 0.34], [0.07, 0.38], [0.15, 0.33], [0.22, 0.21], [0.27, 0.1], [0.25, 0], [0.13, -0.07], [0.04, -0.11], [-0.07, -0.07], [-0.24, 0]];
 
@@ -91,7 +92,7 @@ export function depthIn(line: readonly Point[], [x, y]: Point): number {
   let [ax, ay] = line[line.length - 1];
   for (const [bx, by] of line) {
     const [dx, dy] = [bx - ax, by - ay];
-    const along = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+    const along = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy));
     nearest = Math.min(nearest, (ax + along * dx - x) ** 2 + (ay + along * dy - y) ** 2);
     if ((ay > y) !== (by > y) && x < ax + ((y - ay) / dy) * dx) inside = !inside;
     [ax, ay] = [bx, by];

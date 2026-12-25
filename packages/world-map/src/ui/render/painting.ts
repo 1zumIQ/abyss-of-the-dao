@@ -1,9 +1,10 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { WANDERER } from '@daoyuan/world-map/atlas';
 import { EFFECTS_PICTURE, SEA_PICTURE, TILE_OVERLAP, TILE_PIXELS, unhidden, WANDERER_PICTURE, type Picture } from '../art/index';
+import { around, holds } from '../art/ground';
 import { wandererAt, wandererWidth } from '../art/sites';
 import { LAYERS } from '../life/atmosphere';
-import { smooth } from '../life/living';
+import { smooth } from '../math';
 import { MOST_COVERS, WINDOW_EDGE } from './contract';
 import { contentsOf, FADE_FROM, MOVING_FROM, picturesIn, widthFor, type Contents } from './contents';
 import { createCutouts } from './cutouts';
@@ -39,16 +40,16 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   const rectangle = device.mesh({ row: 'corner', data: QUAD }, { row: 'area' });
   let record = createRecorder(device, rectangle);
   const whole = device.mesh({ row: 'corner', data: WHOLE });
-  const stars = device.mesh({ row: 'corner', data: QUAD }, { row: 'beacon' });
+  const beacons = device.mesh({ row: 'corner', data: QUAD }, { row: 'beacon' });
   const grainMap = device.texture(noise(256));
   const blank = device.texture({ width: 1, height: 1, data: new Uint8Array(4) });
   /** What everything over the painting reads. */
-  const around = { ...device.planes, grainMap };
+  const surroundings = { ...device.planes, grainMap };
 
   const pictures = createPictures(device, life);
   const cutouts = createCutouts(device, { grainMap, blank });
-  const living = createLivingLayers(device, around, LAYERS, still);
-  const spotlight = createSpotlight(device, quad, around, still);
+  const living = createLivingLayers(device, surroundings, LAYERS, still);
+  const spotlight = createSpotlight(device, quad, surroundings, still);
 
   let size: Size = { width: 1, height: 1, ratio: 1 };
   let look: Look | undefined;
@@ -65,9 +66,9 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       const paint = pictures.show(tile, now);
       if (!paint) return [];
       const opacity = smooth((now - paint.since) / 280) * (tile.level === 0 ? 1 : smooth((seen.level - tile.level + FADE_FROM) / 0.5));
-      return opacity > 0 ? [{ ...tile, texture: paint.texture, opacity }] : [];
+      return opacity > 0 ? [{ tile, texture: paint.texture, opacity }] : [];
     });
-    for (const { west, north, units, texture, opacity, bare } of unhidden(present, seen.ground, (tile) => tile.opacity === 1 && tile.bare === 0)) {
+    for (const { tile: { west, north, units, bare }, texture, opacity } of unhidden(present, ({ tile, opacity: shown }) => shown === 1 && tile.bare === 0)) {
       draw({ pipeline: 'tile', mesh: rectangle, numbers: { area: squareOf(seen, west, north, units), overlap: TILE_OVERLAP / TILE_PIXELS, opacity, bare }, textures: { picture: texture } });
     }
   }
@@ -81,7 +82,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       const [east, north, half] = sheet.at;
       // The maps of the closest loaded window that it was cut out of.
       const home = windows.flatMap((window) => {
-        const map = Math.max(Math.abs(window.at[0] - east), Math.abs(window.at[1] - north)) < window.at[2] ? pictures.show(window, now) : undefined;
+        const map = holds(around(window.at), [east, north]) ? pictures.show(window, now) : undefined;
         return map ? [{ texture: map.texture, at: window.at, opacity: cameIn(now - map.since) }] : [];
       }).at(-1);
       // It comes in as it was painted and only then begins to move, and it is back in its painted place before it is too small to be shown.
@@ -134,7 +135,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
 
   function paintBeacons(draw: Draw, frame: Frame) {
     const rows = beaconsIn(frame, spotlight.on);
-    if (rows.length > 0) draw({ pipeline: 'beacon', mesh: stars, stream: Float32Array.from(rows), numbers: {}, textures: around });
+    if (rows.length > 0) draw({ pipeline: 'beacon', mesh: beacons, stream: rows, numbers: {}, textures: surroundings });
   }
 
   /** How fast the camera zooms, from 0 to 1, a little after it does. */
@@ -169,7 +170,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       const laid = layCutouts(frame, contents);
       const within = laid.flatMap((sheet) => sheet.within);
       const { width, height, ratio, scale, level } = look;
-      const seen = { ...around, regions: pictures.show(EFFECTS_PICTURE, now)?.texture ?? blank, sea: pictures.show(SEA_PICTURE, now)?.texture ?? blank };
+      const seen = { ...surroundings, regions: pictures.show(EFFECTS_PICTURE, now)?.texture ?? blank, sea: pictures.show(SEA_PICTURE, now)?.texture ?? blank };
       record({ camera: [view.east, view.north, 1 / scale], level, pixels: [width, height], time: clock, ratio, scale, alive: still ? 0 : 1 }, within, (pass) => {
         pass('ground', { rests: (draw) => { paintTiles(draw, frame, contents.tiles); }, moves: (draw) => { cutouts.paint(draw, laid, frame); } });
         pass('maps', { rests: (draw) => { paintMaps(draw, frame, contents.windows); }, moves: (draw) => { cutouts.hold(draw, laid, frame); } });

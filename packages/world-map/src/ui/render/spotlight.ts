@@ -1,5 +1,7 @@
 import type { Point } from '@daoyuan/world-map/atlas';
+import { under } from '../art/ground';
 import { depthIn, markOf, precinctOf } from '../art/sites';
+import { clamp } from '../math';
 import type { Device, Mesh, Pixels, Texture } from './device';
 import { squareOf, type Frame } from './look';
 import type { Draw } from './recorder';
@@ -13,15 +15,14 @@ const [COMES, GOES] = [0.6, 0.9];
 
 /** The light on what a closed line holds: the square it falls in, by its north-west corner and its width, and from 0 to 255 how much of it falls where. The line itself lies halfway. */
 export function lightOn(line: readonly Point[]): Readonly<{ west: number; north: number; units: number; pixels: Pixels }> {
-  const [xs, ys] = [line.map(([x]) => x), line.map(([, y]) => y)];
-  const [left, right, low, high] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const [left, low, right, high] = under(line);
   const beyond = Math.sqrt((right - left) * (high - low)) * SOFT;
   const units = Math.max(right - left, high - low) + 2 * beyond;
   const [west, north, step] = [(left + right - units) / 2, (low + high + units) / 2, units / SIDE];
   const depths = Float32Array.from({ length: SIDE * SIDE }, (_, pixel) => depthIn(line, [west + ((pixel % SIDE) + 0.5) * step, north - (Math.floor(pixel / SIDE) + 0.5) * step]));
   // A slim place is lit as fully in its middle as a wide one.
   const soft = Math.min(beyond, Math.max(...depths));
-  const data = Uint8Array.from(depths, (depth) => Math.round(255 * Math.min(1, Math.max(0, 0.5 + depth / soft / 2))));
+  const data = Uint8Array.from(depths, (depth) => Math.round(255 * clamp(0.5 + depth / soft / 2)));
   return { west, north, units, pixels: { width: SIDE, height: SIDE, data } };
 }
 

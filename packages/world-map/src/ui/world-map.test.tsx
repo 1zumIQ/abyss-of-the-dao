@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
@@ -7,6 +8,9 @@ import WorldMap, { type WorldMapProps } from './index';
 import { messages } from './messages';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => translate(messages, 'zh', key, parameters);
+
+/** Vitest gives an empty text for a stylesheet that is imported. */
+const STYLES = readFileSync(`${import.meta.dirname}/world-map.css`, 'utf8');
 
 const characters = [
   { name: '白薇', affiliations: ['蜀山剑门'] },
@@ -75,25 +79,38 @@ describe('WorldMap', () => {
   });
 
   describe('the picture', () => {
-    /** Opens the map on a full screen. `point` says where some ground shows on it, as two of the marks tell. */
+    /** Opens the map on a full screen, in its own styles. `point` says where some ground shows on it, as two of the marks tell. */
     async function open(selected: string[] = []) {
       const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1600, 1000));
-      onTestFinished(() => { box.mockRestore(); });
-      // jsdom has no transitions either.
+      const dress = document.createElement('style');
+      dress.textContent = STYLES;
+      onTestFinished(() => {
+        box.mockRestore();
+        dress.remove();
+      });
+      // jsdom has no transitions either, and nothing to capture a pointer with.
       Element.prototype.getAnimations = () => [];
+      Element.prototype.setPointerCapture = () => {};
       const { map, onSelect } = setup({ size: 'full', selected });
-      const markOf = (name: string) => map.getByRole('button', { name, hidden: true });
-      const at = (name: string) => /translate\((.+)px, (.+)px\)/.exec(markOf(name).style.transform)?.slice(1).map(Number) ?? [];
-      await waitFor(() => { expect(at('昆仑道门')).toHaveLength(2); });
-      const [[x, y], [beside]] = [at('昆仑道门'), at('蜀山剑门')];
+      const marks = ['昆仑道门', '蜀山剑门'].map((name) => map.getByRole('button', { name }));
+      // Every role that is asked for afterwards would take the styles into account, which is slow.
+      document.head.append(dress);
+      const places = () => marks.map(({ style }) => /translate\((.+)px, (.+)px\)/.exec(style.transform)?.slice(1).map(Number) ?? []);
+      await waitFor(() => { expect(places()[0]).toHaveLength(2); });
+      const [[x, y], [beside]] = places();
       const scale = (beside - x) / 300;
       const stage = screen.getByRole('group', { name: t('mapHelp') });
       const point = (east: number, north: number) => ({ clientX: x + (east + 1000) * scale, clientY: y - (north + 283) * scale });
-      const click = (east: number, north: number) => {
-        fireEvent.pointerDown(stage, point(east, north));
-        fireEvent.click(stage, point(east, north));
+      /** Presses the mouse on a spot, moves it over others and lets go where it is by then. */
+      const press = (...spots: readonly (readonly [east: number, north: number])[]) => {
+        const [first, ...others] = spots.map((spot) => point(...spot));
+        fireEvent.pointerDown(stage, first);
+        for (const each of others) fireEvent.pointerMove(stage, { ...each, buttons: 1 });
+        const last = others.at(-1) ?? first;
+        fireEvent.pointerUp(stage, last);
+        fireEvent.click(stage, { ...last, detail: 1 });
       };
-      return { stage, point, click, onSelect, markOf };
+      return { stage, point, click: (east: number, north: number) => { press([east, north]); }, press, onSelect, nameOf: (name: string) => map.getByText(name) };
     }
 
     it('chooses the place that is painted where it is clicked, and between the places their land', async () => {
@@ -118,17 +135,29 @@ describe('WorldMap', () => {
       expect(onSelect).toHaveBeenLastCalledWith(null);
     });
 
-    it('answers the pointer with the name, and with a hand where it can be chosen', async () => {
-      const { stage, point, markOf } = await open();
-      const answers = () => [stage.hasAttribute('data-over'), ...['昆仑道门', '蓬莱仙岛'].map((name) => markOf(name).hasAttribute('data-pointed'))];
-      fireEvent.pointerMove(stage, point(-940, -260));
-      expect(answers()).toEqual([true, true, false]);
-      fireEvent.pointerMove(stage, point(5600, -60));
-      expect(answers()).toEqual([false, false, true]);
-      fireEvent.pointerMove(markOf('昆仑道门'));
-      expect(answers()).toEqual([true, true, false]);
+    it('takes a press that has moved the map for no click, wherever it ends', async () => {
+      const { press, click, onSelect } = await open();
+      press([-940, -260], [-700, -260], [-940, -260]);
+      expect(onSelect).not.toHaveBeenCalled();
+      click(-940, -260);
+      expect(onSelect).toHaveBeenCalledWith('kunlun');
+    });
+
+    it('names a crowded place while the reader points at its picture', async () => {
+      const { stage, point, nameOf } = await open();
+      expect(nameOf('太阳神宫')).not.toBeVisible();
+      fireEvent.pointerMove(stage, point(-40, -2040));
+      expect(nameOf('太阳神宫')).toBeVisible();
       fireEvent.pointerOut(stage, { relatedTarget: document.body });
-      expect(answers()).toEqual([false, false, false]);
+      expect(nameOf('太阳神宫')).not.toBeVisible();
+    });
+
+    it('shows a hand where a click chooses', async () => {
+      const { stage, point } = await open();
+      fireEvent.pointerMove(stage, point(-940, -260));
+      expect(stage).toHaveStyle({ cursor: 'pointer' });
+      fireEvent.pointerMove(stage, point(5600, -60));
+      expect(stage).not.toHaveStyle({ cursor: 'pointer' });
     });
   });
 

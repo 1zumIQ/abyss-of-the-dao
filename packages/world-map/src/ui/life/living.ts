@@ -1,4 +1,6 @@
 import type { Point } from '@daoyuan/world-map/atlas';
+import { under } from '../art/ground';
+import { chance, clamp, smooth, TURN } from '../math';
 
 /** What moves over the painting, as data. Every layer is drawn from these numbers and the clock alone, so nothing is kept between frames. */
 export type Hue = readonly [red: number, green: number, blue: number];
@@ -231,46 +233,24 @@ export type Birds = Readonly<{
 
 export type Living = Halo | Dial | Trail | Vein | Fire | Storm | Patch | Procession | Flight | Swarm | Birds;
 
-export const smooth = (value: number) => { const t = Math.min(1, Math.max(0, value)); return t * t * (3 - 2 * t); };
-
 /** A layer comes in between these widths, in pixels of the device. */
 const [UNREAD, READ] = [28, 52];
 
 /** How much of a layer shows, for its width on screen in pixels of the device: all of it once it is large enough to read. */
 export const presence = (width: number) => smooth((width - UNREAD) / (READ - UNREAD));
 
-/** A number from 0 to 1 that follows from its keys, evenly spread and without order. */
-export function chance(...keys: readonly number[]): number {
-  let hash = 0x9e3779b9;
-  for (const key of keys) {
-    hash = Math.imul(hash ^ (key | 0), 0x85ebca6b);
-    hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
-    hash ^= hash >>> 16;
-  }
-  return (hash >>> 0) / 4_294_967_296;
-}
-
-/** A number that wanders between 0 and 1 without any order, to another place at every beat. */
-export function wander(beats: number, ...keys: readonly number[]): number {
-  const beat = Math.floor(beats);
-  const [from, to] = [chance(...keys, beat), chance(...keys, beat + 1)];
-  return from + (to - from) * smooth(beats - beat);
-}
-
 /** Seconds since a source last sent out light, or so many times `before` that, and how strongly it did. */
-export function surgeAt({ every, source, late = 0, each = 1 }: Surge, clock: number, before = 0): Readonly<{ since: number; power: number }> {
+export function surgeAt({ every, source, late = 0, each = 1 }: Surge, clock: number, before = 0): readonly [since: number, power: number] {
   const now = clock - late;
   const start = (beat: number) => (beat + 0.4 * chance(source, beat, 31)) * every;
   const latest = Math.floor(now / every / each) * each;
   const beat = (start(latest) > now ? latest - each : latest) - before * each;
-  return { since: now - start(beat), power: 0.7 + 0.3 * chance(source, beat, 32) };
+  return [now - start(beat), 0.7 + 0.3 * chance(source, beat, 32)];
 }
 
 /** A point of a path: where it lies, the share of the path behind it, and whether it passes in front of the axis (1) or behind it (-1). */
 export type Sample = Readonly<{ x: number; y: number; along: number; front: number }>;
 
-/** A whole turn, in radians. */
-export const TURN = Math.PI * 2;
 const CURVE_STEPS = 24;
 const TURN_STEPS = 128;
 
@@ -281,7 +261,7 @@ function around({ at, radius, squash = 0.5 }: Ellipse, turns: number): Point {
 /** A smooth curve through its points, as Catmull and Rom draw it. */
 function curved(points: readonly (readonly number[])[]): number[][] {
   const spans = points.length - 1;
-  const at = (index: number) => points[Math.min(spans, Math.max(0, index))];
+  const at = (index: number) => points[clamp(index, 0, spans)];
   return Array.from({ length: spans * CURVE_STEPS + 1 }, (_, step) => {
     const span = Math.min(spans - 1, Math.floor(step / CURVE_STEPS));
     const t = step / CURVE_STEPS - span;
@@ -352,7 +332,7 @@ export type Mile = Readonly<{ x: number; y: number; gone: number; when: number; 
 export function milesOf(way: Way, speed: number): readonly Mile[] {
   let [gone, when, last]: [number, number, Point | undefined] = [0, 0, undefined];
   return curved(way).map(([x, y, height]) => {
-    const near = Math.min(1, Math.max(0, height));
+    const near = clamp(height);
     const step = last ? Math.hypot(x - last[0], y - last[1]) : 0;
     [gone, when, last] = [gone + step, when + step / (speed * seen(near)), [x, y]];
     return { x, y, gone, when, near };
@@ -416,9 +396,9 @@ export function gaugeOf(layer: Living): number {
 
 /** A circle that holds all a layer draws. */
 export function reachOf(layer: Living): Readonly<{ at: Point; radius: number }> {
-  const around = (points: readonly Point[]) => {
-    const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)];
-    const at: Point = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+  const circle = (points: readonly Point[]) => {
+    const [west, south, east, north] = under(points);
+    const at: Point = [(west + east) / 2, (south + north) / 2];
     return { at, radius: Math.max(...points.map(([x, y]) => Math.hypot(x - at[0], y - at[1]))) };
   };
   switch (layer.kind) {
@@ -428,16 +408,16 @@ export function reachOf(layer: Living): Readonly<{ at: Point; radius: number }> 
       const [east, north, across] = layer.rings[layer.rings.length - 1];
       return { at: [east, north], radius: across };
     }
-    case 'trail': return around(samplesOf(layer.path).map(({ x, y }) => [x, y]));
-    case 'vein': return around(layer.paths.flat());
-    case 'fire': return around(layer.skyline.flatMap(([x, y]): Point[] => [[x, y], [x, y + layer.height]]));
+    case 'trail': return circle(samplesOf(layer.path).map(({ x, y }) => [x, y]));
+    case 'vein': return circle(layer.paths.flat());
+    case 'fire': return circle(layer.skyline.flatMap(([x, y]): Point[] => [[x, y], [x, y + layer.height]]));
     case 'storm': return { at: layer.at, radius: layer.radius + layer.reach[1] };
     case 'patch': {
       // A little more than half of it, for a plume that leans.
       return { at: [layer.at[0], layer.at[1] + (lies(layer) ? 0 : layer.size[1] / 2)], radius: Math.hypot(...layer.size) * 0.6 };
     }
-    case 'procession': return around(layer.way);
-    case 'flight': return around(layer.turns.flat(2).map(([x, y]) => [x, y]));
+    case 'procession': return circle(layer.way);
+    case 'flight': return circle(layer.turns.flat(2).map(([x, y]) => [x, y]));
     case 'motes': return { at: layer.at, radius: layer.radius * 1.25 };
     case 'birds': return { at: layer.at, radius: layer.radius * 1.2 + layer.size * 2 };
   }

@@ -1,6 +1,6 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import * as Effect from 'effect/Effect';
-import type { Device, Graphics, Mesh, RecordedDraw, Rows, Texture } from '../device';
+import type { Device, Graphics, Mesh, RecordedDraw, Rows, Stream, Texture } from '../device';
 import { FRAME_PLACES, lengthOf, PIPELINES, PLACES, ROWS, TARGETS, type Pipeline, type Plane, type PlaneName, type RowName, type TargetName } from '../pipelines';
 import { shadersOf } from '../shaders/source';
 import './globals';
@@ -153,19 +153,20 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement, context: GPUCan
     return { textures, levels: textures.filter(({ mipLevelCount }) => mipLevelCount > 1).map(levels.of), attachments: planesOf(name).map(([, { clear }], index) => ({ view: textures[index].createView({ mipLevelCount: 1 }), clearValue: [...clear], loadOp: 'clear', storeOp: 'store' })) };
   }
 
-  function drawAll(pass: GPURenderPassEncoder, draws: readonly RecordedDraw[], streamed: GPUBuffer) {
+  /** Draws with the streams of a frame, each with its own or all `through` one. */
+  function drawAll(pass: GPURenderPassEncoder, draws: readonly RecordedDraw[], streamed: GPUBuffer, through?: Stream) {
     pass.setBindGroup(FRAME_GROUP, frameGroup);
     // What is set already stays: many draws in a row share a pipeline, their pictures or their mesh.
     let [lastPipeline, lastGroup]: [GPURenderPipeline?, GPUBindGroup?] = [];
     const buffers: (GPUBuffer | undefined)[] = [];
-    const bind = (slot: number, { buffer, stride, rows }: Buffer, stream?: RecordedDraw['stream']) => {
+    const bind = (slot: number, { buffer, stride, rows }: Buffer, stream?: Stream) => {
       if (buffer) {
         if (buffers[slot] !== buffer) pass.setVertexBuffer(slot, buffer);
       } else if (stream) pass.setVertexBuffer(slot, streamed, stream.from * BYTES, stream.length * BYTES);
       buffers[slot] = buffer;
       return buffer ? rows : (stream?.length ?? 0) / stride;
     };
-    for (const { pipeline: name, mesh, textures, numbers: from, stream, count } of draws) {
+    for (const { pipeline: name, mesh, textures, numbers: from, stream = through, count } of draws) {
       const group = groupOf(textures);
       if (lastGroup !== group) pass.setBindGroup(TEXTURES_GROUP, group);
       pass.setBindGroup(NUMBERS_GROUP, numbersGroup, [from * BYTES]);
@@ -231,7 +232,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement, context: GPUCan
         for (const each of paints) each(pass);
         pass.end();
       };
-      const drawing = (draws: readonly RecordedDraw[]) => (pass: GPURenderPassEncoder) => { drawAll(pass, draws, streamed); };
+      const drawing = (draws: readonly RecordedDraw[], through?: Stream) => (pass: GPURenderPassEncoder) => { drawAll(pass, draws, streamed, through); };
       const share = (pass: GPURenderPassEncoder | GPUComputePassEncoder, { textures, numbers: from }: RecordedDraw) => {
         pass.setBindGroup(FRAME_GROUP, frameGroup);
         pass.setBindGroup(TEXTURES_GROUP, groupOf(textures));
@@ -241,7 +242,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement, context: GPUCan
       const works: ((pass: GPUComputePassEncoder) => void)[] = [];
       const changed = areasGroup && { areas: areasGroup, count: areas };
 
-      for (const { on, rests, moves, resting } of passes) {
+      for (const { on, rests, through, moves, resting } of passes) {
         const target = targets.get(on);
         if (on === 'canvas' || !target) {
           const [scene, ...others] = moves;
@@ -257,7 +258,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement, context: GPUCan
         } else if (on === 'mist') {
           if (mist.due(steady)) works.push((pass) => { share(pass, moves[0]); mist.gather(pass); }, ...target.levels);
         } else if (!resting || areas > 0) {
-          paint(on, resting ? target.attachments.map((attachment) => ({ ...attachment, loadOp: 'load' })) : target.attachments, drawing(rests), drawing(moves));
+          paint(on, resting ? target.attachments.map((attachment) => ({ ...attachment, loadOp: 'load' })) : target.attachments, drawing(rests, through), drawing(moves));
           works.push(...target.levels.map((fill) => (pass: GPUComputePassEncoder) => { fill(pass, resting ? changed : undefined); }));
         }
       }

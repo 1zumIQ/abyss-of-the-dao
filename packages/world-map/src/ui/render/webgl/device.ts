@@ -1,5 +1,5 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
-import type { Device, Graphics, Mesh, Rows, Texture } from '../device';
+import type { Device, Graphics, Mesh, RecordedDraw, Rows, Stream, Texture } from '../device';
 import { FRAME_PLACES, lengthOf, PIPELINES, PLACES, ROWS, TARGETS, type Pipeline, type Places, type Plane, type PlaneName, type TargetName } from '../pipelines';
 import { DRAW_BLOCK, FRAME_BLOCK, program, UNITS, type Program } from './program';
 import { SHADERS } from './shaders.generated';
@@ -136,7 +136,7 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
       gl.bindBuffer(gl.UNIFORM_BUFFER, uniforms);
       gl.bufferData(gl.UNIFORM_BUFFER, numbers, gl.STREAM_DRAW);
       bindNumbers(FRAME_BLOCK, 0, FRAME_PLACES);
-      for (const { on, rests, moves, resting } of passes) {
+      for (const { on, rests, through, moves, resting } of passes) {
         // What was painted for the last frame is still there.
         if (resting && areas === 0) continue;
         const { frame = null, planes: painted = [] } = targets.get(on) ?? {};
@@ -144,9 +144,9 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
         gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
         gl.viewport(0, 0, width, height);
         if (!resting) for (const [index, { clear }] of painted.entries()) gl.clearBufferfv(gl.COLOR, index, clear);
-        for (const { pipeline: name, mesh, textures: read, numbers: from, stream, count } of [...rests, ...moves]) {
+        const draw = ({ pipeline: name, mesh, textures: read, numbers: from, count }: RecordedDraw, stream?: Stream) => {
           const [pipeline, made, places] = [programs[name], meshes.get(mesh), PLACES[name]];
-          if (!made || !pipeline.ready()) continue;
+          if (!made || !pipeline.ready()) return;
           const { array, vertices, instances } = made;
           blend(PIPELINES[name].blend);
           pipeline.use();
@@ -163,7 +163,9 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
           const rows = ({ stride, rows: own }: Buffer) => own ?? (stream?.length ?? 0) / stride;
           if (instances) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, rows(vertices), count ?? rows(instances));
           else gl.drawArrays(gl.TRIANGLE_STRIP, 0, rows(vertices));
-        }
+        };
+        for (const each of rests) draw(each, through);
+        for (const each of moves) draw(each, each.stream);
         for (const { levels, texture } of painted) {
           if (!levels) continue;
           hold(texture);

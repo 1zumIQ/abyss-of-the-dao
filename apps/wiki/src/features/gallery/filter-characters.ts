@@ -13,7 +13,7 @@ import {
 } from '@daoyuan/content/character/domain/contracts';
 import { builtinWikiCharacterFacetValues } from '@daoyuan/content/wiki-dataset/character-facets';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
-import { characterLocations } from '@daoyuan/world-map/atlas';
+import { characterLocations, type MapCharacter } from '@daoyuan/world-map/atlas';
 import type { GalleryCharacter } from '@/features/gallery/gallery';
 
 /**
@@ -142,11 +142,11 @@ function facetMatcher(facet: GalleryFacet, filter: FacetFilter): (character: Gal
   };
 }
 
+/** A character as the world map places it. */
+export const onMap = (character: GalleryCharacter): MapCharacter => ({ name: character.name, affiliations: characterAffiliations(character) });
+
 /** Whether a character belongs to any of some world map locations. */
-export function livesInOne(character: GalleryCharacter, locationIds: ReadonlySet<string>): boolean {
-  const locations = characterLocations({ name: character.name, affiliations: characterAffiliations(character) });
-  return [...locations].some((id) => locationIds.has(id));
-}
+export const livesInOne = (character: GalleryCharacter, locationIds: ReadonlySet<string>) => [...characterLocations(onMap(character))].some((id) => locationIds.has(id));
 
 /** The filters a gallery combines: a character is shown when it passes every one. */
 export type GalleryFilter = GalleryFilterGroup['key'] | 'place' | 'favorites';

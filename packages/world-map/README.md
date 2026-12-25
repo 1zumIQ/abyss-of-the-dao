@@ -126,6 +126,10 @@ The code under `src/ui` has four parts. Each builds only on those above it, exce
 | `render` | What a frame shows, written against `device.ts`. Only `webgpu` and `webgl` in it know a graphics API |
 | `stage` | The camera, the reader's gestures, the names, and the loop that paints |
 
+`math.ts` beside them holds the numbers that all of them share, such as the chance that is always the same for the same keys, and
+`art/ground.ts` how pieces of the ground lie to each other. `index.tsx` renders the page's part and tells the scene who lives where and
+what is chosen (`Scene.heed`); the scene never reads that back from the page.
+
 `render/painting.ts` puts a frame together. It draws the tiles, leaves out those that finer ones hide, and passes them
 through one scene shader. `contents.ts` says which pictures a view needs, and how many pixels of a map or an outline show
 in it: a file is loaded only as large as that, and once more when the reader comes closer. A flight loads the painting it

@@ -1,5 +1,4 @@
-/** A square of the ground: its middle and half its width, in 亿里. */
-export type Window = readonly [east: number, north: number, half: number];
+import type { Window } from './ground';
 
 /** Windows whose maps are in `./motion`, by file. */
 export const MOTION: Readonly<Record<string, Window>> = {

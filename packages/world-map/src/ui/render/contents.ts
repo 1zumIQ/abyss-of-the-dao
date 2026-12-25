@@ -1,5 +1,6 @@
-import { FINEST_LEVEL, FRONTS, MOTION_WINDOWS, SHEETS, tilesOver, type Picture, type Tile } from '../art/index';
-import type { Window } from '../art/motion';
+import { FINEST_LEVEL, FRONTS, MOTION_WINDOWS, SHEETS, tilesOver, type Picture, type SeenTile } from '../art/index';
+import { around, overlap, type Window } from '../art/ground';
+import { clamp } from '../math';
 import type { Look } from './look';
 import { TARGETS } from './pipelines';
 
@@ -11,7 +12,7 @@ export const FADE_FROM = 0.74;
 /** The pictures a view needs. */
 export type Contents = Readonly<{
   /** Coarse to fine and each level from the north-west on, the order in which they hand over to each other. */
-  tiles: readonly Tile[];
+  tiles: readonly SeenTile[];
   /** The maps of the windows, the outlines and the cut-outs, where they are large enough for anything to move in them. */
   windows: typeof MOTION_WINDOWS;
   fronts: typeof FRONTS;
@@ -25,16 +26,13 @@ export type Contents = Readonly<{
 export const widthFor = (whole: number, shown: number) => whole >> Math.max(0, Math.floor(Math.log2(whole / shown)));
 
 /** What a view shows; `still` leaves out all that is only there to move. */
-export function contentsOf({ view, scale, level, width, height, ground }: Look, still: boolean): Contents {
-  const finest = Math.min(FINEST_LEVEL, Math.max(0, Math.floor(level + FADE_FROM)));
-  const near = <Each extends Readonly<{ at: Window }>>(windows: readonly Each[]) => (still ? [] : windows.filter(({ at: [east, north, half] }) => (
-    half * 2 * view.scale > MOVING_FROM && Math.abs(east - view.east) < half + width / 2 / scale && Math.abs(north - view.north) < half + height / 2 / scale
-  )));
+export function contentsOf({ view, scale, level, ground }: Look, still: boolean): Contents {
+  const near = <Each extends Readonly<{ at: Window }>>(windows: readonly Each[]) => (still ? [] : windows.filter(({ at }) => at[2] * 2 * view.scale > MOVING_FROM && overlap(around(at), ground)));
   const fitted = <Each extends Readonly<{ at: Window; width: number }>>(windows: readonly Each[], on: 'maps' | 'fronts') => (
     near(windows).map((each) => ({ ...each, width: widthFor(each.width, each.at[2] * 2 * scale * TARGETS[on].scale) }))
   );
   return {
-    tiles: Array.from({ length: finest + 1 }, (_, each) => tilesOver(each, ground)).flat(),
+    tiles: tilesOver(clamp(Math.floor(level + FADE_FROM), 0, FINEST_LEVEL), ground),
     windows: fitted(MOTION_WINDOWS, 'maps'), fronts: fitted(FRONTS, 'fronts'), sheets: near(SHEETS),
   };
 }

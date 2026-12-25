@@ -43,61 +43,72 @@ export type Tile = Picture & Readonly<{
   west: number;
   north: number;
   units: number;
+  /** The square it paints. */
+  square: number;
   /** The nine squares around it, row by row from the north-west: a bit is set where the scroll goes on without paint of this level. */
   bare: number;
 }>;
 
-const keyOf = (level: number, column: number, row: number) => `${level}/${column}/${row}`;
+/** The number of a square, in a level that may be one finer than the finest and a step beyond the scroll. A view asks for hundreds of them in every frame that it moves, so they are no text. */
+const squareAt = (level: number, column: number, row: number) => (level * 1024 + row + 512) * 1024 + column + 1;
 
-/** Every tile there is, by its key. */
-const TILES: ReadonlyMap<string, Tile> = (() => {
+/** Every tile there is, by its square. */
+const TILES: ReadonlyMap<number, Tile> = (() => {
   const squares = Object.entries(painted).map(([path, url]) => {
     const [level, column, row] = /(\d+)-(\d+)-(-?\d+)\.avif$/.exec(path)?.slice(1).map(Number) ?? [];
-    return { key: keyOf(level, column, row), url, level, column, row };
+    return { square: squareAt(level, column, row), url, level, column, row };
   });
-  const known = new Set(squares.map(({ key }) => key));
-  return new Map(squares.map(({ key, url, level, column, row }) => {
+  const known = new Set(squares.map(({ square }) => square));
+  return new Map(squares.map(({ square, url, level, column, row }) => {
     const side = 2 ** level;
     let bare = 0;
-    for (let square = 0; square < 9; square += 1) {
-      const [i, j] = [column + (square % 3) - 1, row + Math.floor(square / 3) - 1];
-      if (i >= 0 && i < side && j >= -side / 2 && j < side && !known.has(keyOf(level, i, j))) bare |= 1 << square;
+    for (let beside = 0; beside < 9; beside += 1) {
+      const [i, j] = [column + (beside % 3) - 1, row + Math.floor(beside / 3) - 1];
+      if (i >= 0 && i < side && j >= -side / 2 && j < side && !known.has(squareAt(level, i, j))) bare |= 1 << beside;
     }
     const units = TILE_UNITS / side;
     const beyond = (units * TILE_OVERLAP) / TILE_PIXELS;
-    return [key, { key, url, keeping: 'packed', level, west: ORIGIN.west + column * units - beyond, north: ORIGIN.north - row * units + beyond, units: units + 2 * beyond, bare }];
+    return [square, { key: `${level}/${column}/${row}`, url, keeping: 'packed', square, level, west: ORIGIN.west + column * units - beyond, north: ORIGIN.north - row * units + beyond, units: units + 2 * beyond, bare }];
   }));
 })();
 
 /** The tile that a level paints a spot with. */
 export function tileAt(level: number, east: number, north: number): Tile | undefined {
   const units = TILE_UNITS / 2 ** level;
-  return TILES.get(keyOf(level, Math.floor((east - ORIGIN.west) / units), Math.floor((ORIGIN.north - north) / units)));
+  return TILES.get(squareAt(level, Math.floor((east - ORIGIN.west) / units), Math.floor((ORIGIN.north - north) / units)));
 }
 
 /** The squares of a level whose tiles, with what they show beyond their edges, touch a piece of ground, row by row from the north-west. */
-function squaresOver(level: number, [west, south, east, north]: Extent): string[] {
+function squaresOver(level: number, [west, south, east, north]: Extent): number[] {
   const units = TILE_UNITS / 2 ** level;
   const beyond = (units * TILE_OVERLAP) / TILE_PIXELS;
   const column = (value: number) => Math.floor((value - ORIGIN.west) / units);
   const row = (value: number) => Math.floor((ORIGIN.north - value) / units);
-  const keys: string[] = [];
+  const squares: number[] = [];
   for (let j = row(north + beyond); j <= row(south - beyond); j += 1) {
-    for (let i = column(west - beyond); i <= column(east + beyond); i += 1) keys.push(keyOf(level, i, j));
+    for (let i = column(west - beyond); i <= column(east + beyond); i += 1) squares.push(squareAt(level, i, j));
   }
-  return keys;
+  return squares;
 }
 
-/** The tiles of a level that show on a piece of ground. */
-export const tilesOver = (level: number, ground: Extent): Tile[] => squaresOver(level, ground).flatMap((key) => TILES.get(key) ?? []);
+/** A tile as a view shows it, with the squares of the next level that hide all of that together. */
+export type SeenTile = Tile & Readonly<{ hiders: readonly number[] }>;
+
+/** The tiles that show on a piece of ground, from the coarsest to a `finest` level and each level from the north-west on. */
+export function tilesOver(finest: number, ground: Extent): SeenTile[] {
+  const [west, south, east, north] = ground;
+  return Array.from({ length: finest + 1 }, (_, level) => squaresOver(level, ground)).flat().flatMap((square) => {
+    const tile = TILES.get(square);
+    return tile ? [{ ...tile, hiders: squaresOver(tile.level + 1, [Math.max(west, tile.west), Math.max(south, tile.north - tile.units), Math.min(east, tile.west + tile.units), Math.min(north, tile.north)]) }] : [];
+  });
+}
 
 /** Leaves out of a view's tiles, coarse to fine, those that finer ones hide. `full` tells which of them cover all of their square. */
-export function unhidden<Shown extends Tile>(tiles: readonly Shown[], [west, south, east, north]: Extent, full: (tile: Shown) => boolean): Shown[] {
-  const covered = new Set<string>();
-  return [...tiles].reverse().filter((tile) => {
-    const seen: Extent = [Math.max(west, tile.west), Math.max(south, tile.north - tile.units), Math.min(east, tile.west + tile.units), Math.min(north, tile.north)];
-    const hidden = squaresOver(tile.level + 1, seen).every((key) => covered.has(key));
-    if (hidden || full(tile)) covered.add(tile.key);
+export function unhidden<Shown extends Readonly<{ tile: SeenTile }>>(shown: readonly Shown[], full: (each: Shown) => boolean): Shown[] {
+  const covered = new Set<number>();
+  return [...shown].reverse().filter((each) => {
+    const hidden = each.tile.hiders.every((square) => covered.has(square));
+    if (hidden || full(each)) covered.add(each.tile.square);
     return !hidden;
   }).reverse();
 }

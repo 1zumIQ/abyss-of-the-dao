@@ -1,6 +1,6 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { levelOf } from '../art/index';
-import type { Window } from '../art/motion';
+import type { Window } from '../art/ground';
 
 /** Where the reader looks: the middle of the stage in 亿里, and CSS pixels per 亿里. */
 export type View = Readonly<{ east: number; north: number; scale: number }>;
@@ -31,8 +31,8 @@ export type Moment = Readonly<{
   pan: readonly [x: number, y: number];
   /** The place or immortal domain that the reader points at and can choose. */
   pointed: string | null;
-  /** The places that keep their mark where all others are lights. */
-  marked: readonly string[];
+  /** The chosen places, which keep their marks where all others are lights. */
+  chosen: ReadonlySet<string>;
   /** Whether the camera is on a flight, and what it shows is only passed by. */
   passing: boolean;
 }>;
@@ -50,7 +50,8 @@ export function lookAt(view: View, size: Size): Look {
   return {
     ...size, view, scale, level: levelOf(scale),
     ground: groundOf({ ...view, scale }, size),
-    on: ([east, north]) => [(east - view.east) * scale + width / 2, (north - view.north) * scale + height / 2],
+    // Asked for hundreds of spots in a frame, so it takes them without unpacking.
+    on: (spot) => [(spot[0] - view.east) * scale + width / 2, (spot[1] - view.north) * scale + height / 2],
   };
 }
 

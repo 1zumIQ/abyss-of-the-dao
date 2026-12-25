@@ -167,14 +167,13 @@ export function createRecorder(device: Device, rectangle: Mesh) {
       if (still && !resting) steady = false;
       recorded.push({ rests, moves });
       const bare = resting ? BARE[on] : undefined;
-      const through = bare ? [{ pipeline: bare, mesh: rectangle, textures: [], numbers: 0 }, ...rests] : rests;
-      passes.push({ on, moves, resting, rests: through.map((draw) => ({ ...draw, stream: resting ? squares : whole })) });
+      passes.push({ on, moves, resting, rests: bare ? [{ pipeline: bare, mesh: rectangle, textures: [], numbers: 0 }, ...rests] : rests, through: resting ? squares : whole });
     });
     // Where nothing moves by itself, time does not go by either.
     const shown = complete && steady && alike(FRAME_PLACES.length, 0, 0) && recorded.every(({ moves }, index) => repeat(moves, last[index].moves)) && sameStreams();
     last = recorded;
     if (shown) return;
-    complete = device.ready(...passes.flatMap(({ rests, moves }) => [...rests, ...moves]).map(({ pipeline }) => pipeline));
+    complete = passes.every(({ rests, moves }) => [rests, moves].every((draws) => draws.every(({ pipeline }) => device.ready(pipeline))));
     device.submit({ numbers: numbers.filled, streams: streams.filled, areas: squares.length / AREA, steady, passes });
   };
 }

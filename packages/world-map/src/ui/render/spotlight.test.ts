@@ -51,7 +51,7 @@ describe('createSpotlight', () => {
     const shown = pointed.map(([id, seconds]) => {
       const lights: number[] = [];
       const draw = ((call) => { if (call.pipeline === 'spotlight') lights.push((call.numbers as { come: number }).come); }) as Draw;
-      const frame: Frame = { look, now: 0, clock: 100, seconds, pan: [0, 0], pointed: id, marked: [], passing: false };
+      const frame: Frame = { look, now: 0, clock: 100, seconds, pan: [0, 0], pointed: id, chosen: new Set(), passing: false };
       spotlight.paint(draw, frame);
       return lights;
     });

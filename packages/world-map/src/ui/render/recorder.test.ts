@@ -100,12 +100,12 @@ describe('createRecorder', () => {
         }); });
       }
       /** What rests in a frame, by the share of the canvas that it is drawn through. */
-      const through = ({ streams, passes: [{ rests }] }: Recording) => rests.map(({ pipeline, stream = { from: 0, length: 0 } }) => {
+      const shares = ({ streams, passes: [{ rests, through: { from, length } }] }: Recording) => rests.map(({ pipeline }) => {
         let share = 0;
-        for (let at = stream.from; at < stream.from + stream.length; at += 4) share += (streams[at + 2] - streams[at]) * (streams[at + 3] - streams[at + 1]);
+        for (let at = from; at < from + length; at += 4) share += (streams[at + 2] - streams[at]) * (streams[at + 3] - streams[at + 1]);
         return [pipeline, Math.round(share * 30)];
       });
-      expect(recordings.map(through)).toEqual([[['window', 30]], [['bareMaps', 1], ['window', 1]]]);
+      expect(recordings.map(shares)).toEqual([[['window', 30]], [['bareMaps', 1], ['window', 1]]]);
     });
   });
 

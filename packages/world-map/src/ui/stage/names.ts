@@ -1,7 +1,7 @@
 import { WANDERER } from '@daoyuan/world-map/atlas';
 import { LAND_NAMES, markOf } from '../art/sites';
 import { markedness } from '../life/atmosphere';
-import { smooth } from '../life/living';
+import { clamp, smooth } from '../math';
 import type { View } from '../render/look';
 import type { Camera } from './camera';
 import { MARK, meets, nameOffset, placeNames, type Box, type Size } from './labels';
@@ -14,6 +14,8 @@ const RESTS_AFTER = 260;
 const CLOSE_FROM = 0.85;
 /** How far beyond the stage a mark is still moved along, in CSS pixels. */
 const BEYOND = { x: 60, y: 40 };
+/** Steps of a CSS pixel in which marks move. */
+const STEPS = 8;
 /** Width of a land, in 亿里, by which its name is measured. */
 const LAND_WIDTH = 3000;
 /** The smallest a land's name gets, in CSS pixels, and the least of its opacity at which it reads. */
@@ -25,12 +27,12 @@ const MINIMAP_MARKS_FROM = 0.05;
 /** A mark without a name is a point this large, in CSS pixels; it hides where it would touch a named one or its name. */
 const POINT = { width: 5, height: 5 };
 
-const isChosen = (element: HTMLElement) => element.getAttribute('aria-pressed') === 'true';
-/** The marks that are always named: the chosen one, and what the reader points at or has come to with the keyboard. */
-const ACTIVE = '[aria-pressed="true"], [data-pointed], :focus-visible';
-const between = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+/** What the page knows of the locations: how many live at each, and which are chosen. */
+export type Choice = Readonly<{ people: ReadonlyMap<string, number>; chosen: ReadonlySet<string> }>;
 
 export type Names = Readonly<{
+  /** The chosen places are always named and marked. After them come those where most of the characters live. */
+  heed(choice: Choice): void;
   /** Keeps every name and mark where the camera shows its spot. Only over a painting, which has lights, do the marks step back from afar. */
   place(now: number, clock: number, movedAt: number, painted: boolean): void;
   /** Measures the names anew: the stage, or what lies over it, has changed. */
@@ -39,8 +41,6 @@ export type Names = Readonly<{
   point(id: string | null): void;
   /** Whether the view is far enough away for the lands to be named, which outgrow the stage when it comes closer. */
   readonly far: boolean;
-  /** The places whose marks stay when the others step back for the lights: the chosen ones. */
-  readonly marked: readonly string[];
 }>;
 
 /**
@@ -73,7 +73,7 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
   let [placedAt, close] = [0, false];
   /** How far the marks have come out of the lights. */
   let nearness: number | undefined;
-  let chosen: readonly string[] = [];
+  let { people, chosen }: Choice = { people: new Map(), chosen: new Set() };
   /** The view that everything was last placed in. */
   let placedIn: View | null = null;
   let pointed: HTMLElement | undefined;
@@ -84,30 +84,30 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
     for (const { name } of marks) measure(name);
   }
 
+  /** The marks that are always named: the chosen one, and what the reader points at or has come to with the keyboard. */
+  const active = ({ id, element }: typeof marks[number]) => chosen.has(id) || element === pointed || element.matches(':focus-visible');
   /** No name stands under the inscription. */
-  const untold = (x: number, y: number) => !tale || Math.abs(x - tale.x) * 2 > tale.width || Math.abs(y - tale.y) * 2 > tale.height;
+  const untold = (x: number, y: number) => !tale || !meets({ x, y, width: 0, height: 0 }, tale);
   /** Moves a land's name to the left of a tool it would run under. */
-  const clearOfTools = (x: number, y: number, { width, height }: Size) => tools.reduce((free, tool) => (
-    Math.abs(y - tool.y) * 2 < height + tool.height && Math.abs(free - tool.x) * 2 < width + tool.width ? tool.x - (tool.width + width) / 2 : free
-  ), x);
+  const clearOfTools = (x: number, y: number, size: Size) => tools.reduce((free, tool) => (meets({ x: free, y, ...size }, tool) ? tool.x - (tool.width + size.width) / 2 : free), x);
 
   /** How much shows of the lands' names. They fade as a land outgrows the stage and its places take over. */
   function opacityOfLands() {
     const width = LAND_WIDTH * camera.view.scale;
-    return between((1.25 - width / Math.max(camera.size.width, 480)) / 0.45, 0, 1) * between((width - 50) / 40, 0, 1);
+    return clamp((1.25 - width / Math.max(camera.size.width, 480)) / 0.45) * clamp((width - 50) / 40);
   }
 
   function moveLands(): readonly Box[] {
     const { view, size } = camera;
     // From far away a land's name shrinks with its land, down to a size that still reads.
-    const shrink = between((LAND_WIDTH * view.scale * 0.66) / Math.max(1, measure(lands[0].element).width), leastShrink, 1);
+    const shrink = clamp((LAND_WIDTH * view.scale * 0.66) / Math.max(1, measure(lands[0].element).width), leastShrink, 1);
     const opacity = opacityOfLands();
     return lands.flatMap(({ element, at }) => {
       const box = measure(element);
       const [painted, paintedY] = camera.at(at);
       // A name whose spot is in sight is never cut off.
-      const y = between(paintedY, box.height * shrink / 2, size.height - box.height * shrink / 2);
-      const x = clearOfTools(between(painted, box.width * shrink / 2, size.width - box.width * shrink / 2), y, box);
+      const y = clamp(paintedY, box.height * shrink / 2, size.height - box.height * shrink / 2);
+      const x = clearOfTools(clamp(painted, box.width * shrink / 2, size.width - box.width * shrink / 2), y, box);
       const shown = opacity > LEAST_OPACITY && painted > 0 && painted < size.width && paintedY > 0 && paintedY < size.height && untold(x, y);
       element.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${shrink})`;
       element.style.opacity = String(opacity);
@@ -116,12 +116,12 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
     });
   }
 
-  /** Moves a mark to where the camera shows its spot. */
+  /** Moves a mark to where the camera shows its spot, in steps that nobody sees: 天机阁 drifts by far less in a frame, and the page would work out its styles for each of them. */
   function follow({ id, element }: typeof marks[number], clock: number) {
     const at = markOf(id, clock);
     if (!at) return null;
     const [x, y] = camera.at(at);
-    element.style.transform = `translate(${x}px, ${y}px)`;
+    element.style.transform = `translate(${Math.round(x * STEPS) / STEPS}px, ${Math.round(y * STEPS) / STEPS}px)`;
     return { x, y };
   }
 
@@ -134,13 +134,17 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
       const { x, y } = spot;
       const inside = x > -BEYOND.x && y > -BEYOND.y && x < size.width + BEYOND.x && y < size.height + BEYOND.y
         // On its way to a new size the stage takes the chosen mark past the inscription, which is not to be seen yet.
-        && (untold(x, y) || (camera.growing && isChosen(mark.element))) && (!sparse || mark.element.matches(ACTIVE));
+        && (untold(x, y) || (camera.growing && chosen.has(mark.id))) && (!sparse || active(mark));
       mark.element.toggleAttribute('data-away', !inside);
       return inside ? [{ ...mark, x, y, ...measure(mark.name) }] : [];
     });
   }
 
   return {
+    heed(choice) {
+      ({ people, chosen } = choice);
+      placedAt = 0;
+    },
     place(now, clock, movedAt, painted) {
       // In a view that rests the names are only looked at now and then: a page whose elements stay is not laid out again.
       if (camera.view === placedIn && now - placedAt < LABELS_EVERY_MS) {
@@ -164,10 +168,8 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
       const seen = moveMarks(clock);
       if (now - placedAt < LABELS_EVERY_MS) return;
       placedAt = now;
-      chosen = marks.filter(({ element }) => isChosen(element)).map(({ id }) => id);
-      // The chosen place comes first, then those where most of the characters live.
-      const weight = ({ element }: typeof seen[number]) => (isChosen(element) ? Infinity : Number(element.dataset.people));
-      const marked = seen.sort((a, b) => weight(b) - weight(a) || 0).map(({ element, ...mark }) => ({ ...mark, always: element.matches(ACTIVE) }));
+      const weight = ({ id }: typeof seen[number]) => (chosen.has(id) ? Infinity : people.get(id) ?? 0);
+      const marked = seen.sort((a, b) => weight(b) - weight(a) || 0).map((mark) => ({ ...mark, always: active(mark) }));
       slots = placeNames(marked, [...tools, ...tale ? [tale] : [], ...reserved], { previous: slots, moving: now - movedAt < RESTS_AFTER, stage: camera.size });
       const taken = marked.flatMap(({ id, x, y, width, height }): Box[] => {
         const slot = slots.get(id) ?? null;
@@ -179,7 +181,7 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
         element.toggleAttribute('data-covered', slot === null && taken.some((other) => meets({ x, y, ...POINT }, other)));
         if (slot === null || !name) continue;
         const offset = nameOffset(slot, width);
-        const push = isChosen(element) ? CHOSEN_GAP[mini ? 'mini' : 'full'] : 0;
+        const push = chosen.has(id) ? CHOSEN_GAP[mini ? 'mini' : 'full'] : 0;
         element.style.setProperty('--dx', `${offset + Math.sign(offset) * push}px`);
       }
     },
@@ -197,6 +199,5 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
       placedAt = 0;
     },
     get far() { return opacityOfLands() > LEAST_OPACITY; },
-    get marked() { return chosen; },
   };
 }

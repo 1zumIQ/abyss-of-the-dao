@@ -3,10 +3,10 @@
 import dynamic from 'next/dynamic';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { Map as MapIcon, RotateCcw } from 'lucide-react';
-import { characterAffiliations } from '@daoyuan/content/character/domain';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { useModalPageScrollLock } from '@daoyuan/modal/frame';
 import type { MapSize, WorldMapProps } from '@daoyuan/world-map/ui';
+import { onMap } from '@/features/gallery/filter-characters';
 import type { GalleryCharacter } from '@/features/gallery/gallery';
 import { messages as mapMessages } from '@daoyuan/world-map/ui/messages';
 import { messages } from './messages';
@@ -64,10 +64,7 @@ export function GalleryMap({ size, onSizeChange, characters, placeNames, ...choi
   const mapText = useTranslations(mapMessages);
   const open = useRef<HTMLButtonElement>(null);
   const lastSize = useRef(size);
-  const placed = useMemo(
-    () => characters.map((character) => ({ name: character.name, affiliations: characterAffiliations(character) })),
-    [characters],
-  );
+  const placed = useMemo(() => characters.map(onMap), [characters]);
   const chosen = choice.selected.size > 0;
   const places = placeNames.join(t('listSeparator'));
 

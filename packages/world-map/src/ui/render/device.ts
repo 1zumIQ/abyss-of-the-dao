@@ -56,10 +56,13 @@ export type Recording = Readonly<{
   steady: boolean;
   passes: readonly RecordedPass[];
 }>;
+/** A part of the streams. */
+export type Stream = Readonly<{ from: number; length: number }>;
 export type RecordedPass = Readonly<{
   on: TargetName;
-  /** What rests, drawn through the areas in which it has to be painted, and what is drawn over it. */
+  /** What rests, all of it drawn `through` the areas in which it has to be painted, and what is drawn over it. */
   rests: readonly RecordedDraw[];
+  through: Stream;
   moves: readonly RecordedDraw[];
   /** Whether what rests is as it was in the last frame. Then the target keeps what it shows but for the areas, and all of it where there are none. */
   resting: boolean;
@@ -71,7 +74,7 @@ export type RecordedDraw = Readonly<{
   textures: readonly Texture[];
   /** Where its own numbers begin. */
   numbers: number;
-  stream?: Readonly<{ from: number; length: number }>;
+  stream?: Stream;
   /** How many of a mesh's instances to draw; all of them unless told. */
   count?: number;
 }>;

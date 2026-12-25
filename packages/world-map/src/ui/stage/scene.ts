@@ -2,16 +2,17 @@ import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner } from '@daoyuan/effect-kit/run';
 import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
 import { WANDERER, type Extent } from '@daoyuan/world-map/atlas';
+import { around } from '../art/ground';
 import { PAINTED, wandererAt } from '../art/sites';
 import type { Graphics } from '../render/device';
 import { createPainting, type Painting } from '../render/painting';
 import { groundOf, type View } from '../render/look';
-import { around, boundsOf, landAt, paintedAt } from './bounds';
+import { boundsOf, landAt, paintedAt } from './bounds';
 import { createCamera, HEAVEN, sameSize, WORLD, type Mount } from './camera';
 import { listenToGestures } from './gestures';
 import type { Size } from './labels';
-import { createNames } from './names';
-import { atRest, overlaysOf, sizeOf, type Overlays } from './overlays';
+import { createNames, type Choice } from './names';
+import { atRest, overlaysOf, pointOn, sizeOf, type Overlays } from './overlays';
 
 /** At rest the effects keep this time between frames: every frame of an ordinary display, every other one of a fast display. A still map only looks for new tiles. */
 const [RESTING_MS, STILL_MS] = [13, 200];
@@ -43,6 +44,8 @@ function mountOf({ mini, tale }: Overlays, { width, height }: Size): Mount {
 export type Sight = Readonly<{ nearness: number; ground: Extent }>;
 
 export type Scene = Readonly<{
+  /** Hears who lives where and what is chosen, whenever that changes. */
+  heed(choice: Choice): void;
   /** Flies to a location, or to the whole mortal world. */
   visit(id: string | null): void;
   /** Goes along with the stage as it sets out for a new size, and shows the same ground there. */
@@ -53,7 +56,7 @@ export type Scene = Readonly<{
   zoom(factor: number): void;
   /** Zooms at once to a nearness between 0 and 1. */
   approach(nearness: number): void;
-  /** What the picture shows at a point of the stage, in CSS pixels from its corner: a place, or the land around it as long as that has a name. */
+  /** What the picture shows at a point of the screen: a place, or the land around it as long as that has a name. */
   under(x: number, y: number): string | null;
   /** Answers a reader who points at a location: its name shows, and the light falls on it where it is `open` to be chosen. */
   point(id: string | null, open: boolean): void;
@@ -93,6 +96,7 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
   /** The view that the distance lines were last fitted to. */
   let traced: View | null = null;
   let pointed: string | null = null;
+  let chosen: Choice['chosen'] = new Set();
 
   const pixelsOf = ({ width, height }: Size) => ({ width: Math.max(1, Math.round(width * ratio)), height: Math.max(1, Math.round(height * ratio)), ratio });
   /** The size the canvas was given, in CSS pixels; null while it needs one. */
@@ -155,7 +159,7 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
     const before = drawn ?? camera.view;
     // The camera waits until there is something to see.
     if (ready) camera.step(now, seconds);
-    if (following && !camera.moving) camera.follow(around(...wandererAt(clock), FOLLOWING), 1 - Math.exp(-seconds * 3));
+    if (following && !camera.moving) camera.follow(around([...wandererAt(clock), FOLLOWING]), 1 - Math.exp(-seconds * 3));
     if (camera.growing) {
       camera.grow(sizeOf(stage));
       names.arrange(overlaysOf(stage));
@@ -164,7 +168,7 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
     pan = [pan[0] - (view.east - before.east) * view.scale, pan[1] - (view.north - before.north) * view.scale];
     const { room } = camera;
     if (!sheet || !fits(sheet, room)) sheet = sizeCanvas(room);
-    const shown = painting === null || painting?.draw(viewOnSheet(sheet), { now, seconds, clock, pan, pointed, marked: names.marked, passing: camera.flying }) === true;
+    const shown = painting === null || painting?.draw(viewOnSheet(sheet), { now, seconds, clock, pan, pointed, chosen, passing: camera.flying }) === true;
     if (view !== before && !following) movedAt = now;
     drawn = view;
     const { bound, boundSize } = camera;
@@ -215,10 +219,14 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
     prepare();
   };
   return {
+    heed(choice) {
+      ({ chosen } = choice);
+      names.heed(choice);
+    },
     visit(id) {
       following = id === WANDERER;
       arrange();
-      fly(following ? around(...wandererAt(clock + 2), FOLLOWING) : (id === null ? null : boundsOf(id)) ?? WORLD);
+      fly(following ? around([...wandererAt(clock + 2), FOLLOWING]) : (id === null ? null : boundsOf(id)) ?? WORLD);
     },
     resize: arrange,
     release() {
@@ -239,7 +247,7 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
       camera.approach(nearness);
     },
     under(x, y) {
-      const spot = camera.groundAt(x, y);
+      const spot = camera.groundAt(...pointOn(stage, x, y));
       return paintedAt(spot, clock, camera.view.scale) ?? (names.far ? landAt(spot) : null);
     },
     point,
