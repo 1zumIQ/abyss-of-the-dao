@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Bell } from 'lucide-react';
 
 import { useTranslations } from '@daoyuan/i18n/react';
@@ -15,9 +15,9 @@ import type { NotificationFailureReporting } from './notification-request-error'
 
 /**
  * The account's store, sockets and codecs, which only a signed-in reader needs.
- * It loads on every page of theirs, so a failed load costs the badge, not the page.
+ * It loads on every page of theirs, so a failed load costs the badge until the next open, not the page.
  */
-const AccountNotifications = lazyPart(() => import('./account-notifications'), () => null);
+const AccountNotifications = lazyPart(() => import('./account-notifications'));
 
 type NotificationBellProps = Readonly<{
   className?: string;
@@ -130,21 +130,19 @@ export function NotificationProvider({ auth, children, mobileMediaQuery = '(max-
     <NotificationContext value={context}>
       {children}
       {scope ? (
-        <Suspense fallback={null}>
-          <AccountNotifications
-            key={scope}
-            auth={auth}
-            reporting={reporting}
-            open={current.open}
-            detailId={current.detailId}
-            surface={current.surface}
-            anchor={current.anchor}
-            onCountChange={updateCount}
-            onOpenChange={updateOpen}
-            onDetailChange={updateDetail}
-            onOpenDetail={openDetail}
-          />
-        </Suspense>
+        <AccountNotifications
+          key={scope}
+          auth={auth}
+          reporting={reporting}
+          open={current.open}
+          detailId={current.detailId}
+          surface={current.surface}
+          anchor={current.anchor}
+          onCountChange={updateCount}
+          onOpenChange={updateOpen}
+          onDetailChange={updateDetail}
+          onOpenDetail={openDetail}
+        />
       ) : null}
     </NotificationContext>
   );

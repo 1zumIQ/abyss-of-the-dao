@@ -1,19 +1,11 @@
 'use client';
 
-import { Suspense, useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { RadioGroup } from 'radix-ui';
 import { lazyPart } from '@daoyuan/ui/lazy-part';
 import type { FilterSheetProps } from './filter-sheet-surface';
 
-/** Without its drawer an open sheet would leave the filter state open and nothing on screen. */
-function UnavailableFilterSheet({ open, onOpenChange }: FilterSheetProps) {
-  useEffect(() => {
-    if (open) onOpenChange(false);
-  }, [open, onOpenChange]);
-  return null;
-}
-
-const FilterSheetSurface = lazyPart(() => import('./filter-sheet-surface'), UnavailableFilterSheet);
+const FilterSheetSurface = lazyPart(() => import('./filter-sheet-surface'));
 
 /**
  * Shared mobile filter chrome; each feature owns its controls and selection
@@ -23,7 +15,7 @@ const FilterSheetSurface = lazyPart(() => import('./filter-sheet-surface'), Unav
 export function FilterSheet(props: FilterSheetProps) {
   const [opened, setOpened] = useState(props.open);
   if (props.open && !opened) setOpened(true);
-  return opened ? <Suspense fallback={null}><FilterSheetSurface {...props} /></Suspense> : null;
+  return opened ? <FilterSheetSurface {...props} /> : null;
 }
 
 export function FilterChoiceGroup({ label, options, value, onValueChange, layout = 'grid' }: {
