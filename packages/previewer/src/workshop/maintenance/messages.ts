@@ -1,12 +1,8 @@
 import { defineMessages } from '@daoyuan/i18n/core';
 
-/** Copy for the Settings › Migration section and its lazily loaded content. */
+/** Copy for the lazily loaded content of the Settings › Migration section. */
 export const tavernMigrationMessages = defineMessages({
   en: {
-    label: 'Migration',
-    eyebrow: 'Tavern',
-    title: 'Management',
-    loading: 'Loading…',
     'view.installations': 'Extensions',
     'view.doctor': 'Repair',
     'view.migrate': 'Migrate',
@@ -170,10 +166,6 @@ export const tavernMigrationMessages = defineMessages({
     'migrate.review': 'Open Local preview',
   },
   zh: {
-    label: '迁移',
-    eyebrow: '酒馆',
-    title: '管理',
-    loading: '加载中…',
     'view.installations': '扩展',
     'view.doctor': '修复',
     'view.migrate': '迁移',
