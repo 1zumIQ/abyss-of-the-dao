@@ -2345,6 +2345,12 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(document.querySelector('dao-modal-frame')).toBeNull();
   });
 
+  it('gives each term its own styles where the browser shares no stylesheet', async () => {
+    await installWidget();
+    const term = document.querySelector<HTMLElement>('dao-term')!;
+    expect(term.shadowRoot!.querySelectorAll('style')).toHaveLength(1);
+  });
+
   it('restores focus to the activating term when a popover closes with Escape', async () => {
     await installWidget();
 

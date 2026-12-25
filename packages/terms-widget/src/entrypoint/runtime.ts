@@ -273,6 +273,86 @@ sealTrustedEmbedOrigins(runtimeTrustedEmbedOrigins(RUNTIME_MODULE_ORIGIN));
 const hostThemeObserver: HostThemeObserver = getHostThemeObserver();
 hostThemeObserver.subscribe(applyHostThemeToWidgetSurfaces);
 
+const TERM_STYLES = `
+  :host {
+    --dao-term-character-decoration: rgba(228, 200, 120, 0.56);
+    --dao-term-character-decoration-hover: rgba(228, 200, 120, 0.9);
+    --dao-term-character-focus: var(--ring, rgba(228, 200, 120, 0.5));
+    --dao-term-lore-decoration: rgba(121, 205, 193, 0.64);
+    --dao-term-lore-decoration-hover: rgba(158, 216, 207, 0.95);
+    --dao-term-decoration-color: var(--dao-term-lore-decoration);
+    --dao-term-decoration-style: dotted;
+    --dao-term-focus: rgba(121, 205, 193, 0.6);
+    --dao-term-hover-bg: rgba(121, 205, 193, 0.1);
+    --dao-term-hover-decoration-color: var(--dao-term-lore-decoration-hover);
+    --dao-term-font: inherit;
+    display: inline;
+    font: var(--dao-term-font);
+    text-indent: 0;
+  }
+
+  :host([data-term-kind="character"]) {
+    --dao-term-decoration-color: var(--dao-term-character-decoration);
+    --dao-term-decoration-style: solid;
+    --dao-term-focus: var(--dao-term-character-focus);
+    --dao-term-hover-bg: rgba(228, 200, 120, 0.08);
+    --dao-term-hover-decoration-color: var(--dao-term-character-decoration-hover);
+  }
+
+  :host([data-term-kind="lore"]) {
+    --dao-term-decoration-color: var(--dao-term-lore-decoration);
+    --dao-term-decoration-style: dotted;
+    --dao-term-focus: rgba(121, 205, 193, 0.6);
+    --dao-term-hover-bg: rgba(121, 205, 193, 0.1);
+    --dao-term-hover-decoration-color: var(--dao-term-lore-decoration-hover);
+  }
+
+  button {
+    all: unset;
+    border-radius: 0.125rem;
+    cursor: pointer;
+    display: inline;
+    font: inherit;
+    line-height: inherit;
+    text-indent: 0;
+    text-decoration: underline;
+    text-decoration-color: var(--dao-term-decoration-color);
+    text-decoration-style: var(--dao-term-decoration-style);
+    text-decoration-thickness: 0.09375rem;
+    text-underline-offset: 0.125rem;
+    transition: background-color 140ms ease, text-decoration-color 140ms ease;
+  }
+
+  button:hover {
+    background-color: var(--dao-term-hover-bg);
+    text-decoration-color: var(--dao-term-hover-decoration-color);
+  }
+
+  button:focus-visible {
+    outline: 0.125rem solid var(--dao-term-focus);
+    outline-offset: 0.0625rem;
+  }
+`;
+const TERM_BUTTON = '<button type="button" aria-haspopup="dialog"><slot></slot></button>';
+
+type TermShadowParts = Readonly<{ template: HTMLTemplateElement; styleSheets?: CSSStyleSheet[] }>;
+
+/** Every term's shadow content, parsed once: a page can hold thousands of terms. */
+let termShadowParts: TermShadowParts | undefined;
+
+function createTermShadowParts(): TermShadowParts {
+  const template = document.createElement('template');
+  if (!('adoptedStyleSheets' in ShadowRoot.prototype)) {
+    // Safari before 16.4 shares no stylesheet, so each term carries its own.
+    template.innerHTML = `<style>${TERM_STYLES}</style>${TERM_BUTTON}`;
+    return { template };
+  }
+  template.innerHTML = TERM_BUTTON;
+  const styleSheet = new CSSStyleSheet();
+  styleSheet.replaceSync(TERM_STYLES);
+  return { template, styleSheets: [styleSheet] };
+}
+
 class DaoTermElement extends HTMLElement {
   constructor() {
     super();
@@ -314,69 +394,15 @@ class DaoTermElement extends HTMLElement {
     }
 
     // Light DOM holds the lifted host region; shadow chrome is a slotted button proxy.
-    this.shadowRoot.innerHTML = `<style>
-        :host {
-          --dao-term-character-decoration: rgba(228, 200, 120, 0.56);
-          --dao-term-character-decoration-hover: rgba(228, 200, 120, 0.9);
-          --dao-term-character-focus: var(--ring, rgba(228, 200, 120, 0.5));
-          --dao-term-lore-decoration: rgba(121, 205, 193, 0.64);
-          --dao-term-lore-decoration-hover: rgba(158, 216, 207, 0.95);
-          --dao-term-decoration-color: var(--dao-term-lore-decoration);
-          --dao-term-decoration-style: dotted;
-          --dao-term-focus: rgba(121, 205, 193, 0.6);
-          --dao-term-hover-bg: rgba(121, 205, 193, 0.1);
-          --dao-term-hover-decoration-color: var(--dao-term-lore-decoration-hover);
-          --dao-term-font: inherit;
-          display: inline;
-          font: var(--dao-term-font);
-          text-indent: 0;
-        }
-
-        :host([data-term-kind="character"]) {
-          --dao-term-decoration-color: var(--dao-term-character-decoration);
-          --dao-term-decoration-style: solid;
-          --dao-term-focus: var(--dao-term-character-focus);
-          --dao-term-hover-bg: rgba(228, 200, 120, 0.08);
-          --dao-term-hover-decoration-color: var(--dao-term-character-decoration-hover);
-        }
-
-        :host([data-term-kind="lore"]) {
-          --dao-term-decoration-color: var(--dao-term-lore-decoration);
-          --dao-term-decoration-style: dotted;
-          --dao-term-focus: rgba(121, 205, 193, 0.6);
-          --dao-term-hover-bg: rgba(121, 205, 193, 0.1);
-          --dao-term-hover-decoration-color: var(--dao-term-lore-decoration-hover);
-        }
-
-        button {
-          all: unset;
-          border-radius: 0.125rem;
-          cursor: pointer;
-          display: inline;
-          font: inherit;
-          line-height: inherit;
-          text-indent: 0;
-          text-decoration: underline;
-          text-decoration-color: var(--dao-term-decoration-color);
-          text-decoration-style: var(--dao-term-decoration-style);
-          text-decoration-thickness: 0.09375rem;
-          text-underline-offset: 0.125rem;
-          transition: background-color 140ms ease, text-decoration-color 140ms ease;
-        }
-
-        button:hover {
-          background-color: var(--dao-term-hover-bg);
-          text-decoration-color: var(--dao-term-hover-decoration-color);
-        }
-
-        button:focus-visible {
-          outline: 0.125rem solid var(--dao-term-focus);
-          outline-offset: 0.0625rem;
-        }
-      </style><button type="button" aria-haspopup="dialog"><slot></slot></button>`;
-
-    const slot = this.shadowRoot.querySelector('slot');
-    slot?.addEventListener('slotchange', this.handleSlotChange);
+    // A re-inserted term keeps its button, and with it the focus.
+    if (!this.shadowRoot.querySelector('button')) {
+      const { template, styleSheets } = termShadowParts ??= createTermShadowParts();
+      this.shadowRoot.append(document.importNode(template.content, true));
+      if (styleSheets) {
+        this.shadowRoot.adoptedStyleSheets = styleSheets;
+      }
+      this.shadowRoot.querySelector('slot')?.addEventListener('slotchange', this.handleSlotChange);
+    }
     this.syncAccessibilityLabel();
   }
 
