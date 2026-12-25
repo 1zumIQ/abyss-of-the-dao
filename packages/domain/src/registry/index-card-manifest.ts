@@ -91,7 +91,11 @@ export const registryCardManifestSchema = registryCardManifestSchemaV4.extend({
 });
 export const registryCardManifestSchemaV7 = z.union([registryCardManifestSchema, cardManifestDataSchemaV2]);
 
-/** Read only the requested card from an already authenticated Index. */
+/**
+ * Reads only the requested card from authenticated Index wire data, where a
+ * historical card is compact. A decoded `RegistryIndex` already holds expanded
+ * manifests, which these schemas refuse; look the card up there instead.
+ */
 export function selectedRegistryCardManifest(
   index: Readonly<{ schemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7; cardManifests: readonly unknown[] }>,
   coreVersion: string,

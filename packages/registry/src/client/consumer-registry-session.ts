@@ -60,7 +60,6 @@ import {
   WorkshopRegistrySnapshotUnavailableError,
 } from '@daoyuan/domain/registry/consumer-failure';
 import { REGISTRY_DISCOVERY_PATH_V1 } from '@daoyuan/domain/registry/authority';
-import { selectedRegistryCardManifest } from '@daoyuan/domain/registry/card-manifest';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 const MAXIMUM_EXPIRY_TIMER_DELAY_MILLISECONDS = 2_147_483_647;
@@ -186,7 +185,9 @@ implements WorkshopConsumerRegistrySessionPort {
   );
 
   readonly cardManifest = (coreVersion: string): Promise<PublishedCardManifest | null> => (
-    this.#readPinned(({ handle }) => selectedRegistryCardManifest(handle.index, coreVersion) ?? null)
+    this.#readPinned(({ handle }) => (
+      handle.index.cardManifests.find((card) => card.coreVersion === coreVersion) ?? null
+    ))
   );
 
   /** Reads the pinned snapshot for the preview or a reset; an expired one is refused. */
