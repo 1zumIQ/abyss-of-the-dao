@@ -146,6 +146,7 @@
     "eslint": "catalog:",
     "fast-check": "catalog:",
     "jsdom": "catalog:",
+    "oxc-transform-react": "catalog:",
     "swr": "catalog:",
     "tailwindcss": "catalog:",
     "tsrs": "catalog:",

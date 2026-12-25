@@ -12,6 +12,7 @@ import { useHeaderSidebarToggle } from '@daoyuan/workshop-client/shell/HeaderAct
 import {
   ConfigurationWorkbench,
   type ConfigurationEmptyCanvasFile,
+  type ConfigurationRailToggle,
   type ConfigurationWorkbenchPhoneControls,
 } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
 import { ConfigurationCommandBar, useConfigurationVerdict } from '@daoyuan/previewer/ui/components/ConfigurationCommandBar';
@@ -190,6 +191,12 @@ function PhoneChrome({
   );
 }
 
+/** One collapse control: the top bar's leading toggle opens and collapses the Browse rail. */
+function HeaderRailToggle(control: ConfigurationRailToggle) {
+  useHeaderSidebarToggle(control);
+  return null;
+}
+
 /**
  * The configuration workbench as the page draws it: on the desktop a 56px command bar over the browse rail, the
  * folded overview map and the inspector; on a phone the map fills the page, the shell's status line carries the
@@ -220,7 +227,7 @@ export function ConfigurationPageWorkbench({
   return (
     <ConfigurationWorkbench
       {...session}
-      useRailToggle={useHeaderSidebarToggle}
+      railToggle={HeaderRailToggle}
       checksActions={phoneChecksAction ?? actions}
       commandBar={({ openChecks }) => (
         <ConfigurationCommandBar
