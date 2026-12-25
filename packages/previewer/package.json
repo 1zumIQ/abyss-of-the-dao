@@ -46,6 +46,7 @@
     "./ui/workspace-messages": "./src/ui/workspace-messages.ts",
     "./view-model": "./src/view-model/index.ts",
     "./view-model/empty-projection": "./src/view-model/empty-projection.ts",
+    "./view-model/overlay-summary": "./src/view-model/overlay-summary.ts",
     "./view-model/package-update": "./src/view-model/package-update.ts",
     "./worker/detail-protocol": "./src/worker/detail-protocol.ts",
     "./worker/direct-wasm-resolver-kernel": "./src/worker/direct-wasm-resolver-kernel.ts",

@@ -50,8 +50,11 @@ export function workshopCloudflareClientBoundaries(): Plugin {
         }, id => (
           packages.some(name => isBundledPackage(id, name))
           || (route === 'configurations/page.tsx' && id.includes('/workshop-dymod/transport-verifier'))
-          // The directory's Preview dock loads its configuration workbench only when it opens.
-          || (route === 'page.tsx' && id.includes('/previewer/src/workshop/panel/PreviewDockWorkbench'))
+          // The directory's Preview dock loads its configuration workbench and model only when it needs them.
+          || (route === 'page.tsx' && (
+            id.includes('/previewer/src/workshop/panel/PreviewDockWorkbench')
+            || id.includes('/previewer/src/view-model/contracts')
+          ))
         ));
         if (forbidden) throw new Error(`Workshop ${route} initial JS contains deferred code: ${forbidden}`);
       }

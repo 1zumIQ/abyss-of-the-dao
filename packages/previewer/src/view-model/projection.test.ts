@@ -24,7 +24,7 @@ import {
 
 import { createLocalPreviewInteractionReader } from './interaction';
 import { localPreviewProjectionSchemaV1 } from './contracts';
-import { localPreviewOverlayCopyStateV1 } from './diagnostic-overlay';
+import { localPreviewOverlayCopyStateV1 } from './overlay-summary';
 import { createLocalPreviewProjectionV1 } from './projection';
 
 const CORE_ID = 'daoyuan.core';

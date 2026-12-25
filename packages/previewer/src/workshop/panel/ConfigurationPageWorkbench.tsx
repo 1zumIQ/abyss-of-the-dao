@@ -15,7 +15,8 @@ import {
   type ConfigurationWorkbenchPhoneControls,
 } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
 import { ConfigurationCommandBar, useConfigurationVerdict } from '@daoyuan/previewer/ui/components/ConfigurationCommandBar';
-import { type ConfigurationSurface, configurationChecksSummary, localPreviewOverlayToneV1 } from '@daoyuan/previewer/view-model';
+import { type ConfigurationSurface, configurationChecksSummary } from '@daoyuan/previewer/view-model';
+import { localPreviewOverlayToneV1 } from '@daoyuan/previewer/view-model/overlay-summary';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import {
   MobileShellChrome,
