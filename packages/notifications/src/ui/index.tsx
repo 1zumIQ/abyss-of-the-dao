@@ -1,29 +1,23 @@
 'use client';
 
-import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Bell } from 'lucide-react';
 
-import { selectMessage } from '@daoyuan/i18n/core';
-import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
+import { lazyPart } from '@daoyuan/ui/lazy-part';
 import type { MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';
-import { useToast } from '@daoyuan/ui/toast';
 
-import { useNotifications, type NotificationFailureReporting, type NotificationsClient } from './use-notifications';
+import type { NotificationAuth, NotificationSurfaceKind } from './account-notifications';
 import { notificationMessages } from './messages';
-import { NotificationFailureReportingContext } from './request-failure';
+import type { NotificationFailureReporting } from './notification-request-error';
 
-const NotificationSurface = lazy(() => import('./notification-surface'));
-
-type NotificationAuth = Readonly<{
-  loading: boolean;
-  /** Browser cache authority only; never sent as a recipient or credential. */
-  scope: string | null;
-  onRequireLogin(): void;
-  /** Clear the app's stale login authority so reauthentication can establish a new scope. */
-  onSessionExpired(): void;
-}>;
+/**
+ * The account's store, sockets and codecs, which only a signed-in reader needs.
+ * It loads on every page of theirs, so a failed load costs the badge, not the page.
+ */
+const AccountNotifications = lazyPart(() => import('./account-notifications'), () => null);
 
 type NotificationBellProps = Readonly<{
   className?: string;
@@ -37,8 +31,6 @@ type NotificationProviderProps = Readonly<{
   /** The app's browser reporter for unexpected request failures. */
   reporting?: NotificationFailureReporting;
 }>;
-
-type NotificationSurfaceKind = 'desktop' | 'mobile';
 
 type OpenNotificationCenterOptions = Readonly<{
   surface: NotificationSurfaceKind;
@@ -71,93 +63,6 @@ type CenterView = Readonly<{
 
 function closedView(scope: string | null, surface: NotificationSurfaceKind = 'desktop'): CenterView {
   return { scope, open: false, detailId: null, unreadCount: 0, surface, anchor: null };
-}
-
-type NotificationSessionProps = Readonly<{
-  auth: NotificationAuth;
-  reporting?: NotificationFailureReporting;
-  open: boolean;
-  detailId: string | null;
-  surface: NotificationSurfaceKind;
-  anchor: HTMLButtonElement | null;
-  onCountChange(count: number): void;
-  onOpenChange(open: boolean): void;
-  onDetailChange(id: string | null): void;
-  onOpenDetail(id: string): void;
-}>;
-
-/** Toast at most two arrivals individually; a count-free summary covers the rest. */
-const MAX_ARRIVAL_TOASTS = 2;
-const ARRIVAL_TOAST_DURATION_MS = 5_000;
-
-/** Only live arrivals toast; anything that landed while disconnected just shows on the badge. */
-function useArrivalToasts(client: NotificationsClient, open: boolean, onOpenDetail: (id: string) => void) {
-  const { showToast } = useToast();
-  const { subscribeArrivals } = client;
-  // Read through refs so changing identities cannot drop a subscription.
-  const openRef = useRef(open);
-  const openDetailRef = useRef(onOpenDetail);
-  useLayoutEffect(() => {
-    openRef.current = open;
-    openDetailRef.current = onOpenDetail;
-  });
-
-  useEffect(() => subscribeArrivals((arrivals) => {
-    if (openRef.current) return;
-    for (const item of arrivals.slice(0, MAX_ARRIVAL_TOASTS)) {
-      showToast({
-        message: item.title,
-        description: <>
-          <LocalizedMessage message={selectMessage(notificationMessages, item.audience === 'global' ? 'global' : 'personal')} />
-          {item.pollCount > 0 ? <> · <LocalizedMessage message={selectMessage(notificationMessages, item.currentStage === 1 ? 'active' : 'ended')} /></> : null}
-        </>,
-        duration: ARRIVAL_TOAST_DURATION_MS,
-        action: { label: <LocalizedMessage message={selectMessage(notificationMessages, 'view')} />, onClick: () => openDetailRef.current(item.id) },
-      });
-    }
-    if (arrivals.length > MAX_ARRIVAL_TOASTS) showToast({ message: <LocalizedMessage message={selectMessage(notificationMessages, 'moreNewNotifications')} /> });
-  }), [subscribeArrivals, showToast]);
-}
-
-function AccountNotifications({ auth, reporting, open, detailId, surface, anchor, onCountChange, onOpenChange, onDetailChange, onOpenDetail }: NotificationSessionProps) {
-  const client = useNotifications(auth.scope!, open ? detailId : null, open && detailId === null, reporting);
-  const reportSessionExpired = useEffectEvent(() => auth.onSessionExpired());
-  const [everOpened, setEverOpened] = useState(open);
-  const displayedRef = useRef(open);
-
-  useArrivalToasts(client, open, onOpenDetail);
-
-  useEffect(() => {
-    if (client.authRejected) reportSessionExpired();
-  }, [client.authRejected]);
-  useEffect(() => { onCountChange(client.unreadCount); }, [client.unreadCount, onCountChange]);
-  useEffect(() => { if (open) setEverOpened(true); }, [open]);
-  // Radix returns focus in a deferred task after unmount; a layout effect keeps
-  // this flag committed before that task can read it.
-  useLayoutEffect(() => { displayedRef.current = open && !client.authRejected; });
-
-  // The surface stays mounted after the first open so exit transitions can play out.
-  return everOpened && !client.authRejected ? (
-    <NotificationFailureReportingContext value={reporting ?? null}>
-      <Suspense fallback={null}>
-        <NotificationSurface
-          client={client}
-          open={open}
-          surface={surface}
-          anchor={anchor}
-          detailId={detailId}
-          onDetailChange={onDetailChange}
-          onOpenChange={onOpenChange}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            // A list↔detail switch unmounts the dialog without dismissing the center.
-            if (displayedRef.current) return;
-            anchor?.focus();
-          }}
-        />
-      </Suspense>
-    </NotificationFailureReportingContext>
-  ) : null;
 }
 
 /** One app-owned provider shares connections, cache and surfaces across shells; toasts come from the app's ToastProvider. */
@@ -225,19 +130,21 @@ export function NotificationProvider({ auth, children, mobileMediaQuery = '(max-
     <NotificationContext value={context}>
       {children}
       {scope ? (
-        <AccountNotifications
-          key={scope}
-          auth={auth}
-          reporting={reporting}
-          open={current.open}
-          detailId={current.detailId}
-          surface={current.surface}
-          anchor={current.anchor}
-          onCountChange={updateCount}
-          onOpenChange={updateOpen}
-          onDetailChange={updateDetail}
-          onOpenDetail={openDetail}
-        />
+        <Suspense fallback={null}>
+          <AccountNotifications
+            key={scope}
+            auth={auth}
+            reporting={reporting}
+            open={current.open}
+            detailId={current.detailId}
+            surface={current.surface}
+            anchor={current.anchor}
+            onCountChange={updateCount}
+            onOpenChange={updateOpen}
+            onDetailChange={updateDetail}
+            onOpenDetail={openDetail}
+          />
+        </Suspense>
       ) : null}
     </NotificationContext>
   );
@@ -253,7 +160,7 @@ export type {
   NotificationFailureHandle,
   NotificationFailureReportInput,
   NotificationFailureReporting,
-} from './use-notifications';
+} from './notification-request-error';
 
 /** Unread count for shell chrome such as the mobile collapse-menu badge. */
 export function useNotificationUnreadCount(): number {

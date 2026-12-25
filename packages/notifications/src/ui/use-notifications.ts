@@ -7,13 +7,6 @@ import { useEffectRunner } from '@daoyuan/effect-kit/react';
 import type { NotificationFailureRecorder } from './notification-request-error';
 import { NotificationStore } from './notification-store';
 
-export type {
-  NotificationFailureHandle,
-  NotificationFailureRecorder,
-  NotificationFailureReportInput,
-  NotificationFailureReporting,
-} from './notification-request-error';
-
 /** One store per account: a login switch remounts this hook's owner and closes both sockets. */
 export function useNotifications(
   scope: string,

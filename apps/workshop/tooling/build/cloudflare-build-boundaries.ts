@@ -49,6 +49,8 @@ export function workshopCloudflareClientBoundaries(): Plugin {
           return imported?.type === 'chunk' ? imported : undefined;
         }, id => (
           packages.some(name => isBundledPackage(id, name))
+          // Only a signed-in reader loads the notification store and its codecs.
+          || id.includes('/notifications/src/ui/notification-store')
           || (route === 'configurations/page.tsx' && id.includes('/workshop-dymod/transport-verifier'))
           // The directory's Preview dock loads its configuration workbench only when it opens.
           || (route === 'page.tsx' && id.includes('/previewer/src/workshop/panel/PreviewDockWorkbench'))

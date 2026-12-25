@@ -119,6 +119,7 @@ export default {
     'ui.help-hint': ['i18n.react', 'ui.help-hint-styles', 'ui.messages', 'ui.tooltip'],
     'ui.code-block': ['effect-kit.ports', 'effect-kit.react', 'effect-kit.run', 'i18n.react', 'ui.button', 'ui.clipboard', 'ui.cn', 'ui.messages'],
     'ui.changing-count': ['ui.cn'],
+    'ui.lazy-part': ['effect-kit.ports', 'effect-kit.run'],
     'ui.loading-icon': ['ui.cn'],
     'ui.notice': ['i18n.react', 'ui.button', 'ui.cn', 'ui.messages'],
     'ui.refresh-action-button': ['ui.button', 'ui.loading-icon'],
