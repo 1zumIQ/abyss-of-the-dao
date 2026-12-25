@@ -86,6 +86,37 @@ describe('Workshop content of the request catalog', () => {
     expect((await datasets().requireEntry(workshopEntryUuid(1), 'character')).citedEntries).toEqual([]);
   });
 
+  it('reads the Datasets a document cites together and keeps the order it cites them in', async () => {
+    const cite = (packageId: string, id: string) => (
+      { kind: 'entry' as const, datasetId: workshopWikiDatasetId(packageId), id, entryKind: 'lore' as const }
+    );
+    const secondPackage = 'dlc:daoyuan.second_pack';
+    publishWorkshopDatasets(memory, [
+      { ...template, documents: [{ ...city, sources: [...city.sources, cite(MOD_PACKAGE_ID, sect.id), cite(secondPackage, elder.id)] }] },
+      { packageId: MOD_PACKAGE_ID, title: 'First cited', documents: [sect] },
+      { packageId: secondPackage, title: 'Second cited', documents: [elder] },
+    ]);
+    const { datasets: listed } = await createWikiDatasetReader({ store: memory }).catalog();
+    const manifestOf = (packageId: string) => wikiDatasetKeys.dataset(
+      listed.find(({ datasetId }) => datasetId === workshopWikiDatasetId(packageId))!.manifest,
+    );
+    // The first cited manifest arrives only once the second one was asked for.
+    const secondAsked = Promise.withResolvers<void>();
+    const content = createWorkshopDatasets(createWikiDatasetReader({
+      store: {
+        ...memory,
+        async getReferenced(key) {
+          if (key === manifestOf(secondPackage)) secondAsked.resolve();
+          if (key === manifestOf(MOD_PACKAGE_ID)) await secondAsked.promise;
+          return memory.getReferenced(key);
+        },
+      },
+    }));
+
+    const found = await content.requireEntry(workshopEntryUuid(3), 'lore');
+    expect(found.citedEntries.map(({ summary }) => summary.id)).toEqual([sect.id, elder.id]);
+  });
+
   it('names the releases an entry has a document of and reads its edition of an earlier one', async () => {
     const earlier = workshopCharacter({ index: 1, title: 'Lin', body: 'Lin of 1.1.0', version: '1.1.0' });
     const first = workshopCharacter({ index: 1, title: 'Lin', body: 'Lin of 1.0.0', version: '1.0.0' });
