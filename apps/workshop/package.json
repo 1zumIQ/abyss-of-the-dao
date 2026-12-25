@@ -102,6 +102,7 @@
     "@daoyuan/rules": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/script-review": "workspace:*",
+    "@daoyuan/sharing": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@daoyuan/validation": "workspace:*",
     "@daoyuan/wiki-authoring": "workspace:*",

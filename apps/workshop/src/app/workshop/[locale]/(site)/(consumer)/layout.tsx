@@ -6,6 +6,7 @@ import {
 import {
   RegistryActionsProvider,
 } from './_components/RegistryActionsProvider';
+import { WorkshopSharingProvider } from './_components/WorkshopSharingProvider';
 import { WorkshopPreviewProvider } from './_components/WorkshopPreviewProvider';
 import { WorkshopConsumerRegistryProvider } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryProvider';
 
@@ -18,7 +19,9 @@ export default function WorkshopConsumerLayout({ children }: Readonly<{
   return (
     <WorkshopConsumerRegistryProvider>
       <WorkshopPreviewProvider>
-        <RegistryActionsProvider>{children}</RegistryActionsProvider>
+        <WorkshopSharingProvider>
+          <RegistryActionsProvider>{children}</RegistryActionsProvider>
+        </WorkshopSharingProvider>
         <PreviewPanel />
       </WorkshopPreviewProvider>
     </WorkshopConsumerRegistryProvider>

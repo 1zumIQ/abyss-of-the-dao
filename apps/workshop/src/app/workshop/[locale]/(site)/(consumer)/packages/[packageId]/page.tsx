@@ -1,13 +1,12 @@
 import type { Metadata } from 'next';
-import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
+import { DEFAULT_LOCALE, parseLocale } from '@daoyuan/i18n/core';
 import { notFound } from 'next/navigation';
 import {
   decodeCanonicalWorkshopRouteSegment,
-  workshopPackageLocalNameOf,
   workshopPackagePagePath,
 } from '@daoyuan/content/workshop-identity';
 
-import { messages } from '@/app/workshop/_lib/application-messages';
+import { ogImagePath } from '@daoyuan/sharing/domain';
 import { ConsumerPackagePage } from '@daoyuan/registry/ui/client/ConsumerPackagePage';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -17,7 +16,7 @@ import {
   loadLatestPublicPackage,
 } from '../../../../../_lib/public-registry';
 import { publicRegistryPageRead } from '../../../../../_lib/public-registry-page-read';
-import { createWorkshopPageMetadata } from '../../../../../_lib/workshop-metadata';
+import { createWorkshopPageMetadata, workshopPackagePageText } from '../../../../../_lib/workshop-metadata';
 
 interface PackagePageProps {
   params: Promise<{ locale: string; packageId: string }>;
@@ -41,16 +40,12 @@ export function generateMetadata({ params }: PackagePageProps): Promise<Metadata
     if (packageId === null) notFound();
     const projection = yield* packagePageData(packageId);
     const { detail } = projection.data;
-    const latestRelease = detail.latestRelease;
     return createWorkshopPageMetadata(
       process.env.PUBLIC_SITE_ORIGIN,
       workshopPackagePagePath(detail.packageId),
       locale,
-      {
-        title: latestRelease?.displayName ?? workshopPackageLocalNameOf(detail.packageId),
-        description: latestRelease?.summary
-          ?? translate(messages, locale, 'metadata.noSelectableVersion'),
-      },
+      workshopPackagePageText(detail, locale),
+      ogImagePath({ kind: 'package', packageId: detail.packageId }),
     );
   }));
 }

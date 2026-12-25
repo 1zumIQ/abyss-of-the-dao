@@ -907,6 +907,36 @@ describe('public configuration document', () => {
   });
 });
 
+describe('public share landing', () => {
+  it.each(['GET', 'HEAD'])('admits anonymous %s of a share link', async (method) => {
+    const gate = accessProxy({ kind: 'unauthenticated' });
+    const response = await gate.proxy(workshopRequest('/workshop/share/abc_123', { method }));
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(gate.readAccess).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['/workshop/share/abc_123', 'POST'],
+    ['/workshop/share', 'GET'],
+    ['/workshop/share/abc_123/edit', 'GET'],
+    ['/workshop/shares/abc_123', 'GET'],
+    ['/workshop/api/shares', 'POST'],
+  ])('keeps %s %s protected', async (pathname, method) => {
+    const gate = accessProxy({ kind: 'unauthenticated' });
+    const response = await gate.proxy(workshopRequest(pathname, { method }));
+    expect(response.headers.get('x-middleware-next')).toBeNull();
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+  });
+
+  it('answers 404 for a share link when the zone is disabled', async () => {
+    const proxy = createWorkshopAccessProxy({
+      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'false' },
+      readAccess: async () => { throw new Error('Disabled zone must not read access'); },
+    });
+    expect((await proxy(workshopRequest('/workshop/share/abc_123'))).status).toBe(404);
+  });
+});
+
 describe('anonymous published Registry reads', () => {
   const packagePath = '/workshop/api/registry/packages/dlc%3Adaoyuan.winter';
   const releasePath = `${packagePath}/releases/1.2.0`;

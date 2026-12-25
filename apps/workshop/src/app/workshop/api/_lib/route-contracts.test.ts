@@ -84,6 +84,7 @@ const routes: readonly Readonly<{
   { path: 'review/submissions/[submissionId]/section', load: () => import('../review/submissions/[submissionId]/section/route'), methods: ['GET'] },
   { path: 'review/submissions/[submissionId]/styles/[...stylePath]', load: () => import('../review/submissions/[submissionId]/styles/[...stylePath]/route'), methods: ['GET', 'HEAD'] },
   { path: 'review/submissions', load: () => import('../review/submissions/route'), methods: ['GET'] },
+  { path: 'shares', load: () => import('../shares/route'), methods: ['POST'] },
   { path: 'validation-runs/[runId]', load: () => import('../validation-runs/[runId]/route'), methods: ['GET'] },
 ];
 
