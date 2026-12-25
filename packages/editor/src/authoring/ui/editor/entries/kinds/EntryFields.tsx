@@ -388,12 +388,13 @@ export const WorldbookFields = forwardRef<
   const contentEditorRef = useRef<LazyMarkdownEditorHandle>(null);
   const [chosenView, setContentView] = useState<ContentView>('source');
   const originalContent = original?.content;
-  const contentDiff = useMemo(
-    () => (originalContent === undefined || originalContent === content.content ? null : diffTextLines(originalContent, content.content)),
-    [content.content, originalContent],
-  );
+  const contentChanged = originalContent !== undefined && originalContent !== content.content;
   // Full diff is offered only while the content differs from the original.
-  const contentView = chosenView === 'diff' && !contentDiff ? 'source' : chosenView;
+  const contentView = chosenView === 'diff' && !contentChanged ? 'source' : chosenView;
+  const contentDiff = useMemo(
+    () => (contentView === 'diff' && originalContent !== undefined ? diffTextLines(originalContent, content.content) : null),
+    [content.content, contentView, originalContent],
+  );
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const focusContent = useCallback((position: EditorTextPosition | null = null) => {
     setContentView('source');
@@ -533,9 +534,9 @@ export const WorldbookFields = forwardRef<
         <div className="c-field">
           <div className="c-label">
             <span id={id('content-label')}>{t('fields.content')}</span>
-            {changedMark(!!contentDiff, originalContent ?? '')}
+            {changedMark(contentChanged, originalContent ?? '')}
             <span className="c-label__aside">
-              {contentDiff ? (
+              {contentChanged ? (
                 <Segmented
                   label={t('fields.contentView')}
                   value={contentView}
@@ -565,7 +566,7 @@ export const WorldbookFields = forwardRef<
                 label={t('fields.contentPreview')}
                 value={content.content}
               />
-            ) : contentView === 'diff' && contentDiff ? (
+            ) : contentDiff ? (
               <div className="c-code__diff">
                 <LineDiff
                   rows={lineDiffRows(contentDiff.lines, Infinity)}
@@ -596,7 +597,7 @@ export const WorldbookFields = forwardRef<
               <span>{lines === 1
                 ? t('fields.contentStatsOne', { value1: String(characters) })
                 : t('fields.contentStats', { value1: String(lines), value2: String(characters) })}</span>
-              <span>{original ? (contentDiff ? t('fields.contentEdited') : t('fields.contentSame')) : null}</span>
+              <span>{original ? (contentChanged ? t('fields.contentEdited') : t('fields.contentSame')) : null}</span>
             </div>
           </div>
         </div>

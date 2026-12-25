@@ -7,7 +7,7 @@ import { HelpHint } from '@daoyuan/ui/help-hint';
 import { LineDiff } from '@daoyuan/ui/line-diff';
 import { diffTextLines, lineDiffRows, revertLineBlock, type LineDiffBlock } from '@daoyuan/ui/line-diff/model';
 import { GitCompare, Undo2 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState, type ComponentProps } from 'react';
 
 import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import { isWorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
@@ -166,6 +166,12 @@ function Tokens({ tokens }: Readonly<{ tokens: readonly Token[] }>) {
   );
 }
 
+/** A changed text field's line diff, computed again only when one of its texts changes. */
+function TextFieldDiff({ before, after, revert }: Readonly<{ before: string; after: string }> & Pick<ComponentProps<typeof LineDiff>, 'revert'>) {
+  const { lines, blocks } = useMemo(() => diffTextLines(before, after), [before, after]);
+  return <LineDiff rows={lineDiffRows(lines)} blocks={blocks} revert={revert} />;
+}
+
 /**
  * Changes to the original: each field of the original next to this Draft's
  * value, with a revert per changed field and for all of them.
@@ -251,15 +257,14 @@ export function ReplacementDiff({
             const label = locale === 'en' ? field.label.toLowerCase() : field.label;
             // A changed text field reads as its line diff across both value columns.
             const afterText = asText(after);
-            const lines = field.kind === 'text' && changed ? diffTextLines(asText(before), afterText) : null;
             return (
               <tr key={field.id} className={changed ? undefined : 'is-same'}>
                 <td className="c-diff__field">{field.label}<small>{field.path.join('.')}</small></td>
-                {lines ? (
+                {field.kind === 'text' && changed ? (
                   <td data-label={t('diff.original', { value1: ownerVersion })} colSpan={2} className="c-diff__lines">
-                    <LineDiff
-                      rows={lineDiffRows(lines.lines)}
-                      blocks={lines.blocks}
+                    <TextFieldDiff
+                      before={asText(before)}
+                      after={afterText}
                       revert={(block) => (
                         <LineBlockRevert
                           disabled={!editable}
