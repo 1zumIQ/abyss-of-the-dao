@@ -1,4 +1,5 @@
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import type { WikiShare } from '@daoyuan/sharing/domain';
 import { act, fireEvent, render as renderElement, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement, ReactNode } from 'react';
@@ -150,9 +151,10 @@ describe('the character Modal of a Workshop character', () => {
     surface: 'default' | 'embed' = 'default',
     shownEntry: CharacterEntry = entry,
     characterSequenceEntries: readonly ModalCharacterSequenceEntry[] = [],
+    shareLanding?: WikiShare,
   ) {
     return render(
-      <ModalInteractionProvider initialState={{ variant: 'gallery', characterSequenceEntries, resolveRoute: resolveRootSlotModalRoute }}>
+      <ModalInteractionProvider initialState={{ variant: 'gallery', characterSequenceEntries, resolveRoute: resolveRootSlotModalRoute, shareLanding }}>
         <CharacterModalShell entry={shownEntry} surface={surface} />
       </ModalInteractionProvider>,
     );
@@ -221,9 +223,15 @@ describe('the character Modal of a Workshop character', () => {
     };
     const fetchEdition = vi.fn(async () => Response.json({ document: earlier }));
     vi.stubGlobal('fetch', fetchEdition);
-    await renderModal('default', { kind: 'workshop', workshop: { ...entry.workshop, releases: ['1.2.0', '1.1.0'] } });
+    await renderModal(
+      'default',
+      { kind: 'workshop', workshop: { ...entry.workshop, releases: ['1.2.0', '1.1.0'] } },
+      [],
+      { kind: 'wiki-entry', entryKind: 'character', entryId: lin.id, message: 'Look at her now' },
+    );
 
     const dialog = screen.getByRole('dialog', { name: 'Lin' });
+    expect(within(dialog).getByText('Look at her now')).toBeInTheDocument();
     const trigger = within(dialog).getByRole('button', { name: tw('packageRelease') });
     expect(trigger).toHaveTextContent(tw('workshopRelease', { p0: '1.2.0' }));
     await user.click(trigger);
@@ -235,8 +243,9 @@ describe('the character Modal of a Workshop character', () => {
     await user.click(screen.getByRole('menuitemradio', { name: '1.1.0' }));
 
     expect(await within(dialog).findByText('Lin as release 1.1.0 had her.')).toBeInTheDocument();
-    // A link would open the newest release, so an earlier one offers none.
+    // A link would open the newest release, so an earlier one offers none and shows no sharer's words about it.
     expect(within(dialog).queryByRole('button', { name: tm('share') })).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('Look at her now')).not.toBeInTheDocument();
     expect(fetchEdition).toHaveBeenCalledWith(`/api/v1/workshop-entries/character/${workshopEntryUuid(1)}/releases/1.1.0`);
     expect(within(dialog).getByRole('button', { name: tw('packageRelease') })).toHaveTextContent(tw('workshopRelease', { p0: '1.1.0' }));
     // The route stays the entry's: the release is the Modal's own state.
@@ -248,6 +257,7 @@ describe('the character Modal of a Workshop character', () => {
     await user.click(await screen.findByRole('menuitemradio', { name: '1.2.0' }));
     expect(within(dialog).getByText('guards')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: tm('share') })).toBeInTheDocument();
+    expect(within(dialog).getByText('Look at her now')).toBeInTheDocument();
     expect(fetchEdition).toHaveBeenCalledTimes(1);
   });
 

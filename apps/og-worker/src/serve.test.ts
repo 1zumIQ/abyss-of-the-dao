@@ -235,6 +235,21 @@ describe('finished images', () => {
     expect(drawn).toHaveLength(0);
   });
 
+  it.each(['GET', 'HEAD'])('refuses a %s for a representation its subject no longer has', async (method) => {
+    let shown = release;
+    const { ask } = createWorker({ workshop: () => Response.json(exactReleaseDetailResponseCodec.encode(shown)) });
+    const before = (await ask(releaseImage)).headers.get('ETag')!;
+    expect((await ask(releaseImage, { method, headers: { 'If-Match': before } })).status).toBe(200);
+
+    shown = { ...release, availability: 'yanked', artifact: { ...release.artifact, downloadUrl: null } };
+    const now = (await ask(releaseImage)).headers.get('ETag')!;
+    const headers: HeadersInit[] = [{ 'If-Match': before }, { 'If-Match': before, 'If-None-Match': now }];
+    for (const stale of headers) {
+      const response = await ask(releaseImage, { method, headers: stale });
+      expect([response.status, response.headers.get('Cache-Control')]).toEqual([412, 'no-store']);
+    }
+  });
+
   it('answers without a cache that fails', async () => {
     const { ask } = createWorker({
       workshop: answering(packageBody()),

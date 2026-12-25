@@ -18,7 +18,7 @@ import { TextAvatar } from '@/shared/character/TextAvatar';
 import { messages as workshopMessages } from '@/shared/workshop/messages';
 import { MarkdownSection, type MarkdownTermLink } from '@/shared/terms/MarkdownSection';
 import { WorkshopReleaseSelect } from '@/shared/workshop/WorkshopReleaseSelect';
-import type { WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
+import { showsNewestRelease, type WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
 import { ModalVersionSelect } from "./ModalVersionSelect";
 import { SharedFragmentHighlight, SharedMessage } from '@daoyuan/sharing/ui';
 import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
@@ -215,7 +215,10 @@ export function CharacterDetailContent({
     () => new Set(characterTerms(view)),
     [view],
   );
-  const activeShareLanding = shareLanding && isCharacterEntryShare(shareLanding, entry) ? shareLanding : undefined;
+  // A sharer's words are about the release their link opens.
+  const activeShareLanding = shareLanding && showsNewestRelease(workshopRelease) && isCharacterEntryShare(shareLanding, entry)
+    ? shareLanding
+    : undefined;
   const showFemalePortraitToggle = characterEntryPortraitVariants(entry).female;
   const sharedFragment = activeShareLanding?.fragment;
   const sharedMessage = activeShareLanding?.message;

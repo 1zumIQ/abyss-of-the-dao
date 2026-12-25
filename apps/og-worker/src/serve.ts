@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 
-import { matchesIfNoneMatch } from '@daoyuan/cache/if-none-match';
+import { matchesIfMatch, matchesIfNoneMatch } from '@daoyuan/cache/if-none-match';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -81,6 +81,8 @@ export const serveOgImage = Effect.fn('og.serve')(function* (request: Request, s
     const digest = yield* imageDigest(card, locale, server.revision);
     const etag = `"${digest}"`;
     const headers = { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=0, must-revalidate', ETag: etag };
+    const ifMatch = request.headers.get('If-Match');
+    if (ifMatch !== null && !matchesIfMatch(ifMatch, etag)) return refuse(request, 412, 'Precondition failed');
     if (matchesIfNoneMatch(request.headers.get('If-None-Match'), etag)) {
       logImage('unchanged', card);
       return answer(request, 304, null, headers);
