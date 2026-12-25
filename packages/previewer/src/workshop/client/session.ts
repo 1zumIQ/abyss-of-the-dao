@@ -7,7 +7,6 @@ import type {
 
 import { emptyPreviewState } from '@daoyuan/previewer/view-model/empty-projection';
 import type { PackageIntent } from '@daoyuan/previewer/domain/package-intent';
-import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
 import { readLocalJsonFileBytes } from '@daoyuan/previewer/domain/bounded-json';
 import { isLocalSnapshotDecodeError, type ReleaseDocumentLoadFailureReason } from '@daoyuan/previewer/domain/errors';
 import type {
@@ -279,13 +278,8 @@ function localPreviewDetailMatchesExpectation(
 
 type WorkshopPreviewWorkerRequestPayload = WithoutContext<WorkshopPreviewWorkerRequest, 'sessionRevision' | 'actionId'>;
 
-function freezeTree<Value>(value: Value): Value {
-  return deepFreezeLocalPreviewValue(value) as Value;
-}
-
-// checkingState and incompleteState reuse `current` without reparsing because it is session
-// state this process already validated and froze. Never apply them to Worker, Registry, Tavern
-// or persisted input, which must pass its schema and freezeTree first.
+// checkingState and incompleteState reuse `current` without reparsing because it is session state
+// this process already validated. Worker, Registry, Tavern or persisted input must pass its schema first.
 function checkingState(
   current: WorkshopPreviewWorkerViewState,
 ): WorkshopPreviewWorkerViewState {
@@ -1291,7 +1285,7 @@ export class WorkshopPreviewSession {
       }
       this.#pendingLocalPreviewDetails.delete(detailResponse.requestId);
       pending.detachExternalAbort();
-      pending.resolve(freezeTree(detailResponse.result));
+      pending.resolve(detailResponse.result);
       return;
     }
 
@@ -1317,7 +1311,7 @@ export class WorkshopPreviewSession {
       }
       this.#resourceAbortController?.abort();
       this.#resourceAbortController = null;
-      this.#setState(freezeTree(response.state));
+      this.#setState(response.state);
       this.#pending?.reject(new WorkshopPreviewWorkerActionError(
         mapWorkshopPreviewWorkerErrorCodeToFailure('READ_ONLY'),
       ));
@@ -1378,7 +1372,7 @@ export class WorkshopPreviewSession {
         subsystem: 'session', operation: 'preview_resolver_input', failureId,
       });
     }
-    const state = freezeTree(response.state);
+    const { state } = response;
     const settle = pending.settlementOf(state);
     if (settle === null) {
       const error = new WorkshopPreviewWorkerProtocolError();
