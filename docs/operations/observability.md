@@ -529,7 +529,7 @@ as do stack frames, which hold code locations rather than error text.
 Credential-valued properties such as authorization, access tokens and private keys
 are also redacted; counters such as `tokenCount` are retained. Cyclic diagnostic
 references become `[Circular]` rather than restoring unredacted input. The
-shared step is `redactSentryEventUrlQueries` from `@daoyuan/monitoring/sentry`,
+shared step is `redactSentryEventUrlQueries` from `@daoyuan/monitoring/sentry-event`,
 built on `redactUrlQueries` from the browser-safe `@daoyuan/monitoring/redaction`,
 which Workers Logs and failed spans also use.
 

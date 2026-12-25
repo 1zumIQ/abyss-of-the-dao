@@ -273,6 +273,7 @@
     "packages/monitoring/src/redaction.ts",
     "packages/monitoring/src/sentry-collection.ts",
     "packages/monitoring/src/sentry-error-data.ts",
+    "packages/monitoring/src/sentry-event.ts",
     "packages/monitoring/src/sentry.ts",
     "packages/previewer/generated/resolver-profile/index.ts",
     "packages/previewer/generated/resolver/workshop_resolver.js",

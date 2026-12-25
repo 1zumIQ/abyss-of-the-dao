@@ -16,7 +16,7 @@ import {
   ERROR_REPORTING_STORAGE_KEY,
   writeErrorReportingPreference,
 } from '@daoyuan/monitoring/error-reporting-preference';
-import { redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry';
+import { redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry-event';
 
 vi.mock('@sentry/browser', async (importActual) => ({
   ...await importActual<typeof import('@sentry/browser')>(),

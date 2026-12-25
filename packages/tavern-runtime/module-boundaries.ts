@@ -61,6 +61,7 @@ export default {
       'monitoring.failure-reference',
       'monitoring.failure-report',
       'monitoring.sentry',
+      'monitoring.sentry-event',
       'monitoring.sentry-collection',
       'monitoring.sentry-error-data',
       'embed.protocol',

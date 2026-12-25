@@ -26,7 +26,7 @@ import { failureCauses, ownValue } from '@daoyuan/monitoring/failure-facts';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { isReportingEnvironment } from '@daoyuan/monitoring/failure-reference';
 import { linkedErrorDataIntegration } from '@daoyuan/monitoring/sentry-error-data';
-import { readBrowserDiagnosticContext } from '@daoyuan/monitoring/sentry';
+import { readBrowserDiagnosticContext } from '@daoyuan/monitoring/sentry-event';
 import { ERROR_ONLY_SENTRY_OPTIONS } from '@daoyuan/monitoring/sentry-collection';
 
 /** App-owned event processing; it keeps error details and redacts credentials. */
