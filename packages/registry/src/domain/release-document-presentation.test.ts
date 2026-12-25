@@ -13,7 +13,8 @@ import { describe, expect, it } from 'vitest';
 import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import { decodeReleaseDocumentWire, type ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import {
-  releaseDocumentMatchesEntryQuery,
+  entrySearchTextsMatch,
+  releaseDocumentEntrySearchTexts,
   consumerReleaseContentSchemaV1,
   consumerReleaseEntryDetailPageSchemaV1,
   consumerReleaseStylePageSchemaV1,
@@ -30,6 +31,10 @@ import {
   type ConsumerReleaseTextSourceReader,
 } from './release-document-presentation';
 import { assertReleaseDocumentMatchesIndexReleaseV1, registryAvailablePackageSchemaV1, registryAvailablePackageSchemaV2 } from '@daoyuan/domain/registry/snapshot';
+
+const releaseDocumentMatchesEntryQuery = (document: ReleaseDocument, query: string) => (
+  entrySearchTextsMatch(releaseDocumentEntrySearchTexts(document), query)
+);
 
 const packageId = 'dlc:daoyuan.presentation';
 const packageRecordId = '018f0000-0000-7000-8000-000000000001';
@@ -282,6 +287,9 @@ describe('consumer ReleaseDocument presentation', () => {
     }
     expect(releaseDocumentMatchesEntryQuery(document, 'Invisible injected body')).toBe(false);
     expect(releaseDocumentMatchesEntryQuery(document, '   ')).toBe(false);
+    // Adjacent texts stay apart: no query matches the end of one and the start of the next.
+    const { keys } = worldbookContent(11, '');
+    expect(releaseDocumentMatchesEntryQuery(document, `${keys[0]}${keys[1]}`)).toBe(false);
   });
 
   it.each([{

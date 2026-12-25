@@ -41,10 +41,16 @@ vi.mock('@daoyuan/workshop-observability/browser-reporter', () => ({
 
 // Counts the sources the session formats and measures for selected entries and styles.
 const sourceFormats = vi.hoisted(() => ({ count: 0 }));
+// Makes the overview projection of a verified document throw.
+const projection = vi.hoisted((): { failure: Error | null } => ({ failure: null }));
 vi.mock('@daoyuan/registry/domain/release-document-presentation', async (importOriginal) => {
   const original = await importOriginal<typeof import('@daoyuan/registry/domain/release-document-presentation')>();
   return {
     ...original,
+    projectConsumerReleaseContent: (...args: Parameters<typeof original.projectConsumerReleaseContent>) => {
+      if (projection.failure) throw projection.failure;
+      return original.projectConsumerReleaseContent(...args);
+    },
     measureConsumerReleaseTextSource: (source: string) => {
       sourceFormats.count += 1;
       return original.measureConsumerReleaseTextSource(source);
@@ -973,6 +979,93 @@ describe('search completion and cache eviction', () => {
     try {
       expect(await Promise.all(fixture.releases.map(release => session.matchesEntries(release.packageId, version, 'CONSUMER', new AbortController().signal)))).toEqual(Array(6).fill(true));
     } finally { digestSpy.mockRestore(); session.dispose(); }
+  });
+});
+
+describe('entry search reads', () => {
+  const signal = new AbortController().signal;
+
+  async function searchSession(count: number) {
+    const fixture = await registryFixture(count);
+    const fetchDocument = fixtureFetch(fixture);
+    const session = createWorkshopConsumerReleaseContentSession({
+      handle: fixture.handle, fetch: fetchDocument, now: () => createdAt + 1,
+    });
+    const search = async (query: string) => {
+      const found: boolean[] = [];
+      for (const { packageId } of fixture.releases) {
+        found.push(await session.matchesEntries(packageId, version, query, signal));
+      }
+      return found;
+    };
+    return { ...fixture, fetchDocument, session, search };
+  }
+
+  it('reads and verifies each document once for any number of queries', async () => {
+    const { fetchDocument, session, search } = await searchSession(6);
+    const digest = vi.spyOn(nativeSubtleForTest(), 'digest');
+    try {
+      await expect(search('CONSUMER')).resolves.toEqual(Array(6).fill(true));
+      const digests = digest.mock.calls.length;
+      await expect(search('consumer 03')).resolves.toEqual([false, false, false, true, false, false]);
+      expect(fetchDocument).toHaveBeenCalledTimes(6);
+      expect(digest).toHaveBeenCalledTimes(digests);
+    } finally { digest.mockRestore(); session.dispose(); }
+  });
+
+  it('leaves the document the reader opened in the cache', async () => {
+    const { releases, session, search } = await searchSession(6);
+    try {
+      await session.open(releases[0]!.packageId, version);
+      await search('CONSUMER');
+      await expect(session.query(releases[0]!.packageId, version, { kind: 'entries', offset: 0 }))
+        .resolves.toMatchObject({ projection: { totalCount: 1 } });
+    } finally { session.dispose(); }
+  });
+
+  it('opens a document whose read a search started', async () => {
+    const { releases: [release], fetchDocument, session } = await searchSession(1);
+    try {
+      const [found, overview] = await Promise.all([
+        session.matchesEntries(release!.packageId, version, 'CONSUMER', signal),
+        session.open(release!.packageId, version),
+      ]);
+      expect(found).toBe(true);
+      expect(overview).toMatchObject({ packageId: release!.packageId, entries: { totalCount: 1 } });
+      await expect(session.query(release!.packageId, version, { kind: 'readme', offset: 0 }))
+        .resolves.toMatchObject({ kind: 'readme' });
+      expect(fetchDocument).toHaveBeenCalledTimes(1);
+    } finally { session.dispose(); }
+  });
+
+  it('reads a document again after its read failed', async () => {
+    const { releases: [release], fetchDocument, session } = await searchSession(1);
+    fetchDocument.mockRejectedValueOnce(new TypeError('Network connection lost'));
+    try {
+      await expect(session.matchesEntries(release!.packageId, version, 'CONSUMER', signal))
+        .rejects.toMatchObject({ workerCode: 'RELEASE_DOCUMENT_INVALID', stage: 'fetch' });
+      await expect(session.matchesEntries(release!.packageId, version, 'CONSUMER', signal)).resolves.toBe(true);
+      expect(fetchDocument).toHaveBeenCalledTimes(2);
+    } finally { session.dispose(); }
+  });
+
+  it('fails only the openers of a document it cannot present, with one report', async () => {
+    const { releases: [release], session } = await searchSession(1);
+    projection.failure = new TypeError('Projection failed');
+    try {
+      const [found, ...openings] = await Promise.allSettled([
+        session.matchesEntries(release!.packageId, version, 'CONSUMER', signal),
+        session.open(release!.packageId, version),
+        session.open(release!.packageId, version),
+      ]);
+      expect(found).toEqual({ status: 'fulfilled', value: true });
+      for (const opening of openings) {
+        expect(opening).toMatchObject({ status: 'rejected', reason: {
+          workerCode: 'RELEASE_DOCUMENT_INVALID', stage: 'project', reason: 'RELEASE_DOCUMENT_PROJECTION_FAILED', cause: projection.failure,
+        } });
+      }
+      expect(reportWorkshopClientFailure).toHaveBeenCalledTimes(1);
+    } finally { projection.failure = null; session.dispose(); }
   });
 });
 
