@@ -1445,9 +1445,7 @@ export class WorkshopPreviewSession {
     return this.#started().pipe(
       Effect.asVoid,
       Effect.catch((error) => (
-        this.#canContinueWithGenericPreview(error)
-          ? checked(() => { this.#ensureWorker(); })
-          : Effect.fail(error)
+        this.#canContinueWithGenericPreview(error) ? Effect.void : Effect.fail(error)
       )),
     );
   }
