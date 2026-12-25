@@ -60,7 +60,7 @@ import {
   decodeValidationSnapshotWithLineage,
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
-  validationSnapshotIdentitySelection,
+  validationSnapshotEnvelopeIdentity,
   validationSnapshotLineageSelection,
 } from './canonical';
 import { loadInheritedReleaseValidationProjection } from './drizzle-inherited-release-source';
@@ -99,7 +99,7 @@ const readReusableValidationRunCandidate = Effect.fn('validation.read-reusable-v
   const draft = yield* awaitPort(drafts.readDraftState(transaction, identity.draftId));
   if (!draft || draft.revision !== identity.expectedRevision || draft.frozen) return null;
   const candidates = yield* awaitPort(transaction.select({
-    ...validationSnapshotIdentitySelection,
+    envelopeIdentity: validationSnapshotEnvelopeIdentity,
     validationRunId: workshopValidationRuns.validationRunId,
     packageType: workshopPackages.type,
     ownerProfileId: workshopPackages.ownerProfileId,
@@ -150,7 +150,7 @@ const readReusableValidationRunCandidate = Effect.fn('validation.read-reusable-v
       continue;
     }
     try {
-      const snapshotIdentity = decodeValidationSnapshotIdentity(candidate, candidate);
+      const snapshotIdentity = decodeValidationSnapshotIdentity(candidate.envelopeIdentity, candidate);
       if (
         identity.catalogHash === undefined
         || snapshotIdentity.catalogHash === identity.catalogHash
@@ -708,7 +708,7 @@ export function createDrizzleWorkshopValidationPersistence(
           return failure('VALIDATION_INFRASTRUCTURE_FAILED');
         }
         const [snapshotRow] = yield* awaitPort(transaction.select({
-          ...validationSnapshotIdentitySelection,
+          envelopeIdentity: validationSnapshotEnvelopeIdentity,
           ...validationSnapshotLineageSelection,
         }).from(workshopValidationSnapshots).where(eq(
           workshopValidationSnapshots.snapshotId,
@@ -721,7 +721,7 @@ export function createDrizzleWorkshopValidationPersistence(
         // beginExecution verified the immutable snapshot. Reuse it after
         // checking its identity against the current execution.
         try {
-          decodeValidationSnapshotIdentity(snapshotRow, snapshotRow);
+          decodeValidationSnapshotIdentity(snapshotRow.envelopeIdentity, snapshotRow);
         } catch (cause) {
           return failure('VALIDATION_INFRASTRUCTURE_FAILED', cause);
         }

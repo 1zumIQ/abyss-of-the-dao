@@ -689,6 +689,26 @@ describe('Drizzle Workshop validation persistence', () => {
       (transaction) => admitOwnerPreparation(transaction),
     );
     expectValidationSnapshotEnvelopesAreProjected(reuseQueries);
+
+    // PostgreSQL detoasts the whole envelope again for each reference to it.
+    for (const { query } of [...runQueries, ...reuseQueries]) {
+      expect(query.match(/"content_envelope"/gu)?.length ?? 0, query).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('passes over a reusable run whose snapshot body is not an object', async () => {
+    await prepareOwnerRun();
+    await testDatabase.database.exec('alter table workshop_validation_snapshots disable trigger user');
+    try {
+      await testDatabase.database.query(
+        `update workshop_validation_snapshots set content_envelope = '{"schemaVersion": 4, "data": "torn"}'`,
+      );
+    } finally {
+      await testDatabase.database.exec('alter table workshop_validation_snapshots enable trigger user');
+    }
+
+    await expect(inTransaction((transaction) => admitOwnerPreparation(transaction)))
+      .resolves.toMatchObject({ ok: true, value: { kind: 'admitted' } });
   });
 
   it('reuses the exact run before the full retention gate', async () => {

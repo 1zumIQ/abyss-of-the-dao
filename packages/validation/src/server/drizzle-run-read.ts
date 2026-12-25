@@ -23,7 +23,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 import {
   decodeValidationExecutionReport,
   decodeValidationSnapshotIdentity,
-  validationSnapshotIdentitySelection,
+  validationSnapshotEnvelopeIdentity,
   validationSnapshotLineageSelection,
 } from './canonical';
 import type { ValidationDraftStateReader } from './draft-port';
@@ -62,7 +62,7 @@ export const decodePersistedValidationRun = Effect.fn('validation.decode-persist
   }
 
   const [lineage] = yield* awaitPort(transaction.select({
-    ...validationSnapshotIdentitySelection,
+    envelopeIdentity: validationSnapshotEnvelopeIdentity,
     ...validationSnapshotLineageSelection,
     currentWorkflowStatus: workshopPackageVersionWorkflows.status,
   }).from(workshopValidationSnapshots).innerJoin(
@@ -77,7 +77,7 @@ export const decodePersistedValidationRun = Effect.fn('validation.decode-persist
 
   try {
     const snapshotHash = sha256Schema.parse(lineage.snapshotHash);
-    const identity = decodeValidationSnapshotIdentity(lineage, lineage);
+    const identity = decodeValidationSnapshotIdentity(lineage.envelopeIdentity, lineage);
     const catalogHash = sha256Schema.parse(identity.catalogHash);
     const identityFacts = {
       validationRunId: run.validationRunId,

@@ -55,7 +55,7 @@ import {
   decodeValidationExecutionReport,
   decodeValidationSnapshotIdentity,
   encodeSubmissionReviewQueueSummary,
-  validationSnapshotIdentitySelection,
+  validationSnapshotEnvelopeIdentity,
   validationSnapshotLineageSelection,
   type ValidationSnapshotIdentity,
 } from '../canonical';
@@ -107,7 +107,7 @@ const projectSubmittedVersion = Effect.fn('validation.project-submitted-version'
   changed: boolean,
 ): Effect.fn.Return<ValidationPersistenceResult<SubmittedVersionV1>, unknown> {
   const [snapshot] = yield* awaitPort(transaction.select({
-    ...validationSnapshotIdentitySelection,
+    envelopeIdentity: validationSnapshotEnvelopeIdentity,
     ...validationSnapshotLineageSelection,
     rulesetVersion: workshopValidationRuns.rulesetVersion,
     reportHash: workshopValidationRuns.reportHash,
@@ -117,7 +117,7 @@ const projectSubmittedVersion = Effect.fn('validation.project-submitted-version'
   ).where(eq(workshopValidationRuns.validationRunId, row.validationRunId)));
   if (!snapshot) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
   try {
-    const identity = decodeValidationSnapshotIdentity(snapshot, snapshot);
+    const identity = decodeValidationSnapshotIdentity(snapshot.envelopeIdentity, snapshot);
     return success(submittedVersionSchemaV1.parse({
       submissionId: row.submissionId,
       packageRecordId: row.packageRecordId,
@@ -216,7 +216,7 @@ export const loadSubmissionCandidate = Effect.fn('validation.load-submission-can
 ): Effect.fn.Return<ValidationPersistenceResult<ValidationSubmissionCandidate>, unknown> {
   // Scan identity scalars; only the chosen run's report and envelopes are read.
   const scanned = yield* awaitPort(transaction.select({
-    ...validationSnapshotIdentitySelection,
+    envelopeIdentity: validationSnapshotEnvelopeIdentity,
     validationRunId: workshopValidationRuns.validationRunId,
     status: workshopValidationRuns.status,
     ...validationSnapshotLineageSelection,
@@ -243,7 +243,7 @@ export const loadSubmissionCandidate = Effect.fn('validation.load-submission-can
   for (const row of scanned) {
     let identity: ValidationSnapshotIdentity;
     try {
-      identity = decodeValidationSnapshotIdentity(row, row);
+      identity = decodeValidationSnapshotIdentity(row.envelopeIdentity, row);
     } catch (cause) {
       return failure('VALIDATION_INFRASTRUCTURE_FAILED', cause);
     }

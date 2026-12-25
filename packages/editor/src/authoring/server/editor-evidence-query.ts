@@ -15,10 +15,7 @@ import {
 } from '@daoyuan/publication/server/publication-evidence';
 import { reviewDecisionEvidenceSubquery } from '@daoyuan/review/decision-evidence';
 import { validationExecutionReportMetadataProjection } from '@daoyuan/validation/server/canonical';
-import {
-  validationSnapshotEvidenceIdentitySelection,
-  validationSnapshotEvidenceSubquery,
-} from '@daoyuan/validation/server/snapshot-evidence';
+import { validationSnapshotEvidenceSubquery } from '@daoyuan/validation/server/snapshot-evidence';
 import { and, eq, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import * as Effect from 'effect/Effect';
@@ -57,7 +54,7 @@ export const readEditorEvidenceRow = Effect.fn('editor.read-editor-evidence-row'
     validationCreatedAt: latestValidation.createdAt,
     validationStartedAt: latestValidation.startedAt,
     validationCompletedAt: latestValidation.completedAt,
-    ...validationSnapshotEvidenceIdentitySelection(snapshot),
+    persistedSnapshotEnvelopeIdentity: snapshot.envelopeIdentity,
     persistedSnapshotHash: snapshot.snapshotHash,
     persistedSnapshotPayloadBytes: snapshot.payloadBytes,
     persistedSnapshotPackageRecordId: snapshot.packageRecordId,
