@@ -194,7 +194,7 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
     } else if (!selected.has(id)) choose(id);
   };
 
-  /** The camera moves the picture under a mouse that rests, which no event of the page tells. */
+  /** The picture moves under a mouse that rests, which no event of the page tells. */
   const onShift = useEffectEvent(() => {
     if (!mouse.current) return;
     const over = document.elementFromPoint(mouse.current.clientX, mouse.current.clientY);

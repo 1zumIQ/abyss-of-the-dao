@@ -16,7 +16,7 @@ import { atRest, overlaysOf, pointOn, sizeOf, type Overlays } from './overlays';
 
 /** At rest the effects keep this time between frames: every frame of an ordinary display, every other one of a fast display. A still map only looks for new tiles. */
 const [RESTING_MS, STILL_MS] = [13, 200];
-/** How often, while the picture moves, what the mouse rests on is looked up again. */
+/** How often what the mouse rests on is looked up again while the camera or, unless the map is still, 天机阁 moves. */
 const AIMS_EVERY_MS = 110;
 /** Half the width of the view that follows 天机阁, in 亿里. */
 const FOLLOWING = 330;
@@ -72,7 +72,7 @@ export type Scene = Readonly<{
 export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, onSight, onShift }: Readonly<{
   onReady: () => void;
   onSight: (sight: Sight) => void;
-  /** Hears that other ground may lie under a mouse that rests, but not during a flight, which only passes by. */
+  /** Hears that something else may lie under a mouse that rests, but not during a flight, which only passes by. */
   onShift: () => void;
 }>): Scene {
   const life = createLifetime(liveRunner);
@@ -186,7 +186,7 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
       onSight({ nearness: camera.nearness, ground: groundOf(bound, boundSize) });
     }
     names.place(now, clock, movedAt, painting !== null);
-    if (view !== aimedIn && !camera.flying && now - aimedAt >= AIMS_EVERY_MS) {
+    if ((view !== aimedIn || !still) && !camera.flying && now - aimedAt >= AIMS_EVERY_MS) {
       [aimedIn, aimedAt] = [view, now];
       onShift();
     }

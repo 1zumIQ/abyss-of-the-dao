@@ -181,6 +181,19 @@ describe('WorldMap', () => {
       await waitFor(() => { expect(nameOf('太阳神宫')).not.toBeVisible(); });
     });
 
+    it('points at a place that drifts under a resting mouse while the map rests', async () => {
+      vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+      const { stage, point, nameOf } = await open();
+      const under = vi.fn<() => Element>(() => stage);
+      document.elementFromPoint = under;
+      onTestFinished(() => { Reflect.deleteProperty(document, 'elementFromPoint'); });
+      fireEvent.pointerMove(stage, point(-7000, 6000));
+      await waitFor(() => { expect(under).toHaveBeenCalled(); });
+      expect(nameOf('五色孔雀族')).not.toBeVisible();
+      under.mockReturnValue(nameOf('五色孔雀族'));
+      await waitFor(() => { expect(nameOf('五色孔雀族')).toBeVisible(); });
+    });
+
     it('shows a hand where a click chooses', async () => {
       const { stage, point } = await open();
       fireEvent.pointerMove(stage, point(-940, -260));
