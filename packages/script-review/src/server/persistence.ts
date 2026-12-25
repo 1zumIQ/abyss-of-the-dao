@@ -8,6 +8,7 @@ import type {
 } from '@daoyuan/domain/submission/content';
 
 
+import type { ScriptReviewScriptLabel } from '@daoyuan/script-review/domain/analysis-view';
 import type {
   ScriptReviewAttemptReason,
   ScriptReviewAttemptStatus,
@@ -137,20 +138,20 @@ export type SettleScriptReviewAttemptRecord = ScriptReviewAnalysisRun & (
 export type ScriptReviewDeferredRead<Value> = () => Promise<ScriptReviewPersistenceResult<Value>>;
 
 export type ScriptReviewAttemptPersistence<Transaction> = Readonly<{
-  /** Sorted script entry IDs of the verified frozen content of the submitted snapshot. */
+  /** Sorted script entry IDs of the verified frozen content of the submitted snapshot; they decide what is analysed. */
   readSubmissionScriptEntryIds: (
     transaction: Transaction,
     snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
   ) => Promise<ScriptReviewPersistenceResult<readonly string[]>>;
   /**
-   * The display name of each added script entry of that verified content,
-   * read without its resource. A replacement has no name of its own and is
-   * identified by its entry ID.
+   * Every script entry of the submitted snapshot with its display name, for
+   * presentation only: neither the frozen content's hash nor its other
+   * entries are read. A replacement has no name of its own.
    */
-  readSubmissionScriptNames: (
+  readSubmissionScriptLabels: (
     transaction: Transaction,
     snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
-  ) => Promise<ScriptReviewPersistenceResult<Readonly<Record<string, string>>>>;
+  ) => Promise<ScriptReviewPersistenceResult<readonly ScriptReviewScriptLabel[]>>;
   /**
    * The package summary, README and script entries of that verified content,
    * scripts sorted by entry ID; a script replacement is its patched target.

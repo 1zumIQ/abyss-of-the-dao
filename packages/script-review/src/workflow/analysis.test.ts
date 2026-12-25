@@ -245,7 +245,7 @@ function memoryAttempt(attempt: ScriptReviewAttempt, options: Readonly<{
   const row = { status: attempt.status, starts: 0, settlements: [] as SettleScriptReviewAttemptRecord[] };
   const persistence: ScriptReviewAttemptPersistence<string> = {
     readSubmissionScriptEntryIds: async () => ({ ok: true, value: options.scripts }),
-    readSubmissionScriptNames: unused,
+    readSubmissionScriptLabels: unused,
     readSubmissionReviewSubject: unused,
     admitInitialAttempt: unused,
     admitRetryAttempt: unused,
