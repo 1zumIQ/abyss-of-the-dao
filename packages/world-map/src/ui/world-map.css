@@ -42,7 +42,7 @@
 .c-world-map__stage[data-ready] { background-color: #070c14; }
 .c-world-map__stage[data-over] { cursor: pointer; }
 .c-world-map__stage:active { cursor: grabbing; }
-.c-world-map__stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 900ms var(--ease-out); }
+.c-world-map__stage canvas { position: absolute; top: 0; left: 0; opacity: 0; transition: opacity 900ms var(--ease-out); }
 .c-world-map__stage[data-ready] canvas { opacity: 1; }
 .c-world-map__opening { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--font-serif); letter-spacing: 0.2em; text-shadow: 0 0 3px #05080f, 0 1px 6px #05080f; }
 /* The picture grows quiet under the inscription. */

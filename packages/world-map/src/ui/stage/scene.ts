@@ -93,11 +93,12 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
   /**
    * Sizes the canvas, at as many pixels to a CSS pixel as the device keeps up with. That empties it and makes everything
    * it is painted from anew, so it is done just before a frame is drawn, and seldom on the way to another size: a stage
-   * that grows gets its last size at once, and one that shrinks a new one when it shows less than half of the old.
+   * that grows gets its last size at once, and one that shrinks a new one when it shows less than half of the old. The
+   * canvas never stretches with the stage, because the names do not either.
    */
   const sizeCanvas = (size: Size) => {
-    canvas.style.width = camera.growing ? `${size.width}px` : '';
-    canvas.style.height = camera.growing ? `${size.height}px` : '';
+    canvas.style.width = `${size.width}px`;
+    canvas.style.height = `${size.height}px`;
     painting?.resize(pixelsOf(size));
     return size;
   };
