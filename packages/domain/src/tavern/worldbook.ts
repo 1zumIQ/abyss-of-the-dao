@@ -72,9 +72,9 @@ export const workshopTavernWorldbookEntrySchemaV1 = z.strictObject({
   }),
 });
 
-type WorldbookEntryV1 = z.infer<typeof workshopTavernWorldbookEntrySchemaV1>;
+export type WorkshopTavernWorldbookEntryV1 = z.infer<typeof workshopTavernWorldbookEntrySchemaV1>;
 
-export type WorkshopTavernWorldbookStrategyType = WorldbookEntryV1['strategy']['type'];
+export type WorkshopTavernWorldbookStrategyType = WorkshopTavernWorldbookEntryV1['strategy']['type'];
 
 /**
  * The number SillyTavern stores for each name is its index here: the host's
@@ -90,18 +90,18 @@ export const TAVERN_WORLDBOOK_POSITIONS = Object.freeze([
   'before_example_messages',
   'after_example_messages',
   'outlet',
-] as const satisfies readonly WorldbookEntryV1['position']['type'][]);
+] as const satisfies readonly WorkshopTavernWorldbookEntryV1['position']['type'][]);
 export const TAVERN_WORLDBOOK_ROLES = Object.freeze([
   'system',
   'user',
   'assistant',
-] as const satisfies readonly WorldbookEntryV1['position']['role'][]);
+] as const satisfies readonly WorkshopTavernWorldbookEntryV1['position']['role'][]);
 export const TAVERN_WORLDBOOK_SECONDARY_LOGIC = Object.freeze([
   'and_any',
   'not_all',
   'not_any',
   'and_all',
-] as const satisfies readonly WorldbookEntryV1['strategy']['keysSecondary']['logic'][]);
+] as const satisfies readonly WorkshopTavernWorldbookEntryV1['strategy']['keysSecondary']['logic'][]);
 
 /**
  * Constant entries activate before keyword matching. Both selective and
@@ -145,6 +145,8 @@ const worldbookV2Fields = {
 export const workshopTavernWorldbookEntrySchemaV2 =
   workshopTavernWorldbookEntrySchemaV1.extend(worldbookV2Fields);
 
+export type WorkshopTavernWorldbookEntryV2 = z.infer<typeof workshopTavernWorldbookEntrySchemaV2>;
+
 /**
  * Bounded read model for values already accepted by the Tavern runtime. The
  * current read capacity also accepts historical observations without changing
@@ -178,6 +180,9 @@ export const workshopTavernObservedWorldbookEntrySchemaV2 =
     ...worldbookV2Fields,
     groupWeight: finiteSafeNumberSchema,
   });
+
+export type WorkshopTavernObservedWorldbookEntryV1 = z.infer<typeof workshopTavernObservedWorldbookEntrySchemaV1>;
+export type WorkshopTavernObservedWorldbookEntryV2 = z.infer<typeof workshopTavernObservedWorldbookEntrySchemaV2>;
 
 type WorldbookContent = Omit<
   z.infer<typeof workshopTavernObservedWorldbookEntrySchemaV2>,

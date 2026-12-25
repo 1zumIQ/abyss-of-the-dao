@@ -26,15 +26,15 @@ export const workshopAuthoringDraftDiffTransportCodec = createCurrentVersionedEn
 });
 export const workshopAuthoringDraftDiffTransportResponseSchemaV2 = workshopAuthoringDraftDiffTransportCodec.currentSchema;
 
-/** The diff engine validated the full diff; the transport schema bounds the result. */
+/** Encoding the response through the transport codec validates and bounds the result. */
 export function projectWorkshopAuthoringDraftDiffTransport(
   model: WorkshopAuthoringDraftDiffReadModelV1,
 ): WorkshopAuthoringDraftDiffTransport {
-  return workshopAuthoringDraftDiffTransportSchemaV2.parse({
+  return {
     draftId: model.draftId,
     revision: model.revision,
     diff: projectReviewDiffDataTransport(model.diff),
-  });
+  };
 }
 
 /** The revision pins the diff to the same CAS identity shown by the editor. */

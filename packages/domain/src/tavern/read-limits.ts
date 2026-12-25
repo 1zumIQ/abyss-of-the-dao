@@ -10,3 +10,6 @@ export const WORKSHOP_TAVERN_READ_LIMITS = Object.freeze({
   worldbooks: 1_024,
   worldbookNames: 16_384,
 } as const);
+
+/** The longest identifier a Tavern host message, plan, snapshot or diagnostic carries. */
+export const WORKSHOP_TAVERN_IDENTIFIER_MAX_LENGTH = 256;

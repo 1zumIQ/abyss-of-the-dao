@@ -4,7 +4,6 @@ import * as z from 'zod';
 import {
   WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH,
   WORKSHOP_PACKAGE_LOCAL_NAME_PATTERN,
-  WORKSHOP_PACKAGE_TYPES,
 } from '@daoyuan/content/workshop-identity';
 import {
   workshopDymodManifestPayloadSchemaV1,
@@ -21,6 +20,7 @@ export {
   dlcPackageSchemaV1,
   modPackageSchemaV1,
   packageIdentitySchemaV1,
+  packageTypeSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
 } from './primitives';
@@ -48,8 +48,6 @@ export function replacementOwnerNeedsPin(
 ): boolean {
   return requiresExactReplacementOwner(entry) && !isExactOwnerVersion(range);
 }
-
-export const packageTypeSchemaV1 = z.enum(WORKSHOP_PACKAGE_TYPES);
 
 export const dymodSignatureSchemaV1 = workshopDymodManifestSchemaV1.shape.signature;
 export const {

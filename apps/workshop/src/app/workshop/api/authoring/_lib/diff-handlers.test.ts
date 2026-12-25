@@ -130,6 +130,16 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
     expect(getDraftDiff).toHaveBeenCalledWith(transaction, actor, draftId);
   });
 
+  it('sends no diff whose package identity exceeds the transport limits', async () => {
+    const response = await handlersFor(async () => ({
+      ...readModel,
+      diff: { ...readModel.diff, currentPackage: { ...readModel.diff.currentPackage, displayName: '雪'.repeat(200) } },
+    })).getDraftDiff(new Request(`${origin}/workshop/api/drafts/${draftId}/diff`), Promise.resolve({ draftId }));
+
+    expect(response.status).toBe(503);
+    await expect(response.text()).resolves.not.toContain('雪');
+  });
+
   it('replaces author-facing Blob identities with a content-changed fact', async () => {
     const internal = {
       ...readModel,

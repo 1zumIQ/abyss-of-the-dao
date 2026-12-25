@@ -1,6 +1,6 @@
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
-import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { discordPublicDisplayNameSchema } from '@daoyuan/auth/contracts';
 import * as z from 'zod';
 

@@ -13,13 +13,14 @@ import {
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { OPENING_PRESETS_PER_PACKAGE } from '@daoyuan/domain/opening/contracts';
 import {
+  assertRegistryWireMembersPreserved,
   createRegistryLosslessCanonicalWireSchema,
   registryOpeningDirectoryPathnameV1,
 } from '@daoyuan/domain/registry/authority';
 import {
   type PublishedCardManifest,
 } from '@daoyuan/domain/card-manifest';
-import { assertStrictJson, canonicalizeJson, sameParsedJson } from '@daoyuan/schema/canonical-json';
+import { assertStrictJson, canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
   downlevelReadBackEquals,
   lowerDownlevelExactly,
@@ -864,6 +865,11 @@ function compactRegistryRelations(release: { dependencies: Record<string, string
   };
 }
 
+/** Compact versions carry a native card as it is. */
+function compactIndexCard(card: PublishedCardManifest) {
+  return 'entryGroups' in card ? card : compactRegistryCardManifest(card);
+}
+
 /**
  * The compact v4–v7 layout. Zero counts are omitted; v5 keeps a release's
  * entry-content version unless it is 1. Strict v4 rejects a later version's
@@ -877,7 +883,7 @@ function compactRegistryIndexWire<const SchemaVersion extends 4 | 5 | 6 | typeof
   if (index.openingDirectory === null) throw new TypeError('A new Registry Index requires an opening directory');
   return {
     schemaVersion,
-    cardManifests: index.cardManifests.map(card => 'entryGroups' in card ? card : compactRegistryCardManifest(card)),
+    cardManifests: index.cardManifests.map(compactIndexCard),
     openingDirectory: { sha256: index.openingDirectory.sha256, byteLength: index.openingDirectory.byteLength },
     packages: index.packages.map((pkg) => {
       if (pkg.availability === 'withdrawn') {
@@ -937,14 +943,18 @@ function readBackRegistryIndex(wire: unknown): ReturnType<DownlevelReadBack> {
   }
 }
 
+type RegistryIndexDownlevel<Version extends 4 | 5 | 6, Wire> = DownlevelVersion<RegistryIndex, Version, Wire>
+  & Readonly<{ cardManifest: z.ZodType }>;
+
 /**
  * Down-level Index v4: the shipped compact layout, which Scripts runtimes
  * released before script support read, including metadata-only publications.
  * It represents an Index exactly while every release is entry-content 1.
  */
-const registryIndexDownlevelV4: DownlevelVersion<RegistryIndex, 4, RegistryIndexWireV4> = {
+const registryIndexDownlevelV4: RegistryIndexDownlevel<4, RegistryIndexWireV4> = {
   schemaVersion: 4,
   schema: registryIndexWireSchemaV4,
+  cardManifest: registryIndexCompactSchemaV4.shape.cardManifests.element,
   lower: (index) => compactRegistryIndexWire(index, 4),
 };
 
@@ -952,24 +962,17 @@ const registryIndexDownlevelV4: DownlevelVersion<RegistryIndex, 4, RegistryIndex
  * Down-level Index v5: the shipped compact layout with entry-content tags. It
  * represents an Index exactly while every thumbnail is release-keyed.
  */
-const registryIndexDownlevelV5: DownlevelVersion<RegistryIndex, 5, RegistryIndexWireV5> = {
+const registryIndexDownlevelV5: RegistryIndexDownlevel<5, RegistryIndexWireV5> = {
   schemaVersion: 5,
   schema: registryIndexWireSchemaV5,
+  cardManifest: registryIndexCompactSchemaV5.shape.cardManifests.element,
   lower: (index) => compactRegistryIndexWire(index, 5),
 };
 
-/**
- * The compact layout restores locators and defaults on read, so an exact
- * representation must read back to what the current v7 wire reads back as.
- */
-function encodeCurrentRegistryIndexWire(index: RegistryIndex) {
-  const wire = compactRegistryIndexWire(index, RegistryIndexSchemaVersion);
-  return { wire, reference: readBackRegistryIndex(wire) };
-}
-
-const registryIndexDownlevelV6: DownlevelVersion<RegistryIndex, 6, RegistryIndexWireV6> = {
+const registryIndexDownlevelV6: RegistryIndexDownlevel<6, RegistryIndexWireV6> = {
   schemaVersion: 6,
   schema: registryIndexWireSchemaV6,
+  cardManifest: registryIndexCompactSchemaV6.shape.cardManifests.element,
   lower: (index) => compactRegistryIndexWire(index, 6),
 };
 type HistoricalCompactWire = RegistryIndexWireV4 | RegistryIndexWireV5 | RegistryIndexWireV6;
@@ -979,11 +982,24 @@ type RegistryIndexEncodedWire = HistoricalCompactWire | RegistryIndexWireV7;
  * Lowest first. The exactness round trip alone decides each version: it
  * lowers, validates and reads back the whole Index, card manifests included.
  */
-const registryIndexDownlevels: readonly DownlevelVersion<RegistryIndex, 4 | 5 | 6, HistoricalCompactWire>[] = [
+const registryIndexDownlevels: readonly RegistryIndexDownlevel<4 | 5 | 6, HistoricalCompactWire>[] = [
   registryIndexDownlevelV4,
   registryIndexDownlevelV5,
   registryIndexDownlevelV6,
 ];
+
+/**
+ * A version whose own card schema rejects the newest card rejects the whole
+ * Index, so its round trip can be skipped. New cards are native, which v4–v6
+ * all reject. An admitted card selects nothing: the round trip still decides.
+ */
+function admitsNewestCard(
+  { cardManifest }: RegistryIndexDownlevel<4 | 5 | 6, HistoricalCompactWire>,
+  index: RegistryIndex,
+): boolean {
+  const newest = index.cardManifests.at(-1);
+  return newest === undefined || cardManifest.safeParse(compactIndexCard(newest)).success;
+}
 
 function canonicalRegistryIndexBytes(wire: unknown): Uint8Array {
   return new TextEncoder().encode(canonicalizeJson(wire));
@@ -1004,6 +1020,7 @@ export async function encodeVerifiedRegistryIndex(index: RegistryIndex) {
     canonicalRegistryIndexBytes(compactRegistryIndexWire(index, RegistryIndexSchemaVersion)),
   )).decode();
   for (const downlevel of registryIndexDownlevels) {
+    if (!admitsNewestCard(downlevel, index)) continue;
     const wire = downlevel.lower(index);
     let candidate: typeof reference;
     try {
@@ -1026,12 +1043,18 @@ export function encodeRegistryIndexWireAt(
   schemaVersion: 4 | 5 | 6 | typeof RegistryIndexSchemaVersion,
   index: RegistryIndex,
 ): RegistryIndexEncodedWire {
-  const current = encodeCurrentRegistryIndexWire(index);
-  if (schemaVersion === RegistryIndexSchemaVersion) return current.wire as RegistryIndexEncodedWire;
-  const downlevel: DownlevelVersion<RegistryIndex, 4 | 5 | 6, HistoricalCompactWire> =
+  if (schemaVersion === RegistryIndexSchemaVersion) {
+    return compactRegistryIndexWire(index, RegistryIndexSchemaVersion) as RegistryIndexEncodedWire;
+  }
+  const downlevel: RegistryIndexDownlevel<4 | 5 | 6, HistoricalCompactWire> =
     schemaVersion === 4 ? registryIndexDownlevelV4 : schemaVersion === 5 ? registryIndexDownlevelV5 : registryIndexDownlevelV6;
-  const lowered = current.reference.success
-    ? lowerDownlevelExactly(downlevel, index, readBackRegistryIndex, current.reference.data)
+  // The compact layout restores locators and defaults on read, so an exact
+  // representation must read back to what the current v7 wire reads back as.
+  const reference: ReturnType<DownlevelReadBack> = admitsNewestCard(downlevel, index)
+    ? readBackRegistryIndex(compactRegistryIndexWire(index, RegistryIndexSchemaVersion))
+    : { success: false };
+  const lowered = reference.success
+    ? lowerDownlevelExactly(downlevel, index, readBackRegistryIndex, reference.data)
     : { success: false as const };
   if (!lowered.success) throw new TypeError(`Registry Index v${schemaVersion} cannot represent this Index exactly`);
   return lowered.data;
@@ -1210,9 +1233,7 @@ function decodeRegistryIndex(input: unknown, canonicalBytesVerified: boolean): D
     throw parsed.error;
   }
   const persisted = parsed.data;
-  if (canonicalBytesVerified && !sameParsedJson(input, persisted)) {
-    throw new z.ZodError([{ code: 'custom', path: [], message: 'Registry wire decoding must preserve every JSON member' }]);
-  }
+  if (canonicalBytesVerified) assertRegistryWireMembersPreserved(input, persisted);
   if (persisted.schemaVersion === 4 || persisted.schemaVersion === 5 || persisted.schemaVersion === 6 || persisted.schemaVersion === 7) {
     const current = expandCompactRegistryIndex(persisted);
     if (persisted.schemaVersion === 4) expandedCardManifestsSchemaV4.parse(current.cardManifests);

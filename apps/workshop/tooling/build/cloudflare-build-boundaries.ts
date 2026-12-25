@@ -13,6 +13,8 @@ import type { Plugin } from 'vite';
 const appRoot = fileURLToPath(new URL('../..', import.meta.url));
 const source = (relative: string) => path.join(appRoot, 'src', relative);
 const consumer = 'app/workshop/[locale]/(site)/(consumer)';
+const create = 'app/workshop/[locale]/(site)/(private)/create';
+const embed = 'app/workshop/[locale]/(embed)/embed';
 
 export function workshopCloudflareClientBoundaries(): Plugin {
   return {
@@ -35,11 +37,17 @@ export function workshopCloudflareClientBoundaries(): Plugin {
         moduleId => moduleId.includes('virtual:vinext-app-browser-entry'),
       ));
       if (!browserEntry) throw new Error('Workshop Vinext browser entry is missing');
-      for (const [route, packages] of [
-        ['page.tsx', ['react-markdown', '@codemirror', '@sentry']],
-        ['configurations/page.tsx', ['@zip.js/zip.js', 'postcss', 'postcss-value-parser', '@sentry']],
+      for (const [root, route, packages] of [
+        [consumer, 'page.tsx', ['react-markdown', '@codemirror', '@sentry']],
+        [consumer, 'configurations/page.tsx', ['@zip.js/zip.js', 'postcss', 'postcss-value-parser', '@sentry']],
+        [create, 'page.tsx', []],
+        [create, 'dlc/page.tsx', []],
+        [create, 'character/page.tsx', []],
+        [embed, 'access-gate/[state]/page.tsx', []],
+        [embed, 'opening-presets/page.tsx', []],
+        [embed, 'packages/[packageId]/releases/[version]/entries/[entryId]/page.tsx', []],
       ] as const) {
-        const routeSource = source(`${consumer}/${route}`);
+        const routeSource = source(`${root}/${route}`);
         const layouts = layoutSources.filter(file => (
           routeSource.startsWith(`${path.dirname(file)}${path.sep}`)
         ));
@@ -51,9 +59,11 @@ export function workshopCloudflareClientBoundaries(): Plugin {
           packages.some(name => isBundledPackage(id, name))
           || (route === 'configurations/page.tsx' && id.includes('/workshop-dymod/transport-verifier'))
           // The directory's Preview dock loads its configuration workbench only when it opens.
-          || (route === 'page.tsx' && id.includes('/previewer/src/workshop/panel/PreviewDockWorkbench'))
+          || (root === consumer && route === 'page.tsx' && id.includes('/previewer/src/workshop/panel/PreviewDockWorkbench'))
+          // Only consumer pages talk to Tavern. The schemas its host protocol shares are leaves beside it.
+          || (root !== consumer && id.includes('/domain/src/tavern/contracts.'))
         ));
-        if (forbidden) throw new Error(`Workshop ${route} initial JS contains deferred code: ${forbidden}`);
+        if (forbidden) throw new Error(`Workshop ${root}/${route} initial JS contains deferred code: ${forbidden}`);
       }
       this.info('Workshop Cloudflare initial client dependency boundaries passed');
     },

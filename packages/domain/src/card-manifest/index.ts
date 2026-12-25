@@ -6,7 +6,6 @@ export {
   CARD_MANIFEST_SCHEMA_VERSION,
   addUnadmittedEntryKindIssues,
   builtinEntryIdSchema,
-  cardComponentIdSchema,
   cardComponentSchemaV1,
   cardManifestCodec,
   cardManifestDataSchemaV1,
@@ -18,7 +17,6 @@ export {
   managedEntryDefinitionSchemaV1,
   regexSourceBindingSchemaV1,
   scriptSourceBindingSchemaV1,
-  resolverNodeIdSchema,
   resolverRelationMapSchemaV1,
   sourceBindingSchemaV1,
   sourceContentHashSchema,
@@ -40,6 +38,7 @@ export {
   type SourceContentHash,
   type WorldbookSourceBindingV1,
 } from './contracts';
+export { cardComponentIdSchema, resolverNodeIdSchema } from './node-ids';
 export {
   CARD_MANIFEST_CURRENT_SCHEMA_VERSION,
   DAOYUAN_CORE_ID,

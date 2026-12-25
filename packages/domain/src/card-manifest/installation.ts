@@ -1,5 +1,6 @@
 import { DAOYUAN_CORE_ID, isCardOwner } from '@daoyuan/content/workshop-identity';
-import { workshopWorldbookTitle, type WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
+import type { WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
+import { workshopWorldbookTitle } from '@daoyuan/domain/tavern/worldbook';
 import { cardEntryOwner, type CardBuiltinEntry, type CardManifestData } from './single-core';
 
 type Target = WorkshopTavernApplyPlan['target'];

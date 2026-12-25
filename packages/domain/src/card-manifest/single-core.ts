@@ -12,13 +12,13 @@ import {
   builtinEntryIdSchema,
   cardComponentDescriptionSchema,
   cardComponentDisplayNameSchema,
-  cardComponentIdSchema,
   cardManifestDataSchemaV1,
   cardManifestEnvelopeSchemaV1,
   cardSourceDescriptorSchemaV1,
   sourceBackedManagedEntryDefinitionSchemaV1,
   type CardManifestDataV1,
 } from './contracts';
+import { cardComponentIdSchema } from './node-ids';
 
 /**
  * The one fixed, required root the exact registered card supplies. It owns

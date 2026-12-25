@@ -8,7 +8,7 @@ import {
   WORKSHOP_TAVERN_RUNTIME_KEY,
   type DaoyuanWorkshopRuntime,
 } from '../runtime/contracts';
-import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
+import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index/state-event';
 import {
   WindowModuleLoadError,
   importWindowModule,

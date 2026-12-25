@@ -137,9 +137,11 @@ export default {
         'packages/tavern-runtime/src/runtime/host-lifecycle.ts',
         'packages/tavern-runtime/src/runtime/host-workload.ts',
         'packages/tavern-runtime/src/runtime/sentry-reporter.ts',
-        'packages/content',
         'packages/crypto',
-        'packages/domain',
+        // Import nothing: the entry-index event name and the identifier bound.
+        // Their contract modules would add about 13 kB gzip.
+        'packages/domain/src/entry-index/state-event.ts',
+        'packages/domain/src/tavern/read-limits.ts',
         'packages/effect-kit/src/failure-run.ts',
         'packages/effect-kit/src/timer-port.ts',
         'packages/embed',

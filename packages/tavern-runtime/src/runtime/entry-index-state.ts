@@ -1,4 +1,4 @@
-import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
+import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index/state-event';
 
 export function notifyWorkshopEntryIndexStateChanged(
   target: Window = window,
