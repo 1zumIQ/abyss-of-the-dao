@@ -28,7 +28,10 @@ Rerunning an old workflow checks its original revision.
 The [full-label dispatcher](../../.github/workflows/check-current-pr.yml)
 reads the actual `dev-cf` tip and current same-repository PR head, then
 dispatches [Check PR candidate](../../.github/workflows/check-pr-candidate.yml)
-with these exact SHAs. The dispatcher never checks out PR code. The candidate
+with these exact SHAs. The dispatcher never checks out PR code. It runs on
+`pull_request` because GitHub [blocks `pull_request_target`](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)
+in public repositories by default, so the proposed merge supplies its
+workflow file and a PR with merge conflicts starts no request. The candidate
 entry point calls Check with Full enabled and [read-only Actions cache access](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-access-in-reusable-workflows).
 This limit applies to every called job, including implicit post-job saves
 by pnpm/setup. The caller forwards only the Turbo reader and its configuration.
