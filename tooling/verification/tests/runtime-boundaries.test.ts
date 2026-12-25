@@ -828,6 +828,7 @@ describe('Workshop public initial runtime graph', () => {
       'packages/previewer/src/workshop/client/',
       'packages/previewer/src/workshop/maintenance/TavernMigrationSection.tsx',
       'packages/previewer/src/workshop/maintenance/maintenance-store.ts',
+      'packages/previewer/src/workshop/maintenance/messages.ts',
       'packages/previewer/src/workshop/maintenance/doctor-model.ts',
       'packages/domain/src/tavern/',
     ] as const;

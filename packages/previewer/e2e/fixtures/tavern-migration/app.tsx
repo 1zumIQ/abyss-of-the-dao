@@ -20,7 +20,7 @@ import type {
   WorkshopTavernMutationTerminal,
 } from '@daoyuan/previewer/workshop/client/tavern-bridge';
 import { createWorkshopTavernMaintenanceStore } from '../../../src/workshop/maintenance/maintenance-store';
-import { tavernMigrationMessages } from '../../../src/workshop/maintenance/messages';
+import { tavernMigrationSettingsMessages } from '../../../src/workshop/maintenance/settings-messages';
 import { TavernMigrationSection } from '../../../src/workshop/maintenance/TavernMigrationSection';
 
 import { createFixtureAppRouter } from '@daoyuan/config/testing/fixture-app-router';
@@ -345,7 +345,7 @@ function App() {
   const [scenario, setScenario] = useState(initialScenario);
   // A fresh store per selection, and per Reset, so a repaired scenario replays from its start.
   const [fixture, setFixture] = useState(() => ({ run: 0, store: createFixtureStore(initialScenario) }));
-  const t = useTranslations(tavernMigrationMessages);
+  const t = useTranslations(tavernMigrationSettingsMessages);
 
   function selectScenario(next: Scenario) {
     setScenario(next);
