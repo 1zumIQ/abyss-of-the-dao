@@ -31,6 +31,8 @@ test('restores gallery sorting from a direct URL and keeps the switch in sync', 
 
 test('filters a version by a place picked on the world map', async ({ page }) => {
   test.setTimeout(60_000);
+  // Browsers without a graphics card paint the moving map too slowly to click on it.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/v57');
   const map = page.getByRole('region', { name: wikiGalleryState('worldMap'), exact: true });
