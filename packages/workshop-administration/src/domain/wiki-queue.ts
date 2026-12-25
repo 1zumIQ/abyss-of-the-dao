@@ -69,7 +69,7 @@ const wikiWorkSchema = z.strictObject({
 const wikiQueueItemSchema = z.strictObject({
   entryId: uuidSchema,
   kind: wikiEntryKindSchema,
-  /** The entry's name in its release; null when the release document cannot be read now. */
+  /** The entry's name in its release; null when its page has a title, or when the release document cannot be read now. */
   name: z.string().nullable(),
   work: wikiWorkSchema,
   head: wikiPackageEntryHeadSchema.extend({

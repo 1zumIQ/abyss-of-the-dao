@@ -258,7 +258,8 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
         const query = parseWikiQueueQuery(request);
         if (query === null) return workshopPublisherAdminHttpError('INVALID_REQUEST');
         const [page, failed] = yield* Effect.all([portStep(() => database((connection) => listWikiQueue(connection, { ...query, limit: WIKI_ADMINISTRATION_PAGE_SIZE }))), portStep(() => failedRuns())], { concurrency: 'unbounded' });
-        const names = yield* entryNames(request, page.items);
+        // The page names an entry by its page's title, so only the others need their release document.
+        const names = yield* entryNames(request, page.items.filter(({ head }) => (head?.title ?? null) === null));
         return workshopBrowserJsonResponse(wikiQueueResponseSchema, {
           schemaVersion: WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
           data: {

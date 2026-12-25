@@ -116,6 +116,31 @@ describe('the Wiki queue read', () => {
     }));
   });
 
+  it('reads a release only for entries whose page has no title', async () => {
+    const item = (entryId: string, version: string, head: unknown) => ({
+      entryId, kind: 'character', packageRecordId: WORK, packageId: 'dlc:daoyuan.pack', title: '青云宗扩展',
+      version, releaseId: RELEASE, head, sortAt: NOW,
+    });
+    const page = (title: string | null) => ({
+      revisionId: HEAD, title, visibility: 'listed', contentAuthor: 'agent', sourceCurrent: true,
+      model: null, sourceVersion: '0.9.4', writtenAt: NOW, reviewedAt: null,
+    });
+    queue.listWikiQueue.mockResolvedValue({
+      items: [item(B, '0.9.3', page('Titled page')), item(A, '0.9.4', page(null))],
+      total: 2,
+      counts: { unreviewed: 2, missing: 0, outdated: 0, hidden: 0, all: 2 },
+      works: [],
+      models: [],
+      nextCursor: null,
+    });
+    const { http, dependencies } = handlers();
+
+    const view = wikiQueueResponseSchema.parse(await (await http.listQueue(get('/workshop/api/admin/wiki/queue'))).json()).data;
+
+    expect(view.items.map(({ name }) => name)).toEqual([null, '云中子']);
+    expect(dependencies.loadRelease).toHaveBeenCalledExactlyOnceWith({ packageId: 'dlc:daoyuan.pack', version: '0.9.4' });
+  });
+
   it('refuses a query it does not take', async () => {
     expect(parseWikiQueueQuery(get('/q?queue=runs'))).toBeNull();
     expect(parseWikiQueueQuery(get('/q?q=a&q=b'))).toBeNull();
