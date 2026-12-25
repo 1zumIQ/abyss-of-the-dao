@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { agentAccessThroughGateway, type AgentProvider, type AgentSettingsPolicy } from '@daoyuan/agent-runtime/settings';
-import { z } from 'zod';
+import * as z from 'zod';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
