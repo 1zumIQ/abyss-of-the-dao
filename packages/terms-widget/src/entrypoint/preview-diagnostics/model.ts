@@ -1,5 +1,5 @@
 import { isDomEligibleTavernMessage } from '../../adapters/silly-tavern/scan-eligibility';
-import { termWidgetText } from '../../messages';
+import { previewDiagnosticsText } from './messages';
 import type {
   TermWidgetLoaderEvent,
   TermWidgetLoaderTarget,
@@ -177,15 +177,15 @@ export function readPreviewDiagnosticsEnvironment(
 function formatDiagnosticStageError(error: PreviewDiagnosticError): string {
   switch (error.stage) {
     case 'autoInstall':
-      return termWidgetText('Install failed: {message}', { message: error.message });
+      return previewDiagnosticsText('Install failed: {message}', { message: error.message });
     case 'loader':
-      return termWidgetText('Loader failed: {message}', { message: error.message });
+      return previewDiagnosticsText('Loader failed: {message}', { message: error.message });
     case 'term index':
-      return termWidgetText('Term index failed: {message}', { message: error.message });
+      return previewDiagnosticsText('Term index failed: {message}', { message: error.message });
     case 'refresh-highlights':
-      return termWidgetText('Highlight refresh failed: {message}', { message: error.message });
+      return previewDiagnosticsText('Highlight refresh failed: {message}', { message: error.message });
     default:
-      return termWidgetText('{stage} failed: {message}', { stage: error.stage, message: error.message });
+      return previewDiagnosticsText('{stage} failed: {message}', { stage: error.stage, message: error.message });
   }
 }
 
@@ -201,13 +201,13 @@ export function concludePreviewDiagnostics(
       severity: 'error',
       message: error
         ? formatDiagnosticStageError(error)
-        : termWidgetText('Preview loader failed.'),
+        : previewDiagnosticsText('Preview loader failed.'),
     };
   }
   if (missingFeatures.length > 0) {
     return {
       severity: 'error',
-      message: termWidgetText('This browser or app lacks features required by the Term Widget: {features}.', {
+      message: previewDiagnosticsText('This browser or app lacks features required by the Term Widget: {features}.', {
         features: missingFeatures.join(', '),
       }),
     };
@@ -215,7 +215,7 @@ export function concludePreviewDiagnostics(
   if (!environment.hasChat) {
     return {
       severity: state.loaderStatus === 'loading' ? 'loading' : 'error',
-      message: termWidgetText('No Tavern chat area found on this page.'),
+      message: previewDiagnosticsText('No Tavern chat area found on this page.'),
     };
   }
   // Every failure of the run is recorded here, including one the loader survived.
@@ -224,42 +224,42 @@ export function concludePreviewDiagnostics(
   if (state.loaderStatus === 'loading' || state.index.status === 'loading') {
     return {
       severity: 'loading',
-      message: termWidgetText('Loading the Term Widget and term index, then checking highlights…'),
+      message: previewDiagnosticsText('Loading the Term Widget and term index, then checking highlights…'),
     };
   }
   if (!state.runtimeReady) {
     return {
       severity: 'error',
-      message: termWidgetText('The Term Widget is not ready on this page.'),
+      message: previewDiagnosticsText('The Term Widget is not ready on this page.'),
     };
   }
   if (!state.installComplete || !state.instanceId) {
     return {
       severity: 'warning',
-      message: termWidgetText('The Term Widget loaded but didn’t finish installing. Check the host page and message structure.'),
+      message: previewDiagnosticsText('The Term Widget loaded but didn’t finish installing. Check the host page and message structure.'),
     };
   }
   if (environment.rootCount === 0) {
     return {
       severity: 'warning',
-      message: termWidgetText('The Term Widget is installed, but no message text was found.'),
+      message: previewDiagnosticsText('The Term Widget is installed, but no message text was found.'),
     };
   }
   if (environment.eligibleMessageCount === 0) {
     return {
       severity: 'warning',
-      message: termWidgetText('The Term Widget is installed, but there are no scannable assistant messages.'),
+      message: previewDiagnosticsText('The Term Widget is installed, but there are no scannable assistant messages.'),
     };
   }
   if (environment.highlightCount === 0) {
     return {
       severity: 'warning',
-      message: termWidgetText('Installed, but no terms matched or message metadata excluded the content.'),
+      message: previewDiagnosticsText('Installed, but no terms matched or message metadata excluded the content.'),
     };
   }
   return {
     severity: 'success',
-    message: termWidgetText('Term Widget, term index, and highlights are ready.'),
+    message: previewDiagnosticsText('Term Widget, term index, and highlights are ready.'),
   };
 }
 

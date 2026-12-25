@@ -441,6 +441,7 @@
     "packages/terms-widget/src/entrypoint/loader-core.ts",
     "packages/terms-widget/src/entrypoint/preview-diagnostics/controller.ts",
     "packages/terms-widget/src/entrypoint/preview-diagnostics/marker.ts",
+    "packages/terms-widget/src/entrypoint/preview-diagnostics/messages.ts",
     "packages/terms-widget/src/entrypoint/preview-diagnostics/model.ts",
     "packages/terms-widget/src/entrypoint/preview-diagnostics/view.ts",
     "packages/terms-widget/src/entrypoint/runtime-url.ts",

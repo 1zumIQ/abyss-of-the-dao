@@ -41,7 +41,6 @@ describe('planHighlightDiff / differential apply', () => {
 
     expect(plan(root, snapshot, advance(snapshot, shortMatcher).spans)).toMatchObject({
       mode: 'differential',
-      keep: [],
       remove: [],
       insert: [expect.anything()],
     });
@@ -63,10 +62,9 @@ describe('planHighlightDiff / differential apply', () => {
     if (diff.mode !== 'differential') {
       return;
     }
-    expect(diff.keep).toHaveLength(1);
-    expect(diff.keep[0]?.term).toBe(keptTerm);
     expect(diff.remove).toHaveLength(0);
     expect(diff.insert.some((span) => span.text === '境界体系' || span.text === '境界')).toBe(true);
+    expect(diff.insert.some((span) => span.text === '林雪')).toBe(false);
 
     const applied = apply(root, snapshot, second.spans);
     expect(applied.status).toBe('applied');
@@ -118,7 +116,7 @@ describe('planHighlightDiff / differential apply', () => {
     const snapshot = snapshotOf(root);
     const second = advance(snapshot, shortMatcher, first.advanced);
 
-    expect(plan(root, snapshot, second.spans)).toMatchObject({ mode: 'full', reason: 'no-reusable-live-terms' });
+    expect(plan(root, snapshot, second.spans)).toEqual({ mode: 'full' });
   });
 
   it('keeps a remove-only plan differential', () => {
@@ -141,8 +139,7 @@ describe('planHighlightDiff / differential apply', () => {
       return;
     }
     expect(removeOnly.insert).toHaveLength(0);
-    expect(removeOnly.remove.length).toBeGreaterThan(0);
-    expect(removeOnly.keep.length).toBeGreaterThan(0);
+    expect(removeOnly.remove.map((term) => term.textContent)).toEqual(['林雪']);
   });
 
   it('plans mixed-remove-insert as full when keep would coexist with both ops', () => {
@@ -158,7 +155,7 @@ describe('planHighlightDiff / differential apply', () => {
     const mixed = plan(root, snapshot, advance(snapshot, multiMatcher).spans);
 
     // Stale remove + missing insert + keep → full rebuild, not partial differential.
-    expect(mixed).toMatchObject({ mode: 'full', reason: 'mixed-remove-insert' });
+    expect(mixed).toEqual({ mode: 'full' });
   });
 
   it('remove-only differential unwraps stale terms without recreating keeps', () => {
@@ -173,8 +170,7 @@ describe('planHighlightDiff / differential apply', () => {
     const onlyFirst = [advanced.spans[0]!];
     expect(plan(root, snapshot, onlyFirst)).toMatchObject({
       mode: 'differential',
-      keep: [expect.anything()],
-      remove: [expect.anything()],
+      remove: [terms[1]],
       insert: [],
     });
 
@@ -222,7 +218,7 @@ describe('planHighlightDiff / differential apply', () => {
     const snapshot = snapshotOf(root);
     const { spans } = advance(snapshot, shortMatcher);
 
-    expect(plan(root, snapshot, spans)).toMatchObject({ mode: 'full', reason: 'no-reusable-live-terms' });
+    expect(plan(root, snapshot, spans)).toEqual({ mode: 'full' });
 
     expect(apply(root, snapshot, spans).status).toBe('applied');
     expect(root.querySelector('dao-term')?.getAttribute('data-term-id')).toBe('character:林雪');

@@ -13,23 +13,12 @@ import { runSegmentsTouching } from './segment-search';
  * wrap only missing desired spans. Falls back to full when matching is ambiguous.
  */
 type HighlightDiffPlan =
-  | {
-    mode: 'full';
-    reason: string;
-    desiredSpans: readonly CommittedTermSpan[];
-  }
+  | { mode: 'full' }
   | {
     mode: 'differential';
-    keep: readonly KeptTermSpan[];
     remove: readonly Element[];
     insert: readonly CommittedTermSpan[];
-    desiredSpans: readonly CommittedTermSpan[];
   };
-
-type KeptTermSpan = {
-  span: CommittedTermSpan;
-  term: Element;
-};
 
 type PlanHighlightDiffOptions = {
   /** Live widget-scoped dao-term elements in document order. */
@@ -40,7 +29,7 @@ type PlanHighlightDiffOptions = {
 };
 
 /**
- * Build a keep/remove/insert plan by matching live dao-term nodes to desired spans.
+ * Build a remove/insert plan by matching live dao-term nodes to desired spans.
  *
  * Matching is greedy in document / absolute-offset order:
  * - same widgetId, recordId, and visible text
@@ -56,10 +45,8 @@ export function planHighlightDiff(options: PlanHighlightDiffOptions): HighlightD
   if (liveTerms.length === 0) {
     return {
       mode: 'differential',
-      keep: [],
       remove: [],
       insert: desired,
-      desiredSpans: desired,
     };
   }
 
@@ -67,10 +54,8 @@ export function planHighlightDiff(options: PlanHighlightDiffOptions): HighlightD
   if (desired.length === 0) {
     return {
       mode: 'differential',
-      keep: [],
       remove: [...liveTerms],
       insert: [],
-      desiredSpans: desired,
     };
   }
 
@@ -86,15 +71,13 @@ export function planHighlightDiff(options: PlanHighlightDiffOptions): HighlightD
     if (exact) {
       return {
         mode: 'differential',
-        keep: desired.map((span, index) => ({ span, term: liveTerms[index] })),
         remove: [],
         insert: [],
-        desiredSpans: desired,
       };
     }
   }
 
-  const keep: KeptTermSpan[] = [];
+  const keep: CommittedTermSpan[] = [];
   const usedTerms = new Set<Element>();
   const insert: CommittedTermSpan[] = [];
   // Live terms of this widget by the attributes and text a span must carry, in document order.
@@ -132,7 +115,7 @@ export function planHighlightDiff(options: PlanHighlightDiffOptions): HighlightD
       }
     }
     if (matched) {
-      keep.push({ span, term: matched });
+      keep.push(span);
       usedTerms.add(matched);
     } else {
       insert.push(span);
@@ -143,37 +126,24 @@ export function planHighlightDiff(options: PlanHighlightDiffOptions): HighlightD
 
   // No reusable terms: full unwrap+reapply is equally cheap and simpler.
   if (keep.length === 0) {
-    return {
-      mode: 'full',
-      reason: 'no-reusable-live-terms',
-      desiredSpans: desired,
-    };
+    return { mode: 'full' };
   }
 
   // Mixed remove+insert can invalidate snapshot locators when unwrap merges text
   // nodes. Prefer a single full rebuild over a risky partial path.
   if (remove.length > 0 && insert.length > 0) {
-    return {
-      mode: 'full',
-      reason: 'mixed-remove-insert',
-      desiredSpans: desired,
-    };
+    return { mode: 'full' };
   }
 
   // Kept ranges must not overlap insert ranges (ambiguous ownership / double-wrap risk).
-  if (insert.length > 0) {
-    const conflict = firstInsertConflict(options.snapshot, keep.map((item) => item.span), insert);
-    if (conflict) {
-      return { mode: 'full', reason: conflict, desiredSpans: desired };
-    }
+  if (insert.length > 0 && firstInsertConflict(options.snapshot, keep, insert)) {
+    return { mode: 'full' };
   }
 
   return {
     mode: 'differential',
-    keep,
     remove,
     insert,
-    desiredSpans: desired,
   };
 }
 

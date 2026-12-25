@@ -246,6 +246,11 @@ describe('buildScriptAssets', () => {
         && fs.readFileSync(path.join(paths.channelRoot, relativePath), 'utf8').includes(PREVIEW_DIAGNOSTICS_MARKER));
       expect(diagnosticFiles.sort()).toEqual(channel === 'preview'
         ? [manifest.files.loader, manifest.files.loaderMin].sort() : []);
+      const diagnosticMessages = [...outputSources].filter(([, sources]) => (
+        sources.some((source) => source.endsWith('/preview-diagnostics/messages.ts'))
+      )).map(([file]) => file);
+      expect(diagnosticMessages.sort()).toEqual(channel === 'preview'
+        ? [paths.loaderBundle, paths.loaderMinBundle].sort() : []);
 
       expect(manifest.files.workshopSentry).toBe('daoyuan-workshop-sentry.js');
       for (const file of [paths.workshopBundle, paths.workshopMinBundle,
