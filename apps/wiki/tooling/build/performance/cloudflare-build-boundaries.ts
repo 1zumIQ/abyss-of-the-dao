@@ -99,6 +99,11 @@ export function wikiCloudflareBuildBoundaries(): Plugin {
           throw new Error(`Wiki ${route} initial JS contains the gallery filter engine`);
         }
       }
+      for (const route of ['app/[locale]/(route-modal)/[version]/(gallery)/page.tsx', ...nonGalleryRoutes]) {
+        if (findStaticClosureModule(routeEntries(route), resolveChunk, id => isBundledPackage(id, 'vaul'))) {
+          throw new Error(`Wiki ${route} initial JS contains the mobile drawer library`);
+        }
+      }
       // A page that renders one member of a vinext client reference group loads all of them.
       for (const chunk of chunks) {
         if (!Object.keys(chunk.modules).some(id => id.includes('virtual:vinext-client-reference-group-'))) continue;

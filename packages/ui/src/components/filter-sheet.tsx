@@ -1,62 +1,29 @@
 'use client';
 
-import { useRef, type ComponentProps, type ReactNode } from 'react';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { RadioGroup } from 'radix-ui';
-import { cn } from '@daoyuan/ui/cn';
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerFooter,
-  DrawerTitle,
-} from '@daoyuan/ui/drawer';
+import { lazyPart } from '@daoyuan/ui/lazy-part';
+import type { FilterSheetProps } from './filter-sheet-surface';
 
-type FilterSheetProps = {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  title: string;
-  description?: ReactNode;
-  children: ReactNode;
-  footer: ReactNode;
-  className?: string;
-  onCloseAutoFocus?: ComponentProps<typeof DrawerContent>['onCloseAutoFocus'];
-};
+/** Without its drawer an open sheet would leave the filter state open and nothing on screen. */
+function UnavailableFilterSheet({ open, onOpenChange }: FilterSheetProps) {
+  useEffect(() => {
+    if (open) onOpenChange(false);
+  }, [open, onOpenChange]);
+  return null;
+}
 
-/** Shared mobile filter chrome; each feature owns its controls and selection state. */
-export function FilterSheet({
-  title,
-  description,
-  children,
-  footer,
-  className,
-  onCloseAutoFocus,
-  ...props
-}: FilterSheetProps) {
-  const contentRef = useRef<HTMLDivElement>(null);
-  return (
-    <Drawer {...props}>
-      <DrawerContent
-        ref={contentRef}
-        {...(description ? {} : { 'aria-describedby': undefined })}
-        className={cn('c-filter-sheet', className)}
-        overlayClassName="c-filter-sheet__overlay"
-        onOpenAutoFocus={(event) => {
-          // Focus the sheet without opening a mobile keyboard for its search field.
-          event.preventDefault();
-          contentRef.current?.focus({ preventScroll: true });
-        }}
-        onCloseAutoFocus={onCloseAutoFocus}
-      >
-        <DrawerHeader className="c-filter-sheet__header">
-          <DrawerTitle>{title}</DrawerTitle>
-          {description ? <DrawerDescription>{description}</DrawerDescription> : null}
-        </DrawerHeader>
-        <div className="c-filter-sheet__body c-scroll-region" data-vaul-no-drag>{children}</div>
-        <DrawerFooter className="c-filter-sheet__footer">{footer}</DrawerFooter>
-      </DrawerContent>
-    </Drawer>
-  );
+const FilterSheetSurface = lazyPart(() => import('./filter-sheet-surface'), UnavailableFilterSheet);
+
+/**
+ * Shared mobile filter chrome; each feature owns its controls and selection
+ * state. Desktop pages mount it too, so its drawer library loads on the first
+ * open; the sheet then stays mounted to play its exit.
+ */
+export function FilterSheet(props: FilterSheetProps) {
+  const [opened, setOpened] = useState(props.open);
+  if (props.open && !opened) setOpened(true);
+  return opened ? <Suspense fallback={null}><FilterSheetSurface {...props} /></Suspense> : null;
 }
 
 export function FilterChoiceGroup({ label, options, value, onValueChange, layout = 'grid' }: {
