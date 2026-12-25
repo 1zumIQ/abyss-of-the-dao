@@ -77,7 +77,7 @@ function flownTo({ course, planned, to }: Flight, share: number): View {
 }
 
 /** A stage on its way to another size: what it had when it set out, and how far it has come. */
-type Growth = Readonly<{ size: Size; opening: Opening; view: View; share: number; shown: View }>;
+type Growth = Readonly<{ size: Size; opening: Opening; view: View; share: number }>;
 
 /**
  * The camera over the scroll. It changes only in `step` and `grow`, which the scene calls once a frame, so drags, wheels
@@ -97,7 +97,7 @@ export function createCamera(ratio: number) {
   let goal: (() => View) | null = () => fitting(WORLD);
   let flight: Flight | null = null;
   let glide = { x: 0, y: 0 };
-  let zooming: { scale: number; x: number; y: number } | null = null;
+  let zooming: { scale: number; about: Point } | null = null;
 
   const farthest = ({ width, height } = size) => Math.min(height / (SCROLL[3] - SCROLL[1]), width / (SCROLL[2] - SCROLL[0])) * 0.98;
   const nearest = (at: View) => (scaleOf(levelAt(at.east, at.north)) * OVERZOOM) / ratio;
@@ -133,14 +133,25 @@ export function createCamera(ratio: number) {
     const { opening: from, share } = growth;
     return { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share, reach: from.reach + (to.reach - from.reach) * share };
   };
-  const shownNow = () => growth?.shown ?? view;
-  const setOut = (from: Size): Growth => ({ size: from, opening: openingNow(), view: shownNow(), share: 0, shown: shownNow() });
+  const shownNow = () => (growth ? between(growth.view, view, growth.share) : view);
+  const setOut = (from: Size): Growth => ({ size: from, opening: openingNow(), view: shownNow(), share: 0 });
   const halt = () => { flight = null; zooming = null; glide = { x: 0, y: 0 }; goal = null; };
-  const zoomTo = (scale: number, x: number, y: number) => {
-    const next = Math.min(scale, Math.max(nearest(view), view.scale));
-    const { width, height } = size;
-    const [offsetX, offsetY] = [x - width / 2, y - height / 2];
-    view = settle({ east: view.east + offsetX / view.scale - offsetX / next, north: view.north - offsetY / view.scale + offsetY / next, scale: next });
+  /** Moves what the stage shows. On its way to another size it moves both ends of the way alike, so that all between them follows. */
+  const move = (moved: (from: View) => View) => {
+    if (growth) growth = { ...growth, view: settle(moved(growth.view), 0.5, growth.size) };
+    view = settle(moved(view));
+  };
+  /** Moves the picture by so many CSS pixels. */
+  const shift = (x: number, y: number) => { move((from) => ({ ...from, east: from.east - x / from.scale, north: from.north + y / from.scale })); };
+  /** Zooms about a spot of the ground, which stays where it is on the stage. */
+  const zoomTo = (scale: number, [east, north]: Point) => {
+    const by = Math.min(scale, Math.max(nearest(view), view.scale)) / view.scale;
+    move((from) => ({ east: east + (from.east - east) / by, north: north + (from.north - north) / by, scale: from.scale * by }));
+  };
+  /** The spot of the ground at a point of the stage. */
+  const groundAt = (x: number, y: number): Point => {
+    const { east, north, scale } = shownNow();
+    return [east + (x - box.width / 2) / scale, north - (y - box.height / 2) / scale];
   };
 
   return {
@@ -155,6 +166,7 @@ export function createCamera(ratio: number) {
       const { east: middle, north: height, scale } = shownNow();
       return [(east - middle) * scale + box.width / 2, (height - north) * scale + box.height / 2];
     },
+    groundAt,
     /** The view it will come to rest on. */
     get bound() { return flight?.to ?? view; },
     /** The size at which it will. */
@@ -188,11 +200,11 @@ export function createCamera(ratio: number) {
     /** Shows as much of the way to its new size as the stage has come. */
     grow(now: Size) {
       if (!growth) return;
-      const { size: from, view: before } = growth;
+      const { size: from } = growth;
       const side = Math.abs(size.width - from.width) > Math.abs(size.height - from.height) ? 'width' : 'height';
       const share = clamp((now[side] - from[side]) / (size[side] - from[side]), 0, 1);
       box = share === 1 ? size : now;
-      growth = share === 1 ? null : { ...growth, share, shown: between(before, view, share) };
+      growth = share === 1 ? null : { ...growth, share };
     },
     /** Flies to `bounds` in the time their distance asks for, or in so many milliseconds; 0 is at once. */
     flyTo(bounds: Extent, milliseconds?: number) {
@@ -220,22 +232,23 @@ export function createCamera(ratio: number) {
     },
     pan(x: number, y: number) {
       halt();
-      view = settle({ ...view, east: view.east - x / view.scale, north: view.north + y / view.scale });
+      shift(x, y);
     },
     /** Lets go of a drag at a speed in pixels per second. */
     release(x: number, y: number) { glide = { x: clamp(x, -2400, 2400), y: clamp(y, -2400, 2400) }; },
     /** Zooms about a point of the stage: at once for a pinch, eased for a wheel or a button. */
-    zoom(factor: number, x = size.width / 2, y = size.height / 2, eased = true) {
+    zoom(factor: number, x = box.width / 2, y = box.height / 2, eased = true) {
       const from = zooming?.scale ?? view.scale;
       halt();
       const scale = clamp(from * factor, farthest(), Math.max(nearest(view), view.scale));
-      if (eased) zooming = { scale, x, y };
-      else zoomTo(scale, x, y);
+      const about = groundAt(x, y);
+      if (eased) zooming = { scale, about };
+      else zoomTo(scale, about);
     },
     /** Zooms at once to a nearness between 0 and 1. */
     approach(nearness: number) {
       halt();
-      zoomTo(farthest() * (nearest(view) / farthest()) ** nearness, size.width / 2, size.height / 2);
+      zoomTo(farthest() * (nearest(view) / farthest()) ** nearness, groundAt(box.width / 2, box.height / 2));
     },
     /** Moves by one frame. */
     step(now: number, seconds: number) {
@@ -252,11 +265,11 @@ export function createCamera(ratio: number) {
         view = flight.to;
         flight = null;
       } else if (zooming) {
-        const { scale, x, y } = zooming;
-        zoomTo(view.scale * (scale / view.scale) ** (1 - Math.exp(-seconds * 11)), x, y);
+        const { scale, about } = zooming;
+        zoomTo(view.scale * (scale / view.scale) ** (1 - Math.exp(-seconds * 11)), about);
         if (Math.abs(Math.log(scale / view.scale)) < 0.002 || view.scale >= nearest(view)) zooming = null;
       } else if (Math.hypot(glide.x, glide.y) > 4) {
-        view = settle({ ...view, east: view.east - (glide.x * seconds) / view.scale, north: view.north + (glide.y * seconds) / view.scale });
+        shift(glide.x * seconds, glide.y * seconds);
         const slowed = Math.exp(-seconds * 4.2);
         glide = { x: glide.x * slowed, y: glide.y * slowed };
       }

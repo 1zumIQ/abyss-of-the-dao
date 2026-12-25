@@ -213,10 +213,7 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
       letGo();
       camera.approach(nearness);
     },
-    landAt(x, y) {
-      const { view, size } = camera;
-      return landAt(view.east + (x - size.width / 2) / view.scale, view.north - (y - size.height / 2) / view.scale);
-    },
+    landAt: (x, y) => landAt(...camera.groundAt(x, y)),
     close: () => { life.close(); },
   };
 }

@@ -164,6 +164,39 @@ describe('createCamera', () => {
       expect(camera.view.east).toBeCloseTo(start.east, 6);
     });
 
+    describe.each([['grows', MINI, FULL], ['shrinks', FULL, MINI]])('when it %s', (_, from, to) => {
+      const halfway = () => {
+        const camera = createCamera(2);
+        camera.resize(from);
+        camera.flyTo(CAPITAL, 0);
+        camera.zoom(2, undefined, undefined, false);
+        camera.resize(to, undefined, from);
+        camera.grow(part(0.5));
+        return camera;
+      };
+      const spot = [-20, -240] as const;
+
+      it('keeps the ground under a finger that drags it', () => {
+        const camera = halfway();
+        const [x, y] = camera.at(spot);
+        camera.pan(60, -30);
+        camera.grow(part(0.5));
+        expect(camera.at(spot)[0]).toBeCloseTo(x + 60, 6);
+        expect(camera.at(spot)[1]).toBeCloseTo(y - 30, 6);
+      });
+
+      it('keeps the ground under the pointer that zooms', () => {
+        const camera = halfway();
+        const [x, y] = camera.at(spot);
+        const { scale } = camera.view;
+        camera.zoom(1.2, x, y, false);
+        camera.grow(part(0.5));
+        expect(camera.view.scale / scale).toBeCloseTo(1.2, 6);
+        expect(camera.at(spot)[0]).toBeCloseTo(x, 6);
+        expect(camera.at(spot)[1]).toBeCloseTo(y, 6);
+      });
+    });
+
     it('takes a last sliver of the way as any other', () => {
       const camera = mini();
       camera.resize(FULL, undefined, MINI);

@@ -16,9 +16,12 @@ export function listenToGestures(stage: HTMLElement, camera: Camera, life: Lifet
   const fingers = new Map<number, { x: number; y: number }>();
   let trail: { x: number; y: number; at: number }[] = [];
   let dragging = false;
-  const spot = (event: MouseEvent) => {
+  /** Where a pointer is on the screen: the stage itself may move under it while it changes size. */
+  const pointOf = (event: MouseEvent) => ({ x: event.clientX, y: event.clientY });
+  /** Where a point of the screen is on the stage. */
+  const spot = ({ x, y }: Readonly<{ x: number; y: number }>) => {
     const box = stage.getBoundingClientRect();
-    return { x: event.clientX - box.left, y: event.clientY - box.top };
+    return { x: x - box.left, y: y - box.top };
   };
   const spread = () => {
     const [a, b] = [...fingers.values()];
@@ -26,14 +29,14 @@ export function listenToGestures(stage: HTMLElement, camera: Camera, life: Lifet
   };
   life.listen<PointerEvent>(stage, 'pointerdown', (event) => {
     if (event.button !== 0) return;
-    fingers.set(event.pointerId, spot(event));
+    fingers.set(event.pointerId, pointOf(event));
     trail = [];
     dragging = false;
   });
   life.listen<PointerEvent>(stage, 'pointermove', (event) => {
     const from = fingers.get(event.pointerId);
     if (!from) return;
-    const to = spot(event);
+    const to = pointOf(event);
     if (fingers.size === 1) {
       if (!dragging && Math.hypot(to.x - from.x, to.y - from.y) < DRAG_FROM) return;
       if (!dragging) stage.setPointerCapture(event.pointerId);
@@ -50,7 +53,8 @@ export function listenToGestures(stage: HTMLElement, camera: Camera, life: Lifet
     stage.setPointerCapture(event.pointerId);
     onTake();
     camera.pan(after.x - before.x, after.y - before.y);
-    camera.zoom(after.apart / before.apart, after.x, after.y, false);
+    const { x, y } = spot(after);
+    camera.zoom(after.apart / before.apart, x, y, false);
   });
   const lift = (event: PointerEvent) => {
     if (!fingers.delete(event.pointerId)) return;
@@ -66,7 +70,7 @@ export function listenToGestures(stage: HTMLElement, camera: Camera, life: Lifet
   life.listen<WheelEvent>(stage, 'wheel', (event) => {
     event.preventDefault();
     onTake();
-    const { x, y } = spot(event);
+    const { x, y } = spot(pointOf(event));
     const lineHeight = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 32 : 1;
     // A trackpad pinch arrives as a wheel with the control key and much smaller steps.
     const step = Math.max(-0.9, Math.min(0.9, -event.deltaY * lineHeight * (event.ctrlKey ? 0.011 : 0.0021)));
@@ -74,7 +78,7 @@ export function listenToGestures(stage: HTMLElement, camera: Camera, life: Lifet
   }, { passive: false });
   life.listen<MouseEvent>(stage, 'dblclick', (event) => {
     if ((event.target as Element).closest('button')) return;
-    const { x, y } = spot(event);
+    const { x, y } = spot(pointOf(event));
     camera.zoom(2, x, y, !still());
   });
   life.listen<KeyboardEvent>(stage, 'keydown', (event) => {
