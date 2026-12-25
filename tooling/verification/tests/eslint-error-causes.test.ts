@@ -335,6 +335,7 @@ describe('repository lint configuration', () => {
     'apps/wiki/src/app/cloudflare-worker.ts',
     'apps/check-ip/src/app/cloudflare-worker.ts',
     'apps/notification-worker/src/cloudflare-worker.ts',
+    'apps/og-worker/src/cloudflare-worker.ts',
     'packages/config/local-environment.ts',
   ])('holds %s to the cause rule and parses it', async (filePath) => {
     const eslint = new ESLint({ cwd: process.cwd() });

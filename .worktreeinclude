@@ -6,6 +6,8 @@
 .env.preview-origins
 apps/notification-worker/.env.cloudflare.preview
 apps/notification-worker/.env.cloudflare.production
+apps/og-worker/.env.cloudflare.preview
+apps/og-worker/.env.cloudflare.production
 apps/wiki/.env.local
 apps/wiki/.env.cloudflare.preview
 apps/wiki/.env.cloudflare.production

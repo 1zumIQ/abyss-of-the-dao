@@ -30,6 +30,7 @@ const DECLARATION_IMPORTS: ReadonlySet<string> = new Set([MANIFEST, '@daoyuan/wo
 const DOMAIN_LIBRARIES: Readonly<Record<string, readonly string[]>> = {
   'check-ip': [],
   'notification-worker': [],
+  'og-worker': [],
   scripts: ['cdn', 'env', 'release', 'tavern'],
   wiki: ['applause', 'cloudflare', 'firewall', 'runtime'],
   workshop: [

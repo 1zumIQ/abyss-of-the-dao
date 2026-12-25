@@ -57,6 +57,9 @@ catalogs:
     '@electric-sql/pglite':
       specifier: ^0.5.17
       version: 0.5.17
+    '@fontsource/noto-serif-sc':
+      specifier: ^5.3.2
+      version: 5.3.2
     '@logtape/logtape':
       specifier: 2.4.3
       version: 2.4.3
@@ -171,6 +174,9 @@ catalogs:
     '@vercel/functions':
       specifier: ^3.12.3
       version: 3.12.3
+    '@vercel/og':
+      specifier: 1.0.3
+      version: 1.0.3
     '@vinext/cloudflare':
       specifier: 1.5.1
       version: 1.5.1
@@ -481,7 +487,6 @@ patchedDependencies:
   '@base-ui/react@1.9.0': 9faa3a8e2dcdd79d1c887ad582fc92357bebc4e6596b319263afd0b9a96b5117
   '@cloudflare/workers-response-store@1.2.1': 1df07eb78dced56c0dbc1ba9263b2ba6991c2198f136aef5f041694b4b1c8939
   '@orama/orama@3.1.18': b95442e75170555e98e60fc002f6c694341538611dff65a2f206a5d7cda9bc0e
-  '@vercel/og@1.0.3': 0a3351a4b9c223778cb0789bde65c7b14d9eb8188425ae59dbb775fdb331f216
   '@vinext/cloudflare@1.5.1': 23b30de87cff59e72a675d4e567853f65ddbef6c05d3bfb1d1abfff6a9707f77
   decode-named-character-reference@1.3.0: 57711bc39bf7593a7c8ce912d550c765f4243361fd719469c4dd63de352d9de3
   eslint-plugin-react-hooks@7.1.1: 1ca5bf9a320b2a3c12c1643d9023e8d11518f4e107e46832f07efc6fde4771c1
@@ -621,9 +626,6 @@ importers:
       '@daoyuan/auth':
         specifier: workspace:*
         version: link:../../packages/auth
-      '@daoyuan/cli':
-        specifier: workspace:*
-        version: link:../../tooling/cli
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -633,9 +635,91 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.5
-      dotenv:
+      eslint:
         specifier: 'catalog:'
-        version: 17.4.2
+        version: 10.16.0(jiti@2.7.0)(supports-color@10.2.2)
+      tsrs:
+        specifier: 'catalog:'
+        version: 0.18.0-ts7.1.0-dev.20260929
+      tsx:
+        specifier: 'catalog:'
+        version: 4.23.15
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@29.1.1(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))
+      wrangler:
+        specifier: 'catalog:'
+        version: 4.173.1(@types/node@24.19.5)(encoding@0.1.13)(vitest@5.1.2(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@29.1.1(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1)))
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
+
+  apps/og-worker:
+    dependencies:
+      '@daoyuan/cache':
+        specifier: workspace:*
+        version: link:../../packages/cache
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../../packages/content
+      '@daoyuan/crypto':
+        specifier: workspace:*
+        version: link:../../packages/crypto
+      '@daoyuan/data':
+        specifier: workspace:*
+        version: link:../../packages/data
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../../packages/effect-kit
+      '@daoyuan/http':
+        specifier: workspace:*
+        version: link:../../packages/http
+      '@daoyuan/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
+      '@daoyuan/monitoring':
+        specifier: workspace:*
+        version: link:../../packages/monitoring
+      '@daoyuan/redis':
+        specifier: workspace:*
+        version: link:../../packages/redis
+      '@daoyuan/registry':
+        specifier: workspace:*
+        version: link:../../packages/registry
+      '@daoyuan/sharing':
+        specifier: workspace:*
+        version: link:../../packages/sharing
+      '@fontsource/noto-serif-sc':
+        specifier: 'catalog:'
+        version: 5.3.2
+      '@vercel/og':
+        specifier: 'catalog:'
+        version: 1.0.3(@types/node@24.19.5)
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
+    devDependencies:
+      '@daoyuan/app-manifest':
+        specifier: workspace:*
+        version: link:../../tooling/app-manifest
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@daoyuan/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@daoyuan/workers-builds':
+        specifier: workspace:*
+        version: link:../../tooling/workers-builds
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.5
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.3
       eslint:
         specifier: 'catalog:'
         version: 10.16.0(jiti@2.7.0)(supports-color@10.2.2)
@@ -1130,6 +1214,9 @@ importers:
       '@daoyuan/script-review':
         specifier: workspace:*
         version: link:../../packages/script-review
+      '@daoyuan/sharing':
+        specifier: workspace:*
+        version: link:../../packages/sharing
       '@daoyuan/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -2745,6 +2832,9 @@ importers:
       '@daoyuan/effect-kit':
         specifier: workspace:*
         version: link:../effect-kit
+      '@daoyuan/monitoring':
+        specifier: workspace:*
+        version: link:../monitoring
       effect:
         specifier: 'catalog:'
         version: 4.2.1
@@ -5702,6 +5792,9 @@ importers:
 
   tooling/workers-builds:
     dependencies:
+      '@daoyuan/cli':
+        specifier: workspace:*
+        version: link:../cli
       '@daoyuan/effect-kit':
         specifier: workspace:*
         version: link:../../packages/effect-kit
@@ -6748,6 +6841,9 @@ packages:
 
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
+
+  '@fontsource/noto-serif-sc@5.3.2':
+    resolution: {integrity: sha512-GuZLZldJB/EcFzseWfESEhXlEFzYAArysSylwrrzYSQHnNLSsiSrydyoLRo2FrBJq8VI/BaGZa8TyQzrxVkDwA==}
 
   '@formatjs/fast-memoize@3.1.7':
     resolution: {integrity: sha512-zXfhLpvA6T7+efdt9JLbBwZ00tT7NsBMDVnDu8rpHeNNv8KfRZAMo2gkG0k9lK/Nzc//3kJ9pImsfuJxk3KhUA==}
@@ -14424,6 +14520,8 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
+  '@fontsource/noto-serif-sc@5.3.2': {}
+
   '@formatjs/fast-memoize@3.1.7': {}
 
   '@formatjs/fast-memoize@3.1.8': {}
@@ -16959,7 +17057,7 @@ snapshots:
       '@aws-sdk/credential-provider-web-identity': 3.972.49
       ws: 8.23.1
 
-  '@vercel/og@1.0.3(patch_hash=0a3351a4b9c223778cb0789bde65c7b14d9eb8188425ae59dbb775fdb331f216)(@types/node@24.19.5)':
+  '@vercel/og@1.0.3(@types/node@24.19.5)':
     dependencies:
       '@resvg/resvg-wasm': 2.4.1
       satori: 0.33.5
@@ -20794,7 +20892,7 @@ snapshots:
   vinext@1.4.8(patch_hash=a259659d2066c0429af24d135e89950a7ae3ee9b94cef11c954a8a17f02d8e2b)(b9c26d8d2419d1d0973ba0b0bc23c4aa):
     dependencies:
       '@unpic/react': 1.0.2(next@16.4.6(@babel/core@7.29.7(supports-color@10.2.2))(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@vercel/og': 1.0.3(patch_hash=0a3351a4b9c223778cb0789bde65c7b14d9eb8188425ae59dbb775fdb331f216)(@types/node@24.19.5)
+      '@vercel/og': 1.0.3(@types/node@24.19.5)
       '@vinext/types': 1.0.2
       '@vitejs/plugin-react': 6.3.1(oxc-transform-react@0.156.0)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))
       ipaddr.js: 2.5.0

@@ -266,8 +266,10 @@ function validateExactPublicEntry(
 ): ImportPolicyVerdict {
   const publicEntries = targetArea.publicEntries;
   if (!publicEntries) return { allowed: true };
+  // A bundler query such as `?inline` only says how the entry is loaded.
+  const [importPath] = specifier.split('?', 1);
   if (publicEntries.some((entry) => (
-    specifier === entry.importPath && targetPath === entry.entryFile
+    importPath === entry.importPath && targetPath === entry.entryFile
   ))) {
     return { allowed: true };
   }

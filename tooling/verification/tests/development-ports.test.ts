@@ -7,8 +7,8 @@ import {
   shiftDevelopmentOriginPort,
 } from '@daoyuan/config/development-ports';
 
-const zones = ['wiki', 'workshop', 'scripts', 'check-ip', 'notifications'] as const;
-const inspectedZones = ['wiki', 'workshop', 'check-ip', 'notifications'] as const;
+const zones = ['wiki', 'workshop', 'scripts', 'check-ip', 'notifications', 'og'] as const;
+const inspectedZones = ['wiki', 'workshop', 'check-ip', 'notifications', 'og'] as const;
 
 function portsAt(offset: number) {
   const env = { DAOYUAN_DEV_PORT_OFFSET: String(offset) };
@@ -35,7 +35,7 @@ describe('developmentPortOffset', () => {
 
   it('shifts each listener and inspector by the same offset up to the TCP limit', () => {
     const base = portsAt(0);
-    expect(base).toEqual([3000, 3001, 3002, 3003, 3004, 9231, 9232, 9233, 9234]);
+    expect(base).toEqual([3000, 3001, 3002, 3003, 3004, 3005, 9231, 9232, 9233, 9234, 9235]);
     const maximum = 65_535 - Math.max(...base);
     for (const offset of [1000, maximum]) {
       expect(portsAt(offset)).toEqual(base.map((port) => port + offset));

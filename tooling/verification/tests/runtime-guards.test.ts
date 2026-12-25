@@ -71,6 +71,7 @@ describe('Node.js runtime guards', () => {
     'apps/workshop/tooling/build/workers-builds.ts',
     'apps/check-ip/tooling/build/workers-builds.ts',
     'apps/notification-worker/tooling/build/workers-builds.ts',
+    'apps/og-worker/tooling/build/workers-builds.ts',
   ])('stops the hosted Workers Builds starter before it reads its action under a different Node.js version', async (starter, { expect }) => {
     const pathname = resolve(root, starter);
     const app = resolve(dirname(pathname), '../..');

@@ -24,6 +24,7 @@ catalog:
   '@dnd-kit/utilities': ^3.2.2
   # Exact, and equal: @effect/vitest peers on the same effect release.
   '@effect/vitest': 4.2.1
+  '@fontsource/noto-serif-sc': ^5.3.2
   '@electric-sql/pglite': ^0.5.17
   '@logtape/logtape': 2.4.3
   '@logtape/sentry': 2.4.3
@@ -72,6 +73,8 @@ catalog:
   '@upstash/redis': 1.41.1
   '@vercel/blob': ^2.9.0
   '@vercel/functions': ^3.12.3
+  # Exact: the OG Worker's build edits this version's edge bundle, and vinext bundles the same one.
+  '@vercel/og': 1.0.3
   '@vinext/cloudflare': 1.5.1
   '@zip.js/zip.js': 2.25.1
   # Exact: the Tavern Helper script syntax rule's accepted grammar follows this
@@ -233,7 +236,6 @@ patchedDependencies:
   picomatch@2.3.2: patches/picomatch@2.3.2.patch
   picomatch@4.0.7: patches/picomatch@4.0.7.patch
   '@cloudflare/workers-response-store@1.2.1': patches/@cloudflare__workers-response-store@1.2.1.patch
-  '@vercel/og@1.0.3': patches/@vercel__og@1.0.3.patch
 
 audit:
   # braces has no patched release. Its only callers are Vite/ESLint build

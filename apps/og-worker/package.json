@@ -1,0 +1,49 @@
+{
+  "name": "@daoyuan/og-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm dev:cloudflare",
+    "dev:cloudflare": "tsx tooling/build/run-cloudflare-development.ts",
+    "cf:deploy:preview": "tsx tooling/build/run-wrangler.ts preview deploy",
+    "cf:deploy:production": "tsx tooling/build/run-wrangler.ts production deploy",
+    "cloudflare-builds:prepare": "tsx tooling/build/workers-builds.ts prepare",
+    "cloudflare-builds:deploy": "tsx tooling/build/workers-builds.ts deploy",
+    "cloudflare-builds:upload": "tsx tooling/build/workers-builds.ts upload",
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src tooling vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run"
+  },
+  "dependencies": {
+    "@daoyuan/cache": "workspace:*",
+    "@daoyuan/content": "workspace:*",
+    "@daoyuan/crypto": "workspace:*",
+    "@daoyuan/data": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
+    "@daoyuan/http": "workspace:*",
+    "@daoyuan/i18n": "workspace:*",
+    "@daoyuan/monitoring": "workspace:*",
+    "@daoyuan/redis": "workspace:*",
+    "@daoyuan/registry": "workspace:*",
+    "@daoyuan/sharing": "workspace:*",
+    "@fontsource/noto-serif-sc": "catalog:",
+    "@vercel/og": "catalog:",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/app-manifest": "workspace:*",
+    "@daoyuan/config": "workspace:*",
+    "@daoyuan/domain": "workspace:*",
+    "@daoyuan/workers-builds": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "eslint": "catalog:",
+    "tsrs": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "wrangler": "catalog:",
+    "zod": "catalog:"
+  }
+}

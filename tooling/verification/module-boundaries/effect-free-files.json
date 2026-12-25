@@ -209,6 +209,7 @@
     "packages/domain/src/registry/authority.ts",
     "packages/domain/src/registry/consumer-failure.ts",
     "packages/domain/src/registry/index-card-manifest.ts",
+    "packages/domain/src/registry/release-availability.ts",
     "packages/domain/src/registry/release-document.ts",
     "packages/domain/src/registry/snapshot-budgets.ts",
     "packages/domain/src/registry/snapshot-codec.ts",

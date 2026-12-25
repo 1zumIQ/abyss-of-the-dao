@@ -10,6 +10,7 @@ export const DEVELOPMENT_ZONES = Object.freeze({
   scripts: 'scripts',
   'check-ip': 'check-ip',
   notifications: 'notifications',
+  og: 'og',
 } as const);
 
 /** Local App servers; contracts only, so `--help` loads no server code. */
