@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 import { CATALOG_SEARCH_FORMAT, CATALOG_SEARCH_LIMITS, searchDocumentsCodec, searchManifestCodec, validateSearchDocumentClosure } from '@daoyuan/search/contracts';
 import { decodeCatalogSearchManifestResource, hashSearchResourceBytes, verifyCatalogSearchArtifactBytes } from '@daoyuan/search/resource';
 import { runPromise } from '@daoyuan/effect-kit/run';

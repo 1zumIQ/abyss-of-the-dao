@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { interpretReleaseDependencyTargetId, isHistoricalCardComponentId } from '@daoyuan/domain/resolution/historical-relations';
 import { compareBinaryText } from '@daoyuan/schema/text';

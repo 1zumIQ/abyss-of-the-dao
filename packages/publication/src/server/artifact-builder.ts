@@ -9,7 +9,7 @@ import {
 import { createHash } from 'node:crypto';
 
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   sameNormalizedPrivateImageMetadata,

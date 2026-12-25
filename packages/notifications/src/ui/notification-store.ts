@@ -5,7 +5,7 @@ import * as Fiber from 'effect/Fiber';
 import * as FiberHandle from 'effect/FiberHandle';
 import * as FiberSet from 'effect/FiberSet';
 import * as Scope from 'effect/Scope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { listen } from '@daoyuan/effect-kit/dom';
 import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';

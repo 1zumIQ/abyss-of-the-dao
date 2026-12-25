@@ -17,8 +17,8 @@ import { EntryContentUnavailableError } from '@daoyuan/assets/server/entry-conte
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import {
   encodeValidationExecutionReport,
-  encodeValidationSnapshot,
 } from './canonical';
+import { encodeValidationSnapshotFixture, freezeStaticWorkshopValidationCatalog } from '@daoyuan/validation/testing/static-catalog';
 import type { FrozenWorkshopValidationCatalog } from './catalog';
 import type {
   PersistedValidationRunRead,
@@ -33,7 +33,6 @@ import {
   createValidStoredValidationSnapshot,
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
-import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contracts';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
@@ -52,14 +51,8 @@ afterEach(() => {
   installWorkshopFailureReporter(() => undefined);
 });
 const snapshot = createValidStoredValidationSnapshot();
-const encodedSnapshot = encodeValidationSnapshot(snapshot);
-const trustedCatalog = trustedCatalogSnapshotCodec.encode(createValidTrustedCatalog());
-const catalogIdentity = canonicalJsonIdentity(trustedCatalog);
-const frozenCatalog: FrozenWorkshopValidationCatalog = {
-  envelope: trustedCatalog,
-  catalogHash: catalogIdentity.sha256,
-  canonicalBytes: Buffer.byteLength(catalogIdentity.canonicalJson, 'utf8'),
-};
+const encodedSnapshot = encodeValidationSnapshotFixture(snapshot);
+const frozenCatalog = freezeStaticWorkshopValidationCatalog(createValidTrustedCatalog());
 
 function persistenceMock<Transaction = null>(
   overrides: Partial<WorkshopValidationPersistence<Transaction>>,
@@ -126,7 +119,7 @@ function executionFixture(input: Readonly<{
       value: {
         validationRunId: validationTestIds.validationRunId,
         snapshotId: validationTestIds.snapshotId,
-        snapshotHash: input.snapshot ? encodeValidationSnapshot(input.snapshot).snapshotHash : encodedSnapshot.snapshotHash,
+        snapshotHash: input.snapshot ? encodeValidationSnapshotFixture(input.snapshot).snapshotHash : encodedSnapshot.snapshotHash,
         rulesetVersion: input.rulesetVersion ?? activeWorkshopValidationRuleset.rulesetVersion,
         snapshot: input.snapshot ?? snapshot,
         deadlineAt: input.deadlineAt ?? new Date('2999-07-18T00:03:00.000Z'),
@@ -236,7 +229,7 @@ describe('Workshop validation service execution fences', () => {
     expect(readWorkshopFailurePhase(error)).toMatchObject({ phase, durationMs: expect.any(Number) });
   });
 
-  it('admits the exact identity before snapshot preparation work', async () => {
+  it('admits once against the current catalog before snapshot preparation work', async () => {
     const order: string[] = [];
     const queued = queuedPersistedRun(
       activeWorkshopValidationRuleset.rulesetVersion,
@@ -245,7 +238,7 @@ describe('Workshop validation service execution fences', () => {
       createEntryContentResolver: () => unusedEntryContent,
       persistence: persistenceMock({
         admitRunPreparation: async (_transaction, identity) => {
-          order.push('admission');
+          order.push(`admission ${identity.catalogHash}`);
           return {
             ok: true,
             value: { kind: 'admitted' as const, ...identity },
@@ -285,7 +278,7 @@ describe('Workshop validation service execution fences', () => {
       created: true,
       run: { status: 'queued' },
     });
-    expect(order).toEqual(['admission', 'catalog', 'prepare']);
+    expect(order).toEqual(['catalog', `admission ${frozenCatalog.catalogHash}`, 'prepare']);
   });
 
   it('returns an exact reusable run without entering snapshot preparation', async () => {
@@ -297,24 +290,17 @@ describe('Workshop validation service execution fences', () => {
     const service = createWorkshopValidationService({
       createEntryContentResolver: () => unusedEntryContent,
       persistence: persistenceMock({
-        admitRunPreparation: async (_transaction, identity) => (
-          identity.catalogHash === undefined
-            ? {
-                ok: true,
-                value: { kind: 'catalog_required' as const },
-              }
-            : {
-                ok: true,
-                value: {
-                  kind: 'reused' as const,
-                  prepared: {
-                    validationRunId: validationTestIds.validationRunId,
-                    created: false,
-                    run: queued,
-                  },
-                },
-              }
-        ),
+        admitRunPreparation: async () => ({
+          ok: true,
+          value: {
+            kind: 'reused' as const,
+            prepared: {
+              validationRunId: validationTestIds.validationRunId,
+              created: false,
+              run: queued,
+            },
+          },
+        }),
         prepareRun,
       }),
       catalog: { readCurrent: async () => frozenCatalog },
@@ -358,12 +344,6 @@ describe('Workshop validation service execution fences', () => {
           transaction.releaseAdmission = release;
         }
         if (persisted !== null) {
-          if (identity.catalogHash === undefined) {
-            return {
-              ok: true,
-              value: { kind: 'catalog_required' as const },
-            };
-          }
           transaction.releaseAdmission();
           transaction.releaseAdmission = undefined;
           return {

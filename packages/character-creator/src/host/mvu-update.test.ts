@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 import { createOpeningDraft, openingDraftSchema } from '@daoyuan/domain/opening/draft';
 import { HostOperationEndedError } from '@daoyuan/tavern-runtime/host-operations';
 import type { CreatorMessageKey } from '../i18n';

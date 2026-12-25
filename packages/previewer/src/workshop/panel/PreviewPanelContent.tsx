@@ -18,7 +18,7 @@ import { WorkshopPreviewFailureNotices } from '@daoyuan/previewer/workshop/sessi
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import { SectionHead } from '@daoyuan/ui/section-head';
 
-import { workshopPreviewSessionStatus } from './presentation';
+import { hasPreviewAdjustments, workshopPreviewSessionStatus } from './presentation';
 import { FullPreviewLink } from './FullPreviewLink';
 import { useRepairFeedback } from './useRepairFeedback';
 import styles from './workshop-preview-panel.module.css';
@@ -192,9 +192,9 @@ export function PreviewPanelContent({
       <SectionHead
         actions={
           <>
-            {/* Phones hide the dock, and its hidden Activity still renders: the command bar loads only once the
-                viewport is measured as desktop, never on a phone. */}
-            {mobileViewport === false ? (
+            {/* The command bar loads only when it has something to draw. Phones hide the dock, and its hidden Activity
+                still renders: there it waits for the viewport to be measured as desktop, never loading on a phone. */}
+            {mobileViewport === false && (expanded || applyAction || hasPreviewAdjustments(preview.state)) ? (
               <LazyDockCommands
                 applyAction={applyAction}
                 expanded={expanded}

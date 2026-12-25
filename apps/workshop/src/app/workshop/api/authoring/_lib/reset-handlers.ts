@@ -26,9 +26,7 @@ export function createWorkshopDraftResetHandler(
     parametersSchema: workshopDraftLocatorSchema,
     operation: 'reset_draft_to_release', maxBytes: WORKSHOP_API_JSON_MAX_BYTES, invoke: resetWorkshopDraftToRelease,
   }, (mutation) => {
-    for (const outboxId of mutation.cleanupOutboxIds) {
-      (dependencies.deferCleanupOutbox ?? deferWorkshopCleanupOutbox)(outboxId, dependencies.environment);
-    }
+    (dependencies.deferCleanupOutbox ?? deferWorkshopCleanupOutbox)(mutation.cleanupOutboxIds, dependencies.environment);
     return workshopValidatedBrowserJsonResponse(resetDraftResponseCodec.encode(mutation.response), { headers: WORKSHOP_API_NO_STORE_HEADERS });
   });
 }

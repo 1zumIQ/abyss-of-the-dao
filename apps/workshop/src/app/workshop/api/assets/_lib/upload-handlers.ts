@@ -20,7 +20,7 @@ export const workshopAssetUploadHttpHandlers = createWorkshopAssetUploadHttpHand
     persistence: createDrizzleWorkshopImageUploadPersistence(drizzleDraftAdmission),
     requestIdentity: createWorkshopRegistryBackedRequestIdentity(),
     environment: resolveWorkshopDeploymentEnvironment(process.env),
-    deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, process.env),
+    deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox([outboxId], process.env),
   }),
   environment: process.env,
 });

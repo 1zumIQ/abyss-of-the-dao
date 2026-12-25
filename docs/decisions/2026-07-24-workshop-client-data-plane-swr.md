@@ -44,7 +44,7 @@ Rejected. Registry trust/generation, previews, binary transfer, autosave/conflic
 4. Hooks directly use typed API clients without per-resource port layers. Keys identify resources only. Auth changes must not require key/hook/cache/invalidation changes.
 5. Authoring/review/publication reads use primary Cookie then embed Cookie fallback; handlers recheck actors/permissions. Cookie failure does not trigger DPoP.
 6. `workshop.artifact-download.v1` separately permits primary Cookie, embed Cookie, then explicit DPoP consumer fallback. Capabilities/Blob bytes stay outside SWR. Do not add arbitrary-key DPoP fetchers or global fetch interception.
-7. A thin `DataScopeBridge` maps `snapshot.sessionRevision` to generic `scopeKey`. A changed scope remounts `SWRConfig` with a fresh in-memory Map. Do not clear individual keys, add scope to resource keys, or turn the bridge into a service/event bus. Same-account refresh cold caches are accepted without principal fingerprints.
+7. A thin `DataScopeBridge` maps the confirmed session key to a generic opaque `scopeKey`, which the data provider places around every resource key. A changed session rotates the scope without remounting the page; a same-account refresh keeps scope and cache. Until the browser's first session answer, the key the private layout verified from the request's cookie stands in. Feature keys never name the scope or the session, and the bridge is not a service/event bus.
 8. Mutations retain command clients, CAS, mutation IDs, auditing, and unknown outcomes. Ordinary success precisely calls `mutate(key)`; `DraftMutationCoordinator` keeps editor mutation ownership. No generic optimistic/populateCache protocol.
 9. Public Registry, Local Preview, and artifact bytes do not migrate. Draft Editor retains dynamic RSC bootstrap; its coordinator alone owns revision-bearing editable state.
 10. Side-effect-free editor GET projections (validation status/findings, diff, resolution preview, read-only queries) may use revision/run-pinned SWR keys; revalidation never overwrites editable sections.
@@ -60,7 +60,7 @@ Precise projections replace whole-page refresh; shared caches and enumerated inv
 
 ### Costs
 
-SWR adds client bundle cost and key/scope/error/invalidation maintenance. Hard navigation waits for hydration/GET and needs complete skeleton/access UI. Editor bootstrap remains dynamic. Session refresh clears private cache. Account/role changes need browser regressions, and coordinated migration expands verification scope.
+SWR adds client bundle cost and key/scope/error/invalidation maintenance. Hard navigation waits for hydration/GET and needs complete skeleton/access UI. Editor bootstrap remains dynamic. A session change clears private cache. Account/role changes need browser regressions, and coordinated migration expands verification scope.
 
 ### Guardrails
 
@@ -76,6 +76,6 @@ Cache hits never bypass server auth/profile/RBAC. SWR modules neither import Aut
 | D-004 | Administration | Accepted | Include all five pages after policy parity and Card Manifest GET. |
 | D-005 | Editor core | Accepted | RSC bootstrap plus coordinator-owned revision/dirty state. |
 | D-006 | Editor derived reads | Accepted | Eligible read-only, revision/run-pinned projections; no editable writeback. |
-| D-007 | Scope isolation | Accepted | Remount fresh Map through thin scope bridge. |
+| D-007 | Scope isolation | Accepted | Rotate an opaque key scope through the thin scope bridge. |
 | D-008 | Refresh/retry | Accepted | Poll machine transients only; no continuous Review/Admin traffic. |
 | D-009 | Mutation synchronization | Accepted | Precise ordinary mutation invalidation; editor coordinator remains owner. |

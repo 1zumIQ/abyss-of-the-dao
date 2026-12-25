@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { z } from 'zod';
+import * as z from 'zod';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import {
   ADMIN_SENDER_LIMIT,
@@ -520,11 +520,15 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
       const { data: request } = notificationSendRequestCodec.decode(rawRequest);
       const sql = this.ctx.storage.sql;
       const sent = () => {
-        const rows = sql.exec<StoredNotification>(
-          'SELECT * FROM notifications WHERE batch_id = ? ORDER BY published_at, id', request.batchId,
-        ).toArray();
-        const first = rows[0];
-        return first ? notificationSendResultCodec.encode({ batchId: request.batchId, count: rows.length, first: toAdmin(first) }) : null;
+        // Each copy stores its own body and polls, so only the first copy is read whole.
+        const { count } = sql.exec<Readonly<{ count: number }>>(
+          'SELECT COUNT(*) AS count FROM notifications WHERE batch_id = ?', request.batchId,
+        ).one();
+        if (count === 0) return null;
+        const first = sql.exec<StoredNotification>(
+          'SELECT * FROM notifications WHERE batch_id = ? ORDER BY id LIMIT 1', request.batchId,
+        ).one();
+        return notificationSendResultCodec.encode({ batchId: request.batchId, count, first: toAdmin(first) });
       };
       const existing = sent();
       if (existing) return existing;
@@ -544,24 +548,20 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
         );
         const polls = storedPollsCodec.encodeJson(request.polls);
         return recipients.map((discordId) => {
-          const id = crypto.randomUUID();
           const recipient = discordId === null ? null : notificationAccountKey(this.env, discordId);
           // A personal copy starts unread; an announcement has no single reader to track.
           const mark = discordId === null ? null : 0;
-          sql.exec(
+          return sql.exec<RowColumns>(
             `INSERT INTO notifications (id, recipient, title, body, polls, poll_count, published_at, closes_at, sort_at, revision,
                sender, batch_id, recipient_discord_id, read_stage, dismissed)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`,
-            id, recipient, request.title, request.body, polls, request.polls.length, now, request.closesAt, request.closesAt ?? now,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)
+             RETURNING ${ROW_COLUMNS}`,
+            crypto.randomUUID(), recipient, request.title, request.body, polls, request.polls.length, now, request.closesAt, request.closesAt ?? now,
             request.sender.key, request.batchId, discordId, mark, mark,
-          );
-          return id;
+          ).one();
         });
       });
-      for (const id of created) {
-        const stored = this.stored(id)!;
-        this.announce({ type: 'upsert', row: toRow(stored) }, stored.recipient);
-      }
+      for (const row of created) this.announce({ type: 'upsert', row: toRow(row) }, row.recipient);
       return sent();
     });
   }

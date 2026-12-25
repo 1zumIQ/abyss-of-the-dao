@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { transformSync } from 'esbuild';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { readCanonicalHttpsOrigin, readRegistryBuildTrustRoot } from './registry-build-trust-root.mjs';
 
@@ -49,7 +49,7 @@ const nextConfig = {
   },
   compiler: {
     // Only the entrance styles precede the cacheable application stylesheet.
-    defineServer: { 'process.env.DAOYUAN_APP_ENTRANCE_CSS': appEntranceCss },
+    defineServer: { 'process.env.NEXT_PUBLIC_DAOYUAN_APP_ENTRANCE_CSS': appEntranceCss },
     // Inline the Registry trust material through `compiler.define` for every
     // module, including Worker chunks. The Vite pipeline inlines the same
     // values via a transform plugin; both read `readRegistryBuildTrustRoot`.

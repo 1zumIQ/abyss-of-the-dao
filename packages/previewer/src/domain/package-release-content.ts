@@ -1,7 +1,6 @@
 import type { RegistryReleaseAvailability } from '@daoyuan/domain/registry/snapshot';
 import { workshopScriptContent } from '@daoyuan/domain/tavern/helper-script';
 import { canonicalizeJson, canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
-import { workshopContentNameSchema } from '@daoyuan/domain/dymod/content-text';
 import type {
   WorkshopTavernObservedRegexV1,
   WorkshopTavernObservedWorldbookEntryV2,
@@ -9,15 +8,11 @@ import type {
 import {
   indexWorkshopTavernMarkers,
 } from '@daoyuan/rules/tavern-apply';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { entryIdSchema, packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
-import {
-  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
-  installableWorkshopEntryKindSchemaAt,
-  type WorkshopControlledBody,
-} from '@daoyuan/domain/entry-content';
+import type { WorkshopControlledBody } from '@daoyuan/domain/entry-content';
 import { workshopEntryLabel } from '@daoyuan/domain/entry-content/facts';
 
 import { deepFreezeLocalPreviewValue } from './deep-freeze';
@@ -63,14 +58,7 @@ type ControlledContent = WorkshopControlledBody<ReleaseDocumentEntry['type']>;
 
 type LocalPreviewPackageBodyModeV1 = 'preserve-current' | 'restore-signed';
 
-const localPreviewPackageContentStatuses = [
-  'exact',
-  'modified-package-content',
-  'unverified',
-] as const;
-
-type LocalPreviewPackageContentStatusV1 =
-  typeof localPreviewPackageContentStatuses[number];
+type LocalPreviewPackageContentStatusV1 = 'exact' | 'modified-package-content' | 'unverified';
 
 type LocatedPackageEntryContentV1 = Readonly<{
   source: InstalledPackageMarkerSourceV1;
@@ -129,20 +117,6 @@ type LocalPreviewPackageBodyIntentProjectionV1 = Readonly<{
   }>[];
 }>;
 
-const packageContentInventoryEntrySchemaV1 = z.object({
-  entryId: entryIdSchema,
-  kind: installableWorkshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
-  /** Entry display title: the release entry's Workshop label (workshopEntryLabel); may be empty. */
-  title: workshopContentNameSchema,
-  actualContentStatus: z.enum(localPreviewPackageContentStatuses),
-  proposedContentStatus: z.enum(localPreviewPackageContentStatuses),
-  contentChangedFromActual: z.boolean(),
-  actualEnabled: z.boolean().nullable(),
-  proposedEnabled: z.boolean().nullable(),
-  defaultEnabled: z.boolean(),
-  switchChangedFromActual: z.boolean(),
-});
-
 export type LocalPreviewPackageContentInventoryV1 = Readonly<{
   schemaVersion: 1;
   packageId: string;
@@ -184,73 +158,21 @@ export type LocalPreviewContentChange = z.infer<typeof localPreviewContentChange
 
 const packageContentFieldDetailSchemaV1 = z.object({
   fieldId: packageContentFieldIdSchema,
-  label: z.string().min(1).max(64),
   actual: fieldPreviewSchemaV1,
   original: fieldPreviewSchemaV1,
   proposed: fieldPreviewSchemaV1,
   actualChangedFromOriginal: z.boolean().nullable(),
-  proposedChangedFromOriginal: z.boolean().nullable(),
   proposedChangedFromActual: z.boolean().nullable(),
   truncated: z.boolean(),
 });
 
 export const localPreviewPackageContentEntryDetailSchemaV1 = z.object({
-  schemaVersion: z.literal(1),
   packageId: packageIdSchemaV1,
   version: packageVersionSchema,
-  availability: z.enum(['available', 'yanked']),
-  entry: packageContentInventoryEntrySchemaV1,
+  entryId: entryIdSchema,
   fields: z.array(packageContentFieldDetailSchemaV1).max(
     LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1.fields,
   ),
-  truncated: z.boolean(),
-  usage: z.object({
-    fields: z.number().int().nonnegative().max(
-      LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1.fields,
-    ),
-    previewUtf8Bytes: z.number().int().nonnegative().max(
-      LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1.totalPreviewUtf8Bytes,
-    ),
-  }),
-}).superRefine((detail, context) => {
-  const fieldIds = detail.fields.map(({ fieldId }) => fieldId);
-  if (new Set(fieldIds).size !== fieldIds.length) {
-    context.addIssue({
-      code: 'custom',
-      path: ['fields'],
-      message: 'Package content detail field IDs must be unique',
-    });
-  }
-  if (detail.usage.fields !== detail.fields.length) {
-    context.addIssue({
-      code: 'custom',
-      path: ['usage', 'fields'],
-      message: 'Package content detail field usage must match the projection',
-    });
-  }
-  const previewUtf8Bytes = detail.fields.reduce((total, field) => (
-    total + [field.actual, field.original, field.proposed].reduce(
-      (fieldTotal, preview) => fieldTotal + (
-        preview.status === 'value' ? preview.utf8Bytes : 0
-      ),
-      0,
-    )
-  ), 0);
-  if (detail.usage.previewUtf8Bytes !== previewUtf8Bytes) {
-    context.addIssue({
-      code: 'custom',
-      path: ['usage', 'previewUtf8Bytes'],
-      message: 'Package content detail byte usage must match the projection',
-    });
-  }
-  const truncated = detail.fields.some((field) => field.truncated);
-  if (detail.truncated !== truncated) {
-    context.addIssue({
-      code: 'custom',
-      path: ['truncated'],
-      message: 'Package content detail truncation flag must match its fields',
-    });
-  }
 });
 
 export type LocalPreviewPackageContentSelectedEntryDetailV1 = z.infer<
@@ -738,8 +660,7 @@ function projectFieldPreview(
 /**
  * Projects only one explicitly selected entry. Controlled values are rendered
  * as bounded canonical-JSON previews; locators, switches, and the full local
- * record cannot enter this cross-Worker envelope. Only the entry display title
- * (the release entry's Workshop label) is surfaced, via the shared inventory projection.
+ * record cannot enter this cross-Worker message.
  */
 export function projectLocalPreviewPackageContentEntryDetailV1(
   state: LocalPreviewPackageContentStateV1,
@@ -749,7 +670,6 @@ export function projectLocalPreviewPackageContentEntryDetailV1(
   if (!entry) fail('ENTRY_UNKNOWN');
   let remainingBytes =
     LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1.totalPreviewUtf8Bytes;
-  let previewUtf8Bytes = 0;
   const kind = previewerEntryKind(entry.kind);
   const originalValues: Readonly<Record<string, unknown>> = entry.originalContent;
   const fields = kind.fields.map((descriptor) => {
@@ -773,10 +693,7 @@ export function projectLocalPreviewPackageContentEntryDetailV1(
       ? actualSource
       : projectDetailFieldSource(proposedRaw, descriptor.key, blueprint);
     const spend = (projected: ProjectedFieldPreview) => {
-      if (projected.preview.status === 'value') {
-        previewUtf8Bytes += projected.preview.utf8Bytes;
-        remainingBytes -= projected.preview.utf8Bytes;
-      }
+      if (projected.preview.status === 'value') remainingBytes -= projected.preview.utf8Bytes;
       return projected;
     };
     const actualPreview = spend(projectFieldPreview(actualSource, remainingBytes));
@@ -784,22 +701,15 @@ export function projectLocalPreviewPackageContentEntryDetailV1(
     const proposed = spend(projectFieldPreview(proposedSource, remainingBytes, actualPreview)).preview;
     const actual = actualPreview.preview;
     const actualMatchesOriginal = detailFieldsEqual(actualSource, originalSource);
-    const proposedMatchesOriginal = proposedSource === actualSource
-      ? actualMatchesOriginal
-      : detailFieldsEqual(proposedSource, originalSource);
     const proposedMatchesActual = detailFieldsEqual(proposedSource, actualSource);
     return {
       fieldId: descriptor.fieldId,
-      label: descriptor.label,
       actual,
       original,
       proposed,
       actualChangedFromOriginal: actualMatchesOriginal === null
         ? null
         : !actualMatchesOriginal,
-      proposedChangedFromOriginal: proposedMatchesOriginal === null
-        ? null
-        : !proposedMatchesOriginal,
       proposedChangedFromActual: proposedMatchesActual === null
         ? null
         : !proposedMatchesActual,
@@ -809,14 +719,10 @@ export function projectLocalPreviewPackageContentEntryDetailV1(
     };
   });
   const result = localPreviewPackageContentEntryDetailSchemaV1.parse({
-    schemaVersion: 1,
     packageId: state.packageId,
     version: state.version,
-    availability: state.availability,
-    entry: projectInventoryEntry(entry),
+    entryId,
     fields,
-    truncated: fields.some((field) => field.truncated),
-    usage: { fields: fields.length, previewUtf8Bytes },
   });
   return deepFreezeLocalPreviewValue(
     result,

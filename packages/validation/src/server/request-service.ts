@@ -36,9 +36,9 @@ export function createWorkshopValidationRequestService<Transaction>(
   requestIdentity: WorkshopRequestIdentity<Transaction>,
   validation: WorkshopValidationRequestOperations<Transaction>,
   startValidationRun: (validationRunId: string) => Promise<void>,
-  /** Publishes a committed cleanup outbox row without waiting for reconciliation. */
+  /** Publishes committed cleanup outbox rows, if any, without waiting for reconciliation. */
   deferCleanupOutbox: (
-    outboxId: string,
+    outboxIds: readonly string[],
     environment?: Readonly<Record<string, string | undefined>>,
   ) => void,
   /**
@@ -93,9 +93,7 @@ export function createWorkshopValidationRequestService<Transaction>(
       (actor, transaction) => validation.promoteValidatedSubmission(actor, transaction, command),
       environment,
     ));
-    for (const outboxId of mutation.cleanupOutboxIds) {
-      deferCleanupOutbox(outboxId, environment ?? process.env);
-    }
+    deferCleanupOutbox(mutation.cleanupOutboxIds, environment ?? process.env);
     if (mutation.outcome.outcome === 'submitted') {
       afterSubmitted(mutation.outcome.submission, environment ?? process.env);
     }

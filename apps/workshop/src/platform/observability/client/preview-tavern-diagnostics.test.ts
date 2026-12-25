@@ -16,8 +16,6 @@ vi.mock('@sentry/browser', async () => {
     }),
   };
 });
-// Vitest resolves Next's server entry; exercise its real browser SDK exports.
-vi.mock('@sentry/nextjs', async () => import('@sentry/browser'));
 
 import { loadWorkshopBrowserObservability } from '@/platform/observability/client/loader';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';

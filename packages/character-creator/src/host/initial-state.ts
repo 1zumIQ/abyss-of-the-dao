@@ -1,5 +1,5 @@
 import { openingFortunes } from '../opening-fortunes';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   getOpeningEffectiveSpiritRoot,
   hasExpandedOpening,

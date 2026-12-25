@@ -124,15 +124,22 @@ function handlersFor(
   administration: Service,
   options: Readonly<{
     readActor?: () => Promise<WorkshopActor | null>;
+    /** Opens a second transaction, which only a mutation needs. */
+    runInTransaction?: <Result>(operation: (value: object) => Promise<Result>) => Promise<Result>;
     environment?: Readonly<Record<string, string>>;
     requirePrimarySession?: () => Promise<undefined>;
   }> = {},
 ): Handlers {
+  const readActor = options.readActor ?? (async () => adminActor);
   return createWorkshopPublisherAdminHttpHandlers({
-    requestIdentity: { readActor: options.readActor ?? (async () => adminActor) },
-    runInTransaction: <Result>(operation: (value: object) => Promise<Result>) => (
-      operation(transaction)
-    ),
+    requestIdentity: {
+      readActor,
+      withExistingActor: async (_request, callback) => {
+        const actor = await readActor();
+        return actor && { actor, result: await callback(actor, transaction) };
+      },
+    },
+    runInTransaction: options.runInTransaction ?? ((operation) => operation(transaction)),
     administration,
     requirePrimarySession: options.requirePrimarySession ?? allowPrimarySession,
     environment: options.environment ?? enabledEnvironment,
@@ -250,6 +257,27 @@ describe.each(mutationHandlerCases)(
   },
 );
 
+describe.each(readHandlerCases)('Workshop publisher administration %s read', (_name, buildRequest, call) => {
+  it('reads on the snapshot that read its actor, without a second transaction', async () => {
+    const response = await call(handlersFor(createService(), {
+      runInTransaction: async () => { throw new Error('A read opened a second transaction'); },
+    }), buildRequest(), publisherParams());
+
+    expect(response.status).toBe(200);
+  });
+
+  it('is forbidden for a session without a provisioned profile', async () => {
+    const response = await call(
+      handlersFor(createService(), { readActor: async () => null }),
+      buildRequest(),
+      publisherParams(),
+    );
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({ data: { code: 'FORBIDDEN' } });
+  });
+});
+
 describe('Workshop publisher administration HTTP handlers', () => {
   it('validates strict role commands and returns private no-store V1 responses', async () => {
     const service = createService();
@@ -312,20 +340,6 @@ describe('Workshop publisher administration HTTP handlers', () => {
 
     expect(response.status).toBe(status);
     await expect(response.json()).resolves.toMatchObject({ data: { code } });
-  });
-
-  it('returns 403 when the primary session has no provisioned profile', async () => {
-    const service = createService();
-
-    const response = await handlersFor(service, { readActor: async () => null }).listPublishers(
-      request('/workshop/api/admin/publishers?limit=10'),
-    );
-
-    expect(response.status).toBe(403);
-    await expect(response.json()).resolves.toMatchObject({
-      data: { code: 'FORBIDDEN' },
-    });
-    expect(service.listPublishers).not.toHaveBeenCalled();
   });
 
   it('exposes a publisher\'s works with their cursor and moderation state', async () => {

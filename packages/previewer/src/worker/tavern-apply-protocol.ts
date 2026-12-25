@@ -5,7 +5,7 @@ import {
   workshopTavernReleaseDocumentBytesSchema,
   workshopTavernSnapshotSchemaV4,
 } from '@daoyuan/domain/tavern';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   workshopTavernApplyEvidenceOmissionSchemaV1,

@@ -6,7 +6,6 @@ import {
   encodeApplauseHostMessage,
   hasApplauseEmbedMessageSource,
   isApplauseGestureStart,
-  PendingApplauseGesture,
   type ApplauseEmbedAnchor,
   type ApplauseEmbedGestureIntent,
   type ApplauseEmbedMessage,
@@ -14,7 +13,8 @@ import {
   type ApplauseEmbedTarget,
   type ApplauseHostMessage,
   type ApplauseMessageOwner,
-} from '@daoyuan/applause/protocol';
+} from '@daoyuan/applause/protocol/embed-messages';
+import { PendingApplauseGesture } from '@daoyuan/applause/protocol/gesture';
 import {
   createExternalAuthHostBridge,
   type ExternalAuthHostBridge,

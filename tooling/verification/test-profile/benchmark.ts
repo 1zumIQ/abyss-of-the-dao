@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFi
 import { availableParallelism, cpus, loadavg, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { z } from 'zod';
+import * as z from 'zod';
 import { benchmarkResourceSummary, benchmarkRound, benchmarkSummary, formatBenchmarkStats, type Round } from './benchmark-report.ts';
 
 const { values } = parseArgs({

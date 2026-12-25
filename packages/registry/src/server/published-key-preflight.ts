@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { dymodKeyIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import {

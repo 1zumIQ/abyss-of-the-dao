@@ -10,6 +10,7 @@ import {
 } from '@daoyuan/domain/assets';
 
 import { WORKSHOP_ENTRY_SOURCE_MAX_BYTES } from '@daoyuan/domain/entry-content/resource';
+import { ClientModuleLoadError } from '@daoyuan/monitoring/client-module';
 import type { FailureOutcome } from '@daoyuan/monitoring/failure-facts';
 import {
   WorkshopDataError,
@@ -378,6 +379,7 @@ export function declareAuthoringFailure(raised: unknown): Error | undefined {
     isAuthoringRequestFailure(raised)
     || raised instanceof DraftMutationObservationError
     || raised instanceof DraftStructuralReloadError
+    || raised instanceof ClientModuleLoadError
     || raised instanceof WorkshopAuthoringValidationError
     || raised instanceof WorkshopWebMcpError
     || isFailureAnswered(raised)

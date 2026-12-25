@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { agentAnswerIssueLines } from '@daoyuan/agent-runtime/conversation';
 import { AGENT_COMMAND_TOOL, AGENT_SANDBOX_SDK_ROOT, AGENT_SDK_SEARCH_TOOL } from '@daoyuan/agent-runtime/sandbox';

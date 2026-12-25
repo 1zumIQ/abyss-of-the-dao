@@ -22,7 +22,7 @@ import {
 import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import { assertStrictJson } from '@daoyuan/schema/canonical-json';
 import type { DownlevelReadBack, DownlevelVersion } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   historicalManifestShapeSchemaV1,

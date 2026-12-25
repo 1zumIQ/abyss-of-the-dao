@@ -13,6 +13,14 @@ describe('identity-based sortable order', () => {
     ]);
   });
 
+  it('drops an identity moved down in the place of its target', () => {
+    expect(reorderByIdentity(order, 'entry-a', 'entry-c')).toEqual([
+      'entry-b',
+      'entry-c',
+      'entry-a',
+    ]);
+  });
+
   it('keeps arrow-button fallback identity based', () => {
     expect(moveByOffset(order, 'entry-b', 1)).toEqual([
       'entry-a',

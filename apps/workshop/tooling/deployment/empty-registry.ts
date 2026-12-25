@@ -1,9 +1,10 @@
-import { CLOUDFLARE_API_URL } from '@daoyuan/cli/cloudflare-api';
+import { CLOUDFLARE_API_URL, describeCloudflareRejection, readCloudflareEnvelope } from '@daoyuan/cli/cloudflare-api';
 import { cloudflareAccountIdSchema, type Target } from '@daoyuan/cli/target';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { REGISTRY_CURRENT_PATHNAME_V1 } from '@daoyuan/domain/registry/authority';
 import { createDrizzleRegistryPublicationPersistence } from '@daoyuan/registry/server/publication/drizzle-persistence';
 import { classifyRegistryHistory } from '@daoyuan/registry/server/publication/verified-current';
-import { z } from 'zod';
+import * as z from 'zod';
 import { createNodeWorkshopDatabaseSessionFactory, resolveWorkshopNodeDatabaseConnectionConfig } from '../database/node-database';
 import { WORKSHOP_BUCKET_NAMES } from '../storage/bucket-names';
 
@@ -37,7 +38,9 @@ async function hasPrivateCurrentPointer(target: Target) {
     headers: { Authorization: 'Bearer ' + process.env.CLOUDFLARE_API_TOKEN },
     redirect: 'error', signal: AbortSignal.timeout(30000),
   });
-  const listing = z.object({ success: z.literal(true), result: z.array(z.unknown()) }).safeParse(await response.json());
-  if (!response.ok || !listing.success) throw new Error('Cannot list the private Registry pointer prefix');
-  return listing.data.result.length > 0;
+  const envelope = await runPromise(readCloudflareEnvelope(response));
+  if (!response.ok || !envelope?.success) {
+    throw new Error(`Cannot list the private Registry pointer prefix: ${describeCloudflareRejection(response, envelope)}`);
+  }
+  return z.array(z.unknown()).parse(envelope.result).length > 0;
 }

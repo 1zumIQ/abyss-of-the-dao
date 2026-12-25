@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     "./shell/messages": "./src/shell/messages.ts",
     "./access-gate/messages": "./src/access-gate/messages.ts",
@@ -40,6 +41,7 @@
     "./shell/WorkshopAccountSettingsDialog": "./src/shell/WorkshopAccountSettingsDialog.tsx",
     "./shell/WorkshopMobileShell": "./src/shell/WorkshopMobileShell.tsx",
     "./shell/WorkshopOverlay": "./src/shell/WorkshopOverlay.tsx",
+    "./shell/WorkshopSideDrawer": "./src/shell/WorkshopSideDrawer.tsx",
     "./shell/WorkshopShell": "./src/shell/WorkshopShell.tsx",
     "./shell/client-http": "./src/shell/client-http.ts",
     "./shell/navigation": "./src/shell/navigation.ts",

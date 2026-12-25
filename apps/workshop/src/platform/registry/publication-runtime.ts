@@ -68,7 +68,7 @@ export function createWorkshopRegistryPublicationRuntime(
     trustedPublicKeys: signing.trustedPublicKeys,
     contentBaseUrl: `${blob.publicOrigin}/`,
     loadCardManifests,
-    deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, environment),
+    deferCleanupOutbox: outboxIds => deferWorkshopCleanupOutbox(outboxIds, environment),
   });
   const maintenanceService = createWorkshopRegistryMaintenanceService({
     publication: service,

@@ -39,7 +39,7 @@ import {
 import { assertStrictJson, canonicalJsonEquals, canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS,

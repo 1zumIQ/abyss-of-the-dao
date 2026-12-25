@@ -175,7 +175,8 @@ the drawer through its open state, not a Close part.
 `FilterSheet` owns the shared bottom sheet surface, heading, scrollable body,
 safe-area footer and close action. Bottom drawers span the viewport width and
 meet its bottom edge. Features supply their own controls and keep their existing
-selection state and URL rules.
+selection state and URL rules. The drawer library loads when a sheet first opens;
+footer actions close it through `onOpenChange`, without importing `@daoyuan/ui/drawer`.
 
 Choose controls for the content: short single choices use segments; longer
 single choices use Select; multiple selections use labelled choice chips.

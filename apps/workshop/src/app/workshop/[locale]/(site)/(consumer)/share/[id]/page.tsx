@@ -65,10 +65,11 @@ export default function WorkshopSharePage({ params }: SharePageProps) {
           <SharedMessage share={{ message: landing.share.message }} />
         </div>
         {landing.kind === 'package' ? (
-          <ConsumerPackagePage initialProjection={landing.page} packageId={landing.share.packageId} />
+          <ConsumerPackagePage initialProjection={landing.page} initialCover={landing.cover} packageId={landing.share.packageId} />
         ) : (
           <ConsumerExactReleasePage
             initialProjection={landing.page}
+            initialCover={landing.cover}
             packageId={landing.share.packageId}
             version={landing.share.version}
           />

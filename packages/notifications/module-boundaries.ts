@@ -77,6 +77,7 @@ export default {
       'ui.dialog',
       'ui.drawer',
       'ui.image-lightbox',
+      'ui.lazy-part',
       'ui.loading-icon',
       'ui.markdown',
       'ui.mobile-shell',

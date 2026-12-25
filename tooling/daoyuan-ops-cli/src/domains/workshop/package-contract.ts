@@ -3,7 +3,7 @@ import { targetSchema } from '@daoyuan/cli/target';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { WORKSHOP_PACKAGE_TYPES } from '@daoyuan/content/workshop-identity';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { defineOperationContract, inCli } from '../../kernel/operation';
 

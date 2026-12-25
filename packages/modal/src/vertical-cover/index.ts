@@ -12,14 +12,11 @@ import * as Effect from 'effect/Effect';
 
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { fork } from '@daoyuan/effect-kit/run';
-import { syncModalSummaryHeight } from '@daoyuan/modal/layout';
+import { getMobileModalMediaQueryList, isMobileModalViewport, syncModalSummaryHeight } from '@daoyuan/modal/layout';
 import { isModalMediaTouchGestureClaimed } from '@daoyuan/modal/media';
 import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
 import { animateCoverMotion, captureCoverLayout, ignoreCancelledMotion, type CoverLayout } from './cover-motion';
 
-/** Where the detail modal takes its phone layout. */
-export const MOBILE_MODAL_QUERY = '(max-width: 45rem)';
-const MOBILE_MODAL_FALLBACK_MAX_WIDTH = 45 * 16;
 const COVER_TRANSITION_MS = 180;
 const COLLAPSE_SCROLL_EPSILON = 4;
 const EXPAND_SCROLL_TOLERANCE = 2;
@@ -54,21 +51,6 @@ export type UseModalVerticalCoverOptions = {
   resetKey: string;
   onModeChange?(mode: ModalVerticalCoverMode): void;
 };
-
-function getMobileModalMediaQueryList(): MediaQueryList | undefined {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return undefined;
-  }
-  return window.matchMedia(MOBILE_MODAL_QUERY);
-}
-
-/** Whether the viewport shows the modal's phone layout. */
-export function isMobileModalViewport(): boolean {
-  const mediaQueryList = getMobileModalMediaQueryList();
-  if (mediaQueryList) return mediaQueryList.matches;
-  return typeof window !== 'undefined'
-    && window.innerWidth <= MOBILE_MODAL_FALLBACK_MAX_WIDTH;
-}
 
 function subscribeToModalVerticalCoverViewport(
   onStoreChange: () => void,

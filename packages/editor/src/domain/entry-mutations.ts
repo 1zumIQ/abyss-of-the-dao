@@ -1,5 +1,5 @@
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   projectDraftEntryPlatformIdentity,
@@ -60,10 +60,6 @@ import {
   type workshopDraftEntryLocatorSchema,
 } from './contracts';
 import { isAddedEntityEntry, isAddedEntry } from './entry-operations';
-import {
-  tavernJsonImportModeSchemaV1,
-  type TavernJsonImportModeV1,
-} from './tavern-json-import';
 import {
   editorEntryKind,
   editorImportCandidateSchemaAt,
@@ -269,6 +265,9 @@ export const reorderDraftEntriesBodySchema = z.union([
     )
   )),
 ]);
+
+export const tavernJsonImportModeSchemaV1 = z.enum(['append', 'replace']);
+export type TavernJsonImportModeV1 = z.infer<typeof tavernJsonImportModeSchemaV1>;
 
 const importDraftEntriesBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
   mode: tavernJsonImportModeSchemaV1,

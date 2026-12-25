@@ -85,7 +85,7 @@ function ConsumerPreview({ entry, request, sessionRevision, publicPreview }: Pre
   // its read, so a stale read settles nothing.
   useEffect(() => {
     if (entry) return undefined;
-    return installOpeningDirectoryBridge(window, (signal) => fetchOpeningDirectory(signal, request), undefined, {
+    return installOpeningDirectoryBridge(window, (signal) => fetchOpeningDirectory(signal, request), {
       runner,
       onSettled: (failure) => {
         setState({ ...(failure === null ? { kind: 'directory' } : previewFailure(failure)), revision, retry });

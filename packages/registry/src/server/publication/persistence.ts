@@ -3,7 +3,7 @@ import 'server-only';
 import {
   createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import type {

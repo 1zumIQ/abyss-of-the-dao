@@ -1,7 +1,7 @@
 import {
   isAuthorizedCronRequest,
   revalidateWeeklyApplausePages,
-} from '@/platform/applause';
+} from '@/platform/applause/cron-revalidate';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 

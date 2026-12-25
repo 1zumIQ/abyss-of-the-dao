@@ -24,7 +24,7 @@ import {
   workshopBrowserJsonResponse,
   workshopValidatedBrowserJsonResponse,
 } from '@daoyuan/workshop-client/server/browser-json';
-import { z } from 'zod';
+import * as z from 'zod';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';

@@ -1,7 +1,7 @@
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   scriptReviewAttemptStatusSchema,
@@ -22,6 +22,13 @@ export const SCRIPT_REVIEW_VIEW_TOKEN_PREFIX = 'script_review_view_v1_';
  */
 export const scriptReviewViewTokenSchema = z.string()
   .regex(new RegExp(`^${SCRIPT_REVIEW_VIEW_TOKEN_PREFIX}[A-Za-z0-9_-]{43}$`, 'u'));
+
+/** One script entry of the submission; a replacement has no name of its own. */
+export const scriptReviewScriptLabelSchema = z.object({
+  entryId: entryIdSchema,
+  name: z.string().max(WORKSHOP_CONTENT_LIMITS.name).nullable(),
+});
+export type ScriptReviewScriptLabel = z.infer<typeof scriptReviewScriptLabelSchema>;
 
 const viewAttemptSchema = z.object({
   attemptId: z.uuidv7(),
@@ -47,7 +54,7 @@ const availableViewSchema = z.object({
   /** The latest attempt; `null` while a script submission has none yet. */
   attempt: viewAttemptSchema.nullable(),
   report: viewReportSchema,
-  scriptNames: z.record(entryIdSchema, z.string().max(WORKSHOP_CONTENT_LIMITS.name)),
+  scriptNames: z.record(entryIdSchema, scriptReviewScriptLabelSchema.shape.name.unwrap()),
   decisionRecord: scriptReviewDecisionRecordSchemaV1.nullable(),
   /** Offered only to administrators while the latest attempt failed. */
   retry: z.object({

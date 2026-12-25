@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { FORTUNE_CATEGORIES } from './fortune';
 
 const nonNegativeSafeIntegerSchema = z.number().int().safe().nonnegative();

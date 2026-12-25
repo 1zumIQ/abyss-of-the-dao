@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 /** Each container invariant of a Workshop WebP, in the order it is checked. */
 export const workshopWebpProfileViolationSchema = z.enum([

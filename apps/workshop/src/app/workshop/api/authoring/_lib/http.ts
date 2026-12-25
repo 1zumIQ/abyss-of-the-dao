@@ -14,7 +14,7 @@ import {
 import { ownValue } from '@daoyuan/monitoring/failure-facts';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   workshopBrowserJsonResponse,
   workshopValidatedBrowserJsonResponse,

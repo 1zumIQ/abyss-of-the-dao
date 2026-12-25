@@ -192,90 +192,21 @@ function sourcesMatchedIn(text: string, trie: SourceTermTrie, firstCodes: Uint8A
   return matched;
 }
 
-type CatalogSource = CharacterTermLinkSource | LoreTermLinkSource;
-type CompiledSources = {
-  trie: SourceTermTrie;
-  firstCodes: Uint8Array;
-  snapshots?: CatalogSource[];
-  pages?: { version: VersionKey; paths: string[]; groups: Map<string, number[]> };
-};
-
-const characterTries = new WeakMap<readonly CharacterTermLinkSource[], CompiledSources>();
-const loreTries = new WeakMap<readonly LoreTermLinkSource[], CompiledSources>();
-
-function sameTerms(a: readonly string[], b: readonly string[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
-}
-
-function catalogUnchanged<Source>(sources: readonly Source[], snapshots: readonly CatalogSource[],
-  unchanged: (old: CatalogSource, source: Source) => boolean): boolean {
-  if (snapshots.length !== sources.length) return false;
-  for (let i = 0; i < sources.length; i++) {
-    const old = snapshots[i];
-    const source = sources[i];
-    if (old === undefined ? source !== undefined : source === undefined || !unchanged(old, source)) return false;
-  }
-  return true;
-}
-
-// Frozen accessors may still compute a different value on each read.
-function frozenDataArray(value: readonly unknown[]): boolean {
-  if (!Object.isFrozen(value)) return false;
-  for (let i = 0; i < value.length; i++) {
-    const item = Object.getOwnPropertyDescriptor(value, i);
-    if (!item || !('value' in item)) return false;
-  }
-  return true;
-}
-
-function immutableSource(source: CatalogSource, snapshot: CatalogSource): boolean {
-  if (!Object.isFrozen(source)) return false;
-  for (const key of Object.keys(snapshot)) {
-    const field = Object.getOwnPropertyDescriptor(source, key);
-    if (!field || !('value' in field) || (Array.isArray(field.value) && !frozenDataArray(field.value))) return false;
-  }
-  return true;
-}
-
-/** Share the trie across bodies. Mutable catalog arrays may be edited or reordered in place. */
-function sourcesWithTermsIn<Source extends CatalogSource>(
-  text: string, version: VersionKey, sources: readonly Source[],
-  cache: WeakMap<readonly Source[], CompiledSources>,
+/** The sources on every page that has a source whose term occurs in the text, in their own order. */
+function sourcesWithTermsIn<Source>(
+  text: string,
+  sources: readonly Source[],
   termsOf: (source: Source) => readonly string[],
   pageOf: (source: Source) => string,
-  snapshot: (source: Source) => CatalogSource,
-  unchanged: (old: CatalogSource, source: Source) => boolean,
 ): Source[] {
-  let compiled = cache.get(sources);
-  if (!compiled || (compiled.snapshots && !catalogUnchanged(sources, compiled.snapshots, unchanged))) {
-    const trie = sourceTermTrie(sources, termsOf);
-    const firstCodes = new Uint8Array(65536);
-    for (const code of trie.keys()) firstCodes[code] = 1;
-    const snapshots = sources.map(snapshot);
-    const immutable = frozenDataArray(sources) && sources.every((source, i) => immutableSource(source, snapshots[i]!));
-    compiled = { trie, firstCodes, snapshots: immutable ? undefined : snapshots };
-    cache.set(sources, compiled);
-  }
-  const matched = sourcesMatchedIn(text, compiled.trie, compiled.firstCodes);
+  const trie = sourceTermTrie(sources, termsOf);
+  const firstCodes = new Uint8Array(65536);
+  for (const code of trie.keys()) firstCodes[code] = 1;
+  const matched = sourcesMatchedIn(text, trie, firstCodes);
   if (!matched.size) return [];
-  if (compiled.pages?.version !== version) {
-    const paths = sources.map(pageOf);
-    const groups = new Map<string, number[]>();
-    paths.forEach((path, i) => {
-      const group = groups.get(path);
-      if (group) group.push(i);
-      else groups.set(path, [i]);
-    });
-    compiled.pages = { version, paths, groups };
-  }
-  const { paths, groups } = compiled.pages;
-  const pages = new Set<string>();
-  for (const i of matched) pages.add(paths[i]!);
-  const indices: number[] = [];
-  for (const page of pages) for (const i of groups.get(page)!) indices.push(i);
-  return indices.sort((a, b) => a - b).map(i => sources[i]!);
+  const paths = sources.map(pageOf);
+  const pages = new Set(Array.from(matched, (index) => paths[index]!));
+  return sources.filter((_source, index) => pages.has(paths[index]!));
 }
 
 /**
@@ -297,20 +228,7 @@ export function versionTermLinkSourcesInBody<
 ): { characters: Character[]; lore: Lore[] } {
   const text = linkableBodyText(body);
   return {
-    characters: sourcesWithTermsIn<Character>(
-      text, version, sources.characters, characterTries,
-      characterTerms,
-      (character) => characterPath(version, character.name),
-      ({ name, aliases }) => ({ name, aliases: [...aliases] }),
-      (old, source) => 'name' in old && old.name === source.name && sameTerms(old.aliases, source.aliases),
-    ),
-    lore: sourcesWithTermsIn<Lore>(
-      text, version, sources.lore, loreTries,
-      loreTerms,
-      (entry) => loreEntryPath(version, entry),
-      ({ title, id, category, keys }) => ({ title, id, category, keys: [...keys] }),
-      (old, source) => 'title' in old && old.title === source.title && old.id === source.id
-        && old.category === source.category && sameTerms(old.keys, source.keys),
-    ),
+    characters: sourcesWithTermsIn(text, sources.characters, characterTerms, ({ name }) => characterPath(version, name)),
+    lore: sourcesWithTermsIn(text, sources.lore, loreTerms, (entry) => loreEntryPath(version, entry)),
   };
 }

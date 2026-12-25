@@ -1,6 +1,6 @@
 import { entryIdSchema, sha256Schema } from '@daoyuan/domain/mod-content/primitives';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   agentBypassThresholdSchema,

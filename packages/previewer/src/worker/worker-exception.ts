@@ -1,6 +1,6 @@
 import { ownValue } from '@daoyuan/monitoring/failure-facts';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /**
  * Error text a Local Preview Worker reply carries across `postMessage`.

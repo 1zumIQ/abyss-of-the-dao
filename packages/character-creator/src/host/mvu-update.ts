@@ -1,5 +1,5 @@
 import { openingFortunes } from '../opening-fortunes';
-import { z } from 'zod';
+import * as z from 'zod';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { getOpeningEffectiveSpiritRoot } from '@daoyuan/rules/opening';
 import { type OpeningDraft } from '@daoyuan/domain/opening/draft';

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readCloudflareEnvelope } from '@daoyuan/cli/cloudflare-api';
+import { describeCloudflareRejection, readCloudflareEnvelope } from '@daoyuan/cli/cloudflare-api';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   LATEST_CACHE_CONTROL,
@@ -84,21 +84,11 @@ export async function verifyPublishedLatestPackage({
   );
 }
 
-/** Fails with the HTTP status and Cloudflare's reasons unless both report the purge as done. */
+/** Fails with what Cloudflare said unless its status and envelope both report the purge as done. */
 export async function assertCloudflarePurgeSucceeded(response: Response): Promise<void> {
-  const { ok, status, statusText } = response;
   const envelope = await runPromise(readCloudflareEnvelope(response));
-  if (envelope === null) {
-    throw new Error(`Cloudflare purge failed: ${status} ${statusText}`, {
-      cause: new Error('Cloudflare purge returned no API envelope'),
-    });
-  }
-  if (ok && envelope.success) return;
-
-  const details = (envelope.errors ?? [])
-    .map(({ code, message }) => (code === undefined ? message : `${code}: ${message}`))
-    .join('; ');
-  throw new Error(`Cloudflare purge failed: ${status} ${statusText}${details ? ` (${details})` : ''}`);
+  if (response.ok && envelope?.success) return;
+  throw new Error(`Cloudflare purge failed: ${describeCloudflareRejection(response, envelope)}`);
 }
 
 async function verifyPublishedLatestPackageOnce({

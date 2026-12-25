@@ -22,6 +22,7 @@ const routeState = vi.hoisted(() => {
   });
 
   return {
+    loadCover: vi.fn(),
     loadDirectory: vi.fn(),
     loadExactRelease: vi.fn(),
     loadPackage: vi.fn(),
@@ -42,6 +43,7 @@ vi.mock('../../_lib/public-registry', () => ({
   isPublicRegistryNotFound: (error: unknown) => error === routeState.missing,
   loadExactPublicPackageRelease: routeState.loadExactRelease,
   loadLatestPublicPackage: routeState.loadPackage,
+  loadPublicPackageCover: routeState.loadCover,
   loadPublicPackageDirectory: routeState.loadDirectory,
   loadPublicPublisher: routeState.loadPublisher,
 }));
@@ -265,6 +267,19 @@ describe('Workshop public page metadata', () => {
     });
     expect(routeState.loadPublisher).toHaveBeenCalledWith(publisherId, null);
     expect(decodes.map((spy) => spy.mock.calls.length)).toEqual([0, 0, 0]);
+  });
+
+  it('gives the package and release pages the cover their first HTML shows', async () => {
+    const cover = { url: 'https://content.example/cover.webp', width: 600, height: 800, blurDataURL: 'data:image/webp;base64,AAAA' };
+    routeState.loadCover.mockResolvedValue(cover);
+
+    const pages = await Promise.all([
+      PackagePage({ params: Promise.resolve({ locale: 'en', packageId: encodedPackage }) }),
+      ExactReleasePage({ params: Promise.resolve({ locale: 'en', packageId: encodedPackage, version: '1.2.0' }) }),
+    ]);
+
+    expect(pages.map((page) => page.props.initialCover)).toEqual([cover, cover]);
+    expect(routeState.loadCover).toHaveBeenCalledWith(packageId);
   });
 
   it('describes a package with no selectable version in the route language', async () => {

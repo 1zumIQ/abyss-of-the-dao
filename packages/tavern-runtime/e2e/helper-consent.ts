@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /**
  * Tavern Helper records embedded-script consent per character identity: 4.9.x keys

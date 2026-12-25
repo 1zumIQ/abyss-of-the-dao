@@ -7,7 +7,7 @@ import {
   WorkshopIdentityError,
 } from '@daoyuan/workshop-governance/identity/domain';
 import { v7 as uuidV7 } from 'uuid';
-import { z } from 'zod';
+import * as z from 'zod';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';

@@ -1,6 +1,6 @@
 import type { Route } from 'next';
 
-import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import type {
   WorkshopPackageReleaseGovernanceCursorV1,
   WorkshopPackageGovernanceCursorV1,

@@ -2,7 +2,7 @@ import { createResolvedTermMatcher } from '@daoyuan/content/terms/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createWorkshopEntryIndexV1 } from '@daoyuan/domain/entry-index';
 
-import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
+import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index/state-event';
 import {
   createHostOperationScope,
   type HostOperationScope,
@@ -106,7 +106,6 @@ describe('Workshop term entry source', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     const overlay = onChange.mock.calls[0]?.[0];
     expect(overlay).toMatchObject({
-      revision: 7,
       workshopOrigin: 'https://workshop.daoyuan.example.com',
       records: [
         {
@@ -155,7 +154,7 @@ describe('Workshop term entry source', () => {
     await readsSettled(reads, 2);
 
     expect(onChange).toHaveBeenCalledOnce();
-    expect(onChange.mock.lastCall?.[0]).toMatchObject({ revision: 1 });
+    expect(onChange.mock.lastCall?.[0]?.records).toHaveLength(2);
     scope.end('disposed');
   });
 
@@ -227,7 +226,7 @@ describe('Workshop term entry source', () => {
     await vi.waitFor(() => expect(getEntry).toHaveBeenCalledTimes(2));
     resolveSecond(snapshot(2));
     await readsSettled(reads, 2);
-    resolveFirst(snapshot(1));
+    resolveFirst(emptySnapshot(1));
     // The late first result is handled within microtasks of its resolution. A
     // later read of the same revision, started after it and publishing nothing,
     // can only finish after that handling has run.
@@ -235,7 +234,7 @@ describe('Workshop term entry source', () => {
     await readsSettled(reads, 3);
 
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange.mock.calls[0]?.[0]?.revision).toBe(2);
+    expect(onChange.mock.calls[0]?.[0]?.records).toHaveLength(2);
     scope.end('disposed');
   });
 

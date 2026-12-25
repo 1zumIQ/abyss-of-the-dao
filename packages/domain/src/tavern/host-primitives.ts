@@ -1,9 +1,11 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
 } from '@daoyuan/domain/registry/authority';
+
+import { WORKSHOP_TAVERN_IDENTIFIER_MAX_LENGTH } from './read-limits';
 
 /**
  * One installation's release and entry closure, shared by the Tavern host and
@@ -25,7 +27,7 @@ export const WORKSHOP_TAVERN_PROTOCOL_LIMITS = Object.freeze({
   registryIndexBytes: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   diagnostics: 256,
   entries: WORKSHOP_CONTENT_LIMITS.entries,
-  identifier: 256,
+  identifier: WORKSHOP_TAVERN_IDENTIFIER_MAX_LENGTH,
   packages: WORKSHOP_CONTENT_LIMITS.packages,
 } as const);
 

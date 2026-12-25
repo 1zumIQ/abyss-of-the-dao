@@ -1,6 +1,6 @@
 import { FAILURE_LABEL, FAILURE_OUTCOMES } from '@daoyuan/monitoring/failure-facts';
 import { renderDigestSchema } from '@daoyuan/monitoring/failure-reference';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const WORKSHOP_FAILURE_SCHEMA_VERSION = 1 as const;
 

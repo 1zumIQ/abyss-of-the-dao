@@ -1,5 +1,5 @@
 import semver from 'semver';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /** Any range node-semver reads; `classifyWorkshopSemverRange` narrows it to stable author input. */
 export const semverRangeSchema = z.string().min(1).refine(

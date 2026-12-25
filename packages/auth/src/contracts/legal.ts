@@ -1,5 +1,5 @@
 import { defineMessages, translate, type Locale } from '@daoyuan/i18n/core';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const DAOYUAN_WIKI_LEGAL_VERSION = '2026-08-28' as const;
 /** @alias The legal version is the date the terms take effect. */

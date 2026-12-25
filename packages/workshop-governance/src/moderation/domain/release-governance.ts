@@ -1,7 +1,7 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
-import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
   addPublishedWorkIssues,
   isAvailableRevision,

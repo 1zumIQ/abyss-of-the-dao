@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 import { createHostFailureReport, hostOperationLabel, WorkshopTavernHostError } from '@daoyuan/tavern-runtime/host-operations';
 import { creatorFailureOf, describeCreatorError } from './diagnostics';
 import { openingMemoryJsonSchema } from './host/memory-json';

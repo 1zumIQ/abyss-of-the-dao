@@ -2,7 +2,7 @@ import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
@@ -193,6 +193,18 @@ const validationSnapshotDataSchemaV3Persisted = validationSnapshotDataSchemaV3Ba
 /** The materialized snapshot that validation rules read. */
 export const validationSnapshotDataSchemaV3 = validationSnapshotDataSchemaBase.superRefine(refineValidationSnapshotDataSchemaV1);
 export const storedValidationSnapshotDataSchema = storedValidationSnapshotDataSchemaBase
+  .superRefine(refineValidationSnapshotDataSchemaV1)
+  .superRefine(refineInheritedEntryContentSources);
+/**
+ * The writer's view of the current stored snapshot. Its Draft and trusted
+ * catalog are current values their owners already parsed, so only the composed
+ * fields and the bindings between them are checked.
+ */
+export const composedValidationSnapshotDataSchema = z.object({
+  ...storedValidationSnapshotDataSchemaBase.shape,
+  draft: z.custom<StoredValidationSnapshotData['draft']>(),
+  trustedCatalog: z.custom<StoredValidationSnapshotData['trustedCatalog']>(),
+})
   .superRefine(refineValidationSnapshotDataSchemaV1)
   .superRefine(refineInheritedEntryContentSources);
 

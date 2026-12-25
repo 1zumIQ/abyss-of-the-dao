@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const workshopRegistryErrorCodeSchema = z.enum([
   'INVALID_CURSOR',

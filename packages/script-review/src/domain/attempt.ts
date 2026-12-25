@@ -1,5 +1,5 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const ScriptReviewFailureSchemaVersion = 1 as const;
 const ScriptReviewWorkflowInputSchemaVersion = 1 as const;

@@ -2,14 +2,8 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
-import {
-  consumerPolicyIdSchema,
-  dpopJwkThumbprintSchema,
-  dpopProofIdSchema,
-  type ConsumerPolicyId,
-} from '@daoyuan/auth/contracts';
+import type { ConsumerPolicyId } from '@daoyuan/auth/contracts';
 import type { AuthEnvironment } from '@daoyuan/auth/session/config';
-import { runtimeEnvironmentSchema } from '@daoyuan/schema/runtime-environment';
 
 export type DpopConsumerClockPort = Readonly<{
   now(): Date;
@@ -28,16 +22,12 @@ export interface DpopConsumerReplayPort {
 
 export function createDpopProofReplayKey(
   environment: AuthEnvironment,
-  claim: DpopConsumerReplayClaim,
+  { policyId, jkt, proofId }: DpopConsumerReplayClaim,
 ): string {
-  const parsedEnvironment = runtimeEnvironmentSchema.parse(environment);
-  const policyId = consumerPolicyIdSchema.parse(claim.policyId);
-  const jkt = dpopJwkThumbprintSchema.parse(claim.jkt);
-  const proofId = dpopProofIdSchema.parse(claim.proofId);
   const digest = createHash('sha256')
     .update(`${policyId}\0${jkt}\0${proofId}`, 'utf8')
     .digest('hex');
-  return `daoyuan:auth:${parsedEnvironment}:dpop-proof:v1:${digest}`;
+  return `daoyuan:auth:${environment}:dpop-proof:v1:${digest}`;
 }
 
 export const SYSTEM_DPOP_CONSUMER_CLOCK: DpopConsumerClockPort = Object.freeze({

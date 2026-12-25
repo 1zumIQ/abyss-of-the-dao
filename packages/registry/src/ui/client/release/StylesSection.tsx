@@ -3,10 +3,8 @@
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 
-import {
-  CONSUMER_RELEASE_STYLE_PAGE_ITEMS,
-  type ConsumerReleaseStylePageV1,
-} from '@daoyuan/registry/domain/release-document-presentation';
+import { CONSUMER_RELEASE_STYLE_PAGE_ITEMS } from '@daoyuan/registry/domain/release-content-pages';
+import type { ConsumerReleaseStylePageV1 } from '@daoyuan/registry/domain/release-document-presentation';
 import { formatBytes } from '@daoyuan/release-presentation/domain/format-bytes';
 import { ConsumerReleaseEntryButton } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseEntryButton';
 import { ConsumerReleaseInventoryPager } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseInventoryPager';

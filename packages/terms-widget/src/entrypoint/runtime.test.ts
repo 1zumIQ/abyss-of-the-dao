@@ -16,7 +16,7 @@ import {
 } from '@daoyuan/embed/protocol/messages';
 import { createWorkshopEntryIndexV1 } from '@daoyuan/domain/entry-index';
 import { decodeExternalAuthHostCapability } from '@daoyuan/auth/contracts';
-import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
+import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index/state-event';
 import {
   DEFAULT_REGIONAL_PROBE_TIMEOUT_MS,
   invalidateRegionalAvailability,
@@ -2343,6 +2343,12 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(popoverRoot.querySelector('a[href]')).toBeNull();
     expect(popoverView().queryByRole('button', { name: exploreLore })).toBeNull();
     expect(document.querySelector('dao-modal-frame')).toBeNull();
+  });
+
+  it('gives each term its own styles where the browser shares no stylesheet', async () => {
+    await installWidget();
+    const term = document.querySelector<HTMLElement>('dao-term')!;
+    expect(term.shadowRoot!.querySelectorAll('style')).toHaveLength(1);
   });
 
   it('restores focus to the activating term when a popover closes with Escape', async () => {

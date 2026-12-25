@@ -2,7 +2,7 @@
 
 import { authSessionKeySchema } from '@daoyuan/auth/contracts';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_CHARACTER_QUOTA_POLICY,

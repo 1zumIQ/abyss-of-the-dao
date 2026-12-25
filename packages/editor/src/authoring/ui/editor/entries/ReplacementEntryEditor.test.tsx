@@ -132,7 +132,7 @@ function SaveButton() {
 function renderReplacement(initial = readModel(), onDeleted?: () => void) {
   return render(
     <clock.Provider>
-      <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false, dedupingInterval: 0 }}>
+      <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false, dedupingInterval: 0, focusThrottleInterval: 0 }}>
         <DraftEditorProvider draftId={draftId} revision={initial.revision}>
           <AuthoringIssuesProvider editor={editorReadModel()}>
             <EntryEditor
@@ -181,6 +181,78 @@ describe('a replacement in the entry editor', () => {
     const changes = screen.getByRole('region', { name: t('diff.title') });
     expect(within(changes).getByText(t('diff.noChanges'))).toBeInTheDocument();
     expect(within(changes).getByText(t('diff.empty'))).toBeInTheDocument();
+  });
+
+  it('waits for the declared dependency before it opens an original', async () => {
+    let declare!: (relations: unknown) => void;
+    api.getRelationsSection.mockReturnValue(new Promise((resolve) => { declare = resolve; }));
+    renderReplacement();
+    await clock.advance(1_000);
+    expect(api.getReplacementOriginal).not.toHaveBeenCalled();
+
+    declare({ draftId, revision: 1, dependencies: { 'daoyuan.core': '~5.6.0' }, conflicts: {} });
+    await settled();
+    expect(api.getReplacementOriginal.mock.calls).toEqual([[target, '5.6.0']]);
+  });
+
+  it('keeps the pinned original open while the window regains focus and the declarations are read again', async () => {
+    renderReplacement(readModel([{ op: 'replace', path: '/worldbook/insertion_order', value: 39 }]));
+    await settled();
+    const order = screen.getByRole('textbox', { name: t('fields.order') });
+    api.getRelationsSection.mockClear().mockReturnValue(new Promise(() => {}));
+    window.dispatchEvent(new Event('focus'));
+    await waitFor(() => expect(api.getRelationsSection).toHaveBeenCalled());
+    await clock.advance(1_000);
+
+    expect(order).toBeInTheDocument();
+    expect(api.getReplacementOriginal.mock.calls).toEqual([[target, '5.6.0']]);
+  });
+
+  it('keeps the pinned original open, and what is typed next pinned to it, after a save', async () => {
+    const user = userEvent.setup();
+    renderReplacement();
+    await settled();
+    api.getRelationsSection.mockClear().mockReturnValue(new Promise(() => {}));
+    const order = screen.getByRole('textbox', { name: t('fields.order') });
+    await user.clear(order);
+    await user.type(order, '42');
+    await user.click(screen.getByRole('button', { name: 'Save replacement' }));
+    await waitFor(() => expect(api.getRelationsSection).toHaveBeenCalled());
+    await clock.advance(1_000);
+
+    expect(order).toBeInTheDocument();
+    await user.type(order, '0');
+    await user.click(screen.getByRole('button', { name: 'Save replacement' }));
+    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledTimes(2));
+    expect(api.updateEntry.mock.lastCall![0]).toMatchObject({
+      ownerVersion: '5.6.0', entry: { patch: [{ op: 'replace', path: '/worldbook/insertion_order', value: 420 }] },
+    });
+    expect(api.getReplacementOriginal.mock.calls).toEqual([[target, '5.6.0']]);
+  });
+
+  it('opens the latest original when the declarations cannot be read', async () => {
+    api.getRelationsSection.mockRejectedValue(new Error('offline'));
+    renderReplacement();
+    await settled();
+
+    expect(api.getReplacementOriginal.mock.calls).toEqual([[target, '5.7.0']]);
+    expect(screen.getByRole('alert')).toHaveTextContent(t('replacemententry.dependenciesUnavailable'));
+  });
+
+  it('keeps the latest original open after a save while the declarations still cannot be read', async () => {
+    const user = userEvent.setup();
+    api.getRelationsSection.mockRejectedValueOnce(new Error('offline')).mockReturnValue(new Promise(() => {}));
+    renderReplacement();
+    await settled();
+    const order = screen.getByRole('textbox', { name: t('fields.order') });
+    await user.clear(order);
+    await user.type(order, '42');
+    await user.click(screen.getByRole('button', { name: 'Save replacement' }));
+    await waitFor(() => expect(api.getRelationsSection).toHaveBeenCalledTimes(2));
+    await clock.advance(1_000);
+
+    expect(order).toBeInTheDocument();
+    expect(api.getReplacementOriginal.mock.calls).toEqual([[target, '5.7.0']]);
   });
 
   it('keeps the form closed and offers a retry when the same version returned a different target', async () => {
@@ -330,8 +402,8 @@ describe('a replacement in the entry editor', () => {
     expect(within(views).getAllByRole('button').map((button) => button.textContent)).toEqual([
       t('fields.contentViewSource'), t('fields.contentViewDiff'), t('fields.contentViewPreview'),
     ]);
+    await waitFor(() => expect(document.querySelectorAll('.c-code .cm-diff-line')).toHaveLength(2));
     const editor = screen.getByRole('textbox', { name: t('fields.content') });
-    expect(editor.closest('.c-code')?.querySelectorAll('.cm-diff-line')).toHaveLength(2);
     // The content's label carries the Changed mark and its footer says it was edited.
     expect(editor.closest('.c-field')?.querySelector('.c-mark')).toHaveTextContent(t('fields.changed'));
     expect(editor.closest('.c-code')).toHaveTextContent(t('fields.contentEdited'));

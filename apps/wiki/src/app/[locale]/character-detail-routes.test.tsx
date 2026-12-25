@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ModalCharacterPage from './(route-modal)/@modal/(.)[version]/characters/[name]/page';
 import CharacterPage from './[version]/characters/[name]/page';
-import CharacterEmbedPage from './embed/[version]/characters/[name]/page';
+import CharacterEmbedPage from '../(embed)/[locale]/embed/(entry)/[version]/characters/[name]/page';
 
 class NextRedirect extends Error {
   constructor(readonly path: string) {

@@ -1,6 +1,7 @@
 import { isWorkshopBrowserReportingAvailable } from '@/platform/observability/browser-reporting';
 import type { ReactNode } from 'react';
 
+import { ToastProvider } from '@daoyuan/ui/toast';
 import {
   WorkshopHistoryTracker,
 } from '@daoyuan/workshop-client/shell/WorkshopHistoryTracker';
@@ -10,17 +11,16 @@ import {
 import {
   WorkshopBrowserAuthProvider,
 } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
-import {
-  WorkshopConsumerRegistryProvider,
-} from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryProvider';
 
 import { WorkshopSiteNotifications } from './_components/WorkshopSiteNotifications';
 import { WorkshopSiteShell } from './_components/WorkshopSiteShell';
 
 export default function WorkshopLayout({ children }: { children: ReactNode }) {
   return (
-    <WorkshopBrowserAuthProvider>
-      <WorkshopConsumerRegistryProvider autoConnect={false}>
+    // Embeds and access gates raise no toast, so only the site loads the toast system. It is outermost
+    // so its document guard is installed before any site modal listens.
+    <ToastProvider limit={5}>
+      <WorkshopBrowserAuthProvider>
         <WorkshopSiteNotifications>
           <WorkshopHistoryTracker />
           <WorkshopSiteShell
@@ -29,7 +29,7 @@ export default function WorkshopLayout({ children }: { children: ReactNode }) {
             {children}
           </WorkshopSiteShell>
         </WorkshopSiteNotifications>
-      </WorkshopConsumerRegistryProvider>
-    </WorkshopBrowserAuthProvider>
+      </WorkshopBrowserAuthProvider>
+    </ToastProvider>
   );
 }

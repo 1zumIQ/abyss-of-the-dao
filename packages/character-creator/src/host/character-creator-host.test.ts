@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import { createHash } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
-import { z } from 'zod';
+import * as z from 'zod';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { createOpeningDraft, openingDraftSchema } from '@daoyuan/domain/opening/draft';
 import { OPENING_TEXT_MAX_LENGTH } from '@daoyuan/domain/opening/contracts';
@@ -240,7 +240,7 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
       const body = JSON.parse(String(init.body));
       expect(init.headers).toHaveProperty('X-CSRF-Token', 'test-token');
       if (url === '/api/settings/get') return { ok: true, json: async () => ({ world_names: [...books.keys()] }) };
-      if (url === '/api/worldinfo/get') return { ok: true, json: async () => clone(books.get(body.name)) };
+      if (url === '/api/worldinfo/get') return { ok: true, json: async () => clone(books.get(body.name) ?? { entries: {} }) };
       if (url === '/api/worldinfo/edit') {
         if (state.failWorldWrite) return { ok: false };
         books.set(body.name, clone(body.data)); return { ok: true };
@@ -1417,6 +1417,21 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     const scope = createHostOperationScope({ operation: 'test read' });
     expect(await f.adapter.readWorldbook(scope, 'shared')).toEqual(f.shared);
     expect(await f.adapter.readWorldbook(scope, '不存在的书')).toBeNull(); f.host.dispose();
+  });
+  it('reads the worldbook name index only for a book whose content does not prove it exists', async () => {
+    const f = await hostFixture();
+    const fetch = vi.spyOn(f.adapter.sourceWindow, 'fetch');
+    const indexReads = () => fetch.mock.calls.filter(([url]) => url === '/api/settings/get').length;
+    await f.host.start(f.draft, 4);
+    // The guide did not exist yet; its confirmation after the write needs no index.
+    expect(indexReads()).toBe(1);
+    f.books.set('empty', { entries: {} });
+    f.books.set('rooted', { entries: {}, name: 'kept' });
+    const scope = createHostOperationScope({ operation: 'test read' });
+    expect(await f.adapter.readWorldbook(scope, 'rooted')).toEqual({ entries: {}, name: 'kept' });
+    expect(indexReads()).toBe(1);
+    expect(await f.adapter.readWorldbook(scope, 'empty')).toEqual({ entries: {} });
+    expect(indexReads()).toBe(2); f.host.dispose();
   });
   it('does not inspect any worldbook when the chat has no opening reference', async () => {
     const f = await hostFixture();

@@ -14,7 +14,7 @@ import {
   normalizeAuthReturnTo,
 } from '@daoyuan/auth/contracts';
 import { EncryptJWT, jwtDecrypt } from 'jose';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';

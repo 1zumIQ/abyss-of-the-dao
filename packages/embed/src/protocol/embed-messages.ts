@@ -1,5 +1,5 @@
 import { createVersionedMessageCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const DAOYUAN_EMBED_MESSAGE_SOURCE = 'daoyuan-embed';
 export const DAOYUAN_EMBED_LEGACY_MESSAGE_VERSION = 1 as const;

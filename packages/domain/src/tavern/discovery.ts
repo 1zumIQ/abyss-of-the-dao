@@ -1,5 +1,5 @@
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /**
  * Portless frame startup signals. They precede, and stay independent of, the

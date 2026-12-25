@@ -2,7 +2,7 @@ import { bucketScopeSchema } from '@daoyuan/app-manifest/provisions';
 import { workerVersionIdSchema } from '@daoyuan/cache/response-store-policy';
 import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { defineOperationContract, eachWorker, inCli, inProvision } from '../../kernel/operation';
 

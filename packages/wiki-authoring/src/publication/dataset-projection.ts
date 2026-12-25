@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { managedImageSchema } from '@daoyuan/content/images';
 import {

@@ -1,5 +1,5 @@
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/primitives';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const add = z.object({ operation: z.literal('add-unlocked') });
 const remove = z.object({ operation: z.literal('remove') });

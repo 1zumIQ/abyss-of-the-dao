@@ -1,13 +1,13 @@
 /** @vitest-environment jsdom */
 
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
-import { DraftMutationRequestError } from '../../failures';
+import { DraftMutationRequestError, WorkshopAuthoringApiError } from '../../failures';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { ENTRY_RECURSION_ACTIVATION_FINDING_CODE } from '@daoyuan/rules/entry';
+import { ENTRY_RECURSION_ACTIVATION_FINDING_CODE } from '@daoyuan/rules/entry/editor';
 import { presentFindingCode } from '@daoyuan/rules/findings/presentation';
 import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 import type { WebMcpRegisterToolOptions, WebMcpTool } from '@daoyuan/webmcp/registration';
@@ -33,8 +33,10 @@ import {
 } from '../../state';
 import { AuthoringIssuesProvider } from '../AuthoringIssues';
 import { AutosaveStatus } from '../AutosaveStatus';
+import { entryOrderGroupTitle, entryTypeLabel } from './kinds/presentation';
 import { EntryWorkspace } from './EntryWorkspace';
 import { EntryEditor } from './EntryEditor';
+import { entryListLabel } from './entry-collection';
 import { TooltipProvider } from '@daoyuan/ui/tooltip';
 import { messages as assetMessages } from '../assets/messages';
 import { messages } from './messages';
@@ -79,6 +81,8 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock('../../api/entries', () => api);
+// Counts row renders: every row reads its label.
+vi.mock('./entry-collection', { spy: true });
 vi.mock('../../api/relations', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../api/relations')>(),
   getRelationsSection: api.getRelationsSection,
@@ -321,7 +325,7 @@ function renderWorkspace(options: Readonly<{
 
 /** The names of the worldbook and character rows, in list order. `hidden` reads the list behind a modal dialog. */
 function displayedEntryLabels({ hidden = false }: { hidden?: boolean } = {}): readonly string[] {
-  const group = screen.getByRole('region', { name: t('entryworkspace.worldbookAndCharacterOrder'), hidden });
+  const group = screen.getByRole('region', { name: entryOrderGroupTitle('worldbook', 'en'), hidden });
   return [...group.querySelectorAll<HTMLButtonElement>('.c-row__main')].map((button) => button.getAttribute('aria-label') ?? '');
 }
 
@@ -391,7 +395,7 @@ async function chooseTavernJson(value: unknown) {
   const source = JSON.stringify(value);
   const file = new File([source], 'import.json', { type: 'application/json' });
   Object.defineProperty(file, 'arrayBuffer', { value: async () => new TextEncoder().encode(source).buffer });
-  fireEvent.change(screen.getByLabelText(t('tavernimport.sourceFile'), { selector: 'input' }), { target: { files: [file] } });
+  fireEvent.change(await screen.findByLabelText(t('tavernimport.sourceFile'), { selector: 'input' }), { target: { files: [file] } });
   await screen.findByText(t('tavernimport.stepReview'));
 }
 
@@ -781,7 +785,7 @@ describe('EntryWorkspace entry fields', () => {
     const user = userEvent.setup();
     renderWorkspace({ initialEntry: recursiveEntryReadModel() });
 
-    const current = within(screen.getByRole('region', { name: t('entryworkspace.worldbookAndCharacterOrder') }))
+    const current = within(screen.getByRole('region', { name: entryOrderGroupTitle('worldbook', 'en') }))
       .getByRole('button', { current: true });
     const row = current.closest('li')!;
     const issueCount = t('entryissuecount.pendingIssues', { value1: 1 });
@@ -1347,6 +1351,48 @@ describe('EntryWorkspace ordering coordination', () => {
     expect(displayedEntryLabels()).toEqual(['B', 'A', 'C', 'New']);
   });
 
+  it('creates the entry on Enter, and keeps the popover and the name when that fails', async () => {
+    const user = userEvent.setup();
+    api.createEntry.mockRejectedValueOnce(new WorkshopAuthoringApiError(503, 'WORKSHOP_UNAVAILABLE', 'Unavailable'));
+    renderWorkspace();
+    const composer = openComposer();
+    const name = within(composer).getByRole('textbox', { name: new RegExp(`^${escapeRegExp(t('browser.name'))}`, 'u') });
+    await user.type(name, 'New{Enter}');
+
+    expect(await screen.findByRole('alert', { name: t('entryworkspace.entryActions'), hidden: true })).toBeInTheDocument();
+    expect(composer).toBeInTheDocument();
+    expect(name).toHaveValue('New');
+
+    await user.type(name, 'er{Enter}');
+    expect(await screen.findByRole('article', { name: 'New' })).toBeInTheDocument();
+    expect(api.createEntry).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'worldbook', label: 'Newer' }));
+    expect(composer).not.toBeInTheDocument();
+  });
+
+  it('keeps the name and type of a new entry through bulk selection', async () => {
+    const user = userEvent.setup();
+    renderWorkspace();
+    const composer = openComposer();
+    await user.click(within(composer).getByRole('button', { name: entryTypeLabel('character', 'en') }));
+    await user.type(within(composer).getByRole('textbox'), 'Snow');
+    await user.keyboard('{Escape}');
+    await user.click(bulkSelection());
+    await user.click(await screen.findByRole('button', { name: t('browser.done') }));
+
+    const reopened = openComposer();
+    expect(within(reopened).getByRole('textbox')).toHaveValue('Snow');
+    expect(within(reopened).getByRole('button', { name: entryTypeLabel('character', 'en') })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('renders no list row while a new entry is named', async () => {
+    renderWorkspace();
+    const name = openComposer().querySelector('textarea')!;
+    vi.mocked(entryListLabel).mockClear();
+    await userEvent.setup().type(name, 'Snow');
+    expect(name).toHaveValue('Snow');
+    expect(entryListLabel).not.toHaveBeenCalled();
+  });
+
   it('flushes ordering before a replace import and unloads the replaced selection', async () => {
     api.importEntries.mockResolvedValue({ revision: 3, changed: true });
     api.getEntryList.mockResolvedValue(entryList(3, [{
@@ -1695,7 +1741,7 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
   ] as const)('%s the script type while script editing is %s', (_outcome, _availability, scriptEditingEnabled) => {
     renderWorkspace({ scriptEditingEnabled });
     fireEvent.pointerDown(typeFilterButton(), { button: 0, ctrlKey: false, pointerType: 'mouse' });
-    const option = screen.queryByRole('menuitemradio', { name: t('entryworkspace.script') });
+    const option = screen.queryByRole('menuitemradio', { name: entryTypeLabel('script', 'en') });
     if (scriptEditingEnabled) expect(option).toBeInTheDocument();
     else expect(option).not.toBeInTheDocument();
   });
@@ -1725,22 +1771,39 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
 
     fireEvent.click(within(openComposer()).getByRole('button', { name: new RegExp(`^${escapeRegExp(t('entryworkspace.replaceExisting'))}`, 'u') }));
 
-    const picker = screen.getByRole('dialog', { name: t('entryworkspace.replaceExisting') });
+    const picker = await screen.findByRole('dialog', { name: t('entryworkspace.replaceExisting') });
     expect(screen.queryByRole('dialog', { name: t('browser.newEntry') })).not.toBeInTheDocument();
     // The package search settles: this test's directory has no packages.
     expect(await within(picker).findByText(t('replacementpicker.noOwners'))).toBeInTheDocument();
   });
 
-  it('creates entries by name only for the field-edited kinds; scripts come from a file', () => {
+  it('keeps the page and says so when a dialog could not be loaded, and opens it on the next try', async () => {
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.doMock('./TavernJsonImportDialog', () => { throw new TypeError('Failed to fetch dynamically imported module'); });
+    renderWorkspace({ initialEntry: worldbookA() });
+    openTavernImport();
+    const workspace = screen.getByRole('region', { name: t('entryworkspace.contentEntries') });
+    expect(await within(workspace).findByRole('alert')).toHaveTextContent(t('pagepart.couldNotLoad'));
+    expect(nameField()).toBeInTheDocument();
+    expect(reported).toHaveBeenCalledOnce();
+    reported.mockRestore();
+
+    vi.doUnmock('./TavernJsonImportDialog');
+    openTavernImport();
+    expect(await screen.findByRole('dialog', { name: t('entryworkspace.importTavernJson') })).toBeInTheDocument();
+    expect(within(workspace).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('creates entries by name only for the field-edited kinds; scripts come from a file', async () => {
     renderWorkspace({ scriptEditingEnabled: true });
 
     const composer = openComposer();
     const types = within(composer).getByRole('group', { name: t('entryworkspace.newEntryType') });
     expect(within(types).getAllByRole('button').map((button) => button.textContent))
-      .toEqual([t('entryworkspace.worldbook'), t('entryworkspace.character')]);
+      .toEqual([entryTypeLabel('worldbook', 'en'), entryTypeLabel('character', 'en')]);
     openResourceImport(composer);
 
-    expect(screen.getByText(t('tavernimport.stepSource'))).toBeInTheDocument();
+    expect(await screen.findByText(t('tavernimport.stepSource'))).toBeInTheDocument();
   });
 
   it('creates a script only from an uploaded file, attached by the import after its upload', async () => {

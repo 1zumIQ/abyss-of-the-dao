@@ -9,13 +9,12 @@ import {
 import type { TermRecord } from '@daoyuan/content/terms/index';
 import { workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import type { HostOperationScope } from '@daoyuan/tavern-runtime/host-operations';
-import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
+import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index/state-event';
 
 import { TermWidgetFailure } from '../installation/widget-failures';
 import { isAdmissibleDeclaredOrigin } from './embed-origin-policy';
 
 export type WorkshopTermOverlay = Readonly<{
-  revision: number;
   workshopOrigin: string;
   records: readonly TermRecord[];
 }>;
@@ -128,7 +127,6 @@ function readWorkshopApiCapability(sourceWindow: Window): WorkshopApiCapability 
 function projectWorkshopTermOverlay(snapshot: WorkshopEntryIndexEnvelopeV1): WorkshopTermOverlay {
   const { workshopOrigin } = snapshot.data;
   return Object.freeze({
-    revision: snapshot.data.revision,
     workshopOrigin,
     records: Object.freeze(snapshot.data.entries.map((entry): TermRecord => {
       return Object.freeze({

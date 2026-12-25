@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
-import { CATALOG_SEARCH_SCOPES } from '@daoyuan/content/search';
+import { CATALOG_SEARCH_SCOPES } from '@daoyuan/content/search/keys';
 import { REGISTERED_VERSION_KEYS, type ConcreteVersionKey } from '@daoyuan/content/versioning';
 import {
   WIKI_DATASET_RESOURCES,

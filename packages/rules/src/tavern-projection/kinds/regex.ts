@@ -6,7 +6,7 @@ import {
   workshopTavernRegexSchemaV2,
   type WorkshopTavernRegexV1,
   type WorkshopTavernRegexV2,
-} from '@daoyuan/domain/tavern';
+} from '@daoyuan/domain/tavern/regex';
 import {
   regexEntrySchemaV1 as workshopDymodRegexEntrySchemaV1,
   type RegexEntryV1 as WorkshopDymodRegexEntryV1,

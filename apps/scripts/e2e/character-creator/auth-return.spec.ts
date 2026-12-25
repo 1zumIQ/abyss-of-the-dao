@@ -3,7 +3,7 @@ import { test, expect, type Page, type Frame } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { z } from 'zod';
+import * as z from 'zod';
 import { openingDirectoryBridgeMessageSchemaV1, type OpeningDirectoryBridgeMessageV1 } from '@daoyuan/domain/opening/bridge';
 import { authSessionResponseCodec } from '@daoyuan/auth/contracts';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';

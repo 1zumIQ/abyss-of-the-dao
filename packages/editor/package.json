@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     "./authoring/domain": "./src/authoring/domain/index.ts",
     "./authoring/domain/dashboard-page": "./src/authoring/domain/dashboard-page.ts",
@@ -57,6 +60,7 @@
     "./authoring/ui/editor/relations/relations.css": "./src/authoring/ui/editor/relations/relations.css",
     "./authoring/ui/editor/release/VersionSubmissionWorkspace": "./src/authoring/ui/editor/release/VersionSubmissionWorkspace.tsx",
     "./authoring/ui/editor/release/release.css": "./src/authoring/ui/editor/release/release.css",
+    "./authoring/ui/page-part": "./src/authoring/ui/page-part.ts",
     "./authoring/ui/state/draft-editor-provider": "./src/authoring/ui/state/draft-editor-provider.tsx",
     "./authoring/ui/state/draft-mutation-coordinator": "./src/authoring/ui/state/draft-mutation-coordinator.ts",
     "./domain/asset-mutations": "./src/domain/asset-mutations.ts",
@@ -78,6 +82,7 @@
     "./drafts/draft-storage": "./src/drafts/draft-storage.ts",
     "./drafts/drizzle-draft-slices": "./src/drafts/drizzle-draft-slices.ts",
     "./ui/components/sortable-list": "./src/ui/components/sortable-list/index.ts",
+    "./ui/components/sortable-list/order": "./src/ui/components/sortable-list/order.ts",
     "./ui/local-validation": "./src/ui/local-validation.ts",
     "./ui/messages": "./src/ui/messages.ts"
   },

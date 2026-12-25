@@ -5,7 +5,7 @@ import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { createRepeatedFailures } from '@daoyuan/monitoring/repeated-failures';
-import { z } from 'zod';
+import * as z from 'zod';
 import { parseLocale, SUPPORTED_LOCALES } from '@daoyuan/i18n/core';
 import { parseCanonicalIsoTimestamp } from '@daoyuan/schema/text';
 import { encodeBase64Url } from '@daoyuan/schema/base64';

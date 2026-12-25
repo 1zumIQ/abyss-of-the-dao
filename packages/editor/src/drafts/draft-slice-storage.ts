@@ -28,7 +28,7 @@ import {
 } from '@daoyuan/domain/entry-content';
 import type { workshopAuthoringDrafts } from '@daoyuan/database/workshop/schema';
 import { sha256Schema } from '@daoyuan/domain/mod-content/primitives';
-import { z } from 'zod';
+import * as z from 'zod';
 import { canonicalJsonEquals, canonicalizeParsedJson } from '@daoyuan/schema/canonical-json';
 import { canonicalJsonIdentity, canonicalJsonSha256, sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
 

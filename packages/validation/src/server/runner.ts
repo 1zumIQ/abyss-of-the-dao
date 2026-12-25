@@ -15,7 +15,7 @@ import {
   type RulesetResult,
 } from '@daoyuan/rule-engine/engine';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   validationFindingSchemaV1,

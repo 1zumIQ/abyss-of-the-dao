@@ -32,8 +32,8 @@ import {
   configurationItemType,
   configurationPublisherKey,
   localPreviewDiagnosticCategoriesV1,
-  localPreviewOverlayToneV1,
 } from '@daoyuan/previewer/view-model';
+import { localPreviewOverlayToneV1 } from '@daoyuan/previewer/view-model/overlay-summary';
 
 import {
   localPreviewConflictNodeAction,

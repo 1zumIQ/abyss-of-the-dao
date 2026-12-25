@@ -5,7 +5,7 @@ import {
 import { builtinDlcDefinitions, BUNDLE_CORE_VERSION } from '@daoyuan/content/workshop-identity';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
-import { z } from 'zod';
+import * as z from 'zod';
 import { drizzle } from 'drizzle-orm/pglite';
 import { eq, sql } from 'drizzle-orm';
 import {
@@ -2710,6 +2710,26 @@ describe('package-shared publication images', () => {
     await expect(reuse(fence)).resolves.toEqual({ ok: true, value: { reusedCount: 0 } });
     await expect(imageRow(ids.assetObject)).resolves.toMatchObject({ status: 'planned', url: null });
     await expect(imageRow(candidate.objectId)).resolves.toEqual(candidateBefore);
+  });
+
+  it('reads one stored row for an image that several earlier releases share', async () => {
+    const { facts, fence, pathname } = await sealSharedImagePublication();
+    await seedStoredSharedImage(facts, {
+      identitySeed: 0x700, version: '0.5.0', publicOrigin: 'https://workshop-other.public.blob.example.test',
+    });
+    for (const [index, version] of ['0.6.0', '0.7.0', '0.8.0'].entries()) {
+      await seedStoredSharedImage(facts, { identitySeed: 0x710 + index * 0x10, version });
+    }
+    const statements: ReturnedRowsEntry[] = [];
+
+    await expect(inRowCountedTransaction(testDatabase.database, statements, (transaction) => (
+      createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff).reuseVerifiedSharedAssets(transaction, fence)
+    ))).resolves.toEqual({ ok: true, value: { reusedCount: 1 } });
+    expect(statements.filter(({ query }) => query.includes('"verified_at" asc')).map(({ rowCount }) => rowCount))
+      .toEqual([1]);
+    await expect(imageRow(ids.assetObject)).resolves.toMatchObject({
+      status: 'verified', url: `${publicOrigin}/${pathname}`,
+    });
   });
 
   it('fails a stale fence closed and changes nothing', async () => {

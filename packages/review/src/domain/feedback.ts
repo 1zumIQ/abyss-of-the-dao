@@ -3,7 +3,7 @@ import {
   validationFindingSchemaV1,
   validationLocatorSchemaV1,
 } from '@daoyuan/rules/findings';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const reviewFeedbackSchemaV1 = z.strictObject({
   source: z.literal('review'),

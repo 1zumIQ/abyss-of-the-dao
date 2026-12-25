@@ -38,10 +38,10 @@ function initialStateMatchesAuthority(
 const authenticationRequiredError = new WorkshopDataError('http-status', 'Authentication required', 401);
 
 /**
- * Each session gets its own list state. The data provider rotates its cache scope with the session, but
- * SWR would keep showing the previous key's page while the new scope loads: remounting drops it. Until
- * the browser confirms a session the server-rendered one stands in, so confirming it keeps the list and
- * any search being typed.
+ * Each session gets its own list state. This list combines a server-rendered fallback with
+ * `keepPreviousData`, the one case where SWR could show a page kept from another session although the
+ * data provider rotates its cache scope: remounting drops it. Until the browser confirms a session the
+ * server-rendered one stands in, so confirming it keeps the list and any search being typed.
  */
 export function AuthoringDashboardData({
   initial,

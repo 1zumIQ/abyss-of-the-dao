@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThinkWorkflowStep } from '@cloudflare/think/workflows';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { WikiGenerationLaneResult, WikiGenerationStep } from '@daoyuan/wiki-authoring/agent/generation';
 

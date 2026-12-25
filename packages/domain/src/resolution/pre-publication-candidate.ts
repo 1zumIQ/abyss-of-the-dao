@@ -1,5 +1,5 @@
 import semver from 'semver';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { lowestWorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
 import { workshopPackageTypeOf, DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';

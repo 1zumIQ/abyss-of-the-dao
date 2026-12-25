@@ -33,8 +33,8 @@ const compiledDomainRoutes: Record<string, () => Promise<SegmentModule>> = {
 
 const onDemandRoutes: Record<string, () => Promise<SegmentModule>> = {
   character: () => import('./[locale]/[version]/characters/[name]/page'),
-  embedCharacter: () => import('./[locale]/embed/[version]/characters/[name]/page'),
-  embedLore: () => import('./[locale]/embed/[version]/lore/[category]/[entry]/page'),
+  embedCharacter: () => import('./(embed)/[locale]/embed/(entry)/[version]/characters/[name]/page'),
+  embedLore: () => import('./(embed)/[locale]/embed/(entry)/[version]/lore/[category]/[entry]/page'),
   markdownCharacter: () => import('./md/[version]/characters/[name]/route'),
   markdownLore: () => import('./md/[version]/lore/[category]/[entry]/route'),
   markdownVersion: () => import('./md/[version]/route'),
@@ -49,8 +49,8 @@ const onDemandRoutes: Record<string, () => Promise<SegmentModule>> = {
   workshopLoreList: () => import('./[locale]/vws/lore/page'),
   workshopCharacter: () => import('./[locale]/vws/characters/[entryId]/page'),
   workshopLore: () => import('./[locale]/vws/lore/[entryId]/page'),
-  embedWorkshopCharacter: () => import('./[locale]/embed/vws/characters/[entryId]/page'),
-  embedWorkshopLore: () => import('./[locale]/embed/vws/lore/[entryId]/page'),
+  embedWorkshopCharacter: () => import('./(embed)/[locale]/embed/(entry)/vws/characters/[entryId]/page'),
+  embedWorkshopLore: () => import('./(embed)/[locale]/embed/(entry)/vws/lore/[entryId]/page'),
 };
 
 const directoryRoutes: Record<string, () => Promise<SegmentModule>> = {

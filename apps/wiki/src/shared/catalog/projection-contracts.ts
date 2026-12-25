@@ -1,5 +1,5 @@
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const WIKI_CATALOG_PROJECTION_REVISION_HEADER =
   'X-Daoyuan-Catalog-Revision';

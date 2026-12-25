@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { ScriptReviewToolStage } from '@daoyuan/script-review/domain/attempt';
 import {
@@ -245,7 +245,7 @@ function memoryAttempt(attempt: ScriptReviewAttempt, options: Readonly<{
   const row = { status: attempt.status, starts: 0, settlements: [] as SettleScriptReviewAttemptRecord[] };
   const persistence: ScriptReviewAttemptPersistence<string> = {
     readSubmissionScriptEntryIds: async () => ({ ok: true, value: options.scripts }),
-    readSubmissionScriptNames: unused,
+    readSubmissionScriptLabels: unused,
     readSubmissionReviewSubject: unused,
     admitInitialAttempt: unused,
     admitRetryAttempt: unused,

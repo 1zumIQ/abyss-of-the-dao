@@ -10,7 +10,7 @@ import {
 } from '@daoyuan/workshop-governance/identity/domain';
 import { releasePublicationIdSchema } from '@daoyuan/publication/domain/release-publication';
 import { validationRunIdSchema } from '@daoyuan/validation/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   workshopDraftAssetPreviewTargetSchemaV1,

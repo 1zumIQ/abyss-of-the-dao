@@ -12,9 +12,8 @@ import { AFFILIATIONS } from '@daoyuan/content/character/domain';
 import { GENDERS, REALM_TIERS, WORLDS } from '@daoyuan/content/character/domain/contracts';
 import { WORKSHOP_LIST_PACKAGE_PARAM } from '@daoyuan/content/wiki-dataset/routes';
 import { GALLERY_ORDER_MODES } from '@/features/gallery/gallery';
+import { GALLERY_SEARCH_MODE_VALUES } from '@/features/gallery/gallery-search-modes';
 import { commaSeparatedStrings, commaSeparatedWorlds } from '@/shared/character/facet-filter-values';
-
-export const GALLERY_SEARCH_MODE_VALUES = ['keywords', 'fulltext'] as const;
 
 function hasSameMembers(left: readonly string[], right: readonly string[]): boolean {
   const rightValues = new Set(right);

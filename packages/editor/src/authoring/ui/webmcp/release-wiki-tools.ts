@@ -8,7 +8,7 @@ import {
   WIKI_AGENT_KNOWLEDGE_SEARCH_TITLE,
 } from '@daoyuan/publishing/agent-knowledge/contracts';
 import { createWebMcpTool, type WebMcpTool } from '@daoyuan/webmcp/registration';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { registryTargetSearchQuerySchemaV1 } from '@daoyuan/registry/domain/contracts';
 import * as Effect from 'effect/Effect';

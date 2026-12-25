@@ -1,7 +1,7 @@
 import type { ErrorEvent, EventHint } from '@sentry/core';
 import { daoyuanFailureTags } from '@daoyuan/monitoring/failure-reference';
 import { isFailureRecorded } from '@daoyuan/monitoring/recorded-failures';
-import { redactSentryEventUrlQueries, sentryRuntimeFailureKind } from '@daoyuan/monitoring/sentry';
+import { redactSentryEventUrlQueries, sentryRuntimeFailureKind } from '@daoyuan/monitoring/sentry-event';
 
 function contextField(context: unknown, key: string): unknown {
   return typeof context === 'object' && context !== null ? (context as Record<string, unknown>)[key] : undefined;

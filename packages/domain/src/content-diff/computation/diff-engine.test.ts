@@ -545,6 +545,24 @@ describe('Workshop deterministic review diff', () => {
     ]));
   });
 
+  it('reports a stylesheet that changed order but kept its index', () => {
+    const withStyles = (...styleOrder: string[]) => {
+      const content = withReviewContent();
+      content.styles = Object.fromEntries(styleOrder.map((path) => [path, '']));
+      content.ordering.styleOrder = styleOrder;
+      return content;
+    };
+    const diff = createReviewDiff({
+      baseline: withStyles('assets/b.css', 'assets/a.css'),
+      current: withStyles('assets/c.css', 'assets/a.css', 'assets/b.css'),
+    });
+
+    expect(projectReviewDiffDataTransport(diff).styleChanges).toMatchObject([
+      { path: 'assets/a.css', kind: 'changed', beforeIndex: 1, afterIndex: 1, moved: true },
+      { path: 'assets/c.css', kind: 'added' },
+    ]);
+  });
+
   it('returns a zero summary for identical immutable versions', () => {
     const submission = withReviewContent();
     expect(createReviewDiff({ baseline: submission, current: submission }).summary).toEqual({

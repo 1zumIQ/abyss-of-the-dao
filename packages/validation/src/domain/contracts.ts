@@ -3,7 +3,7 @@ import {
   createEnvelopeSchema,
   createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';

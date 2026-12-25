@@ -2,7 +2,7 @@ import {
   WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN,
   workshopReleaseDocumentPathname,
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   normalizedPrivateImageMetadataSchemaV1,

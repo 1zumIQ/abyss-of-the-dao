@@ -4,7 +4,7 @@ import { isCardOwner } from '@daoyuan/content/workshop-identity';
 
 import { canonicalJsonEquals, canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import semver from 'semver';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { publishedCardManifestSchema, type PublishedCardManifest } from '@daoyuan/domain/card-manifest';
 import { workshopEntryKindsAt } from '@daoyuan/domain/entry-content';

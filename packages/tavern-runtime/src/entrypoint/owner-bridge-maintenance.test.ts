@@ -8,6 +8,7 @@ import { createSillyTavernWorkshopAdapter } from '../adapters';
 import { NATIVE_WORLDBOOK_SAVE_DELAY_MS } from '../host-operations/__fixtures__/silly-tavern-world-info';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { createOwnerHost, jsonResponse } from './__fixtures__/owner-host';
+import { createWorkshopTavernControlEntry } from '../domain';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 const prefix = 'DaoYuan Workshop · ';
@@ -16,6 +17,47 @@ type ResetExtensions = {
   regex_scripts: Record<string, unknown>[];
   tavern_helper: { scripts: Record<string, unknown>[] };
 };
+
+const marker = '[MOD][One][1.0.0][mod:pub.one#0123456789abcdef][entry_one]';
+const recordedScriptId = '123e4567-e89b-42d3-a456-426614174001';
+
+/** A Workshop book whose Ledger records `recordedScriptId`. */
+function recordedScriptBook() {
+  const { extra } = createWorkshopTavernControlEntry('ledger', 1, {
+    kind: 'installation-ledger', installationId: '123e4567-e89b-42d3-a456-426614174000', revision: 1,
+    registry: { trustDomain: 'preview', generation: '1', indexSha256: 'a'.repeat(64) }, planHash: 'a'.repeat(64),
+    packages: [{
+      packageId: 'mod:pub.one', displayName: 'One', installationOwnership: 'manual', version: '1.0.0',
+      artifactSha256: 'a'.repeat(64), releaseDocumentSha256: 'a'.repeat(64),
+      entries: [{ entryId: 'entry_script', kind: 'script', scriptId: recordedScriptId }],
+    }],
+    replacements: [],
+  });
+  return { entries: { 1: { uid: 1, extra } } };
+}
+
+/** Saves merged card extensions as SillyTavern does, and records each write by avatar. */
+function persistMerges(page: ReturnType<typeof tavernPage>, extensions: Readonly<Record<string, Record<string, unknown>>>) {
+  const merges: [string, unknown][] = [];
+  const respond = page.host.hooks.respond!;
+  page.host.hooks.respond = (request) => {
+    if (request.pathname !== '/api/characters/merge-attributes') return respond(request);
+    const { avatar, data } = request.body as { avatar: string; data: { extensions: Record<string, unknown> } };
+    const target = extensions[avatar];
+    if (!target) return { ok: false, status: 400 };
+    merges.push([avatar, structuredClone(data.extensions)]);
+    Object.assign(target, data.extensions);
+    return jsonResponse({});
+  };
+  return merges;
+}
+
+const prepareReset = (page: ReturnType<typeof tavernPage>) => (
+  page.bridge.prepareWorkshopGlobalReset as () => Promise<{ planHash: string; summary: Readonly<Record<string, number>> }>
+)();
+const applyReset = (page: ReturnType<typeof tavernPage>, planHash: string) => (
+  page.bridge.applyWorkshopGlobalReset as (hash: string) => Promise<void>
+)(planHash);
 
 /** A SillyTavern page with Tavern Helper, persisted settings and Worldbook files behind `fetch`. */
 function tavernPage(input: Readonly<{
@@ -97,7 +139,6 @@ describe('Workshop owner bridge installation maintenance', () => {
     ['a script\'s changed code', (extensions: ResetExtensions) => { extensions.tavern_helper.scripts[0]!.content = 'other()'; }, false],
     ['data a running script saved', (extensions: ResetExtensions) => { extensions.tavern_helper.scripts[0]!.data = { played: 3 }; }, true],
   ] as const)('checks a confirmed global reset against %s since its preview', async (_change, change, applies) => {
-    const marker = '[MOD][One][1.0.0][mod:pub.one#0123456789abcdef][entry_one]';
     const extensions: ResetExtensions = {
       regex_scripts: [{ id: 'workshop', scriptName: marker, findRegex: '/a/', disabled: false }],
       tavern_helper: { scripts: [{ type: 'script', id: 'user-script', name: 'Mine', content: 'start()', data: {} }] },
@@ -121,11 +162,95 @@ describe('Workshop owner bridge installation maintenance', () => {
     const applied = (page.bridge.applyWorkshopGlobalReset as (hash: string) => Promise<void>)(planHash);
     if (applies) {
       await applied;
-      expect(merged).toMatchObject([{ regex_scripts: [], tavern_helper: { scripts: [{ id: 'user-script', data: { played: 3 } }] } }]);
+      expect(merged).toEqual([{ regex_scripts: [] }]);
     } else {
       await expect(applied).rejects.toMatchObject({ code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT' });
       expect(merged).toEqual([]);
     }
+  });
+
+  it('writes only the cards that hold Workshop content, and only the parts it changes', async () => {
+    const book = `${prefix}global`;
+    const own = { type: 'script', id: 'own', name: 'Mine', content: 'start()' };
+    const extensions: Record<string, Record<string, unknown>> = {
+      'regex.png': { world: 'Private', regex_scripts: [{ scriptName: marker }, { scriptName: 'Mine' }], tavern_helper: { scripts: [own] } },
+      'script.png': { regex_scripts: [{ scriptName: 'Mine' }], tavern_helper: { scripts: [{ ...own, id: recordedScriptId }, own] } },
+      'primary.png': { world: book },
+      // Its scripts are unreadable, which must not keep its Regexes.
+      'broken.png': { regex_scripts: [{ scriptName: marker }], tavern_helper: { scripts: 'broken' } },
+      'linked.png': {},
+    };
+    const cards = [...Object.entries(extensions), ['plain.png', { world: 'Private', regex_scripts: [{ scriptName: 'Mine' }] }] as const]
+      .map(([avatar, saved]) => ({ avatar, name: avatar, data: { extensions: saved } }));
+    const page = tavernPage({
+      charLore: [{ name: 'linked', extraBooks: ['Private', book] }],
+      characters: cards,
+      persistedCharacters: Object.fromEntries(cards.map((card) => [card.avatar, card])),
+      worldbooks: { [book]: recordedScriptBook() },
+      beforeOwner: (host) => {
+        const load = host.loadWorldInfoModule;
+        host.loadWorldInfoModule = async () => ({
+          ...await load(),
+          charSetAuxWorlds: (name: string, extraBooks: string[]) => { host.server.charLore = [{ name, extraBooks }]; },
+        });
+      },
+    });
+    // `plain.png` is absent here, so the page refuses a write to it.
+    const merges = persistMerges(page, extensions);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const { planHash, summary } = await prepareReset(page);
+    expect(summary).toMatchObject({ characters: 6, worldbooks: 1, regexes: 2, scripts: 1, retained: 2, unrecognized: 1, failures: 0 });
+    expect(page.host.requestPaths()).not.toContain('/api/characters/get');
+    await applyReset(page, planHash);
+    expect(merges).toEqual([
+      ['regex.png', { regex_scripts: [{ scriptName: 'Mine' }] }],
+      ['script.png', { tavern_helper: { scripts: [own] } }],
+      ['primary.png', { world: null }],
+      ['broken.png', { regex_scripts: [] }],
+    ]);
+    expect(page.host.server.charLore).toEqual([{ name: 'linked', extraBooks: ['Private'] }]);
+    expect(page.worldbooks.has(book)).toBe(false);
+  });
+
+  it('reads incomplete roster rows from the card, four at a time, and checks each written card there', async () => {
+    const extensions = Object.fromEntries(Array.from({ length: 10 }, (_, index) => (
+      [`card-${index}.png`, { regex_scripts: index === 7 ? [{ scriptName: marker }] : [] }]
+    )));
+    const page = tavernPage({
+      roster: Object.keys(extensions).map((avatar) => ({ avatar, name: avatar, shallow: true, data: { extensions: {} } })),
+      persistedCharacters: Object.fromEntries(Object.entries(extensions).map(([avatar, saved]) => [avatar, { avatar, data: { extensions: saved } }])),
+      worldbooks: {},
+    });
+    const merges = persistMerges(page, extensions);
+    const respond = page.host.hooks.respond!;
+    let reading = 0;
+    let most = 0;
+    page.host.hooks.respond = (request) => {
+      if (request.pathname !== '/api/characters/get') return respond(request);
+      reading += 1;
+      most = Math.max(most, reading);
+      return new Promise((resolve) => {
+        setImmediate(() => {
+          reading -= 1;
+          resolve(respond(request)!);
+        });
+      });
+    };
+    const reads = () => page.host.requestPaths().filter((path) => path === '/api/characters/get').length;
+
+    const { planHash } = await prepareReset(page);
+    expect({ reads: reads(), most }).toEqual({ reads: 10, most: 4 });
+    await applyReset(page, planHash);
+    expect(merges).toEqual([['card-7.png', { regex_scripts: [] }]]);
+    expect(reads()).toBe(11);
+  });
+
+  it('applies each prepared global reset once', async () => {
+    const page = tavernPage({ worldbooks: {} });
+    const { planHash } = await prepareReset(page);
+    await applyReset(page, planHash);
+    await expect(applyReset(page, planHash)).rejects.toMatchObject({ reason: 'host-capability-unavailable' });
   });
 
   it('names what a global reset could not read and what it left behind', async () => {

@@ -1,5 +1,5 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { WORKSHOP_UUID_PATTERN } from '@daoyuan/content/workshop-identity';
 import { wikiEntryKindSchema } from '@daoyuan/content/wiki-dataset/identity';

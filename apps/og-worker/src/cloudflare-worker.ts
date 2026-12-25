@@ -16,7 +16,7 @@ import {
   type OgImageResponse,
 } from '@daoyuan/sharing/og';
 import logo from '@daoyuan/sharing/og/logo.png';
-import { createRedisShareStore } from '@daoyuan/sharing/server';
+import { createRedisShareStore, type ShareStore } from '@daoyuan/sharing/server';
 
 import { loadDrawablePicture } from './cover';
 import { createSubjectReads, type SubjectOwners } from './owners';
@@ -48,16 +48,24 @@ function rendererFor({ DAOYUAN_FONT_ORIGIN, IMAGES }: OgWorkerEnvironment): Retu
   return renderer;
 }
 
-/** The stored share of a link, read once the request names one. */
-function readShare(environment: OgWorkerEnvironment, id: string) {
-  const { KV_REST_API_URL, KV_REST_API_TOKEN } = environment;
+/**
+ * The isolate's shares, created by the first request that names one. The store
+ * keeps the window in which a damaged share is reported once.
+ */
+let shareStore: ShareStore | undefined;
+
+function shareStoreFor({ KV_REST_API_URL, KV_REST_API_TOKEN }: OgWorkerEnvironment): ShareStore {
+  if (shareStore) return shareStore;
   const redis = createUpstashRedisStore({
     ...requireRedisRestConfig({ KV_REST_API_URL, KV_REST_API_TOKEN }),
     failurePhasePrefix: 'og.redis',
+    // Automatic pipelining would put commands of separate requests into one fetch.
+    enableAutoPipelining: false,
   });
-  return createRedisShareStore(redis, (error, suppressedRecords) => {
+  shareStore = createRedisShareStore(redis, (error, suppressedRecords) => {
     logServerFailure('og', { event: 'og_share_unreadable', operation: 'share_read', stage: 'decode', suppressedRecords }, error);
-  }).get(id);
+  });
+  return shareStore;
 }
 
 export default {
@@ -65,7 +73,7 @@ export default {
     const reads = createSubjectReads(environment, new URL(request.url).origin);
     return runPromise(serveOgImage(request, {
       limiter: environment.SHARE_IMAGE_RATE_LIMITER,
-      resolve: createOgResolver({ ...reads, readShare: (id) => readShare(environment, id) }),
+      resolve: createOgResolver({ ...reads, readShare: (id) => shareStoreFor(environment).get(id) }),
       render: rendererFor(environment),
       cache: (caches as CacheStorage & Readonly<{ default: Cache }>).default,
       revision: environment.CF_VERSION_METADATA.id,

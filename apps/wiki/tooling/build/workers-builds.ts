@@ -26,7 +26,7 @@ import {
 import { workersBuildEnvironment, wranglerPublishEnvironment } from '@daoyuan/workers-builds/environment';
 import { captureWranglerOutput, parseCloudflareDeployedVersion, type WranglerOutputCapture } from '@daoyuan/workers-builds/wrangler-output';
 import { readWranglerSource, wranglerTargetEnvironment, wranglerWorkerName } from '@daoyuan/workers-builds/wrangler-source';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { wikiBuildVariables } from './build-variables';
 

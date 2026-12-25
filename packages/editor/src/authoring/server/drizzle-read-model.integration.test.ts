@@ -51,12 +51,11 @@ import {
 import {
   encodeSubmissionContent,
   encodeValidationExecutionReport,
-  encodeValidationSnapshot,
 } from '@daoyuan/validation/server/canonical';
 import {
   encodeSubmissionCandidate,
 } from '@daoyuan/validation/server/submission-projection';
-import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
+import { createStaticWorkshopValidationCatalogPort, encodeValidationSnapshotFixture } from '@daoyuan/validation/testing/static-catalog';
 import {
   expectValidationSnapshotEnvelopesAreProjected,
   inLoggedTransaction,
@@ -1310,7 +1309,7 @@ describe('Workshop authoring private read models', () => {
       catalogHash: canonicalJsonSha256(trustedCatalog),
       trustedCatalog,
     });
-    const encodedSnapshot = encodeValidationSnapshot(snapshot);
+    const encodedSnapshot = encodeValidationSnapshotFixture(snapshot);
     const reportLineage = {
       validationRunId: ids.validationRun,
       snapshotId: ids.snapshot,
@@ -1851,7 +1850,8 @@ describe('Workshop authoring private read models', () => {
       });
     });
 
-    it('reads submitted evidence without the current catalog or a newer unbound run', async () => {
+    /** Submits the Draft on its passed run, beneath a newer run no submission is bound to. */
+    async function submitBeneathNewerRun() {
       const submissionCandidate = await storePassedOldRulesetReport();
       const newerUnboundReport = encodeValidationExecutionReport({
         ...reportLineage,
@@ -1900,6 +1900,10 @@ describe('Workshop authoring private read models', () => {
           set frozen_at = statement_timestamp() where draft_id = $1
         `, [ids.activeDraft]);
       });
+    }
+
+    it('reads submitted evidence without the current catalog or a newer unbound run', async () => {
+      await submitBeneathNewerRun();
       const historicalReadModel = createReadModel({
         validationCatalog: {
           readCurrent: async () => {
@@ -1919,6 +1923,23 @@ describe('Workshop authoring private read models', () => {
           canSubmit: false,
         },
       });
+    });
+
+    it.each([
+      ['Draft', async () => {}, 'draft_id', ids.activeDraft],
+      ['submitted Draft', submitBeneathNewerRun, 'validation_run_id', ids.validationRun],
+    ] as const)('ranks only the runs and publication attempts of one %s', async (_state, arrange, runColumn, runScope) => {
+      await arrange();
+      const queries: QueryLogEntry[] = [];
+      await inLoggedTransaction(database, queries, (transaction) => (
+        readModel.readEditorShell(transaction, owner, ids.activeDraft)
+      ));
+
+      // PostgreSQL ranks a window's whole input before the outer joins choose from it.
+      const [evidence] = queries.filter(({ query }) => query.includes('"latest_publication_attempts"'));
+      const scopeOf = (pattern: RegExp) => evidence!.params[Number(pattern.exec(evidence!.query)?.[1]) - 1];
+      expect(scopeOf(new RegExp(`"${runColumn}" = \\$(\\d+)\\) "authoring_latest_validation_runs"`, 'u'))).toBe(runScope);
+      expect(scopeOf(/"package_record_id" in \(\$(\d+)\)\)\) "latest_publication_attempts"/u)).toBe(ids.package);
     });
 
     it('marks an older-ruleset report stale for a changed catalog too', async () => {

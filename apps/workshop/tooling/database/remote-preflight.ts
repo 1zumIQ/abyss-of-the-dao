@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { Target } from '@daoyuan/cli/target';
 import type { WorkshopPostgresConfiguration } from './drizzle-config';

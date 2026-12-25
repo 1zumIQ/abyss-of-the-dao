@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   OPENING_LINE_MAX_LENGTH, OPENING_PARAGRAPH_MAX_LENGTH,
   companionSchema, fortuneSchema, modeSchema, openingNameSchema, openingSchema, openingUniqueNames,

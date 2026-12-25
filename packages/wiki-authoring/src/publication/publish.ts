@@ -23,7 +23,7 @@ import {
 } from '@daoyuan/content/workshop-search-build';
 import { canonicalJsonSha256, sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
 import { compareUtf16CodeUnits as compareText } from '@daoyuan/schema/text';
-import { WIKI_ENTRY_SEARCH_SCOPES } from '@daoyuan/content/search';
+import { WIKI_ENTRY_SEARCH_SCOPES } from '@daoyuan/content/search/keys';
 import { isCurrentCatalogSearchFormat, searchShardPrefixes } from '@daoyuan/search/contracts';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';

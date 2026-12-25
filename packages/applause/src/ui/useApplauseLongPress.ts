@@ -29,12 +29,12 @@ import type {
 } from '@daoyuan/applause/client/store-contract';
 import { APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD } from '@daoyuan/applause/domain';
 
+import type { ApplauseEmbedState } from '@daoyuan/applause/protocol/embed-messages';
 import {
   exceedsApplausePressSlop,
   isApplauseActivationKey,
   isPrimaryApplausePointer,
-  type ApplauseEmbedState,
-} from '@daoyuan/applause/protocol';
+} from '@daoyuan/applause/protocol/gesture';
 
 export const LONG_PRESS_DELAY_MS = 400;
 const LONG_PRESS_INTERVAL_MS = 40;

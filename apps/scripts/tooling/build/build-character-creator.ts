@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import vue from '@vitejs/plugin-vue';
 import { build, type Plugin } from 'vite';
-import { z } from 'zod';
+import * as z from 'zod';
 import { createOpeningDraft } from '@daoyuan/domain/opening/draft';
 import { openingDirectorySchemaV1 } from '@daoyuan/domain/opening/directory';
 import { OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';

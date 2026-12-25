@@ -1,8 +1,8 @@
-import { CLOUDFLARE_API_URL, readCloudflareEnvelope } from '@daoyuan/cli/cloudflare-api';
+import { CLOUDFLARE_API_URL, describeCloudflareRejection, readCloudflareEnvelope } from '@daoyuan/cli/cloudflare-api';
 import type { CloudflareAccountCredentials, Target } from '@daoyuan/cli/target';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   planScriptReviewArtifactsLifecycle,
@@ -68,9 +68,7 @@ export function createCloudflareLifecycleClient({
       Effect.mapError((cause) => failure(`HTTP ${response.status}, the response could not be read`, { cause })),
     ));
     if (!response.ok || !envelope?.success) {
-      throw failure(envelope?.errors?.length
-        ? envelope.errors.map(({ code, message }) => `${code ?? 'error'}: ${message}`).join('; ')
-        : `HTTP ${response.status}${envelope ? '' : ', unexpected response body'}`);
+      throw failure(describeCloudflareRejection(response, envelope));
     }
     return envelope.result;
   }

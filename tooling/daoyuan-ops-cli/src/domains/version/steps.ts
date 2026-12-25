@@ -1,6 +1,6 @@
 import type { OperationContext } from '@daoyuan/cli/operation';
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { renderDaoyuan, runDaoyuan, type ChildEnvelope } from '../../kernel/child-command';
 import { kebab } from '../../kernel/flags';

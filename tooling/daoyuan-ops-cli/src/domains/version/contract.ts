@@ -1,6 +1,6 @@
 import { switchFlag } from '@daoyuan/cli/operation';
 import { cardComponentProfileSchema, cardCoreVersionSchema, seriesKeySchema } from '@daoyuan/content/versioning/card-identity';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { defineOperationContract, inCli, inProvision } from '../../kernel/operation';
 

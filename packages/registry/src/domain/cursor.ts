@@ -7,7 +7,7 @@ import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
   createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import { sha256Schema, packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';

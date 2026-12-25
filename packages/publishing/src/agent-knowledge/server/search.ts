@@ -18,15 +18,15 @@ import {
   type AgentKnowledgeSearchCursor,
 } from '@daoyuan/publishing/agent-knowledge/contracts';
 import { characterPath } from '@daoyuan/content/character/routes';
-import { wikiEntrySearchKey } from '@daoyuan/content/search';
+import { wikiEntrySearchKey } from '@daoyuan/content/search/keys';
 import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { loreEntryPath } from '@daoyuan/content/lore/routes';
 import type { SearchUnavailableReason } from '@daoyuan/search/provider';
 
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
-import type { CharacterData } from '@daoyuan/content/character/domain';
 import type { LoreIndexData } from '@daoyuan/content/lore/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
+import type { CatalogSource } from '@daoyuan/data/server/catalog';
 import {
   getServerCatalogSearchProvider,
   type CatalogSearchAssets,
@@ -38,8 +38,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 
 /** The catalog and the published search resources that knowledge search reads. */
 export type AgentKnowledgeSearchSources = Readonly<{
-  catalog: Readonly<{
-    getVersionDataset(version: VersionKey): Promise<CharacterData>;
+  catalog: Pick<CatalogSource, 'loadDatasetIndex' | 'loadDatasetCharacter'> & Readonly<{
     getLoreIndexData(version: VersionKey): Promise<LoreIndexData>;
   }>;
   searchAssets: CatalogSearchAssets;
@@ -47,9 +46,10 @@ export type AgentKnowledgeSearchSources = Readonly<{
   onDegrade?: (error: unknown) => void;
 }>;
 
+/** One findable entry. Its result is read only once the entry is on the page an answer returns. */
 type SearchCandidate = Readonly<{
   key: string;
-  result: AgentKnowledgeResult;
+  result: Effect.Effect<AgentKnowledgeResult, unknown>;
 }>;
 
 /** Everything one scope can find, before its search. */
@@ -77,7 +77,6 @@ export class WikiAgentKnowledgeSearchUnavailableError extends Error {
 
 type AgentCharacterSummarySource = Pick<
   CharacterRecord,
-  | 'id'
   | 'name'
   | 'aliases'
   | 'affiliation'
@@ -88,38 +87,38 @@ type AgentCharacterSummarySource = Pick<
   | 'realmTier'
 >;
 
-function projectCharacterCandidate(
+function projectCharacterResult(
   version: AgentKnowledgeSearchInput['version'],
   character: AgentCharacterSummarySource,
-): SearchCandidate {
+): AgentKnowledgeResult {
   return {
-    key: wikiEntrySearchKey('character', builtinWikiEntryId(character.id)),
-    result: {
-      kind: 'character',
-      title: character.name,
-      version,
-      canonicalPath: characterPath(version, character.name),
-      aliases: [...character.aliases],
-      affiliation: character.affiliation,
-      ...(character.affiliations
-        ? { affiliations: [...character.affiliations] }
-        : {}),
-      gender: character.gender,
-      world: character.world,
-      realm: character.realm,
-      realmTier: character.realmTier,
-    },
+    kind: 'character',
+    title: character.name,
+    version,
+    canonicalPath: characterPath(version, character.name),
+    aliases: [...character.aliases],
+    affiliation: character.affiliation,
+    ...(character.affiliations
+      ? { affiliations: [...character.affiliations] }
+      : {}),
+    gender: character.gender,
+    world: character.world,
+    realm: character.realm,
+    realmTier: character.realmTier,
   };
 }
 
 /** Each scope's entries, projected to the public summary the Wiki's own lists show. */
 const READ_SCOPE = {
-  // The pure character dataset, never gallery-data, whose optional featured
-  // row owns Applause and Redis composition.
-  characters: (catalog, version) => portStep(() => catalog.getVersionDataset(version)).pipe(
+  characters: (catalog, version) => portStep(() => catalog.loadDatasetIndex(version)).pipe(
     Effect.map(({ generatedAt, characters }) => ({
       generatedAt,
-      candidates: characters.map((character) => projectCharacterCandidate(version, character)),
+      candidates: characters.map(({ id }): SearchCandidate => ({
+        key: wikiEntrySearchKey('character', builtinWikiEntryId(id)),
+        result: portStep(() => catalog.loadDatasetCharacter(version, id)).pipe(
+          Effect.map(({ character }) => projectCharacterResult(version, character)),
+        ),
+      })),
     })),
   ),
   lore: (catalog, version) => portStep(() => catalog.getLoreIndexData(version)).pipe(
@@ -127,14 +126,14 @@ const READ_SCOPE = {
       generatedAt,
       candidates: entries.map((entry): SearchCandidate => ({
         key: wikiEntrySearchKey('lore', builtinWikiEntryId(entry.id)),
-        result: {
+        result: Effect.succeed({
           kind: 'lore',
           title: entry.title,
           version,
           canonicalPath: loreEntryPath(version, entry),
           category: entry.category,
           keys: [...entry.keys],
-        },
+        }),
       })),
     })),
   ),
@@ -166,7 +165,7 @@ const searchCatalogKnowledge = Effect.fn('publishing.search-catalog-knowledge')(
   input: AgentKnowledgeSearchInput,
   request?: Request,
 ): Effect.fn.Return<Readonly<{
-  results: AgentKnowledgeResult[];
+  ranked: SearchCandidate[];
   resources: AgentKnowledgeSearchCursor['resources'];
 }>, unknown> {
   const scopeResults = yield* Effect.forEach(
@@ -184,19 +183,18 @@ const searchCatalogKnowledge = Effect.fn('publishing.search-catalog-knowledge')(
   const hits = scopeResults.flatMap(({ outcome }) => (
     outcome.status === 'success' ? outcome.hits : []
   ));
-  const results = rankCatalogSearchItems(
-    candidates,
-    hits,
-    ({ key }) => key,
-  ).map(({ result }) => result);
 
   return {
-    results,
+    ranked: rankCatalogSearchItems(candidates, hits, ({ key }) => key),
     resources: scopeResults.flatMap(({ resource, outcome }) => (
       outcome.status === 'success' ? [{ ...resource, provider: outcome.provider }] : []
     )),
   };
 });
+
+const loadResults = (page: readonly SearchCandidate[]) => (
+  Effect.forEach(page, ({ result }) => result, { concurrency: 'unbounded' })
+);
 
 function searchKnowledge(
   sources: AgentKnowledgeSearchSources,
@@ -204,13 +202,13 @@ function searchKnowledge(
   request?: Request,
 ): Promise<AgentKnowledgeSearchResponse> {
   return runPromise(Effect.gen(function* () {
-    const { results } = yield* searchCatalogKnowledge(sources, input, request);
+    const { ranked } = yield* searchCatalogKnowledge(sources, input, request);
 
     return agentKnowledgeSearchResponseCodec.encode({
       query: input.query,
       scope: input.scope,
       version: input.version,
-      results: results.slice(0, input.limit),
+      results: yield* loadResults(ranked.slice(0, input.limit)),
     });
   }));
 }
@@ -233,7 +231,7 @@ function searchKnowledgePage(
         return yield* Effect.fail(new WikiAgentKnowledgeSearchInvalidCursorError());
       }
     }
-    const [{ results, resources }, searchRevision] = yield* Effect.all([
+    const [{ ranked, resources }, searchRevision] = yield* Effect.all([
       searchCatalogKnowledge(sources, input, request),
       portStep(() => sources.searchAssets.loadSearchRevision(input.version, request)),
     ], { concurrency: 'unbounded' });
@@ -244,7 +242,7 @@ function searchKnowledgePage(
       return yield* Effect.fail(new WikiAgentKnowledgeSearchUnavailableError('stale-resource'));
     }
     const offset = cursor?.offset ?? 0;
-    if (cursor && offset >= results.length) {
+    if (cursor && offset >= ranked.length) {
       return yield* Effect.fail(new WikiAgentKnowledgeSearchInvalidCursorError());
     }
     const nextOffset = offset + input.limit;
@@ -252,9 +250,9 @@ function searchKnowledgePage(
       query: input.query,
       scope: input.scope,
       version: input.version,
-      results: results.slice(offset, nextOffset),
-      total: results.length,
-      nextCursor: nextOffset < results.length
+      results: yield* loadResults(ranked.slice(offset, nextOffset)),
+      total: ranked.length,
+      nextCursor: nextOffset < ranked.length
         ? encodeAgentKnowledgeSearchCursor({
             query: input.query,
             scope: input.scope,

@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 
 import type * as NextEnv from '@next/env';
 import { defineConfig } from 'drizzle-kit';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { Target } from '@daoyuan/cli/target';
 import { workshopDrizzleSchemaConfig } from '@daoyuan/database/tooling/workshop/drizzle-schema-config';

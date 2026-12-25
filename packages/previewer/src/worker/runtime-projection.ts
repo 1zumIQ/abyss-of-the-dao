@@ -8,16 +8,19 @@ import {
 } from '@daoyuan/previewer/domain/package-release-content';
 import type { LocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
 import {
-  createLocalPreviewEffectiveProposalStateV1,
   createLocalPreviewInteractionReader,
-  createLocalPreviewProjectionV1,
   type LocalPreviewInteractionNodeV1,
   type LocalPreviewProjectionV1,
 } from '@daoyuan/previewer/view-model';
+import {
+  createLocalPreviewEffectiveProposalStateV1,
+  createLocalPreviewProjectionV1,
+} from '@daoyuan/previewer/view-model/projection';
 
 import {
-  createWorkshopPreviewWorkerViewState,
+  workshopPreviewWorkerViewStateHeaderSchema,
   type WorkshopPreviewWorkerViewState,
+  type WorkshopPreviewWorkerViewStateHeader,
 } from './protocol';
 import type { ProposalOutcome } from './runtime-proposal';
 import { preflightTavernApplyPlan, type WorkshopTavernApplyState } from './runtime-tavern-apply';
@@ -196,22 +199,20 @@ function bundleControls({ binding, proposalState, replacements }: WorkshopPrevie
   };
 }
 
-/**
- * Projects the view state the Worker reports. A checking state reuses the
- * last stable projection; the runtime keeps every other one as the next.
- */
-export function createWorkshopPreviewViewState(
-  state: WorkshopPreviewProjectionState & Readonly<{
-    registryAttempted: boolean;
-    baseline: number;
-    undoDepth: number;
-    lastStableProjection: LocalPreviewProjectionV1;
-    originalsUnavailable: NonNullable<WorkshopPreviewWorkerViewState['card']>['originalsUnavailable'];
-  }>,
-  projections: WorkshopPreviewProjectionMemo,
-  checking: boolean,
-  outcome: Pick<ProposalOutcome, 'packageIntentDirection' | 'skippedIntents'> | null,
-): WorkshopPreviewWorkerViewState {
+type WorkshopPreviewViewSource = WorkshopPreviewProjectionState & Readonly<{
+  registryAttempted: boolean;
+  baseline: number;
+  undoDepth: number;
+  originalsUnavailable: NonNullable<WorkshopPreviewWorkerViewState['card']>['originalsUnavailable'];
+}>;
+type WorkshopPreviewViewOutcome = Pick<ProposalOutcome, 'packageIntentDirection' | 'skippedIntents'> | null;
+
+/** Everything a view state says around its projection. A check that has not finished has none yet. */
+export function createWorkshopPreviewViewStateHeader(
+  state: WorkshopPreviewViewSource,
+  projection: LocalPreviewProjectionV1 | null = null,
+  outcome: WorkshopPreviewViewOutcome = null,
+): WorkshopPreviewWorkerViewStateHeader {
   const card: WorkshopPreviewWorkerViewState['card'] = state.snapshot === null
     ? null
     : state.binding === null
@@ -226,17 +227,13 @@ export function createWorkshopPreviewViewState(
         originalsUnavailable: state.originalsUnavailable,
       };
 
-  const projection = checking
-    ? state.lastStableProjection
-    : projections.projection(state);
-  const projectionVerdict = projection.graph.verdict;
   const analysis = state.readOnly
     ? {
         status: 'no-verdict' as const,
         verdict: null,
         reason: 'snapshot-expired' as const,
       }
-    : checking
+    : projection === null
       ? { status: 'checking' as const, verdict: null, reason: 'checking' as const }
     : state.registry === null
       ? {
@@ -246,10 +243,8 @@ export function createWorkshopPreviewViewState(
             ? 'check-incomplete' as const
             : 'initializing' as const,
         }
-      : projectionVerdict;
-  // Both projections come out of the projection schema (the runtime keeps a
-  // schema-built empty projection as the first stable one).
-  return createWorkshopPreviewWorkerViewState({
+      : projection.graph.verdict;
+  return workshopPreviewWorkerViewStateHeaderSchema.parse({
     analysis,
     readOnly: state.readOnly,
     card,
@@ -259,5 +254,15 @@ export function createWorkshopPreviewViewState(
     poolFallback: state.proposalState?.poolFallback,
     packageIntentDirection: outcome?.packageIntentDirection ?? null,
     skippedIntents: outcome?.skippedIntents,
-  }, projection);
+  });
+}
+
+/** Projects the view state the Worker reports. */
+export function createWorkshopPreviewViewState(
+  state: WorkshopPreviewViewSource,
+  projections: WorkshopPreviewProjectionMemo,
+  outcome: WorkshopPreviewViewOutcome,
+): WorkshopPreviewWorkerViewState {
+  const projection = projections.projection(state);
+  return { ...createWorkshopPreviewViewStateHeader(state, projection, outcome), projection };
 }

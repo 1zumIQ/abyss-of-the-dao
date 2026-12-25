@@ -10,10 +10,13 @@ import { messages } from '@/app/workshop/_lib/application-messages';
 
 import SharePage, * as shareRoute from './page';
 
+type PageProps = Readonly<{ packageId: string; version?: string; initialCover: { url: string } }>;
+
 const route = vi.hoisted(() => {
   const notFoundError = Object.assign(new Error('Not found'), { digest: 'NEXT_HTTP_ERROR_FALLBACK;404' });
   return {
     getShare: vi.fn(),
+    loadCover: vi.fn(),
     loadPackage: vi.fn(),
     loadRelease: vi.fn(),
     missing: new Error('Missing public Registry projection'),
@@ -30,15 +33,17 @@ vi.mock('@/app/workshop/_lib/public-registry', () => ({
   isPublicRegistryNotFound: (error: unknown) => error === route.missing,
   loadExactPublicPackageRelease: route.loadRelease,
   loadLatestPublicPackage: route.loadPackage,
+  loadPublicPackageCover: route.loadCover,
 }));
 vi.mock('@daoyuan/registry/ui/client/ConsumerPackagePage', () => ({
-  ConsumerPackagePage: ({ packageId }: { packageId: string }) => <h1>{packageId}</h1>,
+  ConsumerPackagePage: ({ packageId, initialCover }: PageProps) => <><h1>{packageId}</h1><p>{initialCover.url}</p></>,
 }));
 vi.mock('@daoyuan/registry/ui/client/ConsumerExactReleasePage', () => ({
-  ConsumerExactReleasePage: ({ packageId, version }: { packageId: string; version: string }) => <h1>{`${packageId}@${version}`}</h1>,
+  ConsumerExactReleasePage: ({ packageId, version, initialCover }: PageProps) => <><h1>{`${packageId}@${version}`}</h1><p>{initialCover.url}</p></>,
 }));
 
 const packageId = 'dlc:daoyuan.snow';
+const coverUrl = 'https://content.example/cover.webp';
 const message = 'A private word';
 const stored = { message, locale: 'en', createdAt: '2026-07-20T00:00:00.000Z' };
 const release = { packageId, version: '1.2.0', displayName: 'Snowfield', summary: 'A quiet field of snow.' };
@@ -47,6 +52,7 @@ const params = (locale = 'en') => ({ params: Promise.resolve({ locale, id: 'abc_
 beforeEach(() => {
   vi.stubEnv('PUBLIC_SITE_ORIGIN', 'https://daoyuan.example');
   route.getShare.mockReset();
+  route.loadCover.mockReset().mockResolvedValue({ url: coverUrl });
   route.loadPackage.mockReset().mockResolvedValue({ data: { detail: { packageId, latestRelease: release } } });
   route.loadRelease.mockReset().mockResolvedValue({ data: { release } });
   return () => { vi.unstubAllEnvs(); };
@@ -76,6 +82,8 @@ describe('Workshop share landing', () => {
 
     expect(screen.getByText(message)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
+    expect(screen.getByText(coverUrl)).toBeInTheDocument();
+    expect(route.loadCover).toHaveBeenCalledWith(packageId);
   });
 
   it('says that an expired share expired, in the page’s language', async () => {

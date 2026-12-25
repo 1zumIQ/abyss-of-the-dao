@@ -8,7 +8,7 @@ import type { CatalogSearchEngine } from '@daoyuan/search/ranking';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { canonicalIsoTimestampSchema, compareUtf16CodeUnits } from '@daoyuan/schema/text';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const CATALOG_SEARCH_DOCUMENTS_SCHEMA_VERSION = 2 as const;
 export const CATALOG_SEARCH_MANIFEST_SCHEMA_VERSION = 1 as const;
@@ -73,11 +73,6 @@ export const catalogSearchDocumentSchema = z.object({
   ),
   pinyinInitials: z.string().regex(/^[a-z]*$/u),
 });
-
-// Orama owns the native snapshot's internal shape. Catalog validates the
-// persisted boundary as JSON here; the build proves the snapshot restores to
-// its admitted documents, and readers bind its bytes to the manifest hash.
-export const catalogSearchOramaSnapshotSchema = z.json();
 
 function addDocumentClosureIssues(
   documents: readonly CatalogSearchDocument[],

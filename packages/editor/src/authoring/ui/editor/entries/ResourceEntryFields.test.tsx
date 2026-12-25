@@ -143,6 +143,19 @@ describe('ResourceEntryFields', () => {
     expect(await screen.findByText(t('resourceentry.replaced'))).toBeInTheDocument();
   });
 
+  it('keeps the resource and says so when the file importer could not be loaded', async () => {
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.doMock('@daoyuan/editor/domain/tavern-json-import', () => { throw new TypeError('Failed to fetch'); });
+    const user = userEvent.setup();
+    const props = renderFields();
+    await user.upload(replaceInput(), jsonFile({ scriptName: 'Exported', findRegex: 'rain', placement: [2] }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('pagepart.couldNotLoad'));
+    expect(chooseFile()).toBeEnabled();
+    expect(props.replace).not.toHaveBeenCalled();
+    vi.doUnmock('@daoyuan/editor/domain/tavern-json-import');
+    reported.mockRestore();
+  });
+
   it.each([0, 1])('reports the entry or string limit before replacing oversized Regex content (%i extra bytes)', async (extra) => {
     const user = userEvent.setup();
     const props = renderFields();
@@ -150,7 +163,7 @@ describe('ResourceEntryFields', () => {
       scriptName: 'Exported', findRegex: 'rain', placement: [2], replaceString: 'x'.repeat(6 * 1024 * 1024 + extra),
     }));
     expect(props.replace).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', {
+    await user.click(await screen.findByRole('button', {
       name: tUi('viewFeedback', { label: t('resourceentry.replaceResource'), tone: tUi('error') }),
     }));
     expect(screen.getByRole('dialog')).toHaveTextContent(extra ? /JSON string.*6 MiB/u : /6 MiB.*metadata/u);
@@ -164,7 +177,7 @@ describe('ResourceEntryFields', () => {
       jsonFile({ entries: { 1: { uid: 1, key: ['snow'], content: 'Snow', comment: 'Lore' } } }),
     );
     expect(props.replace).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', {
+    await user.click(await screen.findByRole('button', {
       name: tUi('viewFeedback', { label: t('resourceentry.replaceResource'), tone: tUi('error') }),
     }));
     expect(screen.getByRole('dialog')).toHaveTextContent(t('resourceentry.replaceNeedsOneEntry'));

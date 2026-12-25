@@ -9,7 +9,6 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { ChangingCount } from '@daoyuan/ui/changing-count';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@daoyuan/ui/input-group';
-import { DrawerClose } from '@daoyuan/ui/drawer';
 import { FilterSheet, FilterSheetSection } from '@daoyuan/ui/filter-sheet';
 import { ScrollTopButton } from '@daoyuan/ui/scroll-top';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@daoyuan/ui/tabs';
@@ -230,7 +229,7 @@ function CharacterFilterSheet({
           <RotateCcw data-icon="inline-start" />
           {t('resetConditions')}
         </Button>
-        <DrawerClose asChild><Button type="button">{t('done')}</Button></DrawerClose>
+        <Button type="button" onClick={() => onOpenChange(false)}>{t('done')}</Button>
       </>}
     >
       {children}

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 
 export const openingScenarioSchema = z.object({

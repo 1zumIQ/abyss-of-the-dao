@@ -4,7 +4,7 @@ import { availableParallelism } from 'node:os';
 
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,

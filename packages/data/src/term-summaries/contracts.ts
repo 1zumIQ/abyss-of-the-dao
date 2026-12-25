@@ -9,7 +9,7 @@ import {
   characterTermRecordId,
   LORE_TERM_RECORD_ID_PATTERN,
 } from '@daoyuan/content/wiki-dataset/identity';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const TERM_SUMMARY_SCHEMA_VERSION = 2 as const;
 export const TERM_SUMMARY_GENERATED_BY_BASELINE = 'no-llm-baseline';

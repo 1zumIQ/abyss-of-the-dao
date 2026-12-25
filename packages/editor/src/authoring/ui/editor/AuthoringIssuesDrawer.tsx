@@ -17,12 +17,14 @@ import {
   NavigationLink,
 } from '@daoyuan/workshop-client/shell/NavigationLink';
 import {
-  WorkshopSideDrawerContent,
-  WorkshopSideDrawerDescription,
-  WorkshopSideDrawerTitle,
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import {
+  WorkshopSideDrawerContent,
+  WorkshopSideDrawerDescription,
+  WorkshopSideDrawerTitle,
+} from '@daoyuan/workshop-client/shell/WorkshopSideDrawer';
 import { SideDrawer, SideDrawerTrigger } from '@daoyuan/ui/side-drawer';
 
 import { getEditorSections, editorSectionForLocator, validationLocatorPath } from '../routes';

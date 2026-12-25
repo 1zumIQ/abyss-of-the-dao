@@ -3,10 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     "./card-manifest-integrity": "./src/card-manifest-integrity/index.ts",
     "./dymod-archive": "./src/dymod-archive/index.ts",
     "./entry": "./src/entry/index.ts",
+    "./entry/editor": "./src/entry/editor.ts",
     "./entry/effective": "./src/entry/effective.ts",
     "./findings": "./src/findings/index.ts",
     "./findings/locators": "./src/findings/locators.ts",

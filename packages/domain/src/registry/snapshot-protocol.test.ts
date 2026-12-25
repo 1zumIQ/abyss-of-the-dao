@@ -729,6 +729,25 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     await expect(verify(utf8Encoder.encode(escaped))).rejects.toMatchObject({ reason: 'non-canonical-json' });
   });
 
+  it.each([
+    { name: 'an unknown member', from: '"styles":', to: '"style":null,"styles":', code: 'unrecognized_keys' },
+    // Zod drops this key from a record instead of rejecting it.
+    { name: 'a member the schema cannot carry', from: '"dependencies":{', to: '"dependencies":{"__proto__":"^1.0.0",', code: 'custom' },
+  ])('refuses canonical ReleaseDocument bytes with $name', async ({ from, to, code }) => {
+    const chain = await createCanonicalHashChain();
+    const { canonicalJson } = await identifyReleaseDocument(releaseDocument);
+    expect(canonicalJson).toContain(from);
+    const bytes = utf8Encoder.encode(canonicalJson.replace(from, to));
+    const [release, ...rest] = chain.indexPackage.releases;
+    await expect(verifyReleaseDocumentBytesAgainstIndexReleaseV1({
+      ...chain.indexPackage,
+      releases: [{
+        ...release,
+        releaseDocument: { ...release.releaseDocument, sha256: await sha256Hex(bytes), byteLength: bytes.byteLength },
+      }, ...rest],
+    }, '2.0.0', bytes)).rejects.toMatchObject({ issues: [{ code }] });
+  });
+
   it('fails closed when either side of the content hash chain is displaced', async () => {
     const chain = await createCanonicalHashChain();
     const wrongIndexHash = sha('f');

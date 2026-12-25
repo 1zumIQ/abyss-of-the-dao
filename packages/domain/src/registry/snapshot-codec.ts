@@ -2,7 +2,7 @@ import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { assertStrictJson, matchesCanonicalJsonText, canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { visit, type JSONVisitor } from 'jsonc-parser';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const utf8Encoder = new TextEncoder();
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });

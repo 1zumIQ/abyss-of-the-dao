@@ -26,10 +26,21 @@ describe('published Workshop Registry CardManifest catalog wiring', () => {
       loadReviewedSnapshot,
     });
 
-    const first = loaders.loadReviewedCardCatalog();
-    expect(loaders.loadReviewedCardCatalog()).toBe(first);
-    await expect(first).resolves.toEqual([reviewed]);
-    expect(loadReviewedSnapshot).toHaveBeenCalledOnce();
+    await expect(loaders.loadReviewedCardCatalog()).resolves.toEqual([reviewed]);
     expect(loadSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('loads the catalog again after one version failed to load', async () => {
+    const snapshot = Object.freeze({ card: { coreVersion: '5.2.0' } }) as unknown as PublishedCardCoreSnapshot;
+    const failure = new Error('transient CardManifest import failure');
+    const loadSnapshot = vi.fn(async () => snapshot).mockRejectedValueOnce(failure);
+    const loaders = createPublishedWorkshopRegistryCardCatalogLoaders({
+      coreVersions: ['5.2.0'],
+      loadSnapshot,
+      loadReviewedSnapshot: async () => snapshot,
+    });
+
+    await expect(loaders.loadCardCatalog()).rejects.toBe(failure);
+    await expect(loaders.loadCardCatalog()).resolves.toEqual([snapshot]);
   });
 });

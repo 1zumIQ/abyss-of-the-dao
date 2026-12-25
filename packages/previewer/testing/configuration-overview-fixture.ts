@@ -88,9 +88,7 @@ function configurationEdgeFixture(
     },
     change: 'preserved',
     satisfaction: { actual: 'satisfied', proposed: 'satisfied' },
-    verification: 'verified',
     attention: 'none',
-    statusLabels: ['dependency'],
     ...overrides,
   };
 }
@@ -140,7 +138,6 @@ export function heavyConfigurationGraph(): LocalPreviewGraphViewModelV1 {
     // 青云宗扩展 declares a conflict with any version of 雷劫重制, which the user chose to install.
     configurationEdgeFixture(id.qingyun, id.leijie, 'conflict', {
       attention: 'conflict',
-      statusLabels: ['conflict'],
       declarations: {
         actual: [{ declaredByNodeId: id.qingyun, targetNodeId: id.leijie, range: '*' }],
         proposed: [{ declaredByNodeId: id.qingyun, targetNodeId: id.leijie, range: '*' }],
@@ -188,7 +185,6 @@ export function heavyConfigurationGraph(): LocalPreviewGraphViewModelV1 {
       targetLabel: { kind: 'unrecognized', subject: 'package' },
       ranges: { actual: '>=0.3.0', proposed: '>=0.3.0' },
       change: 'preserved',
-      verification: 'verified',
       attention: 'blocked',
     }],
     replacements: [],

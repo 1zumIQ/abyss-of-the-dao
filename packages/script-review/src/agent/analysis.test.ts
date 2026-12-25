@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThinkWorkflowStep } from '@cloudflare/think/workflows';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { NO_AGENT_MODEL_USAGE } from '@daoyuan/agent-runtime/usage';
 import type { ScriptReviewAgentRuntime } from '@daoyuan/script-review/workflow/agent-stage';

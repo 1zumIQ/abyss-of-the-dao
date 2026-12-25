@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import semver from 'semver';
 import ts from 'typescript';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { monorepoRoot } from '@daoyuan/data/paths';
 import { versionDefinitionsSchema } from '@daoyuan/data/version-definitions';

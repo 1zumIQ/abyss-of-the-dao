@@ -139,18 +139,18 @@ PublicationPublicBlobIdentity {
 }
 
 describe('publication object storage', () => {
-  it('hostile-reads a frozen source through HEAD and GET', async () => {
+  it('reads and verifies a frozen source with one GET', async () => {
     const fixture = createPublicStore({
       initial: { bytes, metadata: metadata() },
     });
 
     const verified = await runPromise(readVerifiedPublicationSource(
       fixture.store,
-      identity({ etag: 'etag-v1' }),
+      { ...identity(), etag: 'etag-v1' },
     ));
 
     expect(verified.bytes).toEqual(bytes);
-    expect(fixture.head).toHaveBeenCalledTimes(1);
+    expect(fixture.head).not.toHaveBeenCalled();
     expect(fixture.get).toHaveBeenCalledTimes(1);
   });
 
@@ -164,7 +164,7 @@ describe('publication object storage', () => {
 
     await expect(runPromise(readVerifiedPublicationSource(
       fixture.store,
-      identity({ byteLength: Buffer.byteLength('different bytes') }),
+      { ...identity({ byteLength: Buffer.byteLength('different bytes') }), etag: 'etag-v1' },
     ))).rejects.toMatchObject({
       code: 'OBJECT_IDENTITY_CONFLICT',
       reason: 'digest-mismatch',
@@ -177,8 +177,29 @@ describe('publication object storage', () => {
       stream: new ReadableStream({ cancel: () => { throw new Error('cancel failed'); } }),
       metadata: metadata({ etag: 'etag-v2' }),
     }));
-    await expect(runPromise(readVerifiedPublicationSource(fixture.store, identity({ etag: 'etag-v1' }))))
+    await expect(runPromise(readVerifiedPublicationSource(fixture.store, { ...identity(), etag: 'etag-v1' })))
       .rejects.toMatchObject({ code: 'OBJECT_IDENTITY_CONFLICT', reason: 'etag-mismatch' });
+  });
+
+  it('verifies a returned PUT with one GET of the version it wrote', async () => {
+    const fixture = createPublicStore();
+
+    await expect(runPromise(putImmutablePublicationObject({
+      store: fixture.store, identity: identity(), body: bytes, cacheControlMaxAge: 31_536_000,
+    }))).resolves.toMatchObject({ pathname, etag: 'etag-v1' });
+    expect(fixture.head).toHaveBeenCalledOnce();
+    expect(fixture.get).toHaveBeenCalledOnce();
+  });
+
+  it('refuses the same bytes under another version than the PUT returned', async () => {
+    const fixture = createPublicStore();
+    fixture.get.mockImplementationOnce(async () => ({
+      stream: stream(bytes), metadata: metadata({ etag: 'another-write' }),
+    }));
+
+    await expect(runPromise(putImmutablePublicationObject({
+      store: fixture.store, identity: identity(), body: bytes, cacheControlMaxAge: 31_536_000,
+    }))).rejects.toMatchObject({ code: 'OBJECT_IDENTITY_CONFLICT', reason: 'etag-mismatch' });
   });
 
   it('recovers a lost immutable PUT response only after hostile readback', async () => {

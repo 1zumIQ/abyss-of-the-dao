@@ -64,7 +64,6 @@ export function getWikiCatalogSearchProvider(
 ): ArtifactSearchProvider {
   const policy = catalogSearchPolicyOf(identity.sourceVersion);
   return getArtifactSearchProvider({
-    cacheNamespace: 'browser',
     identity,
     revision: session.searchRevision,
     expectedKeys,
@@ -81,5 +80,5 @@ export function resetWikiCatalogSearchProvider(
   identity: CatalogSearchIdentity,
   session: SearchResourceSession,
 ): void {
-  resetArtifactSearchProvider('browser', identity, session.searchRevision);
+  resetArtifactSearchProvider(identity, session.searchRevision);
 }

@@ -48,7 +48,7 @@ import {
   parseWorkshopJson,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { WorkshopHttpFailureReporter } from '@daoyuan/workshop-observability/failure';
 import { WorkshopHttpRejection } from '@daoyuan/workshop-observability/failure';
 import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';

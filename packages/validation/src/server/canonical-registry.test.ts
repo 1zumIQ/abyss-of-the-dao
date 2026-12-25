@@ -10,13 +10,28 @@ import {
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
 } from './canonical';
+import { freezeWorkshopValidationCatalog } from './catalog';
+import { encodeValidationSnapshotFixture } from '@daoyuan/validation/testing/static-catalog';
 import { encodeSubmissionCandidate } from './submission-projection';
 import { runValidationRuleset } from './runner';
+import { lowerWorkshopEntryOperations } from '@daoyuan/domain/entry-content';
+import { legacyEntryContentMarker } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
+  validationSnapshotCodec,
+  type ValidationAssetSourceV1,
+} from '@daoyuan/domain/submission/validation-snapshot';
+import type { TrustedCardManifestV1 } from '@daoyuan/domain/resolution/contracts';
+import {
+  createValidationAssetSourcesForDraft,
+  createValidScriptValidationDraft,
   createValidStoredValidationSnapshot,
+  createValidValidationDraftWithAssets,
   createValidValidationSnapshot,
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
+import { loadPublishedTrustedCardManifests } from '@daoyuan/validation/resolution/server/published-catalog';
+import { CanonicalJsonTexts } from '@daoyuan/schema/canonical-json';
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 
 /** A thrown ZodError, identified by one issue's path and code. */
 const zodIssue = (path: readonly PropertyKey[], code: string) =>
@@ -25,7 +40,7 @@ const zodIssue = (path: readonly PropertyKey[], code: string) =>
 describe('validation canonical identities and code registry', () => {
   it('hashes current snapshot envelopes with deterministic JCS', () => {
     const snapshot = createValidStoredValidationSnapshot();
-    const first = encodeValidationSnapshot(snapshot);
+    const first = encodeValidationSnapshotFixture(snapshot);
     const reordered = createValidStoredValidationSnapshot({
       draft: {
         ...createValidValidationSnapshot().draft.data,
@@ -33,7 +48,7 @@ describe('validation canonical identities and code registry', () => {
         dependencies: Object.fromEntries(Object.entries(snapshot.draft.data.dependencies).reverse()),
       },
     });
-    const second = encodeValidationSnapshot(reordered);
+    const second = encodeValidationSnapshotFixture(reordered);
 
     expect(second.canonicalJson).toBe(first.canonicalJson);
     expect(second.snapshotHash).toBe(first.snapshotHash);
@@ -81,19 +96,15 @@ describe('validation canonical identities and code registry', () => {
     expect(normalized.envelope.data.catalogHash).toBe(first.envelope.data.catalogHash);
   });
 
-  it('binds the verified Draft wire identity and fails closed on catalog or snapshot drift', () => {
+  it('binds the verified Draft wire identity and fails closed on snapshot drift', () => {
     const snapshot = createValidStoredValidationSnapshot();
-    const differentSourceDraft = encodeValidationSnapshot({
+    const differentSourceDraft = encodeValidationSnapshotFixture({
       ...snapshot,
       sourceDraftHash: '0'.repeat(64),
     });
     expect(differentSourceDraft.snapshotHash)
-      .not.toBe(encodeValidationSnapshot(snapshot).snapshotHash);
-    expect(() => encodeValidationSnapshot({
-      ...snapshot,
-      catalogHash: '0'.repeat(64),
-    })).toThrow(expect.objectContaining({ code: 'CATALOG_HASH_MISMATCH' }));
-    const encoded = encodeValidationSnapshot(snapshot);
+      .not.toBe(encodeValidationSnapshotFixture(snapshot).snapshotHash);
+    const encoded = encodeValidationSnapshotFixture(snapshot);
     expect(() => decodeValidationSnapshot(encoded.envelope, {
       snapshotHash: '0'.repeat(64),
       payloadBytes: encoded.payloadBytes,
@@ -141,9 +152,89 @@ describe('validation canonical identities and code registry', () => {
     )).toThrow(expect.objectContaining({ code: 'SNAPSHOT_LINEAGE_MISMATCH' }));
   });
 
+  it('stores the bytes a complete parse and serialization would store', async () => {
+    const inheritedReleaseId = '019b1022-8a8e-7a86-96e8-3d458ac39004';
+    const draft = createValidValidationDraftWithAssets(['assets/a.webp', 'assets/b.webp'], '');
+    const [, inheritedAssetId] = Object.keys(draft.assets);
+    const { source: _private, ...inheritedAsset } = draft.assets[inheritedAssetId!]!;
+    draft.assets[inheritedAssetId!] = {
+      ...inheritedAsset,
+      source: { kind: 'inherited_release', releaseId: inheritedReleaseId, assetId: inheritedAssetId!, blobId: inheritedAsset.blobId },
+    };
+    const script = createValidScriptValidationDraft();
+    draft.entries = script.entries;
+    draft.ordering = { ...draft.ordering, worldbookOrder: script.ordering.worldbookOrder, scriptOrder: script.ordering.scriptOrder };
+    const sources = createValidationAssetSourcesForDraft(draft);
+    const { privateObjectId: _object, ...inheritedMetadata } = sources[inheritedAssetId!] as Extract<ValidationAssetSourceV1, { kind: 'draft_private' }>;
+    const { trustedCatalog: _catalog, catalogHash: _hash, ...facts } = createValidStoredValidationSnapshot({
+      draft,
+      baseRelease: { releaseId: inheritedReleaseId, version: '0.9.0' },
+      assetSources: {
+        ...sources,
+        [inheritedAssetId!]: {
+          ...inheritedMetadata, kind: 'inherited_release', releaseId: inheritedReleaseId, assetId: inheritedAssetId!,
+        },
+      },
+    });
+
+    // The published CardManifests, with their texts recorded as the catalog provider records them.
+    const texts = new CanonicalJsonTexts();
+    const cardManifests = deepFreeze(await loadPublishedTrustedCardManifests()) as TrustedCardManifestV1[];
+    texts.record(cardManifests);
+    const catalog = freezeWorkshopValidationCatalog({ cardManifests, packages: [] }, texts);
+
+    const encoded = encodeValidationSnapshot(facts, catalog);
+    const envelope = validationSnapshotCodec.encode({
+      ...facts, catalogHash: canonicalJsonSha256(catalog.envelope), trustedCatalog: catalog.envelope,
+    });
+    const reference = canonicalJsonIdentity(envelope);
+    expect(encoded.envelope).toEqual(envelope);
+    // `toBe` on the texts would print both catalogs when they differ.
+    expect(encoded.canonicalJson === reference.canonicalJson).toBe(true);
+    expect(encoded.snapshotHash).toBe(reference.sha256);
+    expect(encoded.payloadBytes).toBe(reference.payloadBytes);
+  });
+
+  it('refuses a snapshot whose asset evidence does not cover its Draft', () => {
+    const draft = createValidValidationDraftWithAssets(['assets/a.webp'], '');
+    const snapshot = createValidStoredValidationSnapshot({
+      draft, assetSources: createValidationAssetSourcesForDraft(draft),
+    });
+
+    expect(() => encodeValidationSnapshotFixture({ ...snapshot, assetSources: {} }))
+      .toThrow(zodIssue(['assetSources'], 'custom'));
+  });
+
+  it('checks the catalog hash of a snapshot whose recorded bytes it cannot verify', () => {
+    const native = createValidValidationSnapshot({ draft: createValidScriptValidationDraft() });
+    const { draft } = native;
+    // Entry-content 2 named no operations. The moved script body leaves only its marker,
+    // so the recorded hash cannot match.
+    const entries = {
+      ...lowerWorkshopEntryOperations(draft.data.entries, 2),
+      [validationTestIds.scriptEntryId]: {
+        type: 'script',
+        content: legacyEntryContentMarker(
+          { privateObjectId: validationTestIds.privateObjectId, blobId: `sha256:${'d'.repeat(64)}`, byteLength: 300 },
+          { name: 'Round counter', enabled: true, localId: null },
+        ),
+      },
+    };
+    const envelope = {
+      schemaVersion: 3,
+      data: { ...native, draft: { ...draft, data: { ...draft.data, contentVersion: 2, entries } } },
+    };
+    const recorded = { snapshotHash: 'e'.repeat(64), payloadBytes: 1 };
+
+    expect(decodeValidationSnapshot(envelope, recorded).snapshotHash).toBe(recorded.snapshotHash);
+    expect(() => decodeValidationSnapshot({
+      ...envelope, data: { ...envelope.data, catalogHash: '0'.repeat(64) },
+    }, recorded)).toThrow(expect.objectContaining({ code: 'CATALOG_HASH_MISMATCH' }));
+  });
+
   it('emits the current snapshot envelope with its canonical identity', () => {
     const snapshot = createValidStoredValidationSnapshot();
-    const encoded = encodeValidationSnapshot(snapshot);
+    const encoded = encodeValidationSnapshotFixture(snapshot);
 
     expect(encoded.envelope.schemaVersion).toBe(4);
     expect(canonicalJsonSha256(encoded.envelope)).toBe(encoded.snapshotHash);
@@ -151,7 +242,7 @@ describe('validation canonical identities and code registry', () => {
 
   it('binds report and submission envelopes to their canonical hashes', async () => {
     const snapshot = createValidStoredValidationSnapshot();
-    const snapshotHash = encodeValidationSnapshot(snapshot).snapshotHash;
+    const snapshotHash = encodeValidationSnapshotFixture(snapshot).snapshotHash;
     const report = await runValidationRuleset({
       validationRunId: validationTestIds.validationRunId,
       snapshotId: validationTestIds.snapshotId,

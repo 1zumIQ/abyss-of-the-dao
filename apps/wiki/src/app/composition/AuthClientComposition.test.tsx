@@ -58,6 +58,7 @@ import { accountSettingsMessages, uiMessages } from '@daoyuan/ui/messages';
 import { AuthClientComposition } from './AuthClientComposition';
 import { authPromptMessages } from './auth-prompt-messages';
 import { chromeMessages } from './chrome-messages';
+import { WikiNotificationProvider } from './WikiNotificationProvider';
 
 const chrome = (key: keyof typeof chromeMessages.en, parameters?: MessageParameters) =>
   translate(chromeMessages, 'en', key, parameters);
@@ -333,7 +334,7 @@ function renderProvider(
         enableLifecycle={false}
       >
         {onStore ? <StoreCapture onStore={onStore} /> : null}
-        <AuthClientComposition>{children}</AuthClientComposition>
+        <AuthClientComposition><WikiNotificationProvider>{children}</WikiNotificationProvider></AuthClientComposition>
       </ApplauseProvider>
     </ToastProvider>,
     { wrapper: clock.Provider },
@@ -1569,34 +1570,7 @@ describe('AuthProvider', () => {
     expect(await screen.findByRole('button', { name: /^Restored account notice/u })).toBeInTheDocument();
   });
 
-  it('keeps Auth on an authenticated embed without starting a notification session', async () => {
-    pathname = '/embed/applause';
-    window.history.replaceState(null, '', pathname);
-    await startClockAtNotificationTime();
-    const sockets = stubNotificationSockets();
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      if (String(input) === '/api/auth/session') return Response.json(AUTHENTICATED_SESSION);
-      return new Promise<Response>(() => undefined);
-    });
-    renderProvider(undefined, undefined, <><Probe /><NotificationBell /></>);
-
-    // Embeds confirm the session on demand instead of loading it on mount.
-    await userEvent.click(screen.getByRole('button', { name: 'require session' }));
-    await waitFor(() => expect(screen.getByTestId('auth-session-key'))
-      .toHaveTextContent(AUTHENTICATED_SESSION.sessionKey));
-    expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
-    await act(async () => {
-      window.dispatchEvent(new Event('online'));
-      document.dispatchEvent(new Event('visibilitychange'));
-      await Promise.resolve();
-    });
-    await clock.advance(NOTIFICATION_CONNECT_DELAY_MS);
-
-    expect(notificationRequests(fetchMock)).toEqual([]);
-    expect(sockets).toEqual([]);
-  });
-
-  it('starts and stops the notification session across normal and embed routes', async () => {
+  it('runs one notification session per mounted site and returns its badge from the cache', async () => {
     window.localStorage.clear();
     await startClockAtNotificationTime();
     const sockets = stubNotificationSockets();
@@ -1606,15 +1580,8 @@ describe('AuthProvider', () => {
       return new Promise<Response>(() => undefined);
     });
     const store = new InertApplauseStore();
-    const tree = () => (
-      <ToastProvider>
-        <ApplauseProvider store={store} enableLifecycle={false}>
-          <AuthClientComposition><NotificationBell /></AuthClientComposition>
-        </ApplauseProvider>
-      </ToastProvider>
-    );
     const openSockets = () => sockets.filter((socket) => !socket.closed);
-    const view = render(tree(), { wrapper: clock.Provider });
+    const site = renderProvider(store, undefined, <NotificationBell />);
 
     await screen.findByRole('button', { name: 'Notifications' });
     await waitForNotificationSockets();
@@ -1624,13 +1591,10 @@ describe('AuthProvider', () => {
       NOTIFICATION_PATHS.user,
     ]);
 
-    pathname = '/embed/applause';
-    view.rerender(tree());
-    await screen.findByRole('button', { name: 'Notifications' });
+    site.unmount();
     await waitFor(() => expect(openSockets()).toEqual([]));
 
-    pathname = '/v52';
-    view.rerender(tree());
+    renderProvider(store, undefined, <NotificationBell />);
     // The badge returns from this account's cache before the new sockets open.
     await screen.findByRole('button', { name: 'Notifications, 1 unread' });
     expect(openSockets()).toEqual([]);

@@ -1,5 +1,5 @@
 import type { RuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /** The internal route a Worker calls to refresh consumer pages; the access gate lets only it through. */
 export const WORKSHOP_CONSUMER_CACHE_REFRESH_PATH = '/workshop/api/internal/maintenance/consumer-cache';

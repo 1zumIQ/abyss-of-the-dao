@@ -4,7 +4,7 @@ import {
 import { dlcPackageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { builtinDlcOffers, DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
 import { cardCoreVersionSchema } from '@daoyuan/content/versioning/card-identity';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   addCardEntryInventoryIssues,
@@ -12,13 +12,13 @@ import {
   builtinEntryIdSchema,
   cardComponentDescriptionSchema,
   cardComponentDisplayNameSchema,
-  cardComponentIdSchema,
   cardManifestDataSchemaV1,
   cardManifestEnvelopeSchemaV1,
   cardSourceDescriptorSchemaV1,
   sourceBackedManagedEntryDefinitionSchemaV1,
   type CardManifestDataV1,
 } from './contracts';
+import { cardComponentIdSchema } from './node-ids';
 
 /**
  * The one fixed, required root the exact registered card supplies. It owns

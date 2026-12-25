@@ -4,7 +4,7 @@ import {
   createVersionedEnvelopeCodec,
   createEnvelopeSchema,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { dymodKeyIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import { sha256Schema } from '@daoyuan/domain/mod-content/primitives';

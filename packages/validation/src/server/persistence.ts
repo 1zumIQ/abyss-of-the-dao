@@ -31,7 +31,7 @@ export type ValidationPersistenceResult<Value> =
   | ValidationPersistenceSuccess<Value>
   | ValidationPersistenceFailure;
 
-export type ValidationRunPreparationIdentity = Readonly<{
+type ValidationRunPreparationIdentity = Readonly<{
   actor: WorkshopActor;
   draftId: string;
   expectedRevision: number;
@@ -40,7 +40,7 @@ export type ValidationRunPreparationIdentity = Readonly<{
 
 export type ValidationRunPreparationAdmissionInput =
   ValidationRunPreparationIdentity & Readonly<{
-    catalogHash?: string;
+    catalogHash: string;
   }>;
 
 export type AdmittedValidationRunPreparation =
@@ -50,7 +50,6 @@ export type AdmittedValidationRunPreparation =
 
 export type ValidationRunPreparationDecision =
   | AdmittedValidationRunPreparation
-  | Readonly<{ kind: 'catalog_required' }>
   | Readonly<{
     kind: 'reused';
     prepared: PreparedValidationRun;

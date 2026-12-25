@@ -2,7 +2,7 @@ import 'server-only';
 
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { sql, type SQL } from 'drizzle-orm';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES,
@@ -13,6 +13,7 @@ import {
 import { decodePinnedValidationSnapshot } from '@daoyuan/domain/submission/materialize';
 import { hasLegacyEntryContentMarkers } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
+  composedValidationSnapshotDataSchema,
   validationSnapshotCodec,
   validationSnapshotDataSchemaV1Base,
   type StoredValidationSnapshotData,
@@ -29,6 +30,8 @@ import { canonicalJsonIdentity, canonicalJsonSha256 } from '@daoyuan/schema/cano
 import { workshopValidationSnapshots } from '@daoyuan/database/workshop/schema';
 
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
+
+import type { FrozenWorkshopValidationCatalog } from './catalog';
 
 export class ValidationCanonicalError extends Error {
   readonly _tag = 'ValidationCanonicalError';
@@ -68,12 +71,24 @@ function assertValidationSnapshotCatalogIdentity(
   }
 }
 
+/**
+ * The stored snapshot of a materialized Draft and the frozen current catalog.
+ * Both were parsed by their owners, so neither is parsed, nor the catalog
+ * serialized or hashed, again.
+ */
 export function encodeValidationSnapshot(
-  snapshot: StoredValidationSnapshotData,
+  facts: Omit<StoredValidationSnapshotData, 'catalogHash' | 'trustedCatalog'>,
+  catalog: FrozenWorkshopValidationCatalog,
 ): EncodedValidationSnapshot {
-  const envelope = validationSnapshotCodec.encode(snapshot);
-  assertValidationSnapshotCatalogIdentity(envelope);
-  const encoded = canonicalJsonIdentity(envelope);
+  const envelope = {
+    schemaVersion: validationSnapshotCodec.schemaVersion,
+    data: composedValidationSnapshotDataSchema.parse({
+      ...facts,
+      catalogHash: catalog.catalogHash,
+      trustedCatalog: catalog.envelope,
+    }),
+  };
+  const encoded = canonicalJsonIdentity(envelope, catalog.texts);
   return {
     envelope,
     canonicalJson: encoded.canonicalJson,
@@ -103,8 +118,8 @@ export function decodeValidationSnapshot(
     throw new ValidationCanonicalError('SNAPSHOT_PAYLOAD_BYTES_MISMATCH');
   }
   const envelope = pinForRuleExecution ? decodePinnedValidationSnapshot(persisted) : validationSnapshotCodec.decode(persisted);
-  // Matching bytes are the ones the encoder wrote after checking the catalog
-  // hash. Only a marked snapshot, whose bytes are unverified, checks it here.
+  // Matching bytes are the ones the encoder wrote with the catalog's own hash.
+  // Only a marked snapshot, whose bytes are unverified, checks it here.
   if (marked) assertValidationSnapshotCatalogIdentity(envelope);
   return {
     envelope,
@@ -128,10 +143,9 @@ export function decodeValidationSnapshotWithLineage(
  * The snapshot identities that validation, review and authoring compare against
  * relational lineage, read without transferring the full snapshot envelope.
  *
- * These fields sit at the top level of `data` in both envelope versions, so the
- * key is the JSON path leaf for every persisted row. The projection is derived
- * from the envelope body schema, so the schema, the SQL paths and the decoder
- * cannot drift apart.
+ * These fields sit at the top level of `data` in every envelope version. The
+ * projection is derived from the envelope body schema, so the schema, the SQL
+ * and the decoder cannot drift apart.
  */
 const validationSnapshotIdentitySchema = validationSnapshotDataSchemaV1Base.pick({
   packageRecordId: true,
@@ -148,54 +162,24 @@ const validationSnapshotIdentitySchema = validationSnapshotDataSchemaV1Base.pick
 export type ValidationSnapshotIdentity = z.infer<typeof validationSnapshotIdentitySchema>;
 
 /**
- * Selected keys are prefixed so one query can project the identity alongside the
- * snapshot row's own relational columns without a name collision: `envelope*`
- * names the copy inside the envelope, `snapshot*` names the row column.
+ * The named fields of one jsonb object, absent ones as null. They come from one
+ * expression, because PostgreSQL detoasts the whole stored value again for each
+ * separate path into it.
  */
-type ValidationSnapshotIdentityRowKey =
-  `envelope${Capitalize<keyof ValidationSnapshotIdentity & string>}`;
-
-type ValidationSnapshotIdentityField = Readonly<{
-  key: keyof ValidationSnapshotIdentity;
-  rowKey: ValidationSnapshotIdentityRowKey;
-}>;
-
-const validationSnapshotIdentityFields: readonly ValidationSnapshotIdentityField[] = (
-  Object.keys(validationSnapshotIdentitySchema.shape) as Array<
-    keyof ValidationSnapshotIdentity
-  >
-).map((key) => ({
-  key,
-  rowKey: identityRowKey(key),
-}));
-
-function identityRowKey(
-  key: keyof ValidationSnapshotIdentity,
-): ValidationSnapshotIdentityRowKey {
-  const capitalized = `${key.charAt(0).toUpperCase()}${key.slice(1)}`;
-  return `envelope${capitalized}` as ValidationSnapshotIdentityRowKey;
+function jsonbFieldsProjection(object: SQL, keys: readonly string[]): SQL<unknown> {
+  const columns = sql.join(keys.map((key) => sql`${sql.identifier(key)} jsonb`), sql`, `);
+  return sql<unknown>`(select to_jsonb(fields) from jsonb_to_record(${object}) as fields(${columns}))`;
 }
 
-type ValidationSnapshotIdentitySelection = Readonly<
-  Record<ValidationSnapshotIdentityRowKey, SQL<unknown>>
->;
-
-/** A query result that projected the identity alongside whatever else it needed. */
-export type ValidationSnapshotIdentityRow = Readonly<
-  Record<ValidationSnapshotIdentityRowKey, unknown>
->;
-
-export const validationSnapshotIdentitySelection: ValidationSnapshotIdentitySelection = (
-  Object.freeze(Object.fromEntries(
-    validationSnapshotIdentityFields.map(({ key, rowKey }) => [
-      rowKey,
-      // `#>` keeps JSON types: `revision` arrives as a number, which `#>>` would
-      // stringify and the schema would then reject.
-      sql<unknown>`${workshopValidationSnapshots.contentEnvelope} #> ${sql.raw(
-        `'{data,${key}}'`,
-      )}`,
-    ]),
-  )) as ValidationSnapshotIdentitySelection
+/**
+ * The identity copy inside a snapshot row's envelope, for `decodeValidationSnapshotIdentity`.
+ * A body that is not an object projects to nulls instead of failing the query, so a scan
+ * over several rows rejects only the malformed one. `offset 0` keeps the body one value.
+ */
+export const validationSnapshotEnvelopeIdentity = jsonbFieldsProjection(
+  sql`(select case when jsonb_typeof(envelope.body) = 'object' then envelope.body end
+    from (select ${workshopValidationSnapshots.contentEnvelope} -> 'data' as body offset 0) as envelope)`,
+  Object.keys(validationSnapshotIdentitySchema.shape),
 );
 
 /** The snapshot row's own identity columns, which its envelope must repeat. */
@@ -214,12 +198,10 @@ export const validationSnapshotLineageSelection = Object.freeze({
  * envelope: the envelope's identity copies equal their own row.
  */
 export function decodeValidationSnapshotIdentity(
-  row: ValidationSnapshotIdentityRow,
+  envelopeIdentity: unknown,
   lineage: ValidationSnapshotRelationalLineage,
 ): ValidationSnapshotIdentity {
-  const parsed = validationSnapshotIdentitySchema.safeParse(Object.fromEntries(
-    validationSnapshotIdentityFields.map(({ key, rowKey }) => [key, row[rowKey]]),
-  ));
+  const parsed = validationSnapshotIdentitySchema.safeParse(envelopeIdentity);
   if (!parsed.success) {
     throw new ValidationCanonicalError('SNAPSHOT_LINEAGE_MISMATCH', { cause: parsed.error });
   }
@@ -273,13 +255,9 @@ const validationReportMetadataFields = [...new Set([
 
 /** UI status reads trust immutable terminal writers, without transferring findings. */
 export function validationExecutionReportMetadataProjection(envelope: SQL): SQL<unknown> {
-  const fields = sql.join(validationReportMetadataFields.map((key) => (
-    sql`${sql.identifier(key)} jsonb`
-  )), sql`, `);
   return sql<unknown>`case when ${envelope} is null then null else jsonb_build_object(
     'schemaVersion', ${envelope} -> 'schemaVersion',
-    'data', (select to_jsonb(report_metadata) from jsonb_to_record(${envelope} -> 'data')
-      as report_metadata(${fields}))
+    'data', ${jsonbFieldsProjection(sql`${envelope} -> 'data'`, validationReportMetadataFields)}
   ) end`;
 }
 

@@ -310,7 +310,8 @@ const normalize = Effect.fn('workshop.image-normalizer.normalize')(function* (
     blurDataURL: `${WEBP_DATA_URL_PREFIX}${Buffer.from(lqip).toString('base64')}`,
   });
   return Object.freeze({
-    bytes: Buffer.from(normalized),
+    // A view: `normalized` is this call's own array, and copying it would hold both in the isolate.
+    bytes: Buffer.from(normalized.buffer, normalized.byteOffset, normalized.byteLength),
     metadata: Object.freeze(metadata),
   });
 });

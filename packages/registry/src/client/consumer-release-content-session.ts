@@ -11,7 +11,8 @@ import {
 } from '@daoyuan/domain/registry/snapshot';
 import { findVisiblePackage, findVisibleRelease } from '@daoyuan/registry/domain/visible-release';
 import {
-  releaseDocumentMatchesEntryQuery,
+  entrySearchTextsMatch,
+  releaseDocumentEntrySearchTexts,
   consumerReleaseContentViewSchemaV1,
   type ConsumerReleaseContentViewV1,
   projectOrderedReleaseAssets,
@@ -73,14 +74,26 @@ function documentFailureReason(error: unknown, stage: 'fetch' | 'verify' | 'proj
   return readFailureFault(error)?.reason ?? 'RELEASE_DOCUMENT_READ_FAILED';
 }
 
+type ReleaseDocument = Awaited<
+  ReturnType<typeof verifyReleaseDocumentBytesAgainstIndexReleaseV1>
+>['wire'];
+
 type CachedReleaseDocument = Readonly<{
-  document: Awaited<
-    ReturnType<typeof verifyReleaseDocumentBytesAgainstIndexReleaseV1>
-  >['wire'];
+  document: ReleaseDocument;
   overview: ConsumerReleaseContentV1;
   assets: readonly ConsumerReleaseAssetItemV1[];
   imagesByUrl: ReleaseImagesByUrl;
   byteLength: number;
+}>;
+
+/**
+ * One verified document. `opened` projects it for the detail page and takes a
+ * cache slot, once for all consumers of the read; a search only reads
+ * `document`.
+ */
+type VerifiedReleaseDocument = Readonly<{
+  document: ReleaseDocument;
+  opened: Effect.Effect<CachedReleaseDocument, unknown>;
 }>;
 
 /** The selected entry or style source of one cached document, kept while it pages. */
@@ -96,7 +109,7 @@ type ActiveTextSource = Readonly<{
  */
 type InFlightReleaseDocument = {
   readonly consumers: Set<symbol>;
-  readonly fiber: Fiber.Fiber<CachedReleaseDocument, unknown>;
+  readonly fiber: Fiber.Fiber<VerifiedReleaseDocument, unknown>;
   abandoned: boolean;
 };
 
@@ -146,6 +159,12 @@ implements WorkshopConsumerReleaseContentSessionPort {
   readonly #fetch: WorkshopConsumerReleaseDocumentFetch | undefined;
   readonly #runner: EffectRunner;
   readonly #cache = new Map<string, CachedReleaseDocument>();
+  /**
+   * The search texts of every document a search has read, kept for the session:
+   * the pinned Index fixes the bytes, and labels, keywords and preset text are a
+   * small part of a document.
+   */
+  readonly #searchTexts = new Map<string, readonly string[]>();
   readonly #inFlight = new Map<string, InFlightReleaseDocument>();
   // At most one formatted source, counted in #cachedBytes beside the documents.
   #activeSource: ActiveTextSource | null = null;
@@ -166,6 +185,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
     options: WorkshopConsumerReleaseContentRequestOptions = {},
   ): Promise<ConsumerReleaseContentV1> => this.#run(
     this.#loadDocument(packageId, version, options).pipe(
+      Effect.flatMap((verified) => verified.opened),
       Effect.map((document) => document.overview),
     ),
   );
@@ -175,18 +195,30 @@ implements WorkshopConsumerReleaseContentSessionPort {
     version: string,
     query: string,
     signal: AbortSignal,
-  ): Promise<boolean> => this.#run(
-    this.#loadDocument(packageId, version, { signal }).pipe(
-      Effect.flatMap((loaded) => Effect.try({
-        try: () => {
-          this.#assertActive();
-          if (signal.aborted) throw new WorkshopConsumerReleaseContentCancelledError();
-          return releaseDocumentMatchesEntryQuery(loaded.document, query);
-        },
-        catch: (cause) => cause,
-      })),
-    ),
-  );
+  ): Promise<boolean> => {
+    const key = releaseContentKey(packageId, version);
+    const known = Effect.try({
+      try: () => {
+        this.#assertActive();
+        if (signal.aborted) throw new WorkshopConsumerReleaseContentCancelledError();
+        return this.#searchTexts.get(key);
+      },
+      catch: (cause) => cause,
+    });
+    return this.#run(known.pipe(
+      Effect.flatMap((texts) => (texts
+        ? Effect.succeed(texts)
+        : this.#loadDocument(packageId, version, { signal }).pipe(
+            Effect.tap(() => known),
+            Effect.map(({ document }) => {
+              const read = releaseDocumentEntrySearchTexts(document);
+              this.#searchTexts.set(key, read);
+              return read;
+            }),
+          ))),
+      Effect.map((texts) => entrySearchTextsMatch(texts, query)),
+    ));
+  };
 
   #run<A, E>(effect: Effect.Effect<A, E>): Promise<A> {
     return runPromise(effect, { runner: this.#runner });
@@ -196,12 +228,14 @@ implements WorkshopConsumerReleaseContentSessionPort {
     packageId: string,
     version: string,
     options: WorkshopConsumerReleaseContentRequestOptions = {},
-  ): Effect.Effect<CachedReleaseDocument, unknown> {
+  ): Effect.Effect<VerifiedReleaseDocument, unknown> {
     return Effect.try({
       try: () => this.#planDocument(packageId, version, options),
       catch: (cause) => cause,
     }).pipe(Effect.flatMap((plan) => {
-      if (plan.kind === 'cached') return Effect.succeed(plan.document);
+      if (plan.kind === 'cached') {
+        return Effect.succeed({ document: plan.document.document, opened: Effect.succeed(plan.document) });
+      }
       if (plan.kind === 'join') return this.#awaitInFlight(plan.pending, options.signal);
       // Wait only for the abandoned read to release its slot; its consumers
       // received its outcome.
@@ -264,18 +298,12 @@ implements WorkshopConsumerReleaseContentSessionPort {
     }
 
     const byteLength = release.releaseDocument.byteLength;
-    let pendingBytesReserved = true;
     this.#pendingBytes += byteLength;
-    const releasePendingBytes = (): void => {
-      if (!pendingBytesReserved) return;
-      pendingBytesReserved = false;
-      this.#pendingBytes = Math.max(0, this.#pendingBytes - byteLength);
-    };
     const expiresBeforeDeadline = (
       millisecondsUntilExpiry
       <= RELEASE_DOCUMENT_DEADLINE_MS
     );
-    let stage: 'fetch' | 'verify' | 'project' = 'fetch';
+    let stage: 'fetch' | 'verify' = 'fetch';
     const current = Effect.try({
       try: () => this.#assertCurrent(),
       catch: (cause) => cause,
@@ -295,25 +323,6 @@ implements WorkshopConsumerReleaseContentSessionPort {
         });
       }),
       Effect.tap(() => current),
-      Effect.flatMap((verified) => Effect.try({
-        try: () => {
-          stage = 'project';
-          const assets = projectOrderedReleaseAssets(this.#handle.descriptor.contentBaseUrl, verified.wire);
-          const overview = deepFreeze(projectConsumerReleaseContent(assets, release, verified.wire));
-          const entry = Object.freeze({
-            document: verified.wire,
-            assets,
-            imagesByUrl: indexReleaseImages(assets),
-            overview,
-            byteLength: verified.identity.byteLength,
-          });
-          this.#assertCurrent();
-          releasePendingBytes();
-          this.#cacheDocument(key, entry);
-          return entry;
-        },
-        catch: (cause) => cause,
-      })),
     );
     const document = read.pipe(
       // The request's deadline, on the session's clock: the earlier of the
@@ -329,7 +338,24 @@ implements WorkshopConsumerReleaseContentSessionPort {
       Effect.catch((error) => Effect.fail(this.#documentFailure(error, {
         stage, packageId, version, release,
       }))),
-      Effect.ensuring(Effect.sync(releasePendingBytes)),
+      Effect.ensuring(Effect.sync(() => { this.#pendingBytes -= byteLength; })),
+      Effect.flatMap((verified) => Effect.cached(Effect.try({
+        try: () => {
+          const assets = projectOrderedReleaseAssets(this.#handle.descriptor.contentBaseUrl, verified.wire);
+          const overview = deepFreeze(projectConsumerReleaseContent(assets, release, verified.wire));
+          const entry = Object.freeze({
+            document: verified.wire,
+            assets,
+            imagesByUrl: indexReleaseImages(assets),
+            overview,
+            byteLength: verified.identity.byteLength,
+          });
+          this.#assertCurrent();
+          this.#cacheDocument(key, entry);
+          return entry;
+        },
+        catch: (error) => this.#documentFailure(error, { stage: 'project', packageId, version, release }),
+      })).pipe(Effect.map((opened) => ({ document: verified.wire, opened })))),
     );
     const fiber = fork(document, { runner: this.#runner, onFailure: failureReachesConsumers });
     const pending: InFlightReleaseDocument = {
@@ -521,6 +547,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
     for (const pending of this.#inFlight.values()) this.#abandon(pending);
     this.#inFlight.clear();
     this.#cache.clear();
+    this.#searchTexts.clear();
     this.#activeSource = null;
     this.#cachedBytes = 0;
   }
@@ -579,7 +606,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
   #awaitInFlight(
     pending: InFlightReleaseDocument,
     signal?: AbortSignal,
-  ): Effect.Effect<CachedReleaseDocument, unknown> {
+  ): Effect.Effect<VerifiedReleaseDocument, unknown> {
     return Effect.suspend(() => {
       if (signal?.aborted) {
         if (pending.consumers.size === 0) this.#abandon(pending);

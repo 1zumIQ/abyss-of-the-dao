@@ -23,7 +23,7 @@ import {
   workshopValidationHttpError,
 } from '@/app/workshop/api/validation/_lib/http';
 import { workshopValidatedBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
-import { z } from 'zod';
+import * as z from 'zod';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';

@@ -14,7 +14,7 @@ import {
 } from '@daoyuan/domain/dymod/contracts';
 import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import { canonicalJsonEquals, canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   dymodManifestWireSchema,

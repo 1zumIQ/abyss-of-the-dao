@@ -10,6 +10,7 @@ vi.mock('next/navigation', async () => {
   const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation');
   return createNextNavigationMock();
 });
+import EmbedLayout from './(embed)/[locale]/embed/layout';
 import RootLayout from './[locale]/layout';
 
 let root: Root;
@@ -55,6 +56,15 @@ describe('Wiki root Agent knowledge registration composition', () => {
     expect(registerTool.mock.calls.map(([tool]) => tool.name)).toEqual([
       'daoyuan.wiki.search', 'daoyuan.wiki.read',
     ]);
+  });
+
+  it('registers no tools from an embed, which another site hosts', async () => {
+    isAgentFriendlyEnabled.mockReturnValue(true);
+    const layout = await EmbedLayout({ children: 'embedded', params: Promise.resolve({ locale: 'en' }) });
+    await act(async () => root.render(layout));
+    await vi.dynamicImportSettled();
+    expect(document.body).toHaveTextContent('embedded');
+    expect(registerTool).not.toHaveBeenCalled();
   });
 
   it.each([false, 'invalid'])('fails closed for Agent-friendly configuration %s', async (configuration) => {

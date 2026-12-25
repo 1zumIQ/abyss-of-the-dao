@@ -407,6 +407,6 @@ describe('Workshop draft asset HTTP handlers', () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: deleted });
-    expect(deferCleanupOutbox).toHaveBeenCalledWith(outboxId, environment);
+    expect(deferCleanupOutbox).toHaveBeenCalledWith([outboxId], environment);
   });
 });

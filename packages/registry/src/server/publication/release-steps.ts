@@ -7,7 +7,7 @@ import type {
   RegistryAvailablePackageV6,
 } from '@daoyuan/domain/registry/snapshot';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
-import { z } from 'zod';
+import * as z from 'zod';
 import * as Effect from 'effect/Effect';
 import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -114,9 +114,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
         cleanupOutboxIds: completed.cleanupOutboxIds,
       });
     }))));
-    for (const outboxId of committed.cleanupOutboxIds) {
-      deferCleanupOutbox?.(outboxId);
-    }
+    deferCleanupOutbox?.(committed.cleanupOutboxIds);
     return Object.freeze({
       status: 'succeeded',
       kind: 'release_published',

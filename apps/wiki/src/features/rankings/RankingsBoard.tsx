@@ -4,13 +4,11 @@ import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Trophy } from 'lucide-react';
 
-import type { RankingsBoardPresentationEntry } from '@/features/rankings/rankings-presentation';
+import { PODIUM_SIZE, type RankingsBoardPresentationEntry } from '@/features/rankings/rankings-presentation';
 import { CatalogResultsState } from '@/shared/shell/CatalogResultsState';
 
 import { RankingsBoardList } from "./RankingsBoardList";
 import { RankingsPodium } from "./RankingsPodium";
-
-const PODIUM_SIZE = 3;
 
 /** Board body for one period: podium, then the remaining standings. */
 export function RankingsBoard({

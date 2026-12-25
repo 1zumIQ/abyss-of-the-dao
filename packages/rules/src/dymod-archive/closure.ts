@@ -12,7 +12,7 @@ import {
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { canonicalizeJson, canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { WORKSHOP_DYMOD_LIMITS, workshopReleaseImagesWithinLimits } from '@daoyuan/domain/dymod/contracts';
 import { normalizedTextSchema, compareBinaryText } from '@daoyuan/schema/text';

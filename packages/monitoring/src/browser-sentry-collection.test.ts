@@ -4,7 +4,7 @@ import * as Sentry from '@sentry/browser';
 import type { Envelope, ErrorEvent } from '@sentry/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { initializeConsentedBrowserSentry } from '@daoyuan/monitoring/browser-sentry';
+import { createConsentedSentryFailureReporter, initializeConsentedBrowserSentry } from '@daoyuan/monitoring/browser-sentry';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { SENTRY_DATA_COLLECTION } from '@daoyuan/monitoring/sentry-collection';
 
@@ -42,7 +42,7 @@ afterEach(async () => {
 it('sends consented errors with only the request data SDK 10 sent and no user, IP, cookie or telemetry data', async () => {
   writeErrorReportingPreference(true);
   // The identity sanitizer shows what the SDK itself collected.
-  expect(initializeConsentedBrowserSentry(Sentry, {
+  expect(initializeConsentedBrowserSentry({
     dsn: 'https://public@sentry.example/42',
     environment: 'production',
     sanitize: event => event,
@@ -81,4 +81,21 @@ it('sends consented errors with only the request data SDK 10 sent and no user, I
   // Synthetic stack traces stay off, so messages and non-Error values keep their SDK 10 grouping.
   expect(events[1]?.threads).toBeUndefined();
   expect(events[2]?.exception?.values?.[0]?.stacktrace).toBeUndefined();
+});
+
+it('sends no Next.js redirect, thrown or wrapped, and settles its report', async () => {
+  writeErrorReportingPreference(true);
+  initializeConsentedBrowserSentry({ dsn: 'https://public@sentry.example/42', environment: 'production', sanitize: event => event });
+  const report = createConsentedSentryFailureReporter(() => undefined);
+  const redirect = (message: string) => Object.assign(new Error(message), { digest: 'NEXT_REDIRECT;replace;/login;307;' });
+  for (const error of [
+    redirect('NEXT_REDIRECT'),
+    redirect('Moved'),
+    new Error('Navigation wrapper', { cause: redirect('Moved') }),
+    new Error('NEXT_REDIRECT'),
+  ]) {
+    await expect(report({}, error)).resolves.toBe('rejected');
+  }
+  await expect(report({}, new Error('A real failure'))).resolves.toBe('accepted');
+  expect(delivered).toHaveLength(1);
 });

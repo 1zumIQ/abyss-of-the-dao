@@ -4,10 +4,9 @@ import { notFound } from 'next/navigation';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import type { ReactNode } from 'react';
 
-import { AppEntranceBootstrap, AppEntranceOverlay, AppEntranceStylesBootstrap } from '@daoyuan/ui/app-entrance';
+import { AppEntranceBootstrap, AppEntranceOverlay, AppEntranceStyles, AppEntranceStylesBootstrap } from '@daoyuan/ui/app-entrance';
 import { ScrollToTopOnNavigation } from '@daoyuan/ui/scroll-to-top-on-navigation';
 import { THEME_STORAGE_KEY, ThemeProvider } from '@daoyuan/ui/theme';
-import { ToastProvider } from '@daoyuan/ui/toast';
 import { EmbedThemeBootstrap } from '@daoyuan/modal/embed/ui/theme-bootstrap';
 
 import { createWorkshopRootMetadata } from '@/app/workshop/_lib/workshop-metadata';
@@ -52,7 +51,7 @@ export default function WorkshopRootLayout({ children, params }: Readonly<{
       <html lang={locale} data-scroll-behavior="smooth" suppressHydrationWarning>
         <body>
           <AppEntranceStylesBootstrap />
-          <style>{process.env.DAOYUAN_APP_ENTRANCE_CSS}</style>
+          <AppEntranceStyles />
           <EmbedThemeBootstrap storageKey={THEME_STORAGE_KEY} />
           <AppEntranceBootstrap />
           <AppEntranceOverlay
@@ -66,14 +65,12 @@ export default function WorkshopRootLayout({ children, params }: Readonly<{
           />
           <WorkshopLocaleProvider initialLocale={locale}>
             <ThemeProvider>
-              <ToastProvider limit={5}>
-                <NuqsAdapter>
-                  <WorkshopImageAdapterProvider>
-                    {children}
-                  </WorkshopImageAdapterProvider>
-                  <ScrollToTopOnNavigation />
-                </NuqsAdapter>
-              </ToastProvider>
+              <NuqsAdapter>
+                <WorkshopImageAdapterProvider>
+                  {children}
+                </WorkshopImageAdapterProvider>
+                <ScrollToTopOnNavigation />
+              </NuqsAdapter>
             </ThemeProvider>
           </WorkshopLocaleProvider>
         </body>

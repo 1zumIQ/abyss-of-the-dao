@@ -10,7 +10,7 @@ import {
   workshopEntryPatchTargetSchema,
 } from '@daoyuan/domain/entry-patch';
 import { entryIdSchema, stylePathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   draftCharacterEntrySchemaV1,

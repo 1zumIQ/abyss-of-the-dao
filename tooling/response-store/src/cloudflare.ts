@@ -4,7 +4,7 @@ import * as Effect from 'effect/Effect';
 import { readWranglerSource, wranglerTargetEnvironment, wranglerWorkerName } from '@daoyuan/workers-builds/wrangler-source';
 import { CLOUDFLARE_API_URL, describeCloudflareRejection, readCloudflareEnvelope, type CloudflareEnvelope } from '@daoyuan/cli/cloudflare-api';
 import type { CloudflareAccountCredentials, Target } from '@daoyuan/cli/target';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { portStep, withExchangeSignal } from '@daoyuan/effect-kit/ports';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';

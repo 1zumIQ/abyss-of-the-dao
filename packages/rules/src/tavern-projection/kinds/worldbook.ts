@@ -8,7 +8,7 @@ import {
   workshopTavernWorldbookEntrySchemaV1,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernWorldbookEntryV1,
-} from '@daoyuan/domain/tavern';
+} from '@daoyuan/domain/tavern/worldbook';
 import {
   publishedWorldbookEntitySchemaV1,
   worldbookEntrySchemaV1 as workshopDymodWorldbookEntrySchemaV1,

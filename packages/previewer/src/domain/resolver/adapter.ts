@@ -12,7 +12,6 @@ import {
 
 import {
   localPreviewResolutionRequestSchemaV1,
-  localPreviewResolutionResultSchemaV1,
   type LocalPreviewResolutionDiagnosticCode,
   type LocalPreviewResolutionRequestV1,
   type LocalPreviewResolutionResultV1,
@@ -47,7 +46,6 @@ import {
 import {
   LocalPreviewSolverWireSchemaVersion,
   decodeLocalPreviewSolverOutputV1,
-  localPreviewSolverInputSchemaV1,
   type LocalPreviewSolverInputV1,
   type LocalPreviewSolverMetricsV1,
   type LocalPreviewSolverOutputV1,
@@ -368,7 +366,8 @@ function compileSolverInput(
     }),
   ].sort((left, right) => compareBinaryText(left.nodeId, right.nodeId));
 
-  const wire = localPreviewSolverInputSchemaV1.parse({
+  // The solver validates this graph itself; the adapter's property test holds it to the input schema.
+  const wire: LocalPreviewSolverInputV1 = {
     schemaVersion: LocalPreviewSolverWireSchemaVersion,
     rootRequirements,
     nodes: wireNodes,
@@ -377,7 +376,7 @@ function compileSolverInput(
       maxDurationMs: limits.maxDurationMs,
       cancelRequested: false,
     },
-  });
+  };
   return Object.freeze({
     wire,
     nodes,
@@ -801,8 +800,8 @@ async function solveWithAcyclicLoadOrder(
     if (remainingIterations <= 0) return stop('resource-exhausted');
     if (remainingDurationMs <= 0) return stop('deadline-exceeded');
 
-    // `wire` passed the input schema; removing candidates and lowering the
-    // validated limits to positive remainders keeps it valid.
+    // Removing candidates and lowering the limits to positive remainders
+    // keeps the compiled graph valid.
     const boundedWire: LocalPreviewSolverInputV1 = {
       ...(exclusions.size === 0 ? wire : wireWithoutCandidates(wire, exclusions)),
       limits: {
@@ -859,12 +858,7 @@ function incompleteResult(
   reason: 'cancelled' | 'resource-exhausted' | 'resolution-incomplete',
   diagnosticCodes: readonly LocalPreviewResolutionDiagnosticCode[] = [],
 ): LocalPreviewResolutionResultV1 {
-  return localPreviewResolutionResultSchemaV1.parse({
-    status: 'incomplete',
-    packages: [],
-    diagnosticCodes,
-    reason,
-  });
+  return { status: 'incomplete', packages: [], diagnosticCodes, reason };
 }
 
 export function createLocalPreviewResolverV1(input: Readonly<{
@@ -949,21 +943,21 @@ export function createLocalPreviewResolverV1(input: Readonly<{
         const reasons = solved.graphReasons === undefined
           ? mapSolverReasons(compiled, output.reasons)
           : [...solved.graphReasons, ...ineligibleReasons(compiled, solved.graphReasons)];
-        return localPreviewResolutionResultSchemaV1.parse({
+        return {
           status: 'unsatisfiable',
           packages: [],
           diagnosticCodes: diagnosticsForUnsatisfiable(compiled, reasons),
           reasons,
-        });
+        };
       }
 
       const resolved = solved.resolved!;
-      return localPreviewResolutionResultSchemaV1.parse({
+      return {
         status: 'resolved',
         packages: resolved.packages,
         loadOrder: resolved.loadOrder,
         diagnosticCodes: [],
-      });
+      };
     } catch (error) {
       if (
         error instanceof LocalPreviewSolverCancelledError

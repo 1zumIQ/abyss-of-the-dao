@@ -77,26 +77,7 @@ function assertFormat(admitted: boolean, message: string): Effect.Effect<void, S
   return admitted ? Effect.void : Effect.fail(new SearchResourceUnavailableError('provider-failed', message));
 }
 
-function providerCacheKey(
-  namespace: string,
-  identity: SearchArtifactIdentity,
-  revision: `sha256:${string}`,
-): string {
-  return `${namespace}:${identity.sourceVersion}:${revision}:${identity.scope}`;
-}
-
-const providerCache = new Map<string, { provider: ArtifactSearchProvider; keys: ReadonlySet<string> }>();
-
-export function getArtifactSearchProvider({
-  cacheNamespace,
-  identity,
-  expectedKeys: expectedKeysInput,
-  revision,
-  resources,
-  policy,
-  onDegrade,
-}: Readonly<{
-  cacheNamespace: 'browser' | 'server';
+type ArtifactSearchProviderOptions = Readonly<{
   identity: SearchArtifactIdentity;
   expectedKeys: readonly string[];
   revision: `sha256:${string}`;
@@ -104,19 +85,27 @@ export function getArtifactSearchProvider({
   policy: SearchArtifactPolicy;
   /** Hears why a scope is searched by substring instead of its index, once per loaded provider. */
   onDegrade?(error: unknown): void;
-}>): ArtifactSearchProvider {
-  const cacheKey = providerCacheKey(cacheNamespace, identity, revision);
+  /** Hears that a load failed, so a cache can drop the provider. */
+  forget?(): void;
+}>;
+
+/**
+ * A provider that loads its resources on the first search. The loads belong to
+ * whoever starts them, so a server request shares it only once it has settled.
+ */
+export function createArtifactSearchProvider({
+  identity,
+  expectedKeys: expectedKeysInput,
+  revision,
+  resources,
+  policy,
+  onDegrade,
+  forget,
+}: ArtifactSearchProviderOptions): ArtifactSearchProvider {
   const expectedKeys = new Set(expectedKeysInput);
   if (expectedKeys.size !== expectedKeysInput.length) {
     throw new TypeError('Catalog search expected keys must be unique');
   }
-  const cached = providerCache.get(cacheKey);
-  if (cached?.keys.size === expectedKeys.size && expectedKeysInput.every((key) => cached.keys.has(key))) {
-    return cached.provider;
-  }
-  const forget = () => {
-    if (providerCache.get(cacheKey)?.provider === provider) providerCache.delete(cacheKey);
-  };
   const ensureManifest = sharedSearchLoad(() => Effect.gen(function* () {
     const manifest = yield* portStep(() => resources.loadManifest());
     if (manifest.data.sourceVersion !== identity.sourceVersion || manifest.data.searchRevision !== revision) {
@@ -127,7 +116,7 @@ export function getArtifactSearchProvider({
   function leaf(scope: string, keys: ReadonlySet<string>): ArtifactSearchProvider {
     return createArtifactLeaf(scope, keys, ensureManifest, resources, policy, forget, onDegrade);
   }
-  const provider = policy.documentScope ? createPartitionedProvider(() => Effect.gen(function* () {
+  return policy.documentScope ? createPartitionedProvider(() => Effect.gen(function* () {
     const manifest = yield* Fiber.join(ensureManifest());
     const parts = searchShardPrefixes(identity.scope, Object.keys(manifest.data.scopes));
     if (parts.length === 0) return yield* Effect.fail(new SearchResourceUnavailableError('provider-failed', 'Missing search scope'));
@@ -147,14 +136,40 @@ export function getArtifactSearchProvider({
     }), { concurrency: 'unbounded', discard: true });
     return Array.from(buckets, ([prefix, keys]) => leaf(searchShardName(identity.scope, prefix), keys));
   }), forget) : leaf(identity.scope, expectedKeys);
-  providerCache.set(cacheKey, { provider, keys: expectedKeys });
+}
+
+/** A cached provider, usable again only for the document keys it was verified against. */
+export type CachedArtifactSearchProvider = Readonly<{ provider: ArtifactSearchProvider; keys: ReadonlySet<string> }>;
+
+export function artifactSearchCacheKey(identity: SearchArtifactIdentity, revision: `sha256:${string}`): string {
+  return `${identity.sourceVersion}:${revision}:${identity.scope}`;
+}
+
+export function answersExpectedKeys(cached: CachedArtifactSearchProvider, expectedKeys: readonly string[]): boolean {
+  return cached.keys.size === expectedKeys.length && expectedKeys.every((key) => cached.keys.has(key));
+}
+
+const browserProviders = new Map<string, CachedArtifactSearchProvider>();
+
+/** The page's one provider of these resources, its loads in flight included. */
+export function getArtifactSearchProvider(options: Omit<ArtifactSearchProviderOptions, 'forget'>): ArtifactSearchProvider {
+  const cacheKey = artifactSearchCacheKey(options.identity, options.revision);
+  const cached = browserProviders.get(cacheKey);
+  if (cached && answersExpectedKeys(cached, options.expectedKeys)) return cached.provider;
+  const provider = createArtifactSearchProvider({
+    ...options,
+    forget: () => {
+      if (browserProviders.get(cacheKey)?.provider === provider) browserProviders.delete(cacheKey);
+    },
+  });
+  browserProviders.set(cacheKey, { provider, keys: new Set(options.expectedKeys) });
   return provider;
 }
 
 /** Keep one query lifecycle across shards. Each leaf owns its verified Orama/substring fallback. */
 function createPartitionedProvider(
   load: () => Effect.Effect<ArtifactSearchProvider[], unknown>,
-  forget: () => void,
+  forget: (() => void) | undefined,
 ): ArtifactSearchProvider {
   const leaves = sharedSearchLoad(load, forget);
   return {
@@ -220,7 +235,7 @@ function createArtifactLeaf(
   ensureManifest: () => Fiber.Fiber<CatalogSearchManifest, unknown>,
   resources: VerifiedSearchArtifacts,
   policy: SearchArtifactPolicy,
-  forget: () => void,
+  forget: (() => void) | undefined,
   onDegrade: ((error: unknown) => void) | undefined,
 ): ArtifactSearchProvider {
   const primary = createOramaSearchProvider({
@@ -275,10 +290,6 @@ function createArtifactLeaf(
   return createFallbackSearchProvider({ primary, fallback, onDegrade });
 }
 
-export function resetArtifactSearchProvider(
-  cacheNamespace: 'browser' | 'server',
-  identity: SearchArtifactIdentity,
-  revision: `sha256:${string}`,
-): void {
-  providerCache.delete(providerCacheKey(cacheNamespace, identity, revision));
+export function resetArtifactSearchProvider(identity: SearchArtifactIdentity, revision: `sha256:${string}`): void {
+  browserProviders.delete(artifactSearchCacheKey(identity, revision));
 }

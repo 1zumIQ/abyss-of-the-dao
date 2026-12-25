@@ -2,7 +2,7 @@
 
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { noteWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';

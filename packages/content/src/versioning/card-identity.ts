@@ -1,7 +1,7 @@
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
 import semver from 'semver';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const CARD_SOURCE_NAME_MAX_LENGTH = 256;
 

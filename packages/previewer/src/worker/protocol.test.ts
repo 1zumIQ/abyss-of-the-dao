@@ -10,21 +10,22 @@ import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
 } from '@daoyuan/domain/registry/authority';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
-import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
+import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/empty-projection';
+import { previewViewStateSchema } from '@daoyuan/previewer/testing/workshop-preview-context';
 
 import {
   decodeWorkshopPreviewWorkerRequest,
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
-  workshopPreviewWorkerViewStateSchema,
+  workshopPreviewWorkerViewStateHeaderSchema,
 } from './protocol';
 import {
   projectWorkshopWorkerException,
   restoreWorkshopWorkerException,
 } from './worker-exception';
 
-const emptyState = workshopPreviewWorkerViewStateSchema.parse({
+const emptyState = previewViewStateSchema.parse({
   analysis: {
     status: 'no-verdict',
     verdict: null,
@@ -67,7 +68,7 @@ describe('Workshop preview Worker message protocol', () => {
     );
     expect(decodeWorkshopPreviewWorkerRequest(request)).toEqual(request);
     expect(decodeWorkshopPreviewWorkerResponse(response)).toEqual(response);
-    expect(() => workshopPreviewWorkerViewStateSchema.parse({
+    expect(() => workshopPreviewWorkerViewStateHeaderSchema.parse({
       ...emptyState,
       analysis: {
         status: 'no-verdict',
@@ -369,7 +370,7 @@ describe('Workshop preview Worker message protocol', () => {
       sessionRevision: 10,
       actionId: 'repair_dependencies',
     });
-    const state = workshopPreviewWorkerViewStateSchema.parse({
+    const state = previewViewStateSchema.parse({
       ...emptyState,
       analysis: {
         status: 'verdict',
@@ -475,7 +476,7 @@ describe('Workshop preview Worker message protocol', () => {
     expect(() => decodeWorkshopPreviewWorkerRequest(data)).toThrow();
   });
 
-  it('allowlists the React DTO and strips private-shaped additions recursively', () => {
+  it('strips private-shaped additions around the projection, which the Worker already stripped', () => {
     const decoded = decodeWorkshopPreviewWorkerResponse({
       kind: 'state',
       sessionRevision: 3,
@@ -490,14 +491,6 @@ describe('Workshop preview Worker message protocol', () => {
           coreVersion: null,
           sourceName: 'PRIVATE_SOURCE_NAME',
         },
-        projection: {
-          ...emptyState.projection,
-          privateCandidate: 'PRIVATE_CANDIDATE',
-          graph: {
-            ...emptyState.projection.graph,
-            privateBody: 'PRIVATE_BODY',
-          },
-        },
       },
     });
 
@@ -506,5 +499,11 @@ describe('Workshop preview Worker message protocol', () => {
     expect(serialized).not.toContain('cardName');
     expect(serialized).not.toContain('localHash');
     expect(serialized).not.toContain('sourceName');
+    // Parsed once in the Worker, the projection reaches the page as it was sent.
+    if (decoded.kind !== 'state') throw new TypeError('Expected a state');
+    expect(decoded.state.projection).toBe(emptyState.projection);
+    expect(() => decodeWorkshopPreviewWorkerResponse({
+      kind: 'state', sessionRevision: 3, actionId: 'missing', state: { ...emptyState, projection: undefined },
+    })).toThrow();
   });
 });

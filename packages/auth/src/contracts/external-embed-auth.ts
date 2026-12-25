@@ -1,6 +1,6 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { canonicalIsoTimestampSchema } from '@daoyuan/schema/text';
-import { z } from 'zod';
+import * as z from 'zod';
 import { isWorkshopPath } from './discord-navigation';
 import { daoyuanWikiLegalVersionSchema } from './legal';
 

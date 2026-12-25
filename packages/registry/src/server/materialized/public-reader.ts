@@ -56,6 +56,7 @@ import {
   type MaterializedRegistryReadError,
   type MaterializedRegistryReader,
   type MaterializedRegistrySnapshot,
+  type MaterializedReleaseDocumentEvidence,
 } from './registry-reader';
 
 type PackageInput = Readonly<{ packageId: string }>;
@@ -92,6 +93,7 @@ type VerifiedRelease = Readonly<{
 type MaterializedRegistryPublicReaderOptions = Readonly<{
   loadSnapshot: MaterializedRegistryReader;
   fetchReleaseDocumentBytes: MaterializedReleaseDocumentByteFetcher;
+  releaseDocuments: MaterializedReleaseDocumentEvidence;
 }>;
 
 function projectOverview(
@@ -212,7 +214,9 @@ export function createMaterializedRegistryPublicReader(
   const currentSnapshot = portStep(() => options.loadSnapshot(), declareSnapshotReadFailure);
   const currentQuery = Effect.map(currentSnapshot, createMaterializedRegistryQuery);
   const releaseDocument = (snapshot: MaterializedRegistrySnapshot, packageId: string, version: string) => (
-    readVerifiedMaterializedReleaseDocument(snapshot, packageId, version, options.fetchReleaseDocumentBytes)
+    readVerifiedMaterializedReleaseDocument(
+      snapshot, packageId, version, options.fetchReleaseDocumentBytes, 'listed', options.releaseDocuments,
+    )
   );
 
   const verifiedRelease = Effect.fn('registry.materialized.public-release')(function* (

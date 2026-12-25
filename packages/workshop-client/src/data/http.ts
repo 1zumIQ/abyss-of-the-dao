@@ -3,7 +3,7 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { requestFailureStage, type RequestFailureReason, type RequestFailureStage } from '@daoyuan/monitoring/request-failure';
 import type { RequestLifetimeFacts } from '@daoyuan/monitoring/request-lifetime';
 import { noteWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   exchangeWorkshopJson,

@@ -908,9 +908,9 @@ function createHarness(options: Readonly<{
       loadPublishedCardManifest('5.1.0'),
       loadPublishedCardManifest('5.2.0'),
     ]),
-    deferCleanupOutbox: (outboxId) => {
+    deferCleanupOutbox: (outboxIds) => {
       if (transactionActive) throw new Error('Cleanup Outbox deferred before commit');
-      deferredCleanupOutboxIds.push(outboxId);
+      deferredCleanupOutboxIds.push(...outboxIds);
     },
     generateId: () => generatedIds[generatedIdIndex++]!,
     now: () => NOW,

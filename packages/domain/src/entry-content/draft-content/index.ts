@@ -2,7 +2,7 @@ import { imageCommentSchema, imageNameSchema, imageSchemaV2 } from '@daoyuan/con
 import { assetIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { workshopEntryTextSchema } from '@daoyuan/domain/dymod/content-text';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   regexEntrySchemaV1,

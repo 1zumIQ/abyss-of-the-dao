@@ -1,17 +1,15 @@
-'use client';
-
 import { getDaoyuanWikiLegalDocument } from '@daoyuan/auth/contracts';
-import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { translate, type Locale } from '@daoyuan/i18n/core';
 import { LegalDocument } from './LegalDocument';
 import { disclaimerMessages } from './disclaimer-messages';
 
-export function DisclaimerContent() {
-  const { locale } = useLocale();
-  const t = useTranslations(disclaimerMessages);
+export function DisclaimerContent({ locale }: { locale: Locale }) {
+  const t = (key: keyof typeof disclaimerMessages.en) => translate(disclaimerMessages, locale, key);
   const { contactEmail, operatorName } = getDaoyuanWikiLegalDocument(locale);
 
   return (
     <LegalDocument
+      locale={locale}
       summary={t('summary')}
     >
       <section className="c-legal-notice">

@@ -6,7 +6,7 @@ import { fortuneCatalogSchema } from '@daoyuan/content/fortune/domain/contracts'
 import { loreIndexEntrySchema, loreRecordSchema, loreStatsSchema } from '@daoyuan/content/lore/domain/contracts';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { canonicalIsoTimestampSchema } from '@daoyuan/schema/text';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const DATASET_INDEX_SCHEMA_VERSION = 3 as const;
 export const DATASET_CHARACTER_SCHEMA_VERSION = 5 as const;

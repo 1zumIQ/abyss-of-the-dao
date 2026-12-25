@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { PublicationPersistenceFailureCode } from '@daoyuan/publication/server/persistence';
 

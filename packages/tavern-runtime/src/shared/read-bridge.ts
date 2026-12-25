@@ -9,7 +9,7 @@ import {
 import { boundedIdentifierSchema } from '@daoyuan/domain/tavern/host-primitives';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS,

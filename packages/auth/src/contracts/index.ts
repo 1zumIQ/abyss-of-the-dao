@@ -1,5 +1,5 @@
 import { isWellFormedUnicode } from '@daoyuan/schema/text';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export {
   AUTH_BROWSER_SCHEMA_VERSION,
@@ -127,11 +127,6 @@ export const discordPublicDisplayNameSchema = z.string()
     }
   });
 
-export const authPrincipalSchema = z.strictObject({
-  provider: z.literal('discord'),
-  subject: discordSubjectSchema,
-});
-
 export const authIdentitySnapshotSchema = z.strictObject({
   username: discordUsernameSchema,
   displayName: discordDisplayNameSchema,
@@ -168,16 +163,12 @@ export function deriveDiscordPublicDisplayName(
   return discordPublicDisplayNameProjectionSchema.parse(identitySnapshot);
 }
 
-/** NumericDate from the authenticated session's protected JWT `iat` claim. */
-const authSessionIssuedAtSchema = z.number().int().nonnegative().max(253_402_300_799);
-
-export const verifiedAuthSessionSchema = z.strictObject({
-  principal: authPrincipalSchema,
-  identitySnapshot: authIdentitySnapshotSchema,
-  issuedAt: authSessionIssuedAtSchema,
-});
-
-export type AuthPrincipal = z.infer<typeof authPrincipalSchema>;
+export type AuthPrincipal = Readonly<{ provider: 'discord'; subject: DiscordIdentity['id'] }>;
 export type AuthIdentitySnapshot = z.infer<typeof authIdentitySnapshotSchema>;
 export type DiscordPublicDisplayName = z.infer<typeof discordPublicDisplayNameSchema>;
-export type VerifiedAuthSession = z.infer<typeof verifiedAuthSessionSchema>;
+export type VerifiedAuthSession = Readonly<{
+  principal: AuthPrincipal;
+  identitySnapshot: AuthIdentitySnapshot;
+  /** NumericDate from the authenticated session's protected JWT `iat` claim. */
+  issuedAt: number;
+}>;

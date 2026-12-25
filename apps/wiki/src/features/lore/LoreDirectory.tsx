@@ -12,7 +12,6 @@ import {
   type MobileShellMenuItem,
 } from '@daoyuan/ui/mobile-shell';
 import { DocumentLink } from '@daoyuan/ui/document-link';
-import { DrawerClose } from '@daoyuan/ui/drawer';
 import { FilterSheet } from '@daoyuan/ui/filter-sheet';
 import { Button } from '@daoyuan/ui/button';
 import { LoreDirectoryBrowser } from './LoreDirectoryBrowser';
@@ -176,7 +175,7 @@ export function LoreMobileControls({
         }}
         footer={<>
           <Button variant="outline" disabled={!canResetFilters} onClick={resetFilters}>{t('resetFilters')}</Button>
-          <DrawerClose asChild><Button>{t('done')}</Button></DrawerClose>
+          <Button onClick={() => setDirectoryOpen(false)}>{t('done')}</Button>
         </>}
       >
         <div className="c-lore-browser-frame" onClickCapture={(event) => {

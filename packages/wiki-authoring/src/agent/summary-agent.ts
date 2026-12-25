@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { tool } from 'ai';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { AttemptAgent, type AttemptAgentDelivery } from '@daoyuan/agent-runtime/attempt-agent';
 import type { AgentModelEnv } from '@daoyuan/agent-runtime/model-access';

@@ -13,7 +13,8 @@ import { portraitStorageCodec } from '@/features/preferences/preference-storage-
 import { GalleryClient } from "./GalleryClient";
 import type { CatalogSearchState } from '@/shared/search/use-catalog-search';
 import { ModalInteractionProvider, useModalInteractionSelector } from '@/features/modal/navigation/ModalInteractionProvider';
-import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
+import { RouteModalCoordinatorStateProvider } from '@/features/modal/navigation/RouteModalCoordinator';
+import { RouteModalOpeningView } from '@/features/modal/RouteModalOpeningView';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { ApplauseStore } from '@daoyuan/applause/client/store';
 import { ApplauseProvider } from '@daoyuan/applause/client/provider';
@@ -383,7 +384,7 @@ function renderGallery(
             characterSequenceEntries: [],
           }}
         >
-          <RouteModalCoordinatorProvider>
+          <RouteModalCoordinatorStateProvider>
             <CatalogSearchSessionProvider session={BUILTIN_SEARCH_SESSION}>
               <GalleryClient
                 initialData={initialData}
@@ -391,7 +392,8 @@ function renderGallery(
               />
             </CatalogSearchSessionProvider>
             <ModalSequenceProbe />
-          </RouteModalCoordinatorProvider>
+            <RouteModalOpeningView />
+          </RouteModalCoordinatorStateProvider>
         </ModalInteractionProvider>
       </UserPreferencesProvider>
     </MobileShell>

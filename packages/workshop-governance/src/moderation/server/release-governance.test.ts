@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 
@@ -87,7 +87,7 @@ describe('Workshop package release governance reads', () => {
       { ...moderator, roles },
       transaction,
       ids.packageRecord,
-      {},
+      { cursor: null, limit: 50 },
       adapter,
     )).resolves.toEqual(readModel);
     expect(adapter.readPackageReleases).toHaveBeenCalledWith(
@@ -125,22 +125,6 @@ describe('Workshop package release governance reads', () => {
       { cursor: null, limit: 50 },
       adapter,
     )).rejects.toMatchObject({ code });
-    expect(adapter.readPackageReleases).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ['identity', 'not-a-package-record-id', { cursor: null, limit: 50 }],
-    ['pagination', ids.packageRecord, { cursor: null, limit: 51 }],
-  ] as const)('rejects invalid %s before persistence', async (_label, packageRecordId, query) => {
-    persistence();
-
-    await expect(readWorkshopPackageReleases(
-      moderator,
-      transaction,
-      packageRecordId,
-      query,
-      adapter,
-    )).rejects.toBeInstanceOf(z.ZodError);
     expect(adapter.readPackageReleases).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import type { CloudflareAccountCredentials, Target } from '@daoyuan/cli/target';
 import type { CloudflareWafSyncDependencies, CloudflareWafSyncOptions } from '@daoyuan/cloudflare-waf/sync';
 

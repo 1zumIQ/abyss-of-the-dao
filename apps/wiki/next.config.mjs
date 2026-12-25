@@ -6,7 +6,7 @@ import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import {
   createPublicMetadataDiscoveryHeaderRules,
 } from '#publishing/public-discovery-cache';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 const monorepoRoot = resolve(projectRoot, '../..');
@@ -120,7 +120,7 @@ const nextConfig = {
   outputFileTracingRoot: monorepoRoot,
   compiler: {
     // Only the entrance styles precede the cacheable application stylesheet.
-    defineServer: { 'process.env.DAOYUAN_APP_ENTRANCE_CSS': appEntranceCss },
+    defineServer: { 'process.env.NEXT_PUBLIC_DAOYUAN_APP_ENTRANCE_CSS': appEntranceCss },
     define: {
       'process.env.NEXT_PUBLIC_DAOYUAN_WIKI_ENVIRONMENT': process.env.DAOYUAN_ENVIRONMENT ?? 'unknown',
     },

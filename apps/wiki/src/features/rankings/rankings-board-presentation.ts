@@ -5,10 +5,12 @@ import type { CharacterRecord } from '@daoyuan/content/character/domain/contract
 import { characterPath } from '@daoyuan/content/character/routes';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 
-import type { ApplauseRankingsBoardData, RankingsBoardPresentationEntry } from '@/features/rankings/rankings-presentation';
 import {
-  toWikiPortraitSource,
-} from '@/shared/character/portrait';
+  PODIUM_SIZE,
+  type ApplauseRankingsBoardData,
+  type RankingsBoardPresentationEntry,
+} from '@/features/rankings/rankings-presentation';
+import { toWikiAvatarSource, toWikiPortraitSource } from '@/shared/character/portrait';
 import type { CatalogReader } from '@/shared/catalog/reader';
 import { isWikiDatasetUnavailableError } from '@/platform/catalog/unavailable';
 import * as Effect from 'effect/Effect';
@@ -50,13 +52,11 @@ export function createBoardPresentation(catalog: Pick<CatalogReader, 'getVersion
       .filter(({ count }) => count > 0)
       .map((entry, index) => {
         const character = characters?.get(entry.characterId);
-        const portrait = character
-          ? toWikiPortraitSource(
-            (weeklyPortraitTag
-              ? character.images?.find((image) => image.tags.includes(weeklyPortraitTag))
-              : undefined) ?? characterPrimaryPortraitFor(character),
-          )
-          : undefined;
+        const portrait = character && (
+          (weeklyPortraitTag
+            ? character.images?.find((image) => image.tags.includes(weeklyPortraitTag))
+            : undefined) ?? characterPrimaryPortraitFor(character)
+        );
         return {
           rank: index + 1,
           characterId: entry.characterId,
@@ -64,7 +64,7 @@ export function createBoardPresentation(catalog: Pick<CatalogReader, 'getVersion
           count: entry.count,
           formattedCount: countFormatter.format(entry.count),
           href: characterPath(DEFAULT_VERSION_KEY, entry.name),
-          ...(portrait ? { portrait } : {}),
+          ...(portrait ? { portrait: index < PODIUM_SIZE ? toWikiPortraitSource(portrait) : toWikiAvatarSource(portrait) } : {}),
           ...(character?.affiliation ? { affiliation: character.affiliation } : {}),
         };
       });

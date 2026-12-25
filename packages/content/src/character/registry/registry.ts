@@ -1,5 +1,5 @@
 import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 import sourceRegistryJson from './character-registry.json' with { type: 'json' };
 
 export const APPLAUSE_CHARACTER_REGISTRY_SCHEMA_VERSION = 2 as const;

@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ComponentProps, ReactNode } from 'react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
@@ -79,6 +80,8 @@ vi.mock('next/navigation', () => ({
 
 /** The pinned Registry client is the network boundary; each case scripts its answers. */
 const registryQuery = vi.fn();
+/** What the ready session reads from its Index at once for a scope. */
+const registryCollection = vi.fn<WorkshopConsumerRegistryContextValue['consumerRegistry']['collection']>();
 const registryRetry = vi.fn<() => Promise<boolean>>();
 let registry: WorkshopConsumerRegistryContextValue;
 /** Download counts the Workshop count API serves; unlisted packages count zero. */
@@ -139,7 +142,6 @@ function directoryResult(page: ConsumerDirectoryPageV1) {
   return { kind: 'directory', projection: page };
 }
 
-type CursorQuery = Readonly<{ query: { data: { cursor: string | null } } }>;
 type TypeQuery = Readonly<{ query: { data?: { type?: string } } }>;
 
 const contentTitles = () => within(screen.getByRole('region', { name: t('public_content') }))
@@ -235,12 +237,13 @@ beforeEach(() => {
   installSynchronousAnimationFrame();
   mockedNavigation.pathname = '/workshop';
   registryQuery.mockReset();
+  registryCollection.mockReset();
   registryRetry.mockReset().mockResolvedValue(true);
   registry = {
     status: 'ready',
     failureReason: null,
     registrySnapshotSource: 'current',
-    consumerRegistry: { query: registryQuery },
+    consumerRegistry: { query: registryQuery, collection: registryCollection, packageCover: () => null },
     releaseContent: {
       matchesEntries: vi.fn(),
       open: vi.fn().mockResolvedValue(emptyReleaseContent),
@@ -248,7 +251,6 @@ beforeEach(() => {
     },
     retry: registryRetry,
     copyPinnedBytesForPreview: vi.fn(),
-    cardManifest: vi.fn(),
   };
   downloadCounts = new Map();
   vi.stubGlobal('fetch', vi.fn(serveDownloadCounts));
@@ -315,7 +317,7 @@ describe('publisher collection', () => {
   const publisherId = `pub_v1_${'d'.repeat(32)}`;
   const publisher = { publisherId, currentDisplayName: 'Scoped Author', currentAvatarUrl: null };
 
-  /** A two-page author collection whose Registry answers only queries scoped to that author. */
+  /** An author collection of two whose Registry answers only reads scoped to that author. */
   async function renderScopedPublisher(actions = noConsumerActions) {
     const alpha = directoryPage(`mod:${publisherId}.alpha`, 'Alpha Story', '1.0.0');
     const beta = directoryPage(`mod:${publisherId}.beta`, 'Beta Character', '1.0.0');
@@ -323,11 +325,13 @@ describe('publisher collection', () => {
     beta.items[0] = { ...beta.items[0], type: 'mod', publisher,
       latestRelease: { ...beta.items[0].latestRelease, tags: ['character'] } };
     const first = { ...alpha, nextCursor: 'publisher_next' };
-    registryQuery.mockImplementation((input: CursorQuery & { kind: string; publisherId?: string }) => {
+    registryQuery.mockImplementation((input: { kind: string; publisherId?: string }) => {
       if (input.kind !== 'publisher' || input.publisherId !== publisherId) return Promise.reject(new Error('Wrong scope'));
-      return Promise.resolve({ kind: 'publisher', projection: {
-        publisher, packages: input.query.data.cursor === 'publisher_next' ? beta : first,
-      } });
+      return Promise.resolve({ kind: 'publisher', projection: { publisher, packages: first } });
+    });
+    registryCollection.mockImplementation((scope) => {
+      if (!('publisherId' in scope) || scope.publisherId !== publisherId) throw new Error('Wrong scope');
+      return [...alpha.items, ...beta.items];
     });
     downloadCounts = new Map([[alpha.items[0].packageId, 1], [beta.items[0].packageId, 10]]);
     renderPage(<ConsumerRegistryActionsContext.Provider value={actions}>
@@ -338,7 +342,7 @@ describe('publisher collection', () => {
     await screen.findByRole('heading', { name: 'Beta Character' });
   }
 
-  it('walks the whole author collection under the shared random default order', async () => {
+  it('lists the whole author collection under the shared random default order', async () => {
     await renderScopedPublisher();
 
     expect(screen.getByRole('heading', { name: 'Scoped Author' })).toBeInTheDocument();
@@ -531,54 +535,63 @@ describe('consumer directory filters', () => {
   });
 });
 
-describe('consumer directory collection walk', () => {
-  /** A two-page Story collection whose second page stays pending until the case delivers it. */
-  async function renderPendingWalk() {
-    const first = { ...directoryPage('dlc:daoyuan.first', 'First Page', '1.0.0'), nextCursor: 'page_two' };
-    const second = directoryPage('dlc:daoyuan.second', 'Second Page', '1.0.0');
+describe('consumer directory collection', () => {
+  const first = { ...directoryPage('dlc:daoyuan.first', 'First Page', '1.0.0'), nextCursor: 'page_two' };
+  const second = directoryPage('dlc:daoyuan.second', 'Second Page', '1.0.0');
+  const page = <ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} />;
+
+  /** A prerendered first page of a two-page catalog whose Registry is still loading until the case readies it. */
+  async function renderLoadingRegistry() {
     downloadCounts = new Map([['dlc:daoyuan.first', 1], ['dlc:daoyuan.second', 9]]);
-    let resolveNext: ((value: unknown) => void) | undefined;
-    registryQuery.mockImplementation((input: CursorQuery) => (
-      input.query.data.cursor === 'page_two'
-        ? new Promise((resolve) => { resolveNext = resolve; })
-        : Promise.resolve(directoryResult(first))
-    ));
-    renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} />,
-      { searchParams: '?tag=story', hasMemory: true, resetUrlUpdateQueueOnMount: false });
+    registryQuery.mockResolvedValue(directoryResult(first));
+    registryCollection.mockReturnValue([...first.items, ...second.items]);
+    registry = { ...registry, status: 'loading', registrySnapshotSource: null };
+    const adapter: AdapterProps = { hasMemory: true, resetUrlUpdateQueueOnMount: false };
+    const view = renderPage(page, adapter);
     await screen.findByRole('heading', { name: /^First Page/, hidden: true });
-    await waitFor(() => expect(resolveNext).toBeTypeOf('function'));
     return {
-      completeWalk: async () => {
-        await act(async () => resolveNext?.(directoryResult(second)));
+      loadRegistry: async () => {
+        registry = { ...registry, status: 'ready', registrySnapshotSource: 'current' };
+        view.rerender(<NuqsTestingAdapter {...adapter}>{page}</NuqsTestingAdapter>);
         await screen.findByRole('heading', { name: /^Second Page/ });
       },
     };
   }
 
-  it('holds the partial collection behind the sorting reveal while the walk continues', async () => {
-    await renderPendingWalk();
+  it('holds the first page behind the sorting reveal while the Registry loads', async () => {
+    await renderLoadingRegistry();
 
     // Random ordering requires the full set; later additions would otherwise reorder visible entries.
     expect(screen.getByText(t('arranging_directory_content'))).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /^First Page/, hidden: true })).not.toBeVisible();
   });
 
-  it('keeps filter and sort controls interactive while the walk continues', async () => {
-    await renderPendingWalk();
+  it('keeps filter and sort controls interactive while the Registry loads', async () => {
+    await renderLoadingRegistry();
 
-    expect(directoryFilters().getByRole('radio', { name: tagLabel('story') })).toBeChecked();
+    expect(directoryFilters().getByRole('radio', { name: t('all_themes') })).toBeChecked();
     expect(screen.getByRole('radio', { name: t('random_sort') })).toBeChecked();
     expect(screen.getByRole('radio', { name: t('sort_by_downloads') })).toBeDisabled();
   });
 
-  it('reveals the whole collection once the walk completes', async () => {
-    const walk = await renderPendingWalk();
+  it('reveals the whole collection once the Registry is ready', async () => {
+    const directory = await renderLoadingRegistry();
 
-    await walk.completeWalk();
+    await directory.loadRegistry();
 
     expect(screen.getByRole('heading', { name: /^First Page/ })).toBeVisible();
     // Each item shares the page random total order, without preserving Registry order.
     expect(contentTitles().slice().sort()).toEqual(['First Page', 'Second Page']);
+  });
+
+  it('reads the collection of the selected theme', async () => {
+    registryQuery.mockResolvedValue(directoryResult(first));
+    registryCollection.mockReturnValue([...first.items, ...second.items]);
+    renderPage(page, { searchParams: '?tag=story', hasMemory: true });
+
+    await screen.findByRole('heading', { name: /^Second Page/ });
+
+    expect(registryCollection).toHaveBeenCalledWith({ type: 'all', tag: 'story' });
     expect(directoryFilters().getByRole('radio', { name: tagLabel('story') })).toBeChecked();
   });
 
@@ -586,8 +599,8 @@ describe('consumer directory collection walk', () => {
     [t('sort_by_downloads'), ['Second Page', 'First Page']],
     [t('sort_by_publication_date'), ['First Page', 'Second Page']],
   ])('orders the complete collection when %s is chosen', async (sortName, expected) => {
-    const walk = await renderPendingWalk();
-    await walk.completeWalk();
+    const directory = await renderLoadingRegistry();
+    await directory.loadRegistry();
 
     await selectSort(sortName);
 
@@ -613,32 +626,30 @@ describe('consumer directory collection walk', () => {
     expect(lastSearchParams()?.has('cursor')).toBe(false);
   });
 
-  /** A first page whose continuation fails until the case lets it through. */
-  async function renderFailedContinuation() {
-    const first = { ...directoryPage('dlc:daoyuan.first', 'First Page', '1.0.0'), nextCursor: 'page_two' };
-    const second = directoryPage('dlc:daoyuan.second', 'Second Page', '1.0.0');
-    const continuation = { available: false };
-    registryQuery.mockImplementation((input: CursorQuery) => {
-      if (input.query.data.cursor !== 'page_two') return Promise.resolve(directoryResult(first));
-      return continuation.available ? Promise.resolve(directoryResult(second))
-        : Promise.reject(registryQueryFailure());
+  /** A first page whose collection cannot be read until the case lets it through. */
+  async function renderFailedCollection() {
+    const collection = { available: false };
+    registryQuery.mockResolvedValue(directoryResult(first));
+    registryCollection.mockImplementation(() => {
+      if (!collection.available) throw registryQueryFailure();
+      return [...first.items, ...second.items];
     });
-    renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} />);
+    renderPage(page);
     await screen.findByRole('button', { name: t('retry_loading') });
-    return continuation;
+    return collection;
   }
 
-  it('keeps the first page readable after a continuation fails', async () => {
-    await renderFailedContinuation();
+  it('keeps the first page readable when the rest cannot be read', async () => {
+    await renderFailedCollection();
 
     expect(screen.getByRole('alert')).toHaveTextContent(t('remaining_content_temporarily_unavailable'));
     expect(screen.getByRole('heading', { name: 'First Page' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: t('sort_by_downloads') })).toBeDisabled();
   });
 
-  it('retries a failed continuation without duplicating the first page', async () => {
-    const continuation = await renderFailedContinuation();
-    continuation.available = true;
+  it('retries a failed read without duplicating the first page', async () => {
+    const collection = await renderFailedCollection();
+    collection.available = true;
 
     fireEvent.click(screen.getByRole('button', { name: t('retry_loading') }));
 
@@ -725,6 +736,24 @@ describe('pinned not-found recovery', () => {
     renderPage(<ConsumerNotFoundRecovery />);
 
     expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
+  });
+});
+
+describe('server-rendered cover', () => {
+  const initialCover = {
+    url: 'https://content.example.test/packages/recovery/cover.webp',
+    width: 600,
+    height: 800,
+    blurDataURL: 'data:image/webp;base64,AAAA',
+  };
+
+  it.each([
+    ['package', <ConsumerPackagePage key="package" initialProjection={packageProjection} initialCover={initialCover} packageId={detailPackageId} />],
+    ['release', <ConsumerExactReleasePage key="release" initialProjection={exactProjection} initialCover={initialCover} packageId={detailPackageId} version="2.0.0" />],
+  ])('is in the first HTML of the %s page, before any Registry is loaded', (_, page) => {
+    registry = { ...registry, status: 'loading', registrySnapshotSource: null };
+
+    expect(renderToString(<Providers>{page}</Providers>)).toContain(initialCover.url);
   });
 });
 

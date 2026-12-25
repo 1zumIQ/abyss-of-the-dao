@@ -4,6 +4,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { renderWithNotificationOwner as render } from '@daoyuan/notifications/testing/notification-owner';
 import type { ReactNode } from 'react';
 
+import { RankingsSearchMode, RankingsVersionControl } from './RankingsHeaderControls';
 import { WikiRouteHeader } from './WikiRouteHeader';
 
 const mockUsePathname = vi.fn(() => '/v51');
@@ -26,6 +27,11 @@ vi.mock('next/link', async () => {
     useLinkStatus: () => ({ pending: false }),
   };
 });
+
+function renderRankingsHeader() {
+  mockUsePathname.mockReturnValue('/applause/rankings/weekly/2026-W46');
+  render(<WikiRouteHeader version="v51" section="rankings" versionControl={<RankingsVersionControl />} searchLead={<RankingsSearchMode />} />);
+}
 
 function topbar(): HTMLElement {
   return screen.getByRole('banner');
@@ -62,8 +68,7 @@ describe('WikiRouteHeader leading slot and rankings view', () => {
   });
 
   it('keeps the gallery bar in the rankings view: Back, the section menu and the trophy on', () => {
-    mockUsePathname.mockReturnValue('/applause/rankings/weekly/2026-W46');
-    render(<WikiRouteHeader version="v51" section="rankings" />);
+    renderRankingsHeader();
 
     expect(within(topbar()).getByRole('link', { name: 'Back to characters' })).toHaveAttribute('href', '/v51');
     expect(within(topbar()).queryByRole('link', { name: 'Back to WIKI home' })).not.toBeInTheDocument();
@@ -81,5 +86,14 @@ describe('WikiRouteHeader leading slot and rankings view', () => {
     fireEvent.click(within(topbar()).getByRole('button', { name: 'Switch section: Character list' }));
     expect(screen.getByRole('link', { name: 'Character list', current: 'page' })).toHaveAttribute('href', '/v51');
     expect(screen.getAllByRole('link', { name: 'Rankings' })).toEqual([trophy]);
+  });
+
+  it('submits the search mode chosen in the rankings view', () => {
+    renderRankingsHeader();
+    const search = within(topbar()).getByRole<HTMLFormElement>('search');
+    expect(new FormData(search).has('searchMode')).toBe(false);
+
+    fireEvent.click(within(search).getByRole('button', { name: /Keywords/ }));
+    expect(new FormData(search).get('searchMode')).toBe('fulltext');
   });
 });

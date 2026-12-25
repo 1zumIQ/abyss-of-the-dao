@@ -6,7 +6,7 @@ import {
   sign as signEd25519,
 } from 'node:crypto';
 
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { DymodSigningKey } from '@daoyuan/domain/dymod/signing';
 import {

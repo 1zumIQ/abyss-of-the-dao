@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { catalogDataPackageRoot } from '@daoyuan/data/paths';
 import { IMAGE_BUCKET, IMAGE_NAMESPACE, type ImageAssetManifest } from '@daoyuan/data/image-manifest';

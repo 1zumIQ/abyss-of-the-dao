@@ -6,7 +6,7 @@ import {
   workshopRelationKindSchema,
 } from '@daoyuan/domain/mod-content/primitives';
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const packageValidationTargetSchema = z.strictObject({ kind: z.literal('package') });
 const relationValidationTargetSchema = z.strictObject({

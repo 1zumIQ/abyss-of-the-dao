@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     "./browser": "./src/browser/index.ts",
     "./consumer-subject/config": "./src/consumer-subject/config.ts",

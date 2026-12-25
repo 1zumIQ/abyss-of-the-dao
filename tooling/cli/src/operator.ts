@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';

@@ -60,10 +60,10 @@ import {
   WorkshopRegistrySnapshotUnavailableError,
 } from '@daoyuan/domain/registry/consumer-failure';
 import { REGISTRY_DISCOVERY_PATH_V1 } from '@daoyuan/domain/registry/authority';
-import { selectedRegistryCardManifest } from '@daoyuan/domain/registry/card-manifest';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 const MAXIMUM_EXPIRY_TIMER_DELAY_MILLISECONDS = 2_147_483_647;
+type IndexQueryKind = NonNullable<WorkshopConsumerRegistryQueryError['diagnostic']>['queryKind'];
 const QUERY_REPORT = { subsystem: 'registry', operation: 'query_consumer_registry' } as const;
 
 export const INITIAL_CONSUMER_REGISTRY_SNAPSHOT = Object.freeze({
@@ -126,6 +126,8 @@ implements WorkshopConsumerRegistrySessionPort {
 
   readonly consumerRegistry: WorkshopConsumerRegistryClient = Object.freeze({
     query: (query) => this.#queryConsumerRegistry(query),
+    collection: (scope) => this.#readIndex('collection', (query) => query.getConsumerCollection(scope)),
+    packageCover: (packageId) => this.#readIndex('package-cover', (query) => query.getPackageCover(packageId)),
   });
 
   readonly releaseContent: WorkshopConsumerReleaseContentClient = Object.freeze({
@@ -186,7 +188,9 @@ implements WorkshopConsumerRegistrySessionPort {
   );
 
   readonly cardManifest = (coreVersion: string): Promise<PublishedCardManifest | null> => (
-    this.#readPinned(({ handle }) => selectedRegistryCardManifest(handle.index, coreVersion) ?? null)
+    this.#readPinned(({ handle }) => (
+      handle.index.cardManifests.find((card) => card.coreVersion === coreVersion) ?? null
+    ))
   );
 
   /** Reads the pinned snapshot for the preview or a reset; an expired one is refused. */
@@ -232,7 +236,7 @@ implements WorkshopConsumerRegistrySessionPort {
   ): Promise<WorkshopConsumerRegistryQueryResultV1> {
     const parsed = workshopConsumerRegistryQuerySchemaV1.safeParse(queryInput);
     if (!parsed.success) {
-      return this.#run(this.#refuseQuery(new WorkshopConsumerRegistryQueryError('QUERY_INVALID', { cause: parsed.error })));
+      return this.#run(Effect.fail(this.#refuseQuery(new WorkshopConsumerRegistryQueryError('QUERY_INVALID', { cause: parsed.error }))));
     }
     const request = parsed.data;
     return this.#run(this.#ensureLoaded().pipe(
@@ -246,6 +250,16 @@ implements WorkshopConsumerRegistrySessionPort {
       failWithRecordedDefects,
       Effect.catch((error) => this.#queryFailure(request, error)),
     ));
+  }
+
+  /** Reads the loaded Index without waiting for one; the caller renders only what a ready session holds. */
+  #readIndex<A>(queryKind: IndexQueryKind, read: (query: PublicIndexQuery) => A): A {
+    try {
+      if (!this.#query) throw new WorkshopRegistrySnapshotUnavailableError();
+      return read(this.#query);
+    } catch (error) {
+      throw this.#fileQueryFailure(queryKind, error);
+    }
   }
 
   /** Validates each page once; its only readers are hooks in the same page. */
@@ -299,33 +313,37 @@ implements WorkshopConsumerRegistrySessionPort {
   ): Effect.Effect<WorkshopConsumerRegistryQueryResultV1, WorkshopConsumerRegistryQueryError> {
     return Effect.suspend(() => {
       const notFound = this.#notFoundResult(request, error);
-      if (notFound) return Effect.succeed(notFound);
-      if (error instanceof WorkshopRegistrySnapshotUnavailableError) {
-        return this.#refuseQuery(new WorkshopConsumerRegistryQueryError('REGISTRY_NOT_READY', { cause: error }));
-      }
-      const handle = this.#acceptance?.handle;
-      const failure = new WorkshopConsumerRegistryQueryError(
-        error instanceof WorkshopRegistryError ? 'QUERY_INVALID' : 'INTERNAL',
-        { cause: error },
-        {
-          queryKind: request.kind,
-          ...(handle === undefined ? {} : {
-            packageCount: handle.index.packages.length,
-            cardManifestCount: handle.index.cardManifests.length,
-            indexBytes: handle.descriptor.indexByteLength,
-          }),
-        },
-      );
-      if (failure.workerCode !== 'INTERNAL') return this.#refuseQuery(failure);
-      reportWorkshopClientFailure(failure, QUERY_REPORT);
-      return Effect.fail(failure);
+      return notFound ? Effect.succeed(notFound) : Effect.fail(this.#fileQueryFailure(request.kind, error));
     });
   }
 
+  /** Classifies a failed read and reports it when it is a bug of its own. */
+  #fileQueryFailure(queryKind: IndexQueryKind, error: unknown): WorkshopConsumerRegistryQueryError {
+    if (error instanceof WorkshopRegistrySnapshotUnavailableError) {
+      return this.#refuseQuery(new WorkshopConsumerRegistryQueryError('REGISTRY_NOT_READY', { cause: error }));
+    }
+    const handle = this.#acceptance?.handle;
+    const failure = new WorkshopConsumerRegistryQueryError(
+      error instanceof WorkshopRegistryError ? 'QUERY_INVALID' : 'INTERNAL',
+      { cause: error },
+      {
+        queryKind,
+        ...(handle === undefined ? {} : {
+          packageCount: handle.index.packages.length,
+          cardManifestCount: handle.index.cardManifests.length,
+          indexBytes: handle.descriptor.indexByteLength,
+        }),
+      },
+    );
+    if (failure.workerCode !== 'INTERNAL') return this.#refuseQuery(failure);
+    reportWorkshopClientFailure(failure, QUERY_REPORT);
+    return failure;
+  }
+
   /** Names a query failure that needs no report of its own: the load reported why, or the request was not valid. */
-  #refuseQuery(failure: WorkshopConsumerRegistryQueryError): Effect.Effect<never, WorkshopConsumerRegistryQueryError> {
+  #refuseQuery(failure: WorkshopConsumerRegistryQueryError): WorkshopConsumerRegistryQueryError {
     noteWorkshopClientFailure(failure, QUERY_REPORT);
-    return Effect.fail(failure);
+    return failure;
   }
 
   #notFoundResult(

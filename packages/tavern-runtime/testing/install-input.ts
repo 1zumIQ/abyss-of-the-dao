@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { workshopDymodPublicKeyRegistryEnvelopeSchemaV1 } from '@daoyuan/domain/dymod/contracts';
 import { matchesBuiltinBinding, regexSourceBindingSchemaV1, type RegexSourceBindingV1 } from '@daoyuan/domain/card-manifest';
 import { workshopTavernObservedRegexSchemaV1, workshopTavernReplacementTargetSchemaV1, type WorkshopTavernFrameMessage, type WorkshopTavernSnapshot, type WorkshopTavernObservedRegexV1 } from '@daoyuan/domain/tavern';

@@ -4,7 +4,7 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { OPENING_PRESETS_PER_PACKAGE, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
 import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   assetIdSchema,

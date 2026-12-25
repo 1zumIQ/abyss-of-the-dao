@@ -3,7 +3,7 @@ import 'server-only';
 import { AGENT_SANDBOX_SDK_ROOT } from '@daoyuan/agent-runtime/sandbox';
 
 import semver from 'semver';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { WikiEntryCitation, WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
 import { WIKI_CHARACTER_FACET_FIELDS } from '@daoyuan/content/wiki-dataset/character-facets';

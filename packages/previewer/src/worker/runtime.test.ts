@@ -2053,9 +2053,15 @@ describe('Workshop preview Worker runtime', () => {
       ({ kind }) => kind === 'progress',
     );
     if (replacementProgress?.kind !== 'progress') throw new TypeError('Expected progress');
-    expect(replacementProgress.state.card).toEqual(firstState.card);
-    expect(replacementProgress.state.projection).toEqual(firstState.projection);
-    expect(replacementProgress.state.baseline).toBe(firstState.baseline);
+    // The page shows the last projection it was sent, so a check that starts sends the fields around it alone.
+    expect(replacementProgress.state).toEqual({
+      analysis: { status: 'checking', verdict: null, reason: 'checking' },
+      readOnly: false,
+      card: firstState.card,
+      baseline: firstState.baseline,
+      undoDepth: firstState.undoDepth,
+      packageIntentDirection: null,
+    });
     expect(failedReplacement.at(-1)).toEqual(expect.objectContaining({
       kind: 'error',
       failure: expect.objectContaining({ code: 'CARD_INVALID' }),
@@ -2521,11 +2527,6 @@ describe('Workshop preview Worker runtime', () => {
         + '/releases/1.0.0/release-document.json',
     ]));
     expect(resolving.some(({ kind }) => kind === 'state')).toBe(false);
-    for (const response of resolving) {
-      if (response.kind === 'progress') {
-        expect(response.state.projection).toEqual(initialState.projection);
-      }
-    }
 
     const completion = await harness.send({
       kind: 'complete-release-documents',
@@ -2535,11 +2536,6 @@ describe('Workshop preview Worker runtime', () => {
     const committed = finalState(completion);
     expect(committed.projection.graph.nodes.find(({ ownerId }) => ownerId === packageId))
       .toMatchObject({ availableUpdateVersion: null });
-    for (const response of completion) {
-      if (response.kind === 'progress') {
-        expect(response.state.projection).toEqual(initialState.projection);
-      }
-    }
     expect(committed.projection).toMatchObject({
       kind: 'resolved',
       capabilities: { tavernApply: { mode: 'source-target' } },
@@ -2683,15 +2679,11 @@ describe('Workshop preview Worker runtime', () => {
     });
     expect(rejected.some(({ kind }) => kind === 'state')).toBe(false);
 
-    // The next public progress state observes the restored checkpoint before
-    // the no-op undo runs, so undo cannot conceal a partial commit.
-    const afterFailure = await harness.send({ kind: 'undo' });
-    for (const response of afterFailure) {
-      if (response.kind === 'progress' || response.kind === 'state') {
-        expect(response.state.undoDepth).toBe(0);
-        expect(response.state.projection).toEqual(initialState.projection);
-      }
-    }
+    // The next progress observes the restored checkpoint before the action runs, and an action that
+    // changes nothing projects it, so neither can conceal a partial commit.
+    const afterFailure = await harness.send({ kind: 'reset-changes' });
+    expect(afterFailure[0]).toMatchObject({ kind: 'progress', state: { undoDepth: 0 } });
+    expect(finalState(afterFailure)).toMatchObject({ undoDepth: 0, projection: initialState.projection });
     expect(await harness.createTavernApplyPlan(snapshotId)).toEqual([
       expect.objectContaining({
         type: 'apply-plan',
@@ -4932,11 +4924,6 @@ describe('Workshop preview Worker runtime', () => {
     expect(progress.state).toMatchObject({
       readOnly: true,
       analysis: { reason: 'snapshot-expired' },
-      projection: {
-        graph: {
-          verdict: { status: 'no-verdict', reason: 'snapshot-expired' },
-        },
-      },
     });
   });
 
@@ -5096,7 +5083,6 @@ describe('Workshop preview Worker runtime', () => {
     }
     expect(expired.state.card).not.toBeNull();
     expect(progress.state.card).toEqual(expired.state.card);
-    expect(progress.state.projection).toEqual(expired.state.projection);
     expect(replacement.at(-1)).toEqual(expect.objectContaining({
       kind: 'error',
       failure: expect.objectContaining({ code: 'READ_ONLY' }),

@@ -138,11 +138,10 @@ function filedEvidence(error: OpeningDirectoryBridgeError): OpeningDirectoryErro
   return { ...evidence, ...(failureId === null ? {} : { failureId }) };
 }
 
-/** The same bounded read handshake serves the data page and its access gate. */
+/** Answers the parent's requests for the directory with one bounded read each. */
 export function installOpeningDirectoryBridge(
   frame: Window,
   load: (signal: AbortSignal) => Promise<string> = fetchOpeningDirectory,
-  accessError?: OpeningDirectoryErrorCode,
   { runner = liveRunner, onSettled }: Readonly<{
     /** Runs the read deadline; tests pass a runner with a virtual clock. */
     runner?: EffectRunner;
@@ -176,7 +175,6 @@ export function installOpeningDirectoryBridge(
         encodeOpeningDirectoryBridgeMessage(data), event.origin,
       );
     };
-    if (accessError) { respond({ type: 'error', nonce, requestId, code: accessError, reason: 'access-gate' }); return; }
     // The deadline interrupts the read, which aborts its request and body.
     current.await(portStep((signal) => load(signal)).pipe(
       Effect.timeoutOrElse({

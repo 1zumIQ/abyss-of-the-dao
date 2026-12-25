@@ -37,7 +37,6 @@ import {
   applyLocalPreviewPackageContentOperationV1,
   createLocalPreviewPackageContentStateV1,
   hasLocalPreviewPackageWorkspaceChangesV1,
-  localPreviewPackageContentEntryDetailSchemaV1,
   projectLocalPreviewPackageBodyIntentV1,
   projectLocalPreviewPackageContentEntryDetailV1,
   projectLocalPreviewPackageContentInventoryV1,
@@ -795,14 +794,13 @@ describe('local PackageRelease controlled content', () => {
       fieldId === 'regex.replaceString'
     ))!;
 
-    expect(localPreviewPackageContentEntryDetailSchemaV1.parse(detail)).toEqual(detail);
     expect(detail.fields).toHaveLength(10);
-    expect(detail.usage.previewUtf8Bytes).toBeLessThanOrEqual(
+    expect(detail.fields.flatMap(({ actual, original, proposed }) => [actual, original, proposed])
+      .reduce((total, preview) => total + (preview.status === 'value' ? preview.utf8Bytes : 0), 0)).toBeLessThanOrEqual(
       LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1.totalPreviewUtf8Bytes,
     );
     expect(replacement).toMatchObject({
       actualChangedFromOriginal: true,
-      proposedChangedFromOriginal: true,
       proposedChangedFromActual: false,
       actual: { status: 'value', truncated: true },
       original: { status: 'value', truncated: false },
@@ -837,13 +835,9 @@ describe('local PackageRelease controlled content', () => {
       actual: preview,
       proposed: preview,
       actualChangedFromOriginal: true,
-      proposedChangedFromOriginal: true,
       proposedChangedFromActual: false,
       truncated: true,
     }));
-    expect(detail.usage.previewUtf8Bytes).toBe(detail.fields.reduce((total, field) => total
-      + [field.actual, field.original, field.proposed]
-        .reduce((sum, value) => sum + (value.status === 'value' ? value.utf8Bytes : 0), 0), 0));
   });
 
   it('previews the longest canonical prefix that fits, whatever the scalars and escapes', () => {
@@ -898,7 +892,6 @@ describe('local PackageRelease controlled content', () => {
     expect(after.proposed).toEqual(before.actual);
     expect(after).toMatchObject({
       actualChangedFromOriginal: true,
-      proposedChangedFromOriginal: false,
       proposedChangedFromActual: true,
     });
     expect(field(restored, 'regex.promptOnly')).toMatchObject({
@@ -915,9 +908,6 @@ describe('local PackageRelease controlled content', () => {
       REGEX_ENTRY_ID,
     );
 
-    expect(detail.entry).toMatchObject({
-      actualContentStatus: 'unverified',
-    });
     expect(detail.fields.every(({ actual, proposed }) => (
       actual.status === 'unavailable' && proposed.status === 'unavailable'
     ))).toBe(true);

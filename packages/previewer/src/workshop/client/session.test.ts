@@ -14,10 +14,9 @@ import { type LocalPreviewActualStateV1 } from '@daoyuan/previewer/domain/actual
 import { RegistrySnapshotFreshnessError } from '@daoyuan/domain/registry/snapshot';
 import type { WorkshopTavernApplyPlanFailureEvidenceV1 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import { WorkshopRegistrySnapshotUnavailableError } from '@daoyuan/domain/registry/consumer-failure';
-import {
-  createEmptyLocalPreviewProjectionV1,
-  createLocalPreviewProjectionV1,
-} from '@daoyuan/previewer/view-model';
+import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/empty-projection';
+import { createLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/projection';
+import { previewViewStateSchema } from '@daoyuan/previewer/testing/workshop-preview-context';
 import {
   decodeWorkshopLocalPreviewDetailRequest,
   encodeWorkshopLocalPreviewDetailResponse,
@@ -28,7 +27,6 @@ import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
   projectWorkshopWorkerException,
-  workshopPreviewWorkerViewStateSchema,
   type WorkshopPreviewWorkerRequest,
   type WorkshopPreviewWorkerResponse,
   type WorkshopPreviewWorkerViewState,
@@ -178,7 +176,7 @@ function viewState(
   const projection = packageIntents.length > 0
     ? projectionWithPackageIntents(packageIntents)
     : overriddenProjection ?? createEmptyLocalPreviewProjectionV1();
-  return workshopPreviewWorkerViewStateSchema.parse({
+  return previewViewStateSchema.parse({
     analysis: {
       status: 'no-verdict',
       verdict: null,
@@ -310,6 +308,30 @@ function responseFor(
     actionId: request.actionId,
     state,
   };
+}
+
+/** The Worker's answer to its last request: a Registry it does not accept. */
+function refuseRegistry(fake: ReturnType<typeof createFakeWorker>): void {
+  const { sessionRevision, actionId } = fake.requests.at(-1)!;
+  fake.emit({
+    kind: 'error', sessionRevision, actionId,
+    failure: { category: 'registry', code: 'REGISTRY_INVALID', stage: null },
+  });
+}
+
+/** A session that builds a separate fake Worker each time it asks for one. */
+function createSessionWithWorkers() {
+  const workers: ReturnType<typeof createFakeWorker>[] = [];
+  const session = new WorkshopPreviewSession({
+    ...createSessionOptions(createFakeWorker()).options,
+    lifecycleTarget: null,
+    workerFactory: () => {
+      const fake = createFakeWorker();
+      workers.push(fake);
+      return fake.worker;
+    },
+  });
+  return { session, workers };
 }
 
 async function nextMicrotask(): Promise<void> {
@@ -923,6 +945,42 @@ describe('Workshop preview client session', () => {
     expect(fake.requests).toHaveLength(1);
   });
 
+  it('starts again in a new Worker after one refuses the Registry', async () => {
+    const { session, workers } = createSessionWithWorkers();
+    const refused = session.start();
+    await vi.waitFor(() => expect(workers[0]?.requests).toHaveLength(1));
+    refuseRegistry(workers[0]!);
+    await expect(refused).rejects.toMatchObject({ workerFailure: { code: 'REGISTRY_INVALID' } });
+
+    const retry = session.start();
+    await vi.waitFor(() => expect(workers[1]?.requests).toHaveLength(1));
+    workers[1]!.emit(responseFor(workers[1]!.requests[0]!));
+
+    await retry;
+    expect(session.hasRegistrySnapshot()).toBe(true);
+    expect(workers[0]!.isTerminated()).toBe(true);
+  });
+
+  it('keeps the Worker that holds an imported card when it refuses the Registry', async () => {
+    const card = { status: 'generic', coreVersion: null } as const;
+    const { session, workers } = createSessionWithWorkers();
+    const imported = session.importCardFile(cardFile(new Uint8Array([1, 2, 3])));
+    await vi.waitFor(() => expect(workers[0]?.requests).toHaveLength(1));
+    refuseRegistry(workers[0]!);
+    await vi.waitFor(() => expect(workers.at(-1)!.requests.at(-1)?.kind).toBe('import-card'));
+    const holder = workers.at(-1)!;
+    holder.emit(responseFor(holder.requests.at(-1)!, viewState({ card })));
+    await imported;
+
+    const refused = session.start();
+    await vi.waitFor(() => expect(holder.requests.at(-1)?.kind).toBe('bootstrap-registry'));
+    refuseRegistry(holder);
+
+    await expect(refused).rejects.toMatchObject({ workerFailure: { code: 'REGISTRY_INVALID' } });
+    expect(holder.isTerminated()).toBe(false);
+    expect(session.getSnapshot().card).toEqual(card);
+  });
+
   it('reports Worker construction with a fixed privacy-safe bootstrap stage', async () => {
     const privateDetail = 'file:///private/build/root?token=must-not-leak';
     const fake = createFakeWorker();
@@ -1221,6 +1279,67 @@ describe('Workshop preview client session', () => {
         })],
       }),
     }));
+  });
+
+  it('starts a check from the state the Worker committed for a superseded action', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({ ...fixture.options, lifecycleTarget: null });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+    const beta = { packageId: 'dlc:daoyuan.beta', operation: 'add-unlocked', version: null } as const;
+
+    const first = session.setPackageIntent(beta.packageId, { operation: 'add-unlocked' });
+    await nextMicrotask();
+    const second = session.setPackageIntent('dlc:daoyuan.alpha', { operation: 'add-unlocked' });
+    await expect(first).rejects.toBeInstanceOf(WorkshopPreviewActionSupersededError);
+    await nextMicrotask();
+    const [, firstRequest, secondRequest] = fake.requests;
+
+    fake.emit(responseFor(firstRequest!, viewState({ undoDepth: 1, packageIntents: [beta] })));
+    expect(session.getSnapshot()).toMatchObject({ undoDepth: 0, projection: { packages: [] } });
+
+    const { projection: _projection, ...header } = viewState({ undoDepth: 1 });
+    fake.emit({
+      kind: 'progress',
+      sessionRevision: secondRequest!.sessionRevision,
+      actionId: secondRequest!.actionId,
+      state: { ...header, analysis: { status: 'checking', verdict: null, reason: 'checking' } },
+    });
+    const committed = { undoDepth: 1, projection: { packages: [{ packageId: beta.packageId }] } };
+    expect(session.getSnapshot()).toMatchObject({ ...committed, analysis: { status: 'checking' } });
+
+    fake.emit({
+      kind: 'error',
+      sessionRevision: secondRequest!.sessionRevision,
+      actionId: secondRequest!.actionId,
+      failure: { category: 'action', code: 'PACKAGE_SELECTION_INVALID', stage: null },
+    });
+    await expect(second).rejects.toBeInstanceOf(WorkshopPreviewWorkerActionError);
+    expect(session.getSnapshot()).toMatchObject({ ...committed, analysis: { reason: 'check-incomplete' } });
+  });
+
+  it('shows one projection until the Worker sends another', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({ ...fixture.options, lifecycleTarget: null });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+    const { projection } = session.getSnapshot();
+
+    const action = session.setPackageIntent('dlc:daoyuan.alpha', { operation: 'add-unlocked' });
+    await nextMicrotask();
+    const request = fake.requests[1]!;
+    const { projection: _projection, ...header } = viewState();
+    fake.emit({ kind: 'progress', sessionRevision: request.sessionRevision, actionId: request.actionId, state: header });
+    expect(session.getSnapshot().projection).toBe(projection);
+    fake.emit(responseFor(request));
+    await action;
+    expect(session.getSnapshot().projection).not.toBe(projection);
   });
 
   it('continues with generic local preview when Registry loading fails', async () => {

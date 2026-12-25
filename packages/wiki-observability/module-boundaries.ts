@@ -22,7 +22,7 @@ export default {
       'effect-kit.ports',
       'effect-kit.run',
     ],
-    'wiki-observability.sentry': ['monitoring.failure-reference', 'monitoring.recorded-failures', 'monitoring.sentry'],
+    'wiki-observability.sentry': ['monitoring.failure-reference', 'monitoring.recorded-failures', 'monitoring.sentry-event'],
     'wiki-observability.server': [
       'monitoring.failure-grouping',
       'monitoring.failure-record',

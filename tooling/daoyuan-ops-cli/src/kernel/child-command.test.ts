@@ -6,7 +6,7 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { formatCliFailure } from '@daoyuan/cli/failure';
 import { createTestOperationContext } from '@daoyuan/cli/operation-testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { describeCommand } from '../domains/acceptance/suites';
 import { stepArguments, stepCommand } from '../domains/version/steps';

@@ -5,7 +5,7 @@ import {
   isBuiltinDlc,
 } from '@daoyuan/content/workshop-identity';
 import { codeUnitCut, compareUtf16CodeUnits } from '@daoyuan/schema/text';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
 import type { LocalPreviewRelationTargetKind } from '@daoyuan/previewer/domain';

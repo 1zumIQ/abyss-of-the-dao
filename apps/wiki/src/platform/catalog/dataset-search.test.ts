@@ -3,10 +3,10 @@
 import { createHash, webcrypto } from 'node:crypto';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CATALOG_SEARCH_SCOPES, WIKI_ENTRY_SEARCH_SCOPES } from '@daoyuan/content/search';
+import { CATALOG_SEARCH_SCOPES, WIKI_ENTRY_SEARCH_SCOPES, WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/search/keys';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { wikiCatalogCodec, wikiDatasetKeys, wikiDatasetManifestCodec } from '@daoyuan/content/wiki-dataset';
-import { WORKSHOP_SEARCH_SOURCE, isWorkshopSearchShard } from '@daoyuan/content/workshop-search';
+import { isWorkshopSearchShard } from '@daoyuan/content/workshop-search';
 import { createWikiDatasetReader, WikiDatasetUnavailableError } from '@daoyuan/data/dataset-reader';
 import { getServerCatalogSearchProvider } from '@daoyuan/data/search';
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';

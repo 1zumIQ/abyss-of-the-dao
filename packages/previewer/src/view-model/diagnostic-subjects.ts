@@ -1,4 +1,4 @@
-import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './contracts';
+import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './projection-schema';
 import { injectionId } from '@daoyuan/content/workshop-identity';
 import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
 import type { LocalPreviewDiagnosticSubjectV1 } from '@daoyuan/previewer/domain/actual-state';

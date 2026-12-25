@@ -313,16 +313,6 @@ async function openDesktopNavigation(): Promise<HTMLElement> {
   return screen.getByRole('navigation', { name: t('workshopheader.daoyuanWorkshopMainNavigation') });
 }
 
-async function openMobileNavigation(): Promise<HTMLElement> {
-  fireEvent.click(screen.getByRole('button', { name: t('workshopheader.openNavigationMenu') }));
-  return screen.findByRole('navigation', { name: t('workshopheader.daoyuanWorkshopMobileNavigation') });
-}
-
-const viewports = [
-  { viewport: 'desktop', openNavigation: openDesktopNavigation },
-  { viewport: 'mobile', openNavigation: openMobileNavigation },
-] as const;
-
 async function openSettingsDialog(): Promise<HTMLElement> {
   fireEvent.click(screen.getByRole('button', { name: t('workshopheader.settings') }));
   return screen.findByRole('dialog', { name: accountCopy.settings });
@@ -374,10 +364,10 @@ describe('Header', () => {
     });
   });
 
-  describe.each(viewports)('$viewport navigation', ({ openNavigation }) => {
+  describe('section menu', () => {
     it('marks the configuration route current', async () => {
       await act(async () => { renderHeader(); });
-      const navigation = await openNavigation();
+      const navigation = await openDesktopNavigation();
 
       const preview = within(navigation).getByRole('link', { name: 'Local preview' });
       expect(preview).toHaveAttribute('href', '/workshop/configurations');
@@ -388,7 +378,7 @@ describe('Header', () => {
 
     it('opens Administration in the same window outside Tavern', async () => {
       await act(async () => { renderHeader(); });
-      const navigation = await openNavigation();
+      const navigation = await openDesktopNavigation();
 
       const governance = within(navigation).getByRole('link', { name: 'Administration' });
       expect(governance).toHaveAttribute('href', '/workshop/admin/packages');
@@ -399,7 +389,7 @@ describe('Header', () => {
     it('opens Administration in a new window and drops the Wiki exit inside Tavern', async () => {
       embedWindow();
       renderHeader();
-      const navigation = await openNavigation();
+      const navigation = await openDesktopNavigation();
 
       const governance = within(navigation).getByRole('link', {
         name: `Administration${t('workshopheader.opensInANewWindow')}`,
@@ -411,46 +401,21 @@ describe('Header', () => {
     });
   });
 
-  describe('Wiki exit', () => {
-    it('sits in the header actions, outside the desktop section menu', async () => {
-      await act(async () => { renderHeader(); });
-      const navigation = await openDesktopNavigation();
-
-      expect(within(navigation).queryByRole('link', { name: t('workshopheader.returnToDaoyuanWiki') }))
-        .not.toBeInTheDocument();
-      expect(within(screen.getByRole('banner')).getByRole('link', { name: t('workshopheader.returnToDaoyuanWiki') }))
-        .toHaveAttribute('href', '/');
-    });
-
-    it('sits inside the mobile navigation menu', async () => {
-      await act(async () => { renderHeader(); });
-      const navigation = await openMobileNavigation();
-
-      expect(within(navigation).getByRole('link', { name: t('workshopheader.returnToDaoyuanWiki') }))
-        .toHaveAttribute('href', '/');
-    });
-  });
-
-  it('describes the mobile navigation menu and closes it from its close button', async () => {
+  it('keeps the Wiki exit in the header actions, outside the section menu', async () => {
     await act(async () => { renderHeader(); });
-    await openMobileNavigation();
+    const navigation = await openDesktopNavigation();
 
-    const dialog = screen.getByRole('dialog', { name: t('workshopheader.daoyuanWorkshop') });
-    expect(dialog).toHaveAccessibleDescription(
-      t('workshopheader.browsePublishAndManageOfficialDaoyuanDlcAndCommunity'),
-    );
-    fireEvent.click(within(dialog).getByRole('button', { name: t('workshopheader.closeNavigationMenu') }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(within(navigation).queryByRole('link', { name: t('workshopheader.returnToDaoyuanWiki') }))
+      .not.toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).getByRole('link', { name: t('workshopheader.returnToDaoyuanWiki') }))
+      .toHaveAttribute('href', '/');
   });
 
-  it('keeps Settings in the header and the mobile menu inside Tavern', async () => {
+  it('keeps Settings in the header inside Tavern', () => {
     embedWindow();
     renderHeader();
 
     expect(within(screen.getByRole('banner')).getByRole('button', { name: t('workshopheader.settings') }))
-      .toBeInTheDocument();
-    const navigation = await openMobileNavigation();
-    expect(within(navigation).getByRole('button', { name: t('workshopheader.settings') }))
       .toBeInTheDocument();
   });
 
@@ -480,7 +445,7 @@ describe('Header', () => {
       .toHaveAttribute('href', '/');
   });
 
-  it('marks the authoring center current instead of repeating it as a shortcut', async () => {
+  it('marks the authoring center current', async () => {
     mockUsePathname.mockReturnValue('/workshop/dashboard');
     renderHeader();
 
@@ -488,7 +453,6 @@ describe('Header', () => {
 
     expect(within(navigation).getByRole('link', { name: 'Creation center' }))
       .toHaveAttribute('aria-current', 'page');
-    expect(screen.getAllByRole('link', { name: 'Creation center' })).toHaveLength(1);
   });
 
   it('marks the governance entry current across administration routes', async () => {
@@ -561,19 +525,22 @@ describe('Header', () => {
     });
   });
 
-  describe('account settings from the mobile navigation', () => {
+  describe('account settings from the mobile menu', () => {
+    async function openSettingsFromMobileMenu(): Promise<void> {
+      await act(async () => { renderWorkshopShell(); });
+      const menu = openMobileShellMenu(screen.getByRole('button', { name: ui('openSettings') }));
+      fireEvent.click(within(menu).getByRole('menuitem', { name: t('workshopmobileshell.accountSettings') }));
+      await screen.findByRole('dialog', { name: accountCopy.settings });
+    }
+
     beforeEach(() => {
       window.history.replaceState(null, '', '/workshop/configurations?entry=entry-1#details');
       sessionServer(false);
     });
 
     it('opens account settings with the legal document', async () => {
-      await act(async () => { renderHeader(); });
-      const navigation = await openMobileNavigation();
+      await openSettingsFromMobileMenu();
 
-      fireEvent.click(within(navigation).getByRole('button', { name: t('workshopheader.settings') }));
-
-      expect(await screen.findByRole('dialog', { name: accountCopy.settings })).toBeInTheDocument();
       expect(screen.getByRole('link', { name: legalDocument.title }))
         .toHaveAttribute('href', legalDocument.href);
     });
@@ -581,10 +548,7 @@ describe('Header', () => {
     it('signs in beside the current page and names it as the return target', async () => {
       const requests = captureSubmittedStarts();
       const server = signedOutCookieServer(() => probeResponse({ operation: 'confirmed', cookieRoundTrip: 'available' }));
-      await act(async () => { renderHeader(); });
-      const navigation = await openMobileNavigation();
-      fireEvent.click(within(navigation).getByRole('button', { name: t('workshopheader.settings') }));
-      await screen.findByRole('dialog', { name: accountCopy.settings });
+      await openSettingsFromMobileMenu();
 
       acceptLegalConsent();
       fireEvent.click(screen.getByRole('button', { name: accountCopy.signIn }));

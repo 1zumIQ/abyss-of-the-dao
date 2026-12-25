@@ -53,6 +53,7 @@ async function rejectionReason(runtime: Miniflare, url: string): Promise<unknown
 
 describe('Wiki image worker runtime', () => {
   let runtime: Miniflare;
+  let bundledFiles: string[] = [];
   let sourceStatus = 200;
   let sourceRequests: { url: string; cookie: string | null; authorization: string | null }[] = [];
 
@@ -62,17 +63,18 @@ describe('Wiki image worker runtime', () => {
       entryPoints: [fromProjectRoot('src/app/cloudflare-worker.ts')],
       bundle: true,
       write: false,
+      metafile: true,
       format: 'esm',
       platform: 'browser',
       conditions: ['cloudflare'],
       external: ['cloudflare:workers', 'node:*'],
       alias: {
         '@': fromProjectRoot('src'),
-        '@/platform/applause': fixture,
         'vinext/server/fetch-handler': fixture,
         'server-only': fixture,
       },
     });
+    bundledFiles = Object.keys(bundle.metafile.inputs);
     runtime = new Miniflare({
       cf: false,
       telemetry: { enabled: false },
@@ -130,6 +132,11 @@ describe('Wiki image worker runtime', () => {
     sourceStatus = 200;
   });
   afterAll(async () => { await runtime?.dispose(); });
+
+  // Every isolate evaluates the entry's closure before its first request.
+  it('starts without the Applause store and Auth clients', () => {
+    expect(bundledFiles.filter((file) => /node_modules\/(?:@upstash|jose)\//u.test(file))).toEqual([]);
+  });
 
   it('meters Applause before the framework and shares the read bucket across routes and methods', async () => {
     const request = (suffix: string, method: string, ip = '192.0.2.10') => runtime.dispatchFetch(

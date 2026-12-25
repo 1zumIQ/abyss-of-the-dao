@@ -35,7 +35,7 @@ import {
   refineAuthorValidationRun,
   validationRunIdSchema,
 } from '@daoyuan/validation/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { workshopAuthoringReleaseDescriptorSchemaV1, workshopAuthoringDashboardStageSchemaV1 } from './dashboard';
 import {

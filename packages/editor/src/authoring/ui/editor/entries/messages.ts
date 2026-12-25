@@ -1,7 +1,7 @@
 import { defineMessages } from '@daoyuan/i18n/core';
 import { messages as editorMessages } from '../messages';
 
-/** Messages for entry editing, shared by the entries and basic information sections. */
+/** Messages for entry editing. */
 export const messages = defineMessages({
   "en": {
     ...editorMessages.en,
@@ -69,8 +69,6 @@ export const messages = defineMessages({
     "entryworkspace.entryActionResults": "Action results",
     "entryworkspace.importTavernJson": "Import Tavern JSON",
     "entryworkspace.newEntryType": "Type",
-    "entryworkspace.worldbook": "Worldbook",
-    "entryworkspace.character": "Character",
     "entryworkspace.creating": "Creating…",
     "entryworkspace.searchEntries": "Search entries",
     "entryworkspace.allTypes": "All types",
@@ -78,8 +76,6 @@ export const messages = defineMessages({
     "entryworkspace.selectAllCurrentResults": "Select all results",
     "entryworkspace.saving": "Saving…",
     "entryworkspace.noMatchingEntries": "No matching entries.",
-    "entryworkspace.worldbookAndCharacterOrder": "Worldbook and character order",
-    "entryworkspace.regexOrder": "Regex order",
     "entryworkspace.loadingEntry": "Loading…",
     "entryworkspace.deleteTheSelectedEntriesOne": "Delete 1 entry?",
     "entryworkspace.deleteTheSelectedEntries": "Delete {value1} entries?",
@@ -161,8 +157,6 @@ export const messages = defineMessages({
     "loading.preparePreview": "Preparing…",
     "entryeditor.scriptEntriesCannotBeConvertedToOtherTypes": "Script entries can’t be converted.",
     "entryeditor.scriptEditingUnavailable": "Script editing is unavailable. This script is read-only.",
-    "entryworkspace.script": "Script",
-    "entryworkspace.scriptOrder": "Script order",
     "entryworkspace.manageEntriesIncludingScripts": "Drag to reorder within each group. Script order doesn’t set execution order.",
     "entryworkspace.replacements": "Changes to existing entries",
     "replacemententry.versionsUnavailable": "Couldn’t load this owner’s published versions.",
@@ -245,7 +239,6 @@ export const messages = defineMessages({
     "tavernimport.formatWorldbook": "SillyTavern worldbook",
     "tavernimport.formatRegexSingle": "SillyTavern regex",
     "tavernimport.formatRegexBatch": "SillyTavern regex rules",
-    "tavernimport.typeRegex": "Regex",
     "tavernimport.formatScript": "Tavern Helper script",
     "tavernimport.formatUnknown": "Unrecognized JSON",
     "tavernimport.counts": "{value1} worldbook, {value2} regex",
@@ -604,8 +597,6 @@ export const messages = defineMessages({
     "entryworkspace.entryActionResults": "操作结果",
     "entryworkspace.importTavernJson": "导入酒馆 JSON",
     "entryworkspace.newEntryType": "类型",
-    "entryworkspace.worldbook": "世界书",
-    "entryworkspace.character": "角色",
     "entryworkspace.creating": "创建中…",
     "entryworkspace.searchEntries": "搜索条目",
     "entryworkspace.allTypes": "全部类型",
@@ -613,8 +604,6 @@ export const messages = defineMessages({
     "entryworkspace.selectAllCurrentResults": "全选结果",
     "entryworkspace.saving": "保存中…",
     "entryworkspace.noMatchingEntries": "没有匹配的条目。",
-    "entryworkspace.worldbookAndCharacterOrder": "世界书与角色顺序",
-    "entryworkspace.regexOrder": "正则顺序",
     "entryworkspace.loadingEntry": "加载中…",
     "entryworkspace.deleteTheSelectedEntriesOne": "删除 1 个条目？",
     "entryworkspace.deleteTheSelectedEntries": "删除 {value1} 个条目？",
@@ -696,8 +685,6 @@ export const messages = defineMessages({
     "loading.preparePreview": "准备中…",
     "entryeditor.scriptEntriesCannotBeConvertedToOtherTypes": "脚本条目不能转换类型。",
     "entryeditor.scriptEditingUnavailable": "暂不支持编辑脚本，此脚本为只读。",
-    "entryworkspace.script": "脚本",
-    "entryworkspace.scriptOrder": "脚本顺序",
     "entryworkspace.manageEntriesIncludingScripts": "在各组内拖拽调整顺序；脚本顺序不决定运行顺序。",
     "entryworkspace.replacements": "对现有条目的修改",
     "replacemententry.versionsUnavailable": "无法加载该所属内容的已发布版本。",
@@ -780,7 +767,6 @@ export const messages = defineMessages({
     "tavernimport.formatWorldbook": "SillyTavern 世界书",
     "tavernimport.formatRegexSingle": "SillyTavern 正则",
     "tavernimport.formatRegexBatch": "SillyTavern 批量正则",
-    "tavernimport.typeRegex": "正则",
     "tavernimport.formatScript": "酒馆助手脚本",
     "tavernimport.formatUnknown": "无法识别的 JSON",
     "tavernimport.counts": "世界书 {value1} 条，正则 {value2} 条",

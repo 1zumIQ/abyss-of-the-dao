@@ -1,9 +1,9 @@
 /** @vitest-environment jsdom */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as Sentry from '@sentry/browser';
 import { getClient, getCurrentScope } from '@sentry/browser';
 import type { Envelope, ErrorEvent } from '@sentry/core';
-import * as Sentry from '@sentry/nextjs';
 import { CryptoOperationError } from '@daoyuan/crypto/errors';
 
 const delivered = vi.hoisted(() => [] as Envelope[]);
@@ -20,8 +20,6 @@ vi.mock('@sentry/browser', async () => {
     }),
   };
 });
-// Vitest resolves Next's server entry; use its real browser SDK exports in jsdom.
-vi.mock('@sentry/nextjs', async () => import('@sentry/browser'));
 
 const dsn = 'https://public@sentry.example/42';
 const browserBuildId = 'c42e182b-c239-46a8-a936-0456096c95df';

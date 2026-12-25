@@ -8,7 +8,7 @@ import { workshopWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import type { WikiCitedEntryLink } from '@daoyuan/content/wiki-dataset/routes';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { MODAL_FRAME_ACTION_CLASS_NAME, ModalFrame } from '@daoyuan/modal/frame';
-import { MOBILE_MODAL_QUERY } from '@daoyuan/modal/vertical-cover';
+import { MOBILE_MODAL_QUERY } from '@daoyuan/modal/layout';
 import { CharacterDetailContent } from '@/features/modal/character/CharacterDetailContent';
 import type { CharacterEntry } from '@/features/modal/character/character-entry';
 import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';

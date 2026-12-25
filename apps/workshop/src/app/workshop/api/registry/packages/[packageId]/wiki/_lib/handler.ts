@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';

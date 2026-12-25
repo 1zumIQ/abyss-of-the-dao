@@ -63,14 +63,11 @@ import { GET as getWorkshopSearchResource } from './api/v1/workshop-search/[reso
 import { GET as getWorkshopEntryEdition } from './api/v1/workshop-entries/[kind]/[entryId]/releases/[version]/route';
 import { GET as getWorkshopLoreDirectory } from './api/v1/workshop-lore/directory/route';
 import { generateMetadata as characterMetadata } from './[locale]/vws/characters/[entryId]/page';
-import { WorkshopEntryRoute } from './composition/workshop-entry-route';
+import { WorkshopCharacterRoute } from './composition/workshop-character-route';
+import { WorkshopLoreEntryRoute } from './composition/workshop-lore-entry-route';
 import { WorkshopHome } from './composition/WorkshopHome';
 import { WorkshopLoreRoute } from './composition/lore/WorkshopLoreRoute';
 import { WorkshopGallery } from './composition/WorkshopGallery';
-
-function WorkshopLorePage({ params }: { params: Promise<{ locale: string; entryId: string }> }) {
-  return WorkshopEntryRoute({ params, kind: 'lore' });
-}
 
 const SITE = 'https://dao.example.com';
 const NEVER_STORED = { stale: 0, revalidate: 0, expire: 0 };
@@ -359,7 +356,7 @@ describe('Workshop list pages', () => {
   });
 
   it('serve a directory toggle with the standalone Workshop lore entry', async () => {
-    const page = await WorkshopLorePage({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(2) }) });
+    const page = await WorkshopLoreEntryRoute({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(2) }) });
     const html = renderToStaticMarkup(createElement(TestNotificationProvider, null, page));
     expect(html).toContain('aria-controls="lore-directory"');
     expect(html).toContain('id="lore-directory"');
@@ -371,7 +368,7 @@ describe('Workshop list pages', () => {
     publishWorkshopDatasets(harness.store!, [{ ...template, documents: [lin, sect, su, city] }]);
     type Element = { type: unknown; props: Record<string, unknown> & { children?: unknown } };
 
-    const lorePage = await WorkshopLorePage({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(2) }) }) as Element;
+    const lorePage = await WorkshopLoreEntryRoute({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(2) }) }) as Element;
     const [catalog] = lorePage.props.children as [Element];
     // The stored page renders no other entry of the directory, which the browser loads beside it.
     expect(catalog.props).not.toHaveProperty('groups');
@@ -401,9 +398,8 @@ describe('Workshop list pages', () => {
       },
     });
 
-    const characterPage = await WorkshopEntryRoute({
+    const characterPage = await WorkshopCharacterRoute({
       params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(3) }),
-      kind: 'character',
     }) as Element;
     expect((characterPage.props.children as Element).props.neighbours).toEqual({
       previous: { name: 'Lin', path: `/vws/characters/${workshopEntryUuid(1)}` },
@@ -413,10 +409,10 @@ describe('Workshop list pages', () => {
 
   it('answer an unknown entry with a stored 404 and a segment that is no entry UUID with one never stored', async () => {
     // A character is no Lore entry.
-    await expect(WorkshopLorePage({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(1) }) }))
+    await expect(WorkshopLoreEntryRoute({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(1) }) }))
       .rejects.toThrow('NEXT_NOT_FOUND');
     expect(cacheLife).not.toHaveBeenCalled();
-    await expect(WorkshopLorePage({ params: Promise.resolve({ locale: 'en', entryId: 'not-an-entry' }) }))
+    await expect(WorkshopLoreEntryRoute({ params: Promise.resolve({ locale: 'en', entryId: 'not-an-entry' }) }))
       .rejects.toThrow('NEXT_NOT_FOUND');
     expect(cacheLife).toHaveBeenLastCalledWith(NEVER_STORED);
   });
@@ -434,7 +430,7 @@ describe('Workshop entry editions', () => {
     const earlier = workshopCharacter({ index: 1, title: 'Lin', body: 'Lin of 1.1.0.', version: '1.1.0' });
     publishWorkshopDatasets(harness.store!, [{ ...template, editions: [earlier] }]);
 
-    const page = await WorkshopEntryRoute({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(1) }), kind: 'character' });
+    const page = await WorkshopCharacterRoute({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(1) }) });
     expect(JSON.stringify(page)).toContain('"releases":["1.2.0","1.1.0"]');
 
     const response = await edition('character', 1, '1.1.0');

@@ -1,5 +1,5 @@
 import { normalizeShareRequest, type WorkshopShare } from '@daoyuan/sharing/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /** The share creation API of the Workshop's own pages, for the browser that calls it and the route that answers. */
 export const WORKSHOP_SHARES_API_PATH = '/workshop/api/shares';

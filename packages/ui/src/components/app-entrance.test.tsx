@@ -14,6 +14,7 @@ import {
   AppEntranceBootstrap,
   AppEntranceHold,
   AppEntranceOverlay,
+  AppEntranceStyles,
   AppEntranceStylesBootstrap,
   useAppEntranceReadiness,
   type AppEntranceReadiness,
@@ -400,5 +401,20 @@ describe('useAppEntranceReadiness', () => {
     render(<Page reporters={[{ ready: true }]} />);
     await flushEvaluation();
     expect(entranceState()).toBe('dismissed');
+  });
+});
+
+describe('AppEntranceStyles', () => {
+  it('keeps the server\'s styles when a browser without them hydrates', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.stubEnv('NEXT_PUBLIC_DAOYUAN_APP_ENTRANCE_CSS', '.c-entrance{color:red}');
+    const container = document.createElement('div');
+    container.innerHTML = renderToStaticMarkup(<AppEntranceStyles />);
+    vi.stubEnv('NEXT_PUBLIC_DAOYUAN_APP_ENTRANCE_CSS', undefined);
+
+    render(<AppEntranceStyles />, { container: document.body.appendChild(container), hydrate: true });
+
+    expect(container.querySelector('style')).toHaveTextContent('.c-entrance{color:red}');
+    expect(errors).not.toHaveBeenCalled();
   });
 });

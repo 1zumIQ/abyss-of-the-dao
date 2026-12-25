@@ -7,7 +7,7 @@ import { formatCliFailure } from '@daoyuan/cli/failure';
 import { stepRecordSchema, type StepRecord } from '@daoyuan/cli/operation';
 import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { fork } from '@daoyuan/effect-kit/run';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { outcomeFields, type Envelope } from './envelope';
 import type { RunDirectory } from './run-directory';

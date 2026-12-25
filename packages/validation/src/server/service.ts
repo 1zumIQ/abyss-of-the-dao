@@ -30,10 +30,7 @@ import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
-import type {
-  FrozenWorkshopValidationCatalog,
-  WorkshopValidationCatalogPort,
-} from './catalog';
+import type { WorkshopValidationCatalogPort } from './catalog';
 import type {
   BeginValidationExecutionResult,
   PersistedValidationRunRead,
@@ -194,15 +191,6 @@ type CreateWorkshopValidationServiceOptions<Transaction> =
   runner?: EffectRunner;
 }>;
 
-function createValidationCurrentIdentity(
-  registry: Readonly<{ rulesetVersion: string }>,
-) {
-  return (catalogHash: string) => Object.freeze({
-    rulesetVersion: registry.rulesetVersion,
-    catalogHash,
-  });
-}
-
 export function createWorkshopValidationService<Transaction>(
   options: CreateWorkshopValidationServiceOptions<Transaction>,
 ): WorkshopValidationService<Transaction> {
@@ -350,7 +338,6 @@ export function createWorkshopValidationRequestOperations<Transaction>(
   options: CreateWorkshopValidationRequestOperationsOptions<Transaction>,
 ): WorkshopValidationRequestOperations<Transaction> {
   const generateId = options.generateId ?? uuidV7;
-  const currentIdentity = createValidationCurrentIdentity(options.registry);
 
   return Object.freeze({
     prepareValidationRun(actor, transaction, command) {
@@ -358,65 +345,35 @@ export function createWorkshopValidationRequestOperations<Transaction>(
         runFailurePhaseSync('validation_admission', () => (
           requireWorkshopCapability(actor, 'submit_owned_mod')
         ));
-        const identity = {
+        const catalog = yield* portStep(() => options.catalog.readCurrent(transaction)).pipe(withFailurePhase('catalog_snapshot'));
+        const current = { rulesetVersion: options.registry.rulesetVersion, catalogHash: catalog.catalogHash };
+        const admission = yield* portStep(() => options.persistence.admitRunPreparation(transaction, {
           actor,
           draftId: command.data.draftId,
           expectedRevision: command.data.expectedRevision,
-          rulesetVersion: options.registry.rulesetVersion,
-        } as const;
-        let catalog: FrozenWorkshopValidationCatalog | null = null;
-        let admission = yield* portStep(() => options.persistence.admitRunPreparation(transaction, identity)).pipe(Effect.map(unwrapValidationPersistenceResult), withFailurePhase('validation_admission'));
-        if (admission.kind === 'catalog_required') {
-          catalog = yield* portStep(() => options.catalog.readCurrent(transaction)).pipe(withFailurePhase('catalog_snapshot'));
-          const catalogHash = catalog.catalogHash;
-          admission = yield* portStep(() => options.persistence.admitRunPreparation(transaction, {
-            ...identity,
-            catalogHash,
-          })).pipe(Effect.map(unwrapValidationPersistenceResult), withFailurePhase('validation_admission'));
-        }
+          ...current,
+        })).pipe(Effect.map(unwrapValidationPersistenceResult), withFailurePhase('validation_admission'));
         if (admission.kind === 'reused') {
           const reused = admission.prepared;
-          const reusedIdentity = runFailurePhaseSync('validation_admission', () => {
-            if (catalog === null) {
-              throw new WorkshopValidationError(
-                'VALIDATION_INFRASTRUCTURE_FAILED',
-                'An exact reusable validation run is missing its catalog identity',
-              );
-            }
-            return currentIdentity(catalog.catalogHash);
-          });
           return Object.freeze({
             validationRunId: reused.validationRunId,
             created: false,
-            run: runFailurePhaseSync('response_projection', () => projectPersistedValidationRun(
-              reused.run,
-              reusedIdentity,
+            run: runFailurePhaseSync('response_projection', () => (
+              projectPersistedValidationRun(reused.run, current)
             )),
           });
         }
-        const admitted = runFailurePhaseSync('validation_admission', () => {
-          if (admission.kind !== 'admitted') {
-            throw new WorkshopValidationError(
-              'VALIDATION_INFRASTRUCTURE_FAILED',
-              'Workshop validation admission did not reach a stable decision',
-            );
-          }
-          return admission;
-        });
-        catalog ??= (yield* portStep(() => options.catalog.readCurrent(transaction)).pipe(withFailurePhase('catalog_snapshot')));
-        const frozenCatalog = catalog;
         const prepared = yield* portStep(() => options.persistence.prepareRun(transaction, {
-          admission: admitted,
+          admission,
           snapshotId: generateId(),
           validationRunId: generateId(),
-          catalog: frozenCatalog,
+          catalog,
         })).pipe(Effect.map(unwrapValidationPersistenceResult), withFailurePhase('validation_snapshot'));
         return Object.freeze({
           validationRunId: prepared.validationRunId,
           created: prepared.created,
-          run: runFailurePhaseSync('response_projection', () => projectPersistedValidationRun(
-            prepared.run,
-            currentIdentity(frozenCatalog.catalogHash),
+          run: runFailurePhaseSync('response_projection', () => (
+            projectPersistedValidationRun(prepared.run, current)
           )),
         });
       }));

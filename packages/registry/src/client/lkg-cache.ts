@@ -1,7 +1,7 @@
 import {
   createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { RegistryTrustDomain } from '@daoyuan/domain/registry/snapshot';
 import {
@@ -45,7 +45,7 @@ export type WorkshopRegistryCacheStorage = Readonly<{
   ): Promise<Output>;
 }>;
 
-type WorkshopRegistryLkgStoredBytes = Readonly<{
+export type WorkshopRegistryLkgStoredBytes = Readonly<{
   pointer: WorkshopRegistryLkgPointer;
   descriptorBytes: Uint8Array;
   indexBytes: Uint8Array;

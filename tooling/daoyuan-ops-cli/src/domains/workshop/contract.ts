@@ -7,7 +7,7 @@ import {
   newPackageLocalNameSchema,
   packageTypeSchemaV1,
 } from '@daoyuan/domain/mod-content/manifest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { defineOperationContract, inCli, inProvision } from '../../kernel/operation';
 

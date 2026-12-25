@@ -45,7 +45,7 @@ Batch recipients, voter lists, draft persistence, archive controls and automatic
 | `/ui/notification-center`, `/notification-center.css` | Provider, bell, menu item and surfaces; internally the channel and store |
 | `/administration/server`, `/administration/ui` | Management HTTP adapter, page, form and client |
 
-The App only registers classes and configuration. Wiki and Workshop each mount one `NotificationProvider`. Embed-only Wiki pages withhold the session scope, so no sockets start there.
+The App only registers classes and configuration. Wiki and Workshop each mount one `NotificationProvider`. Wiki embeds have a root layout without one, so no sockets start there.
 
 Workshop keeps its protected admin routes and access policy, and reaches the Worker through a service binding to the `NotificationAdministration` entrypoint, which hides the Durable Object topology. The administration HTTP wire and its Envelopes are unchanged.
 

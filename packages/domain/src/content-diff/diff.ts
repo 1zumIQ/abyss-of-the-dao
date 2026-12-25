@@ -1,5 +1,5 @@
 import { JSON_POINTER_PATTERN } from '@daoyuan/schema/json-pointer';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   assetIdSchema,
@@ -70,17 +70,12 @@ const reviewTextFileDiffSchemaV1 = z.strictObject({
       message: 'Text change kind must match its before and after file positions',
     });
   }
-  if (
-    change.moved
-    && (
-      change.kind !== 'changed'
-      || change.beforeIndex === change.afterIndex
-    )
-  ) {
+  // A move is relative to the other files, so its index can stay the same.
+  if (change.moved && change.kind !== 'changed') {
     context.addIssue({
       code: 'custom',
       path: ['moved'],
-      message: 'Only an existing file with a changed position can be marked moved',
+      message: 'Only an existing file can be marked moved',
     });
   }
   if (change.path === 'README.md' && change.moved) {
@@ -241,6 +236,10 @@ export const reviewDiffSummarySchemaV1 = z.strictObject({
 
 export type ReviewDiffSummaryV1 = z.infer<typeof reviewDiffSummarySchemaV1>;
 
+/**
+ * What the diff engine promises. Its tests check every result against this;
+ * a request never parses what the engine just computed.
+ */
 export const reviewDiffDataSchemaV1 = z.object({
   isInitialRelease: z.boolean(),
   baselinePackage: packageIdentitySchemaV1.nullable(),

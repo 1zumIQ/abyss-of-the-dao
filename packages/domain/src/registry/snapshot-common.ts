@@ -14,11 +14,9 @@ import {
   registrySha256Schema,
   registryTrustDomainSchema,
 } from '@daoyuan/domain/registry/authority';
-import {
-  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
-  workshopTavernArtifactIdentitySchemaV1,
-} from '@daoyuan/domain/tavern';
-import { z } from 'zod';
+import { workshopTavernArtifactIdentitySchemaV1 } from '@daoyuan/domain/tavern/artifact-identity';
+import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern/host-primitives';
+import * as z from 'zod';
 
 import {
   workshopNormalizedImageByteLengthSchema,

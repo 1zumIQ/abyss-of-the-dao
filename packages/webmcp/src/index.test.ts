@@ -1,15 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   createWebMcpTool,
-  getWebMcpModelContext,
   registerWebMcpTools,
-  reportWebMcpRegistrationFailure,
   type WebMcpModelContext,
   type WebMcpTool,
   type WebMcpToolRegistrationError,
 } from './index';
+import { hasWebMcpModelContext, reportWebMcpRegistrationFailure } from '@daoyuan/webmcp/model-context';
 
 function createDocument(modelContext?: unknown): Document {
   return { modelContext } as unknown as Document;
@@ -24,13 +23,13 @@ function createTool(name: string): WebMcpTool {
   });
 }
 
-describe('getWebMcpModelContext', () => {
+describe('hasWebMcpModelContext', () => {
   it('only detects the canonical document capability', () => {
     const modelContext = { registerTool: async () => undefined };
 
-    expect(getWebMcpModelContext(createDocument(modelContext))).toBe(modelContext);
-    expect(getWebMcpModelContext(createDocument())).toBeNull();
-    expect(getWebMcpModelContext(createDocument({ registerTool: true }))).toBeNull();
+    expect(hasWebMcpModelContext(createDocument(modelContext))).toBe(true);
+    expect(hasWebMcpModelContext(createDocument())).toBe(false);
+    expect(hasWebMcpModelContext(createDocument({ registerTool: true }))).toBe(false);
   });
 });
 

@@ -3,15 +3,16 @@
 import * as Effect from 'effect/Effect';
 import { useMemo } from 'react';
 import useSWR from 'swr';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { useWorkshopWikiVisibility } from '@daoyuan/content/wiki-dataset/visibility';
 import { workshopEntryEmbedPath } from '@daoyuan/content/wiki-dataset/routes';
 import { WORKSHOP_WIKI_ID_PREFIX, workshopEntryId } from '@daoyuan/content/workshop-identity';
 import type { ConsumerEntryEmbedResolver } from '@daoyuan/registry/action-slots';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { useEffectRunner } from '@daoyuan/effect-kit/react';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { requestWorkshopData } from '@daoyuan/workshop-client/data';
+import { createWorkshopDataRetryConfiguration, requestWorkshopData } from '@daoyuan/workshop-client/data';
 import { useEmbedMode } from '@daoyuan/workshop-client/shell/use-embed-mode';
 
 import {
@@ -41,9 +42,13 @@ function readWikiPackagePublication(packageId: string): Promise<WikiPackagePubli
 export function useWikiPackagePublication(packageId: string): WikiPackagePublication | null {
   const independent = useEmbedMode() === 'independent';
   const visible = useWorkshopWikiVisibility(independent);
+  // Public pages have no Workshop data provider to supply its retry policy.
+  const runner = useEffectRunner();
+  const retryConfiguration = useMemo(() => createWorkshopDataRetryConfiguration(runner), [runner]);
   const state = useSWR(
     visible ? ['workshop-data', 'wiki', 'package-publication', packageId] as const : null,
     () => readWikiPackagePublication(packageId),
+    { ...retryConfiguration, revalidateOnFocus: false },
   );
   return visible && state.error === undefined ? state.data ?? null : null;
 }

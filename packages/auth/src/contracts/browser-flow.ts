@@ -1,7 +1,7 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { AUTH_BROWSER_SCHEMA_VERSION } from './browser-session';
 import { authSurfaceSchema, type AuthSurface } from './discord-navigation';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const AUTH_SESSION_STORAGE_RESULT_KEY = 'daoyuan:auth-result';
 export const AUTH_PENDING_REDIRECT_STORAGE_KEY = 'daoyuan:auth-pending-redirect';

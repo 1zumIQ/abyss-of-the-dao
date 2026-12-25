@@ -1,5 +1,5 @@
 import { normalizedTextSchema } from '@daoyuan/schema/text';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import reviewedRegistryJson from './builtin-entry-registry.json';
 import {

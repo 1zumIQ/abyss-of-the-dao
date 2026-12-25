@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { WikiEntrySearchScope } from '@daoyuan/content/search';
+import type { WikiEntrySearchScope } from '@daoyuan/content/search/keys';
 
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { createCatalogReader } from '@/shared/catalog/reader';
@@ -32,7 +32,11 @@ import { createWorkshopDatasets, type WorkshopDatasets } from './workshop-datase
 export { notFoundOutsideRouteDomain } from './response-cache';
 export type { WorkshopCitedEntry, WorkshopEntry } from './workshop-datasets';
 
-/** The published Datasets, read with one pinned catalog per request. */
+/**
+ * The published Datasets, read with one pinned catalog per request. Reads in
+ * flight are shared inside the request's catalog scope, so the metadata,
+ * layouts, page and static params of one render read each value once.
+ */
 const reader: WikiDatasetReader = createWikiDatasetReader({
   store: createWikiDatasetReadStore({ requestState: catalogRequestSlot }),
   request: catalogRequestLoads,
@@ -68,16 +72,11 @@ export function wikiCatalogAssetOrigin(): string | null {
   return parseWikiProviderAssetOriginConfig(process.env).origin;
 }
 
-/**
- * Catalog reads with images projected through this deployment's asset origin.
- * Each source read is shared inside the request's catalog scope, so the
- * metadata, layouts, page and static params of one render read it once.
- */
+/** Catalog reads with images projected through this deployment's asset origin. */
 export const wikiCatalog = createCatalogReader({
   source: wikiCatalogSource,
   assetOrigin: wikiCatalogAssetOrigin,
   publishedVersions: loadPublishedVersionKeys,
-  shareInRequest: catalogRequestLoads,
 });
 
 /** Search resources of the catalog the current request reads. */

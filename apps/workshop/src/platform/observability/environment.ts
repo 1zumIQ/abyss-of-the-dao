@@ -1,5 +1,5 @@
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { WorkshopFailureEnvironment } from '@daoyuan/workshop-observability/failure/contract';
 
 const failureEnvironmentSchema = z.enum([

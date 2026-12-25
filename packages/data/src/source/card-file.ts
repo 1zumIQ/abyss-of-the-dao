@@ -5,7 +5,7 @@ import { crc32, inflateSync } from 'node:zlib';
 
 import { extractDaoYuanCoreVersion } from '@daoyuan/content/versioning/core-version';
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /**
  * Reads a supplied character card (a SillyTavern PNG or its exact JSON)

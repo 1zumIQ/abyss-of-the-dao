@@ -1,5 +1,5 @@
 import { workshopEntryContentVersionSchema } from '@daoyuan/domain/entry-content';
-import { workshopTavernRegexSchemaV1 } from '@daoyuan/domain/tavern';
+import { workshopTavernRegexSchemaV1 } from '@daoyuan/domain/tavern/regex';
 import {
   DAOYUAN_CORE_ID,
   builtinEntryIdSchema,
@@ -17,7 +17,7 @@ import {
 import {
   cardCoreVersionSchema,
 } from '@daoyuan/content/versioning/card-identity';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const registryCardManifestSchemaV1 = cardManifestDataSchemaV1.refine((manifest) => manifest.contentVersion === undefined || manifest.contentVersion === 1, { message: 'Historical Registry Index requires entry-content 1' });
 
@@ -89,9 +89,30 @@ export const registryCardManifestSchema = registryCardManifestSchemaV4.extend({
     for (const issue of parsed.error.issues) context.addIssue({ ...issue });
   }
 });
-export const registryCardManifestSchemaV7 = z.union([registryCardManifestSchema, cardManifestDataSchemaV2]);
 
-/** Read only the requested card from an already authenticated Index. */
+/**
+ * Index v7 holds compact historical cards beside native ones. Both schemas are
+ * strict and only a native card has `entryGroups`, so that member names the one
+ * schema that can accept a card. A union would first walk every native card as
+ * a compact one.
+ */
+export const registryCardManifestSchemaV7 = z.unknown().transform((
+  card,
+  context,
+): z.output<typeof registryCardManifestSchema> | z.output<typeof cardManifestDataSchemaV2> => {
+  const parsed = typeof card === 'object' && card !== null && 'entryGroups' in card
+    ? cardManifestDataSchemaV2.safeParse(card)
+    : registryCardManifestSchema.safeParse(card);
+  if (parsed.success) return parsed.data;
+  for (const issue of parsed.error.issues) context.addIssue({ ...issue });
+  return z.NEVER;
+});
+
+/**
+ * Reads only the requested card from authenticated Index wire data, where a
+ * historical card is compact. A decoded `RegistryIndex` already holds expanded
+ * manifests, which these schemas refuse; look the card up there instead.
+ */
 export function selectedRegistryCardManifest(
   index: Readonly<{ schemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7; cardManifests: readonly unknown[] }>,
   coreVersion: string,

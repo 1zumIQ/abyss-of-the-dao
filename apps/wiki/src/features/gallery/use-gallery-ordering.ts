@@ -47,6 +47,8 @@ export function useGalleryOrdering({
     weeklyRanking,
     freezeWeeklyRanking,
   );
+  // The other orders ignore the ranking, so a new snapshot must not give the memoized grid a new list.
+  const rankedBy = mode === 'ranked' ? orderingWeeklyRanking : undefined;
   const shuffleSeed = useDocumentShuffleSeed();
 
   return useMemo(() => {
@@ -57,7 +59,7 @@ export function useGalleryOrdering({
       mode,
       searchActive,
       shuffleSeed,
-      weeklyRanking: orderingWeeklyRanking,
+      weeklyRanking: rankedBy,
       featuredTop,
       featuredColumnCount,
       featureEnabled,
@@ -70,6 +72,6 @@ export function useGalleryOrdering({
     mode,
     searchActive,
     shuffleSeed,
-    orderingWeeklyRanking,
+    rankedBy,
   ]);
 }

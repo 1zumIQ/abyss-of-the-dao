@@ -41,6 +41,9 @@ import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import { WorkshopTrustedPackageCatalogIntegrityError } from '@daoyuan/validation/resolution/server/trusted-package-catalog';
 import { createDrizzleWorkshopValidationCatalogPort } from '@daoyuan/validation/server/drizzle-catalog';
+import { encodeValidationSnapshot } from '@daoyuan/validation/server/canonical';
+import { validationSnapshotCodec } from '@daoyuan/domain/submission/validation-snapshot';
+import { createValidStoredValidationSnapshot } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { inLoggedTransaction, type QueryLogEntry } from '@daoyuan/database/testing/workshop/query-log';
 import { freezeWorkshopMigrationLineage } from '@daoyuan/database/tooling/workshop/current-lineage-verifier';
 import { workshopMigrationsFolder } from '@daoyuan/database/tooling/workshop/migration-contract';
@@ -836,6 +839,22 @@ describe('current trusted catalog identity and reuse', () => {
       expect.objectContaining({ operation: 'reuse_trusted_catalog', level: 'warning' }),
       undefined,
     );
+  });
+
+  it('gives snapshots the bytes of a complete serialization across catalog revisions', async () => {
+    await allowCatalogFixtureMutations();
+    const port = createDrizzleWorkshopValidationCatalogPort(testCacheNamespace, catalogEnvironment);
+    const { trustedCatalog: _catalog, catalogHash: _hash, ...facts } = createValidStoredValidationSnapshot();
+    await readCatalog(port);
+    await publishPackage(3, 'later');
+    const catalog = await readCatalog(port);
+
+    const encoded = encodeValidationSnapshot(facts, catalog);
+    const envelope = validationSnapshotCodec.encode({
+      ...facts, catalogHash: canonicalHash(catalog.envelope), trustedCatalog: catalog.envelope,
+    });
+    expect(encoded.snapshotHash).toBe(canonicalHash(envelope));
+    expect(encoded.payloadBytes).toBe(Buffer.byteLength(canonicalJson(envelope)));
   });
 
   it('returns the catalog while no-op statements keep advancing its revision', async () => {

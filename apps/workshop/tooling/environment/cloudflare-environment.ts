@@ -22,7 +22,7 @@ import {
 import { parseHttpsOrLoopbackOrigin } from '@daoyuan/schema/origin';
 import { localEnvironmentVariableNames, WRANGLER_ISOLATION } from '@daoyuan/workers-builds/environment';
 import { parse as parseDotenv } from 'dotenv';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { readPostgresUrl } from '../database/postgres-url';
 

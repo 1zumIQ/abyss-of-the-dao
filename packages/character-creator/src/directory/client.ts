@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import { z } from 'zod';
+import * as z from 'zod';
 import { systemTimers, type TimerHandle, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { createExternalAuthHostBridge, type ExternalAuthHostBridge } from '@daoyuan/auth/external-auth-host';
 import { isRegionalDenialConfirmed, probeRegionalAvailability, recordRegionalAvailability } from '@daoyuan/embed/host/regional-availability';

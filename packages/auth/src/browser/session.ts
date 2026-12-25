@@ -30,6 +30,9 @@ type SessionLoadOptions = Readonly<{
   requireFreshResponse?: boolean;
 }>;
 
+/** How close together the visibilitychange and focus events of one return to the page arrive. */
+const RETURN_EVENTS_WINDOW_MS = 1_000;
+
 /** Why a session read that found nobody signed in, or lost to a newer one, ends a sign-in. */
 export function sessionFailure(outcome: Exclude<SessionLoadOutcome, { kind: 'authenticated' }>) {
   switch (outcome.kind) {
@@ -63,7 +66,7 @@ export class BrowserAuthSession {
   #lifetime = new AbortController();
   #requestGeneration = 0;
   #loadPromise: Promise<SessionLoadOutcome> | undefined;
-  #ambientController: AbortController | undefined;
+  #ambientRead: Readonly<{ controller: AbortController; startedAt: number }> | undefined;
   /**
    * The last session read failed transiently with no session known, as a
    * startup read can when the connection drops. The page reads again when it
@@ -225,8 +228,8 @@ export class BrowserAuthSession {
   }
 
   #invalidateRequest(): void {
-    this.#ambientController?.abort(new DOMException('Session refresh replaced', 'AbortError'));
-    this.#ambientController = undefined;
+    this.#ambientRead?.controller.abort(new DOMException('Session refresh replaced', 'AbortError'));
+    this.#ambientRead = undefined;
     this.#requestGeneration += 1;
     this.#loadPromise = undefined;
   }
@@ -303,6 +306,10 @@ export class BrowserAuthSession {
     // Logout confirms the session itself; a read now would supersede it
     // and could commit the Cookie it is deleting.
     if (this.#logoutController) return;
+    // One return raises visibilitychange and then focus; the first read serves
+    // both. The read has no deadline of its own, so a later return replaces one
+    // that may have stalled.
+    if (this.#ambientRead && this.#ports.clock.now() - this.#ambientRead.startedAt < RETURN_EVENTS_WINDOW_MS) return;
     // A failed read left nothing to show, on any surface: try again.
     const unread = this.#retryWhenVisible && this.#state.snapshot.status === 'error';
     if (unread || (embedded && this.#state.session)) this.reloadAmbient();
@@ -311,10 +318,10 @@ export class BrowserAuthSession {
   reloadAmbient(): void {
     this.#invalidateRequest();
     const controller = new AbortController();
-    this.#ambientController = controller;
+    this.#ambientRead = { controller, startedAt: this.#ports.clock.now() };
     const request = this.load({ force: true, signal: controller.signal });
     fork(awaitPort(request).pipe(Effect.ensuring(Effect.sync(() => {
-      if (this.#ambientController === controller) this.#ambientController = undefined;
+      if (this.#ambientRead?.controller === controller) this.#ambientRead = undefined;
     }))), { runner: this.#runner });
   }
 

@@ -9,7 +9,7 @@ import {
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { wikiEntryIdSchema, type WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
-import { z } from 'zod';
+import * as z from 'zod';
 import { normalizeOrigin, parseOriginList } from '@daoyuan/http/origins';
 import { favoriteIdsFromNames } from '@/features/preferences/favorite-names';
 

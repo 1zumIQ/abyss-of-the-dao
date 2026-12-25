@@ -2,13 +2,12 @@ import {
   createEnvelopeSchema,
   createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { discordDisplayNameSchema, discordUsernameSchema } from '@daoyuan/auth/contracts';
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
-import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
-import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import { packageIdSchemaV1, publisherIdSchema } from '@daoyuan/domain/mod-content/primitives';
 
 import {
   workshopActorSchema,

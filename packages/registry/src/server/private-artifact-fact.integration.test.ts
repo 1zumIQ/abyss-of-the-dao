@@ -88,13 +88,11 @@ async function seedPrivateArtifact(): Promise<void> {
 }
 
 async function readFact() {
-  return testDatabase.execute((database) => database.transaction(
-    (transaction) => readDrizzlePrivateArtifactFact(transaction, {
-      packageId,
-      version: '1.2.3',
-      environment: 'preview',
-    }),
-  ));
+  return testDatabase.execute((database) => readDrizzlePrivateArtifactFact(database, {
+    packageId,
+    version: '1.2.3',
+    environment: 'preview',
+  }));
 }
 
 const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
@@ -146,12 +144,10 @@ describe('private artifact fact projection', () => {
       constraint: 'workshop_release_publication_objects_store',
     });
 
-    await expect(testDatabase.execute((database) => database.transaction(
-      (transaction) => readDrizzlePrivateArtifactFact(transaction, {
-        packageId,
-        version: '1.2.3',
-        environment: 'production',
-      }),
-    ))).rejects.toMatchObject({ reason: 'record_missing' });
+    await expect(testDatabase.execute((database) => readDrizzlePrivateArtifactFact(database, {
+      packageId,
+      version: '1.2.3',
+      environment: 'production',
+    }))).rejects.toMatchObject({ reason: 'record_missing' });
   });
 });

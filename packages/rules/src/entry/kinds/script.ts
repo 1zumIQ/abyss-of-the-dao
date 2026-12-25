@@ -1,8 +1,7 @@
-import { requireNativeWorkshopEntry, workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
+import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 import { scriptEntrySchemaV1, type ScriptEntryV1 } from '@daoyuan/domain/entry-content/kind-content';
 
 import { describeSignedDocument, type RulesDraftEntry, type RulesEntryKind } from './behavior';
-import { analyzeTavernHelperScriptCode } from './script-code';
 
 export const scriptRulesKind: RulesEntryKind<'script'> = {
   parseContent: (content) => scriptEntrySchemaV1.safeParse(content),
@@ -21,16 +20,4 @@ export const scriptRulesKind: RulesEntryKind<'script'> = {
     localIdIssue: null,
     defaultEnabledMessage: 'Script defaultEnabled must be derived from enabled',
   },
-  /**
-   * Advisory diagnostics for the inline module Tavern Helper embeds, including
-   * syntax limitations and module-loading risks; these do not block publication.
-   */
-  codeFindings: (entry) => analyzeTavernHelperScriptCode(
-    requireNativeWorkshopEntry(entry, 'Script code analysis').content.content,
-  ).map((finding) => ({
-    code: finding.code,
-    message: finding.message,
-    path: ['content', 'content'],
-    textRange: finding.textRange,
-  })),
 };

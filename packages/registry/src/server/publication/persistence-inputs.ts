@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { z } from 'zod';
+import * as z from 'zod';
 import { registryOpeningDirectoryLocatorSchemaV1 } from '@daoyuan/domain/registry/snapshot';
 import { registryByteLengthSchema, registrySha256Schema, registryTrustDomainSchema } from '@daoyuan/domain/registry/authority';
 import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';

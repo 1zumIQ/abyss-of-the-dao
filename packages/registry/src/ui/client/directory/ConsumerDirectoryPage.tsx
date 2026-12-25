@@ -95,7 +95,7 @@ export function ConsumerDirectoryPage({
     routeKey,
   });
   const result = pinned.projection;
-  const collection = useDirectoryCollection(result, registryQuery);
+  const collection = useDirectoryCollection(result, useMemo(() => ({ type, tag }), [tag, type]));
   const { searchMode } = useDirectorySearchMode();
   const entrySearch = useDirectoryEntrySearch(collection.items, query.query, searchMode === 'detailed');
   const { scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems, updatableCount, favoritesStatus } = useDirectoryScope(

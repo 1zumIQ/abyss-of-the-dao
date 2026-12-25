@@ -1,10 +1,10 @@
-import {
-  localPreviewProjectionSchemaV1,
-  type LocalPreviewGraphEdgeViewModelV1,
-  type LocalPreviewGraphNodeViewModelV1,
-  type LocalPreviewDiagnosticOverlayViewModelV1,
-  type LocalPreviewInteractionNodeV1,
+import type {
+  LocalPreviewGraphEdgeViewModelV1,
+  LocalPreviewGraphNodeViewModelV1,
+  LocalPreviewDiagnosticOverlayViewModelV1,
+  LocalPreviewInteractionNodeV1,
 } from '@daoyuan/previewer/view-model';
+import { localPreviewProjectionSchemaV1 } from '@daoyuan/previewer/view-model/projection-schema';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/empty-projection';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 
@@ -73,9 +73,7 @@ const graphEdges: LocalPreviewGraphEdgeViewModelV1[] = graphNodes
       declarations: { actual: declarations, proposed: declarations },
       change: 'preserved',
       satisfaction: { actual: 'satisfied', proposed: 'satisfied' },
-      verification: 'verified',
       attention: 'none',
-      statusLabels: ['dependency'],
     };
   });
 
@@ -213,7 +211,6 @@ export function configurationPreviewProjection(): WorkshopPreviewContextValue['s
       omittedDetailCount: 0,
       explanations: [],
     }],
-    minimumConflict: null,
   };
   return {
     ...emptyProjection,

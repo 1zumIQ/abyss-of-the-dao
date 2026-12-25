@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { agentSdkDescriptorShape, agentSdkManifestShape, type AgentSdkDefinition } from '@daoyuan/agent-runtime/sdk';
 import { publishAgentSdk, type AgentSdkPublishDependencies } from '@daoyuan/agent-runtime/sdk-publication';

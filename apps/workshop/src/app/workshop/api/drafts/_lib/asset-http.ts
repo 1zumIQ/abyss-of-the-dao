@@ -18,7 +18,7 @@ import {
   workshopApiTransportErrors,
 } from '@/app/workshop/api/_lib/http';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 
 export const WORKSHOP_DRAFT_ASSET_HTTP_SCHEMA_VERSION = 1 as const;

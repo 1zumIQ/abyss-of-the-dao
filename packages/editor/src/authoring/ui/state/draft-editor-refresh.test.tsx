@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 
-import { act, renderHook } from '@testing-library/react';
+import { act, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
-import { DraftEditorProvider, useDraftEditorLifecycle } from './draft-editor-provider';
+import { DraftEditorProvider, useDraftCoordinator, useDraftEditorLifecycle } from './draft-editor-provider';
 
 const initial: WorkshopAuthoringEditorReadModelV1 = {
   package: {
@@ -101,6 +101,32 @@ describe('draft editor automatic HTTP refresh', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it('renders only what shows the editor when a read answers', async () => {
+    let sectionRenders = 0;
+    function Section() {
+      useDraftCoordinator();
+      sectionRenders += 1;
+      return null;
+    }
+    function Title() {
+      return <h1>{useDraftEditorLifecycle().editor.draft.displayName}</h1>;
+    }
+    render(
+      <clock.Provider>
+        <DraftEditorProvider draftId={initial.draft.draftId} editor={initial} revision={initial.draft.revision}>
+          <Title />
+          <Section />
+        </DraftEditorProvider>
+      </clock.Provider>,
+    );
+    const mounted = sectionRenders;
+    responseEditor = { ...initial, draft: { ...initial.draft, displayName: '新标题' } };
+    act(() => { window.dispatchEvent(new Event('focus')); });
+
+    expect(await screen.findByRole('heading', { name: '新标题' })).toBeInTheDocument();
+    expect(sectionRenders).toBe(mounted);
   });
 
   // Every five seconds while publishing is the editor endpoint's foreground load contract.

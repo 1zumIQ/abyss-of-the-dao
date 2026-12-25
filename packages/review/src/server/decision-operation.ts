@@ -53,7 +53,7 @@ import type {
   WorkshopReviewReadPersistence,
 } from './persistence';
 import {
-  readReviewSubmission,
+  readReviewSubmissionAccess,
   requireVisibleReviewAccess,
   reviewFailure,
   unwrapReviewPersistence,
@@ -101,7 +101,10 @@ export type ReviewFeedbackBodies = Readonly<{
  * replays the stored decision or refuses a different one without them.
  */
 export function createWorkshopReviewFeedbackBodyOpener<Transaction>(options: Readonly<{
-  persistence: Pick<WorkshopReviewReadPersistence<Transaction>, 'readSubmission'>;
+  persistence: Pick<
+    WorkshopReviewReadPersistence<Transaction>,
+    'readSubmissionAccess' | 'readSubmissionDecision' | 'readSubmissionContent'
+  >;
   entryContent: ReviewEntryContentResolverFactory;
 }>) {
   return function openFeedbackBodies(
@@ -111,17 +114,18 @@ export function createWorkshopReviewFeedbackBodyOpener<Transaction>(options: Rea
     entryIds: readonly string[],
   ): Promise<() => Promise<ReviewFeedbackBodies | null>> {
     return runPromise(Effect.gen(function* () {
-      const submission = yield* readReviewSubmission(options.persistence, transaction, submissionId);
-      requireVisibleReviewAccess(actor, submission);
-      if (submission.decision !== null) return () => runPromise(Effect.gen(function* () {
-    return null;
-  }));
-      return () => runPromise(Effect.gen(function* () {
-    return Object.freeze({
-        snapshotHash: submission.queueItem.snapshotHash,
-        entries: (yield* readNativeSubmissionEntries(submission, entryIds, options.entryContent)),
-      });
-  }));
+      const access = yield* awaitPort(readReviewSubmissionAccess(options.persistence, transaction, submissionId));
+      requireVisibleReviewAccess(actor, access);
+      const decision = unwrapReviewPersistence(
+        yield* awaitPort(options.persistence.readSubmissionDecision(transaction, access)),
+      );
+      if (decision !== null) return () => Promise.resolve(null);
+      const content = unwrapReviewPersistence(
+        yield* awaitPort(options.persistence.readSubmissionContent(transaction, access)),
+      );
+      return () => runPromise(readNativeSubmissionEntries(content, entryIds, options.entryContent).pipe(
+        Effect.map((entries) => Object.freeze({ snapshotHash: access.queueItem.snapshotHash, entries })),
+      ));
     }));
   };
 }

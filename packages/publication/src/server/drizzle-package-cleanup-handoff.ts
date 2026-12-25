@@ -19,7 +19,7 @@ import {
   workshopReleasePublications,
 } from '@daoyuan/database/workshop/schema';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
-import { z } from 'zod';
+import * as z from 'zod';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 

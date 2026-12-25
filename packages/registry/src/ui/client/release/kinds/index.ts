@@ -16,9 +16,6 @@ const REGISTRY_ENTRY_KINDS = {
   script: scriptRegistryKind,
 } satisfies Record<WorkshopEntryKind, RegistryEntryKind>;
 
-/** Release entry groups, one per kind, in vocabulary order. */
-export const REGISTRY_ENTRY_GROUP_ORDER = Object.keys(REGISTRY_ENTRY_KINDS) as readonly WorkshopEntryKind[];
-
 export function registryEntryKind(kind: WorkshopEntryKind): RegistryEntryKind {
   return REGISTRY_ENTRY_KINDS[kind];
 }

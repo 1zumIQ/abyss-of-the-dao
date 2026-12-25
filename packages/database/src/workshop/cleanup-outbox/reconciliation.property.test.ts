@@ -17,10 +17,8 @@ vi.mock('./outbox', async (importOriginal) => ({
     const excluded = new Set(excludedOutboxIds);
     return lane.rows.filter(({ outboxId }) => !excluded.has(outboxId)).slice(0, limit);
   },
-  deleteWorkshopCleanupOutbox: async (_transaction: unknown, outboxId: string) => {
-    const before = lane.rows.length;
-    lane.rows = lane.rows.filter((row) => row.outboxId !== outboxId);
-    return lane.rows.length < before;
+  deleteWorkshopCleanupOutbox: async (_transaction: unknown, outboxIds: readonly string[]) => {
+    lane.rows = lane.rows.filter((row) => !outboxIds.includes(row.outboxId));
   },
 }));
 

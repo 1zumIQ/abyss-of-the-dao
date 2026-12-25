@@ -2,7 +2,7 @@ import 'server-only';
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-import { z } from 'zod';
+import * as z from 'zod';
 
 /** How a sign-in attempt stores its poll secret and claim token: lowercase hex SHA-256 of the ASCII text. */
 export const attemptSecretDigestSchema = z.string().regex(/^[a-f0-9]{64}$/u);

@@ -24,7 +24,7 @@ import { quickCharacterEntry } from '@daoyuan/editor/domain/kinds';
 import { getEntryList } from '../../api/entries';
 import { getOpeningPresets, openingPresetsSectionValue, saveOpeningPresets, type OpeningPresetsValue } from '../../api/opening-presets';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
-import { moveByOffset } from '@daoyuan/editor/ui/components/sortable-list';
+import { moveByOffset } from '@daoyuan/editor/ui/components/sortable-list/order';
 import * as Effect from 'effect/Effect';
 import { fork, runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';

@@ -7,7 +7,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { productionReadinessSecretSchema } from '@daoyuan/monitoring/production-readiness-secret';
 import { resolveRuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const PRODUCTION_READINESS_SECRET_VARIABLE =
   'DAOYUAN_PRODUCTION_READINESS_SECRET' as const;

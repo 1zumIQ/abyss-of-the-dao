@@ -3,7 +3,7 @@ import 'server-only';
 import { WORKSHOP_UUID_PATTERN } from '@daoyuan/content/workshop-identity';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /**
  * Who asked for a publish run. It selects nothing: every publish run projects

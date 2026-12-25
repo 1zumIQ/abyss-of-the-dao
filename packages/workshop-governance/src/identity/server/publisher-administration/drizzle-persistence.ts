@@ -66,7 +66,6 @@ import type {
   WorkshopPublisherRoleMutationRecord,
   WorkshopPublisherStatusMutationRecord,
 } from './persistence';
-import { readWorkshopCurrentActor } from '../drizzle-read-only-profile-persistence';
 import { wouldRemoveLastActiveWorkshopAdministrator } from '../last-active-administrator';
 import { latestReleaseOfPackage } from '../latest-release';
 import { publisherReferenceColumns } from '../publisher-reference';
@@ -162,28 +161,6 @@ const readRolesByProfile = Effect.fn('governance.read-roles-by-profile')(functio
     : groupRolesByProfile(yield* awaitPort(selectActiveRoleGrants(transaction, profileIds)));
 });
 
-/** Re-reads the administrator in this transaction and requires the role capability. */
-const requireCurrentAdmin = Effect.fn('governance.require-current-admin')(function* (
-  transaction: WorkshopDatabaseTransaction,
-  actorProfileId: string,
-): Effect.fn.Return<void, unknown> {
-  const [profile] = yield* awaitPort(transaction
-    .select({
-      profileId: workshopPublisherProfiles.profileId,
-      publisherId: workshopPublisherProfiles.publisherId,
-      status: workshopPublisherProfiles.status,
-    })
-    .from(workshopPublisherProfiles)
-    .where(eq(workshopPublisherProfiles.profileId, actorProfileId)));
-  if (!profile) {
-    throw new WorkshopPublisherAdministrationError(
-      'PUBLISHER_NOT_FOUND',
-      'The Workshop administrator profile does not exist',
-    );
-  }
-  requireWorkshopCapability(yield* readWorkshopCurrentActor(transaction, profile), 'manage_roles');
-});
-
 const readPackageCounts = Effect.fn('governance.read-package-counts')(function* (
   transaction: WorkshopDatabaseTransaction,
   profileIds: readonly string[],
@@ -271,9 +248,8 @@ function summaryFromRow(
 const readTargetProfile = Effect.fn('governance.read-target-profile')(function* (
   transaction: WorkshopDatabaseTransaction,
   publisherId: string,
-  lockForShare = false,
 ): Effect.fn.Return<ProfileRow | null, unknown> {
-  const query = transaction
+  const [profile] = yield* awaitPort(transaction
     .select({
       profileId: workshopPublisherProfiles.profileId,
       publisherId: workshopPublisherProfiles.publisherId,
@@ -286,8 +262,7 @@ const readTargetProfile = Effect.fn('governance.read-target-profile')(function* 
       lastSeenAt: workshopPublisherProfiles.lastSeenAt,
     })
     .from(workshopPublisherProfiles)
-    .where(eq(workshopPublisherProfiles.publisherId, publisherId));
-  const [profile] = lockForShare ? (yield* awaitPort(query.for('share'))) : (yield* awaitPort(query));
+    .where(eq(workshopPublisherProfiles.publisherId, publisherId)));
   return profile ?? null;
 });
 
@@ -712,9 +687,8 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
   const persistence: WorkshopPublisherAdministrationPersistence<
     WorkshopDatabaseTransaction
   > = {
-    listPublishers(transaction, actorProfileId, query) {
+    listPublishers(transaction, query) {
       return runPromise(Effect.gen(function* () {
-        yield* requireCurrentAdmin(transaction, actorProfileId);
         const searchPattern = query.search ? workshopContainsPattern(query.search) : null;
         const conditions = [
           searchPattern === null
@@ -777,8 +751,7 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
 
     getPublisher(transaction, actorProfileId, publisherId) {
       return runPromise(Effect.gen(function* () {
-        yield* requireCurrentAdmin(transaction, actorProfileId);
-        const profile = yield* readTargetProfile(transaction, publisherId, true);
+        const profile = yield* readTargetProfile(transaction, publisherId);
         if (!profile) return null;
         const [roles, counts] = yield* Effect.all([readRolesByProfile(transaction, [profile.profileId]), readPackageCounts(transaction, [profile.profileId])], { concurrency: 'unbounded' });
         return workshopPublisherDetailReadModelSchemaV1.parse({
@@ -792,10 +765,9 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
       }));
     },
 
-    listWorks(transaction, actorProfileId, publisherId, query) {
+    listWorks(transaction, publisherId, query) {
       return runPromise(Effect.gen(function* () {
-        yield* requireCurrentAdmin(transaction, actorProfileId);
-        const target = yield* readTargetProfile(transaction, publisherId, true);
+        const target = yield* readTargetProfile(transaction, publisherId);
         if (!target) return null;
         const latestRelease = latestReleaseOfPackage(transaction);
         const cursor = query.cursor;
@@ -841,10 +813,9 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
       }));
     },
 
-    listPunishments(transaction, actorProfileId, publisherId, query) {
+    listPunishments(transaction, publisherId, query) {
       return runPromise(Effect.gen(function* () {
-        yield* requireCurrentAdmin(transaction, actorProfileId);
-        const target = yield* readTargetProfile(transaction, publisherId, true);
+        const target = yield* readTargetProfile(transaction, publisherId);
         if (!target) return null;
         const { page, nextCursor } = yield* readHistoryPage(transaction, target.profileId, query, [
           WORKSHOP_PUBLISHER_STATUS_AUDIT_EVENT_TYPE,
@@ -880,10 +851,9 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
       }));
     },
 
-    listRoleHistory(transaction, actorProfileId, publisherId, query) {
+    listRoleHistory(transaction, publisherId, query) {
       return runPromise(Effect.gen(function* () {
-        yield* requireCurrentAdmin(transaction, actorProfileId);
-        const target = yield* readTargetProfile(transaction, publisherId, true);
+        const target = yield* readTargetProfile(transaction, publisherId);
         if (!target) return null;
         const roles = yield* readRolesByProfile(transaction, [target.profileId]);
         const { page, nextCursor } = yield* readHistoryPage(transaction, target.profileId, query, [
@@ -1066,11 +1036,7 @@ export function createDrizzleOperatorRoleGrantPersistence(): WorkshopOperatorRol
       targetPublisherId: string,
     ) {
       return runPromise(Effect.gen(function* () {
-        const target = yield* readTargetProfile(
-          transaction,
-          targetPublisherId,
-          false,
-        );
+        const target = yield* readTargetProfile(transaction, targetPublisherId);
         if (!target) return null;
         const roles = yield* readRolesByProfile(transaction, [target.profileId]);
         return Object.freeze({

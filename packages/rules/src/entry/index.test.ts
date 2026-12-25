@@ -6,10 +6,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   WORKSHOP_SCRIPT_CODE_MAX_NESTING,
-  editorEntryRuleset,
   patchedEntryAsAddition,
+  scriptCodeRule,
   tavernJsonImportEntryRuleset,
 } from './index';
+import { editorEntryRuleset } from './editor';
 import type { WorkshopDraftAddedEntry } from '@daoyuan/domain/entry-content';
 
 type DraftEntryV1 = WorkshopDraftAddedEntry;
@@ -205,14 +206,18 @@ describe('authoring entry rulesets', () => {
     })).summary.warningCount).toBe(0);
   });
 
-  it.each([editorEntryRuleset, tavernJsonImportEntryRuleset])('keeps syntax and module warnings located in $rulesetVersion', (ruleset) => {
+  it.each([worldbookEntry(), characterEntry(), regexEntry()])('finds no script code in a $type, so the editor leaves the rule out', async (entry) => {
+    expect(await scriptCodeRule.evaluate(entry)).toEqual([]);
+  });
+
+  it('keeps syntax and module warnings located on import', () => {
     const valid = scriptEntry('const rounds = await Promise.resolve(0);\nexport { rounds };');
-    expect(runRulesetSync(ruleset, valid).summary).toMatchObject({
+    expect(runRulesetSync(tavernJsonImportEntryRuleset, valid).summary).toMatchObject({
       errorCount: 0, warningCount: 0, gate: 'passed',
     });
 
     const invalid = scriptEntry('// "import(x)" in a comment is fine\nconst x = import("./x.js");\nconst y = ;');
-    const syntax = runRulesetSync(ruleset, invalid);
+    const syntax = runRulesetSync(tavernJsonImportEntryRuleset, invalid);
     expect(syntax.summary).toMatchObject({ errorCount: 0, warningCount: 1, gate: 'passed' });
     expect(syntax.results.flatMap((rule) => rule.findings)).toEqual([expect.objectContaining({
       code: 'script_syntax_invalid',
@@ -220,7 +225,7 @@ describe('authoring entry rulesets', () => {
       textRange: { start: { line: 3, column: 11 }, end: { line: 3, column: 12 } },
     })]);
 
-    const dynamic = runRulesetSync(ruleset, scriptEntry('const x = import("./x.js");'));
+    const dynamic = runRulesetSync(tavernJsonImportEntryRuleset, scriptEntry('const x = import("./x.js");'));
     expect(dynamic.summary).toMatchObject({ errorCount: 0, warningCount: 1, gate: 'passed' });
     expect(dynamic.results.flatMap((rule) => rule.findings)).toEqual([expect.objectContaining({
       code: 'script_dynamic_import_unsupported',
@@ -234,13 +239,11 @@ describe('authoring entry rulesets', () => {
     ['script_inline_end_tag', 'const html = "</script>";'],
     ['script_static_import_unsupported', "import './helper.js';"],
     ['script_reexport_unsupported', "export * from './helper.js';"],
-  ])('keeps %s non-blocking in the editor and on import', (code, content) => {
-    for (const ruleset of [editorEntryRuleset, tavernJsonImportEntryRuleset]) {
-      const result = runRulesetSync(ruleset, scriptEntry(content));
+  ])('keeps %s non-blocking on import', (code, content) => {
+    const result = runRulesetSync(tavernJsonImportEntryRuleset, scriptEntry(content));
 
-      expect(result.summary).toMatchObject({ errorCount: 0, warningCount: 1, gate: 'passed' });
-      expect(result.results.flatMap((rule) => rule.findings)).toEqual([expect.objectContaining({ code })]);
-    }
+    expect(result.summary).toMatchObject({ errorCount: 0, warningCount: 1, gate: 'passed' });
+    expect(result.results.flatMap((rule) => rule.findings)).toEqual([expect.objectContaining({ code })]);
   });
 
   it('judges a patched result as the addition it produces, whatever images it keeps', () => {

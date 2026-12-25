@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 type JsonValue = z.infer<ReturnType<typeof z.json>>;
 type JsonPath = (string | number)[];

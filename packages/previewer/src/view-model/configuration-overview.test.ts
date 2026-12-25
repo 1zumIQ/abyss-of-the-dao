@@ -11,7 +11,7 @@ import {
   type ConfigurationOverviewGroupNodeV1,
 } from './configuration-overview';
 import { heavyConfigurationGraph, configurationTestIds as ids } from '@daoyuan/previewer/testing/configuration-overview-fixture';
-import type { LocalPreviewGraphNodeViewModelV1 } from './contracts';
+import type { LocalPreviewGraphNodeViewModelV1 } from './projection-schema';
 
 const title = (node: LocalPreviewGraphNodeViewModelV1) => (node.label.kind === 'named' ? node.label.name : node.ownerId);
 const groupTitle = (group: ConfigurationOverviewGroupNodeV1) => `${group.memberNodeIds.length} ${group.type} ${group.anchorNodeIds.join(' ')}`;

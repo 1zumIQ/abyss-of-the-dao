@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { ReleaseImageOgDeriver } from '@daoyuan/assets/server/release-image-og';
 import type { WorkshopBlobStorePort } from '@daoyuan/blob/workshop';

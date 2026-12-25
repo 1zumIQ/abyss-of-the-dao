@@ -12,6 +12,7 @@ import {
   useEffect,
   useLayoutEffect,
   useState,
+  type ComponentProps,
   type ReactNode,
 } from 'react';
 import { usePathname } from 'next/navigation';
@@ -32,18 +33,23 @@ import {
 import { useApplauseStore } from '@daoyuan/applause/client/provider';
 import { ApplauseAuthorizationProvider } from '@daoyuan/applause/client/ui-dependencies';
 import type { ApplauseAuthorizationBinding } from '@daoyuan/applause/client/store-contract';
+import { lazyPart } from '@daoyuan/ui/lazy-part';
 import { useToast } from '@daoyuan/ui/toast';
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import { timerSleep } from '@daoyuan/effect-kit/timers';
 import { reportWikiAuthFailure } from './auth-failure-reporting';
-import { AuthPromptDialog } from './AuthPromptDialog';
-import { WikiNotificationProvider } from './WikiNotificationProvider';
+import type AuthPromptDialogComponent from './AuthPromptDialog';
 
 const CatalogAccountSettingsDialog = dynamic(() => (
   import('./CatalogAccountSettingsDialog').then((module) => (
     module.CatalogAccountSettingsDialog
   ))
 ));
+
+/** Without its chunk the prompt cannot show, so the sign-in that opened it ends as dismissed. */
+const AuthPromptDialog = lazyPart<ComponentProps<typeof AuthPromptDialogComponent> & { open: boolean }>(
+  () => import('./AuthPromptDialog'),
+);
 
 function ApplauseAuthRequiredBridge() {
   const { expireSession } = useAuth();
@@ -116,27 +122,38 @@ function ApplauseAuthorizationBridge({ children }: { children: ReactNode }) {
   );
 }
 
+/** Whether a dialog that loads on its first open is mounted; it stays mounted afterwards. */
+function useDialogMounted(open: boolean): boolean {
+  const [activated, setActivated] = useState(false);
+
+  // Recorded in the task after the open, off the click's frame.
+  useScopedEffect(() => {
+    if (!open) return undefined;
+    return timerSleep(0).pipe(Effect.andThen(Effect.sync(() => setActivated(true))));
+  }, [open]);
+
+  return open || activated;
+}
+
 function CatalogAuthDialogs({ isEmbed, settings, prompt }: AuthDialogsRenderProps) {
   const t = useTranslations(chromeMessages);
-  const [settingsActivated, setSettingsActivated] = useState(false);
-
-  // The dialog stays mounted once opened; it mounts in the task after the first open, off the click's frame.
-  useScopedEffect(() => {
-    if (!settings?.open) return undefined;
-    return timerSleep(0).pipe(Effect.andThen(Effect.sync(() => setSettingsActivated(true))));
-  }, [settings?.open]);
+  const settingsMounted = useDialogMounted(settings?.open ?? false);
+  const promptMounted = useDialogMounted(prompt.state.open);
 
   return (
     <>
-      {!isEmbed && settings && (settings.open || settingsActivated) ? (
+      {!isEmbed && settings && settingsMounted ? (
         <CatalogAccountSettingsDialog settings={settings} />
       ) : null}
-      <AuthPromptDialog
-        {...prompt}
-        title={prompt.state.reason === 'expired' ? t('expiredLogin')
-          : prompt.consumerPolicyId === WIKI_APPLAUSE_CONSUMER_POLICY_ID ? t('signInToApplaud')
-            : t('signInToViewNotifications')}
-      />
+      {promptMounted ? (
+        <AuthPromptDialog
+          {...prompt}
+          open={prompt.state.open}
+          title={prompt.state.reason === 'expired' ? t('expiredLogin')
+            : prompt.consumerPolicyId === WIKI_APPLAUSE_CONSUMER_POLICY_ID ? t('signInToApplaud')
+              : t('signInToViewNotifications')}
+        />
+      ) : null}
     </>
   );
 }
@@ -164,9 +181,7 @@ export function AuthClientComposition({ children }: { children: ReactNode }) {
     >
       <ApplauseSessionBridge />
       <ApplauseAuthRequiredBridge />
-      <ApplauseAuthorizationBridge>
-        <WikiNotificationProvider isEmbed={isEmbed}>{children}</WikiNotificationProvider>
-      </ApplauseAuthorizationBridge>
+      <ApplauseAuthorizationBridge>{children}</ApplauseAuthorizationBridge>
     </AuthProvider>
   );
 }

@@ -23,8 +23,8 @@ import {
 } from '@daoyuan/previewer/domain/replacements';
 
 import { createLocalPreviewInteractionReader } from './interaction';
-import { localPreviewProjectionSchemaV1 } from './contracts';
-import { localPreviewOverlayCopyStateV1 } from './diagnostic-overlay';
+import { localPreviewProjectionSchemaV1 } from './projection-schema';
+import { localPreviewOverlayCopyStateV1 } from './overlay-summary';
 import { createLocalPreviewProjectionV1 } from './projection';
 
 const CORE_ID = 'daoyuan.core';
@@ -368,6 +368,17 @@ describe('local preview projection historical diagnostics', () => {
       intent: { operation: 'remove', version: null },
     })]);
 
+    // The page takes the projection as sent, so this schema is what keeps private fields from it.
+    expect(localPreviewProjectionSchemaV1.parse({
+      ...projection,
+      privateCandidate: 'PRIVATE_CANDIDATE',
+      graph: {
+        ...projection.graph,
+        privateBody: 'PRIVATE_BODY',
+        nodes: projection.graph.nodes.map((node) => ({ ...node, raw: 'PRIVATE_ENTRY' })),
+      },
+    })).toEqual(projection);
+
     expect(localPreviewProjectionSchemaV1.safeParse({
       ...projection,
       packages: projection.packages.map((selection) => (
@@ -492,7 +503,6 @@ describe('local preview projection historical diagnostics', () => {
     });
     expect(projection.overlay).toMatchObject({
       state: 'blocked',
-      minimumConflict: null,
     });
     expect(projection.overlay.items.find(({ code }) => (
       code === 'DEPENDENCY_UNSATISFIABLE'
@@ -587,8 +597,7 @@ describe('local preview projection historical diagnostics', () => {
     ));
 
     expect(conflictItem?.edgeIds).toEqual([conflictEdge?.edgeId]);
-    expect(projection.overlay.minimumConflict?.edgeIds)
-      .toEqual([conflictEdge?.edgeId]);
+    expect(projection.overlay.state).toBe('conflict');
   });
 
   it('blocks apply when the Tavern controller cannot prove local ownership', () => {
@@ -620,7 +629,6 @@ describe('local preview projection historical diagnostics', () => {
     });
     expect(projection.overlay).toMatchObject({
       state: 'blocked',
-      minimumConflict: null,
     });
     expect(projection.overlay.items.find(({ code }) => (
       code === 'TAVERN_OWNERSHIP_AMBIGUOUS'
@@ -708,15 +716,9 @@ describe('local preview projection historical diagnostics', () => {
       .toBe('unsupported-card');
     expect(projection.capabilities.repair).toBe(false);
     expect(projection.graph.edges.find(({ kind }) => kind === 'conflict'))
-      .toMatchObject({ verification: 'verified', attention: 'conflict' });
-    expect(coreRelation).toMatchObject({
-      verification: 'core-unverified',
-      attention: 'warning',
-    });
-    expect(missingRelation).toMatchObject({
-      verification: 'verified',
-      attention: 'blocked',
-    });
+      .toMatchObject({ attention: 'conflict' });
+    expect(coreRelation).toMatchObject({ attention: 'warning' });
+    expect(missingRelation).toMatchObject({ attention: 'blocked' });
   });
 
   it('withholds apply while an unmanaged removed source lacks evidence', () => {

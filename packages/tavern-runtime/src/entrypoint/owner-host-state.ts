@@ -2,7 +2,7 @@
 import { isHostRecord as isRecord } from '../host-operations/values';
 import type { workshopTavernRegexExecutionSchemaV1 } from '@daoyuan/domain/tavern';
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { TavernFrame } from '../host-operations/tavern-frame';
 import { cloneHostValue, getCurrentCharacterRegexState } from './owner-host';

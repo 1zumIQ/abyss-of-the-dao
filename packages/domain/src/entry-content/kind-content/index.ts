@@ -1,6 +1,6 @@
 import { isPlainJsonObject } from '@daoyuan/schema/canonical-json';
 import { isWellFormedUnicode, normalizedTextSchema } from '@daoyuan/schema/text';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   workshopEntryTextSchema as entryTextSchema,
   workshopEntryLabelSchema as entryLabelSchema,

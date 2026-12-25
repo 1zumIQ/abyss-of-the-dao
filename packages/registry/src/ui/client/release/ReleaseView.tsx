@@ -34,7 +34,7 @@ import { ReleaseHistory } from '@daoyuan/registry/ui/ReleaseHistory';
 
 import { ConsumerRegistryActionsContext } from '../ConsumerRegistryActionsContext';
 import { ConsumerBackLink } from '../ConsumerBackLink';
-import { REGISTRY_ENTRY_GROUP_ORDER } from './kinds';
+import { REGISTRY_ENTRY_GROUP_ORDER } from './kinds/order';
 import { ReleaseShowcase } from './ReleaseShowcase';
 import { PackageHeroCover } from '../PackageCardMedia';
 import { PACKAGE_COVER_UNAVAILABLE, type PackageCoverState } from '../use-package-cover';

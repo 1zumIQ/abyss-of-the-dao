@@ -8,7 +8,7 @@ import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { useRef, useState } from 'react';
 import { v7 as uuidV7 } from 'uuid';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   cleanupReprocessCommandCodec,

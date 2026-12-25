@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,

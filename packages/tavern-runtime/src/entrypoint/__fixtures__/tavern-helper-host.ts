@@ -1,6 +1,6 @@
 import { runInNewContext } from 'node:vm';
 import { vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 /**

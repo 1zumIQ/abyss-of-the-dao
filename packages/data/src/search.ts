@@ -3,13 +3,14 @@ import * as Effect from 'effect/Effect';
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import type { CatalogSearchScope } from '@daoyuan/content/search/keys';
+import { catalogSearchArtifactPolicy } from '@daoyuan/content/search';
 import {
-  catalogSearchArtifactPolicy,
-  type CatalogSearchScope,
-} from '@daoyuan/content/search';
-import {
-  getArtifactSearchProvider,
+  answersExpectedKeys,
+  artifactSearchCacheKey,
+  createArtifactSearchProvider,
   type ArtifactSearchProvider,
+  type CachedArtifactSearchProvider,
   type SearchArtifactIdentity,
 } from '@daoyuan/search/artifacts-provider';
 import {
@@ -58,26 +59,60 @@ export type CatalogSearchAssets = Readonly<{
   ): Promise<CatalogSearchArtifactResource>;
 }>;
 
+/** One version's two knowledge scopes, whose restored v57 indexes retain 33 MB of the 128 MB isolate. */
+const SETTLED_PROVIDER_LIMIT = 2;
+
+/**
+ * Providers whose loads have all settled, least recently used first. A load
+ * belongs to the request that started it and never settles once that request
+ * is gone, so another request must not join it.
+ */
+const settledProviders = new Map<string, CachedArtifactSearchProvider>();
+
+/** A provider for this request, restored from the isolate's settled ones when it can be. */
 export function getServerCatalogSearchProvider(
   assets: CatalogSearchAssets,
   identity: CatalogSearchIdentity,
   expectedKeys: readonly string[],
   request?: Request,
   onDegrade?: (error: unknown) => void,
-): Promise<ArtifactSearchProvider> {
+): Promise<Pick<ArtifactSearchProvider, 'search'>> {
   const { sourceVersion, scope } = identity;
   return runPromise(portStep(() => assets.loadSearchRevision(sourceVersion, request)).pipe(
-    Effect.map((revision) => getArtifactSearchProvider({
-      cacheNamespace: 'server', identity, expectedKeys,
-      revision,
-      policy: catalogSearchArtifactPolicy,
-      ...(onDegrade === undefined ? {} : { onDegrade }),
-      resources: {
-        loadManifest: () => runPromise(portStep(() => assets.loadManifest(sourceVersion, request)).pipe(
-          Effect.map(({ manifest }) => manifest),
-        )),
-        loadArtifact: (kind, manifest) => assets.loadArtifact(sourceVersion, scope, kind, request, manifest),
-      },
-    })),
+    Effect.map((revision): Pick<ArtifactSearchProvider, 'search'> => {
+      const cacheKey = artifactSearchCacheKey(identity, revision);
+      const settled = settledProviders.get(cacheKey);
+      const entry = settled && answersExpectedKeys(settled, expectedKeys) ? settled : {
+        keys: new Set(expectedKeys),
+        provider: createArtifactSearchProvider({
+          identity,
+          expectedKeys,
+          revision,
+          policy: catalogSearchArtifactPolicy,
+          ...(onDegrade === undefined ? {} : { onDegrade }),
+          resources: {
+            loadManifest: () => runPromise(portStep(() => assets.loadManifest(sourceVersion, request)).pipe(
+              Effect.map(({ manifest }) => manifest),
+            )),
+            loadArtifact: (kind, manifest) => assets.loadArtifact(sourceVersion, scope, kind, request, manifest),
+          },
+        }),
+      };
+      return {
+        search: (query, signal, options) => runPromise(Effect.gen(function* () {
+          // An index that fails makes even a settled provider load its documents,
+          // so it leaves the map for a search and returns when one succeeds.
+          settledProviders.delete(cacheKey);
+          const outcome = yield* portStep(() => entry.provider.search(query, signal, options));
+          if (outcome.status === 'success') {
+            settledProviders.set(cacheKey, entry);
+            if (settledProviders.size > SETTLED_PROVIDER_LIMIT) {
+              settledProviders.delete(settledProviders.keys().next().value!);
+            }
+          }
+          return outcome;
+        })),
+      };
+    }),
   ));
 }

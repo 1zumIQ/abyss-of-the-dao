@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     "./decision-evidence": "./src/decision-evidence/index.ts",
     "./domain": "./src/domain/index.ts",
@@ -31,6 +34,7 @@
     "./ui/data/QueueData": "./src/ui/data/QueueData.tsx",
     "./ui/data/SubmissionData": "./src/ui/data/SubmissionData.tsx",
     "./ui/data/client": "./src/ui/data/client.ts",
+    "./ui/data/hooks": "./src/ui/data/hooks.ts",
     "./ui/data/keys": "./src/ui/data/keys.ts",
     "./ui/data/messages": "./src/ui/data/messages.ts",
     "./ui/display/DecisionResult": "./src/ui/display/DecisionResult.tsx",
@@ -71,6 +75,7 @@
     "@daoyuan/embed": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/modal": "workspace:*",
+    "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/publication": "workspace:*",
     "@daoyuan/release-presentation": "workspace:*",
     "@daoyuan/rules": "workspace:*",

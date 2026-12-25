@@ -1,6 +1,6 @@
 'use client';
 import { createWebMcpTool } from '@daoyuan/webmcp/registration';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { publicReleaseRelationItemSchemaV1 } from '@daoyuan/registry/domain/contracts';
 import { isActiveRelationTargetId } from '@daoyuan/domain/resolution/historical-relations';

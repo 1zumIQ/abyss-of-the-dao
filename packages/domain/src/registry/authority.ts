@@ -1,7 +1,7 @@
 import { canonicalHttpsUrl } from '@daoyuan/domain/assets/object-url';
 import { canonicalBase64UrlBytesSchema } from '@daoyuan/schema/base64';
-import { canonicalJsonByteLength, canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
-import { z } from 'zod';
+import { canonicalJsonByteLength, canonicalJsonEquals, sameParsedJson } from '@daoyuan/schema/canonical-json';
+import * as z from 'zod';
 
 export const RegistrySnapshotDescriptorSchemaVersion = 1 as const;
 export const REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT =
@@ -134,6 +134,21 @@ const registrySnapshotProtectedMessageObjectSchemaV1 = z.strictObject({
   payload: registrySnapshotDescriptorUnsignedPayloadSchemaV1,
 });
 
+const droppedMemberIssue = {
+  code: 'custom',
+  path: [],
+  message: 'Registry wire decoding must preserve every JSON member',
+} satisfies z.core.$ZodIssue;
+
+/**
+ * The member check alone, for a value read from bytes already proven canonical
+ * and within the byte limit: `createRegistryLosslessCanonicalWireSchema` would
+ * measure and compare the tree again.
+ */
+export function assertRegistryWireMembersPreserved(input: unknown, parsed: unknown): void {
+  if (!sameParsedJson(input, parsed)) throw new z.ZodError([droppedMemberIssue]);
+}
+
 /**
  * Preserves every member of a Registry cryptographic wire while composing its
  * domain schema with the strict canonical JSON representation boundary.
@@ -165,10 +180,7 @@ export function createRegistryLosslessCanonicalWireSchema<Output>(
       return z.NEVER;
     }
     if (!canonicalJsonEquals(parsed.data, input)) {
-      context.addIssue({
-        code: 'custom',
-        message: 'Registry wire decoding must preserve every JSON member',
-      });
+      context.addIssue(droppedMemberIssue);
       return z.NEVER;
     }
     const maxCanonicalByteLength = options.maxCanonicalByteLength;

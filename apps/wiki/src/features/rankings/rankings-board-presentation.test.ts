@@ -67,6 +67,24 @@ describe('tryResolveBoardPresentation', () => {
     expect(entries[1].affiliation).toBeUndefined();
   });
 
+  it('gives a placeholder to the podium portraits but not to the avatars below them', async () => {
+    const ids = [1, 2, 3, 4, 5];
+    getVersionDatasetMock.mockResolvedValue({
+      characters: ids.map((id) => ({
+        id,
+        images: [{
+          theme: 'default', tags: [], url: `/portraits/${id}.webp`, width: 640, height: 960, blurDataURL: `data:${id}`,
+        }],
+      })),
+    });
+    const resolve = await loadResolver();
+
+    const entries = await resolve(boardOf(ids.map((characterId) => ({ characterId, name: `c${characterId}`, count: 9 }))));
+
+    expect(entries.map(({ portrait }) => portrait?.url)).toEqual(ids.map((id) => `/portraits/${id}.webp`));
+    expect(entries.map(({ portrait }) => portrait?.blurDataURL)).toEqual(['data:1', 'data:2', 'data:3', undefined, undefined]);
+  });
+
   it('still emits names and links when the catalog dataset fails', async () => {
     getVersionDatasetMock.mockRejectedValue(new Error('dataset unavailable'));
     const resolve = await loadResolver();

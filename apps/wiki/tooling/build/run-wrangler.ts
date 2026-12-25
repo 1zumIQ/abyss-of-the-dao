@@ -25,7 +25,7 @@ import {
 import { localEnvironmentVariableNames, WRANGLER_ISOLATION, WRANGLER_LOG_DIRECTORY } from '@daoyuan/workers-builds/environment';
 import { readWranglerSource, wranglerTargetEnvironment, wranglerWorkerName } from '@daoyuan/workers-builds/wrangler-source';
 import { parse as parseDotenv } from 'dotenv';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { wikiBuildVariables } from './build-variables';
 import { runWikiBuild } from './platform/run-build';

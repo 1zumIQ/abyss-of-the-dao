@@ -62,7 +62,7 @@ const BROWSER_RELEASE = 'd370be14-67a4-43a4-bc0c-f5e253e4c4ac';
 const WORKER_URL = '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js';
 const RESOLVER_WORKER_URL = '/workshop-static/_next/static/workers/4e5f6a7b-resolver.js';
 // The nested resolver construction as Vite emits it inside the Preview Worker.
-const RESOLVER_WORKER_REFERENCE = `new Worker(new URL(\n/* @vite-ignore */\n\`${RESOLVER_WORKER_URL}\`,\`\`+self.location.href),{type:\`module\`})`;
+const RESOLVER_WORKER_REFERENCE = `new Worker(new URL(\n/* @vite-ignore */\n\`${RESOLVER_WORKER_URL}\`,\`\`+import.meta.url),{type:\`module\`})`;
 const previewWorkerName = 'daoyuan-workshop-preview';
 
 /** A temporary project root removed when the test finishes. */

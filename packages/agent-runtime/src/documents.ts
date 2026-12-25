@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { tool } from 'ai';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   AGENT_DOCUMENT_PAGE_BYTES,

@@ -58,7 +58,7 @@ type WorkshopConsumerRegistrySessionFactory =
 const WORKSHOP_CONSUMER_REGISTRY_RETENTION_MILLISECONDS = 30_000;
 
 class DeferredWorkshopConsumerRegistrySession
-implements WorkshopConsumerRegistrySessionPort {
+implements Omit<WorkshopConsumerRegistrySessionPort, 'cardManifest'> {
   readonly #createSession: WorkshopConsumerRegistrySessionFactory;
   readonly #listeners = new Set<() => void>();
   #session: WorkshopConsumerRegistrySessionPort | null = null;
@@ -166,22 +166,17 @@ implements WorkshopConsumerRegistrySessionPort {
 
   readonly retry = (): Promise<boolean> => this.#ensureSession().retry();
 
-  readonly copyPinnedBytesForPreview = () => (
-    this.#readLeased((session) => session.copyPinnedBytesForPreview())
-  );
-
-  readonly cardManifest = (coreVersion: string) => (
-    this.#readLeased((session) => session.cardManifest(coreVersion))
-  );
-
-  /** Keeps the session connected for one read, even when no boundary holds it. */
-  #readLeased<A>(read: (session: WorkshopConsumerRegistrySessionPort) => Promise<A>): Promise<A> {
+  /**
+   * Leases the session for the read: a child's effect can ask for the bytes
+   * before the boundary's own effect connects.
+   */
+  readonly copyPinnedBytesForPreview = () => {
     const release = this.connect();
     return runPromise(Effect.tryPromise({
-      try: () => read(this.#ensureSession()),
+      try: () => this.#ensureSession().copyPinnedBytesForPreview(),
       catch: (error) => error,
     }).pipe(Effect.ensuring(Effect.sync(release))));
-  }
+  };
 
   #ensureSession(): WorkshopConsumerRegistrySessionPort {
     if (this.#session) return this.#session;
@@ -205,6 +200,8 @@ implements WorkshopConsumerRegistrySessionPort {
   #createConsumerRegistryClient(): WorkshopConsumerRegistryClient {
     return Object.freeze({
       query: (query) => this.#ensureSession().consumerRegistry.query(query),
+      collection: (scope) => this.#ensureSession().consumerRegistry.collection(scope),
+      packageCover: (packageId) => this.#ensureSession().consumerRegistry.packageCover(packageId),
     });
   }
 
@@ -256,15 +253,12 @@ export function WorkshopConsumerRegistrySessionBoundary({
   children,
   createSession,
   retainMilliseconds = 0,
-  autoConnect = true,
   scopeKey = null,
 }: Readonly<{
   children: ReactNode;
   createSession: WorkshopConsumerRegistrySessionFactory;
   /** Keeps the session connected this long after its last boundary unmounts. */
   retainMilliseconds?: number;
-  /** Loads the Registry when the boundary mounts. Action-only boundaries connect on demand. */
-  autoConnect?: boolean;
   /** Identity the session is scoped to; a retained session never crosses it. */
   scopeKey?: string | null;
 }>) {
@@ -294,7 +288,6 @@ export function WorkshopConsumerRegistrySessionBoundary({
     scopeKeyRef.current = scopeKey;
   }, [scopeKey]);
   useEffect(() => {
-    if (!autoConnect) return;
     if (retainMilliseconds <= 0) return session.connect();
     const previous = retainedSessions.get(createSession);
     if (previous && previous.session !== session) {
@@ -311,7 +304,7 @@ export function WorkshopConsumerRegistrySessionBoundary({
       entry.scopeKey = scopeKeyRef.current;
       release();
     };
-  }, [autoConnect, createSession, retainMilliseconds, session]);
+  }, [createSession, retainMilliseconds, session]);
 
   const stale = snapshot.registrySnapshotSource === 'last-known-good';
   const refreshFailure = snapshot.refreshFailure ?? null;
@@ -343,7 +336,6 @@ export function WorkshopConsumerRegistrySessionBoundary({
         releaseContent: session.releaseContent,
         retry: session.retry,
         copyPinnedBytesForPreview: session.copyPinnedBytesForPreview,
-        cardManifest: session.cardManifest,
       });
     },
     [session, snapshot],
@@ -360,14 +352,12 @@ export function WorkshopConsumerRegistrySessionBoundary({
 
 export function WorkshopConsumerRegistryProvider({
   children,
-  autoConnect = true,
-}: Readonly<{ children: ReactNode; autoConnect?: boolean }>) {
+}: Readonly<{ children: ReactNode }>) {
   const { snapshot } = useWorkshopBrowserAuth();
   return (
     <WorkshopConsumerRegistrySessionBoundary
       createSession={createBrowserWorkshopConsumerRegistrySession}
       retainMilliseconds={WORKSHOP_CONSUMER_REGISTRY_RETENTION_MILLISECONDS}
-      autoConnect={autoConnect}
       scopeKey={snapshot.session?.sessionKey ?? null}
     >
       {children}

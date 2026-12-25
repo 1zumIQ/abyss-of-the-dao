@@ -167,7 +167,7 @@ function decodeValidation(
 
   let snapshot: ValidationSnapshotIdentity;
   try {
-    snapshot = decodeValidationSnapshotIdentity(row, {
+    snapshot = decodeValidationSnapshotIdentity(row.persistedSnapshotEnvelopeIdentity, {
       packageRecordId: row.persistedSnapshotPackageRecordId,
       workItemId: row.persistedSnapshotWorkItemId,
       draftId: row.persistedSnapshotDraftId,

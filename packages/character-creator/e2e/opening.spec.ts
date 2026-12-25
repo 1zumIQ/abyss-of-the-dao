@@ -3,7 +3,7 @@ import { OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import { test, expect, type Page, type Frame, type APIRequestContext, type TestInfo } from '@playwright/test';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { OpeningFixtureManifest } from '../src/opening-fixture-testing';
 import { loadFixtureManifest } from './fixture';
 

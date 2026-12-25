@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { agentWorkspaceRelativePath, type AgentWorkspaceFile } from '@daoyuan/agent-runtime/workspace';
 import { wikiEntryKindSchema, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';

@@ -8,7 +8,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { normalizeShareId } from '@daoyuan/sharing/domain';
 
-import { loadExactPublicPackageRelease, loadLatestPublicPackage } from './public-registry';
+import { loadExactPublicPackageRelease, loadLatestPublicPackage, loadPublicPackageCover } from './public-registry';
 import { publicRegistryPageRead } from './public-registry-page-read';
 import { workshopShareStore } from './share-store';
 
@@ -26,11 +26,13 @@ export const loadWorkshopShareLanding = cache((shareIdSegment: string) => runPro
   switch (share.kind) {
     case 'package': {
       const page = yield* publicRegistryPageRead(() => loadLatestPublicPackage(share.packageId));
-      return { kind: share.kind, shareId, share, page };
+      const cover = yield* portStep(() => loadPublicPackageCover(share.packageId));
+      return { kind: share.kind, shareId, share, page, cover };
     }
     case 'release': {
       const page = yield* publicRegistryPageRead(() => loadExactPublicPackageRelease(share.packageId, share.version));
-      return { kind: share.kind, shareId, share, page };
+      const cover = yield* portStep(() => loadPublicPackageCover(share.packageId));
+      return { kind: share.kind, shareId, share, page, cover };
     }
     default:
       return notFound();

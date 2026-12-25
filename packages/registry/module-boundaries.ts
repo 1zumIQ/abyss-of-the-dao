@@ -80,6 +80,7 @@ export default {
       'effect-kit.react',
       'effect-kit.run',
       'content.workshop-identity',
+      'monitoring.client-module',
       'monitoring.failure-reference',
       'modal.embed.ui.frame-host',
       'modal.embed.ui.modal-bridge',
@@ -165,6 +166,7 @@ export default {
       'i18n.core',
       'schema.canonical-cursor',
       'schema.canonical-json',
+      'schema.deep-freeze',
       'schema.text',
       'schema.versioned-envelope',
       'search.ranking',
@@ -244,6 +246,20 @@ export default {
   },
   strictSourceRoots: [root],
   entryClosures: [
+    // Route builders load on every page that links to the Registry, so they
+    // take the identifier schemas without the Manifest and Tavern contracts.
+    {
+      entry: 'registry.domain',
+      importPaths: ['@daoyuan/registry/domain/routes'],
+      allowedRoots: [
+        'packages/content',
+        'packages/domain/src/dymod/content-text.ts',
+        'packages/domain/src/dymod/identity-contracts.ts',
+        'packages/domain/src/mod-content/primitives.ts',
+        'packages/registry/src/domain/routes.ts',
+        'packages/schema',
+      ],
+    },
     // The preview Worker accepts verified Registry bytes through this entry
     // and must not load the Effect runtime.
     {

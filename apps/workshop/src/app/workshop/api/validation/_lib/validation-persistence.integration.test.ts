@@ -47,9 +47,8 @@ import { asc, eq, sql } from 'drizzle-orm';
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import {
   encodeValidationExecutionReport,
-  encodeValidationSnapshot,
 } from '@daoyuan/validation/server/canonical';
-import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
+import { createStaticWorkshopValidationCatalogPort, encodeValidationSnapshotFixture } from '@daoyuan/validation/testing/static-catalog';
 import { createDrizzleWorkshopValidationPersistence } from '@daoyuan/validation/server/drizzle-persistence';
 import type { ActiveValidationRun } from '@daoyuan/validation/server/persistence';
 import {
@@ -170,28 +169,16 @@ async function admitAndPrepareRun(
   record: PrepareRunInput,
   runtimePersistence = persistence,
 ) {
-  const identity = {
+  const admission = await runtimePersistence.admitRunPreparation(transaction, {
     actor: record.actor,
     draftId: record.draftId,
     expectedRevision: record.expectedRevision,
+    catalogHash: record.catalog.catalogHash,
     rulesetVersion: record.rulesetVersion,
-  } as const;
-  let admission = await runtimePersistence.admitRunPreparation(
-    transaction,
-    identity,
-  );
-  if (admission.ok && admission.value.kind === 'catalog_required') {
-    admission = await runtimePersistence.admitRunPreparation(transaction, {
-      ...identity,
-      catalogHash: record.catalog.catalogHash,
-    });
-  }
+  });
   if (!admission.ok) return admission;
   if (admission.value.kind === 'reused') {
     return { ok: true as const, value: admission.value.prepared };
-  }
-  if (admission.value.kind !== 'admitted') {
-    throw new Error('Expected stable validation admission decision');
   }
   return runtimePersistence.prepareRun(transaction, {
     admission: admission.value,
@@ -319,7 +306,7 @@ async function expireRunDeadline(): Promise<void> {
   }
 }
 
-const ownerSnapshotEnvelope = encodeValidationSnapshot(createValidStoredValidationSnapshot()).envelope;
+const ownerSnapshotEnvelope = encodeValidationSnapshotFixture(createValidStoredValidationSnapshot()).envelope;
 
 /** A one-byte snapshot of the owner's Draft lineage holding the valid snapshot envelope. */
 async function seedOwnerSnapshot(seed: Readonly<{
@@ -413,7 +400,7 @@ describe('Drizzle Workshop validation persistence', () => {
   it('leaves terminal report semantics to the verified application codec', async () => {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
     const snapshot = createValidStoredValidationSnapshot();
-    const { snapshotHash } = encodeValidationSnapshot(snapshot);
+    const { snapshotHash } = encodeValidationSnapshotFixture(snapshot);
     const reportWithoutFailureCode = {
       schemaVersion: 1,
       data: {
@@ -689,6 +676,26 @@ describe('Drizzle Workshop validation persistence', () => {
       (transaction) => admitOwnerPreparation(transaction),
     );
     expectValidationSnapshotEnvelopesAreProjected(reuseQueries);
+
+    // PostgreSQL detoasts the whole envelope again for each reference to it.
+    for (const { query } of [...runQueries, ...reuseQueries]) {
+      expect(query.match(/"content_envelope"/gu)?.length ?? 0, query).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('passes over a reusable run whose snapshot body is not an object', async () => {
+    await prepareOwnerRun();
+    await testDatabase.database.exec('alter table workshop_validation_snapshots disable trigger user');
+    try {
+      await testDatabase.database.query(
+        `update workshop_validation_snapshots set content_envelope = '{"schemaVersion": 4, "data": "torn"}'`,
+      );
+    } finally {
+      await testDatabase.database.exec('alter table workshop_validation_snapshots enable trigger user');
+    }
+
+    await expect(inTransaction((transaction) => admitOwnerPreparation(transaction)))
+      .resolves.toMatchObject({ ok: true, value: { kind: 'admitted' } });
   });
 
   it('reuses the exact run before the full retention gate', async () => {
@@ -829,7 +836,7 @@ describe('Drizzle Workshop validation persistence', () => {
   });
 
   it('stores only Snapshot outer format and leaves nested semantics to its codec', async () => {
-    const encoded = encodeValidationSnapshot(createValidStoredValidationSnapshot());
+    const encoded = encodeValidationSnapshotFixture(createValidStoredValidationSnapshot());
     const envelope = structuredClone(encoded.envelope) as {
       schemaVersion: number;
       data: {

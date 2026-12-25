@@ -3,12 +3,11 @@
 import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 
-
 import {
   localPreviewOverlayCopyStateV1,
   localPreviewOverlayToneV1,
   type LocalPreviewOverlayToneV1,
-} from '@daoyuan/previewer/view-model';
+} from '@daoyuan/previewer/view-model/overlay-summary';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 
 type MessageTranslator = (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => string;
@@ -37,6 +36,11 @@ type WorkshopPreviewHeaderStat = Readonly<{
 /** No adjustment starts while the session is read-only, checking or busy with the page's own work. */
 export function previewMutationDisabled({ readOnly, analysis }: WorkshopPreviewState, busy: boolean): boolean {
   return busy || readOnly || analysis.status === 'checking';
+}
+
+/** Auto-resolve, Undo or Reset all has something to act on. */
+export function hasPreviewAdjustments({ projection, undoDepth }: WorkshopPreviewState): boolean {
+  return projection.capabilities.repair || undoDepth > 0;
 }
 
 export function workshopPreviewSessionStatus(

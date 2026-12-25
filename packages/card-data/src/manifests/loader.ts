@@ -135,7 +135,28 @@ export function createPublishedCardManifestLoader(
     && Object.hasOwn(sources, coreVersion)
   );
 
-  const coreSnapshot = Effect.fn('card-data.load-card-core-snapshot')(function* (
+  /**
+   * Reads a version until one load succeeds, then keeps its value. A load
+   * belongs to the request that started it and may never settle once that
+   * request is gone, so a concurrent caller loads its own.
+   */
+  function keepSettled<Snapshot>(
+    load: (coreVersion: CardCoreVersion) => Effect.Effect<Snapshot, unknown>,
+  ): (coreVersion: unknown) => Promise<Snapshot> {
+    const settled = new Map<CardCoreVersion, Snapshot>();
+    return (coreVersion) => {
+      if (!has(coreVersion)) {
+        return Promise.reject(new UnsupportedCardCoreVersionError(coreVersion));
+      }
+      const kept = settled.get(coreVersion);
+      if (kept !== undefined) return Promise.resolve(kept);
+      return runPromise(load(coreVersion).pipe(
+        Effect.tap((snapshot) => Effect.sync(() => settled.set(coreVersion, snapshot))),
+      ));
+    };
+  }
+
+  const loadCoreSnapshot = keepSettled(Effect.fn('card-data.load-card-core-snapshot')(function* (
     coreVersion: CardCoreVersion,
   ) {
     const source = sources[coreVersion];
@@ -162,23 +183,9 @@ export function createPublishedCardManifestLoader(
       published,
       card: deepFreeze(normalizeCardManifest(published)),
     });
-  });
+  }));
 
-  const coreSnapshotPromises = new Map<CardCoreVersion, Promise<PublishedCardCoreSnapshot>>();
-  const loadCoreSnapshot = (coreVersion: unknown): Promise<PublishedCardCoreSnapshot> => {
-    if (!has(coreVersion)) {
-      return Promise.reject(new UnsupportedCardCoreVersionError(coreVersion));
-    }
-
-    const cached = coreSnapshotPromises.get(coreVersion);
-    if (cached) return cached;
-
-    const pending = runPromise(coreSnapshot(coreVersion));
-    coreSnapshotPromises.set(coreVersion, pending);
-    return pending;
-  };
-
-  const snapshot = Effect.fn('card-data.load-manifest-snapshot')(function* (
+  const loadSnapshot = keepSettled(Effect.fn('card-data.load-manifest-snapshot')(function* (
     coreVersion: CardCoreVersion,
   ) {
     const core = yield* portStep(() => loadCoreSnapshot(coreVersion));
@@ -195,21 +202,7 @@ export function createPublishedCardManifestLoader(
       catch: (error) => new InvalidPublishedCardManifestError(coreVersion, { cause: error }),
     });
     return Object.freeze({ ...core, manifest });
-  });
-
-  const snapshotPromises = new Map<CardCoreVersion, Promise<PublishedCardManifestSnapshot>>();
-  const loadSnapshot = (coreVersion: unknown): Promise<PublishedCardManifestSnapshot> => {
-    if (!has(coreVersion)) {
-      return Promise.reject(new UnsupportedCardCoreVersionError(coreVersion));
-    }
-
-    const cached = snapshotPromises.get(coreVersion);
-    if (cached) return cached;
-
-    const pending = runPromise(snapshot(coreVersion));
-    snapshotPromises.set(coreVersion, pending);
-    return pending;
-  };
+  }));
 
   return Object.freeze({
     coreVersions,

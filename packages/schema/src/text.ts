@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 const HIGH_SURROGATE_START = 0xD800;
 const HIGH_SURROGATE_END = 0xDBFF;

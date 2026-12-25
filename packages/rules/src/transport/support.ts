@@ -5,7 +5,7 @@ import { builtinDlcNode, normalizeReleaseRelations, reservedPackageRecord, type 
 import { replacementLoadOrder } from '@daoyuan/domain/resolution/replacement-targets';
 import { compareWorkshopEntryPatchDeclarations, workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
 import { matchesCanonicalJsonText, matchesParsedCanonicalJsonBytes } from '@daoyuan/schema/canonical-json';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   workshopTavernReleaseCoordinateKeyV1,

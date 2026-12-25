@@ -34,7 +34,7 @@ export type RegistryPublicationContext<Transaction> = Readonly<{
   signingKeys: DymodSigningKeyring;
   trustedPublicKeys: DymodTrustedPublicKeyRegistry;
   loadCardManifests: RegistryPublicationCardManifestLoader;
-  deferCleanupOutbox: ((outboxId: string) => void) | undefined;
+  deferCleanupOutbox: ((outboxIds: readonly string[]) => void) | undefined;
   generateId: () => string;
   now: () => string;
   /** Parsed, canonical Registry content base URL. */

@@ -9,7 +9,7 @@ import {
   type DpopTokenExchangeRequest,
 } from '@daoyuan/auth/contracts';
 import { jsonRequestBody, type RequestBodyReadFailed } from '@daoyuan/http/request-body';
-import { z } from 'zod';
+import * as z from 'zod';
 import * as Effect from 'effect/Effect';
 
 const MAX_DPOP_ATTEMPT_BODY_BYTES = 8_192;

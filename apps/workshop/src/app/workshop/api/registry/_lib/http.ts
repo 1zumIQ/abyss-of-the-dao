@@ -3,7 +3,7 @@ import 'server-only';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { WORKSHOP_API_NO_STORE_HEADERS } from '@/app/workshop/api/_lib/http';
 import {

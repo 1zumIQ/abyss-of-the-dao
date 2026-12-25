@@ -10,6 +10,7 @@ Workshop shipped on 2026-08-30. Production migrations, Registry/R2 artifacts, pu
 - Apps are independent delivery units and may completely own their dedicated pages and features, alongside framework registration, runtime/provider bindings, deployment configuration and delivery tooling. Components, state, queries, styles and tests stay cohesive. Tooling is never deployed.
 - Packages own shared capabilities or boundaries with clear dependency, runtime, verification or maintenance benefits; consumer count is not the sole criterion. Keep implementation and behavior tests together with explicit runtime entries and acyclic dependencies. Page-local App code stays near its route; features used across routes live in `src/features`; cross-feature code follows its actual responsibility. Do not mechanically package pages or directories, impose a uniform layering scheme, or retain replaced implementations and forwarding entries.
 - Cross-workspace imports use explicit `@daoyuan/*` exports. Apps never import another app's source; packages never depend on apps. Broad root barrels and filesystem deep imports are prohibited.
+- A package whose modules only export declares `"sideEffects": false`, or lists its CSS files, so bundlers drop the modules a page never uses. A module that must run when imported, such as Database's schema registrations, belongs in a package without the flag.
 - Pure domain, contract, route, and protocol entries remain independent of React, Next.js, app source, and data implementations. A capability package may also contain explicitly separated UI or server entries; their complete import closures must respect the declared runtime. Business UI follows its owning capability; generic primitives belong to `packages/ui`.
 - Data adapters and generators depend on domain definitions, never the reverse. Data depends on Content; Card Data depends on Content, Domain, Rules and Data. Content, Domain and Rules never depend on generated artifacts or data adapters, and Data depends on neither Domain nor Rules.
 - Scripts owns configured Widget entrypoints, artifact assembly, and CDN release tooling. Capability packages own the Tavern runtime, Term Widget, character creator and Applause Widget; Term contracts remain in Content; target ownership is defined in the capability-package specification.
@@ -131,6 +132,12 @@ implementation verifies and executes it. Publishing maps search hits into knowle
 responses, stable cursors and public links. The
 `/api/v1/catalog/agent/search` route retains V2 pagination and canonical Markdown
 URLs. Workshop consumes that public API without a second index, proxy or renderer.
+
+Wiki has two root layouts over one `WikiDocument` (`src/app/composition`):
+`[locale]/layout.tsx` adds the site's shell, notifications, route-modal state and
+agent tools; `(embed)/[locale]/embed/layout.tsx` adds only the host's theme, since an
+embed loads as a cold document inside another site. Entry embeds get the Modal state
+from their `(entry)` group.
 
 The `(route-modal)` group keeps the parallel slot for Gallery, Rankings, Changelog
 and Share; the root layout has no named modal slot. Gallery, Rankings and Changelog

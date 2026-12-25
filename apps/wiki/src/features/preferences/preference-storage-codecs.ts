@@ -5,7 +5,7 @@ import {
   createVersionedEnvelopeCodec,
   type VersionedEnvelopeStorageCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 import { normalizeVersionKey } from '@daoyuan/content/versioning';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { wikiEntryIdSchema, type WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';

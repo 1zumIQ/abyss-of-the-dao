@@ -1,5 +1,5 @@
-import { z } from 'zod';
-import { resolverNodeIdSchema } from '@daoyuan/domain/card-manifest';
+import * as z from 'zod';
+import { resolverNodeIdSchema } from '@daoyuan/domain/card-manifest/node-ids';
 
 import { REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE } from '@daoyuan/domain/registry/snapshot-limits';
 import { localPreviewSolverProfile } from '@daoyuan/previewer/resolver-profile';

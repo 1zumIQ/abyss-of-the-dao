@@ -11,9 +11,10 @@ import {
   workshopReleaseDocumentEntrySchemaV1,
 } from '@daoyuan/domain/dymod/contracts';
 import {
+  assertRegistryWireMembersPreserved,
   createRegistryLosslessCanonicalWireSchema,
 } from '@daoyuan/domain/registry/authority';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { refineNormalizedImageBlobId } from '@daoyuan/domain/normalized-image';
 import { assetIdSchema, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
@@ -222,10 +223,11 @@ type ReleaseDocumentWireV3 = z.infer<typeof releaseDocumentWireSchemaV3>;
 type ReleaseDocumentWireV4 = z.infer<typeof releaseDocumentWireSchemaV4>;
 export type ReleaseDocumentPersistedWire = z.output<typeof releaseDocumentPersistedWireSchema>;
 
+const releaseDocumentPersistedObjectSchema = z.discriminatedUnion('schemaVersion', [
+  releaseDocumentObjectSchemaV1, releaseDocumentObjectSchemaV2, releaseDocumentObjectSchemaV3, releaseDocumentObjectSchemaV4,
+]);
 export const releaseDocumentPersistedWireSchema = createRegistryLosslessCanonicalWireSchema(
-  z.discriminatedUnion('schemaVersion', [
-    releaseDocumentObjectSchemaV1, releaseDocumentObjectSchemaV2, releaseDocumentObjectSchemaV3, releaseDocumentObjectSchemaV4,
-  ]),
+  releaseDocumentPersistedObjectSchema,
   { maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES },
 );
 
@@ -244,9 +246,13 @@ export function releaseDocumentAssetEntries(document: ReleaseDocument) {
   return Object.entries(document.assets);
 }
 
-function decodePersistedReleaseDocument(input: unknown): ReleaseDocumentPersistedWire {
-  const parsed = releaseDocumentPersistedWireSchema.safeParse(input);
-  if (parsed.success) return parsed.data;
+function decodePersistedReleaseDocument(input: unknown, canonicalBytesVerified: boolean): ReleaseDocumentPersistedWire {
+  const parsed = (canonicalBytesVerified ? releaseDocumentPersistedObjectSchema : releaseDocumentPersistedWireSchema)
+    .safeParse(input);
+  if (parsed.success) {
+    if (canonicalBytesVerified) assertRegistryWireMembersPreserved(input, parsed.data);
+    return parsed.data;
+  }
   const schemaVersion = z.object({
     schemaVersion: z.number().int().positive(),
   }).safeParse(input);
@@ -265,13 +271,18 @@ function decodePersistedReleaseDocument(input: unknown): ReleaseDocumentPersiste
   throw parsed.error;
 }
 
+/**
+ * `canonicalBytesVerified` states that `input` was read from bytes already
+ * proven canonical and within the byte limit, so neither is measured again.
+ */
 export function decodeReleaseDocumentVersionedWire(
   input: unknown,
+  canonicalBytesVerified = false,
 ): Readonly<{
   sourceSchemaVersion: ReleaseDocumentWireSchemaVersion;
   current: ReleaseDocument;
 }> {
-  const document = decodePersistedReleaseDocument(input);
+  const document = decodePersistedReleaseDocument(input, canonicalBytesVerified);
   return Object.freeze({
     sourceSchemaVersion: document.schemaVersion,
     current: normalizeWorkshopReleaseDocument(document),

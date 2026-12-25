@@ -1,4 +1,4 @@
-import { termWidgetText } from '../../messages';
+import { previewDiagnosticsText } from './messages';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import {
@@ -72,7 +72,7 @@ describe('preview diagnostics model', () => {
 
     expect(concludePreviewDiagnostics({ state, environment })).toEqual({
       severity: 'error',
-      message: termWidgetText('Loader failed: {message}', { message: 'Failed to load module' }),
+      message: previewDiagnosticsText('Loader failed: {message}', { message: 'Failed to load module' }),
     });
   });
 
@@ -91,7 +91,7 @@ describe('preview diagnostics model', () => {
 
     expect(concludePreviewDiagnostics(snapshot)).toEqual({
       severity: 'error',
-      message: expect.stringContaining(termWidgetText('Install failed: {message}', { message: 'Term index request failed with HTTP 503.' })),
+      message: expect.stringContaining(previewDiagnosticsText('Install failed: {message}', { message: 'Term index request failed with HTTP 503.' })),
     });
     expect(formatPreviewDiagnosticsReport(snapshot)).toContain('autoInstall failure: Term index request failed with HTTP 503.');
   });

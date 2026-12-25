@@ -2,7 +2,7 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 
 export default {
   packageEntries: {
-    runtimeKind: (key) => key === './sentry' || key === './sentry-error-data' || key === './sentry-collection'
+    runtimeKind: (key) => key === './sentry' || key === './sentry-event' || key === './sentry-error-data' || key === './sentry-collection'
       || key === './redaction'
       || key === './browser-failure-reports' || key === './failure-facts' || key === './failure-grouping'
       || key === './client-module' || key === './recorded-failures' || key === './repeated-failures' || key === './request-failure'
@@ -52,7 +52,7 @@ export default {
     'monitoring.response-lifecycle': ['effect-kit.ports', 'effect-kit.run', 'monitoring.failure-phase'],
     'monitoring.tracing': ['effect-kit.ports', 'effect-kit.run', 'monitoring.expected-rejection', 'monitoring.failure-facts', 'monitoring.invocation', 'monitoring.redaction'],
     'monitoring.redaction': ['monitoring.failure-facts'],
-    'monitoring.sentry': ['crypto.native', 'monitoring.redaction'],
+    'monitoring.sentry-event': ['crypto.native', 'monitoring.redaction'],
     'monitoring.sentry-error-data': ['monitoring.failure-facts', 'monitoring.failure-limits', 'monitoring.redaction'],
     'monitoring.cloudflare-sentry': [
       'monitoring.entry',
@@ -67,12 +67,13 @@ export default {
     'monitoring.invocation': ['effect-kit.ports', 'effect-kit.run'],
     'monitoring.browser-sentry': [
       'effect-kit.run',
+      'monitoring.failure-facts',
       'monitoring.failure-limits',
       'monitoring.failure-reference',
       'monitoring.sentry-collection',
       'monitoring.sentry-error-data',
       'monitoring.error-reporting-preference',
-      'monitoring.sentry',
+      'monitoring.sentry-event',
       'monitoring.browser-failure-channel',
     ],
     'monitoring.browser-sentry-loader': ['monitoring.error-reporting-preference'],

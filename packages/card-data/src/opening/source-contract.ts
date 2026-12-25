@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { FORTUNE_CATEGORIES } from '@daoyuan/content/fortune/domain';
 import { OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 

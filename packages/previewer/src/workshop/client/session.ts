@@ -7,7 +7,6 @@ import type {
 
 import { emptyPreviewState } from '@daoyuan/previewer/view-model/empty-projection';
 import type { PackageIntent } from '@daoyuan/previewer/domain/package-intent';
-import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
 import { readLocalJsonFileBytes } from '@daoyuan/previewer/domain/bounded-json';
 import { isLocalSnapshotDecodeError, type ReleaseDocumentLoadFailureReason } from '@daoyuan/previewer/domain/errors';
 import type {
@@ -272,20 +271,15 @@ function localPreviewDetailMatchesExpectation(
   ) {
     return result.detail.packageId === expected.packageId
       && result.detail.version === expected.version
-      && result.detail.entry.entryId === expected.entryId;
+      && result.detail.entryId === expected.entryId;
   }
   return false;
 }
 
 type WorkshopPreviewWorkerRequestPayload = WithoutContext<WorkshopPreviewWorkerRequest, 'sessionRevision' | 'actionId'>;
 
-function freezeTree<Value>(value: Value): Value {
-  return deepFreezeLocalPreviewValue(value) as Value;
-}
-
-// checkingState and incompleteState reuse `current` without reparsing because it is session
-// state this process already validated and froze. Never apply them to Worker, Registry, Tavern
-// or persisted input, which must pass its schema and freezeTree first.
+// checkingState and incompleteState reuse `current` without reparsing because it is session state
+// this process already validated. Worker, Registry, Tavern or persisted input must pass its schema first.
 function checkingState(
   current: WorkshopPreviewWorkerViewState,
 ): WorkshopPreviewWorkerViewState {
@@ -465,6 +459,8 @@ export class WorkshopPreviewSession {
 
   #worker: WorkshopPreviewWorkerLike | null = null;
   #state: WorkshopPreviewWorkerViewState = emptyPreviewState('initializing');
+  /** The last projection the Worker sent, shown or not: the one its next check starts from. */
+  #workerProjection: WorkshopPreviewWorkerViewState['projection'] = this.#state.projection;
   #registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1 | null = null;
   #pending: PendingAction | null = null;
   #sessionRevision = 0;
@@ -1030,13 +1026,7 @@ export class WorkshopPreviewSession {
     this.#rejectAllTavernApplyPlans(
       new WorkshopPreviewSessionTerminatedError(),
     );
-    if (this.#worker) {
-      this.#worker.removeEventListener('message', this.#onWorkerMessage);
-      this.#worker.removeEventListener('error', this.#onWorkerError);
-      this.#worker.removeEventListener('messageerror', this.#onWorkerMessageError);
-      this.#worker.terminate();
-      this.#worker = null;
-    }
+    this.#discardWorker();
     this.#registrySnapshot = null;
     this.#latestActionId = null;
     this.#state = emptyPreviewState('ended-reload-required');
@@ -1080,7 +1070,18 @@ export class WorkshopPreviewSession {
         kind: 'bootstrap-registry',
         descriptorBytes: Uint8Array.from(registrySnapshot.descriptorBytes),
         indexBytes: Uint8Array.from(registrySnapshot.indexBytes),
-      }).pipe(Effect.mapError(bootstrapDispatchFailure));
+      }).pipe(
+        Effect.tapError((error) => Effect.sync(() => {
+          // A Worker can keep a failed import of its Ed25519 fallback, which refuses every later
+          // bootstrap in it. The action's progress already showed a card the Worker holds; that one stays.
+          if (
+            error instanceof WorkshopPreviewWorkerActionError
+            && error.failure.code === 'REGISTRY_INVALID'
+            && this.#state.card === null
+          ) this.#discardWorker();
+        })),
+        Effect.mapError(bootstrapDispatchFailure),
+      );
       if (this.#terminated) {
         return yield* Effect.fail(new WorkshopPreviewSessionTerminatedError());
       }
@@ -1131,6 +1132,16 @@ export class WorkshopPreviewSession {
     worker.addEventListener('messageerror', this.#onWorkerMessageError);
     this.#worker = worker;
     return worker;
+  }
+
+  #discardWorker(): void {
+    const worker = this.#worker;
+    if (worker === null) return;
+    worker.removeEventListener('message', this.#onWorkerMessage);
+    worker.removeEventListener('error', this.#onWorkerError);
+    worker.removeEventListener('messageerror', this.#onWorkerMessageError);
+    worker.terminate();
+    this.#worker = null;
   }
 
   #dispatch(
@@ -1289,7 +1300,7 @@ export class WorkshopPreviewSession {
       }
       this.#pendingLocalPreviewDetails.delete(detailResponse.requestId);
       pending.detachExternalAbort();
-      pending.resolve(freezeTree(detailResponse.result));
+      pending.resolve(detailResponse.result);
       return;
     }
 
@@ -1301,6 +1312,11 @@ export class WorkshopPreviewSession {
       return;
     }
 
+    // The Worker committed this state even when a newer action keeps the page from showing it.
+    if (response.kind === 'state' || response.kind === 'snapshot-expired') {
+      this.#workerProjection = response.state.projection;
+    }
+
     if (response.kind === 'snapshot-expired') {
       if (
         response.sessionRevision !== this.#sessionRevision
@@ -1310,7 +1326,7 @@ export class WorkshopPreviewSession {
       }
       this.#resourceAbortController?.abort();
       this.#resourceAbortController = null;
-      this.#setState(freezeTree(response.state));
+      this.#setState(response.state);
       this.#pending?.reject(new WorkshopPreviewWorkerActionError(
         mapWorkshopPreviewWorkerErrorCodeToFailure('READ_ONLY'),
       ));
@@ -1328,7 +1344,7 @@ export class WorkshopPreviewSession {
     }
 
     if (response.kind === 'progress') {
-      this.#setState(freezeTree(response.state));
+      this.#setState({ ...response.state, projection: this.#workerProjection });
       return;
     }
     if (response.kind === 'release-document-fetch-plan') {
@@ -1371,7 +1387,7 @@ export class WorkshopPreviewSession {
         subsystem: 'session', operation: 'preview_resolver_input', failureId,
       });
     }
-    const state = freezeTree(response.state);
+    const { state } = response;
     const settle = pending.settlementOf(state);
     if (settle === null) {
       const error = new WorkshopPreviewWorkerProtocolError();

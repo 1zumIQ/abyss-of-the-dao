@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { AGENT_MODEL_REQUEST_RETRY } from '@daoyuan/agent-runtime/model-retry';
 import type { ScriptReviewSubject, ScriptReviewSubjectScript } from '@daoyuan/script-review/server/persistence';

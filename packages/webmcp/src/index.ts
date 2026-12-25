@@ -1,8 +1,9 @@
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { hasWebMcpModelContext } from '@daoyuan/webmcp/model-context';
 
 const jsonValueSchema = z.json();
 
@@ -74,21 +75,6 @@ export interface CreateWebMcpToolOptions<
   ) => TResult | PromiseLike<TResult>;
 }
 
-function isWebMcpModelContext(value: unknown): value is WebMcpModelContext {
-  return (
-    typeof value === 'object'
-    && value !== null
-    && typeof Reflect.get(value, 'registerTool') === 'function'
-  );
-}
-
-export function getWebMcpModelContext(
-  targetDocument: Document,
-): WebMcpModelContext | null {
-  const modelContext: unknown = Reflect.get(targetDocument, 'modelContext');
-  return isWebMcpModelContext(modelContext) ? modelContext : null;
-}
-
 export function createWebMcpTool<
   TInputSchema extends z.ZodType,
   TResult,
@@ -122,14 +108,6 @@ export class WebMcpToolRegistrationError extends Error {
   }
 }
 
-/** Reports one surface's failed registration, as the browser reports an uncaught error. */
-export function reportWebMcpRegistrationFailure(surface: string, error: unknown): void {
-  const failure = new Error(`[${surface}] WebMCP registration failed.`, { cause: error });
-  const reporter: unknown = Reflect.get(globalThis, 'reportError');
-  if (typeof reporter === 'function') Reflect.apply(reporter, globalThis, [failure]);
-  else console.error(failure);
-}
-
 /** Whether `error` is only how the browser answers a registration that `signal` ended. */
 function endedBy(signal: AbortSignal, error: unknown): boolean {
   return signal.aborted && (error === signal.reason || (error instanceof DOMException && error.name === 'AbortError'));
@@ -147,10 +125,8 @@ export function registerWebMcpTools(
   controller: AbortController,
 ): Promise<boolean> {
   return runPromise(Effect.gen(function* () {
-    const modelContext = getWebMcpModelContext(targetDocument);
-    if (modelContext === null) {
-      return false;
-    }
+    if (!hasWebMcpModelContext(targetDocument)) return false;
+    const modelContext = Reflect.get(targetDocument, 'modelContext') as WebMcpModelContext;
 
     const { signal } = controller;
     for (const tool of tools) {

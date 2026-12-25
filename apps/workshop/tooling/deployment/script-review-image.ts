@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { z } from 'zod';
+import * as z from 'zod';
 
 /** Ignored, narrow build context assembled from tracked inputs. */
 const SCRIPT_REVIEW_DOCKER_CONTEXT = '.wrangler/script-review-image';

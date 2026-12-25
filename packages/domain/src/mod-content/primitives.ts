@@ -1,6 +1,6 @@
 import { workshopNormalizedLabelSchema as labelSchema } from '@daoyuan/domain/dymod/content-text';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   WORKSHOP_DLC_PACKAGE_ID_PATTERN,
@@ -8,6 +8,7 @@ import {
   WORKSHOP_MOD_PACKAGE_ID_PATTERN,
   WORKSHOP_MOD_PACKAGE_NAME_PATTERN,
   WORKSHOP_PACKAGE_ID_PATTERN,
+  WORKSHOP_PACKAGE_TYPES,
   WORKSHOP_PUBLISHER_ID_PATTERN,
   WORKSHOP_ASSET_ID_PATTERN,
   WORKSHOP_RELEASE_ENTRY_ID_PATTERN,
@@ -64,6 +65,8 @@ export const assetPathSchemaV1 = z.string()
 export const stylePathSchemaV1 = z.string().regex(/^assets\/[a-z][a-z0-9_-]*\.css$/u);
 
 export const entryIdSchema = z.string().regex(WORKSHOP_RELEASE_ENTRY_ID_PATTERN);
+
+export const packageTypeSchemaV1 = z.enum(WORKSHOP_PACKAGE_TYPES);
 
 export const dlcPackageIdSchemaV1 = z.string().regex(WORKSHOP_DLC_PACKAGE_ID_PATTERN);
 

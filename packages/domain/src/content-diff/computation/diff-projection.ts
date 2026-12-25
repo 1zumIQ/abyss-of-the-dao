@@ -2,7 +2,7 @@ import { projectedAssetSchemaV1, projectedEntrySchemaV1 } from '@daoyuan/domain/
 import { workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
 import 'server-only';
 
-import { z } from 'zod';
+import * as z from 'zod';
 import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts';
 import { compareUtf16CodeUnits, normalizedTextSchema } from '@daoyuan/schema/text';
 

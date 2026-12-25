@@ -10,13 +10,12 @@ import { useMemo, type ReactNode } from 'react';
 import {
   type ConfigurationSurface,
   configurationChecksSummary,
-  localPreviewOverlayToneV1,
   type LocalPreviewAnalysis,
   type LocalPreviewDiagnosticOverlayViewModelV1,
   type LocalPreviewGraphViewModelV1,
-  type LocalPreviewOverlayToneV1,
   type LocalPreviewUnifiedDiffViewModelV1,
 } from '@daoyuan/previewer/view-model';
+import { localPreviewOverlayToneV1, type LocalPreviewOverlayToneV1 } from '@daoyuan/previewer/view-model/overlay-summary';
 
 import { getLocalPreviewDiagnosticOverlayCopy } from '../diagnostic-copy';
 import styles from './configuration-command-bar.module.css';

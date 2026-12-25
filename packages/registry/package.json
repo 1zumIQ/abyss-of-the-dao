@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     "./action-slots": "./src/action-slots/index.ts",
     "./client": "./src/client/index.ts",
@@ -23,6 +24,7 @@
     "./domain/preview-route": "./src/domain/preview-route.ts",
     "./domain/public-cache-policy": "./src/domain/public-cache-policy.ts",
     "./domain/public-index-query": "./src/domain/public-index-query.ts",
+    "./domain/release-content-pages": "./src/domain/release-content-pages.ts",
     "./domain/release-document-presentation": "./src/domain/release-document-presentation.ts",
     "./domain/routes": "./src/domain/routes.ts",
     "./domain/search-limits": "./src/domain/search-limits.ts",
@@ -74,7 +76,6 @@
     "./ui/client/ConsumerPackagePage": "./src/ui/client/ConsumerPackagePage.tsx",
     "./ui/client/ConsumerPublisherPage": "./src/ui/client/ConsumerPublisherPage.tsx",
     "./ui/client/ConsumerRegistryActionsContext": "./src/ui/client/ConsumerRegistryActionsContext.ts",
-    "./ui/client/OpeningDirectoryBridge": "./src/ui/client/OpeningDirectoryBridge.tsx",
     "./ui/client/PackageCard": "./src/ui/client/PackageCard.tsx",
     "./ui/client/WorkshopConsumerPreview": "./src/ui/client/WorkshopConsumerPreview.tsx",
     "./ui/client/WorkshopEntryModalContent": "./src/ui/client/WorkshopEntryModalContent.tsx",

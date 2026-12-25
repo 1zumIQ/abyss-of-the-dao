@@ -7,6 +7,7 @@ import { notFound } from 'next/navigation';
 
 import { NavigationSuspense } from '@daoyuan/ui/navigation-suspense';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
+import { RankingsSearchMode, RankingsVersionControl } from '@/app/composition/RankingsHeaderControls';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
 import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
@@ -65,7 +66,12 @@ export function RankingsRouteFrame({
   const years = enumerateYearlyBoardParams(now);
 
   return (
-    <WikiRouteHeader version={DEFAULT_VERSION_KEY} section="rankings">
+    <WikiRouteHeader
+      version={DEFAULT_VERSION_KEY}
+      section="rankings"
+      versionControl={<RankingsVersionControl />}
+      searchLead={<RankingsSearchMode />}
+    >
       <RankingsBoardShell>
         <RankingsBoardChrome
           period={period}

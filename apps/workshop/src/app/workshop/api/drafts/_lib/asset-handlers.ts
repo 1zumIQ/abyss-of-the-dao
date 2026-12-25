@@ -139,9 +139,7 @@ export function createWorkshopDraftAssetHttpHandlers(
   }
 
   function deleted(mutation: DeletedDraftAssetMutation): Response {
-    for (const outboxId of mutation.cleanupOutboxIds) {
-      deferCleanupOutbox(outboxId, dependencies.environment);
-    }
+    deferCleanupOutbox(mutation.cleanupOutboxIds, dependencies.environment);
     return workshopBrowserJsonResponse(workshopDeletedDraftAssetHttpResponseSchemaV1, {
       schemaVersion: WORKSHOP_DRAFT_ASSET_HTTP_SCHEMA_VERSION,
       data: mutation.response,

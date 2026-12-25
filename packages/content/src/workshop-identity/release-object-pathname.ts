@@ -1,5 +1,5 @@
 import { valid as validSemver } from 'semver';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { MANAGED_IMAGE_OG_PROFILE_KEY } from '@daoyuan/content/images';
 

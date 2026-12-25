@@ -16,7 +16,7 @@ import { publicStoreIdentityForEnvironment } from '@daoyuan/publication/domain/s
 
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { and, eq, getTableColumns } from 'drizzle-orm';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   registrySnapshotPublicationSourceCodec,

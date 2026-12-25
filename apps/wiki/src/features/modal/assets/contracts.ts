@@ -5,7 +5,7 @@ import {
 import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   CATALOG_PROJECTION_MAX_RECORDS,
   CATALOG_PROJECTION_MAX_TEXT_LENGTH,

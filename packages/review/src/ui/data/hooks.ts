@@ -1,5 +1,5 @@
 'use client';
-import { useRef } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 import useSWRImmutable from 'swr/immutable';
 
@@ -121,11 +121,12 @@ export function useReviewSubmission(submissionId: string) {
   );
 }
 
+/** A submission's diff compares its frozen content with a fixed baseline, so one read stays true. */
 export function useReviewSubmissionDiff(
   submissionId: string,
   enabled: boolean,
 ) {
-  return useSWR<
+  return useSWRImmutable<
     Awaited<ReturnType<typeof getReviewSubmissionDiff>>,
     WorkshopDataError
   >(
@@ -149,11 +150,15 @@ export function useReviewSubmissionSection(
   );
 }
 
+/**
+ * A frozen entry's complete source, read once. The one answer that can change is an original that was
+ * unavailable, so opening such an entry again asks again.
+ */
 export function useReviewSubmissionEntry(
   submissionId: string,
   entryId: string | null,
 ) {
-  return useSWR<
+  const state = useSWRImmutable<
     Awaited<ReturnType<typeof getReviewSubmissionEntry>>,
     WorkshopDataError
   >(
@@ -162,6 +167,23 @@ export function useReviewSubmissionEntry(
       : reviewDataKeys.submissionEntry(submissionId, entryId),
     () => getReviewSubmissionEntry(submissionId, entryId!),
   );
+  const askForMissingOriginal = useEffectEvent(() => {
+    const entry = state.data;
+    if (entry?.operation === 'replace' && entry.effect.status === 'original-unavailable') void state.mutate();
+  });
+  // Once per opening: an answer that stays unavailable must not ask again by itself.
+  useEffect(() => { askForMissingOriginal(); }, [submissionId, entryId]);
+  return state;
+}
+
+/** Reads one entry outside the entry modal and keeps it for the modal, in the current account's scope. */
+export function useReviewSubmissionEntryReader(submissionId: string) {
+  const { mutate } = useSWRConfig();
+  return useCallback((entryId: string) => runPromise(Effect.gen(function* () {
+    const entry = yield* awaitPort(getReviewSubmissionEntry(submissionId, entryId));
+    yield* awaitPort(mutate(reviewDataKeys.submissionEntry(submissionId, entryId), entry, false));
+    return entry;
+  })), [mutate, submissionId]);
 }
 
 export function useReviewPublication(

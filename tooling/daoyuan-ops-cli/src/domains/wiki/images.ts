@@ -1,5 +1,5 @@
 import { failed } from '@daoyuan/cli/operation';
-import { z } from 'zod';
+import * as z from 'zod';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 

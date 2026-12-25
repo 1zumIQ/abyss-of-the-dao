@@ -11,7 +11,6 @@ import {
 } from '@daoyuan/embed/protocol/messages';
 
 import { translate } from '@daoyuan/i18n/core';
-import { modalMessages } from '@daoyuan/modal/messages';
 import { workshopAccessMessages } from '@daoyuan/workshop-client/access-gate';
 
 import { EmbedAccessGate } from './EmbedAccessGate';
@@ -62,7 +61,7 @@ describe('Workshop embedded access gate', () => {
   ])('preserves Preview account switching in the denied embed ($environment)', async ({ environment, switchable }) => {
     vi.stubEnv('DAOYUAN_ENVIRONMENT', environment);
     vi.stubEnv('PUBLIC_SITE_ORIGIN', homeOrigin);
-    const returnTo = '/workshop/embed/opening-presets';
+    const returnTo = '/workshop/embed/private';
     render(await WorkshopEmbedAccessGatePage({
       params: Promise.resolve({ state: 'denied' }), searchParams: Promise.resolve({ returnTo }),
     }));
@@ -115,18 +114,6 @@ describe('Workshop embedded access gate', () => {
     expect(screen.getByRole('link', { name: t('retry') })).toHaveAttribute('href', '/workshop');
     expect(screen.queryByRole('button', { name: t('signIn') })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: t('switchAccount') })).not.toBeInTheDocument();
-  });
-
-  it('presents opening login as a page without a nested modal close control', () => {
-    render(<EmbedAccessGate
-      state="unauthenticated"
-      returnTo="/workshop/embed/opening-presets"
-      homeOrigin={homeOrigin}
-    />);
-    expect(screen.getByRole('main', { name: t('openingSignInTitle') })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: t('signIn') })).toBeInTheDocument();
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: translate(modalMessages, 'en', 'closeDetails') })).not.toBeInTheDocument();
   });
 
   it('offers an honest retry when access providers are unavailable', () => {

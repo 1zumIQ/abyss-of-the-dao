@@ -4,7 +4,7 @@ import { cardBuiltinRegexes } from '@daoyuan/content/workshop-identity';
 /** Other cards' saved Workshop links for installation maintenance. */
 import { isHostRecord as isRecord } from '../host-operations/values';
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   WORKSHOP_TAVERN_MAINTENANCE_LIMITS,
   workshopTavernRegexEnabledFromDisabled,

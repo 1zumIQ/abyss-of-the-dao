@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { getOpeningCardIdentity } from '@daoyuan/card-data/opening';
 import { OPENING_CREATOR_GREETING } from '@daoyuan/domain/opening/contracts';
 import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
@@ -198,10 +198,13 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
       worldbookName: parseHost(['chatFile', 0, 'chat_metadata', 'world_info'], worldbookNameSchema, metadata.world_info ?? null) };
   };
   const readWorldbook = async (scope: HostOperationScope, name: string): Promise<OpeningWorldbook | null> => {
+    const book = parseHost(['worldbook'], worldbookSchema, await host.readWorldbook(scope, name));
+    // SillyTavern answers `{ entries: {} }` for a missing book, so only that
+    // answer needs the name index, which arrives with every setting and preset.
+    if (Object.keys(book).length > 1 || Object.keys(book.entries).length > 0) return book;
     const settings = parseHost(['settings'], z.object({ world_names: z.array(z.string()).max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames) }),
       await host.readSettings(scope));
-    if (!settings.world_names.includes(name)) return null;
-    return parseHost(['worldbook'], worldbookSchema, await host.readWorldbook(scope, name));
+    return settings.world_names.includes(name) ? book : null;
   };
   const setMetadata = (metadata: OpeningCapture['metadata'], removed: readonly string[] = []) => {
     // Keep later native saves from restoring stale metadata. Preserve live

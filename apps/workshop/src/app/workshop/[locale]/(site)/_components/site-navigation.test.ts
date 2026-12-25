@@ -43,12 +43,6 @@ describe('Workshop site navigation', () => {
     expect(navigation(pathname).title).toBe(title);
   });
 
-  it('offers the creation center shortcut outside its own section', () => {
-    expect(navigation('/workshop/configurations').shortcut)
-      .toEqual({ href: '/workshop/dashboard', label: translateCopy('sitenavigation.creationCenter') });
-    expect(navigation('/workshop/dashboard').shortcut).toBeUndefined();
-  });
-
   it('isolates administration and hides the Wiki destination inside Tavern', () => {
     const embedded = navigation('/workshop', 'embed');
     expect(embedded.items.find((item) => item.label === translateCopy('sitenavigation.administration'))?.isolatedWhenEmbedded)

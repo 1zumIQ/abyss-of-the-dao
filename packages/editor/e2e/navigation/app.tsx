@@ -10,11 +10,11 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { createRoot } from 'react-dom/client';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   DraftEditorProvider,
-  useDraftCoordinatorSnapshot,
+  useDraftCoordinator,
   useDraftSection,
 } from '@daoyuan/editor/authoring/ui/state/draft-editor-provider';
 import {
@@ -258,7 +258,8 @@ function DraftEditor({ path }: Readonly<{ path: RoutePath }>) {
   const initial = useMemo(() => backend.read(id), [id]);
   const adapter = useMemo(() => backend.adapter(id), [id]);
   const section = useDraftSection('content', initial, adapter);
-  const coordinator = useDraftCoordinatorSnapshot();
+  const coordinator = useDraftCoordinator();
+  const { revision } = useSyncExternalStore(coordinator.subscribe, coordinator.getSnapshot, coordinator.getSnapshot);
 
   return (
     <section aria-labelledby="editor-heading">
@@ -277,7 +278,7 @@ function DraftEditor({ path }: Readonly<{ path: RoutePath }>) {
         </div>
         <div>
           <dt>Coordinator revision</dt>
-          <dd data-testid="coordinator-revision">{coordinator.revision}</dd>
+          <dd data-testid="coordinator-revision">{revision}</dd>
         </div>
       </dl>
       {section.snapshot.message ? (

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./sentry": "./src/sentry.ts",
+    "./sentry-event": "./src/sentry-event.ts",
     "./sentry-error-data": "./src/sentry-error-data.ts",
     "./sentry-collection": "./src/sentry-collection.ts",
     "./cloudflare-sentry": "./src/cloudflare-sentry.ts",

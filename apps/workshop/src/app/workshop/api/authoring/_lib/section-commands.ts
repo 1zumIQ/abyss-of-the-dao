@@ -20,6 +20,6 @@ export const workshopDraftSectionCommands = createWorkshopDraftSectionCommands({
     persistence: createDrizzleWorkshopEntryContentPersistence(drizzleDraftAdmission),
     blobPlatform: createWorkshopBlobPlatform(),
     runTransaction: createWorkshopTransactionRunner(process.env),
-    deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, process.env),
+    deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox([outboxId], process.env),
   }, input),
 });

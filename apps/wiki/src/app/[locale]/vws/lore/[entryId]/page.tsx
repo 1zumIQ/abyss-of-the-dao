@@ -1,9 +1,6 @@
 import type { Metadata } from 'next';
-import {
-  WorkshopEntryRoute,
-  workshopEntryRouteMetadata,
-  type WorkshopEntryRouteParams,
-} from '@/app/composition/workshop-entry-route';
+import { workshopEntryRouteMetadata, type WorkshopEntryRouteParams } from '@/app/composition/workshop-entry-metadata';
+import { WorkshopLoreEntryRoute } from '@/app/composition/workshop-lore-entry-route';
 
 // A Workshop lore entry. Entries render on demand and an unknown one is a
 // stored 404. Catalog content: refreshed on catalog change, see "Page
@@ -16,5 +13,5 @@ export function generateMetadata({ params }: { params: Promise<WorkshopEntryRout
 }
 
 export default function WorkshopLorePage({ params }: { params: Promise<WorkshopEntryRouteParams> }) {
-  return <WorkshopEntryRoute params={params} kind="lore" />;
+  return <WorkshopLoreEntryRoute params={params} />;
 }

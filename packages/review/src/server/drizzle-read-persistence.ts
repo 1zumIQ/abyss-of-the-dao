@@ -77,7 +77,7 @@ import {
 } from 'drizzle-orm';
 import { alias, type SelectedFields } from 'drizzle-orm/pg-core';
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import { hashPersistedReviewEnvelope } from './canonical';
@@ -253,31 +253,32 @@ export const readPersistedReviewDecision = Effect.fn('review.read-persisted-revi
   transaction: WorkshopDatabaseTransaction,
   lineage: ReviewSubmissionLineageV1,
 ): Effect.fn.Return<ReviewPersistenceResult<ReviewDecisionReadModelV1 | null>, unknown> {
-  const [decision] = yield* awaitPort(transaction.select().from(
-    workshopReviewDecisions,
+  // The audit event is addressed by its ID and a submission has one publication,
+  // so neither join adds a row. The decision exposes the publication's identity
+  // and status only: its frozen plan stays with the steps that verify and use it.
+  const [row] = yield* awaitPort(transaction.select({
+    decision: workshopReviewDecisions,
+    audit: {
+      eventType: workshopPackageAuditEvents.eventType,
+      packageRecordId: workshopPackageAuditEvents.packageRecordId,
+      actorProfileId: workshopPackageAuditEvents.actorProfileId,
+      detailsEnvelope: workshopPackageAuditEvents.detailsEnvelope,
+    },
+    publication: {
+      releasePublicationId: workshopReleasePublications.releasePublicationId,
+      approvalDecisionId: workshopReleasePublications.approvalDecisionId,
+      decisionOutcome: workshopReleasePublications.decisionOutcome,
+      status: workshopReleasePublications.status,
+    },
+  }).from(workshopReviewDecisions).leftJoin(
+    workshopPackageAuditEvents,
+    eq(workshopPackageAuditEvents.eventId, workshopReviewDecisions.auditEventId),
+  ).leftJoin(
+    workshopReleasePublications,
+    eq(workshopReleasePublications.submissionId, workshopReviewDecisions.submissionId),
   ).where(eq(workshopReviewDecisions.submissionId, lineage.submissionId)));
-  if (!decision) return reviewPersistenceSuccess(null);
-
-  const [audit] = yield* awaitPort(transaction.select({
-    eventType: workshopPackageAuditEvents.eventType,
-    packageRecordId: workshopPackageAuditEvents.packageRecordId,
-    actorProfileId: workshopPackageAuditEvents.actorProfileId,
-    detailsEnvelope: workshopPackageAuditEvents.detailsEnvelope,
-  }).from(workshopPackageAuditEvents).where(eq(
-    workshopPackageAuditEvents.eventId,
-    decision.auditEventId,
-  )));
-  // The decision exposes the publication's identity and status only. Its
-  // frozen plan stays with the execution steps that verify and use it.
-  const [publication] = yield* awaitPort(transaction.select({
-    releasePublicationId: workshopReleasePublications.releasePublicationId,
-    approvalDecisionId: workshopReleasePublications.approvalDecisionId,
-    decisionOutcome: workshopReleasePublications.decisionOutcome,
-    status: workshopReleasePublications.status,
-  }).from(workshopReleasePublications).where(eq(
-    workshopReleasePublications.submissionId,
-    lineage.submissionId,
-  )));
+  if (!row) return reviewPersistenceSuccess(null);
+  const { decision, audit, publication } = row;
 
   try {
     if (decision.detailsHash !== hashPersistedReviewEnvelope(decision.detailsEnvelope)) {

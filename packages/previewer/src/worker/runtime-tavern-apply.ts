@@ -3,7 +3,8 @@ import {
   workshopTavernApplyEvidenceOmissionV1,
   workshopTavernApplyPlanFailureEvidenceSchemaV1,
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
-import type { createLocalPreviewProjectionV1, LocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
+import type { LocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
+import type { createLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/projection';
 import type { WorkshopPreviewWorkerFailureReporter } from './failure-reporter';
 import type { WorkshopPreviewRegistryState } from './runtime-registry';
 

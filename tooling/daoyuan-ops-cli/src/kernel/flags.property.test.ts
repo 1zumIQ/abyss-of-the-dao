@@ -1,7 +1,7 @@
 import { switchFlag } from '@daoyuan/cli/operation';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { parseFlags, renderCommandLine } from './flags';
 

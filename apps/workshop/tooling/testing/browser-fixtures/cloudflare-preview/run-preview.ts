@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
 import { runCommand } from '@daoyuan/cli/command';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   convertV4MiniflareOptions,
   Miniflare,

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { test, expect as baseExpect, type Page, type Request } from '@playwright/test';
-import { z } from 'zod';
+import * as z from 'zod';
 import { startBrowserResourceProbe } from '@daoyuan/config/testing/benchmark';
 import { expectPreviewApplied, loadNativeFixture, post, verifyNativeFixture, type NativeFixture } from './install-fixture';
 import { scriptInstallFixtureSchema, type ScriptFixture, type ScriptInstallTarget } from '../testing/install-input';

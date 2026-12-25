@@ -7,16 +7,14 @@ import type { ReactNode } from 'react';
 
 import { ConsumerReleaseEntryButton } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseEntryButton';
 
-import {
-  CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
-  type ConsumerReleaseEntryPageV1,
-} from '@daoyuan/registry/domain/release-document-presentation';
+import { CONSUMER_RELEASE_ENTRY_PAGE_ITEMS } from '@daoyuan/registry/domain/release-content-pages';
+import type { ConsumerReleaseEntryPageV1 } from '@daoyuan/registry/domain/release-document-presentation';
 import {
   entryKindLabelForLocale,
   replacementTargetOwnerLabel,
 } from '@daoyuan/registry/domain/presentation';
 import { ConsumerReleaseInventoryPager } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseInventoryPager';
-import { REGISTRY_ENTRY_GROUP_ORDER } from './kinds';
+import { REGISTRY_ENTRY_GROUP_ORDER } from './kinds/order';
 
 type ConsumerReleaseEntryItem = ConsumerReleaseEntryPageV1['items'][number];
 type ConsumerReleaseAddedEntryItem = Extract<ConsumerReleaseEntryItem, Readonly<{ operation: 'add' }>>;

@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { MOBILE_MODAL_QUERY } from '@daoyuan/modal/vertical-cover';
+import { MOBILE_MODAL_QUERY } from '@daoyuan/modal/layout';
 import {
   NotificationProvider,
   type NotificationFailureReporting,
@@ -38,17 +38,9 @@ const notificationFailureReporting: NotificationFailureReporting = {
   format: formatWikiFailureReport,
 };
 
-export function WikiNotificationProvider({
-  children,
-  isEmbed,
-}: {
-  children: ReactNode;
-  isEmbed: boolean;
-}) {
+export function WikiNotificationProvider({ children }: { children: ReactNode }) {
   const { session, status, requireSession, expireSession } = useAuth();
-  // Embeds have no notification entry: without a scope, shell hooks keep their
-  // context but no account session, sockets or reads start.
-  const scope = isEmbed ? null : session?.sessionKey ?? null;
+  const scope = session?.sessionKey ?? null;
   return (
     <NotificationProvider
       mobileMediaQuery={MOBILE_MODAL_QUERY}

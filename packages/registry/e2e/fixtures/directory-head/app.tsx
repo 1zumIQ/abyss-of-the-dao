@@ -43,11 +43,10 @@ const registry: WorkshopConsumerRegistryContextValue = {
   status: 'ready',
   failureReason: null,
   registrySnapshotSource: 'current',
-  consumerRegistry: { query: unsupported },
+  consumerRegistry: { query: unsupported, collection: () => [], packageCover: () => null },
   releaseContent: { matchesEntries: unsupported, open: unsupported, query: unsupported },
   retry: async () => true,
   copyPinnedBytesForPreview: unsupported,
-  cardManifest: unsupported,
 };
 const actions: ConsumerRegistryActions = {
   slots: {

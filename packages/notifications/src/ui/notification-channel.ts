@@ -8,7 +8,7 @@ import * as FiberHandle from 'effect/FiberHandle';
 import * as Random from 'effect/Random';
 import * as Schedule from 'effect/Schedule';
 import * as Scope from 'effect/Scope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { listen } from '@daoyuan/effect-kit/dom';
 import { portStep, withExchangeSignal } from '@daoyuan/effect-kit/ports';

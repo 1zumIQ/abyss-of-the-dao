@@ -1,6 +1,6 @@
 import { classifyClipboardFailure, recordClipboardFailure, type ClipboardFailureReason } from '@daoyuan/ui/clipboard';
-import { termWidgetText } from '../../messages';
-import { z } from 'zod';
+import { previewDiagnosticsText } from './messages';
+import * as z from 'zod';
 import { systemTimers, windowTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { PREVIEW_DIAGNOSTICS_MARKER } from './marker';
 import {
@@ -94,9 +94,9 @@ export async function mountPreviewDiagnosticsView({
   const bubble = document.createElement('button');
   bubble.id = PREVIEW_DIAGNOSTICS_BUBBLE_ID;
   bubble.type = 'button';
-  bubble.textContent = termWidgetText("D");
-  bubble.title = termWidgetText("Click to open diagnostics; hold to drag");
-  bubble.setAttribute('aria-label', termWidgetText("Open DaoYuan Preview diagnostics"));
+  bubble.textContent = previewDiagnosticsText("D");
+  bubble.title = previewDiagnosticsText("Click to open diagnostics; hold to drag");
+  bubble.setAttribute('aria-label', previewDiagnosticsText("Open DaoYuan Preview diagnostics"));
   bubble.setAttribute('aria-controls', PREVIEW_DIAGNOSTICS_PANEL_ID);
   bubble.setAttribute('aria-expanded', 'false');
   bubble.dataset.state = 'loading';
@@ -105,15 +105,15 @@ export async function mountPreviewDiagnosticsView({
   panel.id = PREVIEW_DIAGNOSTICS_PANEL_ID;
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-modal', 'false');
-  panel.setAttribute('aria-label', termWidgetText("DaoYuan Term Widget Preview diagnostics"));
+  panel.setAttribute('aria-label', previewDiagnosticsText("DaoYuan Term Widget Preview diagnostics"));
   panel.setAttribute('aria-hidden', 'true');
 
   const header = element(document, 'header', 'dao-term-preview-diagnostics__header');
   const title = element(document, 'strong', 'dao-term-preview-diagnostics__title');
-  title.textContent = termWidgetText("DaoYuan Preview diagnostics");
-  const retryButton = actionButton(document, termWidgetText("Retry"), 'retry');
+  title.textContent = previewDiagnosticsText("DaoYuan Preview diagnostics");
+  const retryButton = actionButton(document, previewDiagnosticsText("Retry"), 'retry');
   const closeButton = actionButton(document, '×', 'close');
-  closeButton.setAttribute('aria-label', termWidgetText("Close diagnostics panel"));
+  closeButton.setAttribute('aria-label', previewDiagnosticsText("Close diagnostics panel"));
   header.append(title, retryButton, closeButton);
 
   const bodyElement = element(document, 'div', 'dao-term-preview-diagnostics__body');
@@ -124,20 +124,20 @@ export async function mountPreviewDiagnosticsView({
   report.className = 'dao-term-preview-diagnostics__report';
   report.readOnly = true;
   report.spellcheck = false;
-  report.setAttribute('aria-label', termWidgetText("Diagnostic results"));
+  report.setAttribute('aria-label', previewDiagnosticsText("Diagnostic results"));
   const actions = element(document, 'div', 'dao-term-preview-diagnostics__actions');
-  const copyButton = actionButton(document, termWidgetText("Copy diagnostic results"), 'copy');
+  const copyButton = actionButton(document, previewDiagnosticsText("Copy diagnostic results"), 'copy');
   copyButton.classList.add('dao-term-preview-diagnostics__button--primary');
-  const refreshButton = actionButton(document, termWidgetText("Refresh highlights"), 'refresh');
+  const refreshButton = actionButton(document, previewDiagnosticsText("Refresh highlights"), 'refresh');
   actions.append(copyButton, refreshButton);
   const logoutFrame = document.createElement('iframe');
   logoutFrame.className = 'dao-term-preview-diagnostics__logout-frame';
-  logoutFrame.title = termWidgetText("Clear DaoYuan sign-in cookies");
+  logoutFrame.title = previewDiagnosticsText("Clear DaoYuan sign-in cookies");
   logoutFrame.loading = 'eager';
   logoutFrame.referrerPolicy = 'no-referrer';
   logoutFrame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
   const note = element(document, 'p', 'dao-term-preview-diagnostics__note');
-  note.textContent = termWidgetText("Sign-out clears only the DaoYuan sign-in cookies visible to this Tavern partition. Drag the button or panel title to move them.");
+  note.textContent = previewDiagnosticsText("Sign-out clears only the DaoYuan sign-in cookies visible to this Tavern partition. Drag the button or panel title to move them.");
   bodyElement.append(status, summary, report, actions, logoutFrame, note);
   panel.append(header, bodyElement);
   body.append(bubble, panel);
@@ -153,11 +153,11 @@ export async function mountPreviewDiagnosticsView({
     status.dataset.state = conclusion.severity;
     status.textContent = conclusion.message;
     summary.textContent = [
-      `${termWidgetText("API")}: ${snapshot.state.runtimeReady ? termWidgetText("Ready") : termWidgetText("Not ready")}`,
-      `${termWidgetText("Instance")}: ${snapshot.state.instanceId ?? termWidgetText("None")}`,
-      `${termWidgetText("Message bodies")}: ${snapshot.environment.rootCount}`,
-      `${termWidgetText("Eligible messages")}: ${snapshot.environment.eligibleMessageCount}`,
-      `${termWidgetText("Highlights")}: ${snapshot.environment.highlightCount}`,
+      `${previewDiagnosticsText("API")}: ${snapshot.state.runtimeReady ? previewDiagnosticsText("Ready") : previewDiagnosticsText("Not ready")}`,
+      `${previewDiagnosticsText("Instance")}: ${snapshot.state.instanceId ?? previewDiagnosticsText("None")}`,
+      `${previewDiagnosticsText("Message bodies")}: ${snapshot.environment.rootCount}`,
+      `${previewDiagnosticsText("Eligible messages")}: ${snapshot.environment.eligibleMessageCount}`,
+      `${previewDiagnosticsText("Highlights")}: ${snapshot.environment.highlightCount}`,
     ].join('　');
     if (document.activeElement !== report) {
       report.value = currentReport;
@@ -291,10 +291,10 @@ export async function mountPreviewDiagnosticsView({
     }
   };
   const handleRetry = (): void => {
-    void runAction(retryButton, termWidgetText("Retrying…"), termWidgetText("Retry"), onRetry);
+    void runAction(retryButton, previewDiagnosticsText("Retrying…"), previewDiagnosticsText("Retry"), onRetry);
   };
   const handleRefresh = (): void => {
-    void runAction(refreshButton, termWidgetText("Refreshing…"), termWidgetText("Refresh highlights"), onRefresh);
+    void runAction(refreshButton, previewDiagnosticsText("Refreshing…"), previewDiagnosticsText("Refresh highlights"), onRefresh);
   };
   const handleCopy = (): void => {
     void copyReport({
@@ -827,8 +827,8 @@ async function copyReport({
     if (!copied) recordClipboardFailure('copy-term-widget-diagnostics', reason);
   }
 
-  button.textContent = copied ? termWidgetText("Copied") : termWidgetText("Copy failed; the results are selected");
+  button.textContent = copied ? previewDiagnosticsText("Copied") : previewDiagnosticsText("Copy failed; the results are selected");
   timers.setTimeout(() => {
-    button.textContent = termWidgetText("Copy diagnostic results");
+    button.textContent = previewDiagnosticsText("Copy diagnostic results");
   }, COPY_FEEDBACK_MS);
 }

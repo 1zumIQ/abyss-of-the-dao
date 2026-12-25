@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { workshopTavernCharacterIdSchema } from '../domain/durable-state';
 import { throwMutationConflict } from '../host-operations/errors';

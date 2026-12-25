@@ -8,7 +8,7 @@ import {
   encodeApplauseEmbedMessage,
   type ApplauseEmbedMessage,
   type ApplauseHostMessage,
-} from '@daoyuan/applause/protocol';
+} from '@daoyuan/applause/protocol/embed-messages';
 import {
   configureDaoyuanApplauseVersionPolicy,
   DAOYUAN_APPLAUSE_TAG,

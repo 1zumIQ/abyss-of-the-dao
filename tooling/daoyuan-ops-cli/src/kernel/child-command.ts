@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { join } from 'node:path';
 
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { awaitCommand, type CommandFailed } from '@daoyuan/cli/command';
 import type { OperationContext } from '@daoyuan/cli/operation';
