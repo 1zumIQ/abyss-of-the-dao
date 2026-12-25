@@ -303,6 +303,8 @@ export class BrowserAuthSession {
     // Logout confirms the session itself; a read now would supersede it
     // and could commit the Cookie it is deleting.
     if (this.#logoutController) return;
+    // One return raises visibilitychange and then focus; the first read serves both.
+    if (this.#ambientController) return;
     // A failed read left nothing to show, on any surface: try again.
     const unread = this.#retryWhenVisible && this.#state.snapshot.status === 'error';
     if (unread || (embedded && this.#state.session)) this.reloadAmbient();
