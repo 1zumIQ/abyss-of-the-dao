@@ -18,6 +18,8 @@ export type AgentModelAccess = Readonly<{
   keySecretPrefix: string;
   /** Worker variable holding this task's AI Gateway ID. */
   gatewayBinding: string;
+  /** Let the gateway bill OpenAI calls when it has no default OpenAI key. */
+  allowOpenAIUnifiedBilling?: boolean;
 }>;
 
 /**

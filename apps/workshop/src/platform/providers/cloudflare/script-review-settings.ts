@@ -30,6 +30,7 @@ export type WorkshopScriptReviewSettings = WorkshopScriptReviewSettingsBase;
 export const SCRIPT_REVIEW_AGENT_MODEL_ACCESS = Object.freeze({
   agent: 'Script Review Agent',
   keySecretPrefix: scriptReviewAgentSettingsPolicy.keySecretPrefix,
+  allowOpenAIUnifiedBilling: true,
   gatewayBinding: 'SCRIPT_REVIEW_AI_GATEWAY_ID' satisfies keyof Cloudflare.Env,
 }) satisfies AgentModelAccess;
 

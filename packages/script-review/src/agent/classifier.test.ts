@@ -26,7 +26,6 @@ it('asks the gateway to retry the request as the call says, never from its cache
   });
   expect(run).toHaveBeenCalledExactlyOnceWith(call.model, call.request, {
     signal: expect.any(AbortSignal),
-    extraHeaders: { 'cf-aig-no-wholesale': 'true' },
     gateway: {
       id: 'review-gateway',
       metadata: call.metadata,

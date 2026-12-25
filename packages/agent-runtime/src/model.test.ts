@@ -145,20 +145,21 @@ it('declines gateway access when the deployment is missing its route', async () 
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it('requires provider credentials on catalog calls and surfaces a gateway refusal', async () => {
-  const run = vi.fn(async () => { throw new Error('Provider credentials required'); });
+it.each([false, true])('applies the OpenAI billing policy to catalog calls (allow unified billing: %s)', async (allowOpenAIUnifiedBilling) => {
+  const run = vi.fn(async (_model: string, _input: unknown, _options: { extraHeaders?: HeadersInit }) => { throw new Error('Provider credentials required'); });
   const configured = settings('ai-gateway');
   const snapshot = { ...configured, provider: { ...configured.provider, gateway: 'stale-evaluation-route' } };
   const scopedEnv = { ...env, TEST_AI_GATEWAY_ID: 'new-task-route', AI: { run } } as never;
-  const { model } = await createAgentModel(scopedEnv, modelAccess, snapshot, metadata);
+  const { model } = await createAgentModel(scopedEnv, { ...modelAccess, allowOpenAIUnifiedBilling }, snapshot, metadata);
   await expect((model as Exclude<typeof model, string>).doGenerate({
     prompt: [{ role: 'user', content: [{ type: 'text', text: 'Hello' }] }],
   })).rejects.toThrow('Provider credentials required');
   expect(run).toHaveBeenCalledTimes(1);
   expect(run).toHaveBeenCalledWith('openai/gpt-5.5', expect.anything(), expect.objectContaining({
     gateway: expect.objectContaining({ id: 'new-task-route' }),
-    extraHeaders: expect.objectContaining({ 'cf-aig-no-wholesale': 'true' }),
   }));
+  const options = run.mock.calls[0]![2];
+  expect(new Headers(options.extraHeaders).get('cf-aig-no-wholesale')).toBe(allowOpenAIUnifiedBilling ? null : 'true');
 });
 
 it.each([
@@ -298,11 +299,11 @@ describe('Anthropic prompt caching', () => {
   });
 });
 
-it('routes a Gateway OpenAI model through the native Responses endpoint without storing it', async () => {
+it.each([false, true])('routes native Responses without storage (allow unified billing: %s)', async (allowOpenAIUnifiedBilling) => {
   const fetch = vi.fn(async (_url: string, _init: RequestInit) => serverEvents(responsesStream(['ok'])));
   const { model, providerOptions } = await createAgentModel(
     { ...env, AI: { fetch } } as never,
-    modelAccess,
+    { ...modelAccess, allowOpenAIUnifiedBilling },
     settings('ai-gateway-openai', { model: 'gpt-6.2-sol', effort: 'xhigh' }),
     metadata,
   );
@@ -317,7 +318,7 @@ it('routes a Gateway OpenAI model through the native Responses endpoint without 
   const [url, request] = fetch.mock.calls[0]!;
   expect(new URL(url).pathname).toBe('/ai-gateway/gateways/gateway-preview/openai/responses');
   expect(new Headers(request.headers).has('authorization')).toBe(false);
-  expect(new Headers(request.headers).get('cf-aig-no-wholesale')).toBe('true');
+  expect(new Headers(request.headers).get('cf-aig-no-wholesale')).toBe(allowOpenAIUnifiedBilling ? null : 'true');
   expect(JSON.parse(String(request.body))).toMatchObject({
     model: 'gpt-6.2-sol', store: false, reasoning: { effort: 'xhigh' }, tools: [expect.objectContaining({ name: 'lookup' })],
   });
