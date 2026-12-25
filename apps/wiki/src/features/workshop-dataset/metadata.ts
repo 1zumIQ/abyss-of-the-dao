@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import { translate, type Locale } from '@daoyuan/i18n/core';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { workshopEntryPath, workshopListPath, WORKSHOP_WIKI_PATH } from '@daoyuan/content/wiki-dataset/routes';
+import { ogImagePath } from '@daoyuan/sharing/domain';
 import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
 import { messages as loreMessages } from '@/features/lore/messages';
@@ -39,33 +40,30 @@ function workshopPageMetadata(path: string, heading: string, description: string
   const title = formatWikiTitle(heading);
   const page = localizedPageMetadata(path, locale);
   return {
+    ...page,
     title,
     description,
-    alternates: page.alternates,
     openGraph: { ...page.openGraph, title, description },
   };
 }
 
 /**
  * A Workshop detail page in `locale`: the entry's summary as its
- * description, its localized addresses and, when agent-friendly publishing is
- * enabled, its Markdown representation.
+ * description, its localized addresses and image and, when agent-friendly publishing
+ * is enabled, its Markdown representation.
  */
 export function workshopEntryMetadata({ document, packageTitle }: WorkshopEntryView, locale: Locale): Metadata {
-  const page = localizedPageMetadata(workshopEntryPath(document.kind, document.id), locale);
-  const description = document.summary || undefined;
-  const og = document.images[0]?.og;
   const socialTitle = formatWikiTitle(document.title);
+  const page = localizedPageMetadata(workshopEntryPath(document.kind, document.id), locale, {
+    path: ogImagePath({ kind: 'wiki-entry', entryKind: document.kind, entryId: document.id }),
+    alt: socialTitle,
+  });
+  const description = document.summary || undefined;
 
   return {
+    ...page,
     title: formatWikiTitle(document.title, packageTitle),
     description,
-    alternates: page.alternates,
-    openGraph: {
-      ...page.openGraph,
-      title: socialTitle,
-      description,
-      ...(og ? { images: [{ url: og.url, width: og.width, height: og.height, alt: document.title }] } : {}),
-    },
+    openGraph: { ...page.openGraph, title: socialTitle, description },
   };
 }

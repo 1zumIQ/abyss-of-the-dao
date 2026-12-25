@@ -6,7 +6,7 @@ export default {
     'tooling/build/platform/wiki-image-worker-fixture.ts',
     // Vitest `resolve.alias` replacements.
     'tooling/testing/cloudflare-workers.ts',
-    'src/shared/testing/{font-inline-bytes,png-inline-data-url}.ts',
+    'src/shared/testing/png-inline-data-url.ts',
   ],
   // The shared PostCSS config names its plugin as a string, which
   // postcss-load-config resolves from this app. tsrs is invoked

@@ -2,7 +2,7 @@
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 
 import { ArrowLeft } from 'lucide-react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { MODAL_FRAME_ACTION_CLASS_NAME } from '@daoyuan/modal/frame';
 import { ModalLoreLayout, MODAL_LORE_CONTROL_CLASS_NAME } from '@daoyuan/modal/lore';
 import { ModalMedia } from '@daoyuan/modal/media';
@@ -17,11 +17,13 @@ import {
   type LoreTermLinkSource,
 } from '@daoyuan/content/terms/domain';
 import { workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
+import { useSharingClient } from '@daoyuan/sharing/client';
+import { SharedFragmentHighlight, SharedMessage, ShareButton } from '@daoyuan/sharing/ui';
 import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
 import { WorkshopReleaseSelect } from '@/shared/workshop/WorkshopReleaseSelect';
 import { WorkshopSummaryFact } from '@/shared/workshop/WorkshopSummaryFact';
-import { useWorkshopEntryRelease, type WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
-import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
+import { showsNewestRelease, useWorkshopEntryRelease, type WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
+import { workshopEntryShare, type WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 import { LoreKeywordSet } from '@/features/lore/LoreKeywordSet';
 import {
   loreEntrySourcePath,
@@ -30,6 +32,7 @@ import {
   useLoreSourceLabel,
   type LoreEntrySource,
 } from '@/features/lore/lore-source';
+import { useModalInteractionSelector, type ModalInteractionState } from '@/features/modal/navigation/ModalInteractionProvider';
 import {
   useModalRouteSession,
   type UseModalRouteSessionInput,
@@ -56,6 +59,7 @@ const EMPTY_CHARACTER_LINKS: readonly CharacterTermLinkSource[] = [];
 
 /** Where the Modal closes to without history: its version's gallery, or the Workshop Lore list. */
 const NO_NAMES: readonly string[] = [];
+const selectShareLanding = (state: ModalInteractionState) => state.shareLanding;
 
 function loreEntryCloseTarget(
   source: LoreEntrySource,
@@ -98,6 +102,15 @@ function LoreModalShellContent({
   const sourceLabel = useLoreSourceLabel(source);
   const entry = useMemo(() => loreEntryView(source), [source]);
   const excludeLoreTerms = useMemo(() => loreTerms(entry), [entry]);
+  const { writesWorkshopShares } = useSharingClient();
+  const [selectedFragment, setSelectedFragment] = useState<string | null>(null);
+  const [isShareOpen, setIsShareOpen] = useState(false);
+  const shareLanding = useModalInteractionSelector(selectShareLanding);
+  // The Wiki shares Workshop Lore only, from the release its address opens.
+  const sharedEntry = source.kind === 'workshop' && showsNewestRelease(workshopRelease) ? source.workshop : null;
+  const activeShareLanding = shareLanding?.kind === 'wiki-entry' && shareLanding.entryId === sharedEntry?.document.id
+    ? shareLanding
+    : undefined;
   const canonicalPath = loreEntrySourcePath(source) as import('next').Route;
   const modalSurface = useMemo(() => resolveModalSurface(surface), [surface]);
   const { routeAdapter, policy: surfacePolicy } = modalSurface;
@@ -174,6 +187,16 @@ function LoreModalShellContent({
       actions={(
         <>
           {surfacePolicy.showWikiLink ? <EmbedWikiLink href={canonicalPath} className={MODAL_LORE_CONTROL_CLASS_NAME} /> : null}
+          {sharedEntry ? (
+            <ShareButton
+              {...workshopEntryShare(sharedEntry, selectedFragment ?? undefined)}
+              triggerLabel={selectedFragment === null ? undefined : tModal('shareSelectedLore')}
+              dialogTitle={selectedFragment === null ? undefined : tModal('shareCharacterLore', { p0: entry.title })}
+              triggerClassName={`${MODAL_FRAME_ACTION_CLASS_NAME} ${MODAL_LORE_CONTROL_CLASS_NAME}${selectedFragment === null ? '' : ' is-share-fragment-active'}`}
+              preserveSelection={selectedFragment !== null}
+              onOpenChange={setIsShareOpen}
+            />
+          ) : null}
           {source.kind === 'workshop' ? (
             <WorkshopInfoButton
               entry={source.workshop}
@@ -210,6 +233,7 @@ function LoreModalShellContent({
         </dl>
       ) : undefined}
     >
+      <SharedMessage share={activeShareLanding} />
       <MarkdownSection
         sourceKind={source.kind}
         value={entry.body}
@@ -221,6 +245,11 @@ function LoreModalShellContent({
         onNavigateLoreLink={navigateToModalLink}
         onIntentPrefetchCharacterLink={prefetchModalLink}
         onIntentPrefetchLoreLink={prefetchModalLink}
+        onFragmentSelectionChange={sharedEntry && writesWorkshopShares ? setSelectedFragment : undefined}
+        isFragmentShareOpen={isShareOpen}
+        sharedFragment={activeShareLanding?.fragment}
+        sharedMessage={activeShareLanding?.message}
+        SharedFragmentHighlightComponent={SharedFragmentHighlight}
       />
     </ModalLoreLayout>
   );

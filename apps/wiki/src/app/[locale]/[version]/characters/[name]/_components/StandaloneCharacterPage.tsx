@@ -27,6 +27,7 @@ import {
 import {
   characterEntryPortrait,
   characterEntryPortraitVariants,
+  characterEntryShare,
   characterEntryTermLinks,
   characterEntryView,
   type CharacterEntry,
@@ -40,7 +41,7 @@ import { MarkdownSection } from '@/shared/terms/MarkdownSection';
 import { messages as workshopMessages } from '@/shared/workshop/messages';
 import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
 import { WorkshopReleaseSelect } from '@/shared/workshop/WorkshopReleaseSelect';
-import { useWorkshopEntryRelease, type WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
+import { showsNewestRelease, useWorkshopEntryRelease, type WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
 import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 import { ShareButton } from '@daoyuan/sharing/ui';
 import { useUserPreferencesContext } from '@/features/preferences/UserPreferencesProvider';
@@ -112,7 +113,7 @@ function StandaloneCharacterPageContent({
   const t = useTranslations(messages);
   const tWorkshop = useTranslations(workshopMessages);
   const view = useMemo(() => characterEntryView(entry), [entry]);
-  // A game version's character: applause, share links and portrait variants follow it.
+  // A game version's character: applause and portrait variants follow it.
   const character = entry.kind === 'builtin' ? entry.character : undefined;
   const version = entry.kind === 'builtin' ? entry.version : null;
   useApplauseCharacterConsumer(character?.id ?? 0, character !== undefined);
@@ -196,6 +197,13 @@ function StandaloneCharacterPageContent({
     event.preventDefault();
     pushCharacterHref(`${target.url.pathname}${target.url.search}${target.url.hash}`);
   };
+
+  const shareButton = showsNewestRelease(workshopRelease) ? (
+    <ShareButton
+      {...characterEntryShare(entry, { portrait: sharePortraitVariant })}
+      triggerClassName="c-icon-button c-character-detail__share-trigger"
+    />
+  ) : null;
 
   return (
     <main
@@ -287,16 +295,12 @@ function StandaloneCharacterPageContent({
                     className="c-character-detail__stats-trigger"
                   />
                   <ApplauseButton character={character} />
-                  <ShareButton
-                    characterName={character.name}
-                    version={version}
-                    portrait={sharePortraitVariant}
-                    triggerClassName="c-icon-button c-character-detail__share-trigger"
-                  />
+                  {shareButton}
                 </div>
               ) : null}
               {entry.kind === 'workshop' ? (
                 <div className="c-character-detail__hero-actions">
+                  {shareButton}
                   <WorkshopInfoButton entry={entry.workshop} className="c-character-detail__share-trigger" />
                 </div>
               ) : null}

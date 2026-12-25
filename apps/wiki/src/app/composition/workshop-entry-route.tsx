@@ -144,7 +144,7 @@ export function WorkshopEntryModal({
 }
 
 /** The builtin character or Lore Modal over a Workshop entry, highlighting the search it was opened from. */
-function WorkshopEntryModalContent({ entry, surface }: { entry: WorkshopEntry; surface: ModalSurfaceName }) {
+export function WorkshopEntryModalContent({ entry, surface }: { entry: WorkshopEntry; surface: ModalSurfaceName }) {
   const view = workshopEntryView(entry);
   const { document } = view;
   return (

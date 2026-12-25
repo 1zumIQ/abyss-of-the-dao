@@ -52,6 +52,7 @@
     "#wiki/provider/ranking-cache": "./src/platform/providers/cloudflare/ranking-cache.ts",
     "#wiki/provider/static-asset-boundary": "./src/platform/providers/cloudflare/static-asset-boundary.ts",
     "#wiki/provider/wiki-datasets": "./src/platform/providers/cloudflare/wiki-datasets.ts",
+    "#wiki/provider/workshop-wiki-browsing": "./src/platform/providers/cloudflare/workshop-wiki-browsing.ts",
     "#wiki/provider/zone-proxy": "./src/platform/providers/cloudflare/zone-proxy.ts"
   },
   "dependencies": {

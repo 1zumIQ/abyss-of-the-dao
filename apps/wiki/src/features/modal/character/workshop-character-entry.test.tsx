@@ -178,12 +178,10 @@ describe('the character Modal of a Workshop character', () => {
     expect(within(dialog).getByText('guards')).toBeInTheDocument();
   });
 
-  it('has no applause, share or portrait variants', async () => {
+  it('has no applause or portrait variants', async () => {
     await renderModal();
 
-    const dialog = screen.getByRole('dialog', { name: 'Lin' });
     expect(screen.queryByRole('button', { name: /applause/iu })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: tm('share') })).not.toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     // An image themed `female` is one of the authored images, not a variant the URL names.
     expect(window.location.search).toBe('');
@@ -237,6 +235,8 @@ describe('the character Modal of a Workshop character', () => {
     await user.click(screen.getByRole('menuitemradio', { name: '1.1.0' }));
 
     expect(await within(dialog).findByText('Lin as release 1.1.0 had her.')).toBeInTheDocument();
+    // A link would open the newest release, so an earlier one offers none.
+    expect(within(dialog).queryByRole('button', { name: tm('share') })).not.toBeInTheDocument();
     expect(fetchEdition).toHaveBeenCalledWith(`/api/v1/workshop-entries/character/${workshopEntryUuid(1)}/releases/1.1.0`);
     expect(within(dialog).getByRole('button', { name: tw('packageRelease') })).toHaveTextContent(tw('workshopRelease', { p0: '1.1.0' }));
     // The route stays the entry's: the release is the Modal's own state.
@@ -247,6 +247,7 @@ describe('the character Modal of a Workshop character', () => {
     await user.click(within(dialog).getByRole('button', { name: tw('packageRelease') }));
     await user.click(await screen.findByRole('menuitemradio', { name: '1.2.0' }));
     expect(within(dialog).getByText('guards')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: tm('share') })).toBeInTheDocument();
     expect(fetchEdition).toHaveBeenCalledTimes(1);
   });
 
@@ -329,12 +330,11 @@ describe('the character page of a Workshop character', () => {
     expect(within(page).getByText('guards')).toBeInTheDocument();
   });
 
-  it('has no applause, share or portrait variants, and no steps without neighbours', async () => {
+  it('has no applause or portrait variants, and no steps without neighbours', async () => {
     await render(<StandaloneCharacterPage entry={entry} />);
 
-    // Applause and the page's share button speak @daoyuan/applause's and @daoyuan/sharing's unexported copy.
+    // Applause speaks @daoyuan/applause's unexported copy.
     expect(screen.queryByRole('button', { name: /applause/iu })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: tp('characterNavigation') })).not.toBeInTheDocument();
   });

@@ -14,6 +14,7 @@ import type { Locale } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
 import { TestNotificationProvider } from '@daoyuan/notifications/testing/notification-owner';
+import { workshopLore } from '@/shared/testing/workshop-datasets';
 import ShareIdPage, { dynamic, generateMetadata, revalidate } from './page';
 import type { ReadyShareLanding, ShareLandingResult } from '@/platform/sharing/landing';
 
@@ -63,6 +64,7 @@ const readyResult = {
   description: '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
   ogImagePath: '/api/og?share=frag123xyz',
   shareLanding: {
+    kind: 'character',
     name: '林若悠',
     version: 'v49',
     rev: 2,
@@ -70,6 +72,16 @@ const readyResult = {
     fragment: '功法/能力：空明幻体',
   },
 } satisfies ReadyShareLanding;
+
+const skySect = workshopLore({ index: 2, title: 'Sky Sect', category: 'Factions', summary: 'A sect above the clouds.', body: 'The sect floats.' });
+const entryResult = {
+  kind: 'entry',
+  backgroundVersion: 'v51',
+  modalClosePath: '/v51',
+  ogImagePath: '/api/og?share=entry12345',
+  shareLanding: { kind: 'wiki-entry', entryKind: 'lore', entryId: skySect.id, message: 'Look here' },
+  entry: { document: skySect },
+} as unknown as ShareLandingResult;
 
 describe('/share/[id] page', () => {
   beforeEach(() => {
@@ -140,6 +152,20 @@ describe('/share/[id] page', () => {
     });
     expect(JSON.stringify(metadata)).not.toContain('这段很关键');
     expect(JSON.stringify(metadata)).not.toContain('功法/能力');
+  });
+
+  it('previews a shared Workshop entry unindexed, without its sharer\'s message', async () => {
+    mockResolveCachedShortShareLanding.mockResolvedValueOnce(entryResult);
+
+    const metadata = await generateMetadata({ params: Promise.resolve({ locale: 'zh', id: 'entry12345' }) });
+
+    expect(metadata).toMatchObject({
+      title: formatWikiTitle('Sky Sect'),
+      description: 'A sect above the clouds.',
+      robots: { index: false },
+      openGraph: { images: [{ url: '/api/og?share=entry12345&lang=zh' }] },
+    });
+    expect(JSON.stringify(metadata)).not.toContain('Look here');
   });
 
   it('renders ready short shares as the background gallery without client navigation', async () => {

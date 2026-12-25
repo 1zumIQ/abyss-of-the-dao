@@ -40,7 +40,7 @@ export function generateMetadata({ params }: { params: Promise<{ locale: string;
     const label = VERSION_LABELS[version];
     const title = formatWikiTitle(translate(galleryMessages, locale, 'characterCatalog'), label);
     const description = translate(messages, locale, 'galleryDescription', { p0: label });
-    return { title, description, alternates: page.alternates, openGraph: { ...page.openGraph, title, description } };
+    return { ...page, title, description, openGraph: { ...page.openGraph, title, description } };
   }));
 }
 

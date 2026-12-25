@@ -51,7 +51,7 @@ export function generateMetadata({ params }: { params: Promise<LoreEntryPagePara
     return {
       title: formatWikiTitle(data.entry.title, data.entry.category, VERSION_LABELS[version]),
       description,
-      alternates: page.alternates,
+      ...page,
       openGraph: {
         ...page.openGraph,
         title: formatWikiTitle(data.entry.title),

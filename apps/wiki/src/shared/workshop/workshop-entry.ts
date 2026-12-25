@@ -2,6 +2,7 @@ import type { WikiDatasetEntrySummary, WikiEntryDocument } from '@daoyuan/conten
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import { workshopEntryPath, type WikiCitedEntryLink } from '@daoyuan/content/wiki-dataset/routes';
+import type { ShareTarget } from '@daoyuan/sharing/domain';
 import { characterTermLink, loreTermLink, type CatalogTermLinks } from '@daoyuan/content/terms/domain';
 
 /** Another entry of the package that publishes an entry, as the entry's body links it. */
@@ -35,6 +36,16 @@ export type WorkshopEntryEdition<Kind extends WikiEntryKind = WikiEntryKind> = P
 export function workshopEntryRelease({ document }: Pick<WorkshopEntryView, 'document'>): string | undefined {
   const [source] = document.sources;
   return source?.kind === 'workshop' ? source.version : undefined;
+}
+
+/** What an entry's share control shares: the entry its page shows, or a passage of it. */
+export function workshopEntryShare({ document }: Pick<WorkshopEntryView, 'document'>, fragment?: string) {
+  const { id: entryId, kind: entryKind, title } = document;
+  return {
+    target: { kind: 'wiki-entry', entryKind, entryId, fragment } satisfies ShareTarget,
+    title,
+    path: workshopEntryPath(entryKind, entryId),
+  };
 }
 
 /** A Workshop body's links: the other characters and Lore entries of its package, each to its entry route. */

@@ -11,7 +11,9 @@ import { LoreEntryBottomNavigation } from '@/features/lore/LoreSearchNavigation'
 import { MarkdownSection } from '@/shared/terms/MarkdownSection';
 import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
 import { WorkshopReleaseSelect } from '@/shared/workshop/WorkshopReleaseSelect';
-import type { WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
+import { showsNewestRelease, type WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
+import { workshopEntryShare } from '@/shared/workshop/workshop-entry';
+import { ShareButton } from '@daoyuan/sharing/ui';
 import { LoreEntryFacts } from './LoreEntryFacts';
 import { ReaderSeparator } from '@/shared/shell/ReaderSeparator';
 import { useLoreShellNavigation } from './lore-shell-navigation';
@@ -80,6 +82,9 @@ export function LoreEntryPage({
           <Badge variant="outline">
             <SearchHighlightedText text={view.category} />
           </Badge>
+          {source.kind === 'workshop' && showsNewestRelease(workshopRelease) ? (
+            <ShareButton {...workshopEntryShare(source.workshop)} />
+          ) : null}
           {source.kind === 'workshop' ? <WorkshopInfoButton entry={source.workshop} /> : null}
         </div>
       </div>

@@ -39,6 +39,7 @@ import { serveMarkdownRepresentation } from '@/platform/providers/cloudflare/mar
 import {
   dispatchWeeklyCronRevalidation,
 } from '@/platform/applause';
+import { runWithCatalogRequestScope } from '@/platform/catalog/request-scope';
 import { serveCatalogRequest } from '@/platform/catalog/unavailable';
 import {
   WIKI_PAGE_REFRESH_ROUTE_PATH,
@@ -49,6 +50,8 @@ import {
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import type { WikiSubjectReads } from '@daoyuan/sharing/og';
+import { wikiSubjectReads } from '@/platform/sharing/subject-reads';
 
 /**
  * The catalog pointer. Every catalog render reads it, so its reads are listed
@@ -109,6 +112,25 @@ export const WikiCatalogPointerBinding = wikiEntrypoint(wikiCloudflareSentryOpti
   label: 'wiki_catalog_pointer_binding',
 });
 export type WikiCatalogPointerBinding = WikiCatalogPointerBindingClass;
+
+/**
+ * The one subject a social image shows, as the OG Worker reads it over its
+ * service binding: only what a page of this deployment would show now.
+ */
+class WikiSubjectBindingClass extends WorkerEntrypoint<CloudflareEnv> implements WikiSubjectReads {
+  readCharacter(...[version, name]: Parameters<WikiSubjectReads['readCharacter']>): Promise<unknown> {
+    return runWithCatalogRequestScope(() => wikiSubjectReads.readCharacter(version, name));
+  }
+
+  readEntry(...[entryKind, entryId]: Parameters<WikiSubjectReads['readEntry']>): Promise<unknown> {
+    return runWithCatalogRequestScope(() => wikiSubjectReads.readEntry(entryKind, entryId));
+  }
+}
+
+export const WikiSubjectBinding = wikiEntrypoint(wikiCloudflareSentryOptions, WikiSubjectBindingClass, {
+  label: 'wiki_subject',
+});
+export type WikiSubjectBinding = WikiSubjectBindingClass;
 
 /** The framework's answer to a page refresh, when it is not the purge's 204. */
 class WikiPageRefreshRejected extends Data.TaggedError('WikiPageRefreshRejected')<{

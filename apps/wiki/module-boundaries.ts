@@ -18,7 +18,7 @@ export default {
       runtimeKind: 'server',
       additionalEntryFiles: [
         'apps/wiki/src/platform/sharing/og.ts',
-        'apps/wiki/src/platform/sharing/og-assets.ts',
+        'apps/wiki/src/platform/sharing/subject-reads.ts',
       ],
     },
     {
@@ -68,7 +68,6 @@ export default {
     },
     { id: 'platform.analytics', entryFile: 'apps/wiki/src/platform/analytics/config.ts', runtimeKind: 'browser-safe' },
     { id: 'platform.assets', entryFile: 'apps/wiki/src/platform/assets/config.ts', runtimeKind: 'browser-safe' },
-    { id: 'platform.fonts', entryFile: 'apps/wiki/src/platform/fonts/config.ts', runtimeKind: 'browser-safe' },
     { id: 'platform.image', entryFile: 'apps/wiki/src/platform/image/index.ts', runtimeKind: 'browser-safe' },
     { id: 'platform.image.client', entryFile: 'apps/wiki/src/platform/image/client/index.tsx', runtimeKind: 'client' },
     { id: 'platform.zones', entryFile: 'apps/wiki/src/platform/zones/loopback-origin.ts', runtimeKind: 'browser-safe' },
@@ -92,7 +91,6 @@ export default {
     { id: 'shared.testing.image-adapter', sourceRoot: 'apps/wiki/src/shared/testing/catalog-image-adapter.tsx', runtimeKind: 'client' },
     { id: 'shared.testing', sourceRoot: 'apps/wiki/src/shared/testing', runtimeKind: 'build' },
     { id: 'shared.styles', sourceRoot: 'apps/wiki/src/shared/styles', runtimeKind: 'browser-safe' },
-    { id: 'platform.sharing.assets', sourceRoot: 'apps/wiki/src/platform/sharing/assets', runtimeKind: 'browser-safe' },
   ],
   strictSourceRoots: ['apps/wiki/src/platform'],
   acyclicModuleRoots: ['apps/wiki/src/features'],

@@ -63,6 +63,7 @@ const readyResult = {
   description: '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
   ogImagePath: '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&message=A%2BB',
   shareLanding: {
+    kind: 'character',
     name: '林若悠',
     version: 'v49',
     rev: 2,

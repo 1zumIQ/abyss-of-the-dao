@@ -501,6 +501,7 @@ describe('CharacterDetailContent', () => {
         onVersionChange={vi.fn()}
         onNavigateCharacterLink={vi.fn()}
         shareLanding={{
+          kind: 'character',
           name: '林若悠',
           version: 'v51',
           rev: 2,
@@ -524,7 +525,7 @@ describe('CharacterDetailContent', () => {
         <CharacterDetailContent
           entry={{ kind: 'builtin', version: 'v51', character: lin }}
           characterLinks={characterLinks(lin, qiao)}
-          shareLanding={{ name: '林若悠', version: 'v51', rev: 2, fragment: '身份：玉灵宫圣女' }}
+          shareLanding={{ kind: 'character', name: '林若悠', version: 'v51', rev: 2, fragment: '身份：玉灵宫圣女' }}
         />
       </LocaleProvider>,
     );
@@ -557,6 +558,7 @@ describe('CharacterDetailContent', () => {
         entry={{ kind: 'builtin', version: 'v51', character: lin }}
         characterLinks={characterLinks(lin)}
         shareLanding={{
+          kind: 'character',
           name: '林若悠',
           version: 'v49',
           rev: 2,
@@ -585,6 +587,7 @@ describe('CharacterDetailContent', () => {
         onVersionChange={vi.fn()}
         onNavigateCharacterLink={vi.fn()}
         shareLanding={{
+          kind: 'character',
           name: '林若悠',
           version: 'v51',
           rev: 2,
@@ -607,6 +610,7 @@ describe('CharacterDetailContent', () => {
         onVersionChange={vi.fn()}
         onNavigateCharacterLink={vi.fn()}
         shareLanding={{
+          kind: 'character',
           name: '林若悠',
           version: 'v51',
           rev: 2,
@@ -638,6 +642,7 @@ describe('CharacterDetailContent', () => {
         onVersionChange={vi.fn()}
         onNavigateCharacterLink={vi.fn()}
         shareLanding={{
+          kind: 'character',
           name: '林若悠',
           version: 'v51',
           rev: 2,

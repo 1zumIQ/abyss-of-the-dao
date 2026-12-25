@@ -325,6 +325,7 @@ describe('Workshop list pages', () => {
     await expect(galleryMetadata(listParams)).resolves.toMatchObject({
       title: formatWikiTitle(workshopCopy.en.workshopCharacters),
       alternates: { canonical: '/vws/characters' },
+      openGraph: { images: [{ url: '/api/og/wiki?lang=en' }] },
     });
     await expect(loreListMetadata({ params: Promise.resolve({ locale: 'zh' }) })).resolves.toMatchObject({
       title: formatWikiTitle(workshopCopy.zh.workshopLore),
@@ -347,7 +348,11 @@ describe('Workshop list pages', () => {
         },
         types: { 'text/markdown': `${SITE}/md/vws/characters/${workshopEntryUuid(1)}` },
       },
-      openGraph: { url: `/zh/vws/characters/${workshopEntryUuid(1)}`, locale: 'zh_CN' },
+      openGraph: {
+        url: `/zh/vws/characters/${workshopEntryUuid(1)}`,
+        locale: 'zh_CN',
+        images: [{ url: `/api/og/wiki/workshop/characters/${workshopEntryUuid(1)}?lang=zh` }],
+      },
     });
     await expect(characterMetadata({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(2) }) }))
       .resolves.toEqual({});

@@ -28,6 +28,7 @@ import {
   characterEntryPortrait,
   characterEntryPortraitVariants,
   characterEntrySequenceEntry,
+  characterEntryShare,
   characterEntryTermLinks,
   characterEntryView,
   type CharacterEntry,
@@ -39,9 +40,10 @@ import { useRouteModalOpeningState } from '@/features/modal/navigation/RouteModa
 import { useModalRouteSession } from '@/features/modal/navigation/useModalRouteSession';
 import { prefetchFullModalRoute } from '@/features/modal/navigation/prefetch';
 import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
-import { useWorkshopEntryRelease, type WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
+import { showsNewestRelease, useWorkshopEntryRelease, type WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
 import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 import { MissingCharacterState } from "./MissingCharacterState";
+import { useSharingClient } from '@daoyuan/sharing/client';
 import { ShareButton } from '@daoyuan/sharing/ui';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
 import { excludedImageThemesFor, resolvePreferredPortraitVariant } from '@/features/preferences/preferences';
@@ -213,8 +215,7 @@ function CharacterModalShellContent({
   const nextNavigationId = useId();
   const scrollCueId = useId();
   const view = useMemo(() => characterEntryView(entry), [entry]);
-  // A game version's character: applause, share links and portrait variants
-  // follow it.
+  // A game version's character: applause and portrait variants follow it.
   const character = entry.kind === 'builtin' ? entry.character : undefined;
   const version = entry.kind === 'builtin' ? entry.version : null;
   useApplauseCharacterConsumer(character?.id ?? 0, character !== undefined);
@@ -234,7 +235,7 @@ function CharacterModalShellContent({
   const { favoriteIds, toggleFavorite, portraitPreferences, imagePreferences } = useUserPreferences();
   const favoriteId = view.entryId;
   const favorite = favoriteIds.has(favoriteId);
-  const shareLandingPortrait = shareLanding?.portrait;
+  const shareLandingPortrait = shareLanding?.kind === 'character' ? shareLanding.portrait : undefined;
   const preferredPortraitVariant = resolvePreferredPortraitVariant(
     portraitPreferences,
     characterEntryPortraitVariants(entry),
@@ -279,6 +280,9 @@ function CharacterModalShellContent({
   const [sharedMessageDismissSignal, setSharedMessageDismissSignal] = useState(0);
   const [mediaPreviewCloseSignal, setMediaPreviewCloseSignal] = useState(0);
   const { routeAdapter, policy: surfacePolicy } = modalSurface;
+  const { writesWorkshopShares } = useSharingClient();
+  const canShare = showsNewestRelease(workshopRelease);
+  const canShareFragment = canShare && (character !== undefined || writesWorkshopShares);
   // The swipe's exit slide runs before the route changes; the card's reset slide before it settles.
   const routeNavigationTimer = useTimerSlot();
   const swipeResetTimer = useTimerSlot();
@@ -680,8 +684,15 @@ function CharacterModalShellContent({
   }, [characterFrameStateKey]);
 
   const desktopNavigationHidden = isMobileViewport;
-  const shareFragment = selectedShareFragment ?? undefined;
-  const isFragmentShare = Boolean(shareFragment);
+  const isFragmentShare = selectedShareFragment !== null;
+  const shareButton = canShare ? {
+    ...characterEntryShare(entry, { portrait: sharePortraitVariant, fragment: selectedShareFragment ?? undefined }),
+    triggerLabel: isFragmentShare ? t('shareSelectedLore') : t('share'),
+    dialogTitle: isFragmentShare ? t('shareCharacterLore', { p0: view.name }) : undefined,
+    preserveSelection: isFragmentShare,
+    closeSignal: shareCloseSignal,
+  } : null;
+  const shareTriggerClassName = `c-icon-button c-character-modal__control-btn${isFragmentShare ? ' is-share-fragment-active' : ''}`;
   const mediaStyle = getModalMediaStyle(portrait);
   const fgStyle: CSSProperties = isMobileViewport && (
     isDraggingCard
@@ -735,17 +746,10 @@ function CharacterModalShellContent({
       >
         {({ closeDrawer }) => (
           <>
-            {version === null ? null : (
+            {shareButton && (
               <ShareButton
-                characterName={view.name}
-                fragment={shareFragment}
-                version={version}
-                portrait={sharePortraitVariant}
-                triggerLabel={isFragmentShare ? t('shareSelectedLore') : t('share')}
-                triggerClassName={`c-icon-button c-character-modal__control-btn${isFragmentShare ? ' is-share-fragment-active' : ''}`}
-                dialogTitle={isFragmentShare ? t('shareCharacterLore', { p0: view.name }) : undefined}
-                preserveSelection={isFragmentShare}
-                closeSignal={shareCloseSignal}
+                {...shareButton}
+                triggerClassName={shareTriggerClassName}
                 onOpenChange={(open) => {
                   setIsShareDialogOpen(open);
                   if (open) {
@@ -806,18 +810,11 @@ function CharacterModalShellContent({
               <EmbedWikiLink href={characterWikiPath} />
             </span>
           ) : null}
-          {version === null ? null : (
+          {shareButton && (
             <span className="c-desktop-only" aria-hidden={isMobileViewport} inert={isMobileViewport ? true : undefined}>
               <ShareButton
-                characterName={view.name}
-                fragment={shareFragment}
-                version={version}
-                portrait={sharePortraitVariant}
-                triggerLabel={isFragmentShare ? t('shareSelectedLore') : t('share')}
-                triggerClassName={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-character-modal__control-btn${isFragmentShare ? ' is-share-fragment-active' : ''}`}
-                dialogTitle={isFragmentShare ? t('shareCharacterLore', { p0: view.name }) : undefined}
-                preserveSelection={isFragmentShare}
-                closeSignal={shareCloseSignal}
+                {...shareButton}
+                triggerClassName={`${MODAL_FRAME_ACTION_CLASS_NAME} ${shareTriggerClassName}`}
                 onOpenChange={(open) => {
                   setIsShareDialogOpen(open);
                   if (open) prepareShareOpen();
@@ -925,7 +922,7 @@ function CharacterModalShellContent({
             onIntentPrefetchCharacterLink={prefetchCharacterLink}
             onIntentPrefetchLoreLink={prefetchLoreLink}
             shareLanding={shareLanding}
-            onFragmentSelectionChange={version === null ? undefined : setSelectedShareFragment}
+            onFragmentSelectionChange={canShareFragment ? setSelectedShareFragment : undefined}
             isFragmentShareOpen={isShareDialogOpen}
             sharedMessageDismissSignal={sharedMessageDismissSignal}
             openingImage={openingImage}

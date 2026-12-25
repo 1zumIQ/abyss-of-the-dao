@@ -1,20 +1,16 @@
 import 'server-only';
 
 import { createWikiRedisStoreWithPolicy, readRedisRestConfig } from '@/platform/redis/server';
-import { createRepeatedFailures } from '@daoyuan/monitoring/repeated-failures';
 import { createRedisShareStore, type ShareStore } from '@daoyuan/sharing/server';
 import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 
-const recordOnce = createRepeatedFailures<string>();
-
-/** One damaged share is opened again and again; its record names no share. */
-function recordUnreadableShare(error: Error): void {
-  recordOnce('unreadable', (suppressedRecords) => logWikiServerFailure({
+function recordUnreadableShare(error: Error, suppressedRecords: number): void {
+  logWikiServerFailure({
     event: 'wiki_share_unreadable',
     operation: 'share_read',
     stage: 'decode',
     suppressedRecords,
-  }, error));
+  }, error);
 }
 
 let defaultStore: ShareStore | undefined;

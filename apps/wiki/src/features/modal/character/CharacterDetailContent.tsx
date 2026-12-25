@@ -12,7 +12,7 @@ import type { PortraitVariant } from '@daoyuan/content/character/domain';
 import type { PortraitAsset } from '@daoyuan/content/character/domain/contracts';
 import { characterTerms } from '@daoyuan/content/terms/domain';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
-import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
+import type { WikiShare } from '@daoyuan/sharing/domain';
 import { CharacterGenderSymbol } from '@/shared/character/CharacterGenderSymbol';
 import { TextAvatar } from '@/shared/character/TextAvatar';
 import { messages as workshopMessages } from '@/shared/workshop/messages';
@@ -20,7 +20,7 @@ import { MarkdownSection, type MarkdownTermLink } from '@/shared/terms/MarkdownS
 import { WorkshopReleaseSelect } from '@/shared/workshop/WorkshopReleaseSelect';
 import type { WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
 import { ModalVersionSelect } from "./ModalVersionSelect";
-import { SharedFragmentHighlight } from '@daoyuan/sharing/ui';
+import { SharedFragmentHighlight, SharedMessage } from '@daoyuan/sharing/ui';
 import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
 import type { ModalOpeningImage } from '@/features/modal/navigation/RouteModalCoordinator';
 import {
@@ -35,6 +35,7 @@ import {
   characterEntryImageGroups,
   characterEntryPortraitVariants,
   characterEntryView,
+  isCharacterEntryShare,
   type CharacterEntry,
   type CharacterEntryView,
 } from './character-entry';
@@ -55,7 +56,7 @@ export interface CharacterDetailContentProps {
   onNavigateLoreLink?: (link: MarkdownTermLink, term: string) => void;
   onIntentPrefetchCharacterLink?: (link: MarkdownTermLink, term: string) => void;
   onIntentPrefetchLoreLink?: (link: MarkdownTermLink, term: string) => void;
-  shareLanding?: ShareLandingPayload;
+  shareLanding?: WikiShare;
   onFragmentSelectionChange?: (fragment: string | null) => void;
   isFragmentShareOpen?: boolean;
   sharedMessageDismissSignal?: number;
@@ -208,16 +209,13 @@ export function CharacterDetailContent({
   const t = useTranslations(messages);
   const tWorkshop = useTranslations(workshopMessages);
   const view = useMemo(() => characterEntryView(entry), [entry]);
-  // Share links belong to a game version's character.
   const version = entry.kind === 'builtin' ? entry.version : null;
 
   const currentExcludeNames = useMemo(
     () => new Set(characterTerms(view)),
     [view],
   );
-  const activeShareLanding = shareLanding?.name === view.name && shareLanding.version === version
-    ? shareLanding
-    : undefined;
+  const activeShareLanding = shareLanding && isCharacterEntryShare(shareLanding, entry) ? shareLanding : undefined;
   const showFemalePortraitToggle = characterEntryPortraitVariants(entry).female;
   const sharedFragment = activeShareLanding?.fragment;
   const sharedMessage = activeShareLanding?.message;
@@ -229,7 +227,7 @@ export function CharacterDetailContent({
         entry={entry}
         view={view}
         excludedPortraitThemes={excludedPortraitThemes}
-        initialPortraitVariant={activeShareLanding?.portrait}
+        initialPortraitVariant={activeShareLanding?.kind === 'character' ? activeShareLanding.portrait : undefined}
         isMobileViewport={isMobileViewport}
         mediaAction={mediaAction}
         onActivePortraitChange={onActivePortraitChange}
@@ -290,6 +288,7 @@ export function CharacterDetailContent({
           inert={isBodyHidden || undefined}
           aria-hidden={isBodyHidden || undefined}
         >
+          <SharedMessage share={activeShareLanding} />
           <MarkdownSection
             sourceKind={entry.kind}
             value={view.body}

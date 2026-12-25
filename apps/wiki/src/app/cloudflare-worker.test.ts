@@ -31,6 +31,7 @@ it('exports every entry through the wrapper of its kind, which applies Sentry', 
     WikiCatalogPointer: 'durable_object',
     WikiImageBinding: 'entrypoint',
     WikiCatalogPointerBinding: 'entrypoint',
+    WikiSubjectBinding: 'entrypoint',
     WikiPageRefresh: 'entrypoint',
   });
 });
