@@ -33,6 +33,8 @@ const galleryClient = (key: keyof typeof galleryClientMessages.en, parameters?: 
   translate(galleryClientMessages, 'en', key, parameters);
 const galleryComponents = (key: keyof typeof galleryComponentMessages.en, parameters?: MessageParameters) =>
   translate(galleryComponentMessages, 'en', key, parameters);
+const worldMap = (key: keyof typeof worldMapMessages.en, parameters?: MessageParameters) =>
+  translate(worldMapMessages, 'en', key, parameters);
 const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
   translate(uiMessages, 'en', key, parameters);
 
@@ -183,13 +185,6 @@ vi.mock('@/features/gallery/components/FilterPanel', async (importOriginal) => (
         {isCollapsed ? '筛选' : '收起'}
       </button>
     </div>
-  ),
-}));
-
-// jsdom draws no map; what matters here is the page around it.
-vi.mock('@daoyuan/world-map/ui', () => ({
-  default: ({ onSizeChange }: { onSizeChange: (size: 'folded') => void }) => (
-    <button type="button" onClick={() => onSizeChange('folded')}>Fold map</button>
   ),
 }));
 
@@ -482,6 +477,9 @@ describe('GalleryClient', () => {
     window.localStorage.clear();
     window.sessionStorage.clear();
     vi.stubGlobal('fetch', vi.fn());
+    // jsdom measures and draws nothing; the map then shows its names and marks without the painting.
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   });
 
   afterEach(() => {
@@ -559,9 +557,9 @@ describe('GalleryClient', () => {
     const version = renderGallery();
     await waitFor(() => expect(characterNames()).toEqual(['林若悠']));
     expect(screen.getByRole('button', { name: galleryComponents('openMapAt', { p0: '青华仙域' }) })).toHaveTextContent('青华仙域');
-    await user.click(screen.getByRole('button', { name: translate(worldMapMessages, 'en', 'resetMap') }));
+    await user.click(screen.getByRole('button', { name: worldMap('resetMap') }));
     await waitFor(() => expect(characterNames()).toHaveLength(data.characters.length));
-    expect(window.location.search).not.toContain('place');
+    await waitFor(() => expect(window.location.search).not.toContain('place'));
     version.unmount();
 
     renderGallery(undefined, undefined, {
@@ -575,6 +573,21 @@ describe('GalleryClient', () => {
     expect(screen.queryByRole('region', { name: galleryComponents('worldMap') })).not.toBeInTheDocument();
   });
 
+  it('names only the residents of the place it tells of, while a link to several places shows all of theirs', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '?place=kunlun,shushan');
+    renderGallery(undefined, undefined, { ...data, characters: [
+      { ...lin, name: '白薇', affiliation: '蜀山剑门' },
+      { ...qiao, name: '玄虚', affiliation: '昆仑道门' },
+      han,
+    ] });
+    await waitFor(() => expect([...characterNames()].sort()).toEqual(['玄虚', '白薇']));
+    await user.click(screen.getByRole('button', { name: /昆仑道门/u }));
+    await user.click(await screen.findByRole('button', { name: worldMap('expand') }));
+    const tale = await screen.findByRole('article', { name: '昆仑道门' });
+    expect(within(tale).getAllByRole('link').map((link) => link.getAttribute('aria-label'))).toEqual(['玄虚']);
+  });
+
   it('leaves only the full-screen map within reach, and the page and its bars again once it folds', async () => {
     const user = userEvent.setup();
     renderGallery();
@@ -582,7 +595,7 @@ describe('GalleryClient', () => {
     await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Filters', exact: true }));
     await user.click(within(await screen.findByRole('dialog', { name: 'Character filters' })).getByRole('button', { name: new RegExp(galleryComponents('worldMapHint'), 'u') }));
 
-    const fold = await screen.findByRole('button', { name: 'Fold map' });
+    const fold = await screen.findByRole('button', { name: worldMap('fold') });
     const background = [
       screen.getByRole('main', { hidden: true }),
       screen.getAllByRole('banner', { hidden: true })[0]!,

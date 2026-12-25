@@ -142,8 +142,8 @@ function facetMatcher(facet: GalleryFacet, filter: FacetFilter): (character: Gal
   };
 }
 
-/** Whether a character belongs to any of the selected world map locations. */
-function livesInOne(character: GalleryCharacter, locationIds: ReadonlySet<string>): boolean {
+/** Whether a character belongs to any of some world map locations. */
+export function livesInOne(character: GalleryCharacter, locationIds: ReadonlySet<string>): boolean {
   const locations = characterLocations({ name: character.name, affiliations: characterAffiliations(character) });
   return [...locations].some((id) => locationIds.has(id));
 }

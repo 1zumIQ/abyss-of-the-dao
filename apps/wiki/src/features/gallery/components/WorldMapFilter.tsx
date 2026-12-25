@@ -56,7 +56,7 @@ type GalleryMapProps = Readonly<{
   characters: readonly GalleryCharacter[];
   /** The chosen places by name. */
   placeNames: readonly string[];
-}> & Pick<WorldMapProps, 'selected' | 'onSelect' | 'resultCount' | 'residents'>;
+}> & Pick<WorldMapProps, 'selected' | 'onSelect' | 'resultCount' | 'residentsOf'>;
 
 /** The gallery's map: one object that grows from a button to a minimap to the whole screen. */
 export function GalleryMap({ size, onSizeChange, characters, placeNames, ...choice }: GalleryMapProps) {

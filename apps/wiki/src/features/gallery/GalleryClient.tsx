@@ -58,6 +58,7 @@ import { useUserPreferences } from '@/features/preferences/UserPreferencesProvid
 import { useModalInteractionActions, useModalInteractionSelector, type ModalInteractionState } from '@/features/modal/navigation/ModalInteractionProvider';
 import { useRouteModalStatus, type RouteModalStatus } from '@/features/modal/navigation/RouteModalCoordinator';
 import { isRootModalSlotPath } from '@/features/modal/navigation/canonical-modal-route';
+import { livesInOne } from './filter-characters';
 import { useGalleryFilters, useGallerySearchModes } from "./use-gallery-filters";
 import { SearchModeSwitch } from '@daoyuan/ui/search-mode';
 import { useGalleryOrdering } from "./use-gallery-ordering";
@@ -301,15 +302,18 @@ function GalleryClientContent({
       setMapSize('full');
     }} />
   );
-  const residents = locationIds.size === 0 ? [] : ordering.characters.slice(0, NAMED_RESIDENTS).map((character) => {
-    const target = buildCharacterRouteTarget(character);
-    return {
-      name: character.name,
-      href: target.displayPath ?? galleryCharacterPath(source, character),
-      onOpen: () => selectCharacter(character),
-      onIntent: () => prefetchCharacterRoute(target),
-    };
-  });
+  const residentsOf = (locationId: string) => {
+    const location = new Set([locationId]);
+    return ordering.characters.filter((character) => livesInOne(character, location)).slice(0, NAMED_RESIDENTS).map((character) => {
+      const target = buildCharacterRouteTarget(character);
+      return {
+        name: character.name,
+        href: target.displayPath ?? galleryCharacterPath(source, character),
+        onOpen: () => selectCharacter(character),
+        onIntent: () => prefetchCharacterRoute(target),
+      };
+    });
+  };
   const filterReturnFocusRef = useRef<(() => void) | null>(null);
   const [isFilterPanelCollapsed, setIsFilterPanelCollapsed] = useSidebarState(false);
   const changeSidebar = setIsFilterPanelCollapsed;
@@ -446,7 +450,7 @@ function GalleryClientContent({
   return (
     <GalleryPageRoot pending={galleryPending} filterPanelCollapsed={isFilterPanelCollapsed} covered={mapSize === 'full'} map={version === null ? null : (
       <GalleryMap size={mapSize} onSizeChange={setMapSize} characters={mappedCharacters} placeNames={placeNames}
-        selected={locationIds} onSelect={setLocation} resultCount={candidates.length} residents={residents} />
+        selected={locationIds} onSelect={setLocation} resultCount={candidates.length} residentsOf={residentsOf} />
     )}>
       <PageScrollProgress label={t('characterBrowsingProgress')} />
       <CatalogSearchProgressStatus label={searchProgress ? searchStatusLabel : undefined} />

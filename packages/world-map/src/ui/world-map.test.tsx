@@ -21,7 +21,7 @@ function setup({ size = 'mini', selected = [] }: { size?: WorldMapProps['size'];
   render(
     <LocaleProvider initialLocale="zh">
       <WorldMap size={size} characters={characters} selected={new Set(selected)} resultCount={1}
-        residents={[{ name: '白薇', href: '/v57/characters/白薇', onOpen: calls.onOpen, onIntent: vi.fn() }]}
+        residentsOf={(id) => (id === 'shushan' ? [{ name: '白薇', href: '/v57/characters/白薇', onOpen: calls.onOpen, onIntent: vi.fn() }] : [])}
         onSizeChange={calls.onSizeChange} onSelect={calls.onSelect} />
     </LocaleProvider>,
   );
