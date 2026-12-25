@@ -65,16 +65,17 @@ The first deployment has one dependency chain. Later ones have none.
 1. **Workshop**: its release overview carries `thumbnail`, and its pages name their images.
 2. **Wiki**: adds the `WikiSubjectBinding` entrypoint, without which Cloudflare refuses the
    Worker's service binding.
-3. **OG Worker**: deploy by hand once with `pnpm deploy:og:preview` or
-   `pnpm deploy:og:production`, which also stores its Redis variables. Then connect its
-   Workers Builds project.
+3. **OG Worker**: its Workers Builds project deploys it. Production's `daoyuan-og` starts as
+   a placeholder that has the Redis variables and no route, so its first `main-cf` build
+   connects the route. If that build ends before Wiki's, Cloudflare refuses the binding of
+   step 2: retry the build once Wiki is live.
 4. **Check** one image of each row above, then `If-None-Match`, on the target.
 5. **v3 writers**: once all three Workers, and the builds they can roll back to, read v3,
    remove the `writesWorkshopShares` gate in its own change.
 
 Between steps 1 and 3 the new image paths answer 404 and link previews show no image;
-`/api/og?…` keeps working, because Wiki still has that route. Deploy the OG Worker right
-after Wiki. No page needs a purge: each Worker version starts its own Response Store.
+`/api/og?…` keeps working, because Wiki still has that route. No page needs a
+purge: each Worker version starts its own Response Store.
 
 ## Rollback
 
