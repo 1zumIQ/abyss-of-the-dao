@@ -651,10 +651,10 @@ that serves it.
 
 Keep vinext's existing Response Store, locale-aware cache identity and public
 response admission. Remove version-only process memoization of published
-datasets. New detail routes generate on demand. The Wiki catalog
-reader shares each source read within the request's catalog scope, so a
-render's metadata, layouts, page and static params read a value once; nothing
-is shared between requests.
+datasets. New detail routes generate on demand. The Dataset
+reader shares each read in flight within the request's catalog scope, so a
+render's metadata, layouts, page and static params read a value once. Across
+requests it keeps only settled, revision-keyed values.
 
 Editors read revisions and history from PostgreSQL, where a save is visible at
 once. The public catalog shows which revision is live: the editor compares the

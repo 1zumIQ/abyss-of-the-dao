@@ -20,7 +20,7 @@ import {
   WikiDatasetUnavailableError,
 } from '@daoyuan/data/dataset-reader';
 import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
-import type { CatalogSource } from '@daoyuan/data/server/catalog';
+import { findCharacterByName, type CatalogSource } from '@daoyuan/data/server/catalog';
 import {
   createMemoryWikiDatasetStore as createMemoryStore,
   listProducedWikiDatasets as listed,
@@ -228,6 +228,31 @@ describe('Dataset catalog source over the produced Datasets', () => {
     await expect(fromCatalog.loadDatasetIndex(REGISTERED_VERSION_KEYS[0]!))
       .resolves.toEqual(await generatedCatalogSource.loadDatasetIndex(REGISTERED_VERSION_KEYS[0]!));
     await expect(fromDataset.loadDatasetIndex(REGISTERED_VERSION_KEYS[0]!)).rejects.toBeInstanceOf(WikiDatasetNotListedError);
+  });
+
+  it('reads each published value once in a request whose metadata and page resolve one route', async () => {
+    const memory = createMemoryStore(producedValues());
+    memory.publish(listed(produced));
+    const loads = new Map<string, Promise<unknown>>();
+    const source = createDatasetCatalogSource(createWikiDatasetReader({
+      store: memory,
+      request: <T>(key: string, load: () => Promise<T>) => {
+        if (!loads.has(key)) loads.set(key, load());
+        return loads.get(key) as Promise<T>;
+      },
+    }));
+
+    const [metadata, page] = await Promise.all([
+      findCharacterByName(source, 'v51', '林若悠'),
+      findCharacterByName(source, 'v51', '玉灵宫圣女'),
+      source.loadDatasetIndex('v51'),
+    ]);
+
+    expect(metadata?.name).toBe('林若悠');
+    expect(page).toEqual(metadata);
+    expect(memory.pointerReads).toBe(1);
+    expect(memory.reads.filter((key) => key.startsWith('wiki:entry:'))).toHaveLength(1);
+    expect(new Set(memory.reads).size).toBe(memory.reads.length);
   });
 
   it('keeps the generated loaders\' missing-entry semantics', async () => {
