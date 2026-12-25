@@ -6,6 +6,9 @@ import {
   type PublishedCardCoreSnapshot,
 } from '@daoyuan/card-data/manifests';
 import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import * as Effect from 'effect/Effect';
 
 export type WorkshopRegistryCardCatalogLoader = () => Promise<
   readonly PublishedCardCoreSnapshot[]
@@ -19,32 +22,20 @@ type PublishedWorkshopRegistryCardCatalogSources = Readonly<{
   ): Promise<PublishedCardCoreSnapshot>;
 }>;
 
-/** Keeps the strict and deferred-integrity paths independently lazy. */
+/** Reads each core version's snapshot; the CardManifest loader keeps the settled ones. */
 export function createPublishedWorkshopRegistryCardCatalogLoaders(
   sources: PublishedWorkshopRegistryCardCatalogSources,
 ) {
-  let fullCatalog: Promise<readonly PublishedCardCoreSnapshot[]> | undefined;
-  let reviewedCatalog: Promise<
-    readonly PublishedCardCoreSnapshot[]
-  > | undefined;
-
+  const loadEachWith = (load: (coreVersion: string) => Promise<PublishedCardCoreSnapshot>) => (
+    (): Promise<readonly PublishedCardCoreSnapshot[]> => runPromise(Effect.forEach(
+      sources.coreVersions,
+      (coreVersion) => portStep(() => load(coreVersion)),
+      { concurrency: 'unbounded' },
+    ))
+  );
   return Object.freeze({
-    loadCardCatalog: (): Promise<readonly PublishedCardCoreSnapshot[]> => {
-      fullCatalog ??= Promise.all(
-        sources.coreVersions.map((coreVersion) => sources.loadSnapshot(coreVersion)),
-      );
-      return fullCatalog;
-    },
-    loadReviewedCardCatalog: (): Promise<
-      readonly PublishedCardCoreSnapshot[]
-    > => {
-      reviewedCatalog ??= Promise.all(
-        sources.coreVersions.map((coreVersion) => (
-          sources.loadReviewedSnapshot(coreVersion)
-        )),
-      );
-      return reviewedCatalog;
-    },
+    loadCardCatalog: loadEachWith(sources.loadSnapshot),
+    loadReviewedCardCatalog: loadEachWith(sources.loadReviewedSnapshot),
   });
 }
 
