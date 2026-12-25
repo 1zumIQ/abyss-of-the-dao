@@ -3,10 +3,8 @@ import { entries as fixtureEntries, packageId, version, unavailable } from '@dao
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { consumerExactReleasePageCodec, type ConsumerDirectoryPageV1, type ConsumerExactReleaseV1, type ConsumerPackagePageV1 } from '@daoyuan/registry/domain/public-index-query';
-import {
-  CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
-  type ConsumerReleaseContentV1,
-} from '@daoyuan/registry/domain/release-document-presentation';
+import { CONSUMER_RELEASE_ENTRY_PAGE_ITEMS } from '@daoyuan/registry/domain/release-content-pages';
+import type { ConsumerReleaseContentV1 } from '@daoyuan/registry/domain/release-document-presentation';
 import type { WorkshopConsumerRegistryContextValue } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 
 // Every entry of the fixture release is an addition.

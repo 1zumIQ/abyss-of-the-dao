@@ -8,9 +8,9 @@ import dynamic from 'next/dynamic';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { ChevronDown } from 'lucide-react';
 
-import {
-  type ConsumerReleaseContentV1,
-  type ConsumerReleaseReadmePageV1,
+import type {
+  ConsumerReleaseContentV1,
+  ConsumerReleaseReadmePageV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
 import { formatBytes } from '@daoyuan/release-presentation/domain/format-bytes';
 import { ConsumerReleaseTextPager } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseTextFragment';

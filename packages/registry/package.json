@@ -23,6 +23,7 @@
     "./domain/preview-route": "./src/domain/preview-route.ts",
     "./domain/public-cache-policy": "./src/domain/public-cache-policy.ts",
     "./domain/public-index-query": "./src/domain/public-index-query.ts",
+    "./domain/release-content-pages": "./src/domain/release-content-pages.ts",
     "./domain/release-document-presentation": "./src/domain/release-document-presentation.ts",
     "./domain/routes": "./src/domain/routes.ts",
     "./domain/search-limits": "./src/domain/search-limits.ts",

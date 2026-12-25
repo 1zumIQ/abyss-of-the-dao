@@ -23,6 +23,11 @@ import {
 } from './bounded-release-relations';
 import { projectWorkshopModalAsset, type ReleaseImagesByUrl } from './modal-entry-presentation';
 import {
+  CONSUMER_RELEASE_ASSET_PAGE_ITEMS,
+  CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
+  CONSUMER_RELEASE_STYLE_PAGE_ITEMS,
+} from './release-content-pages';
+import {
   MAX_PUBLIC_RELEASE_ASSET_ITEMS,
   addReleaseEntryOrderIssues,
   publicReleaseAddedEntrySchema,
@@ -44,9 +49,6 @@ import type {
 
 import { createReadmePreview } from '@daoyuan/domain/readme-preview';
 
-export const CONSUMER_RELEASE_ENTRY_PAGE_ITEMS = 80;
-export const CONSUMER_RELEASE_ASSET_PAGE_ITEMS = 50;
-export const CONSUMER_RELEASE_STYLE_PAGE_ITEMS = 80;
 const CONSUMER_RELEASE_TEXT_PAGE_BYTES = 64 * 1024;
 
 /** Every string inside a preset value, at any depth; object keys are structure, not text. */

@@ -80,6 +80,7 @@ export default {
       'effect-kit.react',
       'effect-kit.run',
       'content.workshop-identity',
+      'monitoring.client-module',
       'monitoring.failure-reference',
       'modal.embed.ui.frame-host',
       'modal.embed.ui.modal-bridge',

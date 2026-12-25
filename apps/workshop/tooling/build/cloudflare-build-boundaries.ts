@@ -37,6 +37,10 @@ export function workshopCloudflareClientBoundaries(): Plugin {
       if (!browserEntry) throw new Error('Workshop Vinext browser entry is missing');
       for (const [route, packages] of [
         ['page.tsx', ['react-markdown', '@codemirror', '@sentry']],
+        // A README and an opened entry load their Markdown code themselves.
+        ['packages/[packageId]/page.tsx', ['react-markdown', 'micromark']],
+        ['packages/[packageId]/releases/[version]/page.tsx', ['react-markdown', 'micromark']],
+        ['share/[id]/page.tsx', ['react-markdown', 'micromark']],
         ['configurations/page.tsx', ['@zip.js/zip.js', 'postcss', 'postcss-value-parser', '@sentry']],
       ] as const) {
         const routeSource = source(`${consumer}/${route}`);

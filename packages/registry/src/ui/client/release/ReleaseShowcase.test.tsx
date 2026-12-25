@@ -369,8 +369,12 @@ async function waitForNoDialog(): Promise<void> {
 }
 
 beforeAll(async () => {
-  // Compile the real Markdown renderer before DOM wait timers start.
-  await import('@daoyuan/release-presentation/ui/SafeReadme');
+  // Compile the parts the page loads on demand before DOM wait timers start.
+  await Promise.all([
+    import('@daoyuan/release-presentation/ui/SafeReadme'),
+    import('./EntryModal'),
+    import('./StyleModal'),
+  ]);
 });
 
 beforeEach(() => {
