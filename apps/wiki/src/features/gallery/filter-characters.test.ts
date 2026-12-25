@@ -104,14 +104,17 @@ describe('carriedGalleryFilterOptions', () => {
     expect(carriedGalleryFilterOptions([characters[3]!, characters[2]!, characters[1]!])).toEqual({
       gender: [{ values: ['女', '未知'] }],
       world: [{ values: ['玄天界', '未知'] }],
-      realm: [{ values: ['金丹期', '合体期', '未知'] }],
-      affiliation: [{ values: ['合欢宗', '南梁古国', '阵天宗'] }],
+      realm: [
+        { title: 'xuantianRealms', world: '玄天界', values: ['金丹期', '合体期'] },
+        { title: 'unknownRealm', values: ['未知'] },
+      ],
+      affiliation: [{ values: ['未知', '合欢宗', '南梁古国', '阵天宗'] }],
     });
     expect(carriedGalleryFilterOptions([characters[2]!])).toEqual({
       gender: [{ values: ['未知'] }],
       world: [{ values: ['未知'] }],
-      realm: [{ values: ['未知'] }],
-      affiliation: [{ values: [] }],
+      realm: [{ title: 'unknownRealm', values: ['未知'] }],
+      affiliation: [{ values: ['未知'] }],
     });
   });
 });
@@ -170,7 +173,8 @@ describe('filterCharacters', () => {
 
     expect(filterCharacters([own, unknown], select({}))).toEqual([own, unknown]);
     expect(filterCharacters([own, unknown], select({ gender: ['未知'] }))).toEqual([unknown]);
-    // The unknown character names no faction: it is kept only while every faction is selected.
+    // The unknown character names no faction, which the unknown option stands for.
+    expect(filterCharacters([own, unknown], select({ affiliation: ['未知'] }))).toEqual([unknown]);
     expect(filterCharacters([own, unknown], select({ affiliation: [] }))).toEqual([]);
   });
 

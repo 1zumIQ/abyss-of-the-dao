@@ -7,11 +7,10 @@ import {
 } from '@daoyuan/content/character/domain';
 import {
   GENDERS,
-  REALM_TIERS,
   WORLDS,
   type World,
 } from '@daoyuan/content/character/domain/contracts';
-import { builtinWikiCharacterFacetValues } from '@daoyuan/content/wiki-dataset/character-facets';
+import { builtinWikiCharacterFacetValues, WIKI_CHARACTER_FACET_UNKNOWN } from '@daoyuan/content/wiki-dataset/character-facets';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { characterLocations, type MapCharacter } from '@daoyuan/world-map/atlas';
 import type { GalleryCharacter } from '@/features/gallery/gallery';
@@ -38,11 +37,17 @@ export type GalleryFacet = typeof GALLERY_FACETS[number];
 
 /**
  * A run of a facet's options. Titled sections head their options in the
- * panel; one of a `world` is dimmed while that world is filtered out.
+ * panel, and a `world`'s are grouped under its name.
  */
 type GalleryFilterSection = Readonly<{
-  title?: 'xuantianRealms' | 'immortalRealms' | 'xuantianFactions' | 'immortalFactions';
+  title?: 'xuantianRealms' | 'immortalRealms' | 'unknownRealm' | 'xuantianFactions' | 'immortalFactions';
   world?: World;
+  /**
+   * Whether the options go with their world when it is filtered out. A
+   * Workshop character may have a game realm in a world of its package's own,
+   * so its realms stay.
+   */
+  boundToWorld?: true;
   values: readonly string[];
 }>;
 
@@ -54,12 +59,12 @@ export const BUILTIN_GALLERY_FILTER_OPTIONS: GalleryFilterOptions = {
   gender: [{ values: builtinWikiCharacterFacetValues('gender') }],
   world: [{ values: builtinWikiCharacterFacetValues('world') }],
   realm: [
-    { title: 'xuantianRealms', world: '玄天界', values: XUANTIAN_REALM_TIERS },
-    { title: 'immortalRealms', world: '仙界', values: IMMORTAL_REALM_TIERS },
+    { title: 'xuantianRealms', world: '玄天界', boundToWorld: true, values: XUANTIAN_REALM_TIERS },
+    { title: 'immortalRealms', world: '仙界', boundToWorld: true, values: IMMORTAL_REALM_TIERS },
   ],
   affiliation: [
-    { title: 'xuantianFactions', world: '玄天界', values: XUANTIAN_AFFILIATIONS },
-    { title: 'immortalFactions', world: '仙界', values: IMMORTAL_AFFILIATIONS },
+    { title: 'xuantianFactions', world: '玄天界', boundToWorld: true, values: XUANTIAN_AFFILIATIONS },
+    { title: 'immortalFactions', world: '仙界', boundToWorld: true, values: IMMORTAL_AFFILIATIONS },
   ],
 };
 
@@ -68,14 +73,17 @@ const FACET_VALUES: Readonly<Record<GalleryFacet, (character: GalleryCharacter) 
   gender: (character) => [character.gender],
   world: (character) => [character.world],
   realm: (character) => [character.realmTier],
-  affiliation: characterAffiliations,
+  affiliation: (character) => {
+    const affiliations = characterAffiliations(character);
+    return affiliations.length > 0 ? affiliations : [WIKI_CHARACTER_FACET_UNKNOWN];
+  },
 };
 
-/** Where the game orders a facet's values; a facet it leaves open keeps the characters' order. */
-const FACET_ORDER: Readonly<Partial<Record<GalleryFacet, readonly string[]>>> = {
+/** The values a facet lists first, in this order; the others keep the characters' order. */
+const FACET_ORDER: Readonly<Partial<Record<Exclude<GalleryFacet, 'realm'>, readonly string[]>>> = {
   gender: GENDERS,
   world: WORLDS,
-  realm: REALM_TIERS,
+  affiliation: [WIKI_CHARACTER_FACET_UNKNOWN],
 };
 
 /**
@@ -83,13 +91,18 @@ const FACET_ORDER: Readonly<Partial<Record<GalleryFacet, readonly string[]>>> = 
  * exactly when a character has it, the unknown value included.
  */
 export function carriedGalleryFilterOptions(characters: readonly GalleryCharacter[]): GalleryFilterOptions {
-  function carried(facet: GalleryFacet): GalleryFilterSection[] {
+  function carried(facet: Exclude<GalleryFacet, 'realm'>): GalleryFilterSection[] {
     const values = new Set(characters.flatMap(FACET_VALUES[facet]));
     const order = FACET_ORDER[facet];
     const ordered = order?.filter((value) => values.delete(value)) ?? [];
     return [{ values: [...ordered, ...values] }];
   }
-  return { gender: carried('gender'), world: carried('world'), realm: carried('realm'), affiliation: carried('affiliation') };
+  const realms = new Set(characters.flatMap(FACET_VALUES.realm));
+  const realmSections: GalleryFilterSection[] = [
+    ...BUILTIN_GALLERY_FILTER_OPTIONS.realm.map(({ title, world, values }) => ({ title, world, values: values.filter((value) => realms.has(value)) })),
+    { title: 'unknownRealm' as const, values: realms.has(WIKI_CHARACTER_FACET_UNKNOWN) ? [WIKI_CHARACTER_FACET_UNKNOWN] : [] },
+  ].filter(({ values }) => values.length > 0);
+  return { gender: carried('gender'), world: carried('world'), realm: realmSections, affiliation: carried('affiliation') };
 }
 
 /** A facet's options and the ones selected. */
@@ -128,8 +141,8 @@ export interface CharacterFilters {
 
 /**
  * A character passes a facet through one of its values. One that carries no
- * option of the facet, as an unknown gender or a faction the gallery does not
- * list, has nothing to select, so it passes exactly while every option is
+ * option of the facet, as a version's unknown gender or a faction the gallery
+ * does not list, has nothing to select, so it passes exactly while every option is
  * selected.
  */
 function facetMatcher(facet: GalleryFacet, filter: FacetFilter): (character: GalleryCharacter) => boolean {
@@ -233,7 +246,7 @@ export function facetsWithinWorlds(
 ): Partial<Record<GalleryFacet, ReadonlySet<string>>> {
   const narrowed: Partial<Record<GalleryFacet, ReadonlySet<string>>> = {};
   for (const facet of GALLERY_FACETS) {
-    const gone = new Set(options[facet].flatMap(({ world, values }) => (world === undefined || worlds.has(world) ? [] : values)));
+    const gone = new Set(options[facet].flatMap(({ world, boundToWorld, values }) => (!boundToWorld || world === undefined || worlds.has(world) ? [] : values)));
     if (gone.size === 0 || everyOptionSelected(filters[facet])) continue;
     const kept = new Set([...filters[facet].selected].filter((value) => !gone.has(value)));
     narrowed[facet] = kept.size > 0 ? kept : new Set(filters[facet].options);
@@ -241,7 +254,7 @@ export function facetsWithinWorlds(
   return narrowed;
 }
 
-/** The facets' groups, a world's sections disabled while that world is not selected. */
+/** The facets' groups, the sections bound to a world disabled while that world is not selected. */
 export function galleryFacetFilterGroups(
   options: GalleryFilterOptions,
   filters: FacetFilters,
@@ -250,11 +263,9 @@ export function galleryFacetFilterGroups(
 ): GalleryFilterGroup[] {
   return GALLERY_FACETS.map((facet) => ({
     key: facet,
-    sections: options[facet].map(({ title, world, values }) => ({
-      title,
-      world,
-      values,
-      disabled: world !== undefined && !filters.world.selected.has(world),
+    sections: options[facet].map((section) => ({
+      ...section,
+      disabled: section.boundToWorld && section.world !== undefined && !filters.world.selected.has(section.world),
     })),
     selected: filters[facet].selected,
     reach: reach[facet],

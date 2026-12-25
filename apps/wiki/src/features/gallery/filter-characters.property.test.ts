@@ -18,7 +18,7 @@ const workshopCharacter = fc.record({
   gender: fc.constantFrom(...GENDERS),
   world: fc.oneof(fc.constantFrom(...WORLDS), customValue),
   realmTier: fc.constantFrom(...REALM_TIERS),
-  affiliations: fc.array(fc.oneof(fc.constantFrom('天剑宗', '散修'), customValue), { minLength: 1, maxLength: 3 }),
+  affiliations: fc.array(fc.oneof(fc.constantFrom('天剑宗', '散修'), customValue), { maxLength: 3 }),
   packageId: fc.constantFrom('pkg-a', 'pkg-b'),
 }).map(({ index, gender, world, realmTier, affiliations, packageId }): WorkshopGalleryCharacter => ({
   entryId: `workshop:${index}` as WorkshopGalleryCharacter['entryId'],
@@ -40,7 +40,7 @@ const carriedBy: Record<GalleryFacet, (character: WorkshopGalleryCharacter) => r
   gender: ({ gender }) => [gender],
   world: ({ world }) => [world],
   realm: ({ realmTier }) => [realmTier],
-  affiliation: ({ affiliations }) => affiliations ?? [],
+  affiliation: ({ affiliations }) => affiliations?.length ? affiliations : ['未知'],
 };
 const GAME_ORDER: Partial<Record<GalleryFacet, readonly string[]>> = { gender: GENDERS, world: WORLDS, realm: REALM_TIERS };
 

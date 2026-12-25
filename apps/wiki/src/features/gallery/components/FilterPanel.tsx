@@ -471,10 +471,10 @@ function TickBoxes({ group, values }: { group: GalleryFilterGroup; values: reado
   ));
 }
 
-type GroupSection = GalleryFilterGroup['sections'][number];
-
-/** The realms of the worlds, each a row of seals in order of ascent, with the higher world above. A press marks one, and a drag every one it crosses. */
-function RealmSeals({ group, sections }: { group: GalleryFilterGroup; sections: readonly GroupSection[] }) {
+/** The realms of the worlds, each a row of seals in order of ascent, with the higher world above and the unknown realm at the end of its row. A press marks one, and a drag every one it crosses. */
+function RealmSeals({ group }: { group: GalleryFilterGroup }) {
+  const worlds = group.sections.filter((section) => section.world);
+  const unknown = group.sections.filter((section) => !section.world).flatMap((section) => section.values);
   const ticked = ticksOf(group);
   // A drag may cross several seals before the gallery renders again, so it keeps its own marks.
   const drag = useRef<{ marks: boolean; ticked: Set<string> } | null>(null);
@@ -494,31 +494,34 @@ function RealmSeals({ group, sections }: { group: GalleryFilterGroup; sections: 
     tick(group, new Set(drag.current.ticked));
   }
 
+  function seal(value: string, disabled?: boolean) {
+    const name = value.replace(/[期境]$/u, '');
+    return (
+      <button key={value} type="button" className="c-realm-seal" aria-label={value} title={value} aria-pressed={ticked.has(value)} data-empty={mutes(group, ticked, value)} disabled={disabled}
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          drag.current = { marks: !ticked.has(value), ticked: new Set(ticked) };
+          mark(value);
+        }}
+        onPointerEnter={() => mark(value)}
+        onClick={(event) => {
+          // The press has marked it already; a click without one comes from the keyboard.
+          if (event.detail === 0) tick(group, toggleSetValue(ticked, value));
+        }}>
+        <span data-long={name.length > 2 || undefined}>{name}</span>
+      </button>
+    );
+  }
+
   return (
     // A finger's pointer is captured by the seal it presses, which would keep every move to itself.
     <div className="c-realm-seals" onGotPointerCapture={(event) => (event.target as Element).releasePointerCapture(event.pointerId)}>
-      {[...sections].reverse().map(({ title, world, values, disabled }) => (
-        <div key={title} className="c-realm-seals__row" role="group" aria-label={world}>
+      {[...worlds].reverse().map(({ title, world, values, disabled }, row) => (
+        <div key={title} className="c-realm-seals__row" data-world={world}>
           <h3>{world}</h3>
           <div>
-            {values.map((value) => {
-              const name = value.replace(/[期境]$/u, '');
-              return (
-                <button key={value} type="button" className="c-realm-seal" aria-label={value} title={value} aria-pressed={ticked.has(value)} data-empty={mutes(group, ticked, value)} disabled={disabled}
-                  onPointerDown={(event) => {
-                    if (event.button !== 0) return;
-                    drag.current = { marks: !ticked.has(value), ticked: new Set(ticked) };
-                    mark(value);
-                  }}
-                  onPointerEnter={() => mark(value)}
-                  onClick={(event) => {
-                    // The press has marked it already; a click without one comes from the keyboard.
-                    if (event.detail === 0) tick(group, toggleSetValue(ticked, value));
-                  }}>
-                  <span data-long={name.length > 2 || undefined}>{name}</span>
-                </button>
-              );
-            })}
+            <div className="c-realm-seals__world" role="group" aria-label={world}>{values.map((value) => seal(value, disabled))}</div>
+            {row === 0 ? unknown.map((value) => seal(value)) : null}
           </div>
         </div>
       ))}
@@ -529,13 +532,14 @@ function RealmSeals({ group, sections }: { group: GalleryFilterGroup; sections: 
 /** The chosen realms in words: one by name, a run by its ends, others by their number. */
 function useRealmSummary(group: GalleryFilterGroup): string {
   const t = useTranslations(messages);
-  const values = groupOptions(group);
+  // The unknown realm has no place in the ascent, so no run reaches it.
+  const ascent = group.sections.flatMap(({ world, values }) => (world ? values : []));
   const ticked = ticksOf(group);
-  const chosen = values.filter((value) => ticked.has(value));
+  const chosen = groupOptions(group).filter((value) => ticked.has(value));
   const [lowest, highest] = [chosen.at(0), chosen.at(-1)];
   if (lowest === undefined || highest === undefined) return '';
   if (chosen.length === 1) return lowest;
-  return values.indexOf(highest) - values.indexOf(lowest) === chosen.length - 1
+  return ascent.indexOf(highest) - ascent.indexOf(lowest) === chosen.length - 1
     ? t('realmRange', { p0: lowest, p1: highest })
     : t('realmCount', { p0: chosen.length });
 }
@@ -555,7 +559,6 @@ function RealmGroup({ group }: { group: GalleryFilterGroup }) {
   const t = useTranslations(messages);
   const fold = useFold(true);
   const summary = useRealmSummary(group);
-  const titled = group.sections.filter((section) => section.world);
   return (
     <div className="c-filter-group" role="group" aria-label={t('realm')}>
       <div className="c-filter-group__head">
@@ -563,9 +566,7 @@ function RealmGroup({ group }: { group: GalleryFilterGroup }) {
         {summary ? <ResetButton label={t('clearRealms')} onClick={() => tick(group, new Set())} /> : null}
       </div>
       <div {...fold.panel}>
-        {titled.length > 0
-          ? <RealmSeals group={group} sections={titled} />
-          : <div className="c-filter-options"><TickBoxes group={group} values={groupOptions(group)} /></div>}
+        <RealmSeals group={group} />
       </div>
     </div>
   );
@@ -619,7 +620,7 @@ function ListGroup({ group }: { group: GalleryFilterGroup }) {
   );
 }
 
-/** Gender or world: its name with its options beside it. */
+/** Gender or world: its name with its options beside it, three to a row once either has more than two. */
 function RowGroup({ group }: { group: GalleryFilterGroup }) {
   const t = useTranslations(messages);
   return (
