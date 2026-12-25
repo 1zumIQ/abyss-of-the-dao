@@ -29,11 +29,14 @@ export function isModalTarget(
 
 /** Modal data ownership lazily loads and caches entry source, preset details, and style source by target. Image dimensions reuse the asset SWR cache. The modal only renders. */
 export function SubmissionModalData({
+  hasAssets,
   onClose,
   submissionId,
   target,
   title,
 }: Readonly<{
+  /** Whether the submission has assets whose dimensions the entry source can use. */
+  hasAssets: boolean;
   onClose(): void;
   submissionId: string;
   target: SubmissionModalTarget | null;
@@ -55,7 +58,7 @@ export function SubmissionModalData({
   );
   const assetsState = useReviewSubmissionSection(
     submissionId,
-    target?.kind === 'entry' ? { kind: 'assets', offset: 0 } : null,
+    hasAssets && target?.kind === 'entry' ? { kind: 'assets', offset: 0 } : null,
   );
 
   const assetPreviewById = useMemo(() => {

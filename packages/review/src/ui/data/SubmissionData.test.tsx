@@ -519,6 +519,19 @@ describe('SubmissionData layout', () => {
     expect(await screen.findByRole('dialog', { name: entryLabel })).toBeInTheDocument();
   });
 
+  it('opens an entry of a submission without assets without asking for its images', async () => {
+    const submission = detail();
+    serveSubmission({ ...submission, contentSummary: { ...submission.contentSummary, assetCount: 0 } });
+    api.ok('GET', `${apiRoot(submissionId)}/entries/${entryId}`, 3, {
+      entryId, contentVersion: 2, type: 'worldbook', operation: 'add', content: { unexpected: 'shape' },
+    });
+    renderSubmission({ initialSectionQuery: { kind: 'entry', entryId } });
+    await screen.findByRole('dialog', { name: entryLabel });
+    await waitFor(() => expect(api.count('GET', `${apiRoot(submissionId)}/entries/${entryId}`)).toBe(1));
+
+    expect(api.requests.filter(({ path }) => path.includes('section=assets'))).toEqual([]);
+  });
+
   it('closes the modal when the page moves to a list query', async () => {
     serveSubmission(detail());
     api.reply('GET', `${apiRoot(submissionId)}/entries/${entryId}`, 'pending');
