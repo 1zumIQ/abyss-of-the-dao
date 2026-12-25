@@ -36,9 +36,8 @@ import { checkWikiRegionalIngress } from '@/platform/providers/cloudflare/region
 import { checkApplauseIngress } from '@/platform/providers/cloudflare/applause-ingress';
 import { checkShareIngress } from '@/platform/providers/cloudflare/share-ingress';
 import { serveMarkdownRepresentation } from '@/platform/providers/cloudflare/markdown-representation';
-import {
-  dispatchWeeklyCronRevalidation,
-} from '@/platform/applause';
+// Not through the module's index, whose handlers bring Redis and Auth into every isolate's start.
+import { dispatchWeeklyCronRevalidation } from '@/platform/applause/cron-revalidate';
 import { runWithCatalogRequestScope } from '@/platform/catalog/request-scope';
 import { serveCatalogRequest } from '@/platform/catalog/unavailable';
 import {

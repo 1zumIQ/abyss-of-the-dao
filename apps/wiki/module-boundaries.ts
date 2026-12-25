@@ -11,6 +11,8 @@ export default {
       id: 'platform.applause',
       entryFile: 'apps/wiki/src/platform/applause/index.ts',
       runtimeKind: 'server',
+      // The Worker entry dispatches the weekly cron without the storage and Auth clients of the index.
+      additionalEntryFiles: ['apps/wiki/src/platform/applause/cron-revalidate.ts'],
     },
     {
       id: 'platform.sharing.server',

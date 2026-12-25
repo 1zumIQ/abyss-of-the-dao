@@ -19,7 +19,3 @@ const frameworkHandler = {
 };
 
 export default frameworkHandler;
-
-export async function dispatchWeeklyCronRevalidation(): Promise<never> {
-  throw new Error('Image worker tests must not dispatch scheduled work');
-}
