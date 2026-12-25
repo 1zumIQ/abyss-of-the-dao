@@ -8,7 +8,8 @@ import { smooth } from '../math';
 import { MOST_COVERS, WINDOW_EDGE } from './contract';
 import { contentsOf, FADE_FROM, MOVING_FROM, picturesIn, widthFor, type Contents } from './contents';
 import { createCutouts } from './cutouts';
-import type { Device } from './device';
+import { atOnce, sideOf, type Device, type Shares } from './device';
+import { createEased, EASE } from './eased';
 import { createLivingLayers } from './living-layers';
 import { latest, lookAt, squareOf, touches, windowOf, type Frame, type Look, type Moment, type Size, type View } from './look';
 import { QUAD, WHOLE } from './meshes';
@@ -16,17 +17,32 @@ import { noise } from './noise';
 import { createPictures } from './pictures';
 import { createRecorder, type Draw } from './recorder';
 import { beaconsIn, boatsIn, flashesIn, placesIn } from './scene-lights';
+import { createSigns, type Lettering } from './signs';
 import { createSpotlight } from './spotlight';
 
 /** The pictures every view needs. */
 const ALWAYS: readonly Picture[] = [EFFECTS_PICTURE, SEA_PICTURE];
 /** How much shows of the maps and the outlines of a window so many milliseconds after they came. */
 const cameIn = (milliseconds: number) => smooth(milliseconds / 900);
+/** Steps a second in which pictures go to the graphics card once the map shows, and all else is prepared that a frame has no time to make. */
+const STEPS_A_SECOND = 360;
+/** Milliseconds of a frame that go into those preparations while nothing shows yet and the map waits for its pictures. */
+const WAITING = 5;
+/** Milliseconds in which the clouds before the map part. */
+const PARTING = 1900;
+
+/** Pixels beyond the part of the canvas that shows which are painted as well: what lies there shines into it. */
+const AROUND = 96;
+/** The share of a side of the canvas that has to be painted for so many pixels of it to show. */
+const seenOf = (shown: number, side: number) => Math.min(1, (shown + (shown < side ? AROUND : 0)) / side);
 
 export type Painting = Readonly<{
-  resize(size: Size): void;
+  /** Takes a new canvas, and how many of its pixels the painting on it is worked out with while it rests and while it moves. */
+  resize(size: Size, shares: Shares): void;
   /** Loads what a view will need before the camera arrives there, on a canvas that may have another size by then. */
   prepare(view: View, on: Size): void;
+  /** Takes the names as the page has drawn them. */
+  letter(lettering: Lettering): void;
   /** Paints one frame. Reports whether there is anything to show yet. */
   draw(view: View, moment: Moment): boolean;
 }>;
@@ -38,11 +54,13 @@ export type Painting = Readonly<{
 export function createPainting(device: Device, life: Lifetime, still: boolean): Painting {
   const quad = device.mesh({ row: 'corner', data: QUAD });
   const rectangle = device.mesh({ row: 'corner', data: QUAD }, { row: 'area' });
-  let record = createRecorder(device, rectangle);
+  const recorders = () => ({ resting: createRecorder(device, rectangle, 'resting'), moving: createRecorder(device, rectangle, 'moving') });
+  let record = recorders();
+  let shares: Shares = { resting: 1, moving: 1 };
   const whole = device.mesh({ row: 'corner', data: WHOLE });
   const beacons = device.mesh({ row: 'corner', data: QUAD }, { row: 'beacon' });
-  const grainMap = device.texture(noise(256));
-  const blank = device.texture({ width: 1, height: 1, data: new Uint8Array(4) });
+  const grainMap = atOnce(device.texture(noise(256)));
+  const blank = atOnce(device.texture({ width: 1, height: 1, data: new Uint8Array(4) }));
   /** What everything over the painting reads. */
   const surroundings = { ...device.planes, grainMap };
 
@@ -50,11 +68,18 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   const cutouts = createCutouts(device, { grainMap, blank });
   const living = createLivingLayers(device, surroundings, LAYERS, still);
   const spotlight = createSpotlight(device, quad, surroundings, still);
+  const signs = createSigns(device, quad, still);
+  const preparations = (function* prepare() {
+    yield* living.prepare();
+    yield* spotlight.prepare();
+  })();
 
   let size: Size = { width: 1, height: 1, ratio: 1 };
   let look: Look | undefined;
   let prepared: readonly Picture[] = [];
   let [rush, lastScale] = [0, 0];
+  let shows = false;
+  const parting = createEased();
   const contentsIn = latest((seen: Look) => {
     const contents = contentsOf(seen, still);
     return { ...contents, wanted: [...ALWAYS, ...picturesIn(contents)], passed: [...ALWAYS, ...picturesIn(contents, true)] };
@@ -138,6 +163,12 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
     if (rows.length > 0) draw({ pipeline: 'beacon', mesh: beacons, stream: rows, numbers: {}, textures: surroundings });
   }
 
+  /** The clouds before the map, which part once it has something to show. */
+  function paintVeil(draw: Draw, { now }: Frame) {
+    const opened = still ? 1 : parting(Number(shows), now, [PARTING, EASE.veil]);
+    if (opened < 1) draw({ pipeline: 'veil', mesh: whole, numbers: { opened }, textures: { grainMap } });
+  }
+
   /** How fast the camera zooms, from 0 to 1, a little after it does. */
   function rushing({ look: { view }, seconds }: Frame): number {
     const speed = lastScale > 0 && seconds > 0 ? Math.abs(Math.log2(view.scale / lastScale)) / seconds : 0;
@@ -147,12 +178,13 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   }
 
   return {
-    resize(next) {
-      size = next;
+    resize(next, by) {
+      [size, shares] = [next, by];
       look = undefined;
-      device.resize(next.width, next.height);
-      record = createRecorder(device, rectangle);
+      device.resize(next.width, next.height, by);
+      record = recorders();
     },
+    letter: signs.letter,
     prepare(view, on) { prepared = picturesIn(contentsOf(lookAt(view, on), still)); },
     draw(view, moment) {
       if (device.lost) return false;
@@ -164,14 +196,19 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       prepared = prepared.filter((picture) => !pictures.answered(picture));
       const wanderer = wandererIn(frame);
       pictures.want([...(moment.passing ? contents.passed : contents.wanted), ...(wanderer ? [wanderer.picture] : []), ...prepared], now);
-      pictures.take(size, moment);
-      if (!device.ready('tile', 'window', 'outline', 'bareGround', 'bareMaps', 'bareFronts', 'haze', 'scene', 'wanderer', 'beacon')) return false;
+      const steps = shows ? Math.max(1, Math.round(moment.seconds * STEPS_A_SECOND)) : Infinity;
+      let free = pictures.take(size, moment, steps);
+      const until = performance.now() + (shows ? 0 : WAITING);
+      while (free) free = !preparations.next().done && performance.now() < until;
+      if (!device.ready('tile', 'window', 'outline', 'bareGround', 'bareMaps', 'bareFronts', 'haze', 'scene', 'wanderer', 'beacon', 'mark', 'name', 'veil')) return false;
 
       const laid = layCutouts(frame, contents);
       const within = laid.flatMap((sheet) => sheet.within);
       const { width, height, ratio, scale, level } = look;
       const seen = { ...surroundings, regions: pictures.show(EFFECTS_PICTURE, now)?.texture ?? blank, sea: pictures.show(SEA_PICTURE, now)?.texture ?? blank };
-      record({ camera: [view.east, view.north, 1 / scale], level, pixels: [width, height], time: clock, ratio, scale, alive: still ? 0 : 1 }, within, (pass) => {
+      const pace = shares.moving < shares.resting && moment.moving ? 'moving' : 'resting';
+      const grain = [width, height].map((side) => side / sideOf(side, shares[pace]));
+      record[pace]({ camera: [view.east, view.north, 1 / scale], level, pixels: [width, height], grain, time: clock, ratio, scale, alive: still ? 0 : 1 }, [seenOf(moment.stage.width * ratio, width), seenOf(moment.stage.height * ratio, height)], within, (pass) => {
         pass('ground', { rests: (draw) => { paintTiles(draw, frame, contents.tiles); }, moves: (draw) => { cutouts.paint(draw, laid, frame); } });
         pass('maps', { rests: (draw) => { paintMaps(draw, frame, contents.windows); }, moves: (draw) => { cutouts.hold(draw, laid, frame); } });
         // Where two outlines meet the plainer one counts.
@@ -186,8 +223,13 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
           living.weather(draw, frame);
           paintBeacons(draw, frame);
         } });
+        pass('signs', { moves: (draw) => {
+          signs.paint(draw, frame);
+          paintVeil(draw, frame);
+        } });
       });
-      return pictures.answered(contents.tiles[0]);
+      shows ||= pictures.answered(contents.tiles[0]);
+      return shows;
     },
   };
 }

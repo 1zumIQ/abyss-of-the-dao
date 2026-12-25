@@ -1,9 +1,10 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import * as Effect from 'effect/Effect';
-import type { Device, Graphics, Mesh, RecordedDraw, Rows, Stream, Texture } from '../device';
+import { sideOf, STRIP, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Shares, type Stream, type Texture } from '../device';
 import { FRAME_PLACES, lengthOf, PIPELINES, PLACES, ROWS, TARGETS, type Pipeline, type Plane, type PlaneName, type RowName, type TargetName } from '../pipelines';
 import { shadersOf } from '../shaders/source';
 import './globals';
+import { createEnlarging } from './enlarging';
 import { createKeptScene } from './kept-scene';
 import { createLevels, type Squares } from './levels';
 import { createMipmaps, levelsOf } from './mipmaps';
@@ -18,6 +19,17 @@ type Target = Readonly<{
   textures: readonly GPUTexture[];
   attachments: readonly GPURenderPassColorAttachment[];
   levels: readonly ((pass: GPUComputePassEncoder, changed?: Squares) => void)[];
+}>;
+/** All that the painting is made on at one size. */
+type Easel = Readonly<{
+  pixels: readonly number[];
+  targets: ReadonlyMap<TargetName, Target>;
+  /** What its planes hold, and the bind groups in which they are read. */
+  views: ReadonlyMap<Texture, GPUTextureView>;
+  groups: Branch;
+  mist: ReturnType<ReturnType<typeof createMist>['on']>;
+  /** Where the painting is finished if it has fewer pixels than the canvas, and what brings it there. */
+  small?: Readonly<{ texture: GPUTexture; enlarge: (pass: GPURenderPassEncoder) => void }>;
 }>;
 /** The bind groups of lists of textures that begin alike. It goes with the textures. */
 type Branch = { group?: GPUBindGroup; readonly next: WeakMap<Texture, Branch> };
@@ -44,14 +56,14 @@ const LARGEST = Math.max(...Object.values(PLACES).map(({ length }) => length)) *
 function layoutOf(row: RowName, first: number, stepMode: GPUVertexStepMode): GPUVertexBufferLayout {
   let offset = 0;
   const attributes = ROWS[row].map((size, index) => {
-    const attribute = { shaderLocation: first + index, offset, format: `float32x${size}` } satisfies GPUVertexAttribute;
+    const attribute = { shaderLocation: first + index, offset, format: size === 1 ? 'float32' : `float32x${size}` } satisfies GPUVertexAttribute;
     offset += size * BYTES;
     return attribute;
   });
   return { arrayStride: offset, stepMode, attributes };
 }
 
-function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement, context: GPUCanvasContext, life: Lifetime): Device {
+function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanvas, context: GPUCanvasContext, life: Lifetime): Device {
   const canvasFormat = navigator.gpu.getPreferredCanvasFormat();
   context.configure({ device: gpu, format: canvasFormat, alphaMode: 'opaque' });
   const linear = { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' } as const;
@@ -77,7 +89,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement, context: GPUCan
     // A compute shader gathers the mist.
     if (name === 'haze') continue;
     const module = gpu.createShaderModule({ label: name, code: shadersOf(name, 'north') });
-    const formats = on === 'canvas' ? [canvasFormat] : planesOf(on).map(([, { format }]) => FORMATS[format]);
+    const formats = on === 'canvas' || on === 'signs' ? [canvasFormat] : planesOf(on).map(([, { format }]) => FORMATS[format]);
     const made = gpu.createRenderPipelineAsync({
       label: name,
       layout: gpu.createPipelineLayout({ bindGroupLayouts: layoutsOf(name) }),
@@ -90,15 +102,15 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement, context: GPUCan
   const packing = createPacking(gpu, whenMade);
   const mist = createMist(gpu, layoutsOf('haze'), FORMATS.fine, whenMade);
   const keptScene = createKeptScene(gpu, layoutsOf('scene'), canvasFormat, whenMade);
+  const enlarging = createEnlarging(gpu, clamped, canvasFormat);
 
   const [views, meshes] = [new WeakMap<Texture, GPUTextureView>(), new WeakMap<Mesh, Made>()];
-  const targets = new Map<TargetName, Target>();
   const planes = Object.fromEntries((Object.keys(TARGETS) as TargetName[]).flatMap((name) => planesOf(name).map(([plane]) => [plane, { release() {} }]))) as Record<PlaneName, Texture>;
-  let groups: Branch = { next: new WeakMap() };
+  let easels: Readonly<Record<keyof Shares, Easel>> | undefined;
 
   /** The bind group of a list of textures, which is made only once. */
-  function groupOf(textures: readonly Texture[]): GPUBindGroup {
-    let branch = groups;
+  function groupOf(easel: Easel, textures: readonly Texture[]): GPUBindGroup {
+    let branch = easel.groups;
     for (const texture of textures) {
       let next = branch.next.get(texture);
       if (!next) {
@@ -108,7 +120,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement, context: GPUCan
       branch = next;
     }
     return branch.group ??= gpu.createBindGroup({ layout: texturesLayoutOf(textures.length), entries: textures.flatMap((texture, binding) => {
-      const resource = views.get(texture);
+      const resource = easel.views.get(texture) ?? views.get(texture);
       return resource ? [{ binding, resource }] : [];
     }) });
   }
@@ -144,8 +156,8 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement, context: GPUCan
   }
 
   /** The pictures of a target, for later passes to read. */
-  function picturesOf(name: TargetName): Target {
-    const size = [canvas.width, canvas.height].map((side) => Math.ceil(side * TARGETS[name].scale));
+  function picturesOf(name: TargetName, pixels: readonly number[]): Target {
+    const size = pixels.map((side) => sideOf(side, TARGETS[name].scale));
     const textures = planesOf(name).map(([label, { format, levels: coarser = 0 }]) => gpu.createTexture({
       label, size, format: FORMATS[format], mipLevelCount: Math.min(coarser + 1, levelsOf(size[0], size[1])),
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | (coarser > 0 || name === 'mist' ? GPUTextureUsage.STORAGE_BINDING : 0),
@@ -153,8 +165,23 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement, context: GPUCan
     return { textures, levels: textures.filter(({ mipLevelCount }) => mipLevelCount > 1).map(levels.of), attachments: planesOf(name).map(([, { clear }], index) => ({ view: textures[index].createView({ mipLevelCount: 1 }), clearValue: [...clear], loadOp: 'clear', storeOp: 'store' })) };
   }
 
+  function easelOf(share: number): Easel {
+    const pixels = [canvas.width, canvas.height].map((side) => sideOf(side, share));
+    const targets = new Map((Object.keys(TARGETS) as TargetName[]).map((name) => [name, picturesOf(name, pixels)]));
+    const texture = share < 1 ? gpu.createTexture({ label: 'small', size: pixels, format: canvasFormat, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING }) : undefined;
+    return {
+      pixels, targets, groups: { next: new WeakMap() }, mist: mist.on(targets.get('mist')?.textures ?? []),
+      views: new Map([...targets].flatMap(([name, { textures }]) => planesOf(name).map(([plane], index) => [planes[plane as PlaneName], textures[index].createView()]))),
+      small: texture && { texture, enlarge: enlarging(texture) },
+    };
+  }
+  function discard({ targets, small }: Easel) {
+    for (const { textures } of targets.values()) for (const texture of textures) texture.destroy();
+    small?.texture.destroy();
+  }
+
   /** Draws with the streams of a frame, each with its own or all `through` one. */
-  function drawAll(pass: GPURenderPassEncoder, draws: readonly RecordedDraw[], streamed: GPUBuffer, through?: Stream) {
+  function drawAll(pass: GPURenderPassEncoder, easel: Easel, draws: readonly RecordedDraw[], streamed: GPUBuffer, through?: Stream) {
     pass.setBindGroup(FRAME_GROUP, frameGroup);
     // What is set already stays: many draws in a row share a pipeline, their pictures or their mesh.
     let [lastPipeline, lastGroup]: [GPURenderPipeline?, GPUBindGroup?] = [];
@@ -167,7 +194,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement, context: GPUCan
       return buffer ? rows : (stream?.length ?? 0) / stride;
     };
     for (const { pipeline: name, mesh, textures, numbers: from, stream = through, count } of draws) {
-      const group = groupOf(textures);
+      const group = groupOf(easel, textures);
       if (lastGroup !== group) pass.setBindGroup(TEXTURES_GROUP, group);
       pass.setBindGroup(NUMBERS_GROUP, numbersGroup, [from * BYTES]);
       lastGroup = group;
@@ -186,34 +213,37 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement, context: GPUCan
     software: false,
     alignment: gpu.limits.minUniformBufferOffsetAlignment,
     planes,
-    resize(width, height) {
-      [canvas.width, canvas.height] = [width, height];
-      for (const { textures } of targets.values()) for (const texture of textures) texture.destroy();
-      for (const name of Object.keys(TARGETS) as TargetName[]) {
-        const pictures = picturesOf(name);
-        for (const [index, [plane]] of planesOf(name).entries()) views.set(planes[plane as PlaneName], pictures.textures[index].createView());
-        targets.set(name, pictures);
-        if (name === 'mist') mist.resize(pictures.textures);
-      }
-      keptScene.resize(width, height);
-      groups = { next: new WeakMap() };
+    resize(width, height, { resting, moving }) {
+      if (canvas.width !== width || canvas.height !== height) [canvas.width, canvas.height] = [width, height];
+      for (const easel of new Set(Object.values(easels ?? {}))) discard(easel);
+      const easel = easelOf(resting);
+      easels = { resting: easel, moving: moving === resting ? easel : easelOf(moving) };
+      keptScene.resize(sideOf(width, resting), sideOf(height, resting));
     },
     ready: (...names) => packing.ready && names.every((name) => (name === 'haze' ? mist.ready : pipelines.has(name))),
     bytes: { exact: 4, packed: 1, apart: 1.5, grey: 0.5 },
-    texture(source, keeping = 'exact') {
+    *texture(source, keeping = 'exact') {
       const { width, height } = source;
       const plain = gpu.createTexture({
         size: [width, height], format: FORMATS[keeping === 'grey' ? 'grey' : 'colour'], mipLevelCount: levelsOf(width, height),
         usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
       });
       if ('data' in source) gpu.queue.writeTexture({ texture: plain }, source.data, { bytesPerRow: source.data.byteLength / height }, [width, height]);
-      else gpu.queue.copyExternalImageToTexture({ source }, { texture: plain, premultipliedAlpha: true }, [width, height]);
+      else {
+        for (let y = 0; y < height; y += STRIP) {
+          gpu.queue.copyExternalImageToTexture({ source, origin: [0, y] }, { texture: plain, origin: [0, y], premultipliedAlpha: true }, [width, Math.min(STRIP, height - y)]);
+          yield;
+        }
+      }
       const encoder = gpu.createCommandEncoder({ label: 'levels of a picture' });
       mipmapsOf(plain)(encoder);
-      const packed = keeping === 'exact' ? undefined : packing.pack(encoder, plain, keeping);
       gpu.queue.submit([encoder.finish()]);
-      if (packed) for (const left of [packed.blocks, plain]) left.destroy();
-      const made = packed?.picture ?? plain;
+      let made = plain;
+      if (keeping !== 'exact') {
+        yield;
+        made = yield* packing.pack(plain, keeping);
+        plain.destroy();
+      }
       const texture: Texture = { release() { made.destroy(); } };
       views.set(texture, made.createView());
       return texture;
@@ -223,41 +253,59 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement, context: GPUCan
       meshes.set(mesh, { vertices: bufferOf(vertices), instances: instances && bufferOf(instances) });
       return mesh;
     },
-    submit({ numbers, streams, areas, steady, passes }) {
+    submit({ numbers, streams, areas, pace, seen: [across, up], steady, passes }) {
+      const easel = easels?.[pace];
+      if (!easel) return;
+      const { targets, small } = easel;
       uploadNumbers(numbers, LARGEST);
       const streamed = uploadStreams(streams);
       const encoder = gpu.createCommandEncoder({ label: 'frame' });
-      const paint = (label: string, colorAttachments: readonly GPURenderPassColorAttachment[], ...paints: readonly ((pass: GPURenderPassEncoder) => void)[]) => {
+      /** The size of what a pass paints on. */
+      const sizeOf = (on: TargetName) => (on === 'signs' || (on === 'canvas' && !small) ? [canvas.width, canvas.height] : easel.pixels.map((side) => sideOf(side, TARGETS[on].scale)));
+      const paint = (label: TargetName, colorAttachments: readonly GPURenderPassColorAttachment[], ...paints: readonly ((pass: GPURenderPassEncoder) => void)[]) => {
         const pass = encoder.beginRenderPass({ label, colorAttachments: [...colorAttachments] });
+        if (across < 1 || up < 1) {
+          const [width, height] = sizeOf(label);
+          const [wide, high] = [Math.ceil(width * across), Math.ceil(height * up)];
+          // The canvas is upright, and all else counts its rows from the south.
+          pass.setScissorRect(width - wide, label === 'canvas' || label === 'signs' ? height - high : 0, wide, high);
+        }
         for (const each of paints) each(pass);
         pass.end();
       };
-      const drawing = (draws: readonly RecordedDraw[], through?: Stream) => (pass: GPURenderPassEncoder) => { drawAll(pass, draws, streamed, through); };
+      const drawing = (draws: readonly RecordedDraw[], through?: Stream) => (pass: GPURenderPassEncoder) => { drawAll(pass, easel, draws, streamed, through); };
       const share = (pass: GPURenderPassEncoder | GPUComputePassEncoder, { textures, numbers: from }: RecordedDraw) => {
         pass.setBindGroup(FRAME_GROUP, frameGroup);
-        pass.setBindGroup(TEXTURES_GROUP, groupOf(textures));
+        pass.setBindGroup(TEXTURES_GROUP, groupOf(easel, textures));
         pass.setBindGroup(NUMBERS_GROUP, numbersGroup, [from * BYTES]);
       };
+      const onto = (texture: GPUTexture) => [{ view: texture.createView(), loadOp: 'clear', storeOp: 'store' }] as const;
       /** What compute shaders have to do before the canvas is painted. All of it goes into one pass, for every pass has a cost of its own. */
       const works: ((pass: GPUComputePassEncoder) => void)[] = [];
       const changed = areasGroup && { areas: areasGroup, count: areas };
+      /** What finishes the painting, which shares a pass with all that lies over it unless it has to be enlarged first. */
+      let finish: readonly ((pass: GPURenderPassEncoder) => void)[] = [];
 
       for (const { on, rests, through, moves, resting } of passes) {
         const target = targets.get(on);
-        if (on === 'canvas' || !target) {
+        if (on === 'signs') {
+          paint(on, onto(context.getCurrentTexture()), ...finish, drawing(moves));
+        } else if (on === 'canvas') {
           const [scene, ...others] = moves;
-          const keeps = steady && keptScene.ready;
-          if (keeps) works.push((pass) => { share(pass, scene); keptScene.work(pass, groupOf(scene.textures)); });
+          const keeps = steady && keptScene.ready && pace === 'resting';
+          if (keeps) works.push((pass) => { share(pass, scene); keptScene.work(pass, groupOf(easel, scene.textures)); });
           else keptScene.skip();
           const working = encoder.beginComputePass({ label: 'works' });
           for (const work of works) work(working);
           working.end();
-          const attachment = { view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store' } as const;
-          if (keeps) paint(on, [attachment], (pass) => { share(pass, scene); keptScene.show(pass); }, drawing(others));
-          else paint(on, [attachment], drawing(moves));
+          finish = keeps ? [(pass) => { share(pass, scene); keptScene.show(pass); }, drawing(others)] : [drawing(moves)];
+          if (small) {
+            paint(on, onto(small.texture), ...finish);
+            finish = [small.enlarge];
+          }
         } else if (on === 'mist') {
-          if (mist.due(steady)) works.push((pass) => { share(pass, moves[0]); mist.gather(pass); }, ...target.levels);
-        } else if (!resting || areas > 0) {
+          if (easel.mist.due(steady)) works.push((pass) => { share(pass, moves[0]); easel.mist.gather(pass); }, ...target?.levels ?? []);
+        } else if (target && (!resting || areas > 0)) {
           paint(on, resting ? target.attachments.map((attachment) => ({ ...attachment, loadOp: 'load' })) : target.attachments, drawing(rests, through), drawing(moves));
           works.push(...target.levels.map((fill) => (pass: GPUComputePassEncoder) => { fill(pass, resting ? changed : undefined); }));
         }

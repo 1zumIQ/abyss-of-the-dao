@@ -4,12 +4,14 @@ import { createRecorder, SQUARE, type Area } from './recorder';
 
 const mesh: Mesh = { kind: 'mesh' };
 const texture = (): Texture => ({ release() {} });
-const frame = { camera: [1, 2, 3], level: 4, pixels: [5, 6], time: 7, ratio: 8, scale: 9, alive: 1 };
+const frame = { camera: [1, 2, 3], level: 4, pixels: [5, 6], grain: [1, 1], time: 7, ratio: 8, scale: 9, alive: 1 };
+/** The whole canvas shows. */
+const WHOLE = [1, 1] as const;
 
 /** Records frames as a device with this alignment would get them. */
 function setup(alignment: number, ready = () => true) {
   const recordings: Recording[] = [];
-  const record = createRecorder({ alignment, ready, submit: (recording) => { recordings.push(recording); } } as Partial<Device> as Device, mesh);
+  const record = createRecorder({ alignment, ready, submit: (recording) => { recordings.push(recording); } } as Partial<Device> as Device, mesh, 'resting');
   return { record, recordings };
 }
 
@@ -17,13 +19,13 @@ describe('createRecorder', () => {
   it('begins with the numbers of the frame, and those of every draw where the device can bind them', () => {
     const { record, recordings } = setup(256);
     const picture = texture();
-    record(frame, [], (pass) => {
+    record(frame, WHOLE, [], (pass) => {
       pass('ground', { moves: (draw) => {
         for (const opacity of [0.25, 0.5]) draw({ pipeline: 'outline', mesh, numbers: { area: [10, 20, 30, 40], opacity }, textures: { picture } });
       } });
     });
     const [{ numbers, passes: [{ on, moves }] }] = recordings;
-    expect([...numbers.subarray(0, 10)]).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 1]);
+    expect([...numbers.subarray(0, 12)]).toEqual([1, 2, 3, 4, 5, 6, 1, 1, 7, 8, 9, 1]);
     expect(on).toBe('ground');
     expect(moves.map((each) => each.numbers)).toEqual([64, 128]);
     expect([...numbers.subarray(128, 133)]).toEqual([10, 20, 30, 40, 0.5]);
@@ -32,7 +34,7 @@ describe('createRecorder', () => {
   it('hands textures over in the order in which the pipeline names them', () => {
     const { record, recordings } = setup(4);
     const [picture, grainMap, home] = [texture(), texture(), texture()];
-    record(frame, [], (pass) => {
+    record(frame, WHOLE, [], (pass) => {
       pass('maps', { moves: (draw) => { draw({ pipeline: 'pieceMaps', mesh, stream: new Float32Array(28), numbers: { window: [0, 0, 1], opacity: 1, halo: 0, awake: 0 }, textures: { home, grainMap, picture } }); } });
     });
     const { textures } = recordings[0].passes[0].moves[0];
@@ -42,7 +44,7 @@ describe('createRecorder', () => {
   it('puts what draws bring for their meshes into one list, and leaves out draws of nothing', () => {
     const { record, recordings } = setup(4);
     const numbers = { band: [0, 0, 1, 1], veil: [0, 0, 1, 1], opacity: 1, turned: 0 };
-    record(frame, [], (pass) => {
+    record(frame, WHOLE, [], (pass) => {
       pass('ground', { moves: (draw) => {
         for (const stream of [Float32Array.of(1, 2), new Float32Array(), Float32Array.of(3)]) draw({ pipeline: 'wheel', mesh, stream, numbers, textures: { picture: texture() } });
       } });
@@ -54,7 +56,7 @@ describe('createRecorder', () => {
   it('keeps what was recorded when a frame outgrows its list, and leaves nothing of the frame before', () => {
     const { record, recordings } = setup(256);
     const draws = (opacity: number, count: number) => {
-      record(frame, [], (pass) => {
+      record(frame, WHOLE, [], (pass) => {
         pass('ground', { moves: (draw) => { for (let index = 0; index < count; index += 1) draw({ pipeline: 'outline', mesh, numbers: { area: [index], opacity }, textures: { picture: texture() } }); } });
       });
     };
@@ -67,12 +69,12 @@ describe('createRecorder', () => {
   });
 
   describe('what rests', () => {
-    const still = { frame, opacity: 1, picture: texture() };
+    const still = { frame, seen: WHOLE as readonly [number, number], opacity: 1, picture: texture() };
     /** Records a frame after the other, and says of the last one whether what rests in it does, and whether only time has gone by. */
     function follow(...frames: readonly (typeof still)[]) {
       const { record, recordings } = setup(4);
-      for (const { frame: of, opacity, picture } of frames) {
-        record(of, [], (pass) => { pass('ground', { rests: (draw) => { draw({ pipeline: 'outline', mesh, numbers: { area: [0, 0, 1, 1], opacity }, textures: { picture } }); }, moves: () => {} }); });
+      for (const { frame: of, seen, opacity, picture } of frames) {
+        record(of, seen, [], (pass) => { pass('ground', { rests: (draw) => { draw({ pipeline: 'outline', mesh, numbers: { area: [0, 0, 1, 1], opacity }, textures: { picture } }); }, moves: () => {} }); });
       }
       const { steady, passes: [{ resting }] } = recordings[recordings.length - 1];
       return { steady, resting };
@@ -85,6 +87,7 @@ describe('createRecorder', () => {
     it.each([
       ['nothing came before', []],
       ['the camera has moved', [{ ...still, frame: { ...frame, camera: [1, 2.5, 3] } }]],
+      ['less of the canvas showed', [{ ...still, seen: [0.5, 1] as const }]],
       ['it was drawn with other numbers', [{ ...still, opacity: 0.5 }]],
       ['it was drawn with another picture', [{ ...still, picture: texture() }]],
     ])('is painted anew when %s', (_, before) => {
@@ -95,7 +98,7 @@ describe('createRecorder', () => {
       const { record, recordings } = setup(4);
       const pixels = [SQUARE * 6, SQUARE * 5];
       for (const time of [1, 2]) {
-        record({ ...frame, pixels, time }, [[SQUARE + 1, 1, SQUARE + 2, 2]], (pass) => { pass('maps', {
+        record({ ...frame, pixels, time }, WHOLE, [[SQUARE + 1, 1, SQUARE + 2, 2]], (pass) => { pass('maps', {
           rests: (draw) => { draw({ pipeline: 'window', mesh, numbers: { area: [0, 0, 1, 1], opacity: 1, covers: [] }, textures: { picture: still.picture } }); }, moves: () => {},
         }); });
       }
@@ -117,7 +120,7 @@ describe('createRecorder', () => {
     function submitted(moments: readonly (typeof moment)[], ready?: () => boolean) {
       const { record, recordings } = setup(256, ready);
       for (const { time, opacity, stream, picture: shown } of moments) {
-        record({ ...frame, time }, [], (pass) => { pass('ground', {
+        record({ ...frame, time }, WHOLE, [], (pass) => { pass('ground', {
           rests: (draw) => { draw({ pipeline: 'outline', mesh, numbers: { area: [0, 0, 1, 1], opacity: 1 }, textures: { picture: grainMap } }); },
           moves: (draw) => { draw({ pipeline: 'wheel', mesh, stream: Float32Array.from(stream), numbers: { ...numbers, opacity }, textures: { picture: shown } }); },
         }); });
@@ -149,7 +152,7 @@ describe('createRecorder', () => {
     /** The squares of the last of some frames, by column and row, when these areas move in them. */
     function squares(...moments: readonly (readonly Area[])[]) {
       const { record, recordings } = setup(4);
-      for (const within of moments) record({ ...frame, pixels: [across, up] }, within, () => {});
+      for (const within of moments) record({ ...frame, pixels: [across, up] }, WHOLE, within, () => {});
       const { streams, areas } = recordings[recordings.length - 1];
       return Array.from({ length: areas }, (_, index) => `${(streams[index * 4] * across) / SQUARE},${(streams[index * 4 + 1] * up) / SQUARE}`).sort();
     }
@@ -166,7 +169,7 @@ describe('createRecorder', () => {
       const { record, recordings } = setup(4);
       const [columns, rows] = [60, 34];
       const pixels = [SQUARE * columns, SQUARE * rows];
-      record({ ...frame, pixels }, [[0, 0, pixels[0], pixels[1]]], () => {});
+      record({ ...frame, pixels }, WHOLE, [[0, 0, pixels[0], pixels[1]]], () => {});
       const [{ streams, areas }] = recordings;
       expect(areas).toBe(columns * rows);
       expect([...streams.subarray(areas * 4 - 4, areas * 4)]).toEqual([(columns - 1) / columns, (rows - 1) / rows, 1, 1].map(Math.fround));

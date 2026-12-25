@@ -3,8 +3,10 @@ import { BAND, OUTLINE, PAINT, PIECE, RING, STILL } from './cutouts';
 import { AIR, BOLT, CORE, CURTAIN, DIAL, FIRE, FURNACE, GLARE, HALO, METEOR, PANEL, PATCHES, RIBBON, SOUL, STAR, STARS, SWORD, TRAIL, VEIN } from './living';
 import { BIRD, BIRDS, SHEET, SHEETS, SPARK, SPARKS } from './motes';
 import { MISTS, SCENE, WHOLE } from './scene';
+import { DIAMOND, DIAMONDS, LETTERED, NAMES, RULED, RULES, SCRIM } from './signs';
 import { SPOTLIGHT } from './spotlight';
 import { AREA, bareOf, BEACON, GLOW, PICTURE, RECTANGLE, THROUGH, TILE, UNCOVERED, WINDOW } from './tiles';
+import { VEIL } from './veil';
 
 /** What the vertex and the fragment shader of every pipeline add to what all of them read. */
 const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: string]>> = {
@@ -12,6 +14,7 @@ const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: stri
   bareGround: [AREA, bareOf('ground')], bareMaps: [AREA, bareOf('maps')], bareFronts: [AREA, bareOf('fronts')],
   piece: [PIECE, PAINT], pieceMaps: [PIECE, STILL], pieceOutline: [PIECE, OUTLINE], wheel: [RING, BAND],
   haze: [WHOLE, MISTS], scene: [WHOLE, SCENE], beacon: [BEACON, GLOW],
+  scrim: [RECTANGLE, SCRIM], rule: [RULES, RULED], mark: [DIAMONDS, DIAMOND], name: [NAMES, LETTERED], veil: [WHOLE, VEIL],
   flame: [PANEL, PATCHES.flame], plume: [PANEL, PATCHES.plume], column: [PANEL, PATCHES.column], ripples: [PANEL, PATCHES.ripples],
   glow: [PANEL, PATCHES.glow], sun: [PANEL, PATCHES.sun], burn: [PANEL, PATCHES.burn], jet: [PANEL, PATCHES.jet],
   cast: [PANEL, PATCHES.cast], swell: [PANEL, PATCHES.swell], sign: [PANEL, PATCHES.sign], soul: [PANEL, SOUL],
@@ -31,7 +34,8 @@ const structOf = (name: string, sizes: Sizes) => `struct ${name} {\n${Object.ent
  */
 export function headOf(pipeline: Pipeline, rowsFrom: 'south' | 'north'): string {
   const { on, textures, numbers } = PIPELINES[pipeline];
-  const [upsideDown, upright] = [rowsFrom === 'north' && on !== 'canvas', rowsFrom === 'north' && on === 'canvas'];
+  const onCanvas = on === 'canvas' || on === 'signs';
+  const [upsideDown, upright] = [rowsFrom === 'north' && !onCanvas, rowsFrom === 'north' && onCanvas];
   return `diagnostic(off, derivative_uniformity);
 ${structOf('Frame', FRAME)}
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -43,7 +47,7 @@ ${Object.keys(numbers).length > 0 ? `${structOf('Its', numbers)}\n@group(2) @bin
 /** Where a pixel of the canvas lies on what is painted on. */
 fn clip(pixel: vec2f) -> vec4f { return vec4f((pixel / frame.pixels * 2. - 1.) * vec2f(1., ${upsideDown ? '-1.' : '1.'}), 0., 1.); }
 /** The pixel of the canvas that a fragment paints. */
-fn pixelOf(position: vec4f) -> vec2f { return ${upright ? 'vec2f(position.x, frame.pixels.y - position.y)' : 'position.xy'}; }
+fn pixelOf(position: vec4f) -> vec2f { let spot = position.xy * frame.grain; return ${upright ? 'vec2f(spot.x, frame.pixels.y - spot.y)' : 'spot'}; }
 /** What a map holds whose colours are numbers of their own. Where they are packed they stand side by side. */
 fn apart(map: texture_2d<f32>, at: vec2f, level: f32) -> vec3f {
   ${rowsFrom === 'north'

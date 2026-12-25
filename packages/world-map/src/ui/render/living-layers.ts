@@ -16,6 +16,8 @@ import type { Draw } from './recorder';
 import { airOf, curtainOf, forkedOf, linesOf, ribbonOf } from './ribbons';
 
 export type LivingLayers = Readonly<{
+  /** Makes the layers ready before they first show, one in each step. */
+  prepare(): Generator<undefined, void, undefined>;
   /** Draws the layers of the places in view, in the order they are listed. */
   paint(draw: Draw, frame: Frame): void;
   /** Draws what falls or drifts before all of them. */
@@ -333,8 +335,8 @@ export function createLivingLayers(device: Device, textures: Readonly<{
     if (still && !standsStill(layer)) return [];
     const { at, radius } = reachOf(layer);
     let painter: Painter | undefined;
-    // Most readers never come near most places, so a layer is made ready when it first shows.
-    return [{ index, at, radius, gauge: gaugeOf(layer), carried: still ? undefined : carrierOf(at), paint: (brush: Brush) => { (painter ??= painterOf(layer, index))(brush); } }];
+    const prepare = () => painter ??= painterOf(layer, index);
+    return [{ index, at, radius, gauge: gaugeOf(layer), carried: still ? undefined : carrierOf(at), prepare, paint: (brush: Brush) => { prepare()(brush); } }];
   });
   const layersIn = latest((look: Look) => {
     const shown: Readonly<{ layer: (typeof layers)[number]; amount: number; size: number }>[] = [];
@@ -354,6 +356,12 @@ export function createLivingLayers(device: Device, textures: Readonly<{
   };
 
   return {
+    *prepare() {
+      for (const { prepare } of layers) {
+        prepare();
+        yield;
+      }
+    },
     paint(draw, frame) {
       const strikes = still ? [] : strikesAt(frame.clock);
       for (const seed of shapes.keys()) if (!strikes.some((strike) => strike.seed === seed)) shapes.delete(seed);

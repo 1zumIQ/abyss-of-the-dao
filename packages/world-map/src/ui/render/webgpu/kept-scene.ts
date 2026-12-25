@@ -43,7 +43,7 @@ fn frames(tile: vec2i) -> u32 { let at = vec2u(clamp(tile, vec2i(0), vec2i(round
   let every = min(own.every, around * 2u);
   var now = round.kept == 0u || ((round.count + at.x * 3u + at.y * 5u) & (every - 1u)) == 0u || own.paint != paintUnder(at);
   // A strike comes from one frame to the next.
-  for (var i = 0; i < ${MOST_FLASHES} && !now; i++) { now = its.flash[i].w > 0. && distance((vec2f(tile) + .5) * ${SIDE}., its.flash[i].xy) < its.flash[i].z * 1.6; }
+  for (var i = 0; i < ${MOST_FLASHES} && !now; i++) { now = its.flash[i].w > 0. && distance((vec2f(tile) + .5) * ${SIDE}. * frame.grain, its.flash[i].xy) < its.flash[i].z * 1.6; }
   if (!now) { return; }
   let place = atomicAdd(&due.many, 1u);
   due.tiles[place] = id.x;
@@ -70,7 +70,7 @@ var<workgroup> fresh: array<u32, ${SIDE * SIDE}>;
   let place = group.y * ${ROW}u + group.x;
   if (place >= due.many) { return; }
   let tile = due.tiles[place]; let at = vec2u(tile % round.tiles.x, tile / round.tiles.x); let pixel = at * ${SIDE}u + spot.xy;
-  let color = scenery((vec2f(pixel) + .5) / frame.pixels); let seen = vec2f(dot(color, LUMA), .5 + (color.r - color.b) * .5);
+  let color = scenery((vec2f(pixel) + .5) * frame.grain / frame.pixels); let seen = vec2f(dot(color, LUMA), .5 + (color.r - color.b) * .5);
   let known = tile * ${(SIDE * SIDE) / REMEMBERED}u; let last_ = unpack4x8unorm(before[known + index / ${REMEMBERED}u]);
   let moved = abs(seen - select(last_.xy, last_.zw, index % ${REMEMBERED}u == 1u)) * 255.;
   atomicOr(&found, (1u << min(u32(max(moved.x, moved.y) + .5), 15u)) | (waits << 16u));
@@ -94,7 +94,7 @@ const SHOWN = `
 ${HEAD}
 @group(3) @binding(1) var kept: texture_2d<f32>;
 @vertex fn vertex(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f { return vec4f(vec2f(vec2u((index << 1u) & 2u, index & 2u)) * 2. - 1., 0., 1.); }
-@fragment fn fragment(@builtin(position) position: vec4f) -> @location(0) vec4f { return textureLoad(kept, vec2u(pixelOf(position)), 0); }
+@fragment fn fragment(@builtin(position) position: vec4f) -> @location(0) vec4f { return textureLoad(kept, vec2u(pixelOf(position) / frame.grain), 0); }
 `;
 
 /**

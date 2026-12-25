@@ -20,6 +20,45 @@ export type Look = Size & Readonly<{
   on(spot: Point): Point;
 }>;
 
+/** What stands on the map for a location, in CSS pixels on the stage from its north-west corner: the mark of a place with its name beside it, or the name of a land. */
+export type Sign = Readonly<{
+  id: string;
+  /** Whether it is a land, which has a name alone, and for a place whether the lore says where it lies, or only the painting does. */
+  land: boolean;
+  recorded: boolean;
+  x: number;
+  y: number;
+  /** The label around its name, how many times as large that is drawn, and how much of it shows. */
+  width: number;
+  height: number;
+  scale: number;
+  opacity: number;
+  /** How far the middle of the name stands from the mark, and on which side: 1 is the east. */
+  offset: number;
+  side: number;
+  /** Whether it is on the stage at all, whether its name shows, and whether another name lies over its mark. */
+  present: boolean;
+  named: boolean;
+  covered: boolean;
+  /** Whether it can be chosen, is chosen, and is what the reader points at. */
+  open: boolean;
+  chosen: boolean;
+  pointed: boolean;
+}>;
+
+/** What the signs of a moment go by. */
+export type Signage = Readonly<{
+  signs: readonly Sign[];
+  /** How far the marks have come out of the lights that the painting has for them from afar, from 0 to 1, or below 0 while only the chosen one is a mark. */
+  grown: number;
+  /** Whether the stage is a minimap. */
+  mini: boolean;
+  /** Whether a phone's small marks are asked for. */
+  small: boolean;
+  /** The location that an inscription tells, whether along the bottom of the stage, whether the reader is so close that its distances would only cross the painting, and whether its land is out of sight. */
+  told: Readonly<{ id: string; below: boolean; close: boolean; away: boolean }> | null;
+}>;
+
 /** One moment of the map. */
 export type Moment = Readonly<{
   now: number;
@@ -33,6 +72,11 @@ export type Moment = Readonly<{
   pointed: string | null;
   /** The chosen places, which keep their marks where all others are lights. */
   chosen: ReadonlySet<string>;
+  /** The size of the stage in CSS pixels. The canvas may be larger while that is on its way to another size; their south-east corners meet. */
+  stage: Readonly<{ width: number; height: number }>;
+  signage: Signage;
+  /** Whether the camera moves, or did just now. */
+  moving: boolean;
   /** Whether the camera is on a flight, and what it shows is only passed by. */
   passing: boolean;
 }>;

@@ -7,6 +7,23 @@ export const TURN = Math.PI * 2;
 export const clamp = (value: number, low = 0, high = 1) => Math.max(low, Math.min(high, value));
 export const smooth = (value: number) => { const t = clamp(value); return t * t * (3 - 2 * t); };
 
+export type Ease = (share: number) => number;
+/** The easing that a stylesheet calls `cubic-bezier`. */
+export function bezier(x1: number, y1: number, x2: number, y2: number): Ease {
+  const along = (first: number, second: number, t: number) => ((1 + 3 * first - 3 * second) * t + 3 * second - 6 * first) * t * t + 3 * first * t;
+  return (share) => {
+    if (share <= 0 || share >= 1) return clamp(share);
+    let [low, high] = [0, 1];
+    // Each step halves what is left, down to less than a canvas can show.
+    for (let step = 0; step < 18; step += 1) {
+      const middle = (low + high) / 2;
+      if (along(x1, x2, middle) < share) low = middle;
+      else high = middle;
+    }
+    return along(y1, y2, low);
+  };
+}
+
 /** A number from 0 to 1 that follows from its keys, evenly spread and without order. */
 export function chance(...keys: readonly number[]): number {
   let hash = 0x9e3779b9;

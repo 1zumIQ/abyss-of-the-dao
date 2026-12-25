@@ -1,12 +1,11 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
-import * as Effect from 'effect/Effect';
 import { TILE_PIXELS, type Keeping, type Picture } from '../art/index';
-import type { Device, Texture } from './device';
+import { createDecoding } from './decoding';
+import type { Device, Loading, Texture } from './device';
 import type { Moment, Size } from './look';
 
 /** Pictures that are on their way or wait for the graphics card, each of which takes as much memory as it has pixels. */
 const LOADING = 10;
-const UPLOADS_PER_FRAME = 2;
 const RETRY_MS = 5000;
 /** Tiles for each time that one would fill the canvas, and beyond those, whose graphics memory all pictures share. */
 const [TILES, SPARE_TILES] = [8, 14];
@@ -25,23 +24,20 @@ const suffices = (kept: Kept | undefined, { width = 0 }: Picture) => kept !== un
 export type Pictures = Readonly<{
   /** Asks for the pictures a frame needs, the most urgent first, and gives up on those it no longer does. */
   want(wanted: readonly Picture[], now: number): void;
-  /** Takes a few that have arrived to the graphics card, and drops those that have not been shown for longest. */
-  take(size: Size, moment: Moment): void;
+  /** Takes those that have arrived to the graphics card, as far as so many steps go, and drops those that have not been shown for longest. Tells whether steps are left. */
+  take(size: Size, moment: Moment, steps: number): boolean;
   /** One to show now, if it is there. */
   show(picture: Picture, now: number): Loaded | undefined;
   /** Whether a picture is there as large as it is asked for, or could not be loaded. */
   answered(picture: Picture): boolean;
 }>;
 
-const decode = ({ url, width }: Picture) => Effect.tryPromise(async (signal) => (
-  createImageBitmap(await (await fetch(url, { signal })).blob(), { premultiplyAlpha: 'premultiply', colorSpaceConversion: 'none', ...(width && { resizeWidth: width, resizeQuality: 'medium' }) })
-));
-
 /** Loads the pictures of the map, and keeps as many as the canvas can use. */
 export function createPictures(device: Device, life: Lifetime): Pictures {
   const loaded = new Map<string, Kept>();
   const loading = new Map<string, Lifetime>();
-  const arrived = new Map<string, Readonly<{ bitmap: ImageBitmap; keeping: Keeping }>>();
+  const decode = createDecoding(life);
+  const arrived = new Map<string, Readonly<{ bitmap: ImageBitmap; keeping: Keeping; steps: Loading }>>();
   /** When a picture failed to load; it is asked for again later. */
   const failed = new Map<string, number>();
   life.defer(() => { for (const { bitmap } of arrived.values()) bitmap.close(); });
@@ -64,32 +60,38 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
           loading.delete(key);
           // A tile that cannot load leaves the coarser one in view, and anything else only stands still.
           if (outcome.kind === 'failed') failed.set(key, now);
-          else arrived.set(key, { bitmap: outcome.value, keeping });
+          else arrived.set(key, { bitmap: outcome.value, keeping, steps: device.texture(outcome.value, keeping) });
           request.close();
         });
       }
     },
-    take({ width, height }, { now, clock }) {
-      if (!device.ready()) return;
-      for (const [key, { bitmap, keeping }] of [...arrived].slice(0, UPLOADS_PER_FRAME)) {
+    take({ width, height }, { now, clock }, steps) {
+      if (!device.ready()) return false;
+      let left = steps;
+      for (const [key, { bitmap, keeping, steps: loading }] of arrived) {
+        let step = loading.next();
+        for (left -= 1; !step.done && left > 0; left -= 1) step = loading.next();
+        if (!step.done) return false;
         const [before, { width: across, height: down }] = [loaded.get(key), bitmap];
         // A larger one takes the place of the smaller, and nothing comes in anew.
-        loaded.set(key, { since: now, clock, ...before, texture: device.texture(bitmap, keeping), width: across, bytes: across * down * device.bytes[keeping] * LEVELS, used: now });
+        loaded.set(key, { since: now, clock, ...before, texture: step.value, width: across, bytes: across * down * device.bytes[keeping] * LEVELS, used: now });
         before?.texture.release();
         arrived.delete(key);
         bitmap.close();
+        if (left <= 0) break;
       }
       const room = (Math.ceil((width * height) / TILE_PIXELS ** 2) * TILES + SPARE_TILES) * TILE_PIXELS ** 2 * device.bytes.packed * LEVELS;
       let held = 0;
       for (const { bytes } of loaded.values()) held += bytes;
-      if (held <= room) return;
+      if (held <= room) return left > 0;
       const oldest = [...loaded].filter(([, { used }]) => used < now - KEEP_MS).sort(([, a], [, b]) => a.used - b.used);
       for (const [key, { texture, bytes }] of oldest) {
-        if (held <= room) return;
+        if (held <= room) break;
         texture.release();
         loaded.delete(key);
         held -= bytes;
       }
+      return left > 0;
     },
     show({ key }, now) {
       const picture = loaded.get(key);

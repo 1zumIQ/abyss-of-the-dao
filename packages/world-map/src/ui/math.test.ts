@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chance, clamp, wander } from './math';
+import { bezier, chance, clamp, wander } from './math';
 
 describe('clamp', () => {
   it('gives the lower bound where the two leave no room', () => {
@@ -22,5 +22,17 @@ describe('wander', () => {
     expect(Math.max(...film)).toBeLessThanOrEqual(1);
     for (const [moment, value] of film.slice(1).entries()) expect(Math.abs(value - film[moment])).toBeLessThan(0.08);
     expect(new Set(Array.from({ length: 20 }, (_, beat) => wander(beat, 7).toFixed(6))).size).toBe(20);
+  });
+});
+
+describe('bezier', () => {
+  it('goes evenly along a straight line', () => {
+    const even = bezier(0.25, 0.25, 0.75, 0.75);
+    for (const share of [0, 0.1, 0.5, 0.9, 1]) expect(even(share)).toBeCloseTo(share, 3);
+  });
+
+  it('knows the halfway points that browsers give for their own easings', () => {
+    expect(bezier(0.25, 0.1, 0.25, 1)(0.5)).toBeCloseTo(0.8024, 3);
+    expect(bezier(0.42, 0, 1, 1)(0.5)).toBeCloseTo(0.3154, 3);
   });
 });

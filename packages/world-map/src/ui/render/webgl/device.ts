@@ -1,5 +1,5 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
-import type { Device, Graphics, Mesh, RecordedDraw, Rows, Stream, Texture } from '../device';
+import { sideOf, STRIP, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Shares, type Stream, type Texture } from '../device';
 import { FRAME_PLACES, lengthOf, PIPELINES, PLACES, ROWS, TARGETS, type Pipeline, type Places, type Plane, type PlaneName, type TargetName } from '../pipelines';
 import { DRAW_BLOCK, FRAME_BLOCK, program, UNITS, type Program } from './program';
 import { SHADERS } from './shaders.generated';
@@ -7,6 +7,8 @@ import { SHADERS } from './shaders.generated';
 type Buffer = Readonly<{ buffer: WebGLBuffer; stride: number; /** Rows it holds, or nothing where every draw brings them. */ rows?: number }>;
 type Made = Readonly<{ array: WebGLVertexArrayObject; vertices: Buffer; instances?: Buffer }>;
 type Target = Readonly<{ frame: WebGLFramebuffer; planes: readonly (Plane & Readonly<{ texture: WebGLTexture }>)[] }>;
+/** All that the painting is made on at one size. */
+type Easel = Readonly<{ pixels: readonly number[]; targets: ReadonlyMap<TargetName, Target>; /** What its planes hold. */ textures: ReadonlyMap<Texture, WebGLTexture>; /** Whether it has fewer pixels than the canvas. */ small: boolean }>;
 
 const BYTES = Float32Array.BYTES_PER_ELEMENT;
 /** More levels than any picture has. */
@@ -21,7 +23,7 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
     grey: [gl.R8, gl.RED, gl.UNSIGNED_BYTE],
     fine: finer ? [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT] : [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE],
   } as const;
-  const [textures, meshes, targets] = [new WeakMap<Texture, WebGLTexture>(), new WeakMap<Mesh, Made>(), new Map<TargetName, Target>()];
+  const [textures, meshes] = [new WeakMap<Texture, WebGLTexture>(), new WeakMap<Mesh, Made>()];
   /** What each unit holds. */
   const bound: (WebGLTexture | undefined)[] = [];
   const uniforms = gl.createBuffer();
@@ -38,6 +40,10 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
     bind(texture);
     gl.activeTexture(gl.TEXTURE0);
   }
+  function forget(texture: WebGLTexture) {
+    gl.deleteTexture(texture);
+    for (const [unit, held] of bound.entries()) if (held === texture) bound[unit] = undefined;
+  }
   /** A texture that is soft at every size down to so many levels. It ends at its edges, but for the grain, which repeats. */
   function textureOf(levels: number): readonly [Texture, WebGLTexture] {
     const made = gl.createTexture();
@@ -46,10 +52,7 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, levels > 0 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, levels);
-    const texture: Texture = { release() {
-      gl.deleteTexture(made);
-      for (const [unit, held] of bound.entries()) if (held === made) bound[unit] = undefined;
-    } };
+    const texture: Texture = { release() { forget(made); } };
     textures.set(texture, made);
     return [texture, made];
   }
@@ -57,13 +60,40 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
   gl.samplerParameteri(tiled, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.bindSampler(UNITS.get('grainMap') ?? 0, tiled);
 
-  const planes = Object.fromEntries((Object.keys(TARGETS) as TargetName[]).flatMap((name) => {
-    if (name === 'canvas') return [];
-    const made = Object.entries<Plane>(TARGETS[name].planes).map(([plane, kind]) => ({ plane, kind, texture: textureOf(kind.levels ?? 0) }));
-    targets.set(name, { frame: gl.createFramebuffer(), planes: made.map(({ kind, texture: [, texture] }) => ({ ...kind, texture })) });
-    return made.map(({ plane, texture: [texture] }) => [plane, texture]);
-  })) as Record<PlaneName, Texture>;
-  const sizeOf = (name: TargetName) => [gl.canvas.width, gl.canvas.height].map((side) => Math.ceil(side * TARGETS[name].scale));
+  const planes = Object.fromEntries((Object.keys(TARGETS) as TargetName[]).flatMap((name) => Object.keys(TARGETS[name].planes).map((plane) => [plane, { release() {} }]))) as Record<PlaneName, Texture>;
+  let easels: Readonly<Record<keyof Shares, Easel>> | undefined;
+  const sizeOn = ({ pixels }: Pick<Easel, 'pixels'>, name: TargetName) => pixels.map((side) => sideOf(side, TARGETS[name].scale));
+
+  function easelOf(share: number): Easel {
+    const pixels = [gl.canvas.width, gl.canvas.height].map((side) => sideOf(side, share));
+    const small = share < 1;
+    const held = new Map<Texture, WebGLTexture>();
+    const targets = new Map((Object.keys(TARGETS) as TargetName[]).flatMap((name): [TargetName, Target][] => {
+      // The painting is finished on a picture of its own if it has to be enlarged.
+      const pictures: readonly (readonly [string, Plane])[] = name === 'canvas' && small ? [['small', { format: 'colour', clear: [0, 0, 0, 1] }]] : Object.entries<Plane>(TARGETS[name].planes);
+      if (pictures.length === 0) return [];
+      const [across, up] = sizeOn({ pixels }, name);
+      const frame = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+      const made = pictures.map(([plane, kind], index) => {
+        const [, texture] = textureOf(kind.levels ?? 0);
+        const [stored, channels, type] = formats[kind.format];
+        gl.texImage2D(gl.TEXTURE_2D, 0, stored, across, up, 0, channels, type, null);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + index, gl.TEXTURE_2D, texture, 0);
+        if (plane in planes) held.set(planes[plane as PlaneName], texture);
+        return { ...kind, texture };
+      });
+      gl.drawBuffers(made.map((_, index) => gl.COLOR_ATTACHMENT0 + index));
+      return [[name, { frame, planes: made }]];
+    }));
+    return { pixels, targets, textures: held, small };
+  }
+  function discard({ targets }: Easel) {
+    for (const { frame, planes: made } of targets.values()) {
+      gl.deleteFramebuffer(frame);
+      for (const { texture } of made) forget(texture);
+    }
+  }
 
   /** Lays the attributes of a buffer down after those that are there already, for each vertex or for each instance. */
   function bufferOf({ row, data }: Rows, first: number, divisor: number): Buffer {
@@ -98,30 +128,33 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
     software,
     alignment: Number(gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT)),
     planes,
-    resize(width, height) {
-      [gl.canvas.width, gl.canvas.height] = [width, height];
-      for (const [name, { frame, planes: made }] of targets) {
-        const [across, up] = sizeOf(name);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
-        for (const [index, { texture, format }] of made.entries()) {
-          const [stored, channels, type] = formats[format];
-          hold(texture);
-          gl.texImage2D(gl.TEXTURE_2D, 0, stored, across, up, 0, channels, type, null);
-          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + index, gl.TEXTURE_2D, texture, 0);
-        }
-        gl.drawBuffers(made.map((_, index) => gl.COLOR_ATTACHMENT0 + index));
-      }
+    resize(width, height, { resting, moving }) {
+      // Even the same size would empty the canvas and make it anew.
+      if (gl.canvas.width !== width || gl.canvas.height !== height) [gl.canvas.width, gl.canvas.height] = [width, height];
+      for (const easel of new Set(Object.values(easels ?? {}))) discard(easel);
+      const easel = easelOf(resting);
+      easels = { resting: easel, moving: moving === resting ? easel : easelOf(moving) };
     },
     // Every one is asked, or the driver would be asked for the second only after the first.
     ready: (...pipelines) => pipelines.map((name) => programs[name].ready()).every(Boolean),
     bytes: { exact: 4, packed: 4, apart: 4, grey: 1 },
-    texture(source, keeping = 'exact') {
-      const [texture] = textureOf(ALL_LEVELS);
+    *texture(source, keeping = 'exact') {
+      const [texture, made] = textureOf(ALL_LEVELS);
       const { width, height } = source;
       const [stored, channels, type] = formats[keeping === 'grey' ? 'grey' : 'colour'];
       gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(width, height))) + 1, stored, width, height);
       if ('data' in source) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, channels, type, source.data);
-      else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, channels, type, source);
+      else {
+        for (let y = 0; y < height; y += STRIP) {
+          // Another step may have taken up another texture.
+          hold(made);
+          gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, width, Math.min(STRIP, height - y), channels, type, source);
+          gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+          yield;
+        }
+        hold(made);
+      }
       gl.generateMipmap(gl.TEXTURE_2D);
       return texture;
     },
@@ -132,17 +165,27 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
       meshes.set(mesh, { array, vertices: bufferOf(vertices, 0, 0), instances: instances && bufferOf(instances, ROWS[vertices.row].length, 1) });
       return mesh;
     },
-    submit({ numbers, streams, areas, passes }) {
+    submit({ numbers, streams, areas, pace, seen: [across, up], passes }) {
+      const easel = easels?.[pace];
+      if (!easel) return;
       gl.bindBuffer(gl.UNIFORM_BUFFER, uniforms);
       gl.bufferData(gl.UNIFORM_BUFFER, numbers, gl.STREAM_DRAW);
       bindNumbers(FRAME_BLOCK, 0, FRAME_PLACES);
+      gl.enable(gl.SCISSOR_TEST);
       for (const { on, rests, through, moves, resting } of passes) {
         // What was painted for the last frame is still there.
         if (resting && areas === 0) continue;
-        const { frame = null, planes: painted = [] } = targets.get(on) ?? {};
-        const [width, height] = sizeOf(on);
+        const { frame = null, planes: painted = [] } = easel.targets.get(on) ?? {};
+        const [width, height] = on === 'signs' ? [gl.canvas.width, gl.canvas.height] : sizeOn(easel, on);
         gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
         gl.viewport(0, 0, width, height);
+        const [wide, high] = [Math.ceil(width * across), Math.ceil(height * up)];
+        gl.scissor(width - wide, 0, wide, high);
+        if (on === 'signs' && easel.small) {
+          const [east, north] = easel.pixels;
+          gl.bindFramebuffer(gl.READ_FRAMEBUFFER, easel.targets.get('canvas')?.frame ?? null);
+          gl.blitFramebuffer(0, 0, east, north, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+        }
         if (!resting) for (const [index, { clear }] of painted.entries()) gl.clearBufferfv(gl.COLOR, index, clear);
         const draw = ({ pipeline: name, mesh, textures: read, numbers: from, count }: RecordedDraw, stream?: Stream) => {
           const [pipeline, made, places] = [programs[name], meshes.get(mesh), PLACES[name]];
@@ -152,7 +195,7 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
           pipeline.use();
           if (places.length > 0) bindNumbers(DRAW_BLOCK, from, places);
           for (const [index, texture] of read.entries()) {
-            const [unit, held] = [UNITS.get(PIPELINES[name].textures[index]), textures.get(texture)];
+            const [unit, held] = [UNITS.get(PIPELINES[name].textures[index]), easel.textures.get(texture) ?? textures.get(texture)];
             if (unit !== undefined && held) bind(held, unit);
           }
           gl.bindVertexArray(array);

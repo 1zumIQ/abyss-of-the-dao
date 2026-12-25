@@ -43,3 +43,7 @@ export const SHAPES = {
  * with the number of squares sends them to and fro over the block.
  */
 export const GLINTS = { square: 30, block: 4, stride: 7, round: 17 };
+
+/** How far the label of a name and its shadow reach beyond it, in CSS pixels; how round its corners are, and how wide the sheen is that passes over it. */
+export const NAME_ROOM = 30;
+export const LABEL = { corner: 6, sheen: 80 } as const;

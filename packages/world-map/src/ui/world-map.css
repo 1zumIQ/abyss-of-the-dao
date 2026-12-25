@@ -11,10 +11,8 @@
   --map-accent: #e4c878;
   --map-accent-ink: #15110a;
   --map-motion: 600ms cubic-bezier(0.3, 0.05, 0.2, 1);
-  /* What keeps plain lettering legible on the painting, the finer names of places, and the rim and the shadow of a label. */
+  /* What keeps plain lettering legible on the painting. */
   --map-legible: 0 0 3px #05080f, 0 1px 6px #05080f;
-  --map-lettering: 0 0 2px #05080f, 0 0 4px #05080f, 0 1px 6px #05080f, 0 0 12px rgb(5 8 15 / 0.7);
-  --map-label: 0 0 0 1px rgb(247 240 222 / 0.18), 0 0.375rem 1rem -0.25rem #000;
   position: fixed; z-index: 50; right: 1rem; bottom: 1rem; width: min(24rem, calc(100vw - 2rem)); height: 19rem; overflow: hidden; border-radius: 1.25rem; background: #0a121b; color: var(--map-cream);
   box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55), 0 0.5rem 1.25rem -0.25rem rgb(0 0 0 / 0.35), 0 2.25rem 4rem -1rem rgb(0 0 0 / 0.6);
   transition: width var(--map-motion), height var(--map-motion), right var(--map-motion), bottom var(--map-motion), border-radius var(--map-motion), box-shadow 260ms var(--ease-out);
@@ -47,66 +45,40 @@
 .c-world-map__stage[data-ready] { background-color: #070c14; }
 .c-world-map__stage[data-over] { cursor: pointer; }
 .c-world-map__stage:active { cursor: grabbing; }
-.c-world-map__stage canvas { position: absolute; top: 0; left: 0; opacity: 0; transition: opacity 900ms var(--ease-out); }
+/* The canvas has the size the map gives it, whose south-east corner stays with the stage's while that grows. The scene scales it to the page's pixels. */
+.c-world-map__stage canvas { position: absolute; right: 0; bottom: 0; max-width: none; opacity: 0; transform-origin: 100% 100%; transition: opacity 420ms var(--ease-out); }
 .c-world-map__stage[data-ready] canvas { opacity: 1; }
-.c-world-map__opening { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--font-serif); letter-spacing: 0.2em; text-shadow: var(--map-legible); }
-/* The picture grows quiet under the inscription. */
-.c-world-map__scrim { position: absolute; inset: 0 auto 0 0; width: min(58.9rem, 100%); background: linear-gradient(to right, rgb(5 8 15 / 0.76), rgb(5 8 15 / 0.74) 25%, rgb(5 8 15 / 0.57) 50%, rgb(5 8 15 / 0.22) 75%, transparent); opacity: 0; pointer-events: none; transition: opacity 520ms var(--ease-out); }
-.c-world-map:not([data-away]) .c-world-map__scrim[data-shown] { opacity: 1; }
-.c-world-map__lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; fill: none; stroke: #ecd28c; stroke-width: 1.4; transition: opacity var(--duration-slow) var(--ease-out); }
-/* Close to a place the lines would only cross the painting. */
-.c-world-map__stage[data-close] .c-world-map__lines { opacity: 0; }
-.c-world-map__lines > * { vector-effect: non-scaling-stroke; stroke-dasharray: 7 5; animation: c-world-map-appear 500ms var(--ease-out) both; }
 
-/* The scene moves these with transforms; nothing here may set one. */
-.c-world-map__land, .c-world-map__mark { position: absolute; top: 0; left: 0; color: inherit; will-change: transform; }
-.c-world-map__stage:not([data-ready]) :is(.c-world-map__land, .c-world-map__mark), :is(.c-world-map__land, .c-world-map__mark)[data-away] { visibility: hidden; }
-.c-world-map :is(.c-world-map__land, .c-world-map__mark)[aria-disabled='true'] { cursor: inherit; }
-.c-world-map__land { padding: 0.25rem 0.5rem; white-space: nowrap; text-shadow: 0 0 2px #05080f, 0 0 5px #05080f, 0 1px 4px #05080f, 0 0 16px rgb(5 8 15 / 0.9); }
-/* Its own size measures how far the scene may shrink it. */
-.c-world-map__land { font-size: 0.875rem; letter-spacing: 0.12em; transition: font-size var(--map-motion), letter-spacing var(--map-motion); }
-.c-world-map__land strong { display: block; font: 600 1em / 1.3 var(--font-serif); }
+/* While the map loads a compass turns over the darkened strip of the painting, and opens up once there is something to see. Only transforms and
+   opacities change, so it goes on evenly whatever the page is busy with. */
+.c-world-map__opening { position: absolute; z-index: 30; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1.375rem; background: rgb(6 10 17 / 0.78); pointer-events: none; animation: c-world-map-appear 420ms var(--ease-out); transition: opacity 640ms ease-in-out; }
+.c-world-map__opening p { min-height: 1.4em; font: 500 0.875rem / 1.4 var(--font-serif); letter-spacing: 0.36em; text-indent: 0.36em; color: rgb(247 240 222 / 0.82); animation: c-world-map-breathe 3.6s ease-in-out infinite; }
+.c-world-map__compass { position: relative; width: 4.5rem; aspect-ratio: 1; transition: scale 900ms cubic-bezier(0.3, 0, 0.2, 1); }
+.c-world-map__compass i { position: absolute; border-radius: 50%; will-change: transform; }
+/* The graduated ring, the hand of light that goes round inside it, and the mark of a place in the middle. */
+.c-world-map__compass i:nth-child(1) { inset: 0; background: repeating-conic-gradient(from -0.35deg, rgb(243 220 157 / 0.62) 0 0.7deg, transparent 0.7deg 7.5deg); mask: radial-gradient(closest-side, transparent calc(100% - 5px), #000 calc(100% - 4.5px) calc(100% - 0.5px), transparent); animation: c-world-map-turn 48s linear infinite reverse; }
+.c-world-map__compass i:nth-child(2) { inset: 0.625rem; background: conic-gradient(transparent 25%, rgb(243 220 157 / 0.9)); mask: radial-gradient(closest-side, transparent calc(100% - 1.75px), #000 calc(100% - 1.25px) calc(100% - 0.5px), transparent); animation: c-world-map-turn 3.6s cubic-bezier(0.45, 0.2, 0.55, 0.8) infinite; }
+.c-world-map__compass i:nth-child(3) { inset: calc(50% - 4px); border-radius: 0; rotate: 45deg; background: #f3dc9d; animation: c-world-map-breathe 3.6s ease-in-out infinite; }
+.c-world-map[data-size='full'] .c-world-map__compass { width: 6rem; }
+.c-world-map[data-size='full'] .c-world-map__opening p { font-size: 1rem; }
+.c-world-map__opening[data-ready] { opacity: 0; }
+.c-world-map__opening[data-ready] .c-world-map__compass { scale: 1.7; }
+
+/* The map draws its marks and names itself. These buttons lie unseen on them for the keyboard and for readers who hear the page; their
+   letters are the ones that it writes its names with. The scene moves them with transforms; nothing here may set one. */
+.c-world-map__land, .c-world-map__mark { position: absolute; top: 0; left: 0; color: transparent; }
+.c-world-map .c-world-map__land, .c-world-map .c-world-map__mark { cursor: inherit; }
+.c-world-map__land[data-away], .c-world-map__mark[data-away] { visibility: hidden; }
+.c-world-map__land { padding: 0.25rem 0.5rem; translate: -50% -50%; white-space: nowrap; font: 600 0.875rem / 1.3 var(--font-serif); letter-spacing: 0.12em; }
 .c-world-map[data-size='full'] .c-world-map__land { font-size: 1.5rem; letter-spacing: 0.24em; }
-/* `data-pointed` marks what the reader points at, be it the mark, the name or the place itself in the picture. A touch points only at what it cannot choose. */
-.c-world-map__land:not([aria-disabled='true'])[data-pointed] strong, .c-world-map__land:focus-visible strong, .c-world-map__land[aria-pressed='true'] { color: var(--map-gold); }
-.c-world-map__land[aria-disabled='true']:is([data-pointed], :focus-visible) { z-index: 30; }
-
-/* A land's name opens softly from its middle. */
-.c-world-map__land strong { clip-path: inset(-2rem); transition: clip-path 420ms cubic-bezier(0.25, 0.75, 0.3, 1), opacity 260ms ease-out, color 320ms var(--ease-out); }
-.c-world-map__land[data-nameless] { pointer-events: none; }
-.c-world-map__land[data-nameless] strong { clip-path: inset(-2rem 50%); }
-
-.c-world-map__mark { z-index: 10; width: 1rem; height: 1rem; margin: -0.5rem 0 0 -0.5rem; transition: opacity 320ms var(--ease-out), visibility 320ms; }
-.c-world-map__mark[data-away] { opacity: 0; }
-.c-world-map__mark[data-nameless] { z-index: 5; }
-.c-world-map__mark::before { content: ''; position: absolute; top: calc(50% - 4.5px); left: calc(50% - 4.5px); width: 9px; height: 9px; rotate: 45deg; background: #f0e3bf; box-shadow: 0 0 0 1.5px #0a0f17, 1px 1px 5px 1px rgb(0 0 0 / 0.6); scale: calc(0.45 + 0.55 * var(--grown)); transition: scale 320ms var(--ease-spring), opacity 320ms var(--ease-out), background-color 160ms var(--ease-out); }
-/* From afar the painting has a light for each place, and only the chosen one keeps its mark. Coming closer, the light draws together
-   into a point, out of which the mark grows (`--grown`). */
-.c-world-map__stage[data-lights] .c-world-map__mark:not([aria-pressed='true'])::before { visibility: hidden; }
-/* A hollow mark stands where the painting puts a place, not where the lore does. */
-.c-world-map__mark[data-unrecorded]:not([aria-pressed='true'])::before { border: 1.5px solid #f0e3bf; background: #0b0f18; }
-/* A place without its name is a quiet point, and grows into its mark once the map is close enough. */
-.c-world-map__mark[data-nameless]:not([data-pointed], :focus-visible)::before { scale: 0.45; border: 0; background: #f7f0de; box-shadow: 0 0 0 1.5px rgb(10 15 23 / 0.45); opacity: 0.85; }
-.c-world-map__mark[data-covered]:not([data-pointed], :focus-visible) { opacity: 0; pointer-events: none; }
-.c-world-map__mark [data-name] { position: absolute; top: 50%; left: 50%; translate: calc(-50% + var(--dx)) -50%; padding: 0.125rem 0.375rem; border-radius: 0.375rem; white-space: nowrap; font: 500 0.8125rem / 1.4 var(--font-serif); letter-spacing: 0.04em; text-shadow: var(--map-lettering); transition: opacity 80ms ease-out, translate 220ms var(--ease-out), background-color 160ms ease-out, box-shadow 160ms ease-out; }
-/* A place's name is written away from its mark, with a soft edge. Over the label of a pointed one passes a sheen that is felt more than seen.
-   `--side` says on which side of the mark it stands: 1 is the right. The mask reaches beyond the name for the sake of its shadow, and is there
-   only while the name appears. */
-.c-world-map__mark:not([data-nameless]) [data-name] { animation: c-world-map-write 300ms cubic-bezier(0.3, 0.4, 0.3, 1); }
-.c-world-map__mark [data-name]::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, transparent, rgb(243 220 157 / 0.14), transparent) no-repeat; background-size: 5rem 100%; opacity: 0; pointer-events: none; }
-.c-world-map__mark:not([data-nameless]):is([data-pointed], :focus-visible) [data-name]::after { animation: c-world-map-sheen 640ms cubic-bezier(0.35, 0, 0.35, 1) 60ms; }
-/* `data-nameless` hides a name, a place's as a land's: where nobody lives and nobody points, or where it finds no room. It only fades when it goes. */
-.c-world-map__land[data-nameless] strong, .c-world-map__mark[data-nameless] [data-name] { opacity: 0; pointer-events: none; transition: opacity 180ms ease-out, clip-path 0s 180ms, background-color 180ms ease-in, box-shadow 180ms ease-in; }
+.c-world-map__mark { width: 1rem; height: 1rem; margin: -0.5rem 0 0 -0.5rem; }
+.c-world-map__mark [data-name] { position: absolute; top: 50%; left: 50%; translate: calc(-50% + var(--dx, 0px)) -50%; padding: 0.125rem 0.375rem; white-space: nowrap; font: 500 0.8125rem / 1.4 var(--font-serif); letter-spacing: 0.04em; }
 .c-world-map[data-size='full'] .c-world-map__mark [data-name] { font-size: 0.9375rem; }
-.c-world-map__mark[aria-disabled='true']:not([data-pointed], :focus-visible)::before { opacity: 0.5; }
-.c-world-map__mark:is([data-pointed], :focus-visible, [aria-pressed='true']) { z-index: 30; }
-.c-world-map__mark:is([data-pointed], :focus-visible)::before { scale: 1.45; }
-.c-world-map__mark:not([aria-pressed='true']):is([data-pointed], :focus-visible) [data-name] { background: var(--map-ink); box-shadow: var(--map-label); text-shadow: none; }
-.c-world-map__mark[aria-pressed='true']::before { scale: 1.6; background: var(--map-accent); box-shadow: 0 0 0 1.25px #0a0f17, 0 0 0 2.25px var(--map-gold); }
-.c-world-map__mark[aria-pressed='true'] [data-name] { background: var(--map-accent); box-shadow: var(--map-label); color: var(--map-accent-ink); font-weight: 700; text-shadow: none; }
-/* The inscription already names the place, so its mark on the map is only the mark, ringed. */
-.c-world-map[data-size='full'] .c-world-map__mark[aria-pressed='true']::before { scale: 1.5; box-shadow: 0 0 0 1px #0a0f17, 0 0 6px 2px rgb(5 8 15 / 0.7); outline: 1px solid var(--map-gold); outline-offset: 4px; }
-.c-world-map[data-size='full'] .c-world-map__mark[aria-pressed='true'] [data-name] { background: transparent; box-shadow: none; color: var(--map-gold); text-shadow: var(--map-lettering); }
+/* Where there are no graphics they are all that shows, on a dark ground. */
+.c-world-map__stage[data-bare] :is(.c-world-map__land, .c-world-map__mark) { color: inherit; text-shadow: var(--map-legible); }
+.c-world-map__stage[data-bare] .c-world-map__mark::before { content: ''; position: absolute; inset: 0.25rem; rotate: 45deg; background: #f0e3bf; }
+.c-world-map__stage[data-bare] :is(.c-world-map__land, .c-world-map__mark)[aria-pressed='true'] { color: var(--map-gold); }
+.c-world-map__stage[data-bare] :is(.c-world-map__land[data-nameless], .c-world-map__mark[data-nameless] [data-name]) { opacity: 0; }
 
 /* Controls lie on the picture: near-black ink, a fine rim and their own shadow keep them apart from it. */
 .c-world-map__tools { position: absolute; z-index: 40; right: 0.75rem; display: flex; align-items: center; padding: 0.1875rem; border-radius: 0.75rem; background: var(--map-ink); box-shadow: 0 0 0 1px rgb(247 240 222 / 0.16), 0 0.125rem 0.375rem rgb(0 0 0 / 0.4), 0 0.75rem 1.5rem -0.375rem rgb(0 0 0 / 0.7); animation: c-world-map-appear 320ms var(--ease-out) 180ms backwards; transition: opacity 220ms var(--ease-out), inset var(--map-motion), padding var(--map-motion), border-radius var(--map-motion); }
@@ -164,22 +136,13 @@
 .c-world-map__tale-actions .c-world-map__deselect:hover { border-color: rgb(247 240 222 / 0.4); color: var(--map-cream); }
 
 @keyframes c-world-map-appear { from { opacity: 0; } }
-@keyframes c-world-map-write {
-  from, to { mask-image: linear-gradient(calc(90deg * var(--side)), #000 calc(50% - 1.25rem), transparent calc(50% + 0.75rem)); mask-clip: no-clip; mask-repeat: no-repeat; mask-size: calc(200% + 8rem) calc(100% + 4rem); }
-  from { translate: calc(-50% + var(--dx) - 0.5rem * var(--side)) -50%; color: var(--map-gold); mask-position: calc(50% + 50% * var(--side) + 4rem * var(--side)) 50%; }
-  to { mask-position: calc(50% - 50% * var(--side) - 2rem * var(--side)) 50%; }
-}
-@keyframes c-world-map-sheen {
-  from { background-position: calc(50% - 50% * var(--side) - 5rem * var(--side)) 0; }
-  30%, 60% { opacity: 1; }
-  to { background-position: calc(50% + 50% * var(--side) + 5rem * var(--side)) 0; }
-}
+@keyframes c-world-map-turn { to { transform: rotate(1turn); } }
+@keyframes c-world-map-breathe { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
 @keyframes c-world-map-rise { from { opacity: 0; transform: translateY(0.875rem); } }
 @keyframes c-world-map-ink { from { opacity: 0; filter: blur(14px); transform: scale(1.12); } }
 
 /* Where the inscription finds no room beside the map, it lies along the bottom with its name on a line. */
 @media (max-width: 60rem) {
-  .c-world-map__scrim { inset: auto 0 0; width: auto; height: 34rem; background: linear-gradient(to top, rgb(5 8 15 / 0.86), rgb(5 8 15 / 0.8) 40%, rgb(5 8 15 / 0.5) 70%, transparent); }
   .c-world-map__tale { top: auto; right: 5rem; bottom: max(1.25rem, env(safe-area-inset-bottom)); left: 1.25rem; flex-direction: column; gap: 0.875rem; translate: none; }
   .c-world-map__tale-title { flex-flow: row wrap; align-items: baseline; gap: 0.25rem 0.875rem; }
   .c-world-map__tale h3, .c-world-map__tale-title[data-length] h3 { writing-mode: horizontal-tb; font-size: 2.25rem; }
@@ -195,9 +158,6 @@
   .c-world-map[data-size='folded'], .c-world-map .c-world-map__shrink { display: none; }
   .c-world-map[data-size='full'] .c-world-map__land { font-size: 1rem; letter-spacing: 0.16em; }
   .c-world-map[data-size='full'] .c-world-map__mark [data-name] { font-size: 0.75rem; letter-spacing: 0; }
-  .c-world-map__mark::before { top: calc(50% - 3.5px); left: calc(50% - 3.5px); width: 7px; height: 7px; }
-  /* A finger needs more than the mark itself. */
-  .c-world-map__mark [data-name]::before { content: ''; position: absolute; inset: -0.5rem; }
   .c-world-map[data-size='full'] .c-world-map__tools button { width: 2.75rem; height: 2.75rem; }
 }
 @media (prefers-reduced-motion: reduce) {
