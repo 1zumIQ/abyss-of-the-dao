@@ -17,7 +17,7 @@ export const cases = [
     id: 'wiki-embed-error',
     label: 'Embedded page error',
     group: 'Wiki route errors',
-    source: 'apps/wiki/src/app/[locale]/embed/error.tsx',
+    source: 'apps/wiki/src/app/(embed)/[locale]/embed/error.tsx',
     description: 'The embedded page error boundary; click the surface to close.',
   },
   {
@@ -48,7 +48,7 @@ export const cases = [
     id: 'wiki-embed-not-found',
     label: 'Embedded page not found',
     group: 'Wiki not found',
-    source: 'apps/wiki/src/app/[locale]/embed/not-found.tsx',
+    source: 'apps/wiki/src/app/(embed)/[locale]/embed/not-found.tsx',
   },
   {
     id: 'wiki-character-search-retry',

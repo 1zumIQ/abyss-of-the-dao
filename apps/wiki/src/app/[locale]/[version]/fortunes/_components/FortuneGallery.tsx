@@ -4,14 +4,13 @@ import { useTranslations } from '@daoyuan/i18n/react';
 
 import { Button } from '@daoyuan/ui/button';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { fortuneSearchKey } from '@daoyuan/content/search';
+import { fortuneSearchKey } from '@daoyuan/content/search/keys';
 import { displayFortuneName } from '@daoyuan/content/fortune/domain';
 import { Badge } from '@daoyuan/ui/badge';
 import {
   MobileShellChrome,
   MobileShellFilterMenuActions,
 } from '@daoyuan/ui/mobile-shell';
-import { DrawerClose } from '@daoyuan/ui/drawer';
 import { FilterSheet } from '@daoyuan/ui/filter-sheet';
 import { CatalogResultsState } from '@/shared/shell/CatalogResultsState';
 import { CatalogSearchProgressStatus, CatalogStickyPanel } from '@/shared/search/CatalogSearchControls';
@@ -155,7 +154,7 @@ export function FortuneGallery() {
         }}
         footer={<>
           <Button type="button" variant="outline" disabled={!canResetFilters} onClick={resetFilters}>{t('resetFilters')}</Button>
-          <DrawerClose asChild><Button>{t(filtered.length === 1 ? 'showResultOne' : 'showResults', { count: filtered.length })}</Button></DrawerClose>
+          <Button onClick={() => setCategorySheetOpen(false)}>{t(filtered.length === 1 ? 'showResultOne' : 'showResults', { count: filtered.length })}</Button>
         </>}
       >
         <div className="c-fortune-mobile-menu">

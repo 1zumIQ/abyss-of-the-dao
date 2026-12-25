@@ -1,4 +1,4 @@
-import { CATALOG_SEARCH_SCOPES, type CatalogSearchScope } from '@daoyuan/content/search';
+import { CATALOG_SEARCH_SCOPES, type CatalogSearchScope } from '@daoyuan/content/search/keys';
 import type { CatalogSearchAssets, CatalogSearchResourceLocator } from '@/shared/search/search-http';
 
 function catalogSearchScope(scope: string): CatalogSearchScope {

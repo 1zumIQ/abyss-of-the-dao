@@ -83,7 +83,7 @@ function AuthPromptLoginAction({
 }
 
 /** The Wiki's sign-in prompt: consent, the Discord login action and the flow's status. */
-export function AuthPromptDialog({
+export default function AuthPromptDialog({
   loginPending,
   continuation,
   onContinueLogin,

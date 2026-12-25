@@ -3,10 +3,8 @@ import * as Effect from 'effect/Effect';
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import {
-  catalogSearchArtifactPolicy,
-  type CatalogSearchScope,
-} from '@daoyuan/content/search';
+import type { CatalogSearchScope } from '@daoyuan/content/search/keys';
+import { catalogSearchArtifactPolicy } from '@daoyuan/content/search';
 import {
   answersExpectedKeys,
   artifactSearchCacheKey,

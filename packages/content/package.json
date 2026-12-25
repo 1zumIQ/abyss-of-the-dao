@@ -18,6 +18,7 @@
     "./lore/routes": "./src/lore/routes/index.ts",
     "./modal/asset": "./src/modal/asset/index.ts",
     "./search": "./src/search/index.ts",
+    "./search/keys": "./src/search/keys.ts",
     "./template-markdown": "./src/template-markdown/index.ts",
     "./terms/domain": "./src/terms/domain/index.ts",
     "./terms/index": "./src/terms/index/index.ts",

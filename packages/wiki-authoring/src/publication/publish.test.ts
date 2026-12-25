@@ -14,7 +14,8 @@ import {
   wikiWorkshopLoreIndexCodec,
 } from '@daoyuan/content/wiki-dataset';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
-import { WORKSHOP_SEARCH_SOURCE, workshopSearchArtifactPolicy } from '@daoyuan/content/workshop-search';
+import { WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/search/keys';
+import { workshopSearchArtifactPolicy } from '@daoyuan/content/workshop-search';
 import { WORKSHOP_SEARCH_DOCUMENT_BYTES } from '@daoyuan/content/workshop-search-build';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 

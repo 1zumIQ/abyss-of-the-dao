@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider, useLocale } from '@daoyuan/i18n/react';
 import { ModalFrame } from '@daoyuan/modal/frame';
-import { MOBILE_MODAL_QUERY } from '@daoyuan/modal/vertical-cover';
+import { MOBILE_MODAL_QUERY } from '@daoyuan/modal/layout';
 
 import { MarkdownSection } from './MarkdownSection';
 

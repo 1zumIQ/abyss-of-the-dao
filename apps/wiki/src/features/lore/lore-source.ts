@@ -12,7 +12,7 @@ import {
   loreIndexPath,
   parseLoreEntrySlug,
 } from '@daoyuan/content/lore/routes';
-import { wikiEntrySearchKey } from '@daoyuan/content/search';
+import { wikiEntrySearchKey, WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/search/keys';
 import {
   buildVersionTermLinks,
   type CatalogTermLinks,
@@ -29,7 +29,6 @@ import {
   workshopEntryPath,
   workshopListPath,
 } from '@daoyuan/content/wiki-dataset/routes';
-import { WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/workshop-search';
 import { useCatalogSearchSession } from '@/shared/search/CatalogSearchSessionProvider';
 import { navigateCatalogLocation, useCatalogLocationSearch } from '@/shared/search/SearchHighlight';
 import type { CatalogSearchSession } from '@/shared/search/search-session';

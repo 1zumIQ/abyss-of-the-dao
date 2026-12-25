@@ -20,7 +20,7 @@ import type { BuiltinGalleryCharacter, GalleryOrderMode } from '@/features/galle
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { ModalFrame } from '@daoyuan/modal/frame';
-import { MOBILE_MODAL_QUERY } from '@daoyuan/modal/vertical-cover';
+import { MOBILE_MODAL_QUERY } from '@daoyuan/modal/layout';
 import { CharacterDetailContent } from '@/features/modal/character/CharacterDetailContent';
 import { CharacterCard } from '@/features/gallery/components/CharacterCard';
 

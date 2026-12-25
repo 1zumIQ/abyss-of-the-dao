@@ -227,6 +227,20 @@ describe('Wiki Agent knowledge WebMCP', () => {
     expect(signals[1]).toBe(signals[0]);
   });
 
+  it('registers and reports nothing when it unmounts while the tools load', async () => {
+    const reportError = vi.fn();
+    vi.stubGlobal('reportError', reportError);
+    const registerTool = vi.fn(async () => undefined);
+    installModelContext(registerTool);
+
+    render(<WikiAgentKnowledgeWebMcp enabled />).unmount();
+    await vi.dynamicImportSettled();
+    await new Promise((resolve) => { setTimeout(resolve); });
+
+    expect(registerTool).not.toHaveBeenCalled();
+    expect(reportError).not.toHaveBeenCalled();
+  });
+
   it('reports nothing when it unmounts in the middle of a registration', async () => {
     const reportError = vi.fn();
     vi.stubGlobal('reportError', reportError);

@@ -2,7 +2,7 @@ import 'server-only';
 
 import * as Effect from 'effect/Effect';
 
-import type { CatalogSearchScope, WikiEntrySearchScope } from '@daoyuan/content/search';
+import { type CatalogSearchScope, type WikiEntrySearchScope, WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/search/keys';
 import type { ConcreteVersionKey, VersionKey } from '@daoyuan/content/versioning';
 import {
   WIKI_DATASET_RESOURCES,
@@ -11,7 +11,6 @@ import {
   type WikiResourceRevision,
 } from '@daoyuan/content/wiki-dataset';
 import { builtinWikiDatasetId } from '@daoyuan/content/wiki-dataset/identity';
-import { WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/workshop-search';
 import { BUILTIN_WIKI_DATASET_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 import {
   WikiDatasetNotListedError,

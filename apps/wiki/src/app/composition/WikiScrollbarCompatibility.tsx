@@ -50,6 +50,20 @@ function isVerticalScrollRegion(target: HTMLElement): boolean {
 }
 
 /**
+ * Whether native scrollbars float over the content, so a scrolling box loses no width to one. The library
+ * decides this by the same measurement; measuring first saves every phone and most Macs its download, which
+ * would hold the entrance. A zoomed layout can round to a difference here, so the library still has the last word.
+ */
+function nativeScrollbarsOverlaid(): boolean {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position: fixed; visibility: hidden; width: 200px; height: 200px; overflow: scroll;';
+  document.body.append(probe);
+  const overlaid = probe.offsetWidth === probe.clientWidth;
+  probe.remove();
+  return overlaid;
+}
+
+/**
  * Styled scrollbars for regions where the platform shows classic, space-taking scrollbars.
  *
  * Enhancing a region swaps its native scrollbar for an overlay, which widens the region's content, and each
@@ -69,6 +83,10 @@ export function WikiScrollbarCompatibility() {
     };
 
     const initializeEnhancement = Effect.gen(function* () {
+      if (nativeScrollbarsOverlaid()) {
+        settle();
+        return;
+      }
       const { OverlayScrollbars } = yield* portStep(() => import('overlayscrollbars'));
       if (disposed) return;
       if (OverlayScrollbars.env().scrollbarsOverlaid.y) {

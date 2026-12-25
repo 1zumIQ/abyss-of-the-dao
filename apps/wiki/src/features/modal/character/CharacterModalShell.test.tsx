@@ -754,6 +754,26 @@ describe('CharacterModalShell', () => {
     expect(screen.queryByText('这段很关键')).not.toBeInTheDocument();
   });
 
+  it('keeps the links of the body mounted when the cover or the action drawer opens', async () => {
+    const { dialog, content } = await renderMobileDetails();
+    expandDetailsAfterTransition();
+    const link = getCharacterMarkdownLink('乔梦玉');
+
+    content.scrollTop = 1;
+    fireEvent.touchStart(dialog, { touches: [{ clientX: 220, clientY: 220 }] });
+    fireEvent.touchMove(dialog, {
+      cancelable: true,
+      touches: [{ clientX: 220, clientY: 246 }],
+    });
+    expect(screen.getByRole('button', { name: wikiModal('expandDetails') })).toBeInTheDocument();
+    expect(link).toBeInTheDocument();
+
+    const more = within(dialog).getByRole('button', { name: wikiModal('moreActions') });
+    fireEvent.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    expect(link).toBeInTheDocument();
+  });
+
   it('requires a new pull from the top before restoring the mobile modal', async () => {
     const { dialog, content } = await renderMobileDetails();
 

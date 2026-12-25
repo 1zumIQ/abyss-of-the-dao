@@ -2,7 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { WIKI_ENTRY_KINDS, builtinWikiEntryId, workshopWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
-import { wikiEntryOfSearchKey, wikiEntrySearchKey } from './index';
+import { wikiEntryOfSearchKey, wikiEntrySearchKey } from './keys';
 
 const kindArb = fc.constantFrom(...WIKI_ENTRY_KINDS);
 const entryIdArb = fc.oneof(

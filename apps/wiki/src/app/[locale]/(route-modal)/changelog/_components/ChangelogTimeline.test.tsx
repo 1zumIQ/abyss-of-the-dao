@@ -6,7 +6,8 @@ import { translate } from '@daoyuan/i18n/core';
 import { messages } from './messages';
 import { type ChangelogItem } from '../_lib/changelog-item';
 import { ModalInteractionProvider, useModalInteractionSelector } from '@/features/modal/navigation/ModalInteractionProvider';
-import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
+import { RouteModalCoordinatorStateProvider } from '@/features/modal/navigation/RouteModalCoordinator';
+import { RouteModalOpeningView } from '@/features/modal/RouteModalOpeningView';
 
 const t = (key: keyof typeof messages.en) => translate(messages, 'en', key);
 
@@ -123,10 +124,11 @@ async function renderChangelogTimeline(items: ChangelogItem[]) {
   await act(async () => {
     render(
       <ModalInteractionProvider>
-        <RouteModalCoordinatorProvider>
+        <RouteModalCoordinatorStateProvider>
           <ChangelogTimeline items={items} />
           <ModalInteractionSnapshot />
-        </RouteModalCoordinatorProvider>
+          <RouteModalOpeningView />
+        </RouteModalCoordinatorStateProvider>
       </ModalInteractionProvider>,
     );
   });

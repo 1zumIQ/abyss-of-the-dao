@@ -139,8 +139,9 @@ async function switchLocale(locale: 'en' | 'zh') {
   await act(() => setClientLocale(locale));
 }
 
-/** Lets the sockets a closed center delays open, and their hellos land. */
+/** Lets the account runtime load, the sockets a closed center delays open, and their hellos land. */
 async function connectInBackground() {
+  await test.nextWakeUp();
   await advance(CONNECT_DELAY_MS);
   await act(() => server.flush());
 }
@@ -155,7 +156,8 @@ const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONM
 let previousActEnvironment: boolean | undefined;
 
 beforeAll(async () => {
-  // The lazy surface otherwise spends the first test's short find timeouts loading.
+  // The lazy runtime and surface otherwise spend the first test's short find timeouts loading.
+  await import('./account-notifications');
   await import('./notification-surface');
 });
 

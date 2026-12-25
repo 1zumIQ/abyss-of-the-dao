@@ -1,9 +1,6 @@
 'use client';
-import {
-  getWebMcpModelContext,
-  registerWebMcpTools,
-  reportWebMcpRegistrationFailure,
-} from '@daoyuan/webmcp/registration';
+import { hasWebMcpModelContext, reportWebMcpRegistrationFailure } from '@daoyuan/webmcp/model-context';
+import { registerWebMcpTools } from '@daoyuan/webmcp/registration';
 import {
   createContext,
   useCallback,
@@ -111,7 +108,7 @@ export function DraftWebMcpProvider({
     && !editor.draft.frozen;
 
   useEffect(() => {
-    if (!editor || !getWebMcpModelContext(document)) return undefined;
+    if (!editor || !hasWebMcpModelContext(document)) return undefined;
     const controller = new AbortController();
     fork(Effect.gen(function* () {
       const loaded = yield* awaitPort(import('./workshop-draft-tools')).pipe(

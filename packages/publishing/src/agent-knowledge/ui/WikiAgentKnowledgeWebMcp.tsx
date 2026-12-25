@@ -5,9 +5,7 @@ import { useEffect } from 'react';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { fork } from '@daoyuan/effect-kit/run';
-import { registerWebMcpTools, reportWebMcpRegistrationFailure } from '@daoyuan/webmcp/registration';
-
-import { createWikiAgentKnowledgeTools } from './tools';
+import { hasWebMcpModelContext, reportWebMcpRegistrationFailure } from '@daoyuan/webmcp/model-context';
 
 export type WikiAgentKnowledgeWebMcpProps = Readonly<{
   enabled: boolean;
@@ -17,13 +15,12 @@ export function WikiAgentKnowledgeWebMcp({
   enabled,
 }: WikiAgentKnowledgeWebMcpProps) {
   useEffect(() => {
-    if (!enabled) return undefined;
+    // Few browsers host WebMCP; only there are the tools and their JSON Schemas worth loading.
+    if (!enabled || !hasWebMcpModelContext(document)) return undefined;
 
     const controller = new AbortController();
-    const tools = createWikiAgentKnowledgeTools({
-      origin: window.location.origin,
-    });
-    fork(portStep(() => registerWebMcpTools(document, tools, controller)).pipe(
+    fork(portStep(() => import('./tools')).pipe(
+      Effect.andThen(({ registerWikiAgentKnowledgeTools }) => portStep(() => registerWikiAgentKnowledgeTools(controller))),
       Effect.catch((error) => Effect.sync(() => reportWebMcpRegistrationFailure('Wiki Agent knowledge', error))),
     ));
 

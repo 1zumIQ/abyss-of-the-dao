@@ -16,7 +16,7 @@ import {
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { ManagedImage } from '@daoyuan/content/images';
 import { APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
-import { CATALOG_SEARCH_SCOPES } from '@daoyuan/content/search';
+import { CATALOG_SEARCH_SCOPES } from '@daoyuan/content/search/keys';
 import { CATALOG_SEARCH_ARTIFACT_KINDS } from '@daoyuan/search/resource';
 import type { FortuneData } from '@daoyuan/content/fortune/domain';
 import type { LoreData } from '@daoyuan/content/lore/domain';

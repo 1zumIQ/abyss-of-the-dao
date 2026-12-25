@@ -59,7 +59,8 @@ import { useModalInteractionActions, useModalInteractionSelector, type ModalInte
 import { useRouteModalStatus, type RouteModalStatus } from '@/features/modal/navigation/RouteModalCoordinator';
 import { isRootModalSlotPath } from '@/features/modal/navigation/canonical-modal-route';
 import { livesInOne } from './filter-characters';
-import { useGalleryFilters, useGallerySearchModes } from "./use-gallery-filters";
+import { useGallerySearchModes } from "./gallery-search-modes";
+import { useGalleryFilters } from "./use-gallery-filters";
 import { SearchModeSwitch } from '@daoyuan/ui/search-mode';
 import { useGalleryOrdering } from "./use-gallery-ordering";
 import { useGalleryModalOpening } from '@/features/gallery/navigation/use-gallery-modal-opening';

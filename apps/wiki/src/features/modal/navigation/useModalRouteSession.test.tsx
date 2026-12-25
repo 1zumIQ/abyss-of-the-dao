@@ -15,7 +15,7 @@ import {
   useRouteModalActions,
   useRouteModalOpeningState,
 } from "./RouteModalCoordinator";
-import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
+import { RouteModalOpeningView } from '@/features/modal/RouteModalOpeningView';
 import {
   isModalNavigationPendingStale,
   MODAL_NAVIGATION_SESSION_SCHEMA_VERSION,
@@ -310,9 +310,10 @@ describe('useModalRouteSession', () => {
   it('keeps opening data without stacking its optimistic shell over a mounted pending route', async () => {
     render(
       <ModalInteractionProvider>
-        <RouteModalCoordinatorProvider>
+        <RouteModalCoordinatorStateProvider>
           <OpeningHandoffProbe />
-        </RouteModalCoordinatorProvider>
+          <RouteModalOpeningView />
+        </RouteModalCoordinatorStateProvider>
       </ModalInteractionProvider>,
     );
 
@@ -329,9 +330,10 @@ describe('useModalRouteSession', () => {
   it('cancels a mounted pending opening without reviving its optimistic shell after unmount', async () => {
     render(
       <ModalInteractionProvider>
-        <RouteModalCoordinatorProvider>
+        <RouteModalCoordinatorStateProvider>
           <OpeningHandoffProbe />
-        </RouteModalCoordinatorProvider>
+          <RouteModalOpeningView />
+        </RouteModalCoordinatorStateProvider>
       </ModalInteractionProvider>,
     );
 
@@ -365,9 +367,10 @@ describe('useModalRouteSession', () => {
           resolveRoute: resolveRootSlotModalRoute,
         }}
       >
-        <RouteModalCoordinatorProvider>
+        <RouteModalCoordinatorStateProvider>
           <OpeningHandoffProbe backgroundPath="/changelog" />
-        </RouteModalCoordinatorProvider>
+          <RouteModalOpeningView />
+        </RouteModalCoordinatorStateProvider>
       </ModalInteractionProvider>,
     );
 
@@ -744,9 +747,10 @@ describe('useModalRouteSession', () => {
   it('cancels a pending opening only once when close is triggered twice', () => {
     render(
       <ModalInteractionProvider>
-        <RouteModalCoordinatorProvider>
+        <RouteModalCoordinatorStateProvider>
           <OpeningHandoffProbe />
-        </RouteModalCoordinatorProvider>
+          <RouteModalOpeningView />
+        </RouteModalCoordinatorStateProvider>
       </ModalInteractionProvider>,
     );
 

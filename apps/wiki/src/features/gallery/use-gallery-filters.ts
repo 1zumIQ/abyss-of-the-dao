@@ -1,6 +1,6 @@
 'use client';
 
-import { wikiEntrySearchKey } from '@daoyuan/content/search';
+import { wikiEntrySearchKey } from '@daoyuan/content/search/keys';
 import { useCallback, useDeferredValue, useMemo } from 'react';
 import { throttle, useQueryStates } from 'nuqs';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
@@ -31,11 +31,9 @@ import {
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { WORKSHOP_LIST_PACKAGE_PARAM } from '@daoyuan/content/wiki-dataset/routes';
 import { LOCATION_IDS } from '@daoyuan/world-map/atlas';
-import { buildGalleryFilterBackgroundSearch, GALLERY_FILTER_RESET, galleryFilterSearchParams, GALLERY_SEARCH_MODE_VALUES, mergeGalleryFilterSearch, type GalleryFilterValues } from '@/features/gallery/navigation/gallery-filter-search-params';
+import { buildGalleryFilterBackgroundSearch, GALLERY_FILTER_RESET, galleryFilterSearchParams, mergeGalleryFilterSearch, type GalleryFilterValues } from '@/features/gallery/navigation/gallery-filter-search-params';
 import { useGallerySearchIndex } from "./use-gallery-search-index";
 import { rankCatalogSearchItems } from '@daoyuan/search/ranking';
-import { useTranslations } from '@daoyuan/i18n/react';
-import { messages as galleryMessages } from './gallery-client-messages';
 
 type UseGalleryFiltersInput = {
   characters: GalleryCharacter[];
@@ -52,19 +50,6 @@ const RESET_QUERY_URL_UPDATES = throttle(50);
 const NO_FAVORITES: ReadonlySet<WikiEntryId> = new Set();
 const NO_LOCATIONS: ReadonlySet<string> = new Set();
 
-export const GALLERY_SEARCH_MODES = [
-  { value: GALLERY_SEARCH_MODE_VALUES[0], label: 'keywordSearch', description: 'keywordSearchDescription' },
-  { value: GALLERY_SEARCH_MODE_VALUES[1], label: 'fullTextSearch', description: 'fullTextSearchDescription' },
-] as const;
-
-/** The search modes in the reader's language, for a SearchModeSwitch. */
-export function useGallerySearchModes() {
-  const t = useTranslations(galleryMessages);
-  return useMemo(() => [
-    { ...GALLERY_SEARCH_MODES[0], label: t(GALLERY_SEARCH_MODES[0].label), description: t(GALLERY_SEARCH_MODES[0].description) },
-    { ...GALLERY_SEARCH_MODES[1], label: t(GALLERY_SEARCH_MODES[1].label), description: t(GALLERY_SEARCH_MODES[1].description) },
-  ] as const, [t]);
-}
 /** What narrows the gallery now, in the order the panel names it. */
 export type ActiveGalleryFilter = 'search' | GalleryFilter;
 type GallerySearchMode = GalleryFilterValues['searchMode'];

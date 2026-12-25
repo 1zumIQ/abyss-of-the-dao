@@ -46,7 +46,7 @@ describe('Workshop Dataset route precedence', () => {
     ['/en/v55', '/[locale]/(route-modal)/[version]/(gallery)/page.tsx', { version: 'v55' }],
     ['/en/v55/lore', '/[locale]/[version]/lore/page.tsx', { version: 'v55' }],
     ['/en/v55/characters/Lin', '/[locale]/[version]/characters/[name]/page.tsx', { version: 'v55', name: 'Lin' }],
-    ['/en/embed/v55/characters/Lin', '/[locale]/embed/[version]/characters/[name]/page.tsx', { version: 'v55' }],
+    ['/en/embed/v55/characters/Lin', '/(embed)/[locale]/embed/(entry)/[version]/characters/[name]/page.tsx', { version: 'v55' }],
     ['/md', '/md/route.ts', {}],
     ['/md/v55', '/md/[version]/route.ts', { version: 'v55' }],
     ['/md/v55/characters', '/md/[version]/characters/route.ts', { version: 'v55' }],
@@ -82,8 +82,8 @@ describe('Workshop Dataset route precedence', () => {
     ['/md/vws/lore', '/md/vws/lore/route.ts'],
     [`/en/vws/characters/${entry}`, '/[locale]/vws/characters/[entryId]/page.tsx'],
     [`/en/vws/lore/${entry}`, '/[locale]/vws/lore/[entryId]/page.tsx'],
-    [`/en/embed/vws/characters/${entry}`, '/[locale]/embed/vws/characters/[entryId]/page.tsx'],
-    [`/en/embed/vws/lore/${entry}`, '/[locale]/embed/vws/lore/[entryId]/page.tsx'],
+    [`/en/embed/vws/characters/${entry}`, '/(embed)/[locale]/embed/(entry)/vws/characters/[entryId]/page.tsx'],
+    [`/en/embed/vws/lore/${entry}`, '/(embed)/[locale]/embed/(entry)/vws/lore/[entryId]/page.tsx'],
     [`/md/vws/characters/${entry}`, '/md/vws/characters/[entryId]/route.ts'],
     [`/md/vws/lore/${entry}`, '/md/vws/lore/[entryId]/route.ts'],
     [`/api/v1/workshop-search/lore.orama.${token}.json`, '/api/v1/workshop-search/[resource]/route.ts'],
@@ -100,7 +100,7 @@ describe('Workshop Dataset route precedence', () => {
     const list = workshopListPath(kind);
     expect(resolve(`/en${list}`)?.file).toMatch(new RegExp(`^/\\[locale\\](?:/\\(route-modal\\))?${list}/page\\.tsx$`, 'u'));
     expect(resolve(`/en${workshopEntryPath(kind, entryId)}`)?.file).toBe(`/[locale]${list}/[entryId]/page.tsx`);
-    expect(resolve(`/en${workshopEntryEmbedPath(kind, entryId)}`)?.file).toBe(`/[locale]/embed${list}/[entryId]/page.tsx`);
+    expect(resolve(`/en${workshopEntryEmbedPath(kind, entryId)}`)?.file).toBe(`/(embed)/[locale]/embed/(entry)${list}/[entryId]/page.tsx`);
     expect(resolve(markdownPath(workshopEntryPath(kind, entryId)))?.file).toBe(`/md${list}/[entryId]/route.ts`);
     const edition = resolve(workshopEntryEditionPath(kind, entryId, '1.0.0'));
     expect(edition?.file).toBe('/api/v1/workshop-entries/[kind]/[entryId]/releases/[version]/route.ts');

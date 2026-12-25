@@ -7,14 +7,11 @@ import {
   canonicalizeCatalogSearchDocuments,
   type CatalogSearchDocument,
 } from '@daoyuan/search/contracts';
+import { CATALOG_SEARCH_SCOPES, type CatalogSearchScope, fortuneSearchKey, wikiEntrySearchKey } from '@daoyuan/content/search/keys';
 import {
-  CATALOG_SEARCH_SCOPES,
-  fortuneSearchKey,
-  wikiEntrySearchKey,
   catalogSearchArtifactPolicy,
   catalogSearchManifestCodec,
   type CatalogSearchManifest,
-  type CatalogSearchScope
 } from '@daoyuan/content/search';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { FortuneRecord } from '@daoyuan/content/fortune/domain';

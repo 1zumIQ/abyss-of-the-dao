@@ -1,6 +1,6 @@
 'use client';
 
-import { wikiEntrySearchKey } from '@daoyuan/content/search';
+import { wikiEntrySearchKey } from '@daoyuan/content/search/keys';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { useMemo } from 'react';
 import type { GallerySource } from '@/features/gallery/gallery';

@@ -13,7 +13,7 @@ import {
   type CatalogSearchScopeDescriptor,
 } from '@daoyuan/search/contracts';
 import { projectSearchDocument } from '@daoyuan/search/document';
-import { CATALOG_SEARCH_SCOPE_ENTRY_KIND, wikiEntrySearchKey, WIKI_ENTRY_SEARCH_SCOPES } from '@daoyuan/content/search';
+import { CATALOG_SEARCH_SCOPE_ENTRY_KIND, WIKI_ENTRY_SEARCH_SCOPES, wikiEntrySearchKey, WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/search/keys';
 import {
   WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT,
   type WikiDatasetSearchReference,
@@ -25,11 +25,7 @@ import {
   WIKI_CHARACTER_FACET_FIELDS,
   type WikiCharacterFacets,
 } from '@daoyuan/content/wiki-dataset/character-facets';
-import {
-  WORKSHOP_SEARCH_SOURCE,
-  WORKSHOP_SEARCH_MAX_PREFIX,
-  workshopSearchArtifactPolicy,
-} from '@daoyuan/content/workshop-search';
+import { WORKSHOP_SEARCH_MAX_PREFIX, workshopSearchArtifactPolicy } from '@daoyuan/content/workshop-search';
 
 /**
  * A search manifest keeps a timestamp outside its revision. The Workshop

@@ -132,6 +132,12 @@ responses, stable cursors and public links. The
 `/api/v1/catalog/agent/search` route retains V2 pagination and canonical Markdown
 URLs. Workshop consumes that public API without a second index, proxy or renderer.
 
+Wiki has two root layouts over one `WikiDocument` (`src/app/composition`):
+`[locale]/layout.tsx` adds the site's shell, notifications, route-modal state and
+agent tools; `(embed)/[locale]/embed/layout.tsx` adds only the host's theme, since an
+embed loads as a cold document inside another site. Entry embeds get the Modal state
+from their `(entry)` group.
+
 The `(route-modal)` group keeps the parallel slot for Gallery, Rankings, Changelog
 and Share; the root layout has no named modal slot. Gallery, Rankings and Changelog
 use the shared `/modal/{targetVersion}/**` transport while showing canonical detail
