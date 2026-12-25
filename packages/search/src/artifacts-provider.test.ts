@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
-import { decodeSearchArtifactResources, getArtifactSearchProvider } from '@daoyuan/search/artifacts-provider';
+import { decodeSearchArtifactResources, createArtifactSearchProvider } from '@daoyuan/search/artifacts-provider';
 import { buildSearchManifest, buildSearchScopeArtifacts } from '@daoyuan/search/build';
 import { searchDocumentsCodec, searchManifestCodec, validateSearchDocumentClosure } from '@daoyuan/search/contracts';
 import { projectSearchDocument } from '@daoyuan/search/document';
@@ -39,8 +39,7 @@ describe('artifact search over a snapshot that is not an index', () => {
     }));
     const text = { manifest: manifestPayload.bytes, orama: snapshot, legacy: legacy.bytes };
     const degraded: unknown[] = [];
-    const provider = getArtifactSearchProvider({
-      cacheNamespace: 'server',
+    const provider = createArtifactSearchProvider({
       identity,
       expectedKeys: [document.key],
       revision: searchRevision,

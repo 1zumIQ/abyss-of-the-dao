@@ -15,7 +15,6 @@ import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog'
 import { loadCharacterDataset, loadLoreCatalogIndex } from '@daoyuan/data/server/catalog';
 import { getServerCatalogSearchProvider } from '@daoyuan/data/search';
 import { generatedCatalogSearchAssets } from '@daoyuan/data/testing/search-assets';
-import { resetArtifactSearchProvider } from '@daoyuan/search/artifacts-provider';
 
 import { createAgentKnowledgeSearch } from './search';
 
@@ -76,9 +75,6 @@ describe('Wiki Agent Catalog knowledge search', () => {
   });
 
   it('searches again after a failed resource load', async () => {
-    const revision = await generatedCatalogSearchAssets.loadSearchRevision('v53');
-    const identity = { sourceVersion: 'v53', scope: 'characters' } as const;
-    resetArtifactSearchProvider('server', identity, revision);
     // Fails twice because the primary and the fallback each read the manifest once in a request.
     let manifestFailures = 2;
     const flaky = {
@@ -92,25 +88,22 @@ describe('Wiki Agent Catalog knowledge search', () => {
       },
     };
     const flakyKnowledge = createAgentKnowledgeSearch({ catalog, searchAssets: flaky });
+    // No other test searches this version, so the isolate holds no index of it.
     const input = agentKnowledgeSearchInputSchema.parse({
       query: '林若悠',
       scope: 'characters',
-      version: 'v53',
+      version: 'v54',
       limit: 5,
     });
 
-    try {
-      await expect(flakyKnowledge.search(input))
-        .rejects.toMatchObject({ name: 'WikiAgentKnowledgeSearchUnavailableError' });
-      expect(manifestFailures).toBe(0);
-      const response = await flakyKnowledge.search(input);
-      expect(response.data.results).toContainEqual(expect.objectContaining({
-        kind: 'character',
-        title: '林若悠',
-      }));
-    } finally {
-      resetArtifactSearchProvider('server', identity, revision);
-    }
+    await expect(flakyKnowledge.search(input))
+      .rejects.toMatchObject({ name: 'WikiAgentKnowledgeSearchUnavailableError' });
+    expect(manifestFailures).toBe(0);
+    const response = await flakyKnowledge.search(input);
+    expect(response.data.results).toContainEqual(expect.objectContaining({
+      kind: 'character',
+      title: '林若悠',
+    }));
   });
 
   it('searches the real lore index and emits canonical public paths', async () => {

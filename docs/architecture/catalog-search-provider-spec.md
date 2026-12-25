@@ -38,7 +38,7 @@ Publishing's response/cursor resource timestamps remain a separate knowledge-con
 contract; removing a search-artifact timestamp gate does not change those cursor
 checks or the persisted manifest/document format.
 
-Resource load is signal-free/shared by precise identity; query cancellation propagates signal.reason, generation aborts stale calls and rechecks before publish. Search owns in-flight/ready provider caching by runtime namespace, source version, revision and scope; callers provide the admitted content identity and resource reader. Primary recoverable failure makes that identity sticky degraded; explicit retry replaces instance. Unavailable is stale-resource or provider-failed. Failed loading remains retryable and never masquerades as empty success.
+Resource load is signal-free/shared by precise identity; query cancellation propagates signal.reason, generation aborts stale calls and rechecks before publish. Search owns the page's in-flight/ready provider caching by source version, revision and scope; callers provide the admitted content identity and resource reader. A server never shares a load between requests: Data builds a provider per request and keeps only settled ones, at most two, in the isolate. Primary recoverable failure makes that identity sticky degraded; explicit retry replaces instance. Unavailable is stale-resource or provider-failed. Failed loading remains retryable and never masquerades as empty success.
 
 ## Delivery and compatibility
 
