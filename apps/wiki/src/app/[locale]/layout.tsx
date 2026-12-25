@@ -6,7 +6,7 @@ import { AppEntranceBootstrap, AppEntranceOverlay, AppEntranceStylesBootstrap } 
 import { ScrollToTopOnNavigation } from '@daoyuan/ui/scroll-to-top-on-navigation';
 import { ThemeProvider } from '@daoyuan/ui/theme';
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
-import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
+import { RouteModalCoordinatorStateProvider } from '@/features/modal/navigation/RouteModalCoordinator';
 import { RuntimeChrome } from '@/features/preferences/RuntimeChrome';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { ToastProvider } from '@daoyuan/ui/toast';
@@ -103,13 +103,13 @@ export default function RootLayout({
                   <UserPreferencesProvider initialVersion={DEFAULT_VERSION_KEY}>
                     <CatalogClientComposition>
                       <ModalInteractionProvider>
-                        <RouteModalCoordinatorProvider>
+                        <RouteModalCoordinatorStateProvider>
                           <WikiMobileShell>
                             {children}
                           </WikiMobileShell>
                           <RuntimeChrome />
                           <WikiLocaleAddress locale={locale} />
-                        </RouteModalCoordinatorProvider>
+                        </RouteModalCoordinatorStateProvider>
                       </ModalInteractionProvider>
                     </CatalogClientComposition>
                   </UserPreferencesProvider>

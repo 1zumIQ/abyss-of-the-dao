@@ -1,13 +1,13 @@
 'use client';
 
 import { cn } from '@daoyuan/ui/cn';
-import { RouteModalCoordinatorStateProvider, useRouteModalOpeningState, useRouteModalStatus, type RouteModalStatus } from '@/features/modal/navigation/RouteModalCoordinator';
+import { useRouteModalOpeningState, useRouteModalStatus, type RouteModalStatus } from '@/features/modal/navigation/RouteModalCoordinator';
 import { CharacterModalLoadingState, LoreModalLoadingState } from '@/features/modal/loading/ModalLoadingStates';
-import type { ReactNode } from 'react';
 
 const selectHasActiveRouteModal = (status: RouteModalStatus) => status.hasActiveRouteModal;
 
-function RouteModalOpeningStateView() {
+/** The loading modal a page shows from the click until its route modal mounts. */
+export function RouteModalOpeningView() {
   const state = useRouteModalOpeningState();
   const hasActiveRouteModal = useRouteModalStatus(selectHasActiveRouteModal);
   if (!state || hasActiveRouteModal) return null;
@@ -27,14 +27,5 @@ function RouteModalOpeningStateView() {
         />
       )}
     </div>
-  );
-}
-
-export function RouteModalCoordinatorProvider({ children }: { children: ReactNode }) {
-  return (
-    <RouteModalCoordinatorStateProvider>
-      {children}
-      <RouteModalOpeningStateView />
-    </RouteModalCoordinatorStateProvider>
   );
 }

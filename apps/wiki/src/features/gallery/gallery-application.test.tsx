@@ -8,7 +8,8 @@ import { messages as cardMessages } from '@/features/gallery/components/messages
 import { WORKSHOP_WIKI_VISIBILITY_PATH } from '@daoyuan/content/wiki-dataset/routes';
 import { GalleryClient } from "./GalleryClient";
 import { ModalInteractionProvider, useModalInteractionSelector } from '@/features/modal/navigation/ModalInteractionProvider';
-import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
+import { RouteModalCoordinatorStateProvider } from '@/features/modal/navigation/RouteModalCoordinator';
+import { RouteModalOpeningView } from '@/features/modal/RouteModalOpeningView';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import type { BuiltinGalleryCharacter, GalleryData, WorkshopGalleryCharacter, WorkshopGalleryData } from '@/features/gallery/gallery';
@@ -148,7 +149,7 @@ function renderGallery(options: {
         <NuqsAdapter>
           <UserPreferencesProvider initialVersion={initialVersion}>
             <ModalInteractionProvider>
-              <RouteModalCoordinatorProvider>
+              <RouteModalCoordinatorStateProvider>
                 <CatalogSearchSessionProvider session={searchSession}>
                   <GalleryClient
                     initialData={options.initialData ?? mockData}
@@ -157,7 +158,8 @@ function renderGallery(options: {
                   />
                 </CatalogSearchSessionProvider>
                 {options.showModalInteractionSnapshot ? <ModalInteractionSnapshot /> : null}
-              </RouteModalCoordinatorProvider>
+                <RouteModalOpeningView />
+              </RouteModalCoordinatorStateProvider>
             </ModalInteractionProvider>
           </UserPreferencesProvider>
         </NuqsAdapter>

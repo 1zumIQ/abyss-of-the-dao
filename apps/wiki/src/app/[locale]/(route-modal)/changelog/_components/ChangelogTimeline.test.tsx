@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
 import { ChangelogTimeline } from './ChangelogTimeline';
 import { type ChangelogItem } from '../_lib/changelog-item';
 import { ModalInteractionProvider, useModalInteractionSelector } from '@/features/modal/navigation/ModalInteractionProvider';
-import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
+import { RouteModalCoordinatorStateProvider } from '@/features/modal/navigation/RouteModalCoordinator';
+import { RouteModalOpeningView } from '@/features/modal/RouteModalOpeningView';
 
 const mockPush = vi.hoisted(() => vi.fn());
 const mockUseWindowVirtualizer = vi.hoisted(() => vi.fn());
@@ -126,10 +127,11 @@ async function renderChangelogTimeline(items: ChangelogItem[]) {
   await act(async () => {
     render(
       <ModalInteractionProvider>
-        <RouteModalCoordinatorProvider>
+        <RouteModalCoordinatorStateProvider>
           <ChangelogTimeline items={items} />
           <ModalInteractionSnapshot />
-        </RouteModalCoordinatorProvider>
+          <RouteModalOpeningView />
+        </RouteModalCoordinatorStateProvider>
       </ModalInteractionProvider>,
     );
   });
