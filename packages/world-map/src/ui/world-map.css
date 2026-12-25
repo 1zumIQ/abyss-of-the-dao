@@ -15,6 +15,7 @@
   box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55), 0 0.5rem 1.25rem -0.25rem rgb(0 0 0 / 0.35), 0 2.25rem 4rem -1rem rgb(0 0 0 / 0.6);
   transition: width var(--map-motion), height var(--map-motion), right var(--map-motion), bottom var(--map-motion), border-radius var(--map-motion), box-shadow 260ms var(--ease-out);
 }
+.c-world-map[data-still] { --map-motion: 0s; }
 [data-theme='light'] .c-world-map { box-shadow: 0 0 0 1px rgb(60 52 34 / 0.3), 0 0.5rem 1.25rem -0.25rem rgb(60 52 34 / 0.25), 0 2.25rem 4rem -1rem rgb(60 52 34 / 0.5); }
 /* A fine line inside the edge, as a mount holds a painting. */
 .c-world-map::after { content: ''; position: absolute; z-index: 60; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(247 240 222 / 0.2); pointer-events: none; }

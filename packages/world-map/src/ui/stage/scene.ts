@@ -127,6 +127,8 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
   };
   graphics(canvas, life, (device, session) => {
     if (device?.software) still = true;
+    // The map then takes its new size at once as well, instead of painting every step on the way.
+    stage.parentElement?.toggleAttribute('data-still', still);
     painting = device ? createPainting(device, session, still) : null;
     sheet = null;
   });
@@ -180,7 +182,7 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
 
   // It begins at the size of what opened it.
   const opening = sizeOf(stage);
-  if (opening.width > 0 && opening.height > 0) camera.resize(opening);
+  if (opening.width > 0 && opening.height > 0) camera.resize(opening, marginsOf(overlaysOf(stage), opening));
   arrange();
   frame = requestAnimationFrame(paint);
   life.defer(() => { cancelAnimationFrame(frame); });
