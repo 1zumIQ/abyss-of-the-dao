@@ -405,6 +405,21 @@ describe('AssetStylesWorkspace style ordering', () => {
     expect(screen.queryByRole('button', { name: ui('viewFeedback', workspaceErrorLabel) })).not.toBeInTheDocument();
   });
 
+  it('says so when a linked style could not load the CSS editor, and opens the file on the next try', async () => {
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.doMock('./StyleEditor', () => { throw new TypeError('Failed to fetch'); });
+    renderWorkspace({
+      selectedStyle: { draftId, revision: 1, path: 'assets/a.css', content: '', byteLength: 0 },
+    });
+    expect(await screen.findByRole('button', { name: ui('viewFeedback', workspaceErrorLabel) })).toBeInTheDocument();
+    reported.mockRestore();
+
+    vi.doUnmock('./StyleEditor');
+    fireEvent.click(styleNode('assets/a.css'));
+    expect(await screen.findByRole('textbox', { name: t('styleeditor.cssSource', { value1: 'assets/a.css' }) })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: ui('viewFeedback', workspaceErrorLabel) })).not.toBeInTheDocument();
+  });
+
   it('exposes a reorder failure and restores the saved order', async () => {
     const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
     api.reorderStyles.mockRejectedValue(new DraftMutationRequestError('Offline', false, failureId, null, undefined, 503));
