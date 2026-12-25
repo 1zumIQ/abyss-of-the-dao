@@ -13,7 +13,7 @@ const BYTES = Float32Array.BYTES_PER_ELEMENT;
 /** More levels than any picture has. */
 const ALL_LEVELS = 1000;
 
-function createDevice(gl: WebGL2RenderingContext): Device {
+function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
   // Compiling starts at once, so that most of it is done when the first pictures have arrived.
   const programs = Object.fromEntries((Object.keys(PIPELINES) as Pipeline[]).map((name) => [name, program(gl, name, SHADERS[name])])) as Record<Pipeline, Program>;
   const finer = gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float');
@@ -96,6 +96,7 @@ function createDevice(gl: WebGL2RenderingContext): Device {
 
   return {
     get lost() { return gl.isContextLost(); },
+    software,
     alignment: Number(gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT)),
     planes,
     resize(width, height) {
@@ -175,7 +176,10 @@ function createDevice(gl: WebGL2RenderingContext): Device {
 
 /** Opens WebGL 2 on a canvas. */
 export const openWebgl: Graphics = (canvas, life, begin) => {
-  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false });
+  const options: WebGLContextAttributes = { alpha: false, antialias: false, depth: false };
+  // The browser refuses this one where it has no graphics card to paint with.
+  const swift = canvas.getContext('webgl2', { ...options, failIfMajorPerformanceCaveat: true });
+  const gl = swift ?? canvas.getContext('webgl2', options);
   if (!gl) {
     begin(undefined, life);
     return;
@@ -185,7 +189,7 @@ export const openWebgl: Graphics = (canvas, life, begin) => {
   const start = () => {
     session?.close();
     session = life.child();
-    begin(createDevice(gl), session);
+    begin(createDevice(gl, !swift), session);
   };
   // A phone may take the graphics away while the page is in the background.
   life.listen(canvas, 'webglcontextlost', (event) => { event.preventDefault(); });

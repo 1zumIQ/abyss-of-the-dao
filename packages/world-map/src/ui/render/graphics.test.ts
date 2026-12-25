@@ -31,6 +31,7 @@ describe('openGraphics', () => {
   it.each([
     ['the browser has no WebGPU', undefined],
     ['there is no card for it', { requestAdapter: () => Promise.resolve(null) }],
+    ['the processor would stand in for a card', { requestAdapter: () => Promise.resolve({ info: { isFallbackAdapter: true }, requestDevice: () => Promise.resolve({}) }) }],
     ['the card is refused', { requestAdapter: () => Promise.resolve({ requestDevice: () => Promise.reject(new Error('refused')) }) }],
   ])('opens WebGL where %s', async (_, gpu) => {
     open(gpu);

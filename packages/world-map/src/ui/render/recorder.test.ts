@@ -7,9 +7,9 @@ const texture = (): Texture => ({ release() {} });
 const frame = { camera: [1, 2, 3], level: 4, pixels: [5, 6], time: 7, ratio: 8, scale: 9, alive: 1 };
 
 /** Records frames as a device with this alignment would get them. */
-function setup(alignment: number) {
+function setup(alignment: number, ready = () => true) {
   const recordings: Recording[] = [];
-  const record = createRecorder({ alignment, submit: (recording) => { recordings.push(recording); } } as Partial<Device> as Device);
+  const record = createRecorder({ alignment, ready, submit: (recording) => { recordings.push(recording); } } as Partial<Device> as Device);
   return { record, recordings };
 }
 
@@ -101,6 +101,41 @@ describe('createRecorder', () => {
     });
   });
 
+  describe('a frame like the last one', () => {
+    const [picture, grainMap] = [texture(), texture()];
+    const numbers = { band: [0, 0, 1, 1], veil: [0, 0, 1, 1], opacity: 1, turned: 0 };
+    const moment = { time: 7, opacity: 1, stream: [1, 2], picture };
+    /** How many of some frames reach the device. */
+    function submitted(moments: readonly (typeof moment)[], ready?: () => boolean) {
+      const { record, recordings } = setup(256, ready);
+      for (const { time, opacity, stream, picture: shown } of moments) {
+        record({ ...frame, time }, [], (pass) => { pass('ground', {
+          rests: (draw) => { draw({ pipeline: 'outline', mesh, numbers: { area: [0, 0, 1, 1], opacity: 1 }, textures: { picture: grainMap } }); },
+          moves: (draw) => { draw({ pipeline: 'wheel', mesh, stream: Float32Array.from(stream), numbers: { ...numbers, opacity }, textures: { picture: shown } }); },
+        }); });
+      }
+      return recordings.length;
+    }
+
+    it('is not drawn again', () => {
+      expect(submitted([moment, moment, moment])).toBe(1);
+    });
+
+    it.each([
+      ['time goes by', { time: 8 }],
+      ['something is drawn with other numbers', { opacity: 0.5 }],
+      ['something has another shape', { stream: [1, 3] }],
+      ['something shows another picture', { picture: texture() }],
+    ])('is drawn once %s, and again on the way back', (_, change) => {
+      expect(submitted([moment, { ...moment, ...change }, moment])).toBe(3);
+    });
+
+    it('is drawn until every pipeline was ready for it', () => {
+      const answers = [false, false, true];
+      expect(submitted([moment, moment, moment, moment, moment], () => answers.shift() ?? true)).toBe(3);
+    });
+  });
+
   describe('the squares in which something moves', () => {
     const [across, up] = [SQUARE * 4, SQUARE * 2];
     /** The squares of the last of some frames, by column and row, when these areas move in them. */
@@ -117,6 +152,16 @@ describe('createRecorder', () => {
 
     it('take in what has moved away since the last frame', () => {
       expect(squares([[10, 10, 20, 20]], [[SQUARE + 1, SQUARE + 1, SQUARE + 9, SQUARE + 9]], [[SQUARE * 3, 0, across, 9]])).toEqual(['1,1', '3,0']);
+    });
+
+    it('find room however many they are', () => {
+      const { record, recordings } = setup(4);
+      const [columns, rows] = [60, 34];
+      const pixels = [SQUARE * columns, SQUARE * rows];
+      record({ ...frame, pixels }, [[0, 0, pixels[0], pixels[1]]], () => {});
+      const [{ streams, areas }] = recordings;
+      expect(areas).toBe(columns * rows);
+      expect([...streams.subarray(-4)]).toEqual([(columns - 1) / columns, (rows - 1) / rows, 1, 1].map(Math.fround));
     });
 
     it('end at the canvas', () => {

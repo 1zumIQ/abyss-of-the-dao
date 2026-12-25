@@ -27,8 +27,8 @@ export type WorldMapProps = Readonly<{
   onSelect: (id: string | null) => void;
   /** Characters every filter together leaves. */
   resultCount: number;
-  /** Some of them, for the inscription. */
-  residents: readonly Resident[];
+  /** Some of them who live at a location, for its inscription. */
+  residentsOf: (id: string) => readonly Resident[];
 }>;
 
 const MORTAL_WORLD = '玄天界';
@@ -75,9 +75,10 @@ function seatOf(location: Land | Place): string {
 /** Full screen, a location is told on the picture itself, as an inscription stands on a painted scroll. */
 function Tale({ location, resultCount, residents, onDone, onDeselect }: Readonly<{
   location: Land | Place;
+  residents: readonly Resident[];
   onDone: () => void;
   onDeselect: () => void;
-}> & Pick<WorldMapProps, 'resultCount' | 'residents'>) {
+}> & Pick<WorldMapProps, 'resultCount'>) {
   const t = useTranslations(messages);
   return (
     <article className="c-world-map__tale" aria-label={location.name} data-overlay="tale">
@@ -110,7 +111,7 @@ function Tale({ location, resultCount, residents, onDone, onDeselect }: Readonly
 }
 
 /** The open map, small or full screen: it fills the element with `data-size` that holds it. */
-export default function WorldMap({ size, onSizeChange, characters, selected, onSelect, resultCount, residents }: WorldMapProps) {
+export default function WorldMap({ size, onSizeChange, characters, selected, onSelect, resultCount, residentsOf }: WorldMapProps) {
   const t = useTranslations(messages);
   const stage = useRef<HTMLDivElement>(null);
   const scene = useRef<Scene>(null);
@@ -222,7 +223,7 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
       </div>
 
       {location ? (
-        <Tale key={location.id} location={location} resultCount={resultCount} residents={residents} onDone={() => onSizeChange('folded')} onDeselect={deselect} />
+        <Tale key={location.id} location={location} resultCount={resultCount} residents={residentsOf(location.id)} onDone={() => onSizeChange('folded')} onDeselect={deselect} />
       ) : null}
     </>
   );

@@ -178,6 +178,8 @@ export type MobileShellChromeRegistration = {
   title?: ReactNode;
   search?: MobileShellSearchRegistration;
   menu?: MobileShellMenuRegistration;
+  /** The page covers the shell's bars, such as with a full-screen map: nobody can reach them until it lets go. */
+  inert?: boolean;
 };
 
 export type MobileShellStatusTone = 'neutral' | 'accent' | 'warning' | 'danger';
@@ -339,6 +341,8 @@ export function MobileShell({
   const [topBarBackTarget, setTopBarBackTarget] = useState<HTMLDivElement | null>(null);
   const [dockTarget, setDockTarget] = useState<HTMLDivElement | null>(null);
   const menuTriggerNodeRef = useRef<HTMLButtonElement | null>(null);
+  /** The menu trigger was to take focus while the page covered the bars. */
+  const menuTriggerFocusHeldRef = useRef(false);
 
   const registerChrome = useCallback((id: number, next: MobileShellChromeRegistration) => {
     setChrome({ id, ...next });
@@ -367,9 +371,15 @@ export function MobileShell({
   const countBack = useCallback((delta: 1 | -1) => setBackCount((count) => count + delta), []);
   const countDock = useCallback((delta: 1 | -1) => setDockCount((count) => count + delta), []);
   const restoreMenuTriggerFocus = useCallback(() => {
-    if (!menuTriggerNodeRef.current?.isConnected) return;
-    menuTriggerNodeRef.current.focus({ preventScroll: true });
+    const trigger = menuTriggerNodeRef.current;
+    if (!trigger?.isConnected) return;
+    menuTriggerFocusHeldRef.current = trigger.closest('[inert]') !== null;
+    if (!menuTriggerFocusHeldRef.current) trigger.focus({ preventScroll: true });
   }, []);
+  const barsInert = chrome?.inert ?? false;
+  useEffect(() => {
+    if (!barsInert && menuTriggerFocusHeldRef.current) restoreMenuTriggerFocus();
+  }, [barsInert, restoreMenuTriggerFocus]);
   const setMenuTriggerNode = useCallback((node: HTMLButtonElement | null) => {
     menuTriggerNodeRef.current = node;
     if (typeof menuTriggerRef === 'function') {
@@ -520,9 +530,9 @@ function useSlotPresence(count: ((delta: 1 | -1) => void) | undefined, present: 
   }, [count, present]);
 }
 
-export function MobileShellChrome({ title, search, menu }: MobileShellChromeRegistration) {
+export function MobileShellChrome({ title, search, menu, inert }: MobileShellChromeRegistration) {
   const dispatch = useMobileShellDispatch();
-  const chrome = useMemo(() => ({ title, search, menu }), [menu, search, title]);
+  const chrome = useMemo(() => ({ title, search, menu, inert }), [inert, menu, search, title]);
   useSlotRegistration(dispatch?.registerChrome, dispatch?.unregisterChrome, chrome);
   return null;
 }
@@ -719,7 +729,7 @@ function MobileTopBar({
   }, [searchOpen]);
 
   return (
-    <header className="c-mobile-topbar c-app-entrance__topbar c-app-entrance__cascade" data-appearance={appearance}>
+    <header className="c-mobile-topbar c-app-entrance__topbar c-app-entrance__cascade" data-appearance={appearance} inert={chrome?.inert}>
       <div className="c-mobile-topbar__start">
         {brandMarkSrc && !hasBack && !session ? (
           <span className="c-mobile-topbar__mark" aria-hidden="true">
@@ -1209,6 +1219,7 @@ type MobileTabBarProps = {
 };
 
 function MobileTabBar({ appearance, tabs, linkComponent: Link, navigationLabel }: MobileTabBarProps) {
+  const state = useMobileShellState();
   const visibleTabs = tabs.filter((tab) => !tab.hidden);
 
   const renderTab = (tab: MobileShellTab) => {
@@ -1253,7 +1264,7 @@ function MobileTabBar({ appearance, tabs, linkComponent: Link, navigationLabel }
   };
 
   return (
-    <div className="c-mobile-navigation c-app-entrance__navigation" data-appearance={appearance}>
+    <div className="c-mobile-navigation c-app-entrance__navigation" data-appearance={appearance} inert={state?.chrome?.inert}>
       <nav className="c-mobile-tabbar c-app-entrance__cascade" aria-label={navigationLabel}>
         {visibleTabs.filter((tab) => !tab.standalone).map(renderTab)}
       </nav>
@@ -1288,7 +1299,7 @@ function MobileFloatingLayer({
   const offersScrollTop = scrollToTop && !floatAction && !searchOpen;
 
   return (
-    <div className="c-mobile-float" data-appearance={appearance}>
+    <div className="c-mobile-float" data-appearance={appearance} inert={state?.chrome?.inert}>
       {hasDock ? (
         <div className="c-mobile-dock" role="toolbar" aria-label={dockLabel} ref={dockRef} />
       ) : null}
