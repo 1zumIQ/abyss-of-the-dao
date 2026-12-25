@@ -61,12 +61,12 @@ import {
   parseRegistryReleaseLocatorPathnameV1,
   registryPublisherSummarySchemaV1,
   registryPublisherSummarySchemaV2,
-  registryReleaseAvailabilitySchemaV1,
   registryReleaseDocumentLocatorSchemaV1,
   registryReleaseThumbnailLocatorSchemaV1,
   registryReleaseThumbnailLocatorSchemaV2,
   registryOpeningDirectoryLocatorSchemaV1,
 } from './snapshot-common';
+import { registryReleaseAvailabilitySchemaV1 } from './release-availability';
 import { relationMapSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 import { REGISTRY_INDEX_MAX_CANONICAL_BYTES, registrySha256Schema } from './authority';
 import {
