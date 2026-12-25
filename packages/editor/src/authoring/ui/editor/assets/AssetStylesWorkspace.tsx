@@ -5,14 +5,9 @@ import { messages } from './messages';
 import { FeedbackHint } from '@daoyuan/ui/feedback';
 
 import { Button } from '@daoyuan/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@daoyuan/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@daoyuan/ui/tooltip';
-import { FileIcon, ImagePlus, Plus, Trash } from 'lucide-react';
+import { Plus } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import {
   useCallback,
   useEffect,
@@ -27,7 +22,6 @@ import * as Effect from 'effect/Effect';
 import { useEffectRunner, useScopedEffect } from '@daoyuan/effect-kit/react';
 
 import {
-  WORKSHOP_EDITOR_STYLE_MAX_BYTES,
   type EditorTextPosition,
   type WorkshopAuthoringAssetDescriptorV1,
   type WorkshopAuthoringAssetsReadModelV1,
@@ -41,40 +35,25 @@ import { SectionHead } from '@daoyuan/ui/section-head';
 import {
   createStyle,
   deleteAsset,
-  deleteStyle,
   getStyle,
   getStyleList,
   renameAsset,
   reorderStyles,
-  updateStyle,
 } from '../../api/assets';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import { PromptDialog } from '../../components/PromptDialog';
-import {
-  CssCodeEditor,
-} from '@daoyuan/ui/text-code-editor/css';
-import type {
-  TextCodeEditorHandle,
-} from '@daoyuan/ui/text-code-editor';
 import {
   AccessibleSortableItem,
   AccessibleSortableList,
 } from '@daoyuan/editor/ui/components/sortable-list';
 import { moveByOffset, reorderByIdentity } from '@daoyuan/editor/ui/components/sortable-list/order';
 import {
-  settleBackgroundSave,
-  useAutosave,
   useDraftCoordinator,
   useDraftSection,
   WORKSHOP_AUTOSAVE_DEBOUNCE_MS,
 } from '../../state';
-import {
-  useDraftWebMcpSectionPort,
-  useDraftWebMcpStructuralAnchor,
-} from '../../webmcp/DraftWebMcpProvider';
-import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';
+import { useDraftWebMcpStructuralAnchor } from '../../webmcp/DraftWebMcpProvider';
 import { useAuthoringFieldIssues, type AuthoringIssue } from '../AuthoringIssues';
-import { FieldIssueList } from '../FieldIssueList';
 import { assetRegionIdForPointer, focusEditorElement } from '../navigation';
 import { useDraftAssets } from '../use-draft-assets';
 import {
@@ -93,6 +72,7 @@ import {
   workshopAuthoringFailureDetails,
   type AuthoringFailureNotice,
 } from '../../failures';
+import { loadPagePart } from '../../page-part';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { fork, runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
@@ -111,173 +91,16 @@ interface UploadProgress {
   percent: number | null;
 }
 
-interface StyleEditorProps {
-  assets: readonly Asset[];
-  draftId: string;
-  editable: boolean;
-  initial: WorkshopAuthoringStyleReadModelV1;
-  onDeleted: () => void;
-  textPosition: EditorTextPosition | null;
-}
-
-function StyleEditor({ assets, draftId, editable, initial, onDeleted, textPosition }: StyleEditorProps) {
+function StyleLoading() {
   const translateCopy = useTranslations(messages);
-  const coordinator = useDraftCoordinator();
-  const runner = useEffectRunner();
-  const adapter = useMemo(() => ({
-    load: () => runPromise(Effect.gen(function* () {
-      const loaded = yield* awaitPort(getStyle(draftId, initial.path));
-      return { revision: loaded.revision, value: loaded.content };
-    })),
-    save: (content: string, expectedRevision: number) => (
-      updateStyle({ draftId, expectedRevision, path: initial.path, content })
-    ),
-  }), [draftId, initial.path]);
-  const controller = useDraftSection<string>(`style:${initial.path}`, {
-    revision: initial.revision,
-    value: initial.content,
-  }, adapter);
-  useAutosave(controller);
-  useDraftWebMcpSectionPort({
-    sectionId: `style:${initial.path}`,
-    target: { kind: 'style', identity: initial.path, label: initial.path },
-    valueSchema: workshopDraftWebMcpValueSchemas.style,
-    editable,
-    onTargetRemoved: onDeleted,
-  });
-  const editorRef = useRef<TextCodeEditorHandle>(null);
-  const [deleting, setDeleting] = useState(false);
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-  const styleContent = controller.snapshot.value;
-  const bytes = useMemo(() => new TextEncoder().encode(styleContent).byteLength, [styleContent]);
-  const styleIssues = useAuthoringFieldIssues({
-    area: 'styles',
-    stylePath: initial.path,
-  });
-  const domId = initial.path.replaceAll('/', '-');
-
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => {
-      if (textPosition) editorRef.current?.focusAt(textPosition);
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [textPosition]);
-
-  function insertAssetUrl(asset: Asset) {
-    const relativePath = `./${asset.path.slice('assets/'.length)}`;
-    editorRef.current?.replaceSelection(`url("${relativePath}")`);
-  }
-
-  function removeStyle() {
-    return runPromise(Effect.gen(function* () {
-      if (deleting) return;
-      setDeleting(true);
-      yield* Effect.gen(function* () {
-        yield* awaitPort(coordinator.flush('style-list'));
-        yield* awaitPort(controller.structural(
-          'delete_draft_style',
-          (expectedRevision) => deleteStyle({ draftId, expectedRevision, path: initial.path }),
-          ['style-list'],
-        ));
-        setDeleteConfirmOpen(false);
-        onDeleted();
-      }).pipe(
-        Effect.ensuring(Effect.sync(() => {
-          setDeleting(false);
-        })),
-      );
-    }));
-  }
-
-  return (
-    <div className="c-css__main">
-      <div className="c-lib__crumb">
-        <FileIcon aria-hidden="true" />
-        <span id="style-editor-title" className="c-assets-crumb__name">{initial.path}</span>
-        <HelpHint label={translateCopy("styleeditor.cssReferenceRules")} size="compact">
-          {translateCopy("styleeditor.cssCanOnlyReferenceImagesInThisDraftImport")}</HelpHint>
-        <span className="c-lib__count" data-over={bytes > WORKSHOP_EDITOR_STYLE_MAX_BYTES || undefined}>
-          {formatBytes(bytes)} / {formatBytes(WORKSHOP_EDITOR_STYLE_MAX_BYTES)}
-        </span>
-        <DropdownMenu>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className="c-assets-crumb__action"
-                  aria-label={translateCopy("styleeditor.insertUrl")}
-                  disabled={!editable || assets.length === 0}
-                >
-                  <ImagePlus />
-                </Button>
-              </DropdownMenuTrigger>
-            </TooltipTrigger>
-            <TooltipContent side="top">{translateCopy("styleeditor.insertUrl")}</TooltipContent>
-          </Tooltip>
-          <DropdownMenuContent align="end" className="c-assets-insert-menu">
-            {assets.map((asset) => (
-              <DropdownMenuItem key={asset.assetId} onSelect={() => insertAssetUrl(asset)}>
-                <span className="c-assets-insert-menu__item">
-                  <b>{asset.label}</b>
-                  <code>{asset.path}</code>
-                </span>
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="c-lib__fold c-ed-danger"
-              aria-label={deleting ? translateCopy("styleeditor.deleting") : translateCopy("styleeditor.deleteStyle")}
-              disabled={!editable || deleting}
-              onClick={() => setDeleteConfirmOpen(true)}
-            >
-              <Trash />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top">{translateCopy("styleeditor.delete", { value1: String(initial.path) })}</TooltipContent>
-        </Tooltip>
-      </div>
-      <div className="c-assets-css-source">
-        <CssCodeEditor
-          ref={editorRef}
-          id={`style-source-${domId}`}
-          className="c-css__editor"
-          value={controller.snapshot.value}
-          disabled={!editable}
-          lineWrapping
-          aria-label={translateCopy("styleeditor.cssSource", { value1: String(initial.path) })}
-          aria-describedby={styleIssues.length > 0 ? `style-issues-${domId}` : undefined}
-          aria-invalid={styleIssues.some((issue) => issue.severity === 'error')}
-          onChange={controller.update}
-        />
-        {styleIssues.length > 0 ? (
-          <FieldIssueList id={`style-issues-${domId}`} issues={styleIssues} />
-        ) : null}
-      </div>
-      <ConfirmDialog
-        open={deleteConfirmOpen}
-        onOpenChange={(open) => {
-          if (!deleting) setDeleteConfirmOpen(open);
-        }}
-        title={translateCopy("styleeditor.delete", { value1: String(initial.path) })}
-        description={translateCopy("styleeditor.thisCssFileWillBeDeletedFromTheDraft")}
-        confirmLabel={translateCopy("assetcardcontent.delete")}
-        destructive
-        busy={deleting}
-        // A failed deletion stays in the open dialog and the save status shows it with its recovery.
-        onConfirm={() => settleBackgroundSave(removeStyle(), runner)}
-      />
-    </div>
-  );
+  return <div className="c-css__main"><p className="c-list-empty">{translateCopy("assetstylesworkspace.loadingStyle")}</p></div>;
 }
+
+/** The page opens on its images, so the CSS editor loads when a file is opened. */
+const StyleEditor = dynamic(
+  () => import('./StyleEditor').then((module) => module.StyleEditor),
+  { ssr: false, loading: StyleLoading },
+);
 
 export interface AssetStylesWorkspaceProps {
   assetFocusPointer?: string | null;
@@ -598,7 +421,10 @@ export function AssetStylesWorkspace({
           return;
         }
         setLoadingStyle(true);
-        const nextStyle = yield* awaitPort(getStyle(styles.draftId, stylePath));
+        const [nextStyle] = yield* Effect.all([
+          awaitPort(getStyle(styles.draftId, stylePath)),
+          loadPagePart('style_editor', () => import('./StyleEditor')),
+        ], { concurrency: 'unbounded' });
         if (requestSequence === styleRequestSequence.current) {
           setLoadedStyle(nextStyle);
           setSelectedStylePath(stylePath);
@@ -785,7 +611,7 @@ export function AssetStylesWorkspace({
               </Button>
             </nav>
             {loadingStyle ? (
-              <div className="c-css__main"><p className="c-list-empty">{translateCopy("assetstylesworkspace.loadingStyle")}</p></div>
+              <StyleLoading />
             ) : loadedStyle ? (
               <StyleEditor
                 key={loadedStyle.path}
