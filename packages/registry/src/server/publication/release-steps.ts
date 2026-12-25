@@ -114,9 +114,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
         cleanupOutboxIds: completed.cleanupOutboxIds,
       });
     }))));
-    for (const outboxId of committed.cleanupOutboxIds) {
-      deferCleanupOutbox?.(outboxId);
-    }
+    deferCleanupOutbox?.(committed.cleanupOutboxIds);
     return Object.freeze({
       status: 'succeeded',
       kind: 'release_published',

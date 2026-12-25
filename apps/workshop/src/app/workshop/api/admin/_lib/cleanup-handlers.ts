@@ -324,7 +324,7 @@ export const workshopCleanupAdministrationHttpHandlers =
       persistence: createDrizzleCleanupAdministrationPersistence(
         workshopCleanupAdministrationCollaborators,
       ),
-      deferOutbox: deferWorkshopCleanupOutbox,
+      deferOutbox: (outboxId, environment) => deferWorkshopCleanupOutbox([outboxId], environment),
     }),
     requirePrimarySession: requirePrimaryAdministrationSession,
     environment: process.env,

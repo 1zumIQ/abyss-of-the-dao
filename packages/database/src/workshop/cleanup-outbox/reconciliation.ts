@@ -2,19 +2,17 @@ import 'server-only';
 
 import * as Effect from 'effect/Effect';
 
-import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { WORKSHOP_CLEANUP_TOPIC_OWNERS, type WorkshopCleanupOutboxTopic } from './messages';
 import { readWorkshopCleanupOutboxPage, type WorkshopCleanupOutboxRow } from './outbox';
 import {
-  publishWorkshopCleanupOutboxRowEffect,
+  publishWorkshopCleanupOutboxRows,
+  WORKSHOP_CLEANUP_OUTBOX_BATCH_SIZE,
   type WorkshopCleanupOutboxDelivery,
 } from './publisher';
 
-const RECONCILIATION_PAGE_SIZE = 100;
-const RECONCILIATION_SEND_CONCURRENCY = 5;
 // Bounds one scheduled run; rows beyond it wait for the next run and are reported.
 const RECONCILIATION_MAX_PAGES = 5;
 const OUTBOX_OVERDUE_MS = 2 * 60 * 60 * 1_000;
@@ -40,61 +38,51 @@ export function createWorkshopCleanupOutboxReconciler(delivery: WorkshopCleanupO
     budget?: AbortSignal,
   ): Promise<WorkshopCleanupOutboxReconciliationResult> {
     return runPromise(Effect.gen(function* () {
-      type ReconciliationResult = Readonly<{ sent: boolean; row: WorkshopCleanupOutboxRow }>;
-      const results: ReconciliationResult[] = [];
-      const failedOutboxIds: string[] = [];
+      const failedRows: WorkshopCleanupOutboxRow[] = [];
+      let sentCount = 0;
       let beyond: readonly WorkshopCleanupOutboxRow[] = [];
       let hasMore = false;
       for (let pageIndex = 0; pageIndex < RECONCILIATION_MAX_PAGES; pageIndex += 1) {
         // After the budget no page is read; rows already read and unsent stay pending.
         if (budget?.aborted) break;
-        const excludedOutboxIds = [...failedOutboxIds];
+        const excludedOutboxIds = failedRows.map(({ outboxId }) => outboxId);
         const rows = yield* portStep(() => delivery.withDatabase(
           database => database.transaction(transaction => (
             readWorkshopCleanupOutboxPage(
               transaction,
               topic,
-              RECONCILIATION_PAGE_SIZE + 1,
+              WORKSHOP_CLEANUP_OUTBOX_BATCH_SIZE + 1,
               excludedOutboxIds,
             )
           )),
           environment,
         ));
-        const page = rows.slice(0, RECONCILIATION_PAGE_SIZE);
-        const pageResults = yield* Effect.forEach(page, (row) => Effect.suspend(() => {
-          if (budget?.aborted) return Effect.succeed(null);
-          return publishWorkshopCleanupOutboxRowEffect(delivery, row, environment, now).pipe(
-            Effect.as<ReconciliationResult>(Object.freeze({ sent: true, row })),
-            failWithRecordedDefects,
-            Effect.catch((error) => Effect.sync((): ReconciliationResult => {
-              delivery.reportFailure(error, {
-                boundary: 'scheduled',
-                subsystem: WORKSHOP_CLEANUP_TOPIC_OWNERS[topic],
-                operation: 'reconcile_cleanup_outbox',
-                workItemId: row.outboxId,
-                retryable: true,
-              });
-              return Object.freeze({ sent: false, row });
-            })),
-          );
-        }), { concurrency: RECONCILIATION_SEND_CONCURRENCY });
-        const attempted = pageResults.filter(result => result !== null);
-        results.push(...attempted);
-        failedOutboxIds.push(
-          ...attempted.filter(result => !result.sent).map(result => result.row.outboxId),
-        );
+        const page = rows.slice(0, WORKSHOP_CLEANUP_OUTBOX_BATCH_SIZE);
+        const outcomes = yield* publishWorkshopCleanupOutboxRows(delivery, page, {
+          environment,
+          now,
+          budget,
+          reportFailure: (error, row) => delivery.reportFailure(error, {
+            boundary: 'scheduled',
+            subsystem: WORKSHOP_CLEANUP_TOPIC_OWNERS[topic],
+            operation: 'reconcile_cleanup_outbox',
+            workItemId: row.outboxId,
+            retryable: true,
+          }),
+        });
+        failedRows.push(...page.filter((_row, index) => outcomes[index] === 'failed'));
+        sentCount += outcomes.filter((outcome) => outcome === 'sent').length;
         beyond = [
-          ...page.filter((_row, index) => pageResults[index] === null),
-          ...rows.slice(RECONCILIATION_PAGE_SIZE),
+          ...page.filter((_row, index) => outcomes[index] === 'unsent'),
+          ...rows.slice(WORKSHOP_CLEANUP_OUTBOX_BATCH_SIZE),
         ];
         hasMore = beyond.length > 0;
         if (!hasMore) break;
       }
-      const attemptedCount = results.length;
-      const sentCount = results.filter(result => result.sent).length;
-      const failedCount = attemptedCount - sentCount;
+      const failedCount = failedRows.length;
+      const attemptedCount = sentCount + failedCount;
       const oldestCreatedAt = [
-        ...results.filter(result => !result.sent).map(result => result.row),
+        ...failedRows,
         ...beyond,
       ].sort((left, right) => (
         left.createdAt.getTime() - right.createdAt.getTime()

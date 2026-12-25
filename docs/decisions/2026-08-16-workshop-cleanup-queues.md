@@ -40,7 +40,7 @@ A row means handoff is not confirmed. Successful `Queue.send()` deletes it; fail
 
 Use `UNIQUE (topic, aggregate_id)` and `INDEX (topic, created_at, outbox_id)`. No payload trigger or generated state is needed. Future `availableAt` supplies queue delay; already-due rows send immediately.
 
-The domain transaction writes authority and outbox together, returning the exact new ID. After commit, `deferWorkshopTask()` sends that ID promptly without scanning other rows or undoing a successful business result. Decode with the topic codec and verify message/row outbox and domain IDs before sending. Mismatches fail closed, preserve the row, and alert. Send success deletes by exact ID; failure logs safely.
+The domain transaction writes authority and outbox together, returning the exact new IDs. After commit, one `deferWorkshopTask()` sends those IDs promptly without scanning other rows or undoing a successful business result. Decode with the topic codec and verify message/row outbox and domain IDs before sending. Mismatches fail closed, preserve the row, and alert. Accepted rows are deleted by exact ID, together; failure logs safely.
 
 The request publisher and Cron use no dispatch claim and may send duplicates concurrently, or after a successful send whose delete failed. This accepted at-least-once behavior is handled by domain authority and idempotent consumers.
 
@@ -66,7 +66,7 @@ Use existing structured failure reporting. Cloudflare native metrics own backlog
 
 ### 7. Development produces; deployed Preview owns consumption
 
-Development shares Preview Neon/R2, but its remote producer bindings point to the Preview physical queues with `remote: true`. It sends only the current request's outbox ID. Development configuration omits queue consumers and Cron; it never scans pending outbox or performs background cleanup/Registry maintenance.
+Development shares Preview Neon/R2, but its remote producer bindings point to the Preview physical queues with `remote: true`. It sends only the current request's outbox IDs. Development configuration omits queue consumers and Cron; it never scans pending outbox or performs background cleanup/Registry maintenance.
 
 Deployed Preview exclusively consumes and reconciles Preview; Production does the same with its own resources. Scheduled runtime fails closed in Development. Consumer tests use isolated DB/R2/Queue or direct constructed batches, never Preview authority plus a local consumer. Duplicate publishers do not require a new data-plane or exactly-once protocol.
 

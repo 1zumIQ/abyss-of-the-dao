@@ -26,7 +26,7 @@ export const workshopEntryContentHttpHandlers = createWorkshopEntryContentHttpHa
     runTransaction: createWorkshopTransactionRunner(process.env),
     prepareEntryContent: prepareWorkshopEntryContentResource,
     isScriptAuthoringEnabled: evaluateWorkshopEditorScriptsAvailability,
-    deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, process.env),
+    deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox([outboxId], process.env),
   }),
   environment: process.env,
 });

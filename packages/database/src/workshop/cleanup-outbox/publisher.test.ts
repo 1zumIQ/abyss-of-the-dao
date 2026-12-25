@@ -21,7 +21,9 @@ import type {
   WorkshopDatabaseExecutor,
   WorkshopDatabaseTransaction,
 } from '@daoyuan/database/workshop/contract';
-import { createWorkshopCleanupOutboxPublisher } from './publisher';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
+import { createWorkshopCleanupOutboxPublisher, publishWorkshopCleanupOutboxRows } from './publisher';
 import { createWorkshopCleanupOutboxReconciler } from './reconciliation';
 
 const transaction = {} as WorkshopDatabaseTransaction;
@@ -30,16 +32,19 @@ const database = {
     callback(transaction)
   ),
 } as WorkshopDatabase;
-const withDatabase: WorkshopDatabaseExecutor = async operation => operation(database);
+const sessions = vi.fn();
+const withDatabase: WorkshopDatabaseExecutor = async (operation) => {
+  sessions();
+  return operation(database);
+};
 const delivery = {
   withDatabase,
   sendMessage: mocks.send,
   reportFailure: mocks.report,
 };
-const {
-  publish: publishWorkshopCleanupOutbox,
-  defer: deferWorkshopCleanupOutbox,
-} = createWorkshopCleanupOutboxPublisher({ ...delivery, deferTask: mocks.defer });
+const { defer: deferWorkshopCleanupOutbox } = createWorkshopCleanupOutboxPublisher({
+  ...delivery, deferTask: mocks.defer,
+});
 const reconcileWorkshopCleanupOutbox = createWorkshopCleanupOutboxReconciler(delivery);
 
 const outboxId = '019b1022-8a8e-7a86-96e8-3d458ac32001';
@@ -61,29 +66,65 @@ function expiryRow(overrides: Readonly<Record<string, unknown>> = {}) {
   };
 }
 
+/** Pending rows in order, each with its own identity. */
+function pendingRows(length: number) {
+  return Array.from({ length }, (_, index) => {
+    const id = `019b1022-8a8e-7a86-96e8-3d458ac3${index.toString(16).padStart(4, '0')}`;
+    return expiryRow({
+      outboxId: id,
+      payload: { schemaVersion: 1, data: { outboxId: id, uploadIntentId } },
+      availableAt: now,
+      createdAt: new Date(now.getTime() - 60_000 + index),
+    });
+  });
+}
+
+/** Defers a handoff and runs the task it left for after the response. */
+async function handOff(outboxIds: readonly string[]): Promise<void> {
+  let task: (() => Promise<void>) | undefined;
+  mocks.defer.mockImplementation((deferred: () => Promise<void>) => { task = deferred; });
+  deferWorkshopCleanupOutbox(outboxIds, {});
+  await task?.();
+}
+
 describe('Workshop cleanup Outbox publisher', () => {
   beforeEach(() => {
     for (const mock of Object.values(mocks)) mock.mockReset();
-    mocks.remove.mockResolvedValue(true);
+    sessions.mockReset();
+    mocks.remove.mockResolvedValue(undefined);
     mocks.send.mockResolvedValue(undefined);
   });
 
   it('hands off the current payload before deleting the exact pending row', async () => {
-    mocks.read.mockResolvedValue(expiryRow());
+    mocks.read.mockResolvedValue([expiryRow()]);
 
-    await expect(publishWorkshopCleanupOutbox(outboxId, {}, now)).resolves.toEqual({
-      status: 'sent',
-      outboxId,
-    });
-    expect(mocks.send).toHaveBeenCalledWith(
-      'asset_expiry',
-      expiryRow().payload,
-      { delaySeconds: 10 },
-    );
-    expect(mocks.remove).toHaveBeenCalledWith({}, outboxId);
+    await handOff([outboxId]);
+
+    expect(mocks.send).toHaveBeenCalledExactlyOnceWith('asset_expiry', expiryRow().payload, expect.any(Object));
+    expect(mocks.remove).toHaveBeenCalledExactlyOnceWith({}, [outboxId]);
     expect(mocks.send.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.remove.mock.invocationCallOrder[0]!,
     );
+    expect(mocks.report).not.toHaveBeenCalled();
+  });
+
+  it('hands a whole mutation off in one task over two database sessions', async () => {
+    const rows = pendingRows(40);
+    const outboxIds = rows.map((row) => row.outboxId);
+    mocks.read.mockResolvedValue(rows);
+
+    await handOff(outboxIds);
+
+    expect(mocks.defer).toHaveBeenCalledOnce();
+    expect(mocks.read).toHaveBeenCalledExactlyOnceWith({}, outboxIds);
+    expect(mocks.send).toHaveBeenCalledTimes(40);
+    expect(mocks.remove).toHaveBeenCalledExactlyOnceWith({}, outboxIds);
+    expect(sessions).toHaveBeenCalledTimes(2);
+  });
+
+  it('defers no task for a mutation that released nothing', () => {
+    deferWorkshopCleanupOutbox([], {});
+    expect(mocks.defer).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -92,48 +133,48 @@ describe('Workshop cleanup Outbox publisher', () => {
     [1, { delaySeconds: 1 }],
     [86_400_001, { delaySeconds: 86_400 }],
   ])('preserves scheduled availability within Queue delay bounds (%i ms)', async (delayMs, options) => {
-    mocks.read.mockResolvedValue(expiryRow({ availableAt: new Date(now.getTime() + delayMs) }));
+    const row = { ...expiryRow({ availableAt: new Date(now.getTime() + delayMs) }), topic: 'asset_expiry' as const };
 
-    await publishWorkshopCleanupOutbox(outboxId, {}, now);
+    await runPromise(publishWorkshopCleanupOutboxRows(delivery, [row], {
+      environment: {}, now, reportFailure: mocks.report,
+    }));
 
     expect(mocks.send).toHaveBeenCalledWith('asset_expiry', expiryRow().payload, options);
   });
 
-  it('retains the row when Queue handoff fails', async () => {
-    mocks.read.mockResolvedValue(expiryRow());
+  it('retains and reports only the row whose handoff failed, under the owner of its topic', async () => {
+    const [rejected, accepted] = pendingRows(2);
     const queueError = new Error('Queue unavailable');
-    mocks.send.mockRejectedValue(queueError);
+    mocks.read.mockResolvedValue([rejected, accepted]);
+    mocks.send.mockRejectedValueOnce(queueError);
 
-    await expect(publishWorkshopCleanupOutbox(outboxId, {}, now))
-      .rejects.toBe(queueError);
-    expect(mocks.remove).not.toHaveBeenCalled();
-  });
+    await handOff([rejected!.outboxId, accepted!.outboxId]);
 
-  it('reports a failed deferred handoff under the owner of its topic', async () => {
-    const queueError = new Error('Queue unavailable');
-    let deferredTask: (() => Promise<void>) | undefined;
-    mocks.read.mockResolvedValue(expiryRow());
-    mocks.send.mockRejectedValue(queueError);
-    mocks.defer.mockImplementation((task: () => Promise<void>) => {
-      deferredTask = task;
-    });
-
-    deferWorkshopCleanupOutbox(outboxId, {});
-    await deferredTask?.();
-
-    expect(mocks.report).toHaveBeenCalledWith(queueError, expect.objectContaining({
+    expect(mocks.report).toHaveBeenCalledExactlyOnceWith(queueError, expect.objectContaining({
       operation: 'publish_cleanup_outbox',
       subsystem: 'assets',
-      workItemId: outboxId,
+      workItemId: rejected!.outboxId,
     }));
-    expect(mocks.remove).not.toHaveBeenCalled();
+    expect(mocks.remove).toHaveBeenCalledExactlyOnceWith({}, [accepted!.outboxId]);
+  });
+
+  it('reports every handoff it could not even read', async () => {
+    const readError = new Error('database unavailable');
+    const outboxIds = pendingRows(2).map((row) => row.outboxId);
+    mocks.read.mockRejectedValue(readError);
+
+    await handOff(outboxIds);
+
+    expect(mocks.report.mock.calls.map(([error, context]) => [error, context.workItemId]))
+      .toEqual(outboxIds.map((id) => [readError, id]));
+    expect(mocks.send).not.toHaveBeenCalled();
   });
 
   it('reports a request-lifecycle scheduling failure without failing the committed caller', async () => {
     const schedulingError = new Error('after() called outside a request scope');
     mocks.defer.mockImplementation(() => { throw schedulingError; });
 
-    expect(() => deferWorkshopCleanupOutbox(outboxId, {})).not.toThrow();
+    expect(() => deferWorkshopCleanupOutbox([outboxId], {})).not.toThrow();
     expect(mocks.report).toHaveBeenCalledWith(schedulingError, expect.objectContaining({
       operation: 'publish_cleanup_outbox',
       workItemId: outboxId,
@@ -143,22 +184,31 @@ describe('Workshop cleanup Outbox publisher', () => {
     expect(mocks.remove).not.toHaveBeenCalled();
   });
 
-  it('safely sends a duplicate when Queue accepted the first handoff but deletion failed', async () => {
-    mocks.read.mockResolvedValue(expiryRow());
+  it('keeps accepted rows pending for a duplicate send when their deletion failed', async () => {
+    const rows = pendingRows(3);
+    const outboxIds = rows.map((row) => row.outboxId);
     const removeError = new Error('database unavailable after send');
-    mocks.remove
-      .mockRejectedValueOnce(removeError)
-      .mockResolvedValueOnce(true);
+    mocks.read.mockResolvedValue(rows);
+    mocks.remove.mockRejectedValueOnce(removeError);
 
-    await expect(publishWorkshopCleanupOutbox(outboxId, {}, now))
-      .rejects.toBe(removeError);
-    await expect(publishWorkshopCleanupOutbox(outboxId, {}, now)).resolves.toEqual({
-      status: 'sent',
-      outboxId,
-    });
+    await handOff(outboxIds);
+    // One failed statement is one report, not one for each row.
+    expect(mocks.report).toHaveBeenCalledExactlyOnceWith(removeError, expect.objectContaining({ subsystem: 'assets' }));
+    await handOff(outboxIds);
 
-    expect(mocks.send).toHaveBeenCalledTimes(2);
-    expect(mocks.remove).toHaveBeenCalledTimes(2);
+    expect(mocks.send).toHaveBeenCalledTimes(6);
+    expect(mocks.remove).toHaveBeenLastCalledWith({}, outboxIds);
+  });
+
+  it('counts a reconciled page whose deletion failed as failed', async () => {
+    mocks.readPage.mockResolvedValue(pendingRows(3));
+    mocks.remove.mockRejectedValue(new Error('database unavailable after send'));
+
+    await expect(reconcileWorkshopCleanupOutbox('asset_expiry', {}, now))
+      .resolves.toMatchObject({ attemptedCount: 3, sentCount: 0, failedCount: 3 });
+    expect(mocks.report).toHaveBeenCalledExactlyOnceWith(expect.any(Error), expect.objectContaining({
+      operation: 'reconcile_cleanup_outbox',
+    }));
   });
 
   it('reconciles a committed Outbox whose request-side send never happened', async () => {
@@ -178,7 +228,7 @@ describe('Workshop cleanup Outbox publisher', () => {
       });
 
     expect(mocks.send).toHaveBeenCalledOnce();
-    expect(mocks.remove).toHaveBeenCalledWith({}, outboxId);
+    expect(mocks.remove).toHaveBeenCalledWith({}, [outboxId]);
   });
 
   it('reports a failed reconciliation send under the owner of its topic', async () => {
@@ -228,16 +278,7 @@ describe('Workshop cleanup Outbox publisher', () => {
   });
 
   it('reads past a page of rows that keep failing in the same run', async () => {
-    const rowAt = (index: number) => {
-      const id = `019b1022-8a8e-7a86-96e8-3d458ac3${index.toString(16).padStart(4, '0')}`;
-      return expiryRow({
-        outboxId: id,
-        payload: { schemaVersion: 1, data: { outboxId: id, uploadIntentId } },
-        availableAt: now,
-        createdAt: new Date(now.getTime() - 60_000 + index),
-      });
-    };
-    const rows = Array.from({ length: 101 }, (_, index) => rowAt(index));
+    const rows = pendingRows(101);
     const last = rows[100]!;
     mocks.readPage
       .mockResolvedValueOnce(rows)
@@ -250,19 +291,11 @@ describe('Workshop cleanup Outbox publisher', () => {
       .resolves.toMatchObject({ attemptedCount: 101, sentCount: 1, failedCount: 100, hasMore: false });
     expect(mocks.readPage).toHaveBeenCalledTimes(2);
     expect(mocks.readPage.mock.calls[1]![3]).toEqual(rows.slice(0, 100).map(row => row.outboxId));
-    expect(mocks.remove).toHaveBeenCalledWith({}, last.outboxId);
+    expect(mocks.remove).toHaveBeenCalledWith({}, [last.outboxId]);
   });
 
   it('stops after five full pages of rows that keep failing and reports more pending', async () => {
-    const rows = Array.from({ length: 6 * 100 + 1 }, (_, index) => {
-      const id = `019b1022-8a8e-7a86-96e8-3d458ac3${index.toString(16).padStart(4, '0')}`;
-      return expiryRow({
-        outboxId: id,
-        payload: { schemaVersion: 1, data: { outboxId: id, uploadIntentId } },
-        availableAt: now,
-        createdAt: new Date(now.getTime() - 60_000 + index),
-      });
-    });
+    const rows = pendingRows(6 * 100 + 1);
     mocks.readPage.mockImplementation(async (
       _transaction: unknown,
       _topic: string,
@@ -288,15 +321,7 @@ describe('Workshop cleanup Outbox publisher', () => {
   });
 
   it('sends no further row once the pass budget ends and reports the rest pending', async () => {
-    const rows = Array.from({ length: 12 }, (_, index) => {
-      const id = `019b1022-8a8e-7a86-96e8-3d458ac3${index.toString(16).padStart(4, '0')}`;
-      return expiryRow({
-        outboxId: id,
-        payload: { schemaVersion: 1, data: { outboxId: id, uploadIntentId } },
-        availableAt: now,
-        createdAt: new Date(now.getTime() - 60_000 + index),
-      });
-    });
+    const rows = pendingRows(12);
     mocks.readPage.mockResolvedValue(rows);
     const budget = new AbortController();
     // The first sends are slow enough to outlast the pass.
@@ -304,7 +329,7 @@ describe('Workshop cleanup Outbox publisher', () => {
 
     const result = await reconcileWorkshopCleanupOutbox('asset_expiry', {}, now, budget.signal);
 
-    const sent = new Set(mocks.remove.mock.calls.map(([, id]) => id));
+    const sent = new Set(mocks.remove.mock.calls.flatMap(([, ids]) => ids));
     const unsent = rows.filter(row => !sent.has(row.outboxId));
     expect(unsent.length).toBeGreaterThan(0);
     expect(mocks.readPage).toHaveBeenCalledOnce();
@@ -325,25 +350,28 @@ describe('Workshop cleanup Outbox publisher', () => {
     expect(mocks.send).not.toHaveBeenCalled();
   });
 
-  it('fails closed on an inconsistent persisted identity', async () => {
-    mocks.read.mockResolvedValue(expiryRow({
-      aggregateId: '019b1022-8a8e-7a86-96e8-3d458ac32003',
-    }));
+  it('keeps a row with an inconsistent identity and still hands off the others', async () => {
+    const [invalid, valid] = pendingRows(2);
+    mocks.read.mockResolvedValue([
+      { ...invalid!, aggregateId: '019b1022-8a8e-7a86-96e8-3d458ac32003' }, valid,
+    ]);
 
-    // The identity guard throws a plain Error; its message is its only identity.
-    await expect(publishWorkshopCleanupOutbox(outboxId, {}, now))
-      .rejects.toThrow('identity is inconsistent');
-    expect(mocks.send).not.toHaveBeenCalled();
-    expect(mocks.remove).not.toHaveBeenCalled();
+    await handOff([invalid!.outboxId, valid!.outboxId]);
+
+    expect(mocks.report).toHaveBeenCalledExactlyOnceWith(expect.any(Error), expect.objectContaining({
+      workItemId: invalid!.outboxId,
+    }));
+    expect(mocks.send).toHaveBeenCalledExactlyOnceWith('asset_expiry', valid!.payload, expect.any(Object));
+    expect(mocks.remove).toHaveBeenCalledExactlyOnceWith({}, [valid!.outboxId]);
   });
 
   it('treats a concurrently completed Outbox as already handed off', async () => {
-    mocks.read.mockResolvedValue(null);
+    mocks.read.mockResolvedValue([]);
 
-    await expect(publishWorkshopCleanupOutbox(outboxId, {}, now)).resolves.toEqual({
-      status: 'missing',
-      outboxId,
-    });
+    await handOff([outboxId]);
+
     expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.remove).not.toHaveBeenCalled();
+    expect(mocks.report).not.toHaveBeenCalled();
   });
 });

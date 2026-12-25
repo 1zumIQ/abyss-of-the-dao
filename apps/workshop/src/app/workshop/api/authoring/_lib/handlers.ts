@@ -77,9 +77,7 @@ export function createWorkshopAuthoringHttpHandlers(
         ),
       },
       (mutation) => {
-        for (const outboxId of mutation.cleanupOutboxIds) {
-          deferCleanupOutbox(outboxId, dependencies.environment);
-        }
+        deferCleanupOutbox(mutation.cleanupOutboxIds, dependencies.environment);
         return workshopBrowserJsonResponse(workshopDeletedUnpublishedPackageHttpResponseSchemaV1, {
           schemaVersion: WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
           data: mutation.response,

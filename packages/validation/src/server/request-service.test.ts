@@ -384,7 +384,7 @@ describe('Workshop validation request service submit outcomes', () => {
       .resolves.toEqual(submittedOutcome);
     expect(promoteValidatedSubmission).toHaveBeenCalledTimes(2);
     expect(deferCleanupOutbox).toHaveBeenCalledWith(
-      submittedMutation.cleanupOutboxIds[0],
+      submittedMutation.cleanupOutboxIds,
       environment,
     );
   });
