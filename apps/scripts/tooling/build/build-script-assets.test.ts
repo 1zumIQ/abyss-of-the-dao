@@ -265,6 +265,10 @@ describe('buildScriptAssets', () => {
       for (const [file, sources] of outputSources) {
         expect(sources.filter(source => /\/zod\/v4\/locales\/(?!en\.js$)/u.test(source)), file).toEqual([]);
       }
+      // The Applause widget only exchanges messages with its frame, which knows the characters.
+      for (const file of [paths.applauseBundle, paths.applauseMinBundle]) {
+        expect(outputSources.get(file)!.filter(source => source.includes('character-registry')), file).toEqual([]);
+      }
       // Terms Widget reaches Tavern only through the host-operations entry,
       // whose closure holds no installation, controller or schema code.
       const tavernRuntimeRoot = path.join(repoRoot, 'packages/tavern-runtime/');
