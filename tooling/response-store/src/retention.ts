@@ -169,13 +169,11 @@ export const takeInventory = Effect.fn('response-store.take-inventory')(function
   const classified = yield* classify({
     prefixes: root.prefixes, deployments, versions, policy, now,
   });
-  const prefixes: PrefixInventory[] = [];
-  for (const classification of classified) {
-    prefixes.push({
-      ...classification,
-      ...yield* measurePrefix(bucket, classification.prefix, maxPagesPerPrefix),
-    });
-  }
+  const prefixes = yield* Effect.forEach(classified, (classification) => (
+    measurePrefix(bucket, classification.prefix, maxPagesPerPrefix).pipe(
+      Effect.map((measured): PrefixInventory => ({ ...classification, ...measured })),
+    )
+  ), { concurrency: 4 });
   return {
     currentDeployment: newestFirst(deployments)[0]!,
     prefixes,
