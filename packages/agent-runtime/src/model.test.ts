@@ -212,6 +212,33 @@ it('reads only key secrets under the Agent prefix, and only when they are set', 
   )).rejects.toThrow('key secret of provider direct');
 });
 
+it.each([
+  ['SCRIPT_REVIEW_AGENT_KEY_DIRECT', 'current'],
+  ['SCRIPT_REVIEW_AGENT_KEY_NEXT', 'next'],
+  ['SCRIPT_REVIEW_AGENT_KEYS', null],
+] as const)('resolves %s only within the task dictionary', async (apiKeySecret, expected) => {
+  const keys = { SCRIPT_REVIEW_AGENT_KEY_DIRECT: 'current', SCRIPT_REVIEW_AGENT_KEY_NEXT: 'next' };
+  const bound = { ...env, SCRIPT_REVIEW_AGENT_KEYS: JSON.stringify(keys) };
+  await expect(agentProviderKey(bound, modelAccess, { ...settings('anthropic').provider, apiKeySecret }))
+    .resolves.toBe(expected);
+});
+
+it.each(['{}', '{"SCRIPT_REVIEW_AGENT_KEY_DIRECT":""}'])(
+  'never falls back to a stale individual key for a missing or empty entry (%#)', async (raw) => {
+    const bound = { ...env, SCRIPT_REVIEW_AGENT_KEYS: raw };
+    await expect(agentCredentialAvailable(bound, modelAccess, settings('anthropic').provider)).resolves.toBe(false);
+  },
+);
+
+it.each(['private-value', '["private-value"]', '{"SCRIPT_REVIEW_AGENT_KEY_DIRECT":"private-value","other":42}'])(
+  'rejects malformed dictionaries without exposing their contents (%#)', async (raw) => {
+    const bound = { ...env, SCRIPT_REVIEW_AGENT_KEYS: raw };
+    const result = agentProviderKey(bound, modelAccess, settings('anthropic').provider);
+    await expect(result).rejects.toMatchObject({ _tag: 'AgentCredentialReadFailed', cause: expect.any(Error) });
+    await expect(result).rejects.toHaveProperty('cause.message', expect.not.stringContaining('private-value'));
+  },
+);
+
 it('reads keys from Secrets Store bindings, treating a missing store secret as unset', async () => {
   const direct = settings('anthropic').provider;
   const stored = { ...direct, apiKeySecret: 'SCRIPT_REVIEW_AGENT_KEY_STORED' };

@@ -311,12 +311,16 @@
       // Script Review classification goes through this environment's AI
       // Gateway (script-review-gateway.ts); not inherited.
       "ai": { "binding": "AI" },
-      // Share the Agent provider credential with Preview through Secrets Store.
       "secrets_store_secrets": [
         {
-          "binding": "SCRIPT_REVIEW_AGENT_KEY_MAGPIE",
+          "binding": "SCRIPT_REVIEW_AGENT_KEYS",
           "store_id": "d25ec80c1a744a5aaa70f7dde26a9ad3",
-          "secret_name": "SCRIPT_REVIEW_AGENT_KEY_MAGPIE"
+          "secret_name": "SCRIPT_REVIEW_AGENT_KEYS_PRODUCTION"
+        },
+        {
+          "binding": "WIKI_AGENT_KEYS",
+          "store_id": "d25ec80c1a744a5aaa70f7dde26a9ad3",
+          "secret_name": "WIKI_AGENT_KEYS_PRODUCTION"
         }
       ],
       "workflows": [
@@ -519,18 +523,16 @@
         }
       ],
       "ai": { "binding": "AI" },
-      // Script Review Agent provider keys from the account's Secrets Store;
-      // a settings row names the binding, which keeps the Agent key prefix.
       "secrets_store_secrets": [
         {
-          "binding": "SCRIPT_REVIEW_AGENT_KEY_MAGPIE",
+          "binding": "SCRIPT_REVIEW_AGENT_KEYS",
           "store_id": "d25ec80c1a744a5aaa70f7dde26a9ad3",
-          "secret_name": "SCRIPT_REVIEW_AGENT_KEY_MAGPIE"
+          "secret_name": "SCRIPT_REVIEW_AGENT_KEYS_PREVIEW"
         },
         {
-          "binding": "WIKI_AGENT_KEY_MAGPIE",
+          "binding": "WIKI_AGENT_KEYS",
           "store_id": "d25ec80c1a744a5aaa70f7dde26a9ad3",
-          "secret_name": "SCRIPT_REVIEW_AGENT_KEY_MAGPIE"
+          "secret_name": "WIKI_AGENT_KEYS_PREVIEW"
         }
       ],
       "workflows": [

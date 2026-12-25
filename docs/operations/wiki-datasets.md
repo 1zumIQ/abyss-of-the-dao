@@ -355,7 +355,8 @@ the target has all of:
 2. `providers` rows and one `agent` row in the `WorkshopWikiAgentSettings`
    object (Cloudflare's Durable Object data studio), the `agent` row naming
    the provider, the model and the published commit as `sdk_revision`.
-3. The provider's key secret (`WIKI_AGENT_KEY_*`), or the environment's Wiki
+3. The provider's `WIKI_AGENT_KEY_*` entry in the
+   [`WIKI_AGENT_KEYS` dictionary](../architecture/workshop-cloudflare-runtime.md), or the environment's Wiki
    AI Gateway. Set the environment's Worker variable `WIKI_AI_GATEWAY_ID` to the
    gateway to use. Configure the active third-party provider's credential on that
    gateway. Native Anthropic uses `ai-gateway-anthropic` and an official model ID,
