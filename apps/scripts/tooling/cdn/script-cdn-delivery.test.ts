@@ -107,8 +107,8 @@ describe('verifyPublishedLatestPackage', () => {
 });
 
 describe('assertCloudflarePurgeSucceeded', () => {
-  const answer = (body: string, status = 200, statusText = 'OK') => (
-    assertCloudflarePurgeSucceeded(new Response(body, { status, statusText }))
+  const answer = (body: string, status = 200, headers: HeadersInit = {}) => (
+    assertCloudflarePurgeSucceeded(new Response(body, { status, headers }))
   );
 
   it('accepts only a decoded successful Cloudflare response', async () => {
@@ -119,15 +119,12 @@ describe('assertCloudflarePurgeSucceeded', () => {
     const rejected = JSON.stringify({
       success: false, errors: [{ code: 1000, message: 'purge rejected' }, { message: 'try later' }],
     });
-    await expect(answer(rejected)).rejects.toThrow('Cloudflare purge failed: 200 OK (1000: purge rejected; try later)');
-    await expect(answer(JSON.stringify({ success: true, errors: [] }), 502, 'Bad Gateway'))
-      .rejects.toThrow('Cloudflare purge failed: 502 Bad Gateway');
+    await expect(answer(rejected)).rejects.toThrow('Cloudflare purge failed: HTTP 200: 1000: purge rejected; try later');
+    await expect(answer(JSON.stringify({ success: true, errors: [] }), 502, { 'cf-ray': '0123456789abcdef-NRT' }))
+      .rejects.toThrow(/^Cloudflare purge failed: HTTP 502.*0123456789abcdef-NRT/u);
   });
 
   it.each(['{', '{"errors":[]}'])('rejects an answer without an API envelope: %s', async (body) => {
-    await expect(answer(body, 503, 'Service Unavailable')).rejects.toMatchObject({
-      message: 'Cloudflare purge failed: 503 Service Unavailable',
-      cause: new Error('Cloudflare purge returned no API envelope'),
-    });
+    await expect(answer(body, 503)).rejects.toThrow('Cloudflare purge failed: HTTP 503, unexpected response body');
   });
 });

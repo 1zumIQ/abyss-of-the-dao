@@ -588,6 +588,8 @@ async function defaultPurgeLatestPrefix(
     body: JSON.stringify({
       prefixes: [prefix],
     }),
+    // A stalled answer leaves the purge unconfirmed, which the release reports.
+    signal: AbortSignal.timeout(30_000),
   });
 
   await assertCloudflarePurgeSucceeded(response);

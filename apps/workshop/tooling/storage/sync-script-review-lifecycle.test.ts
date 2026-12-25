@@ -155,7 +155,7 @@ describe('Cloudflare lifecycle client', () => {
 
     expect(failure).toBeInstanceOf(Error);
     // The operator sees Cloudflare's own error code and text, never the token.
-    expect((failure as Error).message).toContain('10000: Authentication error');
+    expect((failure as Error).message).toContain('HTTP 403: 10000: Authentication error');
     expect((failure as Error).message).not.toContain(apiToken);
   });
 });
