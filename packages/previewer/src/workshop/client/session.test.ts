@@ -310,6 +310,30 @@ function responseFor(
   };
 }
 
+/** The Worker's answer to its last request: a Registry it does not accept. */
+function refuseRegistry(fake: ReturnType<typeof createFakeWorker>): void {
+  const { sessionRevision, actionId } = fake.requests.at(-1)!;
+  fake.emit({
+    kind: 'error', sessionRevision, actionId,
+    failure: { category: 'registry', code: 'REGISTRY_INVALID', stage: null },
+  });
+}
+
+/** A session that builds a separate fake Worker each time it asks for one. */
+function createSessionWithWorkers() {
+  const workers: ReturnType<typeof createFakeWorker>[] = [];
+  const session = new WorkshopPreviewSession({
+    ...createSessionOptions(createFakeWorker()).options,
+    lifecycleTarget: null,
+    workerFactory: () => {
+      const fake = createFakeWorker();
+      workers.push(fake);
+      return fake.worker;
+    },
+  });
+  return { session, workers };
+}
+
 async function nextMicrotask(): Promise<void> {
   await Promise.resolve();
   await Promise.resolve();
@@ -919,6 +943,42 @@ describe('Workshop preview client session', () => {
     expect(workerFactory).toHaveBeenCalledTimes(1);
     expect(registryLoad).toHaveBeenCalledTimes(2);
     expect(fake.requests).toHaveLength(1);
+  });
+
+  it('starts again in a new Worker after one refuses the Registry', async () => {
+    const { session, workers } = createSessionWithWorkers();
+    const refused = session.start();
+    await vi.waitFor(() => expect(workers[0]?.requests).toHaveLength(1));
+    refuseRegistry(workers[0]!);
+    await expect(refused).rejects.toMatchObject({ workerFailure: { code: 'REGISTRY_INVALID' } });
+
+    const retry = session.start();
+    await vi.waitFor(() => expect(workers[1]?.requests).toHaveLength(1));
+    workers[1]!.emit(responseFor(workers[1]!.requests[0]!));
+
+    await retry;
+    expect(session.hasRegistrySnapshot()).toBe(true);
+    expect(workers[0]!.isTerminated()).toBe(true);
+  });
+
+  it('keeps the Worker that holds an imported card when it refuses the Registry', async () => {
+    const card = { status: 'generic', coreVersion: null } as const;
+    const { session, workers } = createSessionWithWorkers();
+    const imported = session.importCardFile(cardFile(new Uint8Array([1, 2, 3])));
+    await vi.waitFor(() => expect(workers[0]?.requests).toHaveLength(1));
+    refuseRegistry(workers[0]!);
+    await vi.waitFor(() => expect(workers.at(-1)!.requests.at(-1)?.kind).toBe('import-card'));
+    const holder = workers.at(-1)!;
+    holder.emit(responseFor(holder.requests.at(-1)!, viewState({ card })));
+    await imported;
+
+    const refused = session.start();
+    await vi.waitFor(() => expect(holder.requests.at(-1)?.kind).toBe('bootstrap-registry'));
+    refuseRegistry(holder);
+
+    await expect(refused).rejects.toMatchObject({ workerFailure: { code: 'REGISTRY_INVALID' } });
+    expect(holder.isTerminated()).toBe(false);
+    expect(session.getSnapshot().card).toEqual(card);
   });
 
   it('reports Worker construction with a fixed privacy-safe bootstrap stage', async () => {

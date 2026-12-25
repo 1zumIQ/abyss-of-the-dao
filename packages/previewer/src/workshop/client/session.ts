@@ -1026,13 +1026,7 @@ export class WorkshopPreviewSession {
     this.#rejectAllTavernApplyPlans(
       new WorkshopPreviewSessionTerminatedError(),
     );
-    if (this.#worker) {
-      this.#worker.removeEventListener('message', this.#onWorkerMessage);
-      this.#worker.removeEventListener('error', this.#onWorkerError);
-      this.#worker.removeEventListener('messageerror', this.#onWorkerMessageError);
-      this.#worker.terminate();
-      this.#worker = null;
-    }
+    this.#discardWorker();
     this.#registrySnapshot = null;
     this.#latestActionId = null;
     this.#state = emptyPreviewState('ended-reload-required');
@@ -1076,7 +1070,18 @@ export class WorkshopPreviewSession {
         kind: 'bootstrap-registry',
         descriptorBytes: Uint8Array.from(registrySnapshot.descriptorBytes),
         indexBytes: Uint8Array.from(registrySnapshot.indexBytes),
-      }).pipe(Effect.mapError(bootstrapDispatchFailure));
+      }).pipe(
+        Effect.tapError((error) => Effect.sync(() => {
+          // A Worker can keep a failed import of its Ed25519 fallback, which refuses every later
+          // bootstrap in it. The action's progress already showed a card the Worker holds; that one stays.
+          if (
+            error instanceof WorkshopPreviewWorkerActionError
+            && error.failure.code === 'REGISTRY_INVALID'
+            && this.#state.card === null
+          ) this.#discardWorker();
+        })),
+        Effect.mapError(bootstrapDispatchFailure),
+      );
       if (this.#terminated) {
         return yield* Effect.fail(new WorkshopPreviewSessionTerminatedError());
       }
@@ -1127,6 +1132,16 @@ export class WorkshopPreviewSession {
     worker.addEventListener('messageerror', this.#onWorkerMessageError);
     this.#worker = worker;
     return worker;
+  }
+
+  #discardWorker(): void {
+    const worker = this.#worker;
+    if (worker === null) return;
+    worker.removeEventListener('message', this.#onWorkerMessage);
+    worker.removeEventListener('error', this.#onWorkerError);
+    worker.removeEventListener('messageerror', this.#onWorkerMessageError);
+    worker.terminate();
+    this.#worker = null;
   }
 
   #dispatch(
@@ -1430,7 +1445,9 @@ export class WorkshopPreviewSession {
     return this.#started().pipe(
       Effect.asVoid,
       Effect.catch((error) => (
-        this.#canContinueWithGenericPreview(error) ? Effect.void : Effect.fail(error)
+        this.#canContinueWithGenericPreview(error)
+          ? checked(() => { this.#ensureWorker(); })
+          : Effect.fail(error)
       )),
     );
   }
