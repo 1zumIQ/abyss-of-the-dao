@@ -170,28 +170,16 @@ async function admitAndPrepareRun(
   record: PrepareRunInput,
   runtimePersistence = persistence,
 ) {
-  const identity = {
+  const admission = await runtimePersistence.admitRunPreparation(transaction, {
     actor: record.actor,
     draftId: record.draftId,
     expectedRevision: record.expectedRevision,
+    catalogHash: record.catalog.catalogHash,
     rulesetVersion: record.rulesetVersion,
-  } as const;
-  let admission = await runtimePersistence.admitRunPreparation(
-    transaction,
-    identity,
-  );
-  if (admission.ok && admission.value.kind === 'catalog_required') {
-    admission = await runtimePersistence.admitRunPreparation(transaction, {
-      ...identity,
-      catalogHash: record.catalog.catalogHash,
-    });
-  }
+  });
   if (!admission.ok) return admission;
   if (admission.value.kind === 'reused') {
     return { ok: true as const, value: admission.value.prepared };
-  }
-  if (admission.value.kind !== 'admitted') {
-    throw new Error('Expected stable validation admission decision');
   }
   return runtimePersistence.prepareRun(transaction, {
     admission: admission.value,

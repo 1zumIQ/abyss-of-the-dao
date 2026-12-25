@@ -198,8 +198,9 @@ describe('editable Draft validation snapshot quotas', () => {
       prepare transaction 'held_draft';
     `);
     try {
-      await expect(transaction((tx) => persistence.admitRunPreparation(tx, {
+      await expect(transaction(async (tx) => persistence.admitRunPreparation(tx, {
         actor, draftId: current.draftId, expectedRevision: 7,
+        catalogHash: (await catalog.readCurrent(tx)).catalogHash,
         rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
       }))).resolves.toMatchObject({ ok: true, value: { kind: 'admitted' } });
     } finally {

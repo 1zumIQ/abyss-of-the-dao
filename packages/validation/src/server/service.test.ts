@@ -236,7 +236,7 @@ describe('Workshop validation service execution fences', () => {
     expect(readWorkshopFailurePhase(error)).toMatchObject({ phase, durationMs: expect.any(Number) });
   });
 
-  it('admits the exact identity before snapshot preparation work', async () => {
+  it('admits once against the current catalog before snapshot preparation work', async () => {
     const order: string[] = [];
     const queued = queuedPersistedRun(
       activeWorkshopValidationRuleset.rulesetVersion,
@@ -245,7 +245,7 @@ describe('Workshop validation service execution fences', () => {
       createEntryContentResolver: () => unusedEntryContent,
       persistence: persistenceMock({
         admitRunPreparation: async (_transaction, identity) => {
-          order.push('admission');
+          order.push(`admission ${identity.catalogHash}`);
           return {
             ok: true,
             value: { kind: 'admitted' as const, ...identity },
@@ -285,7 +285,7 @@ describe('Workshop validation service execution fences', () => {
       created: true,
       run: { status: 'queued' },
     });
-    expect(order).toEqual(['admission', 'catalog', 'prepare']);
+    expect(order).toEqual(['catalog', `admission ${frozenCatalog.catalogHash}`, 'prepare']);
   });
 
   it('returns an exact reusable run without entering snapshot preparation', async () => {
@@ -297,24 +297,17 @@ describe('Workshop validation service execution fences', () => {
     const service = createWorkshopValidationService({
       createEntryContentResolver: () => unusedEntryContent,
       persistence: persistenceMock({
-        admitRunPreparation: async (_transaction, identity) => (
-          identity.catalogHash === undefined
-            ? {
-                ok: true,
-                value: { kind: 'catalog_required' as const },
-              }
-            : {
-                ok: true,
-                value: {
-                  kind: 'reused' as const,
-                  prepared: {
-                    validationRunId: validationTestIds.validationRunId,
-                    created: false,
-                    run: queued,
-                  },
-                },
-              }
-        ),
+        admitRunPreparation: async () => ({
+          ok: true,
+          value: {
+            kind: 'reused' as const,
+            prepared: {
+              validationRunId: validationTestIds.validationRunId,
+              created: false,
+              run: queued,
+            },
+          },
+        }),
         prepareRun,
       }),
       catalog: { readCurrent: async () => frozenCatalog },
@@ -358,12 +351,6 @@ describe('Workshop validation service execution fences', () => {
           transaction.releaseAdmission = release;
         }
         if (persisted !== null) {
-          if (identity.catalogHash === undefined) {
-            return {
-              ok: true,
-              value: { kind: 'catalog_required' as const },
-            };
-          }
           transaction.releaseAdmission();
           transaction.releaseAdmission = undefined;
           return {

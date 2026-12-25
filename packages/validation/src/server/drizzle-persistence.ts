@@ -77,7 +77,6 @@ import type {
   ValidationPersistenceResult,
   ValidationRunPreparationAdmissionInput,
   ValidationRunPreparationDecision,
-  ValidationRunPreparationIdentity,
   WorkshopValidationPersistence,
 } from './persistence';
 import { encodeSubmissionCandidate } from './submission-projection';
@@ -151,12 +150,7 @@ const readReusableValidationRunCandidate = Effect.fn('validation.read-reusable-v
     }
     try {
       const snapshotIdentity = decodeValidationSnapshotIdentity(candidate.envelopeIdentity, candidate);
-      if (
-        identity.catalogHash === undefined
-        || snapshotIdentity.catalogHash === identity.catalogHash
-      ) {
-        return candidate;
-      }
+      if (snapshotIdentity.catalogHash === identity.catalogHash) return candidate;
     } catch {
       continue;
     }
@@ -167,7 +161,7 @@ const readReusableValidationRunCandidate = Effect.fn('validation.read-reusable-v
 const findExactReusableValidationRun = Effect.fn('validation.find-exact-reusable-validation-run')(function* (
   transaction: WorkshopDatabaseTransaction,
   drafts: ValidationDraftPort,
-  identity: ValidationRunPreparationIdentity & Readonly<{ catalogHash: string }>,
+  identity: ValidationRunPreparationAdmissionInput,
 ): Effect.fn.Return<ValidationPersistenceResult<PreparedValidationRun | null>, unknown> {
   const candidate = yield* readReusableValidationRunCandidate(
     transaction,
@@ -202,28 +196,13 @@ const admitValidationPreparation = Effect.fn('validation.admit-validation-prepar
   identity: ValidationRunPreparationAdmissionInput,
 ): Effect.fn.Return<ValidationPersistenceResult<ValidationRunPreparationDecision>, unknown> {
   const { actor } = identity;
-  if (identity.catalogHash === undefined) {
-    const candidate = yield* readReusableValidationRunCandidate(
-      transaction,
-      drafts,
-      identity,
-    );
-    if (candidate !== null) {
-      return success(Object.freeze({ kind: 'catalog_required' as const }));
-    }
-  } else {
-    const reusable = yield* findExactReusableValidationRun(
-      transaction,
-      drafts,
-      identity as ValidationRunPreparationIdentity & { catalogHash: string },
-    );
-    if (!reusable.ok) return reusable;
-    if (reusable.value !== null) {
-      return success(Object.freeze({
-        kind: 'reused' as const,
-        prepared: reusable.value,
-      }));
-    }
+  const reusable = yield* findExactReusableValidationRun(transaction, drafts, identity);
+  if (!reusable.ok) return reusable;
+  if (reusable.value !== null) {
+    return success(Object.freeze({
+      kind: 'reused' as const,
+      prepared: reusable.value,
+    }));
   }
 
   // Only snapshots of editable Drafts count toward the actor's retention.
