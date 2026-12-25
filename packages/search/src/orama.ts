@@ -111,8 +111,9 @@ export type RestoredOramaSearchIndex<TKey extends string> = Readonly<{
 
 /**
  * Restores a snapshot whose bytes the caller bound to a build that proved this
- * restore reproduces its admitted documents. Enumeration checks count and hit
- * identity; documents are not decoded again.
+ * restore reproduces its admitted documents. Orama owns the snapshot's shape,
+ * so loading it here is what refuses JSON that is not a snapshot. Enumeration
+ * checks count and hit identity; documents are not decoded again.
  */
 export const restoreOramaSnapshot = Effect.fn('search.restore-orama-snapshot')(function* ({
   snapshot,
