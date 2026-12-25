@@ -465,6 +465,8 @@ export class WorkshopPreviewSession {
 
   #worker: WorkshopPreviewWorkerLike | null = null;
   #state: WorkshopPreviewWorkerViewState = emptyPreviewState('initializing');
+  /** The last projection the Worker sent, shown or not: the one its next check starts from. */
+  #workerProjection: WorkshopPreviewWorkerViewState['projection'] = this.#state.projection;
   #registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1 | null = null;
   #pending: PendingAction | null = null;
   #sessionRevision = 0;
@@ -1301,6 +1303,11 @@ export class WorkshopPreviewSession {
       return;
     }
 
+    // The Worker committed this state even when a newer action keeps the page from showing it.
+    if (response.kind === 'state' || response.kind === 'snapshot-expired') {
+      this.#workerProjection = response.state.projection;
+    }
+
     if (response.kind === 'snapshot-expired') {
       if (
         response.sessionRevision !== this.#sessionRevision
@@ -1328,7 +1335,7 @@ export class WorkshopPreviewSession {
     }
 
     if (response.kind === 'progress') {
-      this.#setState(freezeTree(response.state));
+      this.#setState({ ...response.state, projection: this.#workerProjection });
       return;
     }
     if (response.kind === 'release-document-fetch-plan') {

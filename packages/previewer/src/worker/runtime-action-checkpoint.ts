@@ -16,9 +16,6 @@ import type {
 import type {
   LocalSnapshotV1,
 } from '@daoyuan/previewer/domain/local-snapshot';
-import type {
-  LocalPreviewProjectionV1,
-} from '@daoyuan/previewer/view-model';
 
 import type { WorkshopPreviewReplacementView, WorkshopPreviewReplacementSession } from './runtime-replacements';
 
@@ -63,8 +60,6 @@ export type WorkshopPreviewWorkerUndo =
   | WorkshopPreviewReplacementRestoreUndo;
 
 export type WorkshopPreviewWorkerActionCheckpoint = Readonly<{
-  sessionEpoch: number;
-  readOnly: boolean;
   snapshot: LocalSnapshotV1 | null;
   baseline: number;
   binding: LocalCardManifestBindingV1 | null;
@@ -79,7 +74,6 @@ export type WorkshopPreviewWorkerActionCheckpoint = Readonly<{
   actualReleases: ReadonlyMap<string, string>;
   replacements: WorkshopPreviewReplacementSession;
   replacementView: WorkshopPreviewReplacementView | null;
-  lastStableProjection: LocalPreviewProjectionV1;
 }>;
 
 type WorkshopPreviewWorkerCheckpointSource = Omit<WorkshopPreviewWorkerActionCheckpoint,

@@ -50,7 +50,6 @@ import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/s
 import {
   localPreviewProfileViolationSchemaV1,
   localPreviewProjectionSchemaV1,
-  type LocalPreviewProjectionV1,
 } from '@daoyuan/previewer/view-model';
 import {
   localPreviewNoVerdictReasons,
@@ -306,7 +305,8 @@ const workerAnalysisSchema = z.discriminatedUnion('status', [
   }),
 ]);
 
-const workshopPreviewWorkerViewStateHeaderSchema =
+/** A view state's own fields, around the projection that the projection schema produced. */
+export const workshopPreviewWorkerViewStateHeaderSchema =
   workshopPreviewWorkerViewStateBaseSchema.extend({
     analysis: workerAnalysisSchema,
   });
@@ -315,24 +315,6 @@ export const workshopPreviewWorkerViewStateSchema =
   workshopPreviewWorkerViewStateHeaderSchema.extend({
     projection: localPreviewProjectionSchemaV1,
   });
-
-/**
- * Validates the view state's own fields around a projection that the
- * projection schema already produced, so the projection is not parsed again.
- * The result equals parsing the whole view state.
- */
-export function createWorkshopPreviewWorkerViewState(
-  header: Readonly<Record<
-    Exclude<keyof WorkshopPreviewWorkerViewState, 'projection'>,
-    unknown
-  >>,
-  validatedProjection: LocalPreviewProjectionV1,
-): WorkshopPreviewWorkerViewState {
-  return {
-    ...workshopPreviewWorkerViewStateHeaderSchema.parse(header),
-    projection: validatedProjection,
-  };
-}
 
 const workshopPreviewWorkerActionErrorCodeSchema = z.enum([
   'CARD_ANALYSIS_INCOMPLETE',
@@ -433,7 +415,6 @@ export type WorkshopPreviewIncompleteCheck = z.infer<typeof workshopPreviewIncom
 
 const workshopPreviewWorkerStateResponseHeaderSchema =
   z.discriminatedUnion('kind', [
-    z.object({ ...actionMetadataShape, kind: z.literal('progress') }),
     z.object({
       ...actionMetadataShape,
       kind: z.literal('state'),
@@ -447,7 +428,8 @@ const workshopPreviewWorkerResponseSchema =
     z.object({
       ...actionMetadataShape,
       kind: z.literal('progress'),
-      state: workshopPreviewWorkerViewStateSchema,
+      // The page keeps the last projection it was sent, so a check that starts sends no copy of it.
+      state: workshopPreviewWorkerViewStateHeaderSchema,
     }),
     z.object({
       ...actionMetadataShape,
@@ -490,6 +472,9 @@ export type ReleaseDocumentFetchPlan = Extract<WorkshopPreviewWorkerResponse, {
 }>;
 export type WorkshopPreviewWorkerViewState = z.infer<
   typeof workshopPreviewWorkerViewStateSchema
+>;
+export type WorkshopPreviewWorkerViewStateHeader = z.infer<
+  typeof workshopPreviewWorkerViewStateHeaderSchema
 >;
 type WorkshopPreviewWorkerStateResponse = Extract<
   WorkshopPreviewWorkerResponse,
@@ -553,9 +538,8 @@ export function encodeWorkshopPreviewWorkerResponse(
 }
 
 /**
- * Encodes a response that carries a view state from
- * createWorkshopPreviewWorkerViewState: its header is checked here and the
- * state, already validated when it was built, is not parsed again.
+ * Encodes a response whose view state the Worker validated when it built it:
+ * the message header is checked here and the state is not parsed again.
  */
 export function encodeWorkshopPreviewWorkerStateResponse(
   input: WorkshopPreviewWorkerStateResponse,
