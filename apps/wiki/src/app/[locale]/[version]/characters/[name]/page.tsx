@@ -7,8 +7,7 @@ import { characterPath, isCanonicalRouteName } from '@daoyuan/content/character/
 import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
 import { parseLocale } from '@daoyuan/i18n/core';
-import { SHARE_OG_IMAGE_SIZE } from '@daoyuan/sharing/domain';
-import { directShareOgImagePath, shareOgImagePathForLocale } from '@daoyuan/sharing/server/landing';
+import { characterOgImagePath } from '@daoyuan/sharing/domain';
 import { getCharacterPageRouteData } from '@/shared/catalog/character-detail-projection';
 import { wikiCatalog } from '@/platform/catalog';
 import * as Effect from 'effect/Effect';
@@ -39,35 +38,18 @@ export function generateMetadata({ params }: { params: Promise<CharacterPagePara
     if (!character) return {};
 
     const description = yield* portStep(() => wikiCatalog.getCharacterTermSummary(version, character));
-    const page = localizedPageMetadata(characterPath(version, character.name), locale);
-    const ogUrl = shareOgImagePathForLocale(
-      directShareOgImagePath({ name: character.name, version }),
-      locale,
-    );
     const socialTitle = formatWikiTitle(character.name);
+    const page = localizedPageMetadata(characterPath(version, character.name), locale, {
+      path: characterOgImagePath({ name: character.name, version }),
+      alt: socialTitle,
+    });
 
     return {
+      ...page,
       title: formatWikiTitle(character.name, VERSION_LABELS[version]),
       description,
-      alternates: page.alternates,
-      openGraph: {
-        ...page.openGraph,
-        title: socialTitle,
-        description,
-        images: [
-          {
-            url: ogUrl,
-            ...SHARE_OG_IMAGE_SIZE,
-            alt: socialTitle,
-          },
-        ],
-      },
-      twitter: {
-        card: 'summary_large_image',
-        title: socialTitle,
-        description,
-        images: [ogUrl],
-      },
+      openGraph: { ...page.openGraph, title: socialTitle, description },
+      twitter: { ...page.twitter, title: socialTitle, description },
     };
   }));
 }

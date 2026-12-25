@@ -771,6 +771,27 @@ describe('package links slot', () => {
   });
 });
 
+describe('share slot', () => {
+  const withShare: ConsumerRegistryActions = {
+    ...noConsumerActions,
+    slots: {
+      ...noConsumerActions.slots,
+      ShareAction: ({ packageId, version }) => <button type="button">{`Share ${packageId}@${version ?? 'latest'}`}</button>,
+    },
+  };
+
+  it.each([
+    ['the package', 'latest', <ConsumerPackagePage key="package" initialProjection={packageProjection} packageId={detailPackageId} />],
+    ['the exact release', '2.0.0', <ConsumerExactReleasePage key="release" initialProjection={exactProjection} packageId={detailPackageId} version="2.0.0" />],
+  ])('offers %s its page shows', async (_, version, page) => {
+    registryQuery.mockReturnValue(new Promise(() => undefined));
+    renderPage(<ConsumerRegistryActionsContext.Provider value={withShare}>{page}</ConsumerRegistryActionsContext.Provider>);
+    await settle();
+
+    expect(screen.getByRole('button', { name: `Share ${detailPackageId}@${version}` })).toBeInTheDocument();
+  });
+});
+
 describe('directory route fallbacks', () => {
   it.each([
     ['public directory', ConsumerDirectoryPageFallback, t('public_directory')],

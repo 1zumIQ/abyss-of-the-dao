@@ -137,7 +137,15 @@ async function release(
       mediaType: 'application/json',
     },
     artifact: current.artifact,
-    thumbnail: null,
+    thumbnail: {
+      pathname: `packages/${packageRecordId}/releases/${version}/assets/${'c'.repeat(64)}.webp`,
+      sha256: 'c'.repeat(64),
+      byteLength: 512,
+      mediaType: 'image/webp',
+      width: 16,
+      height: 9,
+      blurDataURL: 'data:image/webp;base64,AAAA',
+    },
   } as const;
   return {
     projection: common,
@@ -255,6 +263,7 @@ describe('materialized Registry public reader', () => {
         version: '1.0.0',
         availability: 'available',
         hasReadme: true,
+        thumbnail: { url: expect.stringMatching(/^https:.+\/releases\/1\.0\.0\/assets\/c+\.webp$/u), width: 16, height: 9 },
         artifact: { downloadUrl: `/workshop/api/registry/packages/${encodeURIComponent(packageId)}/releases/1.0.0/artifact` },
       },
     });

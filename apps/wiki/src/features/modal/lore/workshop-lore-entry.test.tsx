@@ -1,6 +1,6 @@
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { modalMessages as sharedModalMessages } from '@daoyuan/modal/messages';
-import { act, fireEvent, render as renderElement, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render as renderElement, screen, within } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -12,6 +12,7 @@ import { WorkshopLoreEntryPage } from '@/features/lore/WorkshopLoreEntryPage';
 import type { LoreEntrySource } from '@/features/lore/lore-source';
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
+import type { WikiShare } from '@daoyuan/sharing/domain';
 import { TestImageAdapterProvider } from '@/shared/testing/catalog-image-adapter';
 import {
   TEMPLATE_PACKAGE_ID,
@@ -85,12 +86,12 @@ const MODAL_NAVIGATION_OPTIONS = { scroll: false };
 const packageListHref = `/vws/lore?package=${encodeURIComponent(TEMPLATE_PACKAGE_ID)}`;
 const workshopPageHref = '/workshop/packages/dlc%3Adaoyuan.template_character';
 
-async function render(element: ReactElement) {
+async function render(element: ReactElement, shareLanding?: WikiShare) {
   await act(async () => {
     renderElement(
       <TestImageAdapterProvider>
         <UserPreferencesProvider initialVersion="v55">
-          <ModalInteractionProvider>{element}</ModalInteractionProvider>
+          <ModalInteractionProvider initialState={{ shareLanding }}>{element}</ModalInteractionProvider>
         </UserPreferencesProvider>
       </TestImageAdapterProvider>,
     );
@@ -173,6 +174,22 @@ describe('the Lore Modal of a Workshop Lore entry', () => {
     const dialog = screen.getByRole('dialog', { name: 'Sky Sect' });
     fireEvent.click(within(dialog).getByRole('button', { name: readEntry }));
     expect(within(dialog).getByRole('code').textContent).toBe('@@if getvar("地点")\n# Example\n');
+  });
+
+  it('shows a recipient the message and passage shared from it, and no other entry\'s', async () => {
+    const share = { kind: 'wiki-entry', entryKind: 'lore', entryId: skySect.id, message: 'Look here' } as const;
+    await render(<LoreModalShell source={source} surface="default" />, share);
+    expect(screen.getByText('Look here')).toBeInTheDocument();
+    cleanup();
+
+    await render(<LoreModalShell source={source} surface="default" />, { ...share, fragment: 'floats' });
+    fireEvent.click(screen.getByRole('button', { name: readEntry }));
+    expect(screen.getByRole('mark')).toHaveTextContent('floats');
+    expect(screen.queryByText('Look here')).not.toBeInTheDocument();
+    cleanup();
+
+    await render(<LoreModalShell source={source} surface="default" />, { ...share, entryId: cloudCityId });
+    expect(screen.queryByText('Look here')).not.toBeInTheDocument();
   });
 
   it('closes to the Workshop Lore list without history', async () => {

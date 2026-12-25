@@ -8,7 +8,7 @@ import type { VersionKey } from '@daoyuan/content/versioning';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { FAVORITES_STORAGE_KEY, PORTRAIT_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/features/preferences/preferences';
 import { encodeFavoriteListPreference, encodeVersionPreference } from '@/features/preferences/preference-storage-codecs';
-import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
+import type { WikiShare } from '@daoyuan/sharing/domain';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { CharacterModalShell, MissingCharacterModalShell } from "./CharacterModalShell";
@@ -251,7 +251,7 @@ function renderShellElement({
   characterSequenceVersion?: VersionKey;
   initialVersion?: VersionKey;
   availableVersions?: VersionKey[];
-  shareLanding?: ShareLandingPayload;
+  shareLanding?: WikiShare;
   closeToPath?: import('next').Route;
   modalRouteScope?: 'changelog';
   backgroundSearch?: string;
@@ -730,6 +730,7 @@ describe('CharacterModalShell', () => {
   it('closes an open shared message popover when mobile returns to the large image anchor', async () => {
     const { dialog, content } = await renderMobileDetails({
       shareLanding: {
+        kind: 'character',
         name: '林若悠',
         version: 'v51',
         rev: 2,
@@ -1311,6 +1312,7 @@ describe('CharacterModalShell', () => {
       availableVersions: ['v49', 'v51'],
       characterSequenceVersion: 'v51',
       shareLanding: {
+        kind: 'character',
         name: lin.name,
         version: 'v51',
         rev: 2,
@@ -1339,6 +1341,7 @@ describe('CharacterModalShell', () => {
       characterSequenceVersion: 'v51',
       closeToPath: '/v51',
       shareLanding: {
+        kind: 'character',
         name: lin.name,
         version: 'v51',
         rev: 2,

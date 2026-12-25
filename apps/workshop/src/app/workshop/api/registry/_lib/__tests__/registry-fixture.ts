@@ -57,6 +57,7 @@ export function exactRelease(): PublicExactReleaseDetail {
     displayName: releaseSummary.displayName,
     summary: releaseSummary.summary,
     tags: releaseSummary.tags,
+    thumbnail,
     contentCounts: {
       openingPresets: 0,
       worldbook: 1,

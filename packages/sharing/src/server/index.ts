@@ -10,4 +10,4 @@ export {
   type ShareReader,
   type ShareStore,
 } from './share-repository';
-export { storedShare } from './stored-share';
+export { sharerLocale } from './sharer-locale';

@@ -1,0 +1,17 @@
+{
+  "extends": "@daoyuan/config/tsconfig/base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["node"],
+    "customConditions": ["workerd"],
+    "tsBuildInfoFile": "../../node_modules/.tmp/og-worker-tsconfig.tsbuildinfo"
+  },
+  "include": [
+    "../../packages/config/tsconfig/cloudflare-runtime.d.ts",
+    "daoyuan.config.ts",
+    "src",
+    "tooling"
+  ],
+  "exclude": ["src/**/*.test.ts", "tooling/**/*.test.ts"]
+}

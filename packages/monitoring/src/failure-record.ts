@@ -14,8 +14,8 @@ import { claimFailureRecord, recordedFailureId } from '@daoyuan/monitoring/recor
 
 /**
  * The one server failure record of the Workers that write their failures as
- * JSON console lines (Wiki, Check IP, and the Notification Worker once it
- * adopts it). Workshop's `workshop.failure` record keeps its own validated
+ * JSON console lines (Wiki, Check IP, the OG Worker, and the Notification
+ * Worker once it adopts it). Workshop's `workshop.failure` record keeps its own validated
  * schema and carries the same runtime facts.
  *
  * A record is one line in Workers Logs: `console.error` for a failure, which
@@ -26,7 +26,7 @@ import { claimFailureRecord, recordedFailureId } from '@daoyuan/monitoring/recor
  */
 
 /** The producer that wrote the record. */
-export type ServerFailureApp = 'wiki' | 'check-ip' | 'notifications';
+export type ServerFailureApp = 'wiki' | 'check-ip' | 'notifications' | 'og';
 
 export type ServerFailureLevel = 'error' | 'warning';
 

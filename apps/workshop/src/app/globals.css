@@ -34,6 +34,8 @@
 @import "@daoyuan/ui/section-head.css";
 @import "@daoyuan/workshop-client/primitives.css";
 @import "@daoyuan/workshop-client/shell.css";
+@import "@daoyuan/sharing/ui/share-dialog.css";
+@import "@daoyuan/sharing/ui/styles.css";
 @import "@daoyuan/embed/host/transparent-canvas.css";
 @import "@daoyuan/workshop-client/base.css";
 
@@ -48,6 +50,7 @@
 @source "../../../../packages/review/src/**/*.{ts,tsx}";
 @source "../../../../packages/editor/src/**/*.{ts,tsx}";
 @source "../../../../packages/previewer/src/**/*.{ts,tsx}";
+@source "../../../../packages/sharing/src/ui/**/*.{ts,tsx}";
 
 /* Test-only markup does not contribute production CSS. */
 @source not "../**/*.{test,spec}.*";
@@ -71,4 +74,5 @@
 @source not "../../../../packages/editor/src/**/*.{test,spec}.*";
 @source not "../../../../packages/editor/src/**/{__tests__,__fixtures__}/**";
 @source not "../../../../packages/previewer/src/**/*.{test,spec}.*";
+@source not "../../../../packages/sharing/src/ui/**/*.{test,spec}.*";
 @source not "../../../../packages/previewer/src/**/{__tests__,__fixtures__}/**";

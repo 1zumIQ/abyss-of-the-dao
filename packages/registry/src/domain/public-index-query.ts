@@ -51,6 +51,7 @@ import {
   type PackageListResponseDataV1,
   type PublisherPackageListQueryV1,
   type PublicPackageListItemV1,
+  type PublicThumbnailV1,
   type PublicPublisherDetailV1,
   type PublicPublisherSummaryV1,
   type PublicReleaseHistoryV1,
@@ -512,15 +513,17 @@ function consumerExactRelease<Release extends RegistryAvailablePackageReleaseV6>
   };
 }
 
-function resolveAuthenticatedThumbnailUrl(
+/** A release's cover at its public URL; null for a release without one. */
+export function publicThumbnail(
+  thumbnail: RegistryAvailablePackageReleaseV6['thumbnail'],
   contentBaseUrl: string,
-  pathname: string,
-): string {
-  const resolved = registryContentUrl(contentBaseUrl, pathname);
-  if (resolved === null) {
+): PublicThumbnailV1 | null {
+  if (thumbnail === null) return null;
+  const url = registryContentUrl(contentBaseUrl, thumbnail.pathname);
+  if (url === null) {
     throw new TypeError('Registry thumbnail escaped its authenticated content origin');
   }
-  return resolved;
+  return { url, width: thumbnail.width, height: thumbnail.height, blurDataURL: thumbnail.blurDataURL };
 }
 
 function projectListItem(
@@ -528,14 +531,6 @@ function projectListItem(
   release: DirectoryCandidate['latestRelease'],
   contentBaseUrl: string,
 ): PublicPackageListItemV1 {
-  const thumbnail = release.thumbnail === null
-    ? null
-    : {
-        url: resolveAuthenticatedThumbnailUrl(contentBaseUrl, release.thumbnail.pathname),
-        width: release.thumbnail.width,
-        height: release.thumbnail.height,
-        blurDataURL: release.thumbnail.blurDataURL,
-      };
   return publicPackageListItemSchemaV1.parse({
     packageId: workshopPackage.packageId,
     type: workshopPackage.type,
@@ -544,7 +539,7 @@ function projectListItem(
       tags: [...release.tags], publishedAt: release.publishedAt,
     },
     publisher: publicPublisher(workshopPackage.publisher),
-    thumbnail,
+    thumbnail: publicThumbnail(release.thumbnail, contentBaseUrl),
   });
 }
 

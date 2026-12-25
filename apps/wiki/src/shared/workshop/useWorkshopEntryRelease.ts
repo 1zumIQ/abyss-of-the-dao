@@ -30,6 +30,14 @@ export type WorkshopReleaseChoice = Readonly<{
   select(version: string): void;
 }>;
 
+/**
+ * Whether the entry is shown as its own page opens it. An earlier release has
+ * no address of its own, so a link made from it would show the newest one.
+ */
+export function showsNewestRelease(release: WorkshopReleaseChoice | null | undefined): boolean {
+  return !release || release.selected === release.versions[0];
+}
+
 type Shown<Kind extends WikiEntryKind> = Readonly<{
   entryId: string;
   version: string;

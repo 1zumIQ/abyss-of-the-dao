@@ -1,0 +1,24 @@
+import 'server-only';
+
+import * as Effect from 'effect/Effect';
+
+import { wikiEntryDocumentCodec } from '@daoyuan/content/wiki-dataset';
+import { datasetCharacterCodec } from '@daoyuan/data/artifacts';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import type { WikiSubjectReads } from '@daoyuan/sharing/og';
+
+import { wikiCatalog } from '@/platform/catalog';
+import { findShownWorkshopEntry } from './workshop-entry';
+
+/** The subject a shared image shows, by the reads its own page makes. Each call runs in a catalog request scope. */
+export const wikiSubjectReads: WikiSubjectReads = {
+  readCharacter: (version, name) => runPromise(Effect.map(
+    portStep(() => wikiCatalog.findDatasetCharacterByName(version, name)),
+    (character) => character && datasetCharacterCodec.encode({ sourceVersion: version, character }),
+  )),
+  readEntry: (entryKind, entryId) => runPromise(Effect.map(
+    portStep(() => findShownWorkshopEntry(entryKind, entryId)),
+    (entry) => entry && wikiEntryDocumentCodec.encode(entry.document),
+  )),
+};

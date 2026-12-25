@@ -1,24 +1,17 @@
 import { normalizeVersionKey, type VersionKey } from '@daoyuan/content/versioning';
 import { normalizePortraitVariant, type PortraitVariant } from '@daoyuan/content/character/domain';
+import {
+  WORKSHOP_PACKAGE_ID_PATTERN,
+  WORKSHOP_WIKI_ENTRY_ID_PATTERN,
+} from '@daoyuan/content/workshop-identity';
 import { codeUnitCut } from '@daoyuan/schema/text';
+
+import { WORKSHOP_RELEASE_VERSION_PATTERN, type WikiEntrySubject, type WorkshopPackageSubject } from './subject';
 
 export const SHARE_MESSAGE_MAX_LENGTH = 100;
 export const SHARE_FRAGMENT_MAX_LENGTH = 800;
 export type ShareRev = 1 | 2;
 export const SHARE_MODAL_PENDING_TARGET_STORAGE_KEY = 'daoyuan_share_modal_pending_target';
-/**
- * The share OG image query parameter naming the image language. A landing
- * always sets it, so each language of one share is its own CDN entry.
- */
-export const SHARE_OG_LOCALE_PARAM = 'lang';
-/** The route that renders share images, which the App rate-limits and lets crawlers read. */
-export const SHARE_OG_IMAGE_PATH = '/api/og';
-export const SHARE_OG_IMAGE_SIZE = Object.freeze({ width: 1200, height: 630 });
-/** What a share without a message says, in its image and in the page's comment. */
-export const DEFAULT_SHARE_MESSAGE = Object.freeze({
-  en: 'This person has nothing to say, meow~',
-  zh: '这个人什么都没有说喵~',
-});
 
 export function normalizeShareId(value: unknown): string | undefined {
   const id = typeof value === 'string' ? value.trim() : undefined;
@@ -62,11 +55,37 @@ export type ShareLandingPayload = {
   fragment?: string;
 };
 
-export type CreateSharePayload = Omit<ShareLandingPayload, 'version' | 'rev'> & { version: string };
+/** A share of a builtin character, or of a passage of its text. */
+export type CharacterShare = Readonly<{ kind: 'character' }> & ShareLandingPayload;
+/** A share of a Workshop entry in the Wiki, or of a passage of its text. */
+export type WikiEntryShare = WikiEntrySubject & Readonly<{ message?: string; fragment?: string }>;
+/** A share whose subject the Wiki shows. */
+export type WikiShare = CharacterShare | WikiEntryShare;
+/** A share of a Workshop package or release, which has no text to quote. */
+export type WorkshopShare = WorkshopPackageSubject & Readonly<{ message?: string }>;
+/** One subject and the context its sharer added, limited to what that subject supports. */
+export type Share = WikiShare | WorkshopShare;
+
+/** What a page offers to share: its subject, with the portrait or passage it has selected. */
+export type ShareTarget =
+  | (Readonly<{ kind: 'character'; version: string }> & Pick<ShareLandingPayload, 'name' | 'portrait' | 'fragment'>)
+  | (WikiEntrySubject & Readonly<{ fragment?: string }>)
+  | WorkshopPackageSubject;
+/** A share as its author's page asks for it; the app that owns the subject confirms the rest. */
+export type ShareRequest = ShareTarget & Readonly<{ message?: string }>;
+
+/**
+ * Whether a deployment writes shares of Workshop subjects. Production only
+ * reads them until every deployed reader, a rollback build included, decodes
+ * v3; its Workshop links stay canonical. Removing this gate activates them.
+ */
+export function writesWorkshopShares(environment: string | undefined): boolean {
+  return environment !== 'production';
+}
 
 export type CreateShareResult = { url: string };
 
-export type CreateShare = (payload: CreateSharePayload) => Promise<CreateShareResult>;
+export type CreateShare = (request: ShareRequest) => Promise<CreateShareResult>;
 
 /** The payload a direct share link carries in its query, unread; a repeated parameter counts once, first. */
 export function shareQueryPayload(query: URLSearchParams): Readonly<Record<keyof ShareLandingPayload, string | null>> {
@@ -101,4 +120,31 @@ export function normalizeShareLandingPayload(value: unknown): ShareLandingPayloa
     ...(message ? { message } : {}),
     ...(fragment ? { fragment } : {}),
   };
+}
+
+/** Reads a share request; null for an unknown subject, or for context that its subject does not support. */
+export function normalizeShareRequest(value: unknown): Share | null {
+  if (!value || typeof value !== 'object') return null;
+  const request = value as Record<string, unknown>;
+  if (request.kind === 'character') {
+    const landing = normalizeShareLandingPayload(request);
+    return landing && { kind: 'character', ...landing };
+  }
+
+  const message = normalizeShareMessage(request.message);
+  const fragment = normalizeShareFragment(request.fragment);
+  const context = { ...(message ? { message } : {}) };
+  if (request.portrait !== undefined) return null;
+  if (request.kind === 'wiki-entry') {
+    const { entryKind, entryId } = request;
+    if (entryKind !== 'character' && entryKind !== 'lore') return null;
+    if (typeof entryId !== 'string' || !WORKSHOP_WIKI_ENTRY_ID_PATTERN.test(entryId)) return null;
+    return { kind: 'wiki-entry', entryKind, entryId, ...context, ...(fragment ? { fragment } : {}) };
+  }
+
+  const { packageId, version } = request;
+  if (fragment || typeof packageId !== 'string' || !WORKSHOP_PACKAGE_ID_PATTERN.test(packageId)) return null;
+  if (request.kind === 'package') return { kind: 'package', packageId, ...context };
+  if (request.kind !== 'release' || typeof version !== 'string' || !WORKSHOP_RELEASE_VERSION_PATTERN.test(version)) return null;
+  return { kind: 'release', packageId, version, ...context };
 }

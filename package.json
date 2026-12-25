@@ -47,6 +47,8 @@
     "deploy:check-ip": "pnpm --filter @daoyuan/check-ip cf:deploy",
     "deploy:notifications:preview": "pnpm --filter @daoyuan/notification-worker cf:deploy:preview",
     "deploy:notifications:production": "pnpm --filter @daoyuan/notification-worker cf:deploy:production",
+    "deploy:og:preview": "pnpm --filter @daoyuan/og-worker cf:deploy:preview",
+    "deploy:og:production": "pnpm --filter @daoyuan/og-worker cf:deploy:production",
     "preview": "pnpm --filter @daoyuan/wiki preview",
     "preview:error-pages": "tsx tooling/dev/error-pages-preview.ts",
     "test": "pnpm -s check:test",

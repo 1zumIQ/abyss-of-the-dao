@@ -64,11 +64,28 @@ describe('Workshop public metadata policy', () => {
     expect(page.querySelector('meta[property="og:url"]')?.getAttribute('content')).toBe(canonical);
   });
 
+  it('shows an absolute image in the language of the page, the site card unless the page names another', () => {
+    const imageOf = (imagePath?: string) => {
+      const metadata = createWorkshopPageMetadata('https://daoyuan.example', '/workshop', 'zh', { title: 'Page' }, imagePath);
+      return {
+        openGraph: (metadata.openGraph?.images as { url: string }[]).map(({ url }) => url),
+        twitter: metadata.twitter?.images,
+      };
+    };
+
+    const siteCard = 'https://daoyuan.example/api/og/workshop?lang=zh';
+    expect(imageOf()).toEqual({ openGraph: [siteCard], twitter: [siteCard] });
+    const shareCard = 'https://daoyuan.example/api/og?share=abc123&lang=zh';
+    expect(imageOf('/api/og?share=abc123')).toEqual({ openGraph: [shareCard], twitter: [shareCard] });
+  });
+
   it('names no page address without a canonical public origin', () => {
     const metadata = createWorkshopPageMetadata(undefined, '/workshop', 'zh', { title: 'Directory' });
 
     expect(metadata.alternates).toBeUndefined();
     expect(metadata.openGraph).not.toHaveProperty('url');
+    expect(metadata.openGraph).not.toHaveProperty('images');
+    expect(metadata).not.toHaveProperty('twitter');
     // A loopback origin passes the access gates but never becomes a public address.
     expect(createWorkshopPageMetadata('http://localhost:3000', '/workshop', 'zh', { title: 'Directory' }).alternates)
       .toBeUndefined();

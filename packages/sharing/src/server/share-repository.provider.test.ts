@@ -37,6 +37,7 @@ describeRedisProvider('DAOYUAN_TEST_SHARING_REDIS', 'Upstash sharing repository 
   it('preserves SET NX EX, the share keyspace, and stored payload parsing', async () => {
     const store = createRedisShareStore(createUpstashRedisStoreFromClient(redis, PROVIDER_STORE_OPTIONS), (error) => { throw error; });
     const first = {
+      kind: 'character' as const,
       name: '林若悠',
       version: 'v51' as const,
       rev: 2 as const,

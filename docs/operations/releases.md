@@ -13,8 +13,8 @@ issue linked in issue-driven commits and release PRs.
 
 | Target | Branch workflow | Automatic builds |
 | --- | --- | --- |
-| Preview | Open task PRs against `dev-cf`, the default branch. | Matching Wiki, Workshop and Notification Worker changes |
-| Production | Open a release PR from `dev-cf` to `main-cf`. Merge only after checks and explicit Production authorization. | Matching Wiki, Workshop, Notification Worker and Check IP changes |
+| Preview | Open task PRs against `dev-cf`, the default branch. | Matching Wiki, Workshop, Notification and OG Worker changes |
+| Production | Open a release PR from `dev-cf` to `main-cf`. Merge only after checks and explicit Production authorization. | Matching Wiki, Workshop, Notification Worker, OG Worker and Check IP changes |
 
 Preview and Production are independent. Production does not require a Preview
 release or Preview acceptance.
@@ -62,6 +62,10 @@ pnpm -s daoyuan deploy check --target <preview|production> --worker <worker>
 | Workshop | `daoyuan deploy check --worker workshop` | `pnpm workshop:deploy:cloudflare:preview` | `pnpm workshop:deploy:cloudflare:production` |
 | Check IP | `daoyuan deploy check --target production --worker check-ip` | No Preview environment | `pnpm deploy:check-ip` |
 | Notifications | `daoyuan deploy check --worker notifications` | `pnpm deploy:notifications:preview` | `pnpm deploy:notifications:production` |
+| OG images | `daoyuan deploy check --worker og` | `pnpm deploy:og:preview` | `pnpm deploy:og:production` |
+
+The OG Worker's [first deployment](../architecture/og-image-worker.md#deployment-order)
+follows Workshop's and Wiki's, and is done by hand.
 
 **Verify active traffic** even after a successful build. Use `status` to see
 version UUIDs, traffic shares and the build behind each version. Use `wait` to

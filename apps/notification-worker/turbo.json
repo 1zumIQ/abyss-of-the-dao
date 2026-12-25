@@ -10,7 +10,8 @@
         "!daoyuan.config.ts",
         "!tooling/build/provision.ts",
         "$TURBO_ROOT$/packages/config/development-ports.ts",
-        "$TURBO_ROOT$/packages/config/local-environment.ts"
+        "$TURBO_ROOT$/packages/config/local-environment.ts",
+        "$TURBO_ROOT$/packages/config/route-worker-development.ts"
       ]
     },
     "sources": {
@@ -19,7 +20,8 @@
         "!daoyuan.config.ts",
         "!tooling/build/provision.ts",
         "$TURBO_ROOT$/packages/config/development-ports.ts",
-        "$TURBO_ROOT$/packages/config/local-environment.ts"
+        "$TURBO_ROOT$/packages/config/local-environment.ts",
+        "$TURBO_ROOT$/packages/config/route-worker-development.ts"
       ]
     },
     "build": {
@@ -28,7 +30,8 @@
         "!daoyuan.config.ts",
         "!tooling/build/provision.ts",
         "$TURBO_ROOT$/packages/config/development-ports.ts",
-        "$TURBO_ROOT$/packages/config/local-environment.ts"
+        "$TURBO_ROOT$/packages/config/local-environment.ts",
+        "$TURBO_ROOT$/packages/config/route-worker-development.ts"
       ]
     },
     "lint": {

@@ -1,38 +1,24 @@
-import { describe, expect, it } from 'vitest';
-import type { Locale } from '@daoyuan/i18n/core';
-import { resolveWikiShareSubject, sharerLocale } from './share-links';
+import { describe, expect, it, vi } from 'vitest';
+import { workshopEntryUuid } from '@/shared/testing/workshop-datasets';
+import { resolveWikiShareSubject } from './share-links';
+
+const shown = vi.hoisted(() => vi.fn());
+vi.mock('./workshop-entry', () => ({ findShownWorkshopEntry: shown }));
+
+const character = { kind: 'character', name: '林若悠', version: 'v51', rev: 1 } as const;
 
 describe('resolveWikiShareSubject', () => {
-  it('names the catalog character of a normalized published version', async () => {
-    await expect(resolveWikiShareSubject({ name: '林若悠', version: 'V51' }))
-      .resolves.toEqual({ name: '林若悠', version: 'v51' });
+  it('names a builtin character as its version does', async () => {
+    await expect(resolveWikiShareSubject(character)).resolves.toEqual(character);
+    await expect(resolveWikiShareSubject({ ...character, name: '不存在的角色' })).resolves.toBeNull();
   });
 
-  it('reports missing characters and rejects unpublished versions', async () => {
-    await expect(resolveWikiShareSubject({ name: '不存在的角色', version: 'v51' }))
-      .resolves.toBeNull();
-    await expect(resolveWikiShareSubject({ name: '林若悠', version: 'latest' }))
-      .rejects.toThrow();
-  });
-});
+  it('shares only a Workshop entry the Wiki shows, and no package', async () => {
+    const entry = { kind: 'wiki-entry', entryKind: 'lore', entryId: `workshop:${workshopEntryUuid(1)}` } as const;
+    shown.mockResolvedValueOnce({}).mockResolvedValueOnce(null);
 
-describe('sharerLocale', () => {
-  const cases: Array<[string, Record<string, string>, Locale]> = [
-    ['a Chinese page address', { referer: 'https://wiki.example/zh/v54/characters/x' }, 'zh'],
-    ['an English page with a saved Chinese preference', {
-      referer: 'https://wiki.example/v54',
-      cookie: 'daoyuan.locale=zh',
-    }, 'zh'],
-    ['a Chinese page address over an English preference', {
-      referer: 'https://wiki.example/zh/v54',
-      cookie: 'daoyuan.locale=en',
-    }, 'zh'],
-    ['the browser language without a page address', { 'accept-language': 'zh-CN,zh;q=0.9' }, 'zh'],
-    ['an unprefixed page without a preference', { referer: 'https://wiki.example/v54' }, 'en'],
-    ['a malformed page address', { referer: 'not a url' }, 'en'],
-  ];
-
-  it.each(cases)('reads %s', (_case, headers, locale) => {
-    expect(sharerLocale(new Headers(headers))).toBe(locale);
+    await expect(resolveWikiShareSubject(entry)).resolves.toEqual(entry);
+    await expect(resolveWikiShareSubject(entry)).resolves.toBeNull();
+    await expect(resolveWikiShareSubject({ kind: 'package', packageId: 'dlc:daoyuan.snow' })).resolves.toBeNull();
   });
 });

@@ -98,12 +98,6 @@ export const registryPackageAvailabilitySchemaV1 = z.enum([
   'available',
   'withdrawn',
 ]);
-export const registryReleaseAvailabilitySchemaV1 = z.enum([
-  'available',
-  'yanked',
-]);
-
-export type RegistryReleaseAvailability = z.infer<typeof registryReleaseAvailabilitySchemaV1>;
 
 export const registryArtifactIdentitySchemaV1 = workshopTavernArtifactIdentitySchemaV1;
 

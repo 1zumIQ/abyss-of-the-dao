@@ -46,6 +46,13 @@ type ConsumerPackageLinksProps = Readonly<{
   packageId: string;
 }>;
 
+type ConsumerShareActionProps = Readonly<{
+  packageId: string;
+  /** The exact release to share; without one, the package as its latest page shows it. */
+  version?: string;
+  title: string;
+}>;
+
 export type ConsumerRegistryStatusProps = Readonly<{
   /** The reason, not only its category, so a status can give reason-specific guidance such as a clock correction. */
   failureReason: WorkshopRegistrySnapshotFailureReason | null;
@@ -77,6 +84,8 @@ type ConsumerRegistryActionSlots = Readonly<{
    * same site. The app decides whether any exist; Registry only places them.
    */
   PackageLinks?: ComponentType<ConsumerPackageLinksProps>;
+  /** Shares the package or exact release a page shows, beside its facts. */
+  ShareAction?: ComponentType<ConsumerShareActionProps>;
   /**
    * A hook giving, for one release, the embed of each entry whose public Wiki
    * document was written against that release. The app decides which entries

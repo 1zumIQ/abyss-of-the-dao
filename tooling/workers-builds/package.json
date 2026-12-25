@@ -8,6 +8,7 @@
     "./cache": "./src/cache.ts",
     "./node-runtime": "./src/node-runtime.mjs",
     "./environment": "./src/environment.ts",
+    "./route-worker": "./src/route-worker.ts",
     "./wrangler-source": "./src/wrangler-source.ts",
     "./worker-classes": "./src/worker-classes.ts",
     "./wrangler-output": "./src/wrangler-output.ts"
@@ -18,6 +19,7 @@
     "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0"
   },
   "dependencies": {
+    "@daoyuan/cli": "workspace:*",
     "@daoyuan/effect-kit": "workspace:*",
     "dotenv": "catalog:",
     "effect": "catalog:",

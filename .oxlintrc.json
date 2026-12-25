@@ -57,7 +57,8 @@
         "apps/workshop/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
         "apps/scripts/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
         "apps/check-ip/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
-        "apps/notification-worker/**/*.{js,jsx,mjs,ts,tsx,mts,cts}"
+        "apps/notification-worker/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "apps/og-worker/**/*.{js,jsx,mjs,ts,tsx,mts,cts}"
       ],
       "env": {
         "browser": true,

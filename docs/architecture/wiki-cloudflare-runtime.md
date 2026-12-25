@@ -128,6 +128,12 @@ The default entry validates the image method and canonical URL before invoking t
 
 The gateway exposes the inner entry's optional `CF-Cache-Status` as `X-Wiki-Image-Cache`; the diagnostic header does not change request or cache identity. The local workerd/Images tests in `apps/wiki/tooling/build/platform/wiki-image-worker.test.ts` cover transformations, rejection, failures and authentication forwarding. Miniflare does not simulate per-entry Workers Cache, so local repetition cannot prove an edge HIT.
 
+#### Social image subjects
+
+`WikiSubjectBinding` gives the [OG Worker](./og-image-worker.md) one entry or character by
+its exact identity, or nothing when the Wiki would not show it. Only a service binding reaches
+it. The Wiki's own `/api/og` route remains as the rollback path.
+
 #### Image cache identity across deployments
 
 The gateway invokes `WikiImageBinding` with `WIKI_IMAGE_CACHE_PROPS` (`platform/providers/cloudflare/image-optimization.ts`). Workers Cache keys an image by its canonical URL and those props. Where the Worker shares its cache across versions, the key has no Worker version, so an ordinary deployment keeps warm images; only the first deployment that changes the key refills them.

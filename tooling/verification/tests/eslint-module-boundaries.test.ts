@@ -92,6 +92,11 @@ const fixtures: LintFixture[] = [
     code: "import { getBeijingPeriods } from '@daoyuan/applause/domain';\nvoid getBeijingPeriods;\n",
   },
   {
+    name: 'exact public asset entry with a bundler query',
+    file: 'apps/wiki/src/app/testing/fixture.test.ts',
+    code: "import logo from '@daoyuan/sharing/og/logo.png?inline';\nvoid logo;\n",
+  },
+  {
     name: 'same-module implementation from a colocated test',
     file: 'packages/applause/src/domain/fixture.test.ts',
     code: "import { getBeijingPeriods } from './periods';\nvoid getBeijingPeriods;\n",

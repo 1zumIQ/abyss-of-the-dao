@@ -114,7 +114,7 @@ export function ReleaseView({
   downloadCount: number | null;
   history: ConsumerHistory;
   isLatest: boolean;
-  /** The package's pages outside Workshop, beside its facts; none when omitted. */
+  /** Links and secondary actions beside the package's facts; none when omitted. */
   links?: ReactNode;
   release: ConsumerExactReleaseV1;
 }>) {

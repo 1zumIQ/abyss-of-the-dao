@@ -32,6 +32,7 @@ export function ConsumerPackagePage({
     ExactReleaseAction,
     PackageLinks,
     RegistryStatus,
+    ShareAction,
     UnavailablePackageAction,
   } = useConsumerRegistryActions().slots;
   const query = useMemo(() => ({
@@ -76,13 +77,12 @@ export function ConsumerPackagePage({
       interactive={pinned.interactive}
     />
   );
-  // The favorite sits with the package's links so the hero's action row keeps its installation layout.
+  const title = release?.displayName ?? workshopPackageLocalNameOf(page.detail.packageId);
+  // Sharing and the favorite sit with the package's links so the hero's action row keeps its installation layout.
   const links = <>
     {PackageLinks === undefined ? null : <PackageLinks packageId={page.detail.packageId} />}
-    <PackageFavoriteButton
-      packageId={page.detail.packageId}
-      displayName={release?.displayName ?? workshopPackageLocalNameOf(page.detail.packageId)}
-    />
+    {ShareAction === undefined ? null : <ShareAction packageId={page.detail.packageId} title={title} />}
+    <PackageFavoriteButton packageId={page.detail.packageId} displayName={title} />
   </>;
 
   return (

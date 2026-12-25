@@ -55,6 +55,7 @@ describe('character detail route', () => {
         width: 1200,
         height: 630,
         alt: formatWikiTitle('林若悠'),
+        type: 'image/png',
       },
     ]);
     expect(metadata.openGraph?.description).toBe(metadata.description);

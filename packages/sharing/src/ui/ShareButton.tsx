@@ -1,7 +1,8 @@
 'use client';
 import { messages } from './messages';
 import { selectMessage } from '@daoyuan/i18n/core';
-import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
+import { LocalizedMessage, useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { localizedHref } from '@daoyuan/i18n/routing';
 
 import {
   useState,
@@ -17,8 +18,6 @@ import {
 import { createPortal } from 'react-dom';
 import * as Effect from 'effect/Effect';
 import { Link as LinkIcon, Share2, X } from 'lucide-react';
-import type { VersionKey } from '@daoyuan/content/versioning';
-import type { PortraitVariant } from '@daoyuan/content/character/domain';
 import {
   useOptionalModalFrameOverlay,
   type ModalFrameOverlayRegistration,
@@ -29,13 +28,14 @@ import { Button } from '@daoyuan/ui/button';
 import { writeClipboardText } from '@daoyuan/ui/clipboard';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { normalizeShareFragment, SHARE_MESSAGE_MAX_LENGTH } from '@daoyuan/sharing/domain';
+import { normalizeShareFragment, SHARE_MESSAGE_MAX_LENGTH, type ShareTarget } from '@daoyuan/sharing/domain';
 
 export interface ShareButtonProps {
-  characterName: string;
-  fragment?: string;
-  version: VersionKey;
-  portrait?: PortraitVariant;
+  target: ShareTarget;
+  /** The subject's own title. */
+  title: string;
+  /** The subject's page, without a language; a share that adds nothing to it is this page's address. */
+  path: string;
   triggerLabel?: string;
   triggerClassName?: string;
   triggerStyle?: CSSProperties;
@@ -68,10 +68,9 @@ function containTab(event: KeyboardEvent<HTMLElement>): void {
 }
 
 export function ShareButton({
-  characterName,
-  fragment,
-  version,
-  portrait,
+  target,
+  title,
+  path,
   triggerLabel: providedTriggerLabel,
   triggerClassName = 'c-icon-button',
   triggerStyle,
@@ -82,8 +81,9 @@ export function ShareButton({
   closeSignal,
 }: ShareButtonProps) {
   const t = useTranslations(messages);
+  const { locale } = useLocale();
   const triggerLabel = providedTriggerLabel ?? t('share');
-  const { createShare, formatLinkTitle, reportFailure, showToast } = useSharingClient();
+  const { createShare, formatLinkTitle, reportFailure, showToast, writesWorkshopShares } = useSharingClient();
   const [isOpen, setIsOpen] = useState(false);
   const [message, setMessage] = useState('');
   const [shareFailed, setShareFailed] = useState(false);
@@ -95,8 +95,9 @@ export function ShareButton({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const wasOpenRef = useRef(false);
   const titleId = useId();
+  const personalizes = target.kind === 'character' || writesWorkshopShares;
   // The preview shows exactly the text the share will store.
-  const fragmentText = normalizeShareFragment(fragment);
+  const fragmentText = personalizes && 'fragment' in target ? normalizeShareFragment(target.fragment) : undefined;
 
   const setDialogOpen = (open: boolean) => {
     setIsOpen(open);
@@ -106,22 +107,15 @@ export function ShareButton({
 
   const createShareLinkText = () => Effect.gen(function* () {
     const trimmedMessage = message.trim();
-    const result = yield* portStep(() => createShare({
-      name: characterName,
-      version,
-      ...(portrait ? { portrait } : {}),
-      ...(trimmedMessage ? { message: trimmedMessage } : {}),
-      ...(fragmentText ? { fragment: fragmentText } : {}),
-    }));
-
-    if (!result.url) {
-      return yield* Effect.fail(new Error("Failed to create share link"));
-    }
+    const personalized = trimmedMessage || fragmentText || ('portrait' in target && target.portrait);
+    const { url } = personalized
+      ? yield* portStep(() => createShare({ ...target, ...(trimmedMessage ? { message: trimmedMessage } : {}) }))
+      : { url: new URL(localizedHref(path, locale), window.location.origin).toString() };
 
     const linkTitle = formatLinkTitle(
-      fragmentText ? t('characterLoreExcerpt', { p0: characterName }) : characterName,
+      fragmentText ? t('characterLoreExcerpt', { p0: title }) : title,
     );
-    return `[${linkTitle}](${result.url})`;
+    return `[${linkTitle}](${url})`;
   });
 
   const handleShare = () => {
@@ -165,7 +159,7 @@ export function ShareButton({
   // selected passage focuses the dialog itself, so the passage stays selected.
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
-      (fragmentText ? dialogRef.current : textareaRef.current)?.focus({ preventScroll: true });
+      (fragmentText ? dialogRef.current : textareaRef.current ?? dialogRef.current)?.focus({ preventScroll: true });
     } else if (!isOpen && wasOpenRef.current) {
       triggerRef.current?.focus({ preventScroll: true });
     }
@@ -243,7 +237,7 @@ export function ShareButton({
             onKeyDown={handleDialogKeyDown}
           >
             <div className="c-share-dialog__header">
-              <h3 id={titleId}>{dialogTitle ?? t('shareCharacter', { p0: characterName })}</h3>
+              <h3 id={titleId}>{dialogTitle ?? t('shareCharacter', { p0: title })}</h3>
               <Button type="button" variant="ghost" size="icon" className="c-icon-button c-share-dialog__close-btn" aria-label={t('closeShareDialog')} onClick={() => setDialogOpen(false)}>
                 <X aria-hidden="true" className="size-5" />
               </Button>
@@ -257,26 +251,28 @@ export function ShareButton({
                   {fragmentText}
                 </div>
               ) : null}
-              <div className="c-share-dialog__textarea-container">
-                <textarea
-                  ref={textareaRef}
-                  className="c-share-dialog__textarea"
-                  placeholder={t('optionalShareMessage')}
-                  value={message}
-                  maxLength={SHARE_MESSAGE_MAX_LENGTH}
-                  // A pending share and the link it may leave for manual copying belong to the
-                  // message it was created from, so that message holds until the attempt ends.
-                  readOnly={isPending}
-                  onChange={(e) => {
-                    setMessage(e.target.value);
-                    // An edited message needs a new share; the uncopied link no longer matches it.
-                    setUncopiedLink(null);
-                  }}
-                />
-                <div className="c-share-dialog__char-count">
-                  {message.length}/{SHARE_MESSAGE_MAX_LENGTH}
+              {personalizes ? (
+                <div className="c-share-dialog__textarea-container">
+                  <textarea
+                    ref={textareaRef}
+                    className="c-share-dialog__textarea"
+                    placeholder={t('optionalShareMessage')}
+                    value={message}
+                    maxLength={SHARE_MESSAGE_MAX_LENGTH}
+                    // A pending share and the link it may leave for manual copying belong to the
+                    // message it was created from, so that message holds until the attempt ends.
+                    readOnly={isPending}
+                    onChange={(e) => {
+                      setMessage(e.target.value);
+                      // An edited message needs a new share; the uncopied link no longer matches it.
+                      setUncopiedLink(null);
+                    }}
+                  />
+                  <div className="c-share-dialog__char-count">
+                    {message.length}/{SHARE_MESSAGE_MAX_LENGTH}
+                  </div>
                 </div>
-              </div>
+              ) : null}
               {shareFailed ? <p className="c-share-dialog__error">{t('shareCreationFailedRetry')}</p> : null}
               {uncopiedLink !== null ? (
                 <>

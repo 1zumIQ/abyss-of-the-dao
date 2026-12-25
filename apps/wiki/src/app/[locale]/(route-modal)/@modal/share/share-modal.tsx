@@ -1,3 +1,4 @@
+import { WorkshopEntryModalContent } from '@/app/composition/workshop-entry-route';
 import { CharacterModalShell, MissingCharacterModalShell } from '@/features/modal/character/CharacterModalShell';
 import { getModalCharacterRouteData } from '@/features/modal/queries/character-projection';
 import type { ShareLandingResult } from '@/platform/sharing/landing';
@@ -9,6 +10,14 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 
 export function ShareLandingModal({ result }: { result: ShareLandingResult }) {
   return runPromise(Effect.gen(function* () {
+    if (result.kind === 'entry') {
+      const { modalClosePath: closeToPath, shareLanding, entry } = result;
+      return (
+        <ShareLandingInteractionInitializer state={{ closeToPath, characterSequenceEntries: [], shareLanding }}>
+          <WorkshopEntryModalContent entry={entry} surface="default" />
+        </ShareLandingInteractionInitializer>
+      );
+    }
     if (result.kind !== 'ready') return null;
     const { name, version } = result.shareLanding;
 

@@ -106,6 +106,7 @@ const exactReleaseDetail: PublicExactReleaseDetail = {
   displayName: latestRelease.displayName,
   summary: latestRelease.summary,
   tags: latestRelease.tags,
+  thumbnail: null,
   contentCounts: {
     openingPresets: 0, worldbook: 1, character: 0, regex: 0, script: 0, assets: 1,
   },
@@ -320,6 +321,11 @@ describe('Workshop registry public contracts', () => {
     ]) {
       expect(publicExactReleaseDetailSchema.safeParse({ ...exactReleaseDetail, ineligibleComponentIds }).success).toBe(false);
     }
+  });
+
+  it('reads an overview written before it stated the cover as one without a cover', () => {
+    const { thumbnail: _, ...earlier } = exactReleaseDetail;
+    expect(publicExactReleaseDetailSchema.parse(earlier)).toEqual(exactReleaseDetail);
   });
 
   it('shares immutable release display bounds with authoring and artifacts', () => {

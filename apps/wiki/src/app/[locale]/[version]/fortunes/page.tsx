@@ -47,7 +47,7 @@ export function generateMetadata({ params }: { params: Promise<FortunePageParams
     return {
       title: formatWikiTitle(translate(messages, locale, 'fortuneLibrary'), VERSION_LABELS[version]),
       description: translate(messages, locale, 'fortuneLibraryDescription', { p0: VERSION_LABELS[version] }),
-      alternates: page.alternates,
+      ...page,
       openGraph: {
         ...page.openGraph,
         title: formatWikiTitle(translate(messages, locale, 'fortuneLibrary')),

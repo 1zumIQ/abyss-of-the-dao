@@ -37,6 +37,13 @@ const browsingEnabled = Effect.fn('wiki.workshop-browsing.read-flag')(function* 
   );
 });
 
+/** Whether Workshop content may be shown, for a request the Worker entry does not check. */
+export const workshopBrowsingEnabled = Effect.fn('wiki.workshop-browsing.enabled')(function* () {
+  // Vinext's Node prerender server loads this graph, so the scheme stays out of it until a request asks.
+  const { env } = yield* portStep(() => import('cloudflare:workers') as Promise<Readonly<{ env: { WIKI_FLAGS?: BrowsingFlag } }>>);
+  return yield* browsingEnabled(env.WIKI_FLAGS);
+});
+
 /** Discovery documents that list the Workshop beside the builtin editions, each with a builtin-only variant. */
 const DISCOVERY_PATHS = new Set(['/sitemap.xml', '/sitemap.md', '/md']);
 

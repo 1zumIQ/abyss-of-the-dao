@@ -56,9 +56,10 @@ export const PUBLIC_REFERENCE_PATHS: ReadonlySet<string> = new Set([
 ]);
 const RETRY_AFTER_SECONDS = '60';
 
-// Published projections and the browser-owned configuration shell are public.
+// Published projections, the share links that open them and the browser-owned
+// configuration shell are public.
 // Keep APIs, embed and authoring/review routes behind their existing gates.
-const PUBLIC_CONSUMER_PAGE = /^\/workshop(?:\/configurations|\/packages\/[^/]+(?:\/releases\/[^/]+)?|\/publishers\/[^/]+)?\/?$/u;
+const PUBLIC_CONSUMER_PAGE = /^\/workshop(?:\/configurations|\/packages\/[^/]+(?:\/releases\/[^/]+)?|\/publishers\/[^/]+|\/share\/[^/]+)?\/?$/u;
 
 const ACCESS_GATE_VISIBILITY_HEADERS = Object.freeze({
   'X-Daoyuan-Zone': 'workshop',

@@ -31,7 +31,7 @@ import {
 import {
   registryReleaseReadmeRawApiPath,
 } from '@daoyuan/registry/domain/routes';
-import { releaseEntryCounts } from '@daoyuan/registry/domain/public-index-query';
+import { publicThumbnail, releaseEntryCounts } from '@daoyuan/registry/domain/public-index-query';
 import {
   projectOrderedReleaseAssets,
   projectPublicReleaseEntries,
@@ -96,6 +96,7 @@ type MaterializedRegistryPublicReaderOptions = Readonly<{
 
 function projectOverview(
   verified: VerifiedMaterializedReleaseDocumentV1,
+  contentBaseUrl: string,
 ): PublicExactReleaseDetail {
   const { workshopPackage, release, document } = verified;
   return publicExactReleaseDetailSchema.parse({
@@ -106,6 +107,7 @@ function projectOverview(
     displayName: release.displayName,
     summary: release.summary,
     tags: release.tags,
+    thumbnail: publicThumbnail(release.thumbnail, contentBaseUrl),
     contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
     contentCounts: {
       ...releaseEntryCounts(release),
@@ -229,7 +231,10 @@ export function createMaterializedRegistryPublicReader(
     });
     const latestRelease = detail.latestRelease === null
       ? null
-      : projectOverview(yield* releaseDocument(snapshot, detail.packageId, detail.latestRelease.version));
+      : projectOverview(
+          yield* releaseDocument(snapshot, detail.packageId, detail.latestRelease.version),
+          snapshot.descriptor.contentBaseUrl,
+        );
     return publicPackageDetailSchema.parse({ ...detail, latestRelease });
   });
 
@@ -246,7 +251,10 @@ export function createMaterializedRegistryPublicReader(
     listPackages: (query) => fromIndex((index) => index.listPackages(query)),
     getLatestPackage: (input) => runPromise(latestPackage(input)),
     getReleaseHistory: (input) => fromIndex((index) => index.getReleaseHistory(input.packageId)),
-    getExactRelease: (input) => fromRelease(input, ({ verified }) => projectOverview(verified)),
+    getExactRelease: (input) => fromRelease(
+      input,
+      ({ snapshot, verified }) => projectOverview(verified, snapshot.descriptor.contentBaseUrl),
+    ),
     getReleaseReadme: (input) => fromRelease(
       input,
       ({ snapshot, verified }) => projectReadme(verified, snapshot.descriptor.contentBaseUrl),

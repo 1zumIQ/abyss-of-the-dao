@@ -3,7 +3,7 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { createExternalStore, useExternalStoreSelector, type ExternalStore } from './external-store';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
+import type { WikiShare } from '@daoyuan/sharing/domain';
 import type { ModalCharacterSequenceEntry } from '@/features/modal/navigation/character-sequence';
 import type { ModalRouteResolver } from '@/features/modal/navigation/route-types';
 
@@ -19,7 +19,7 @@ export type ModalInteractionState = {
   closeStrategy?: 'history-first';
   characterSequenceEntries: readonly ModalCharacterSequenceEntry[];
   characterSequenceVersion?: VersionKey;
-  shareLanding?: ShareLandingPayload;
+  shareLanding?: WikiShare;
   /** Source-owned modal route encoding; embed surfaces keep their own adapter. */
   resolveRoute?: ModalRouteResolver;
   /** Source-owned handoff used when linked navigation must leave a landing route first. */

@@ -43,6 +43,8 @@
     "WikiImageBinding": { "type": "worker", "cache": { "enabled": true } },
     // The Workshop's publication Workflow reads and advances the catalog pointer here.
     "WikiCatalogPointerBinding": { "type": "worker" },
+    // The OG Worker reads the one subject of a social image here.
+    "WikiSubjectBinding": { "type": "worker" },
     // The catalog pointer's alarm purges the pages a catalog change makes stale through this entry.
     "WikiPageRefresh": { "type": "worker" },
     "CacheMetadata": { "type": "durable-object", "storage": "sqlite" },

@@ -63,6 +63,11 @@ publication order, with the package links in its markup. `NavigationSuspense` in
 `@daoyuan/ui` keeps their loading fallback to client navigations, because React sends
 a boundary's content in a document as a hidden segment that only a script reveals.
 
+The share landing `/workshop/share/[id]` is public but holds one person's message until it
+expires, so it is rendered per request, never stored, and carries no Registry tag. The pages
+above name their [social images](./og-image-worker.md) by address only; the image itself is
+read and drawn outside these caches.
+
 All other pages, including access-gate, admin, create, dashboard, drafts and review,
 are private/no-store and carry no Registry tag.
 
@@ -130,6 +135,7 @@ methods retain their own method rejection contract.
 | `/workshop/api/registry/dymod-keys` | GET, HEAD, OPTIONS | GET/HEAD: shared no-store, private browser revalidation and ETag; re-run published-key subset preflight. OPTIONS: CORS preflight/cache lifetime 86,400 seconds. | Registry key-admission adapter |
 | `/workshop/api/registry/packages/[packageId]/downloads` | GET, HEAD | Dynamic response with ETag and authority-age/as-of headers. The data snapshot uses the environment, verified Index identity and download-ranking tag. | Registry download metrics |
 | `/workshop/api/registry/packages/[packageId]/releases/[version]/artifact` | GET, HEAD | Private no-store; GET-only 300-second capability URL after consumer authorization; HEAD neither signs nor counts. | Registry artifact consumer |
+| `/workshop/api/shares` | POST | Private; no-store; primary session and the shared site quota. Stores one share in Redis for 30 days; it changes no public page. | Sharing |
 | `/workshop/api/review/submissions/[submissionId]/script-review` | GET | Private; no-store; fresh reviewer authorization through Review's submission visibility; the client polls while analysis is pending or running. | Script Review |
 | `/workshop/api/review/submissions/[submissionId]/script-review/attempts` | POST | Private; no-store; primary-session administrator (`manage_script_review`) retry or bypass. | Script Review |
 

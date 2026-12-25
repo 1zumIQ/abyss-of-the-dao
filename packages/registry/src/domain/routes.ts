@@ -28,7 +28,7 @@ function registryPackagesApiPath(): string {
   return `${WORKSHOP_REGISTRY_API_ROOT}/packages`;
 }
 
-function registryPackageApiPath(rawPackageId: string): string {
+export function registryPackageApiPath(rawPackageId: string): string {
   return `${registryPackagesApiPath()}/${encodeSegment(packageId(rawPackageId))}`;
 }
 
@@ -36,7 +36,7 @@ export function registryReleaseHistoryApiPath(rawPackageId: string): string {
   return `${registryPackageApiPath(rawPackageId)}/releases`;
 }
 
-function registryExactReleaseApiPath(
+export function registryExactReleaseApiPath(
   rawPackageId: string,
   rawVersion: string,
 ): string {

@@ -99,6 +99,8 @@ const workshopOrigin = readCloudflareZoneOrigin({
   originVariable: 'WORKSHOP_ZONE_ORIGIN',
 });
 
+const ogOrigin = parseLoopbackZoneOrigin(process.env.OG_ZONE_ORIGIN?.trim());
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   ...(architectureBaselineDistDir ? { distDir: architectureBaselineDistDir } : {}),
@@ -146,6 +148,11 @@ const nextConfig = {
             source: '/workshop-static/:path+',
             destination: `${workshopOrigin}/workshop-static/:path+`,
           },
+        ] : []),
+        // The OG Worker's path, which its own route claims on the edge.
+        ...(ogOrigin ? [
+          { source: '/api/og', destination: `${ogOrigin}/api/og` },
+          { source: '/api/og/:path+', destination: `${ogOrigin}/api/og/:path+` },
         ] : []),
       ],
     };

@@ -53,7 +53,11 @@ function Fixture() {
       ariaLabel="蓬莱仙岛"
       onRequestClose={() => { setOpen(false); setStatus('Detail closed'); }}
       controls={<>
-        <ShareButton characterName={shareCharacterName} version="v54" portrait="female" />
+        <ShareButton
+          target={{ kind: 'character', name: shareCharacterName, version: 'v54', portrait: 'female' }}
+          title={shareCharacterName}
+          path={`/v54/characters/${encodeURIComponent(shareCharacterName)}`}
+        />
         <button type="button">Favorite</button>
       </>}
     >
@@ -88,6 +92,7 @@ function SharingFixture() {
     formatLinkTitle: (title) => `${title} - Daoyuan WIKI`,
     reportFailure: reportDefect,
     showToast,
+    writesWorkshopShares: true,
   }}>
     <Fixture />
   </SharingClientProvider>;

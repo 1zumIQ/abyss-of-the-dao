@@ -81,7 +81,7 @@ import {
 import {
   registryReleaseAvailabilitySchemaV1,
   type RegistryReleaseAvailability,
-} from '@daoyuan/domain/registry/snapshot';
+} from '@daoyuan/domain/registry/release-availability';
 
 export const WorkshopRegistryProtocolSchemaVersion = 1 as const;
 export const WorkshopRegistryPackageListResponseSchemaVersion = 1 as const;
@@ -606,6 +606,8 @@ const publicReleaseOverviewSchema = z.object({
   displayName: packageTitleSchema,
   summary: packageSummarySchema,
   tags: workshopPackageTagsSchema,
+  /** The release's cover. A v4 response written before the field has none to state. */
+  thumbnail: publicThumbnailSchemaV1.nullable().default(null),
   contentVersion: z.literal(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   contentCounts: publicReleaseContentCountsSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   relationCounts: publicReleaseRelationCountsSchema,

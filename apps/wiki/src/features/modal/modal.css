@@ -686,14 +686,16 @@ button.c-version-track__node:focus-visible,
   transform: rotate(0deg) scale(1);
 }
 
-.c-icon-button.is-share-fragment-active {
+.c-icon-button.is-share-fragment-active,
+.c-lore .c-icon-button.is-share-fragment-active {
   border-color: color-mix(in srgb, var(--gold-bright) 50%, transparent);
   color: var(--primary-foreground);
   background: var(--gold-bright);
   box-shadow: 0 0.5rem 1.25rem color-mix(in srgb, var(--shadow-color) 32%, transparent);
 }
 
-.c-icon-button.is-share-fragment-active:hover {
+.c-icon-button.is-share-fragment-active:hover,
+.c-lore .c-icon-button.is-share-fragment-active:hover {
   background: var(--gold);
 }
 

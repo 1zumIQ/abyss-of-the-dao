@@ -8,7 +8,7 @@ import { defineOperationContract, eachWorker } from '../../kernel/operation';
  * Worker delivery over every App that declares a Worker; contracts only, so
  * `--help` loads no build code. Keep the names in step with the declarations.
  */
-const worker = z.enum(['check-ip', 'notifications', 'wiki', 'workshop']);
+const worker = z.enum(['check-ip', 'notifications', 'og', 'wiki', 'workshop']);
 
 /** The commit a deployment is accepted for; acceptance records and suites pass it on to `deploy wait`. */
 export const candidateCommitSchema = z.string().regex(/^[0-9a-f]{7,40}$/iu);

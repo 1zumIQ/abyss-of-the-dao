@@ -249,16 +249,19 @@ describe('Workshop public page metadata', () => {
       title: 'Snowfield',
       description: 'A quiet field of snow.',
       alternates: { canonical: `${origin}/workshop${prefix}/packages/${encodedPackage}` },
+      openGraph: { images: [{ url: `${origin}/api/og/workshop/packages/${encodedPackage}?lang=${locale}` }] },
     });
     expect(releaseMetadata).toMatchObject({
       title: 'Snowfield v1.2.0',
       description: 'A quiet field of snow.',
       alternates: { canonical: `${origin}/workshop${prefix}/packages/${encodedPackage}/releases/1.2.0` },
+      openGraph: { images: [{ url: `${origin}/api/og/workshop/packages/${encodedPackage}/releases/1.2.0?lang=${locale}` }] },
     });
     expect(publisherMetadata).toMatchObject({
       title: 'Snow Author',
       description: translate(messages, locale, 'metadata.publisherDescription', { publisher: 'Snow Author' }),
       alternates: { canonical: `${origin}/workshop${prefix}/publishers/${publisherId}` },
+      openGraph: { images: [{ url: `${origin}/api/og/workshop?lang=${locale}` }] },
     });
     expect(routeState.loadPublisher).toHaveBeenCalledWith(publisherId, null);
     expect(decodes.map((spy) => spy.mock.calls.length)).toEqual([0, 0, 0]);

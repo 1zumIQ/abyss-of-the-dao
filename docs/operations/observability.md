@@ -736,7 +736,7 @@ so it can be correlated without relying on sampled traces.
 
 ## Workers configuration
 
-The Wiki, Workshop, Check IP and notification Wrangler files own the deployed settings:
+The Wiki, Workshop, Check IP, notification and OG Wrangler files own the deployed settings:
 
 | Signal | Production | Preview |
 | --- | --- | --- |
@@ -1310,6 +1310,22 @@ record with the same `failureId`.
 
 The [Wiki Dataset runbook](./wiki-datasets.md#signals) owns the publication lag,
 Workflow failure and 503 records, their fields and filters.
+
+### OG Worker records
+
+The `daoyuan-og` Worker writes the shared server failure record (`app: "og"`) to Workers Logs
+and Issues, with no Sentry SDK. None names a subject, a share or a query.
+
+| Event | Meaning |
+| --- | --- |
+| `og_failure` | A read or render failed; the 500 carries the failure ID |
+| `og_rejected` | Warning: a direct image request lacked its `reason` field; 400 |
+| `og_share_unreadable` | A stored share did not decode and drew the expired card; once per 30 s |
+| `og_image_cache_failure` | Warning: the Cache API failed at `stage`; the image was drawn anyway |
+| `og_ingress_unavailable` | The rate limiter is unbound or failed; 503 |
+
+Each answered image also logs `og_image` with its `card` kind and `outcome`:
+`unchanged` (304), `stored` or `rendered`.
 
 ### Notification Worker failures
 

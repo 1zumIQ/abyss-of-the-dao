@@ -1,7 +1,5 @@
 import type { Metadata } from 'next';
 import { defineMessages, selectMessage, translate, type Locale } from '@daoyuan/i18n/core';
-import { SHARE_OG_IMAGE_SIZE } from '@daoyuan/sharing/domain';
-import { shareOgImagePathForLocale } from '@daoyuan/sharing/server/landing';
 import { VersionGallery } from '@/app/composition/VersionGallery';
 import { formatWikiTitle, WIKI_SITE_NAME } from '@/platform/publishing/metadata';
 import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
@@ -25,56 +23,55 @@ export const sharePageMessages = defineMessages({
   },
 });
 
+type ShownShareLanding = Exclude<ShareLandingResult, { kind: 'invalid' }>;
+
+/** A landing's own title and description, which quote none of the sharer's words. */
+function landingText(result: ShownShareLanding, locale: Locale): { title: string; description: string } {
+  if (result.kind === 'expired') {
+    return {
+      title: formatWikiTitle(translate(sharePageMessages, locale, 'expiredTitle')),
+      description: translate(sharePageMessages, locale, 'expiredDescription', { siteName: WIKI_SITE_NAME }),
+    };
+  }
+  const { name, description, isExcerpt } = result.kind === 'ready'
+    ? { name: result.shareLanding.name, description: result.description, isExcerpt: result.shareLanding.rev === 2 }
+    : {
+        name: result.entry.document.title,
+        description: result.entry.document.summary,
+        isExcerpt: result.shareLanding.fragment !== undefined,
+      };
+  return {
+    title: formatWikiTitle(isExcerpt ? translate(sharePageMessages, locale, 'characterLoreExcerpt', { name }) : name),
+    description,
+  };
+}
+
 /**
  * Link-preview metadata in the page's language: a `/zh/share/<id>` address
  * renders Chinese, names itself canonical, lists every language's address and
  * draws its preview image in that language.
  */
 export function metadataFromShareLanding(
-  result: Exclude<ShareLandingResult, { kind: 'invalid' }>,
+  result: ShownShareLanding,
   sharePath: string,
   locale: Locale,
 ): Metadata {
-  const title = formatWikiTitle(result.kind === 'expired'
-    ? translate(sharePageMessages, locale, 'expiredTitle')
-    : result.shareLanding.rev === 2
-      ? translate(sharePageMessages, locale, 'characterLoreExcerpt', { name: result.shareLanding.name })
-      : result.shareLanding.name);
-  const description = result.kind === 'expired'
-    ? translate(sharePageMessages, locale, 'expiredDescription', { siteName: WIKI_SITE_NAME })
-    : result.description;
-  const page = localizedPageMetadata(sharePath, locale);
-  const ogImagePath = shareOgImagePathForLocale(result.ogImagePath, locale);
+  const { title, description } = landingText(result, locale);
+  const page = localizedPageMetadata(sharePath, locale, { path: result.ogImagePath, alt: title });
 
   return {
+    ...page,
     title,
     description,
-    alternates: page.alternates,
-    openGraph: {
-      ...page.openGraph,
-      type: 'website',
-      title,
-      description,
-      images: [
-        {
-          url: ogImagePath,
-          ...SHARE_OG_IMAGE_SIZE,
-          alt: title,
-          type: 'image/png',
-        },
-      ],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      images: [ogImagePath],
-    },
+    // A share holds one person's words until it expires; the page it opens is the one to index.
+    robots: { index: false },
+    openGraph: { ...page.openGraph, type: 'website', title, description },
+    twitter: { ...page.twitter, title, description },
   };
 }
 
 export function ShareLandingBackground({ result }: {
-  result: Exclude<ShareLandingResult, { kind: 'invalid' }>;
+  result: ShownShareLanding;
 }) {
   return runPromise(Effect.gen(function* () {
     const initialShareToastMessage = result.kind === 'expired'

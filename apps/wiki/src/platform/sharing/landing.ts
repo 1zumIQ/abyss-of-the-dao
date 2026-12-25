@@ -9,30 +9,35 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { defaultShareStore } from './share-store';
+import { findShownWorkshopEntry } from './workshop-entry';
 
 const landing = createShareLandingResolver({
   store: defaultShareStore,
   catalog: wikiCatalog,
 });
 
-function withWikiNavigation(result: SharedShareLandingResult) {
+/** Adds what the Wiki shows a landing with; an entry it no longer shows has none. */
+const withWikiNavigation = Effect.fn('wiki.share.landing')(function* (result: SharedShareLandingResult) {
   if (result.kind === 'invalid') return result;
-  return {
-    ...result,
+  const navigation = {
     backgroundVersion: DEFAULT_VERSION_KEY,
     modalClosePath: `/${DEFAULT_VERSION_KEY}` as Route,
   };
-}
+  if (result.kind !== 'entry') return { ...result, ...navigation };
+  const { entryKind, entryId } = result.shareLanding;
+  const entry = yield* portStep(() => findShownWorkshopEntry(entryKind, entryId));
+  return entry ? { ...result, ...navigation, entry } : { kind: 'invalid' as const };
+});
 
 export const resolveCachedShortShareLanding = cache((shareId: string) => runPromise(Effect.gen(function* () {
-  return withWikiNavigation((yield* portStep(() => landing.resolveShortShareLanding(shareId))));
+  return yield* withWikiNavigation(yield* portStep(() => landing.resolveShortShareLanding(shareId)));
 })));
 
 export const resolveCachedDirectShareLanding = cache((query: string) => runPromise(Effect.gen(function* () {
-  return withWikiNavigation((yield* portStep(() => landing.resolveDirectShareLanding(new URLSearchParams(query)))));
+  return yield* withWikiNavigation(yield* portStep(() => landing.resolveDirectShareLanding(new URLSearchParams(query))));
 })));
 
-export type ShareLandingResult = ReturnType<typeof withWikiNavigation>;
+export type ShareLandingResult = Effect.Success<ReturnType<typeof withWikiNavigation>>;
 export type ReadyShareLanding = Extract<ShareLandingResult, { kind: 'ready' }>;
 
 export function searchParamsRecordToURLSearchParams(searchParams: Record<string, string | string[] | undefined>): URLSearchParams {

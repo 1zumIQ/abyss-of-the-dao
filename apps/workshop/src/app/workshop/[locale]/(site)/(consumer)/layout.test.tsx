@@ -59,6 +59,15 @@ vi.mock(
 );
 
 vi.mock(
+  '@/app/workshop/[locale]/(site)/(consumer)/_components/WorkshopSharingProvider',
+  () => ({
+    WorkshopSharingProvider: ({
+      children,
+    }: Readonly<{ children: ReactNode }>) => children,
+  }),
+);
+
+vi.mock(
   '@daoyuan/previewer/workshop/panel/PreviewPanel',
   () => ({
     PreviewPanel: () => <aside aria-label="共享预览面板" />,

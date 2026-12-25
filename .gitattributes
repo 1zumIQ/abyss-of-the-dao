@@ -47,10 +47,12 @@ patches/*.patch whitespace=-space-before-tab,-trailing-space
 /apps/wiki/public/favicon.* !filter !diff !merge !text
 /apps/wiki/public/icon-*.png !filter !diff !merge !text
 /apps/wiki/public/rank-logos/** !filter !diff !merge !text
-/apps/wiki/src/platform/sharing/assets/icon-192.png !filter !diff !merge !text
 /apps/workshop/public/daoyuan-logo.png !filter !diff !merge !text
 /assets/daoyuan-logo.png !filter !diff !merge !text
 /packages/data/data/catalog/versions/v49/cover.png !filter !diff !merge !text
 /packages/data/data/catalog/versions/v5[0-7]/cover.png !filter !diff !merge !text
 /packages/previewer/generated/resolver/*.wasm !filter !diff !merge !text
 /packages/ui/src/fonts/*.woff2 !filter !diff !merge !text
+
+# Bundled by the OG Worker, whose build then downloads no Git LFS files.
+/packages/sharing/src/og/assets/logo.png !filter !diff !merge !text

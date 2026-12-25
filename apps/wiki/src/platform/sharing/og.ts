@@ -1,98 +1,70 @@
 import 'server-only';
 
-import { WIKI_SITE_NAME } from '@/platform/publishing/metadata';
+import * as Effect from 'effect/Effect';
+
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
 import {
-  createShareOgHandler,
-  OG_FONT_NAME,
-  type ImageResponseFont,
-  type ShareOgHandlerOptions,
+  createOgRenderer,
+  createOgResolver,
+  createOgSansFonts,
+  loadOgPicture,
+  OG_REJECTIONS,
+  type OgImageResponse,
 } from '@daoyuan/sharing/og';
-import { ogFontUrl, OG_FONT_WEIGHTS } from '@/platform/fonts/config';
-import { getRequestOrigin } from '@/platform/http/server';
-import { createWikiProviderCacheHeaders } from '#wiki/provider/cache-headers';
 import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
+
+import { wikiCatalog } from '@/platform/catalog';
+import { createWikiProviderCacheHeaders } from '#wiki/provider/cache-headers';
 import { parseWikiProviderFontOriginConfig } from '#wiki/provider/fonts';
 import { defaultShareStore } from './share-store';
-import { wikiCatalog } from '@/platform/catalog';
-import * as Effect from 'effect/Effect';
-import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
-const OG_BROWSER_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
-const OG_CDN_CACHE_CONTROL = 'public, s-maxage=3600';
-const OG_SUCCESS_RESPONSE_HEADERS = Object.freeze({
-  'Cache-Control': OG_BROWSER_CACHE_CONTROL,
-  ...createWikiProviderCacheHeaders(OG_CDN_CACHE_CONTROL),
+const SUCCESS_HEADERS = Object.freeze({
+  'Content-Type': 'image/png',
+  'Cache-Control': 'public, max-age=0, must-revalidate',
+  ...createWikiProviderCacheHeaders('public, s-maxage=3600'),
 });
-const OG_ERROR_RESPONSE_HEADERS = Object.freeze({
+const ERROR_HEADERS = Object.freeze({
   'Cache-Control': 'no-store',
   ...createWikiProviderCacheHeaders('no-store'),
 });
-let ogFonts: ImageResponseFont[] | null = null;
+
+function fontOrigin(): string {
+  const { origin, invalidVariables } = parseWikiProviderFontOriginConfig(process.env);
+  if (!origin) throw new Error(`OG font origin is not configured (${invalidVariables.join(', ')})`);
+  return origin;
+}
 
 /**
- * The bundled OG fonts. Only loaded fonts are kept for the isolate: a fetch
- * in progress belongs to the request that started it, so a later request
- * fetches its own until one has completed, and a failed load is not kept.
+ * The image route the OG Worker's own route replaces. It draws the same cards
+ * of builtin characters and their shares, so removing that Worker's route
+ * brings those images back here; titles set in the body face, which is the
+ * only one this deployment loads.
  */
-const loadBundledOgFonts = Effect.fn('wiki.og.load-bundled-fonts')(function* (): Effect.fn.Return<ImageResponseFont[], unknown> {
-  if (ogFonts) return ogFonts;
+export function createOgHandler({ ImageResponse, logo, readShare = defaultShareStore.get }: Readonly<{
+  ImageResponse: OgImageResponse;
+  logo: string;
+  readShare?: typeof defaultShareStore.get;
+}>) {
+  const resolve = createOgResolver({ readShare, findCharacter: wikiCatalog.findDatasetCharacterByName });
+  const render = createOgRenderer({ ImageResponse, logo, loadFonts: createOgSansFonts(fontOrigin), loadPicture: loadOgPicture });
 
-  const { origin, invalidVariables } = parseWikiProviderFontOriginConfig(process.env);
-  if (!origin) {
-    if (invalidVariables.length > 0) {
-      return yield* Effect.fail(new Error(`OG font origin is not configured (${invalidVariables.join(', ')})`));
+  const respond = Effect.fn('wiki.og.respond')(function* (request: Request) {
+    const resolution = yield* resolve(new URL(request.url));
+    if (resolution.kind === 'missing') return new Response('Not found', { status: 404, headers: ERROR_HEADERS });
+    if (resolution.kind === 'rejected') {
+      logWikiServerFailure({ event: 'share_og_rejected', operation: 'render_share_og', reason: resolution.reason }, undefined, 'warning');
+      return new Response(OG_REJECTIONS[resolution.reason], { status: 400, headers: ERROR_HEADERS });
     }
-    return [];
-  }
-
-  const fonts = yield* Effect.forEach(OG_FONT_WEIGHTS, (weight) => Effect.gen(function* () {
-    const url = ogFontUrl(origin, weight);
-    const response = yield* portStep(() => fetch(url));
-    if (!response.ok) {
-      return yield* Effect.fail(new Error(`OG font ${url} answered ${response.status}`));
-    }
-    return {
-      name: OG_FONT_NAME,
-      data: yield* portStep(() => response.arrayBuffer()),
-      weight,
-      style: 'normal' as const,
-    };
-  }), { concurrency: 'unbounded' });
-  ogFonts = fonts;
-  return fonts;
-});
-
-type WikiOgHandlerOptions = Pick<ShareOgHandlerOptions, 'ImageResponse'>
-  & Partial<Pick<ShareOgHandlerOptions, 'loadFonts' | 'store'>>
-  & { wikiAvatarUrl: string };
-
-/** Binds the share OG renderer to Wiki's catalog, fonts, origin and cache headers. */
-export function createOgHandler({
-  ImageResponse,
-  wikiAvatarUrl,
-  loadFonts = promiseFunction(loadBundledOgFonts),
-  store = defaultShareStore,
-}: WikiOgHandlerOptions) {
-  return createShareOgHandler({
-    ImageResponse,
-    loadFonts,
-    store,
-    findCharacter: wikiCatalog.findDatasetCharacterByName,
-    resolveOrigin: getRequestOrigin,
-    reportRejection: (reason) => logWikiServerFailure({
-      event: 'share_og_rejected',
-      operation: 'render_share_og',
-      reason,
-    }, undefined, 'warning'),
-    reportFailure: (error) => logWikiServerFailure({
-      event: 'wiki_share_og_failure',
-      operation: 'render_share_og',
-    }, error),
-    siteName: WIKI_SITE_NAME,
-    siteAvatarUrl: wikiAvatarUrl,
-    responseHeaders: {
-      success: OG_SUCCESS_RESPONSE_HEADERS,
-      error: OG_ERROR_RESPONSE_HEADERS,
-    },
+    return new Response(yield* render(resolution.card, resolution.locale), { headers: SUCCESS_HEADERS });
   });
+
+  return (request: Request): Promise<Response> => runPromise(respond(request).pipe(
+    failWithRecordedDefects,
+    Effect.catch((error) => Effect.sync(() => {
+      const failureId = logWikiServerFailure({ event: 'wiki_share_og_failure', operation: 'render_share_og' }, error);
+      return new Response('Failed to generate image', { status: 500, headers: { ...ERROR_HEADERS, [FAILURE_ID_HEADER]: failureId } });
+    })),
+  ));
 }

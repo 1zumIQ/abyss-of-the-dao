@@ -5,7 +5,8 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { boundaryPathname } from './boundary-path';
-import { admitIngress, type IngressRateLimiter } from './ingress-rate-limit';
+import type { IngressRateLimiter } from '@daoyuan/http/ingress-rate-limit';
+import { admitIngress } from './ingress-rate-limit';
 
 const { write: writePath, ...reads } = APPLAUSE_API_PATHS;
 const readPaths: ReadonlySet<string> = new Set(Object.values(reads));

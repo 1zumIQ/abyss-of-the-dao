@@ -63,10 +63,6 @@ export default defineDaoyuanVitestConfig({
         replacement: fromProjectRoot('./src/shared/testing/png-inline-data-url.ts'),
       },
       {
-        find: /^.+\.woff\?inline$/u,
-        replacement: fromProjectRoot('./src/shared/testing/font-inline-bytes.ts'),
-      },
-      {
         find: /^cloudflare:workers$/u,
         replacement: fromProjectRoot('./tooling/testing/cloudflare-workers.ts'),
       },

@@ -26,6 +26,7 @@ export function ConsumerExactReleasePage({
   const {
     ExactReleaseAction,
     RegistryStatus,
+    ShareAction,
   } = useConsumerRegistryActions().slots;
   const query = useMemo(() => ({
     kind: 'exact-release' as const,
@@ -67,6 +68,13 @@ export function ConsumerExactReleasePage({
       <ReleaseView
         cover={cover}
         downloadCount={downloadCount}
+        links={ShareAction === undefined ? null : (
+          <ShareAction
+            packageId={page.release.packageId}
+            version={page.release.version}
+            title={`${page.release.displayName} v${page.release.version}`}
+          />
+        )}
         release={page.release}
         history={page.history}
         isLatest={isLatest}

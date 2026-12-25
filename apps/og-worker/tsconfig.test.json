@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../node_modules/.tmp/og-worker-tsconfig.test.tsbuildinfo",
+    "types": ["node", "vitest/globals"]
+  },
+  "include": [
+    "../../packages/config/tsconfig/cloudflare-runtime.d.ts",
+    "vitest.config.ts",
+    "src/**/*.test.ts",
+    "tooling/**/*.test.ts"
+  ],
+  "exclude": []
+}

@@ -37,6 +37,7 @@ for shipped contracts and historical readers.
 - [Discord authentication](./architecture/discord-auth-spec.md)
 - [Capability-driven authentication ADR](./decisions/2026-07-23-capability-driven-auth-flow.md)
 - [Site notifications and polls](./architecture/site-notifications-and-polls.md)
+- [Social images](./architecture/og-image-worker.md)
 
 </details>
 

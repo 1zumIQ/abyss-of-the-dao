@@ -4,6 +4,7 @@ const DEVELOPMENT_PORTS = Object.freeze({
   scripts: 3002,
   'check-ip': 3003,
   notifications: 3004,
+  og: 3005,
 });
 
 const DEVELOPMENT_INSPECTOR_PORTS = Object.freeze({
@@ -11,6 +12,7 @@ const DEVELOPMENT_INSPECTOR_PORTS = Object.freeze({
   workshop: 9232,
   'check-ip': 9233,
   notifications: 9234,
+  og: 9235,
 });
 
 export type DevelopmentZone = keyof typeof DEVELOPMENT_PORTS;

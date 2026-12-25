@@ -6,6 +6,7 @@ import {
   workshopExactReleasePagePath,
 } from '@daoyuan/content/workshop-identity';
 
+import { ogImagePath } from '@daoyuan/sharing/domain';
 import { ConsumerExactReleasePage } from '@daoyuan/registry/ui/client/ConsumerExactReleasePage';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -15,7 +16,7 @@ import {
   loadExactPublicPackageRelease,
 } from '../../../../../../../_lib/public-registry';
 import { publicRegistryPageRead } from '../../../../../../../_lib/public-registry-page-read';
-import { createWorkshopPageMetadata } from '../../../../../../../_lib/workshop-metadata';
+import { createWorkshopPageMetadata, workshopReleasePageText } from '../../../../../../../_lib/workshop-metadata';
 
 interface ExactReleasePageProps {
   params: Promise<{ locale: string; packageId: string; version: string }>;
@@ -46,10 +47,8 @@ export function generateMetadata({
       process.env.PUBLIC_SITE_ORIGIN,
       workshopExactReleasePagePath(release.packageId, release.version),
       locale,
-      {
-        title: `${release.displayName} v${release.version}`,
-        description: release.summary,
-      },
+      workshopReleasePageText(release),
+      ogImagePath({ kind: 'release', packageId: release.packageId, version: release.version }),
     );
   }));
 }
