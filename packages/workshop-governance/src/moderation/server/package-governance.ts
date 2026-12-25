@@ -5,7 +5,7 @@ import {
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
-  listWorkshopPackageGovernanceQuerySchemaV1,
+  type ListWorkshopPackageGovernanceQueryV1,
   type WorkshopPackageGovernanceReadModelV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -22,13 +22,12 @@ const drizzlePersistence = createDrizzleWorkshopPackageGovernancePersistence();
 export function listWorkshopPublishedPackages(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
-  rawQuery: unknown,
+  query: ListWorkshopPackageGovernanceQueryV1,
   persistence: WorkshopPackageGovernancePersistence<WorkshopDatabaseTransaction> =
     drizzlePersistence,
 ): Promise<WorkshopPackageGovernanceReadModelV1> {
   return runPromise(Effect.gen(function* () {
     requireWorkshopCapability(actor, 'moderate_packages');
-    const query = listWorkshopPackageGovernanceQuerySchemaV1.parse(rawQuery);
     // The persistence adapter validates the read model it builds from rows.
     return yield* awaitPort(persistence.listPublishedPackages(transaction, query));
   }));
