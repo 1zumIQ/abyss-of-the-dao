@@ -725,6 +725,16 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     ],
     forbiddenFiles: ['packages/registry/src/client/snapshot-client.ts'],
   },
+  {
+    group: 'G16',
+    boundary: 'the review submission page loads its entry modal and kind renderers on demand',
+    entryFiles: ['packages/review/src/ui/data/SubmissionData.tsx'],
+    forbiddenFiles: [
+      'packages/modal/',
+      'packages/review/src/ui/client/ReviewSubmissionModal.tsx',
+      'packages/review/src/ui/kinds/index.ts',
+    ],
+  },
 ] as const;
 
 // Repository assertions share one source snapshot. Rule-engine fixtures still

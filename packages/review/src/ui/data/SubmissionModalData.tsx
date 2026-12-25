@@ -1,17 +1,20 @@
 'use client';
+import dynamic from 'next/dynamic';
 import { useMemo } from 'react';
 
 import type {
   ReviewSubmissionSectionQueryV2,
 } from '@daoyuan/review/domain';
-import {
-  ReviewSubmissionModal,
-} from '@daoyuan/review/ui/client/ReviewSubmissionModal';
 
 import {
   useReviewSubmissionEntry,
   useReviewSubmissionSection,
 } from './hooks';
+
+// The modal brings every entry kind's renderer and the media stack; a reader may never open one.
+const ReviewSubmissionModal = dynamic(() => (
+  import('@daoyuan/review/ui/client/ReviewSubmissionModal').then((module) => module.ReviewSubmissionModal)
+));
 
 export type SubmissionModalTarget =
   | Readonly<{ kind: 'entry'; entryId: string }>

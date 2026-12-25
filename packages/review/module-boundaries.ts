@@ -109,7 +109,6 @@ export default {
       'review.domain',
       'review.ui',
       'review.ui.client',
-      'review.ui.kinds',
       'review.ui.kinds.labels',
       'review.ui.routes',
       'rules.findings',
