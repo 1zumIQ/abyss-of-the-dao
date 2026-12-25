@@ -249,7 +249,11 @@ type Reach = 'referenced' | 'requested';
 const CATALOG_CACHE_SIZE = 4;
 const MANIFEST_CACHE_SIZE = 16;
 const RESOURCE_CACHE_SIZE = 32;
-const ENTRY_CACHE_SIZE = 32;
+/**
+ * Holds more than one whole version (v57 has 350 entries): a gallery reads every
+ * character of its version, and a smaller memo would evict itself on each scan.
+ */
+const ENTRY_CACHE_SIZE = 512;
 
 /** A least-recently-used map of settled values. */
 function createBoundedCache<Value>(capacity: number) {
