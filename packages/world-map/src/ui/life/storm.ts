@@ -1,9 +1,10 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { LIVING } from './atmosphere';
-import { chance, type Hue, type Storm } from './living';
+import { chance, TURN } from '../math';
+import type { Hue, Storm } from './living';
 
 /** Seconds of a turn. Each belongs to a single strike of the whole map, or to none. */
-const TURN = 0.7;
+const SPELL = 0.7;
 /**
  * How late in its turn a strike may fall. Any three strikes are so more than a second apart, and no view, however far,
  * flashes more than twice in a second: more than that is a danger to some readers.
@@ -22,7 +23,7 @@ const STORMS = Object.values(LIVING).flat().filter((layer) => layer.kind === 'st
 
 /** The storm that a turn belongs to, if any: a single draw decides, and each has as large a share of it as it is to strike often. */
 function ownerOf(turn: number, storms: readonly Storm[]): Storm | undefined {
-  let draw = chance(turn, 1) / TURN;
+  let draw = chance(turn, 1) / SPELL;
   return storms.find(({ every }) => {
     draw -= 1 / every;
     return draw < 0;
@@ -32,11 +33,11 @@ function ownerOf(turn: number, storms: readonly Storm[]): Storm | undefined {
 /** The strike of a turn. No storm strikes in two turns that follow each other, for there may be another light around it. */
 function strikeOf(turn: number, storms: readonly Storm[]) {
   const storm = ownerOf(turn, storms);
-  return storm && storm !== ownerOf(turn - 1, storms) ? { storm, at: turn * TURN + LATE * chance(turn, 2), seed: Math.floor(chance(turn, 3) * 2 ** 31) } : undefined;
+  return storm && storm !== ownerOf(turn - 1, storms) ? { storm, at: turn * SPELL + LATE * chance(turn, 2), seed: Math.floor(chance(turn, 3) * 2 ** 31) } : undefined;
 }
 
 /** The turns that touch a stretch of time, in seconds. */
-const turnsIn = (from: number, to: number) => Array.from({ length: Math.floor(to / TURN) - Math.floor(from / TURN) + 1 }, (_, index) => Math.floor(from / TURN) + index);
+const turnsIn = (from: number, to: number) => Array.from({ length: Math.floor(to / SPELL) - Math.floor(from / SPELL) + 1 }, (_, index) => Math.floor(from / SPELL) + index);
 
 /** The strikes that burn at a moment, on the whole map or among some storms that share its turns. */
 export function strikesAt(clock: number, storms: readonly Storm[] = STORMS): Strike[] {
@@ -80,8 +81,8 @@ function jagged(from: Point, to: Point, splits: number, seed: number): Point[] {
 
 /** Where a strike starts and ends, from the middle of its storm. */
 function spanOf({ seed, storm }: Strike): readonly [from: Point, to: Point] {
-  const [turn, out] = [chance(seed, 11) * Math.PI * 2, storm.radius * Math.sqrt(chance(seed, 12))];
-  const heading = storm.wild ? chance(seed, 14) * Math.PI * 2 : (chance(seed, 14) - 0.5) * 1.1 - Math.PI / 2;
+  const [turn, out] = [chance(seed, 11) * TURN, storm.radius * Math.sqrt(chance(seed, 12))];
+  const heading = storm.wild ? chance(seed, 14) * TURN : (chance(seed, 14) - 0.5) * 1.1 - Math.PI / 2;
   const half = (storm.reach[0] + (storm.reach[1] - storm.reach[0]) * chance(seed, 13) ** 1.5) / 2;
   if (storm.source !== undefined) {
     const upward = Math.PI / 2 + (chance(seed, 14) - 0.5) * 1.8;

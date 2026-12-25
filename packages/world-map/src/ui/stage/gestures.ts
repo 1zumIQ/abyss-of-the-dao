@@ -1,7 +1,9 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
+import { clamp } from '../math';
 import type { Camera } from './camera';
+import { pointOn } from './overlays';
 
-/** CSS pixels a finger may move before it drags. */
+/** CSS pixels a finger or the mouse may move before it drags. */
 const DRAG_FROM = 5;
 /** CSS pixels an arrow key moves the view. */
 const STEP = 90;
@@ -10,19 +12,15 @@ const ZOOMS: Readonly<Record<string, number>> = { '+': 1.5, '=': 1.5, '-': 1 / 1
 
 /**
  * Moves the camera as the reader asks: one finger or the mouse drags, two fingers pinch, the wheel zooms where it points,
- * and the keyboard does both. `onTake` hears that the reader has taken the camera over. Nothing glides on while it is `still`.
+ * and the keyboard does both. A press that moved the map is no click. `onTake` hears that the reader has taken the camera over. Nothing glides on while it is `still`.
  */
 export function listenToGestures(stage: HTMLElement, camera: Camera, life: Lifetime, { still, onTake }: Readonly<{ still: () => boolean; onTake: () => void }>): void {
   const fingers = new Map<number, { x: number; y: number }>();
   let trail: { x: number; y: number; at: number }[] = [];
+  /** Whether the press, or the last one, has moved the map. */
   let dragging = false;
   /** Where a pointer is on the screen: the stage itself may move under it while it changes size. */
   const pointOf = (event: MouseEvent) => ({ x: event.clientX, y: event.clientY });
-  /** Where a point of the screen is on the stage. */
-  const spot = ({ x, y }: Readonly<{ x: number; y: number }>) => {
-    const box = stage.getBoundingClientRect();
-    return { x: x - box.left, y: y - box.top };
-  };
   const spread = () => {
     const [a, b] = [...fingers.values()];
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, apart: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) };
@@ -50,11 +48,11 @@ export function listenToGestures(stage: HTMLElement, camera: Camera, life: Lifet
     const before = spread();
     fingers.set(event.pointerId, to);
     const after = spread();
+    dragging = true;
     stage.setPointerCapture(event.pointerId);
     onTake();
     camera.pan(after.x - before.x, after.y - before.y);
-    const { x, y } = spot(after);
-    camera.zoom(after.apart / before.apart, x, y, false);
+    camera.zoom(after.apart / before.apart, ...pointOn(stage, after.x, after.y), false);
   });
   const lift = (event: PointerEvent) => {
     if (!fingers.delete(event.pointerId)) return;
@@ -67,19 +65,19 @@ export function listenToGestures(stage: HTMLElement, camera: Camera, life: Lifet
   };
   life.listen<PointerEvent>(stage, 'pointerup', lift);
   life.listen<PointerEvent>(stage, 'pointercancel', lift);
+  // A key clicks as well, but presses nothing.
+  life.listen<MouseEvent>(stage, 'click', (event) => { if (dragging && event.detail > 0) event.stopPropagation(); }, { capture: true });
   life.listen<WheelEvent>(stage, 'wheel', (event) => {
     event.preventDefault();
     onTake();
-    const { x, y } = spot(pointOf(event));
     const lineHeight = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 32 : 1;
     // A trackpad pinch arrives as a wheel with the control key and much smaller steps.
-    const step = Math.max(-0.9, Math.min(0.9, -event.deltaY * lineHeight * (event.ctrlKey ? 0.011 : 0.0021)));
-    camera.zoom(Math.exp(step), x, y, !event.ctrlKey && !still());
+    const step = clamp(-event.deltaY * lineHeight * (event.ctrlKey ? 0.011 : 0.0021), -0.9, 0.9);
+    camera.zoom(Math.exp(step), ...pointOn(stage, event.clientX, event.clientY), !event.ctrlKey && !still());
   }, { passive: false });
   life.listen<MouseEvent>(stage, 'dblclick', (event) => {
     if ((event.target as Element).closest('button')) return;
-    const { x, y } = spot(pointOf(event));
-    camera.zoom(2, x, y, !still());
+    camera.zoom(2, ...pointOn(stage, event.clientX, event.clientY), !still());
   });
   life.listen<KeyboardEvent>(stage, 'keydown', (event) => {
     if (event.target !== stage) return;

@@ -2,14 +2,15 @@ import type { Point } from '@daoyuan/world-map/atlas';
 import { weatherAt } from '../life/atmosphere';
 import { carrierOf } from '../life/isles';
 import {
-  chance, flownBy, gaugeOf, lengthOf, lies, milesOf, presence, processionOf, reachOf, samplesOf, smooth, surgeAt, turnsAt,
+  flownBy, gaugeOf, lengthOf, lies, milesOf, presence, processionOf, reachOf, samplesOf, surgeAt, turnsAt,
   type Birds, type Dial, type Fire, type Flight, type Halo, type Hue, type Living, type Motes, type Patch, type Path, type Procession, type Sample, type Storm, type Surge, type Swarm, type Trail, type Vein,
 } from '../life/living';
 import { boltOf, chargeAt, flare, strikesAt, type Strike } from '../life/storm';
+import { chance, clamp, smooth, TURN } from '../math';
 import { DIAL_RINGS, JET_SPREAD, JOINTS, PLUME_FOOT, SHAPES, STREAK } from './contract';
 import type { Device, Mesh, Texture } from './device';
 import { latest, touches, type Frame, type Look } from './look';
-import { gridOf, QUAD } from './meshes';
+import { gridOf, joined, QUAD } from './meshes';
 import type { Numbers, Pipeline } from './pipelines';
 import type { Draw } from './recorder';
 import { airOf, curtainOf, forkedOf, linesOf, ribbonOf } from './ribbons';
@@ -74,18 +75,14 @@ function starsOf(layer: Trail | Patch, index: number): Readonly<{ origin: Point;
     return { origin: at, stars: painted.map(([x, y], each) => [x - at[0], y - at[1], ...(chase ? [POST, each] : [1.4 + 2.6 * (1 - each / painted.length) ** 2, chance(index, each, 4)])]) };
   }
   return { origin: at, stars: Array.from({ length: Math.round(Math.min(160, 40 + (across * up) / 160)) }, (_, each) => {
-    const [turn, out] = [chance(index, each, 1) * Math.PI * 2, Math.sqrt(chance(index, each, 2)) / 2];
+    const [turn, out] = [chance(index, each, 1) * TURN, Math.sqrt(chance(index, each, 2)) / 2];
     // Few are large.
     return [Math.cos(turn) * out * across, Math.sin(turn) * out * up, 0.9 + 3.6 * chance(index, each, 3) ** 5, chance(index, each, 4)];
   }) };
 }
 
-/** Seconds since a source sent out light, the last time or the one `before`, and how strongly. What has no source stays without. */
-function surging(surge: Surge | undefined, clock: number, before = 0): readonly [since: number, power: number] {
-  if (!surge) return [-1, 0];
-  const { since, power } = surgeAt(surge, clock, before);
-  return [since, power];
-}
+/** When the source of a layer sent out light. What has no source stays without. */
+const surging = (surge: Surge | undefined, clock: number, before?: number) => (surge ? surgeAt(surge, clock, before) : CALM.surge);
 
 /** Draws every living layer over the finished scene, and the weather over them. With `still` nothing moves by itself, so what only exists in motion stays away. */
 export function createLivingLayers(device: Device, textures: Readonly<{
@@ -115,7 +112,7 @@ export function createLivingLayers(device: Device, textures: Readonly<{
   const ribbons = (lines: readonly (readonly Sample[])[]) => {
     const [[{ x, y }]] = lines;
     const origin: Point = [x, y];
-    return { origin, mesh: device.mesh({ row: 'ribbon', data: Float32Array.from(lines.flatMap((samples) => ribbonOf(samples, origin))) }) };
+    return { origin, mesh: device.mesh({ row: 'ribbon', data: joined(lines.map((samples) => ribbonOf(samples, origin))) }) };
   };
 
   function haloPainter(layer: Halo): Painter {
@@ -145,7 +142,7 @@ export function createLivingLayers(device: Device, textures: Readonly<{
 
   function starPainter(layer: Trail | Patch, index: number): Painter {
     const { origin, stars } = starsOf(layer, index);
-    const mesh = device.mesh({ row: 'corner', data: QUAD }, { row: 'star', data: Float32Array.from(stars.flat()) });
+    const mesh = device.mesh({ row: 'corner', data: QUAD }, { row: 'star', data: joined(stars) });
     const chase = 'chase' in layer && layer.chase ? [layer.chase, stars.length] : [0, 0];
     return (brush) => { put(brush, 'star', mesh, layer, { origin: brush.on(origin), chase }); };
   }
@@ -184,7 +181,7 @@ export function createLivingLayers(device: Device, textures: Readonly<{
 
   function firePainter(layer: Fire): Painter {
     const [origin] = layer.skyline;
-    const mesh = device.mesh({ row: 'ribbon', data: Float32Array.from(curtainOf(layer, origin)) });
+    const mesh = device.mesh({ row: 'ribbon', data: curtainOf(layer, origin) });
     return (brush) => { put(brush, 'fire', mesh, layer, { origin: brush.on(origin), reach: (layer.height / 2) * brush.frame.look.scale }); };
   }
 
@@ -196,13 +193,24 @@ export function createLivingLayers(device: Device, textures: Readonly<{
     for (const strike of brush.strikes) if (strike.storm === storm) paintStrike(brush, strike);
   };
 
+  /** The bolts that burn, by the seeds of their strikes: a bolt keeps its shape until it has died away. */
+  const shapes = new Map<number, Readonly<{ joints: readonly Point[]; stream: Float32Array }>>();
+  function shapeOf(strike: Strike) {
+    let shape = shapes.get(strike.seed);
+    if (!shape) {
+      const channels = boltOf(strike);
+      const [{ points }] = channels;
+      shape = { joints: Array.from({ length: JOINTS }, (_, joint) => points[Math.round((joint / (JOINTS - 1)) * (points.length - 1))]), stream: forkedOf(channels) };
+      shapes.set(strike.seed, shape);
+    }
+    return shape;
+  }
+
   function paintStrike(brush: Brush, strike: Strike) {
     const { storm: { at, hue, strength, wild = false } } = strike;
     const { ratio, scale } = brush.frame.look;
     const lit = { hue, strength: flare(strike) * strength, seed: strike.seed % 97 };
-    const channels = boltOf(strike);
-    const [{ points }] = channels;
-    const joints = Array.from({ length: JOINTS }, (_, joint) => points[Math.round((joint / (JOINTS - 1)) * (points.length - 1))]);
+    const { joints, stream } = shapeOf(strike);
     const [first, middle, last] = [joints[0], joints[(JOINTS - 1) / 2], joints[JOINTS - 1]];
     const reach = Math.hypot(last[0] - first[0], last[1] - first[1]) * scale;
     const half = reach * 0.8 + 60 * ratio;
@@ -210,7 +218,7 @@ export function createLivingLayers(device: Device, textures: Readonly<{
     panel(brush, 'glare', { ...lit, strength: lit.strength * Math.min(1, 0.3 + reach / (320 * ratio)) }, brush.on([at[0] + middle[0], at[1] + middle[1]]), half, half, {
       cloudy: wild ? 0 : 1, joints: joints.flatMap(([x, y]) => [(x - middle[0]) * scale, (y - middle[1]) * scale, 0, 0]),
     });
-    put(brush, 'bolt', bolt, lit, { origin: brush.on(at), width: Math.min(3.4 * ratio, Math.max(1.1 * ratio, reach / 160)), struck: strike.age / 0.045 + 0.1 }, { stream: Float32Array.from(forkedOf(channels)) });
+    put(brush, 'bolt', bolt, lit, { origin: brush.on(at), width: clamp(reach / 160, 1.1 * ratio, 3.4 * ratio), struck: strike.age / 0.045 + 0.1 }, { stream });
   }
 
   function patchPainter(layer: Patch, index: number): Painter {
@@ -277,7 +285,7 @@ export function createLivingLayers(device: Device, textures: Readonly<{
           const long = Math.hypot(tip.x - hilt.x, tip.y - hilt.y);
           put({ ...brush, amount: brush.amount * shown }, layer.look, streak, layer, {
             origin: brush.on([tip.x, tip.y]), reach: long * 0.8 * scale, blade: long * scale, way: [(tip.x - hilt.x) / long, (tip.y - hilt.y) / long],
-          }, { stream: Float32Array.from(ribbonOf(flown, [tip.x, tip.y])) });
+          }, { stream: ribbonOf(flown, [tip.x, tip.y]) });
         }
       }
     };
@@ -329,12 +337,13 @@ export function createLivingLayers(device: Device, textures: Readonly<{
     return [{ index, at, radius, gauge: gaugeOf(layer), carried: still ? undefined : carrierOf(at), paint: (brush: Brush) => { (painter ??= painterOf(layer, index))(brush); } }];
   });
   const layersIn = latest((look: Look) => {
-    const shown = layers.flatMap(({ gauge, at, radius, ...layer }) => {
-      const half = radius * look.scale;
-      const amount = touches(look, look.on(at), half) ? presence(gauge * look.scale) : 0;
-      return amount > 0.004 ? [{ ...layer, amount, half }] : [];
-    });
-    return shown.sort((a, b) => b.half * b.amount - a.half * a.amount).slice(0, MOST).sort((a, b) => a.index - b.index);
+    const shown: Readonly<{ layer: (typeof layers)[number]; amount: number; size: number }>[] = [];
+    for (const layer of layers) {
+      const half = layer.radius * look.scale;
+      const amount = presence(layer.gauge * look.scale);
+      if (amount > 0.004 && touches(look, look.on(layer.at), half)) shown.push({ layer, amount, size: half * amount });
+    }
+    return shown.sort((a, b) => b.size - a.size).slice(0, MOST).sort((a, b) => a.layer.index - b.layer.index);
   });
   const brushOf = (draw: Draw, frame: Frame, amount: number, strikes: readonly Strike[], [aside, up]: Point = [0, 0]): Brush => {
     const { view, width, height, scale } = frame.look;
@@ -347,7 +356,8 @@ export function createLivingLayers(device: Device, textures: Readonly<{
   return {
     paint(draw, frame) {
       const strikes = still ? [] : strikesAt(frame.clock);
-      for (const { amount, carried, paint } of layersIn(frame.look)) paint(brushOf(draw, frame, amount, strikes, carried?.(frame.clock)));
+      for (const seed of shapes.keys()) if (!strikes.some((strike) => strike.seed === seed)) shapes.delete(seed);
+      for (const { layer: { carried, paint }, amount } of layersIn(frame.look)) paint(brushOf(draw, frame, amount, strikes, carried?.(frame.clock)));
     },
     weather(draw, frame) {
       if (still) return;

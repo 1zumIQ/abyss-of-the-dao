@@ -100,6 +100,9 @@ stay consistent through a zoom):
    model tells water, mist, leaves, lamps and stone apart. Streams follow from one table of springs
    and mouths for the whole world: Laplace's equation between the banks gives the way of the water,
    so it parts round islands and never runs against itself, and no window contradicts another.
+10. The line around each place, which says what of the picture belongs to it, comes from the same model where
+    a place is one body, and was drawn by hand where it is spread over its land. All of them were then widened
+    by about a fourteenth of the place's size and smoothed, because paint has no exact border.
 
 | Level | Pixels per 亿里 | Covers |
 | --- | --- | --- |
@@ -118,37 +121,70 @@ The code under `src/ui` has four parts. Each builds only on those above it, exce
 
 | Folder | Holds |
 | --- | --- |
-| `art` | The painting: its tiles, maps, outlines and cut-outs, and where each place stands on it |
+| `art` | The painting: its tiles, maps, outlines and cut-outs, where each place stands on it and what of it belongs to the place |
 | `life` | What lives on it, as data and as functions of the clock |
 | `render` | What a frame shows, written against `device.ts`. Only `webgpu` and `webgl` in it know a graphics API |
 | `stage` | The camera, the reader's gestures, the names, and the loop that paints |
 
+`math.ts` beside them holds the numbers that all of them share, such as the chance that is always the same for the same keys, and
+`art/ground.ts` how pieces of the ground lie to each other. `index.tsx` renders the page's part and tells the scene who lives where and
+what is chosen (`Scene.heed`); the scene never reads that back from the page.
+
 `render/painting.ts` puts a frame together. It draws the tiles, leaves out those that finer ones hide, and passes them
-through one scene shader. `contents.ts` says which pictures a view needs and `pictures.ts` loads and keeps them.
+through one scene shader. `contents.ts` says which pictures a view needs, and how many pixels of a map or an outline show
+in it: a file is loaded only as large as that, and once more when the reader comes closer. A flight loads the painting it
+passes, and all that its end needs. 天机阁 is loaded only while it drifts through the view. `pictures.ts` loads them and keeps
+those that are out of view as long as all together fit a budget of graphics memory, counted in bytes.
 `stage/labels.ts` names a place only where its name stands right beside it with air around it, the places with the
 most characters first. The others are small points, which name themselves under the pointer and grow into marks as
-the reader comes closer. The minimap shows no places until then. Without any graphics the names and marks still
-work, on a dark ground. While the map goes from one size to another, `stage/camera.ts` moves the picture exactly as far as its
+the reader comes closer. The minimap names no places until then, but for the chosen one and the one the reader points at. Without any
+graphics the names and marks still work, on a dark ground.
+
+**A place is either a light or a mark, never both**: on top of its light a mark looks as if it had a coloured shadow. From afar the painting
+has a light for each place, to find it by. Coming closer, the light draws together into a point and the mark grows out of it.
+`markedness` in `life/atmosphere.ts` says when, for `render/scene-lights.ts` as for `stage/names.ts`. The chosen place keeps its mark at every
+distance, and has no light. The minimap is to find the way by: it stops where a place still shows whole among its neighbours (`MINIMAP_CLOSEST` in `stage/scene.ts`), and the closer levels are for the full screen.
+
+**Where nobody lives, or nobody whom the other filters leave, the map shows no name**, neither of a place nor of a land, and those that have one get
+the room. A light or a quiet point stays. The name appears for a reader who points or taps there, and fades after. `stage/names.ts` alone decides
+whose name shows, and tells the stylesheet with `data-nameless`.
+
+While the map goes from one size to another, `stage/camera.ts` moves the picture exactly as far as its
 frame has come, to the same ground at the new size; `stage/overlays.ts` looks ahead at the layout it will have by then.
 The artwork loads when a reader opens the map, tile by tile. Each tile is compressed on its own, so its tone never quite meets its
 neighbour's. It therefore shows 12 pixels beyond its square, where the two hand over to each other,
 and it fades out towards ground without a tile of its level. No edge of a tile shows.
 
+**Pointing.** What lights up is what a click chooses, be it a mark, a name or the picture itself. `art/precincts.ts` holds
+the line around each place, and `stage/bounds.ts` says in which of them a spot lies. Any other spot stands for its land as
+long as the lands are named, and for nothing once the reader is closer: a click there lets go of the choice.
+`render/spotlight.ts` lets light fall on the place. It only lifts the colours that are there, swells from the mark and thins
+out into the ground around. **It has no outline and no edge on purpose**: the lines are not exact, and a place is to stay a
+part of its land.
+
 **Graphics.** `render/graphics.ts` opens WebGPU, and WebGL 2 only where the browser has no WebGPU or no graphics card
 for it. A reader loads the code of one of them. Both work from the same parts:
 
-- `pipelines.ts` is the one table of everything that can be drawn: on which target, how it blends, and which numbers
-  and textures its shader reads. The types of every draw, the layout of the buffers and the declarations at the head
+- `pipelines.ts` is the one table of everything that can be drawn: on which target, how it blends, which numbers
+  and textures its shader reads, and where each number lies. The types of every draw, the layout of the buffers and the declarations at the head
   of every WGSL shader follow from it. To add a way of drawing, add it there first.
 - `recorder.ts` records a frame: all numbers go into one list and all moving vertices into another, so each reaches the
   graphics card in one piece. A backend gets the finished recording in `Device.submit`. The recorder compares it with the
-  last one: what rests on a target, such as its tiles, stays as long as it is recorded alike, and what moves over it is
-  painted anew only in the squares of the canvas that it touches. A frame recorded just like the last one is not drawn at
+  last one: what rests on a target, such as its tiles, stays as long as it is recorded alike, and only the squares of the canvas
+  that something moves through are painted anew. Whatever rests is drawn through areas (`instances: 'area'`), so no second copy
+  of a target is kept to restore them from: the squares are laid bare, and the same draws fill them again. A frame recorded just like the last one is not drawn at
   all, so a map that keeps still costs nothing while the camera rests. It does so with reduced motion, and where the
   browser has no graphics card and says so (`Device.software`).
 - `shaders` holds the shaders in WGSL, put together by `source.ts`. The GLSL of WebGL is generated from them with
   [naga](https://github.com/gfx-rs/wgpu/tree/trunk/naga). After a change to a shader or to `pipelines.ts` run
   `pnpm --filter @daoyuan/world-map generate:webgl-shaders`; a test fails while `shaders.generated.ts` is out of date.
+
+**Memory.** Pictures take most of it. `Picture.keeping` says how each may lie on the graphics card, and `webgpu/packing.ts`
+packs it there, with all its levels, into blocks that the card reads directly. The painting is `packed` into a quarter of its size
+(BC7 on desktops, ASTC on phones). In a map every colour is a number of its own, so they are packed `apart`, one by one and side by side
+(BC4 or EAC), into three eighths. **Do not pack a map like the painting**: it is enlarged on the screen, and the water then shows
+bubbles of four pixels. Cut-outs are transparent and stay `exact`. WebGL has no compute shaders to pack with and keeps all pictures as they are.
+`shaders/source.ts` hides the difference: `apart` reads a map either way.
 
 Rows are counted from the south on every target. WebGPU counts them from the north, so `source.ts` turns the targets
 upside down there and the canvas not. In WGSL both sides of `select` are always worked out: use `if` where one of them
@@ -163,7 +199,10 @@ An effect that begins suddenly would come late in a tile that has been still for
 says with `stir` that it goes with the time, `SUDDENLY` or `SLOWLY`; **a new effect has to do so as well**, right after
 the line that returns where it has nothing to do. While the camera moves, the scene is drawn straight to the canvas.
 Every render pass has a cost of its own, however little it draws, so the mist, the scene and the coarser levels of the
-targets share one compute pass.
+targets share one compute pass. Windows of the maps lie deep over each other, so each is left out wherever a finer one hides it.
+
+The shaders are commented text, which no minifier shortens. The Wiki's build takes the comments out
+(`apps/wiki/tooling/build/performance/map-shaders.ts`).
 
 After a lost device `begin` is called again with a new one, and everything is loaded anew.
 

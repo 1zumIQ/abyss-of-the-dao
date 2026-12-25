@@ -3,6 +3,8 @@ import { TARGETS } from '../pipelines';
 
 /** The maps of a window, in the order in which its picture holds them one under the other and in which shaders write them. */
 export const MAPS = Object.keys(TARGETS.maps.planes);
+/** Where the picture of a window holds a spot of one of its maps. */
+export const inMaps = (at: string, map: number) => `vec2f(${at}.x, (${at}.y + ${map}.) / ${MAPS.length}.)`;
 
 /** Numbers of the map, written as the shaders want them. */
 export const float = (value: number) => (Number.isInteger(value) ? `${value}.` : String(value));

@@ -1,5 +1,6 @@
+import { clamp } from '../math';
 import type { Device, Mesh, RecordedDraw, RecordedPass, Texture } from './device';
-import { FRAME, PIPELINES, type Numbers, type Pipeline, type Reads, type Sizes, type TargetName, type Values } from './pipelines';
+import { FRAME_PLACES, lengthOf, PIPELINES, PLACES, type FRAME, type Numbers, type Pipeline, type Places, type Reads, type TargetName, type Values } from './pipelines';
 
 /** Draws a mesh, or nothing while its pipeline is not ready. */
 export type Draw = <Name extends Pipeline>(call: Readonly<{
@@ -22,18 +23,8 @@ export type Pass = (on: TargetName, paint: Readonly<{ rests?: (draw: Draw) => vo
 const BYTES = Float32Array.BYTES_PER_ELEMENT;
 /** Pixels along a side of the squares of the canvas that are painted anew where something moves. No pixel is painted twice for two things that lie over each other. */
 export const SQUARE = 64;
-
-/** Where each number goes: as uniform blocks lay them out, twos on even places, threes, fours and lists on every fourth. */
-export function placesOf(sizes: Sizes) {
-  let end = 0;
-  const places = Object.entries(sizes).map(([name, size]) => {
-    const [length, step] = typeof size === 'number' ? [size, size === 3 ? 4 : size] : [size.rows * 4, 4];
-    const from = Math.ceil(end / step) * step;
-    end = from + length;
-    return { name, from, length };
-  });
-  return { places, length: Math.ceil(end / 4) * 4 };
-}
+/** Pixels along a side of the squares that make up the whole canvas: what lies hidden is left out square by square. */
+const COARSE = 256;
 
 /** A list of numbers that is filled anew for every frame and grows with the largest. */
 function createList(step = 1) {
@@ -51,34 +42,56 @@ function createList(step = 1) {
       }
       return from;
     },
+    /** Gives back the room from there on. */
+    cut(from: number) { end = from; },
     get all() { return list; },
     get filled() { return list.subarray(0, end); },
   };
 }
 
-const FRAME_PLACES = placesOf(FRAME);
-const PLACES = Object.fromEntries(Object.entries(PIPELINES).map(([name, { numbers }]) => [name, placesOf(numbers)])) as Record<Pipeline, ReturnType<typeof placesOf>>;
-
-/** The numbers of the squares that some areas touch, row by row from the south-west. */
-function squaresIn(areas: readonly Area[], columns: number, rows: number): ReadonlySet<number> {
-  const squares = new Set<number>();
+/** Marks the squares that some areas touch, row by row from the south-west. */
+function mark(squares: Uint8Array, areas: readonly Area[], columns: number) {
+  squares.fill(0);
   for (const [west, south, east, north] of areas) {
-    for (let row = Math.max(Math.floor(south / SQUARE), 0); row < Math.min(north / SQUARE, rows); row += 1) {
-      for (let column = Math.max(Math.floor(west / SQUARE), 0); column < Math.min(east / SQUARE, columns); column += 1) squares.add(row * columns + column);
+    // An end before the first square would count from the last one.
+    const [from, to] = [clamp(Math.floor(west / SQUARE), 0, columns), clamp(Math.ceil(east / SQUARE), 0, columns)];
+    for (let row = Math.max(Math.floor(south / SQUARE), 0); row < Math.min(north / SQUARE, squares.length / columns); row += 1) {
+      squares.fill(1, row * columns + from, row * columns + to);
     }
   }
-  return squares;
 }
 
-/** Records a frame and hands it to the device as a whole, unless the canvas shows the same already. It knows the last one, so it serves one size of the canvas only. */
-export function createRecorder(device: Device) {
+const AREA = lengthOf('area');
+/** Writes a square of the canvas, counted row by row from the south-west, as a row of `area`. */
+function putArea(list: Float32Array, at: number, square: number, side: number, across: number, up: number) {
+  const columns = Math.ceil(across / side);
+  const [west, south] = [(square % columns) * side, Math.floor(square / columns) * side];
+  list[at] = west / across;
+  list[at + 1] = south / up;
+  list[at + 2] = Math.min((west + side) / across, 1);
+  list[at + 3] = Math.min((south + side) / up, 1);
+}
+/** The areas that make up the whole canvas. */
+function wholeOf(across: number, up: number): Float32Array {
+  const list = new Float32Array(Math.ceil(across / COARSE) * Math.ceil(up / COARSE) * AREA);
+  for (let at = 0; at < list.length; at += AREA) putArea(list, at, at / AREA, COARSE, across, up);
+  return list;
+}
+
+/** What leaves an area of a target bare, for each on which something rests. */
+const BARE: Partial<Record<TargetName, Pipeline>> = { ground: 'bareGround', maps: 'bareMaps', fronts: 'bareFronts' };
+
+/** Records a frame and hands it to the device as a whole, unless the canvas shows the same already. It knows the last one, so it serves one size of the canvas only. `rectangle` is the unit square, drawn once for each area. */
+export function createRecorder(device: Device, rectangle: Mesh) {
   let [numbers, before] = [createList(device.alignment / BYTES), createList(device.alignment / BYTES)];
   let [streams, streamsBefore] = [createList(), createList()];
-  let last: readonly RecordedPass[] = [];
+  let last: readonly Pick<RecordedPass, 'rests' | 'moves'>[] = [];
   /** Whether all of the last frame could be drawn, and nothing was left out for a pipeline that was not ready. */
   let complete = false;
-  /** The squares in which something moved over what rests, in the last frame. */
-  let moved: ReadonlySet<number> = new Set();
+  /** The squares in which something moves over what rests, in this frame and in the last. */
+  let [moving, moved] = [new Uint8Array(), new Uint8Array()];
+  /** The areas that make up the whole canvas. */
+  let everywhere: Float32Array | undefined;
 
   const alike = (length: number, from: number, earlier: number) => {
     const [now, then] = [numbers.all, before.all];
@@ -96,7 +109,7 @@ export function createRecorder(device: Device) {
     return now.length === then.length && now.every((value, index) => value === then[index]);
   };
 
-  function put({ places, length }: ReturnType<typeof placesOf>, values: Readonly<Record<string, number | readonly number[] | Float32Array>>) {
+  function put({ places, length }: Places, values: Readonly<Record<string, number | readonly number[] | Float32Array>>) {
     const start = numbers.room(length);
     const list = numbers.all;
     list.fill(0, start, start + length);
@@ -117,18 +130,25 @@ export function createRecorder(device: Device) {
     put(FRAME_PLACES, frame);
     const [across, up] = frame.pixels;
     const columns = Math.ceil(across / SQUARE);
-    const moving = squaresIn(within, columns, Math.ceil(up / SQUARE));
-    const areas = [...new Set([...moved, ...moving])].flatMap((square) => {
-      const [west, south] = [(square % columns) * SQUARE, Math.floor(square / columns) * SQUARE];
-      return [west / across, south / up, Math.min((west + SQUARE) / across, 1), Math.min((south + SQUARE) / up, 1)];
-    });
-    // Making room may replace the list, so it comes first.
-    const areasFrom = streams.room(areas.length);
-    streams.all.set(areas, areasFrom);
-    moved = moving;
+    everywhere ??= wholeOf(across, up);
+    if (moving.length === 0) [moving, moved] = [new Uint8Array(columns * Math.ceil(up / SQUARE)), new Uint8Array(columns * Math.ceil(up / SQUARE))];
+    mark(moving, within, columns);
+    // Making room may replace the list, so the list is taken up after it.
+    let end = streams.room(moving.length * AREA + everywhere.length);
+    for (let square = 0; square < moving.length; square += 1) {
+      if (!moving[square] && !moved[square]) continue;
+      putArea(streams.all, end, square, SQUARE, across, up);
+      end += AREA;
+    }
+    /** The areas that what rests is drawn through: the squares, or the whole canvas, which stands behind them in the list. */
+    const [squares, whole] = [{ from: 0, length: end }, { from: end, length: everywhere.length }];
+    streams.all.set(everywhere, end);
+    streams.cut(end + everywhere.length);
+    [moving, moved] = [moved, moving];
     const sameView = last.length > 0 && FRAME_PLACES.places.every(({ name, from, length }) => name === 'time' || alike(length, from, from));
     let steady = sameView;
     const passes: RecordedPass[] = [];
+    const recorded: (typeof last)[number][] = [];
     const record = (within: (draw: Draw) => void) => {
       const draws: RecordedDraw[] = [];
       within(({ pipeline, mesh, stream, count, numbers: values, textures }) => {
@@ -146,15 +166,17 @@ export function createRecorder(device: Device) {
     };
     paint((on, { rests: still, moves: over }) => {
       const [rests, moves] = [still ? record(still) : [], record(over)];
-      const resting = still !== undefined && sameView && rests.every(({ stream }) => !stream) && repeat(rests, last[passes.length].rests);
+      const resting = still !== undefined && sameView && repeat(rests, last[passes.length].rests);
       if (still && !resting) steady = false;
-      passes.push({ on, rests, moves, resting });
+      recorded.push({ rests, moves });
+      const bare = resting ? BARE[on] : undefined;
+      passes.push({ on, moves, resting, rests: bare ? [{ pipeline: bare, mesh: rectangle, textures: [], numbers: 0 }, ...rests] : rests, through: resting ? squares : whole });
     });
     // Where nothing moves by itself, time does not go by either.
-    const shown = complete && steady && alike(FRAME_PLACES.length, 0, 0) && passes.every(({ moves }, index) => repeat(moves, last[index].moves)) && sameStreams();
-    last = passes;
+    const shown = complete && steady && alike(FRAME_PLACES.length, 0, 0) && recorded.every(({ moves }, index) => repeat(moves, last[index].moves)) && sameStreams();
+    last = recorded;
     if (shown) return;
-    complete = device.ready(...passes.flatMap(({ rests, moves }) => [...rests, ...moves]).map(({ pipeline }) => pipeline));
-    device.submit({ numbers: numbers.filled, streams: streams.filled, areas: areas.length / 4, steady, passes });
+    complete = passes.every(({ rests, moves }) => [rests, moves].every((draws) => draws.every(({ pipeline }) => device.ready(pipeline))));
+    device.submit({ numbers: numbers.filled, streams: streams.filled, areas: squares.length / AREA, steady, passes });
   };
 }

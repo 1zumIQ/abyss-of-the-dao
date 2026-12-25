@@ -1,5 +1,6 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import { chance, smooth } from './living';
+import type { Window } from '../art/ground';
+import { chance, chanceAt, clamp, smooth, TURN } from '../math';
 
 /** A thing cut out of the painting together with the ground behind it, so that it can really move. */
 export type Piece = Readonly<{
@@ -44,7 +45,7 @@ type Wheel = Readonly<{
 /** What was cut out of one place, on one picture. */
 export type Sheet = Readonly<{
   /** The window it all lies in. */
-  at: readonly [east: number, north: number, half: number];
+  at: Window;
   /** The picture of what a boat draws behind it, from its stern to the right. */
   wake?: Piece['sheet'];
   wheels?: readonly Wheel[];
@@ -70,15 +71,16 @@ export type Pose = Readonly<{
 export const PAINTED: Pose = { move: [0, 0], tilt: 0, root: 0, tip: 0, wave: 0, phase: 0, swell: 0, wide: 1 };
 
 /** A pose on its way from the painted one, of which it is so big a share. */
-export const eased = ({ move: [east, north], tilt, root, tip, wave, phase, swell, wide }: Pose, share: number): Pose => ({
-  move: [east * share, north * share], tilt: tilt * share, root: root * share, tip: tip * share, wave: wave * share, phase, swell: swell * share, wide: 1 + (wide - 1) * share,
-});
+export function eased(pose: Pose, share: number): Pose {
+  if (share === 1) return pose;
+  const { move: [east, north], tilt, root, tip, wave, phase, swell, wide } = pose;
+  return { move: [east * share, north * share], tilt: tilt * share, root: root * share, tip: tip * share, wave: wave * share, phase, swell: swell * share, wide: 1 + (wide - 1) * share };
+}
 
-const TURN = Math.PI * 2;
 const DEGREE = TURN / 360;
 
-/** A phase that belongs to a spot, so that no two things move in step. */
-const ownOf = ([east, north]: Point, key = 0) => chance(Math.round(east * 8), Math.round(north * 8), key) * TURN;
+/** A phase that belongs to a spot. */
+const ownOf = (spot: Point, key = 0) => chanceAt(spot, key) * TURN;
 
 /** How many times something beats its wings in a row, and the seconds from one such bout to the next. */
 type Bout = Readonly<{ least: number; most: number; every: number }>;
@@ -126,7 +128,7 @@ function fly({ kind, hinge, end, body: [east, north, span] = [...hinge, 0] }: Pi
 function circle({ hinge, body: [east, north, span] = [...hinge, 12] }: Piece, clock: number, age: number): Pose {
   const [round, own] = [(age / (26 + 1.6 * span)) * TURN, ownOf([east, north])];
   // Each keeps its place in the flock only roughly.
-  const late = 0.5 * (chance(Math.round(hinge[0] * 8), Math.round(hinge[1] * 8)) - 0.5);
+  const late = 0.5 * (chanceAt(hinge) - 0.5);
   const at = (angle: number): Point => [span * Math.cos(angle), 0.2 * span * Math.sin(angle) + 0.07 * span * Math.sin(2.7 * angle)];
   const [[x0, y0], [x, y]] = [at(own), at(own + round + late)];
   const down = strokeOf(clock, 0.42, ownOf(hinge, 1), LIGHT);
@@ -193,7 +195,7 @@ const lengthOf = ({ hinge, end }: Piece) => 2 * Math.hypot(end[0] - hinge[0], en
 function under({ hinge, course: [from, to] = [[-0.3, -0.1], [0.3, 0.1]] }: Piece, age: number): Point {
   const [east, north] = [to[0] - from[0], to[1] - from[1]];
   const length = Math.hypot(east, north);
-  const painted = Math.min(1, Math.max(0, -(from[0] * east + from[1] * north) / length ** 2));
+  const painted = clamp(-(from[0] * east + from[1] * north) / length ** 2);
   const share = crossingOf(age, Math.max(9, length / PACE), painted, ownOf(hinge));
   return [from[0] + east * share, from[1] + north * share];
 }

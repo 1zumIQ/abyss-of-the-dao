@@ -14,6 +14,7 @@ import { wikiResponseStoreAdapter } from './tooling/build/response-store-adapter
 import { workshopDevelopmentProxy } from './tooling/build/platform/workshop-development-proxy';
 import { notificationDevelopmentProxy, notificationDevelopmentSockets } from './tooling/build/platform/notification-development-proxy';
 import { wikiCloudflareBuildBoundaries } from './tooling/build/performance/cloudflare-build-boundaries';
+import { plainMapShaders } from './tooling/build/performance/map-shaders';
 
 const serverBuild = { sourcemap: true };
 
@@ -92,6 +93,7 @@ export default defineConfig({
     notificationDevelopmentSockets(process.env),
     vinextBrowserSentryRelease(),
     wikiCloudflareBuildBoundaries(),
+    plainMapShaders(),
     vinext({
       react: { compiler: true },
       cache: wikiResponseStoreAdapter,

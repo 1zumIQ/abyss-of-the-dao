@@ -1,4 +1,4 @@
-import { chance, smooth } from '../life/living';
+import { chance, smooth } from '../math';
 import type { Pixels } from './device';
 
 const CHANNELS = 4;

@@ -1,13 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import { ArrowRight, ChevronsDown, ChevronsUp, Maximize2, Minimize2, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { isPlainPrimaryClick } from '@daoyuan/ui/plain-primary-click';
-import { characterLocations, DISTANCES, LANDS, LOCATIONS, PLACES, type Land, type MapCharacter, type Place } from '@daoyuan/world-map/atlas';
+import { characterLocations, DISTANCES, isPlace, LANDS, LOCATIONS, PLACES, type Land, type MapCharacter, type Place } from '@daoyuan/world-map/atlas';
+import { overlap } from './art/ground';
 import { messages } from './messages';
 import { openGraphics } from './render/graphics';
-import { boundsOf, meets } from './stage/bounds';
+import { regionOf } from './stage/bounds';
 import { REALM_BORDER } from './stage/camera';
 import { createScene, type Scene, type Sight } from './stage/scene';
 
@@ -32,15 +33,18 @@ export type WorldMapProps = Readonly<{
 }>;
 
 const MORTAL_WORLD = '玄天界';
-const placeAt = new Map(PLACES.map(({ id, at }) => [id, at]));
 
-/** CSS pixels between press and release from which a click was a drag. */
-const DRAGGED = 5;
 /** What one press of a zoom button does. */
 const ZOOM_STEP = 1.8;
 /** The inscription appears stroke by stroke: its characters, then its residents. */
 const strokeDelay = (index: number): CSSProperties => ({ animationDelay: `${120 + index * 110}ms` });
 const residentDelay = (index: number): CSSProperties => ({ animationDelay: `${420 + index * 60}ms` });
+
+/** Where the lore records a place. */
+function positionOf(id: string) {
+  const location = LOCATIONS.get(id);
+  return location && isPlace(location) ? location.at : null;
+}
 
 /** The recorded distances from a place, drawn to scale; a place known only by its distance gets the circle it lies on. */
 function DistanceLines({ place }: { place: Place | undefined }) {
@@ -48,7 +52,7 @@ function DistanceLines({ place }: { place: Place | undefined }) {
   return (
     <svg className="c-world-map__lines" aria-hidden="true" preserveAspectRatio="none">
       {statements.map(({ from, to, distance, quote }) => {
-        const [start, end] = [placeAt.get(from), placeAt.get(to)];
+        const [start, end] = [from, to].map(positionOf);
         if (!end) return null;
         return start
           ? <line key={from + quote} x1={start[0]} y1={-start[1]} x2={end[0]} y2={-end[1]} />
@@ -58,16 +62,9 @@ function DistanceLines({ place }: { place: Place | undefined }) {
   );
 }
 
-/** The land around a location, or what shows the location itself: while none of it is in sight, the inscription steps aside. */
-function regionBounds(id: string | null) {
-  const location = id === null ? undefined : LOCATIONS.get(id);
-  if (!location) return null;
-  return boundsOf('seat' in location && location.land ? location.land : location.id);
-}
-
 /** Where a location lies, as the inscription signs it. */
 function seatOf(location: Land | Place): string {
-  if (!('seat' in location)) return location.bearing ?? MORTAL_WORLD;
+  if (!isPlace(location)) return location.bearing ?? MORTAL_WORLD;
   const land = location.land ? LOCATIONS.get(location.land)?.name : undefined;
   return land ? `${land}　${location.seat}` : location.seat;
 }
@@ -116,15 +113,16 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
   const stage = useRef<HTMLDivElement>(null);
   const scene = useRef<Scene>(null);
   const range = useRef<HTMLInputElement>(null);
-  const pressed = useRef({ x: 0, y: 0 });
+  /** Where the mouse rests on the stage, for as long as it does the pointing: neither a finger nor the keyboard, and no drag. */
+  const mouse = useRef<Readonly<{ clientX: number; clientY: number }>>(null);
   const [ready, setReady] = useState(false);
 
   const [chosen = null] = selected;
   const location = chosen === null ? undefined : LOCATIONS.get(chosen);
-  const place = location && 'seat' in location ? location : undefined;
+  const place = location && isPlace(location) ? location : undefined;
   const chosenNow = useRef(chosen);
 
-  /** How many live at each location. The places where most do are the first to be named. */
+  /** How many live at each location. */
   const people = useMemo(() => {
     const living = new Map<string, number>();
     for (const character of characters) {
@@ -137,16 +135,18 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
     if (!stage.current) return undefined;
     const host = stage.current.parentElement;
     const onSight = ({ nearness, ground }: Sight) => {
-      const bounds = regionBounds(chosenNow.current);
+      // While nothing of the chosen place's land is in sight, the inscription steps aside.
+      const bounds = chosenNow.current === null ? null : regionOf(chosenNow.current);
       host?.setAttribute('data-realm', (ground[1] + ground[3]) / 2 > REALM_BORDER ? 'immortal' : 'mortal');
-      host?.toggleAttribute('data-away', bounds !== null && !meets(bounds, ground));
+      host?.toggleAttribute('data-away', bounds !== null && !overlap(bounds, ground));
       if (range.current) range.current.value = String(nearness * 100);
     };
-    const made = createScene(stage.current, openGraphics, { onReady: () => setReady(true), onSight });
+    const made = createScene(stage.current, openGraphics, { onReady: () => setReady(true), onSight, onShift: () => { onShift(); } });
     scene.current = made;
     return () => { made.close(); };
   }, []);
 
+  useEffect(() => { scene.current?.heed({ people, chosen: selected }); }, [people, selected]);
   useEffect(() => {
     const before = chosenNow.current;
     chosenNow.current = chosen;
@@ -158,34 +158,66 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
     stage.current?.focus({ preventScroll: true });
   }, [size]);
 
-  /** Choosing the chosen location again lets go of it. */
-  const choose = (id: string) => {
-    if (selected.has(id)) onSelect(null);
-    else if (people.has(id)) onSelect(id);
-  };
+  /** Whether a click chooses a location: somebody lives there, and it is not chosen already. */
+  const open = (id: string) => people.has(id) && !selected.has(id);
   const deselect = () => {
     onSelect(null);
     stage.current?.focus({ preventScroll: true });
   };
-  const landUnder = (event: MouseEvent<HTMLDivElement> | PointerEvent<HTMLDivElement>) => {
-    const { left, top } = event.currentTarget.getBoundingClientRect();
-    return scene.current?.landAt(event.clientX - left, event.clientY - top) ?? null;
+  /** The location that a mark or a name stands for. */
+  const namedBy = (target: Element) => {
+    const named = target.closest<HTMLElement>('[data-mark], [data-land]');
+    return named?.dataset.mark ?? named?.dataset.land ?? null;
   };
-  /** The picture itself chooses the land under the pointer; open water lets go of the choice. */
-  const chooseUnder = (event: MouseEvent<HTMLDivElement>) => {
-    const dragged = Math.hypot(event.clientX - pressed.current.x, event.clientY - pressed.current.y) > DRAGGED;
-    if (dragged || event.detail > 1 || (event.target as Element).closest('button')) return;
-    const land = landUnder(event);
-    if (land) choose(land);
-    else if (selected.size > 0) onSelect(null);
+  const under = ({ clientX, clientY }: Pick<MouseEvent, 'clientX' | 'clientY'>) => scene.current?.under(clientX, clientY) ?? null;
+  /** What lights up is what a click chooses. */
+  const point = (id: string | null) => { scene.current?.point(id, id !== null && open(id)); };
+  /** Points at what lies under the mouse, `over` being the topmost element there. */
+  const aim = (over: Element) => { if (mouse.current) point(namedBy(over) ?? under(mouse.current)); };
+  const follow = ({ clientX, clientY, pointerType, buttons, target }: PointerEvent) => {
+    mouse.current = pointerType === 'touch' || buttons !== 0 ? null : { clientX, clientY };
+    aim(target as Element);
   };
+  /** Choosing the chosen location again lets go of it. One where nobody lives only tells its name, which a touch cannot ask for otherwise. */
+  const choose = (id: string) => {
+    if (selected.has(id)) onSelect(null);
+    else if (people.has(id)) onSelect(id);
+    else point(id);
+  };
+  /** The picture chooses as its marks and names do, but keeps what is chosen; ground that stands for nothing lets go of it. */
+  const chooseUnder = (event: MouseEvent) => {
+    if (event.detail > 1 || (event.target as Element).closest('button')) return;
+    const id = under(event);
+    if (id === null) {
+      point(null);
+      if (selected.size > 0) onSelect(null);
+    } else if (!selected.has(id)) choose(id);
+  };
+
+  /** The picture moves under a mouse that rests, which no event of the page tells. */
+  const onShift = useEffectEvent(() => {
+    if (!mouse.current) return;
+    const over = document.elementFromPoint(mouse.current.clientX, mouse.current.clientY);
+    if (over && stage.current?.contains(over)) aim(over);
+  });
 
   const state = (id: string) => ({ 'aria-pressed': selected.has(id), 'aria-disabled': !people.has(id) && !selected.has(id) });
   return (
     <>
       <div ref={stage} className="c-world-map__stage" role="group" tabIndex={0} aria-label={t('mapHelp')} data-ready={ready || undefined}
-        onPointerDown={(event) => { pressed.current = { x: event.clientX, y: event.clientY }; }}
-        onPointerMove={(event) => { if (event.buttons === 0) event.currentTarget.toggleAttribute('data-over', landUnder(event) !== null); }}
+        onPointerMove={follow}
+        onPointerUp={follow}
+        onPointerLeave={() => {
+          mouse.current = null;
+          point(null);
+        }}
+        onFocus={({ target }) => {
+          if (!target.matches(':focus-visible')) return;
+          const id = namedBy(target);
+          if (id !== null) mouse.current = null;
+          point(id);
+        }}
+        onBlur={() => { point(null); }}
         onClick={chooseUnder}>
         <div className="c-world-map__scrim" data-shown={(size === 'full' && location !== undefined) || undefined} aria-hidden="true" />
         <DistanceLines place={size === 'full' ? place : undefined} />
@@ -195,7 +227,7 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
           </button>
         ))}
         {PLACES.map(({ id, name, at }) => (
-          <button key={id} type="button" className="c-world-map__mark" data-mark={id} data-people={people.get(id) ?? 0} {...state(id)} data-unrecorded={at === null || undefined} onClick={() => choose(id)}>
+          <button key={id} type="button" className="c-world-map__mark" data-mark={id} {...state(id)} data-unrecorded={at === null || undefined} onClick={() => choose(id)}>
             <span data-name>{name}</span>
           </button>
         ))}

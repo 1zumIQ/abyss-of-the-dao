@@ -2,6 +2,7 @@ import { TARGETS } from '../pipelines';
 import { HAZE } from '../shaders/scene';
 import { headOf } from '../shaders/source';
 import './globals';
+import type { WhenMade } from './when-made';
 
 /** Mist is so soft and heaves so slowly that every second frame is enough for it while the view rests. */
 const EVERY = 2;
@@ -20,7 +21,7 @@ ${PLANES.map((plane) => `  textureStore(${plane}, id.xy, mist.${plane});`).join(
 `;
 
 /** Gathers the mist in the compute pass that works out the scene, where it needs no pass of its own. */
-export function createMist(gpu: GPUDevice, layouts: readonly GPUBindGroupLayout[], format: GPUTextureFormat, whenMade: <Made>(made: Promise<Made>, take: (made: Made) => void) => void) {
+export function createMist(gpu: GPUDevice, layouts: readonly GPUBindGroupLayout[], format: GPUTextureFormat, whenMade: WhenMade) {
   const own = gpu.createBindGroupLayout({ entries: PLANES.map((_, binding) => ({ binding, visibility: GPUShaderStage.COMPUTE, storageTexture: { format } })) });
   let pipeline: GPUComputePipeline | undefined;
   whenMade(gpu.createComputePipelineAsync({

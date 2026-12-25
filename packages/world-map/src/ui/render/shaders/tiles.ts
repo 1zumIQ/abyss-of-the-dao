@@ -1,10 +1,38 @@
-import { MAPS } from './numbers';
+import { MOST_COVERS, WINDOW_EDGE } from '../contract';
+import { TARGETS, type Plane } from '../pipelines';
+import { float, inMaps, MAPS } from './numbers';
 
-/** A rectangle of the canvas, for a tile, a window of the maps or the wanderer. */
+/** A rectangle of the canvas that moves as a whole. */
 export const RECTANGLE = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between { return Between(clip(its.area.xy + corner * its.area.zw), corner); }
 `;
+
+/** As much of a rectangle as lies in an area of the canvas. Where that is nothing, or `hidden` from its south-west to its north-east corner, all corners fall together. */
+const through = (hidden = '') => `
+struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
+@vertex fn vertex(@location(0) corner: vec2f, @location(1) area: vec4f) -> Between {
+  let own = its.area; let first = min(own.xy, own.xy + own.zw); let last = max(own.xy, own.xy + own.zw);
+  let from_ = clamp(area.xy * frame.pixels, first, last); var to_ = clamp(area.zw * frame.pixels, first, last);
+  ${hidden}
+  let spot = mix(from_, to_, corner);
+  return Between(clip(spot), (spot - own.xy) / own.zw);
+}
+`;
+export const THROUGH = through();
+export const UNCOVERED = through(`for (var i = 0; i < ${MOST_COVERS}; i++) { if (all(from_ >= its.covers[i].xy) && all(to_ <= its.covers[i].zw)) { to_ = from_; } }`);
+
+/** An area of the canvas, and what a target shows there while it is bare. */
+export const AREA = `
+@vertex fn vertex(@location(0) corner: vec2f, @location(1) area: vec4f) -> @builtin(position) vec4f { return clip(mix(area.xy, area.zw, corner) * frame.pixels); }
+`;
+export const bareOf = (on: 'ground' | 'maps' | 'fronts') => {
+  const planes = Object.entries<Plane>(TARGETS[on].planes);
+  return `
+struct Bare { ${planes.map(([plane], index) => `@location(${index}) ${plane}: vec4f`).join(', ')} }
+@fragment fn fragment() -> Bare { return Bare(${planes.map(([, { clear }]) => `vec4f(${clear.map(float).join(', ')})`).join(', ')}); }
+`;
+};
 
 export const PICTURE = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f { return textureSample(picture, clamped, in.at) * its.opacity; }
@@ -39,12 +67,13 @@ export const WINDOW = `
 ${WRITTEN}
 @fragment fn fragment(in: Between) -> Written {
   let edge = min(in.at, 1. - in.at);
-  let sure = smoothstep(0., .06, min(edge.x, edge.y)) * its.opacity;
-  return Written(${MAPS.map((_, index) => `vec4f(textureSample(picture, clamped, vec2f(in.at.x, (in.at.y + ${index}.) / ${MAPS.length}.)).rgb, sure)`).join(', ')});
+  let sure = smoothstep(0., ${WINDOW_EDGE}, min(edge.x, edge.y)) * its.opacity;
+  let level = log2(fwidth(in.at.y) * f32(textureDimensions(picture).y) / ${MAPS.length}.);
+  return Written(${MAPS.map((_, index) => `vec4f(apart(picture, ${inMaps('in.at', index)}, level), sure)`).join(', ')});
 }
 `;
 
-/** The star of a place seen from afar, before its painting is large enough to speak for itself. */
+/** The light of a place seen from afar, before its painting is large enough to speak for itself. */
 export const BEACON = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) hue: vec3f, @location(2) @interpolate(flat) size: f32, @location(3) @interpolate(flat) breath: f32 }
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) star: vec4f, @location(2) hue: vec3f) -> Between {
@@ -56,9 +85,9 @@ export const GLOW = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let q = abs(in.at - .5) * in.size / frame.ratio;
   let r = length(q); let wide = in.size / frame.ratio; let heart = exp(-r * r / 3.4); let full = .5 + .5 * in.breath;
-  // Its rays reach out from under the mark that stands on it, and draw breath with it.
+  // Its rays and its air draw breath with it, and draw in with its size until only the heart is left.
   let rays = exp(-q.x * q.x * 1.3 - q.y / (.19 * wide * full)) + .8 * exp(-q.y * q.y * 1.3 - q.x / (.16 * wide * full)); let halo = .60 * full * exp(-r * r / (1.4 * wide)) + .12 * exp(-r / (.13 * wide));
-  let light = min(heart + rays * full + halo, 1.) * smoothstep(.5, .25, r / wide) * its.amount;
+  let light = min(heart + rays * full + halo, 1.) * smoothstep(.5, .25, r / wide);
   // Its air and its rays have the place's own colour, only deeper, and its heart is almost white. It covers what it outshines, so that it is a star on snow as well.
   return vec4f(mix(pow(in.hue, vec3f(1.8)), vec3f(1.), clamp(heart * .85 + rays * .7 * exp(-r / 9.), 0., .9)) * light, light * .85);
 }

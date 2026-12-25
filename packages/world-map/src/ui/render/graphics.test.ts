@@ -24,8 +24,10 @@ describe('openGraphics', () => {
 
   it('opens WebGPU with the card that it was given', async () => {
     const card = {};
-    open({ requestAdapter: () => Promise.resolve({ requestDevice: () => Promise.resolve(card) }) });
+    const requestDevice = vi.fn(() => Promise.resolve(card));
+    open({ requestAdapter: () => Promise.resolve({ features: new Set(['texture-compression-bc', 'timestamp-query']), requestDevice }) });
     await vi.waitFor(() => { expect(opened).toHaveBeenCalledWith('webgpu', card); });
+    expect(requestDevice).toHaveBeenCalledWith({ requiredFeatures: ['texture-compression-bc'] });
   });
 
   it.each([

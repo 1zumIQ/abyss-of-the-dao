@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FINEST_LEVEL } from '../art/index';
 import { SITES } from '../art/sites';
-import { contentsOf, picturesIn } from './contents';
+import { contentsOf, picturesIn, widthFor } from './contents';
 import { lookAt } from './look';
 
 const size = { width: 1200, height: 800, ratio: 1 };
@@ -22,8 +22,22 @@ describe('contentsOf', () => {
     expect(contentsOf(far, false)).toMatchObject({ fronts: [], sheets: [] });
   });
 
+  it('loads nothing but the painting of what a flight passes by', () => {
+    const contents = contentsOf(near, false);
+    expect(contents.windows.length).toBeGreaterThan(0);
+    expect(picturesIn(contents, true)).toEqual(contents.tiles);
+  });
+
   it('loads nothing but the painting where nothing moves', () => {
     const contents = contentsOf(near, true);
     expect(picturesIn(contents)).toEqual(contents.tiles);
+  });
+});
+
+describe('widthFor', () => {
+  it.each([1, 90, 255, 256, 700, 1024, 5000])('gives a picture drawn over %i pixels all that it can show there, and little more', (shown) => {
+    const width = widthFor(1024, shown);
+    expect(width).toBeGreaterThanOrEqual(Math.min(1024, shown));
+    expect(width).toBeLessThanOrEqual(shown * 2);
   });
 });

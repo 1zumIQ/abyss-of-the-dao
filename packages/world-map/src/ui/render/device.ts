@@ -1,4 +1,5 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
+import type { Keeping } from '../art/index';
 import type { Pipeline, PlaneName, RowName, TargetName } from './pipelines';
 
 /**
@@ -18,9 +19,11 @@ export type Device = Readonly<{
   planes: Readonly<Record<PlaneName, Texture>>;
   /** Sizes the canvas, and every target with it. */
   resize(width: number, height: number): void;
-  /** Whether pipelines can draw. They are made in the background, so asking never waits. */
+  /** Whether pictures can be taken and pipelines can draw. What does either is made in the background, so asking never waits. */
   ready(...pipelines: readonly Pipeline[]): boolean;
-  texture(source: ImageBitmap | Pixels, options?: Readonly<{ grey?: boolean }>): Texture;
+  texture(source: ImageBitmap | Pixels, keeping?: Keeping): Texture;
+  /** Bytes that a pixel takes in each way of keeping it. */
+  bytes: Readonly<Record<Keeping, number>>;
   /** Strips of triangles. With `instances` the mesh is drawn once for each of them. */
   mesh(vertices: Rows, instances?: Rows): Mesh;
   /** Draws a recorded frame, but for the draws whose pipelines are not ready. */
@@ -33,7 +36,7 @@ export type Device = Readonly<{
  */
 export type Graphics = (canvas: HTMLCanvasElement, life: Lifetime, begin: (device: Device | undefined, life: Lifetime) => void) => void;
 
-/** Colours by rows, four bytes each. */
+/** Colours by rows, four bytes each, or one in a grey picture. */
 export type Pixels = Readonly<{ width: number; height: number; data: Uint8Array }>;
 export type Texture = Readonly<{ release(): void }>;
 /** Lives as long as its device. */
@@ -53,12 +56,15 @@ export type Recording = Readonly<{
   steady: boolean;
   passes: readonly RecordedPass[];
 }>;
+/** A part of the streams. */
+export type Stream = Readonly<{ from: number; length: number }>;
 export type RecordedPass = Readonly<{
   on: TargetName;
-  /** What rests, and what is drawn over it. */
+  /** What rests, all of it drawn `through` the areas in which it has to be painted, and what is drawn over it. */
   rests: readonly RecordedDraw[];
+  through: Stream;
   moves: readonly RecordedDraw[];
-  /** Whether what rests is as it was in the last frame. Then the target needs painting only in the areas, or not at all where there are none. */
+  /** Whether what rests is as it was in the last frame. Then the target keeps what it shows but for the areas, and all of it where there are none. */
   resting: boolean;
 }>;
 export type RecordedDraw = Readonly<{
@@ -68,7 +74,7 @@ export type RecordedDraw = Readonly<{
   textures: readonly Texture[];
   /** Where its own numbers begin. */
   numbers: number;
-  stream?: Readonly<{ from: number; length: number }>;
+  stream?: Stream;
   /** How many of a mesh's instances to draw; all of them unless told. */
   count?: number;
 }>;

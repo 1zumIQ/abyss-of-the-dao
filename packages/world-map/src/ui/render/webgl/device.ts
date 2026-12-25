@@ -1,7 +1,6 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
-import type { Device, Graphics, Mesh, Rows, Texture } from '../device';
-import { FRAME, PIPELINES, ROWS, TARGETS, type Pipeline, type Plane, type PlaneName, type Sizes, type TargetName } from '../pipelines';
-import { placesOf } from '../recorder';
+import type { Device, Graphics, Mesh, RecordedDraw, Rows, Stream, Texture } from '../device';
+import { FRAME_PLACES, lengthOf, PIPELINES, PLACES, ROWS, TARGETS, type Pipeline, type Places, type Plane, type PlaneName, type TargetName } from '../pipelines';
 import { DRAW_BLOCK, FRAME_BLOCK, program, UNITS, type Program } from './program';
 import { SHADERS } from './shaders.generated';
 
@@ -26,7 +25,7 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
   /** What each unit holds. */
   const bound: (WebGLTexture | undefined)[] = [];
   const uniforms = gl.createBuffer();
-  const bindNumbers = (block: number, from: number, sizes: Sizes) => { gl.bindBufferRange(gl.UNIFORM_BUFFER, block, uniforms, from * BYTES, placesOf(sizes).length * BYTES); };
+  const bindNumbers = (block: number, from: number, { length }: Places) => { gl.bindBufferRange(gl.UNIFORM_BUFFER, block, uniforms, from * BYTES, length * BYTES); };
 
   function bind(texture: WebGLTexture, unit = 0) {
     if (bound[unit] === texture) return;
@@ -69,12 +68,11 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
   /** Lays the attributes of a buffer down after those that are there already, for each vertex or for each instance. */
   function bufferOf({ row, data }: Rows, first: number, divisor: number): Buffer {
     const buffer = gl.createBuffer();
-    const sizes: readonly number[] = ROWS[row];
-    const stride = sizes.reduce((sum, size) => sum + size, 0);
+    const stride = lengthOf(row);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     if (data) gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     let offset = 0;
-    for (const [index, size] of sizes.entries()) {
+    for (const [index, size] of ROWS[row].entries()) {
       gl.enableVertexAttribArray(first + index);
       gl.vertexAttribPointer(first + index, size, gl.FLOAT, false, stride * BYTES, offset * BYTES);
       gl.vertexAttribDivisor(first + index, divisor);
@@ -91,6 +89,7 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
     gl.enable(gl.BLEND);
     gl.blendEquation(kind === 'brightest' ? gl.MAX : gl.FUNC_ADD);
     if (kind === 'mixed') gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    else if (kind === 'lifts') gl.blendFunc(gl.DST_COLOR, gl.ONE);
     else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
 
@@ -115,10 +114,11 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
     },
     // Every one is asked, or the driver would be asked for the second only after the first.
     ready: (...pipelines) => pipelines.map((name) => programs[name].ready()).every(Boolean),
-    texture(source, { grey = false } = {}) {
+    bytes: { exact: 4, packed: 4, apart: 4, grey: 1 },
+    texture(source, keeping = 'exact') {
       const [texture] = textureOf(ALL_LEVELS);
       const { width, height } = source;
-      const [stored, channels, type] = formats[grey ? 'grey' : 'colour'];
+      const [stored, channels, type] = formats[keeping === 'grey' ? 'grey' : 'colour'];
       gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(width, height))) + 1, stored, width, height);
       if ('data' in source) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, channels, type, source.data);
       else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, channels, type, source);
@@ -135,22 +135,22 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
     submit({ numbers, streams, areas, passes }) {
       gl.bindBuffer(gl.UNIFORM_BUFFER, uniforms);
       gl.bufferData(gl.UNIFORM_BUFFER, numbers, gl.STREAM_DRAW);
-      bindNumbers(FRAME_BLOCK, 0, FRAME);
-      for (const { on, rests, moves, resting } of passes) {
+      bindNumbers(FRAME_BLOCK, 0, FRAME_PLACES);
+      for (const { on, rests, through, moves, resting } of passes) {
         // What was painted for the last frame is still there.
         if (resting && areas === 0) continue;
         const { frame = null, planes: painted = [] } = targets.get(on) ?? {};
         const [width, height] = sizeOf(on);
         gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
         gl.viewport(0, 0, width, height);
-        for (const [index, { clear }] of painted.entries()) gl.clearBufferfv(gl.COLOR, index, clear);
-        for (const { pipeline: name, mesh, textures: read, numbers: from, stream, count } of [...rests, ...moves]) {
-          const [pipeline, made, own] = [programs[name], meshes.get(mesh), PIPELINES[name].numbers];
-          if (!made || !pipeline.ready()) continue;
+        if (!resting) for (const [index, { clear }] of painted.entries()) gl.clearBufferfv(gl.COLOR, index, clear);
+        const draw = ({ pipeline: name, mesh, textures: read, numbers: from, count }: RecordedDraw, stream?: Stream) => {
+          const [pipeline, made, places] = [programs[name], meshes.get(mesh), PLACES[name]];
+          if (!made || !pipeline.ready()) return;
           const { array, vertices, instances } = made;
           blend(PIPELINES[name].blend);
           pipeline.use();
-          if (Object.keys(own).length > 0) bindNumbers(DRAW_BLOCK, from, own);
+          if (places.length > 0) bindNumbers(DRAW_BLOCK, from, places);
           for (const [index, texture] of read.entries()) {
             const [unit, held] = [UNITS.get(PIPELINES[name].textures[index]), textures.get(texture)];
             if (unit !== undefined && held) bind(held, unit);
@@ -163,7 +163,9 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
           const rows = ({ stride, rows: own }: Buffer) => own ?? (stream?.length ?? 0) / stride;
           if (instances) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, rows(vertices), count ?? rows(instances));
           else gl.drawArrays(gl.TRIANGLE_STRIP, 0, rows(vertices));
-        }
+        };
+        for (const each of rests) draw(each, through);
+        for (const each of moves) draw(each, each.stream);
         for (const { levels, texture } of painted) {
           if (!levels) continue;
           hold(texture);

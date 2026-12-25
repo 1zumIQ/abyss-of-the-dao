@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Device, Mesh, Recording, Texture } from './device';
-import { createRecorder, placesOf, SQUARE, type Area } from './recorder';
+import { createRecorder, SQUARE, type Area } from './recorder';
 
 const mesh: Mesh = { kind: 'mesh' };
 const texture = (): Texture => ({ release() {} });
@@ -9,17 +9,9 @@ const frame = { camera: [1, 2, 3], level: 4, pixels: [5, 6], time: 7, ratio: 8, 
 /** Records frames as a device with this alignment would get them. */
 function setup(alignment: number, ready = () => true) {
   const recordings: Recording[] = [];
-  const record = createRecorder({ alignment, ready, submit: (recording) => { recordings.push(recording); } } as Partial<Device> as Device);
+  const record = createRecorder({ alignment, ready, submit: (recording) => { recordings.push(recording); } } as Partial<Device> as Device, mesh);
   return { record, recordings };
 }
-
-describe('placesOf', () => {
-  it('lays numbers out as uniform blocks do', () => {
-    const { places, length } = placesOf({ hue: 3, amount: 1, second: 3, spot: 2, level: 1, rings: { rows: 2 }, beam: 2 });
-    expect(Object.fromEntries(places.map(({ name, from }) => [name, from]))).toEqual({ hue: 0, amount: 3, second: 4, spot: 8, level: 10, rings: 12, beam: 20 });
-    expect(length).toBe(24);
-  });
-});
 
 describe('createRecorder', () => {
   it('begins with the numbers of the frame, and those of every draw where the device can bind them', () => {
@@ -56,8 +48,7 @@ describe('createRecorder', () => {
       } });
     });
     const [{ streams, passes: [{ moves }] }] = recordings;
-    expect(moves.map(({ stream }) => stream)).toEqual([{ from: 0, length: 2 }, { from: 2, length: 1 }]);
-    expect([...streams]).toEqual([1, 2, 3]);
+    expect(moves.map(({ stream }) => stream && [...streams.subarray(stream.from, stream.from + stream.length)])).toEqual([[1, 2], [3]]);
   });
 
   it('keeps what was recorded when a frame outgrows its list, and leaves nothing of the frame before', () => {
@@ -98,6 +89,23 @@ describe('createRecorder', () => {
       ['it was drawn with another picture', [{ ...still, picture: texture() }]],
     ])('is painted anew when %s', (_, before) => {
       expect(follow(...before, still)).toEqual({ steady: false, resting: false });
+    });
+
+    it('is drawn all over the canvas at first, and then only where something moves, once that is bare again', () => {
+      const { record, recordings } = setup(4);
+      const pixels = [SQUARE * 6, SQUARE * 5];
+      for (const time of [1, 2]) {
+        record({ ...frame, pixels, time }, [[SQUARE + 1, 1, SQUARE + 2, 2]], (pass) => { pass('maps', {
+          rests: (draw) => { draw({ pipeline: 'window', mesh, numbers: { area: [0, 0, 1, 1], opacity: 1, covers: [] }, textures: { picture: still.picture } }); }, moves: () => {},
+        }); });
+      }
+      /** What rests in a frame, by the share of the canvas that it is drawn through. */
+      const shares = ({ streams, passes: [{ rests, through: { from, length } }] }: Recording) => rests.map(({ pipeline }) => {
+        let share = 0;
+        for (let at = from; at < from + length; at += 4) share += (streams[at + 2] - streams[at]) * (streams[at + 3] - streams[at + 1]);
+        return [pipeline, Math.round(share * 30)];
+      });
+      expect(recordings.map(shares)).toEqual([[['window', 30]], [['bareMaps', 1], ['window', 1]]]);
     });
   });
 
@@ -161,11 +169,20 @@ describe('createRecorder', () => {
       record({ ...frame, pixels }, [[0, 0, pixels[0], pixels[1]]], () => {});
       const [{ streams, areas }] = recordings;
       expect(areas).toBe(columns * rows);
-      expect([...streams.subarray(-4)]).toEqual([(columns - 1) / columns, (rows - 1) / rows, 1, 1].map(Math.fround));
+      expect([...streams.subarray(areas * 4 - 4, areas * 4)]).toEqual([(columns - 1) / columns, (rows - 1) / rows, 1, 1].map(Math.fround));
     });
 
     it('end at the canvas', () => {
       expect(squares([[-500, SQUARE, 10, 900], [across + 5, 0, across + 9, 9]])).toEqual(['0,1']);
+    });
+
+    it.each<[string, Area]>([
+      ['west', [-SQUARE * 3, 0, -SQUARE - 6, 9]],
+      ['east', [across + SQUARE, 0, across + SQUARE * 2, 9]],
+      ['south', [0, -SQUARE * 3, 9, -SQUARE - 6]],
+      ['north', [0, up + SQUARE, 9, up + SQUARE * 2]],
+    ])('are none for what lies wholly %s of the canvas', (_, area) => {
+      expect(squares([area])).toEqual([]);
     });
   });
 });
