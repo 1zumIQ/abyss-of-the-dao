@@ -127,6 +127,14 @@ const sessionSnapshot = (key: string): BrowserAuthSnapshot => ({
   session: { sessionKey: key } as NonNullable<BrowserAuthSnapshot['session']>,
 });
 
+/** The snapshot of a page load before the browser's first session answer. */
+const unconfirmedSnapshot: BrowserAuthSnapshot = {
+  status: 'loading',
+  sessionRevision: 0,
+  consumerAuthorizations: [],
+  flow: { generation: 0, phase: 'idle' },
+};
+
 /** The signed-in session the auth facade reports; `signInAs` replaces it. */
 const auth = {
   snapshot: sessionSnapshot(sessionKey),
@@ -165,7 +173,7 @@ function mount(
   // URL update while notifying the mounted dashboard.
   return render(<NuqsTestingAdapter hasMemory resetUrlUpdateQueueOnMount={false} searchParams={url.searchParams} onUrlUpdate={url.onUrlUpdate}>
     <WorkshopBrowserAuthProvider createFacade={signedInFacade}>
-      <DataScopeBridge>
+      <DataScopeBridge initialSessionKey={initial.sessionKey}>
         <AuthoringDashboardData initial={initial} />
       </DataScopeBridge>
     </WorkshopBrowserAuthProvider>
@@ -194,6 +202,19 @@ describe('Dashboard query changes with the real SWR cache', () => {
     mount(ssrMine);
 
     expect(await screen.findByRole('heading', { name: 'My SSR MOD' })).toBeInTheDocument();
+    expect(server.reads).toEqual([]);
+  });
+
+  it('does not read the server-rendered page again when the browser confirms its session', async () => {
+    auth.snapshot = unconfirmedSnapshot;
+    mount(ssrMine);
+    await screen.findByRole('heading', { name: 'My SSR MOD' });
+
+    auth.signInAs(sessionKey);
+    // SWR sends the read of a rotated key in the next animation frame.
+    await act(() => new Promise<void>((resolve) => { window.requestAnimationFrame(() => resolve()); }));
+
+    expect(screen.getByRole('heading', { name: 'My SSR MOD' })).toBeInTheDocument();
     expect(server.reads).toEqual([]);
   });
 
@@ -242,7 +263,7 @@ describe('Dashboard query changes with the real SWR cache', () => {
   });
 
   it('keeps a search being typed when the browser confirms the server-rendered session', async () => {
-    auth.snapshot = { ...sessionSnapshot(sessionKey), status: 'loading', session: undefined };
+    auth.snapshot = unconfirmedSnapshot;
     mount(ssrMine);
     const search = await screen.findByRole('searchbox', { name: t('authoringdashboard.searchWorks') });
     search.focus();

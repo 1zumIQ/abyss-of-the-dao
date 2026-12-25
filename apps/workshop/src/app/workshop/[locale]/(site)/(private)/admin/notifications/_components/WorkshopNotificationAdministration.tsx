@@ -19,7 +19,7 @@ import '@daoyuan/workshop-administration/ui/administration-list.css';
 import { recordWorkshopRequestFailure, WorkshopDataError, workshopRequestFailureContext } from '@daoyuan/workshop-client/data';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
-import { WorkshopSideDrawerContent, WorkshopSideDrawerTitle } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import { WorkshopSideDrawerContent, WorkshopSideDrawerTitle } from '@daoyuan/workshop-client/shell/WorkshopSideDrawer';
 import { useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 import { workshopClientFailureDetails } from '@daoyuan/workshop-observability/browser-reporter';
 

@@ -49,7 +49,6 @@ const registry: WorkshopConsumerRegistryContextValue = {
   releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
   retry: vi.fn(),
   copyPinnedBytesForPreview: vi.fn(),
-  cardManifest: vi.fn(),
 };
 
 const listedWork: PublicPackageListItemV1 = {

@@ -19,8 +19,7 @@ import {
   ReviewSkeleton,
 } from '@daoyuan/review/ui/display/ReviewSection';
 
-import { REVIEW_ENTRY_GROUP_ORDER } from '../kinds';
-import { reviewEntryKindLabel } from '../kinds/labels';
+import { REVIEW_ENTRY_GROUP_ORDER, reviewEntryKindLabel } from '../kinds/labels';
 import { useReviewSectionPage } from './use-review-section-page';
 
 function EntryRow({

@@ -8,7 +8,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { reviewedEntryContent, type ReviewSubmissionSectionQueryV2 } from '@daoyuan/review/domain';
-import { getReviewSubmissionEntry } from '@daoyuan/review/ui/data/client';
+import { useReviewSubmissionEntryReader } from '@daoyuan/review/ui/data/hooks';
 import { SubmissionData } from '@daoyuan/review/ui/data/SubmissionData';
 import { scriptReviewViewToken } from '@daoyuan/script-review/domain/analysis-view';
 import { ScriptReviewAnalysisSection } from '@daoyuan/script-review/ui/AnalysisSection';
@@ -26,8 +26,9 @@ export function ReviewSubmissionWithAnalysis({
   submissionId: string;
 }>) {
   const analysis = useScriptReviewAnalysis(submissionId);
+  const readEntry = useReviewSubmissionEntryReader(submissionId);
   const readScriptSource = useCallback((entryId: string) => runPromise(Effect.map(
-    portStep(() => getReviewSubmissionEntry(submissionId, entryId)),
+    portStep(() => readEntry(entryId)),
     (entry) => {
       // A script replacement's source is its patched result, as Script Review analysed it.
       const content = reviewedEntryContent(entry);
@@ -36,7 +37,7 @@ export function ReviewSubmissionWithAnalysis({
         : null;
       return typeof source === 'string' ? source : null;
     },
-  )), [submissionId]);
+  )), [readEntry]);
   return (
     <SubmissionData
       analysis={{

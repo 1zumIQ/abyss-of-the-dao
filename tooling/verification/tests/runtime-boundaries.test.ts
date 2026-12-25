@@ -710,6 +710,31 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     forbiddenImports: ['@nodesecure/js-x-ray', 'acorn', 'ai', 'webcrack'],
     forbiddenImportPrefixes: ['@ai-sdk/', 'agents/'],
   },
+  {
+    group: 'G15',
+    boundary: 'private pages load no consumer Registry session',
+    entryFiles: [
+      ...dashboardLayouts,
+      ...createLayouts,
+      ...draftEditorLayouts,
+      'apps/workshop/src/app/workshop/[locale]/(site)/(private)/admin/layout.tsx',
+      'apps/workshop/src/app/workshop/[locale]/(site)/(private)/admin/packages/page.tsx',
+      'apps/workshop/src/app/workshop/[locale]/(site)/(private)/dashboard/page.tsx',
+      'apps/workshop/src/app/workshop/[locale]/(site)/(private)/review/layout.tsx',
+      'apps/workshop/src/app/workshop/[locale]/(site)/(private)/review/page.tsx',
+    ],
+    forbiddenFiles: ['packages/registry/src/client/snapshot-client.ts'],
+  },
+  {
+    group: 'G16',
+    boundary: 'the review submission page loads its entry modal and kind renderers on demand',
+    entryFiles: ['packages/review/src/ui/data/SubmissionData.tsx'],
+    forbiddenFiles: [
+      'packages/modal/',
+      'packages/review/src/ui/client/ReviewSubmissionModal.tsx',
+      'packages/review/src/ui/kinds/index.ts',
+    ],
+  },
 ] as const;
 
 // Repository assertions share one source snapshot. Rule-engine fixtures still
@@ -813,6 +838,7 @@ describe('Workshop public initial runtime graph', () => {
       'packages/previewer/src/workshop/client/',
       'packages/previewer/src/workshop/maintenance/TavernMigrationSection.tsx',
       'packages/previewer/src/workshop/maintenance/maintenance-store.ts',
+      'packages/previewer/src/workshop/maintenance/messages.ts',
       'packages/previewer/src/workshop/maintenance/doctor-model.ts',
       'packages/domain/src/tavern/',
     ] as const;

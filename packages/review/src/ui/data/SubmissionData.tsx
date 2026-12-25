@@ -455,6 +455,7 @@ export function SubmissionData({
           </DecisionResult>,
         )}
         <SubmissionModalData
+          hasAssets={detail.contentSummary.assetCount > 0}
           onClose={() => { selectSection(null); }}
           submissionId={submission.submissionId}
           target={modalTarget}

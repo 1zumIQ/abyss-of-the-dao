@@ -3,12 +3,13 @@ import 'server-only';
 import {
   WorkshopPublisherAdministrationError,
   grantWorkshopPublisherRoleCommandSchemaV1,
-  listWorkshopAdminHistoryQuerySchemaV1,
-  listWorkshopPublisherWorksQuerySchemaV1,
-  listWorkshopPublishersQuerySchemaV1,
+  requireWorkshopCapability,
   revokeWorkshopPublisherRoleCommandSchemaV1,
   setWorkshopPublisherStatusCommandSchemaV1,
   workshopRoleGrantIdSchema,
+  type ListWorkshopAdminHistoryQueryV1,
+  type ListWorkshopPublisherWorksQueryV1,
+  type ListWorkshopPublishersQueryV1,
   type WorkshopActor,
   type WorkshopPublisherAdminMutationResultV1,
   type WorkshopPublisherDetailReadModelV1,
@@ -17,7 +18,6 @@ import {
   type WorkshopPublisherWorksReadModelV1,
   type WorkshopPublisherRoleHistoryReadModelV1,
 } from '@daoyuan/workshop-governance/identity/domain';
-import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import { v7 as uuidV7 } from 'uuid';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -39,121 +39,88 @@ function currentTime(now: WorkshopPublisherAdministrationClock): Date {
 }
 
 /**
- * Persistence re-reads the actor inside each transaction and owns the
- * `manage_roles` check for every read and mutation.
+ * A read requires the `manage_roles` capability of its actor, whom the caller read in the same
+ * snapshot. Persistence re-reads the actor of a mutation under its locks and owns that check.
  */
 export function createWorkshopPublisherAdministrationService<Transaction>(
   persistence: WorkshopPublisherAdministrationPersistence<Transaction>,
   generateId: WorkshopPublisherAdministrationIdGenerator = uuidV7,
   now: WorkshopPublisherAdministrationClock = () => new Date(),
 ) {
+  function readAsRoleManager<Result>(actor: WorkshopActor, read: () => Promise<Result>): Promise<Result> {
+    return runPromise(Effect.gen(function* () {
+      requireWorkshopCapability(actor, 'manage_roles');
+      return yield* awaitPort(read());
+    }));
+  }
+
+  /** The same for one publisher, who must exist. */
+  function readPublisherAsRoleManager<Result>(
+    actor: WorkshopActor,
+    read: () => Promise<Result | null>,
+  ): Promise<Result> {
+    return runPromise(Effect.gen(function* () {
+      const found = yield* awaitPort(readAsRoleManager(actor, read));
+      if (found === null) {
+        throw new WorkshopPublisherAdministrationError(
+          'PUBLISHER_NOT_FOUND',
+          'The Workshop publisher does not exist',
+        );
+      }
+      return found;
+    }));
+  }
+
   return Object.freeze({
     listPublishers(
       actor: WorkshopActor,
       transaction: Transaction,
-      input: unknown,
+      query: ListWorkshopPublishersQueryV1,
     ): Promise<WorkshopPublisherListReadModelV1> {
-      return runPromise(Effect.gen(function* () {
-        const query = listWorkshopPublishersQuerySchemaV1.parse(input);
-        return yield* awaitPort(persistence.listPublishers(transaction, actor.profileId, query));
-      }));
+      return readAsRoleManager(actor, () => persistence.listPublishers(transaction, query));
     },
 
     getPublisher(
       actor: WorkshopActor,
       transaction: Transaction,
-      rawPublisherId: unknown,
+      publisherId: string,
     ): Promise<WorkshopPublisherDetailReadModelV1> {
-      return runPromise(Effect.gen(function* () {
-        const publisherId = publisherIdSchema.parse(rawPublisherId);
-        const publisher = yield* awaitPort(persistence.getPublisher(
-          transaction,
-          actor.profileId,
-          publisherId,
-        ));
-        if (!publisher) {
-          throw new WorkshopPublisherAdministrationError(
-            'PUBLISHER_NOT_FOUND',
-            'The Workshop publisher does not exist',
-          );
-        }
-        return publisher;
-      }));
+      return readPublisherAsRoleManager(actor, () => (
+        persistence.getPublisher(transaction, actor.profileId, publisherId)
+      ));
     },
 
     listPunishments(
       actor: WorkshopActor,
       transaction: Transaction,
-      rawPublisherId: unknown,
-      rawQuery: unknown,
+      publisherId: string,
+      query: ListWorkshopAdminHistoryQueryV1,
     ): Promise<WorkshopPublisherPunishmentHistoryReadModelV1> {
-      return runPromise(Effect.gen(function* () {
-        const publisherId = publisherIdSchema.parse(rawPublisherId);
-        const query = listWorkshopAdminHistoryQuerySchemaV1.parse(rawQuery);
-        const history = yield* awaitPort(persistence.listPunishments(
-          transaction,
-          actor.profileId,
-          publisherId,
-          query,
-        ));
-        if (!history) {
-          throw new WorkshopPublisherAdministrationError(
-            'PUBLISHER_NOT_FOUND',
-            'The Workshop publisher does not exist',
-          );
-        }
-        return history;
-      }));
+      return readPublisherAsRoleManager(actor, () => (
+        persistence.listPunishments(transaction, publisherId, query)
+      ));
     },
 
     listWorks(
       actor: WorkshopActor,
       transaction: Transaction,
-      rawPublisherId: unknown,
-      rawQuery: unknown,
+      publisherId: string,
+      query: ListWorkshopPublisherWorksQueryV1,
     ): Promise<WorkshopPublisherWorksReadModelV1> {
-      return runPromise(Effect.gen(function* () {
-        const publisherId = publisherIdSchema.parse(rawPublisherId);
-        const query = listWorkshopPublisherWorksQuerySchemaV1.parse(rawQuery);
-        const works = yield* awaitPort(persistence.listWorks(
-          transaction,
-          actor.profileId,
-          publisherId,
-          query,
-        ));
-        if (!works) {
-          throw new WorkshopPublisherAdministrationError(
-            'PUBLISHER_NOT_FOUND',
-            'The Workshop publisher does not exist',
-          );
-        }
-        return works;
-      }));
+      return readPublisherAsRoleManager(actor, () => (
+        persistence.listWorks(transaction, publisherId, query)
+      ));
     },
 
     listRoleHistory(
       actor: WorkshopActor,
       transaction: Transaction,
-      rawPublisherId: unknown,
-      rawQuery: unknown,
+      publisherId: string,
+      query: ListWorkshopAdminHistoryQueryV1,
     ): Promise<WorkshopPublisherRoleHistoryReadModelV1> {
-      return runPromise(Effect.gen(function* () {
-        const publisherId = publisherIdSchema.parse(rawPublisherId);
-        const query = listWorkshopAdminHistoryQuerySchemaV1.parse(rawQuery);
-        const history = yield* awaitPort(persistence.listRoleHistory(
-          transaction,
-          actor.profileId,
-          publisherId,
-          query,
-        ));
-        if (!history) {
-          throw new WorkshopPublisherAdministrationError(
-            'PUBLISHER_NOT_FOUND',
-            'The Workshop publisher does not exist',
-          );
-        }
-        return history;
-      }));
+      return readPublisherAsRoleManager(actor, () => (
+        persistence.listRoleHistory(transaction, publisherId, query)
+      ));
     },
 
     setStatus(

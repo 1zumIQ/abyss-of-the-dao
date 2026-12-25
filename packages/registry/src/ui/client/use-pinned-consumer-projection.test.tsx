@@ -62,7 +62,6 @@ function createRegistrySession() {
       return new Promise<boolean>((resolve) => { pendingRetry = resolve; });
     },
     copyPinnedBytesForPreview: vi.fn(),
-    cardManifest: vi.fn(),
   };
   return session;
 }

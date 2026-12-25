@@ -5,7 +5,7 @@ import type { MobileShellTab } from '@daoyuan/ui/mobile-shell';
 
 import type { NavIconName } from './NavIcon';
 
-/** A section destination in the desktop menu and the mobile drawer. */
+/** A section destination in the desktop menu. */
 export type WorkshopShellNavigationItem = Readonly<{
   href: Route;
   icon: NavIconName;
@@ -27,8 +27,6 @@ export type WorkshopShellNavigation = Readonly<{
   tabs: readonly MobileShellTab[];
   /** Mobile title of the active section. */
   title: string;
-  /** Mobile header shortcut; omitted while its section is active. */
-  shortcut?: Readonly<{ href: Route; label: string }>;
   /** The route lists the directory, whose sidebar the header can collapse. */
   directory: boolean;
   /** The route is a full-height workspace. */

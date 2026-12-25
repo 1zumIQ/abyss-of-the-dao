@@ -39,7 +39,6 @@ function renderCover(
     releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
     retry: vi.fn(),
     copyPinnedBytesForPreview: vi.fn(),
-    cardManifest: vi.fn(),
   };
   return renderHook(() => usePackageCover(id, initialCover), {
     wrapper: ({ children }: Readonly<{ children: ReactNode }>) => (

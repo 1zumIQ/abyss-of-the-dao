@@ -10,13 +10,13 @@ import {
 import { createWorkshopTavernBridgeClient } from '@daoyuan/previewer/workshop/client/tavern-bridge';
 import { useSafeAreaOwner } from '@daoyuan/workshop-client/shell/use-embed-mode';
 import {
-  WorkshopBottomDrawerContent,
-  WorkshopBottomDrawerTitle,
-  WorkshopBottomDrawerDescription,
-  WorkshopOverlayHeader,
-  WorkshopOverlayBody,
-} from '@daoyuan/workshop-client/shell/WorkshopOverlay';
-import { Drawer, DrawerTrigger } from '@daoyuan/ui/drawer';
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from '@daoyuan/ui/drawer';
 
 // Only the remote application boundary is replaced. Connection, dismissal,
 // mobile chrome and its geometry use the same implementations as Workshop.
@@ -86,18 +86,20 @@ function ViewportClient() {
             <DrawerTrigger asChild>
               <button type="button" className="verdictBar" aria-label="Open checks and adjustments">Checks and adjustments</button>
             </DrawerTrigger>
-            <WorkshopBottomDrawerContent aria-label="Checks and adjustments" closeLabel="Close checks and adjustments">
-              <WorkshopOverlayHeader>
-                <WorkshopBottomDrawerTitle>Checks and adjustments</WorkshopBottomDrawerTitle>
-                <WorkshopBottomDrawerDescription>View configuration check results.</WorkshopBottomDrawerDescription>
-              </WorkshopOverlayHeader>
-              <WorkshopOverlayBody>
+            {/* The geometry of the shared FilterSheet, whose close button takes no name of its own. */}
+            <DrawerContent className="c-filter-sheet" overlayClassName="c-filter-sheet__overlay"
+              aria-label="Checks and adjustments" closeLabel="Close checks and adjustments">
+              <DrawerHeader className="c-filter-sheet__header">
+                <DrawerTitle>Checks and adjustments</DrawerTitle>
+                <DrawerDescription>View configuration check results.</DrawerDescription>
+              </DrawerHeader>
+              <div className="c-filter-sheet__body c-scroll-region" data-vaul-no-drag>
                 <label>Check notes<input aria-label="Check notes" /></label>
                 <ContentRows />
                 <button type="button" onClick={() => setAction('Final drawer action completed')}>Final drawer action</button>
                 <p aria-live="polite">{action}</p>
-              </WorkshopOverlayBody>
-            </WorkshopBottomDrawerContent>
+              </div>
+            </DrawerContent>
           </Drawer>
         </main>
       </MobileShell>

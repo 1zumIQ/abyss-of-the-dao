@@ -2,8 +2,6 @@ import 'server-only';
 
 import { reviewableWorkshopPackageTypes, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
-  listReviewDecisionsQuerySchemaV1,
-  listReviewQueueQuerySchemaV1,
   reviewSubmissionEntryRawTransportSchemaV3,
   reviewSubmissionSectionTransportSchemaV3,
   WorkshopReviewError,
@@ -228,9 +226,8 @@ export function createWorkshopReviewReadOperations<Transaction>(
   });
 
   return Object.freeze({
-    listQueue(actor, transaction, rawQuery) {
+    listQueue(actor, transaction, query) {
       return runPromise(Effect.gen(function* () {
-        const query = listReviewQueueQuerySchemaV1.parse(rawQuery);
         const allowedPackageTypes = reviewableWorkshopPackageTypes(actor);
         if (allowedPackageTypes.length === 0) {
           throw reviewFailure('REVIEW_FORBIDDEN');
@@ -250,9 +247,8 @@ export function createWorkshopReviewReadOperations<Transaction>(
       }));
     },
 
-    listDecisions(actor, transaction, rawQuery) {
+    listDecisions(actor, transaction, query) {
       return runPromise(Effect.gen(function* () {
-        const query = listReviewDecisionsQuerySchemaV1.parse(rawQuery);
         const allowedPackageTypes = reviewableWorkshopPackageTypes(actor);
         if (allowedPackageTypes.length === 0) {
           throw reviewFailure('REVIEW_FORBIDDEN');

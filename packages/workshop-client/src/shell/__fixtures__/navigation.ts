@@ -67,7 +67,6 @@ export function workshopShellTestNavigation(
       : authoring ? 'Creation center'
         : administration ? 'Administration'
           : 'Public directory',
-    ...(authoring ? {} : { shortcut: { href: '/workshop/dashboard' as Route, label: 'Creation center' } }),
     directory: pathname === '/workshop' || pathname.startsWith('/workshop/publishers/'),
     workspace: false,
   };

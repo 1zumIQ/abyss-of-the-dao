@@ -10,9 +10,11 @@ import { MobileShellDock, MobileShellDockAction } from '@daoyuan/ui/mobile-shell
 import {
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
+} from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import {
   WorkshopSideDrawerContent,
   WorkshopSideDrawerTitle,
-} from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+} from '@daoyuan/workshop-client/shell/WorkshopSideDrawer';
 import { SideDrawer, SideDrawerTrigger } from '@daoyuan/ui/side-drawer';
 
 export function ReviewWorkspace({

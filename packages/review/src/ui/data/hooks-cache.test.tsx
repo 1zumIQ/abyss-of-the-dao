@@ -10,11 +10,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
   ReviewSubmissionDetailTransport,
+  ReviewSubmissionDiffTransport,
+  ReviewSubmissionEntryRawTransport,
   ReviewSubmissionSectionTransport,
 } from '@daoyuan/review/domain';
 import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
 
-import { useReviewSubmission, useReviewSubmissionSection } from './hooks';
+import {
+  useReviewSubmission,
+  useReviewSubmissionDiff,
+  useReviewSubmissionEntry,
+  useReviewSubmissionEntryReader,
+  useReviewSubmissionSection,
+} from './hooks';
 import { useReviewSectionPage } from './use-review-section-page';
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
@@ -88,18 +96,58 @@ const sections: Readonly<Record<string, ReviewSubmissionSectionTransport>> = {
   'section=entries&offset=40': entriesPage(41, null),
 };
 
+const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a09';
+const entryPath = `${detailPath}/entries/${entryId}`;
+const diffPath = `${detailPath}/diff`;
+const addedEntry = {
+  entryId, contentVersion: 2, type: 'worldbook', operation: 'add', content: { content: 'Snow.' },
+} satisfies ReviewSubmissionEntryRawTransport;
+const replacementWithoutOriginal = {
+  entryId,
+  contentVersion: 4,
+  type: 'worldbook',
+  operation: 'replace',
+  target: { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow_field' },
+  patch: [{ op: 'replace', path: '/worldbook/content', value: 'Snow.' }],
+  effect: { status: 'original-unavailable' },
+} satisfies ReviewSubmissionEntryRawTransport;
+const nothingCut = { totalCount: 0, visibleCount: 0, truncated: false } as const;
+const emptyDiff = {
+  ...detail().diff,
+  contentVersion: 2,
+  packageChanges: [],
+  relationChanges: [],
+  entryChanges: [],
+  assetChanges: [],
+  readmeChange: null,
+  styleChanges: [],
+  replacements: [],
+  sections: {
+    packageChanges: nothingCut,
+    relationChanges: nothingCut,
+    entryChanges: nothingCut,
+    entryFieldChanges: nothingCut,
+    valueChanges: nothingCut,
+    assetChanges: nothingCut,
+    styleChanges: nothingCut,
+  },
+} satisfies ReviewSubmissionDiffTransport;
+
 /**
  * The review read API as the browser reaches it. Each detail read takes the
  * next queued detail; the last one repeats.
  */
 function createReviewApi(...details: ReviewSubmissionDetailTransport[]) {
   const requests: string[] = [];
+  let entry: ReviewSubmissionEntryRawTransport = addedEntry;
   const fetchStub = vi.fn(async (input: RequestInfo | URL) => {
     const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const url = new URL(href, window.location.origin);
     requests.push(`${url.pathname}${url.search}`);
     const body = url.pathname === detailPath
       ? { schemaVersion: 4, data: details.length > 1 ? details.shift() : details[0] }
+      : url.pathname === entryPath ? { schemaVersion: 3, data: entry }
+      : url.pathname === diffPath ? { schemaVersion: 2, data: emptyDiff }
       : { schemaVersion: 3, data: sections[url.search.slice(1)] };
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
   });
@@ -107,6 +155,8 @@ function createReviewApi(...details: ReviewSubmissionDetailTransport[]) {
   return {
     detailReads: () => requests.filter((path) => path.split('?')[0] === detailPath),
     sectionReads: () => requests.filter((path) => path.startsWith(sectionPath)),
+    readsOf: (path: string) => requests.filter((request) => request === path).length,
+    serveEntry(next: ReviewSubmissionEntryRawTransport) { entry = next; },
   };
 }
 
@@ -177,6 +227,91 @@ describe('useReviewSubmissionSection', () => {
     await act(async () => { await view.result.current.mutate(); });
 
     expect(api.sectionReads()).toEqual([`${sectionPath}?section=package`, `${sectionPath}?section=package`]);
+  });
+});
+
+describe('frozen submission entries and diffs', () => {
+  /** Opens the entry as the modal does: a mounted hook that then gets a target. */
+  function entryModal(wrapper: Wrapper) {
+    const view = renderHook(
+      ({ target }: Readonly<{ target: string | null }>) => useReviewSubmissionEntry(submissionId, target),
+      { wrapper, initialProps: { target: null as string | null } },
+    );
+    return {
+      async open() {
+        view.rerender({ target: entryId });
+        await waitFor(() => expect(view.result.current.data?.entryId).toBe(entryId));
+        await waitFor(() => expect(view.result.current.isValidating).toBe(false));
+      },
+      close() { view.rerender({ target: null }); },
+    };
+  }
+
+  /** The page regains focus and its connection, then answers one later read. */
+  async function returnToPage(wrapper: Wrapper) {
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+      window.dispatchEvent(new Event('online'));
+    });
+    (await showSection(wrapper, { kind: 'readme' })).unmount();
+  }
+
+  it('reads an entry once across focus and reopening', async () => {
+    const api = createReviewApi(detail());
+    const wrapper = createWrapper(new Map());
+    const modal = entryModal(wrapper);
+    await modal.open();
+
+    await returnToPage(wrapper);
+    modal.close();
+    await modal.open();
+    await returnToPage(wrapper);
+
+    expect(api.readsOf(entryPath)).toBe(1);
+  });
+
+  it('reads a diff once across focus and reopening', async () => {
+    const api = createReviewApi(detail());
+    const wrapper = createWrapper(new Map());
+    const view = renderHook(
+      ({ enabled }: Readonly<{ enabled: boolean }>) => useReviewSubmissionDiff(submissionId, enabled),
+      { wrapper, initialProps: { enabled: true } },
+    );
+    await waitFor(() => expect(view.result.current.data).toBeDefined());
+
+    await returnToPage(wrapper);
+    view.rerender({ enabled: false });
+    view.rerender({ enabled: true });
+    await returnToPage(wrapper);
+
+    expect(api.readsOf(diffPath)).toBe(1);
+  });
+
+  it('asks again once per opening for an original that was unavailable', async () => {
+    const api = createReviewApi(detail());
+    api.serveEntry(replacementWithoutOriginal);
+    const wrapper = createWrapper(new Map());
+    const modal = entryModal(wrapper);
+    await modal.open();
+    expect(api.readsOf(entryPath)).toBe(1);
+
+    modal.close();
+    await modal.open();
+    await returnToPage(wrapper);
+
+    expect(api.readsOf(entryPath)).toBe(2);
+  });
+
+  it('opens a script whose source was read for its comments without another request', async () => {
+    const api = createReviewApi(detail());
+    const wrapper = createWrapper(new Map());
+    const reader = renderHook(() => useReviewSubmissionEntryReader(submissionId), { wrapper });
+    await act(async () => { expect(await reader.result.current(entryId)).toEqual(addedEntry); });
+
+    await entryModal(wrapper).open();
+    await returnToPage(wrapper);
+
+    expect(api.readsOf(entryPath)).toBe(1);
   });
 });
 
