@@ -1,5 +1,7 @@
 import { WANDERER } from '@daoyuan/world-map/atlas';
 import { LAND_NAMES, markOf } from '../art/sites';
+import { markedness } from '../life/atmosphere';
+import { smooth } from '../life/living';
 import type { View } from '../render/look';
 import type { Camera } from './camera';
 import { MARK, meets, nameOffset, placeNames, type Box, type Size } from './labels';
@@ -29,14 +31,16 @@ const ACTIVE = '[aria-pressed="true"], [data-pointed], :focus-visible';
 const between = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
 export type Names = Readonly<{
-  /** Keeps every name and mark where the camera shows its spot. */
-  place(now: number, clock: number, movedAt: number): void;
+  /** Keeps every name and mark where the camera shows its spot. Only over a painting, which has lights, do the marks step back from afar. */
+  place(now: number, clock: number, movedAt: number, painted: boolean): void;
   /** Measures the names anew: the stage, or what lies over it, has changed. */
   arrange(overlays: Overlays): void;
   /** Shows the name of what the reader points at, be it in the picture, and lets go of the last. */
   point(id: string | null): void;
   /** Whether the view is far enough away for the lands to be named, which outgrow the stage when it comes closer. */
   readonly far: boolean;
+  /** The places whose marks stay when the others step back for the lights: the chosen ones. */
+  readonly marked: readonly string[];
 }>;
 
 /**
@@ -67,6 +71,9 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
   let leastShrink = 1;
   let slots = new Map<string, number | null>();
   let [placedAt, close] = [0, false];
+  /** How far the marks have come out of the lights. */
+  let nearness: number | undefined;
+  let chosen: readonly string[] = [];
   /** The view that everything was last placed in. */
   let placedIn: View | null = null;
   let pointed: HTMLElement | undefined;
@@ -134,13 +141,19 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
   }
 
   return {
-    place(now, clock, movedAt) {
+    place(now, clock, movedAt, painted) {
       // In a view that rests the names are only looked at now and then: a page whose elements stay is not laid out again.
       if (camera.view === placedIn && now - placedAt < LABELS_EVERY_MS) {
         if (drifting && !drifting.element.hasAttribute('data-away')) follow(drifting, clock);
         return;
       }
       placedIn = camera.view;
+      const near = painted ? markedness(camera.view.scale) : 1;
+      if (near !== nearness) {
+        nearness = near;
+        stage.toggleAttribute('data-lights', near < 0);
+        stage.style.setProperty('--grown', String(smooth(near)));
+      }
       if ((camera.view.scale > CLOSE_FROM) !== close) {
         close = !close;
         stage.toggleAttribute('data-close', close);
@@ -151,6 +164,7 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
       const seen = moveMarks(clock);
       if (now - placedAt < LABELS_EVERY_MS) return;
       placedAt = now;
+      chosen = marks.filter(({ element }) => isChosen(element)).map(({ id }) => id);
       // The chosen place comes first, then those where most of the characters live.
       const weight = ({ element }: typeof seen[number]) => (isChosen(element) ? Infinity : Number(element.dataset.people));
       const marked = seen.sort((a, b) => weight(b) - weight(a) || 0).map(({ element, ...mark }) => ({ ...mark, always: element.matches(ACTIVE) }));
@@ -183,5 +197,6 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
       placedAt = 0;
     },
     get far() { return opacityOfLands() > LEAST_OPACITY; },
+    get marked() { return chosen; },
   };
 }

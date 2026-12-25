@@ -70,7 +70,10 @@
 .c-world-map__mark { z-index: 10; width: 1rem; height: 1rem; margin: -0.5rem 0 0 -0.5rem; transition: opacity 320ms var(--ease-out), visibility 320ms; }
 .c-world-map__mark[data-away] { opacity: 0; }
 .c-world-map__mark[data-nameless] { z-index: 5; }
-.c-world-map__mark::before { content: ''; position: absolute; top: calc(50% - 4.5px); left: calc(50% - 4.5px); width: 9px; height: 9px; rotate: 45deg; background: #f0e3bf; box-shadow: 0 0 0 1.5px #0a0f17, 1px 1px 5px 1px rgb(0 0 0 / 0.6); transition: scale 320ms var(--ease-spring), opacity 320ms var(--ease-out), background-color 160ms var(--ease-out); }
+.c-world-map__mark::before { content: ''; position: absolute; top: calc(50% - 4.5px); left: calc(50% - 4.5px); width: 9px; height: 9px; rotate: 45deg; background: #f0e3bf; box-shadow: 0 0 0 1.5px #0a0f17, 1px 1px 5px 1px rgb(0 0 0 / 0.6); scale: calc(0.45 + 0.55 * var(--grown)); transition: scale 320ms var(--ease-spring), opacity 320ms var(--ease-out), background-color 160ms var(--ease-out); }
+/* From afar the painting has a light for each place, and only the chosen one keeps its mark. Coming closer, the light draws together
+   into a point, out of which the mark grows (`--grown`). */
+.c-world-map__stage[data-lights] .c-world-map__mark:not([aria-pressed='true'])::before { visibility: hidden; }
 /* A hollow mark stands where the painting puts a place, not where the lore does. */
 .c-world-map__mark[data-unrecorded]:not([aria-pressed='true'])::before { border: 1.5px solid #f0e3bf; background: #0b0f18; }
 /* A place without room for its name is a quiet point, and grows into its mark once the map is close enough. */

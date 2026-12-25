@@ -7,7 +7,7 @@ import type { Graphics } from '../render/device';
 import { createPainting, type Painting } from '../render/painting';
 import { groundOf, type View } from '../render/look';
 import { around, boundsOf, landAt, paintedAt } from './bounds';
-import { createCamera, HEAVEN, sameSize, WORLD, type Margins } from './camera';
+import { createCamera, HEAVEN, sameSize, WORLD, type Mount } from './camera';
 import { listenToGestures } from './gestures';
 import type { Size } from './labels';
 import { createNames } from './names';
@@ -28,10 +28,12 @@ const [TOLD, TOLD_SHARE] = [650, 0.45];
 const [BESIDE, TOLD_HEIGHT] = [0.65, 0.65];
 /** A stage up to this wide, in CSS pixels, has no room to spare beside its tools. */
 const NARROW = 720;
+/** The closest a minimap comes, in CSS pixels per 亿里: about where a place fills it. What lies in a place is for the full screen. */
+const MINIMAP_CLOSEST = 1.28;
 
-/** The edges of a stage that its tools and inscription lie over. */
-function marginsOf({ mini, tale }: Overlays, { width, height }: Size): Margins {
-  if (mini) return { left: 0, right: TOOLS.mini, bottom: 0 };
+/** How a stage holds the picture between its tools and its inscription. */
+function mountOf({ mini, tale }: Overlays, { width, height }: Size): Mount {
+  if (mini) return { left: 0, right: TOOLS.mini, bottom: 0, closest: MINIMAP_CLOSEST };
   if (!tale) return { left: 0, right: width > NARROW ? TOOLS.full : 0, bottom: 0 };
   if (tale.x + tale.width / 2 > width * BESIDE) return { left: 0, right: 0, bottom: Math.min(height - tale.y + tale.height / 2, height * TOLD_HEIGHT) };
   return { left: Math.min(TOLD, width * TOLD_SHARE), right: TOOLS.told, bottom: 0 };
@@ -122,11 +124,11 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
   const arrange = () => {
     const now = sizeOf(stage);
     if (now.width === 0 || now.height === 0) return;
-    const { size, margins } = atRest(stage.parentElement, () => {
+    const { size, mount } = atRest(stage.parentElement, () => {
       const rest = sizeOf(stage);
-      return { size: rest, margins: marginsOf(overlaysOf(stage), rest) };
+      return { size: rest, mount: mountOf(overlaysOf(stage), rest) };
     });
-    camera.resize(size, margins, now);
+    camera.resize(size, mount, now);
     if (camera.growing) prepare();
     names.arrange(overlaysOf(stage));
   };
@@ -162,7 +164,7 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
     pan = [pan[0] - (view.east - before.east) * view.scale, pan[1] - (view.north - before.north) * view.scale];
     const { room } = camera;
     if (!sheet || !fits(sheet, room)) sheet = sizeCanvas(room);
-    const shown = painting === null || painting?.draw(viewOnSheet(sheet), { now, seconds, clock, pan, pointed, passing: camera.flying }) === true;
+    const shown = painting === null || painting?.draw(viewOnSheet(sheet), { now, seconds, clock, pan, pointed, marked: names.marked, passing: camera.flying }) === true;
     if (view !== before && !following) movedAt = now;
     drawn = view;
     const { bound, boundSize } = camera;
@@ -170,7 +172,7 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
       reported = bound;
       onSight({ nearness: camera.nearness, ground: groundOf(bound, boundSize) });
     }
-    names.place(now, clock, movedAt);
+    names.place(now, clock, movedAt, painting !== null);
     if (view !== traced) {
       traced = view;
       const [west, south, east, north] = groundOf(view, size);
@@ -190,7 +192,7 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
 
   // It begins at the size of what opened it.
   const opening = sizeOf(stage);
-  if (opening.width > 0 && opening.height > 0) camera.resize(opening, marginsOf(overlaysOf(stage), opening));
+  if (opening.width > 0 && opening.height > 0) camera.resize(opening, mountOf(overlaysOf(stage), opening));
   arrange();
   frame = requestAnimationFrame(paint);
   life.defer(() => { cancelAnimationFrame(frame); });

@@ -31,6 +31,8 @@ export type Moment = Readonly<{
   pan: readonly [x: number, y: number];
   /** The place or immortal domain that the reader points at and can choose. */
   pointed: string | null;
+  /** The places that keep their mark where all others are lights. */
+  marked: readonly string[];
   /** Whether the camera is on a flight, and what it shows is only passed by. */
   passing: boolean;
 }>;

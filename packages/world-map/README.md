@@ -133,8 +133,15 @@ passes, and all that its end needs. 天机阁 is loaded only while it drifts thr
 those that are out of view as long as all together fit a budget of graphics memory, counted in bytes.
 `stage/labels.ts` names a place only where its name stands right beside it with air around it, the places with the
 most characters first. The others are small points, which name themselves under the pointer and grow into marks as
-the reader comes closer. The minimap shows no places until then, but for the one the reader points at. Without any
-graphics the names and marks still work, on a dark ground. While the map goes from one size to another, `stage/camera.ts` moves the picture exactly as far as its
+the reader comes closer. The minimap names no places until then, but for the chosen one and the one the reader points at. Without any
+graphics the names and marks still work, on a dark ground.
+
+**A place is either a light or a mark, never both**: on top of its light a mark looks as if it had a coloured shadow. From afar the painting
+has a light for each place, to find it by. Coming closer, the light draws together into a point and the mark grows out of it.
+`markedness` in `life/atmosphere.ts` says when, for `render/scene-lights.ts` as for `stage/names.ts`. The chosen place keeps its mark at every
+distance, and has no light. The minimap stops about where a place fills it (`MINIMAP_CLOSEST` in `stage/scene.ts`); the closer levels are for the full screen.
+
+While the map goes from one size to another, `stage/camera.ts` moves the picture exactly as far as its
 frame has come, to the same ground at the new size; `stage/overlays.ts` looks ahead at the layout it will have by then.
 The artwork loads when a reader opens the map, tile by tile. Each tile is compressed on its own, so its tone never quite meets its
 neighbour's. It therefore shows 12 pixels beyond its square, where the two hand over to each other,

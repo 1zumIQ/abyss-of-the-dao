@@ -1,10 +1,10 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { SHEETS } from '../art/index';
-import { EFFECTS } from '../life/atmosphere';
-import { chance } from '../life/living';
+import { BEACONS, EFFECTS, markedness } from '../life/atmosphere';
+import { chance, smooth, wander } from '../life/living';
 import { flashesAt } from '../life/storm';
 import { EFFECT, MOST_EFFECTS, MOST_FLASHES, MOST_RESTING } from './contract';
-import { touches, type Look } from './look';
+import { touches, type Frame, type Look } from './look';
 
 /** Boats that lie still or give but a little with the water, by their middle and half their length: rings run out from them. */
 const RESTING = SHEETS.flatMap(({ pieces }) => pieces)
@@ -12,6 +12,8 @@ const RESTING = SHEETS.flatMap(({ pieces }) => pieces)
   .map(({ hinge, end }) => ({ at: hinge, half: Math.hypot(end[0] - hinge[0], end[1] - hinge[1]) }));
 /** Pixels of a CSS pixel below which the light of a place is too small to play. */
 const LEAST_EFFECT = 9;
+/** How wide the light of a place still is, in CSS pixels, just before its mark takes over: as wide as the point that the mark begins as. */
+const LEAST_BEACON = 9;
 
 /** Lists of numbers laid one after the other in a list of a fixed length; what is left stays nothing. */
 function packed(rows: readonly (readonly number[])[], length: number): Float32Array {
@@ -45,4 +47,17 @@ export function flashesIn({ view, width, height, scale, on }: Look, clock: numbe
     flash: packed(flashes.map(({ at, radius, brightness }) => [...on(at), radius * scale, brightness]), MOST_FLASHES * 4),
     flashHue: packed(flashes.map(({ hue }) => [...hue, 0]), MOST_FLASHES * 4),
   };
+}
+
+/** The lights of the places seen from afar, as rows of a `beacon`. Where a mark stands there is none. `drawn` says how far the pointer has drawn a light out, from 0 to 1. */
+export function beaconsIn({ look: { view, ratio, level, on }, clock, marked }: Pick<Frame, 'look' | 'clock' | 'marked'>, drawn: (id: string) => number): number[] {
+  const near = markedness(view.scale);
+  if (near >= 0) return [];
+  return BEACONS.flatMap(({ id, at, hue }, index) => {
+    if (marked.includes(id)) return [];
+    const [awake, breath] = [smooth(drawn(id)), wander(clock / (2.4 + 2.2 * chance(index, 82)), index)];
+    // Seen from farther away the places stand closer together, and their lights are smaller.
+    const whole = (34 + 10 * chance(index, 81)) * (1 + 0.9 * smooth(level / 3)) * (1 + 0.45 * awake);
+    return [...on(at), (LEAST_BEACON + (whole - LEAST_BEACON) * smooth(-near)) * ratio, breath + (1 - breath) * awake, ...hue];
+  });
 }

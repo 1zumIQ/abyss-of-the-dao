@@ -2,8 +2,8 @@ import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { WANDERER } from '@daoyuan/world-map/atlas';
 import { EFFECTS_PICTURE, SEA_PICTURE, TILE_OVERLAP, TILE_PIXELS, unhidden, WANDERER_PICTURE, type Picture } from '../art/index';
 import { wandererAt, wandererWidth } from '../art/sites';
-import { BEACONS, LAYERS } from '../life/atmosphere';
-import { chance, smooth, wander } from '../life/living';
+import { LAYERS } from '../life/atmosphere';
+import { smooth } from '../life/living';
 import { MOST_COVERS, WINDOW_EDGE } from './contract';
 import { contentsOf, FADE_FROM, MOVING_FROM, picturesIn, widthFor, type Contents } from './contents';
 import { createCutouts } from './cutouts';
@@ -14,7 +14,7 @@ import { QUAD, WHOLE } from './meshes';
 import { noise } from './noise';
 import { createPictures } from './pictures';
 import { createRecorder, type Draw } from './recorder';
-import { boatsIn, flashesIn, placesIn } from './scene-lights';
+import { beaconsIn, boatsIn, flashesIn, placesIn } from './scene-lights';
 import { createSpotlight } from './spotlight';
 
 /** The pictures every view needs. */
@@ -132,14 +132,9 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
     });
   }
 
-  function paintBeacons(draw: Draw, { look: { ratio, level, on }, clock }: Frame) {
-    const amount = 1 - smooth((level - 2.4) / 1.7);
-    if (amount === 0) return;
-    const rows = BEACONS.flatMap(({ at, hue }, index) => [
-      // Seen from farther away the places stand closer together, and their stars are smaller.
-      ...on(at), (34 + 10 * chance(index, 81)) * (1 + 0.9 * smooth(level / 3)) * ratio, wander(clock / (2.4 + 2.2 * chance(index, 82)), index), ...hue,
-    ]);
-    draw({ pipeline: 'beacon', mesh: stars, stream: Float32Array.from(rows), numbers: { amount }, textures: around });
+  function paintBeacons(draw: Draw, frame: Frame) {
+    const rows = beaconsIn(frame, spotlight.on);
+    if (rows.length > 0) draw({ pipeline: 'beacon', mesh: stars, stream: Float32Array.from(rows), numbers: {}, textures: around });
   }
 
   /** How fast the camera zooms, from 0 to 1, a little after it does. */

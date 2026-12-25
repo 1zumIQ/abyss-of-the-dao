@@ -73,7 +73,7 @@ ${WRITTEN}
 }
 `;
 
-/** The star of a place seen from afar, before its painting is large enough to speak for itself. */
+/** The light of a place seen from afar, before its painting is large enough to speak for itself. */
 export const BEACON = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) hue: vec3f, @location(2) @interpolate(flat) size: f32, @location(3) @interpolate(flat) breath: f32 }
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) star: vec4f, @location(2) hue: vec3f) -> Between {
@@ -85,9 +85,9 @@ export const GLOW = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let q = abs(in.at - .5) * in.size / frame.ratio;
   let r = length(q); let wide = in.size / frame.ratio; let heart = exp(-r * r / 3.4); let full = .5 + .5 * in.breath;
-  // Its rays reach out from under the mark that stands on it, and draw breath with it.
+  // Its rays and its air draw breath with it, and draw in with its size until only the heart is left.
   let rays = exp(-q.x * q.x * 1.3 - q.y / (.19 * wide * full)) + .8 * exp(-q.y * q.y * 1.3 - q.x / (.16 * wide * full)); let halo = .60 * full * exp(-r * r / (1.4 * wide)) + .12 * exp(-r / (.13 * wide));
-  let light = min(heart + rays * full + halo, 1.) * smoothstep(.5, .25, r / wide) * its.amount;
+  let light = min(heart + rays * full + halo, 1.) * smoothstep(.5, .25, r / wide);
   // Its air and its rays have the place's own colour, only deeper, and its heart is almost white. It covers what it outshines, so that it is a star on snow as well.
   return vec4f(mix(pow(in.hue, vec3f(1.8)), vec3f(1.), clamp(heart * .85 + rays * .7 * exp(-r / 9.), 0., .9)) * light, light * .85);
 }

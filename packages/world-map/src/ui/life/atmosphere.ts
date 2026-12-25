@@ -53,11 +53,18 @@ export const PLACE_MOTES: Readonly<Record<string, Motes>> = {
   juntian: lights([1, 0.88, 0.55], 90), qinghua: lights([0.75, 1, 0.6], 90), yanji: embers([1, 0.55, 0.16]), taibai: lights([0.88, 0.93, 1], 60), xuanming: wisps([0.25, 0.8, 1]), yaochi: petals([1, 0.88, 0.93], [0.93, 0.6, 0.74]),
 };
 
-/** The star under the mark of each place, by which it is found from afar. */
-export const BEACONS: readonly Readonly<{ at: Point; hue: Hue }>[] = Object.entries(PLACE_MOTES).flatMap(([id, { hue }]) => {
+/** The light of each place, by which it is found from afar. */
+export const BEACONS: readonly Readonly<{ id: string; at: Point; hue: Hue }>[] = Object.entries(PLACE_MOTES).flatMap(([id, { hue }]) => {
   const at = markOf(id);
-  return at ? [{ at, hue }] : [];
+  return at ? [{ id, at, hue }] : [];
 });
+/** CSS pixels per 亿里 from which a place has a mark instead of its light: the places then stand far enough apart to be clicked. */
+const MARKED_FROM = 0.26;
+/**
+ * How far a view is from there, from -1 to 1 over half a doubling of the zoom. Below 0 every place is a light, which draws together
+ * into a point; from 0 on it is a mark, which grows out of that point. The painting and the names both go by this, so no place ever shows both.
+ */
+export const markedness = (scale: number) => Math.min(1, Math.max(-1, Math.log2(scale / MARKED_FROM) * 4));
 
 /** A spot so many 亿里 from the middle of a place. */
 const off = (id: string, east = 0, north = 0): Point => [SITES[id].view[0] + east, SITES[id].view[1] + north];

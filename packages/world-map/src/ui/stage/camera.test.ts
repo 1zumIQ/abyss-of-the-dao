@@ -150,6 +150,52 @@ describe('createCamera', () => {
       expect(camera.view.scale).toBeCloseTo(scale, 6);
     });
 
+    describe('from a stage that may not come so close', () => {
+      const HELD = { ...BESIDE_TOOLS, closest: 1.28 };
+      const [FREE, SHARE] = [{ left: 0, right: 0, bottom: 0 }, FULL.height / MINI.height];
+      const held = () => {
+        const camera = createCamera(2);
+        camera.resize(MINI, HELD);
+        return camera;
+      };
+
+      it.each<[string, (camera: ReturnType<typeof held>) => void]>([
+        ['a wheel', (camera) => { camera.zoom(1000, undefined, undefined, false); }],
+        ['its slider', (camera) => { camera.approach(1); }],
+        ['a visit', (camera) => { camera.flyTo([-60, -300, 40, -200], 0); }],
+      ])('stops there when %s brings it closer', (_, bring) => {
+        const camera = held();
+        camera.flyTo([-300, -540, 280, 40], 0);
+        expect(camera.nearness).toBeLessThan(1);
+        bring(camera);
+        expect(camera.view.scale).toBeCloseTo(HELD.closest, 6);
+        expect(camera.nearness).toBeCloseTo(1, 6);
+      });
+
+      it('grows with the stage beyond that', () => {
+        const camera = held();
+        camera.flyTo(CAPITAL, 0);
+        camera.zoom(1000, undefined, undefined, false);
+        camera.resize(FULL, { ...FREE, right: 48 * SHARE }, MINI);
+        camera.grow(FULL);
+        expect(camera.view.scale).toBeCloseTo(HELD.closest * SHARE, 6);
+      });
+
+      it('gives a larger stage its own closeness back', () => {
+        const camera = at(FULL.width, FULL.height);
+        camera.flyTo(CAPITAL, 0);
+        camera.zoom(1000, undefined, undefined, false);
+        const close = camera.view;
+        camera.resize(MINI, HELD, FULL);
+        camera.grow(MINI);
+        expect(camera.view.scale).toBeCloseTo(HELD.closest, 6);
+        camera.resize(FULL, FREE, MINI);
+        camera.grow(FULL);
+        expect(camera.view.scale).toBeCloseTo(close.scale, 6);
+        expect(camera.view.east).toBeCloseTo(close.east, 6);
+      });
+    });
+
     it('goes on from where it is when it is sent back halfway', () => {
       const camera = mini();
       camera.flyTo(CAPITAL, 0);
