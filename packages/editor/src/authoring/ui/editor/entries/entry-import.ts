@@ -1,8 +1,6 @@
 'use client';
 import { isWorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
-import type {
-  TavernJsonImportModeV1,
-} from '@daoyuan/editor/domain/tavern-json-import';
+import type { TavernJsonImportModeV1 } from '@daoyuan/editor/domain/entry-mutations';
 import type { EditorImportCandidate } from '@daoyuan/editor/domain/kinds';
 import * as Effect from 'effect/Effect';
 import { fork, runPromise } from '@daoyuan/effect-kit/run';

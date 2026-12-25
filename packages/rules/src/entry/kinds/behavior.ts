@@ -61,7 +61,6 @@ export type RulesEntryKind<Kind extends WorkshopEntryKind> = Readonly<{
   }>;
   nameFindings?(entry: RulesDraftEntry<Kind>): readonly AuthoringEntryFinding[];
   authoringFindings?(entry: RulesDraftEntry<Kind>): readonly AuthoringEntryFinding[];
-  codeFindings?(entry: RulesDraftEntry<Kind>): readonly AuthoringEntryFinding[];
   recursionFindings?(entry: RulesDraftEntry<Kind>): readonly AuthoringEntryFinding[];
   /**
    * The addition the content rules judge for a replacement's patched result

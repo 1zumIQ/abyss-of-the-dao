@@ -2,11 +2,8 @@
 import { createWebMcpTool, type WebMcpTool } from '@daoyuan/webmcp/registration';
 import * as z from 'zod';
 
-import {
-  parseTavernJsonImport,
-  tavernJsonImportModeSchemaV1,
-} from '@daoyuan/editor/domain/tavern-json-import';
-import { draftEntryMetadataNameSchema } from '@daoyuan/editor/domain/entry-mutations';
+import { parseTavernJsonImport } from '@daoyuan/editor/domain/tavern-json-import';
+import { draftEntryMetadataNameSchema, tavernJsonImportModeSchemaV1 } from '@daoyuan/editor/domain/entry-mutations';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,

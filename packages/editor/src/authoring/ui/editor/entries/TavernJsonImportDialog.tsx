@@ -16,9 +16,9 @@ import { useRef, useState, type DragEvent } from 'react';
 import {
   parseTavernJsonImport,
   type TavernJsonImportExistingEntry,
-  type TavernJsonImportModeV1,
   type TavernJsonImportPreview,
 } from '@daoyuan/editor/domain/tavern-json-import';
+import type { TavernJsonImportModeV1 } from '@daoyuan/editor/domain/entry-mutations';
 import type { EditorImportCandidate } from '@daoyuan/editor/domain/kinds';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { presentFindingCode } from '@daoyuan/rules/findings/presentation';

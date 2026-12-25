@@ -5,12 +5,10 @@ import {
 import {
   createdDraftEntrySchemaV1,
   WorkshopAuthoringEntryCommandSchemaVersion,
+  type TavernJsonImportModeV1,
 } from '@daoyuan/editor/domain/entry-mutations';
 import type { EntryContentCreateAttachmentV1 } from '@daoyuan/domain/assets/entry-content';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
-import {
-  type TavernJsonImportModeV1,
-} from '@daoyuan/editor/domain/tavern-json-import';
 import type { EditorImportCandidate } from '@daoyuan/editor/domain/kinds';
 import {
   workshopAuthoringEntryListCodec,
