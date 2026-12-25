@@ -18,6 +18,8 @@ const modalMediaModule = path.join(appRoot, '../../packages/modal/src/media/inde
 const preferencesUi = (file: string) => source(`features/preferences/${file}`);
 const migrationModule = preferencesUi('DomainMigrationImport.tsx');
 const runtimeChromeModule = preferencesUi('RuntimeChrome.tsx');
+const characterModalModule = source('features/modal/character/CharacterModalShell.tsx');
+const workshopLorePageModule = source('features/lore/WorkshopLoreEntryPage.tsx');
 const galleryFiltersModule = source('features/gallery/use-gallery-filters.ts');
 /** The routes that share the gallery's header, catalog data or modals but are not the gallery. */
 const nonGalleryRoutes = [
@@ -89,6 +91,15 @@ export function wikiCloudflareBuildBoundaries(): Plugin {
       for (const route of nonGalleryRoutes) {
         if (findStaticClosureModule(routeEntries(route), resolveChunk, id => id.split('?', 1)[0] === galleryFiltersModule)) {
           throw new Error(`Wiki ${route} initial JS contains the gallery filter engine`);
+        }
+      }
+      // A page that renders one member of a vinext client reference group loads all of them.
+      for (const chunk of chunks) {
+        if (!Object.keys(chunk.modules).some(id => id.includes('virtual:vinext-client-reference-group-'))) continue;
+        if ([characterModalModule, workshopLorePageModule].every(module => (
+          findStaticClosureModule([chunk], resolveChunk, id => id.split('?', 1)[0] === module)
+        ))) {
+          throw new Error(`Wiki client reference group ${chunk.fileName} joins the character Modal and the Workshop Lore page`);
         }
       }
       if (!findStaticClosureModule(routeEntries('app/[locale]/migrate/page.tsx'), resolveChunk, id => id.split('?', 1)[0] === migrationModule)) {

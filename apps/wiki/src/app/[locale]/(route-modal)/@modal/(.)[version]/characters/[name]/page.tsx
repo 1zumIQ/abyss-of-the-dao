@@ -2,7 +2,7 @@ import { WORKSHOP_WIKI_PATH } from '@daoyuan/content/wiki-dataset/routes';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import * as Effect from 'effect/Effect';
-import { WorkshopEntryModal } from '@/app/composition/workshop-entry-route';
+import { WorkshopCharacterModal } from '@/app/composition/workshop-character-route';
 import { ModalCharacterPage } from '@/features/modal/character/ModalCharacterPage';
 
 /**
@@ -15,7 +15,7 @@ export default function InterceptedCharacterPage({ params }: { params: Promise<{
   return runPromise(Effect.gen(function* () {
     const { version, name } = yield* portStep(() => params);
     return yield* portStep(() => `/${version}` === WORKSHOP_WIKI_PATH
-      ? WorkshopEntryModal({ params: Promise.resolve({ entryId: name }), kind: 'character' })
+      ? WorkshopCharacterModal({ params: Promise.resolve({ entryId: name }) })
       : ModalCharacterPage({ params }));
   }));
 }

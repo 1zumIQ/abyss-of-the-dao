@@ -1,8 +1,10 @@
-import { WorkshopEntryModalContent } from '@/app/composition/workshop-entry-route';
+import { WorkshopCharacterModalContent } from '@/app/composition/workshop-character-route';
+import { WorkshopLoreEntryModalContent } from '@/app/composition/workshop-lore-entry-route';
 import { CharacterModalShell, MissingCharacterModalShell } from '@/features/modal/character/CharacterModalShell';
 import { getModalCharacterRouteData } from '@/features/modal/queries/character-projection';
 import type { ShareLandingResult } from '@/platform/sharing/landing';
 import { ShareLandingInteractionInitializer } from '@/features/modal/share-landing/ShareLandingInteractionInitializer';
+import { workshopEntryView } from '@/features/workshop-dataset/projection';
 import { wikiCatalog } from '@/platform/catalog';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -12,9 +14,13 @@ export function ShareLandingModal({ result }: { result: ShareLandingResult }) {
   return runPromise(Effect.gen(function* () {
     if (result.kind === 'entry') {
       const { modalClosePath: closeToPath, shareLanding, entry } = result;
+      const view = workshopEntryView(entry);
+      const { document } = view;
       return (
         <ShareLandingInteractionInitializer state={{ closeToPath, characterSequenceEntries: [], shareLanding }}>
-          <WorkshopEntryModalContent entry={entry} surface="default" />
+          {document.kind === 'character'
+            ? <WorkshopCharacterModalContent workshop={{ ...view, document }} surface="default" />
+            : <WorkshopLoreEntryModalContent workshop={{ ...view, document }} surface="default" />}
         </ShareLandingInteractionInitializer>
       );
     }

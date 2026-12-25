@@ -29,9 +29,9 @@ vi.mock('next/headers', () => ({
   headers: vi.fn(async () => new Headers()),
 }));
 
-vi.mock('@/app/composition/workshop-entry-route', () => ({
-  WorkshopEntryModal: async ({ params, kind }: { params: Promise<{ entryId: string }>; kind: string }) => (
-    <p>{`${kind} ${(await params).entryId}`}</p>
+vi.mock('@/app/composition/workshop-character-route', () => ({
+  WorkshopCharacterModal: async ({ params }: { params: Promise<{ entryId: string }> }) => (
+    <p>{`character ${(await params).entryId}`}</p>
   ),
 }));
 

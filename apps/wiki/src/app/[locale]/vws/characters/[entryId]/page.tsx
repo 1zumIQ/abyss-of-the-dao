@@ -1,9 +1,6 @@
 import type { Metadata } from 'next';
-import {
-  WorkshopEntryRoute,
-  workshopEntryRouteMetadata,
-  type WorkshopEntryRouteParams,
-} from '@/app/composition/workshop-entry-route';
+import { workshopEntryRouteMetadata, type WorkshopEntryRouteParams } from '@/app/composition/workshop-entry-metadata';
+import { WorkshopCharacterRoute } from '@/app/composition/workshop-character-route';
 
 // A Workshop character entry. Entries render on demand and an unknown one is a
 // stored 404. Catalog content: refreshed on catalog change, see "Page
@@ -16,5 +13,5 @@ export function generateMetadata({ params }: { params: Promise<WorkshopEntryRout
 }
 
 export default function WorkshopCharacterPage({ params }: { params: Promise<WorkshopEntryRouteParams> }) {
-  return <WorkshopEntryRoute params={params} kind="character" />;
+  return <WorkshopCharacterRoute params={params} />;
 }
