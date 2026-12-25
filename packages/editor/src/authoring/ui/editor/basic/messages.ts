@@ -1,10 +1,10 @@
 import { defineMessages } from '@daoyuan/i18n/core';
-import { messages as entryMessages } from '../entries/messages';
+import { messages as editorMessages } from '../messages';
 
 /** Messages for the basic information section. */
 export const messages = defineMessages({
   "en": {
-    ...entryMessages.en,
+    ...editorMessages.en,
     "basicinformationform.enterAThreePartVersionNumberWithoutAPrefix": "Use a three-part version without a prefix.",
     "basicinformationform.theTitleMustNotBeEmptyHaveLeadingOr": "Enter 1–{value1} characters, without leading or trailing spaces.",
     "basicinformationform.theDescriptionMustNotBeEmptyHaveLeadingOr": "Enter 1–{value1} characters, without leading or trailing spaces.",
@@ -66,7 +66,7 @@ export const messages = defineMessages({
     "packagecovercontrol.removeCover": "Remove"
   },
   "zh": {
-    ...entryMessages.zh,
+    ...editorMessages.zh,
     "basicinformationform.enterAThreePartVersionNumberWithoutAPrefix": "使用不带前缀的三段版本号。",
     "basicinformationform.theTitleMustNotBeEmptyHaveLeadingOr": "请输入 1–{value1} 个字符，首尾不含空格。",
     "basicinformationform.theDescriptionMustNotBeEmptyHaveLeadingOr": "请输入 1–{value1} 个字符，首尾不含空格。",
