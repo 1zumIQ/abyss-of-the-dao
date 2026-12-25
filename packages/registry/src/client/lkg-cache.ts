@@ -45,7 +45,7 @@ export type WorkshopRegistryCacheStorage = Readonly<{
   ): Promise<Output>;
 }>;
 
-type WorkshopRegistryLkgStoredBytes = Readonly<{
+export type WorkshopRegistryLkgStoredBytes = Readonly<{
   pointer: WorkshopRegistryLkgPointer;
   descriptorBytes: Uint8Array;
   indexBytes: Uint8Array;
