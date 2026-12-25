@@ -143,6 +143,19 @@ describe('ResourceEntryFields', () => {
     expect(await screen.findByText(t('resourceentry.replaced'))).toBeInTheDocument();
   });
 
+  it('keeps the resource and says so when the file importer could not be loaded', async () => {
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.doMock('@daoyuan/editor/domain/tavern-json-import', () => { throw new TypeError('Failed to fetch'); });
+    const user = userEvent.setup();
+    const props = renderFields();
+    await user.upload(replaceInput(), jsonFile({ scriptName: 'Exported', findRegex: 'rain', placement: [2] }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('pagepart.couldNotLoad'));
+    expect(chooseFile()).toBeEnabled();
+    expect(props.replace).not.toHaveBeenCalled();
+    vi.doUnmock('@daoyuan/editor/domain/tavern-json-import');
+    reported.mockRestore();
+  });
+
   it.each([0, 1])('reports the entry or string limit before replacing oversized Regex content (%i extra bytes)', async (extra) => {
     const user = userEvent.setup();
     const props = renderFields();

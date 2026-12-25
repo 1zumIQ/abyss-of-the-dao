@@ -67,6 +67,7 @@ import {
   type AuthoringFailureNotice,
   settleAuthoringFailures,
 } from '../../failures';
+import { loadPagePart } from '../../page-part';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import {
   useAutosave,
@@ -83,7 +84,7 @@ import {
 import { useEntryImageUpload } from './use-entry-image-upload';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { EntryEditor } from './EntryEditor';
-import { ReplacementPickerDialog, type ReplacementPick } from './ReplacementPickerDialog';
+import type { ReplacementPick, ReplacementPickerDialog as ReplacementPickerDialogView } from './ReplacementPickerDialog';
 import { FilterMenu, matchesEntrySearch, SearchField } from './SearchField';
 import { editorEntryForm } from './kinds';
 import { entryOrderGroupTitle, entryTypeLabel } from './kinds/presentation';
@@ -93,9 +94,9 @@ import {
   byOrdering, entryCollectionValue, entryListLabel, entryOrdersEqual, groupEntries, importExistingEntries, orderedEntryItems, type EntryCollectionValue, type EntryListItem,
 } from './entry-collection';
 import { EntryRows, EntryTypeIcon, entrySelectionControlId } from './EntryOrderGroup';
-import {
-  TavernJsonImportDialog,
-  type TavernJsonImportCommitInput,
+import type {
+  TavernJsonImportCommitInput,
+  TavernJsonImportDialog as TavernJsonImportDialogView,
 } from './TavernJsonImportDialog';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
@@ -103,7 +104,7 @@ import {
   type WorkshopDraftEntry,
 } from '@daoyuan/domain/entry-content';
 import * as Effect from 'effect/Effect';
-import { runPromise } from '@daoyuan/effect-kit/run';
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 
@@ -189,8 +190,11 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const renderedNotice = notice ? translateCopy(notice.messageKey, notice.parameters) : null;
   const [creating, setCreating] = useState(false);
   const [closingRecursion, setClosingRecursion] = useState(false);
+  // Each dialog loads when it first opens and then stays mounted, so it can close with its motion.
+  const [TavernJsonImportDialog, setImportDialog] = useState<typeof TavernJsonImportDialogView | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [ReplacementPickerDialog, setReplacementPicker] = useState<typeof ReplacementPickerDialogView | null>(null);
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [creatingReplacement, setCreatingReplacement] = useState(false);
   const [entryListStale, setEntryListStale] = useState(false);
@@ -670,11 +674,28 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     if (batchMode) setBatchSelection(new Set());
   }
 
-  function openFromComposer(open: (value: boolean) => void) {
+  function openFromComposer<Part>(component: string, load: () => Promise<Part>, open: (part: Part) => void) {
     setComposerOpen(false);
     setMessage(null);
     setNotice(null);
-    open(true);
+    fork(loadPagePart(component, load).pipe(
+      Effect.map(open),
+      Effect.catch((error) => Effect.sync(() => { setMessage({ error, fallbackKey: 'pagepart.couldNotLoad' }); })),
+    ));
+  }
+
+  function openImport() {
+    openFromComposer('tavern_json_import_dialog', () => import('./TavernJsonImportDialog'), (part) => {
+      setImportDialog(() => part.TavernJsonImportDialog);
+      setImportOpen(true);
+    });
+  }
+
+  function openReplacementPicker() {
+    openFromComposer('replacement_picker_dialog', () => import('./ReplacementPickerDialog'), (part) => {
+      setReplacementPicker(() => part.ReplacementPickerDialog);
+      setReplaceOpen(true);
+    });
   }
 
   const rowProps = {
@@ -915,9 +936,9 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                   </div>
                   <div className="c-composer__or">
                     <p>{translateCopy('browser.orStartFrom')}</p>
-                    <ComposerOption icon={<PenSquare aria-hidden="true" />} title={translateCopy('entryworkspace.replaceExisting')} detail={translateCopy('browser.replaceExistingDetail')} onSelect={() => openFromComposer(setReplaceOpen)} />
-                    <ComposerOption icon={<Import aria-hidden="true" />} title={translateCopy('entryworkspace.importTavernJson')} detail={translateCopy('browser.importTavernDetail')} onSelect={() => openFromComposer(setImportOpen)} />
-                    <ComposerOption icon={<FileText aria-hidden="true" />} title={translateCopy('browser.importResource')} detail={translateCopy('browser.importResourceDetail')} onSelect={() => openFromComposer(setImportOpen)} />
+                    <ComposerOption icon={<PenSquare aria-hidden="true" />} title={translateCopy('entryworkspace.replaceExisting')} detail={translateCopy('browser.replaceExistingDetail')} onSelect={openReplacementPicker} />
+                    <ComposerOption icon={<Import aria-hidden="true" />} title={translateCopy('entryworkspace.importTavernJson')} detail={translateCopy('browser.importTavernDetail')} onSelect={openImport} />
+                    <ComposerOption icon={<FileText aria-hidden="true" />} title={translateCopy('browser.importResource')} detail={translateCopy('browser.importResourceDetail')} onSelect={openImport} />
                   </div>
                 </PopoverContent>
               </Popover>
@@ -1140,26 +1161,30 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         busy={batchDisabled || selectedBatchIds.length === 0}
         onConfirm={() => void removeBatchEntries()}
       />
-      <TavernJsonImportDialog
-        existingEntries={importExistingEntries(entries)}
-        scriptEditingEnabled={scriptEditingEnabled}
-        importing={importing}
-        open={importOpen}
-        onImport={commitTavernImport}
-        onOpenChange={setImportOpen}
-      />
-      <ReplacementPickerDialog
-        open={replaceOpen}
-        scriptEditingEnabled={scriptEditingEnabled}
-        creating={creatingReplacement}
-        replacements={entriesByOrder.replacements}
-        onOpenChange={setReplaceOpen}
-        onOpenReplacement={(entryId) => {
-          setReplaceOpen(false);
-          openEntry(entriesByOrder.replacements.find((entry) => entry.entryId === entryId));
-        }}
-        onPick={createReplacementEntry}
-      />
+      {TavernJsonImportDialog ? (
+        <TavernJsonImportDialog
+          existingEntries={importExistingEntries(entries)}
+          scriptEditingEnabled={scriptEditingEnabled}
+          importing={importing}
+          open={importOpen}
+          onImport={commitTavernImport}
+          onOpenChange={setImportOpen}
+        />
+      ) : null}
+      {ReplacementPickerDialog ? (
+        <ReplacementPickerDialog
+          open={replaceOpen}
+          scriptEditingEnabled={scriptEditingEnabled}
+          creating={creatingReplacement}
+          replacements={entriesByOrder.replacements}
+          onOpenChange={setReplaceOpen}
+          onOpenReplacement={(entryId) => {
+            setReplaceOpen(false);
+            openEntry(entriesByOrder.replacements.find((entry) => entry.entryId === entryId));
+          }}
+          onPick={createReplacementEntry}
+        />
+      ) : null}
     </section>
   );
 }

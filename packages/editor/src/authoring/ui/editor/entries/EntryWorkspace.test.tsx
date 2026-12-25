@@ -392,7 +392,7 @@ async function chooseTavernJson(value: unknown) {
   const source = JSON.stringify(value);
   const file = new File([source], 'import.json', { type: 'application/json' });
   Object.defineProperty(file, 'arrayBuffer', { value: async () => new TextEncoder().encode(source).buffer });
-  fireEvent.change(screen.getByLabelText(t('tavernimport.sourceFile'), { selector: 'input' }), { target: { files: [file] } });
+  fireEvent.change(await screen.findByLabelText(t('tavernimport.sourceFile'), { selector: 'input' }), { target: { files: [file] } });
   await screen.findByText(t('tavernimport.stepReview'));
 }
 
@@ -1726,13 +1726,30 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
 
     fireEvent.click(within(openComposer()).getByRole('button', { name: new RegExp(`^${escapeRegExp(t('entryworkspace.replaceExisting'))}`, 'u') }));
 
-    const picker = screen.getByRole('dialog', { name: t('entryworkspace.replaceExisting') });
+    const picker = await screen.findByRole('dialog', { name: t('entryworkspace.replaceExisting') });
     expect(screen.queryByRole('dialog', { name: t('browser.newEntry') })).not.toBeInTheDocument();
     // The package search settles: this test's directory has no packages.
     expect(await within(picker).findByText(t('replacementpicker.noOwners'))).toBeInTheDocument();
   });
 
-  it('creates entries by name only for the field-edited kinds; scripts come from a file', () => {
+  it('keeps the page and says so when a dialog could not be loaded, and opens it on the next try', async () => {
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.doMock('./TavernJsonImportDialog', () => { throw new TypeError('Failed to fetch dynamically imported module'); });
+    renderWorkspace({ initialEntry: worldbookA() });
+    openTavernImport();
+    const workspace = screen.getByRole('region', { name: t('entryworkspace.contentEntries') });
+    expect(await within(workspace).findByRole('alert')).toHaveTextContent(t('pagepart.couldNotLoad'));
+    expect(nameField()).toBeInTheDocument();
+    expect(reported).toHaveBeenCalledOnce();
+    reported.mockRestore();
+
+    vi.doUnmock('./TavernJsonImportDialog');
+    openTavernImport();
+    expect(await screen.findByRole('dialog', { name: t('entryworkspace.importTavernJson') })).toBeInTheDocument();
+    expect(within(workspace).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('creates entries by name only for the field-edited kinds; scripts come from a file', async () => {
     renderWorkspace({ scriptEditingEnabled: true });
 
     const composer = openComposer();
@@ -1741,7 +1758,7 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
       .toEqual([entryTypeLabel('worldbook', 'en'), entryTypeLabel('character', 'en')]);
     openResourceImport(composer);
 
-    expect(screen.getByText(t('tavernimport.stepSource'))).toBeInTheDocument();
+    expect(await screen.findByText(t('tavernimport.stepSource'))).toBeInTheDocument();
   });
 
   it('creates a script only from an uploaded file, attached by the import after its upload', async () => {
