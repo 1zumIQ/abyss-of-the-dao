@@ -22,6 +22,8 @@
     "./embed": "./src/embed/index.ts",
     "./embed/applause-embed.css": "./src/embed/applause-embed.css",
     "./protocol": "./src/protocol/index.ts",
+    "./protocol/embed-messages": "./src/protocol/applause-embed-messages.ts",
+    "./protocol/gesture": "./src/protocol/pending-gesture.ts",
     "./rank-badge": "./src/rank-badge/ApplauseRankBadge.tsx",
     "./server/featured-top": "./src/server/featured-top.ts",
     "./server/http": "./src/server/http/index.ts",

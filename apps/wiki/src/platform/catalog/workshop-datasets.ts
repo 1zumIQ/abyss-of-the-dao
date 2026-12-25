@@ -136,17 +136,16 @@ export function createWorkshopDatasets(reader: Pick<WikiDatasetReader, 'catalog'
         ? yield* portStep(() => dataset.entry(entryId, kind))
         : yield* portStep(() => dataset.entryEdition(entryId, kind, editionVersion));
       if (document === null) return null;
-      const citedEntries: WorkshopCitedEntry[] = [];
-      for (const citation of wikiEntryCitations(document)) {
+      const citedEntries = yield* Effect.forEach(wikiEntryCitations(document), (citation) => Effect.gen(function* () {
         const cited = citation.datasetId === dataset.datasetId ? dataset : yield* portStep(() => catalog.dataset(citation.datasetId));
         const citedSummary = cited?.entries.find((entry) => entry.id === citation.id && entry.kind === citation.entryKind);
-        if (cited && citedSummary) citedEntries.push({ presentation: cited.presentation, summary: citedSummary });
-      }
+        return cited && citedSummary ? [{ presentation: cited.presentation, summary: citedSummary }] : [];
+      }), { concurrency: 'unbounded' });
       return {
         workshopPackage,
         document,
         packageEntries: dataset.entries,
-        citedEntries,
+        citedEntries: citedEntries.flat(),
         releases: wikiDatasetEntryReleases(summary),
       };
     }).pipe(Effect.withSpan('wiki.workshop-datasets.read-entry'));

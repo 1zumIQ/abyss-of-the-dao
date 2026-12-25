@@ -24,7 +24,7 @@ import {
   type ApplauseDisplayValue,
 } from '@daoyuan/applause/client/display';
 import type { ApplauseQuotaSnapshot } from '@daoyuan/applause/client/quota';
-import type { ApplauseEmbedState } from '@daoyuan/applause/protocol';
+import type { ApplauseEmbedState } from '@daoyuan/applause/protocol/embed-messages';
 import {
   useApplauseActionButton,
   type ApplauseActionButtonSize,

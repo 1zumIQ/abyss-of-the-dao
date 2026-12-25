@@ -1,12 +1,11 @@
 import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { applauseWidgetText } from '../messages';
-import {
-  type ApplauseEmbedAnchor,
-  type ApplauseEmbedMessage,
-  type ApplauseEmbedTarget,
-  isApplauseActivationKey,
-  isPrimaryApplausePointer,
-} from '@daoyuan/applause/protocol';
+import type {
+  ApplauseEmbedAnchor,
+  ApplauseEmbedMessage,
+  ApplauseEmbedTarget,
+} from '@daoyuan/applause/protocol/embed-messages';
+import { isApplauseActivationKey, isPrimaryApplausePointer } from '@daoyuan/applause/protocol/gesture';
 import { createEmbedRandomId } from '@daoyuan/embed/host/random-id';
 import { normalizeHttpOrigin } from '@daoyuan/auth/external-auth-host';
 import {

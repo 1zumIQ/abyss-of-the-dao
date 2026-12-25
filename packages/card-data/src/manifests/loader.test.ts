@@ -32,12 +32,12 @@ describe('published CardManifest loader', () => {
     expect(loader.coreVersions).toEqual(['5.2.0']);
     expect(loader.has('5.2.0')).toBe(true);
     expect(loader.has('5.2')).toBe(false);
-    const firstSnapshotPromise = loader.loadSnapshot('5.2.0');
-    expect(loader.loadSnapshot('5.2.0')).toBe(firstSnapshotPromise);
+    const firstSnapshot = await loader.loadSnapshot('5.2.0');
+    await expect(loader.loadSnapshot('5.2.0')).resolves.toBe(firstSnapshot);
     await expect(loader.load('5.2.0')).resolves.toEqual(
       V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data,
     );
-    await expect(firstSnapshotPromise).resolves.toEqual({
+    expect(firstSnapshot).toEqual({
       cardManifestHash: await computeCardManifestHash(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE),
       published: V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
       card: V52_PARTIAL_CORE,
@@ -58,6 +58,25 @@ describe('published CardManifest loader', () => {
     expect(source).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['loadCoreSnapshot', 'loadSnapshot'] as const)('%s loads a version again after its source failed', async (read) => {
+    const failure = new Error('transient import failure');
+    const loader = createPublishedCardManifestLoader({
+      '5.2.0': vi.fn(async (): Promise<unknown> => V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE).mockRejectedValueOnce(failure),
+    });
+
+    await expect(loader[read]('5.2.0')).rejects.toMatchObject({ code: 'INVALID_PUBLISHED_CARD_MANIFEST', cause: failure });
+    await expect(loader[read]('5.2.0')).resolves.toMatchObject({ published: V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE });
+  });
+
+  it.each(['loadCoreSnapshot', 'loadSnapshot'] as const)('%s answers a caller while an earlier load never settles', async (read) => {
+    const loader = createPublishedCardManifestLoader({
+      '5.2.0': vi.fn(async (): Promise<unknown> => V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE).mockReturnValueOnce(new Promise(() => {})),
+    });
+
+    void loader[read]('5.2.0');
+    await expect(loader[read]('5.2.0')).resolves.toMatchObject({ published: V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE });
+  });
+
   it('serves a v1 manifest as published and as the single core', async () => {
     const loader = createPublishedCardManifestLoader({
       '5.2.0': async () => V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
@@ -69,7 +88,7 @@ describe('published CardManifest loader', () => {
       published: V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
       card: V52_PARTIAL_CORE,
     });
-    expect(loader.loadCoreSnapshot('5.2.0')).toBe(loader.loadCoreSnapshot('5.2.0'));
+    await expect(loader.loadCoreSnapshot('5.2.0')).resolves.toBe(core);
     expect(Object.isFrozen(core.card.entryGroups)).toBe(true);
     // Both views read the one decoded envelope and its hash.
     const snapshot = await loader.loadSnapshot('5.2.0');

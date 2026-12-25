@@ -47,11 +47,15 @@ export function wikiSitemap(includeWorkshop: boolean): Promise<MetadataRoute.Sit
     const baseUrl = resolveMetadataBaseUrl().origin;
 
     const versionInfo = yield* Effect.forEach(yield* portStep(() => loadPublishedVersionKeys()), (version) => Effect.map(
-      portStep(() => wikiCatalogSource.loadDatasetIndex(version)),
-      (index) => ({
+      Effect.all([
+        portStep(() => wikiCatalogSource.loadDatasetIndex(version)),
+        portStep(() => wikiCatalogSource.loadLoreIndex(version)),
+      ], { concurrency: 'unbounded' }),
+      ([index, loreIndex]) => ({
         version,
         generatedAt: new Date(index.generatedAt),
         characters: index.characters,
+        loreIndex,
       }),
     ), { concurrency: 'unbounded' });
 
@@ -80,8 +84,7 @@ export function wikiSitemap(includeWorkshop: boolean): Promise<MetadataRoute.Sit
       }));
     }
 
-    for (const { version } of versionInfo) {
-      const loreIndex = yield* portStep(() => wikiCatalogSource.loadLoreIndex(version));
+    for (const { version, loreIndex } of versionInfo) {
       const loreGeneratedAt = new Date(loreIndex.generatedAt);
 
       entries.push(...localizedSitemapEntries(baseUrl, loreIndexPath(version), {
@@ -119,7 +122,11 @@ export function wikiSitemap(includeWorkshop: boolean): Promise<MetadataRoute.Sit
     }
 
     if (includeWorkshop) {
-      const workshop = (yield* Effect.forEach(WIKI_ENTRY_KINDS, (kind) => workshopListEntries(baseUrl, kind))).flat();
+      const workshop = (yield* Effect.forEach(
+        WIKI_ENTRY_KINDS,
+        (kind) => workshopListEntries(baseUrl, kind),
+        { concurrency: 'unbounded' },
+      )).flat();
       if (workshop.length > 0) {
         entries.push(...localizedSitemapEntries(baseUrl, WORKSHOP_WIKI_PATH, { changeFrequency: 'daily', priority: 0.7 }), ...workshop);
       }

@@ -34,15 +34,25 @@ describe('published trusted CardManifest loader', () => {
     expect(loadSnapshot).not.toHaveBeenCalled();
     await expect(loadCardManifests()).rejects.toBe(importFailure);
 
-    const recovered = loadCardManifests();
-    await expect(recovered).resolves.toEqual([
+    const recovered = await loadCardManifests();
+    expect(recovered).toEqual([
       expect.objectContaining({
         coreVersion,
         cardManifestHash: snapshot.cardManifestHash,
       }),
     ]);
-    expect(loadCardManifests()).toBe(recovered);
+    await expect(loadCardManifests()).resolves.toBe(recovered);
     expect(loadSnapshot).toHaveBeenCalledTimes(2);
+  });
+
+  it('answers a caller while an earlier load never settles', async () => {
+    const coreVersion = CARD_MANIFEST_CORE_VERSIONS[0];
+    const snapshot = await loadPublishedCardCoreSnapshot(coreVersion);
+    const loadSnapshot = vi.fn(async () => snapshot).mockReturnValueOnce(new Promise(() => {}));
+    const loadCardManifests = createPublishedTrustedCardManifestLoader({ coreVersions: [coreVersion], loadSnapshot });
+
+    void loadCardManifests();
+    await expect(loadCardManifests()).resolves.toMatchObject([{ coreVersion }]);
   });
 });
 

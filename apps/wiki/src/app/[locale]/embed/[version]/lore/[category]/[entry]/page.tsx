@@ -41,7 +41,7 @@ export default function LoreEmbedPage({ params }: LoreEmbedPageProps) {
       <EmbedModalBridge canonicalPath={canonicalPath}>
         <LoreModalShell
           source={{ kind: 'builtin', version, entry: data.entry }}
-          loreEntries={data.loreEntries}
+          loreEntries={data.loreEntriesForLinks}
           characterLinks={data.characterLinks}
           surface="embed"
         />

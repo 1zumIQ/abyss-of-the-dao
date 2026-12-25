@@ -15,7 +15,7 @@ import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
-import { loadCharacterDataset, loadLoreCatalogIndex } from '@daoyuan/data/server/catalog';
+import { loadLoreCatalogIndex } from '@daoyuan/data/server/catalog';
 import { generatedCatalogSearchAssets } from '@daoyuan/data/testing/search-assets';
 
 import {
@@ -27,7 +27,7 @@ import { createAgentKnowledgeSearch, WikiAgentKnowledgeSearchUnavailableError } 
 
 const knowledge = createAgentKnowledgeSearch({
   catalog: {
-    getVersionDataset: (version: VersionKey) => loadCharacterDataset(generatedCatalogSource, version),
+    ...generatedCatalogSource,
     getLoreIndexData: (version: VersionKey) => loadLoreCatalogIndex(generatedCatalogSource, version),
   },
   searchAssets: generatedCatalogSearchAssets,

@@ -3,19 +3,16 @@ import 'server-only';
 import type { CharacterNavigationEntry } from '@daoyuan/content/character/domain';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { characterPath } from '@daoyuan/content/character/routes';
-import type { LoreIndexEntry } from '@daoyuan/content/lore/domain';
-import type { CharacterTermLinkSource, LoreTermLinkSource } from '@daoyuan/content/terms/domain';
-import { versionTermLinkSourcesInBody } from '@daoyuan/content/terms/markdown-text';
 import type { VersionKey } from '@daoyuan/content/versioning';
+import { bodyLinkSources, type BodyLinkSources } from '@/shared/catalog/body-link-sources';
 import type { CatalogReader, CharacterRouteContext } from '@/shared/catalog/reader';
 import { listNeighbours, type CharacterNeighbour, type ListNeighbours } from '@/shared/catalog/list-neighbours';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-export type CharacterDetailRouteData = CharacterRouteContext & {
+export type CharacterDetailRouteData = CharacterRouteContext & BodyLinkSources & {
   version: VersionKey;
-  loreEntriesForLinks: LoreIndexEntry[];
 };
 
 export function getCharacterDetailRouteData(
@@ -33,23 +30,19 @@ export function getCharacterDetailRouteData(
     return {
       ...context,
       version,
-      loreEntriesForLinks: loreData.entries,
+      ...bodyLinkSources(version, context.character.rawText, context.charactersForNavigation, loreData.entries),
     };
   }));
 }
 
 /**
  * A standalone character page's data: the character, the neighbours its
- * bottom bar steps to in its version's order, and of its version's
- * characters and Lore only those its body can link. Unlike the Modal, which
- * steps through the whole version, the page does not carry the version.
+ * bottom bar steps to in its version's order, and what its body links. Unlike
+ * the Modal, which steps through the whole version, the page does not carry
+ * the version.
  */
-export type CharacterPageRouteData = {
-  character: CharacterRecord;
-  version: VersionKey;
+export type CharacterPageRouteData = Omit<CharacterDetailRouteData, 'charactersForNavigation' | 'versionsWithCharacter'> & {
   neighbours: ListNeighbours<CharacterNeighbour>;
-  characterLinks: CharacterTermLinkSource[];
-  loreEntriesForLinks: LoreTermLinkSource[];
 };
 
 function characterNeighbours(
@@ -76,18 +69,13 @@ export function getCharacterPageRouteData(
     const routeData = yield* portStep(() => getCharacterDetailRouteData(catalog, version, rawName));
     if (!routeData) return null;
 
-    const { character, charactersForNavigation } = routeData;
-    const linkable = versionTermLinkSourcesInBody(version, character.rawText, {
-      characters: charactersForNavigation,
-      lore: routeData.loreEntriesForLinks,
-    });
-
+    const { character, charactersForNavigation, characterLinks, loreEntriesForLinks } = routeData;
     return {
       character,
       version,
       neighbours: characterNeighbours(version, character, charactersForNavigation),
-      characterLinks: linkable.characters.map(({ name, aliases }) => ({ name, aliases })),
-      loreEntriesForLinks: linkable.lore,
+      characterLinks,
+      loreEntriesForLinks,
     };
   }));
 }

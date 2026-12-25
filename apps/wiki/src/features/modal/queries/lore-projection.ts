@@ -1,21 +1,16 @@
 import 'server-only';
 
-import type { CharacterLinkEntry } from '@daoyuan/content/character/domain';
-import type {
-  LoreIndexEntry,
-  LoreRecord,
-} from '@daoyuan/content/lore/domain';
+import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
+import { bodyLinkSources, type BodyLinkSources } from '@/shared/catalog/body-link-sources';
 import type { CatalogReader } from '@/shared/catalog/reader';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-export type ModalLoreRouteData = {
+export type ModalLoreRouteData = BodyLinkSources & {
   version: VersionKey;
   entry: LoreRecord;
-  loreEntries: LoreIndexEntry[];
-  characterLinks: CharacterLinkEntry[];
 };
 
 export function getModalLoreRouteData(
@@ -25,16 +20,17 @@ export function getModalLoreRouteData(
   rawEntry: string,
 ): Promise<ModalLoreRouteData | null> {
   return runPromise(Effect.gen(function* () {
-    const loreData = yield* portStep(() => catalog.getLoreEntryData(version, rawCategory, rawEntry));
-    if (!loreData) return null;
     // As on the entry's page, the body links its own version's characters.
-    const characters = yield* portStep(() => catalog.getCharacterNavigationEntries(version));
+    const [loreData, characters] = yield* Effect.all([
+      portStep(() => catalog.getLoreEntryData(version, rawCategory, rawEntry)),
+      portStep(() => catalog.getCharacterNavigationEntries(version)),
+    ], { concurrency: 'unbounded' });
+    if (!loreData) return null;
 
     return {
       version,
       entry: loreData.entry,
-      loreEntries: loreData.entries,
-      characterLinks: characters.map(({ name, aliases }) => ({ name, aliases })),
+      ...bodyLinkSources(version, loreData.entry.rawText, characters, loreData.entries),
     };
   }));
 }

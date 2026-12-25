@@ -342,6 +342,40 @@ describe('Wiki Dataset reader', () => {
     expect(readsOf(entryKey)).toBe(2);
   });
 
+  it('serves a second read of a whole version from the isolate', async () => {
+    const memory = createMemoryStore();
+    const ids = Array.from({ length: 350 }, (_, index) => `wiki:${index + 1}`);
+    const manifest = putCanonical(memory, wikiDatasetKeys.dataset, wikiDatasetManifestCodec.encode({
+      datasetId: 'builtin:v55',
+      presentation: { kind: 'builtin', version: 'v55' },
+      entries: ids.map((id) => {
+        const document = characterDocument({ id });
+        return {
+          id,
+          kind: document.kind,
+          title: document.title,
+          aliases: document.aliases,
+          document: putCanonical(memory, wikiDatasetKeys.entry, wikiEntryDocumentCodec.encode(document)),
+          source,
+        };
+      }),
+      resources: [],
+      search: [],
+    }));
+    memory.publish([{ datasetId: 'builtin:v55', source: 'builtin', manifest }]);
+    const requests = createRequests();
+    const reader = createWikiDatasetReader({ store: memory, request: requests.request });
+    const readVersion = () => requests.inRequest(async () => {
+      const dataset = (await reader.dataset('builtin:v55'))!;
+      return Promise.all(ids.map((id) => dataset.entry(id, 'character')));
+    });
+
+    const first = await readVersion();
+    const reads = memory.reads.length;
+    await expect(readVersion()).resolves.toEqual(first);
+    expect(memory.reads.length).toBe(reads);
+  });
+
   it('resolves the pointer on every read without request loads and never serves a superseded catalog', async () => {
     const memory = createMemoryStore();
     const seeded = seedSmallDataset(memory);

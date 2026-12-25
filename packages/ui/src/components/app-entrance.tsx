@@ -249,6 +249,18 @@ export function AppEntranceBootstrap() {
 }
 
 /**
+ * The preloader's styles, inline in the document for its first paint. Only the
+ * server builds define them, and a client component keeps them out of the
+ * page's stored RSC payload. The browser's value is empty on purpose:
+ * hydration keeps the server's text, and the app stylesheet, which holds the
+ * same rules, covers a layout the browser renders itself.
+ */
+export function AppEntranceStyles() {
+  // The builds replace this exact expression. The styles are public, though only server builds define them.
+  return <style suppressHydrationWarning dangerouslySetInnerHTML={{ __html: process.env.NEXT_PUBLIC_DAOYUAN_APP_ENTRANCE_CSS ?? '' }} />;
+}
+
+/**
  * Run before the head's resource links. The normal stylesheet markup remains the no-JavaScript path; only an
  * active top-level preloader defers initial styles, and its existing hold contract keeps the page covered until
  * they apply. Later client navigation keeps React's stylesheet loading behavior.

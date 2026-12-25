@@ -27,16 +27,21 @@ export type WorkshopLoreDirectoryNotice = Readonly<{ state: 'loading' | 'error';
 /**
  * The Workshop Lore directory of a Workshop Lore entry page, which the
  * browser loads beside the stored entry. The last one loaded shows at once on
- * the next entry while a newer one loads. `refresh` loads it again for a
- * search session whose resources are gone, and always supplies a new session
- * object, as a refreshed page does.
+ * the next entry, and is loaded again there only when it is over a minute old:
+ * its response is never stored, so each load is the whole directory. `refresh`
+ * loads it again at once for a search session whose resources are gone, and
+ * always supplies a new session object, as a refreshed page does.
  */
 export function useWorkshopLoreDirectory(): Readonly<{
   directory: WorkshopLoreDirectory | undefined;
   notice: WorkshopLoreDirectoryNotice | null;
   refresh(): void;
 }> {
-  const { data, error, mutate } = useSWR<WorkshopLoreDirectory, unknown>(WORKSHOP_LORE_DIRECTORY_PATH, fetchDirectory);
+  const { data, error, mutate } = useSWR<WorkshopLoreDirectory, unknown>(
+    WORKSHOP_LORE_DIRECTORY_PATH,
+    fetchDirectory,
+    { revalidateOnFocus: false, dedupingInterval: 60_000 },
+  );
   const [refreshes, setRefreshes] = useState(0);
   const refresh = useCallback(() => {
     fork(portStep(() => mutate()).pipe(

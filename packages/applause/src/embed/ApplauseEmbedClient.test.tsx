@@ -7,7 +7,8 @@ import type { TimerHandle, TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { runnerTimers } from '@daoyuan/effect-kit/timers';
 import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';
 import { ApplauseProvider, useApplauseStore } from '@daoyuan/applause/client/provider';
-import { applausePostRequestCodec, decodeApplauseEmbedMessage } from '@daoyuan/applause/protocol';
+import { applausePostRequestCodec } from '@daoyuan/applause/protocol';
+import { decodeApplauseEmbedMessage } from '@daoyuan/applause/protocol/embed-messages';
 import {
   configureDaoyuanApplauseVersionPolicy, registerDaoyuanApplauseElement,
 } from '@daoyuan/applause/widget';

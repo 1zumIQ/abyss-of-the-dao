@@ -11,7 +11,7 @@ import {
   encodeApplauseHostMessage,
   type ApplauseEmbedMessage,
   type ApplauseHostMessage,
-} from '@daoyuan/applause/protocol';
+} from '@daoyuan/applause/protocol/embed-messages';
 import {
   APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,

@@ -36,28 +36,26 @@ type PublishedTrustedCardManifestSources = Readonly<{
 }>;
 
 /**
- * Loads the Git-owned CardManifests on first use and keeps a successful
- * projection. A rejected load is dropped so the next request retries instead
- * of failing for the rest of the isolate's lifetime.
+ * Loads the Git-owned CardManifests on first use and keeps the parsed
+ * projection once it succeeds. A load in flight is not shared: it belongs to
+ * the request that started it, and a failed or abandoned one must not fail
+ * every later request of the isolate.
  */
 export function createPublishedTrustedCardManifestLoader(
   sources: PublishedTrustedCardManifestSources,
 ): () => Promise<readonly TrustedCardManifestV1[]> {
-  let cardManifests: Promise<readonly TrustedCardManifestV1[]> | undefined;
+  let cardManifests: readonly TrustedCardManifestV1[] | undefined;
 
-  return () => {
-    cardManifests ??= runPromise(Effect.forEach(
-      sources.coreVersions,
-      (coreVersion) => portStep(() => sources.loadSnapshot(coreVersion)).pipe(Effect.map(projectPublishedCardManifest)),
-      { concurrency: 'unbounded' },
-    ).pipe(
-      Effect.map(cards => trustedCatalogSnapshotDataSchemaV2.shape.cardManifests.parse(cards)),
-      Effect.onError(() => Effect.sync(() => {
-        cardManifests = undefined;
-      })),
-    ));
-    return cardManifests;
-  };
+  return () => (cardManifests !== undefined ? Promise.resolve(cardManifests) : runPromise(Effect.forEach(
+    sources.coreVersions,
+    (coreVersion) => portStep(() => sources.loadSnapshot(coreVersion)).pipe(Effect.map(projectPublishedCardManifest)),
+    { concurrency: 'unbounded' },
+  ).pipe(
+    Effect.map(cards => trustedCatalogSnapshotDataSchemaV2.shape.cardManifests.parse(cards)),
+    Effect.tap((cards) => Effect.sync(() => {
+      cardManifests = cards;
+    })),
+  )));
 }
 
 /** The Git-owned CardManifests of this build, loaded and parsed once per isolate. */

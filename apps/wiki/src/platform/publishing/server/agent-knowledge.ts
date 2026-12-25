@@ -5,12 +5,12 @@ import {
   type AgentKnowledgeFailureReporter,
 } from '@daoyuan/publishing/agent-knowledge/server';
 import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
-import { wikiCatalog, wikiCatalogSearchAssets } from '@/platform/catalog';
+import { wikiCatalog, wikiCatalogSearchAssets, wikiCatalogSource } from '@/platform/catalog';
 
 import { servesAgentKnowledge } from './agent-output';
 
 const knowledge = createAgentKnowledgeSearch({
-  catalog: wikiCatalog,
+  catalog: { ...wikiCatalogSource, getLoreIndexData: wikiCatalog.getLoreIndexData },
   searchAssets: wikiCatalogSearchAssets,
   onDegrade: (error) => {
     logWikiServerFailure({

@@ -28,14 +28,14 @@ import {
   decodeApplauseHostMessage,
   encodeApplauseEmbedMessage,
   isApplauseGestureStart,
-  PendingApplauseGesture,
   type ApplauseEmbedAnchor,
   type ApplauseEmbedGestureIntent,
   type ApplauseEmbedMessage,
   type ApplauseEmbedState,
   type ApplauseEmbedSurface,
   type ApplauseEmbedTarget,
-} from '@daoyuan/applause/protocol';
+} from '@daoyuan/applause/protocol/embed-messages';
+import { PendingApplauseGesture } from '@daoyuan/applause/protocol/gesture';
 import {
   ApplauseControl,
   type ApplauseTriggerRenderState,

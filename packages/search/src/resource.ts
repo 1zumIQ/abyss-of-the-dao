@@ -8,7 +8,6 @@ import {
   createCatalogSearchRevisionDescriptor,
   type searchDocumentsCodec,
   type CatalogSearchManifestData,
-  catalogSearchOramaSnapshotSchema,
   type CatalogSearchManifest,
   type CatalogSearchDocument,
   type CatalogSearchDocuments,
@@ -184,10 +183,6 @@ export const decodeCatalogSearchArtifactResource = Effect.fn('search.decode-arti
       }));
     }
     return Object.freeze({ ...rawResource, kind, value: decoded.data });
-  }
-  const decoded = catalogSearchOramaSnapshotSchema.safeParse(rawValue);
-  if (!decoded.success) {
-    return yield* Effect.fail(resourceFailure(`Invalid Catalog search ${scope}.orama payload for ${version}`, rawResource.bytes.byteLength, { cause: decoded.error }));
   }
   return Object.freeze({ ...rawResource, kind, value: rawValue });
 });

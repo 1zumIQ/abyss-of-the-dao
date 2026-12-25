@@ -2,9 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { ChangelogTimeline } from './ChangelogTimeline';
+import { translate } from '@daoyuan/i18n/core';
+import { messages } from './messages';
 import { type ChangelogItem } from '../_lib/changelog-item';
 import { ModalInteractionProvider, useModalInteractionSelector } from '@/features/modal/navigation/ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
+
+const t = (key: keyof typeof messages.en) => translate(messages, 'en', key);
 
 const mockPush = vi.hoisted(() => vi.fn());
 const mockUseWindowVirtualizer = vi.hoisted(() => vi.fn());
@@ -55,13 +59,11 @@ function makeAddedCharacter(index: number): ChangelogItem['added'][number] {
     name: `新增角色${index}`,
     gender: '女',
     realm: '筑基期',
-    realmTier: '筑基期',
     affiliation: '玉灵宫',
     portrait: {
       url: `https://cdn.example.com/added-${index}.webp`,
       width: 240,
       height: 360,
-      blurDataURL: 'data:image/webp;base64,UklGRg==',
     },
   };
 }
@@ -71,15 +73,10 @@ function makeUpdatedCharacter(index: number): ChangelogItem['updated'][number] {
     name: `更新角色${index}`,
     settings: [],
     textUpdatedFields: ['description'],
-    gender: '男',
-    realm: '金丹期',
-    realmTier: '金丹期',
-    affiliation: '青云门',
     portrait: {
       url: `https://cdn.example.com/updated-${index}.webp`,
       width: 240,
       height: 360,
-      blurDataURL: 'data:image/webp;base64,UklGRg==',
     },
   };
 }
@@ -195,6 +192,17 @@ describe('ChangelogTimeline', () => {
     await renderChangelogTimeline([makeChangelogItem({ updated: [character] })]);
 
     expect(screen.getByText("Character lore updated")).toBeInTheDocument();
+  });
+
+  it('shows the artwork a version replaced beside its own', async () => {
+    const previousPortrait = { url: 'https://cdn.example.com/previous-0.webp', width: 240, height: 360 };
+    await renderChangelogTimeline([makeChangelogItem({
+      updated: [{ ...makeUpdatedCharacter(0), previousPortrait }, makeUpdatedCharacter(1)],
+    })]);
+
+    // Only the changed character compares: the other shows its portrait alone.
+    expect(screen.getByRole('img', { name: t('previousArtwork') })).toHaveAttribute('src', expect.stringContaining('previous-0.webp'));
+    expect(screen.getByRole('img', { name: t('newArtwork') })).toHaveAttribute('src', expect.stringContaining('updated-0.webp'));
   });
 
   it('renders long changelog character lists through virtual rows', async () => {
