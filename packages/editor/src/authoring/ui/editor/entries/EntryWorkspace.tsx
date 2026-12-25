@@ -863,6 +863,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                 </Button>
               </Tip>
               <EntryComposer
+                draftId={initialList.draftId}
                 creating={creating}
                 disabled={orderingDisabled}
                 onCreate={(type, label, onCreated) => void addEntry(type, label, onCreated)}

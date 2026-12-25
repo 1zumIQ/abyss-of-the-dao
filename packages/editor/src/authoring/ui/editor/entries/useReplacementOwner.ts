@@ -20,13 +20,13 @@ export function useReplacementOwner(draftId: string, ownerId: string, locale: Lo
   const label = target === undefined ? ownerId : targetLabel(target, locale);
   const versions = target?.availableVersions ?? [];
   const declarations = useDraftRelations(draftId);
-  const { relations, lastRelations } = declarations;
+  const { relations, lastRelations, awaitingFirstRead } = declarations;
   const declaredRange = relations?.dependencies[ownerId];
   const baseline = replacementOwnerVersion(versions, declaredRange);
   // Every save and window focus reads the declarations again. The default
   // version must not leave the pin meanwhile, nor name the latest before the
-  // first read; without any declarations to read, the latest still opens.
-  const defaultVersion = lastRelations === undefined && !declarations.error
+  // first read; when that read fails, the latest opens and stays open.
+  const defaultVersion = awaitingFirstRead
     ? null
     : replacementOwnerVersion(versions, lastRelations?.dependencies[ownerId]) ?? versions[0] ?? null;
   return { versions, label, search, declarations, relations, declaredRange, baseline, defaultVersion };

@@ -7,10 +7,10 @@ import { FeedbackHint } from '@daoyuan/ui/feedback';
 import { Button } from '@daoyuan/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@daoyuan/ui/tooltip';
 import { Plus } from 'lucide-react';
-import dynamic from 'next/dynamic';
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -65,6 +65,7 @@ import {
 } from './asset-files';
 import { uploadTarget } from './image-library';
 import { ImageLibrary } from './ImageLibrary';
+import type { StyleEditor as StyleEditorView } from './StyleEditor';
 import {
   authoringNoticeDetails,
   presentAuthoringFailureNotice,
@@ -95,12 +96,6 @@ function StyleLoading() {
   const translateCopy = useTranslations(messages);
   return <div className="c-css__main"><p className="c-list-empty">{translateCopy("assetstylesworkspace.loadingStyle")}</p></div>;
 }
-
-/** The page opens on its images, so the CSS editor loads when a file is opened. */
-const StyleEditor = dynamic(
-  () => import('./StyleEditor').then((module) => module.StyleEditor),
-  { ssr: false, loading: StyleLoading },
-);
 
 export interface AssetStylesWorkspaceProps {
   assetFocusPointer?: string | null;
@@ -162,9 +157,11 @@ export function AssetStylesWorkspace({
   const uploadMessage = presentAuthoringFailureNotice(uploadOutcome?.text ?? null, messages, locale);
   const uploadFailureDetails = authoringNoticeDetails(uploadOutcome?.text ?? null, 'attach_image');
   const [createStyleOpen, setCreateStyleOpen] = useState(false);
-  const [selectedStylePath, setSelectedStylePath] = useState(selectedStyle?.path ?? '');
-  const [loadedStyle, setLoadedStyle] = useState(selectedStyle);
-  const [loadingStyle, setLoadingStyle] = useState(false);
+  // The page opens on its images, so the CSS editor loads when a file is first
+  // opened. A linked file opens the same way, once the page has mounted.
+  const [StyleEditor, setStyleEditor] = useState<typeof StyleEditorView | null>(null);
+  const [loadedStyle, setLoadedStyle] = useState<WorkshopAuthoringStyleReadModelV1 | null>(null);
+  const [loadingStyle, setLoadingStyle] = useState(selectedStyle !== null);
   const [workspaceMessage, setWorkspaceMessage] = useState<FailureMessage | null>(null);
   // Rename/delete failures stay inside the still-open dialog; they move to the workspace status once it closes.
   const [assetDialogError, setAssetDialogError] = useState<FailureMessage | null>(null);
@@ -408,26 +405,22 @@ export function AssetStylesWorkspace({
     }));
   }
 
-  function selectStyle(stylePath: string, flushCurrent = true) {
+  /** Opens a CSS file, reading it unless the page was sent it. */
+  function selectStyle(stylePath: string, flushCurrent = true, sent: WorkshopAuthoringStyleReadModelV1 | null = null) {
     return runPromise(Effect.gen(function* () {
-      if (stylePath === selectedStylePath && loadedStyle) return;
+      if (stylePath === loadedStyle?.path) return;
       const requestSequence = ++styleRequestSequence.current;
       setWorkspaceMessage(null);
       return yield* Effect.gen(function* () {
         if (flushCurrent) yield* awaitPort(flushLoadedStyle());
-        if (!stylePath) {
-          setLoadedStyle(null);
-          setSelectedStylePath('');
-          return;
-        }
         setLoadingStyle(true);
-        const [nextStyle] = yield* Effect.all([
-          awaitPort(getStyle(styles.draftId, stylePath)),
+        const [nextStyle, part] = yield* Effect.all([
+          sent ? Effect.succeed(sent) : awaitPort(getStyle(styles.draftId, stylePath)),
           loadPagePart('style_editor', () => import('./StyleEditor')),
         ], { concurrency: 'unbounded' });
         if (requestSequence === styleRequestSequence.current) {
+          setStyleEditor(() => part.StyleEditor);
           setLoadedStyle(nextStyle);
-          setSelectedStylePath(stylePath);
         }
       }).pipe(
         settleAuthoringFailures,
@@ -442,6 +435,11 @@ export function AssetStylesWorkspace({
       );
     }));
   }
+
+  const openLinkedStyle = useEffectEvent(() => {
+    if (selectedStyle) void selectStyle(selectedStyle.path, false, selectedStyle);
+  });
+  useEffect(() => { openLinkedStyle(); }, []);
 
   function showTab(next: AssetTab) {
     setTab(next);
@@ -577,7 +575,7 @@ export function AssetStylesWorkspace({
                               ref={setActivatorNodeRef}
                               type="button"
                               className="c-node"
-                              aria-current={selectedStylePath === style.path ? 'true' : undefined}
+                              aria-current={loadedStyle?.path === style.path ? 'true' : undefined}
                               aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
                               // Pointer drags only: the keyboard moves files with Alt+Arrow, and Enter selects.
                               onPointerDown={listeners?.onPointerDown as PointerEventHandler<HTMLButtonElement> | undefined}
@@ -612,7 +610,7 @@ export function AssetStylesWorkspace({
             </nav>
             {loadingStyle ? (
               <StyleLoading />
-            ) : loadedStyle ? (
+            ) : loadedStyle && StyleEditor ? (
               <StyleEditor
                 key={loadedStyle.path}
                 assets={assetItems}
@@ -620,10 +618,7 @@ export function AssetStylesWorkspace({
                 editable={editable}
                 initial={loadedStyle}
                 textPosition={styleTextPosition}
-                onDeleted={() => {
-                  setLoadedStyle(null);
-                  setSelectedStylePath('');
-                }}
+                onDeleted={() => setLoadedStyle(null)}
               />
             ) : (
               <div className="c-css__main"><p className="c-list-empty">{translateCopy("assetstylesworkspace.selectCssOrCreateANewStyle")}</p></div>
