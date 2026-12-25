@@ -9,7 +9,7 @@ import type {
 
 export type WorkshopConsumerRegistryContextValue = WorkshopConsumerRegistrySessionSnapshot & Pick<
   WorkshopConsumerRegistrySessionPort,
-  'consumerRegistry' | 'releaseContent' | 'retry' | 'copyPinnedBytesForPreview' | 'cardManifest'
+  'consumerRegistry' | 'releaseContent' | 'retry' | 'copyPinnedBytesForPreview'
 >;
 
 export const WorkshopConsumerRegistryContext =
@@ -25,10 +25,4 @@ export function useWorkshopConsumerRegistry():
     );
   }
   return value;
-}
-
-/** Optional variant for site chrome rendered outside consumer route groups. */
-export function useOptionalWorkshopConsumerRegistry():
-  WorkshopConsumerRegistryContextValue | null {
-  return useContext(WorkshopConsumerRegistryContext);
 }

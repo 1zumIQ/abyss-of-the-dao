@@ -96,7 +96,6 @@ const registry: WorkshopConsumerRegistryContextValue = {
   releaseContent: { matchesEntries: unsupported, open: unsupported, query: unsupported },
   retry: unsupported,
   copyPinnedBytesForPreview: unsupported,
-  cardManifest: unsupported,
 };
 createRoot(document.getElementById('root')!).render(
   <WorkshopConsumerRegistryContext.Provider value={registry}>

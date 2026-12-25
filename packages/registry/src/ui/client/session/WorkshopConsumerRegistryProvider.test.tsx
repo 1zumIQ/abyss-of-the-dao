@@ -66,7 +66,9 @@ function fakeSession(initial: WorkshopConsumerRegistrySessionSnapshot) {
         return () => { fake.disconnects += 1; };
       },
       retry: async () => true,
-      copyPinnedBytesForPreview: vi.fn(),
+      copyPinnedBytesForPreview: vi.fn(async () => (
+        { descriptorBytes: new Uint8Array(), indexBytes: new Uint8Array() }
+      )),
       cardManifest: vi.fn(async (_coreVersion: string): Promise<PublishedCardManifest | null> => null),
     } satisfies WorkshopConsumerRegistrySessionPort,
   };
@@ -201,15 +203,24 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
     expect(factory.sessions[0]).toMatchObject({ connects: 1, disconnects: 1 });
   });
 
-  it('reads a card manifest without a mounted connection, then releases the session', async () => {
+  it('lends its one session to a preview read that starts before the boundary connects', async () => {
     const factory = sessionFactory();
-    const view = renderRegistry({ createSession: factory.createSession, autoConnect: false });
-    expect(factory.sessions).toHaveLength(0);
+    function PreviewReader() {
+      const { copyPinnedBytesForPreview } = useWorkshopConsumerRegistry();
+      useEffect(() => { void copyPinnedBytesForPreview(); }, [copyPinnedBytesForPreview]);
+      return null;
+    }
+    render(
+      <WorkshopConsumerRegistrySessionBoundary createSession={factory.createSession}>
+        <PreviewReader />
+      </WorkshopConsumerRegistrySessionBoundary>,
+      { wrapper: ToastProvider },
+    );
+    await settle();
 
-    await act(async () => { expect(await view.result.current.cardManifest('5.7.0')).toBeNull(); });
-
-    expect(factory.sessions[0]?.port.cardManifest).toHaveBeenCalledExactlyOnceWith('5.7.0');
-    expect(factory.sessions[0]).toMatchObject({ connects: 1, disconnects: 1 });
+    expect(factory.sessions).toHaveLength(1);
+    expect(factory.sessions[0]?.port.copyPinnedBytesForPreview).toHaveBeenCalledOnce();
+    expect(factory.sessions[0]).toMatchObject({ connects: 1, disconnects: 0 });
   });
 
   it('publishes a changed failure identity even when the failure status and reason are unchanged', () => {

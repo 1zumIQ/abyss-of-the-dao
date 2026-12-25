@@ -145,7 +145,6 @@ beforeEach(() => {
     releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
     retry: vi.fn(),
     copyPinnedBytesForPreview: vi.fn(),
-    cardManifest: vi.fn(),
   };
   serveCounts('serve', { [items[0].packageId]: 12 });
   countApi.held = [];

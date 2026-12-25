@@ -118,5 +118,4 @@ export const registry: WorkshopConsumerRegistryContextValue = {
   },
   retry: unavailable,
   copyPinnedBytesForPreview: unavailable,
-  cardManifest: unavailable,
 };

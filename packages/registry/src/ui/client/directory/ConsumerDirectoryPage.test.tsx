@@ -248,7 +248,6 @@ beforeEach(() => {
     },
     retry: registryRetry,
     copyPinnedBytesForPreview: vi.fn(),
-    cardManifest: vi.fn(),
   };
   downloadCounts = new Map();
   vi.stubGlobal('fetch', vi.fn(serveDownloadCounts));

@@ -710,6 +710,21 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     forbiddenImports: ['@nodesecure/js-x-ray', 'acorn', 'ai', 'webcrack'],
     forbiddenImportPrefixes: ['@ai-sdk/', 'agents/'],
   },
+  {
+    group: 'G15',
+    boundary: 'private pages load no consumer Registry session',
+    entryFiles: [
+      ...dashboardLayouts,
+      ...createLayouts,
+      ...draftEditorLayouts,
+      'apps/workshop/src/app/workshop/[locale]/(site)/(private)/admin/layout.tsx',
+      'apps/workshop/src/app/workshop/[locale]/(site)/(private)/admin/packages/page.tsx',
+      'apps/workshop/src/app/workshop/[locale]/(site)/(private)/dashboard/page.tsx',
+      'apps/workshop/src/app/workshop/[locale]/(site)/(private)/review/layout.tsx',
+      'apps/workshop/src/app/workshop/[locale]/(site)/(private)/review/page.tsx',
+    ],
+    forbiddenFiles: ['packages/registry/src/client/snapshot-client.ts'],
+  },
 ] as const;
 
 // Repository assertions share one source snapshot. Rule-engine fixtures still
