@@ -12,6 +12,7 @@ import {
 import { isWorkshopEntityEntryKind, type WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { ChevronRight, FileText, Import, PenSquare, Plus, X } from 'lucide-react';
+import { useRememberedState } from '@daoyuan/workshop-client/shell/use-remembered-state';
 import { useState, type ReactNode } from 'react';
 
 import { EntryTypeIcon } from './EntryOrderGroup';
@@ -25,9 +26,11 @@ const NAMED_ENTRY_TYPES = workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VE
 
 /**
  * The New entry popover. It owns the name being typed, so a keystroke renders
- * the popover alone and not the entry list and form behind it.
+ * the popover alone and not the entry list and form behind it. The name and type
+ * are remembered per draft: bulk selection takes the popover's toolbar away.
  */
-export function EntryComposer({ creating, disabled, onCreate, onImport, onReplaceExisting }: Readonly<{
+export function EntryComposer({ draftId, creating, disabled, onCreate, onImport, onReplaceExisting }: Readonly<{
+  draftId: string;
   creating: boolean;
   disabled: boolean;
   /** Calls `onCreated` once the entry is stored; a failed creation keeps the popover and its name. */
@@ -38,8 +41,8 @@ export function EntryComposer({ creating, disabled, onCreate, onImport, onReplac
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
   const [open, setOpen] = useState(false);
-  const [type, setType] = useState<WorkshopEntityEntryKind>('worldbook');
-  const [label, setLabel] = useState('');
+  const [type, setType] = useRememberedState<WorkshopEntityEntryKind>(`entry-composer-type:${draftId}`, 'worldbook');
+  const [label, setLabel] = useRememberedState(`entry-composer-name:${draftId}`, '');
   const labelMax = editorEntryKind(type).labelMaxLength;
 
   function create() {

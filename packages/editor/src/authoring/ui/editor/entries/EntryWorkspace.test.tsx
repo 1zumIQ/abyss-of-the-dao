@@ -1369,6 +1369,21 @@ describe('EntryWorkspace ordering coordination', () => {
     expect(composer).not.toBeInTheDocument();
   });
 
+  it('keeps the name and type of a new entry through bulk selection', async () => {
+    const user = userEvent.setup();
+    renderWorkspace();
+    const composer = openComposer();
+    await user.click(within(composer).getByRole('button', { name: entryTypeLabel('character', 'en') }));
+    await user.type(within(composer).getByRole('textbox'), 'Snow');
+    await user.keyboard('{Escape}');
+    await user.click(bulkSelection());
+    await user.click(await screen.findByRole('button', { name: t('browser.done') }));
+
+    const reopened = openComposer();
+    expect(within(reopened).getByRole('textbox')).toHaveValue('Snow');
+    expect(within(reopened).getByRole('button', { name: entryTypeLabel('character', 'en') })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('renders no list row while a new entry is named', async () => {
     renderWorkspace();
     const name = openComposer().querySelector('textarea')!;
