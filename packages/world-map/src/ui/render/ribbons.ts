@@ -1,12 +1,27 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { lengthOf, samplesOf, type Fire, type Sample, type Vein } from '../life/living';
 import type { Channel } from '../life/storm';
+import { joined } from './meshes';
+import { lengthOf as numbersIn, type RowName } from './pipelines';
 
-/** A band of triangles between the two sides of a line. It begins and ends with one that has no area, so that the next band can follow in the same strip. */
-const stripOf = (sides: readonly ((side: number) => readonly number[])[]) => [...sides[0](-1), ...sides.flatMap((side) => [...side(-1), ...side(1)]), ...sides[sides.length - 1](1)];
+/**
+ * A band of triangles between the two sides of a line of so many points. It begins and ends with one that has no area, so that the next band can follow in the same strip.
+ * `put` writes the numbers of a vertex into the list; some bands are made anew in every frame, so no vertex gets a list of its own.
+ */
+function stripOf(row: RowName, points: number, put: (list: Float32Array, at: number, index: number, side: number) => void): Float32Array {
+  const size = numbersIn(row);
+  const list = new Float32Array((points * 2 + 2) * size);
+  put(list, 0, 0, -1);
+  for (let index = 0; index < points; index += 1) {
+    put(list, (index * 2 + 1) * size, index, -1);
+    put(list, (index * 2 + 2) * size, index, 1);
+  }
+  put(list, (points * 2 + 1) * size, points - 1, 1);
+  return list;
+}
 
 /** The vertices of a ribbon: where it lies from its origin, which way it runs, its side, and what its shader reads along it. */
-export function ribbonOf(samples: readonly Sample[], [east, north]: Point): number[] {
+export function ribbonOf(samples: readonly Sample[], [east, north]: Point): Float32Array {
   const last = samples.length - 1;
   const closed = Math.hypot(samples[0].x - samples[last].x, samples[0].y - samples[last].y) < 1e-6;
   const steps = samples.map(({ x, y }, index) => {
@@ -15,7 +30,7 @@ export function ribbonOf(samples: readonly Sample[], [east, north]: Point): numb
     const [ax, ay, bx, by] = [x - before.x, y - before.y, after.x - x, after.y - y];
     const run = Math.hypot(after.x - before.x, after.y - before.y);
     // How it bends: the reciprocal of the radius of the turn, positive to the left.
-    return { way: [(ax + bx) / run, (ay + by) / run], bend: (2 * (ax * by - ay * bx)) / (Math.hypot(ax, ay) * Math.hypot(bx, by) * run || 1), come: Math.hypot(ax, ay) };
+    return { eastward: (ax + bx) / run, northward: (ay + by) / run, bend: (2 * (ax * by - ay * bx)) / (Math.hypot(ax, ay) * Math.hypot(bx, by) * run || 1), come: Math.hypot(ax, ay) };
   });
   // A bend leaves its inner side only so much room, and that side narrows no faster than the ribbon runs, or its edge would jump.
   const [right, left] = [-1, 1].map((side) => {
@@ -24,21 +39,28 @@ export function ribbonOf(samples: readonly Sample[], [east, north]: Point): numb
     for (let index = last; index > 0; index -= 1) rooms[index - 1] = Math.min(rooms[index - 1], rooms[index] + steps[index].come);
     return rooms;
   });
-  return stripOf(samples.map(({ x, y, along, front }, index) => (side: number) => [x - east, y - north, ...steps[index].way, side, along, front, (side < 0 ? right : left)[index]]));
+  return stripOf('ribbon', samples.length, (list, at, index, side) => {
+    const [{ x, y, along, front }, { eastward, northward }] = [samples[index], steps[index]];
+    list[at] = x - east;
+    list[at + 1] = y - north;
+    list[at + 2] = eastward;
+    list[at + 3] = northward;
+    list[at + 4] = side;
+    list[at + 5] = along;
+    list[at + 6] = front;
+    list[at + 7] = (side < 0 ? right : left)[index];
+  });
 }
 
 /** The vertices of a bolt's channels, as wide at their corners as between them. */
-export function forkedOf(channels: readonly Channel[]): number[] {
-  return channels.flatMap(({ points, width, from }) => {
-    const last = points.length - 1;
-    const sides = points.map((point, index) => {
-      const [before, after] = [points[Math.max(0, index - 1)], points[Math.min(last, index + 1)]];
-      const run = Math.hypot(after[0] - before[0], after[1] - before[1]) || 1;
-      return (side: number) => [...point, (before[1] - after[1]) / run, (after[0] - before[0]) / run, side, from + (1 - from) * (index / last), width];
-    });
-    return stripOf(sides);
+export const forkedOf = (channels: readonly Channel[]) => joined(channels.map(({ points, width, from }) => {
+  const last = points.length - 1;
+  return stripOf('stroke', points.length, (list, at, index, side) => {
+    const [before, after] = [points[Math.max(0, index - 1)], points[Math.min(last, index + 1)]];
+    const run = Math.hypot(after[0] - before[0], after[1] - before[1]) || 1;
+    list.set([...points[index], (before[1] - after[1]) / run, (after[0] - before[0]) / run, side, from + (1 - from) * (index / last), width], at);
   });
-}
+}));
 
 /** The line of a vein, measured in 亿里: how far along its lights each point lies, and how far from the nearer end. */
 function measured(points: readonly Point[], from: number): Sample[] {
@@ -84,5 +106,8 @@ export function airOf(line: readonly Sample[], width: number): readonly Sample[]
 /** The vertices of a fire: a band that stands on its skyline. Its flames are read from one level, so they do not break where the skyline steps. */
 export const curtainOf = ({ skyline, height }: Fire, [east, north]: Point) => {
   const [first, last] = [skyline[0][0], skyline[skyline.length - 1][0]];
-  return stripOf(skyline.map(([x, y]) => (side: number) => [x - east, y + height / 2 - north, 1, 0, side, x - first, Math.min(x - first, last - x), y - north]));
+  return stripOf('ribbon', skyline.length, (list, at, index, side) => {
+    const [x, y] = skyline[index];
+    list.set([x - east, y + height / 2 - north, 1, 0, side, x - first, Math.min(x - first, last - x), y - north], at);
+  });
 };

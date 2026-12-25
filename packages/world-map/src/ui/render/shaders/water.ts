@@ -35,7 +35,7 @@ fn waterHere(m: vec4f) -> Water {
   // Most ground is dry, and close up the maps know it.
   if (known >= 1. && max(m.z, m.w) <= 0.) { return Water(0., 0., 0., 0., 0., 1. - stood); }
   let css = 1. / (frame.camera.z * frame.ratio);          // CSS pixels in an 亿里
-  let far = textureSampleLevel(sea, clamped, vec2f(ground.x - WORLD.x, WORLD.y - ground.y) / WORLD.z, levelOf(sea, frame.camera.z / WORLD.z)).rgb;
+  let far = apart(sea, vec2f(ground.x - WORLD.x, WORLD.y - ground.y) / WORLD.z, log2(frame.camera.z / WORLD.z * f32(textureDimensions(sea).y)));
   var off = min((far.rg - .12) / .88, vec2f(.97));
   off = 90. * off / (1. - off);
   // The maps of a window know the shore exactly, but count in coarser and coarser steps farther out.

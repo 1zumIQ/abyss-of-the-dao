@@ -85,7 +85,7 @@ export function agentModelName(modelId: string): string {
 
 export type AgentSettingsPolicyOptions = Readonly<{
   /**
-   * A provider key lives in a Worker secret whose name the provider row gives.
+   * A provider row names an entry in the task's key dictionary or a local secret.
    * Only names under this prefix are read, so a row cannot send another
    * binding, such as a database credential, to an operator-chosen endpoint.
    */

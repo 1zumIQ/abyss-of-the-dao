@@ -435,7 +435,7 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
    *
    * The step offers only the final-answer tool and requires a tool call. Think
    * names the tool instead, which not every OpenAI-compatible relay honors:
-   * Preview's `magpie` group answered such a step without calling it, and the
+   * A relay in Preview answered such a step without calling it, and the
    * AI SDK failed the turn. Every structured step already requires a call.
    */
   override beforeStep(step: PrepareStepContext): StepConfig | undefined {

@@ -7,6 +7,9 @@ export const [MOST_EFFECTS, MOST_FLASHES, MOST_RESTING] = [16, 4, 12] as const;
 /** How the light of a place plays. */
 export const EFFECT = { glow: 1, rays: 2 } as const;
 
+/** How far from its edge, as a share of its width, a window of the maps comes in, and how many that lie over it can spare it the ground they hide. */
+export const [WINDOW_EDGE, MOST_COVERS] = [0.06, 8] as const;
+
 /**
  * What a piece is to the maps: the bare ground of a wheel, running water and wakes, open water a boat has left,
  * something solid, a boat with its lamps, what lies behind other things, where the maps go on as if they had never stood there, a spirit that is hardly there,

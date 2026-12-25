@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LAYERS } from './atmosphere';
-import { flownBy, lengthOf, milesOf, presence, processionOf, reachOf, samplesOf, surgeAt, turnsAt, wander, type Flight, type Path, type Procession, type Way } from './living';
+import { flownBy, lengthOf, milesOf, presence, processionOf, reachOf, samplesOf, surgeAt, turnsAt, type Flight, type Path, type Procession, type Way } from './living';
 
 const RING: Path = { form: 'ellipse', at: [10, 20], radius: 8, squash: 0.5 };
 const COIL: Path = { form: 'helix', at: [0, 0], radius: [9, 3], height: 40, turns: 3, squash: 0.4 };
@@ -35,7 +35,7 @@ describe('reachOf', () => {
 describe('surgeAt', () => {
   const beats = (late = 0) => {
     const moments = Array.from({ length: 6000 }, (_, index) => index * 0.05);
-    return moments.filter((clock, index) => index > 0 && surgeAt({ every: 4, source: 3, late }, clock).since < surgeAt({ every: 4, source: 3, late }, moments[index - 1]).since);
+    return moments.filter((clock, index) => index > 0 && surgeAt({ every: 4, source: 3, late }, clock)[0] < surgeAt({ every: 4, source: 3, late }, moments[index - 1])[0]);
   };
 
   it('sends out light about as often as asked, and never evenly', () => {
@@ -51,8 +51,8 @@ describe('surgeAt', () => {
 
   it('knows the light before the last one', () => {
     const [last, before] = [surgeAt({ every: 4, source: 3 }, 50), surgeAt({ every: 4, source: 3 }, 50, 1)];
-    expect(last.since).toBeGreaterThanOrEqual(0);
-    expect(before.since).toBeGreaterThan(last.since);
+    expect(last[0]).toBeGreaterThanOrEqual(0);
+    expect(before[0]).toBeGreaterThan(last[0]);
   });
 });
 
@@ -110,16 +110,6 @@ describe('processionOf', () => {
     expect(Math.min(...heights([...first, ...last]))).toBeGreaterThan(8 * 0.7);
     expect(Math.max(...heights([...first, ...last]))).toBeLessThan(16);
     for (const { seed, height } of last) for (const earlier of first.filter((other) => other.seed === seed)) expect(height).toBeGreaterThan(earlier.height);
-  });
-});
-
-describe('wander', () => {
-  it('never leaps, and never repeats itself', () => {
-    const film = Array.from({ length: 400 }, (_, moment) => wander(moment / 20, 7));
-    expect(Math.min(...film)).toBeGreaterThanOrEqual(0);
-    expect(Math.max(...film)).toBeLessThanOrEqual(1);
-    for (const [moment, value] of film.slice(1).entries()) expect(Math.abs(value - film[moment])).toBeLessThan(0.08);
-    expect(new Set(Array.from({ length: 20 }, (_, beat) => wander(beat, 7).toFixed(6))).size).toBe(20);
   });
 });
 

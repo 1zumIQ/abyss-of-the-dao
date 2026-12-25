@@ -1,6 +1,6 @@
 import { LAYER, MANNER } from '../contract';
 import { WIND } from './movement';
-import { constants, LUMA, MAPS } from './numbers';
+import { constants, inMaps, LUMA, MAPS } from './numbers';
 import { WRITTEN } from './tiles';
 
 /**
@@ -106,7 +106,7 @@ ${LUMA}
   // The sky between branches was cut out with them: it is pale without the warmth of a blossom, and no leaf that a gust could turn.
   let hue = own.rgb / max(own.a, .01);
   let leaf = max(smoothstep(.06, .14, hue.r - hue.b), smoothstep(.62, .46, dot(hue, LUMA)));
-  let carried = textureSampleLevel(home, clamped, vec2f(in.painted.x, (in.painted.y + ${MAPS.indexOf('things')}.) / ${MAPS.length}.), 0.).rgb * vec3f(leaf, 1., 1.) * its.awake;
+  let carried = apart(home, ${inMaps('in.painted', MAPS.indexOf('things'))}, 0.) * vec3f(leaf, 1., 1.) * its.awake;
   return Written(
     vec4f(128. / 255., 128. / 255., select(.5, 0., water), select(sure, 0., behind || boat)),
     // Mist hangs right up to the piece: any margin would show as a bare rim around it. It laps at the foot of an isle.

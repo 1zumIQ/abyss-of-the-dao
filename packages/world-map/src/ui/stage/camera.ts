@@ -1,11 +1,15 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { FINEST_LEVEL, scaleOf, SCROLL, tileAt, WHOLE_LEVEL } from '../art/index';
+import { clamp } from '../math';
 import type { View } from '../render/look';
 import type { Size } from './labels';
 
 export const sameSize = (a: Size, b: Size) => a.width === b.width && a.height === b.height;
-/** What lies over the stage's edges, in CSS pixels. A framed area stands in the middle of the rest. */
-export type Margins = Readonly<{ left: number; right: number; bottom: number }>;
+/**
+ * How a stage holds the picture: what lies over its edges, in CSS pixels, and the most of them it gives an 亿里, where that is
+ * less than the painting allows. A framed area stands in the middle of the rest.
+ */
+export type Mount = Readonly<{ left: number; right: number; bottom: number; closest?: number }>;
 
 /** The mortal world, which the map opens on. */
 export const WORLD: Extent = [-4560, -5080, 6060, 4660];
@@ -18,11 +22,10 @@ export const REALM_BORDER = 5700;
 /** How much farther than its painted pixels a spot may be enlarged. */
 const OVERZOOM = 1.7;
 const RHO = Math.SQRT2;
-const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), Math.max(low, high));
 
-/** What the margins of a stage leave free: its middle, from the middle of the stage, and its shorter side, in CSS pixels. */
+/** What the mount of a stage leaves free: its middle, from the middle of the stage, and its shorter side, in CSS pixels. */
 type Opening = Readonly<{ x: number; y: number; reach: number }>;
-const openingOf = ({ width, height }: Size, { left, right, bottom }: Margins): Opening => ({ x: (left - right) / 2, y: -bottom / 2, reach: Math.min(width - left - right, height - bottom) });
+const openingOf = ({ width, height }: Size, { left, right, bottom }: Mount): Opening => ({ x: (left - right) / 2, y: -bottom / 2, reach: Math.min(width - left - right, height - bottom) });
 
 /** The view that shows in another opening what `view` shows in its own, enlarged as much as the opening is, or up to `most`. */
 function reframed(view: View, from: Opening, to: Opening, most = Infinity): View {
@@ -83,13 +86,13 @@ type Growth = Readonly<{ size: Size; opening: Opening; view: View; share: number
  * The camera over the scroll. It changes only in `step` and `grow`, which the scene calls once a frame, so drags, wheels
  * and flights never render React.
  *
- * While the stage grows or shrinks, `size`, `margins` and `view` are already those it will have. What it shows until then
+ * While the stage grows or shrinks, `size`, `mount` and `view` are already those it will have. What it shows until then
  * lies between them and what it set out with, as far along as the stage itself, so that the picture and its frame move as one.
  */
 export function createCamera(ratio: number) {
   let size: Size = { width: 1, height: 1 };
   let view: View = { east: 0, north: 0, scale: scaleOf(0) };
-  let margins: Margins = { left: 0, right: 0, bottom: 0 };
+  let mount: Mount = { left: 0, right: 0, bottom: 0 };
   /** The size the stage has right now. */
   let box = size;
   let growth: Growth | null = null;
@@ -100,7 +103,9 @@ export function createCamera(ratio: number) {
   let zooming: { scale: number; about: Point } | null = null;
 
   const farthest = ({ width, height } = size) => Math.min(height / (SCROLL[3] - SCROLL[1]), width / (SCROLL[2] - SCROLL[0])) * 0.98;
-  const nearest = (at: View) => (scaleOf(levelAt(at.east, at.north)) * OVERZOOM) / ratio;
+  const closest = () => mount.closest ?? Infinity;
+  const nearestPainted = (at: View) => (scaleOf(levelAt(at.east, at.north)) * OVERZOOM) / ratio;
+  const nearest = (at: View) => Math.min(nearestPainted(at), closest());
   /** Keeps a view on the scroll. A dragged one may show some of the dark beyond the sides, so a place at the edge can stand in the middle. */
   const settle = (next: View, beyond = 0.5, on = size): View => {
     const scale = Math.max(next.scale, farthest(on));
@@ -113,22 +118,22 @@ export function createCamera(ratio: number) {
     };
   };
   const fitting = ([west, south, east, north]: Extent): View => {
-    const { left, right, bottom } = margins;
+    const { left, right, bottom } = mount;
     const fit = Math.min((size.width - left - right) / (east - west), (size.height - bottom) / (north - south));
     // On a tall stage a little of the sides gives way so the scroll fills its height.
     const filled = Math.min(size.height / (SCROLL[3] - SCROLL[1]), fit * 1.12);
-    const scale = Math.max(fit, filled, farthest());
+    const scale = Math.min(closest(), Math.max(fit, filled, farthest()));
     // Beside an inscription a place at the edge of the scroll still stands clear of it, over some of the dark beyond.
     return settle({ east: (west + east) / 2 + (right - left) / 2 / scale, north: (south + north) / 2 - bottom / 2 / scale, scale }, left + bottom > 0 ? 0.5 : 0);
   };
   /** Keeps the ground in the middle of the opening, however the stage changes. */
   const holding = () => {
-    const [held, from, most] = [view, openingOf(size, margins), Math.max(nearest(view), view.scale)];
-    return () => settle(reframed(held, from, openingOf(size, margins), most));
+    const [held, from, most] = [view, openingOf(size, mount), Math.max(nearestPainted(view), view.scale)];
+    return () => settle(reframed(held, from, openingOf(size, mount), Math.min(most, closest())));
   };
   /** The opening of the stage right now. */
   const openingNow = (): Opening => {
-    const to = openingOf(size, margins);
+    const to = openingOf(size, mount);
     if (!growth) return to;
     const { opening: from, share } = growth;
     return { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share, reach: from.reach + (to.reach - from.reach) * share };
@@ -175,24 +180,26 @@ export function createCamera(ratio: number) {
     get nearness() { return clamp(Math.log(view.scale / farthest()) / Math.log(nearest(view) / farthest()), 0, 1); },
     /** Whether the stage is still on its way to its size. */
     get growing() { return growth !== null; },
+    /** Whether it is on its way to bounds it was sent to. */
+    get flying() { return flight !== null; },
     /** Whether anything still moves on its own. */
     get moving() { return flight !== null || zooming !== null || Math.hypot(glide.x, glide.y) > 4; },
     /**
-     * Takes in the size and the margins the stage will rest at, and the size it has `now`, if it is still on its way there.
+     * Takes in the size and the mount the stage will rest at, and the size it has `now`, if it is still on its way there.
      * What is framed stays framed, or else the ground the reader has moved to.
      */
-    resize(next: Size, around = margins, now = next) {
-      const [setting, from] = [setOut(now), openingOf(size, margins)];
+    resize(next: Size, around = mount, now = next) {
+      const [setting, from] = [setOut(now), openingOf(size, mount)];
       const resized = !sameSize(next, size);
       if (resized) {
         goal ??= holding();
         zooming = null;
         glide = { x: 0, y: 0 };
       }
-      [size, margins, box] = [next, around, now];
+      [size, mount, box] = [next, around, now];
       growth = sameSize(now, next) ? null : setting;
       if (flight && goal) {
-        const [before, to] = [flight, openingOf(size, margins)];
+        const [before, to] = [flight, openingOf(size, mount)];
         flight = { ...before, course: (share) => reframed(flownTo(before, share), from, to), planned: reframed(before.to, from, to), to: goal() };
       } else if (goal && (resized || growth)) view = goal();
       else view = settle(view);
@@ -210,7 +217,7 @@ export function createCamera(ratio: number) {
     flyTo(bounds: Extent, milliseconds?: number) {
       halt();
       goal = () => fitting(bounds);
-      const [to, opening] = [goal(), openingOf(size, margins)];
+      const [to, opening] = [goal(), openingOf(size, mount)];
       if (growth) {
         growth = setOut(box);
         view = reframed(growth.view, growth.opening, opening);
@@ -260,7 +267,7 @@ export function createCamera(ratio: number) {
         // A wide moment of the path may not show what lies beyond the scroll.
         view = settle(flownTo(flight, share));
         // What the stage set out with flies on as well.
-        if (growth) growth = { ...growth, view: settle(reframed(flight.course(share), openingOf(size, margins), growth.opening), 0.5, growth.size) };
+        if (growth) growth = { ...growth, view: settle(reframed(flight.course(share), openingOf(size, mount), growth.opening), 0.5, growth.size) };
         if (time < 1) return;
         view = flight.to;
         flight = null;

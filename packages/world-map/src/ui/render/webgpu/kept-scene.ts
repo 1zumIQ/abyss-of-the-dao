@@ -2,6 +2,7 @@ import { MOST_FLASHES } from '../contract';
 import { SCENERY } from '../shaders/scene';
 import { headOf } from '../shaders/source';
 import './globals';
+import type { WhenMade } from './when-made';
 
 /** Pixels along a side of a tile, which is worked out as a whole, and the level of the painting that has one pixel for it. */
 const [SIDE, WHOLE_TILE] = [8, 3];
@@ -50,6 +51,8 @@ fn frames(tile: vec2i) -> u32 { let at = vec2u(clamp(tile, vec2i(0), vec2i(round
 }
 `;
 
+/** Pixels of which one number remembers what is needed to tell how far they have moved. */
+const REMEMBERED = 2;
 /** Works out the tiles that are due, and how much they have changed since the last time. */
 const WORK = `
 ${HEAD}
@@ -61,17 +64,20 @@ ${SCENERY}
 @group(3) @binding(4) var kept: texture_storage_2d<${FORMAT}, write>;
 /** A bit for each of the steps that some pixel has moved by, up to fifteen, and above them those of how long the pixels can wait. */
 var<workgroup> found: atomic<u32>;
+/** How bright each pixel is, and how much redder than blue. The eye sees by how much a colour gets lighter or darker far better than how its hue moves. */
+var<workgroup> fresh: array<u32, ${SIDE * SIDE}>;
 @compute @workgroup_size(${SIDE}, ${SIDE}) fn work(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_id) spot: vec3u, @builtin(local_invocation_index) index: u32) {
   let place = group.y * ${ROW}u + group.x;
   if (place >= due.many) { return; }
   let tile = due.tiles[place]; let at = vec2u(tile % round.tiles.x, tile / round.tiles.x); let pixel = at * ${SIDE}u + spot.xy;
-  let color = pack4x8unorm(vec4f(scenery((vec2f(pixel) + .5) / frame.pixels), 1.));
-  // The eye sees by how much a colour gets lighter or darker far better than how its hue moves.
-  let moved = abs(unpack4x8unorm(color) - unpack4x8unorm(before[tile * ${SIDE * SIDE}u + index])).rgb * 255.;
-  atomicOr(&found, (1u << min(u32(max(dot(moved, LUMA), max(moved.r, max(moved.g, moved.b)) * .5) + .5), 15u)) | (waits << 16u));
-  before[tile * ${SIDE * SIDE}u + index] = color;
-  textureStore(kept, pixel, unpack4x8unorm(color));
+  let color = scenery((vec2f(pixel) + .5) / frame.pixels); let seen = vec2f(dot(color, LUMA), .5 + (color.r - color.b) * .5);
+  let known = tile * ${(SIDE * SIDE) / REMEMBERED}u; let last_ = unpack4x8unorm(before[known + index / ${REMEMBERED}u]);
+  let moved = abs(seen - select(last_.xy, last_.zw, index % ${REMEMBERED}u == 1u)) * 255.;
+  atomicOr(&found, (1u << min(u32(max(moved.x, moved.y) + .5), 15u)) | (waits << 16u));
+  fresh[index] = pack4x8unorm(vec4f(seen, 0., 0.));
+  textureStore(kept, pixel, vec4f(color, 1.));
   workgroupBarrier();
+  if (index < ${(SIDE * SIDE) / REMEMBERED}u) { before[known + index] = fresh[index * ${REMEMBERED}u] | (fresh[index * ${REMEMBERED}u + 1u] << 16u); }
   if (index > 0u) { return; }
   let last = paces[tile]; let all = atomicLoad(&found); let steps = firstLeadingBit(all & 0xffffu);
   var every = 1u;
@@ -95,7 +101,7 @@ ${HEAD}
  * The scene, kept from one frame to the next. Most of it stands still or moves so slowly that the canvas cannot show it, so
  * only the tiles whose colours have moved by a step or two are worked out anew. That pays while the view rests.
  */
-export function createKeptScene(gpu: GPUDevice, layouts: readonly GPUBindGroupLayout[], canvasFormat: GPUTextureFormat, whenMade: <Made>(made: Promise<Made>, take: (made: Made) => void) => void) {
+export function createKeptScene(gpu: GPUDevice, layouts: readonly GPUBindGroupLayout[], canvasFormat: GPUTextureFormat, whenMade: WhenMade) {
   const { COMPUTE, FRAGMENT } = GPUShaderStage;
   const layoutOf = (visibility: number, ...entries: readonly Omit<GPUBindGroupLayoutEntry, 'binding' | 'visibility'>[]) => gpu.createBindGroupLayout({ entries: entries.map((entry, binding) => ({ ...entry, binding, visibility })) });
   const [uniform, storage, reading] = [{ buffer: {} }, { buffer: { type: 'storage' } }, { buffer: { type: 'read-only-storage' } }] as const;
@@ -133,7 +139,7 @@ export function createKeptScene(gpu: GPUDevice, layouts: readonly GPUBindGroupLa
       const { STORAGE, INDIRECT, COPY_DST } = GPUBufferUsage;
       const bufferOf = (words: number, more = 0) => gpu.createBuffer({ size: words * 4, usage: STORAGE | more });
       const { paces, due, before, kept } = held = {
-        paces: bufferOf(many * 3), due: bufferOf(many + 4, INDIRECT | COPY_DST), before: bufferOf(many * SIDE * SIDE),
+        paces: bufferOf(many * 3), due: bufferOf(many + 4, INDIRECT | COPY_DST), before: bufferOf((many * SIDE * SIDE) / REMEMBERED),
         kept: gpu.createTexture({ label: 'kept scene', size: [width, height], format: FORMAT, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }),
       };
       const groupOf = (layout: GPUBindGroupLayout, ...resources: readonly GPUBindingResource[]) => gpu.createBindGroup({ layout, entries: resources.map((resource, binding) => ({ binding, resource })) });

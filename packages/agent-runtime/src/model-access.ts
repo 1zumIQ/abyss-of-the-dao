@@ -1,8 +1,10 @@
 import 'server-only';
 
-import { agentAccessThroughGateway, type AgentProvider } from '@daoyuan/agent-runtime/settings';
+import { agentAccessThroughGateway, type AgentProvider, type AgentSettingsPolicy } from '@daoyuan/agent-runtime/settings';
+import { z } from 'zod';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
+import * as Option from 'effect/Option';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
@@ -11,13 +13,13 @@ import { portStep } from '@daoyuan/effect-kit/ports';
  * Gateways, so its credentials, logs, limits and spend stay apart. The App
  * configures it.
  */
-export type AgentModelAccess = Readonly<{
+export type AgentModelAccess = Pick<AgentSettingsPolicy, 'keySecretPrefix'> & Readonly<{
   /** Names the Agent in errors. */
   agent: string;
-  /** Only key secrets under this prefix are read for the task. */
-  keySecretPrefix: string;
   /** Worker variable holding this task's AI Gateway ID. */
   gatewayBinding: string;
+  /** Let the gateway bill OpenAI calls when it has no default OpenAI key. */
+  allowOpenAIUnifiedBilling?: boolean;
 }>;
 
 /**
@@ -45,6 +47,10 @@ function readKeyBinding(binding: unknown): Effect.Effect<string | null, AgentCre
   }));
 }
 
+const keyDictionary = z.record(z.string(), z.string());
+// Parser errors can contain secret excerpts. Keep them out of the error chain.
+const parseJson = Option.liftThrowable((raw: string): unknown => JSON.parse(raw));
+
 const readProviderKey = Effect.fn('agent-runtime.read-provider-key')(function* (
   env: object,
   access: Pick<AgentModelAccess, 'keySecretPrefix'>,
@@ -52,15 +58,21 @@ const readProviderKey = Effect.fn('agent-runtime.read-provider-key')(function* (
 ): Effect.fn.Return<string | null, AgentCredentialReadFailed> {
   const name = provider.apiKeySecret;
   if (name === null || !name.startsWith(access.keySecretPrefix)) return null;
-  const value = yield* readKeyBinding(Reflect.get(env, name));
-  return typeof value === 'string' && value !== '' ? value : null;
+  // TASK_KEY_ references select entries in TASK_KEYS. Only unbound environments
+  // (including local development) use individual secrets.
+  const binding: unknown = Reflect.get(env, access.keySecretPrefix.replace(/_$/u, 'S'));
+  const raw = yield* readKeyBinding(binding === undefined ? Reflect.get(env, name) : binding);
+  if (!raw) return null;
+  if (binding === undefined) return raw;
+
+  const keys = keyDictionary.safeParse(Option.getOrUndefined(parseJson(raw)));
+  if (!keys.success) {
+    return yield* Effect.fail(new AgentCredentialReadFailed({ cause: new Error('Invalid Agent key dictionary') }));
+  }
+  return Object.hasOwn(keys.data, name) ? keys.data[name] || null : null;
 });
 
-/**
- * The provider key a settings row names: a Worker secret or a Secrets Store
- * binding under the task's Agent key prefix. Only those names are read, so a
- * row cannot send any other binding to its endpoint.
- */
+/** Resolve only the current task's credential for the selected provider. */
 export function agentProviderKey(
   env: object,
   access: Pick<AgentModelAccess, 'keySecretPrefix'>,

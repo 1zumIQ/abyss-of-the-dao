@@ -29,7 +29,7 @@ function groundOf(layer: Living): readonly Omit<Light, 'start'>[] {
 }
 
 function startsOf(surge: Surge): readonly number[] {
-  const starts = Array.from({ length: WATCHED * 2 }, (_, index) => index / 2 - surgeAt(surge, index / 2).since);
+  const starts = Array.from({ length: WATCHED * 2 }, (_, index) => index / 2 - surgeAt(surge, index / 2)[0]);
   return starts.filter((start, index) => start > 0 && (index === 0 || start - starts[index - 1] > 0.01));
 }
 

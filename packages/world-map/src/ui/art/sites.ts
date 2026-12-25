@@ -1,8 +1,11 @@
-import { PLACES, WANDERER, type Point } from '@daoyuan/world-map/atlas';
+import { isPlace, LOCATIONS, WANDERER, type Point } from '@daoyuan/world-map/atlas';
+import { clamp } from '../math';
+import type { Window } from './ground';
+import { PRECINCTS } from './precincts';
 
 export type Site = Readonly<{
-  /** The middle of the painted place and half the width that shows it whole. */
-  view: readonly [east: number, north: number, half: number];
+  /** What shows the painted place whole. */
+  view: Window;
   /** Where it is painted, when that is not its recorded position: height is drawn up the picture, depth down. */
   anchor?: Point;
 }>;
@@ -66,8 +69,40 @@ export function wandererAt(seconds: number): Point {
   return [740 + reach * Math.cos(turn), -100 + reach * 0.88 * Math.sin(turn)];
 }
 
+/** How wide 天机阁 is drawn, in CSS pixels, at so many of them per 亿里: wide enough to be found from afar. */
+export const wandererWidth = (scale: number) => clamp(560 * scale, 104, 900);
+/** The line around it, in shares of that width from where it is. */
+const WANDERING: readonly Point[] = [[-0.28, 0.09], [-0.17, 0.18], [-0.07, 0.24], [-0.01, 0.34], [0.07, 0.38], [0.15, 0.33], [0.22, 0.21], [0.27, 0.1], [0.25, 0], [0.13, -0.07], [0.04, -0.11], [-0.07, -0.07], [-0.24, 0]];
+
+/** A piece of the ground: the closed line around it in units of its own, from where, and how many 亿里 one of them has. */
+type Precinct = Readonly<{ line: readonly Point[]; at: Point; unit: number }>;
+
+/** All that can be pointed at in the picture. 天机阁 comes first, as it floats before the others. */
+export const PAINTED: readonly string[] = [WANDERER, ...Object.keys(PRECINCTS)];
+
+/** What of the picture belongs to a place or an immortal domain, at a moment and at so many CSS pixels per 亿里. */
+export function precinctOf(id: string, seconds: number, scale: number): Precinct {
+  if (id === WANDERER) return { line: WANDERING, at: wandererAt(seconds), unit: wandererWidth(scale) / scale };
+  return { line: PRECINCTS[id], at: [0, 0], unit: 1 };
+}
+
+/** How far inside a closed line a spot lies, or how far outside, as a negative number. */
+export function depthIn(line: readonly Point[], [x, y]: Point): number {
+  let [nearest, inside] = [Infinity, false];
+  let [ax, ay] = line[line.length - 1];
+  for (const [bx, by] of line) {
+    const [dx, dy] = [bx - ax, by - ay];
+    const along = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy));
+    nearest = Math.min(nearest, (ax + along * dx - x) ** 2 + (ay + along * dy - y) ** 2);
+    if ((ay > y) !== (by > y) && x < ax + ((y - ay) / dy) * dx) inside = !inside;
+    [ax, ay] = [bx, by];
+  }
+  return Math.sqrt(nearest) * (inside ? 1 : -1);
+}
+
 /** Where a location is marked: where it is painted, or else at its recorded position; 天机阁 wherever it is at that moment. */
 export function markOf(id: string, seconds = 0): Point | null {
   if (id === WANDERER) return wandererAt(seconds);
-  return SITES[id]?.anchor ?? PLACES.find((place) => place.id === id)?.at ?? null;
+  const location = LOCATIONS.get(id);
+  return SITES[id]?.anchor ?? (location && isPlace(location) ? location.at : null);
 }
