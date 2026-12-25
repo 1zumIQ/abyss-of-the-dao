@@ -17,7 +17,7 @@ import { cloudWorkerProxy } from './tooling/environment/cloud-worker-proxy';
 
 import { readRegistryBuildTrustRoot } from './registry-build-trust-root.mjs';
 import workshopPackage from './package.json' with { type: 'json' };
-import { findStaticClosureModule } from '@daoyuan/build-analysis/static-chunk-closure';
+import { findStaticClosureModule, isBundledPackage } from '@daoyuan/build-analysis/static-chunk-closure';
 import { workshopCloudflareClientBoundaries } from './tooling/build/cloudflare-build-boundaries';
 import {
   WORKSHOP_DEVELOPMENT_ASSET_BASE,
@@ -173,6 +173,13 @@ function enforceCloudflareBundleBoundaries(): Plugin {
     generateBundle(_options, bundle) {
       const developmentPrefix = `${cloudflareDevelopmentProviderRoot}/`;
       const publishedManifestPrefix = `${publishedCardManifestPayloadRoot}/`;
+      const findStaticModule = (
+        entry: Parameters<typeof findStaticClosureModule>[0][number],
+        isForbidden: (moduleId: string) => boolean,
+      ) => findStaticClosureModule([entry], (fileName) => {
+        const importedOutput = bundle[fileName];
+        return importedOutput?.type === 'chunk' ? importedOutput : undefined;
+      }, isForbidden);
       for (const output of Object.values(bundle)) {
         if (output.type !== 'chunk') continue;
         const cleanModuleIds = Object.keys(output.modules).map(
@@ -200,32 +207,14 @@ function enforceCloudflareBundleBoundaries(): Plugin {
           moduleId => moduleId.includes('virtual:vinext-app-browser-entry'),
         );
         if (appBrowserEntry) {
-          const optionalObservabilityModule = findStaticClosureModule(
-            [output],
-            (fileName) => {
-              const importedOutput = bundle[fileName];
-              return importedOutput?.type === 'chunk'
-                ? importedOutput
-                : undefined;
-            },
-            isOptionalBrowserObservabilityModule,
-          );
+          const optionalObservabilityModule = findStaticModule(output, isOptionalBrowserObservabilityModule);
           if (optionalObservabilityModule !== undefined) {
             throw new Error([
               `Vinext browser entry ${output.fileName} contains optional observability code`,
               `Optional module: ${optionalObservabilityModule}`,
             ].join('\n'));
           }
-          const previewDockDependency = findStaticClosureModule(
-            [output],
-            (fileName) => {
-              const importedOutput = bundle[fileName];
-              return importedOutput?.type === 'chunk'
-                ? importedOutput
-                : undefined;
-            },
-            isDeferredPreviewDockModule,
-          );
+          const previewDockDependency = findStaticModule(output, isDeferredPreviewDockModule);
           if (previewDockDependency !== undefined) {
             throw new Error([
               `Vinext browser entry ${output.fileName} contains the deferred Preview dock workbench`,
@@ -247,6 +236,13 @@ function enforceCloudflareBundleBoundaries(): Plugin {
             `Published payload: ${publishedManifestModule}`,
           ].join('\n'));
         }
+        const ed25519Fallback = findStaticModule(output, (moduleId) => isBundledPackage(moduleId, '@noble/curves'));
+        if (ed25519Fallback !== undefined) {
+          throw new Error([
+            `Local Preview Worker ${output.fileName} starts with the Ed25519 fallback, which loads on demand`,
+            `Fallback module: ${ed25519Fallback}`,
+          ].join('\n'));
+        }
       }
     },
   };
@@ -264,6 +260,8 @@ export default defineConfig(({ command }) => ({
     },
   },
   worker: {
+    // The default format cannot split code, so it inlines what a Worker imports on demand.
+    format: 'es',
     plugins: () => [enforceCloudflareBundleBoundaries()],
   },
   resolve: {
