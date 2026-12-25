@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { ArrowRight, ChevronsDown, ChevronsUp, Maximize2, Minimize2, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { isPlainPrimaryClick } from '@daoyuan/ui/plain-primary-click';
@@ -167,17 +167,25 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
     onSelect(null);
     stage.current?.focus({ preventScroll: true });
   };
-  const landUnder = (event: MouseEvent<HTMLDivElement> | PointerEvent<HTMLDivElement>) => {
-    const { left, top } = event.currentTarget.getBoundingClientRect();
-    return scene.current?.landAt(event.clientX - left, event.clientY - top) ?? null;
+  /** The location that a mark or a name stands for. */
+  const namedBy = (target: Element) => {
+    const named = target.closest<HTMLElement>('[data-mark], [data-land]');
+    return named?.dataset.mark ?? named?.dataset.land ?? null;
   };
-  /** The picture itself chooses the land under the pointer; open water lets go of the choice. */
+  const under = (event: MouseEvent<HTMLDivElement>) => {
+    const { left, top } = event.currentTarget.getBoundingClientRect();
+    return scene.current?.under(event.clientX - left, event.clientY - top) ?? null;
+  };
+  /** What lights up is what a click chooses, so nothing does where nobody lives, nor what is chosen already. */
+  const point = (id: string | null) => { scene.current?.point(id, id !== null && people.has(id) && !selected.has(id)); };
+  /** The picture chooses as its marks and names do, but keeps what is chosen; ground that stands for nothing lets go of it. */
   const chooseUnder = (event: MouseEvent<HTMLDivElement>) => {
     const dragged = Math.hypot(event.clientX - pressed.current.x, event.clientY - pressed.current.y) > DRAGGED;
     if (dragged || event.detail > 1 || (event.target as Element).closest('button')) return;
-    const land = landUnder(event);
-    if (land) choose(land);
-    else if (selected.size > 0) onSelect(null);
+    const id = under(event);
+    if (id === null) {
+      if (selected.size > 0) onSelect(null);
+    } else if (!selected.has(id)) choose(id);
   };
 
   const state = (id: string) => ({ 'aria-pressed': selected.has(id), 'aria-disabled': !people.has(id) && !selected.has(id) });
@@ -185,7 +193,10 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
     <>
       <div ref={stage} className="c-world-map__stage" role="group" tabIndex={0} aria-label={t('mapHelp')} data-ready={ready || undefined}
         onPointerDown={(event) => { pressed.current = { x: event.clientX, y: event.clientY }; }}
-        onPointerMove={(event) => { if (event.buttons === 0) event.currentTarget.toggleAttribute('data-over', landUnder(event) !== null); }}
+        onPointerMove={(event) => { if (event.buttons === 0) point(namedBy(event.target as Element) ?? under(event)); }}
+        onPointerLeave={() => { point(null); }}
+        onFocus={({ target }) => { if (target.matches(':focus-visible')) point(namedBy(target)); }}
+        onBlur={() => { point(null); }}
         onClick={chooseUnder}>
         <div className="c-world-map__scrim" data-shown={(size === 'full' && location !== undefined) || undefined} aria-hidden="true" />
         <DistanceLines place={size === 'full' ? place : undefined} />

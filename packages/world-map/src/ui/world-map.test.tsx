@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { LANDS, PLACES } from '@daoyuan/world-map/atlas';
@@ -72,6 +72,64 @@ describe('WorldMap', () => {
     const { onSizeChange } = setup({ size });
     fireEvent.click(screen.getByRole('button', { name: t(control) }));
     expect(onSizeChange).toHaveBeenCalledWith(next);
+  });
+
+  describe('the picture', () => {
+    /** Opens the map on a full screen. `point` says where some ground shows on it, as two of the marks tell. */
+    async function open(selected: string[] = []) {
+      const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1600, 1000));
+      onTestFinished(() => { box.mockRestore(); });
+      // jsdom has no transitions either.
+      Element.prototype.getAnimations = () => [];
+      const { map, onSelect } = setup({ size: 'full', selected });
+      const markOf = (name: string) => map.getByRole('button', { name, hidden: true });
+      const at = (name: string) => /translate\((.+)px, (.+)px\)/.exec(markOf(name).style.transform)?.slice(1).map(Number) ?? [];
+      await waitFor(() => { expect(at('昆仑道门')).toHaveLength(2); });
+      const [[x, y], [beside]] = [at('昆仑道门'), at('蜀山剑门')];
+      const scale = (beside - x) / 300;
+      const stage = screen.getByRole('group', { name: t('mapHelp') });
+      const point = (east: number, north: number) => ({ clientX: x + (east + 1000) * scale, clientY: y - (north + 283) * scale });
+      const click = (east: number, north: number) => {
+        fireEvent.pointerDown(stage, point(east, north));
+        fireEvent.click(stage, point(east, north));
+      };
+      return { stage, point, click, onSelect, markOf };
+    }
+
+    it('chooses the place that is painted where it is clicked, and between the places their land', async () => {
+      const { click, onSelect } = await open();
+      click(-940, -260);
+      expect(onSelect).toHaveBeenLastCalledWith('kunlun');
+      click(-900, 700);
+      expect(onSelect).toHaveBeenLastCalledWith('zhongzhou');
+    });
+
+    it('chooses neither a place without characters nor the land it lies in', async () => {
+      const { click, onSelect } = await open();
+      click(5600, -60);
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it('keeps the chosen place when it is clicked, and lets go of it beside', async () => {
+      const { click, onSelect } = await open(['kunlun']);
+      click(-940, -260);
+      expect(onSelect).not.toHaveBeenCalled();
+      click(-1100, -380);
+      expect(onSelect).toHaveBeenLastCalledWith(null);
+    });
+
+    it('answers the pointer with the name, and with a hand where it can be chosen', async () => {
+      const { stage, point, markOf } = await open();
+      const answers = () => [stage.hasAttribute('data-over'), ...['昆仑道门', '蓬莱仙岛'].map((name) => markOf(name).hasAttribute('data-pointed'))];
+      fireEvent.pointerMove(stage, point(-940, -260));
+      expect(answers()).toEqual([true, true, false]);
+      fireEvent.pointerMove(stage, point(5600, -60));
+      expect(answers()).toEqual([false, false, true]);
+      fireEvent.pointerMove(markOf('昆仑道门'));
+      expect(answers()).toEqual([true, true, false]);
+      fireEvent.pointerOut(stage, { relatedTarget: document.body });
+      expect(answers()).toEqual([false, false, false]);
+    });
   });
 
   describe('at full screen', () => {

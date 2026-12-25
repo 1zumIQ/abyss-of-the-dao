@@ -28,6 +28,8 @@ export type Moment = Readonly<{
   clock: number;
   /** How far the reader has dragged the scene, in CSS pixels. */
   pan: readonly [x: number, y: number];
+  /** The place or immortal domain that the reader points at and can choose. */
+  pointed: string | null;
 }>;
 export type Frame = Moment & Readonly<{ look: Look }>;
 
@@ -46,6 +48,9 @@ export function lookAt(view: View, size: Size): Look {
     on: ([east, north]) => [(east - view.east) * scale + width / 2, (north - view.north) * scale + height / 2],
   };
 }
+
+/** Where a square of the ground is on the canvas. Rows run south and pictures run down, so it is drawn from its north-west corner. */
+export const squareOf = (look: Look, west: number, north: number, units: number) => [...look.on([west, north]), units * look.scale, -units * look.scale];
 
 /** Whether a circle on the canvas touches it. */
 export const touches = ({ width, height }: Size, [x, y]: Point, radius: number) => x > -radius && y > -radius && x < width + radius && y < height + radius;

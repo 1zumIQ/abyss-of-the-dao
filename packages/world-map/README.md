@@ -100,6 +100,9 @@ stay consistent through a zoom):
    model tells water, mist, leaves, lamps and stone apart. Streams follow from one table of springs
    and mouths for the whole world: Laplace's equation between the banks gives the way of the water,
    so it parts round islands and never runs against itself, and no window contradicts another.
+10. The line around each place, which says what of the picture belongs to it, comes from the same model where
+    a place is one body, and was drawn by hand where it is spread over its land. All of them were then widened
+    by about a fourteenth of the place's size and smoothed, because paint has no exact border.
 
 | Level | Pixels per 亿里 | Covers |
 | --- | --- | --- |
@@ -118,7 +121,7 @@ The code under `src/ui` has four parts. Each builds only on those above it, exce
 
 | Folder | Holds |
 | --- | --- |
-| `art` | The painting: its tiles, maps, outlines and cut-outs, and where each place stands on it |
+| `art` | The painting: its tiles, maps, outlines and cut-outs, where each place stands on it and what of it belongs to the place |
 | `life` | What lives on it, as data and as functions of the clock |
 | `render` | What a frame shows, written against `device.ts`. Only `webgpu` and `webgl` in it know a graphics API |
 | `stage` | The camera, the reader's gestures, the names, and the loop that paints |
@@ -127,12 +130,19 @@ The code under `src/ui` has four parts. Each builds only on those above it, exce
 through one scene shader. `contents.ts` says which pictures a view needs and `pictures.ts` loads and keeps them.
 `stage/labels.ts` names a place only where its name stands right beside it with air around it, the places with the
 most characters first. The others are small points, which name themselves under the pointer and grow into marks as
-the reader comes closer. The minimap shows no places until then. Without any graphics the names and marks still
-work, on a dark ground. While the map goes from one size to another, `stage/camera.ts` moves the picture exactly as far as its
+the reader comes closer. The minimap shows no places until then, but for the one the reader points at. Without any
+graphics the names and marks still work, on a dark ground. While the map goes from one size to another, `stage/camera.ts` moves the picture exactly as far as its
 frame has come, to the same ground at the new size; `stage/overlays.ts` looks ahead at the layout it will have by then.
 The artwork loads when a reader opens the map, tile by tile. Each tile is compressed on its own, so its tone never quite meets its
 neighbour's. It therefore shows 12 pixels beyond its square, where the two hand over to each other,
 and it fades out towards ground without a tile of its level. No edge of a tile shows.
+
+**Pointing.** What lights up is what a click chooses, be it a mark, a name or the picture itself. `art/precincts.ts` holds
+the line around each place, and `stage/bounds.ts` says in which of them a spot lies. Any other spot stands for its land as
+long as the lands are named, and for nothing once the reader is closer: a click there lets go of the choice.
+`render/spotlight.ts` lets light fall on the place. It only lifts the colours that are there, swells from the mark and thins
+out into the ground around. **It has no outline and no edge on purpose**: the lines are not exact, and a place is to stay a
+part of its land.
 
 **Graphics.** `render/graphics.ts` opens WebGPU, and WebGL 2 only where the browser has no WebGPU or no graphics card
 for it. A reader loads the code of one of them. Both work from the same parts:

@@ -3,11 +3,12 @@ import { BAND, OUTLINE, PAINT, PIECE, RING, STILL } from './cutouts';
 import { AIR, BOLT, CORE, CURTAIN, DIAL, FIRE, FURNACE, GLARE, HALO, METEOR, PANEL, PATCHES, RIBBON, SOUL, STAR, STARS, SWORD, TRAIL, VEIN } from './living';
 import { BIRD, BIRDS, SHEET, SHEETS, SPARK, SPARKS } from './motes';
 import { MISTS, SCENE, WHOLE } from './scene';
+import { SPOTLIGHT } from './spotlight';
 import { BEACON, GLOW, PICTURE, RECTANGLE, TILE, WINDOW } from './tiles';
 
 /** What the vertex and the fragment shader of every pipeline add to what all of them read. */
 const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: string]>> = {
-  tile: [RECTANGLE, TILE], window: [RECTANGLE, WINDOW], outline: [RECTANGLE, PICTURE], wanderer: [RECTANGLE, PICTURE],
+  tile: [RECTANGLE, TILE], window: [RECTANGLE, WINDOW], outline: [RECTANGLE, PICTURE], wanderer: [RECTANGLE, PICTURE], spotlight: [RECTANGLE, SPOTLIGHT],
   piece: [PIECE, PAINT], pieceMaps: [PIECE, STILL], pieceOutline: [PIECE, OUTLINE], wheel: [RING, BAND],
   haze: [WHOLE, MISTS], scene: [WHOLE, SCENE], beacon: [BEACON, GLOW],
   flame: [PANEL, PATCHES.flame], plume: [PANEL, PATCHES.plume], column: [PANEL, PATCHES.column], ripples: [PANEL, PATCHES.ripples],

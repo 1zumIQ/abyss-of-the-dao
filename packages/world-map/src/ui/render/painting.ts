@@ -1,18 +1,20 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
+import { WANDERER } from '@daoyuan/world-map/atlas';
 import { EFFECTS_PICTURE, SEA_PICTURE, TILE_OVERLAP, TILE_PIXELS, unhidden, WANDERER_PICTURE, type Picture } from '../art/index';
-import { wandererAt } from '../art/sites';
+import { wandererAt, wandererWidth } from '../art/sites';
 import { BEACONS, LAYERS } from '../life/atmosphere';
 import { chance, smooth, wander } from '../life/living';
 import { contentsOf, FADE_FROM, MOVING_FROM, picturesIn, type Contents } from './contents';
 import { createCutouts } from './cutouts';
 import type { Device } from './device';
 import { createLivingLayers } from './living-layers';
-import { latest, lookAt, type Frame, type Look, type Moment, type Size, type View } from './look';
+import { latest, lookAt, squareOf, type Frame, type Look, type Moment, type Size, type View } from './look';
 import { QUAD, WHOLE } from './meshes';
 import { noise } from './noise';
 import { createPictures } from './pictures';
 import { createRecorder, type Draw } from './recorder';
 import { boatsIn, flashesIn, placesIn } from './scene-lights';
+import { createSpotlight } from './spotlight';
 
 /** The pictures every view needs. */
 const ALWAYS: readonly Picture[] = [EFFECTS_PICTURE, SEA_PICTURE, WANDERER_PICTURE];
@@ -24,9 +26,6 @@ export type Painting = Readonly<{
   /** Paints one frame. Reports whether there is anything to show yet. */
   draw(view: View, moment: Moment): boolean;
 }>;
-
-/** Where a square of the ground is on the canvas. Rows run south and pictures run down, so it is drawn from its north-west corner. */
-const squareOf = (look: Look, west: number, north: number, units: number) => [...look.on([west, north]), units * look.scale, -units * look.scale];
 
 /**
  * The painting on a device: the tiles and what was cut out of them, the maps of what may move in them, the mist,
@@ -45,6 +44,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   const pictures = createPictures(device, life);
   const cutouts = createCutouts(device, { grainMap, blank });
   const living = createLivingLayers(device, around, LAYERS, still);
+  const spotlight = createSpotlight(device, quad, around, still);
 
   let size: Size = { width: 1, height: 1, ratio: 1 };
   let look: Look | undefined;
@@ -113,11 +113,11 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
     const shown = pictures.show(WANDERER_PICTURE, now);
     if (!shown) return;
     const [x, y] = seen.on(wandererAt(clock));
-    // Its picture carries the cloud it stands in, wide enough to be found from afar.
-    const span = Math.max(104 * seen.ratio, Math.min(560 * seen.scale, 900 * seen.ratio));
+    // Its picture carries the cloud it stands in, out of which it comes when the reader points at it.
+    const [span, clearer] = [wandererWidth(seen.view.scale) * seen.ratio, 1 + 0.35 * smooth(spotlight.on(WANDERER))];
     draw({
       pipeline: 'wanderer', mesh: quad, textures: { picture: shown.texture },
-      numbers: { area: [x - span / 2, y + span * 0.46 + Math.sin(clock * 0.5) * span * 0.012, span, -span * 0.875], opacity: 0.93 + 0.05 * Math.sin(clock * 0.7) },
+      numbers: { area: [x - span / 2, y + span * 0.46 + Math.sin(clock * 0.5) * span * 0.012, span, -span * 0.875], opacity: (0.93 + 0.05 * Math.sin(clock * 0.7)) * clearer },
     });
   }
 
@@ -171,6 +171,8 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
         pass('mist', { moves: (draw) => { draw({ pipeline: 'haze', mesh: whole, numbers: {}, textures: seen }); } });
         pass('canvas', { moves: (draw) => {
           draw({ pipeline: 'scene', mesh: whole, numbers: { ...litBy(frame.look), ...flashesIn(frame.look, clock, still), rush: still ? 0 : rushing(frame) }, textures: seen });
+          // What shines by itself does so in the light as well, and is not made to shine brighter.
+          spotlight.paint(draw, frame);
           living.paint(draw, frame);
           paintWanderer(draw, frame);
           living.weather(draw, frame);

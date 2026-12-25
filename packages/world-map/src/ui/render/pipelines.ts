@@ -81,8 +81,8 @@ type TextureName =
   | 'regions' | 'sea';
 type Layout = Readonly<{
   on: TargetName;
-  /** How paint meets what is there: `over` it, `mixed` by an alpha that is not multiplied in yet, the `brightest` of both, or in its place. */
-  blend: 'over' | 'mixed' | 'brightest' | 'replace';
+  /** How paint meets what is there: `over` it, `mixed` by an alpha that is not multiplied in yet, the `brightest` of both, in its place, or as light, which `lifts` what is there by that share of itself. */
+  blend: 'over' | 'mixed' | 'brightest' | 'replace' | 'lifts';
   vertices: RowName;
   instances?: RowName;
   textures: readonly TextureName[];
@@ -137,6 +137,8 @@ export const PIPELINES = {
     },
   },
   wanderer: { ...PICTURE, on: 'canvas', blend: 'over' },
+  /** `picture` says where in the square the light falls, `mark` is where the mark of the place stands, in shares of the square, and `come` how far the light has come. */
+  spotlight: { on: 'canvas', blend: 'lifts', vertices: 'corner', textures: ['picture', 'scene', 'grainMap'], numbers: { area: 4, mark: 2, come: 1 } },
   beacon: { ...LIVING, vertices: 'corner', instances: 'beacon', numbers: { amount: 1 } },
 
   flame: PATCH, plume: PATCH, column: PATCH, ripples: PATCH, glow: PATCH, sun: PATCH, burn: PATCH, jet: PATCH, cast: PATCH, swell: PATCH, sign: PATCH, soul: PATCH,

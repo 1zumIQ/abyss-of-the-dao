@@ -2,11 +2,11 @@ import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner } from '@daoyuan/effect-kit/run';
 import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
 import { WANDERER, type Extent } from '@daoyuan/world-map/atlas';
-import { wandererAt } from '../art/sites';
+import { PAINTED, wandererAt } from '../art/sites';
 import type { Graphics } from '../render/device';
 import { createPainting, type Painting } from '../render/painting';
 import { groundOf, type View } from '../render/look';
-import { around, boundsOf, landAt } from './bounds';
+import { around, boundsOf, landAt, paintedAt } from './bounds';
 import { createCamera, HEAVEN, sameSize, WORLD, type Margins } from './camera';
 import { listenToGestures } from './gestures';
 import type { Size } from './labels';
@@ -51,8 +51,10 @@ export type Scene = Readonly<{
   zoom(factor: number): void;
   /** Zooms at once to a nearness between 0 and 1. */
   approach(nearness: number): void;
-  /** The land under a point of the stage, in CSS pixels from its corner. */
-  landAt(x: number, y: number): string | null;
+  /** What the picture shows at a point of the stage, in CSS pixels from its corner: a place, or the land around it as long as that has a name. */
+  under(x: number, y: number): string | null;
+  /** Answers a reader who points at a location: its name shows, and the light falls on it where it is `open` to be chosen. */
+  point(id: string | null, open: boolean): void;
   close(): void;
 }>;
 
@@ -86,6 +88,7 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
   let [movedAt, last, slow, frame] = [0, 0, 0, 0];
   let ready = false;
   let drawn: View | null = null;
+  let pointed: string | null = null;
 
   const pixelsOf = ({ width, height }: Size) => ({ width: Math.max(1, Math.round(width * ratio)), height: Math.max(1, Math.round(height * ratio)), ratio });
   /** The size the canvas was given, in CSS pixels; null while it needs one. */
@@ -157,7 +160,7 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
     pan = [pan[0] - (view.east - before.east) * view.scale, pan[1] - (view.north - before.north) * view.scale];
     const { room } = camera;
     if (!sheet || !fits(sheet, room)) sheet = sizeCanvas(room);
-    const shown = painting === null || painting?.draw(viewOnSheet(sheet), { now, seconds, clock, pan }) === true;
+    const shown = painting === null || painting?.draw(viewOnSheet(sheet), { now, seconds, clock, pan, pointed }) === true;
     if (view !== before && !following) movedAt = now;
     drawn = view;
     const { bound, boundSize } = camera;
@@ -187,7 +190,19 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
   frame = requestAnimationFrame(paint);
   life.defer(() => { cancelAnimationFrame(frame); });
 
+  const point = (id: string | null, open: boolean) => {
+    names.point(id);
+    stage.toggleAttribute('data-over', open);
+    // A land has no picture of its own, so only its name answers.
+    const lit = open && id !== null && PAINTED.includes(id) ? id : null;
+    if (lit === pointed) return;
+    pointed = lit;
+    // A still map is seldom painted anew, but it answers at once.
+    if (still) drawn = null;
+  };
   const fly = (bounds: Extent) => {
+    // What the reader pointed at moves away.
+    point(null, false);
     // The map opens where it was sent.
     camera.flyTo(bounds, still || !ready ? 0 : undefined);
     prepare();
@@ -216,7 +231,11 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
       letGo();
       camera.approach(nearness);
     },
-    landAt: (x, y) => landAt(...camera.groundAt(x, y)),
+    under(x, y) {
+      const spot = camera.groundAt(x, y);
+      return paintedAt(spot, clock, camera.view.scale) ?? (names.far ? landAt(spot) : null);
+    },
+    point,
     close: () => { life.close(); },
   };
 }

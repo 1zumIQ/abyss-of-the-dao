@@ -28,10 +28,12 @@ const BYTES = Float32Array.BYTES_PER_ELEMENT;
 const FORMATS = { colour: 'rgba8unorm', grey: 'r8unorm', fine: 'rgba16float' } as const satisfies Record<Plane['format'], GPUTextureFormat>;
 const OVER: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' };
 const BRIGHTEST: GPUBlendComponent = { operation: 'max', srcFactor: 'one', dstFactor: 'one' };
+const LIFTS: GPUBlendComponent = { srcFactor: 'dst', dstFactor: 'one' };
 const BLENDS: Readonly<Record<(typeof PIPELINES)[Pipeline]['blend'], GPUBlendState | undefined>> = {
   over: { color: OVER, alpha: OVER },
   mixed: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: OVER },
   brightest: { color: BRIGHTEST, alpha: BRIGHTEST },
+  lifts: { color: LIFTS, alpha: LIFTS },
   replace: undefined,
 };
 /** The bind groups of a pipeline: what holds for a whole frame, what it reads pictures from, and the numbers of one draw. */

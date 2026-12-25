@@ -91,6 +91,7 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
     gl.enable(gl.BLEND);
     gl.blendEquation(kind === 'brightest' ? gl.MAX : gl.FUNC_ADD);
     if (kind === 'mixed') gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    else if (kind === 'lifts') gl.blendFunc(gl.DST_COLOR, gl.ONE);
     else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
 

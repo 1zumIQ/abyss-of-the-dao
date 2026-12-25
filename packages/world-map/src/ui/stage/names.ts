@@ -13,8 +13,8 @@ const CLOSE_FROM = 0.85;
 const BEYOND = { x: 60, y: 40 };
 /** Width of a land, in 亿里, by which its name is measured. */
 const LAND_WIDTH = 3000;
-/** The smallest a land's name gets, in CSS pixels. */
-const LEAST_LAND_NAME = 14;
+/** The smallest a land's name gets, in CSS pixels, and the least of its opacity at which it reads. */
+const [LEAST_LAND_NAME, LEAST_OPACITY] = [14, 0.3];
 /** How much farther the chosen mark, which is larger, keeps a name beside it, in CSS pixels. */
 const CHOSEN_GAP = { mini: 6, full: 10 };
 /** CSS pixels per 亿里 from which the minimap, and a stage that still grows out of it, has room for more marks than the chosen one. */
@@ -23,6 +23,8 @@ const MINIMAP_MARKS_FROM = 0.05;
 const POINT = { width: 5, height: 5 };
 
 const isChosen = (element: HTMLElement) => element.getAttribute('aria-pressed') === 'true';
+/** The marks that are always named: the chosen one, and what the reader points at or has come to with the keyboard. */
+const ACTIVE = '[aria-pressed="true"], [data-pointed], :focus-visible';
 const between = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
 export type Names = Readonly<{
@@ -30,6 +32,10 @@ export type Names = Readonly<{
   place(now: number, clock: number, movedAt: number): void;
   /** Measures the names anew: the stage, or what lies over it, has changed. */
   arrange(overlays: Overlays): void;
+  /** Shows the name of what the reader points at, be it in the picture, and lets go of the last. */
+  point(id: string | null): void;
+  /** Whether the view is far enough away for the lands to be named, which outgrow the stage when it comes closer. */
+  readonly far: boolean;
 }>;
 
 /**
@@ -37,10 +43,8 @@ export type Names = Readonly<{
  * which React renders and never moves.
  */
 export function createNames(stage: HTMLElement, camera: Camera): Names {
-  // A touch leaves its target hovered, so only a real pointer counts.
-  const active = window.matchMedia('(hover: hover)').matches ? '[aria-pressed="true"], :hover, :focus-visible' : '[aria-pressed="true"], :focus-visible';
   const marks = [...stage.querySelectorAll<HTMLElement>('[data-mark]')].map((element) => ({ element, id: element.dataset.mark ?? '', name: element.querySelector<HTMLElement>('[data-name]') }));
-  const lands = [...stage.querySelectorAll<HTMLElement>('[data-land]')].flatMap((element) => LANDS.filter(({ id }) => id === element.dataset.land).map(({ id }) => ({ element, at: LAND_NAMES[id] })));
+  const lands = [...stage.querySelectorAll<HTMLElement>('[data-land]')].flatMap((element) => LANDS.filter(({ id }) => id === element.dataset.land).map(({ id }) => ({ element, id, at: LAND_NAMES[id] })));
 
   /** What elements measure. Asking lays the page out, so it is asked once and before anything is moved. */
   const measures = new Map<HTMLElement, Size>();
@@ -57,6 +61,7 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
   let leastShrink = 1;
   let slots = new Map<string, number | null>();
   let [placedAt, close] = [0, false];
+  let pointed: HTMLElement | undefined;
 
   function measureAll() {
     leastShrink = Math.min(1, LEAST_LAND_NAME / parseFloat(getComputedStyle(lands[0].element).fontSize));
@@ -71,20 +76,24 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
     Math.abs(y - tool.y) * 2 < height + tool.height && Math.abs(free - tool.x) * 2 < width + tool.width ? tool.x - (tool.width + width) / 2 : free
   ), x);
 
+  /** How much shows of the lands' names. They fade as a land outgrows the stage and its places take over. */
+  function opacityOfLands() {
+    const width = LAND_WIDTH * camera.view.scale;
+    return between((1.25 - width / Math.max(camera.size.width, 480)) / 0.45, 0, 1) * between((width - 50) / 40, 0, 1);
+  }
+
   function moveLands(): readonly Box[] {
     const { view, size } = camera;
-    const width = LAND_WIDTH * view.scale;
     // From far away a land's name shrinks with its land, down to a size that still reads.
-    const shrink = between((width * 0.66) / Math.max(1, measure(lands[0].element).width), leastShrink, 1);
-    // A land's name fades as the land outgrows the stage and its places take over.
-    const opacity = between((1.25 - width / Math.max(size.width, 480)) / 0.45, 0, 1) * between((width - 50) / 40, 0, 1);
+    const shrink = between((LAND_WIDTH * view.scale * 0.66) / Math.max(1, measure(lands[0].element).width), leastShrink, 1);
+    const opacity = opacityOfLands();
     return lands.flatMap(({ element, at }) => {
       const box = measure(element);
       const [painted, paintedY] = camera.at(at);
       // A name whose spot is in sight is never cut off.
       const y = between(paintedY, box.height * shrink / 2, size.height - box.height * shrink / 2);
       const x = clearOfTools(between(painted, box.width * shrink / 2, size.width - box.width * shrink / 2), y, box);
-      const shown = opacity > 0.3 && painted > 0 && painted < size.width && paintedY > 0 && paintedY < size.height && untold(x, y);
+      const shown = opacity > LEAST_OPACITY && painted > 0 && painted < size.width && paintedY > 0 && paintedY < size.height && untold(x, y);
       element.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${shrink})`;
       element.style.opacity = String(opacity);
       element.toggleAttribute('data-away', !shown);
@@ -102,7 +111,7 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
       mark.element.style.transform = `translate(${x}px, ${y}px)`;
       const inside = x > -BEYOND.x && y > -BEYOND.y && x < size.width + BEYOND.x && y < size.height + BEYOND.y
         // On its way to a new size the stage takes the chosen mark past the inscription, which is not to be seen yet.
-        && (untold(x, y) || (camera.growing && isChosen(mark.element))) && (!sparse || isChosen(mark.element));
+        && (untold(x, y) || (camera.growing && isChosen(mark.element))) && (!sparse || mark.element.matches(ACTIVE));
       mark.element.toggleAttribute('data-away', !inside);
       return inside ? [{ ...mark, x, y, ...measure(mark.name) }] : [];
     });
@@ -122,7 +131,7 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
       placedAt = now;
       // The chosen place comes first, then those where most of the characters live.
       const weight = ({ element }: typeof seen[number]) => (isChosen(element) ? Infinity : Number(element.dataset.people));
-      const marked = seen.sort((a, b) => weight(b) - weight(a) || 0).map(({ element, ...mark }) => ({ ...mark, always: element.matches(active) }));
+      const marked = seen.sort((a, b) => weight(b) - weight(a) || 0).map(({ element, ...mark }) => ({ ...mark, always: element.matches(ACTIVE) }));
       slots = placeNames(marked, [...tools, ...tale ? [tale] : [], ...reserved], { previous: slots, moving: now - movedAt < RESTS_AFTER, stage: camera.size });
       const taken = marked.flatMap(({ id, x, y, width, height }): Box[] => {
         const slot = slots.get(id) ?? null;
@@ -143,5 +152,14 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
       measures.clear();
       placedAt = 0;
     },
+    point(id) {
+      const next = [...marks, ...lands].find((each) => each.id === id)?.element;
+      if (next === pointed) return;
+      pointed?.removeAttribute('data-pointed');
+      next?.setAttribute('data-pointed', '');
+      pointed = next;
+      placedAt = 0;
+    },
+    get far() { return opacityOfLands() > LEAST_OPACITY; },
   };
 }
