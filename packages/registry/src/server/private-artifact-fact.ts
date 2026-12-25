@@ -69,8 +69,9 @@ export class PrivateArtifactFactError extends Error {
   }
 }
 
+/** Reads with one statement, so it needs a query surface and no transaction. */
 type PrivateArtifactFactReader = (
-  transaction: WorkshopDatabaseTransaction,
+  database: Pick<WorkshopDatabaseTransaction, 'select'>,
   input: PrivateArtifactFactInputV1,
 ) => Promise<PrivateArtifactFactV1>;
 
@@ -100,10 +101,10 @@ function ledgerDrift(
  * naming what the ledger lacks.
  */
 const selectPrivateArtifactFact = Effect.fn('registry.private-artifact-fact.read')(function* (
-  transaction: WorkshopDatabaseTransaction,
+  database: Pick<WorkshopDatabaseTransaction, 'select'>,
   input: PrivateArtifactFactInputV1,
 ): Effect.fn.Return<PrivateArtifactFactV1, unknown> {
-  const [row] = yield* portStep(() => transaction.select({
+  const [row] = yield* portStep(() => database.select({
     packageRecordId: workshopPackageReleases.packageRecordId,
     packageId: workshopPackages.packageId,
     version: workshopPackageReleases.version,
@@ -161,6 +162,6 @@ const selectPrivateArtifactFact = Effect.fn('registry.private-artifact-fact.read
   return fact.data;
 });
 
-export const readDrizzlePrivateArtifactFact: PrivateArtifactFactReader = (transaction, input) => (
-  runPromise(selectPrivateArtifactFact(transaction, input))
+export const readDrizzlePrivateArtifactFact: PrivateArtifactFactReader = (database, input) => (
+  runPromise(selectPrivateArtifactFact(database, input))
 );

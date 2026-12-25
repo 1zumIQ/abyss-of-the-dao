@@ -51,13 +51,11 @@ const representativePrivateArtifactProbe = Effect.fn('registry.readiness.probe-p
     return;
   }
 
-  const fact = yield* onDatabase(execute, (database) => portStep(() => database.transaction(
-    (transaction) => readDrizzlePrivateArtifactFact(transaction, {
-      packageId: release.packageId,
-      version: release.version,
-      environment: 'production',
-    }),
-  )));
+  const fact = yield* onDatabase(execute, (database) => portStep(() => readDrizzlePrivateArtifactFact(database, {
+    packageId: release.packageId,
+    version: release.version,
+    environment: 'production',
+  })));
   yield* requireAdmittedArtifactFact(release, fact);
 });
 
