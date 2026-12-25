@@ -8,16 +8,17 @@ import { normalizeAuthReturnToLocation } from '@daoyuan/auth/contracts';
 import { DocumentLink } from '@daoyuan/ui/document-link';
 import { ThemeToggle } from '@daoyuan/ui/theme';
 import { ArrowUpRight, BookOpen, House, Menu, Settings } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 
 import type { AccountSettingsSection } from '@daoyuan/ui/account-settings-dialog';
+import { useToast } from '@daoyuan/ui/toast';
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
 
 import { HeaderActionsContext, type HeaderSidebarControl } from './HeaderActions';
-import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 import { NavigationLink } from './NavigationLink';
 import { NavIcon } from './NavIcon';
 import type { WorkshopShellNavigation } from './navigation';
+import { preloadAccountSettingsDialog, useAccountSettingsDialog } from './use-account-settings-dialog';
 import { useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
 import { useEmbedMode } from './use-embed-mode';
 
@@ -45,6 +46,12 @@ export function Header({
 }>) {
   const translateCopy = useTranslations(messages);
   const auth = useWorkshopBrowserAuth();
+  const { closeDialog } = auth;
+  const { showToast } = useToast();
+  const AccountSettingsDialog = useAccountSettingsDialog(auth.dialog !== null, useCallback(() => {
+    closeDialog();
+    showToast({ message: translateCopy('workshopheader.accountSettingsUnavailable'), tone: 'error' });
+  }, [closeDialog, showToast, translateCopy]));
   const [headerActionsTarget, setHeaderActionsTarget] = useState<HTMLDivElement | null>(null);
   const embedMode = useEmbedMode();
   const embedded = embedMode === 'embed';
@@ -109,6 +116,7 @@ export function Header({
             {notificationAction}
             <ThemeToggle />
             <button type="button" className="c-topbar__icon" aria-label={translateCopy("workshopheader.settings")} aria-haspopup="dialog"
+              onPointerEnter={preloadAccountSettingsDialog} onFocus={preloadAccountSettingsDialog}
               onClick={(event) => openAccountSettings(event.currentTarget)}>
               <Settings aria-hidden="true" />
             </button>
@@ -116,8 +124,8 @@ export function Header({
             {brandAccessory ? <div ref={setHeaderActionsTarget} className="c-workshop-header__actions" /> : null}
           </div>
         </Topbar>
-        {auth.dialog ? (
-          <WorkshopAccountSettingsDialog
+        {auth.dialog && AccountSettingsDialog ? (
+          <AccountSettingsDialog
             reportingAvailable={reportingAvailable}
             sections={accountSettingsSections}
             key={auth.dialog.kind === 'consumer'

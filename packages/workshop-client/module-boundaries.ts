@@ -27,6 +27,7 @@ export default {
   allowedEdges: {
     'workshop-client.shell': [
       'effect-kit.ports',
+      'effect-kit.react',
       'effect-kit.run',
       'i18n.core',
       'i18n.react',
@@ -51,12 +52,14 @@ export default {
       'ui.side-drawer',
       'ui.sidebar-state',
       'ui.theme',
+      'ui.toast',
       'ui.topbar',
       'ui.use-hydrated',
       'workshop-client.browser',
       'workshop-client.data',
       'workshop-client.static-ui',
       'workshop-observability.failure',
+      'monitoring.client-module',
       'monitoring.failure-facts',
       'monitoring.request-failure',
     ],
