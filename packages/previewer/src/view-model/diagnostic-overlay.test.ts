@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import type { LocalPreviewActualDiagnosticV1 } from '@daoyuan/previewer/domain/actual-state';
-import {
-  createLocalPreviewDiagnosticOverlayViewModelV1,
-  localPreviewOverlayCopyStateV1,
-  localPreviewOverlayToneV1,
-} from './diagnostic-overlay';
+import { createLocalPreviewDiagnosticOverlayViewModelV1 } from './diagnostic-overlay';
+import { localPreviewOverlayCopyStateV1, localPreviewOverlayToneV1 } from './overlay-summary';
 
 function overlay(diagnostics: readonly LocalPreviewActualDiagnosticV1[]) {
   return createLocalPreviewDiagnosticOverlayViewModelV1({

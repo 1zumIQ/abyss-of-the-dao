@@ -26,14 +26,11 @@ import {
   createEmptyLocalPreviewProjectionV1,
   type LocalPreviewProjectionV1,
 } from '@daoyuan/previewer/view-model';
-import {
-  workshopPreviewWorkerViewStateSchema,
-} from '@daoyuan/previewer/worker/protocol';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 import { localPreviewWorkspaceMessages } from '@daoyuan/previewer/ui/workspace-messages';
 
-import { createPreviewContextFixture } from '@daoyuan/previewer/testing/workshop-preview-context';
+import { createPreviewContextFixture, previewViewStateSchema } from '@daoyuan/previewer/testing/workshop-preview-context';
 import { presentTestPreviewMessage } from '../../../testing/registry-presentation';
 
 import { PreviewPanel } from './PreviewPanel';
@@ -165,7 +162,7 @@ function createPreview(
       tavernApply: null,
     },
   };
-  return createPreviewContextFixture(workshopPreviewWorkerViewStateSchema.parse({
+  return createPreviewContextFixture(previewViewStateSchema.parse({
     analysis: {
       status: 'no-verdict',
       verdict: null,

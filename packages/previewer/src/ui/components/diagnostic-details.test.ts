@@ -6,12 +6,12 @@ import type { LocalPreviewActualDiagnosticV1 } from '@daoyuan/previewer/domain/a
 import type { LocalPreviewReplacementAnalysis } from '@daoyuan/previewer/domain/replacements';
 import {
   createLocalPreviewDiagnosticOverlayViewModelV1,
-  localPreviewDiagnosticOverlayViewModelSchemaV1,
   presentLocalPreviewReplacementDetails,
   presentLocalPreviewTavernApplyEvidence,
   presentLocalPreviewTavernApplyRejection,
   type LocalPreviewDiagnosticDetailV1,
 } from '@daoyuan/previewer/view-model';
+import { localPreviewDiagnosticOverlayViewModelSchemaV1 } from '@daoyuan/previewer/view-model/projection-schema';
 
 import { plainDiagnosticEvidence } from '../../../testing/diagnostic-text';
 import { localPreviewDiagnosticDetailEvidence } from './diagnostic-detail-text';

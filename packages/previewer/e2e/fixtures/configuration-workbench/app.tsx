@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Bell, Library, PenSquare, Settings, ShieldCheck } from 'lucide-react';
 
@@ -174,7 +174,6 @@ const overlay = (tavern: boolean): LocalPreviewDiagnosticOverlayViewModelV1 => (
       explanations: [],
     }] : []),
   ],
-  minimumConflict: null,
 });
 
 /** findings=1: the checks whose messages carry the most: several items, versions, entries and recorded facts. */
@@ -467,8 +466,11 @@ function Page() {
 }
 
 /** The host's top-bar toggle, exposed so a browser check can fold and open the Browse rail. */
-function useFixtureRailToggle(control: ConfigurationRailToggle | null): void {
-  (window as Window & { configurationRailToggle?: ConfigurationRailToggle | null }).configurationRailToggle = control;
+function FixtureRailToggle(control: ConfigurationRailToggle) {
+  useEffect(() => {
+    (window as Window & { configurationRailToggle?: ConfigurationRailToggle }).configurationRailToggle = control;
+  });
+  return null;
 }
 
 function Workbench() {
@@ -495,7 +497,7 @@ function Workbench() {
         commandBar={({ openChecks }) => (
           <button onClick={openChecks} type="button">Verdict</button>
         )}
-        useRailToggle={useFixtureRailToggle}
+        railToggle={FixtureRailToggle}
       />
     </main>
   );

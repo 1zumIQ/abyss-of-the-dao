@@ -3322,6 +3322,9 @@ importers:
       jsdom:
         specifier: 'catalog:'
         version: 29.1.1(@noble/hashes@2.5.0)
+      oxc-transform-react:
+        specifier: 'catalog:'
+        version: 0.156.0
       swr:
         specifier: 'catalog:'
         version: 2.5.1(react@19.3.1)

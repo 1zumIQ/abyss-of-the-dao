@@ -1,6 +1,7 @@
 import type { WorkshopRelationKind } from '@daoyuan/domain/mod-content/primitives';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
-import { canChangeNodeMembership, type LocalPreviewGraphNodeViewModelV1, type LocalPreviewGraphViewModelV1 } from './contracts';
+import { canChangeNodeMembership } from './contracts';
+import type { LocalPreviewGraphNodeViewModelV1, LocalPreviewGraphViewModelV1 } from './projection-schema';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import type {
   LocalPreviewDiffV1,
@@ -60,7 +61,6 @@ type LocalPreviewGraphRelationDeclarationV1 = LocalPreviewGraphEdgeViewModelV1['
 type LocalPreviewGraphEdgeChangeV1 = LocalPreviewGraphEdgeViewModelV1['change'];
 
 type LocalPreviewGraphNodeStatusLabelV1 = LocalPreviewGraphNodeViewModelV1['statusLabels'][number];
-type LocalPreviewGraphEdgeStatusLabelV1 = LocalPreviewGraphEdgeViewModelV1['statusLabels'][number];
 
 type LocalPreviewGraphViewModelInputV1 = Readonly<{
   state: LocalPreviewProposalStateV1;
@@ -84,7 +84,7 @@ type RelationFact = Readonly<{
   range: string;
   declaredAs?: readonly string[];
   satisfaction: LocalPreviewHistoricalRelationSatisfactionV1;
-  verification: LocalPreviewGraphEdgeViewModelV1['verification'];
+  verification: LocalPreviewHistoricalRelationV1['verification'];
   diagnosticCode: Exclude<
     LocalPreviewHistoricalRelationDiagnosticCodeV1,
     'DEPENDENCY_CYCLE'
@@ -281,7 +281,7 @@ function graphSatisfaction(
 
 function factsVerification(
   facts: readonly RelationFact[],
-): LocalPreviewGraphEdgeViewModelV1['verification'] {
+): LocalPreviewHistoricalRelationV1['verification'] {
   return facts.some(({ verification }) => verification === 'core-unverified')
     ? 'core-unverified'
     : 'verified';
@@ -289,7 +289,7 @@ function factsVerification(
 
 function edgeAttention(
   satisfaction: LocalPreviewGraphRelationSatisfactionV1,
-  verification: LocalPreviewGraphEdgeViewModelV1['verification'],
+  verification: LocalPreviewHistoricalRelationV1['verification'],
 ): LocalPreviewGraphAttentionV1 {
   if (verification === 'core-unverified') return 'warning';
   if (satisfaction === 'conflicting') return 'conflict';
@@ -297,26 +297,6 @@ function edgeAttention(
   return satisfaction === 'unverified'
     ? 'warning'
     : 'none';
-}
-
-function edgeStatusLabels(
-  kind: LocalPreviewGraphEdgeViewModelV1['kind'],
-  change: LocalPreviewGraphEdgeChangeV1,
-  attention: LocalPreviewGraphAttentionV1,
-  verification: LocalPreviewGraphEdgeViewModelV1['verification'],
-  dependencyCycle: boolean,
-): readonly LocalPreviewGraphEdgeStatusLabelV1[] {
-  const labels: LocalPreviewGraphEdgeStatusLabelV1[] = [];
-  if (change === 'added') labels.push(`${kind}-added`);
-  if (change === 'removed') labels.push(`${kind}-removed`);
-  if (change === 'changed') labels.push('relation-changed');
-  if (verification === 'core-unverified') labels.push('core-unverified');
-  if (dependencyCycle) labels.push('dependency-cycle');
-  if (attention === 'conflict') labels.push('conflicting');
-  if (attention === 'blocked') labels.push('action-required');
-  if (attention === 'warning' && labels.length === 0) labels.push('relation-unconfirmed');
-  if (labels.length === 0) labels.push(kind);
-  return Object.freeze(labels);
 }
 
 function relationFactKey(
@@ -350,25 +330,15 @@ function buildEdges(
       const attention = dependencyCycle && verification === 'verified'
         ? 'blocked' as const
         : edgeAttention(proposedSatisfaction, verification);
-      const change = edgeChange(actual, proposed);
-      const labels = edgeStatusLabels(
-        edge.kind,
-        change,
-        attention,
-        verification,
-        dependencyCycle,
-      );
       return {
         edgeId,
         kind: edge.kind,
         sourceNodeId: edge.sourceNodeId,
         targetNodeId: edge.targetNodeId,
         declarations: { actual, proposed },
-        change,
+        change: edgeChange(actual, proposed),
         satisfaction: { actual: actualSatisfaction, proposed: proposedSatisfaction },
-        verification,
         attention,
-        statusLabels: labels,
       };
     });
 }
@@ -444,7 +414,6 @@ function buildUnresolvedRelations(
           relation.actual?.range ?? null,
           relation.proposed?.range ?? null,
         ),
-        verification,
         attention,
       };
     });

@@ -14,11 +14,8 @@ import {
   type LocalPreviewActualStateV1,
 } from '@daoyuan/previewer/domain/actual-state';
 import { type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
-import {
-  createLocalPreviewProjectionV1,
-  type LocalPreviewDiagnosticOverlayViewModelV1,
-  type LocalPreviewResolutionExplanationV1,
-} from '@daoyuan/previewer/view-model';
+import type { LocalPreviewDiagnosticOverlayViewModelV1, LocalPreviewResolutionExplanationV1 } from '@daoyuan/previewer/view-model';
+import { createLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/projection';
 
 import { plainDiagnosticEvidence, plainDiagnosticText } from '../../../testing/diagnostic-text';
 import { localPreviewDiagnosticFindingCopy } from './diagnostic-copy';
@@ -362,7 +359,6 @@ function overlayFixture(items: LocalPreviewDiagnosticOverlayViewModelV1['items']
     state: 'blocked',
     ariaLive: 'polite',
     items,
-    minimumConflict: null,
   };
   const graph = {
     nodes: NODES,

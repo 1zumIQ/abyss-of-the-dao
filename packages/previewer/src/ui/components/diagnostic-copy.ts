@@ -6,13 +6,13 @@ import satisfies from 'semver/functions/satisfies';
 
 import {
   localPreviewDiagnosticCategoriesV1,
-  localPreviewOverlayCopyStateV1,
   type LocalPreviewAnalysis,
   type LocalPreviewDiagnosticOverlayItemV1,
   type LocalPreviewDiagnosticOverlayViewModelV1,
   type LocalPreviewGraphNodeViewModelV1,
   type LocalPreviewGraphViewModelV1,
 } from '@daoyuan/previewer/view-model';
+import { localPreviewOverlayCopyStateV1 } from '@daoyuan/previewer/view-model/overlay-summary';
 
 import { localPreviewDiagnosticDetailEvidence } from './diagnostic-detail-text';
 import { localPreviewDiagnosticCategoryMessageKeys, localPreviewDiagnosticItemMessageKeys } from './diagnostic-message-keys';

@@ -14,10 +14,9 @@ import { type LocalPreviewActualStateV1 } from '@daoyuan/previewer/domain/actual
 import { RegistrySnapshotFreshnessError } from '@daoyuan/domain/registry/snapshot';
 import type { WorkshopTavernApplyPlanFailureEvidenceV1 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import { WorkshopRegistrySnapshotUnavailableError } from '@daoyuan/domain/registry/consumer-failure';
-import {
-  createEmptyLocalPreviewProjectionV1,
-  createLocalPreviewProjectionV1,
-} from '@daoyuan/previewer/view-model';
+import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/empty-projection';
+import { createLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/projection';
+import { previewViewStateSchema } from '@daoyuan/previewer/testing/workshop-preview-context';
 import {
   decodeWorkshopLocalPreviewDetailRequest,
   encodeWorkshopLocalPreviewDetailResponse,
@@ -28,7 +27,6 @@ import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
   projectWorkshopWorkerException,
-  workshopPreviewWorkerViewStateSchema,
   type WorkshopPreviewWorkerRequest,
   type WorkshopPreviewWorkerResponse,
   type WorkshopPreviewWorkerViewState,
@@ -178,7 +176,7 @@ function viewState(
   const projection = packageIntents.length > 0
     ? projectionWithPackageIntents(packageIntents)
     : overriddenProjection ?? createEmptyLocalPreviewProjectionV1();
-  return workshopPreviewWorkerViewStateSchema.parse({
+  return previewViewStateSchema.parse({
     analysis: {
       status: 'no-verdict',
       verdict: null,
@@ -1221,6 +1219,67 @@ describe('Workshop preview client session', () => {
         })],
       }),
     }));
+  });
+
+  it('starts a check from the state the Worker committed for a superseded action', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({ ...fixture.options, lifecycleTarget: null });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+    const beta = { packageId: 'dlc:daoyuan.beta', operation: 'add-unlocked', version: null } as const;
+
+    const first = session.setPackageIntent(beta.packageId, { operation: 'add-unlocked' });
+    await nextMicrotask();
+    const second = session.setPackageIntent('dlc:daoyuan.alpha', { operation: 'add-unlocked' });
+    await expect(first).rejects.toBeInstanceOf(WorkshopPreviewActionSupersededError);
+    await nextMicrotask();
+    const [, firstRequest, secondRequest] = fake.requests;
+
+    fake.emit(responseFor(firstRequest!, viewState({ undoDepth: 1, packageIntents: [beta] })));
+    expect(session.getSnapshot()).toMatchObject({ undoDepth: 0, projection: { packages: [] } });
+
+    const { projection: _projection, ...header } = viewState({ undoDepth: 1 });
+    fake.emit({
+      kind: 'progress',
+      sessionRevision: secondRequest!.sessionRevision,
+      actionId: secondRequest!.actionId,
+      state: { ...header, analysis: { status: 'checking', verdict: null, reason: 'checking' } },
+    });
+    const committed = { undoDepth: 1, projection: { packages: [{ packageId: beta.packageId }] } };
+    expect(session.getSnapshot()).toMatchObject({ ...committed, analysis: { status: 'checking' } });
+
+    fake.emit({
+      kind: 'error',
+      sessionRevision: secondRequest!.sessionRevision,
+      actionId: secondRequest!.actionId,
+      failure: { category: 'action', code: 'PACKAGE_SELECTION_INVALID', stage: null },
+    });
+    await expect(second).rejects.toBeInstanceOf(WorkshopPreviewWorkerActionError);
+    expect(session.getSnapshot()).toMatchObject({ ...committed, analysis: { reason: 'check-incomplete' } });
+  });
+
+  it('shows one projection until the Worker sends another', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({ ...fixture.options, lifecycleTarget: null });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+    const { projection } = session.getSnapshot();
+
+    const action = session.setPackageIntent('dlc:daoyuan.alpha', { operation: 'add-unlocked' });
+    await nextMicrotask();
+    const request = fake.requests[1]!;
+    const { projection: _projection, ...header } = viewState();
+    fake.emit({ kind: 'progress', sessionRevision: request.sessionRevision, actionId: request.actionId, state: header });
+    expect(session.getSnapshot().projection).toBe(projection);
+    fake.emit(responseFor(request));
+    await action;
+    expect(session.getSnapshot().projection).not.toBe(projection);
   });
 
   it('continues with generic local preview when Registry loading fails', async () => {

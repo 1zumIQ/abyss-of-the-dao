@@ -6,7 +6,7 @@ import type {
   LocalPreviewGraphViewModelV1,
   LocalPreviewGraphNodeViewModelV1,
   LocalPreviewUnifiedDiffViewModelV1,
-} from './contracts';
+} from './projection-schema';
 import type {
   LocalPreviewGraphEdgeViewModelV1,
   LocalPreviewGraphUnresolvedRelationV1,

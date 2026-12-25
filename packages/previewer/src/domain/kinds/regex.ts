@@ -16,21 +16,21 @@ import { compareInstalledContent } from '@daoyuan/previewer/domain/installed-con
 import type { PreviewerBuiltinCapture, PreviewerBuiltinEntry, PreviewerEntryKind } from './behavior';
 import { contentFields, pickFields } from './fields';
 
-const regexFieldLabels = Object.freeze({
-  runOnEdit: "Run on edit",
-  findRegex: "Match pattern",
-  trimStrings: "Trim text",
-  replaceString: "Replacement content",
-  placement: "Placement",
-  substituteRegex: "Substitution mode",
-  minDepth: "Minimum depth",
-  maxDepth: "Maximum depth",
-  markdownOnly: "Markdown only",
-  promptOnly: "Prompt only",
-} satisfies Readonly<Record<keyof WorkshopControlledBody<'regex'>, string>>);
+const regexFields = Object.freeze({
+  runOnEdit: true,
+  findRegex: true,
+  trimStrings: true,
+  replaceString: true,
+  placement: true,
+  substituteRegex: true,
+  minDepth: true,
+  maxDepth: true,
+  markdownOnly: true,
+  promptOnly: true,
+} satisfies Readonly<Record<keyof WorkshopControlledBody<'regex'>, true>>);
 
 function controlledRegexContent(entry: RegexEntryV1) {
-  return pickFields(entry, regexFieldLabels);
+  return pickFields(entry, regexFields);
 }
 
 /**
@@ -110,7 +110,7 @@ export const regexPreviewerKind: PreviewerEntryKind<'regex'> = {
   },
   wholeFields: false,
   switchField: { key: 'disabled', inverted: true },
-  fields: contentFields('regex', regexFieldLabels),
+  fields: contentFields('regex', regexFields),
   signedMarker: (definition) => ({ kind: 'regex', content: definition.content }),
   core: {
     original: builtinRegexOriginal,

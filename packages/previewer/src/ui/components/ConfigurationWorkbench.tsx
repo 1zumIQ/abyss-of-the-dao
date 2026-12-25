@@ -23,6 +23,7 @@ import {
   useState,
   type DragEvent,
   type KeyboardEvent,
+  type ComponentType,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -282,7 +283,6 @@ export interface ConfigurationRailToggle {
   onToggle(): void;
 }
 
-const noRailToggle = (): void => undefined;
 // The collator String#localeCompare would build for each comparison.
 const publisherLabelCollator = new Intl.Collator();
 
@@ -324,11 +324,10 @@ export interface ConfigurationWorkbenchProps extends DetailProps {
   /** The phone page's shell registrations: its status line and ⋯ menu. */
   phoneChrome?(controls: ConfigurationWorkbenchPhoneControls): ReactNode;
   /**
-   * A hook that hands the Browse rail to the host's top bar toggle, its only open and collapse control. Without one,
-   * as in the directory's Preview dock, the rail follows its width alone. Must stay the same function for the
-   * component's lifetime.
+   * Hands the desktop Browse rail to the host's top bar toggle, its only open and collapse control, and draws nothing
+   * here. Without one, as in the directory's Preview dock, the rail follows its width alone.
    */
-  useRailToggle?: (control: ConfigurationRailToggle | null) => unknown;
+  railToggle?: ComponentType<ConfigurationRailToggle>;
   /** Auto-resolve: in the inspector's Checks note, and over the phone Checks tab, whose Adjustments tab draws Undo and Reset all. */
   checksActions?: ReactNode;
   /** Tavern while its session connects: the phone's empty page says so. */
@@ -358,7 +357,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     surface = 'file',
     layout = 'desktop',
     phoneChrome,
-    useRailToggle = noRailToggle,
+    railToggle: RailToggle,
   } = props;
   const phone = layout === 'phone';
   const t = useTranslations(configurationWorkbenchMessages);
@@ -389,13 +388,6 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
       Effect.sync(() => work?.removeAttribute('data-rail-motion')),
     ));
   };
-  // One collapse control: the top bar's leading toggle opens and collapses the Browse rail.
-  useRailToggle(phone ? null : {
-    expanded: railExpanded,
-    controls: CONFIGURATION_BROWSE_SIDEBAR_ID,
-    label: t('rail.toggle'),
-    onToggle: toggleRail,
-  });
   const [selection, setSelection] = useState<Selection | null>(() => (
     initialSelectedNodeId ? { kind: 'item', id: initialSelectedNodeId } : null
   ));
@@ -988,6 +980,14 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
 
   return (
     <div className={styles.body} data-breakpoints={containerBreakpoints ? 'container' : undefined} ref={bodyRef}>
+      {RailToggle ? (
+        <RailToggle
+          controls={CONFIGURATION_BROWSE_SIDEBAR_ID}
+          expanded={railExpanded}
+          label={t('rail.toggle')}
+          onToggle={toggleRail}
+        />
+      ) : null}
       {commandBar?.({ openChecks })}
       {poolNotice}
       <div className={styles.work} data-rail={railExpanded ? 'expanded' : 'collapsed'} ref={workRef}>

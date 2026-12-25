@@ -47,11 +47,7 @@ import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
 } from '@daoyuan/domain/registry/authority';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
-import {
-  localPreviewProfileViolationSchemaV1,
-  localPreviewProjectionSchemaV1,
-  type LocalPreviewProjectionV1,
-} from '@daoyuan/previewer/view-model';
+import { localPreviewProfileViolationSchemaV1, type LocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 import {
   localPreviewNoVerdictReasons,
   localPreviewSessionReasons,
@@ -306,33 +302,18 @@ const workerAnalysisSchema = z.discriminatedUnion('status', [
   }),
 ]);
 
-const workshopPreviewWorkerViewStateHeaderSchema =
+/** A view state's own fields, around its projection. */
+export const workshopPreviewWorkerViewStateHeaderSchema =
   workshopPreviewWorkerViewStateBaseSchema.extend({
     analysis: workerAnalysisSchema,
   });
 
-export const workshopPreviewWorkerViewStateSchema =
+// The Worker parses each projection once, when it builds it. The projection schema strips what React may not read
+// there, and importing it here would put it in every page bundle that starts a session.
+const workshopPreviewWorkerViewStateSchema =
   workshopPreviewWorkerViewStateHeaderSchema.extend({
-    projection: localPreviewProjectionSchemaV1,
+    projection: z.custom<LocalPreviewProjectionV1>((value) => typeof value === 'object' && value !== null),
   });
-
-/**
- * Validates the view state's own fields around a projection that the
- * projection schema already produced, so the projection is not parsed again.
- * The result equals parsing the whole view state.
- */
-export function createWorkshopPreviewWorkerViewState(
-  header: Readonly<Record<
-    Exclude<keyof WorkshopPreviewWorkerViewState, 'projection'>,
-    unknown
-  >>,
-  validatedProjection: LocalPreviewProjectionV1,
-): WorkshopPreviewWorkerViewState {
-  return {
-    ...workshopPreviewWorkerViewStateHeaderSchema.parse(header),
-    projection: validatedProjection,
-  };
-}
 
 const workshopPreviewWorkerActionErrorCodeSchema = z.enum([
   'CARD_ANALYSIS_INCOMPLETE',
@@ -431,23 +412,13 @@ const workshopPreviewIncompleteCheckSchema = z.object({
 });
 export type WorkshopPreviewIncompleteCheck = z.infer<typeof workshopPreviewIncompleteCheckSchema>;
 
-const workshopPreviewWorkerStateResponseHeaderSchema =
-  z.discriminatedUnion('kind', [
-    z.object({ ...actionMetadataShape, kind: z.literal('progress') }),
-    z.object({
-      ...actionMetadataShape,
-      kind: z.literal('state'),
-      incompleteCheck: workshopPreviewIncompleteCheckSchema.optional(),
-    }),
-    z.object({ ...actionMetadataShape, kind: z.literal('snapshot-expired') }),
-  ]);
-
 const workshopPreviewWorkerResponseSchema =
   z.discriminatedUnion('kind', [
     z.object({
       ...actionMetadataShape,
       kind: z.literal('progress'),
-      state: workshopPreviewWorkerViewStateSchema,
+      // The page keeps the last projection it was sent, so a check that starts sends no copy of it.
+      state: workshopPreviewWorkerViewStateHeaderSchema,
     }),
     z.object({
       ...actionMetadataShape,
@@ -491,9 +462,8 @@ export type ReleaseDocumentFetchPlan = Extract<WorkshopPreviewWorkerResponse, {
 export type WorkshopPreviewWorkerViewState = z.infer<
   typeof workshopPreviewWorkerViewStateSchema
 >;
-type WorkshopPreviewWorkerStateResponse = Extract<
-  WorkshopPreviewWorkerResponse,
-  { state: WorkshopPreviewWorkerViewState }
+export type WorkshopPreviewWorkerViewStateHeader = z.infer<
+  typeof workshopPreviewWorkerViewStateHeaderSchema
 >;
 export type WorkshopPreviewPackageIntentDirection = z.infer<
   typeof workerPackageIntentDirectionSchema
@@ -550,21 +520,6 @@ export function encodeWorkshopPreviewWorkerResponse(
   input: WorkshopPreviewWorkerResponse,
 ): WorkshopPreviewWorkerResponse {
   return workshopPreviewWorkerResponseSchema.parse(input);
-}
-
-/**
- * Encodes a response that carries a view state from
- * createWorkshopPreviewWorkerViewState: its header is checked here and the
- * state, already validated when it was built, is not parsed again.
- */
-export function encodeWorkshopPreviewWorkerStateResponse(
-  input: WorkshopPreviewWorkerStateResponse,
-): WorkshopPreviewWorkerResponse {
-  const { state, ...header } = input;
-  return {
-    ...workshopPreviewWorkerStateResponseHeaderSchema.parse(header),
-    state,
-  };
 }
 
 export function decodeWorkshopPreviewWorkerResponse(

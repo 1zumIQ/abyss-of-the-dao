@@ -304,8 +304,8 @@ describe('ConfigurationWorkbench rail', () => {
 
   it('hands the rail to the top bar toggle inside the Workshop shell', () => {
     stubWideViewport(false);
-    const register = vi.fn<(control: ConfigurationRailToggle | null) => void>();
-    renderWorkbench({ useRailToggle: register });
+    const register = vi.fn((_control: ConfigurationRailToggle) => null);
+    renderWorkbench({ railToggle: register });
     const control = register.mock.lastCall?.[0];
     expect(control).toMatchObject({ expanded: false, controls: rail().id, label: t('rail.toggle') });
     act(() => control?.onToggle());

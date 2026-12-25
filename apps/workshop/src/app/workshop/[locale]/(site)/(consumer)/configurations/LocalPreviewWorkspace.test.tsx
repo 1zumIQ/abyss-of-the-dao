@@ -19,21 +19,16 @@ import {
   registryIndexWireSchemaV1,
   verifyRegistryIndexCanonicalBytes,
 } from '@daoyuan/domain/registry/snapshot';
-import { createPreviewContextFixture } from '@daoyuan/previewer/testing/workshop-preview-context';
+import { createPreviewContextFixture, previewViewStateSchema } from '@daoyuan/previewer/testing/workshop-preview-context';
 import {
   presentWorkshopPreviewUiMessage,
   type WorkshopPreviewUiMessage,
 } from '@daoyuan/previewer/workshop/session/failure-messages';
 import { presentWorkshopRegistryFailure } from '@daoyuan/registry/ui/client/registry-failure-presentation';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
-import {
-  createEmptyLocalPreviewProjectionV1,
-  createLocalPreviewProjectionV1,
-} from '@daoyuan/previewer/view-model';
-import {
-  workshopPreviewWorkerViewStateSchema,
-  type WorkshopPreviewWorkerViewState,
-} from '@daoyuan/previewer/worker/protocol';
+import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/empty-projection';
+import { createLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/projection';
+import type { WorkshopPreviewWorkerViewState } from '@daoyuan/previewer/worker/protocol';
 
 import { WorkshopBrowserAuthProvider } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 import { WorkshopMobileShell } from '@daoyuan/workshop-client/shell/WorkshopMobileShell';
@@ -122,7 +117,7 @@ async function selectedDetailSettles(): Promise<void> {
 const selectedPackageId = 'dlc:daoyuan.winter';
 const selectedVersion = '2.0.0';
 
-const INITIAL_STATE = workshopPreviewWorkerViewStateSchema.parse({
+const INITIAL_STATE = previewViewStateSchema.parse({
   analysis: {
     status: 'no-verdict',
     verdict: null,
@@ -198,7 +193,7 @@ async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
     tavernInstallationPackageIds: null,
     missingActualReason: 'pending-card-context',
   });
-  return workshopPreviewWorkerViewStateSchema.parse({
+  return previewViewStateSchema.parse({
     analysis: {
       status: 'no-verdict',
       verdict: null,
@@ -427,7 +422,7 @@ describe('LocalPreviewWorkspace', () => {
   });
 
   it('disables file replacement and undo when the session becomes read-only', async () => {
-    const preview = createPreview(workshopPreviewWorkerViewStateSchema.parse({
+    const preview = createPreview(previewViewStateSchema.parse({
       ...cardState,
       analysis: {
         status: 'no-verdict',
@@ -564,7 +559,7 @@ describe('LocalPreviewWorkspace', () => {
   });
 
   it('updates the mobile action button label and disabled state with session transitions', async () => {
-    const preview = createPreview(workshopPreviewWorkerViewStateSchema.parse({
+    const preview = createPreview(previewViewStateSchema.parse({
       ...cardState,
       readOnly: true,
     }));

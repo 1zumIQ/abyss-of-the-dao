@@ -51,7 +51,7 @@ import {
   type LocalPreviewPackageSelectionViewModelV1,
   type LocalPreviewProjectionV1,
   type LocalPreviewTavernApplyCapabilityV1,
-} from './contracts';
+} from './projection-schema';
 import {
   createLocalPreviewDiagnosticOverlayViewModelV1,
   type LocalPreviewDiagnosticEvidenceV1,
@@ -84,10 +84,6 @@ import {
   type LocalPreviewResolutionExplanationV1,
 } from './resolution-explanations';
 import { createLocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
-
-export {
-  createEmptyLocalPreviewProjectionV1,
-} from './empty-projection';
 
 type LocalPreviewProjectionInputV1 = Readonly<{
   registryIndex: VerifiedPinnedRegistryIndexV1 | null;

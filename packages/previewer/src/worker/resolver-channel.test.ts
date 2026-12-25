@@ -134,7 +134,7 @@ describe('Local Preview nested resolver channel', () => {
     const subject = createResolverChannel(resolvedKernel, {
       alterRequest: (message) => {
         const request = message as Record<string, unknown>;
-        return { ...request, input: { schemaVersion: 99 } };
+        return { ...request, input: 'not a graph' };
       },
     });
 

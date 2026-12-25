@@ -147,8 +147,8 @@ export function respondToLocalPreviewDetailRequest(
 
     const content = state.readPackageContent(request.packageId, request.version);
     if (!content) return fail('PACKAGE_NOT_FOUND');
-    const detail = projectLocalPreviewPackageContentEntryDetailV1(content, request.entryId);
-    if (detail.entry.actualContentStatus === 'unverified') return fail('CONTENT_UNVERIFIED');
+    const entry = content.entries.find(({ entryId }) => entryId === request.entryId);
+    if (entry?.actual.contentStatus === 'unverified') return fail('CONTENT_UNVERIFIED');
     return {
       channel: 'local-preview-detail',
       requestId: request.requestId,
@@ -156,7 +156,7 @@ export function respondToLocalPreviewDetailRequest(
       status: 'success',
       result: {
         kind: 'package-entry-content',
-        detail,
+        detail: projectLocalPreviewPackageContentEntryDetailV1(content, request.entryId),
       },
     };
   } catch (error) {

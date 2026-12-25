@@ -1,4 +1,4 @@
-import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './contracts';
+import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './projection-schema';
 import type { LocalPreviewResolutionReasonV1 } from '@daoyuan/previewer/domain/resolution-reason';
 import { localPreviewRelationTargetKind } from '@daoyuan/previewer/domain';
 import type { VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';

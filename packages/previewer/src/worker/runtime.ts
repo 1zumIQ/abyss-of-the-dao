@@ -46,7 +46,6 @@ import type { LocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/resol
 import {
   createLocalSnapshotFromVerifiedWorkshopTavern,
 } from '@daoyuan/previewer/domain/tavern-local-snapshot';
-import { createEmptyLocalPreviewProjectionV1, type LocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 
 import {
   decodeWorkshopLocalPreviewDetailRequest,
@@ -58,7 +57,6 @@ import {
 import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
-  encodeWorkshopPreviewWorkerStateResponse,
   type WorkshopPreviewIncompleteCheck,
   type WorkshopPreviewWorkerRequest,
   type WorkshopPreviewWorkerResponse,
@@ -93,6 +91,7 @@ import {
 import { WorkshopPreviewPackageIntentCoordinator } from './runtime-package-intents';
 import {
   createWorkshopPreviewViewState,
+  createWorkshopPreviewViewStateHeader,
   WorkshopPreviewProjectionMemo,
   type WorkshopPreviewProjectionState,
 } from './runtime-projection';
@@ -199,8 +198,6 @@ export class WorkshopPreviewWorkerRuntime {
   /** Derived from the committed state after each action; never edited on its own. */
   #replacementView: WorkshopPreviewReplacementView | null = null;
   #readOnly = false;
-  #lastStableProjection: LocalPreviewProjectionV1 =
-    createEmptyLocalPreviewProjectionV1();
   readonly #projections = new WorkshopPreviewProjectionMemo();
 
   readonly #packageIntentCoordinator =
@@ -244,7 +241,7 @@ export class WorkshopPreviewWorkerRuntime {
           kind: 'snapshot-expired',
           sessionRevision: this.#latestRevision,
           actionId: this.#latestActionId,
-          state: this.#createViewState(false),
+          state: this.#createViewState(),
         });
       },
     });
@@ -265,9 +262,6 @@ export class WorkshopPreviewWorkerRuntime {
     this.#projections.clear();
     this.#actualReleases = new Map();
     this.#seenActionIds.clear();
-    this.#lastStableProjection = createEmptyLocalPreviewProjectionV1(
-      'snapshot-expired',
-    );
   }
 
   async handleMessage(input: unknown): Promise<boolean> {
@@ -330,7 +324,7 @@ export class WorkshopPreviewWorkerRuntime {
         kind: 'progress',
         sessionRevision: request.sessionRevision,
         actionId: request.actionId,
-        state: this.#createViewState(true),
+        state: createWorkshopPreviewViewStateHeader(this.#viewSource()),
       });
       const actionEpoch = this.#sessionEpoch;
       const outcome = await this.#execute(request, actionEpoch, diagnosticContext);
@@ -355,10 +349,7 @@ export class WorkshopPreviewWorkerRuntime {
         return true;
       }
       projectingResult = true;
-      const state = this.#createViewState(
-        false,
-        outcome,
-      );
+      const state = this.#createViewState(outcome);
       projectingResult = false;
       if (this.#expiry.hasExpired()) {
         this.#restoreActionCheckpoint();
@@ -450,8 +441,6 @@ export class WorkshopPreviewWorkerRuntime {
 
   #captureActionCheckpoint(): WorkshopPreviewWorkerActionCheckpoint {
     return createWorkshopPreviewWorkerActionCheckpoint({
-      sessionEpoch: this.#sessionEpoch,
-      readOnly: this.#readOnly,
       snapshot: this.#snapshot,
       baseline: this.#baseline,
       binding: this.#binding,
@@ -464,7 +453,6 @@ export class WorkshopPreviewWorkerRuntime {
       actualReleases: this.#actualReleases,
       replacements: this.#replacements,
       replacementView: this.#replacementView,
-      lastStableProjection: this.#lastStableProjection,
     });
   }
 
@@ -486,12 +474,6 @@ export class WorkshopPreviewWorkerRuntime {
       packageIntents: this.#packageIntentCoordinator,
       undo: this.#undo,
     });
-    if (
-      this.#sessionEpoch === checkpoint.sessionEpoch
-      && this.#readOnly === checkpoint.readOnly
-    ) {
-      this.#lastStableProjection = checkpoint.lastStableProjection;
-    }
   }
 
   #acceptAction(request: WorkshopPreviewWorkerRequest): boolean {
@@ -1169,20 +1151,18 @@ export class WorkshopPreviewWorkerRuntime {
     if (this.#readOnly) throw new SnapshotReadOnlyError();
   }
 
-  #createViewState(
-    checking: boolean,
-    outcome: ProposalOutcome | null = null,
-  ): WorkshopPreviewWorkerViewState {
-    const state = createWorkshopPreviewViewState({
+  #createViewState(outcome: ProposalOutcome | null = null): WorkshopPreviewWorkerViewState {
+    return createWorkshopPreviewViewState(this.#viewSource(), this.#projections, outcome);
+  }
+
+  #viewSource() {
+    return {
       ...this.#projectionState(),
       registryAttempted: this.#registryAttempted,
       baseline: this.#baseline,
       undoDepth: this.#undo.length,
-      lastStableProjection: this.#lastStableProjection,
       originalsUnavailable: this.#replacements.core?.unavailable ?? undefined,
-    }, this.#projections, checking, outcome);
-    if (!checking) this.#lastStableProjection = state.projection;
-    return state;
+    };
   }
 
   /** The Worker state a projection reads, at call time. */
@@ -1205,11 +1185,7 @@ export class WorkshopPreviewWorkerRuntime {
 
   #emit(response: WorkshopPreviewWorkerResponse): void {
     if (this.#disposed) return;
-    this.#postMessage(
-      'state' in response
-        ? encodeWorkshopPreviewWorkerStateResponse(response)
-        : encodeWorkshopPreviewWorkerResponse(response),
-    );
+    this.#postMessage(encodeWorkshopPreviewWorkerResponse(response));
   }
 
   #emitLocalPreviewDetail(

@@ -1,11 +1,7 @@
 import * as z from 'zod';
 
-import {
-  localPreviewSolverFailureStages,
-} from '@daoyuan/previewer/domain/resolver/kernel';
-import {
-  localPreviewSolverInputSchemaV1,
-} from '@daoyuan/previewer/domain/resolver/wire';
+import { localPreviewSolverFailureStages } from '@daoyuan/previewer/domain/resolver/kernel';
+import type { LocalPreviewSolverInputV1 } from '@daoyuan/previewer/domain/resolver/wire';
 
 import { workshopWorkerExceptionSchema } from './worker-exception';
 
@@ -18,7 +14,8 @@ const solverFailureStageSchema = z.enum(localPreviewSolverFailureStages);
 const resolverWorkerRequestSchema = z.strictObject({
   kind: z.literal('solve'),
   requestId: requestIdSchema,
-  input: localPreviewSolverInputSchemaV1,
+  // The WASM solver validates the graph. Its schema here would repeat that and bring the domain into this Worker.
+  input: z.custom<LocalPreviewSolverInputV1>((value) => typeof value === 'object' && value !== null),
 });
 
 const resolverWorkerResponseSchema = z.discriminatedUnion('kind', [
@@ -41,8 +38,7 @@ type WorkshopResolverWorkerResponse = z.infer<typeof resolverWorkerResponseSchem
 export function encodeWorkshopResolverWorkerRequest(
   input: WorkshopResolverWorkerRequest,
 ): WorkshopResolverWorkerRequest {
-  // The adapter has validated the complete graph. The nested Worker decodes its own copy.
-  return { kind: 'solve', requestId: requestIdSchema.parse(input.requestId), input: input.input };
+  return resolverWorkerRequestSchema.parse(input);
 }
 
 export const decodeWorkshopResolverWorkerRequest = resolverWorkerRequestSchema.parse;

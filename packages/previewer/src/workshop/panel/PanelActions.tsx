@@ -15,7 +15,7 @@ import type {
   WorkshopPreviewRepairOutcome,
 } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 
-import { previewMutationDisabled } from './presentation';
+import { hasPreviewAdjustments, previewMutationDisabled } from './presentation';
 import styles from './workshop-preview-panel.module.css';
 
 export interface PanelActionsProps {
@@ -43,7 +43,7 @@ export function PanelActions({
   const { actions, state } = preview;
   const canRepair = state.projection.capabilities.repair;
 
-  if (!canRepair && state.undoDepth === 0) return null;
+  if (!hasPreviewAdjustments(state)) return null;
 
   const mutationDisabled = previewMutationDisabled(state, busy);
   const repair = () => {
