@@ -787,7 +787,7 @@ export function projectReviewDiffDataTransport(
     },
   );
 
-  return reviewDiffDataTransportSchemaV2.parse({
+  return {
     contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
     isInitialRelease: diff.isInitialRelease,
     baselinePackage: diff.baselinePackage,
@@ -808,7 +808,7 @@ export function projectReviewDiffDataTransport(
       assetChanges: assetChanges.section,
       styleChanges: styleChanges.section,
     },
-  });
+  };
 }
 
 export type ReviewDiffDataTransport = z.infer<
