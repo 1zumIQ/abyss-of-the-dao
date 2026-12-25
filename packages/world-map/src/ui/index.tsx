@@ -153,7 +153,7 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
     else if (before !== null) scene.current?.release();
   }, [chosen]);
   useEffect(() => {
-    scene.current?.frame(chosenNow.current);
+    scene.current?.resize();
     stage.current?.focus({ preventScroll: true });
   }, [size]);
 
@@ -221,7 +221,7 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
         <button type="button" aria-label={t('zoomOut')} title={t('zoomOut')} onClick={() => scene.current?.zoom(1 / ZOOM_STEP)}><Minus aria-hidden="true" /></button>
       </div>
 
-      {size === 'full' && location ? (
+      {location ? (
         <Tale key={location.id} location={location} resultCount={resultCount} residents={residents} onDone={() => onSizeChange('folded')} onDeselect={deselect} />
       ) : null}
     </>

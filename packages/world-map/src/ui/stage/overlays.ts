@@ -11,5 +11,24 @@ export function overlaysOf(stage: HTMLElement): Overlays {
     const { left, top, width, height } = element.getBoundingClientRect();
     return { x: left - corner.left + width / 2, y: top - corner.top + height / 2, width, height };
   });
-  return { mini: host?.dataset.size === 'mini', tools: boxes('tools'), tale: boxes('tale').at(0) ?? null };
+  const mini = host?.dataset.size === 'mini';
+  return { mini, tools: boxes('tools'), tale: mini ? null : boxes('tale').at(0) ?? null };
+}
+
+export function sizeOf(element: Element): Readonly<{ width: number; height: number }> {
+  const { width, height } = element.getBoundingClientRect();
+  return { width, height };
+}
+
+/** Milliseconds before its end at which a transition is looked at: one that has ended would be over for good. */
+const JUST_BEFORE = 0.01;
+
+/** Reads the layout that an element will have at the end of its transitions. */
+export function atRest<T>(element: Element | null, read: () => T): T {
+  const transitions = element?.getAnimations().filter((animation) => animation instanceof CSSTransition) ?? [];
+  const times = transitions.map(({ currentTime }) => currentTime);
+  for (const transition of transitions) transition.currentTime = Number(transition.effect?.getComputedTiming().endTime) - JUST_BEFORE;
+  const found = read();
+  for (const [index, transition] of transitions.entries()) transition.currentTime = times[index];
+  return found;
 }

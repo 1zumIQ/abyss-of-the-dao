@@ -92,26 +92,105 @@ describe('createCamera', () => {
     expect(camera.view.scale).toBeCloseTo(500 / 260, 3);
   });
 
-  it('eases to the framed area while a visible stage changes size', () => {
-    const camera = at(1000, 800);
-    camera.flyTo(CAPITAL, 0);
-    const before = camera.view;
-    camera.resize({ width: 500, height: 800 }, { eased: true });
-    expect(camera.view).toBe(before);
-    for (let now = 0; now <= 3000; now += 16) camera.step(now, 0.016);
-    expect(camera.moving).toBe(false);
-    expect(camera.view.scale).toBeCloseTo(500 / 260, 3);
-  });
+  describe('while the stage goes to another size', () => {
+    const [MINI, FULL] = [{ width: 384, height: 304 }, { width: 1440, height: 900 }];
+    const [BESIDE_TOOLS, BESIDE_TALE] = [{ left: 0, right: 48, bottom: 0 }, { left: 648, right: 84, bottom: 0 }];
+    const part = (share: number) => ({ width: MINI.width + (FULL.width - MINI.width) * share, height: MINI.height + (FULL.height - MINI.height) * share });
+    const mini = () => {
+      const camera = createCamera(2);
+      camera.resize(MINI, BESIDE_TOOLS);
+      return camera;
+    };
 
-  it('ends a flight where the stage has room for it by then', () => {
-    const camera = at(176, 56);
-    camera.flyTo(WORLD, 0);
-    camera.flyTo(CAPITAL, 1000);
-    camera.step(0, 0.016);
-    camera.resize({ width: 384, height: 304 });
-    camera.step(1000, 0.016);
-    expect(camera.moving).toBe(false);
-    expect(camera.view.scale).toBeCloseTo(304 / 260, 3);
+    it('takes every spot of the framed area to its new place in a straight line', () => {
+      const camera = mini();
+      camera.flyTo(CAPITAL, 0);
+      const spots = [[-10, -250], [40, -300], [-90, -200]] as const;
+      const before = spots.map(camera.at);
+      camera.resize(FULL, BESIDE_TALE, MINI);
+      expect(spots.map(camera.at)).toEqual(before);
+      const ways = [0.25, 0.5, 0.75, 1].map((share) => {
+        camera.grow(part(share));
+        return spots.map(camera.at);
+      });
+      expect(camera.growing).toBe(false);
+      for (const [index, [x, y]] of before.entries()) {
+        const [endX, endY] = ways[3][index];
+        for (const [step, share] of [0.25, 0.5, 0.75].entries()) {
+          expect(ways[step][index][0]).toBeCloseTo(x + (endX - x) * share, 6);
+          expect(ways[step][index][1]).toBeCloseTo(y + (endY - y) * share, 6);
+        }
+      }
+      expect(ways[3][0][0]).toBeCloseTo(648 + (1440 - 648 - 84) / 2, 6);
+    });
+
+    it('shows the ground the reader has moved to, and the same again on the way back', () => {
+      const camera = mini();
+      camera.flyTo(CAPITAL, 0);
+      camera.zoom(0.3, undefined, undefined, false);
+      camera.pan(120, -40);
+      const moved = camera.view;
+      camera.resize(FULL, undefined, MINI);
+      camera.grow(FULL);
+      expect(camera.view.scale / moved.scale).toBeCloseTo(900 / 304, 6);
+      camera.resize(MINI, undefined, FULL);
+      camera.grow(MINI);
+      expect(camera.view.east).toBeCloseTo(moved.east, 6);
+      expect(camera.view.north).toBeCloseTo(moved.north, 6);
+      expect(camera.view.scale).toBeCloseTo(moved.scale, 6);
+    });
+
+    it('enlarges no spot further than its painting allows', () => {
+      const camera = mini();
+      camera.flyTo([-900, -3600, -300, -3000], 0);
+      camera.zoom(1000, undefined, undefined, false);
+      const { scale } = camera.view;
+      camera.resize(FULL, undefined, MINI);
+      camera.grow(FULL);
+      expect(camera.view.scale).toBeCloseTo(scale, 6);
+    });
+
+    it('goes on from where it is when it is sent back halfway', () => {
+      const camera = mini();
+      camera.flyTo(CAPITAL, 0);
+      const start = camera.view;
+      camera.resize(FULL, BESIDE_TALE, MINI);
+      camera.grow(part(0.4));
+      const halfway = camera.view;
+      camera.resize(MINI, BESIDE_TOOLS, part(0.4));
+      expect(camera.view).toEqual(halfway);
+      camera.grow(MINI);
+      expect(camera.view.scale).toBeCloseTo(start.scale, 6);
+      expect(camera.view.east).toBeCloseTo(start.east, 6);
+    });
+
+    it('takes a last sliver of the way as any other', () => {
+      const camera = mini();
+      camera.resize(FULL, undefined, MINI);
+      camera.grow({ ...FULL, height: 899.98 });
+      camera.resize(FULL, undefined, { ...FULL, height: 899.98 });
+      camera.grow({ ...FULL, height: 899.98 });
+      expect(camera.view.scale).toBeCloseTo(camera.bound.scale, 4);
+      camera.grow(FULL);
+      expect(camera.growing).toBe(false);
+    });
+
+    it('flies on without a jump, to where the new size has room', () => {
+      const camera = mini();
+      camera.flyTo(CAPITAL, 1000);
+      camera.step(0, 0.016);
+      camera.step(400, 0.016);
+      const before = camera.view;
+      camera.resize(FULL, BESIDE_TALE, MINI);
+      camera.step(400, 0);
+      camera.grow(part(1e-6));
+      expect(camera.view.scale / before.scale).toBeCloseTo(1, 3);
+      expect((camera.view.east - before.east) * before.scale).toBeCloseTo(0, 1);
+      camera.step(1000, 0.016);
+      camera.grow(FULL);
+      expect(camera.moving).toBe(false);
+      expect(camera.at([-10, -250])[0]).toBeCloseTo(648 + (1440 - 648 - 84) / 2, 0);
+    });
   });
 
   it('shows nothing but the immortal realm on a wide stage', () => {
@@ -122,7 +201,7 @@ describe('createCamera', () => {
 
   it('frames an area in what the inscription leaves free', () => {
     const camera = at(1600, 1000);
-    camera.resize({ width: 1600, height: 1000 }, { margins: { left: 650, right: 84, bottom: 0 } });
+    camera.resize({ width: 1600, height: 1000 }, { left: 650, right: 84, bottom: 0 });
     camera.flyTo(CAPITAL, 0);
     const [middle] = camera.at([-10, -250]);
     expect(middle).toBeCloseTo(650 + (1600 - 650 - 84) / 2, 0);

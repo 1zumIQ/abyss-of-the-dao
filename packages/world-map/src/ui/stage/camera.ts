@@ -19,6 +19,23 @@ const OVERZOOM = 1.7;
 const RHO = Math.SQRT2;
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), Math.max(low, high));
 
+/** What the margins of a stage leave free: its middle, from the middle of the stage, and its shorter side, in CSS pixels. */
+type Opening = Readonly<{ x: number; y: number; reach: number }>;
+const openingOf = ({ width, height }: Size, { left, right, bottom }: Margins): Opening => ({ x: (left - right) / 2, y: -bottom / 2, reach: Math.min(width - left - right, height - bottom) });
+
+/** The view that shows in another opening what `view` shows in its own, enlarged as much as the opening is, or up to `most`. */
+function reframed(view: View, from: Opening, to: Opening, most = Infinity): View {
+  const scale = Math.min(most, view.scale * (to.reach / from.reach));
+  return { scale, east: view.east + from.x / view.scale - to.x / scale, north: view.north - from.y / view.scale + to.y / scale };
+}
+
+/** A view between two, for a stage as far between theirs. Every spot of the ground goes from one to the other in a straight line. */
+function between(from: View, to: View, share: number): View {
+  const scale = from.scale + (to.scale - from.scale) * share;
+  const middle = (axis: 'east' | 'north') => (from[axis] * from.scale * (1 - share) + to[axis] * to.scale * share) / scale;
+  return { scale, east: middle('east'), north: middle('north') };
+}
+
 /** The path between two views that feels even: it draws back, travels and closes in (van Wijk and Nuij, 2003). */
 export function flightPath(from: View, to: View, width: number): Readonly<{ length: number; at: (distance: number) => View }> {
   const [w0, w1] = [width / from.scale, width / to.scale];
@@ -49,28 +66,44 @@ export function levelAt(east: number, north: number): number {
   return level;
 }
 
+/** `course` is where a flight stands after a share of its way, and `to` where it shall end now that the stage may have changed. */
+type Flight = Readonly<{ course: (share: number) => View; to: View; begun: number | null; duration: number }>;
+
+/** Where a flight stands: its course bends to its new end as it goes. */
+function flownTo({ course, to }: Flight, share: number): View {
+  const [planned, { east, north, scale }] = [course(1), course(share)];
+  return { east: east + (to.east - planned.east) * share, north: north + (to.north - planned.north) * share, scale: scale * (to.scale / planned.scale) ** share };
+}
+
+/** A stage on its way to another size: what it had when it set out, and how far it has come. */
+type Growth = Readonly<{ size: Size; opening: Opening; view: View; share: number; shown: View }>;
+
 /**
- * The camera over the scroll. It changes only in `step`, which the scene calls once
- * a frame, so drags, wheels and flights never render React.
+ * The camera over the scroll. It changes only in `step` and `grow`, which the scene calls once a frame, so drags, wheels
+ * and flights never render React.
+ *
+ * While the stage grows or shrinks, `size`, `margins` and `view` are already those it will have. What it shows until then
+ * lies between them and what it set out with, as far along as the stage itself, so that the picture and its frame move as one.
  */
 export function createCamera(ratio: number) {
   let size: Size = { width: 1, height: 1 };
   let view: View = { east: 0, north: 0, scale: scaleOf(0) };
   let margins: Margins = { left: 0, right: 0, bottom: 0 };
-  let goal: Readonly<{ bounds: Extent }> | null = { bounds: WORLD };
-  /** Whether the view still eases to its goal after the stage changed. */
-  let settling = false;
-  /** `planned` is where its path ends, and `to` where it shall end now that the stage may have changed. */
-  let flight: (ReturnType<typeof flightPath> & { planned: View; to: View; begun: number | null; duration: number }) | null = null;
+  /** The size the stage has right now. */
+  let box = size;
+  let growth: Growth | null = null;
+  /** The view of what is framed, on the stage as it is by then; null once the reader has moved it. */
+  let goal: (() => View) | null = () => fitting(WORLD);
+  let flight: Flight | null = null;
   let glide = { x: 0, y: 0 };
   let zooming: { scale: number; x: number; y: number } | null = null;
 
-  const farthest = () => Math.min(size.height / (SCROLL[3] - SCROLL[1]), size.width / (SCROLL[2] - SCROLL[0])) * 0.98;
+  const farthest = ({ width, height } = size) => Math.min(height / (SCROLL[3] - SCROLL[1]), width / (SCROLL[2] - SCROLL[0])) * 0.98;
   const nearest = (at: View) => (scaleOf(levelAt(at.east, at.north)) * OVERZOOM) / ratio;
   /** Keeps a view on the scroll. A dragged one may show some of the dark beyond the sides, so a place at the edge can stand in the middle. */
-  const settle = (next: View, beyond = 0.5): View => {
-    const scale = Math.max(next.scale, farthest());
-    const [halfWidth, halfHeight] = [size.width / 2 / scale, size.height / 2 / scale];
+  const settle = (next: View, beyond = 0.5, on = size): View => {
+    const scale = Math.max(next.scale, farthest(on));
+    const [halfWidth, halfHeight] = [on.width / 2 / scale, on.height / 2 / scale];
     const within = (value: number, low: number, high: number, half: number) => (high - low < half * 2 ? (low + high) / 2 : clamp(value, low + half, high - half));
     return {
       scale,
@@ -87,7 +120,23 @@ export function createCamera(ratio: number) {
     // Beside an inscription a place at the edge of the scroll still stands clear of it, over some of the dark beyond.
     return settle({ east: (west + east) / 2 + (right - left) / 2 / scale, north: (south + north) / 2 - bottom / 2 / scale, scale }, left + bottom > 0 ? 0.5 : 0);
   };
-  const halt = () => { flight = null; zooming = null; settling = false; glide = { x: 0, y: 0 }; goal = null; };
+  /** Keeps the ground in the middle of the opening, however the stage changes. */
+  const holding = () => {
+    const [held, from, most] = [view, openingOf(size, margins), Math.max(nearest(view), view.scale)];
+    return () => settle(reframed(held, from, openingOf(size, margins), most));
+  };
+  /** The opening of the stage right now. */
+  const openingNow = (): Opening => {
+    const to = openingOf(size, margins);
+    if (!growth) return to;
+    const { opening: from, share } = growth;
+    return { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share, reach: from.reach + (to.reach - from.reach) * share };
+  };
+  const setOut = (from: Size): Growth => {
+    const shown = growth?.shown ?? view;
+    return { size: from, opening: openingNow(), view: shown, share: 0, shown };
+  };
+  const halt = () => { flight = null; zooming = null; glide = { x: 0, y: 0 }; goal = null; };
   const zoomTo = (scale: number, x: number, y: number) => {
     const next = Math.min(scale, Math.max(nearest(view), view.scale));
     const { width, height } = size;
@@ -96,41 +145,81 @@ export function createCamera(ratio: number) {
   };
 
   return {
-    get view() { return view; },
-    get size() { return size; },
+    /** What the stage shows. */
+    get view() { return growth?.shown ?? view; },
+    /** The size it shows it at. */
+    get size() { return box; },
+    /** The size that holds the stage from now on. */
+    get room(): Size { return { width: Math.max(box.width, size.width), height: Math.max(box.height, size.height) }; },
     /** Where a spot stands on the stage, in CSS pixels from its north-west corner. */
-    at: ([east, north]: Point): Point => [(east - view.east) * view.scale + size.width / 2, (view.north - north) * view.scale + size.height / 2],
-    /** The view it is flying to, or else the one it has. */
+    at([east, north]: Point): Point {
+      const { east: middle, north: height, scale } = growth?.shown ?? view;
+      return [(east - middle) * scale + box.width / 2, (height - north) * scale + box.height / 2];
+    },
+    /** The view it will come to rest on. */
     get bound() { return flight?.to ?? view; },
+    /** The size at which it will. */
+    get boundSize() { return size; },
     /** How near the view is, from 0 at the farthest to 1 at the nearest its spot allows. */
     get nearness() { return clamp(Math.log(view.scale / farthest()) / Math.log(nearest(view) / farthest()), 0, 1); },
+    /** Whether the stage is still on its way to its size. */
+    get growing() { return growth !== null; },
     /** Whether anything still moves on its own. */
-    get moving() { return flight !== null || zooming !== null || settling || Math.hypot(glide.x, glide.y) > 4; },
-    /** Keeps what the reader framed when the stage, or what lies over its edges, changes: at once, or easing towards it frame by frame. */
-    resize(next: Size, { margins: around = margins, eased = false }: Readonly<{ margins?: Margins; eased?: boolean }> = {}) {
-      size = next;
-      margins = around;
-      if (flight && goal) flight = { ...flight, to: fitting(goal.bounds) };
-      if (!goal || flight) view = settle(view);
-      else if (eased) settling = true;
-      else view = fitting(goal.bounds);
+    get moving() { return flight !== null || zooming !== null || Math.hypot(glide.x, glide.y) > 4; },
+    /**
+     * Takes in the size and the margins the stage will rest at, and the size it has `now`, if it is still on its way there.
+     * What is framed stays framed, or else the ground the reader has moved to.
+     */
+    resize(next: Size, around = margins, now = next) {
+      const [setting, from] = [setOut(now), openingOf(size, margins)];
+      const resized = next.width !== size.width || next.height !== size.height;
+      if (resized) {
+        goal ??= holding();
+        zooming = null;
+        glide = { x: 0, y: 0 };
+      }
+      [size, margins, box] = [next, around, now];
+      growth = now.width === next.width && now.height === next.height ? null : setting;
+      if (flight && goal) {
+        const [before, to] = [flight, openingOf(size, margins)];
+        flight = { ...before, course: (share) => reframed(flownTo(before, share), from, to), to: goal() };
+      } else if (goal && (resized || growth)) view = goal();
+      else view = settle(view);
+    },
+    /** Shows as much of the way to its new size as the stage has come. */
+    grow(now: Size) {
+      if (!growth) return;
+      const { size: from, view: before } = growth;
+      const side = Math.abs(size.width - from.width) > Math.abs(size.height - from.height) ? 'width' : 'height';
+      const share = clamp((now[side] - from[side]) / (size[side] - from[side]), 0, 1);
+      box = share === 1 ? size : now;
+      growth = share === 1 ? null : { ...growth, share, shown: between(before, view, share) };
     },
     /** Where a flight to `bounds` would end. */
     fitting,
     /** Flies to `bounds` in the time their distance asks for, or in so many milliseconds; 0 is at once. */
     flyTo(bounds: Extent, milliseconds?: number) {
       halt();
-      goal = { bounds };
-      const to = fitting(bounds);
-      if (milliseconds === 0) { view = to; return; }
-      const path = flightPath(view, to, size.width);
-      flight = { ...path, planned: to, to, begun: null, duration: milliseconds ?? clamp(path.length * 760, 450, 2600) };
+      goal = () => fitting(bounds);
+      const [to, opening] = [goal(), openingOf(size, margins)];
+      if (growth) {
+        growth = setOut(box);
+        view = reframed(growth.view, growth.opening, opening);
+      }
+      if (milliseconds === 0) {
+        view = to;
+        if (growth) growth = { ...growth, view: reframed(to, opening, growth.opening) };
+        return;
+      }
+      const { length, at } = flightPath(view, to, size.width);
+      flight = { course: (share) => at(length * share), to, begun: null, duration: milliseconds ?? clamp(length * 760, 450, 2600) };
     },
     /** Stays where it is, whatever it was framed for. */
     hold: halt,
-    /** Closes a share of the way to a moving point. */
-    follow(east: number, north: number, share: number) {
-      view = settle({ ...view, east: view.east + (east - view.east) * share, north: view.north + (north - view.north) * share });
+    /** Closes a share of the way to bounds that move. */
+    follow(bounds: Extent, share: number) {
+      goal = () => fitting(bounds);
+      view = between(view, goal(), share);
     },
     pan(x: number, y: number) {
       halt();
@@ -154,26 +243,16 @@ export function createCamera(ratio: number) {
     /** Moves by one frame. */
     step(now: number, seconds: number) {
       if (flight) {
-        flight.begun ??= now;
-        const time = clamp((now - flight.begun) / flight.duration, 0, 1);
+        flight = { ...flight, begun: flight.begun ?? now };
+        const time = clamp((now - (flight.begun ?? now)) / flight.duration, 0, 1);
         const share = time < 0.5 ? 2 * time * time : 1 - 2 * (1 - time) ** 2;
-        const { planned, to } = flight;
-        const { east, north, scale } = flight.at(flight.length * share);
-        // The path bends to its new end as it goes. A wide moment of it may not show what lies beyond the scroll.
-        view = settle({ east: east + (to.east - planned.east) * share, north: north + (to.north - planned.north) * share, scale: scale * (to.scale / planned.scale) ** share });
+        // A wide moment of the path may not show what lies beyond the scroll.
+        view = settle(flownTo(flight, share));
+        // What the stage set out with flies on as well.
+        if (growth) growth = { ...growth, view: settle(reframed(flight.course(share), openingOf(size, margins), growth.opening), 0.5, growth.size) };
         if (time < 1) return;
-        view = to;
+        view = flight.to;
         flight = null;
-      } else if (settling && goal) {
-        const to = fitting(goal.bounds);
-        const share = 1 - Math.exp(-seconds * 8);
-        const near = Math.hypot(to.east - view.east, to.north - view.north) * view.scale < 0.3 && Math.abs(Math.log(to.scale / view.scale)) < 0.002;
-        settling = !near;
-        view = near ? to : settle({
-          east: view.east + (to.east - view.east) * share,
-          north: view.north + (to.north - view.north) * share,
-          scale: view.scale * (to.scale / view.scale) ** share,
-        });
       } else if (zooming) {
         const { scale, x, y } = zooming;
         zoomTo(view.scale * (scale / view.scale) ** (1 - Math.exp(-seconds * 11)), x, y);

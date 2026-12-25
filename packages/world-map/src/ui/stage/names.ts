@@ -17,7 +17,7 @@ const LAND_WIDTH = 3000;
 const LEAST_LAND_NAME = 14;
 /** How much farther the chosen mark, which is larger, keeps a name beside it, in CSS pixels. */
 const CHOSEN_GAP = { mini: 6, full: 10 };
-/** CSS pixels per 亿里 from which the minimap has room for more marks than the chosen one. */
+/** CSS pixels per 亿里 from which the minimap, and a stage that still grows out of it, has room for more marks than the chosen one. */
 const MINIMAP_MARKS_FROM = 0.05;
 /** A mark without a name is a point this large, in CSS pixels; it hides where it would touch a named one or its name. */
 const POINT = { width: 5, height: 5 };
@@ -95,14 +95,15 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
 
   function moveMarks(clock: number) {
     const { size, view } = camera;
-    const sparse = mini && view.scale < MINIMAP_MARKS_FROM;
+    const sparse = (mini || camera.growing) && view.scale < MINIMAP_MARKS_FROM;
     return marks.flatMap((mark) => {
       const at = markOf(mark.id, clock);
       if (!at) return [];
       const [x, y] = camera.at(at);
       mark.element.style.transform = `translate(${x}px, ${y}px)`;
       const inside = x > -BEYOND.x && y > -BEYOND.y && x < size.width + BEYOND.x && y < size.height + BEYOND.y
-        && untold(x, y) && (!sparse || isChosen(mark.element));
+        // On its way to a new size the stage takes the chosen mark past the inscription, which is not to be seen yet.
+        && (untold(x, y) || (camera.growing && isChosen(mark.element))) && (!sparse || isChosen(mark.element));
       mark.element.toggleAttribute('data-away', !inside);
       return inside ? [{ ...mark, x, y, ...measure(mark.name) }] : [];
     });

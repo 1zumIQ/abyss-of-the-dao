@@ -127,8 +127,9 @@ through one scene shader. `contents.ts` says which pictures a view needs and `pi
 `stage/labels.ts` names a place only where its name stands right beside it with air around it, the places with the
 most characters first. The others are small points, which name themselves under the pointer and grow into marks as
 the reader comes closer. The minimap shows no places until then. Without any graphics the names and marks still
-work, on a dark ground. The artwork loads when a reader opens
-the map, tile by tile. Each tile is compressed on its own, so its tone never quite meets its
+work, on a dark ground. While the map goes from one size to another, `stage/camera.ts` moves the picture exactly as far as its
+frame has come, to the same ground at the new size; `stage/overlays.ts` looks ahead at the layout it will have by then.
+The artwork loads when a reader opens the map, tile by tile. Each tile is compressed on its own, so its tone never quite meets its
 neighbour's. It therefore shows 12 pixels beyond its square, where the two hand over to each other,
 and it fades out towards ground without a tile of its level. No edge of a tile shows.
 
