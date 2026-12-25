@@ -14,7 +14,8 @@ export interface GalleryOrderingOptions {
   searchActive: boolean;
   /** The document's random seed; null in server markup and while it hydrates. */
   shuffleSeed: number | null;
-  weeklyRanking: WeeklyRanking;
+  /** Read only by the `ranked` mode. */
+  weeklyRanking?: WeeklyRanking;
   featuredTop?: ApplauseFeaturedTop;
   featuredColumnCount?: number;
   featureEnabled: boolean;
@@ -57,10 +58,10 @@ function stableRandomOrder(characters: readonly BuiltinGalleryCharacter[], seed:
 
 function completeWeeklyCounts(
   characters: readonly BuiltinGalleryCharacter[],
-  weeklyRanking: WeeklyRanking,
+  weeklyRanking: WeeklyRanking | undefined,
 ): ReadonlyMap<number, number> | undefined {
-  const { counts } = weeklyRanking;
-  if (weeklyRanking.state !== 'ready' || !counts) return undefined;
+  const counts = weeklyRanking?.counts;
+  if (weeklyRanking?.state !== 'ready' || !counts) return undefined;
 
   return characters.every((character) => {
     const count = counts.get(character.id);
