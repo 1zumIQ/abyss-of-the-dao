@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     "./shell/messages": "./src/shell/messages.ts",
     "./access-gate/messages": "./src/access-gate/messages.ts",

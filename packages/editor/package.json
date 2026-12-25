@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     "./authoring/domain": "./src/authoring/domain/index.ts",
     "./authoring/domain/dashboard-page": "./src/authoring/domain/dashboard-page.ts",

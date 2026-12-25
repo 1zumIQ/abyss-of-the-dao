@@ -80,6 +80,8 @@ export function wikiCloudflareBuildBoundaries(): Plugin {
         || id.split('?', 1)[0] === authPromptModule
         || id.split('?', 1)[0] === agentKnowledgeToolsModule
         || id.split('?', 1)[0] === migrationBannerModule
+        // Dropped only while Content declares no import side effects and no root code names a DLC.
+        || id.includes('/content/src/workshop-identity/generated.')
       ));
       if (forbiddenRoot) throw new Error(`Wiki root initial JS contains deferred code: ${forbiddenRoot}`);
       // An embed is a cold document inside another site, which shows none of the Wiki's own.

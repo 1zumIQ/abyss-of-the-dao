@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     "./card-manifest-integrity": "./src/card-manifest-integrity/index.ts",
     "./dymod-archive": "./src/dymod-archive/index.ts",

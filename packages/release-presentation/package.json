@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     "./domain/format-bytes": "./src/domain/format-bytes.ts",
     "./domain/format-depth-range": "./src/domain/format-depth-range.ts",

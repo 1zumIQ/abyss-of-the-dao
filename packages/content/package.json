@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     "./character/domain": "./src/character/domain/index.ts",
     "./character/domain/contracts": "./src/character/domain/contracts.ts",

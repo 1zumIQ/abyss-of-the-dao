@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     "./decision-evidence": "./src/decision-evidence/index.ts",
     "./domain": "./src/domain/index.ts",
