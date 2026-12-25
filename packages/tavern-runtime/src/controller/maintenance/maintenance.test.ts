@@ -640,7 +640,9 @@ it('gives the writes of a 350-card global reset their full budget after slow rea
   const host = createOwnerHost({ timers: clock.port });
   const cards = new Map(Array.from({ length: 350 }, (_, index) => {
     const avatar = index === 0 ? 'alice.png' : `card-${index}.png`;
-    return [avatar, { avatar, name: avatar, data: { name: avatar, extensions: {} as Record<string, unknown> } }] as const;
+    return [avatar, { avatar, name: avatar, data: { name: avatar, extensions: {
+      regex_scripts: [{ scriptName: '[MOD][One][1.0.0][mod:pub.one#0123456789abcdef][entry_one]' }],
+    } as Record<string, unknown> } }] as const;
   }));
   host.page.characterId = 'alice.png';
   host.page.characterName = 'Alice';
@@ -651,7 +653,9 @@ it('gives the writes of a 350-card global reset their full budget after slow rea
   const writes: number[] = [];
   let reads = 0;
   host.hooks.respond = ({ pathname, body }) => {
-    if (pathname === '/api/characters/all') return jsonResponse([...cards.values()]);
+    if (pathname === '/api/characters/all') {
+      return jsonResponse([...cards.keys()].map((avatar) => ({ avatar, name: avatar, shallow: true })));
+    }
     if (pathname === '/api/characters/get') {
       // 350 reads take 105 seconds, longer than one write step may run.
       reads += 1;
