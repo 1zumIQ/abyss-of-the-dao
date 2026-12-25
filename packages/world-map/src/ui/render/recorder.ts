@@ -70,11 +70,13 @@ function squaresIn(areas: readonly Area[], columns: number, rows: number): Reado
   return squares;
 }
 
-/** Records a frame and hands it to the device as a whole. It knows the last one, so it serves one size of the canvas only. */
+/** Records a frame and hands it to the device as a whole, unless the canvas shows the same already. It knows the last one, so it serves one size of the canvas only. */
 export function createRecorder(device: Device) {
   let [numbers, before] = [createList(device.alignment / BYTES), createList(device.alignment / BYTES)];
-  const streams = createList();
+  let [streams, streamsBefore] = [createList(), createList()];
   let last: readonly RecordedPass[] = [];
+  /** Whether all of the last frame could be drawn, and nothing was left out for a pipeline that was not ready. */
+  let complete = false;
   /** The squares in which something moved over what rests, in the last frame. */
   let moved: ReadonlySet<number> = new Set();
 
@@ -83,11 +85,16 @@ export function createRecorder(device: Device) {
     for (let index = 0; index < length; index += 1) if (now[from + index] !== then[earlier + index]) return false;
     return true;
   };
-  /** Whether two draws of things at rest paint the same, in the same view. */
-  const repeats = (draw: RecordedDraw, earlier: RecordedDraw) => (
-    draw.pipeline === earlier.pipeline && draw.mesh === earlier.mesh && draw.count === earlier.count && !draw.stream
-    && draw.textures.every((texture, index) => texture === earlier.textures[index]) && alike(PLACES[draw.pipeline].length, draw.numbers, earlier.numbers)
-  );
+  /** Whether draws paint the same as earlier ones in the same view, but for what they bring for their meshes. */
+  const repeat = (draws: readonly RecordedDraw[], earlier: readonly RecordedDraw[]) => draws.length === earlier.length && draws.every((draw, index) => {
+    const { pipeline, mesh, count, stream, textures, numbers: from } = earlier[index];
+    return draw.pipeline === pipeline && draw.mesh === mesh && draw.count === count && draw.stream?.length === stream?.length
+      && draw.textures.every((texture, place) => texture === textures[place]) && alike(PLACES[pipeline].length, draw.numbers, from);
+  });
+  const sameStreams = () => {
+    const [now, then] = [streams.filled, streamsBefore.filled];
+    return now.length === then.length && now.every((value, index) => value === then[index]);
+  };
 
   function put({ places, length }: ReturnType<typeof placesOf>, values: Readonly<Record<string, number | readonly number[] | Float32Array>>) {
     const start = numbers.room(length);
@@ -104,6 +111,7 @@ export function createRecorder(device: Device) {
   /** `within` says where on the canvas something moves over what rests. */
   return (frame: Values<typeof FRAME>, within: readonly Area[], paint: (pass: Pass) => void) => {
     [numbers, before] = [before, numbers];
+    [streams, streamsBefore] = [streamsBefore, streams];
     numbers.empty();
     streams.empty();
     put(FRAME_PLACES, frame);
@@ -136,12 +144,15 @@ export function createRecorder(device: Device) {
     };
     paint((on, { rests: still, moves: over }) => {
       const [rests, moves] = [still ? record(still) : [], record(over)];
-      const earlier = last[passes.length]?.rests;
-      const resting = still !== undefined && sameView && rests.length === earlier.length && rests.every((draw, index) => repeats(draw, earlier[index]));
+      const resting = still !== undefined && sameView && rests.every(({ stream }) => !stream) && repeat(rests, last[passes.length].rests);
       if (still && !resting) steady = false;
       passes.push({ on, rests, moves, resting });
     });
+    // Where nothing moves by itself, time does not go by either.
+    const shown = complete && steady && alike(FRAME_PLACES.length, 0, 0) && passes.every(({ moves }, index) => repeat(moves, last[index].moves)) && sameStreams();
     last = passes;
+    if (shown) return;
+    complete = device.ready(...passes.flatMap(({ rests, moves }) => [...rests, ...moves]).map(({ pipeline }) => pipeline));
     device.submit({ numbers: numbers.filled, streams: streams.filled, areas: areas.length / 4, steady, passes });
   };
 }
