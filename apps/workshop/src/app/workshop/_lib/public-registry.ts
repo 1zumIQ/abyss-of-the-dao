@@ -73,6 +73,11 @@ export const loadLatestPublicPackage = cache((packageId: string) => runPromise(E
   );
 })));
 
+/** The cover both the package page and its release pages show, which their projections do not carry. */
+export const loadPublicPackageCover = cache((packageId: string) => runPromise(
+  portStep(() => registryContext()).pipe(Effect.map(({ query }) => query.getPackageCover(packageId))),
+));
+
 export const loadExactPublicPackageRelease = cache((
   packageId: string,
   version: string,

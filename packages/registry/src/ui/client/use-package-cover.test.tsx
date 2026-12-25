@@ -29,6 +29,7 @@ function renderCover(
   status: WorkshopConsumerRegistryContextValue['status'],
   packageCover = readCover,
   id = packageId,
+  initialCover?: PublicThumbnailV1 | null,
 ) {
   const registry: WorkshopConsumerRegistryContextValue = {
     status,
@@ -40,7 +41,7 @@ function renderCover(
     copyPinnedBytesForPreview: vi.fn(),
     cardManifest: vi.fn(),
   };
-  return renderHook(() => usePackageCover(id), {
+  return renderHook(() => usePackageCover(id, initialCover), {
     wrapper: ({ children }: Readonly<{ children: ReactNode }>) => (
       <WorkshopConsumerRegistryContext.Provider value={registry}>{children}</WorkshopConsumerRegistryContext.Provider>
     ),
@@ -54,6 +55,15 @@ describe('package cover', () => {
 
   it.each(['ready', 'expired'] as const)('is the cover the %s Registry holds for the package', (status) => {
     expect(renderCover(status)).toEqual({ status: 'ready', thumbnail: cover });
+  });
+
+  it.each([
+    ['its cover', { ...cover, url: 'https://content.example.test/server.webp' }],
+    ['that it has none', null],
+  ])('keeps what the server read, %s, whatever the Registry says', (_, initialCover) => {
+    for (const status of ['loading', 'ready', 'failed'] as const) {
+      expect(renderCover(status, readCover, packageId, initialCover)).toEqual({ status: 'ready', thumbnail: initialCover });
+    }
   });
 
   it('is the placeholder for a package without an image', () => {

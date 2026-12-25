@@ -5,6 +5,7 @@ import { registryMessages } from '@daoyuan/registry/messages';
 
 import { useMemo } from 'react';
 
+import type { PublicThumbnailV1 } from '@daoyuan/registry/domain/contracts';
 import { workshopDirectoryPath } from '@daoyuan/registry/domain/presentation';
 import { useConsumerRegistryActions } from './ConsumerRegistryActionsContext';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
@@ -15,10 +16,13 @@ import { usePinnedExactReleaseProjection } from './use-pinned-consumer-projectio
 
 export function ConsumerExactReleasePage({
   initialProjection,
+  initialCover,
   packageId,
   version,
 }: Readonly<{
   initialProjection: unknown | null;
+  /** The package's cover as the server read it; absent when no server read the page. */
+  initialCover?: PublicThumbnailV1 | null;
   packageId: string;
   version: string;
 }>) {
@@ -39,7 +43,7 @@ export function ConsumerExactReleasePage({
     routeKey: `release:${packageId}@${version}`,
   });
   const downloadCount = usePackageDownloadCount(packageId);
-  const cover = usePackageCover(packageId);
+  const cover = usePackageCover(packageId, initialCover);
   const page = pinned.projection;
   if (page === null) {
     return (

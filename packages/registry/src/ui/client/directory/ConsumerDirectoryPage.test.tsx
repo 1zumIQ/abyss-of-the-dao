@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ComponentProps, ReactNode } from 'react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
@@ -736,6 +737,24 @@ describe('pinned not-found recovery', () => {
     renderPage(<ConsumerNotFoundRecovery />);
 
     expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
+  });
+});
+
+describe('server-rendered cover', () => {
+  const initialCover = {
+    url: 'https://content.example.test/packages/recovery/cover.webp',
+    width: 600,
+    height: 800,
+    blurDataURL: 'data:image/webp;base64,AAAA',
+  };
+
+  it.each([
+    ['package', <ConsumerPackagePage key="package" initialProjection={packageProjection} initialCover={initialCover} packageId={detailPackageId} />],
+    ['release', <ConsumerExactReleasePage key="release" initialProjection={exactProjection} initialCover={initialCover} packageId={detailPackageId} version="2.0.0" />],
+  ])('is in the first HTML of the %s page, before any Registry is loaded', (_, page) => {
+    registry = { ...registry, status: 'loading', registrySnapshotSource: null };
+
+    expect(renderToString(<Providers>{page}</Providers>)).toContain(initialCover.url);
   });
 });
 
