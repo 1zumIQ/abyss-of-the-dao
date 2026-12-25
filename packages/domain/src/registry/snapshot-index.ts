@@ -13,13 +13,14 @@ import {
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { OPENING_PRESETS_PER_PACKAGE } from '@daoyuan/domain/opening/contracts';
 import {
+  assertRegistryWireMembersPreserved,
   createRegistryLosslessCanonicalWireSchema,
   registryOpeningDirectoryPathnameV1,
 } from '@daoyuan/domain/registry/authority';
 import {
   type PublishedCardManifest,
 } from '@daoyuan/domain/card-manifest';
-import { assertStrictJson, canonicalizeJson, sameParsedJson } from '@daoyuan/schema/canonical-json';
+import { assertStrictJson, canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
   downlevelReadBackEquals,
   lowerDownlevelExactly,
@@ -1232,9 +1233,7 @@ function decodeRegistryIndex(input: unknown, canonicalBytesVerified: boolean): D
     throw parsed.error;
   }
   const persisted = parsed.data;
-  if (canonicalBytesVerified && !sameParsedJson(input, persisted)) {
-    throw new z.ZodError([{ code: 'custom', path: [], message: 'Registry wire decoding must preserve every JSON member' }]);
-  }
+  if (canonicalBytesVerified) assertRegistryWireMembersPreserved(input, persisted);
   if (persisted.schemaVersion === 4 || persisted.schemaVersion === 5 || persisted.schemaVersion === 6 || persisted.schemaVersion === 7) {
     const current = expandCompactRegistryIndex(persisted);
     if (persisted.schemaVersion === 4) expandedCardManifestsSchemaV4.parse(current.cardManifests);
