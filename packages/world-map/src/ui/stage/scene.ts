@@ -63,7 +63,8 @@ export type Scene = Readonly<{
  */
 export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, onSight }: Readonly<{ onReady: () => void; onSight: (sight: Sight) => void }>): Scene {
   const life = createLifetime(liveRunner);
-  const still = prefersReducedMotion();
+  /** Whether nothing moves by itself: the reader asked for it, or there is no graphics card to paint that with. */
+  let still = prefersReducedMotion();
   const canvas = life.acquire(() => {
     const made = document.createElement('canvas');
     made.setAttribute('aria-hidden', 'true');
@@ -113,6 +114,7 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
     names.arrange(overlays);
   };
   graphics(canvas, life, (device, session) => {
+    if (device?.software) still = true;
     painting = device ? createPainting(device, session, still) : null;
     sized = false;
   });
@@ -121,7 +123,7 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
     arrange();
   }), (made) => { made.disconnect(); });
   observer.observe(stage);
-  listenToGestures(stage, camera, life, { still, onTake: letGo });
+  listenToGestures(stage, camera, life, { still: () => still, onTake: letGo });
 
   const paint = (now: number) => {
     frame = requestAnimationFrame(paint);

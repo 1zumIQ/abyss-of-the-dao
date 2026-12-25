@@ -10,6 +10,8 @@ import type { Pipeline, PlaneName, RowName, TargetName } from './pipelines';
 export type Device = Readonly<{
   /** The driver took the graphics away, and nothing can be drawn until `begin` is called anew. */
   readonly lost: boolean;
+  /** There is no graphics card, so the processor paints every pixel, far too slowly for a picture that moves. */
+  readonly software: boolean;
   /** So many bytes apart the numbers of two draws have to begin. */
   alignment: number;
   /** What the passes paint for later ones. They live as long as the device, whatever the size of the canvas. */

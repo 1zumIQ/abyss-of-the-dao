@@ -142,7 +142,8 @@ for it. A reader loads the code of one of them. Both work from the same parts:
   graphics card in one piece. A backend gets the finished recording in `Device.submit`. The recorder compares it with the
   last one: what rests on a target, such as its tiles, stays as long as it is recorded alike, and what moves over it is
   painted anew only in the squares of the canvas that it touches. A frame recorded just like the last one is not drawn at
-  all, so with reduced motion the map costs nothing while the camera rests.
+  all, so a map that keeps still costs nothing while the camera rests. It does so with reduced motion, and where the
+  browser has no graphics card and says so (`Device.software`).
 - `shaders` holds the shaders in WGSL, put together by `source.ts`. The GLSL of WebGL is generated from them with
   [naga](https://github.com/gfx-rs/wgpu/tree/trunk/naga). After a change to a shader or to `pipelines.ts` run
   `pnpm --filter @daoyuan/world-map generate:webgl-shaders`; a test fails while `shaders.generated.ts` is out of date.

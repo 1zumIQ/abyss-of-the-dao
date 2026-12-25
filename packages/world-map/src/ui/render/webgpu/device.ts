@@ -187,6 +187,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement, context: GPUCan
 
   return {
     get lost() { return life.closed; },
+    software: false,
     alignment: gpu.limits.minUniformBufferOffsetAlignment,
     planes,
     resize(width, height) {

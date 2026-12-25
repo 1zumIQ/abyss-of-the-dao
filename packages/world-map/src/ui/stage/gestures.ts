@@ -10,9 +10,9 @@ const ZOOMS: Readonly<Record<string, number>> = { '+': 1.5, '=': 1.5, '-': 1 / 1
 
 /**
  * Moves the camera as the reader asks: one finger or the mouse drags, two fingers pinch, the wheel zooms where it points,
- * and the keyboard does both. `onTake` hears that the reader has taken the camera over. Nothing glides on when it is `still`.
+ * and the keyboard does both. `onTake` hears that the reader has taken the camera over. Nothing glides on while it is `still`.
  */
-export function listenToGestures(stage: HTMLElement, camera: Camera, life: Lifetime, { still, onTake }: Readonly<{ still: boolean; onTake: () => void }>): void {
+export function listenToGestures(stage: HTMLElement, camera: Camera, life: Lifetime, { still, onTake }: Readonly<{ still: () => boolean; onTake: () => void }>): void {
   const fingers = new Map<number, { x: number; y: number }>();
   let trail: { x: number; y: number; at: number }[] = [];
   let dragging = false;
@@ -55,7 +55,7 @@ export function listenToGestures(stage: HTMLElement, camera: Camera, life: Lifet
   const lift = (event: PointerEvent) => {
     if (!fingers.delete(event.pointerId)) return;
     const [first, latest] = [trail.at(0), trail.at(-1)];
-    if (dragging && fingers.size === 0 && !still && first && latest && latest.at - first.at > 12 && event.timeStamp - latest.at < 60) {
+    if (dragging && fingers.size === 0 && !still() && first && latest && latest.at - first.at > 12 && event.timeStamp - latest.at < 60) {
       const seconds = (latest.at - first.at) / 1000;
       camera.release((latest.x - first.x) / seconds, (latest.y - first.y) / seconds);
     }
@@ -70,12 +70,12 @@ export function listenToGestures(stage: HTMLElement, camera: Camera, life: Lifet
     const lineHeight = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 32 : 1;
     // A trackpad pinch arrives as a wheel with the control key and much smaller steps.
     const step = Math.max(-0.9, Math.min(0.9, -event.deltaY * lineHeight * (event.ctrlKey ? 0.011 : 0.0021)));
-    camera.zoom(Math.exp(step), x, y, !event.ctrlKey && !still);
+    camera.zoom(Math.exp(step), x, y, !event.ctrlKey && !still());
   }, { passive: false });
   life.listen<MouseEvent>(stage, 'dblclick', (event) => {
     if ((event.target as Element).closest('button')) return;
     const { x, y } = spot(event);
-    camera.zoom(2, x, y, !still);
+    camera.zoom(2, x, y, !still());
   });
   life.listen<KeyboardEvent>(stage, 'keydown', (event) => {
     if (event.target !== stage) return;
@@ -84,6 +84,6 @@ export function listenToGestures(stage: HTMLElement, camera: Camera, life: Lifet
     event.preventDefault();
     onTake();
     if (move) camera.pan(...move);
-    if (factor) camera.zoom(factor, undefined, undefined, !still);
+    if (factor) camera.zoom(factor, undefined, undefined, !still());
   });
 }
