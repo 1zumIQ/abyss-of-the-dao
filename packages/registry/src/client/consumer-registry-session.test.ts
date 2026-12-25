@@ -75,6 +75,21 @@ describe('WorkshopConsumerRegistrySession', () => {
     expect(console.error).toHaveBeenCalledExactlyOnceWith(expect.any(String), failure);
   });
 
+  it('reads its loaded Index at once, and refuses before one is loaded', async () => {
+    const session = createWorkshopConsumerRegistrySession({
+      createSnapshotClient: () => ({ load: async () => acceptance() }),
+      now: () => createdAt + 1,
+    });
+    const everything = { type: 'all', tag: null } as const;
+    expect(() => session.consumerRegistry.collection(everything))
+      .toThrow(expect.objectContaining({ workerCode: 'REGISTRY_NOT_READY' }));
+    await session.retry();
+
+    expect(session.consumerRegistry.collection(everything)).toEqual([]);
+    expect(session.consumerRegistry.packageCover('dlc:daoyuan.missing')).toBeNull();
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
   it('reads a card manifest from the pinned Index and answers null for a card it does not list', async () => {
     const manifest = cardManifestDataSchemaV2.parse((await loadPublishedCardCoreSnapshot('5.7.0')).published.data);
     const load = vi.fn(async () => acceptance('current', '1', [manifest]));

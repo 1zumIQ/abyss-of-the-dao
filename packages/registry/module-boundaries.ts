@@ -165,6 +165,7 @@ export default {
       'i18n.core',
       'schema.canonical-cursor',
       'schema.canonical-json',
+      'schema.deep-freeze',
       'schema.text',
       'schema.versioned-envelope',
       'search.ranking',

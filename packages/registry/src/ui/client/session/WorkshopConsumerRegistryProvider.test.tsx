@@ -53,7 +53,7 @@ function fakeSession(initial: WorkshopConsumerRegistrySessionSnapshot) {
       act(() => listeners.forEach((listener) => listener()));
     },
     port: {
-      consumerRegistry: { query: vi.fn() },
+      consumerRegistry: { query: vi.fn(), collection: vi.fn(), packageCover: vi.fn() },
       releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
       getSnapshot: () => snapshot,
       getServerSnapshot: () => snapshot,

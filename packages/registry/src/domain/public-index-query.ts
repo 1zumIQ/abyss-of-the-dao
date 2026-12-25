@@ -47,6 +47,7 @@ import {
   publisherPackageListQueryCodec,
   registryTargetsQueryCodec,
   registryTargetsResponseDataSchema,
+  type PackageListQueryScopeV1,
   type PackageListQueryV1,
   type PackageListResponseDataV1,
   type PublisherPackageListQueryV1,
@@ -84,6 +85,7 @@ import type {
   RegistryReleaseAvailability,
 } from '@daoyuan/domain/registry/snapshot';
 import { compareBinaryText } from '@daoyuan/schema/text';
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 
 function addPackageIdentityIssues(
   value: Readonly<{
@@ -403,6 +405,11 @@ export type DirectoryPackage = Readonly<{
   latestPublishedAt: string;
 }>;
 
+/** What one in-page directory lists: a type and tag of the whole catalog, or one publisher's works. */
+export type ConsumerCollectionScope =
+  | Readonly<Pick<PackageListQueryScopeV1, 'type' | 'tag'>>
+  | Readonly<{ publisherId: string }>;
+
 export type PublicIndexQuery = Readonly<{
   /** Every package the directory lists, in its order and from this one generation. */
   listDirectory: () => readonly DirectoryPackage[];
@@ -421,6 +428,10 @@ export type PublicIndexQuery = Readonly<{
     publisherId: string,
     query: PublisherPackageListQueryV1,
   ) => Promise<ConsumerPublisherPageV1>;
+  /** The whole scope the directory and publisher pages read in parts, in the same order. */
+  getConsumerCollection: (scope: ConsumerCollectionScope) => readonly ConsumerDirectoryItemV1[];
+  /** The cover the directory shows for a package; null without one, or when the directory does not list it. */
+  getPackageCover: (packageId: string) => PublicThumbnailV1 | null;
   getConsumerPackagePage: (packageId: string) => ConsumerPackagePageV1;
   getConsumerExactReleasePage: (
     packageId: string,
@@ -909,6 +920,15 @@ export function createPublicIndexQuery(
     publisherId: string | null;
   }>;
 
+  const candidateInScope = (
+    candidate: DirectoryCandidate,
+    { type, tag, publisherId }: Pick<DirectoryListInput, 'type' | 'tag' | 'publisherId'>,
+  ): boolean => (
+    (type === 'all' || candidate.package.type === type)
+    && (tag === null || candidate.latestRelease.tags.includes(tag))
+    && (publisherId === null || candidate.package.publisher?.publisherId === publisherId)
+  );
+
   const searchDirectory = (query: string) => Effect.tryPromise({
     try: (signal) => directorySearchProvider.search(query, signal),
     catch: (cause) => cause,
@@ -944,9 +964,7 @@ export function createPublicIndexQuery(
     const selected: DirectoryCandidate[] = [];
     for (const candidate of getDirectoryCandidates()) {
       if (
-        (input.type === 'all' || candidate.package.type === input.type)
-        && (input.tag === null || candidate.latestRelease.tags.includes(input.tag))
-        && (input.publisherId === null || candidate.package.publisher?.publisherId === input.publisherId)
+        candidateInScope(candidate, input)
         && (searchKeys === null || searchKeys.has(candidate.package.packageId))
         && (afterOrder === null || compareDirectoryOrder(candidate.order, afterOrder) > 0)
       ) {
@@ -978,14 +996,10 @@ export function createPublicIndexQuery(
   const directoryItem = (candidate: DirectoryCandidate): ConsumerDirectoryItemV1 => {
     let item = directoryItems.get(candidate);
     if (!item) {
-      item = projectConsumerDirectoryItem(candidate, authenticatedContentBaseUrl);
+      item = deepFreeze(projectConsumerDirectoryItem(candidate, authenticatedContentBaseUrl));
       directoryItems.set(candidate, item);
     }
-    return {
-      ...(item.type === 'dlc' ? item : { ...item, publisher: { ...item.publisher } }), thumbnail: item.thumbnail && { ...item.thumbnail },
-      latestRelease: { ...item.latestRelease, tags: [...item.latestRelease.tags] },
-      recentAvailableVersions: [...item.recentAvailableVersions],
-    };
+    return item;
   };
   const consumerList = (input: DirectoryListInput): Effect.Effect<ConsumerDirectoryPageV1, unknown> => (
     selectDirectoryPage({
@@ -1082,6 +1096,21 @@ export function createPublicIndexQuery(
         publisherId: publisher.publisherId,
       }).pipe(Effect.map((packages) => ({ publisher, packages })));
     })),
+
+    getConsumerCollection(scope) {
+      const selected = 'publisherId' in scope
+        ? { type: 'mod' as const, tag: null, publisherId: requirePublisher(scope.publisherId).publisherId }
+        : { ...scope, publisherId: null };
+      return getDirectoryCandidates()
+        .filter((candidate) => candidateInScope(candidate, selected))
+        .map(directoryItem);
+    },
+
+    getPackageCover(rawPackageId) {
+      const workshopPackage = findVisiblePackage(index, rawPackageId);
+      const release = workshopPackage && registryVisibleRelease(workshopPackage);
+      return release ? publicThumbnail(release.thumbnail, authenticatedContentBaseUrl) : null;
+    },
 
     getConsumerPackagePage(rawPackageId) {
       const workshopPackage = requirePackage(rawPackageId);

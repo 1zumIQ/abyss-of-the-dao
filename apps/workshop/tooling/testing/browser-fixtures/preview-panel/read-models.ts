@@ -95,6 +95,8 @@ export const registry: WorkshopConsumerRegistryContextValue = {
       if (query.kind !== 'exact-release') return unavailable();
       return { kind: 'exact-release', projection: releasePage.data };
     },
+    collection: () => directoryPage.items,
+    packageCover: () => null,
   },
   releaseContent: {
     matchesEntries: unavailable,

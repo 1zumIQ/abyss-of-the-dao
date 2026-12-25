@@ -53,6 +53,8 @@ function createRegistrySession() {
     registrySnapshotSource: 'current',
     consumerRegistry: {
       query: () => new Promise((resolve, reject) => { queries.push({ resolve, reject }); }),
+      collection: vi.fn(),
+      packageCover: vi.fn(),
     },
     releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
     retry: () => {

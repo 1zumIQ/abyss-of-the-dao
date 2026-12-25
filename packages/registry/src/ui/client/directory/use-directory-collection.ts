@@ -1,147 +1,58 @@
 'use client';
 
-import * as Effect from 'effect/Effect';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
-import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
-import { useScopedEffect } from '@daoyuan/effect-kit/react';
-import { packageListQueryCodec, publisherPackageListQueryCodec } from '@daoyuan/registry/domain/contracts';
-import type { WorkshopConsumerRegistryClient, WorkshopConsumerRegistryQueryV1 } from '@daoyuan/registry/client';
-import type { ConsumerDirectoryPageV1 } from '@daoyuan/registry/domain/public-index-query';
+import type {
+  ConsumerCollectionScope,
+  ConsumerDirectoryItemV1,
+  ConsumerDirectoryPageV1,
+} from '@daoyuan/registry/domain/public-index-query';
 import { useWorkshopConsumerRegistry } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
-import {
-  reportUnfiledWorkshopClientFailure,
-  workshopClientFailureDetails,
-} from '@daoyuan/workshop-observability/browser-reporter';
+import { workshopClientFailureDetails } from '@daoyuan/workshop-observability/browser-reporter';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
-import { portStep } from '@daoyuan/effect-kit/ports';
 
-
-/**
- * Remember successful collection reads by snapshot source, starting cursor, and query scope in a registry-
- * session WeakMap. Replaced sessions release their cache; retries run again, and leaving ready invalidates it.
- * Include the cursor because an ISR shell can have a different initial page from its pinned snapshot. Retention
- * limits bound cached ranges rather than collection coverage; evicted ranges can be read again.
- */
-const MAX_COMPLETED_COLLECTIONS = 16;
 const COLLECTION_REPORT = { subsystem: 'registry', operation: 'collect_directory' } as const;
 
-/** The Registry answered a continuation in a way that cannot finish the walk. */
-class DirectoryContinuationError extends Error {
-  readonly _tag = 'DirectoryContinuationError' as const;
+type CollectionRead = Readonly<{
+  scope: ConsumerCollectionScope;
+  /** Null when the read failed. */
+  items: readonly ConsumerDirectoryItemV1[] | null;
+  failure: WorkshopFailureDetailsData | null;
+}>;
 
-  constructor(readonly reason: 'cursor-repeated' | 'page-missing', options?: ErrorOptions) {
-    super('Directory continuation cannot be read', options);
-    this.name = 'DirectoryContinuationError';
-  }
-}
-
-const completedCollections = new WeakMap<
-  WorkshopConsumerRegistryClient,
-  Map<string, ConsumerDirectoryPageV1['items']>
->();
-
-function completedCollectionsFor(
-  client: WorkshopConsumerRegistryClient,
-): Map<string, ConsumerDirectoryPageV1['items']> {
-  const existing = completedCollections.get(client);
-  if (existing) return existing;
-  const created = new Map<string, ConsumerDirectoryPageV1['items']>();
-  completedCollections.set(client, created);
-  return created;
-}
-
-function rememberCompletedCollection(
-  client: WorkshopConsumerRegistryClient,
-  key: string,
-  items: ConsumerDirectoryPageV1['items'],
-): void {
-  const entries = completedCollectionsFor(client);
-  if (!entries.has(key) && entries.size >= MAX_COMPLETED_COLLECTIONS) {
-    const oldest = entries.keys().next();
-    if (!oldest.done) entries.delete(oldest.value);
-  }
-  entries.set(key, items);
-}
-
-/** The signed registry already lives in the browser. Walk its existing cursor API
- * to build one collection for virtual scrolling and whole-directory sorting. */
-export function useDirectoryCollection(firstPage: ConsumerDirectoryPageV1 | null, query: Extract<WorkshopConsumerRegistryQueryV1, { kind: 'directory' | 'publisher' }>) {
-  const { consumerRegistry, status, registrySnapshotSource } = useWorkshopConsumerRegistry();
+/**
+ * The whole scope a first page starts, for virtual scrolling and
+ * whole-directory sorting. A ready session holds the signed Index in memory, so
+ * the page reads it while rendering and a remount shows it at once. The result
+ * replaces the first page: a prerendered one can list packages the pinned Index
+ * does not. `scope` must be stable across renders.
+ */
+export function useDirectoryCollection(firstPage: ConsumerDirectoryPageV1 | null, scope: ConsumerCollectionScope) {
+  const { consumerRegistry, status } = useWorkshopConsumerRegistry();
   const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<{
-    firstPage: ConsumerDirectoryPageV1;
-    scope: string;
-    items: ConsumerDirectoryPageV1['items'];
-    failure: WorkshopFailureDetailsData | null;
-  } | null>(null);
-  const scope = JSON.stringify(query);
-  const cacheKey = `${String(registrySnapshotSource)}:${firstPage?.nextCursor ?? ''}:${scope}`;
-
-  // A newer scope, snapshot or retry interrupts the cursor walk, so only the current one settles.
-  useScopedEffect(() => {
-    // Leaving a ready snapshot session on expiry or retry invalidates completed collection reads.
-    if (status !== 'ready') {
-      completedCollections.get(consumerRegistry)?.clear();
-      return undefined;
+  const partial = Boolean(firstPage?.nextCursor);
+  const read = useMemo((): CollectionRead | null => {
+    if (!partial || status !== 'ready') return null;
+    try {
+      return { scope, items: consumerRegistry.collection(scope), failure: null };
+    } catch (error) {
+      return { scope, items: null, failure: workshopClientFailureDetails(error, COLLECTION_REPORT) };
     }
-    if (!firstPage?.nextCursor || completedCollections.get(consumerRegistry)?.has(cacheKey)) return undefined;
-    const first = firstPage;
-    const items = new Map(first.items.map((item) => [item.packageId, item]));
-    const walk = Effect.gen(function* (): Effect.fn.Return<void, unknown> {
-      let cursor: string | null = first.nextCursor;
-      const seen = new Set<string>();
-      while (cursor) {
-        if (seen.has(cursor)) return yield* Effect.fail(new DirectoryContinuationError('cursor-repeated'));
-        seen.add(cursor);
-        const pageCursor: string = cursor;
-        const page = yield* portStep(() => consumerRegistry.query(query.kind === 'directory'
-          ? { ...query, query: packageListQueryCodec.encode({ ...query.query.data, cursor: pageCursor }) }
-          : { ...query, query: publisherPackageListQueryCodec.encode({ ...query.query.data, cursor: pageCursor }) }));
-        const next = page.kind !== query.kind ? null
-          : page.kind === 'directory' ? page.projection
-            : page.kind === 'publisher' ? page.projection.packages : null;
-        if (next === null) return yield* Effect.fail(new DirectoryContinuationError('page-missing'));
-        for (const item of next.items) items.set(item.packageId, item);
-        cursor = next.nextCursor;
-      }
-    });
-    return walk.pipe(
-      failWithRecordedDefects,
-      Effect.matchEffect({
-        onSuccess: () => Effect.sync(() => {
-          const collected = [...items.values()];
-          rememberCompletedCollection(consumerRegistry, cacheKey, collected);
-          setResult({ firstPage: first, scope, items: collected, failure: null });
-        }),
-        // A walk that cannot finish keeps the pages it read and offers a retry.
-        // The session files its own query failures; any other is reported here.
-        onFailure: (error) => Effect.sync(() => {
-          reportUnfiledWorkshopClientFailure(error, COLLECTION_REPORT);
-          setResult({
-            firstPage: first, scope, items: [...items.values()],
-            failure: workshopClientFailureDetails(error, COLLECTION_REPORT),
-          });
-        }),
-      }),
-    );
-  }, [attempt, cacheKey, consumerRegistry, firstPage, query, scope, status]);
+    // `attempt` reads again after a failure.
+  }, [attempt, consumerRegistry, partial, scope, status]);
+  // A list that was complete stays so when its snapshot expires under the reader.
+  const [complete, setComplete] = useState<CollectionRead | null>(null);
+  if (read?.items && read !== complete) setComplete(read);
+  const items = read?.items
+    ?? (partial && status === 'expired' && complete?.scope === scope ? complete.items : null);
 
-  const current = result?.firstPage === firstPage && result.scope === scope ? result : null;
-  // Read the cache only for ready snapshots; never present an old collection as complete during replacement.
-  const cached = status === 'ready'
-    ? completedCollections.get(consumerRegistry)?.get(cacheKey) ?? null
-    : null;
-  const complete = !firstPage?.nextCursor || cached !== null || current?.failure === null;
-  // A failed or expired Registry cannot finish the cursor walk. Keep the first
-  // page readable while the Registry status handles recovery or refresh.
-  const unavailable = !complete && (status === 'failed' || status === 'expired');
   return {
-    items: current?.items ?? cached ?? firstPage?.items ?? [],
-    loading: !complete && !current && !unavailable,
-    /** Why the rest could not be read, beside the items that were. */
-    failure: unavailable ? null : current?.failure ?? null,
-    unavailable,
-    retry: () => { setResult(null); setAttempt((value) => value + 1); },
+    items: items ?? firstPage?.items ?? [],
+    loading: partial && status === 'loading',
+    /** Why the rest could not be read, beside the first page. */
+    failure: read?.failure ?? null,
+    /** The Registry status owns the recovery: a failed or expired one cannot list the rest. */
+    unavailable: partial && items === null && (status === 'failed' || status === 'expired'),
+    retry: () => setAttempt((value) => value + 1),
   };
 }
