@@ -65,7 +65,7 @@ pnpm -s daoyuan deploy check --target <preview|production> --worker <worker>
 | OG images | `daoyuan deploy check --worker og` | `pnpm deploy:og:preview` | `pnpm deploy:og:production` |
 
 The OG Worker's [first deployment](../architecture/og-image-worker.md#deployment-order)
-follows Workshop's and Wiki's, and is done by hand.
+to Production follows Wiki's; its build may need one retry.
 
 **Verify active traffic** even after a successful build. Use `status` to see
 version UUIDs, traffic shares and the build behind each version. Use `wait` to
