@@ -2592,6 +2592,17 @@ describe('Workshop review diff and rejection reads', () => {
     }
   });
 
+  it('reads a decision with its audit event and publication in one statement', async () => {
+    await expect(persistRejection()).resolves.toMatchObject({ ok: true });
+    const queries: QueryLogEntry[] = [];
+    await inLoggedTransaction(database, queries, (transaction) => (
+      reads.getRejection(author, transaction, ids.submission)
+    ));
+
+    const tables = ['workshop_review_decisions', 'workshop_package_audit_events', 'workshop_release_publications'];
+    expect(queries.filter(({ query }) => tables.some((table) => query.includes(`"${table}"`)))).toHaveLength(1);
+  });
+
   it.each(views)('serves the $view unchanged when sources it does not show are corrupt', async ({ read, unrelated }) => {
     await expect(persistRejection()).resolves.toMatchObject({ ok: true });
     const served = await inTransaction((transaction) => read(author, transaction));
