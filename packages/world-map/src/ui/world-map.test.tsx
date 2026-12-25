@@ -18,6 +18,7 @@ const characters = [
   { name: '玖柒', affiliations: ['云上瑶池'] },
   { name: '万金柝', affiliations: ['万宝楼'] },
   { name: '韩立', affiliations: ['散修'] },
+  ...['血神宫', '血神宫', '太阳神宫'].map((sect, index) => ({ name: `弟子${index}`, affiliations: [sect] })),
 ];
 
 function setup({ size = 'mini', selected = [] }: { size?: WorldMapProps['size']; selected?: string[] } = {}) {
@@ -81,7 +82,9 @@ describe('WorldMap', () => {
   describe('the picture', () => {
     /** Opens the map on a full screen, in its own styles. `point` says where some ground shows on it, as two of the marks tell. */
     async function open(selected: string[] = []) {
-      const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1600, 1000));
+      const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function measure(this: Element) {
+        return this.getAttribute('role') === 'group' ? new DOMRect(0, 0, 1600, 1000) : new DOMRect();
+      });
       const dress = document.createElement('style');
       dress.textContent = STYLES;
       onTestFinished(() => {
@@ -145,11 +148,26 @@ describe('WorldMap', () => {
 
     it('names a crowded place while the reader points at its picture', async () => {
       const { stage, point, nameOf } = await open();
-      expect(nameOf('太阳神宫')).not.toBeVisible();
+      await waitFor(() => { expect(nameOf('太阳神宫')).not.toBeVisible(); });
       fireEvent.pointerMove(stage, point(-40, -2040));
-      expect(nameOf('太阳神宫')).toBeVisible();
+      await waitFor(() => { expect(nameOf('太阳神宫')).toBeVisible(); });
       fireEvent.pointerOut(stage, { relatedTarget: document.body });
-      expect(nameOf('太阳神宫')).not.toBeVisible();
+      await waitFor(() => { expect(nameOf('太阳神宫')).not.toBeVisible(); });
+    });
+
+    it.each([['place', '五色孔雀族', [2717, -728]], ['land', '西漠佛国', [-3000, 600]]] as const)('names a %s without characters only while the reader points at it', async (_, name, [east, north]) => {
+      const { stage, point, click, onSelect, nameOf } = await open();
+      await waitFor(() => { expect(nameOf(name)).not.toBeVisible(); });
+      fireEvent.pointerMove(stage, point(east, north));
+      await waitFor(() => { expect(nameOf(name)).toBeVisible(); });
+      fireEvent.pointerOut(stage, { relatedTarget: document.body });
+      await waitFor(() => { expect(nameOf(name)).not.toBeVisible(); });
+      // A finger points at nothing, so a tap tells the name.
+      click(east, north);
+      await waitFor(() => { expect(nameOf(name)).toBeVisible(); });
+      click(-7000, 6000);
+      await waitFor(() => { expect(nameOf(name)).not.toBeVisible(); });
+      expect(onSelect).not.toHaveBeenCalled();
     });
 
     it('shows a hand where a click chooses', async () => {

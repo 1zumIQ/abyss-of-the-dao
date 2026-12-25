@@ -143,7 +143,11 @@ graphics the names and marks still work, on a dark ground.
 **A place is either a light or a mark, never both**: on top of its light a mark looks as if it had a coloured shadow. From afar the painting
 has a light for each place, to find it by. Coming closer, the light draws together into a point and the mark grows out of it.
 `markedness` in `life/atmosphere.ts` says when, for `render/scene-lights.ts` as for `stage/names.ts`. The chosen place keeps its mark at every
-distance, and has no light. The minimap stops about where a place fills it (`MINIMAP_CLOSEST` in `stage/scene.ts`); the closer levels are for the full screen.
+distance, and has no light. The minimap is to find the way by: it stops where a place still shows whole among its neighbours (`MINIMAP_CLOSEST` in `stage/scene.ts`), and the closer levels are for the full screen.
+
+**Where nobody lives, or nobody whom the other filters leave, the map shows no name**, neither of a place nor of a land, and those that have one get
+the room. A light or a quiet point stays. The name appears for a reader who points or taps there, and fades after. `stage/names.ts` alone decides
+whose name shows, and tells the stylesheet with `data-nameless`.
 
 While the map goes from one size to another, `stage/camera.ts` moves the picture exactly as far as its
 frame has come, to the same ground at the new size; `stage/overlays.ts` looks ahead at the layout it will have by then.

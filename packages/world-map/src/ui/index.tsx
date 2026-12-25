@@ -158,11 +158,6 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
 
   /** Whether a click chooses a location: somebody lives there, and it is not chosen already. */
   const open = (id: string) => people.has(id) && !selected.has(id);
-  /** Choosing the chosen location again lets go of it. */
-  const choose = (id: string) => {
-    if (selected.has(id)) onSelect(null);
-    else if (open(id)) onSelect(id);
-  };
   const deselect = () => {
     onSelect(null);
     stage.current?.focus({ preventScroll: true });
@@ -175,12 +170,20 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
   const under = ({ clientX, clientY }: MouseEvent) => scene.current?.under(clientX, clientY) ?? null;
   /** What lights up is what a click chooses. */
   const point = (id: string | null) => { scene.current?.point(id, id !== null && open(id)); };
+  /** Choosing the chosen location again lets go of it. One where nobody lives only tells its name, which a touch cannot ask for otherwise. */
+  const choose = (id: string) => {
+    if (selected.has(id)) onSelect(null);
+    else if (people.has(id)) onSelect(id);
+    else point(id);
+  };
   /** The picture chooses as its marks and names do, but keeps what is chosen; ground that stands for nothing lets go of it. */
   const chooseUnder = (event: MouseEvent) => {
     if (event.detail > 1 || (event.target as Element).closest('button')) return;
     const id = under(event);
-    if (id === null && selected.size > 0) onSelect(null);
-    else if (id !== null && open(id)) onSelect(id);
+    if (id === null) {
+      point(null);
+      if (selected.size > 0) onSelect(null);
+    } else if (!selected.has(id)) choose(id);
   };
 
   const state = (id: string) => ({ 'aria-pressed': selected.has(id), 'aria-disabled': !people.has(id) && !selected.has(id) });

@@ -29,8 +29,8 @@ const [TOLD, TOLD_SHARE] = [650, 0.45];
 const [BESIDE, TOLD_HEIGHT] = [0.65, 0.65];
 /** A stage up to this wide, in CSS pixels, has no room to spare beside its tools. */
 const NARROW = 720;
-/** The closest a minimap comes, in CSS pixels per 亿里: about where a place fills it. What lies in a place is for the full screen. */
-const MINIMAP_CLOSEST = 1.28;
+/** The closest a minimap comes, in CSS pixels per 亿里: a place shows whole there, among its neighbours. It is to find the way by; a place itself is for the full screen. */
+const MINIMAP_CLOSEST = 0.4;
 
 /** How a stage holds the picture between its tools and its inscription. */
 function mountOf({ mini, tale }: Overlays, { width, height }: Size): Mount {
@@ -202,14 +202,11 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
   life.defer(() => { cancelAnimationFrame(frame); });
 
   const point = (id: string | null, open: boolean) => {
-    names.point(id);
+    // A still map is seldom painted anew, but it answers at once.
+    if (names.point(id) && still) drawn = null;
     stage.toggleAttribute('data-over', open);
     // A land has no picture of its own, so only its name answers.
-    const lit = open && id !== null && PAINTED.includes(id) ? id : null;
-    if (lit === pointed) return;
-    pointed = lit;
-    // A still map is seldom painted anew, but it answers at once.
-    if (still) drawn = null;
+    pointed = open && id !== null && PAINTED.includes(id) ? id : null;
   };
   const fly = (bounds: Extent) => {
     // What the reader pointed at moves away.

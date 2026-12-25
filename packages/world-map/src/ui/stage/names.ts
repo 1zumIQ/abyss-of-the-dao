@@ -31,14 +31,14 @@ const POINT = { width: 5, height: 5 };
 export type Choice = Readonly<{ people: ReadonlyMap<string, number>; chosen: ReadonlySet<string> }>;
 
 export type Names = Readonly<{
-  /** The chosen places are always named and marked. After them come those where most of the characters live. */
+  /** The chosen places are always named and marked. After them come those where most of the characters live. Where nobody lives, a name shows only while it is pointed at. */
   heed(choice: Choice): void;
   /** Keeps every name and mark where the camera shows its spot. Only over a painting, which has lights, do the marks step back from afar. */
   place(now: number, clock: number, movedAt: number, painted: boolean): void;
   /** Measures the names anew: the stage, or what lies over it, has changed. */
   arrange(overlays: Overlays): void;
-  /** Shows the name of what the reader points at, be it in the picture, and lets go of the last. */
-  point(id: string | null): void;
+  /** Shows the name of what the reader points at, be it in the picture, and lets go of the last. Tells whether it is another one than before. */
+  point(id: string | null): boolean;
   /** Whether the view is far enough away for the lands to be named, which outgrow the stage when it comes closer. */
   readonly far: boolean;
 }>;
@@ -77,6 +77,8 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
   /** The view that everything was last placed in. */
   let placedIn: View | null = null;
   let pointed: HTMLElement | undefined;
+  // A name shows once it has its place.
+  for (const { element } of marks) element.setAttribute('data-nameless', '');
 
   function measureAll() {
     leastShrink = Math.min(1, LEAST_LAND_NAME / parseFloat(getComputedStyle(lands[0].element).fontSize));
@@ -84,8 +86,10 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
     for (const { name } of marks) measure(name);
   }
 
-  /** The marks that are always named: the chosen one, and what the reader points at or has come to with the keyboard. */
-  const active = ({ id, element }: typeof marks[number]) => chosen.has(id) || element === pointed || element.matches(':focus-visible');
+  /** What is always named: the chosen one, and what the reader points at or has come to with the keyboard. */
+  const active = ({ id, element }: Readonly<{ id: string; element: HTMLElement }>) => chosen.has(id) || element === pointed || element.matches(':focus-visible');
+  /** Whether a name takes room on the map: somebody lives there, or it is chosen. Any other shows only while it is `active`, over what is there. */
+  const settled = (id: string) => people.has(id) || chosen.has(id);
   /** No name stands under the inscription. */
   const untold = (x: number, y: number) => !tale || !meets({ x, y, width: 0, height: 0 }, tale);
   /** Moves a land's name to the left of a tool it would run under. */
@@ -102,7 +106,7 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
     // From far away a land's name shrinks with its land, down to a size that still reads.
     const shrink = clamp((LAND_WIDTH * view.scale * 0.66) / Math.max(1, measure(lands[0].element).width), leastShrink, 1);
     const opacity = opacityOfLands();
-    return lands.flatMap(({ element, at }) => {
+    return lands.flatMap(({ element, id, at }) => {
       const box = measure(element);
       const [painted, paintedY] = camera.at(at);
       // A name whose spot is in sight is never cut off.
@@ -112,7 +116,8 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
       element.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${shrink})`;
       element.style.opacity = String(opacity);
       element.toggleAttribute('data-away', !shown);
-      return shown ? [{ x, y, width: box.width * 0.86 * shrink, height: box.height * shrink }] : [];
+      element.toggleAttribute('data-nameless', !settled(id) && !active({ id, element }));
+      return shown && settled(id) ? [{ x, y, width: box.width * 0.86 * shrink, height: box.height * shrink }] : [];
     });
   }
 
@@ -170,19 +175,21 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
       placedAt = now;
       const weight = ({ id }: typeof seen[number]) => (chosen.has(id) ? Infinity : people.get(id) ?? 0);
       const marked = seen.sort((a, b) => weight(b) - weight(a) || 0).map((mark) => ({ ...mark, always: active(mark) }));
-      slots = placeNames(marked, [...tools, ...tale ? [tale] : [], ...reserved], { previous: slots, moving: now - movedAt < RESTS_AFTER, stage: camera.size });
+      slots = placeNames(marked.filter(({ id, always }) => always || settled(id)), [...tools, ...tale ? [tale] : [], ...reserved], { previous: slots, moving: now - movedAt < RESTS_AFTER, stage: camera.size });
       const taken = marked.flatMap(({ id, x, y, width, height }): Box[] => {
         const slot = slots.get(id) ?? null;
         return slot === null ? [] : [{ x, y, ...MARK }, { x: x + nameOffset(slot, width), y, width, height }];
       });
-      for (const { id, element, name, x, y, width } of seen) {
+      for (const { id, element, x, y, width } of seen) {
         const slot = slots.get(id) ?? null;
         element.toggleAttribute('data-nameless', slot === null);
         element.toggleAttribute('data-covered', slot === null && taken.some((other) => meets({ x, y, ...POINT }, other)));
-        if (slot === null || !name) continue;
+        if (slot === null) continue;
         const offset = nameOffset(slot, width);
+        const side = Math.sign(offset);
         const push = chosen.has(id) ? CHOSEN_GAP[mini ? 'mini' : 'full'] : 0;
-        element.style.setProperty('--dx', `${offset + Math.sign(offset) * push}px`);
+        element.style.setProperty('--side', String(side));
+        element.style.setProperty('--dx', `${offset + side * push}px`);
       }
     },
     arrange(overlays) {
@@ -192,11 +199,12 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
     },
     point(id) {
       const next = [...marks, ...lands].find((each) => each.id === id)?.element;
-      if (next === pointed) return;
+      if (next === pointed) return false;
       pointed?.removeAttribute('data-pointed');
       next?.setAttribute('data-pointed', '');
       pointed = next;
       placedAt = 0;
+      return true;
     },
     get far() { return opacityOfLands() > LEAST_OPACITY; },
   };
