@@ -20,7 +20,7 @@ const ALWAYS: readonly Picture[] = [EFFECTS_PICTURE, SEA_PICTURE, WANDERER_PICTU
 export type Painting = Readonly<{
   resize(size: Size): void;
   /** Loads what a view will need before the camera arrives there, on a canvas that may have another size by then. */
-  prepare(view: View, on?: Size): void;
+  prepare(view: View, on: Size): void;
   /** Paints one frame. Reports whether there is anything to show yet. */
   draw(view: View, moment: Moment): boolean;
 }>;
@@ -146,7 +146,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       device.resize(next.width, next.height);
       record = createRecorder(device);
     },
-    prepare(view, on = size) { prepared = picturesIn(contentsOf(lookAt(view, on), still)); },
+    prepare(view, on) { prepared = picturesIn(contentsOf(lookAt(view, on), still)); },
     draw(view, moment) {
       if (device.lost) return false;
       if (look?.view !== view) look = lookAt(view, size);

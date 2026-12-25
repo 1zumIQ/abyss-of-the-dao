@@ -31,13 +31,18 @@ export type Moment = Readonly<{
 }>;
 export type Frame = Moment & Readonly<{ look: Look }>;
 
+/** The ground a view shows on a stage, or on a canvas at its own scale. */
+export function groundOf({ east, north, scale }: View, { width, height }: Pick<Size, 'width' | 'height'>): Extent {
+  const [halfWidth, halfHeight] = [width / 2 / scale, height / 2 / scale];
+  return [east - halfWidth, north - halfHeight, east + halfWidth, north + halfHeight];
+}
+
 export function lookAt(view: View, size: Size): Look {
   const { width, height, ratio } = size;
   const scale = view.scale * ratio;
-  const [halfWidth, halfHeight] = [width / 2 / scale, height / 2 / scale];
   return {
     ...size, view, scale, level: levelOf(scale),
-    ground: [view.east - halfWidth, view.north - halfHeight, view.east + halfWidth, view.north + halfHeight],
+    ground: groundOf({ ...view, scale }, size),
     on: ([east, north]) => [(east - view.east) * scale + width / 2, (north - view.north) * scale + height / 2],
   };
 }

@@ -5,10 +5,11 @@ import { WANDERER, type Extent } from '@daoyuan/world-map/atlas';
 import { wandererAt } from '../art/sites';
 import type { Graphics } from '../render/device';
 import { createPainting, type Painting } from '../render/painting';
-import type { View } from '../render/look';
+import { groundOf, type View } from '../render/look';
 import { around, boundsOf, landAt } from './bounds';
-import { createCamera, HEAVEN, WORLD, type Camera, type Margins } from './camera';
+import { createCamera, HEAVEN, sameSize, WORLD, type Margins } from './camera';
 import { listenToGestures } from './gestures';
+import type { Size } from './labels';
 import { createNames } from './names';
 import { atRest, overlaysOf, sizeOf, type Overlays } from './overlays';
 
@@ -29,7 +30,7 @@ const [BESIDE, TOLD_HEIGHT] = [0.65, 0.65];
 const NARROW = 720;
 
 /** The edges of a stage that its tools and inscription lie over. */
-function marginsOf({ mini, tale }: Overlays, { width, height }: Camera['size']): Margins {
+function marginsOf({ mini, tale }: Overlays, { width, height }: Size): Margins {
   if (mini) return { left: 0, right: TOOLS.mini, bottom: 0 };
   if (!tale) return { left: 0, right: width > NARROW ? TOOLS.full : 0, bottom: 0 };
   if (tale.x + tale.width / 2 > width * BESIDE) return { left: 0, right: 0, bottom: Math.min(height - tale.y + tale.height / 2, height * TOLD_HEIGHT) };
@@ -85,26 +86,31 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
   let ready = false;
   let drawn: View | null = null;
 
-  const pixelsOf = ({ width, height }: Camera['size']) => ({ width: Math.max(1, Math.round(width * ratio)), height: Math.max(1, Math.round(height * ratio)), ratio });
+  const pixelsOf = ({ width, height }: Size) => ({ width: Math.max(1, Math.round(width * ratio)), height: Math.max(1, Math.round(height * ratio)), ratio });
   /** The size the canvas was given, in CSS pixels; null while it needs one. */
-  let sheet: Camera['size'] | null = null;
+  let sheet: Size | null = null;
   /**
    * Sizes the canvas, at as many pixels to a CSS pixel as the device keeps up with. That empties it and makes everything
    * it is painted from anew, so it is done just before a frame is drawn, and seldom on the way to another size: a stage
    * that grows gets its last size at once, and one that shrinks a new one when it shows less than half of the old.
    */
-  const sizeCanvas = (size: Camera['size']) => {
+  const sizeCanvas = (size: Size) => {
     canvas.style.width = camera.growing ? `${size.width}px` : '';
     canvas.style.height = camera.growing ? `${size.height}px` : '';
     painting?.resize(pixelsOf(size));
     return size;
   };
+  /** Whether the canvas may stay as it is for the next frame. */
+  const fits = (given: Size, room: Size) => (camera.growing
+    ? given.width >= room.width && given.height >= room.height && given.width * given.height < room.width * room.height * 2
+    : sameSize(given, room));
   /** What the whole canvas shows, whose north-west corner is the stage's. */
-  const viewOnSheet = ({ width, height }: Camera['size']): View => {
+  const viewOnSheet = ({ width, height }: Size): View => {
     const { view, size } = camera;
     if (!camera.growing) return view;
     return { ...view, east: view.east + (width - size.width) / 2 / view.scale, north: view.north - (height - size.height) / 2 / view.scale };
   };
+  const prepare = () => { painting?.prepare(camera.bound, pixelsOf(camera.boundSize)); };
   /** Fits the view and the names to the stage and to what lies over it, or will once the stage has its new size. */
   const arrange = () => {
     const now = sizeOf(stage);
@@ -114,7 +120,7 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
       return { size: rest, margins: marginsOf(overlaysOf(stage), rest) };
     });
     camera.resize(size, margins, now);
-    if (camera.growing) painting?.prepare(camera.bound, pixelsOf(size));
+    if (camera.growing) prepare();
     names.arrange(overlaysOf(stage));
   };
   graphics(canvas, life, (device, session) => {
@@ -145,21 +151,18 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
     const { view, size } = camera;
     pan = [pan[0] - (view.east - before.east) * view.scale, pan[1] - (view.north - before.north) * view.scale];
     const { room } = camera;
-    const fits = sheet !== null && (camera.growing
-      ? sheet.width >= room.width && sheet.height >= room.height && sheet.width * sheet.height < room.width * room.height * 2
-      : sheet.width === room.width && sheet.height === room.height);
-    if (!sheet || !fits) sheet = sizeCanvas(room);
+    if (!sheet || !fits(sheet, room)) sheet = sizeCanvas(room);
     const shown = painting === null || painting?.draw(viewOnSheet(sheet), { now, seconds, clock, pan }) === true;
     if (view !== before && !following) movedAt = now;
     drawn = view;
     const { bound, boundSize } = camera;
     if (view !== before || bound !== reported) {
       reported = bound;
-      const [halfWidth, halfHeight] = [boundSize.width / 2 / bound.scale, boundSize.height / 2 / bound.scale];
-      onSight({ nearness: camera.nearness, ground: [bound.east - halfWidth, bound.north - halfHeight, bound.east + halfWidth, bound.north + halfHeight] });
+      onSight({ nearness: camera.nearness, ground: groundOf(bound, boundSize) });
     }
     names.place(now, clock, movedAt);
-    lines?.setAttribute('viewBox', `${view.east - size.width / 2 / view.scale} ${-view.north - size.height / 2 / view.scale} ${size.width / view.scale} ${size.height / view.scale}`);
+    const [west, south, east, north] = groundOf(view, size);
+    lines?.setAttribute('viewBox', `${west} ${-north} ${east - west} ${north - south}`);
     if (shown && !ready) {
       ready = true;
       onReady();
@@ -180,9 +183,9 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
   life.defer(() => { cancelAnimationFrame(frame); });
 
   const fly = (bounds: Extent) => {
-    painting?.prepare(camera.fitting(bounds));
     // The map opens where it was sent.
     camera.flyTo(bounds, still || !ready ? 0 : undefined);
+    prepare();
   };
   return {
     visit(id) {

@@ -175,6 +175,19 @@ describe('createCamera', () => {
       expect(camera.growing).toBe(false);
     });
 
+    it('flies on while the window is drawn through many sizes', () => {
+      const camera = at(1000, 800);
+      camera.flyTo(CAPITAL, 1000);
+      camera.step(0, 0.016);
+      for (let width = 999; width >= 972; width -= 1) camera.resize({ width, height: 800 });
+      camera.step(500, 0.016);
+      expect(camera.moving).toBe(true);
+      camera.step(1000, 0.016);
+      expect(camera.moving).toBe(false);
+      const { east, north, scale } = camera.view;
+      expect([east, north, scale]).toEqual([-10, -250, 800 / 260]);
+    });
+
     it('flies on without a jump, to where the new size has room', () => {
       const camera = mini();
       camera.flyTo(CAPITAL, 1000);

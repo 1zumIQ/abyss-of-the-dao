@@ -1,4 +1,4 @@
-import type { Box } from './labels';
+import type { Box, Size } from './labels';
 
 /** What React lays over the stage and never moves, as boxes on it: the tools, and the inscription that tells a location. */
 export type Overlays = Readonly<{ mini: boolean; tools: readonly Box[]; tale: Box | null }>;
@@ -15,7 +15,7 @@ export function overlaysOf(stage: HTMLElement): Overlays {
   return { mini, tools: boxes('tools'), tale: mini ? null : boxes('tale').at(0) ?? null };
 }
 
-export function sizeOf(element: Element): Readonly<{ width: number; height: number }> {
+export function sizeOf(element: Element): Size {
   const { width, height } = element.getBoundingClientRect();
   return { width, height };
 }

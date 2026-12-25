@@ -1,8 +1,9 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { FINEST_LEVEL, scaleOf, SCROLL, tileAt, WHOLE_LEVEL } from '../art/index';
 import type { View } from '../render/look';
+import type { Size } from './labels';
 
-type Size = Readonly<{ width: number; height: number }>;
+export const sameSize = (a: Size, b: Size) => a.width === b.width && a.height === b.height;
 /** What lies over the stage's edges, in CSS pixels. A framed area stands in the middle of the rest. */
 export type Margins = Readonly<{ left: number; right: number; bottom: number }>;
 
@@ -66,12 +67,12 @@ export function levelAt(east: number, north: number): number {
   return level;
 }
 
-/** `course` is where a flight stands after a share of its way, and `to` where it shall end now that the stage may have changed. */
-type Flight = Readonly<{ course: (share: number) => View; to: View; begun: number | null; duration: number }>;
+/** `course` is where a flight stands after a share of its way, `planned` where that ends, and `to` where it shall end now that the stage may have changed. */
+type Flight = Readonly<{ course: (share: number) => View; planned: View; to: View; begun: number | null; duration: number }>;
 
 /** Where a flight stands: its course bends to its new end as it goes. */
-function flownTo({ course, to }: Flight, share: number): View {
-  const [planned, { east, north, scale }] = [course(1), course(share)];
+function flownTo({ course, planned, to }: Flight, share: number): View {
+  const { east, north, scale } = course(share);
   return { east: east + (to.east - planned.east) * share, north: north + (to.north - planned.north) * share, scale: scale * (to.scale / planned.scale) ** share };
 }
 
@@ -132,10 +133,8 @@ export function createCamera(ratio: number) {
     const { opening: from, share } = growth;
     return { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share, reach: from.reach + (to.reach - from.reach) * share };
   };
-  const setOut = (from: Size): Growth => {
-    const shown = growth?.shown ?? view;
-    return { size: from, opening: openingNow(), view: shown, share: 0, shown };
-  };
+  const shownNow = () => growth?.shown ?? view;
+  const setOut = (from: Size): Growth => ({ size: from, opening: openingNow(), view: shownNow(), share: 0, shown: shownNow() });
   const halt = () => { flight = null; zooming = null; glide = { x: 0, y: 0 }; goal = null; };
   const zoomTo = (scale: number, x: number, y: number) => {
     const next = Math.min(scale, Math.max(nearest(view), view.scale));
@@ -146,14 +145,14 @@ export function createCamera(ratio: number) {
 
   return {
     /** What the stage shows. */
-    get view() { return growth?.shown ?? view; },
+    get view() { return shownNow(); },
     /** The size it shows it at. */
     get size() { return box; },
     /** The size that holds the stage from now on. */
     get room(): Size { return { width: Math.max(box.width, size.width), height: Math.max(box.height, size.height) }; },
     /** Where a spot stands on the stage, in CSS pixels from its north-west corner. */
     at([east, north]: Point): Point {
-      const { east: middle, north: height, scale } = growth?.shown ?? view;
+      const { east: middle, north: height, scale } = shownNow();
       return [(east - middle) * scale + box.width / 2, (height - north) * scale + box.height / 2];
     },
     /** The view it will come to rest on. */
@@ -172,17 +171,17 @@ export function createCamera(ratio: number) {
      */
     resize(next: Size, around = margins, now = next) {
       const [setting, from] = [setOut(now), openingOf(size, margins)];
-      const resized = next.width !== size.width || next.height !== size.height;
+      const resized = !sameSize(next, size);
       if (resized) {
         goal ??= holding();
         zooming = null;
         glide = { x: 0, y: 0 };
       }
       [size, margins, box] = [next, around, now];
-      growth = now.width === next.width && now.height === next.height ? null : setting;
+      growth = sameSize(now, next) ? null : setting;
       if (flight && goal) {
         const [before, to] = [flight, openingOf(size, margins)];
-        flight = { ...before, course: (share) => reframed(flownTo(before, share), from, to), to: goal() };
+        flight = { ...before, course: (share) => reframed(flownTo(before, share), from, to), planned: reframed(before.to, from, to), to: goal() };
       } else if (goal && (resized || growth)) view = goal();
       else view = settle(view);
     },
@@ -195,8 +194,6 @@ export function createCamera(ratio: number) {
       box = share === 1 ? size : now;
       growth = share === 1 ? null : { ...growth, share, shown: between(before, view, share) };
     },
-    /** Where a flight to `bounds` would end. */
-    fitting,
     /** Flies to `bounds` in the time their distance asks for, or in so many milliseconds; 0 is at once. */
     flyTo(bounds: Extent, milliseconds?: number) {
       halt();
@@ -212,7 +209,7 @@ export function createCamera(ratio: number) {
         return;
       }
       const { length, at } = flightPath(view, to, size.width);
-      flight = { course: (share) => at(length * share), to, begun: null, duration: milliseconds ?? clamp(length * 760, 450, 2600) };
+      flight = { course: (share) => at(length * share), planned: to, to, begun: null, duration: milliseconds ?? clamp(length * 760, 450, 2600) };
     },
     /** Stays where it is, whatever it was framed for. */
     hold: halt,
@@ -243,8 +240,9 @@ export function createCamera(ratio: number) {
     /** Moves by one frame. */
     step(now: number, seconds: number) {
       if (flight) {
-        flight = { ...flight, begun: flight.begun ?? now };
-        const time = clamp((now - (flight.begun ?? now)) / flight.duration, 0, 1);
+        const begun = flight.begun ?? now;
+        flight = { ...flight, begun };
+        const time = clamp((now - begun) / flight.duration, 0, 1);
         const share = time < 0.5 ? 2 * time * time : 1 - 2 * (1 - time) ** 2;
         // A wide moment of the path may not show what lies beyond the scroll.
         view = settle(flownTo(flight, share));
