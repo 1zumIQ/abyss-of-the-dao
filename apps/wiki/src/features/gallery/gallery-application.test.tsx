@@ -865,29 +865,74 @@ describe('Gallery with the Workshop source', () => {
     expect(screen.queryByRole('group', { name: 'Package' })).not.toBeInTheDocument();
   });
 
-  it('lists only the filter options its characters carry and filters by a package\'s own faction', async () => {
-    const user = userEvent.setup();
+  const filterGroup = (key: Parameters<typeof galleryComponents>[0]) => within(screen.getByRole('group', { name: galleryComponents(key) }));
+
+  it('lists only the filter options its characters carry, an unknown faction first', async () => {
     renderWorkshopGallery();
     await waitFor(() => expect(shownCharacters()).toEqual(['Lin', 'Su', 'Mayor']));
 
-    function options(group: string) {
-      return within(screen.getByRole('group', { name: group })).getAllByRole('checkbox')
-        .map((checkbox) => checkbox.textContent);
-    }
-    expect(options('Gender')).toEqual(['男', '女']);
-    expect(options('World')).toEqual(['玄天界', '未知']);
-    expect(options('Realm')).toEqual(['金丹期', '未知']);
-    expect(options('Sect / faction')).toEqual(['蜀山剑门', '天剑宗']);
-    expect(screen.queryByText('Xuantian factions')).not.toBeInTheDocument();
+    const options = (key: Parameters<typeof filterGroup>[0]) => filterGroup(key).getAllByRole('checkbox').map((checkbox) => checkbox.textContent);
+    expect(options('gender')).toEqual(['男', '女']);
+    expect(options('world')).toEqual(['玄天界', '未知']);
+    expect(options('affiliation')).toEqual(['未知', '蜀山剑门', '天剑宗']);
+  });
 
-    // Mayor names no faction, so it is shown only while no faction is ticked.
-    const factions = screen.getByRole('group', { name: 'Sect / faction' });
-    await user.click(within(factions).getByRole('checkbox', { name: '天剑宗' }));
+  it('offers the realms its characters carry as seals under their world, and the unknown one outside it', async () => {
+    renderWorkshopGallery();
+    await waitFor(() => expect(shownCharacters()).toEqual(['Lin', 'Su', 'Mayor']));
+
+    const realms = filterGroup('realm');
+    const xuantian = within(realms.getByRole('group', { name: '玄天界' }));
+    expect(xuantian.getAllByRole('button')).toEqual([realms.getByRole('button', { name: '金丹期' })]);
+    expect(realms.queryByRole('group', { name: '仙界' })).not.toBeInTheDocument();
+    expect(realms.getByRole('button', { name: '未知' })).toBeInTheDocument();
+  });
+
+  it.each([
+    { faction: '天剑宗', shown: ['Lin', 'Su'] },
+    { faction: '未知', shown: ['Mayor'] },
+  ])('filters by the faction $faction and keeps it in the URL', async ({ faction, shown }) => {
+    const user = userEvent.setup();
+    renderWorkshopGallery();
+    await user.click(filterGroup('affiliation').getByRole('checkbox', { name: faction }));
+    await waitFor(() => expect(shownCharacters()).toEqual(shown));
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('affiliation')).toBe(faction));
+  });
+
+  it('drops the faction from the URL once the last tick is gone', async () => {
+    window.history.replaceState({}, '', `/vws/characters?affiliation=${encodeURIComponent('天剑宗')}`);
+    const user = userEvent.setup();
+    renderWorkshopGallery();
     await waitFor(() => expect(shownCharacters()).toEqual(['Lin', 'Su']));
-    expect(new URLSearchParams(window.location.search).get('affiliation')).toBe('天剑宗');
-    await user.click(within(factions).getByRole('checkbox', { name: '天剑宗' }));
+    await user.click(filterGroup('affiliation').getByRole('checkbox', { name: '天剑宗' }));
     await waitFor(() => expect(shownCharacters()).toEqual(['Lin', 'Su', 'Mayor']));
     await waitFor(() => expect(new URLSearchParams(window.location.search).has('affiliation')).toBe(false));
+  });
+
+  it('keeps a realm chosen and open while the world it is named under is filtered out', async () => {
+    const user = userEvent.setup();
+    renderWorkshopGallery({ ...workshopData, characters: [{ ...lin, world: '魔界', realmTier: '金丹期' }, su, mayor] });
+    await waitFor(() => expect(shownCharacters()).toEqual(['Lin', 'Su', 'Mayor']));
+
+    const seal = screen.getByRole('button', { name: '金丹期' });
+    seal.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(shownCharacters()).toEqual(['Lin', 'Su']));
+    await user.click(filterGroup('world').getByRole('checkbox', { name: '魔界' }));
+    await waitFor(() => expect(shownCharacters()).toEqual(['Lin']));
+    expect(seal).toBeEnabled();
+    expect(seal).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('counts chosen realms instead of naming a run when the unknown one is among them', async () => {
+    const user = userEvent.setup();
+    renderWorkshopGallery({ ...workshopData, characters: [{ ...lin, realmTier: '元婴期' }, su, mayor] });
+    const realms = filterGroup('realm');
+    realms.getByRole('button', { name: '元婴期' }).focus();
+    await user.keyboard('{Enter}');
+    realms.getByRole('button', { name: '未知' }).focus();
+    await user.keyboard('{Enter}');
+    expect(await realms.findByText(galleryComponents('realmCount', { p0: 2 }))).toBeInTheDocument();
   });
 
   it('offers no filter group for a facet with fewer than two options', async () => {

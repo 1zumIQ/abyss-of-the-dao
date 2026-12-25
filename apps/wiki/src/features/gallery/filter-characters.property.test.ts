@@ -6,7 +6,6 @@ import {
   carriedGalleryFilterOptions,
   facetFilters,
   filterCharacters,
-  filterReach,
   GALLERY_FACETS,
   type GalleryFacet,
 } from './filter-characters';
@@ -18,7 +17,7 @@ const workshopCharacter = fc.record({
   gender: fc.constantFrom(...GENDERS),
   world: fc.oneof(fc.constantFrom(...WORLDS), customValue),
   realmTier: fc.constantFrom(...REALM_TIERS),
-  affiliations: fc.array(fc.oneof(fc.constantFrom('天剑宗', '散修'), customValue), { minLength: 1, maxLength: 3 }),
+  affiliations: fc.array(fc.oneof(fc.constantFrom('天剑宗', '散修'), customValue), { maxLength: 3 }),
   packageId: fc.constantFrom('pkg-a', 'pkg-b'),
 }).map(({ index, gender, world, realmTier, affiliations, packageId }): WorkshopGalleryCharacter => ({
   entryId: `workshop:${index}` as WorkshopGalleryCharacter['entryId'],
@@ -40,9 +39,11 @@ const carriedBy: Record<GalleryFacet, (character: WorkshopGalleryCharacter) => r
   gender: ({ gender }) => [gender],
   world: ({ world }) => [world],
   realm: ({ realmTier }) => [realmTier],
-  affiliation: ({ affiliations }) => affiliations ?? [],
+  affiliation: ({ affiliations }) => affiliations?.length ? affiliations : ['未知'],
 };
 const GAME_ORDER: Partial<Record<GalleryFacet, readonly string[]>> = { gender: GENDERS, world: WORLDS, realm: REALM_TIERS };
+
+const shownBy = (...input: Parameters<typeof filterCharacters>) => filterCharacters(...input).shown;
 
 const noOtherFilters = { packageIds: null, locationIds: new Set(), favoritesOnly: false, favoriteIds: new Set<never>() };
 
@@ -72,7 +73,7 @@ describe('Workshop gallery filters', () => {
     fc.assert(
       fc.property(charactersArb, (characters) => {
         const facets = facetFilters(carriedGalleryFilterOptions(characters), (_facet, options) => new Set(options));
-        expect(filterCharacters(characters, { facets, ...noOtherFilters })).toEqual(characters);
+        expect(shownBy(characters, { facets, ...noOtherFilters })).toEqual(characters);
       }),
       { numRuns: 200, seed: 20261218 },
     );
@@ -96,7 +97,7 @@ describe('Workshop gallery filters', () => {
           const expected = characters.filter((character) =>
             everySelected || carriedBy[narrowed](character).some((value) => selectedValues.has(value)));
 
-          expect(filterCharacters(characters, { facets, ...noOtherFilters })).toEqual(expected);
+          expect(shownBy(characters, { facets, ...noOtherFilters })).toEqual(expected);
         },
       ),
       { numRuns: 300, seed: 20261219 },
@@ -108,10 +109,10 @@ describe('Workshop gallery filters', () => {
       fc.property(charactersArb, fc.infiniteStream(fc.boolean()), (characters, picks) => {
         const options = carriedGalleryFilterOptions(characters);
         const facets = facetFilters(options, (_facet, values) => new Set(values.filter(() => picks.next().value)));
-        const { options: reach } = filterReach(characters, { facets, ...noOtherFilters });
+        const { options: reach } = filterCharacters(characters, { facets, ...noOtherFilters });
         for (const facet of GALLERY_FACETS) {
           const shows = facets[facet].options.filter((option) => (
-            filterCharacters(characters, { facets: { ...facets, [facet]: { ...facets[facet], selected: new Set([option]) } }, ...noOtherFilters }).length > 0
+            shownBy(characters, { facets: { ...facets, [facet]: { ...facets[facet], selected: new Set([option]) } }, ...noOtherFilters }).length > 0
           ));
           expect(facets[facet].options.filter((option) => reach[facet].has(option))).toEqual(shows);
         }

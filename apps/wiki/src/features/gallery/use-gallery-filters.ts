@@ -19,7 +19,6 @@ import {
   facetFilters,
   facetsWithinWorlds,
   filterCharacters,
-  filterReach,
   GALLERY_FACETS,
   galleryFacetFilterGroups,
   hasFilterOptions,
@@ -31,7 +30,7 @@ import {
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { WORKSHOP_LIST_PACKAGE_PARAM } from '@daoyuan/content/wiki-dataset/routes';
 import { LOCATION_IDS } from '@daoyuan/world-map/atlas';
-import { buildGalleryFilterBackgroundSearch, GALLERY_FILTER_RESET, galleryFilterSearchParams, mergeGalleryFilterSearch, type GalleryFilterValues } from '@/features/gallery/navigation/gallery-filter-search-params';
+import { buildGalleryFilterBackgroundSearch, GALLERY_FILTER_RESET, galleryFilterSearchParams, hasSameMembers, mergeGalleryFilterSearch, type GalleryFilterValues } from '@/features/gallery/navigation/gallery-filter-search-params';
 import { useGallerySearchIndex } from "./use-gallery-search-index";
 import { rankCatalogSearchItems } from '@daoyuan/search/ranking';
 
@@ -53,10 +52,6 @@ const NO_LOCATIONS: ReadonlySet<string> = new Set();
 /** What narrows the gallery now, in the order the panel names it. */
 export type ActiveGalleryFilter = 'search' | GalleryFilter;
 type GallerySearchMode = GalleryFilterValues['searchMode'];
-
-function hasSameMembers(selected: ReadonlySet<string>, values: readonly string[]): boolean {
-  return selected.size === values.length && values.every((value) => selected.has(value));
-}
 
 /**
  * The options a facet's URL parameter selects: every option while it is the
@@ -206,16 +201,18 @@ export function useGalleryFilters({
     locationIds,
     packageIds,
   ]);
-  const candidates = useMemo(() => filterCharacters(searchedCharacters, characterFilters), [characterFilters, searchedCharacters]);
-  const reach = useMemo(() => filterReach(searchedCharacters, characterFilters), [characterFilters, searchedCharacters]);
+  const { shown: candidates, options: reach, mapped: mappedCharacters } = useMemo(
+    () => filterCharacters(searchedCharacters, characterFilters),
+    [characterFilters, searchedCharacters],
+  );
   const filterGroups = useMemo<GalleryFilterGroup[]>(() => [
-    ...galleryFacetFilterGroups(filterOptions, facets, reach.options, setFacetSelection),
+    ...galleryFacetFilterGroups(filterOptions, facets, reach, setFacetSelection),
     {
       key: 'package' as const,
       sections: [{ values: packageIds }],
       optionLabels: new Map(packages.map(({ packageId, title }) => [packageId, title])),
       selected: effectivePackageIds,
-      reach: reach.options.package,
+      reach: reach.package,
       onChange: setPackageIds,
     },
   ].filter(hasFilterOptions), [
@@ -263,7 +260,7 @@ export function useGalleryFilters({
     filterGroups,
     locationIds,
     setLocation,
-    mappedCharacters: reach.mapped,
+    mappedCharacters,
     favoritesOnly: effectiveFavoritesOnly,
     setFavoritesOnly,
     orderMode: effectiveOrderMode,
