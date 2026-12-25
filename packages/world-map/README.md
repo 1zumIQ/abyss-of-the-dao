@@ -1,0 +1,197 @@
+# @daoyuan/world-map
+
+The world map: one painting of the mortal world and the immortal realm above it, zoomed
+without a break from the whole scroll to a single hall, and a location selector over it.
+The Wiki's version galleries filter characters with it, by land, sect or secret realm.
+It has no Workshop counterpart, because Workshop characters carry nothing that places them.
+
+| Entry | Holds |
+| --- | --- |
+| `./atlas` | Lands, places, recorded distances and `characterLocations`. No artwork, no React |
+| `./ui`, `./styles.css` | `WorldMap`, small or full screen, controlled by a set of location ids of which it chooses one at a time |
+
+`WorldMap` fills the element that holds it, a `.c-world-map` with `data-size`: `folded`, `mini` or `full`.
+That element belongs to the page, which draws the folded button without loading the map. At full screen the
+chosen place is told on the picture; what the atlas records beyond that, such as distances, shows only as lines.
+
+## Where positions come from
+
+The atlas follows the latest game version's lore. Every scene and distance it shows is
+quoted verbatim, and `atlas.lore.test.ts` checks the quotes and measures the positions
+against them. When a new version changes an entry, that test names the place to revise.
+
+Coordinates are in 亿里 (a hundred million li) from the centre of 中央神州, a square
+3000 on a side. The four outer lands keep their recorded extents and borders. 神都洛阳
+lies on the world's middle meridian, because 须弥山 is 1920 to its west, which is the
+sum of 300 to the sand sea, its width of 120 and half of 中央神州. It lies 1800 south of
+星道宗, over the ice chasm. The other places follow from their distances and bearings.
+
+Some statements cannot all hold. The position follows the statement that more entries
+repeat, or that satisfies more of the others:
+
+| Statement | Lore | Map | Kept instead |
+| --- | --- | --- | --- |
+| 符韵门 to below 星道宗 (248) | 500 | 1200 | 600 from 神都, and 星道宗's own 1800 |
+| 桃花宗 to 万法宗, to the north (302) | 300 | 350, southeast | 850 from 神都 |
+| 万法宗 to 无尽山脉 (189) | 800 | 403 | 灵墟宗 400 from 万法宗 and 3 from the range (27, 246) |
+| 湮丹宗 to 烬骨荒原 (245) | 300 | 417 | 800 from 神都 |
+| 尸魔宗 beside 烬骨荒原 (35, 114) | adjacent | 190 | 幽林血沼 300 from it and still outside 中央神州 |
+
+The lore leaves these open:
+
+- 蓬莱仙岛 and 陨圣乱墟 have no latitude, 广寒宫 and the places below it no longitude.
+  They stand on their land's middle line.
+- 万宝楼, 五行碎层, 无垠沙海镜像, 星辰塔 and 天渊起源地 have no position, only a
+  surrounding. They are painted inside it under a hollow mark: 万宝楼 in 中域腹地, 五行碎层 at its
+  recorded 1500 from 神都, 无垠沙海镜像 in 叹息沙海, 星辰塔 over 北冥雪原 and 天渊起源地 in the
+  wall of heaven that wraps the world. 天机阁 has no fixed place, so it drifts.
+- 仙界 records five directions and no distances. 云上瑶池 is its highest place.
+- 南梁古国 is both south of 神都 and in the southeast, so it stands between the two.
+- 柳蛇族 is level with the northernmost stretch of 无尽山脉, taken as its last tenth.
+- 建木 is only rumoured in 东极青木域. It is painted in haze at the land's heart and has no mark.
+- 上古妖族圣地 is placed at 万妖古界 and 先天仙族 at 先天仙灵域, which the lore describes
+  as those peoples' seats without repeating the names.
+
+Places that share one spot are drawn by height: 陨圣乱墟 above 蓬莱仙岛, and 黄泉冥河引,
+水晶龙宫 and 琉璃净月宫 below the places they lie under. `src/ui/art/sites.ts` holds those offsets.
+
+Characters are placed by faction. Guardians are placed by the secret realm that names
+them, and a few others by a home their own entry states.
+
+## How it was painted
+
+The map was never generated as one picture. It is stitched from 156 windows. The process
+borrows from
+[isometric-nyc](https://github.com/cannoneyed/isometric-nyc) and
+[isometriccity](https://github.com/Julian194/isometriccity) (each window sees its finished
+neighbours), and from [Generative Powers of Ten](https://powers-of-10.github.io) (levels that
+stay consistent through a zoom):
+
+1. A height field with eroded ranges, rivers and coasts was computed from the recorded extents,
+   borders and positions, and rendered obliquely without perspective, so the ground plan stays
+   true to scale and any two windows meet.
+2. One small overview per realm set colour and light. It only guides the windows, except for the
+   outermost clouds of the immortal realm, which are the overview itself.
+3. `gpt-image-2.6-sunburst` painted each window over that render, with the finished neighbours
+   in the same picture. Places were painted into their ground from their lore entry and, where
+   one exists, the lore's own painting.
+4. Each window was laid back onto its guide, matched in tone to its surroundings, cut along the
+   least visible path through the overlap and joined band by band. From level 4 on a window is
+   moved and scaled as a whole and never bent, so halls and towers stay straight. The wider ones,
+   which show only land, follow their guide by optical flow.
+5. Every closer level was painted over the one above it. The coarser levels are the closest one
+   shrunk, so zooming never swaps the picture. From afar small contrasts fade, as distance does,
+   and places keep a little more colour.
+6. Small counts from the lore were checked and corrected by hand: 万宝楼's nine storeys, 血神宫's
+   twelve pillars, 大雷音寺's nine rings. Large ones, such as 太阳神宫's thirty-six chains, 昆仑's
+   thirty-six falls and 星辰塔's ninety-nine storeys, are suggested rather than exact.
+7. The faults still left were repainted one by one: towers that leaned, roads and banks that
+   missed each other, things cut off where a window ended. Each faulty spot was emptied before the
+   model painted it from words, from the old view and from its finished surroundings, so it could
+   not copy the fault. The repaint was laid back by one scale and one shift and joined like a
+   window. Only what changed inside its outline was added to the painting; everything outside stays
+   as it was.
+8. Nothing was painted for the animation. What moves by itself was cut out of the finished painting,
+   exactly along its outline, by a segmentation model that runs locally, and the ground behind it was
+   continued from its surroundings: beasts, boats, banners, bells, hanging lamps, floating land. Of the
+   wheels of 万法宗 only rim and teeth turn, rebuilt from their own sharpest sector.
+9. Everything else that is alive is marked in maps. A small classifier on the features of the same
+   model tells water, mist, leaves, lamps and stone apart. Streams follow from one table of springs
+   and mouths for the whole world: Laplace's equation between the banks gives the way of the water,
+   so it parts round islands and never runs against itself, and no window contradicts another.
+
+| Level | Pixels per 亿里 | Covers |
+| --- | --- | --- |
+| 0 to 3 | 0.08 to 0.64 | Everything |
+| 4 | 1.28 | Every land and domain |
+| 5 | 2.56 | 中央神州, and the surroundings of every other place |
+| 6, 7 | 5.12, 10.24 | Every place and immortal seat |
+
+The tiles under `src/ui/art/tiles` are cut from the painting itself, never from one another, and
+exist where their level has paint of its own. They decide how far each spot can be enlarged.
+`art.test.ts` checks that every place has its closest level and stands where the atlas puts it.
+
+## How it is drawn
+
+The code under `src/ui` has four parts. Each builds only on those above it, except that `life` says what a cut-out is:
+
+| Folder | Holds |
+| --- | --- |
+| `art` | The painting: its tiles, maps, outlines and cut-outs, and where each place stands on it |
+| `life` | What lives on it, as data and as functions of the clock |
+| `render` | What a frame shows, written against `device.ts`. Only `webgpu` and `webgl` in it know a graphics API |
+| `stage` | The camera, the reader's gestures, the names, and the loop that paints |
+
+`render/painting.ts` puts a frame together. It draws the tiles, leaves out those that finer ones hide, and passes them
+through one scene shader. `contents.ts` says which pictures a view needs and `pictures.ts` loads and keeps them.
+`stage/labels.ts` names a place only where its name stands right beside it with air around it, the places with the
+most characters first. The others are small points, which name themselves under the pointer and grow into marks as
+the reader comes closer. The minimap shows no places until then. Without any graphics the names and marks still
+work, on a dark ground. The artwork loads when a reader opens
+the map, tile by tile. Each tile is compressed on its own, so its tone never quite meets its
+neighbour's. It therefore shows 12 pixels beyond its square, where the two hand over to each other,
+and it fades out towards ground without a tile of its level. No edge of a tile shows.
+
+**Graphics.** `render/graphics.ts` opens WebGPU, and WebGL 2 only where the browser has no WebGPU or no graphics card
+for it. A reader loads the code of one of them. Both work from the same parts:
+
+- `pipelines.ts` is the one table of everything that can be drawn: on which target, how it blends, and which numbers
+  and textures its shader reads. The types of every draw, the layout of the buffers and the declarations at the head
+  of every WGSL shader follow from it. To add a way of drawing, add it there first.
+- `recorder.ts` records a frame: all numbers go into one list and all moving vertices into another, so each reaches the
+  graphics card in one piece. A backend gets the finished recording in `Device.submit`. The recorder compares it with the
+  last one: what rests on a target, such as its tiles, stays as long as it is recorded alike, and what moves over it is
+  painted anew only in the squares of the canvas that it touches. A frame recorded just like the last one is not drawn at
+  all, so a map that keeps still costs nothing while the camera rests. It does so with reduced motion, and where the
+  browser has no graphics card and says so (`Device.software`).
+- `shaders` holds the shaders in WGSL, put together by `source.ts`. The GLSL of WebGL is generated from them with
+  [naga](https://github.com/gfx-rs/wgpu/tree/trunk/naga). After a change to a shader or to `pipelines.ts` run
+  `pnpm --filter @daoyuan/world-map generate:webgl-shaders`; a test fails while `shaders.generated.ts` is out of date.
+
+Rows are counted from the south on every target. WebGPU counts them from the north, so `source.ts` turns the targets
+upside down there and the canvas not. In WGSL both sides of `select` are always worked out: use `if` where one of them
+reads a texture. The scene and the mist also run as compute shaders, where the driver cannot tell the level of a texture,
+so everything they call has to give it.
+
+**What is kept.** While the view rests, WebGPU works out only the parts of the scene that have changed enough to be seen.
+`webgpu/kept-scene.ts` cuts the canvas into tiles of 8 pixels and measures by how many of the 255 steps of a colour each
+has moved since it was last worked out. From that follows for how many frames it can be left alone, so what a
+tile shows is hardly ever more than two steps off. A tile is due at once when the painting under it changes or lightning strikes beside it.
+An effect that begins suddenly would come late in a tile that has been still for long. Every part of the scene therefore
+says with `stir` that it goes with the time, `SUDDENLY` or `SLOWLY`; **a new effect has to do so as well**, right after
+the line that returns where it has nothing to do. While the camera moves, the scene is drawn straight to the canvas.
+Every render pass has a cost of its own, however little it draws, so the mist, the scene and the coarser levels of the
+targets share one compute pass.
+
+After a lost device `begin` is called again with a new one, and everything is loaded anew.
+
+What moves is the paint itself, or light that lies in it. Solid things never bend: a tower stands
+still while mist passes before it.
+
+- **Maps.** `art/motion` holds three small squares for each window, one under the other. The first
+  gives the way and pace of the paint: blue is at its middle where it stands still, below it on water,
+  the lower the farther from the shore, and above it where lava, fire or cloud runs. The second says how
+  much mist hangs over a spot, where falling water breaks into spray and where dry sand runs. The third
+  says how far leaves and soft things give way to the wind, and marks lamps and edges that can flash.
+  From afar, where no window is loaded, `effects.webp` says where water, fire and mist may move, and
+  `sea.webp` how far the coast is.
+- **Outlines.** The maps are coarser than the paint. `art/fronts` therefore outlines, as finely as the paint,
+  what stands before water and mist in a place: eaves, chains, posts, boats. No effect touches what stands
+  there. Between the places the maps have to do.
+- **Scene.** `render/shaders/scene.ts` calls one part after the other for every pixel: `movement.ts` the
+  wind, `water.ts`, `sand.ts`, `light.ts` with lamps and glints, and `air.ts` with mist, clouds, the
+  aurora and the wall of heaven. A small pass before it gathers the mist without what stands in it, so
+  that thin mist keeps its colour beside towers. Patterns are tied to the ground, so nothing swims under
+  the camera.
+- **Cut-outs.** `art/cutouts` holds one sheet for each place. `life/movement.ts` says where a piece is at a
+  moment and `render/cutouts.ts` paints it over the tiles before the scene is drawn, so water, mist and light
+  lie over it. It also writes its outline into the maps and outlines, wherever it is by then.
+- **Layers.** `life/atmosphere.ts` lists what else lives over each place, beside the words of the lore that
+  call for it. `living.ts` describes the kinds and `render/living-layers.ts` draws them. Most of them change
+  the paint: light runs through painted strands, painted rings turn, painted fire licks.
+  `painted-light.ts` holds the lines they follow, traced from the painting. `ways.ts` holds the paths of
+  what flies, and how near it is, so that it passes behind a tower or before it. `storm.ts` holds one
+  timetable for the storms of the whole map, so that no view ever flashes more than twice in a second.
+
+Everything follows from one clock, and a frame shows the same whatever came before it, but for those two steps. For a
+reader who asks for less motion the clock stands still.

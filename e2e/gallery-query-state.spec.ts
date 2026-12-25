@@ -1,4 +1,11 @@
 import { expect, test } from '@playwright/test';
+import { uiMessages } from '@daoyuan/ui/messages';
+import { messages as worldMapMessages } from '@daoyuan/world-map/ui/messages';
+import { wikiGalleryState } from './fixtures/app-copy';
+import { copy } from './fixtures/copy';
+
+const ui = copy(uiMessages);
+const worldMap = copy(worldMapMessages);
 
 test('restores gallery sorting from a direct URL and keeps the switch in sync', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -22,4 +29,37 @@ test('restores gallery sorting from a direct URL and keeps the switch in sync', 
   await expect(page).toHaveURL(/\/v53\?sort=ranked$/u);
   await expect(selectedSort).toBeChecked();
   await expect(otherSort).not.toBeChecked();
+});
+
+test('filters a version by a place picked on the world map', async ({ page }) => {
+  test.setTimeout(60_000);
+  // CI has no graphics card. The map keeps still there, or it would be painted too slowly to click on a place.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/v57');
+  const map = page.getByRole('region', { name: wikiGalleryState('worldMap'), exact: true });
+  await map.getByRole('button', { name: wikiGalleryState('openMap'), exact: true }).click();
+  // The code that draws the map loads when it first opens.
+  await expect(map.getByRole('button', { name: '中央神州', exact: true })).toBeVisible({ timeout: 20_000 });
+  await map.getByRole('button', { name: worldMap('expand') }).click();
+  // At full screen the whole world shows its small places too, not only its lands.
+  await expect(map.getByRole('button', { name: '太阳神宫', exact: true })).toBeVisible();
+
+  await map.getByRole('button', { name: '蜀山剑门', exact: true }).click();
+  await expect(page).toHaveURL(/[?&]place=shushan(?:&|$)/u);
+  await map.getByRole('article', { name: '蜀山剑门' }).getByRole('button', { name: worldMapMessages.en.show.split('{p0}')[0] }).click();
+  await expect(map.getByRole('button', { name: wikiGalleryState('openMapAt', { p0: '蜀山剑门' }) })).toBeFocused();});
+
+test('gives focus to the map on a phone, and back to the menu that led there', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('/v57');
+  const trigger = page.getByRole('button', { name: ui('openSettings'), exact: true });
+  await trigger.click();
+  await page.getByRole('menuitem', { name: ui('filters'), exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: wikiGalleryState('worldMapHint') }).click();
+
+  const map = page.getByRole('region', { name: wikiGalleryState('worldMap'), exact: true });
+  // The code that draws the map loads when it first opens.
+  await expect(map.getByRole('group', { name: worldMap('mapHelp') })).toBeFocused({ timeout: 20_000 });
+  await map.getByRole('button', { name: worldMap('fold') }).click();
+  await expect(trigger).toBeFocused();
 });

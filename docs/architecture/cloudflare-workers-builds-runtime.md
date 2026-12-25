@@ -70,6 +70,11 @@ bootstrap values need explicit operation; local declarations alone do not update
 them. Each hosted Workers Builds entrypoint checks its running Node.js version
 against the root pin before preparing, uploading or deploying an artifact.
 
+The Wiki build downloads the [Git LFS files](../development/local-development.md#1-install-dependencies)
+when it compiles, about 58 MB each time. A Turbo cache hit downloads nothing. An app that starts
+to bundle LFS files needs the same step before its compiler, as in Wiki's
+[`run-build.ts`](../../apps/wiki/tooling/build/platform/run-build.ts).
+
 ## Configuration planes
 
 Build API credentials authenticate the build uploader/deployer and remain separate from application/runtime config. Shared build variables are NODE_VERSION, PNPM_VERSION and explicit DAOYUAN_ENVIRONMENT. Wiki adds strict platform selector, asset/site/canonical origins, agent toggle, and Web Analytics token. Workshop adds strict selector/zone enable/Registry trust root/public Blob/site origins and NODE_OPTIONS max-old-space-size=4096 within 8 GiB build memory for typed lint. Check IP needs no provider selector, public origin, runtime vars or bindings. The Notification Worker needs only the shared variables.

@@ -16,7 +16,7 @@ describe('Wiki suite selection', () => {
     // Playwright's own listing decides, so file, line, grep and project filters all count.
     expect(await wikiSuitesSelecting(['mobile-controls.spec.ts'])).toEqual(['fixtures']);
     expect(await wikiSuitesSelecting([
-      'locale-routing.spec.ts', 'gallery-query-state.spec.ts:3', 'gallery-modal-routing.spec.ts', 'modal-layout-parity.spec.ts',
+      'locale-routing.spec.ts', 'gallery-query-state.spec.ts:10', 'gallery-modal-routing.spec.ts', 'modal-layout-parity.spec.ts',
     ])).toEqual(['pages', 'routing', 'layout', 'cross-zone']);
     expect(await wikiSuitesSelecting(['--grep', 'zz-no-test-has-this-title-zz'])).toEqual([]);
     expect(await wikiSuitesSelecting([])).toEqual(Object.keys(wikiSuites));

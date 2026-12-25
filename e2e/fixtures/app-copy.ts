@@ -9,3 +9,5 @@ export const wikiFortune = copy(wiki.fortune);
 export const wikiChangelog = copy(wiki.changelog);
 export const wikiModal = copy(wiki.modal);
 export const wikiRoute = copy(wiki.route);
+export const wikiVersionSelect = copy(wiki.versionSelect);
+export const wikiCharacterPage = copy(wiki.characterPage);

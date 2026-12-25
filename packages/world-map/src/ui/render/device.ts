@@ -1,0 +1,74 @@
+import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
+import type { Pipeline, PlaneName, RowName, TargetName } from './pipelines';
+
+/**
+ * What the map asks of a graphics API. Everything that decides what a frame shows is written against this and knows no API;
+ * `webgpu/` and `webgl/` answer it, both from the tables of `pipelines.ts` and with the shaders of `shaders/`.
+ *
+ * Positions on a target are in pixels of the canvas from its south-west corner, and colours are premultiplied.
+ */
+export type Device = Readonly<{
+  /** The driver took the graphics away, and nothing can be drawn until `begin` is called anew. */
+  readonly lost: boolean;
+  /** There is no graphics card, so the processor paints every pixel, far too slowly for a picture that moves. */
+  readonly software: boolean;
+  /** So many bytes apart the numbers of two draws have to begin. */
+  alignment: number;
+  /** What the passes paint for later ones. They live as long as the device, whatever the size of the canvas. */
+  planes: Readonly<Record<PlaneName, Texture>>;
+  /** Sizes the canvas, and every target with it. */
+  resize(width: number, height: number): void;
+  /** Whether pipelines can draw. They are made in the background, so asking never waits. */
+  ready(...pipelines: readonly Pipeline[]): boolean;
+  texture(source: ImageBitmap | Pixels, options?: Readonly<{ grey?: boolean }>): Texture;
+  /** Strips of triangles. With `instances` the mesh is drawn once for each of them. */
+  mesh(vertices: Rows, instances?: Rows): Mesh;
+  /** Draws a recorded frame, but for the draws whose pipelines are not ready. */
+  submit(recording: Recording): void;
+}>;
+
+/**
+ * Opens a graphics API on a canvas. Calls `begin` with a device, and again with a new one after the driver took the last
+ * away, or once without any where there is no such API. A canvas serves one life only.
+ */
+export type Graphics = (canvas: HTMLCanvasElement, life: Lifetime, begin: (device: Device | undefined, life: Lifetime) => void) => void;
+
+/** Colours by rows, four bytes each. */
+export type Pixels = Readonly<{ width: number; height: number; data: Uint8Array }>;
+export type Texture = Readonly<{ release(): void }>;
+/** Lives as long as its device. */
+export type Mesh = Readonly<{ kind: 'mesh' }>;
+/** Without `data` every draw brings its own. */
+export type Rows = Readonly<{ row: RowName; data?: Float32Array }>;
+
+/** A frame as numbers: all that its draws read lies in one list and all that they bring for their meshes in another, so that each goes to the graphics card in one piece. */
+export type Recording = Readonly<{
+  /** The numbers of the frame come first. */
+  numbers: Float32Array;
+  /** The areas come first. */
+  streams: Float32Array;
+  /** The squares in which something moves over what rests, now or in the last frame: so many rows of `area`. */
+  areas: number;
+  /** Whether the view and all that rests in it are as they were in the last frame, so that only time has gone by. */
+  steady: boolean;
+  passes: readonly RecordedPass[];
+}>;
+export type RecordedPass = Readonly<{
+  on: TargetName;
+  /** What rests, and what is drawn over it. */
+  rests: readonly RecordedDraw[];
+  moves: readonly RecordedDraw[];
+  /** Whether what rests is as it was in the last frame. Then the target needs painting only in the areas, or not at all where there are none. */
+  resting: boolean;
+}>;
+export type RecordedDraw = Readonly<{
+  pipeline: Pipeline;
+  mesh: Mesh;
+  /** In the order in which the pipeline names them. */
+  textures: readonly Texture[];
+  /** Where its own numbers begin. */
+  numbers: number;
+  stream?: Readonly<{ from: number; length: number }>;
+  /** How many of a mesh's instances to draw; all of them unless told. */
+  count?: number;
+}>;

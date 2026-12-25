@@ -26,12 +26,17 @@ import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { messages as galleryClientMessages } from './gallery-client-messages';
 import { messages as galleryComponentMessages } from './components/messages';
 import { uiMessages } from '@daoyuan/ui/messages';
+// The gallery loads the map when it opens. Loaded here, no test waits for that against its clock.
+import '@daoyuan/world-map/ui';
+import { messages as worldMapMessages } from '@daoyuan/world-map/ui/messages';
 import { startQueryStateNavigation } from '@/tooling/testing/query-state-navigation';
 
 const galleryClient = (key: keyof typeof galleryClientMessages.en, parameters?: MessageParameters) =>
   translate(galleryClientMessages, 'en', key, parameters);
 const galleryComponents = (key: keyof typeof galleryComponentMessages.en, parameters?: MessageParameters) =>
   translate(galleryComponentMessages, 'en', key, parameters);
+const worldMap = (key: keyof typeof worldMapMessages.en, parameters?: MessageParameters) =>
+  translate(worldMapMessages, 'en', key, parameters);
 const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
   translate(uiMessages, 'en', key, parameters);
 
@@ -474,6 +479,9 @@ describe('GalleryClient', () => {
     window.localStorage.clear();
     window.sessionStorage.clear();
     vi.stubGlobal('fetch', vi.fn());
+    // jsdom measures and draws nothing; the map then shows its names and marks without the painting.
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   });
 
   afterEach(() => {
@@ -543,6 +551,66 @@ describe('GalleryClient', () => {
     expect(trigger).toHaveFocus();
     await waitFor(() => expect(window.location.search).toBe(''));
     expect(characterNames()).toHaveLength(3);
+  });
+
+  it('filters a version by map location, and never the Workshop', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '?place=qinghua');
+    const version = renderGallery();
+    await waitFor(() => expect(characterNames()).toEqual(['林若悠']));
+    expect(screen.getByRole('button', { name: galleryComponents('openMapAt', { p0: '青华仙域' }) })).toHaveTextContent('青华仙域');
+    await user.click(screen.getByRole('button', { name: worldMap('resetMap') }));
+    await waitFor(() => expect(characterNames()).toHaveLength(data.characters.length));
+    await waitFor(() => expect(window.location.search).not.toContain('place'));
+    version.unmount();
+
+    renderGallery(undefined, undefined, {
+      source: { kind: 'workshop' },
+      packages: [],
+      characters: data.characters.map(({ id, ...character }) => ({
+        ...character, entryId: `workshop:0198c0de-0000-7000-8000-00000000000${id}`, packageId: 'dlc:daoyuan.sky',
+      })),
+    });
+    await waitFor(() => expect(characterNames()).toHaveLength(data.characters.length));
+    expect(screen.queryByRole('region', { name: galleryComponents('worldMap') })).not.toBeInTheDocument();
+  });
+
+  it('names only the residents of the place it tells of, while a link to several places shows all of theirs', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '?place=kunlun,shushan');
+    renderGallery(undefined, undefined, { ...data, characters: [
+      { ...lin, name: '白薇', affiliation: '蜀山剑门' },
+      { ...qiao, name: '玄虚', affiliation: '昆仑道门' },
+      han,
+    ] });
+    await waitFor(() => expect([...characterNames()].sort()).toEqual(['玄虚', '白薇']));
+    await user.click(screen.getByRole('button', { name: /昆仑道门/u }));
+    await user.click(await screen.findByRole('button', { name: worldMap('expand') }));
+    const tale = await screen.findByRole('article', { name: '昆仑道门' });
+    expect(within(tale).getAllByRole('link').map((link) => link.getAttribute('aria-label'))).toEqual(['玄虚']);
+  });
+
+  it('leaves only the full-screen map within reach, and the page and its bars again once it folds', async () => {
+    const user = userEvent.setup();
+    renderGallery();
+    const trigger = screen.getByRole('button', { name: 'Open filters and settings' });
+    await user.click(trigger);
+    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Filters', exact: true }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Character filters' })).getByRole('button', { name: new RegExp(galleryComponents('worldMapHint'), 'u') }));
+
+    const fold = await screen.findByRole('button', { name: worldMap('fold') });
+    const background = [
+      screen.getByRole('main', { hidden: true }),
+      screen.getAllByRole('banner', { hidden: true })[0]!,
+      screen.getByRole('navigation', { name: ui('tabNavigation'), hidden: true }),
+    ];
+    for (const part of background) expect(part.closest('[inert]')).not.toBeNull();
+    expect(fold.closest('[inert]')).toBeNull();
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await user.click(fold);
+    for (const part of background) expect(part.closest('[inert]')).toBeNull();
+    await waitFor(() => expect(trigger).toHaveFocus());
   });
 
   it('keeps the current search while hiding and restoring the desktop filters', async () => {

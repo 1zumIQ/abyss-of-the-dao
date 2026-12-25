@@ -6,6 +6,7 @@ import {
   carriedGalleryFilterOptions,
   facetFilters,
   filterCharacters,
+  filterReach,
   GALLERY_FACETS,
   type GalleryFacet,
 } from './filter-characters';
@@ -43,7 +44,7 @@ const carriedBy: Record<GalleryFacet, (character: WorkshopGalleryCharacter) => r
 };
 const GAME_ORDER: Partial<Record<GalleryFacet, readonly string[]>> = { gender: GENDERS, world: WORLDS, realm: REALM_TIERS };
 
-const noOtherFilters = { packageIds: null, favoritesOnly: false, favoriteIds: new Set<never>() };
+const noOtherFilters = { packageIds: null, locationIds: new Set(), favoritesOnly: false, favoriteIds: new Set<never>() };
 
 describe('Workshop gallery filters', () => {
   it('offers each carried value exactly once, the game values first in game order', () => {
@@ -99,6 +100,23 @@ describe('Workshop gallery filters', () => {
         },
       ),
       { numRuns: 300, seed: 20261219 },
+    );
+  });
+
+  it('reaches exactly the options that would show a character if they alone were selected', () => {
+    fc.assert(
+      fc.property(charactersArb, fc.infiniteStream(fc.boolean()), (characters, picks) => {
+        const options = carriedGalleryFilterOptions(characters);
+        const facets = facetFilters(options, (_facet, values) => new Set(values.filter(() => picks.next().value)));
+        const { options: reach } = filterReach(characters, { facets, ...noOtherFilters });
+        for (const facet of GALLERY_FACETS) {
+          const shows = facets[facet].options.filter((option) => (
+            filterCharacters(characters, { facets: { ...facets, [facet]: { ...facets[facet], selected: new Set([option]) } }, ...noOtherFilters }).length > 0
+          ));
+          expect(facets[facet].options.filter((option) => reach[facet].has(option))).toEqual(shows);
+        }
+      }),
+      { numRuns: 200, seed: 20261224 },
     );
   });
 });

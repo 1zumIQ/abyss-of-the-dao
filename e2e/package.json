@@ -40,6 +40,7 @@
     "@daoyuan/wiki": "workspace:*",
     "@daoyuan/workshop": "workspace:*",
     "@daoyuan/workshop-client": "workspace:*",
+    "@daoyuan/world-map": "workspace:*",
     "@playwright/test": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

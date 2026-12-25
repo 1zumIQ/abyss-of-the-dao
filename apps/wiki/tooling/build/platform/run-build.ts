@@ -14,6 +14,8 @@ export async function runWikiBuild(
 ): Promise<void> {
   assertCloudflarePlatform(environment, 'DAOYUAN_WIKI_PLATFORM_PROVIDER');
   await verifyVinextPatches();
+  // Vite would publish an LFS pointer as if it were the image.
+  await runCommand('bash', [resolve(projectRoot, '../../tooling/agent-environment/lfs.sh')], { cwd: projectRoot, environment });
   await runCommand('pnpm', ['sync:catalog-public'], { cwd: projectRoot, environment });
   await runCommand(
     resolve(projectRoot, 'node_modules/.bin/vinext'),

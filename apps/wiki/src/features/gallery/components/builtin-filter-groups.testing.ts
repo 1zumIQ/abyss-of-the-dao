@@ -3,6 +3,7 @@ import {
   BUILTIN_GALLERY_FILTER_OPTIONS,
   everyOptionSelected,
   facetFilters,
+  filterReach,
   GALLERY_FACETS,
   galleryFacetFilterGroups,
   type GalleryFacet,
@@ -20,6 +21,8 @@ export function useBuiltinFilterGroups(): { groups: GalleryFilterGroup[]; active
     groups: galleryFacetFilterGroups(
       BUILTIN_GALLERY_FILTER_OPTIONS,
       facets,
+      // Without characters no option would show one, so every option reads as empty.
+      filterReach([], { facets, packageIds: null, locationIds: new Set(), favoritesOnly: false, favoriteIds: new Set() }).options,
       (facet, selected) => setSelection((previous) => ({ ...previous, [facet]: selected })),
     ),
     activeFilterCount: GALLERY_FACETS.filter((facet) => !everyOptionSelected(facets[facet])).length,

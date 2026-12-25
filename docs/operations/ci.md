@@ -537,6 +537,12 @@ restoring the workspace store into the same path for any inline Fast tasks.
 A Turbo hit for every task still requires the selected WASM comparison with
 Git, which only needs root tools. Execution jobs use the usual `--ci` install.
 
+Checkouts leave [Git LFS files](../development/local-development.md#1-install-dependencies)
+as pointers. Check setup restores their objects from an Actions cache keyed on
+the pointers, and bootstrap downloads only what the cache lacks. The planner
+runs first and saves a missing key, so a change to an asset is downloaded once
+rather than by every job. A candidate never saves it.
+
 Turbo owns task hashes and build outputs. On ordinary PRs the planner runs
 [`turbo query affected`](https://turborepo.dev/docs/reference/query#affected)
 between the first parent and the proposed merge. The root

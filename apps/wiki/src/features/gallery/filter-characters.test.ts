@@ -5,7 +5,9 @@ import {
   BUILTIN_GALLERY_FILTER_OPTIONS,
   carriedGalleryFilterOptions,
   facetFilters,
+  facetsWithinWorlds,
   filterCharacters,
+  filterReach,
   type CharacterFilters,
   type FacetFilters,
   type GalleryFacet,
@@ -85,7 +87,7 @@ function facets(selection: Selection = {}, options: GalleryFilterOptions = BUILT
 }
 
 function filters(selection: Selection = {}, overrides: Partial<CharacterFilters> = {}): CharacterFilters {
-  return { facets: facets(selection), packageIds: null, favoritesOnly: false, favoriteIds: new Set(), ...overrides };
+  return { facets: facets(selection), packageIds: null, locationIds: new Set(), favoritesOnly: false, favoriteIds: new Set(), ...overrides };
 }
 
 describe('normalizeRealmTier', () => {
@@ -114,7 +116,52 @@ describe('carriedGalleryFilterOptions', () => {
   });
 });
 
+describe('filterReach', () => {
+  it('offers what a filter would show if it were set anew', () => {
+    const { options, mapped } = filterReach(characters, filters({ gender: ['女'], realm: ['合体期'] }, { locationIds: new Set(['qianzhen']) }));
+    // Only 乔梦玉 passes every filter; the others fail the place too, so no other option would show them.
+    expect([...options.realm]).toEqual(['合体期']);
+    expect([...options.gender]).toEqual(['女']);
+    expect(mapped.map(({ name }) => name)).toEqual(['乔梦玉']);
+  });
+
+  it('counts a filter as open to what it alone holds back', () => {
+    const { options, mapped } = filterReach(characters, filters({ realm: ['合体期'] }));
+    expect([...options.realm].sort()).toEqual(['合体期', '大乘期', '未知', '玄仙境', '金丹期'].sort());
+    expect([...options.world]).toEqual(['玄天界']);
+    expect(mapped.map(({ name }) => name)).toEqual(['乔梦玉']);
+  });
+});
+
+describe('facetsWithinWorlds', () => {
+  const within = (selection: Selection, ...worlds: string[]) => facetsWithinWorlds(BUILTIN_GALLERY_FILTER_OPTIONS, facets(selection), new Set(worlds));
+
+  it('lets go of the options of a world that is left', () => {
+    expect(within({ affiliation: ['玉灵宫', '阵天宗'] }, '玄天界')).toEqual({ affiliation: new Set(['阵天宗']) });
+  });
+
+  it('selects every option again when none is left', () => {
+    expect(within({ realm: ['玄仙境'] }, '玄天界').realm).toEqual(new Set(facets().realm.options));
+  });
+
+  it('leaves facets alone that filter nothing, or while both worlds are chosen', () => {
+    expect(within({}, '仙界')).toEqual({});
+    expect(within({ realm: ['玄仙境'] }, '玄天界', '仙界')).toEqual({});
+  });
+});
+
 describe('filterCharacters', () => {
+  it('keeps the characters of any selected map location', () => {
+    const [template] = characters;
+    const named = (name: string, affiliation: string): BuiltinGalleryCharacter => ({ ...template!, name, affiliation, affiliations: [affiliation] });
+    const all = [named('白薇', '蜀山剑门'), named('绯月', '血神宫'), named('霜甄', '守护者'), named('韩立', '散修')];
+    const namesIn = (...ids: string[]) => filterCharacters(all, filters({}, { locationIds: new Set(ids) })).map(({ name }) => name);
+    expect(namesIn()).toHaveLength(all.length);
+    expect(namesIn('shushan')).toEqual(['白薇']);
+    expect(namesIn('nanli', 'jianzhong')).toEqual(['绯月', '霜甄']);
+    expect(namesIn('unrecorded')).toEqual(['韩立']);
+  });
+
   it('filters by the options the characters carry, their own factions and the unknown value included', () => {
     const own = { ...characters[1]!, affiliation: '青木商会', affiliations: ['青木商会'] };
     const unknown = characters[2]!;

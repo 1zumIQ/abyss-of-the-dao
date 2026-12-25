@@ -1,0 +1,44 @@
+{
+  "name": "@daoyuan/world-map",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./atlas": "./src/atlas/index.ts",
+    "./styles.css": "./src/ui/world-map.css",
+    "./ui": "./src/ui/index.tsx",
+    "./ui/messages": "./src/ui/messages.ts"
+  },
+  "scripts": {
+    "generate:webgl-shaders": "vitest run --config vitest.config.ts src/ui/render/webgl/shaders.test.ts --update",
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@daoyuan/effect-kit": "workspace:*",
+    "@daoyuan/i18n": "workspace:*",
+    "@daoyuan/ui": "workspace:*",
+    "effect": "catalog:",
+    "lucide-react": "catalog:",
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@daoyuan/content": "workspace:*",
+    "@testing-library/jest-dom": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "eslint": "catalog:",
+    "jsdom": "catalog:",
+    "naga-wasm": "catalog:",
+    "react-dom": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}
