@@ -19,7 +19,7 @@ import { generatedCatalogSearchAssets } from '@daoyuan/data/testing/search-asset
 import { createAgentKnowledgeSearch } from './search';
 
 const catalog = {
-  getVersionDataset: (version: VersionKey) => loadCharacterDataset(generatedCatalogSource, version),
+  ...generatedCatalogSource,
   getLoreIndexData: (version: VersionKey) => loadLoreCatalogIndex(generatedCatalogSource, version),
 };
 const searchAssets = generatedCatalogSearchAssets;
@@ -148,7 +148,7 @@ describe('Wiki Agent Catalog knowledge search', () => {
     const input = agentKnowledgeSearchPageInputSchema.parse({
       query: '宗门', scope: 'characters', limit: 10,
     });
-    const dataset = await catalog.getVersionDataset(input.version);
+    const dataset = await loadCharacterDataset(generatedCatalogSource, input.version);
     const provider = await getServerCatalogSearchProvider(searchAssets, {
       sourceVersion: input.version,
       scope: 'characters',
@@ -183,6 +183,52 @@ describe('Wiki Agent Catalog knowledge search', () => {
     const legacy = await knowledge.search(input);
     const firstPage = await knowledge.searchPage(input);
     expect(legacy.data.results).toEqual(firstPage.data.results);
+  });
+
+  it.each([
+    ['characters', '宗门'],
+    ['all', '玉灵宫'],
+    ['lore', '境界'],
+  ] as const)('reads only the character records on the page a %s search returns', async (scope, query) => {
+    const read: number[] = [];
+    const counted = createAgentKnowledgeSearch({
+      catalog: {
+        ...catalog,
+        loadDatasetCharacter(version, id) {
+          read.push(id);
+          return generatedCatalogSource.loadDatasetCharacter(version, id);
+        },
+      },
+      searchAssets,
+    });
+
+    const { data } = await counted.searchPage(agentKnowledgeSearchPageInputSchema.parse({ query, scope, limit: 3 }));
+
+    expect(data.total).toBeGreaterThan(3);
+    expect(data.results).toHaveLength(3);
+    expect(read).toHaveLength(data.results.filter(({ kind }) => kind === 'character').length);
+  });
+
+  it('fails only the page that holds an unusable character record', async () => {
+    const input = agentKnowledgeSearchPageInputSchema.parse({ query: '宗门', scope: 'characters', limit: 2 });
+    const second = await knowledge.searchPage({ ...input, cursor: (await knowledge.searchPage(input)).data.nextCursor! });
+    const index = await generatedCatalogSource.loadDatasetIndex(input.version);
+    const unusable = index.characters.find(({ name }) => name === second.data.results[0]!.title)!.id;
+    const failure = new Error('unusable character record');
+    const damaged = createAgentKnowledgeSearch({
+      catalog: {
+        ...catalog,
+        async loadDatasetCharacter(version, id) {
+          if (id === unusable) throw failure;
+          return generatedCatalogSource.loadDatasetCharacter(version, id);
+        },
+      },
+      searchAssets,
+    });
+
+    const first = await damaged.searchPage(input);
+    expect(first.data.results).toHaveLength(2);
+    await expect(damaged.searchPage({ ...input, cursor: first.data.nextCursor! })).rejects.toBe(failure);
   });
 
   it('returns a complete empty page only for a successful search without matches', async () => {
