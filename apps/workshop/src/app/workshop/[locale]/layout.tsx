@@ -7,7 +7,6 @@ import type { ReactNode } from 'react';
 import { AppEntranceBootstrap, AppEntranceOverlay, AppEntranceStylesBootstrap } from '@daoyuan/ui/app-entrance';
 import { ScrollToTopOnNavigation } from '@daoyuan/ui/scroll-to-top-on-navigation';
 import { THEME_STORAGE_KEY, ThemeProvider } from '@daoyuan/ui/theme';
-import { ToastProvider } from '@daoyuan/ui/toast';
 import { EmbedThemeBootstrap } from '@daoyuan/modal/embed/ui/theme-bootstrap';
 
 import { createWorkshopRootMetadata } from '@/app/workshop/_lib/workshop-metadata';
@@ -66,14 +65,12 @@ export default function WorkshopRootLayout({ children, params }: Readonly<{
           />
           <WorkshopLocaleProvider initialLocale={locale}>
             <ThemeProvider>
-              <ToastProvider limit={5}>
-                <NuqsAdapter>
-                  <WorkshopImageAdapterProvider>
-                    {children}
-                  </WorkshopImageAdapterProvider>
-                  <ScrollToTopOnNavigation />
-                </NuqsAdapter>
-              </ToastProvider>
+              <NuqsAdapter>
+                <WorkshopImageAdapterProvider>
+                  {children}
+                </WorkshopImageAdapterProvider>
+                <ScrollToTopOnNavigation />
+              </NuqsAdapter>
             </ThemeProvider>
           </WorkshopLocaleProvider>
         </body>

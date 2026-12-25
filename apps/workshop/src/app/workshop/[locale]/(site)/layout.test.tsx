@@ -21,6 +21,7 @@ import {
 
 import { translate } from '@daoyuan/i18n/core';
 import { uiMessages } from '@daoyuan/ui/messages';
+import { useToast } from '@daoyuan/ui/toast';
 import { useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 
@@ -108,6 +109,11 @@ function AuthRevisionProbe() {
   );
 }
 
+function ToastProbe() {
+  const { showToast } = useToast();
+  return <button type="button" onClick={() => showToast('Saved to favorites')}>Notify</button>;
+}
+
 // The settings dialog hides the page behind it from the accessibility tree while it is open.
 const cardName = () => screen.getByRole('status', { name: 'Card name', hidden: true });
 const authRevision = () => screen.getByRole('status', { name: 'Auth revision', hidden: true });
@@ -121,6 +127,16 @@ describe('Workshop root layout lifecycle', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+  });
+
+  it('shows a toast a page raises', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(sessionResponse({ authenticated: false })));
+    render(<NuqsTestingAdapter><WorkshopLayout><ToastProbe /></WorkshopLayout></NuqsTestingAdapter>);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Notify' }));
+
+    // Base UI also mirrors the toast into a live region.
+    expect((await screen.findAllByText('Saved to favorites')).length).toBeGreaterThan(0);
   });
 
   it('keeps the loaded local preview alive when settings refreshes the session', async () => {
