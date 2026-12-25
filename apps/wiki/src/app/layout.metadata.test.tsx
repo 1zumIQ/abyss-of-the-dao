@@ -7,11 +7,17 @@ import { join, resolve } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { resolveMetadataBaseUrl } from '@/platform/publishing/server/site-url';
 
+import { generateMetadata as generateEmbedMetadata } from './(embed)/[locale]/embed/layout';
 import { generateMetadata } from './[locale]/layout';
 
 it.each(['en', 'zh'])('gives %s Wiki documents a same-origin policy for native login forms', async (locale) => {
   const metadata = await generateMetadata({ params: Promise.resolve({ locale }) });
   expect(metadata.referrer).toBe('same-origin');
+});
+
+it('describes an embed as its own document that search results leave out', async () => {
+  const params = { params: Promise.resolve({ locale: 'en' }) };
+  expect(await generateEmbedMetadata(params)).toEqual({ ...await generateMetadata(params), robots: { index: false } });
 });
 
 it('localizes the root description without changing the site identity', async () => {

@@ -8,7 +8,7 @@ import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInter
 
 import ModalLorePage from './(route-modal)/@modal/(.)[version]/lore/[category]/[entry]/page';
 import LoreEntryRoutePage from './[version]/lore/[category]/[entry]/page';
-import LoreEmbedPage from './embed/[version]/lore/[category]/[entry]/page';
+import LoreEmbedPage from '../(embed)/[locale]/embed/(entry)/[version]/lore/[category]/[entry]/page';
 
 class NextNotFound extends Error {}
 

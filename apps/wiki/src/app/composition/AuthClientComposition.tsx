@@ -40,7 +40,6 @@ import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import { timerSleep } from '@daoyuan/effect-kit/timers';
 import { reportWikiAuthFailure } from './auth-failure-reporting';
 import type AuthPromptDialogComponent from './AuthPromptDialog';
-import { WikiNotificationProvider } from './WikiNotificationProvider';
 
 const CatalogAccountSettingsDialog = dynamic(() => (
   import('./CatalogAccountSettingsDialog').then((module) => (
@@ -189,9 +188,7 @@ export function AuthClientComposition({ children }: { children: ReactNode }) {
     >
       <ApplauseSessionBridge />
       <ApplauseAuthRequiredBridge />
-      <ApplauseAuthorizationBridge>
-        <WikiNotificationProvider isEmbed={isEmbed}>{children}</WikiNotificationProvider>
-      </ApplauseAuthorizationBridge>
+      <ApplauseAuthorizationBridge>{children}</ApplauseAuthorizationBridge>
     </AuthProvider>
   );
 }

@@ -82,6 +82,13 @@ export function wikiCloudflareBuildBoundaries(): Plugin {
         || id.split('?', 1)[0] === migrationBannerModule
       ));
       if (forbiddenRoot) throw new Error(`Wiki root initial JS contains deferred code: ${forbiddenRoot}`);
+      // An embed is a cold document inside another site, which shows none of the Wiki's own.
+      const siteOnly = findStaticClosureModule(
+        routeEntries('app/(embed)/[locale]/embed/applause/page.tsx'),
+        resolveChunk,
+        id => id.includes('/packages/notifications/') || id.includes('/ui/src/components/mobile-shell.tsx'),
+      );
+      if (siteOnly) throw new Error(`Wiki applause embed initial JS contains site chrome: ${siteOnly}`);
       const homeEntries = routeEntries('app/[locale]/page.tsx');
       if (findStaticClosureModule(homeEntries, resolveChunk, id => id.split('?', 1)[0] === migrationModule)) {
         throw new Error('Wiki home initial JS contains the migration client entry');
