@@ -88,9 +88,10 @@ stay consistent through a zoom):
 7. The faults still left were repainted one by one: towers that leaned, roads and banks that
    missed each other, things cut off where a window ended. Each faulty spot was emptied before the
    model painted it from words, from the old view and from its finished surroundings, so it could
-   not copy the fault. The repaint was laid back by one scale and one shift and joined like a
-   window. Only what changed inside its outline was added to the painting; everything outside stays
-   as it was.
+   not copy the fault. A crooked building was first built as a plain solid model, turned and seen as
+   it was painted, and the model was painted over: straightened by words alone, it came back as a
+   flat front view. The repaint was laid back by one scale and one shift and joined like a window.
+   Only what changed inside its outline was added to the painting; everything outside stays as it was.
 8. Nothing was painted for the animation. What moves by itself was cut out of the finished painting,
    exactly along its outline, by a segmentation model that runs locally, and the ground behind it was
    continued from its surroundings: beasts, boats, banners, bells, hanging lamps, floating land. Of the
@@ -127,8 +128,9 @@ through one scene shader. `contents.ts` says which pictures a view needs and `pi
 `stage/labels.ts` names a place only where its name stands right beside it with air around it, the places with the
 most characters first. The others are small points, which name themselves under the pointer and grow into marks as
 the reader comes closer. The minimap shows no places until then. Without any graphics the names and marks still
-work, on a dark ground. The artwork loads when a reader opens
-the map, tile by tile. Each tile is compressed on its own, so its tone never quite meets its
+work, on a dark ground. While the map goes from one size to another, `stage/camera.ts` moves the picture exactly as far as its
+frame has come, to the same ground at the new size; `stage/overlays.ts` looks ahead at the layout it will have by then.
+The artwork loads when a reader opens the map, tile by tile. Each tile is compressed on its own, so its tone never quite meets its
 neighbour's. It therefore shows 12 pixels beyond its square, where the two hand over to each other,
 and it fades out towards ground without a tile of its level. No edge of a tile shows.
 
