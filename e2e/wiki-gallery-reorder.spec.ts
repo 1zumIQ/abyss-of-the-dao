@@ -252,7 +252,8 @@ test('a reorder tweens the cards instead of teleporting them', { tag: '@performa
 
   // Filtering retains surviving cards, which must show a real position transition.
   const filterSample = await sampleInteraction(page, 'filter', async () => {
-    await page.getByRole('checkbox', { checked: true }).first().uncheck();
+    // Nothing is ticked while a group lets everyone pass. The second box is the second gender.
+    await page.getByRole('checkbox').nth(1).check();
   });
   const filterCards = await settleCards(page);
   record(filterSample);
