@@ -131,6 +131,23 @@ export function readModuleFacts(file: string): Readonly<{
   return { references, readsProcessArgv };
 }
 
+/** The parsed tree of one script, with parent pointers, and its imports; not for Vue components. */
+export function readModuleSource(file: string): Readonly<{
+  source: ts.SourceFile;
+  references: readonly ParsedModuleReference[];
+}> {
+  const source = parseScript(file, fs.readFileSync(file, 'utf8'), scriptKindFor(file));
+  return { source, references: collectScriptFacts(source).references };
+}
+
+function parseScript(file: string, content: string, kind: ts.ScriptKind): ts.SourceFile {
+  return ts.createSourceFile(file, content, {
+    languageVersion: ts.ScriptTarget.Latest,
+    // Graph facts do not consume JSDoc nodes or type-checking metadata.
+    jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+  }, true, kind);
+}
+
 function parseGraphSource(file: string, text: string) {
   const references: ParsedModuleReference[] = [];
   const directives = new Set<string>();
@@ -138,11 +155,7 @@ function parseGraphSource(file: string, text: string) {
   let hasDynamicEnvironmentAccess = false;
   let readsProcessArgv = false;
   const addScript = (content: string, kind: ts.ScriptKind, lineOffset = 0) => {
-    const script = ts.createSourceFile(file, content, {
-      languageVersion: ts.ScriptTarget.Latest,
-      // Graph facts do not consume JSDoc nodes or type-checking metadata.
-      jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
-    }, true, kind);
+    const script = parseScript(file, content, kind);
     const facts = collectScriptFacts(script);
     references.push(...facts.references.map((reference) => ({
       ...reference, line: reference.line + lineOffset,

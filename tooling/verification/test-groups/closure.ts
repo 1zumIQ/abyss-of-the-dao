@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
-import { readModuleFacts } from '@daoyuan/build-analysis/import-graph';
+import { readModuleSource } from '@daoyuan/build-analysis/import-graph';
 import type { ProjectModuleResolver } from '@daoyuan/build-analysis/module-resolver';
 
 /**
@@ -93,13 +93,13 @@ function resolveLiteral(context: Context, from: string, literal: string): string
 
 /** The files one source loads, and the calls that make its suites ungroupable. */
 function edgesOf(context: Context, file: string): { targets: string[]; unsafe: string[] } {
-  const targets = readModuleFacts(file).references
+  const { source, references } = readModuleSource(file);
+  const targets = references
     .filter(({ typeOnly }) => !typeOnly)
     .map(({ specifier }) => context.resolver.resolveLocalModule(file, specifier))
     .filter((target): target is string => target !== null)
     .map((target) => path.resolve(context.repository, target));
   const unsafe: string[] = [];
-  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
   const bound = unsafeBindings(source);
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node)) {
