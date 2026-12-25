@@ -13,7 +13,7 @@ import {
   type LocalPreviewPackageContentInventoryV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 
-import type { LocalPreviewGraphViewModelV1 } from './contracts';
+import type { LocalPreviewGraphViewModelV1 } from './projection-schema';
 import { createLocalPreviewInteractionReader } from './interaction';
 import type { LocalPreviewReplacementTargetViewModel } from './replacements';
 

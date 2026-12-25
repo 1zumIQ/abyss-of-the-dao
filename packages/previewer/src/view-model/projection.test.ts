@@ -23,7 +23,7 @@ import {
 } from '@daoyuan/previewer/domain/replacements';
 
 import { createLocalPreviewInteractionReader } from './interaction';
-import { localPreviewProjectionSchemaV1 } from './contracts';
+import { localPreviewProjectionSchemaV1 } from './projection-schema';
 import { localPreviewOverlayCopyStateV1 } from './overlay-summary';
 import { createLocalPreviewProjectionV1 } from './projection';
 
@@ -367,6 +367,17 @@ describe('local preview projection historical diagnostics', () => {
       hardPinned: false,
       intent: { operation: 'remove', version: null },
     })]);
+
+    // The page takes the projection as sent, so this schema is what keeps private fields from it.
+    expect(localPreviewProjectionSchemaV1.parse({
+      ...projection,
+      privateCandidate: 'PRIVATE_CANDIDATE',
+      graph: {
+        ...projection.graph,
+        privateBody: 'PRIVATE_BODY',
+        nodes: projection.graph.nodes.map((node) => ({ ...node, raw: 'PRIVATE_ENTRY' })),
+      },
+    })).toEqual(projection);
 
     expect(localPreviewProjectionSchemaV1.safeParse({
       ...projection,

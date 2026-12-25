@@ -47,10 +47,7 @@ import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
 } from '@daoyuan/domain/registry/authority';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
-import {
-  localPreviewProfileViolationSchemaV1,
-  localPreviewProjectionSchemaV1,
-} from '@daoyuan/previewer/view-model';
+import { localPreviewProfileViolationSchemaV1, type LocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 import {
   localPreviewNoVerdictReasons,
   localPreviewSessionReasons,
@@ -305,15 +302,17 @@ const workerAnalysisSchema = z.discriminatedUnion('status', [
   }),
 ]);
 
-/** A view state's own fields, around the projection that the projection schema produced. */
+/** A view state's own fields, around its projection. */
 export const workshopPreviewWorkerViewStateHeaderSchema =
   workshopPreviewWorkerViewStateBaseSchema.extend({
     analysis: workerAnalysisSchema,
   });
 
-export const workshopPreviewWorkerViewStateSchema =
+// The Worker parses each projection once, when it builds it. The projection schema strips what React may not read
+// there, and importing it here would put it in every page bundle that starts a session.
+const workshopPreviewWorkerViewStateSchema =
   workshopPreviewWorkerViewStateHeaderSchema.extend({
-    projection: localPreviewProjectionSchemaV1,
+    projection: z.custom<LocalPreviewProjectionV1>((value) => typeof value === 'object' && value !== null),
   });
 
 const workshopPreviewWorkerActionErrorCodeSchema = z.enum([
@@ -413,16 +412,6 @@ const workshopPreviewIncompleteCheckSchema = z.object({
 });
 export type WorkshopPreviewIncompleteCheck = z.infer<typeof workshopPreviewIncompleteCheckSchema>;
 
-const workshopPreviewWorkerStateResponseHeaderSchema =
-  z.discriminatedUnion('kind', [
-    z.object({
-      ...actionMetadataShape,
-      kind: z.literal('state'),
-      incompleteCheck: workshopPreviewIncompleteCheckSchema.optional(),
-    }),
-    z.object({ ...actionMetadataShape, kind: z.literal('snapshot-expired') }),
-  ]);
-
 const workshopPreviewWorkerResponseSchema =
   z.discriminatedUnion('kind', [
     z.object({
@@ -475,10 +464,6 @@ export type WorkshopPreviewWorkerViewState = z.infer<
 >;
 export type WorkshopPreviewWorkerViewStateHeader = z.infer<
   typeof workshopPreviewWorkerViewStateHeaderSchema
->;
-type WorkshopPreviewWorkerStateResponse = Extract<
-  WorkshopPreviewWorkerResponse,
-  { state: WorkshopPreviewWorkerViewState }
 >;
 export type WorkshopPreviewPackageIntentDirection = z.infer<
   typeof workerPackageIntentDirectionSchema
@@ -535,20 +520,6 @@ export function encodeWorkshopPreviewWorkerResponse(
   input: WorkshopPreviewWorkerResponse,
 ): WorkshopPreviewWorkerResponse {
   return workshopPreviewWorkerResponseSchema.parse(input);
-}
-
-/**
- * Encodes a response whose view state the Worker validated when it built it:
- * the message header is checked here and the state is not parsed again.
- */
-export function encodeWorkshopPreviewWorkerStateResponse(
-  input: WorkshopPreviewWorkerStateResponse,
-): WorkshopPreviewWorkerResponse {
-  const { state, ...header } = input;
-  return {
-    ...workshopPreviewWorkerStateResponseHeaderSchema.parse(header),
-    state,
-  };
 }
 
 export function decodeWorkshopPreviewWorkerResponse(

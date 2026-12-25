@@ -29,6 +29,7 @@ import {
   type WorkshopPreviewWorkerLike,
 } from '@daoyuan/previewer/workshop/client/session';
 import { formatWorkshopLocalPreviewFailureDetails } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
+import { previewViewStateSchema } from '@daoyuan/previewer/testing/workshop-preview-context';
 import { LocalPreviewSolverRejectionError } from '@daoyuan/previewer/domain/resolver/kernel';
 import type { WorkshopTavernApplyPlanFailureEvidenceV1 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import {
@@ -36,7 +37,6 @@ import {
   encodeWorkshopPreviewWorkerResponse,
   projectWorkshopWorkerException,
   readWorkshopWorkerErrorEvent,
-  workshopPreviewWorkerViewStateSchema,
   type WorkshopPreviewIncompleteCheck,
   type WorkshopPreviewWorkerFailure,
 } from '@daoyuan/previewer/worker/protocol';
@@ -89,7 +89,7 @@ const evidence: WorkshopTavernApplyPlanFailureEvidenceV1 = {
   omittedRecordedIdObservationCount: 0,
 };
 
-const emptyState = workshopPreviewWorkerViewStateSchema.parse({
+const emptyState = previewViewStateSchema.parse({
   analysis: { status: 'no-verdict', verdict: null, reason: 'pending-card-context' },
   readOnly: false,
   card: null,

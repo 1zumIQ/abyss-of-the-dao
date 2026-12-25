@@ -44,8 +44,8 @@ import {
   replacementPointerSchema,
   runtimeStatusSchema,
   viewModelIdSchema,
-  type LocalPreviewGraphViewModelV1,
 } from './contracts';
+import type { LocalPreviewGraphViewModelV1 } from './projection-schema';
 import { graphStateIndex } from './graph';
 import type { LocalPreviewReplacementTargetViewModel } from './replacements';
 import { localPreviewViewModelProfileV1 } from './profile';

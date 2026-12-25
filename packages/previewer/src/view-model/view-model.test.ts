@@ -27,7 +27,7 @@ import {
   localPreviewDiagnosticOverlayViewModelSchemaV1,
   localPreviewGraphViewModelSchemaV1,
   localPreviewProjectionSchemaV1,
-} from './contracts';
+} from './projection-schema';
 
 const CORE_ID = 'daoyuan.core';
 const OPTIONAL_COMPONENT_ID = 'daoyuan.optional';

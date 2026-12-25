@@ -160,14 +160,12 @@ import {
 import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
-  workshopPreviewWorkerViewStateSchema,
   type WorkshopPreviewWorkerResponse,
   type WorkshopPreviewWorkerViewState,
 } from '@daoyuan/previewer/worker/protocol';
-import {
-  createEmptyLocalPreviewProjectionV1,
-  createLocalPreviewProjectionV1,
-} from '@daoyuan/previewer/view-model';
+import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/empty-projection';
+import { createLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/projection';
+import { previewViewStateSchema } from '@daoyuan/previewer/testing/workshop-preview-context';
 import { workshopPreviewTextMessage } from './failure-messages';
 import { packageInstallMessages } from './package-install-messages';
 import type { PackageIntentItem } from './PackageIntentActions';
@@ -201,7 +199,7 @@ const installText = (key: keyof typeof packageInstallMessages.en, parameters?: M
 const COPY_FAILURE_DETAILS = diagnosticsMessages.en.copyDiagnostics;
 const uiText = (key: keyof typeof uiMessages.en) => translate(uiMessages, 'en', key);
 
-const READY_STATE = workshopPreviewWorkerViewStateSchema.parse({
+const READY_STATE = previewViewStateSchema.parse({
   analysis: {
     status: 'no-verdict',
     verdict: null,
@@ -802,7 +800,7 @@ describe('Workshop preview session lifecycle', () => {
     await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
     observability.reportWorkshopClientWatermark.mockClear();
 
-    const withClosure = (releases: number, entries: number) => workshopPreviewWorkerViewStateSchema.parse({
+    const withClosure = (releases: number, entries: number) => previewViewStateSchema.parse({
       ...READY_STATE,
       projection: {
         ...createEmptyLocalPreviewProjectionV1(),
@@ -848,7 +846,7 @@ describe('Workshop preview session lifecycle', () => {
     run((actions) => actions.start());
     await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
 
-    await session.publish(workshopPreviewWorkerViewStateSchema.parse({
+    await session.publish(previewViewStateSchema.parse({
       ...READY_STATE,
       projection: removedActualPackageProjection('dlc:daoyuan.a'),
     }));

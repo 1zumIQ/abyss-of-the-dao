@@ -1,6 +1,7 @@
 import type { WorkshopRelationKind } from '@daoyuan/domain/mod-content/primitives';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
-import { canChangeNodeMembership, type LocalPreviewGraphNodeViewModelV1, type LocalPreviewGraphViewModelV1 } from './contracts';
+import { canChangeNodeMembership } from './contracts';
+import type { LocalPreviewGraphNodeViewModelV1, LocalPreviewGraphViewModelV1 } from './projection-schema';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import type {
   LocalPreviewDiffV1,

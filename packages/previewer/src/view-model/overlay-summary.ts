@@ -1,6 +1,6 @@
 import type { LocalPreviewAnalysis } from '@daoyuan/previewer/domain/verdict';
 
-import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './contracts';
+import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './projection-schema';
 
 /** The state whose copy summarizes a check; the UI translates it. */
 type LocalPreviewOverlayCopyStateV1 =

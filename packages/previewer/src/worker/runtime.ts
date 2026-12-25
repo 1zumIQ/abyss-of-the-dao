@@ -57,7 +57,6 @@ import {
 import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
-  encodeWorkshopPreviewWorkerStateResponse,
   type WorkshopPreviewIncompleteCheck,
   type WorkshopPreviewWorkerRequest,
   type WorkshopPreviewWorkerResponse,
@@ -1186,11 +1185,7 @@ export class WorkshopPreviewWorkerRuntime {
 
   #emit(response: WorkshopPreviewWorkerResponse): void {
     if (this.#disposed) return;
-    this.#postMessage(
-      response.kind === 'state' || response.kind === 'snapshot-expired'
-        ? encodeWorkshopPreviewWorkerStateResponse(response)
-        : encodeWorkshopPreviewWorkerResponse(response),
-    );
+    this.#postMessage(encodeWorkshopPreviewWorkerResponse(response));
   }
 
   #emitLocalPreviewDetail(

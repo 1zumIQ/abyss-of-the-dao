@@ -65,7 +65,6 @@ export default {
       'previewer.domain.kinds',
       'domain.registry',
       'domain.mod-content',
-      'domain.dymod',
       'domain.tavern',
       'rules.card-manifest-integrity',
       'rules.tavern-apply',

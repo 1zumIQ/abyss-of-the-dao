@@ -8,12 +8,14 @@ import {
 } from '@daoyuan/previewer/domain/package-release-content';
 import type { LocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
 import {
-  createLocalPreviewEffectiveProposalStateV1,
   createLocalPreviewInteractionReader,
-  createLocalPreviewProjectionV1,
   type LocalPreviewInteractionNodeV1,
   type LocalPreviewProjectionV1,
 } from '@daoyuan/previewer/view-model';
+import {
+  createLocalPreviewEffectiveProposalStateV1,
+  createLocalPreviewProjectionV1,
+} from '@daoyuan/previewer/view-model/projection';
 
 import {
   workshopPreviewWorkerViewStateHeaderSchema,

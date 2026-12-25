@@ -1,5 +1,5 @@
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
-import type { LocalPreviewGraphViewModelV1, LocalPreviewUnifiedDiffViewModelV1 } from './contracts';
+import type { LocalPreviewGraphViewModelV1, LocalPreviewUnifiedDiffViewModelV1 } from './projection-schema';
 import type {
   LocalPreviewDiffV1,
   LocalPreviewEntryDiffV1,

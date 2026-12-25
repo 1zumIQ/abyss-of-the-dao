@@ -1,5 +1,8 @@
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
-import type { LocalPreviewDiagnosticOverlayViewModelV1, LocalPreviewGraphViewModelV1 } from './contracts';
+import type {
+  LocalPreviewDiagnosticOverlayViewModelV1,
+  LocalPreviewGraphViewModelV1,
+} from './projection-schema';
 import {
   localPreviewVerdictDiagnosticEffectV1,
   type LocalPreviewVerdictDiagnosticCode,

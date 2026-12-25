@@ -14,10 +14,9 @@ import { type LocalPreviewActualStateV1 } from '@daoyuan/previewer/domain/actual
 import { RegistrySnapshotFreshnessError } from '@daoyuan/domain/registry/snapshot';
 import type { WorkshopTavernApplyPlanFailureEvidenceV1 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import { WorkshopRegistrySnapshotUnavailableError } from '@daoyuan/domain/registry/consumer-failure';
-import {
-  createEmptyLocalPreviewProjectionV1,
-  createLocalPreviewProjectionV1,
-} from '@daoyuan/previewer/view-model';
+import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/empty-projection';
+import { createLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/projection';
+import { previewViewStateSchema } from '@daoyuan/previewer/testing/workshop-preview-context';
 import {
   decodeWorkshopLocalPreviewDetailRequest,
   encodeWorkshopLocalPreviewDetailResponse,
@@ -28,7 +27,6 @@ import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
   projectWorkshopWorkerException,
-  workshopPreviewWorkerViewStateSchema,
   type WorkshopPreviewWorkerRequest,
   type WorkshopPreviewWorkerResponse,
   type WorkshopPreviewWorkerViewState,
@@ -178,7 +176,7 @@ function viewState(
   const projection = packageIntents.length > 0
     ? projectionWithPackageIntents(packageIntents)
     : overriddenProjection ?? createEmptyLocalPreviewProjectionV1();
-  return workshopPreviewWorkerViewStateSchema.parse({
+  return previewViewStateSchema.parse({
     analysis: {
       status: 'no-verdict',
       verdict: null,

@@ -1,5 +1,5 @@
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
-import type { LocalPreviewGraphViewModelV1 } from './contracts';
+import type { LocalPreviewGraphViewModelV1 } from './projection-schema';
 import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
 
 import { localPreviewRelationTargetKind } from '@daoyuan/previewer/domain';

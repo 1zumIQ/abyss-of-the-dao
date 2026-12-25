@@ -25,6 +25,13 @@ export function workshopCloudflareClientBoundaries(): Plugin {
       if (syntaxViolations.length > 0) {
         throw new Error(`Workshop client JS exceeds the browser syntax baseline:\n${syntaxViolations.join('\n')}`);
       }
+      // The preview Worker parses each projection; the page only reads it. Workers are separate bundles.
+      const projectionSchemaChunk = chunks.find(chunk => Object.keys(chunk.modules).some(
+        moduleId => moduleId.includes('/previewer/src/view-model/projection-schema'),
+      ));
+      if (projectionSchemaChunk) {
+        throw new Error(`Workshop page JS ${projectionSchemaChunk.fileName} contains the preview projection schema`);
+      }
       const graph = buildImportGraph({
         projectRoot: path.resolve(appRoot, '../..'),
         tsconfigPath: path.join(appRoot, 'tsconfig.json'),

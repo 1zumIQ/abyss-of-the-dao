@@ -1,10 +1,10 @@
-import {
-  localPreviewProjectionSchemaV1,
-  type LocalPreviewGraphEdgeViewModelV1,
-  type LocalPreviewGraphNodeViewModelV1,
-  type LocalPreviewDiagnosticOverlayViewModelV1,
-  type LocalPreviewInteractionNodeV1,
+import type {
+  LocalPreviewGraphEdgeViewModelV1,
+  LocalPreviewGraphNodeViewModelV1,
+  LocalPreviewDiagnosticOverlayViewModelV1,
+  LocalPreviewInteractionNodeV1,
 } from '@daoyuan/previewer/view-model';
+import { localPreviewProjectionSchemaV1 } from '@daoyuan/previewer/view-model/projection-schema';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/empty-projection';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 
