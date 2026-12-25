@@ -1,6 +1,5 @@
 import 'server-only';
 
-import { geolocation, ipAddress } from '@vercel/functions';
 import ipaddr from 'ipaddr.js';
 import { DEFAULT_LOCALE, defineMessages, translate, type Locale } from '@daoyuan/i18n/core';
 
@@ -68,6 +67,8 @@ function countryNameFor(code: string | undefined, locale: Locale): string | unde
 }
 
 const cloudflareIpHeaders = ['cf-connecting-ipv6', 'cf-connecting-ip'] as const;
+/** The client address Vercel sets, read when Cloudflare gives none. */
+const platformIpHeader = 'x-real-ip';
 
 function cloudflareClientIp(headers: Headers): string | undefined {
   if (!headers.has('cf-ray')) return undefined;
@@ -94,8 +95,8 @@ function sourceState(value: string | null): ClientIpSourceState {
 export function describeClientNetworkFailure(request: Request): ClientNetworkFailure {
   const cloudflare = request.headers.has('cf-ray');
   const names = cloudflare
-    ? [...cloudflareIpHeaders, 'x-real-ip']
-    : ['x-real-ip'];
+    ? [...cloudflareIpHeaders, platformIpHeader]
+    : [platformIpHeader];
   return {
     provider: cloudflare ? 'cloudflare' : 'other',
     sources: Object.fromEntries(names.map((name) => [name, sourceState(request.headers.get(name))])),
@@ -104,13 +105,11 @@ export function describeClientNetworkFailure(request: Request): ClientNetworkFai
 
 export function resolveClientNetwork(request: Request, locale: Locale = DEFAULT_LOCALE): ClientNetwork | undefined {
   const cloudflareIp = cloudflareClientIp(request.headers);
-  const ip = cloudflareIp ?? normalizeIp(ipAddress(request));
+  const ip = cloudflareIp ?? normalizeIp(request.headers.get(platformIpHeader));
   if (!ip) return undefined;
 
   const countryCode = normalizeCountryCode(
-    cloudflareIp
-      ? request.headers.get('cf-ipcountry')
-      : geolocation(request).country,
+    request.headers.get(cloudflareIp ? 'cf-ipcountry' : 'x-vercel-ip-country'),
   );
 
   return {

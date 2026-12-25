@@ -72,7 +72,6 @@ catalog:
   '@upstash/ratelimit': 2.2.4
   '@upstash/redis': 1.41.1
   '@vercel/blob': ^2.9.0
-  '@vercel/functions': ^3.12.3
   # Exact: the OG Worker's build edits this version's edge bundle, and vinext bundles the same one.
   '@vercel/og': 1.0.3
   '@vinext/cloudflare': 1.5.1
