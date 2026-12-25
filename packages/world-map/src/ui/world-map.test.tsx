@@ -170,6 +170,17 @@ describe('WorldMap', () => {
       expect(onSelect).not.toHaveBeenCalled();
     });
 
+    it('lets go of a place that the map moves away from under a resting mouse', async () => {
+      const { stage, point, nameOf } = await open();
+      // jsdom lays nothing out, so it cannot tell what lies at a point.
+      document.elementFromPoint = () => stage;
+      onTestFinished(() => { Reflect.deleteProperty(document, 'elementFromPoint'); });
+      fireEvent.pointerMove(stage, point(-40, -2040));
+      await waitFor(() => { expect(nameOf('太阳神宫')).toBeVisible(); });
+      fireEvent.keyDown(stage, { key: 'ArrowRight' });
+      await waitFor(() => { expect(nameOf('太阳神宫')).not.toBeVisible(); });
+    });
+
     it('shows a hand where a click chooses', async () => {
       const { stage, point } = await open();
       fireEvent.pointerMove(stage, point(-940, -260));

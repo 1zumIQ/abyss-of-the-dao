@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import { ArrowRight, ChevronsDown, ChevronsUp, Maximize2, Minimize2, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { isPlainPrimaryClick } from '@daoyuan/ui/plain-primary-click';
@@ -113,6 +113,8 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
   const stage = useRef<HTMLDivElement>(null);
   const scene = useRef<Scene>(null);
   const range = useRef<HTMLInputElement>(null);
+  /** Where the mouse rests on the stage, for as long as it does the pointing: neither a finger nor the keyboard, and no drag. */
+  const mouse = useRef<Readonly<{ clientX: number; clientY: number }>>(null);
   const [ready, setReady] = useState(false);
 
   const [chosen = null] = selected;
@@ -139,7 +141,7 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
       host?.toggleAttribute('data-away', bounds !== null && !overlap(bounds, ground));
       if (range.current) range.current.value = String(nearness * 100);
     };
-    const made = createScene(stage.current, openGraphics, { onReady: () => setReady(true), onSight });
+    const made = createScene(stage.current, openGraphics, { onReady: () => setReady(true), onSight, onShift: () => { onShift(); } });
     scene.current = made;
     return () => { made.close(); };
   }, []);
@@ -167,9 +169,15 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
     const named = target.closest<HTMLElement>('[data-mark], [data-land]');
     return named?.dataset.mark ?? named?.dataset.land ?? null;
   };
-  const under = ({ clientX, clientY }: MouseEvent) => scene.current?.under(clientX, clientY) ?? null;
+  const under = ({ clientX, clientY }: Pick<MouseEvent, 'clientX' | 'clientY'>) => scene.current?.under(clientX, clientY) ?? null;
   /** What lights up is what a click chooses. */
   const point = (id: string | null) => { scene.current?.point(id, id !== null && open(id)); };
+  /** Points at what lies under the mouse, `over` being the topmost element there. */
+  const aim = (over: Element) => { if (mouse.current) point(namedBy(over) ?? under(mouse.current)); };
+  const follow = ({ clientX, clientY, pointerType, buttons, target }: PointerEvent) => {
+    mouse.current = pointerType === 'touch' || buttons !== 0 ? null : { clientX, clientY };
+    aim(target as Element);
+  };
   /** Choosing the chosen location again lets go of it. One where nobody lives only tells its name, which a touch cannot ask for otherwise. */
   const choose = (id: string) => {
     if (selected.has(id)) onSelect(null);
@@ -186,13 +194,29 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
     } else if (!selected.has(id)) choose(id);
   };
 
+  /** The camera moves the picture under a mouse that rests, which no event of the page tells. */
+  const onShift = useEffectEvent(() => {
+    if (!mouse.current) return;
+    const over = document.elementFromPoint(mouse.current.clientX, mouse.current.clientY);
+    if (over && stage.current?.contains(over)) aim(over);
+  });
+
   const state = (id: string) => ({ 'aria-pressed': selected.has(id), 'aria-disabled': !people.has(id) && !selected.has(id) });
   return (
     <>
       <div ref={stage} className="c-world-map__stage" role="group" tabIndex={0} aria-label={t('mapHelp')} data-ready={ready || undefined}
-        onPointerMove={(event) => { if (event.buttons === 0) point(namedBy(event.target as Element) ?? under(event)); }}
-        onPointerLeave={() => { point(null); }}
-        onFocus={({ target }) => { if (target.matches(':focus-visible')) point(namedBy(target)); }}
+        onPointerMove={follow}
+        onPointerUp={follow}
+        onPointerLeave={() => {
+          mouse.current = null;
+          point(null);
+        }}
+        onFocus={({ target }) => {
+          if (!target.matches(':focus-visible')) return;
+          const id = namedBy(target);
+          if (id !== null) mouse.current = null;
+          point(id);
+        }}
         onBlur={() => { point(null); }}
         onClick={chooseUnder}>
         <div className="c-world-map__scrim" data-shown={(size === 'full' && location !== undefined) || undefined} aria-hidden="true" />

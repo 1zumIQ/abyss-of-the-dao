@@ -16,6 +16,8 @@ import { atRest, overlaysOf, pointOn, sizeOf, type Overlays } from './overlays';
 
 /** At rest the effects keep this time between frames: every frame of an ordinary display, every other one of a fast display. A still map only looks for new tiles. */
 const [RESTING_MS, STILL_MS] = [13, 200];
+/** How often, while the picture moves, what the mouse rests on is looked up again. */
+const AIMS_EVERY_MS = 110;
 /** Half the width of the view that follows 天机阁, in 亿里. */
 const FOLLOWING = 330;
 /** A device that takes longer than so many seconds for a frame, so many frames in a row, paints fewer pixels. */
@@ -67,7 +69,12 @@ export type Scene = Readonly<{
  * Runs the map on its stage: one loop moves the camera, paints with the graphics it is given, and keeps the names
  * and the distance lines at their places. Without graphics the names and marks still work, on a dark ground.
  */
-export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, onSight }: Readonly<{ onReady: () => void; onSight: (sight: Sight) => void }>): Scene {
+export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, onSight, onShift }: Readonly<{
+  onReady: () => void;
+  onSight: (sight: Sight) => void;
+  /** Hears that other ground may lie under a mouse that rests, but not during a flight, which only passes by. */
+  onShift: () => void;
+}>): Scene {
   const life = createLifetime(liveRunner);
   /** Whether nothing moves by itself: the reader asked for it, or there is no graphics card to paint that with. */
   let still = prefersReducedMotion();
@@ -95,6 +102,8 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
   let drawn: View | null = null;
   /** The view that the distance lines were last fitted to. */
   let traced: View | null = null;
+  /** The view that the mouse was last looked up in, and when. */
+  let [aimedIn, aimedAt]: [View | null, number] = [null, 0];
   let pointed: string | null = null;
   let chosen: Choice['chosen'] = new Set();
 
@@ -177,6 +186,10 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
       onSight({ nearness: camera.nearness, ground: groundOf(bound, boundSize) });
     }
     names.place(now, clock, movedAt, painting !== null);
+    if (view !== aimedIn && !camera.flying && now - aimedAt >= AIMS_EVERY_MS) {
+      [aimedIn, aimedAt] = [view, now];
+      onShift();
+    }
     if (view !== traced) {
       traced = view;
       const [west, south, east, north] = groundOf(view, size);
