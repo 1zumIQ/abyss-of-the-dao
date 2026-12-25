@@ -16,9 +16,14 @@ const merged: LocalPreviewReplacementTarget = {
   changes: [],
 };
 
-function respond(replacementOriginal: (item: LocalPreviewReplacementTarget) => unknown) {
+type DetailState = Parameters<typeof respondToLocalPreviewDetailRequest>[1];
+
+function respond(
+  request: Record<string, unknown>,
+  overrides: Partial<Record<keyof DetailState, unknown>>,
+) {
   return respondToLocalPreviewDetailRequest(
-    { channel: 'local-preview-detail', requestId: 'r1', sessionRevision: 3, kind: 'replacement-body', target },
+    { channel: 'local-preview-detail', requestId: 'r1', sessionRevision: 3, ...request } as never,
     {
       latestRevision: 3,
       replacements: {
@@ -29,18 +34,23 @@ function respond(replacementOriginal: (item: LocalPreviewReplacementTarget) => u
         restorable: new Set(),
       },
       reportFailure: vi.fn(() => '01890d57-02d8-4cc1-98a1-123456789302'),
-      replacementOriginal: replacementOriginal as never,
+      replacementOriginal: () => null,
       restoreChanges: () => null,
       interactionNode: () => null,
       readPackageContent: () => undefined,
-    },
+      ...overrides,
+    } as DetailState,
   );
 }
+
+const respondWithBody = (replacementOriginal: (item: LocalPreviewReplacementTarget) => unknown) => (
+  respond({ kind: 'replacement-body', target }, { replacementOriginal })
+);
 
 describe('respondToLocalPreviewDetailRequest', () => {
   it('answers a merged replacement with its combined body and the published original it changes', () => {
     const replacementOriginal = vi.fn(() => ({ worldbook: { content: '金丹三境。' } }));
-    expect(respond(replacementOriginal)).toMatchObject({
+    expect(respondWithBody(replacementOriginal)).toMatchObject({
       status: 'success',
       result: { kind: 'replacement-body', detail: { target, original: '金丹三境。', body: '金丹、元婴四境。' } },
     });
@@ -48,6 +58,17 @@ describe('respondToLocalPreviewDetailRequest', () => {
   });
 
   it('answers no body when the published original is unavailable', () => {
-    expect(respond(() => null)).toMatchObject({ status: 'error', code: 'ENTRY_NOT_FOUND' });
+    expect(respondWithBody(() => null)).toMatchObject({ status: 'error', code: 'ENTRY_NOT_FOUND' });
+  });
+  it('answers no field comparison for an entry whose installed content was not located', () => {
+    const request = { kind: 'package-entry-content', packageId: 'dlc:daoyuan.alpha', version: '1.0.0', entryId: 'daoyuan.entry' };
+    const readPackageContent = () => ({
+      packageId: request.packageId,
+      version: request.version,
+      entries: [{ entryId: request.entryId, actual: { contentStatus: 'unverified' } }],
+    });
+    expect(respond(request, { readPackageContent })).toMatchObject({ status: 'error', code: 'CONTENT_UNVERIFIED' });
+    expect(respond({ ...request, entryId: 'daoyuan.other' }, { readPackageContent }))
+      .toMatchObject({ status: 'error', code: 'ENTRY_NOT_FOUND' });
   });
 });

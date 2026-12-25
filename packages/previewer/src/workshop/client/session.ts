@@ -271,7 +271,7 @@ function localPreviewDetailMatchesExpectation(
   ) {
     return result.detail.packageId === expected.packageId
       && result.detail.version === expected.version
-      && result.detail.entry.entryId === expected.entryId;
+      && result.detail.entryId === expected.entryId;
   }
   return false;
 }

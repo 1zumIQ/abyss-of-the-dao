@@ -16,20 +16,20 @@ import { compareInstalledContent } from '@daoyuan/previewer/domain/installed-con
 import type { PreviewerEntryKind, PreviewerEntrySource } from './behavior';
 import { contentFields, pickFields } from './fields';
 
-const worldbookFieldLabels = Object.freeze({
-  keys: "Trigger keywords",
-  secondary_keys: "Secondary keywords",
-  content: "Content",
-  constant: "Constant",
-  selective: "Selective matching",
-  insertion_order: "Insertion order",
-  position: "Insertion position",
-  use_regex: "Regex matching",
-  extensions: "Advanced settings",
-} satisfies Readonly<Record<keyof WorkshopControlledBody<'worldbook'>, string>>);
+const worldbookFields = Object.freeze({
+  keys: true,
+  secondary_keys: true,
+  content: true,
+  constant: true,
+  selective: true,
+  insertion_order: true,
+  position: true,
+  use_regex: true,
+  extensions: true,
+} satisfies Readonly<Record<keyof WorkshopControlledBody<'worldbook'>, true>>);
 
 function controlledWorldbookContent(entry: WorldbookEntryV1) {
-  return pickFields(entry, worldbookFieldLabels);
+  return pickFields(entry, worldbookFields);
 }
 
 /** Worldbook and character entries are installed as card Worldbook entries. */
@@ -71,7 +71,7 @@ export function entityPreviewerKind(
     },
     wholeFields: false,
     switchField: { key: 'enabled', inverted: false },
-    fields: contentFields(kind, worldbookFieldLabels),
+    fields: contentFields(kind, worldbookFields),
     signedMarker: (definition) => ({ kind: definition.type, content: definition.content }),
     core: {
       // As the Tavern host reads it: the captured record, while it still
