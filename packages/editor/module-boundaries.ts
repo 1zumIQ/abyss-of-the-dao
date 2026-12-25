@@ -77,6 +77,7 @@ export default {
       'effect-kit.failure-run',
       'effect-kit.react',
       'effect-kit.run',
+      'effect-kit.timers',
       'monitoring.client-module',
       'monitoring.failure-facts',
       'monitoring.failure-reference',
