@@ -13,6 +13,7 @@ import type { Plugin } from 'vite';
 const appRoot = fileURLToPath(new URL('../..', import.meta.url));
 const source = (relative: string) => path.join(appRoot, 'src', relative);
 const consumer = 'app/workshop/[locale]/(site)/(consumer)';
+const draft = 'app/workshop/[locale]/(site)/(private)/drafts/[draftId]';
 
 export function workshopCloudflareClientBoundaries(): Plugin {
   return {
@@ -35,11 +36,17 @@ export function workshopCloudflareClientBoundaries(): Plugin {
         moduleId => moduleId.includes('virtual:vinext-app-browser-entry'),
       ));
       if (!browserEntry) throw new Error('Workshop Vinext browser entry is missing');
-      for (const [route, packages] of [
-        ['page.tsx', ['react-markdown', '@codemirror', '@sentry']],
-        ['configurations/page.tsx', ['@zip.js/zip.js', 'postcss', 'postcss-value-parser', '@sentry']],
+      for (const [root, route, packages] of [
+        [consumer, 'page.tsx', ['react-markdown', '@codemirror', '@sentry']],
+        [consumer, 'configurations/page.tsx', ['@zip.js/zip.js', 'postcss', 'postcss-value-parser', '@sentry']],
+        // Draft pages load the text editors and the script parser only once an author needs them.
+        [draft, 'basic/page.tsx', ['@codemirror', 'acorn']],
+        [draft, 'entries/page.tsx', ['@codemirror', 'acorn']],
+        [draft, 'assets/page.tsx', ['@codemirror', 'acorn']],
+        [draft, 'opening-presets/page.tsx', ['@codemirror', '@dnd-kit', 'acorn']],
+        [draft, 'release/page.tsx', ['@codemirror', '@dnd-kit', 'acorn']],
       ] as const) {
-        const routeSource = source(`${consumer}/${route}`);
+        const routeSource = source(`${root}/${route}`);
         const layouts = layoutSources.filter(file => (
           routeSource.startsWith(`${path.dirname(file)}${path.sep}`)
         ));
