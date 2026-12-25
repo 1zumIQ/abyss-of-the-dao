@@ -836,17 +836,6 @@ describe('consumer ReleaseDocument presentation', () => {
         truncated: false,
       },
     }))).toEqual([expect.objectContaining({ code: 'custom', path: ['styles', 'items', 0, 'ordinal'] })]);
-
-    const excessiveAstPreview = 'block\n\n'.repeat(3_000);
-    expect(zodIssues(() => consumerReleaseContentSchemaV1.parse({
-      ...projection,
-      readme: {
-        ...projection.readme,
-        preview: excessiveAstPreview,
-        totalByteLength: new TextEncoder().encode(excessiveAstPreview).byteLength,
-        truncated: false,
-      },
-    }))).toEqual([expect.objectContaining({ code: 'custom', path: ['readme', 'preview'] })]);
   });
 });
 

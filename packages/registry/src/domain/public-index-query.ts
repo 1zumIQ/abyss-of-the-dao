@@ -432,6 +432,7 @@ export type PublicIndexQuery = Readonly<{
   getConsumerCollection: (scope: ConsumerCollectionScope) => readonly ConsumerDirectoryItemV1[];
   /** The cover the directory shows for a package; null without one, or when the directory does not list it. */
   getPackageCover: (packageId: string) => PublicThumbnailV1 | null;
+  /** Neither page is validated or copied here; `consumerPackagePageCodec` and `consumerExactReleasePageCodec` do both. */
   getConsumerPackagePage: (packageId: string) => ConsumerPackagePageV1;
   getConsumerExactReleasePage: (
     packageId: string,
@@ -877,13 +878,11 @@ export function createPublicIndexQuery(
     return { publisherId, currentDisplayName: publisher.currentDisplayName, currentAvatarUrl: publisher.currentAvatarUrl };
   };
 
-  const history = (workshopPackage: RegistryAvailablePackageV6) => (
-    consumerReleaseHistorySchemaV1.parse({
-      packageId: workshopPackage.packageId,
-      type: workshopPackage.type,
-      releases: workshopPackage.releases.map(releaseSummary),
-    })
-  );
+  const history = (workshopPackage: RegistryAvailablePackageV6) => ({
+    packageId: workshopPackage.packageId,
+    type: workshopPackage.type,
+    releases: workshopPackage.releases.map(releaseSummary),
+  });
 
   const consumerPackageSummary = (
     workshopPackage: RegistryAvailablePackageV6,
@@ -901,14 +900,14 @@ export function createPublicIndexQuery(
     workshopPackage: RegistryAvailablePackageV6,
   ) => {
     const release = registryVisibleRelease(workshopPackage);
-    return consumerPackageDetailSchemaV1.parse({
+    return {
       packageId: workshopPackage.packageId,
       type: workshopPackage.type,
       publisher: publicPublisher(workshopPackage.publisher),
       latestRelease: release === null
         ? null
         : consumerExactRelease(workshopPackage, release),
-    });
+    };
   };
 
   type DirectoryListInput = Readonly<{
@@ -1078,7 +1077,8 @@ export function createPublicIndexQuery(
     },
 
     getReleaseHistory(rawPackageId) {
-      return history(requirePackage(rawPackageId));
+      // The public history route sends this value without another parse.
+      return consumerReleaseHistorySchemaV1.parse(history(requirePackage(rawPackageId)));
     },
 
     getConsumerDirectoryPage: (query) => runPromise(Effect.suspend(() => {
@@ -1123,7 +1123,7 @@ export function createPublicIndexQuery(
       if (release === null) throw new RegistryReleaseNotFound();
       return {
         package: consumerPackageSummary(workshopPackage),
-        release: consumerExactReleaseSchemaV1.parse(consumerExactRelease(workshopPackage, release)),
+        release: consumerExactRelease(workshopPackage, release),
         history: history(workshopPackage),
       };
     },
