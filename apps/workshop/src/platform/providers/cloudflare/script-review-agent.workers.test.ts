@@ -91,6 +91,7 @@ it('reaches its model with Script Review\'s key secrets and gateways, and names 
     {
       agent: 'Script Review Agent',
       keySecretPrefix: 'SCRIPT_REVIEW_AGENT_KEY_',
+      allowOpenAIUnifiedBilling: true,
       gatewayBinding: 'SCRIPT_REVIEW_AI_GATEWAY_ID',
     },
     settings,
@@ -116,7 +117,6 @@ it('classifies through this environment\'s Script Review AI Gateway', async () =
     entryId, view: { kind: 'original' }, startLine: 1, endLine: 1,
   }, { toolCallId: 'classify', messages: [], context: {} })).resolves.toMatchObject({ ok: true });
   expect(run).toHaveBeenCalledExactlyOnceWith('openai/decisions', expect.anything(), {
-    extraHeaders: { 'cf-aig-no-wholesale': 'true' },
     gateway: expect.objectContaining({ id: 'review-team-gateway' }),
     signal: expect.any(AbortSignal),
   });
