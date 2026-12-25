@@ -55,7 +55,6 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort, portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import {
-  ValidationCanonicalError,
   decodeValidationSnapshotIdentity,
   decodeValidationSnapshotWithLineage,
   encodeValidationExecutionReport,
@@ -523,13 +522,9 @@ export function createDrizzleWorkshopValidationPersistence(
             baseRelease,
             draft: decodedDraft.envelope,
             assetSources,
-            catalogHash: record.catalog.catalogHash,
-            trustedCatalog: record.catalog.envelope,
-          });
+          }, record.catalog);
         } catch (error) {
-          return error instanceof ValidationCanonicalError
-            ? failure('VALIDATION_INFRASTRUCTURE_FAILED', error)
-            : failure('SOURCE_BINDING_INVALID', error);
+          return failure('SOURCE_BINDING_INVALID', error);
         }
         const snapshotPayloadBytes = encodedSnapshot.payloadBytes;
         if (snapshotPayloadBytes > WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES) {

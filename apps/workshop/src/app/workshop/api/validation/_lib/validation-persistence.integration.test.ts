@@ -47,9 +47,8 @@ import { asc, eq, sql } from 'drizzle-orm';
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import {
   encodeValidationExecutionReport,
-  encodeValidationSnapshot,
 } from '@daoyuan/validation/server/canonical';
-import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
+import { createStaticWorkshopValidationCatalogPort, encodeValidationSnapshotFixture } from '@daoyuan/validation/testing/static-catalog';
 import { createDrizzleWorkshopValidationPersistence } from '@daoyuan/validation/server/drizzle-persistence';
 import type { ActiveValidationRun } from '@daoyuan/validation/server/persistence';
 import {
@@ -307,7 +306,7 @@ async function expireRunDeadline(): Promise<void> {
   }
 }
 
-const ownerSnapshotEnvelope = encodeValidationSnapshot(createValidStoredValidationSnapshot()).envelope;
+const ownerSnapshotEnvelope = encodeValidationSnapshotFixture(createValidStoredValidationSnapshot()).envelope;
 
 /** A one-byte snapshot of the owner's Draft lineage holding the valid snapshot envelope. */
 async function seedOwnerSnapshot(seed: Readonly<{
@@ -401,7 +400,7 @@ describe('Drizzle Workshop validation persistence', () => {
   it('leaves terminal report semantics to the verified application codec', async () => {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
     const snapshot = createValidStoredValidationSnapshot();
-    const { snapshotHash } = encodeValidationSnapshot(snapshot);
+    const { snapshotHash } = encodeValidationSnapshotFixture(snapshot);
     const reportWithoutFailureCode = {
       schemaVersion: 1,
       data: {
@@ -837,7 +836,7 @@ describe('Drizzle Workshop validation persistence', () => {
   });
 
   it('stores only Snapshot outer format and leaves nested semantics to its codec', async () => {
-    const encoded = encodeValidationSnapshot(createValidStoredValidationSnapshot());
+    const encoded = encodeValidationSnapshotFixture(createValidStoredValidationSnapshot());
     const envelope = structuredClone(encoded.envelope) as {
       schemaVersion: number;
       data: {

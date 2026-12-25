@@ -14,7 +14,6 @@ import {
 } from '@daoyuan/review/domain';
 import {
   ResolverVersion,
-  trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV2,
 } from '@daoyuan/domain/resolution/contracts';
 import {
@@ -25,6 +24,7 @@ import {
   encodeSubmissionContent,
   encodeValidationExecutionReport,
 } from '@daoyuan/validation/server/canonical';
+import { freezeStaticWorkshopValidationCatalog } from '@daoyuan/validation/testing/static-catalog';
 import {
   storedReviewSnapshot,
   createReviewTestCatalog as createValidTrustedCatalog,
@@ -359,13 +359,7 @@ function decisionCommand(
 }
 
 function frozenCatalog(value = createValidTrustedCatalog()) {
-  const envelope = trustedCatalogSnapshotCodec.encode(value);
-  const encoded = canonicalJsonIdentity(envelope);
-  return {
-    envelope,
-    catalogHash: encoded.sha256,
-    canonicalBytes: Buffer.byteLength(encoded.canonicalJson, 'utf8'),
-  };
+  return freezeStaticWorkshopValidationCatalog(value);
 }
 
 function service(

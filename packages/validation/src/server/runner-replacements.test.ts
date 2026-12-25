@@ -15,7 +15,7 @@ import {
   type WorkshopReplacementOriginal,
 } from '@daoyuan/rules/submission';
 
-import { encodeValidationSnapshot } from './canonical';
+import { encodeValidationSnapshotFixture } from '@daoyuan/validation/testing/static-catalog';
 import { runValidationRuleset, type ValidationReplacementOriginalReader } from './runner';
 
 const target: WorkshopEntryPatchTarget = {
@@ -53,7 +53,7 @@ function replacementRunInput(replacementOriginals?: ValidationReplacementOrigina
     validationRunId: validationTestIds.validationRunId,
     snapshotId: validationTestIds.snapshotId,
     snapshot,
-    snapshotHash: encodeValidationSnapshot(snapshot).snapshotHash,
+    snapshotHash: encodeValidationSnapshotFixture(snapshot).snapshotHash,
     registry: activeWorkshopValidationRuleset,
     entryContent: store.resolver,
     ...(replacementOriginals === undefined ? {} : {

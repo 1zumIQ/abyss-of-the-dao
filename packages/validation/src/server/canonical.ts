@@ -13,6 +13,7 @@ import {
 import { decodePinnedValidationSnapshot } from '@daoyuan/domain/submission/materialize';
 import { hasLegacyEntryContentMarkers } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
+  composedValidationSnapshotDataSchema,
   validationSnapshotCodec,
   validationSnapshotDataSchemaV1Base,
   type StoredValidationSnapshotData,
@@ -29,6 +30,8 @@ import { canonicalJsonIdentity, canonicalJsonSha256 } from '@daoyuan/schema/cano
 import { workshopValidationSnapshots } from '@daoyuan/database/workshop/schema';
 
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
+
+import type { FrozenWorkshopValidationCatalog } from './catalog';
 
 export class ValidationCanonicalError extends Error {
   readonly _tag = 'ValidationCanonicalError';
@@ -68,12 +71,24 @@ function assertValidationSnapshotCatalogIdentity(
   }
 }
 
+/**
+ * The stored snapshot of a materialized Draft and the frozen current catalog.
+ * Both were parsed by their owners, so neither is parsed, nor the catalog
+ * serialized or hashed, again.
+ */
 export function encodeValidationSnapshot(
-  snapshot: StoredValidationSnapshotData,
+  facts: Omit<StoredValidationSnapshotData, 'catalogHash' | 'trustedCatalog'>,
+  catalog: FrozenWorkshopValidationCatalog,
 ): EncodedValidationSnapshot {
-  const envelope = validationSnapshotCodec.encode(snapshot);
-  assertValidationSnapshotCatalogIdentity(envelope);
-  const encoded = canonicalJsonIdentity(envelope);
+  const envelope = {
+    schemaVersion: validationSnapshotCodec.schemaVersion,
+    data: composedValidationSnapshotDataSchema.parse({
+      ...facts,
+      catalogHash: catalog.catalogHash,
+      trustedCatalog: catalog.envelope,
+    }),
+  };
+  const encoded = canonicalJsonIdentity(envelope, catalog.texts);
   return {
     envelope,
     canonicalJson: encoded.canonicalJson,
@@ -103,8 +118,8 @@ export function decodeValidationSnapshot(
     throw new ValidationCanonicalError('SNAPSHOT_PAYLOAD_BYTES_MISMATCH');
   }
   const envelope = pinForRuleExecution ? decodePinnedValidationSnapshot(persisted) : validationSnapshotCodec.decode(persisted);
-  // Matching bytes are the ones the encoder wrote after checking the catalog
-  // hash. Only a marked snapshot, whose bytes are unverified, checks it here.
+  // Matching bytes are the ones the encoder wrote with the catalog's own hash.
+  // Only a marked snapshot, whose bytes are unverified, checks it here.
   if (marked) assertValidationSnapshotCatalogIdentity(envelope);
   return {
     envelope,

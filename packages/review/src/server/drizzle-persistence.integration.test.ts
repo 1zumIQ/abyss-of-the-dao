@@ -41,10 +41,9 @@ import {
 import {
   encodeSubmissionContent,
   encodeSubmissionReviewQueueSummary,
-  encodeValidationSnapshot,
   encodeValidationExecutionReport,
 } from '@daoyuan/validation/server/canonical';
-import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
+import { createStaticWorkshopValidationCatalogPort, encodeValidationSnapshotFixture } from '@daoyuan/validation/testing/static-catalog';
 import {
   storedReviewSnapshot,
   createReviewTestSnapshot as createValidValidationSnapshot,
@@ -193,7 +192,7 @@ const snapshot = validationSnapshotDataSchemaV3.parse({
   revision: 0,
   sourceDraftHash: 'c'.repeat(64),
 });
-const encodedSnapshot = encodeValidationSnapshot(storedReviewSnapshot(snapshot));
+const encodedSnapshot = encodeValidationSnapshotFixture(storedReviewSnapshot(snapshot));
 const snapshotHash = encodedSnapshot.snapshotHash;
 const projected = projectValidationSnapshotToSubmissionContent(snapshot);
 if (!projected.success) throw new TypeError('Expected valid submission content');
@@ -516,7 +515,7 @@ async function refreezeSubmission(revision: Readonly<{
 }>) {
   const sourceDraftHash = hashPersistedReviewEnvelope(revision.draft);
   const revised = validationSnapshotDataSchemaV3.parse({ ...snapshot, ...revision, sourceDraftHash });
-  const encodedRevisedSnapshot = encodeValidationSnapshot(storedReviewSnapshot(revised));
+  const encodedRevisedSnapshot = encodeValidationSnapshotFixture(storedReviewSnapshot(revised));
   const projection = projectValidationSnapshotToSubmissionContent(revised);
   if (!projection.success) throw new TypeError('Expected valid revised submission content');
   const encodedRevisedContent = encodeSubmissionContent(storedReviewContent(projection.data));

@@ -10,7 +10,7 @@ import {
   validationSnapshotDataSchemaV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 
-import { encodeValidationSnapshot } from './canonical';
+import { encodeValidationSnapshotFixture } from '@daoyuan/validation/testing/static-catalog';
 import { createValidStoredValidationSnapshot, createValidValidationSnapshot, validationTestIds } from '@daoyuan/domain/submission/testing/validation-fixtures';
 
 describe('validation domain contracts', () => {
@@ -73,7 +73,7 @@ describe('validation domain contracts', () => {
 
   it('bounds immutable report findings', () => {
     const snapshot = createValidStoredValidationSnapshot();
-    const { snapshotHash } = encodeValidationSnapshot(snapshot);
+    const { snapshotHash } = encodeValidationSnapshotFixture(snapshot);
     const finding = {
       source: 'validation' as const,
       ruleId: 'test.rule',

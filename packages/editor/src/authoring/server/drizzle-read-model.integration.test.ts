@@ -51,12 +51,11 @@ import {
 import {
   encodeSubmissionContent,
   encodeValidationExecutionReport,
-  encodeValidationSnapshot,
 } from '@daoyuan/validation/server/canonical';
 import {
   encodeSubmissionCandidate,
 } from '@daoyuan/validation/server/submission-projection';
-import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
+import { createStaticWorkshopValidationCatalogPort, encodeValidationSnapshotFixture } from '@daoyuan/validation/testing/static-catalog';
 import {
   expectValidationSnapshotEnvelopesAreProjected,
   inLoggedTransaction,
@@ -1310,7 +1309,7 @@ describe('Workshop authoring private read models', () => {
       catalogHash: canonicalJsonSha256(trustedCatalog),
       trustedCatalog,
     });
-    const encodedSnapshot = encodeValidationSnapshot(snapshot);
+    const encodedSnapshot = encodeValidationSnapshotFixture(snapshot);
     const reportLineage = {
       validationRunId: ids.validationRun,
       snapshotId: ids.snapshot,

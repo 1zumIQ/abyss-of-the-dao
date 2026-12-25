@@ -17,8 +17,8 @@ import { EntryContentUnavailableError } from '@daoyuan/assets/server/entry-conte
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import {
   encodeValidationExecutionReport,
-  encodeValidationSnapshot,
 } from './canonical';
+import { encodeValidationSnapshotFixture, freezeStaticWorkshopValidationCatalog } from '@daoyuan/validation/testing/static-catalog';
 import type { FrozenWorkshopValidationCatalog } from './catalog';
 import type {
   PersistedValidationRunRead,
@@ -33,7 +33,6 @@ import {
   createValidStoredValidationSnapshot,
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
-import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contracts';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
@@ -52,14 +51,8 @@ afterEach(() => {
   installWorkshopFailureReporter(() => undefined);
 });
 const snapshot = createValidStoredValidationSnapshot();
-const encodedSnapshot = encodeValidationSnapshot(snapshot);
-const trustedCatalog = trustedCatalogSnapshotCodec.encode(createValidTrustedCatalog());
-const catalogIdentity = canonicalJsonIdentity(trustedCatalog);
-const frozenCatalog: FrozenWorkshopValidationCatalog = {
-  envelope: trustedCatalog,
-  catalogHash: catalogIdentity.sha256,
-  canonicalBytes: Buffer.byteLength(catalogIdentity.canonicalJson, 'utf8'),
-};
+const encodedSnapshot = encodeValidationSnapshotFixture(snapshot);
+const frozenCatalog = freezeStaticWorkshopValidationCatalog(createValidTrustedCatalog());
 
 function persistenceMock<Transaction = null>(
   overrides: Partial<WorkshopValidationPersistence<Transaction>>,
@@ -126,7 +119,7 @@ function executionFixture(input: Readonly<{
       value: {
         validationRunId: validationTestIds.validationRunId,
         snapshotId: validationTestIds.snapshotId,
-        snapshotHash: input.snapshot ? encodeValidationSnapshot(input.snapshot).snapshotHash : encodedSnapshot.snapshotHash,
+        snapshotHash: input.snapshot ? encodeValidationSnapshotFixture(input.snapshot).snapshotHash : encodedSnapshot.snapshotHash,
         rulesetVersion: input.rulesetVersion ?? activeWorkshopValidationRuleset.rulesetVersion,
         snapshot: input.snapshot ?? snapshot,
         deadlineAt: input.deadlineAt ?? new Date('2999-07-18T00:03:00.000Z'),
