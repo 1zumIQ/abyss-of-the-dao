@@ -15,9 +15,10 @@ import { GALLERY_ORDER_MODES } from '@/features/gallery/gallery';
 import { GALLERY_SEARCH_MODE_VALUES } from '@/features/gallery/gallery-search-modes';
 import { commaSeparatedStrings, commaSeparatedWorlds } from '@/shared/character/facet-filter-values';
 
-function hasSameMembers(left: readonly string[], right: readonly string[]): boolean {
-  const rightValues = new Set(right);
-  return new Set(left).size === rightValues.size && left.every((value) => rightValues.has(value));
+/** Whether two selections name the same values, whatever their order or repeats. */
+export function hasSameMembers(left: Iterable<string>, right: Iterable<string>): boolean {
+  const [leftValues, rightValues] = [new Set(left), new Set(right)];
+  return leftValues.size === rightValues.size && [...leftValues].every((value) => rightValues.has(value));
 }
 
 function parseFilterQueries(queries: readonly string[], list: typeof commaSeparatedStrings): string[] {

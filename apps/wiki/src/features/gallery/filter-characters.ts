@@ -86,6 +86,12 @@ const FACET_ORDER: Readonly<Partial<Record<Exclude<GalleryFacet, 'realm'>, reado
   affiliation: [WIKI_CHARACTER_FACET_UNKNOWN],
 };
 
+/** The game's realms under their worlds, open whatever world is chosen, then the unknown one. */
+const CARRIED_REALM_SECTIONS: readonly GalleryFilterSection[] = [
+  ...BUILTIN_GALLERY_FILTER_OPTIONS.realm.map(({ title, world, values }) => ({ title, world, values })),
+  { title: 'unknownRealm', values: [WIKI_CHARACTER_FACET_UNKNOWN] },
+];
+
 /**
  * The values the characters themselves carry, each once: an option exists
  * exactly when a character has it, the unknown value included.
@@ -98,10 +104,9 @@ export function carriedGalleryFilterOptions(characters: readonly GalleryCharacte
     return [{ values: [...ordered, ...values] }];
   }
   const realms = new Set(characters.flatMap(FACET_VALUES.realm));
-  const realmSections: GalleryFilterSection[] = [
-    ...BUILTIN_GALLERY_FILTER_OPTIONS.realm.map(({ title, world, values }) => ({ title, world, values: values.filter((value) => realms.has(value)) })),
-    { title: 'unknownRealm' as const, values: realms.has(WIKI_CHARACTER_FACET_UNKNOWN) ? [WIKI_CHARACTER_FACET_UNKNOWN] : [] },
-  ].filter(({ values }) => values.length > 0);
+  const realmSections = CARRIED_REALM_SECTIONS
+    .map((section) => ({ ...section, values: section.values.filter((value) => realms.has(value)) }))
+    .filter(({ values }) => values.length > 0);
   return { gender: carried('gender'), world: carried('world'), realm: realmSections, affiliation: carried('affiliation') };
 }
 
@@ -176,36 +181,32 @@ function filterFailures(filters: CharacterFilters): (character: GalleryCharacter
   };
 }
 
-export function filterCharacters(
-  characters: readonly GalleryCharacter[],
-  filters: CharacterFilters,
-): GalleryCharacter[] {
-  const failuresOf = filterFailures(filters);
-  return characters.filter((character) => failuresOf(character).length === 0);
-}
-
-/** What each filter could still show if it were set anew and the others stayed. */
-export type FilterReach = Readonly<{
+/** The characters the filters show, and what each filter could still show if it were set anew and the others stayed. */
+export type FilteredCharacters = Readonly<{
+  /** The characters that pass every filter, in their order. */
+  shown: GalleryCharacter[];
   /** The options that would show a character. */
   options: Readonly<Record<GalleryFilterGroup['key'], ReadonlySet<string>>>;
   /** The characters the world map could show. */
   mapped: readonly GalleryCharacter[];
 }>;
 
-export function filterReach(characters: readonly GalleryCharacter[], filters: CharacterFilters): FilterReach {
+export function filterCharacters(characters: readonly GalleryCharacter[], filters: CharacterFilters): FilteredCharacters {
   const failuresOf = filterFailures(filters);
   const options = { gender: new Set<string>(), world: new Set<string>(), realm: new Set<string>(), affiliation: new Set<string>(), package: new Set<string>() };
+  const shown: GalleryCharacter[] = [];
   const mapped: GalleryCharacter[] = [];
   for (const character of characters) {
     const [failure, ...more] = failuresOf(character);
     if (more.length > 0) continue;
+    if (failure === undefined) shown.push(character);
     for (const facet of GALLERY_FACETS) {
       if (failure === undefined || failure === facet) for (const value of FACET_VALUES[facet](character)) options[facet].add(value);
     }
     if ((failure === undefined || failure === 'package') && 'packageId' in character) options.package.add(character.packageId);
     if (failure === undefined || failure === 'place') mapped.push(character);
   }
-  return { options, mapped };
+  return { shown, options, mapped };
 }
 
 /**
@@ -235,6 +236,11 @@ export function hasFilterOptions(group: GalleryFilterGroup): boolean {
   return groupOptions(group).length >= MIN_FILTER_OPTIONS;
 }
 
+/** Whether a section's options went with their world, which is not among the chosen ones. */
+function leftWithWorld({ world, boundToWorld }: GalleryFilterSection, worlds: ReadonlySet<string>): boolean {
+  return boundToWorld === true && world !== undefined && !worlds.has(world);
+}
+
 /**
  * The facets a choice of worlds narrows: options of a world that is no longer selected are let go, so none of them
  * filters unseen. A facet left with none of its options selects every one again.
@@ -246,7 +252,7 @@ export function facetsWithinWorlds(
 ): Partial<Record<GalleryFacet, ReadonlySet<string>>> {
   const narrowed: Partial<Record<GalleryFacet, ReadonlySet<string>>> = {};
   for (const facet of GALLERY_FACETS) {
-    const gone = new Set(options[facet].flatMap(({ world, boundToWorld, values }) => (!boundToWorld || world === undefined || worlds.has(world) ? [] : values)));
+    const gone = new Set(options[facet].flatMap((section) => (leftWithWorld(section, worlds) ? section.values : [])));
     if (gone.size === 0 || everyOptionSelected(filters[facet])) continue;
     const kept = new Set([...filters[facet].selected].filter((value) => !gone.has(value)));
     narrowed[facet] = kept.size > 0 ? kept : new Set(filters[facet].options);
@@ -258,14 +264,14 @@ export function facetsWithinWorlds(
 export function galleryFacetFilterGroups(
   options: GalleryFilterOptions,
   filters: FacetFilters,
-  reach: FilterReach['options'],
+  reach: FilteredCharacters['options'],
   onChange: (facet: GalleryFacet, selected: Set<string>) => void,
 ): GalleryFilterGroup[] {
   return GALLERY_FACETS.map((facet) => ({
     key: facet,
     sections: options[facet].map((section) => ({
       ...section,
-      disabled: section.boundToWorld && section.world !== undefined && !filters.world.selected.has(section.world),
+      disabled: leftWithWorld(section, filters.world.selected),
     })),
     selected: filters[facet].selected,
     reach: reach[facet],

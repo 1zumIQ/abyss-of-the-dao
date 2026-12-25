@@ -517,7 +517,7 @@ function RealmSeals({ group }: { group: GalleryFilterGroup }) {
     // A finger's pointer is captured by the seal it presses, which would keep every move to itself.
     <div className="c-realm-seals" onGotPointerCapture={(event) => (event.target as Element).releasePointerCapture(event.pointerId)}>
       {[...worlds].reverse().map(({ title, world, values, disabled }, row) => (
-        <div key={title} className="c-realm-seals__row" data-world={world}>
+        <div key={title} className={cn('c-realm-seals__row', title === 'immortalRealms' && 'c-realm-seals__row--immortal')}>
           <h3>{world}</h3>
           <div>
             <div className="c-realm-seals__world" role="group" aria-label={world}>{values.map((value) => seal(value, disabled))}</div>

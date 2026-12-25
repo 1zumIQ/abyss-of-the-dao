@@ -323,7 +323,9 @@ the world is absent. For gender and realm tier, it uses the game's values
 and maps other or absent values to `未知`. Both galleries share the filter
 panel, URL state and matching rule. A version offers the game's own options,
 with realms and factions grouped by world. Workshop offers the values its
-cards carry, including custom worlds and factions. Its world filter lists
+cards carry, including custom worlds and factions, and `未知` where a card
+has no value. Its realms are grouped by world too, but stay open when that
+world is filtered out: a custom world may use the game's realms. Its world filter lists
 builtin worlds in game order, followed by custom worlds in catalog order.
 Opening a character's world link selects that world. With no `world` query
 parameter, all worlds are selected. A facet with no options has no filter

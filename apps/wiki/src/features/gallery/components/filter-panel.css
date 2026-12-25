@@ -56,7 +56,7 @@
 .c-filter-row:lang(en) { grid-template-columns: 4.25rem minmax(0, 1fr); }
 .c-filter-row > .c-filter-options { gap: 0.5rem; }
 /* Both rows keep the same columns, so their boxes line up. */
-.c-filter-panel__body:has(.c-filter-row .c-filter-option:nth-child(3)) .c-filter-row > .c-filter-options { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.375rem; }
+.c-filter-panel__body:has(> .c-filter-row > .c-filter-options > :nth-child(3)) > .c-filter-row > .c-filter-options { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.375rem; }
 .c-filter-row h2, .c-filter-group__title > span { color: var(--text); font: 600 1rem / 1.5 var(--font-serif); letter-spacing: 0.04em; }
 .c-filter-group { margin-top: 1.125rem; padding-top: 0.75rem; border-top: 1px solid var(--line); }
 .c-filter-group:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
@@ -108,8 +108,8 @@
 /* The unknown realm stands apart, at the end of the first row. */
 .c-realm-seals__world { display: contents; }
 .c-realm-seals__world + .c-realm-seal { margin-inline-start: auto; }
-.c-realm-seals__row[data-world='仙界'] .c-realm-seal > span { font-size: 1.125rem; letter-spacing: 0.04em; }
-.c-realm-seals__row[data-world='仙界'] .c-realm-seal > span[data-long] { height: 2.4em; }
+.c-realm-seals__row--immortal .c-realm-seal > span { font-size: 1.125rem; letter-spacing: 0.04em; }
+.c-realm-seals__row--immortal .c-realm-seal > span[data-long] { height: 2.4em; }
 .c-realm-seal[data-empty] { border-color: var(--line-strong); color: var(--text-muted); }
 .c-realm-seal:disabled { opacity: 0.4; }
 .c-realm-seal:hover:not(:disabled) { border-color: var(--filter-solid); background: var(--seal-hover); }
