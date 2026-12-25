@@ -1,11 +1,10 @@
-import type { Point } from '@daoyuan/world-map/atlas';
 import { FINEST_LEVEL, scaleOf } from '../art/index';
 import { eased, PAINTED, poseOf, wakeOf, type Piece, type Pose, type Sheet } from '../life/movement';
 import { LAYER, MANNER } from './contract';
 import type { Device, Texture } from './device';
-import type { Frame } from './look';
+import { windowOf, type Frame } from './look';
 import { gridOf } from './meshes';
-import { ROWS, type Numbers } from './pipelines';
+import { lengthOf, type Numbers } from './pipelines';
 import type { Area, Draw } from './recorder';
 
 /** The maps of the window a sheet was cut out of, and how far they have come in. */
@@ -54,7 +53,7 @@ const [BENDS, ROUND] = [[14, 14], [96, 1]] as const;
 /** What is not drawn beyond its picture, and takes nothing along from the maps of its window. */
 const ALONE = { window: [0, 0, 1], halo: 0, awake: 0 } as const;
 
-const PIECE_LENGTH = ROWS.piece.reduce<number>((sum, size) => sum + size, 0);
+const PIECE_LENGTH = lengthOf('piece');
 
 const layerOf = ({ kind, runs }: Piece) => (runs || kind === 'chain' ? LAYER.runs : kind === 'boat' ? LAYER.boat : kind === 'ghost' ? LAYER.ghost : kind === 'isle' ? LAYER.isle : LAYER.solid);
 const mannerOf = ({ kind }: Piece) => (kind === 'chain' ? MANNER.stretches : kind === 'bird' ? MANNER.wings : kind === 'hanging' ? MANNER.swings : MANNER.bends);
@@ -72,26 +71,38 @@ function rowOf({ look: { scale, on } }: Frame, piece: Piece, ground: Piece['grou
 }
 
 /** Where a piece may be on the canvas: its picture turned as the shader turns it, and as much room around that as it may bend. */
-function areaOf([, , cut, , left, top, width, height, x, y, toEndEast, toEndNorth, east, north, tilt, flat, root, tip, wave, , , , layer, , manner, wide, swell]: readonly number[]): Area {
+function areaOf(row: readonly number[]): Area {
+  const [, , cut, , left, top, width, height, x, y, toEndEast, toEndNorth, east, north, tilt, flat, root, tip, wave, , , , layer, , manner, wide, swell] = row;
   const reach = Math.hypot(toEndEast, toEndNorth);
   const [alongEast, alongNorth, cos, sin] = [toEndEast / reach, toEndNorth / reach, Math.cos(tilt), Math.sin(tilt)];
-  const corners = [[left, top], [left + width, top], [left, top - height], [left + width, top - height]].map(([cornerEast, cornerNorth]) => {
-    const [offEast, offNorth] = [cornerEast - x, cornerNorth - y];
+  let [west, south, eastern, northern, farthest] = [Infinity, Infinity, -Infinity, -Infinity, 0];
+  for (let corner = 0; corner < 4; corner += 1) {
+    const [offEast, offNorth] = [left + (corner % 2) * width - x, top - (corner >> 1) * height - y];
     const [along, across] = [offEast * alongEast + offNorth * alongNorth, (offNorth * alongEast - offEast * alongNorth) / flat];
     const [toEnd, aside] = [along * cos - across * sin, (along * sin + across * cos) * flat];
-    return { east: x + toEnd * alongEast - aside * alongNorth, north: y + toEnd * alongNorth + aside * alongEast, far: Math.hypot(along, across) };
-  });
+    const [turnedEast, turnedNorth] = [x + toEnd * alongEast - aside * alongNorth, y + toEnd * alongNorth + aside * alongEast];
+    west = Math.min(west, turnedEast);
+    south = Math.min(south, turnedNorth);
+    eastern = Math.max(eastern, turnedEast);
+    northern = Math.max(northern, turnedNorth);
+    farthest = Math.max(farthest, Math.hypot(along, across));
+  }
   const halo = layer === LAYER.boat || layer === LAYER.water ? (HALO * width) / cut : 0;
-  const farthest = Math.max(...corners.map(({ far }) => far));
   // Waves lift it by a thirtieth of its length at most.
   const bends = halo + farthest * (Math.max(Math.abs(root), Math.abs(tip)) + Math.abs(wide - 1)) + Math.abs(swell) + (reach * wave) / 30 + 1;
   // What stretches stays where it is held.
   const [heldEast, heldNorth] = manner === MANNER.stretches ? [0, 0] : [east, north];
-  const [easts, norths] = [corners.map((corner) => corner.east), corners.map((corner) => corner.north)];
   return [
-    Math.min(...easts) + Math.min(east, heldEast) - bends, Math.min(...norths) + Math.min(north, heldNorth) - bends,
-    Math.max(...easts) + Math.max(east, heldEast) + bends, Math.max(...norths) + Math.max(north, heldNorth) + bends,
+    west + Math.min(east, heldEast) - bends, south + Math.min(north, heldNorth) - bends,
+    eastern + Math.max(east, heldEast) + bends, northern + Math.max(north, heldNorth) + bends,
   ];
+}
+
+/** Rows of pieces as one list for the graphics card. */
+function listOf(rows: readonly (readonly number[])[]): Float32Array {
+  const list = new Float32Array(rows.length * PIECE_LENGTH);
+  for (const [index, row] of rows.entries()) list.set(row, index * PIECE_LENGTH);
+  return list;
 }
 
 function groundsOf(frame: Frame, piece: Piece): (readonly number[])[] {
@@ -139,18 +150,19 @@ export function createCutouts(device: Device, { grainMap, blank }: Readonly<{ gr
   return {
     lay(state, frame) {
       const { sheet, age, settled } = state;
-      const rows = sheet.pieces.filter(({ kind }) => kind !== 'ground').map((piece) => {
-        const layer = layerOf(piece);
-        return { layer, row: rowOf(frame, piece, undefined, eased(poseOf(piece, frame.clock, age), settled), layer) };
-      });
       // The ground behind every piece comes first: one may stand where another was painted.
-      const grounds = [...sheet.pieces.flatMap((piece) => groundsOf(frame, piece)), ...wakesOf(frame, state)];
-      const both = Float32Array.from([...grounds, ...rows.map(({ row }) => row)].flat());
-      const split = grounds.length * PIECE_LENGTH;
-      return {
-        ...state, both, within: [...grounds, ...rows.map(({ row }) => row)].map(areaOf).concat(wheelsOf(sheet, frame)), grounds: both.subarray(0, split), pieces: both.subarray(split),
-        solid: Float32Array.from(rows.filter(({ layer }) => SOLID.has(layer)).flatMap(({ row }) => row)),
-      };
+      const rows = [...sheet.pieces.flatMap((piece) => groundsOf(frame, piece)), ...wakesOf(frame, state)];
+      const split = rows.length * PIECE_LENGTH;
+      const solid: (readonly number[])[] = [];
+      for (const piece of sheet.pieces) {
+        if (piece.kind === 'ground') continue;
+        const layer = layerOf(piece);
+        const row = rowOf(frame, piece, undefined, eased(poseOf(piece, frame.clock, age), settled), layer);
+        rows.push(row);
+        if (SOLID.has(layer)) solid.push(row);
+      }
+      const both = listOf(rows);
+      return { ...state, both, within: [...rows.map(areaOf), ...wheelsOf(sheet, frame)], grounds: both.subarray(0, split), pieces: both.subarray(split), solid: listOf(solid) };
     },
     paint(draw, laid, frame) {
       // Without the wheels their bare ground would show.
@@ -162,11 +174,9 @@ export function createCutouts(device: Device, { grainMap, blank }: Readonly<{ gr
       }
     },
     hold(draw, laid, frame) {
-      const { scale, on } = frame.look;
       for (const each of laid) {
-        const { texture, at: [east, north, half], opacity } = each.home ?? { texture: blank, at: each.sheet.at, opacity: 0 };
-        const corner: Point = on([east - half, north + half]);
-        const pieces = piecesOf(each, each.both, { awake: opacity, halo: HALO, window: [...corner, half * 2 * scale] });
+        const { texture, at, opacity } = each.home ?? { texture: blank, at: each.sheet.at, opacity: 0 };
+        const pieces = piecesOf(each, each.both, { awake: opacity, halo: HALO, window: windowOf(frame.look, at).slice(0, 3) });
         draw({ pipeline: 'pieceMaps', ...pieces, textures: { ...pieces.textures, home: texture } });
       }
     },

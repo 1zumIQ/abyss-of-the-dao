@@ -21,7 +21,7 @@ export function lightOn(line: readonly Point[]): Readonly<{ west: number; north:
   const depths = Float32Array.from({ length: SIDE * SIDE }, (_, pixel) => depthIn(line, [west + ((pixel % SIDE) + 0.5) * step, north - (Math.floor(pixel / SIDE) + 0.5) * step]));
   // A slim place is lit as fully in its middle as a wide one.
   const soft = Math.min(beyond, Math.max(...depths));
-  const data = Uint8Array.from({ length: depths.length * 4 }, (_, index) => Math.round(255 * Math.min(1, Math.max(0, 0.5 + depths[index >> 2] / soft / 2))));
+  const data = Uint8Array.from(depths, (depth) => Math.round(255 * Math.min(1, Math.max(0, 0.5 + depth / soft / 2))));
   return { west, north, units, pixels: { width: SIDE, height: SIDE, data } };
 }
 
@@ -38,7 +38,7 @@ export function createSpotlight(device: Device, square: Mesh, textures: Readonly
     let light = lights.get(id);
     if (!light) {
       const { pixels, ...place } = lightOn(line);
-      light = { ...place, picture: device.texture(pixels) };
+      light = { ...place, picture: device.texture(pixels, { grey: true }) };
       lights.set(id, light);
     }
     return light;

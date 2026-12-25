@@ -174,5 +174,24 @@ export const PIPELINES = {
   bird: { ...LIVING, vertices: 'corner', instances: 'seed', numbers: { ...INK, around: 3, squash: 1, turn: 1, way: 1, size: 1 } },
 } as const satisfies Readonly<Record<string, Layout> & Record<Exclude<Patch['look'], 'twinkle'>, Layout>>;
 export type Pipeline = keyof typeof PIPELINES;
+
+/** Where each number goes: as uniform blocks lay them out, twos on even places, threes, fours and lists on every fourth. */
+export function placesOf(sizes: Sizes) {
+  let end = 0;
+  const places = Object.entries(sizes).map(([name, size]) => {
+    const [length, step] = typeof size === 'number' ? [size, size === 3 ? 4 : size] : [size.rows * 4, 4];
+    const from = Math.ceil(end / step) * step;
+    end = from + length;
+    return { name, from, length };
+  });
+  return { places, length: Math.ceil(end / 4) * 4 };
+}
+export type Places = ReturnType<typeof placesOf>;
+/** The places of the numbers of a frame, and of those that each way of drawing brings. */
+export const FRAME_PLACES = placesOf(FRAME);
+export const PLACES = Object.fromEntries(Object.entries(PIPELINES).map(([name, { numbers }]) => [name, placesOf(numbers)])) as Record<Pipeline, Places>;
+/** How many numbers a row has. */
+export const lengthOf = (row: RowName) => ROWS[row].reduce<number>((sum, size) => sum + size, 0);
+
 export type Numbers<Name extends Pipeline> = Values<(typeof PIPELINES)[Name]['numbers']>;
 export type Reads<Name extends Pipeline> = (typeof PIPELINES)[Name]['textures'][number];

@@ -18,7 +18,7 @@ describe('lightOn', () => {
   const falls = (line: readonly Point[], ...spots: readonly Point[]) => {
     const { west, north: top, units, pixels: { width, data } } = lightOn(line);
     const pixel = (way: number) => Math.min(width - 1, Math.max(0, Math.floor((way / units) * width)));
-    return spots.map(([x, y]) => data[(pixel(top - y) * width + pixel(x - west)) * 4] / 255);
+    return spots.map(([x, y]) => data[pixel(top - y) * width + pixel(x - west)] / 255);
   };
 
   it('fills a place, is half as strong on the line around it, and has gone at the rim of its picture', () => {
@@ -51,7 +51,7 @@ describe('createSpotlight', () => {
     const shown = pointed.map(([id, seconds]) => {
       const lights: number[] = [];
       const draw = ((call) => { if (call.pipeline === 'spotlight') lights.push((call.numbers as { come: number }).come); }) as Draw;
-      const frame: Frame = { look, now: 0, clock: 100, seconds, pan: [0, 0], pointed: id };
+      const frame: Frame = { look, now: 0, clock: 100, seconds, pan: [0, 0], pointed: id, passing: false };
       spotlight.paint(draw, frame);
       return lights;
     });

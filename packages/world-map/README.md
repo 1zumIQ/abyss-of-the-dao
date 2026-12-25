@@ -127,7 +127,10 @@ The code under `src/ui` has four parts. Each builds only on those above it, exce
 | `stage` | The camera, the reader's gestures, the names, and the loop that paints |
 
 `render/painting.ts` puts a frame together. It draws the tiles, leaves out those that finer ones hide, and passes them
-through one scene shader. `contents.ts` says which pictures a view needs and `pictures.ts` loads and keeps them.
+through one scene shader. `contents.ts` says which pictures a view needs, and how many pixels of a map or an outline show
+in it: a file is loaded only as large as that, and once more when the reader comes closer. A flight loads the painting it
+passes, and all that its end needs. `pictures.ts` loads them and keeps those that are out of view as long as all together
+fit a budget of graphics memory, counted in bytes.
 `stage/labels.ts` names a place only where its name stands right beside it with air around it, the places with the
 most characters first. The others are small points, which name themselves under the pointer and grow into marks as
 the reader comes closer. The minimap shows no places until then, but for the one the reader points at. Without any
@@ -147,8 +150,8 @@ part of its land.
 **Graphics.** `render/graphics.ts` opens WebGPU, and WebGL 2 only where the browser has no WebGPU or no graphics card
 for it. A reader loads the code of one of them. Both work from the same parts:
 
-- `pipelines.ts` is the one table of everything that can be drawn: on which target, how it blends, and which numbers
-  and textures its shader reads. The types of every draw, the layout of the buffers and the declarations at the head
+- `pipelines.ts` is the one table of everything that can be drawn: on which target, how it blends, which numbers
+  and textures its shader reads, and where each number lies. The types of every draw, the layout of the buffers and the declarations at the head
   of every WGSL shader follow from it. To add a way of drawing, add it there first.
 - `recorder.ts` records a frame: all numbers go into one list and all moving vertices into another, so each reaches the
   graphics card in one piece. A backend gets the finished recording in `Device.submit`. The recorder compares it with the

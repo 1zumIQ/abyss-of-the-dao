@@ -2,6 +2,7 @@ import { MOST_FLASHES } from '../contract';
 import { SCENERY } from '../shaders/scene';
 import { headOf } from '../shaders/source';
 import './globals';
+import type { WhenMade } from './when-made';
 
 /** Pixels along a side of a tile, which is worked out as a whole, and the level of the painting that has one pixel for it. */
 const [SIDE, WHOLE_TILE] = [8, 3];
@@ -95,7 +96,7 @@ ${HEAD}
  * The scene, kept from one frame to the next. Most of it stands still or moves so slowly that the canvas cannot show it, so
  * only the tiles whose colours have moved by a step or two are worked out anew. That pays while the view rests.
  */
-export function createKeptScene(gpu: GPUDevice, layouts: readonly GPUBindGroupLayout[], canvasFormat: GPUTextureFormat, whenMade: <Made>(made: Promise<Made>, take: (made: Made) => void) => void) {
+export function createKeptScene(gpu: GPUDevice, layouts: readonly GPUBindGroupLayout[], canvasFormat: GPUTextureFormat, whenMade: WhenMade) {
   const { COMPUTE, FRAGMENT } = GPUShaderStage;
   const layoutOf = (visibility: number, ...entries: readonly Omit<GPUBindGroupLayoutEntry, 'binding' | 'visibility'>[]) => gpu.createBindGroupLayout({ entries: entries.map((entry, binding) => ({ ...entry, binding, visibility })) });
   const [uniform, storage, reading] = [{ buffer: {} }, { buffer: { type: 'storage' } }, { buffer: { type: 'read-only-storage' } }] as const;

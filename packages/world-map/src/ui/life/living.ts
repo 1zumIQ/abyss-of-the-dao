@@ -269,7 +269,8 @@ export function surgeAt({ every, source, late = 0, each = 1 }: Surge, clock: num
 /** A point of a path: where it lies, the share of the path behind it, and whether it passes in front of the axis (1) or behind it (-1). */
 export type Sample = Readonly<{ x: number; y: number; along: number; front: number }>;
 
-const TURN = Math.PI * 2;
+/** A whole turn, in radians. */
+export const TURN = Math.PI * 2;
 const CURVE_STEPS = 24;
 const TURN_STEPS = 128;
 

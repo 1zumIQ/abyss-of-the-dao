@@ -1,5 +1,5 @@
 import type { Device, Mesh, RecordedDraw, RecordedPass, Texture } from './device';
-import { FRAME, PIPELINES, type Numbers, type Pipeline, type Reads, type Sizes, type TargetName, type Values } from './pipelines';
+import { FRAME_PLACES, PIPELINES, PLACES, type FRAME, type Numbers, type Pipeline, type Places, type Reads, type TargetName, type Values } from './pipelines';
 
 /** Draws a mesh, or nothing while its pipeline is not ready. */
 export type Draw = <Name extends Pipeline>(call: Readonly<{
@@ -23,18 +23,6 @@ const BYTES = Float32Array.BYTES_PER_ELEMENT;
 /** Pixels along a side of the squares of the canvas that are painted anew where something moves. No pixel is painted twice for two things that lie over each other. */
 export const SQUARE = 64;
 
-/** Where each number goes: as uniform blocks lay them out, twos on even places, threes, fours and lists on every fourth. */
-export function placesOf(sizes: Sizes) {
-  let end = 0;
-  const places = Object.entries(sizes).map(([name, size]) => {
-    const [length, step] = typeof size === 'number' ? [size, size === 3 ? 4 : size] : [size.rows * 4, 4];
-    const from = Math.ceil(end / step) * step;
-    end = from + length;
-    return { name, from, length };
-  });
-  return { places, length: Math.ceil(end / 4) * 4 };
-}
-
 /** A list of numbers that is filled anew for every frame and grows with the largest. */
 function createList(step = 1) {
   let [list, end] = [new Float32Array(4096), 0];
@@ -55,9 +43,6 @@ function createList(step = 1) {
     get filled() { return list.subarray(0, end); },
   };
 }
-
-const FRAME_PLACES = placesOf(FRAME);
-const PLACES = Object.fromEntries(Object.entries(PIPELINES).map(([name, { numbers }]) => [name, placesOf(numbers)])) as Record<Pipeline, ReturnType<typeof placesOf>>;
 
 /** The numbers of the squares that some areas touch, row by row from the south-west. */
 function squaresIn(areas: readonly Area[], columns: number, rows: number): ReadonlySet<number> {
@@ -96,7 +81,7 @@ export function createRecorder(device: Device) {
     return now.length === then.length && now.every((value, index) => value === then[index]);
   };
 
-  function put({ places, length }: ReturnType<typeof placesOf>, values: Readonly<Record<string, number | readonly number[] | Float32Array>>) {
+  function put({ places, length }: Places, values: Readonly<Record<string, number | readonly number[] | Float32Array>>) {
     const start = numbers.room(length);
     const list = numbers.all;
     list.fill(0, start, start + length);

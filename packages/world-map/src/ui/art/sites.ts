@@ -1,9 +1,10 @@
-import { PLACES, WANDERER, type Point } from '@daoyuan/world-map/atlas';
+import { isPlace, LOCATIONS, WANDERER, type Point } from '@daoyuan/world-map/atlas';
+import type { Window } from './motion';
 import { PRECINCTS } from './precincts';
 
 export type Site = Readonly<{
-  /** The middle of the painted place and half the width that shows it whole. */
-  view: readonly [east: number, north: number, half: number];
+  /** What shows the painted place whole. */
+  view: Window;
   /** Where it is painted, when that is not its recorded position: height is drawn up the picture, depth down. */
   anchor?: Point;
 }>;
@@ -101,5 +102,6 @@ export function depthIn(line: readonly Point[], [x, y]: Point): number {
 /** Where a location is marked: where it is painted, or else at its recorded position; 天机阁 wherever it is at that moment. */
 export function markOf(id: string, seconds = 0): Point | null {
   if (id === WANDERER) return wandererAt(seconds);
-  return SITES[id]?.anchor ?? PLACES.find((place) => place.id === id)?.at ?? null;
+  const location = LOCATIONS.get(id);
+  return SITES[id]?.anchor ?? (location && isPlace(location) ? location.at : null);
 }

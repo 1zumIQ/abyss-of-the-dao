@@ -4,10 +4,10 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEve
 import { ArrowRight, ChevronsDown, ChevronsUp, Maximize2, Minimize2, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { isPlainPrimaryClick } from '@daoyuan/ui/plain-primary-click';
-import { characterLocations, DISTANCES, LANDS, LOCATIONS, PLACES, type Land, type MapCharacter, type Place } from '@daoyuan/world-map/atlas';
+import { characterLocations, DISTANCES, isPlace, LANDS, LOCATIONS, PLACES, type Land, type MapCharacter, type Place } from '@daoyuan/world-map/atlas';
 import { messages } from './messages';
 import { openGraphics } from './render/graphics';
-import { boundsOf, meets } from './stage/bounds';
+import { meets, regionOf } from './stage/bounds';
 import { REALM_BORDER } from './stage/camera';
 import { createScene, type Scene, type Sight } from './stage/scene';
 
@@ -32,7 +32,6 @@ export type WorldMapProps = Readonly<{
 }>;
 
 const MORTAL_WORLD = '玄天界';
-const placeAt = new Map(PLACES.map(({ id, at }) => [id, at]));
 
 /** CSS pixels between press and release from which a click was a drag. */
 const DRAGGED = 5;
@@ -42,13 +41,19 @@ const ZOOM_STEP = 1.8;
 const strokeDelay = (index: number): CSSProperties => ({ animationDelay: `${120 + index * 110}ms` });
 const residentDelay = (index: number): CSSProperties => ({ animationDelay: `${420 + index * 60}ms` });
 
+/** Where the lore records a place. */
+function positionOf(id: string) {
+  const location = LOCATIONS.get(id);
+  return location && isPlace(location) ? location.at : null;
+}
+
 /** The recorded distances from a place, drawn to scale; a place known only by its distance gets the circle it lies on. */
 function DistanceLines({ place }: { place: Place | undefined }) {
   const statements = place ? DISTANCES.filter(({ from, to }) => from === place.id || to === place.id) : [];
   return (
     <svg className="c-world-map__lines" aria-hidden="true" preserveAspectRatio="none">
       {statements.map(({ from, to, distance, quote }) => {
-        const [start, end] = [placeAt.get(from), placeAt.get(to)];
+        const [start, end] = [from, to].map(positionOf);
         if (!end) return null;
         return start
           ? <line key={from + quote} x1={start[0]} y1={-start[1]} x2={end[0]} y2={-end[1]} />
@@ -58,16 +63,9 @@ function DistanceLines({ place }: { place: Place | undefined }) {
   );
 }
 
-/** The land around a location, or what shows the location itself: while none of it is in sight, the inscription steps aside. */
-function regionBounds(id: string | null) {
-  const location = id === null ? undefined : LOCATIONS.get(id);
-  if (!location) return null;
-  return boundsOf('seat' in location && location.land ? location.land : location.id);
-}
-
 /** Where a location lies, as the inscription signs it. */
 function seatOf(location: Land | Place): string {
-  if (!('seat' in location)) return location.bearing ?? MORTAL_WORLD;
+  if (!isPlace(location)) return location.bearing ?? MORTAL_WORLD;
   const land = location.land ? LOCATIONS.get(location.land)?.name : undefined;
   return land ? `${land}　${location.seat}` : location.seat;
 }
@@ -121,7 +119,7 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
 
   const [chosen = null] = selected;
   const location = chosen === null ? undefined : LOCATIONS.get(chosen);
-  const place = location && 'seat' in location ? location : undefined;
+  const place = location && isPlace(location) ? location : undefined;
   const chosenNow = useRef(chosen);
 
   /** How many live at each location. The places where most do are the first to be named. */
@@ -137,7 +135,8 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
     if (!stage.current) return undefined;
     const host = stage.current.parentElement;
     const onSight = ({ nearness, ground }: Sight) => {
-      const bounds = regionBounds(chosenNow.current);
+      // While nothing of the chosen place's land is in sight, the inscription steps aside.
+      const bounds = chosenNow.current === null ? null : regionOf(chosenNow.current);
       host?.setAttribute('data-realm', (ground[1] + ground[3]) / 2 > REALM_BORDER ? 'immortal' : 'mortal');
       host?.toggleAttribute('data-away', bounds !== null && !meets(bounds, ground));
       if (range.current) range.current.value = String(nearness * 100);
@@ -158,10 +157,12 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
     stage.current?.focus({ preventScroll: true });
   }, [size]);
 
+  /** Whether a click chooses a location: somebody lives there, and it is not chosen already. */
+  const open = (id: string) => people.has(id) && !selected.has(id);
   /** Choosing the chosen location again lets go of it. */
   const choose = (id: string) => {
     if (selected.has(id)) onSelect(null);
-    else if (people.has(id)) onSelect(id);
+    else if (open(id)) onSelect(id);
   };
   const deselect = () => {
     onSelect(null);
@@ -176,16 +177,15 @@ export default function WorldMap({ size, onSizeChange, characters, selected, onS
     const { left, top } = event.currentTarget.getBoundingClientRect();
     return scene.current?.under(event.clientX - left, event.clientY - top) ?? null;
   };
-  /** What lights up is what a click chooses, so nothing does where nobody lives, nor what is chosen already. */
-  const point = (id: string | null) => { scene.current?.point(id, id !== null && people.has(id) && !selected.has(id)); };
+  /** What lights up is what a click chooses. */
+  const point = (id: string | null) => { scene.current?.point(id, id !== null && open(id)); };
   /** The picture chooses as its marks and names do, but keeps what is chosen; ground that stands for nothing lets go of it. */
   const chooseUnder = (event: MouseEvent<HTMLDivElement>) => {
     const dragged = Math.hypot(event.clientX - pressed.current.x, event.clientY - pressed.current.y) > DRAGGED;
     if (dragged || event.detail > 1 || (event.target as Element).closest('button')) return;
     const id = under(event);
-    if (id === null) {
-      if (selected.size > 0) onSelect(null);
-    } else if (!selected.has(id)) choose(id);
+    if (id === null && selected.size > 0) onSelect(null);
+    else if (id !== null && open(id)) onSelect(id);
   };
 
   const state = (id: string) => ({ 'aria-pressed': selected.has(id), 'aria-disabled': !people.has(id) && !selected.has(id) });

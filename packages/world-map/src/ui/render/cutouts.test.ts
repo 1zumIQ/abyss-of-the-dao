@@ -4,10 +4,10 @@ import { MANNER } from './contract';
 import { createCutouts } from './cutouts';
 import type { Device } from './device';
 import { lookAt } from './look';
-import { ROWS } from './pipelines';
+import { lengthOf } from './pipelines';
 
 const texture = { release() {} };
-const LENGTH = ROWS.piece.reduce<number>((sum, size) => sum + size, 0);
+const LENGTH = lengthOf('piece');
 
 describe('createCutouts', () => {
   const cutouts = createCutouts({ mesh: () => ({ kind: 'mesh' }) } as Partial<Device> as Device, { grainMap: texture, blank: texture });
@@ -18,7 +18,7 @@ describe('createCutouts', () => {
     const look = lookAt({ east, north, scale: 800 / half }, { width: 1600, height: 1600, ratio: 1 });
     const outside: string[] = [];
     for (const clock of [0, 3, 41, 4000]) {
-      const { both, within } = cutouts.lay({ sheet, texture, opacity: 1, settled: 1, age: clock }, { look, clock, now: 0, seconds: 0, pan: [0, 0], pointed: null });
+      const { both, within } = cutouts.lay({ sheet, texture, opacity: 1, settled: 1, age: clock }, { look, clock, now: 0, seconds: 0, pan: [0, 0], pointed: null, passing: false });
       for (let index = 0; index < both.length / LENGTH; index += 1) {
         const [, , , , left, top, width, height, x, y, , , moveEast, moveNorth, tilt, flat, root, tip] = both.subarray(index * LENGTH);
         // A disc seen from the side turns in a plane of its own, not in that of the canvas.

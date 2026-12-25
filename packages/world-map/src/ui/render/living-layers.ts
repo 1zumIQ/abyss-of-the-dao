@@ -2,7 +2,7 @@ import type { Point } from '@daoyuan/world-map/atlas';
 import { weatherAt } from '../life/atmosphere';
 import { carrierOf } from '../life/isles';
 import {
-  chance, flownBy, gaugeOf, lengthOf, lies, milesOf, presence, processionOf, reachOf, samplesOf, smooth, surgeAt, turnsAt,
+  chance, flownBy, gaugeOf, lengthOf, lies, milesOf, presence, processionOf, reachOf, samplesOf, smooth, surgeAt, TURN, turnsAt,
   type Birds, type Dial, type Fire, type Flight, type Halo, type Hue, type Living, type Motes, type Patch, type Path, type Procession, type Sample, type Storm, type Surge, type Swarm, type Trail, type Vein,
 } from '../life/living';
 import { boltOf, chargeAt, flare, strikesAt, type Strike } from '../life/storm';
@@ -74,7 +74,7 @@ function starsOf(layer: Trail | Patch, index: number): Readonly<{ origin: Point;
     return { origin: at, stars: painted.map(([x, y], each) => [x - at[0], y - at[1], ...(chase ? [POST, each] : [1.4 + 2.6 * (1 - each / painted.length) ** 2, chance(index, each, 4)])]) };
   }
   return { origin: at, stars: Array.from({ length: Math.round(Math.min(160, 40 + (across * up) / 160)) }, (_, each) => {
-    const [turn, out] = [chance(index, each, 1) * Math.PI * 2, Math.sqrt(chance(index, each, 2)) / 2];
+    const [turn, out] = [chance(index, each, 1) * TURN, Math.sqrt(chance(index, each, 2)) / 2];
     // Few are large.
     return [Math.cos(turn) * out * across, Math.sin(turn) * out * up, 0.9 + 3.6 * chance(index, each, 3) ** 5, chance(index, each, 4)];
   }) };
@@ -196,13 +196,24 @@ export function createLivingLayers(device: Device, textures: Readonly<{
     for (const strike of brush.strikes) if (strike.storm === storm) paintStrike(brush, strike);
   };
 
+  /** The bolts that burn, by the seeds of their strikes: a bolt keeps its shape until it has died away. */
+  const shapes = new Map<number, Readonly<{ joints: readonly Point[]; stream: Float32Array }>>();
+  function shapeOf(strike: Strike) {
+    let shape = shapes.get(strike.seed);
+    if (!shape) {
+      const channels = boltOf(strike);
+      const [{ points }] = channels;
+      shape = { joints: Array.from({ length: JOINTS }, (_, joint) => points[Math.round((joint / (JOINTS - 1)) * (points.length - 1))]), stream: Float32Array.from(forkedOf(channels)) };
+      shapes.set(strike.seed, shape);
+    }
+    return shape;
+  }
+
   function paintStrike(brush: Brush, strike: Strike) {
     const { storm: { at, hue, strength, wild = false } } = strike;
     const { ratio, scale } = brush.frame.look;
     const lit = { hue, strength: flare(strike) * strength, seed: strike.seed % 97 };
-    const channels = boltOf(strike);
-    const [{ points }] = channels;
-    const joints = Array.from({ length: JOINTS }, (_, joint) => points[Math.round((joint / (JOINTS - 1)) * (points.length - 1))]);
+    const { joints, stream } = shapeOf(strike);
     const [first, middle, last] = [joints[0], joints[(JOINTS - 1) / 2], joints[JOINTS - 1]];
     const reach = Math.hypot(last[0] - first[0], last[1] - first[1]) * scale;
     const half = reach * 0.8 + 60 * ratio;
@@ -210,7 +221,7 @@ export function createLivingLayers(device: Device, textures: Readonly<{
     panel(brush, 'glare', { ...lit, strength: lit.strength * Math.min(1, 0.3 + reach / (320 * ratio)) }, brush.on([at[0] + middle[0], at[1] + middle[1]]), half, half, {
       cloudy: wild ? 0 : 1, joints: joints.flatMap(([x, y]) => [(x - middle[0]) * scale, (y - middle[1]) * scale, 0, 0]),
     });
-    put(brush, 'bolt', bolt, lit, { origin: brush.on(at), width: Math.min(3.4 * ratio, Math.max(1.1 * ratio, reach / 160)), struck: strike.age / 0.045 + 0.1 }, { stream: Float32Array.from(forkedOf(channels)) });
+    put(brush, 'bolt', bolt, lit, { origin: brush.on(at), width: Math.min(3.4 * ratio, Math.max(1.1 * ratio, reach / 160)), struck: strike.age / 0.045 + 0.1 }, { stream });
   }
 
   function patchPainter(layer: Patch, index: number): Painter {
@@ -347,6 +358,7 @@ export function createLivingLayers(device: Device, textures: Readonly<{
   return {
     paint(draw, frame) {
       const strikes = still ? [] : strikesAt(frame.clock);
+      for (const seed of shapes.keys()) if (!strikes.some((strike) => strike.seed === seed)) shapes.delete(seed);
       for (const { amount, carried, paint } of layersIn(frame.look)) paint(brushOf(draw, frame, amount, strikes, carried?.(frame.clock)));
     },
     weather(draw, frame) {

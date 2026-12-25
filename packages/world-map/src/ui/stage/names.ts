@@ -1,5 +1,6 @@
-import { LANDS } from '@daoyuan/world-map/atlas';
+import { WANDERER } from '@daoyuan/world-map/atlas';
 import { LAND_NAMES, markOf } from '../art/sites';
+import type { View } from '../render/look';
 import type { Camera } from './camera';
 import { MARK, meets, nameOffset, placeNames, type Box, type Size } from './labels';
 import type { Overlays } from './overlays';
@@ -28,7 +29,7 @@ const ACTIVE = '[aria-pressed="true"], [data-pointed], :focus-visible';
 const between = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
 export type Names = Readonly<{
-  /** Puts every name and mark where the camera shows its spot. */
+  /** Keeps every name and mark where the camera shows its spot. */
   place(now: number, clock: number, movedAt: number): void;
   /** Measures the names anew: the stage, or what lies over it, has changed. */
   arrange(overlays: Overlays): void;
@@ -44,7 +45,12 @@ export type Names = Readonly<{
  */
 export function createNames(stage: HTMLElement, camera: Camera): Names {
   const marks = [...stage.querySelectorAll<HTMLElement>('[data-mark]')].map((element) => ({ element, id: element.dataset.mark ?? '', name: element.querySelector<HTMLElement>('[data-name]') }));
-  const lands = [...stage.querySelectorAll<HTMLElement>('[data-land]')].flatMap((element) => LANDS.filter(({ id }) => id === element.dataset.land).map(({ id }) => ({ element, id, at: LAND_NAMES[id] })));
+  const lands = [...stage.querySelectorAll<HTMLElement>('[data-land]')].map((element) => {
+    const id = element.dataset.land ?? '';
+    return { element, id, at: LAND_NAMES[id] };
+  });
+  /** The only mark that moves while the view rests. */
+  const drifting = marks.find(({ id }) => id === WANDERER);
 
   /** What elements measure. Asking lays the page out, so it is asked once and before anything is moved. */
   const measures = new Map<HTMLElement, Size>();
@@ -61,6 +67,8 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
   let leastShrink = 1;
   let slots = new Map<string, number | null>();
   let [placedAt, close] = [0, false];
+  /** The view that everything was last placed in. */
+  let placedIn: View | null = null;
   let pointed: HTMLElement | undefined;
 
   function measureAll() {
@@ -101,14 +109,22 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
     });
   }
 
+  /** Moves a mark to where the camera shows its spot. */
+  function follow({ id, element }: typeof marks[number], clock: number) {
+    const at = markOf(id, clock);
+    if (!at) return null;
+    const [x, y] = camera.at(at);
+    element.style.transform = `translate(${x}px, ${y}px)`;
+    return { x, y };
+  }
+
   function moveMarks(clock: number) {
     const { size, view } = camera;
     const sparse = (mini || camera.growing) && view.scale < MINIMAP_MARKS_FROM;
     return marks.flatMap((mark) => {
-      const at = markOf(mark.id, clock);
-      if (!at) return [];
-      const [x, y] = camera.at(at);
-      mark.element.style.transform = `translate(${x}px, ${y}px)`;
+      const spot = follow(mark, clock);
+      if (!spot) return [];
+      const { x, y } = spot;
       const inside = x > -BEYOND.x && y > -BEYOND.y && x < size.width + BEYOND.x && y < size.height + BEYOND.y
         // On its way to a new size the stage takes the chosen mark past the inscription, which is not to be seen yet.
         && (untold(x, y) || (camera.growing && isChosen(mark.element))) && (!sparse || mark.element.matches(ACTIVE));
@@ -119,6 +135,12 @@ export function createNames(stage: HTMLElement, camera: Camera): Names {
 
   return {
     place(now, clock, movedAt) {
+      // In a view that rests the names are only looked at now and then: a page whose elements stay is not laid out again.
+      if (camera.view === placedIn && now - placedAt < LABELS_EVERY_MS) {
+        if (drifting && !drifting.element.hasAttribute('data-away')) follow(drifting, clock);
+        return;
+      }
+      placedIn = camera.view;
       if ((camera.view.scale > CLOSE_FROM) !== close) {
         close = !close;
         stage.toggleAttribute('data-close', close);

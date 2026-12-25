@@ -88,6 +88,8 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
   let [movedAt, last, slow, frame] = [0, 0, 0, 0];
   let ready = false;
   let drawn: View | null = null;
+  /** The view that the distance lines were last fitted to. */
+  let traced: View | null = null;
   let pointed: string | null = null;
 
   const pixelsOf = ({ width, height }: Size) => ({ width: Math.max(1, Math.round(width * ratio)), height: Math.max(1, Math.round(height * ratio)), ratio });
@@ -160,7 +162,7 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
     pan = [pan[0] - (view.east - before.east) * view.scale, pan[1] - (view.north - before.north) * view.scale];
     const { room } = camera;
     if (!sheet || !fits(sheet, room)) sheet = sizeCanvas(room);
-    const shown = painting === null || painting?.draw(viewOnSheet(sheet), { now, seconds, clock, pan, pointed }) === true;
+    const shown = painting === null || painting?.draw(viewOnSheet(sheet), { now, seconds, clock, pan, pointed, passing: camera.flying }) === true;
     if (view !== before && !following) movedAt = now;
     drawn = view;
     const { bound, boundSize } = camera;
@@ -169,8 +171,11 @@ export function createScene(stage: HTMLElement, graphics: Graphics, { onReady, o
       onSight({ nearness: camera.nearness, ground: groundOf(bound, boundSize) });
     }
     names.place(now, clock, movedAt);
-    const [west, south, east, north] = groundOf(view, size);
-    lines?.setAttribute('viewBox', `${west} ${-north} ${east - west} ${north - south}`);
+    if (view !== traced) {
+      traced = view;
+      const [west, south, east, north] = groundOf(view, size);
+      lines?.setAttribute('viewBox', `${west} ${-north} ${east - west} ${north - south}`);
+    }
     if (shown && !ready) {
       ready = true;
       onReady();

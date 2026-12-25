@@ -1,5 +1,7 @@
-import { FINEST_LEVEL, FRONTS, MOTION_WINDOWS, SHEETS, tilesOver, type Tile } from '../art/index';
+import { FINEST_LEVEL, FRONTS, MOTION_WINDOWS, SHEETS, tilesOver, type Picture, type Tile } from '../art/index';
+import type { Window } from '../art/motion';
 import type { Look } from './look';
+import { TARGETS } from './pipelines';
 
 /** Width in CSS pixels from which the maps of a window and what was cut out of it are worth loading. */
 export const MOVING_FROM = 170;
@@ -16,16 +18,26 @@ export type Contents = Readonly<{
   sheets: typeof SHEETS;
 }>;
 
+/**
+ * As many pixels across as a picture is worth loading with, when it is drawn over so many. The graphics card would read a coarser
+ * level of a larger one, so nothing is lost.
+ */
+export const widthFor = (whole: number, shown: number) => whole >> Math.max(0, Math.floor(Math.log2(whole / shown)));
+
 /** What a view shows; `still` leaves out all that is only there to move. */
 export function contentsOf({ view, scale, level, width, height, ground }: Look, still: boolean): Contents {
   const finest = Math.min(FINEST_LEVEL, Math.max(0, Math.floor(level + FADE_FROM)));
-  const near = <Window extends Readonly<{ at: readonly [east: number, north: number, half: number] }>>(windows: readonly Window[]) => (still ? [] : windows.filter(({ at: [east, north, half] }) => (
+  const near = <Each extends Readonly<{ at: Window }>>(windows: readonly Each[]) => (still ? [] : windows.filter(({ at: [east, north, half] }) => (
     half * 2 * view.scale > MOVING_FROM && Math.abs(east - view.east) < half + width / 2 / scale && Math.abs(north - view.north) < half + height / 2 / scale
   )));
+  const fitted = <Each extends Readonly<{ at: Window; width: number }>>(windows: readonly Each[], on: 'maps' | 'fronts') => (
+    near(windows).map((each) => ({ ...each, width: widthFor(each.width, each.at[2] * 2 * scale * TARGETS[on].scale) }))
+  );
   return {
     tiles: Array.from({ length: finest + 1 }, (_, each) => tilesOver(each, ground)).flat(),
-    windows: near(MOTION_WINDOWS), fronts: near(FRONTS), sheets: near(SHEETS),
+    windows: fitted(MOTION_WINDOWS, 'maps'), fronts: fitted(FRONTS, 'fronts'), sheets: near(SHEETS),
   };
 }
 
-export const picturesIn = ({ tiles, windows, fronts, sheets }: Contents) => [...tiles, ...windows, ...fronts, ...sheets];
+/** The pictures to load. Of a view that a flight is only `passing` they are the painting alone: what moves in it would be gone before it has come in. */
+export const picturesIn = ({ tiles, windows, fronts, sheets }: Contents, passing = false): readonly Picture[] => (passing ? tiles : [...tiles, ...windows, ...fronts, ...sheets]);

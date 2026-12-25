@@ -1,5 +1,6 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { levelOf } from '../art/index';
+import type { Window } from '../art/motion';
 
 /** Where the reader looks: the middle of the stage in 亿里, and CSS pixels per 亿里. */
 export type View = Readonly<{ east: number; north: number; scale: number }>;
@@ -30,6 +31,8 @@ export type Moment = Readonly<{
   pan: readonly [x: number, y: number];
   /** The place or immortal domain that the reader points at and can choose. */
   pointed: string | null;
+  /** Whether the camera is on a flight, and what it shows is only passed by. */
+  passing: boolean;
 }>;
 export type Frame = Moment & Readonly<{ look: Look }>;
 
@@ -51,6 +54,9 @@ export function lookAt(view: View, size: Size): Look {
 
 /** Where a square of the ground is on the canvas. Rows run south and pictures run down, so it is drawn from its north-west corner. */
 export const squareOf = (look: Look, west: number, north: number, units: number) => [...look.on([west, north]), units * look.scale, -units * look.scale];
+
+/** Where a window of the ground is on the canvas. */
+export const windowOf = (look: Look, [east, north, half]: Window) => squareOf(look, east - half, north + half, half * 2);
 
 /** Whether a circle on the canvas touches it. */
 export const touches = ({ width, height }: Size, [x, y]: Point, radius: number) => x > -radius && y > -radius && x < width + radius && y < height + radius;

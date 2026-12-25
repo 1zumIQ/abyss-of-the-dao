@@ -1,5 +1,6 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import { chance, smooth } from './living';
+import type { Window } from '../art/motion';
+import { chance, smooth, TURN } from './living';
 
 /** A thing cut out of the painting together with the ground behind it, so that it can really move. */
 export type Piece = Readonly<{
@@ -44,7 +45,7 @@ type Wheel = Readonly<{
 /** What was cut out of one place, on one picture. */
 export type Sheet = Readonly<{
   /** The window it all lies in. */
-  at: readonly [east: number, north: number, half: number];
+  at: Window;
   /** The picture of what a boat draws behind it, from its stern to the right. */
   wake?: Piece['sheet'];
   wheels?: readonly Wheel[];
@@ -74,7 +75,6 @@ export const eased = ({ move: [east, north], tilt, root, tip, wave, phase, swell
   move: [east * share, north * share], tilt: tilt * share, root: root * share, tip: tip * share, wave: wave * share, phase, swell: swell * share, wide: 1 + (wide - 1) * share,
 });
 
-const TURN = Math.PI * 2;
 const DEGREE = TURN / 360;
 
 /** A phase that belongs to a spot, so that no two things move in step. */

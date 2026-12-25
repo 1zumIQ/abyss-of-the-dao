@@ -1,5 +1,8 @@
-/** Windows whose maps are in `./motion`, by file: the middle of each and half its width, in 亿里. */
-export const MOTION: Readonly<Record<string, readonly [east: number, north: number, half: number]>> = {
+/** A square of the ground: its middle and half its width, in 亿里. */
+export type Window = readonly [east: number, north: number, half: number];
+
+/** Windows whose maps are in `./motion`, by file. */
+export const MOTION: Readonly<Record<string, Window>> = {
   luoyang: [-10, -250, 122],
   qianzhen: [272, -395, 112],
   kunlun: [-1005, -290, 132],

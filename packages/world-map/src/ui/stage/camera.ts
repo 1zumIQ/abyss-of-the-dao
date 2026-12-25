@@ -175,6 +175,8 @@ export function createCamera(ratio: number) {
     get nearness() { return clamp(Math.log(view.scale / farthest()) / Math.log(nearest(view) / farthest()), 0, 1); },
     /** Whether the stage is still on its way to its size. */
     get growing() { return growth !== null; },
+    /** Whether it is on its way to bounds it was sent to. */
+    get flying() { return flight !== null; },
     /** Whether anything still moves on its own. */
     get moving() { return flight !== null || zooming !== null || Math.hypot(glide.x, glide.y) > 4; },
     /**

@@ -163,5 +163,8 @@ export function characterLocations(character: MapCharacter): ReadonlySet<string>
 /** Every land and place by its id. */
 export const LOCATIONS: ReadonlyMap<string, Land | Place> = new Map([...LANDS, ...PLACES].map((location) => [location.id, location]));
 
+/** Tells a place from the land or domain that places lie in. */
+export const isPlace = (location: Land | Place): location is Place => 'seat' in location;
+
 /** Every value a location selection may hold. */
 export const LOCATION_IDS: readonly string[] = [...LOCATIONS.keys(), UNRECORDED];

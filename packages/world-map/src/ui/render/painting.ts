@@ -8,7 +8,7 @@ import { contentsOf, FADE_FROM, MOVING_FROM, picturesIn, type Contents } from '.
 import { createCutouts } from './cutouts';
 import type { Device } from './device';
 import { createLivingLayers } from './living-layers';
-import { latest, lookAt, squareOf, type Frame, type Look, type Moment, type Size, type View } from './look';
+import { latest, lookAt, squareOf, windowOf, type Frame, type Look, type Moment, type Size, type View } from './look';
 import { QUAD, WHOLE } from './meshes';
 import { noise } from './noise';
 import { createPictures } from './pictures';
@@ -18,6 +18,8 @@ import { createSpotlight } from './spotlight';
 
 /** The pictures every view needs. */
 const ALWAYS: readonly Picture[] = [EFFECTS_PICTURE, SEA_PICTURE, WANDERER_PICTURE];
+/** How much shows of the maps and the outlines of a window so many milliseconds after they came. */
+const cameIn = (milliseconds: number) => smooth(milliseconds / 900);
 
 export type Painting = Readonly<{
   resize(size: Size): void;
@@ -52,7 +54,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   let [rush, lastScale] = [0, 0];
   const contentsIn = latest((seen: Look) => {
     const contents = contentsOf(seen, still);
-    return { ...contents, wanted: [...ALWAYS, ...picturesIn(contents)] };
+    return { ...contents, wanted: [...ALWAYS, ...picturesIn(contents)], passed: [...ALWAYS, ...picturesIn(contents, true)] };
   });
   const litBy = latest((seen: Look) => ({ ...placesIn(seen), ...boatsIn(seen, still) }));
 
@@ -78,7 +80,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       // The maps of the closest loaded window that it was cut out of.
       const home = windows.flatMap((window) => {
         const map = Math.max(Math.abs(window.at[0] - east), Math.abs(window.at[1] - north)) < window.at[2] ? pictures.show(window, now) : undefined;
-        return map ? [{ texture: map.texture, at: window.at, opacity: smooth((now - map.since) / 900) }] : [];
+        return map ? [{ texture: map.texture, at: window.at, opacity: cameIn(now - map.since) }] : [];
       }).at(-1);
       // It comes in as it was painted and only then begins to move, and it is back in its painted place before it is too small to be shown.
       const [since, near] = [now - shown.since, (half * 2 * view.scale) / MOVING_FROM - 1];
@@ -89,23 +91,14 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
     });
   }
 
-  function paintWindows(draw: Draw, { look: seen, now }: Frame, windows: Contents['windows']) {
+  /** Lays the maps of the windows over each other, or their outlines. */
+  function paintWindows(draw: Draw, pipeline: 'window' | 'outline', { look: seen, now }: Frame, windows: Contents['windows' | 'fronts']) {
     for (const window of windows) {
       const shown = pictures.show(window, now);
       if (!shown) continue;
-      const [east, north, half] = window.at;
-      // It comes in with time, and with the zoom as well, so that nothing stops at once when the camera draws back.
-      const opacity = smooth((now - shown.since) / 900) * smooth((half * 2 * seen.view.scale - MOVING_FROM) / 110);
-      draw({ pipeline: 'window', mesh: quad, numbers: { area: squareOf(seen, east - half, north + half, half * 2), opacity }, textures: { picture: shown.texture } });
-    }
-  }
-
-  function paintFronts(draw: Draw, { look: seen, now }: Frame, outlines: Contents['fronts']) {
-    for (const outline of outlines) {
-      const shown = pictures.show(outline, now);
-      if (!shown) continue;
-      const [east, north, half] = outline.at;
-      draw({ pipeline: 'outline', mesh: quad, numbers: { area: squareOf(seen, east - half, north + half, half * 2), opacity: smooth((now - shown.since) / 900) }, textures: { picture: shown.texture } });
+      // The maps come in with time, and with the zoom as well, so that nothing stops at once when the camera draws back.
+      const nearness = pipeline === 'window' ? smooth((window.at[2] * 2 * seen.view.scale - MOVING_FROM) / 110) : 1;
+      draw({ pipeline, mesh: quad, numbers: { area: windowOf(seen, window.at), opacity: cameIn(now - shown.since) * nearness }, textures: { picture: shown.texture } });
     }
   }
 
@@ -155,7 +148,8 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       const contents = contentsIn(look);
       // A prepared picture is asked for once; after that it stays only as long as others do.
       prepared = prepared.filter((picture) => !pictures.answered(picture));
-      pictures.want(prepared.length > 0 ? [...contents.wanted, ...prepared] : contents.wanted, now);
+      const wanted = moment.passing ? contents.passed : contents.wanted;
+      pictures.want(prepared.length > 0 ? [...wanted, ...prepared] : wanted, now);
       pictures.take(size, moment);
       if (!device.ready('tile', 'window', 'outline', 'haze', 'scene', 'wanderer', 'beacon')) return false;
 
@@ -165,9 +159,9 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       const seen = { ...around, regions: pictures.show(EFFECTS_PICTURE, now)?.texture ?? blank, sea: pictures.show(SEA_PICTURE, now)?.texture ?? blank };
       record({ camera: [view.east, view.north, 1 / scale], level, pixels: [width, height], time: clock, ratio, scale, alive: still ? 0 : 1 }, within, (pass) => {
         pass('ground', { rests: (draw) => { paintTiles(draw, frame, contents.tiles); }, moves: (draw) => { cutouts.paint(draw, laid, frame); } });
-        pass('maps', { rests: (draw) => { paintWindows(draw, frame, contents.windows); }, moves: (draw) => { cutouts.hold(draw, laid, frame); } });
+        pass('maps', { rests: (draw) => { paintWindows(draw, 'window', frame, contents.windows); }, moves: (draw) => { cutouts.hold(draw, laid, frame); } });
         // Where two outlines meet the plainer one counts.
-        pass('fronts', { rests: (draw) => { paintFronts(draw, frame, contents.fronts); }, moves: (draw) => { cutouts.stand(draw, laid); } });
+        pass('fronts', { rests: (draw) => { paintWindows(draw, 'outline', frame, contents.fronts); }, moves: (draw) => { cutouts.stand(draw, laid); } });
         pass('mist', { moves: (draw) => { draw({ pipeline: 'haze', mesh: whole, numbers: {}, textures: seen }); } });
         pass('canvas', { moves: (draw) => {
           draw({ pipeline: 'scene', mesh: whole, numbers: { ...litBy(frame.look), ...flashesIn(frame.look, clock, still), rush: still ? 0 : rushing(frame) }, textures: seen });

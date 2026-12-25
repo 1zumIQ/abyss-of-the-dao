@@ -33,7 +33,7 @@ export type Device = Readonly<{
  */
 export type Graphics = (canvas: HTMLCanvasElement, life: Lifetime, begin: (device: Device | undefined, life: Lifetime) => void) => void;
 
-/** Colours by rows, four bytes each. */
+/** Colours by rows, four bytes each, or one in a grey picture. */
 export type Pixels = Readonly<{ width: number; height: number; data: Uint8Array }>;
 export type Texture = Readonly<{ release(): void }>;
 /** Lives as long as its device. */

@@ -29,8 +29,8 @@ export const scaleOf = (level: number) => (TILE_PIXELS / TILE_UNITS) * 2 ** leve
 /** The level that has so many pixels per 亿里, whole or between two. */
 export const levelOf = (scale: number) => Math.log2(scale / scaleOf(0));
 
-/** A picture to load. A grey one takes a quarter of the memory. */
-export type Picture = Readonly<{ key: string; url: string; grey?: boolean }>;
+/** A picture to load. A grey one takes a quarter of the memory. One with a `width` may be loaded with fewer pixels across than its file has. */
+export type Picture = Readonly<{ key: string; url: string; grey?: boolean; width?: number }>;
 /** A tile with what it shows beyond its square: its north-west corner and its width, in 亿里. */
 export type Tile = Picture & Readonly<{
   level: number;
@@ -102,13 +102,13 @@ export function unhidden<Shown extends Tile>(tiles: readonly Shown[], [west, sou
  * water runs, and below it on water, the lower the farther from the shore.
  */
 const moving = import.meta.glob<string>('./motion/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
-export const MOTION_WINDOWS = Object.entries(MOTION).map(([id, at]) => ({ key: `motion/${id}`, url: moving[`./motion/${id}.avif`], at })).sort((a, b) => b.at[2] - a.at[2]);
+export const MOTION_WINDOWS = Object.entries(MOTION).map(([id, at]) => ({ key: `motion/${id}`, url: moving[`./motion/${id}.avif`], at, width: 1024 })).sort((a, b) => b.at[2] - a.at[2]);
 
 /** What stands before water, mist and spray, outlined as finely as it is painted: white where it is solid. Only the places have one. */
 const standing = import.meta.glob<string>('./fronts/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
 export const FRONTS = Object.entries(MOTION).flatMap(([id, at]) => {
   const url = standing[`./fronts/${id}.avif`];
-  return url ? [{ key: `fronts/${id}`, url, at, grey: true }] : [];
+  return url ? [{ key: `fronts/${id}`, url, at, grey: true, width: 2048 }] : [];
 });
 
 /** What was cut out of the painting to move by itself, place by place. */

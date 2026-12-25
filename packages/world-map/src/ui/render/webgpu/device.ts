@@ -1,8 +1,7 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import * as Effect from 'effect/Effect';
 import type { Device, Graphics, Mesh, RecordedDraw, Rows, Texture } from '../device';
-import { FRAME, PIPELINES, ROWS, TARGETS, type Pipeline, type Plane, type PlaneName, type RowName, type TargetName } from '../pipelines';
-import { placesOf } from '../recorder';
+import { FRAME_PLACES, lengthOf, PIPELINES, PLACES, ROWS, TARGETS, type Pipeline, type Plane, type PlaneName, type RowName, type TargetName } from '../pipelines';
 import { shadersOf } from '../shaders/source';
 import { copiesOf } from './copies';
 import './globals';
@@ -11,6 +10,7 @@ import { createLevels, type Squares } from './levels';
 import { createMipmaps, levelsOf } from './mipmaps';
 import { createMist } from './mist';
 import { requestGpu } from './request';
+import { createWhenMade } from './when-made';
 
 type Buffer = Readonly<{ stride: number; /** Without one every draw brings its own rows. */ buffer?: GPUBuffer; rows: number }>;
 type Made = Readonly<{ vertices: Buffer; instances?: Buffer }>;
@@ -39,9 +39,8 @@ const BLENDS: Readonly<Record<(typeof PIPELINES)[Pipeline]['blend'], GPUBlendSta
 /** The bind groups of a pipeline: what holds for a whole frame, what it reads pictures from, and the numbers of one draw. */
 const [FRAME_GROUP, TEXTURES_GROUP, NUMBERS_GROUP] = [0, 1, 2];
 const planesOf = (name: TargetName) => Object.entries<Plane>(TARGETS[name].planes);
-const lengthOf = (row: RowName) => ROWS[row].reduce<number>((sum, size) => sum + size, 0);
 /** The most numbers that any draw brings. A bind group shows as many of them to every shader. */
-const LARGEST = Math.max(...Object.values(PIPELINES).map(({ numbers }) => placesOf(numbers).length)) * BYTES;
+const LARGEST = Math.max(...Object.values(PLACES).map(({ length }) => length)) * BYTES;
 
 /** The attributes of a buffer, laid down after those that are there already. */
 function layoutOf(row: RowName, first: number, stepMode: GPUVertexStepMode): GPUVertexBufferLayout {
@@ -73,12 +72,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement, context: GPUCan
   };
   const layoutsOf = (name: Pipeline) => [frameLayout, texturesLayoutOf(PIPELINES[name].textures.length), numbersLayout];
 
-  function whenMade<Made>(made: Promise<Made>, take: (made: Made) => void) {
-    life.await(Effect.promise(() => made), (outcome) => {
-      if (outcome.kind === 'failed') throw outcome.error;
-      take(outcome.value);
-    });
-  }
+  const whenMade = createWhenMade(life);
   // The driver compiles all of them at once and in the background, so that most of it is done when the first pictures have arrived.
   const pipelines = new Map<Pipeline, GPURenderPipeline>();
   for (const [name, { on, blend, vertices, instances }] of Object.entries(PIPELINES) as [Pipeline, (typeof PIPELINES)[Pipeline] & { instances?: RowName }][]) {
@@ -136,7 +130,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement, context: GPUCan
   }
   let [frameGroup, numbersGroup]: (GPUBindGroup | null)[] = [null, null];
   const uploadNumbers = upload(GPUBufferUsage.UNIFORM, (buffer) => {
-    frameGroup = gpu.createBindGroup({ layout: frameLayout, entries: [{ binding: 0, resource: { buffer, size: placesOf(FRAME).length * BYTES } }, { binding: 1, resource: clamped }, { binding: 2, resource: tiled }] });
+    frameGroup = gpu.createBindGroup({ layout: frameLayout, entries: [{ binding: 0, resource: { buffer, size: FRAME_PLACES.length * BYTES } }, { binding: 1, resource: clamped }, { binding: 2, resource: tiled }] });
     numbersGroup = gpu.createBindGroup({ layout: numbersLayout, entries: [{ binding: 0, resource: { buffer, size: LARGEST } }] });
   });
   let areasGroup: GPUBindGroup | undefined;
@@ -211,7 +205,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement, context: GPUCan
         size: [width, height], format: FORMATS[grey ? 'grey' : 'colour'], mipLevelCount: levelsOf(width, height),
         usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
       });
-      if ('data' in source) gpu.queue.writeTexture({ texture: made }, source.data, { bytesPerRow: width * 4 }, [width, height]);
+      if ('data' in source) gpu.queue.writeTexture({ texture: made }, source.data, { bytesPerRow: source.data.byteLength / height }, [width, height]);
       else gpu.queue.copyExternalImageToTexture({ source }, { texture: made, premultipliedAlpha: true }, [width, height]);
       const encoder = gpu.createCommandEncoder({ label: 'levels of a picture' });
       mipmapsOf(made)(encoder);
