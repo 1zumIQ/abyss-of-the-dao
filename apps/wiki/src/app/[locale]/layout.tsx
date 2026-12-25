@@ -2,7 +2,7 @@ import { parseLocale, SUPPORTED_LOCALES, translate } from '@daoyuan/i18n/core';
 import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
-import { AppEntranceBootstrap, AppEntranceOverlay, AppEntranceStylesBootstrap } from '@daoyuan/ui/app-entrance';
+import { AppEntranceBootstrap, AppEntranceOverlay, AppEntranceStyles, AppEntranceStylesBootstrap } from '@daoyuan/ui/app-entrance';
 import { ScrollToTopOnNavigation } from '@daoyuan/ui/scroll-to-top-on-navigation';
 import { ThemeProvider } from '@daoyuan/ui/theme';
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
@@ -85,7 +85,7 @@ export default function RootLayout({
       >
         <body>
           <AppEntranceStylesBootstrap />
-          <style>{process.env.DAOYUAN_APP_ENTRANCE_CSS}</style>
+          <AppEntranceStyles />
           <AppEntranceBootstrap />
           <AppEntranceOverlay
             brand={<>{translate(messages, locale, 'siteBrand')}<em>WIKI</em></>}
