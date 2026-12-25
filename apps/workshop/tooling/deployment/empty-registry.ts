@@ -3,7 +3,7 @@ import { cloudflareAccountIdSchema, type Target } from '@daoyuan/cli/target';
 import { REGISTRY_CURRENT_PATHNAME_V1 } from '@daoyuan/domain/registry/authority';
 import { createDrizzleRegistryPublicationPersistence } from '@daoyuan/registry/server/publication/drizzle-persistence';
 import { classifyRegistryHistory } from '@daoyuan/registry/server/publication/verified-current';
-import { z } from 'zod';
+import * as z from 'zod';
 import { createNodeWorkshopDatabaseSessionFactory, resolveWorkshopNodeDatabaseConnectionConfig } from '../database/node-database';
 import { WORKSHOP_BUCKET_NAMES } from '../storage/bucket-names';
 

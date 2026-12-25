@@ -1,5 +1,5 @@
 import { parseExpressionAt, type Expression, type SpreadElement } from 'acorn';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const sourceBookEntrySchema = z.object({
   id: z.number().int().optional(),

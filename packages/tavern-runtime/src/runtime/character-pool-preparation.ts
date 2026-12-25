@@ -5,7 +5,7 @@ import {
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import { workshopTavernRegexEnabledFromDisabled } from '@daoyuan/domain/tavern';
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 

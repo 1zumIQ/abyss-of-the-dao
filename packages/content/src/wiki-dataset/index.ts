@@ -2,7 +2,7 @@ import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 // Type-only: the Dataset reader's closure stays out of the search runtime.
 import type { CatalogSearchArtifactKind } from '@daoyuan/search/resource';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { characterRecordSchema } from '@daoyuan/content/character/domain/contracts';
 import { managedImageSchema } from '@daoyuan/content/images';

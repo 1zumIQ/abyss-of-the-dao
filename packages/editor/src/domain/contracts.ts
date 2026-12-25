@@ -1,5 +1,5 @@
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { privateResourceErrors } from '@daoyuan/domain/assets';
 import { assetIdSchema, entryIdSchema, stylePathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';

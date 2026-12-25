@@ -1,7 +1,7 @@
 'use client';
 
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /**
  * One opt-in for every app on the origin. The key predates the Wiki reporter

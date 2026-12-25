@@ -2,7 +2,7 @@ import 'server-only';
 
 import { queryLimit, readWorkshopQuery } from '@/app/workshop/_lib/query';
 
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   WORKSHOP_ADMIN_API_NO_STORE_HEADERS,

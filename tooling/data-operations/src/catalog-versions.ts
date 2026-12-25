@@ -24,7 +24,7 @@ import {
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import semver from 'semver';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const reviewedSummariesSchema = z.record(z.string().min(1), z.string());
 

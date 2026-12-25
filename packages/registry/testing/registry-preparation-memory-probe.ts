@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { WorkshopBlobPlatformPort } from '@daoyuan/blob/workshop';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';

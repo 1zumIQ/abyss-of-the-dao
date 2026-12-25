@@ -2,7 +2,7 @@ import type { DatasetFortuneIndex } from '@daoyuan/data/artifacts';
 
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { canonicalIsoTimestampSchema } from '@daoyuan/schema/text';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   publishedVersionSchema,
   catalogRecordIdSchema,

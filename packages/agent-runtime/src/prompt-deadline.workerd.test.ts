@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /**
  * The installed Think's prompt step in workerd, behind `promptWithDeadline`.
@@ -14,7 +14,7 @@ import { z } from 'zod';
  */
 const PROBE_WORKER = `
 import { ThinkWorkflow } from '@cloudflare/think/workflows';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { readRelatedFailures } from '@daoyuan/effect-kit/failure-run';
 import { promptWithDeadline } from './prompt-deadline.ts';

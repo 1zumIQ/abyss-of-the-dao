@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import type { BucketScope } from '@daoyuan/app-manifest/provisions';
 import { TARGET_SITE_ORIGINS, type CloudflareAccountCredentials, type Target } from '@daoyuan/cli/target';
 import { WRANGLER_ISOLATION, WRANGLER_LOG_DIRECTORY } from '@daoyuan/workers-builds/environment';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { WORKSHOP_BUCKET_NAMES } from './bucket-names';
 

@@ -5,7 +5,7 @@ import {
 import { builtinDlcDefinitions, BUNDLE_CORE_VERSION } from '@daoyuan/content/workshop-identity';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
-import { z } from 'zod';
+import * as z from 'zod';
 import { drizzle } from 'drizzle-orm/pglite';
 import { eq, sql } from 'drizzle-orm';
 import {

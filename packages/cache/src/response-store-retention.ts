@@ -5,7 +5,7 @@ import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { CACHE_ROOT, cacheVersionPrefix, classifyPrefixes, DEFAULT_SETTLE_MS, isVersionId, type WorkerVersion } from '@daoyuan/cache/response-store-policy';
 import { deploymentSource } from '@daoyuan/cache/response-store-source';

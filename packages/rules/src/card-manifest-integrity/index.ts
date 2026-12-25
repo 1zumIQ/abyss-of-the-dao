@@ -1,6 +1,6 @@
 import { isWorkshopCharacterPoolCoreVersion } from '@daoyuan/content/versioning/cards';
 import { injectionForCard } from '@daoyuan/content/workshop-identity';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,

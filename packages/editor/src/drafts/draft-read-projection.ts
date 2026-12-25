@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { inArray, sql, type SQL } from 'drizzle-orm';
-import { z } from 'zod';
+import * as z from 'zod';
 import { truncateCodePoints, compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import { authoringDraftDataSchema, type AuthoringDraftData } from '@daoyuan/domain/mod-content/draft';

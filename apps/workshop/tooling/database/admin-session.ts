@@ -1,5 +1,5 @@
 import { Pool, type PoolClient } from 'pg';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { Target } from '@daoyuan/cli/target';
 import { withPostgresPoolClient } from '@daoyuan/database/tooling/workshop/postgres-pool-session';

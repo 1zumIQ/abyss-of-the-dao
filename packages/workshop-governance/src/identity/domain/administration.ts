@@ -2,7 +2,7 @@ import {
   createEnvelopeSchema,
   createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { discordDisplayNameSchema, discordUsernameSchema } from '@daoyuan/auth/contracts';
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';

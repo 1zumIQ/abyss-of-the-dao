@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import { createHash } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
-import { z } from 'zod';
+import * as z from 'zod';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { createOpeningDraft, openingDraftSchema } from '@daoyuan/domain/opening/draft';
 import { OPENING_TEXT_MAX_LENGTH } from '@daoyuan/domain/opening/contracts';

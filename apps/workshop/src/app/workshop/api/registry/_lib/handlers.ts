@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { readWorkshopRouteParameters } from '@/app/workshop/api/_lib/http';
 import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';

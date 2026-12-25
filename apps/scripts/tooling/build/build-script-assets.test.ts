@@ -261,6 +261,10 @@ describe('buildScriptAssets', () => {
       for (const file of [paths.runtimeMinBundle, paths.workshopMinBundle]) {
         expect(outputSources.get(file)!.filter(source => source.includes('/fast-json-patch/')), file).toEqual([]);
       }
+      // Zod's named `z` export keeps every locale; English is the only one its errors use.
+      for (const [file, sources] of outputSources) {
+        expect(sources.filter(source => /\/zod\/v4\/locales\/(?!en\.js$)/u.test(source)), file).toEqual([]);
+      }
       // Terms Widget reaches Tavern only through the host-operations entry,
       // whose closure holds no installation, controller or schema code.
       const tavernRuntimeRoot = path.join(repoRoot, 'packages/tavern-runtime/');

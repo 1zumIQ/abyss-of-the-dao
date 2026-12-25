@@ -17,7 +17,7 @@ import {
 import {
   cardCoreVersionSchema,
 } from '@daoyuan/content/versioning/card-identity';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const registryCardManifestSchemaV1 = cardManifestDataSchemaV1.refine((manifest) => manifest.contentVersion === undefined || manifest.contentVersion === 1, { message: 'Historical Registry Index requires entry-content 1' });
 

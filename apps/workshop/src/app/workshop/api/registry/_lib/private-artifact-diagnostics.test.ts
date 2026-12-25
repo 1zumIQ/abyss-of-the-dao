@@ -1,6 +1,6 @@
 import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 import { runFailurePhase, serializeFailure } from '@daoyuan/monitoring/failure-phase';
 import { MaterializedRegistryReadError } from '@daoyuan/registry/server/materialized/registry-reader';
 

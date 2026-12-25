@@ -2,7 +2,7 @@ import {
   workshopTavernFailureDiagnosticSchemaV8,
   type WorkshopTavernFailureDiagnostic,
 } from '@daoyuan/domain/tavern';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   HOST_FAILURE_OWNER,

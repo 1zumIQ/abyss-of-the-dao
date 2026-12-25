@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 import { formatCliFailure } from '@daoyuan/cli/failure';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const manifestPath = resolve(
   import.meta.dirname,

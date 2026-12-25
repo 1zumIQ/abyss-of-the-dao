@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,

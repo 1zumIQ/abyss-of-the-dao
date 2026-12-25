@@ -7,7 +7,7 @@ import {
 
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { WORKSHOP_DYMOD_SIGNATURE_CONTEXT } from '@daoyuan/domain/dymod/contracts';
 import type { DymodSigningKey } from '@daoyuan/domain/dymod/signing';

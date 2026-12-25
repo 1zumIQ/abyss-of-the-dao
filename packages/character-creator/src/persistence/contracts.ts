@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { OPENING_TEXT_MAX_LENGTH, openingEditableSchema } from '@daoyuan/domain/opening/contracts';
 import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot } from '@daoyuan/rules/opening';
 import { openingDraftSchema } from '@daoyuan/domain/opening/draft';

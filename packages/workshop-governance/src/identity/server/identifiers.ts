@@ -4,7 +4,7 @@ import { createHmac } from 'node:crypto';
 
 import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import { discordSubjectSchema } from '@daoyuan/auth/contracts';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type {
   WorkshopIdentityHmacKey,

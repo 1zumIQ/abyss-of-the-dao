@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import semver from 'semver';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { catalogDataPackageRoot, monorepoRoot } from '@daoyuan/data/paths';
 import { stagedDefinitions, unregisteredVersions } from '@daoyuan/data/testing/staged-definitions';

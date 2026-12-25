@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   WIKI_ENTRY_TEXT_MAX_CODE_POINTS,

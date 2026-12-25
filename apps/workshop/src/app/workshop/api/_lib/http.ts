@@ -3,7 +3,7 @@ import 'server-only';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Result from 'effect/Result';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { contentLengthExceedsLimit, hasIdentityContentEncoding } from '@daoyuan/http/request-body';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';

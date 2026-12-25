@@ -1,6 +1,6 @@
 import semver from 'semver';
 import { requiresExactReplacementOwner } from '@daoyuan/domain/entry-content/facts';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH,
   WORKSHOP_PACKAGE_LOCAL_NAME_PATTERN,

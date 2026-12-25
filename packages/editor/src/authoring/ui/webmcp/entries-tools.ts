@@ -1,6 +1,6 @@
 'use client';
 import { createWebMcpTool, type WebMcpTool } from '@daoyuan/webmcp/registration';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   parseTavernJsonImport,

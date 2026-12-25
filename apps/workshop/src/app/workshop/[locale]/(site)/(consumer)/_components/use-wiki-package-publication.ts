@@ -3,7 +3,7 @@
 import * as Effect from 'effect/Effect';
 import { useMemo } from 'react';
 import useSWR from 'swr';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { useWorkshopWikiVisibility } from '@daoyuan/content/wiki-dataset/visibility';
 import { workshopEntryEmbedPath } from '@daoyuan/content/wiki-dataset/routes';

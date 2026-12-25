@@ -1,7 +1,7 @@
 import { workshopRelationKindSchema } from '@daoyuan/domain/mod-content/primitives';
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import { workshopEntryKey } from '@daoyuan/content/workshop-identity';
-import { z } from 'zod';
+import * as z from 'zod';
 import { CARD_SOURCE_TYPES } from '@daoyuan/domain/card-manifest';
 import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 

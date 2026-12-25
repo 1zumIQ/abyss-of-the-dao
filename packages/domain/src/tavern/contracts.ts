@@ -23,7 +23,7 @@ import {
   encodeCanonicalJsonBytes,
 } from '@daoyuan/schema/canonical-json';
 import { truncateCodePoints } from '@daoyuan/schema/text';
-import { z } from 'zod';
+import * as z from 'zod';
 import { characterInjectionSchema } from '@daoyuan/domain/entry-content/kind-content';
 import { imageSchemaV2 } from '@daoyuan/content/images';
 import { injectionId, installedBuiltinDlcsOn, DAOYUAN_CORE_ID, isBuiltinDlc, isCardOwner, WORKSHOP_PACKAGE_TYPES, workshopEntryKey, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';

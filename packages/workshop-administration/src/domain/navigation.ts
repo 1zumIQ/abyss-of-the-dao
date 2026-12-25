@@ -1,6 +1,6 @@
 import { WORKSHOP_PACKAGE_TYPES } from '@daoyuan/content/workshop-identity';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   hasWorkshopCapability,

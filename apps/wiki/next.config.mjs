@@ -6,7 +6,7 @@ import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import {
   createPublicMetadataDiscoveryHeaderRules,
 } from '#publishing/public-discovery-cache';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 const monorepoRoot = resolve(projectRoot, '../..');

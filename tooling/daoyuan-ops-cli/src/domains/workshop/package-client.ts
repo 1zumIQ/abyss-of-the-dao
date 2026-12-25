@@ -2,7 +2,7 @@ import { failed } from '@daoyuan/cli/operation';
 import type { OperatorClient } from '@daoyuan/cli/operator';
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntityEntryKindSchemaAt } from '@daoyuan/domain/entry-content';
 import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
-import { z } from 'zod';
+import * as z from 'zod';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { envelope } from './client';

@@ -13,7 +13,7 @@ import {
 import {
   createRegistryLosslessCanonicalWireSchema,
 } from '@daoyuan/domain/registry/authority';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { refineNormalizedImageBlobId } from '@daoyuan/domain/normalized-image';
 import { assetIdSchema, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';

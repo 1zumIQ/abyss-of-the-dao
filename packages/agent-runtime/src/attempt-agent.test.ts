@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { AttemptAgent, type AttemptAgentDelivery } from '@daoyuan/agent-runtime/attempt-agent';
 import { AgentBudgetExhaustedError, runAgentConversation, type AgentConversationStep } from '@daoyuan/agent-runtime/conversation';

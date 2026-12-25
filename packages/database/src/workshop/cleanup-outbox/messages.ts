@@ -2,7 +2,7 @@ import 'server-only';
 
 import { workshopCleanupOutboxTopic } from '@daoyuan/database/workshop/schema';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const WorkshopCleanupMessageSchemaVersion = 1 as const;
 

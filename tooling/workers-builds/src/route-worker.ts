@@ -19,7 +19,7 @@ import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { parse as parseDotenv } from 'dotenv';
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { withoutApplicationVariables, WRANGLER_LOG_DIRECTORY, wranglerPublishEnvironment } from '@daoyuan/workers-builds/environment';
 import { assertWorkersBuildNodeRuntime } from '@daoyuan/workers-builds/node-runtime';

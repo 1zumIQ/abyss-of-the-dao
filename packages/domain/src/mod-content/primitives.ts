@@ -1,6 +1,6 @@
 import { workshopNormalizedLabelSchema as labelSchema } from '@daoyuan/domain/dymod/content-text';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   WORKSHOP_DLC_PACKAGE_ID_PATTERN,

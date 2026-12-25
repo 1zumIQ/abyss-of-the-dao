@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const SUPPORTED_LOCALES = ['en', 'zh'] as const;
 export const DEFAULT_LOCALE = 'en' as const;

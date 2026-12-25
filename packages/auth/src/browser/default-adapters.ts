@@ -50,7 +50,7 @@ import {
 } from '@daoyuan/auth/contracts';
 import { readResponseJson } from '@daoyuan/monitoring/request-failure';
 import { observeRequestLifetime } from '@daoyuan/monitoring/request-lifetime';
-import { z } from 'zod';
+import * as z from 'zod';
 import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
 import { fork, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';

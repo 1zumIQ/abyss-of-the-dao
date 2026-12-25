@@ -4,7 +4,7 @@ import {
   type WorkshopEntryMergeResult,
   type WorkshopEntryPatchJson,
 } from '@daoyuan/domain/entry-patch';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { workshopPatchedEntryContentSchema, type PublishedReplacement, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import { effectiveContentFindings } from './kinds/effective';

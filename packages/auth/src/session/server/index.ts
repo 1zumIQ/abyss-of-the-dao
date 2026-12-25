@@ -19,7 +19,7 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { parseCookie } from 'cookie';
 import { EncryptJWT, jwtDecrypt } from 'jose';
-import { z } from 'zod';
+import * as z from 'zod';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';

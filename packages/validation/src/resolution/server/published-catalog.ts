@@ -6,7 +6,7 @@ import {
 } from '@daoyuan/card-data/manifests';
 import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import semver from 'semver';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   trustedCardManifestFromDistribution,

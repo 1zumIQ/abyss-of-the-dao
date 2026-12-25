@@ -5,7 +5,7 @@ import { OpeningRuleError, openingSchemaIssueCode } from '@daoyuan/domain/openin
 import { openingDraftSchema, type OpeningDraft } from '@daoyuan/domain/opening/draft';
 import { OPENING_CREATOR_GREETING, validateOpeningFirstText } from '@daoyuan/domain/opening/contracts';
 import { validateCheckpointedOpeningStart, validateParsedOpeningStart } from '@daoyuan/rules/opening';
-import { z } from 'zod';
+import * as z from 'zod';
 import { validateOpeningRandomState } from '@daoyuan/card-data/opening';
 import {
   OPENING_OWNERSHIP_KEY, OPENING_SETUP_KEY, OPENING_REPLY_KEY, jsonObjectSchema, openingCompletionCodec, openingMessageSchema, openingOwnershipCodec, openingWorldbookReceiptCodec,

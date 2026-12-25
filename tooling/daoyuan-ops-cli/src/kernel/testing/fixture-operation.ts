@@ -4,7 +4,7 @@ import { existsSync, unwatchFile, watchFile } from 'node:fs';
 import * as Effect from 'effect/Effect';
 
 import { blocked } from '@daoyuan/cli/operation';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { defineOperation, defineOperationContract, inCli } from '../operation';
 import { step } from '../step';

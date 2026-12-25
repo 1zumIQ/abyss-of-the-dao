@@ -10,7 +10,7 @@ import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   createWorkshopCatalogManifest,

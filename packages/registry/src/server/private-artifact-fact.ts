@@ -2,7 +2,7 @@ import 'server-only';
 
 import { packageReleaseEnvironmentSchema, type PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import { and, eq } from 'drizzle-orm';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { workshopReleaseArtifactPathname } from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';

@@ -14,7 +14,7 @@ import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const utf8Encoder = new TextEncoder();
 const controlEntryUidSchema = z.number().int().nonnegative().safe();

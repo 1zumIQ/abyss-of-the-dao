@@ -1,7 +1,7 @@
 import 'server-only';
 
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { readInterruption } from '@daoyuan/monitoring/failure-facts';

@@ -60,6 +60,33 @@ const noBarrelImport = {
   },
 };
 
+const noZodNamed = {
+  meta: {
+    type: 'problem',
+    docs: { description: 'Import Zod as a namespace, never its `z` export.' },
+    schema: [],
+    messages: {
+      named: "Import Zod with `import * as z from 'zod'`. esbuild cannot tree-shake the `z` export, so every Scripts bundle and esbuild Worker would ship all Zod locales.",
+    },
+  },
+  create(context) {
+    const check = (node, specifiers, importKind) => {
+      if (moduleSource(node) !== 'zod' || importKind === 'type') return;
+      for (const specifier of specifiers) {
+        const name = specifier.type === 'ImportSpecifier' ? moduleExportName(specifier.imported)
+          : specifier.type === 'ExportSpecifier' ? moduleExportName(specifier.local)
+            : specifier.type === 'ImportDefaultSpecifier' ? 'default' : null;
+        const typeOnly = (specifier.importKind ?? specifier.exportKind) === 'type';
+        if ((name === 'z' || name === 'default') && !typeOnly) context.report({ node: specifier, messageId: 'named' });
+      }
+    };
+    return {
+      ImportDeclaration: (node) => check(node, node.specifiers, node.importKind),
+      ExportNamedDeclaration: (node) => check(node, node.specifiers, node.exportKind),
+    };
+  },
+};
+
 /** The name a property of an object pattern reads, such as `runFork` in `{ runFork: fork }`. */
 function patternKey(property) {
   if (property.type !== 'Property') return null;
@@ -669,6 +696,7 @@ export const effectPlugin = {
   meta: { name: 'daoyuan-effect' },
   rules: {
     'no-barrel-import': noBarrelImport,
+    'no-zod-named': noZodNamed,
     'run-through-kit': runThroughKit,
     'no-patched-time': noPatchedTime,
     'no-raw-timers': noRawTimers,

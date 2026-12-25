@@ -7,7 +7,7 @@ import {
   workshopDymodReleaseAssetPathnameSchema,
   workshopReleaseArtifactPathname,
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES } from '@daoyuan/domain/assets';
 import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';

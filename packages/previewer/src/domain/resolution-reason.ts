@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { resolverNodeIdSchema } from '@daoyuan/domain/card-manifest';
 
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';

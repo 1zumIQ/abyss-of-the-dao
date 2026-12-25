@@ -6,7 +6,7 @@ import { createVerifiedValidationReportCache } from '@daoyuan/editor/authoring/s
 import { workshopValidationCatalog } from '@/platform/validation/catalog';
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 import { readWorkshopQuery } from '@/app/workshop/_lib/query';
-import { z } from 'zod';
+import * as z from 'zod';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';

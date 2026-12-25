@@ -14,7 +14,7 @@ import {
   schemaVersionLabel,
 } from '@daoyuan/schema/versioned-envelope';
 import { canonicalIsoTimestampSchema, compareUtf16CodeUnits } from '@daoyuan/schema/text';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { catalogInputPath } from '@daoyuan/data/paths';
 import {

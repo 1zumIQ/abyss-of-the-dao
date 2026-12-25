@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import semver from 'semver';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { cardSourceNameSchema } from '@daoyuan/content/versioning/card-identity';
 import { cardSourceIdKey, cardSourceLocatorKey, type CardSourceLocator } from '@daoyuan/domain/card-manifest';

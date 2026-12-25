@@ -3,7 +3,7 @@ import 'server-only';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { runPromise } from '@daoyuan/effect-kit/run';
 

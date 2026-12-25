@@ -5,7 +5,7 @@ import { messages } from '../shared-messages';
 
 
 import { useState } from 'react';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { WorkshopRequestReport } from '@daoyuan/workshop-client/data';
 import { WorkshopMutationError, workshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';

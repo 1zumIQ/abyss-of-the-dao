@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { z } from 'zod';
+import * as z from 'zod';
 import { canonicalizeJson, canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import {

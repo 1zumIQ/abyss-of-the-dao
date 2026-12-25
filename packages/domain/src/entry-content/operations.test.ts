@@ -1,6 +1,6 @@
 import { builtinDlcDefinitions } from '@daoyuan/content/workshop-identity';
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {

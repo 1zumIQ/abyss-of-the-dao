@@ -2,7 +2,7 @@ import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const ROUTE_CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/u;
 

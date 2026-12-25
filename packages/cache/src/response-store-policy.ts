@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 // Shared by the operator CLI and the scheduled Response Store Workflow.
 export const CACHE_ROOT = 'runtime-cache/';

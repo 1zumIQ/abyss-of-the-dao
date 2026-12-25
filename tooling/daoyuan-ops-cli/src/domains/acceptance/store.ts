@@ -7,7 +7,7 @@ import * as Schedule from 'effect/Schedule';
 
 import { blocked, failed } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
-import { z } from 'zod';
+import * as z from 'zod';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { writeJsonAtomically } from '../../kernel/run-directory';

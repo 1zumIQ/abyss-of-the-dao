@@ -1,5 +1,5 @@
 import { httpsOriginSchema, targetSchema } from '@daoyuan/cli/target';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /** The variables every Wiki deployment build compiles, hosted or from an operator's file. */
 export const wikiBuildVariables = {

@@ -3,7 +3,7 @@ import 'server-only';
 import { tool } from 'ai';
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   Think,

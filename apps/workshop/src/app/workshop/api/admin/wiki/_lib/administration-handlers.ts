@@ -2,7 +2,7 @@ import 'server-only';
 
 import { parseWikiQueueQuery, parseWikiRunsQuery } from '@/app/workshop/_lib/wiki-query';
 
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { workshopEntryId } from '@daoyuan/content/workshop-identity';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { wikiEntryKindSchema } from '@daoyuan/content/wiki-dataset/identity';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';

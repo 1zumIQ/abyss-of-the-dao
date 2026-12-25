@@ -48,6 +48,7 @@
     "typescript/triple-slash-reference": "error",
     "daoyuan-boundaries/path-imports": "error",
     "daoyuan-effect/no-barrel-import": "error",
+    "daoyuan-effect/no-zod-named": "error",
     "daoyuan-effect/no-patched-time": "error"
   },
   "overrides": [

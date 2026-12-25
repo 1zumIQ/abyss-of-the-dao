@@ -4,7 +4,7 @@ import { workshopEntryLabelSchema, workshopNormalizedLabelSchema } from '@daoyua
 import {
   workshopModalAssetCodecV4,
 } from '@daoyuan/domain/modal-asset';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { normalizedTextSchema, codeUnitCut, compareBinaryText } from '@daoyuan/schema/text';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';

@@ -10,7 +10,7 @@ import {
 import { assertStrictJson } from '@daoyuan/schema/canonical-json';
 import { blobIdSchema, packageVersionSchema } from '@daoyuan/domain/mod-content/primitives';
 import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /** The fixed root owns the card entries outside its built-in DLCs. */
 export { DAOYUAN_CORE_ID };

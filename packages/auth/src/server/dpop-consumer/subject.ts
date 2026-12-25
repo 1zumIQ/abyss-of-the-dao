@@ -4,7 +4,7 @@ import { createHmac } from 'node:crypto';
 
 import type { AuthEnvironment } from '@daoyuan/auth/session/config';
 import { runtimeEnvironmentSchema } from '@daoyuan/schema/runtime-environment';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const consumerSubjectSourceSchema = z.string().min(1).max(512);
 const consumerSubjectKeySchema = z.instanceof(Uint8Array).refine(

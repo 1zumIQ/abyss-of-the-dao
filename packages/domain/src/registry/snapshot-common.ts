@@ -18,7 +18,7 @@ import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   workshopTavernArtifactIdentitySchemaV1,
 } from '@daoyuan/domain/tavern';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   workshopNormalizedImageByteLengthSchema,

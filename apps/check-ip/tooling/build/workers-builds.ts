@@ -8,7 +8,7 @@ import { assertWorkersBuildArtifact, workersDeployArguments } from '@daoyuan/wor
 import { workersBuildEnvironment, wranglerPublishEnvironment } from '@daoyuan/workers-builds/environment';
 import { assertWorkersBuildNodeRuntime } from '@daoyuan/workers-builds/node-runtime';
 import { readWranglerWorkerNames } from '@daoyuan/workers-builds/wrangler-source';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
 const monorepoRoot = resolve(projectRoot, '../..');

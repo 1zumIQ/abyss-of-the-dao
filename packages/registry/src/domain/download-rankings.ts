@@ -1,5 +1,5 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { registrySha256Schema } from '@daoyuan/domain/registry/authority';

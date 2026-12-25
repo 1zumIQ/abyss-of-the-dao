@@ -4,7 +4,7 @@ import {
   workshopDymodEntryDocumentPathSchemaAt,
 } from '@daoyuan/domain/dymod/contracts';
 import { stylePathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const DymodArchiveBuildProfileSchemaVersionV1 = 1 as const;
 const DymodArchiveBuildProfileSchemaVersionV2 = 2 as const;

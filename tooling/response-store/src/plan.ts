@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 
 import { formatJsonArtifact } from '@daoyuan/cli/operation';
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 

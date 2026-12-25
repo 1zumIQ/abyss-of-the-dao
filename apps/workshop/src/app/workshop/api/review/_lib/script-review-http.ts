@@ -7,7 +7,7 @@ import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/bro
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   WORKSHOP_API_NO_STORE_HEADERS,

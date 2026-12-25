@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { AGENT_TURN_UNRECOVERED_MESSAGE, type AgentDuration } from '@daoyuan/agent-runtime/model-retry';
 import * as Effect from 'effect/Effect';

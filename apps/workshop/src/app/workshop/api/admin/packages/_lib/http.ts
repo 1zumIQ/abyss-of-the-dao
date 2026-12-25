@@ -29,7 +29,7 @@ import type {
   WorkshopCallerLockedRequestIdentity,
   WorkshopRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   workshopBrowserJsonResponse,
   workshopValidatedBrowserJsonResponse,

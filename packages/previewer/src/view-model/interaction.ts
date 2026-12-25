@@ -1,6 +1,6 @@
 import { isBuiltinDlc } from '@daoyuan/content/workshop-identity';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
-import { z } from 'zod';
+import * as z from 'zod';
 import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 import { workshopContentNameSchema, workshopContentTextSchema } from '@daoyuan/domain/dymod/content-text';
 import {

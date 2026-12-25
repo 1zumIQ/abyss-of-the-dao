@@ -1,5 +1,5 @@
 import { formatJsonPointer } from '@daoyuan/schema/json-pointer';
-import { z } from 'zod';
+import * as z from 'zod';
 import { isWellFormedUnicode } from '@daoyuan/schema/text';
 import { runRulesetSync } from '@daoyuan/rule-engine/engine';
 

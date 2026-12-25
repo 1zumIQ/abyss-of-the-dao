@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 
 import { parse } from 'dotenv';
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 

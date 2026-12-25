@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { test, expect, type Page } from '@playwright/test';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { WorkshopTavernObservedRegexV1 } from '@daoyuan/domain/tavern';
 import { expectPreviewApplied, loadNativeFixture, post, verifyNativeFixture, type NativeFixture } from './install-fixture';
 import { creatorMatches, installFixtureSchema } from '../testing/install-input';

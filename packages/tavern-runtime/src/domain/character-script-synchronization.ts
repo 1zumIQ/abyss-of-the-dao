@@ -1,5 +1,5 @@
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /**
  * Ways the Tavern Helper scripts SillyTavern loaded for the current card can

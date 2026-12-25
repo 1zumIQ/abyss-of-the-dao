@@ -2,7 +2,7 @@ import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const MIGRATION_MARKER_SCHEMA_VERSION = 1 as const;
 

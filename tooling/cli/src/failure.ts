@@ -5,7 +5,7 @@ import { readFailureKind } from '@daoyuan/effect-kit/failure-run';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { readFailureIdHeader, readRayIdHeader } from '@daoyuan/monitoring/failure-reference';
 import { redactUrlQueries } from '@daoyuan/monitoring/redaction';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const MAX_CHILDREN = 10;
 const MAX_ISSUES = 10;

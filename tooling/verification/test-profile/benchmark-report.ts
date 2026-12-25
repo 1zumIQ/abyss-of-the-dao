@@ -1,5 +1,5 @@
 import { availableParallelism, cpus, loadavg, totalmem } from 'node:os';
-import { z } from 'zod';
+import * as z from 'zod';
 
 // A run must contain every interaction, even when none of them produced a long task.
 const suites = {

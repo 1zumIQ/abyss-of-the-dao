@@ -17,7 +17,7 @@ import {
 import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { runtimeEnvironmentSchema } from '@daoyuan/schema/runtime-environment';
 import { jwtVerify, type JWTVerifyResult } from 'jose';
-import { z } from 'zod';
+import * as z from 'zod';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import type { DpopConsumerClockPort } from './ports';

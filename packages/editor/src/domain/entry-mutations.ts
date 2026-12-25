@@ -1,5 +1,5 @@
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   projectDraftEntryPlatformIdentity,

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { getOpeningCardIdentity } from '@daoyuan/card-data/opening';
 import { OPENING_CREATOR_GREETING } from '@daoyuan/domain/opening/contracts';
 import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';

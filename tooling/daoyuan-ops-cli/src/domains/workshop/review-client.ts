@@ -2,7 +2,7 @@ import type { OperatorClient } from '@daoyuan/cli/operator';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { encodeCanonicalCursor } from '@daoyuan/schema/canonical-cursor';
 import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
-import { z } from 'zod';
+import * as z from 'zod';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { envelope } from './client';

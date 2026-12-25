@@ -10,7 +10,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { publicP256JwkSchema } from '@daoyuan/auth/contracts';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   createFallbackDpopKeyMaterial,

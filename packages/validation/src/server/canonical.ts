@@ -2,7 +2,7 @@ import 'server-only';
 
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { sql, type SQL } from 'drizzle-orm';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES,

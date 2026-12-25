@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 type ZodIssueLeaf = z.core.$ZodIssue & { path: PropertyKey[] };
 

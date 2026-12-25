@@ -10,7 +10,7 @@ import {
 import { WORKSHOP_UUID_V7_SOURCE } from '@daoyuan/content/workshop-identity';
 import { sha256Schema } from '@daoyuan/domain/mod-content/primitives';
 import { REGISTRY_CURRENT_PATHNAME_V1 } from '@daoyuan/domain/registry/authority';
-import { z } from 'zod';
+import * as z from 'zod';
 
 declare const serverOwnedBlobPathnameBrand: unique symbol;
 

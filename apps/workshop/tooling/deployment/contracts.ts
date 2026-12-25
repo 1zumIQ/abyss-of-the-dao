@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 
 import type { runCommand } from '@daoyuan/cli/command';
 import { targetSchema, type Target } from '@daoyuan/cli/target';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /** Cloudflare is Workshop's only platform; the explicit argument stays fail-closed. */
 const workshopPlatformProviderSchema = z.enum(['cloudflare']);

@@ -3,7 +3,7 @@ import 'server-only';
 import { DurableObject } from 'cloudflare:workers';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';

@@ -4,7 +4,7 @@ import { hasBearerSecret } from '@daoyuan/crypto/secret';
 import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import { workshopProfileIdSchema } from '@daoyuan/workshop-governance/identity/domain';
 import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
-import { z } from 'zod';
+import * as z from 'zod';
 
 type WorkshopOperatorEnvironment = Readonly<Record<string, string | undefined>>;
 

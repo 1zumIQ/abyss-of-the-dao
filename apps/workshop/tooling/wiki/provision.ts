@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { blocked, failed } from '@daoyuan/cli/operation';
 import type { Target } from '@daoyuan/cli/target';

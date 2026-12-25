@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';

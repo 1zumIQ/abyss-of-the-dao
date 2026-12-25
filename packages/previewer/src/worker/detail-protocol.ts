@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { actionIdSchema as requestIdSchema, sessionRevisionSchema } from '@daoyuan/previewer/domain/proposal';
 
 import {

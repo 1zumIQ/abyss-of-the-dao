@@ -1,7 +1,7 @@
 import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { characterScriptSynchronizationSchema, workshopTavernCharacterIdSchema } from '../domain';
 import { isHostRecord } from '../host-operations/values';

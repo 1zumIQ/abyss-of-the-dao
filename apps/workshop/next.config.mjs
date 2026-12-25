@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { transformSync } from 'esbuild';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { readCanonicalHttpsOrigin, readRegistryBuildTrustRoot } from './registry-build-trust-root.mjs';
 

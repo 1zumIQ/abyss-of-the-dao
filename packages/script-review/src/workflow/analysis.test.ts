@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { ScriptReviewToolStage } from '@daoyuan/script-review/domain/attempt';
 import {

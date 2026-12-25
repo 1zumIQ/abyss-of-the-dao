@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { regexPlacementSchemaV1, type RegexPlacementV1 } from '@daoyuan/domain/entry-content/kind-content';
 import {
   workshopContentKeywordsSchema,

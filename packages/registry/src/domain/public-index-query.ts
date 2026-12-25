@@ -2,7 +2,7 @@ import { cardDlcs, type WorkshopPackageType } from '@daoyuan/content/workshop-id
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import * as Effect from 'effect/Effect';
 import semver from 'semver';
-import { z } from 'zod';
+import * as z from 'zod';
 import { compareSearchRank } from '@daoyuan/search/ranking';
 import { createSubstringSearchProvider } from '@daoyuan/search/substring';
 import {

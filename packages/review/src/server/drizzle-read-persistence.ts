@@ -77,7 +77,7 @@ import {
 } from 'drizzle-orm';
 import { alias, type SelectedFields } from 'drizzle-orm/pg-core';
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import { hashPersistedReviewEnvelope } from './canonical';

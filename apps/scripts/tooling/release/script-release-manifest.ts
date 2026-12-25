@@ -11,7 +11,7 @@ import {
 } from '@daoyuan/content/versioning';
 import { termIndexCodec, termIndexDataSchema, type TermIndex } from '@daoyuan/content/terms/index';
 import type { Target } from '@daoyuan/cli/target';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION = 6 as const;
 export const SCRIPT_CHANNELS = ['prod', 'preview'] as const;

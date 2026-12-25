@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { z } from 'zod';
+import * as z from 'zod';
 import { daoyuanWikiLegalVersionSchema, type DaoyuanWikiLegalVersion } from '@daoyuan/auth/contracts';
 
 import { sessionTokenSchema } from '@daoyuan/auth/session/server';

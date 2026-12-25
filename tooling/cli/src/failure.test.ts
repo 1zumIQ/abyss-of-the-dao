@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import * as Effect from 'effect/Effect';
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { cliDefectStack, formatCliFailure, safeFailureCode } from './failure';
 

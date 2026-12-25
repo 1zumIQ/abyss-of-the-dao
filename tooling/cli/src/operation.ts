@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 /**
  * What every `daoyuan` capability reports, and the context it runs with. The

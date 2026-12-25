@@ -1,5 +1,5 @@
 import { isWellFormedUnicode } from '@daoyuan/schema/text';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export {
   AUTH_BROWSER_SCHEMA_VERSION,

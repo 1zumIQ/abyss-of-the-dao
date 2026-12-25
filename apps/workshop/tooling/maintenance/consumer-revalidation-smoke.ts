@@ -6,7 +6,7 @@ import type {
   RegistryMetadataQueueMessageDataV1,
 } from '@daoyuan/registry/domain/metadata-queue-message';
 import { parseHttpsOrigin } from '@daoyuan/schema/origin';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   prepareWorkshopRegistryDeploymentHook,

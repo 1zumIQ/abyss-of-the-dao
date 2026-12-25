@@ -2,7 +2,7 @@ import { translate } from '@daoyuan/i18n/core';
 import { WORKSHOP_RAW_IMAGE_MAX_BYTES } from '@daoyuan/domain/assets';
 import { messages } from './messages';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';

@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { z } from 'zod';
+import * as z from 'zod';
 import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { deriveRegisteredCardSourceOriginals } from '@daoyuan/card-data/source-originals';
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { workshopTavernProtocolTokenSchema } from './discovery';
 import { WORKSHOP_TAVERN_READ_LIMITS } from './read-limits';
 

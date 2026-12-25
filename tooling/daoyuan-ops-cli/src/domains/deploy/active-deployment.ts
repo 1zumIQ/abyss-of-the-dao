@@ -1,7 +1,7 @@
 import { CLOUDFLARE_API_URL, describeCloudflareRejection, readCloudflareEnvelope } from '@daoyuan/cli/cloudflare-api';
 import { blocked, failed } from '@daoyuan/cli/operation';
 import type { CloudflareAccountCredentials } from '@daoyuan/cli/target';
-import { z } from 'zod';
+import * as z from 'zod';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 

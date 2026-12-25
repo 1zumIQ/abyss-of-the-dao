@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 const DymodContentCompilerProfileSchemaVersion = 1 as const;
 

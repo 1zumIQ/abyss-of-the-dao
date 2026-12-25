@@ -9,7 +9,7 @@ import type {
 import {
   indexWorkshopTavernMarkers,
 } from '@daoyuan/rules/tavern-apply';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { entryIdSchema, packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';

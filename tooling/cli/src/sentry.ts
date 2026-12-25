@@ -4,7 +4,7 @@ import { dirname, join, relative } from 'node:path';
 
 import * as Effect from 'effect/Effect';
 import { getPath } from 'sentry';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { awaitCommand } from '@daoyuan/cli/command';
 import { readOptionalEnvironmentFile, type Target } from '@daoyuan/cli/target';

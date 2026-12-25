@@ -7,7 +7,7 @@ import type {
   RegistryAvailablePackageV6,
 } from '@daoyuan/domain/registry/snapshot';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
-import { z } from 'zod';
+import * as z from 'zod';
 import * as Effect from 'effect/Effect';
 import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { runPromise } from '@daoyuan/effect-kit/run';

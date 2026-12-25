@@ -3,7 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { build } from 'esbuild';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { z } from 'zod';
+import * as z from 'zod';
 
 type Bindings = { primary: string | null; additional: string[] };
 type Owner = {

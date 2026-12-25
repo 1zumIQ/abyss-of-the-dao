@@ -1,7 +1,7 @@
 import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
 import { entryIdSchema, packageVersionSchema } from '@daoyuan/domain/mod-content/primitives';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { defineOperationContract, inCli, inProvision } from '../../kernel/operation';
 import { WORKSHOP_VALIDATION_WAIT_MS, workshopDraftFlag } from '../workshop/contract';

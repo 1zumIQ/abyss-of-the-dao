@@ -1,7 +1,7 @@
 import { zodIssue, zodIssuesThrownBy } from '../../testing/zod-issues';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   decodeRegistryIndexWire,

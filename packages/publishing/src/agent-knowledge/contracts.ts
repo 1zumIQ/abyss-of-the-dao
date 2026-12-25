@@ -10,7 +10,7 @@ import {
   createCurrentVersionedEnvelopeCodec,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { isAgentKnowledgeCanonicalPath } from './paths';
 

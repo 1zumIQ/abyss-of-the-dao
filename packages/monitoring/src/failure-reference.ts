@@ -1,5 +1,5 @@
 import { PLACEHOLDER_FAILURE_ID, RAY_ID, RENDER_DIGEST } from '@daoyuan/monitoring/failure-facts';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /**
  * The one failure reference every DaoYuan runtime shares: the same ID in the

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { worldbookCardPosition, worldbookTriggerSchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 import {
   workshopContentKeywordsSchema,

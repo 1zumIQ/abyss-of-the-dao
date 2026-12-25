@@ -20,7 +20,7 @@ import {
 import {
   workshopTavernRegexSchemaV1,
 } from '@daoyuan/domain/tavern';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   CARD_MANIFEST_CURRENT_SCHEMA_VERSION,

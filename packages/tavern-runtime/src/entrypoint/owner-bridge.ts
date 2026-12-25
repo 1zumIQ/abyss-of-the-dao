@@ -11,7 +11,7 @@ import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { digestSha256Hex, digestSha256HexSync } from '@daoyuan/crypto/sha256';
 import { canonicalJsonEquals, encodeCanonicalJsonBytes } from '@daoyuan/schema/canonical-json';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   sameHostValue,
   WORKSHOP_TAVERN_MAINTENANCE_LIMITS,

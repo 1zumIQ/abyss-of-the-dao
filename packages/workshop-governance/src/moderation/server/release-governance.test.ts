@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 

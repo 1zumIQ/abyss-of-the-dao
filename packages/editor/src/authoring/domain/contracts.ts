@@ -17,7 +17,7 @@ import {
   type WorkshopDraftLocator,
 } from '@daoyuan/editor/domain/contracts';
 import { createCurrentVersionedEnvelopeCodec, createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const workshopPackageRecordIdSchema = z.uuidv7();
 export const workshopWorkItemIdSchema = z.uuidv7();

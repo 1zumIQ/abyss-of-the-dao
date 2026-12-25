@@ -1,5 +1,5 @@
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { workshopTavernProtocolTokenSchema } from './discovery';
 

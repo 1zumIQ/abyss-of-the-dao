@@ -1,7 +1,7 @@
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   scriptReviewAttemptStatusSchema,

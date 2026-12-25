@@ -4,7 +4,7 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import type { RuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
 import { canonicalIsoTimestampSchema } from '@daoyuan/schema/text';
-import { z } from 'zod';
+import * as z from 'zod';
 import { daoyuanWikiLegalVersionSchema } from './legal';
 
 export const DPOP_CONSUMER_SCHEMA_VERSION = 2 as const;

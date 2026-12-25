@@ -2,7 +2,7 @@ import { CLOUDFLARE_API_URL, readCloudflareEnvelope } from '@daoyuan/cli/cloudfl
 import type { CloudflareAccountCredentials, Target } from '@daoyuan/cli/target';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   planScriptReviewArtifactsLifecycle,

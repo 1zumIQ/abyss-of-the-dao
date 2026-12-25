@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { z } from 'zod';
+import * as z from 'zod';
 import { boundDpopAttemptCodec, dpopCompactJwtSchema, type BoundDpopAttemptEnvelope } from '@daoyuan/auth/contracts';
 
 import { attemptSecretDigestSchema } from '../attempt-secret';

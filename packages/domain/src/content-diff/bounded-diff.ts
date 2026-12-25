@@ -1,5 +1,5 @@
 import { JSON_POINTER_PATTERN } from '@daoyuan/schema/json-pointer';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   assetIdSchema,

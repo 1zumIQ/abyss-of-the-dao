@@ -27,7 +27,7 @@ import {
   type DownlevelVersion,
 } from '@daoyuan/schema/versioned-envelope';
 import semver from 'semver';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   dlcPackageSchemaV1,

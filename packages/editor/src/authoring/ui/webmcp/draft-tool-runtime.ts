@@ -7,7 +7,7 @@ import {
   WikiAgentKnowledgeClientError,
 } from '@daoyuan/publishing/agent-knowledge/client';
 import type { WebMcpExecutionOptions } from '@daoyuan/webmcp/registration';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   workshopAuthoringEntrySummarySchema,

@@ -13,7 +13,7 @@ import { WORKSHOP_ENTITY_ENTRY_KINDS } from '@daoyuan/domain/entry-content/facts
 import { compareUtf16CodeUnits as compareText } from '@daoyuan/schema/text';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { parseHttpOrigin } from '@daoyuan/schema/origin';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const WORKSHOP_ENTRY_INDEX_SCHEMA_VERSION = 1 as const;
 

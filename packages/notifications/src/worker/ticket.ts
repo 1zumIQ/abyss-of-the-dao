@@ -2,7 +2,7 @@ import 'server-only';
 
 import * as Effect from 'effect/Effect';
 import { EncryptJWT, jwtDecrypt } from 'jose';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { declareTokenRejection } from '@daoyuan/auth/session/server';
 import { portStep } from '@daoyuan/effect-kit/ports';

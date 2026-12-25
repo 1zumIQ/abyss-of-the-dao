@@ -5,7 +5,7 @@ import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import semver from 'semver';
 import { v7 as uuidV7 } from 'uuid';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import {

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { agentSdkRevisionSchema } from '@daoyuan/agent-runtime/sdk';
 

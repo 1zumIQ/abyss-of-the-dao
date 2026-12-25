@@ -4,7 +4,7 @@ import { diagnosticsMessages, diagnosticsUploadMessages } from '@daoyuan/ui/mess
 import { DraftMutationRequestError } from '../failures';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
 import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';

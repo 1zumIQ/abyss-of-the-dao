@@ -10,7 +10,7 @@ import type { WorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/re
 import { reviewDiffDataTransportSchemaV2 } from '@daoyuan/domain/content-diff';
 import { validationFindingSchemaV1 } from '@daoyuan/rules/findings';
 import { v7 as uuidV7 } from 'uuid';
-import { z } from 'zod';
+import * as z from 'zod';
 import * as Effect from 'effect/Effect';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 

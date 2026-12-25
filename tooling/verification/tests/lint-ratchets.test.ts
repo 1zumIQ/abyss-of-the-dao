@@ -47,6 +47,21 @@ tester.run('no-barrel-import', native(effectRules['no-barrel-import']), {
   ],
 });
 
+tester.run('no-zod-named', native(effectRules['no-zod-named']), {
+  valid: [
+    "import * as z from 'zod';",
+    "import type { z } from 'zod';",
+    "import { ZodError } from 'zod';",
+    "import { z } from './zod';",
+  ],
+  invalid: [
+    { code: "import { z } from 'zod';", errors: [{ messageId: 'named' }] },
+    { code: "import { z as schema, ZodError } from 'zod';", errors: [{ messageId: 'named' }] },
+    { code: "import z from 'zod';", errors: [{ messageId: 'named' }] },
+    { code: "export { z } from 'zod';", errors: [{ messageId: 'named' }] },
+  ],
+});
+
 tester.run('run-through-kit', native(effectRules['run-through-kit']), {
   valid: [
     "import { runPromise } from '@daoyuan/effect-kit/run';\nawait runPromise(work);",

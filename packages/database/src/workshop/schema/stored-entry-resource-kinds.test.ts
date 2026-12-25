@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { WORKSHOP_STORED_ENTRY_RESOURCE_KINDS, workshopPrivateResourceKind } from './enums';
 

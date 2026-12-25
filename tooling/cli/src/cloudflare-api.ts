@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { failureReferences } from '@daoyuan/cli/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';

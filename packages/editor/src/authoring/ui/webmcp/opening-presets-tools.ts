@@ -3,7 +3,7 @@ import { workshopEntryId } from '@daoyuan/content/workshop-identity';
 import { openingPresetContentSchema, OPENING_PRESETS_PER_PACKAGE } from '@daoyuan/domain/opening/contracts';
 import { createWebMcpTool, type WebMcpTool } from '@daoyuan/webmcp/registration';
 import { v7 as uuidV7 } from 'uuid';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import * as Effect from 'effect/Effect';

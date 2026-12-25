@@ -9,7 +9,7 @@ import type {
 } from '@daoyuan/workshop-governance/identity/server/operator-profile';
 import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { WorkshopRequestAdmission } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import { WORKSHOP_ADMIN_API_NO_STORE_HEADERS } from '@/app/workshop/api/_lib/http';

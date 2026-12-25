@@ -2,7 +2,7 @@ import {
   createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { normalizedTextSchema } from '@daoyuan/schema/text';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';

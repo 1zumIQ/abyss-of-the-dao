@@ -1,5 +1,5 @@
 'use client';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { draftReplacementEntry, evaluateDraftReplacement } from '@daoyuan/editor/domain/entry-replacements';
 import type { ReplacementOriginal } from '@daoyuan/domain/submission/content';

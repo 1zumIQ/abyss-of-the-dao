@@ -1,7 +1,7 @@
 import { writeSync } from 'node:fs';
 
 import { redactCliText } from '@daoyuan/cli/failure';
-import { z } from 'zod';
+import * as z from 'zod';
 import { operationStatusSchema, type OperationStatus, type StepRecord } from '@daoyuan/cli/operation';
 
 // Progress files and child runs read this subset. Older results can omit the duration.

@@ -28,7 +28,7 @@ import {
   readTavernHelperCharacterScriptCollectionV1,
 } from '@daoyuan/domain/tavern/helper-script';
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import { parseJsonObjectMember } from '@daoyuan/schema/json-member';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';

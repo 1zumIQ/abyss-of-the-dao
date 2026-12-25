@@ -36,7 +36,7 @@ import {
   parseWorkshopJson,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   requirePrimaryAdministrationSession,
 } from '@daoyuan/workshop-administration/server/access-policy';

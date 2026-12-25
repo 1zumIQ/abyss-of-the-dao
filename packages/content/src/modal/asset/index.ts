@@ -6,7 +6,7 @@ import {
 import {
   createCurrentVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /** Current-only asset version shared by Wiki static files and Workshop RSC projections. */
 export const MODAL_ASSET_SCHEMA_VERSION = 4 as const;

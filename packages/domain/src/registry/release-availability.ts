@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 /** Whether a published release can still be selected. A yanked one stays listed under its exact version. */
 export const registryReleaseAvailabilitySchemaV1 = z.enum([

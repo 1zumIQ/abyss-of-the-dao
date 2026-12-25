@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 /**
  * Public author avatars deliberately expose the Discord account ID in the URL.

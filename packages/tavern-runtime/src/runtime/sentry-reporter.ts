@@ -19,7 +19,7 @@ import {
   type WorkshopFailureReporterBridge,
 } from '../host-operations/failure-channel';
 import type { WorkshopTavernRuntimeRegistration } from './contracts';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { readTavernWorkload, type TavernWorkloadFocus } from './host-workload';
 

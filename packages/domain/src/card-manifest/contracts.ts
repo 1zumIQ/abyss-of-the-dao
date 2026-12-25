@@ -25,7 +25,7 @@ import {
   workshopCharacterPoolFindRegex,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import semver from 'semver';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   createKnownDependencyGraph,

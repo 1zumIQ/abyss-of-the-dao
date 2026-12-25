@@ -2,7 +2,7 @@ import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import { discordPublicDisplayNameSchema } from '@daoyuan/auth/contracts';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES = 16 * 1024 * 1024;
 

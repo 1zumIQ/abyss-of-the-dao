@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES,

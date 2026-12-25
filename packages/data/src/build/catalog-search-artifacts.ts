@@ -27,7 +27,7 @@ import {
   clearCustomDict,
   customPinyin,
 } from 'pinyin-pro';
-import { z } from 'zod';
+import * as z from 'zod';
 import * as Effect from 'effect/Effect';
 
 const pinyinDictionarySchema = z.strictObject({

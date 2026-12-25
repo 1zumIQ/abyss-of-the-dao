@@ -10,7 +10,7 @@ import {
   planCardEntryGroupSwitches,
   type CardEntryGroupMemberState,
 } from '@daoyuan/domain/card-manifest';
-import { z } from 'zod';
+import * as z from 'zod';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import {

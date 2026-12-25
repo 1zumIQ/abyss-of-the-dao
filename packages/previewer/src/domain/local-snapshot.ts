@@ -18,7 +18,7 @@ import {
   type WorkshopTavernObservedScriptV1,
   type TavernHelperUnusableScriptV1,
 } from '@daoyuan/domain/tavern/helper-script';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   decodeBoundedLocalJsonBytes,

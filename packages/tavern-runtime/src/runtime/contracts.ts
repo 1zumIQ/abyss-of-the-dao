@@ -1,6 +1,6 @@
 import type { WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
 import { parseHttpOrigin } from '@daoyuan/schema/origin';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { brandWorkshopTavernFailure } from '../host-operations/errors';
 import type { WorkshopCharacters } from './content';

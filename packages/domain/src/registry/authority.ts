@@ -1,7 +1,7 @@
 import { canonicalHttpsUrl } from '@daoyuan/domain/assets/object-url';
 import { canonicalBase64UrlBytesSchema } from '@daoyuan/schema/base64';
 import { canonicalJsonByteLength, canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const RegistrySnapshotDescriptorSchemaVersion = 1 as const;
 export const REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT =

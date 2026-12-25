@@ -1,5 +1,5 @@
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import { z } from 'zod';
+import * as z from 'zod';
 import { CreatorError, type CreatorMessageKey } from '../i18n';
 import { openingChatDraftCodec, type OpeningChatDraft, type OpeningTarget } from './contracts';
 

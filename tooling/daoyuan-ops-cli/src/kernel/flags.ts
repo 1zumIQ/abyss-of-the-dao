@@ -1,5 +1,5 @@
 import type { OperationReference } from '@daoyuan/cli/operation';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { OperationContract } from './operation';
 import type { CommandRegistry } from './registry';

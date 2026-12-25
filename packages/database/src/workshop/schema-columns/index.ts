@@ -6,7 +6,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { is, sql } from 'drizzle-orm';
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import * as schema from '@daoyuan/database/workshop/schema';

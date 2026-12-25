@@ -5,7 +5,7 @@ import {
   workshopTavernSnapshotSchemaV4,
 } from '@daoyuan/domain/tavern';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   localSnapshotDecodeErrorCodes,
   workshopPreviewFailureStageCodes,

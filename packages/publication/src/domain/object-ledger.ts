@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { normalizedPrivateImageMetadataSchemaV1, type NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 import {

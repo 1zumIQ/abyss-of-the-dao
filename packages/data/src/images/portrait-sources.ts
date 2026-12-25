@@ -7,7 +7,7 @@ import {
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 import { usageKey } from '@daoyuan/data/image-manifest';
 import validator from 'validator';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { decodeSourceRegexScripts, readSourceLiteral } from '@daoyuan/data/source-json';
 import { normalizeInlineText, type ImageDiscovery } from '@daoyuan/data/extraction-config';

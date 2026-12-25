@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 
 import { build } from 'esbuild';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 let directory: string;
 let entrypoint: string;

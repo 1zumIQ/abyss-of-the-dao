@@ -1,6 +1,6 @@
 import { classifyWorkshopSemverRange } from '@daoyuan/domain/mod-content/semver-policy';
 import { canonicalBase64UrlBytesSchema } from '@daoyuan/schema/base64';
-import { z } from 'zod';
+import * as z from 'zod';
 import { WORKSHOP_RELEASE_ENTRY_ID_SOURCE, CARD_COMPONENT_ID_PATTERN } from '@daoyuan/content/workshop-identity';
 import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts';
 import {
