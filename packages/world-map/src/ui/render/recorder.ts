@@ -1,3 +1,4 @@
+import { clamp } from '../math';
 import type { Device, Mesh, RecordedDraw, RecordedPass, Texture } from './device';
 import { FRAME_PLACES, lengthOf, PIPELINES, PLACES, type FRAME, type Numbers, type Pipeline, type Places, type Reads, type TargetName, type Values } from './pipelines';
 
@@ -52,8 +53,10 @@ function createList(step = 1) {
 function mark(squares: Uint8Array, areas: readonly Area[], columns: number) {
   squares.fill(0);
   for (const [west, south, east, north] of areas) {
+    // An end before the first square would count from the last one.
+    const [from, to] = [clamp(Math.floor(west / SQUARE), 0, columns), clamp(Math.ceil(east / SQUARE), 0, columns)];
     for (let row = Math.max(Math.floor(south / SQUARE), 0); row < Math.min(north / SQUARE, squares.length / columns); row += 1) {
-      squares.fill(1, row * columns + Math.max(Math.floor(west / SQUARE), 0), row * columns + Math.min(Math.ceil(east / SQUARE), columns));
+      squares.fill(1, row * columns + from, row * columns + to);
     }
   }
 }

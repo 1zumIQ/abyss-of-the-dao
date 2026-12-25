@@ -175,5 +175,14 @@ describe('createRecorder', () => {
     it('end at the canvas', () => {
       expect(squares([[-500, SQUARE, 10, 900], [across + 5, 0, across + 9, 9]])).toEqual(['0,1']);
     });
+
+    it.each<[string, Area]>([
+      ['west', [-SQUARE * 3, 0, -SQUARE - 6, 9]],
+      ['east', [across + SQUARE, 0, across + SQUARE * 2, 9]],
+      ['south', [0, -SQUARE * 3, 9, -SQUARE - 6]],
+      ['north', [0, up + SQUARE, 9, up + SQUARE * 2]],
+    ])('are none for what lies wholly %s of the canvas', (_, area) => {
+      expect(squares([area])).toEqual([]);
+    });
   });
 });
