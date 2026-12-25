@@ -564,6 +564,23 @@ describe('sends, marks and retraction', () => {
     expect(filtered.items.every((item) => (item.sender as { key: string }).key === SENDER.key)).toBe(true);
   });
 
+  it('announces each copy of a full-length send as the row its recipient later reads', async () => {
+    const { socket } = await connectFeed(ALICE);
+    const frame = socket.next() as Promise<Record<string, unknown>>;
+    const content = { ...votingContent('Long'), body: '信'.repeat(40_000) };
+    const audience = { type: 'people', recipientDiscordIds: [ALICE, BOB, '100000000000000003', '100000000000000004'] };
+    const batchId = uuid();
+    const sent = await send(content, audience, batchId);
+
+    expect(sent.data).toMatchObject({ batchId, count: 4, first: { body: content.body, polls: content.polls } });
+    // A retry names the same copy first.
+    await expect(send(content, audience, batchId)).resolves.toEqual(sent);
+    const { row } = await frame as { row: { id: string } };
+    const later = await connectFeed(ALICE);
+    expect((later.hello.rows as { id: string }[]).find(({ id }) => id === row.id)).toMatchObject(row);
+    for (const open of [socket, later.socket]) open.socket.close(1000);
+  });
+
   it('reads older rows without sender, batch, recipient account or marks as unknown', async () => {
     const legacy = await publish(plainContent('Legacy'), { type: 'people', recipientDiscordIds: [ALICE] });
     await harness.forgetSend(legacy.id);
