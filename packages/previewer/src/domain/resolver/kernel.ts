@@ -36,9 +36,9 @@ export const localPreviewIncompleteCheckReasons = [
 type IncompleteCheckReason = typeof localPreviewIncompleteCheckReasons[number];
 
 /**
- * The solver refused input that the adapter's own schema accepted, so the two
- * runtimes' validators disagree. The check remains incomplete; this error
- * keeps the solver's reason for the diagnostic records.
+ * The solver, which alone validates the graph, refused what the adapter built.
+ * The check remains incomplete; this error keeps the solver's reason for the
+ * diagnostic records.
  */
 export class LocalPreviewSolverRejectionError extends Error {
   readonly code = 'LOCAL_PREVIEW_SOLVER_REJECTED' as const;

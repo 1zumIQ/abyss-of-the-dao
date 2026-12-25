@@ -1,6 +1,7 @@
 import { commitProposalAction } from '../../../testing/proposal-actions';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import fc from 'fast-check';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
@@ -24,7 +25,7 @@ import {
   createJsonLocalPreviewSolverKernelV1,
   LocalPreviewSolverFailureError,
 } from './kernel';
-import { decodeLocalPreviewSolverOutputV1 } from './wire';
+import { decodeLocalPreviewSolverOutputV1, localPreviewSolverInputSchemaV1 } from './wire';
 
 const CORE_ID = 'daoyuan.core';
 const A_ID = 'dlc:daoyuan.a';
@@ -900,6 +901,64 @@ describe('local PubGrub resolver adapter', () => {
     })).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(LocalPreviewSolverFailureError);
     expect(failure).toMatchObject({ stage: 'output-validation' });
+  });
+
+  it('compiles every catalog to a graph the input schema and the solver accept', async () => {
+    const ids = [A_ID, B_ID, C_ID];
+    const range = fc.constantFrom('*', '^1.0.0', '>=1.1.0', '^3.0.0');
+    const relations = fc.dictionary(fc.constantFrom(INJECTION_ID, ...ids), range);
+    const packages = fc.record(Object.fromEntries(ids.map((packageId) => [packageId, fc.uniqueArray(fc.record({
+      version: fc.constantFrom('1.0.0', '1.1.0', '2.0.0'),
+      dependencies: relations,
+      conflicts: relations,
+    }), { selector: ({ version }) => version, minLength: 1 })])));
+    const selections = fc.uniqueArray(fc.record({
+      packageId: fc.constantFrom(...ids),
+      installedPreference: fc.constantFrom(null, '1.0.0', '9.0.0'),
+      hardPin: fc.constantFrom(null, null, '1.1.0'),
+    }), { selector: ({ packageId }) => packageId });
+    const solver = kernel();
+
+    await fc.assert(fc.asyncProperty(packages, selections, fc.subarray(ids), async (catalog, selected, hardExclusions) => {
+      const without = (record: Readonly<Record<string, string>>, self: string) => (
+        Object.fromEntries(Object.entries(record).filter(([id]) => id !== self))
+      );
+      const solve = vi.fn(solver.solve);
+      const reportIncompleteCheck = vi.fn();
+      await createLocalPreviewResolverV1({
+        registryIndex: pinnedIndex(Object.entries(catalog).map(([packageId, releases]) => ({
+          packageId,
+          releases: releases.map((item) => ({
+            version: item.version,
+            dependencies: { [CORE_ID]: '^5.2.0', ...without(item.dependencies, packageId) },
+            conflicts: without(item.conflicts, packageId),
+          })),
+        }))),
+        kernel: { solve },
+        reportIncompleteCheck,
+      }).resolve(request({ packages: selected, hardExclusions }));
+
+      expect(solve).toHaveBeenCalled();
+      for (const [wire] of solve.mock.calls) {
+        expect(localPreviewSolverInputSchemaV1.safeParse(wire).error?.issues ?? []).toEqual([]);
+      }
+      expect(reportIncompleteCheck).not.toHaveBeenCalled();
+    }), { numRuns: 200 });
+  });
+
+  it('leaves the check incomplete when the solver refuses the compiled graph', async () => {
+    const reportIncompleteCheck = vi.fn();
+    // A release that depends on itself is not a graph the solver accepts.
+    const result = await createLocalPreviewResolverV1({
+      registryIndex: pinnedIndex([{ packageId: A_ID, releases: [release('1.0.0', { [A_ID]: '^1.0.0' })] }]),
+      kernel: kernel(),
+      reportIncompleteCheck,
+    }).resolve(request({ packages: [{ packageId: A_ID }] }));
+
+    expect(result).toMatchObject({ status: 'incomplete', diagnosticCodes: ['RESOLUTION_RESULT_INVALID'] });
+    expect(reportIncompleteCheck).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      code: 'LOCAL_PREVIEW_SOLVER_REJECTED', reason: 'invalid-input',
+    }));
   });
 
   it('is independent of package, request, and relation insertion order', async () => {

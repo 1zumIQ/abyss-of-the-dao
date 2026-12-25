@@ -15,11 +15,10 @@ import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import {
   entryIdSchema,
-  sha256Schema,
   packageIdSchemaV1,
 } from '@daoyuan/domain/mod-content/primitives';
-import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
-import { cardDlcs, injectionId, injectionForCard, isBuiltinDlc, workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { cardDlcs, injectionId, injectionForCard, isBuiltinDlc, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
 import {
   deepFreezeLocalPreviewValue,
@@ -34,11 +33,7 @@ import {
   type LocalExecutionGatesV1,
 } from './local-snapshot';
 import { poolFallbackReasons } from './errors';
-import { localPreviewSolverProfile } from '@daoyuan/previewer/resolver-profile';
-import {
-  localPreviewResolutionReasonSchemaV1,
-  type LocalPreviewResolutionReasonV1,
-} from './resolution-reason';
+import type { LocalPreviewResolutionReasonV1 } from './resolution-reason';
 
 const managedEntryIdSchema = z.union([
   entryIdSchema,
@@ -65,16 +60,12 @@ export const localPreviewResolutionDiagnosticCodes = [
 export type LocalPreviewResolutionDiagnosticCode =
   typeof localPreviewResolutionDiagnosticCodes[number];
 
-const localPreviewResolutionIncompleteReasons = [
-  'cancelled',
-  'resource-exhausted',
-  'network-incomplete',
-  'client-profile-limit-exceeded',
-  'resolution-incomplete',
-] as const;
-
 type LocalPreviewResolutionIncompleteReason =
-  typeof localPreviewResolutionIncompleteReasons[number];
+  | 'cancelled'
+  | 'resource-exhausted'
+  | 'network-incomplete'
+  | 'client-profile-limit-exceeded'
+  | 'resolution-incomplete';
 
 export type LocalPreviewProposedEntryV1 = Pick<LocalPreviewActualEntryV1,
   'entryId' | 'kind' | 'enabled' | 'effectiveEnabled'
@@ -215,24 +206,12 @@ export type LocalPreviewProposalStateV1 = LocalPreviewProposalSnapshotV1 & Reado
   undoStack: readonly LocalPreviewProposalUndoFrameV1[];
 }>;
 
-const localPreviewResolvedPackageSelectionSchemaV1 = z.strictObject({
-  packageId: packageIdSchemaV1,
-  packageType: packageTypeSchemaV1,
-  version: packageVersionSchema,
-  artifactSha256: sha256Schema,
-}).superRefine((release, context) => {
-  if (workshopPackageTypeOf(release.packageId) !== release.packageType) {
-    context.addIssue({
-      code: 'custom',
-      path: ['packageType'],
-      message: 'Package type must match its ID namespace',
-    });
-  }
-});
-
-export type LocalPreviewResolvedPackageSelectionV1 = z.infer<
-  typeof localPreviewResolvedPackageSelectionSchemaV1
->;
+export type LocalPreviewResolvedPackageSelectionV1 = Readonly<{
+  packageId: string;
+  packageType: WorkshopPackageType;
+  version: string;
+  artifactSha256: string;
+}>;
 
 /**
  * A proposal installs a release, so it names only the physical entries the
@@ -246,35 +225,25 @@ export type LocalPreviewExactReleaseV1 = LocalPreviewResolvedPackageSelectionV1 
   }[];
 };
 
-const resolutionDiagnosticCodeSchema = z.enum(localPreviewResolutionDiagnosticCodes);
-const stableDiagnosticCodesSchema = z.array(resolutionDiagnosticCodeSchema);
-
-export const localPreviewResolutionResultSchemaV1 = z.discriminatedUnion('status', [
-  z.strictObject({
-    status: z.literal('resolved'),
-    packages: z.array(localPreviewResolvedPackageSelectionSchemaV1),
-    loadOrder: z.array(z.string()).optional(),
-    diagnosticCodes: stableDiagnosticCodesSchema,
-  }),
-  z.strictObject({
-    status: z.literal('unsatisfiable'),
-    packages: z.array(z.never()).max(0),
-    diagnosticCodes: stableDiagnosticCodesSchema.min(1),
-    reasons: z.array(localPreviewResolutionReasonSchemaV1)
-      .min(1)
-      .max(localPreviewSolverProfile.maxReasons),
-  }),
-  z.strictObject({
-    status: z.literal('incomplete'),
-    packages: z.array(z.never()).max(0),
-    diagnosticCodes: stableDiagnosticCodesSchema,
-    reason: z.enum(localPreviewResolutionIncompleteReasons),
-  }),
-]);
-
-export type LocalPreviewResolutionResultV1 = z.infer<
-  typeof localPreviewResolutionResultSchemaV1
->;
+export type LocalPreviewResolutionResultV1 =
+  | Readonly<{
+    status: 'resolved';
+    packages: readonly LocalPreviewResolvedPackageSelectionV1[];
+    loadOrder?: readonly string[];
+    diagnosticCodes: readonly LocalPreviewResolutionDiagnosticCode[];
+  }>
+  | Readonly<{
+    status: 'unsatisfiable';
+    packages: readonly never[];
+    diagnosticCodes: readonly LocalPreviewResolutionDiagnosticCode[];
+    reasons: readonly LocalPreviewResolutionReasonV1[];
+  }>
+  | Readonly<{
+    status: 'incomplete';
+    packages: readonly never[];
+    diagnosticCodes: readonly LocalPreviewResolutionDiagnosticCode[];
+    reason: LocalPreviewResolutionIncompleteReason;
+  }>;
 
 export const localPreviewResolutionRequestSchemaV1 = z.strictObject({
   actionId: actionIdSchema,

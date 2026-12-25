@@ -80,6 +80,11 @@ history in comments or lineage rows: a stale peer cannot exist, so a version
 would detect nothing. It registers no lineage in `frozen-fixtures.ts`; its
 README row states the same-build proof instead.
 
+One realm of the build validates a large body whole, and the other does not
+repeat it: its decoder checks the message's own fields and takes the body as an
+object. The owning architecture page names the realm that validates each body.
+This relaxation is for same-build messages alone.
+
 A boundary is not same-build when any byte can outlive or leave the artifact:
 browser or Tavern storage, Service Worker or HTTP caches, a page talking to its
 own API across a deployment, iframes or windows of another origin or release,
