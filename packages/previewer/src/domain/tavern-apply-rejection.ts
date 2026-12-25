@@ -1,4 +1,4 @@
-import { workshopTavernArtifactIdentitySchemaV1 } from '@daoyuan/domain/tavern';
+import { workshopTavernArtifactIdentitySchemaV1 } from '@daoyuan/domain/tavern/artifact-identity';
 import * as z from 'zod';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,

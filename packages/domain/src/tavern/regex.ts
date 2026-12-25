@@ -38,11 +38,15 @@ export const workshopTavernRegexSchemaV1 = z.strictObject({
   maxDepth: z.number().int().safe().nullable(),
 });
 
+export type WorkshopTavernRegexV1 = z.infer<typeof workshopTavernRegexSchemaV1>;
+
 /** Current Regex write contract; the shipped V1 shape remains unchanged. */
 export const workshopTavernRegexSchemaV2 =
   workshopTavernRegexSchemaV1.extend({
     substituteRegex: z.number().int().min(0).max(2),
   });
+
+export type WorkshopTavernRegexV2 = z.infer<typeof workshopTavernRegexSchemaV2>;
 
 /**
  * How SillyTavern reads a stored Regex switch: its engine skips a script whose
@@ -65,7 +69,9 @@ export const workshopTavernObservedRegexSchemaV1 =
     maxDepth: finiteSafeNumberSchema.nullable(),
   });
 
-type RegexContent = Omit<z.infer<typeof workshopTavernObservedRegexSchemaV1>, 'id' | 'scriptName' | 'enabled'>;
+export type WorkshopTavernObservedRegexV1 = z.infer<typeof workshopTavernObservedRegexSchemaV1>;
+
+type RegexContent = Omit<WorkshopTavernObservedRegexV1, 'id' | 'scriptName' | 'enabled'>;
 
 const sourceByPlacement = {
   1: 'userInput',

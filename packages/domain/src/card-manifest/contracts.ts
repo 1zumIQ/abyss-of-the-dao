@@ -19,7 +19,7 @@ import {
   cardCoreVersionSchema,
   cardSourceNameSchema,
 } from '@daoyuan/content/versioning/card-identity';
-import { workshopTavernRegexSchemaV1 } from '@daoyuan/domain/tavern';
+import { workshopTavernRegexSchemaV1 } from '@daoyuan/domain/tavern/regex';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   workshopCharacterPoolFindRegex,

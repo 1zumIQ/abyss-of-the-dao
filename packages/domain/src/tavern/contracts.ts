@@ -1,4 +1,3 @@
-import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import type { WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import {
@@ -20,7 +19,6 @@ import {
   type CanonicalJsonStringLengths,
   canonicalJsonEquals,
   writeParsedCanonicalJsonBytes,
-  encodeCanonicalJsonBytes,
 } from '@daoyuan/schema/canonical-json';
 import { truncateCodePoints } from '@daoyuan/schema/text';
 import * as z from 'zod';
@@ -32,7 +30,6 @@ import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   upgradeWorkshopCharacterPoolSupersededRegex,
 } from './character-regex-contract';
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { workshopContentNameSchema } from '@daoyuan/domain/dymod/content-text';
 import {
   workshopDymodEntityDisplayNameSchemaV1,
@@ -46,7 +43,9 @@ import {
   workshopEntryKindSchemaAt,
   type WorkshopEntryContentVersion,
 } from '@daoyuan/domain/entry-content';
+import { workshopTavernArtifactIdentitySchemaV1 } from './artifact-identity';
 import { workshopTavernObservedScriptSchemaV1 } from './helper-script';
+import { workshopTavernRegexObservableContentSchemaV1 } from './observable';
 import { WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, workshopTavernProtocolTokenSchema } from './discovery';
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
@@ -59,14 +58,8 @@ import {
   migrateWorkshopTavernObservedWorldbookEntryV1,
   workshopTavernObservedWorldbookEntrySchemaV1,
   workshopTavernObservedWorldbookEntrySchemaV2,
-  workshopTavernWorldbookEntrySchemaV1,
-  workshopTavernWorldbookEntrySchemaV2,
 } from './worldbook';
-import {
-  workshopTavernObservedRegexSchemaV1,
-  workshopTavernRegexSchemaV1,
-  workshopTavernRegexSchemaV2,
-} from './regex';
+import { workshopTavernObservedRegexSchemaV1 } from './regex';
 import {
   WORKSHOP_TAVERN_MAINTENANCE_LIMITS,
   workshopTavernInstallationOwnerSchemaV1,
@@ -90,6 +83,10 @@ export {
   TAVERN_WORLDBOOK_SECONDARY_LOGIC,
   tavernWorldbookCardContent,
   observableWorkshopTavernWorldbookSecondaryKeys,
+  type WorkshopTavernObservedWorldbookEntryV1,
+  type WorkshopTavernObservedWorldbookEntryV2,
+  type WorkshopTavernWorldbookEntryV1,
+  type WorkshopTavernWorldbookEntryV2,
   type WorkshopTavernWorldbookStrategyType,
   workshopTavernObservedWorldbookEntrySchemaV1,
   workshopTavernObservedWorldbookEntrySchemaV2,
@@ -103,8 +100,12 @@ export {
   workshopTavernRegexEnabledFromDisabled,
   workshopTavernRegexSchemaV1,
   workshopTavernRegexSchemaV2,
+  type WorkshopTavernObservedRegexV1,
+  type WorkshopTavernRegexV1,
+  type WorkshopTavernRegexV2,
 } from './regex';
 export * from './maintenance';
+export * from './observable';
 export * from './discovery';
 
 // This published v1 protocol is a compatibility boundary shared by the
@@ -212,12 +213,6 @@ export const workshopTavernCapturedComponentSelectionSchemaV1 =
     ...workshopTavernComponentSelectionStateSchemaV1.shape,
   });
 
-export const workshopTavernArtifactIdentitySchemaV1 = z.strictObject({
-  sha256: registrySha256Schema,
-  byteLength: positiveSafeIntegerSchema,
-  mediaType: z.literal(DYMOD_ARTIFACT_MEDIA_TYPE),
-});
-
 export const workshopTavernReleaseIdentitySchemaV1 = z.strictObject({
   packageId: boundedIdentifierSchema,
   version: boundedIdentifierSchema,
@@ -310,156 +305,8 @@ export function formatWorkshopManagedEntryMarkerV1(
 }
 
 
-export const WORKSHOP_TAVERN_OBSERVABLE_HASH_DOMAIN_V1 =
-  'daoyuan.workshop.tavern-observable.v1' as const;
-
-const workshopTavernWorldbookObservableContentSchemaV1 =
-  workshopTavernObservedWorldbookEntrySchemaV1.omit({
-    uid: true,
-    name: true,
-    enabled: true,
-  });
-const workshopTavernObservedWorldbookEntryCompatibilitySchema = z.union([
-  workshopTavernObservedWorldbookEntrySchemaV2,
-  workshopTavernObservedWorldbookEntrySchemaV1,
-]);
-const workshopTavernRegexObservableContentSchemaV1 =
-  workshopTavernObservedRegexSchemaV1.omit({
-    id: true,
-    scriptName: true,
-    enabled: true,
-  });
-const workshopTavernWorldbookObservableContentSchemaV2 =
-  workshopTavernObservedWorldbookEntrySchemaV2.omit({
-    uid: true,
-    name: true,
-    enabled: true,
-  });
-
 export const WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS =
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds;
-
-export const workshopTavernObservableEntrySchemaV1 =
-  z.discriminatedUnion('kind', [
-    z.strictObject({
-      kind: z.literal('worldbook'),
-      content: workshopTavernWorldbookObservableContentSchemaV1,
-    }),
-    z.strictObject({
-      kind: z.literal('regex'),
-      content: workshopTavernRegexObservableContentSchemaV1,
-    }),
-  ]);
-
-export type WorkshopTavernObservableEntryV1 = z.infer<
-  typeof workshopTavernObservableEntrySchemaV1
->;
-
-export const workshopTavernObservableEntrySchemaV2 =
-  z.discriminatedUnion('kind', [
-    z.strictObject({
-      kind: z.literal('worldbook'),
-      content: workshopTavernWorldbookObservableContentSchemaV2,
-    }),
-    z.strictObject({
-      kind: z.literal('regex'),
-      content: workshopTavernRegexObservableContentSchemaV1,
-    }),
-  ]);
-
-export type WorkshopTavernObservableEntryV2 = z.infer<
-  typeof workshopTavernObservableEntrySchemaV2
->;
-
-export function createWorkshopTavernObservableEntryV1(
-  input: z.input<typeof workshopTavernObservableEntrySchemaV1>,
-): WorkshopTavernObservableEntryV1 {
-  return workshopTavernObservableEntrySchemaV1.parse(input);
-}
-
-/** Only the six shipped fields participate in the CardManifest V1 hash. */
-function worldbookObservableV1(
-  { strategy, position, content, probability, recursion, effect }: z.output<typeof workshopTavernWorldbookObservableContentSchemaV1>,
-): WorkshopTavernObservableEntryV1 {
-  return { kind: 'worldbook', content: { strategy, position, content, probability, recursion, effect } };
-}
-
-export function projectWorkshopTavernWorldbookObservableV1(
-  input: WorkshopTavernObservedWorldbookEntryV1
-    | WorkshopTavernObservedWorldbookEntryV2,
-): WorkshopTavernObservableEntryV1 {
-  return worldbookObservableV1(workshopTavernObservedWorldbookEntryCompatibilitySchema.parse(input));
-}
-
-export function projectWorkshopTavernWorldbookObservableV2(
-  input: WorkshopTavernObservedWorldbookEntryV1
-    | WorkshopTavernObservedWorldbookEntryV2,
-): WorkshopTavernObservableEntryV2 {
-  const current = workshopTavernObservedWorldbookEntrySchemaV2.safeParse(input);
-  const parsed = current.success
-    ? current.data
-    : migrateWorkshopTavernObservedWorldbookEntryV1(workshopTavernObservedWorldbookEntrySchemaV1.parse(input));
-  return projectVerifiedTavernWorldbook(parsed);
-}
-
-/** The observable schema is the observed entry minus these three locator/switch fields. */
-export function projectVerifiedTavernWorldbook(
-  { uid: _uid, name: _name, enabled: _enabled, ...content }: WorkshopTavernObservedWorldbookEntryV2,
-): WorkshopTavernObservableEntryV2 {
-  return { kind: 'worldbook', content };
-}
-
-export function projectWorkshopTavernRegexObservableV1(
-  input: WorkshopTavernObservedRegexV1 | WorkshopTavernRegexV1,
-): WorkshopTavernObservableEntryV1 {
-  return projectVerifiedTavernRegex(workshopTavernObservedRegexSchemaV1.parse(input));
-}
-
-export function projectVerifiedTavernRegex(
-  { id: _id, scriptName: _name, enabled: _enabled, ...content }: WorkshopTavernObservedRegexV1 | WorkshopTavernRegexV1,
-): Extract<WorkshopTavernObservableEntryV2, { kind: 'regex' }> {
-  return { kind: 'regex', content: { substituteRegex: 0, ...content } };
-}
-
-/** Explicitly preserves the shipped CardManifest V1 observable hash lineage. */
-export function projectWorkshopTavernObservableV2ToV1(
-  input: WorkshopTavernObservableEntryV2,
-): WorkshopTavernObservableEntryV1 {
-  // Callers pass a decoded V2 entry. Regex has the same schema in both versions.
-  if (input.kind === 'regex') return input;
-  return worldbookObservableV1(input.content);
-}
-
-/**
- * Builds the shared CardManifest fingerprint input. Published Worldbook
- * sources already require NFC and LF. Bring the observed body into that form
- * for comparison while keeping the original text in the Tavern snapshot.
- */
-export function workshopTavernObservableHashPayloadV1(
-  entry: WorkshopTavernObservableEntryV1,
-): Readonly<{
-  domain: typeof WORKSHOP_TAVERN_OBSERVABLE_HASH_DOMAIN_V1;
-  entry: WorkshopTavernObservableEntryV1;
-}> {
-  const fingerprintEntry = workshopTavernObservableEntrySchemaV1.parse(entry);
-  if (fingerprintEntry.kind === 'worldbook') {
-    fingerprintEntry.content.content = fingerprintEntry.content.content
-      .replaceAll(/\r\n?/gu, '\n')
-      .normalize('NFC');
-  }
-  return Object.freeze({
-    domain: WORKSHOP_TAVERN_OBSERVABLE_HASH_DOMAIN_V1,
-    entry: fingerprintEntry,
-  });
-}
-
-/** The hash a CardManifest binding publishes for what Tavern observes of an entry. */
-export async function workshopTavernObservableHashV1(
-  entry: WorkshopTavernObservableEntryV1,
-  digest: (bytes: Uint8Array) => Promise<string> = digestSha256Hex,
-): Promise<string> {
-  return `sha256:${await digest(encodeCanonicalJsonBytes(workshopTavernObservableHashPayloadV1(entry)))}`;
-}
 
 /**
  * Frozen with snapshot V1, whose managed Worldbook entries and Regexes carry
@@ -4059,27 +3906,6 @@ export type WorkshopTavernRegistrySnapshotTransferV1 = z.infer<
 >;
 export type WorkshopTavernReleaseIdentityV1 = z.infer<
   typeof workshopTavernReleaseIdentitySchemaV1
->;
-export type WorkshopTavernWorldbookEntryV1 = z.infer<
-  typeof workshopTavernWorldbookEntrySchemaV1
->;
-export type WorkshopTavernWorldbookEntryV2 = z.infer<
-  typeof workshopTavernWorldbookEntrySchemaV2
->;
-export type WorkshopTavernObservedWorldbookEntryV1 = z.infer<
-  typeof workshopTavernObservedWorldbookEntrySchemaV1
->;
-export type WorkshopTavernObservedWorldbookEntryV2 = z.infer<
-  typeof workshopTavernObservedWorldbookEntrySchemaV2
->;
-export type WorkshopTavernRegexV1 = z.infer<
-  typeof workshopTavernRegexSchemaV1
->;
-export type WorkshopTavernRegexV2 = z.infer<
-  typeof workshopTavernRegexSchemaV2
->;
-export type WorkshopTavernObservedRegexV1 = z.infer<
-  typeof workshopTavernObservedRegexSchemaV1
 >;
 export type WorkshopTavernRegexExecutionV1 = z.infer<
   typeof workshopTavernRegexExecutionSchemaV1

@@ -2,16 +2,20 @@ import { defineRule, defineRuleset, runRulesetSync } from '@daoyuan/rule-engine/
 import type { z } from 'zod';
 
 import {
-  workshopTavernRegexSchemaV1,
-  workshopTavernWorldbookEntrySchemaV1,
   createWorkshopTavernObservableEntryV1,
   type WorkshopTavernObservableEntryV1,
   type WorkshopTavernObservableEntryV2,
+} from '@daoyuan/domain/tavern/observable';
+import {
+  workshopTavernRegexSchemaV1,
   type WorkshopTavernRegexV1,
   type WorkshopTavernRegexV2,
+} from '@daoyuan/domain/tavern/regex';
+import {
+  workshopTavernWorldbookEntrySchemaV1,
   type WorkshopTavernWorldbookEntryV1,
   type WorkshopTavernWorldbookEntryV2,
-} from '@daoyuan/domain/tavern';
+} from '@daoyuan/domain/tavern/worldbook';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 
 import { rulesTavernProjection } from './kinds';

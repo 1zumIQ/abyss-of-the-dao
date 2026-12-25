@@ -1,5 +1,5 @@
 import { workshopEntryContentVersionSchema } from '@daoyuan/domain/entry-content';
-import { workshopTavernRegexSchemaV1 } from '@daoyuan/domain/tavern';
+import { workshopTavernRegexSchemaV1 } from '@daoyuan/domain/tavern/regex';
 import {
   DAOYUAN_CORE_ID,
   builtinEntryIdSchema,

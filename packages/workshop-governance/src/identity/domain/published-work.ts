@@ -1,8 +1,7 @@
 import * as z from 'zod';
 
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
-import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
-import { packageIdSchemaV1, packageTitleSchema } from '@daoyuan/domain/mod-content/primitives';
+import { packageIdSchemaV1, packageTitleSchema, packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/primitives';
 
 /** A package's moderation state. A release has its own: yanked, not withdrawn. */
 export const workshopPackageAvailabilitySchema = z.enum(['available', 'withdrawn']);

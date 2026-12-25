@@ -9,7 +9,7 @@ import {
 } from '@daoyuan/domain/registry/snapshot-limits';
 
 import { workshopPackageTagsSchema } from './package-tags';
-import { workshopTavernArtifactIdentitySchemaV1 } from '@daoyuan/domain/tavern';
+import { workshopTavernArtifactIdentitySchemaV1 } from '@daoyuan/domain/tavern/artifact-identity';
 import {
   readWorkshopDymodReleaseAssetIdentity,
   workshopDymodReleaseAssetPathnameSchemaV1,
