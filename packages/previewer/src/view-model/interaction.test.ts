@@ -307,9 +307,7 @@ describe('local preview interaction projection', () => {
         },
         change: 'added',
         satisfaction: { actual: 'absent', proposed: 'satisfied' },
-        verification: 'verified',
         attention: 'none',
-        statusLabels: ['dependency-added'],
       }],
     };
     const projection = readInteractionNodes({

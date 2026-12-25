@@ -813,13 +813,10 @@ describe('local preview UI view models', () => {
           expect.objectContaining({ groupId: 'removed' }),
         ],
       });
-    expect(overlay).toMatchObject({
-      state: 'conflict',
-      minimumConflict: {
-        explicit: true,
-        nodeIds: [conflictEdge.sourceNodeId, conflictEdge.targetNodeId].sort(),
-        edgeIds: [conflictEdge.edgeId],
-      },
+    expect(overlay.state).toBe('conflict');
+    expect(overlay.items[0]).toMatchObject({
+      nodeIds: [conflictEdge.sourceNodeId, conflictEdge.targetNodeId].sort(),
+      edgeIds: [conflictEdge.edgeId],
     });
     expect(overlay.items.map(({ code }) => code)).toEqual([
       'DECLARED_CONFLICT',
@@ -892,9 +889,10 @@ describe('local preview UI view models', () => {
       ({ code }) => code === 'DEPENDENCY_RANGE_UNSATISFIED',
     );
 
-    expect(cyclicGraph.edges.filter(({ statusLabels }) => (
-      statusLabels.includes('dependency-cycle')
-    ))).toHaveLength(2);
+    // Both edges of the cycle are blocked, the one whose range is satisfied included.
+    expect(cyclicGraph.edges.filter(({ edgeId }) => cycleItem?.edgeIds.includes(edgeId))
+      .map(({ attention, satisfaction }) => [attention, satisfaction.proposed]).sort())
+      .toEqual([['blocked', 'satisfied'], ['blocked', 'unsatisfied']]);
     expect(cycleItem).toMatchObject({
       nodeIds: [`package:${ADDED_ID}`, `package:${CHANGED_ID}`].sort(),
       edgeIds: expect.arrayContaining([
@@ -947,10 +945,7 @@ describe('local preview UI view models', () => {
         ({ targetOwnerId }) => targetOwnerId === CORE_ID,
       );
 
-      expect(coreRelation).toMatchObject({
-        verification: 'core-unverified',
-        attention: 'warning',
-      });
+      expect(coreRelation).toMatchObject({ attention: 'warning' });
       expect(graph.nodes[0]).toMatchObject({ attention: 'warning' });
       expect(JSON.stringify(graph.nodes[0]!.label)).not.toContain(CONTEXT_ID);
     },
@@ -1141,7 +1136,7 @@ describe('local preview UI view models', () => {
         explanations: [],
       },
     });
-    expect(overlay.minimumConflict?.nodeIds).toEqual([]);
+    expect(overlay.items[0]?.nodeIds).toEqual([]);
   });
 
   it('accepts the reserved resolved variant and rejects cross-model drift', () => {
@@ -1195,9 +1190,25 @@ describe('local preview UI view models', () => {
       ...resolved,
       overlay: {
         ...overlay,
-        minimumConflict: { explicit: true, nodeIds: ['package:missing'], edgeIds: [], unresolvedRelationIds: [] },
+        items: overlay.items.map((item) => ({ ...item, nodeIds: ['package:missing'] })),
       },
     })).toThrow();
+    // A visible conflict edge decides the state, and a conflict state needs a conflict diagnostic.
+    expect(graph.edges.some(({ attention }) => attention === 'conflict')).toBe(true);
+    expect(() => localPreviewProjectionSchemaV1.parse({
+      ...resolved,
+      overlay: { ...overlay, state: 'blocked' },
+    })).toThrow('Overlay state must match the verdict and conflict evidence');
+    const edges = graph.edges.filter(({ attention }) => attention !== 'conflict');
+    expect(localPreviewProjectionSchemaV1.parse({ ...resolved, graph: { ...graph, edges }, overlay: {
+      ...overlay, items: overlay.items.map((item) => ({ ...item, edgeIds: [] })),
+    } }).overlay.state).toBe('conflict');
+    const diagnosticCodes = verdict.diagnosticCodes.filter((code) => code !== 'DECLARED_CONFLICT');
+    expect(() => localPreviewProjectionSchemaV1.parse({
+      ...resolved,
+      graph: { ...graph, edges, verdict: { ...graph.verdict, diagnosticCodes } },
+      overlay: { ...overlay, items: overlay.items.filter(({ code }) => code !== 'DECLARED_CONFLICT') },
+    })).toThrow('Conflict evidence requires a conflict diagnostic');
     const nodeGroup = unified.groups.find(({ items }) => items.length > 0);
     if (!nodeGroup) throw new TypeError('Expected a node diff group');
     const wrongNodeGroupId = nodeGroup.groupId === 'added' ? 'removed' : 'added';

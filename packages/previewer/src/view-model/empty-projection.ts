@@ -48,7 +48,6 @@ export function createEmptyLocalPreviewProjectionV1(
     state: reason === 'checking' ? 'checking' as const : 'no-verdict' as const,
     ariaLive: 'polite' as const,
     items: emptyList<LocalPreviewProjectionV1['overlay']['items'][number]>(),
-    minimumConflict: null,
   });
 
   return Object.freeze({

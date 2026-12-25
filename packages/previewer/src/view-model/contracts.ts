@@ -155,22 +155,6 @@ export const localPreviewGraphNodeStatusLabelsV1 = [
   'update-available',
 ] as const;
 
-/** Locale-free ids for the status labels a relation edge can carry. */
-export const localPreviewGraphEdgeStatusLabelsV1 = [
-  'dependency-added',
-  'conflict-added',
-  'dependency-removed',
-  'conflict-removed',
-  'relation-changed',
-  'core-unverified',
-  'dependency-cycle',
-  'conflicting',
-  'action-required',
-  'relation-unconfirmed',
-  'dependency',
-  'conflict',
-] as const;
-
 const graphNodeChangeSchema = z.enum([
   'preserved',
   'added',
@@ -335,13 +319,7 @@ const graphEdgeSchema = z.object({
     actual: relationSatisfactionSchema,
     proposed: relationSatisfactionSchema,
   }),
-  verification: z.enum(['verified', 'core-unverified']),
   attention: graphAttentionSchema,
-  statusLabels: boundedArray(
-    z.enum(localPreviewGraphEdgeStatusLabelsV1),
-    VIEW_MODEL_STATUS_LABELS_MAX,
-    'Edge status labels',
-  ),
 });
 
 const graphUnresolvedRelationSchema = z.object({
@@ -360,7 +338,6 @@ const graphUnresolvedRelationSchema = z.object({
     proposed: relationRangeSchema.nullable(),
   }),
   change: graphEdgeChangeSchema,
-  verification: z.enum(['verified', 'core-unverified']),
   attention: graphAttentionSchema,
 }).superRefine((relation, context) => {
   if (relation.targetNodeId !== `${relation.targetKind}:${relation.targetOwnerId}`) {
@@ -1024,12 +1001,6 @@ export const localPreviewDiagnosticOverlayViewModelSchemaV1 = z.object({
     localPreviewViewModelProfileV1.diagnostics,
     'Diagnostic overlay items',
   ),
-  minimumConflict: z.object({
-    explicit: z.boolean(),
-    nodeIds: referencedNodeIdsSchema,
-    edgeIds: referencedEdgeIdsSchema,
-    unresolvedRelationIds: referencedUnresolvedIdsSchema,
-  }).nullable(),
 }).superRefine((overlay, context) => {
   addUniqueTextIssues(
     overlay.items.map(({ code }) => code),
@@ -1540,21 +1511,11 @@ export const localPreviewProjectionSchemaV1 = z.discriminatedUnion('kind', [
   const hasConflictEdge = projection.graph.edges.some(
     ({ attention }) => attention === 'conflict',
   );
-  if (
-    (projection.overlay.minimumConflict !== null || hasConflictEdge)
-    && !hasConflictDiagnostic
-  ) {
+  if ((projection.overlay.state === 'conflict' || hasConflictEdge) && !hasConflictDiagnostic) {
     context.addIssue({
       code: 'custom',
-      path: ['overlay', 'minimumConflict'],
+      path: ['graph', 'verdict', 'diagnosticCodes'],
       message: 'Conflict evidence requires a conflict diagnostic',
-    });
-  }
-  if (hasConflictEdge && projection.overlay.minimumConflict === null) {
-    context.addIssue({
-      code: 'custom',
-      path: ['overlay', 'minimumConflict'],
-      message: 'Visible conflict edges require bounded conflict evidence',
     });
   }
 
@@ -1562,7 +1523,8 @@ export const localPreviewProjectionSchemaV1 = z.discriminatedUnion('kind', [
     ? projection.graph.verdict.reason === 'checking'
       ? 'checking' as const
       : 'no-verdict' as const
-    : projection.overlay.minimumConflict !== null
+    // A solver conflict can have no edge to show, so the overlay may report one on its own.
+    : hasConflictEdge || projection.overlay.state === 'conflict'
       ? 'conflict' as const
       : projection.graph.verdict.verdict === 'invalid'
         ? 'blocked' as const
@@ -1604,23 +1566,6 @@ export const localPreviewProjectionSchemaV1 = z.discriminatedUnion('kind', [
       ['overlay', 'items', itemIndex, 'unresolvedRelationIds'],
     );
   });
-  if (projection.overlay.minimumConflict) {
-    addDanglingIssues(
-      projection.overlay.minimumConflict.nodeIds,
-      nodeIds,
-      ['overlay', 'minimumConflict', 'nodeIds'],
-    );
-    addDanglingIssues(
-      projection.overlay.minimumConflict.edgeIds,
-      edgeIds,
-      ['overlay', 'minimumConflict', 'edgeIds'],
-    );
-    addDanglingIssues(
-      projection.overlay.minimumConflict.unresolvedRelationIds,
-      unresolvedIds,
-      ['overlay', 'minimumConflict', 'unresolvedRelationIds'],
-    );
-  }
 });
 
 export type LocalPreviewProjectionV1 = Readonly<z.infer<

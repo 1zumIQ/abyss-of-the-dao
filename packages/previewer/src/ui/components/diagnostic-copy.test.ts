@@ -362,7 +362,6 @@ function overlayFixture(items: LocalPreviewDiagnosticOverlayViewModelV1['items']
     state: 'blocked',
     ariaLive: 'polite',
     items,
-    minimumConflict: null,
   };
   const graph = {
     nodes: NODES,

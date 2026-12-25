@@ -73,9 +73,7 @@ const graphEdges: LocalPreviewGraphEdgeViewModelV1[] = graphNodes
       declarations: { actual: declarations, proposed: declarations },
       change: 'preserved',
       satisfaction: { actual: 'satisfied', proposed: 'satisfied' },
-      verification: 'verified',
       attention: 'none',
-      statusLabels: ['dependency'],
     };
   });
 
@@ -213,7 +211,6 @@ export function configurationPreviewProjection(): WorkshopPreviewContextValue['s
       omittedDetailCount: 0,
       explanations: [],
     }],
-    minimumConflict: null,
   };
   return {
     ...emptyProjection,

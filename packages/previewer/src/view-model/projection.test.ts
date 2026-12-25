@@ -492,7 +492,6 @@ describe('local preview projection historical diagnostics', () => {
     });
     expect(projection.overlay).toMatchObject({
       state: 'blocked',
-      minimumConflict: null,
     });
     expect(projection.overlay.items.find(({ code }) => (
       code === 'DEPENDENCY_UNSATISFIABLE'
@@ -587,8 +586,7 @@ describe('local preview projection historical diagnostics', () => {
     ));
 
     expect(conflictItem?.edgeIds).toEqual([conflictEdge?.edgeId]);
-    expect(projection.overlay.minimumConflict?.edgeIds)
-      .toEqual([conflictEdge?.edgeId]);
+    expect(projection.overlay.state).toBe('conflict');
   });
 
   it('blocks apply when the Tavern controller cannot prove local ownership', () => {
@@ -620,7 +618,6 @@ describe('local preview projection historical diagnostics', () => {
     });
     expect(projection.overlay).toMatchObject({
       state: 'blocked',
-      minimumConflict: null,
     });
     expect(projection.overlay.items.find(({ code }) => (
       code === 'TAVERN_OWNERSHIP_AMBIGUOUS'
@@ -708,15 +705,9 @@ describe('local preview projection historical diagnostics', () => {
       .toBe('unsupported-card');
     expect(projection.capabilities.repair).toBe(false);
     expect(projection.graph.edges.find(({ kind }) => kind === 'conflict'))
-      .toMatchObject({ verification: 'verified', attention: 'conflict' });
-    expect(coreRelation).toMatchObject({
-      verification: 'core-unverified',
-      attention: 'warning',
-    });
-    expect(missingRelation).toMatchObject({
-      verification: 'verified',
-      attention: 'blocked',
-    });
+      .toMatchObject({ attention: 'conflict' });
+    expect(coreRelation).toMatchObject({ attention: 'warning' });
+    expect(missingRelation).toMatchObject({ attention: 'blocked' });
   });
 
   it('withholds apply while an unmanaged removed source lacks evidence', () => {

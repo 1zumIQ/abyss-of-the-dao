@@ -174,7 +174,6 @@ const overlay = (tavern: boolean): LocalPreviewDiagnosticOverlayViewModelV1 => (
       explanations: [],
     }] : []),
   ],
-  minimumConflict: null,
 });
 
 /** findings=1: the checks whose messages carry the most: several items, versions, entries and recorded facts. */

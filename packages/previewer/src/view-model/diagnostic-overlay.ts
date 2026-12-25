@@ -307,21 +307,12 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
     Number(right.severity === 'blocked') - Number(left.severity === 'blocked')
     || compareUtf16CodeUnits(left.code, right.code)
   ));
-  const conflictReferences = explicitConflict ?? derived;
   const hasConflict = derived.edgeIds.length > 0
     || conflictEvidenceCodes.has('DEPENDENCY_CONFLICT')
     || conflictEvidenceCodes.has('DECLARED_CONFLICT');
-  const state = overlayState(input.verdict, hasConflict);
-  const minimumConflict = hasConflict
-    ? {
-        explicit: explicitConflict !== null,
-        ...conflictReferences,
-      }
-    : null;
   return freezeLocalPreviewViewModel({
-    state,
+    state: overlayState(input.verdict, hasConflict),
     ariaLive: 'polite' as const,
     items,
-    minimumConflict,
   });
 }
