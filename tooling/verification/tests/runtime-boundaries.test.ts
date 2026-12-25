@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -8,6 +9,7 @@ import {
   type ImportEdge,
   type ImportGraph,
 } from '@daoyuan/build-analysis/import-graph';
+import { createProjectModuleResolver, type ProjectModuleResolver } from '@daoyuan/build-analysis/module-resolver';
 import { moduleBoundarySourceRoots } from '../module-boundaries/config';
 
 const repositoryRoot = fileURLToPath(new URL('../../../', import.meta.url));
@@ -29,15 +31,7 @@ const configurationEntryFiles = [
   'apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/configurations/page.tsx',
 ] as const;
 
-const forbiddenRuntimeBarrels = new Set([
-  '@daoyuan/previewer/workshop/panel',
-  '@daoyuan/previewer/workshop/session',
-  '@daoyuan/workshop-client/shell',
-]);
-
-const forbiddenRuntimePackages = new Set([
-  '@daoyuan/previewer/resolver-wasm',
-]);
+const forbiddenRuntimePackages = ['@daoyuan/previewer/resolver-wasm'] as const;
 
 const forbiddenRuntimeFiles = [
   // Snapshot/LKG reads already use bounded-response; exact release reads stay deferred.
@@ -90,31 +84,10 @@ const validationExecutionFiles = [
   'packages/validation/src/server/runner.ts',
 ] as const;
 
-const oldAuthoringAggregateFiles = [
-  'packages/editor/src/authoring/server/request-service.ts',
-  'packages/editor/src/authoring/server/runtime.ts',
-  'packages/editor/src/authoring/server/service.ts',
-] as const;
-
 const authoringPackageAndAssetFiles = [
   'packages/editor/src/authoring/server/asset-mutations.ts',
   'packages/editor/src/authoring/server/drizzle-persistence.ts',
   'packages/editor/src/authoring/server/package-mutations.ts',
-] as const;
-
-const oldReviewOperationalFiles = [
-  'packages/review/src/server/operational-runtime.ts',
-  'packages/review/src/server/publication-request-runtime.ts',
-  'packages/review/src/server/publication-request-service.ts',
-  'packages/review/src/server/publication-status-runtime.ts',
-  'packages/review/src/server/request-service.ts',
-  'packages/review/src/server/runtime.ts',
-] as const;
-
-const oldFullAssetFiles = [
-  'packages/assets/src/server/request-service.ts',
-  'packages/assets/src/server/runtime.ts',
-  'packages/assets/src/server/service.ts',
 ] as const;
 
 const privateWorkshopLayouts = [
@@ -150,7 +123,6 @@ const scriptReviewExecutionFiles = [
 
 const assetMaintenanceFiles = [
   'packages/assets/src/server/maintenance-operations.ts',
-  ...oldFullAssetFiles,
 ] as const;
 
 const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
@@ -267,7 +239,6 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/registry/src/server/publication/drizzle-package-cleanup.ts',
       'packages/editor/src/authoring/server/drizzle-registry-relation-catalog.ts',
       'packages/editor/src/authoring/server/registry-relation-catalog.ts',
-      ...oldAuthoringAggregateFiles,
       ...authoringPackageAndAssetFiles,
       'packages/editor/src/authoring/ui/editor/',
       'packages/domain/src/resource-references/',
@@ -308,7 +279,6 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/registry/src/server/publication/drizzle-package-cleanup.ts',
       'packages/editor/src/authoring/server/drizzle-registry-relation-catalog.ts',
       'packages/editor/src/authoring/server/registry-relation-catalog.ts',
-      ...oldAuthoringAggregateFiles,
       ...authoringPackageAndAssetFiles,
       'packages/domain/src/resource-references/',
       'apps/workshop/src/platform/maintenance/',
@@ -324,7 +294,6 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     forbiddenFiles: [
       'packages/publication/src/server/drizzle-package-cleanup-handoff.ts',
       'packages/registry/src/server/publication/drizzle-package-cleanup.ts',
-      ...oldAuthoringAggregateFiles,
       ...authoringPackageAndAssetFiles,
       'packages/domain/src/resource-references/',
       'apps/workshop/src/platform/maintenance/',
@@ -378,7 +347,6 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/review/src/server/decision-operation.ts',
       'packages/review/src/server/drizzle-asset-persistence.ts',
       'packages/review/src/server/drizzle-decision-persistence.ts',
-      'packages/review/src/server/publication-request-',
       ...validationExecutionFiles,
       'packages/validation/src/server/drizzle-persistence.ts',
       'packages/validation/src/workflow/',
@@ -418,7 +386,6 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     forbiddenFiles: [
       ...assetMaintenanceFiles,
       'packages/review/src/server/asset-preview.ts',
-      ...oldReviewOperationalFiles,
       ...validationExecutionFiles,
       // A decision records the analysis view it saw without reading private reports.
       ...scriptReviewExecutionFiles,
@@ -446,17 +413,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/script-review/src/sandbox/',
       'packages/script-review/src/server/',
       'packages/script-review/src/workflow/',
-      'packages/review/src/ui/client/index.ts',
-      'packages/review/src/ui/data/index.ts',
-      'packages/review/src/ui/index.ts',
       'packages/workshop-client/src/shell/TavernSessionControls.tsx',
-      'packages/workshop-client/src/shell/WorkshopTavernLauncher.tsx',
-    ],
-    forbiddenImports: [
-      '@daoyuan/review/ui',
-      '@daoyuan/review/ui/client',
-      '@daoyuan/review/ui/data',
-      '@daoyuan/workshop-client/shell',
     ],
   },
   {
@@ -497,7 +454,6 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/assets/src/server/attachment-operations.ts',
       'packages/assets/src/server/normalization-operations.ts',
       'packages/assets/src/server/preview-operations.ts',
-      ...oldFullAssetFiles,
       'packages/assets/src/server/upload-operations.ts',
     ],
   },
@@ -742,13 +698,35 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
 // The synchronous build competes with every package suite in CI, so it gets a
 // longer budget than its local runtime suggests.
 let graph: ImportGraph;
+let modules: readonly string[];
+let resolver: ProjectModuleResolver;
 beforeAll(() => {
+  resolver = createProjectModuleResolver(repositoryRoot);
   graph = buildImportGraph({
     projectRoot: repositoryRoot,
     tsconfigPath: 'tsconfig.json',
     sourceRoots: moduleBoundarySourceRoots.production,
   });
+  modules = [...graph.nodes.keys()].map((file) => projectRelativePath(graph, file));
 }, 120_000);
+
+/** Matches files under the forbidden paths. A path that names nothing forbids nothing, so a rename must update it here. */
+function forbiddenFile(forbidden: readonly string[]): (file: string) => boolean {
+  expect(forbidden.filter((prefix) => (
+    // Generated and test-support modules exist but have no node in the production graph.
+    !modules.some((file) => file.startsWith(prefix)) && !existsSync(path.join(repositoryRoot, prefix))
+  )), 'forbidden paths without a module').toEqual([]);
+  return (file) => forbidden.some((prefix) => file.startsWith(prefix));
+}
+
+/** Matches forbidden specifiers. One its package does not export could never be imported. */
+function forbiddenImport(forbidden: readonly string[]): (specifier: string) => boolean {
+  const importer = path.join(repositoryRoot, 'package.json');
+  expect(forbidden.filter((specifier) => (
+    specifier.startsWith('@daoyuan/') && resolver.resolveLocalModule(importer, specifier) === null
+  )), 'forbidden specifiers no package exports').toEqual([]);
+  return (specifier) => forbidden.includes(specifier);
+}
 
 describe('shared Search and Embed ownership', () => {
   it('keeps all Search imports independent of content, data, and App implementations', () => {
@@ -809,19 +787,15 @@ describe('Workshop public initial runtime graph', () => {
 
   it('keeps Preview, Tavern, private artifacts, WASM, and graph rendering lazy', () => {
     const closure = collectStaticRuntimeClosure(graph, publicEntryFiles);
+    const isForbiddenImport = forbiddenImport(forbiddenRuntimePackages);
+    const isForbiddenFile = forbiddenFile(forbiddenRuntimeFiles);
     const runtimeImportViolations = closure.edges
-      .filter(({ specifier }) => (
-        forbiddenRuntimeBarrels.has(specifier)
-        || forbiddenRuntimePackages.has(specifier)
-      ))
+      .filter(({ specifier }) => isForbiddenImport(specifier))
       .map((edge) => (
         `${projectRelativePath(graph, edge.from)}:${edge.line} -> ${edge.specifier}`
       ));
     const runtimeFileViolations = collectRuntimeFileTargets(closure)
-      .filter((file) => forbiddenRuntimeFiles.some((forbidden) => {
-        const relativeFile = projectRelativePath(graph, file);
-        return relativeFile.startsWith(forbidden);
-      }))
+      .filter((file) => isForbiddenFile(projectRelativePath(graph, file)))
       .map((file) => formatStaticImportChain(graph, closure, file))
       .sort();
 
@@ -846,7 +820,7 @@ describe('Workshop public initial runtime graph', () => {
     // The light section hook is the only static Migration code in the shell.
     expect(files).toContain('packages/previewer/src/workshop/maintenance/useTavernMigrationSettingsSection.tsx');
     expect(files
-      .filter((file) => forbiddenFiles.some((forbidden) => file.startsWith(forbidden)))
+      .filter(forbiddenFile(forbiddenFiles))
       .map((file) => formatStaticImportChain(graph, closure, path.resolve(repositoryRoot, file)))
       .sort()).toEqual([]);
   });
@@ -855,9 +829,7 @@ describe('Workshop public initial runtime graph', () => {
     const closure = collectStaticRuntimeClosure(graph, [
       'packages/previewer/src/workshop/session/create-session.ts',
     ]);
-    const forbiddenImports = new Set([
-      '@daoyuan/previewer/resolver-wasm',
-    ]);
+    const isForbiddenImport = forbiddenImport(['@daoyuan/previewer/resolver-wasm']);
     const forbiddenFiles = [
       'packages/previewer/generated/resolver/',
       'packages/previewer/src/worker/runtime.ts',
@@ -865,19 +837,17 @@ describe('Workshop public initial runtime graph', () => {
     ] as const;
 
     expect(closure.edges
-      .filter(({ specifier }) => forbiddenImports.has(specifier))
+      .filter(({ specifier }) => isForbiddenImport(specifier))
       .map(({ specifier }) => specifier)).toEqual([]);
     expect(collectRuntimeFileTargets(closure)
       .map((file) => projectRelativePath(graph, file))
-      .filter((file) => forbiddenFiles.some((forbidden) => (
-        file.startsWith(forbidden)
-      )))
+      .filter(forbiddenFile(forbiddenFiles))
       .sort()).toEqual([]);
   });
 
   it('keeps configuration initial code out of Worker and artifact verification runtimes', () => {
     const closure = collectStaticRuntimeClosure(graph, configurationEntryFiles);
-    const forbiddenImports = new Set([
+    const isForbiddenImport = forbiddenImport([
       '@daoyuan/rules/transport/verifier',
       '@zip.js/zip.js',
       'postcss',
@@ -894,15 +864,13 @@ describe('Workshop public initial runtime graph', () => {
     ] as const;
 
     expect(closure.edges
-      .filter(({ specifier }) => forbiddenImports.has(specifier))
+      .filter(({ specifier }) => isForbiddenImport(specifier))
       .map((edge) => (
         `${projectRelativePath(graph, edge.from)}:${edge.line} -> ${edge.specifier}`
       ))).toEqual([]);
     expect(collectRuntimeFileTargets(closure)
       .map((file) => projectRelativePath(graph, file))
-      .filter((file) => forbiddenFiles.some((forbidden) => (
-        file.startsWith(forbidden)
-      )))
+      .filter(forbiddenFile(forbiddenFiles))
       .sort()).toEqual([]);
   });
 
@@ -929,9 +897,7 @@ describe('Workshop public initial runtime graph', () => {
     ] as const;
     const forbiddenRuntimeFiles = collectRuntimeFileTargets(closure)
       .map((file) => projectRelativePath(graph, file))
-      .filter((file) => forbiddenFiles.some((forbidden) => (
-        file.startsWith(forbidden)
-      )))
+      .filter(forbiddenFile(forbiddenFiles))
       .sort();
 
     expect(forbiddenPackageImports).toEqual([]);
@@ -1013,16 +979,15 @@ function collectCapabilityBoundaryViolations(
   boundaryCase: CapabilityBoundaryCase,
 ): readonly string[] {
   const violations = new Set<string>();
+  const isForbiddenFile = forbiddenFile(boundaryCase.forbiddenFiles);
+  const isForbiddenImport = forbiddenImport(boundaryCase.forbiddenImports ?? []);
   for (const absoluteFile of collectRuntimeFileTargets(closure)) {
-    const file = projectRelativePath(graph, absoluteFile);
-    if (!boundaryCase.forbiddenFiles.some((forbidden) => (
-      file.startsWith(forbidden)
-    ))) continue;
+    if (!isForbiddenFile(projectRelativePath(graph, absoluteFile))) continue;
     violations.add(formatStaticImportChain(graph, closure, absoluteFile));
   }
 
   for (const edge of closure.edges) {
-    const forbidden = boundaryCase.forbiddenImports?.includes(edge.specifier)
+    const forbidden = isForbiddenImport(edge.specifier)
       || boundaryCase.forbiddenImportPrefixes?.some((prefix) => (
         edge.specifier.startsWith(prefix)
       ));
@@ -1083,10 +1048,7 @@ const loreIndexRouteEntries = [
   'apps/wiki/src/app/[locale]/[version]/lore/page.tsx',
 ] as const;
 
-const markdownRuntimePackages = new Set([
-  '@daoyuan/term-popover/markdown',
-  'react-markdown',
-]);
+const markdownRuntimePackages = ['@daoyuan/term-popover/markdown', 'react-markdown'] as const;
 
 const rootRouteOwnedRuntimeFiles = [
   'apps/wiki/src/features/preferences/DomainMigrationImport.tsx',
@@ -1121,7 +1083,7 @@ describe('Wiki route runtime boundaries', () => {
     const closure = collectStaticRuntimeClosure(graph, discordOAuthRoutes);
     const violations = [...closure.files]
       .map((file) => projectRelativePath(graph, file))
-      .filter((file) => applauseServerRoots.some((root) => file.startsWith(root)))
+      .filter(forbiddenFile(applauseServerRoots))
       .sort();
 
     expect(violations).toEqual([]);
@@ -1134,14 +1096,15 @@ function expectStaticClosureToExclude(
   forbiddenFiles: readonly string[],
 ): void {
   const closure = collectStaticRuntimeClosure(graph, entryFiles);
+  const isMarkdownImport = forbiddenImport(markdownRuntimePackages);
   const runtimeImportViolations = closure.edges
-    .filter(({ specifier }) => markdownRuntimePackages.has(specifier))
+    .filter(({ specifier }) => isMarkdownImport(specifier))
     .map((edge) => (
       `${projectRelativePath(graph, edge.from)}:${edge.line} -> ${edge.specifier}`
     ));
   const runtimeFileViolations = [...closure.files]
     .map((file) => projectRelativePath(graph, file))
-    .filter((file) => forbiddenFiles.includes(file))
+    .filter(forbiddenFile(forbiddenFiles))
     .sort();
 
   expect(runtimeImportViolations).toEqual([]);

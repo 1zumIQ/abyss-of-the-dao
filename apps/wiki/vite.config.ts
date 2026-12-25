@@ -65,8 +65,8 @@ export default defineConfig({
     proxy: { ...notificationDevelopmentProxy(process.env), ...workshopDevelopmentProxy(process.env) },
   },
   environments: {
-    // Browser code resolves browser builds: a `workerd` export (such as the
-    // @sentry/nextjs edge SDK) belongs to the Worker environments only.
+    // Browser code resolves browser builds: a `workerd` export belongs to
+    // the Worker environments only.
     client: {
       resolve: { conditions: ['cloudflare', 'module', 'browser'] },
     },

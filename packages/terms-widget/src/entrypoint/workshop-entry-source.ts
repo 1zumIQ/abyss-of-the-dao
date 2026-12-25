@@ -15,7 +15,6 @@ import { TermWidgetFailure } from '../installation/widget-failures';
 import { isAdmissibleDeclaredOrigin } from './embed-origin-policy';
 
 export type WorkshopTermOverlay = Readonly<{
-  revision: number;
   workshopOrigin: string;
   records: readonly TermRecord[];
 }>;
@@ -128,7 +127,6 @@ function readWorkshopApiCapability(sourceWindow: Window): WorkshopApiCapability 
 function projectWorkshopTermOverlay(snapshot: WorkshopEntryIndexEnvelopeV1): WorkshopTermOverlay {
   const { workshopOrigin } = snapshot.data;
   return Object.freeze({
-    revision: snapshot.data.revision,
     workshopOrigin,
     records: Object.freeze(snapshot.data.entries.map((entry): TermRecord => {
       return Object.freeze({

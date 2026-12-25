@@ -49,7 +49,8 @@ const discordSessionClaimsCodec = createCurrentVersionedEnvelopeCodec({
 export const sessionTokenSchema = z.string().min(1).max(4_096);
 
 const jwtTimingSchema = z.object({
-  iat: z.number().int().nonnegative(),
+  // Consumers turn this NumericDate into a Date, so it ends with year 9999.
+  iat: z.number().int().nonnegative().max(253_402_300_799),
   exp: z.number().int().positive(),
 }).refine(({ iat, exp }) => exp > iat, { message: 'Invalid session lifetime' });
 

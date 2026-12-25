@@ -87,14 +87,34 @@ describe('browser Auth facade session reads and logout', () => {
       expect(failures).toHaveLength(1);
     });
 
-    it('cancels the refresh that a second focus event replaces without reporting it', async () => {
+    it('reads once for the two events of one return and again on the next return', async () => {
+      const harness = createHarness();
+      const { facade } = startFacade(harness, 'wiki-iframe', { adoptGrantedStorageAccessOnStart: false });
+      await facade.loadSession();
+      const reads = harness.requests('session').length;
+      const read = harness.hold('session', { onAbort: 'reject' });
+      // Returning to a tab fires visibilitychange and then focus.
+      harness.emitVisible();
+      harness.emitVisible();
+      await settle();
+      expect(harness.requests('session')).toHaveLength(reads + 1);
+      expect(read.signal?.aborted).toBe(false);
+
+      read.resolve(success(AUTHENTICATED_SESSION));
+      await settle();
+      harness.emitVisible();
+      await settle();
+      expect(harness.requests('session')).toHaveLength(reads + 2);
+      expect(facade.getSnapshot()).toMatchObject({ status: 'authenticated', session: AUTHENTICATED_SESSION });
+    });
+
+    it('cancels the refresh that a session change replaces without reporting it', async () => {
       const harness = createHarness();
       const { facade, failures } = startFacade(harness, 'wiki-iframe', { adoptGrantedStorageAccessOnStart: false });
       await facade.loadSession();
-      // Returning to a tab fires visibilitychange and then focus.
       const replaced = harness.hold('session', { onAbort: 'reject' });
       harness.emitVisible();
-      harness.emitVisible();
+      harness.emitSessionBroadcast();
       await settle();
 
       expect(replaced.signal?.aborted).toBe(true);

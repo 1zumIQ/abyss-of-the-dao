@@ -48,7 +48,6 @@ catalog:
   '@sentry/core': 11.26.0
   '@sentry/browser': 11.26.0
   '@sentry/cloudflare': 11.26.0
-  '@sentry/nextjs': 11.26.0
   '@tailwindcss/postcss': ^4.3.5
   '@tanstack/react-virtual': ^3.14.34
   '@testing-library/jest-dom': ^6.10.0
@@ -72,7 +71,6 @@ catalog:
   '@upstash/ratelimit': 2.2.4
   '@upstash/redis': 1.41.1
   '@vercel/blob': ^2.9.0
-  '@vercel/functions': ^3.12.3
   # Exact: the OG Worker's build edits this version's edge bundle, and vinext bundles the same one.
   '@vercel/og': 1.0.3
   '@vinext/cloudflare': 1.5.1

@@ -34,7 +34,7 @@ export default {
       'monitoring.failure-reference',
       'monitoring.failure-report',
       'monitoring.recorded-failures',
-      'monitoring.sentry',
+      'monitoring.sentry-event',
     ],
     'workshop-observability.server': [
       'monitoring.failure-facts',

@@ -19,7 +19,6 @@ vi.mock('@sentry/browser', async () => {
     }),
   };
 });
-vi.mock('@sentry/nextjs', async () => import('@sentry/browser'));
 
 async function createFixture(startPreview = true) {
   vi.resetModules();

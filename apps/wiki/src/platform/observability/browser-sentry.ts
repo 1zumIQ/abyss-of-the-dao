@@ -6,7 +6,6 @@ import {
 } from '@daoyuan/monitoring/browser-sentry';
 import { failureFingerprint } from '@daoyuan/monitoring/failure-grouping';
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
-import * as Sentry from '@sentry/nextjs';
 
 import { sanitizeWikiSentryEvent } from '@daoyuan/wiki-observability/sentry-event';
 
@@ -18,7 +17,7 @@ export function initializeWikiBrowserSentry(
 ): boolean {
   const dsn = readEnabledSentryDsn('true', configuredDsn);
   if (dsn === null) return false;
-  if (!initializeConsentedBrowserSentry(Sentry, {
+  if (!initializeConsentedBrowserSentry({
     dsn,
     environment: configuredEnvironment ?? 'unknown',
     // Vinext replaces this with the identity of this browser build.
@@ -26,7 +25,7 @@ export function initializeWikiBrowserSentry(
     sanitize: sanitizeWikiSentryEvent,
   })) return false;
 
-  setWikiClientRemoteReporter(createConsentedSentryFailureReporter(Sentry, (scope, failure: WikiClientFailure) => {
+  setWikiClientRemoteReporter(createConsentedSentryFailureReporter((scope, failure: WikiClientFailure) => {
     scope.setTag('wiki.failure_id', failure.failureId);
     scope.setTag('wiki.operation', failure.operation);
     // Browsers word one transport failure differently, so an owner's reason groups it.

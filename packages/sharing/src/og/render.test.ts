@@ -1,3 +1,4 @@
+import * as Effect from 'effect/Effect';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { createOgSansFonts } from './fonts';
@@ -29,6 +30,28 @@ describe('social image rendering', () => {
       'https://fonts.example/fonts/noto-sans-sc-chinese-simplified-400-normal.woff',
       'https://fonts.example/fonts/noto-sans-sc-chinese-simplified-700-normal.woff',
     ]);
+  });
+
+  it('requests the picture while the fonts still load', async () => {
+    let requestPicture!: () => void;
+    const pictureRequested = new Promise<void>((resolve) => { requestPicture = resolve; });
+    const FakeImageResponse = class extends Response {
+      constructor() { super('png'); }
+    } as unknown as OgImageResponse;
+    const render = createOgRenderer({
+      ImageResponse: FakeImageResponse,
+      logo: 'data:,',
+      // The fonts arrive only after the picture was asked for.
+      loadFonts: () => Effect.promise(() => pictureRequested.then(() => [])),
+      loadPicture: () => Effect.sync(() => {
+        requestPicture();
+        return new ArrayBuffer(1);
+      }),
+    });
+    const picture = { src: 'https://images.example/cover.webp', width: 1_200, height: 675 };
+    await expect(runPromise(render({
+      kind: 'character', name: 'Lin Xue', realm: null, places: [], words: null, picture,
+    }, 'en'))).resolves.toBeInstanceOf(ArrayBuffer);
   });
 
   it('fails whole when the image breaks off while it is drawn', async () => {

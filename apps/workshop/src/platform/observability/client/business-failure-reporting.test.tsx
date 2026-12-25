@@ -26,7 +26,6 @@ vi.mock('@sentry/browser', async () => {
     }),
   };
 });
-vi.mock('@sentry/nextjs', async () => import('@sentry/browser'));
 
 import { initializeWorkshopBrowserObservability } from './bootstrap';
 import { dymodPublicKeyRegistryCodec } from '@daoyuan/domain/dymod/key-registry';

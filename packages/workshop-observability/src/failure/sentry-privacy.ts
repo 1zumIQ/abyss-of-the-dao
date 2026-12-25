@@ -1,7 +1,7 @@
 import type { ErrorEvent, EventHint } from '@sentry/core';
 import { daoyuanFailureTags, WORKSHOP_FAILURE_TAGS } from '@daoyuan/monitoring/failure-reference';
 import { isFailureRecorded } from '@daoyuan/monitoring/recorded-failures';
-import { redactSentryEventUrlQueries, sentryRuntimeFailureKind } from '@daoyuan/monitoring/sentry';
+import { redactSentryEventUrlQueries, sentryRuntimeFailureKind } from '@daoyuan/monitoring/sentry-event';
 
 import { sanitizedWorkshopFailureSchema } from './contract';
 import { describeWorkshopFailure, workshopFailureFingerprint } from './sanitizer';

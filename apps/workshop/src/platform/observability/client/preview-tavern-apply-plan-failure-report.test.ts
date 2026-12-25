@@ -17,7 +17,6 @@ vi.mock('@sentry/browser', async () => {
     }),
   };
 });
-vi.mock('@sentry/nextjs', async () => import('@sentry/browser'));
 
 import { loadWorkshopBrowserObservability } from '@/platform/observability/client/loader';
 import { WorkshopTavernApplyPlanError } from '@daoyuan/previewer/workshop/client/errors';
