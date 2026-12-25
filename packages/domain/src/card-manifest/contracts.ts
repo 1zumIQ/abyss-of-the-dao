@@ -1,4 +1,4 @@
-import { DAOYUAN_CORE_ID, CARD_COMPONENT_ID_PATTERN, builtinEntryIdPattern } from '@daoyuan/content/workshop-identity';
+import { DAOYUAN_CORE_ID, builtinEntryIdPattern } from '@daoyuan/content/workshop-identity';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   installableWorkshopEntryKindSchemaAt,
@@ -32,7 +32,7 @@ import {
   findDependencyCycle,
 } from './dependency-graph';
 import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
-import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import { cardComponentIdSchema, resolverNodeIdSchema } from './node-ids';
 
 export const CARD_MANIFEST_SCHEMA_VERSION = 1 as const;
 export const CARD_COMPONENT_DISPLAY_NAME_MAX_LENGTH = 256;
@@ -51,18 +51,6 @@ export const cardComponentDisplayNameSchema = labelSchema
 
 export const cardComponentDescriptionSchema = normalizedTextSchema
   .max(CARD_COMPONENT_DESCRIPTION_MAX_LENGTH);
-
-export const cardComponentIdSchema = z.string().regex(
-  CARD_COMPONENT_ID_PATTERN,
-  'Expected a stable DaoYuan group or component ID',
-).refine((value) => value.normalize('NFC') === value, {
-  message: 'Group or component ID must use NFC normalization',
-});
-
-export const resolverNodeIdSchema = z.union([
-  cardComponentIdSchema,
-  packageIdSchemaV1,
-]);
 
 export const builtinEntryIdSchema = z.string().regex(
   builtinEntryIdPattern(installableWorkshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION).join('|')),

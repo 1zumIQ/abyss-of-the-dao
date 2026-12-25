@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { resolverNodeIdSchema } from '@daoyuan/domain/card-manifest';
+import { resolverNodeIdSchema } from '@daoyuan/domain/card-manifest/node-ids';
 
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { semverRangeSchema } from '@daoyuan/domain/mod-content/semver-policy';

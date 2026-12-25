@@ -9,6 +9,7 @@
     "./assets/object-url": "./src/assets/object-url.ts",
     "./card-manifest": "./src/card-manifest/index.ts",
     "./card-manifest/dependency-graph": "./src/card-manifest/dependency-graph.ts",
+    "./card-manifest/node-ids": "./src/card-manifest/node-ids.ts",
     "./card-manifest/originals": "./src/card-manifest/originals.ts",
     "./card-manifest/testing/v52-partial-manifest": "./src/card-manifest/testing/v52-partial-manifest.fixture.ts",
     "./content-diff": "./src/content-diff/index.ts",

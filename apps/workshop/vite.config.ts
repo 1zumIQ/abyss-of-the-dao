@@ -247,6 +247,13 @@ function enforceCloudflareBundleBoundaries(): Plugin {
             `Published payload: ${publishedManifestModule}`,
           ].join('\n'));
         }
+        // The resolver Worker decodes one solve request; its schemas are leaves.
+        const tavernProtocolModule = workerEntry.endsWith('/resolver.worker.ts')
+          ? cleanModuleIds.find((moduleId) => moduleId.includes('/domain/src/tavern/contracts.'))
+          : undefined;
+        if (tavernProtocolModule !== undefined) {
+          throw new Error(`Resolver Worker ${output.fileName} contains the Tavern host protocol: ${tavernProtocolModule}`);
+        }
       }
     },
   };

@@ -167,6 +167,7 @@
     "packages/domain/src/card-manifest/hash.ts",
     "packages/domain/src/card-manifest/index.ts",
     "packages/domain/src/card-manifest/installation.ts",
+    "packages/domain/src/card-manifest/node-ids.ts",
     "packages/domain/src/card-manifest/originals.ts",
     "packages/domain/src/card-manifest/single-core.ts",
     "packages/domain/src/dymod/build-profile.ts",
