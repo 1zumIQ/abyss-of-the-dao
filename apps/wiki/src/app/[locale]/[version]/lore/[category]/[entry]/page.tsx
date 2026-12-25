@@ -9,7 +9,7 @@ import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from
 import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
 import { wikiCatalog } from '@/platform/catalog';
-import { versionTermLinkSourcesInBody } from '@daoyuan/content/terms/markdown-text';
+import { bodyLinkSources } from '@/shared/catalog/body-link-sources';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -67,7 +67,7 @@ export default function LoreEntryRoutePage({ params }: { params: Promise<LoreEnt
     const version = normalizeVersionKey(rawVersion);
     if (!version) notFound();
 
-    const [data, characterLinks] = yield* Effect.all([
+    const [data, characters] = yield* Effect.all([
       portStep(() => wikiCatalog.getLoreEntryData(version, rawCategory, rawEntry)),
       portStep(() => wikiCatalog.getCharacterNavigationEntries(version)),
     ], { concurrency: 'unbounded' });
@@ -76,18 +76,14 @@ export default function LoreEntryRoutePage({ params }: { params: Promise<LoreEnt
       redirect(loreEntryPath(version, data.entry));
     }
 
-    // Of the version's entries and characters, only those the body can link.
-    const linkable = versionTermLinkSourcesInBody(version, data.entry.rawText, {
-      characters: characterLinks,
-      lore: data.entries,
-    });
+    const links = bodyLinkSources(version, data.entry.rawText, characters, data.entries);
 
     return (
       <>
         <LoreEntryPage
           source={{ kind: 'builtin', version, entry: data.entry }}
-          entries={linkable.lore}
-          characterLinks={linkable.characters.map(({ name, aliases }) => ({ name, aliases }))}
+          entries={links.loreEntriesForLinks}
+          characterLinks={links.characterLinks}
           previousEntry={data.previousEntry}
           nextEntry={data.nextEntry}
         />

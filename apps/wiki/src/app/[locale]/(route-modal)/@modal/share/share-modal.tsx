@@ -50,7 +50,7 @@ export function ShareLandingModal({ result }: { result: ShareLandingResult }) {
         ) : (
           <CharacterModalShell
             entry={{ kind: 'builtin', version, character: routeData.character }}
-            linkableCharacters={routeData.charactersForNavigation}
+            linkableCharacters={routeData.characterLinks}
             loreEntriesForLinks={routeData.loreEntriesForLinks}
             availableVersions={routeData.versionsWithCharacter}
             surface="default"
