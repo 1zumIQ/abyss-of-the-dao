@@ -392,7 +392,9 @@ export const reuseVerifiedSharedAssets = Effect.fn('publication.reuse-verified-s
 
   // Verified rows never change, and the package cannot be deleted while this
   // transaction holds one of its publications, so the candidates need no lock.
-  const stored = yield* awaitPort(transaction.select({
+  // Every earlier release keeps a row for the image it shares. One pathname
+  // holds one immutable object, so its earliest row stands for them all.
+  const stored = yield* awaitPort(transaction.selectDistinctOn([workshopReleasePublicationObjects.pathname], {
     objectId: workshopReleasePublicationObjects.objectId,
     publicOrigin: workshopReleasePublicationObjects.publicOrigin,
     pathname: workshopReleasePublicationObjects.pathname,
@@ -406,6 +408,7 @@ export const reuseVerifiedSharedAssets = Effect.fn('publication.reuse-verified-s
   }).from(workshopReleasePublicationObjects).where(and(
     eq(workshopReleasePublicationObjects.environment, first.environment),
     eq(workshopReleasePublicationObjects.storeIdentity, first.storeIdentity),
+    eq(workshopReleasePublicationObjects.publicOrigin, first.publicOrigin),
     inArray(workshopReleasePublicationObjects.pathname, planned.map(({ pathname }) => pathname)),
     sharedImagePathname,
     eq(workshopReleasePublicationObjects.packageRecordId, publication.value.packageRecordId),
@@ -413,9 +416,11 @@ export const reuseVerifiedSharedAssets = Effect.fn('publication.reuse-verified-s
     eq(workshopReleasePublicationObjects.kind, 'asset'),
     eq(workshopReleasePublicationObjects.status, 'verified'),
   )).orderBy(
+    asc(workshopReleasePublicationObjects.pathname),
     asc(workshopReleasePublicationObjects.verifiedAt),
     asc(workshopReleasePublicationObjects.objectId),
   ));
+  const storedByPathname = new Map(stored.map((candidate) => [candidate.pathname, candidate]));
 
   const reuses: Readonly<{ objectId: string; storedObjectId: string }>[] = [];
   for (const row of planned) {
@@ -425,27 +430,26 @@ export const reuseVerifiedSharedAssets = Effect.fn('publication.reuse-verified-s
       || row.environment !== first.environment
       || row.storeIdentity !== first.storeIdentity
     ) return failure('object_conflict');
-    const match = stored.find((candidate) => {
-      if (
-        candidate.pathname !== row.pathname
-        || candidate.publicOrigin !== row.publicOrigin
-        || candidate.sha256 !== row.sha256
-        || candidate.byteLength !== row.byteLength
-        || candidate.mimeType !== row.mimeType
-        || candidate.url === null
-        || candidate.downloadUrl === null
-        || candidate.etag === null
-        || candidate.contentType !== row.mimeType
-      ) return false;
-      return admitDestination(row, {
-        store: 'public',
-        url: candidate.url,
-        downloadUrl: candidate.downloadUrl,
-        etag: candidate.etag,
-        contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-      }).ok;
+    const candidate = storedByPathname.get(row.pathname);
+    if (
+      candidate === undefined
+      || candidate.publicOrigin !== row.publicOrigin
+      || candidate.sha256 !== row.sha256
+      || candidate.byteLength !== row.byteLength
+      || candidate.mimeType !== row.mimeType
+      || candidate.url === null
+      || candidate.downloadUrl === null
+      || candidate.etag === null
+      || candidate.contentType !== row.mimeType
+    ) continue;
+    const admission = admitDestination(row, {
+      store: 'public',
+      url: candidate.url,
+      downloadUrl: candidate.downloadUrl,
+      etag: candidate.etag,
+      contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
     });
-    if (match) reuses.push(Object.freeze({ objectId: row.objectId, storedObjectId: match.objectId }));
+    if (admission.ok) reuses.push(Object.freeze({ objectId: row.objectId, storedObjectId: candidate.objectId }));
   }
   if (reuses.length === 0) return success(Object.freeze({ reusedCount: 0 }));
 
