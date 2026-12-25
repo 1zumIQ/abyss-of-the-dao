@@ -9,10 +9,12 @@ import {
   WorkshopModalTitle,
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
+} from './WorkshopOverlay';
+import {
   WorkshopSideDrawerContent,
   WorkshopSideDrawerDescription,
   WorkshopSideDrawerTitle,
-} from './WorkshopOverlay';
+} from './WorkshopSideDrawer';
 import { translate } from '@daoyuan/i18n/core';
 import { Dialog } from '@daoyuan/ui/dialog';
 import { uiMessages } from '@daoyuan/ui/messages';

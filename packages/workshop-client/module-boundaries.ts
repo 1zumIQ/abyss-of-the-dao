@@ -40,7 +40,6 @@ export default {
       'ui.diagnostics-upload',
       'ui.dialog',
       'ui.document-link',
-      'ui.drawer',
       'ui.error-reporting-settings',
       'ui.in-page-anchor',
       'ui.intent-prefetch-link',
