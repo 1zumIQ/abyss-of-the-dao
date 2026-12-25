@@ -341,6 +341,8 @@ export function MobileShell({
   const [topBarBackTarget, setTopBarBackTarget] = useState<HTMLDivElement | null>(null);
   const [dockTarget, setDockTarget] = useState<HTMLDivElement | null>(null);
   const menuTriggerNodeRef = useRef<HTMLButtonElement | null>(null);
+  /** The menu trigger was to take focus while the page covered the bars. */
+  const menuTriggerFocusHeldRef = useRef(false);
 
   const registerChrome = useCallback((id: number, next: MobileShellChromeRegistration) => {
     setChrome({ id, ...next });
@@ -369,9 +371,15 @@ export function MobileShell({
   const countBack = useCallback((delta: 1 | -1) => setBackCount((count) => count + delta), []);
   const countDock = useCallback((delta: 1 | -1) => setDockCount((count) => count + delta), []);
   const restoreMenuTriggerFocus = useCallback(() => {
-    if (!menuTriggerNodeRef.current?.isConnected) return;
-    menuTriggerNodeRef.current.focus({ preventScroll: true });
+    const trigger = menuTriggerNodeRef.current;
+    if (!trigger?.isConnected) return;
+    menuTriggerFocusHeldRef.current = trigger.closest('[inert]') !== null;
+    if (!menuTriggerFocusHeldRef.current) trigger.focus({ preventScroll: true });
   }, []);
+  const barsInert = chrome?.inert ?? false;
+  useEffect(() => {
+    if (!barsInert && menuTriggerFocusHeldRef.current) restoreMenuTriggerFocus();
+  }, [barsInert, restoreMenuTriggerFocus]);
   const setMenuTriggerNode = useCallback((node: HTMLButtonElement | null) => {
     menuTriggerNodeRef.current = node;
     if (typeof menuTriggerRef === 'function') {

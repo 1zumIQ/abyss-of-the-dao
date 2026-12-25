@@ -296,8 +296,19 @@ function GalleryClientContent({
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [mapSize, setMapSize] = useState<MapSize>('folded');
   const placeNames = [...locationIds].map((id) => LOCATIONS.get(id)?.name ?? componentText('unrecordedPlace'));
+  const filterReturnFocusRef = useRef<(() => void) | null>(null);
+  /** Where focus goes after a map that the phone's filter sheet opened: that sheet is gone by then, and a phone draws no folded map. */
+  const mapReturnFocusRef = useRef<(() => void) | null>(null);
+  const changeMapSize = (size: MapSize) => {
+    setMapSize(size);
+    if (size !== 'folded') return;
+    mapReturnFocusRef.current?.();
+    mapReturnFocusRef.current = null;
+  };
   const mapEntry = version === null ? undefined : (
     <WorldMapEntry selected={locationIds} onOpen={() => {
+      mapReturnFocusRef.current = filterReturnFocusRef.current;
+      filterReturnFocusRef.current = null;
       setFilterSheetOpen(false);
       setMapSize('full');
     }} />
@@ -314,7 +325,6 @@ function GalleryClientContent({
       };
     });
   };
-  const filterReturnFocusRef = useRef<(() => void) | null>(null);
   const [isFilterPanelCollapsed, setIsFilterPanelCollapsed] = useSidebarState(false);
   const changeSidebar = setIsFilterPanelCollapsed;
   const searchProgress = getCatalogSearchProgress(searchIndexState);
@@ -449,7 +459,7 @@ function GalleryClientContent({
 
   return (
     <GalleryPageRoot pending={galleryPending} filterPanelCollapsed={isFilterPanelCollapsed} covered={mapSize === 'full'} map={version === null ? null : (
-      <GalleryMap size={mapSize} onSizeChange={setMapSize} characters={mappedCharacters} placeNames={placeNames}
+      <GalleryMap size={mapSize} onSizeChange={changeMapSize} characters={mappedCharacters} placeNames={placeNames}
         selected={locationIds} onSelect={setLocation} resultCount={candidates.length} residentsOf={residentsOf} />
     )}>
       <PageScrollProgress label={t('characterBrowsingProgress')} />

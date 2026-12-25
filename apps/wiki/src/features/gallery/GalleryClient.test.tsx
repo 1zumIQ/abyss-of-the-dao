@@ -591,7 +591,8 @@ describe('GalleryClient', () => {
   it('leaves only the full-screen map within reach, and the page and its bars again once it folds', async () => {
     const user = userEvent.setup();
     renderGallery();
-    await user.click(screen.getByRole('button', { name: 'Open filters and settings' }));
+    const trigger = screen.getByRole('button', { name: 'Open filters and settings' });
+    await user.click(trigger);
     await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Filters', exact: true }));
     await user.click(within(await screen.findByRole('dialog', { name: 'Character filters' })).getByRole('button', { name: new RegExp(galleryComponents('worldMapHint'), 'u') }));
 
@@ -607,6 +608,7 @@ describe('GalleryClient', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await user.click(fold);
     for (const part of background) expect(part.closest('[inert]')).toBeNull();
+    await waitFor(() => expect(trigger).toHaveFocus());
   });
 
   it('keeps the current search while hiding and restoring the desktop filters', async () => {
