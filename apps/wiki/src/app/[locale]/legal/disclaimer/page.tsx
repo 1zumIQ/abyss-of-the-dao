@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { parseLocale, translate } from '@daoyuan/i18n/core';
 import { legalPageMessages } from '../_components/legal-messages';
 import { getDaoyuanWikiLegalDocument } from '@daoyuan/auth/contracts';
@@ -22,6 +23,11 @@ export function generateMetadata({ params }: { params: Promise<{ locale: string 
   }));
 }
 
-export default function DisclaimerPage() {
-  return <DisclaimerContent />;
+// The text renders on the server: it is long, and the browser needs one language of it.
+export default function DisclaimerPage({ params }: { params: Promise<{ locale: string }> }) {
+  return runPromise(Effect.gen(function* () {
+    const locale = parseLocale((yield* portStep(() => params)).locale);
+    if (!locale) notFound();
+    return <DisclaimerContent locale={locale} />;
+  }));
 }

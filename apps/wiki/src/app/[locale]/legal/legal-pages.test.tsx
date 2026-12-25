@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { act, render, screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import {
   DAOYUAN_WIKI_LEGAL_DOCUMENT,
   DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE,
@@ -8,17 +8,20 @@ import {
   getDaoyuanWikiLegalDocument,
 } from '@daoyuan/auth/contracts';
 import { setClientLocale } from '@daoyuan/i18n/browser';
-import { LocaleProvider } from '@daoyuan/i18n/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import DisclaimerPage, { generateMetadata } from './disclaimer/page';
 import LegalLayout from './layout';
 
+async function renderDisclaimer(locale: string) {
+  render(await DisclaimerPage({ params: Promise.resolve({ locale }) }));
+}
+
 describe('disclaimer legal page', () => {
   beforeEach(() => { setClientLocale('en'); });
   it('renders the sole canonical legal document and current version', async () => {
     const metadata = await generateMetadata({ params: Promise.resolve({ locale: 'en' }) });
-    render(<DisclaimerPage />);
+    await renderDisclaimer('en');
 
     expect(metadata.title).toBe(DAOYUAN_WIKI_LEGAL_DOCUMENT.title);
     expect(screen.getByRole('heading', {
@@ -44,12 +47,11 @@ describe('disclaimer legal page', () => {
     })).toHaveAttribute('href', 'mailto:privacy@discord.com');
   });
 
-  it('switches the complete document to Chinese while retaining its consent version and links', async () => {
+  it('renders the complete document in Chinese with its consent version and links', async () => {
     const metadata = await generateMetadata({ params: Promise.resolve({ locale: 'zh' }) });
     expect(metadata.title).toBe(getDaoyuanWikiLegalDocument('zh').title);
     expect(metadata.description).toContain('服务条款');
-    render(<LocaleProvider><DisclaimerPage /></LocaleProvider>);
-    act(() => { setClientLocale('zh'); });
+    await renderDisclaimer('zh');
     expect(screen.getByRole('heading', { level: 1, name: getDaoyuanWikiLegalDocument('zh').title })).toBeInTheDocument();
     expect(screen.getAllByText(DAOYUAN_WIKI_LEGAL_VERSION)).toHaveLength(2);
     expect(screen.getByRole('link', { name: 'Discord 隐私政策' })).toHaveAttribute('href', 'https://discord.com/privacy');
