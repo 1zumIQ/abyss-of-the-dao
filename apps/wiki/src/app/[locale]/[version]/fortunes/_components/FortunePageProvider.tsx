@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { fortuneSearchKey } from '@daoyuan/content/search';
+import { fortuneSearchKey } from '@daoyuan/content/search/keys';
 import type { FortuneCategoryId } from '@daoyuan/content/fortune/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import type { FortuneSummaryData } from '@/features/fortune/contracts';

@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { normalizeRegisteredVersionKey, type ConcreteVersionKey } from '@daoyuan/content/versioning';
-import { CATALOG_SEARCH_SCOPES } from '@daoyuan/content/search';
+import { CATALOG_SEARCH_SCOPES } from '@daoyuan/content/search/keys';
 import { WIKI_RESOURCE_REVISION_SOURCE } from '@daoyuan/content/wiki-dataset';
 import { WIKI_SEARCH_SCOPE_SOURCE } from '@daoyuan/content/wiki-dataset/identity';
 import type { CatalogSearchManifest } from '@daoyuan/search/contracts';

@@ -1,6 +1,7 @@
-import { catalogSearchArtifactPolicy, type CatalogSearchScope } from '@daoyuan/content/search';
+import { type CatalogSearchScope, WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/search/keys';
+import { catalogSearchArtifactPolicy } from '@daoyuan/content/search';
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
-import { WORKSHOP_SEARCH_SOURCE, workshopSearchArtifactPolicy } from '@daoyuan/content/workshop-search';
+import { workshopSearchArtifactPolicy } from '@daoyuan/content/workshop-search';
 import type { SearchArtifactIdentity } from '@daoyuan/search/artifacts-provider';
 import type { SearchArtifactPolicy } from '@daoyuan/search/resource';
 

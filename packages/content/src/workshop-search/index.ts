@@ -8,16 +8,10 @@ import {
   validateSearchDocumentClosure,
 } from '@daoyuan/search/contracts';
 import type { SearchArtifactPolicy } from '@daoyuan/search/resource';
-import {
-  CATALOG_SEARCH_SCOPE_ENTRY_KIND,
-  WIKI_ENTRY_SEARCH_SCOPES,
-  wikiEntryOfSearchKey,
-  type WikiEntrySearchScope,
-} from '@daoyuan/content/search';
+import { CATALOG_SEARCH_SCOPE_ENTRY_KIND, WIKI_ENTRY_SEARCH_SCOPES, wikiEntryOfSearchKey, type WikiEntrySearchScope, WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/search/keys';
 import { WIKI_SEARCH_SCOPE_MAX_LENGTH } from '@daoyuan/content/wiki-dataset/identity';
 import { WORKSHOP_WIKI_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 
-export const WORKSHOP_SEARCH_SOURCE = 'workshop' as const;
 const workshopSourceSchema = z.literal(WORKSHOP_SEARCH_SOURCE);
 const workshopScopeSchema = z.enum(WIKI_ENTRY_SEARCH_SCOPES);
 

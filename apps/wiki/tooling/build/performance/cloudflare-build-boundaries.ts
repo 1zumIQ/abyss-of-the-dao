@@ -18,6 +18,7 @@ const modalMediaModule = path.join(appRoot, '../../packages/modal/src/media/inde
 const modalLoadingModule = source('features/modal/loading/ModalLoadingStates.tsx');
 const notificationStoreModule = path.join(appRoot, '../../packages/notifications/src/ui/notification-store.ts');
 const authPromptModule = source('app/composition/AuthPromptDialog.tsx');
+const searchContractsModule = path.join(appRoot, '../../packages/search/src/contracts.ts');
 const preferencesUi = (file: string) => source(`features/preferences/${file}`);
 const migrationModule = preferencesUi('DomainMigrationImport.tsx');
 const runtimeChromeModule = preferencesUi('RuntimeChrome.tsx');
@@ -100,9 +101,11 @@ export function wikiCloudflareBuildBoundaries(): Plugin {
         }
       }
       for (const route of ['app/[locale]/(route-modal)/[version]/(gallery)/page.tsx', ...nonGalleryRoutes]) {
-        if (findStaticClosureModule(routeEntries(route), resolveChunk, id => isBundledPackage(id, 'vaul'))) {
-          throw new Error(`Wiki ${route} initial JS contains the mobile drawer library`);
-        }
+        const deferred = findStaticClosureModule(routeEntries(route), resolveChunk, id => (
+          isBundledPackage(id, 'vaul')
+          || id.split('?', 1)[0] === searchContractsModule
+        ));
+        if (deferred) throw new Error(`Wiki ${route} initial JS contains deferred code: ${deferred}`);
       }
       // A page that renders one member of a vinext client reference group loads all of them.
       for (const chunk of chunks) {

@@ -1,6 +1,6 @@
 'use client';
 
-import { wikiEntrySearchKey } from '@daoyuan/content/search';
+import { wikiEntrySearchKey } from '@daoyuan/content/search/keys';
 import { useCallback, useDeferredValue, useMemo } from 'react';
 import { throttle, useQueryStates } from 'nuqs';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';

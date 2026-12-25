@@ -5,12 +5,11 @@ import {
   canonicalizeCatalogSearchDocuments,
   createCatalogSearchRevisionDescriptor
 } from '@daoyuan/search/contracts';
+import { wikiEntryOfSearchKey, wikiEntrySearchKey } from '@daoyuan/content/search/keys';
 import {
   validateCatalogSearchDocumentClosure,
   catalogSearchDocumentsCodec,
   catalogSearchManifestCodec,
-  wikiEntryOfSearchKey,
-  wikiEntrySearchKey,
 } from '@daoyuan/content/search';
 
 const hash = `sha256:${'a'.repeat(64)}`;

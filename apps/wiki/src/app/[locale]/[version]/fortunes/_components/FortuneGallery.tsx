@@ -4,7 +4,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 
 import { Button } from '@daoyuan/ui/button';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { fortuneSearchKey } from '@daoyuan/content/search';
+import { fortuneSearchKey } from '@daoyuan/content/search/keys';
 import { displayFortuneName } from '@daoyuan/content/fortune/domain';
 import { Badge } from '@daoyuan/ui/badge';
 import {

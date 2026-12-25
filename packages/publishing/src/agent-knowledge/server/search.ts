@@ -18,7 +18,7 @@ import {
   type AgentKnowledgeSearchCursor,
 } from '@daoyuan/publishing/agent-knowledge/contracts';
 import { characterPath } from '@daoyuan/content/character/routes';
-import { wikiEntrySearchKey } from '@daoyuan/content/search';
+import { wikiEntrySearchKey } from '@daoyuan/content/search/keys';
 import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { loreEntryPath } from '@daoyuan/content/lore/routes';
 import type { SearchUnavailableReason } from '@daoyuan/search/provider';

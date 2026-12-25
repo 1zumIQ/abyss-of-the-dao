@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import { WORKSHOP_SEARCH_SOURCE, workshopSearchArtifactPolicy, workshopSearchDocumentsCodec, workshopSearchManifestCodec } from '@daoyuan/content/workshop-search';
+import { WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/search/keys';
+import { workshopSearchArtifactPolicy, workshopSearchDocumentsCodec, workshopSearchManifestCodec } from '@daoyuan/content/workshop-search';
 import { CATALOG_SEARCH_LIMITS, type CatalogSearchScopeDescriptor } from '@daoyuan/search/contracts';
 import { decodeCatalogSearchManifestResource } from '@daoyuan/search/resource';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';

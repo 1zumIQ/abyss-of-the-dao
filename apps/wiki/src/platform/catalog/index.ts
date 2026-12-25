@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { WikiEntrySearchScope } from '@daoyuan/content/search';
+import type { WikiEntrySearchScope } from '@daoyuan/content/search/keys';
 
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { createCatalogReader } from '@/shared/catalog/reader';
