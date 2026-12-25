@@ -49,7 +49,6 @@ export type MarkdownLinkComponentProps = Omit<ComponentPropsWithoutRef<'a'>, 'hr
 type SharedFragmentHighlightProps = {
   children: ReactNode;
   message?: string;
-  dismissSignal?: number;
   withCommentButton: boolean;
 };
 
@@ -66,7 +65,6 @@ export interface MarkdownSectionProps {
   excludeLoreTerms?: readonly string[];
   onFragmentSelectionChange?: (fragment: string | null) => void;
   isFragmentShareOpen?: boolean;
-  sharedMessageDismissSignal?: number;
   sharedFragment?: string;
   sharedMessage?: string;
   searchQuery?: string;
@@ -218,7 +216,6 @@ export function MarkdownSection({
   excludeNames,
   onFragmentSelectionChange,
   isFragmentShareOpen = false,
-  sharedMessageDismissSignal,
   sharedFragment,
   sharedMessage,
   searchQuery = '',
@@ -322,7 +319,6 @@ export function MarkdownSection({
           return (
             <SharedFragmentHighlightComponent
               message={sharedMessage}
-              dismissSignal={sharedMessageDismissSignal}
               withCommentButton={href === `${SHARE_HIGHLIGHT_PROTOCOL}comment`}
             >
               {children}
@@ -399,7 +395,6 @@ export function MarkdownSection({
       openTermPopover,
       prefetchTermCandidate,
       sharedMessage,
-      sharedMessageDismissSignal,
     ],
   );
 

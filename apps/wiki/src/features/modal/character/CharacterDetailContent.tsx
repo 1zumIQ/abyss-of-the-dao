@@ -20,7 +20,7 @@ import { MarkdownSection, type MarkdownTermLink } from '@/shared/terms/MarkdownS
 import { WorkshopReleaseSelect } from '@/shared/workshop/WorkshopReleaseSelect';
 import { showsNewestRelease, type WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
 import { ModalVersionSelect } from "./ModalVersionSelect";
-import { SharedFragmentHighlight, SharedMessage } from '@daoyuan/sharing/ui';
+import { SharedFragmentHighlight, SharedMessage, SharedMessageDismissProvider } from '@daoyuan/sharing/ui';
 import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
 import type { ModalOpeningImage } from '@/features/modal/navigation/RouteModalCoordinator';
 import {
@@ -292,23 +292,24 @@ export function CharacterDetailContent({
           aria-hidden={isBodyHidden || undefined}
         >
           <SharedMessage share={activeShareLanding} />
-          <MarkdownSection
-            sourceKind={entry.kind}
-            value={view.body}
-            excludeNames={currentExcludeNames}
-            onNavigateCharacterLink={onNavigateCharacterLink}
-            onNavigateLoreLink={onNavigateLoreLink}
-            onIntentPrefetchCharacterLink={onIntentPrefetchCharacterLink}
-            onIntentPrefetchLoreLink={onIntentPrefetchLoreLink}
-            characterLinks={characterLinks}
-            loreLinks={loreLinks}
-            onFragmentSelectionChange={onFragmentSelectionChange}
-            isFragmentShareOpen={isFragmentShareOpen}
-            sharedMessageDismissSignal={sharedMessageDismissSignal}
-            sharedFragment={sharedFragment}
-            sharedMessage={sharedMessage}
-            SharedFragmentHighlightComponent={SharedFragmentHighlight}
-          />
+          <SharedMessageDismissProvider signal={sharedMessageDismissSignal}>
+            <MarkdownSection
+              sourceKind={entry.kind}
+              value={view.body}
+              excludeNames={currentExcludeNames}
+              onNavigateCharacterLink={onNavigateCharacterLink}
+              onNavigateLoreLink={onNavigateLoreLink}
+              onIntentPrefetchCharacterLink={onIntentPrefetchCharacterLink}
+              onIntentPrefetchLoreLink={onIntentPrefetchLoreLink}
+              characterLinks={characterLinks}
+              loreLinks={loreLinks}
+              onFragmentSelectionChange={onFragmentSelectionChange}
+              isFragmentShareOpen={isFragmentShareOpen}
+              sharedFragment={sharedFragment}
+              sharedMessage={sharedMessage}
+              SharedFragmentHighlightComponent={SharedFragmentHighlight}
+            />
+          </SharedMessageDismissProvider>
         </div>
       </div>
     </div>
