@@ -78,6 +78,7 @@
     "./drafts/draft-storage": "./src/drafts/draft-storage.ts",
     "./drafts/drizzle-draft-slices": "./src/drafts/drizzle-draft-slices.ts",
     "./ui/components/sortable-list": "./src/ui/components/sortable-list/index.ts",
+    "./ui/components/sortable-list/order": "./src/ui/components/sortable-list/order.ts",
     "./ui/local-validation": "./src/ui/local-validation.ts",
     "./ui/messages": "./src/ui/messages.ts"
   },

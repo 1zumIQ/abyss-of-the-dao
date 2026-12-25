@@ -59,9 +59,8 @@ import type {
 import {
   AccessibleSortableItem,
   AccessibleSortableList,
-  moveByOffset,
-  reorderByIdentity,
 } from '@daoyuan/editor/ui/components/sortable-list';
+import { moveByOffset, reorderByIdentity } from '@daoyuan/editor/ui/components/sortable-list/order';
 import {
   settleBackgroundSave,
   useAutosave,

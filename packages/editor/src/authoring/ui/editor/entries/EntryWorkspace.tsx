@@ -50,7 +50,7 @@ import { SectionHead } from '@daoyuan/ui/section-head';
 import {
   moveByOffset,
   reorderByIdentity,
-} from '@daoyuan/editor/ui/components/sortable-list';
+} from '@daoyuan/editor/ui/components/sortable-list/order';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import {
   createEntry,
