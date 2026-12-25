@@ -3,13 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { readCurrentCardManifest } from './current-card-manifest';
 
-const SESSION_MODULE = '@daoyuan/registry/client/consumer-session';
 const card = registeredCardByName(CARD_MANIFEST_REGISTRY[0]!.formalName)!;
 
 /** The lazily loaded Registry session: it lists `manifests` and counts its open connections. */
 function serveRegistry(manifests: Readonly<Record<string, unknown>>) {
   const registry = { loads: 0, connections: 0 };
-  vi.doMock(SESSION_MODULE, () => {
+  vi.doMock('@daoyuan/registry/client/consumer-session', () => {
     registry.loads += 1;
     return {
       createBrowserWorkshopConsumerRegistrySession: () => ({
@@ -29,7 +28,7 @@ function serveRegistry(manifests: Readonly<Record<string, unknown>>) {
 
 describe('readCurrentCardManifest', () => {
   afterEach(() => {
-    vi.doUnmock(SESSION_MODULE);
+    vi.doUnmock('@daoyuan/registry/client/consumer-session');
     vi.resetModules();
   });
 
@@ -56,7 +55,7 @@ describe('readCurrentCardManifest', () => {
   });
 
   it('names the page part when the Registry session does not load', async () => {
-    vi.doMock(SESSION_MODULE, () => { throw new TypeError('Failed to fetch dynamically imported module'); });
+    vi.doMock('@daoyuan/registry/client/consumer-session', () => { throw new TypeError('Failed to fetch dynamically imported module'); });
 
     await expect(readCurrentCardManifest(card.formalName)).rejects.toMatchObject({
       _tag: 'ClientModuleLoadError', component: 'registry_session',
