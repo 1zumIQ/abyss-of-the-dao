@@ -14,7 +14,7 @@ import {
   WorkshopTavernAdapterError,
   WorkshopTavernMutationConflictError,
 } from '../adapters/silly-tavern';
-import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
+import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index/state-event';
 import { installWorkshopTavernHost } from '../runtime/host';
 import { WORKSHOP_TAVERN_BRIDGE_KEY } from '../runtime/contracts';
 import { WorkshopTavernController } from '../controller/controller';

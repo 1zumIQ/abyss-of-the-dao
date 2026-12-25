@@ -40,6 +40,7 @@
     "./entry-content/kinds": "./src/entry-content/kinds/index.ts",
     "./entry-content/resource": "./src/entry-content/resource/index.ts",
     "./entry-index": "./src/entry-index/index.ts",
+    "./entry-index/state-event": "./src/entry-index/state-event.ts",
     "./entry-patch": "./src/entry-patch/index.ts",
     "./mod-content": "./src/mod-content/index.ts",
     "./mod-content/character-name": "./src/mod-content/character-name.ts",

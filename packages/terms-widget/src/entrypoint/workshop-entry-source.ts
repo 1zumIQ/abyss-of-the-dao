@@ -9,7 +9,7 @@ import {
 import type { TermRecord } from '@daoyuan/content/terms/index';
 import { workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import type { HostOperationScope } from '@daoyuan/tavern-runtime/host-operations';
-import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
+import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index/state-event';
 
 import { TermWidgetFailure } from '../installation/widget-failures';
 import { isAdmissibleDeclaredOrigin } from './embed-origin-policy';

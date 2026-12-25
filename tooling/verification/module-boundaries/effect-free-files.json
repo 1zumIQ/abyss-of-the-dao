@@ -185,6 +185,7 @@
     "packages/domain/src/entry-content/kinds/index.ts",
     "packages/domain/src/entry-content/patch-images.ts",
     "packages/domain/src/entry-index/index.ts",
+    "packages/domain/src/entry-index/state-event.ts",
     "packages/domain/src/entry-patch/apply.ts",
     "packages/domain/src/entry-patch/contracts.ts",
     "packages/domain/src/entry-patch/generate.ts",

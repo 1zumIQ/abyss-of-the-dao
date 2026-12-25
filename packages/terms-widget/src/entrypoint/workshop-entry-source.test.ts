@@ -2,7 +2,7 @@ import { createResolvedTermMatcher } from '@daoyuan/content/terms/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createWorkshopEntryIndexV1 } from '@daoyuan/domain/entry-index';
 
-import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
+import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index/state-event';
 import {
   createHostOperationScope,
   type HostOperationScope,

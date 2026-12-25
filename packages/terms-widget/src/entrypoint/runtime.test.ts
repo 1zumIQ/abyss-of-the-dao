@@ -16,7 +16,7 @@ import {
 } from '@daoyuan/embed/protocol/messages';
 import { createWorkshopEntryIndexV1 } from '@daoyuan/domain/entry-index';
 import { decodeExternalAuthHostCapability } from '@daoyuan/auth/contracts';
-import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
+import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index/state-event';
 import {
   DEFAULT_REGIONAL_PROBE_TIMEOUT_MS,
   invalidateRegionalAvailability,
