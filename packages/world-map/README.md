@@ -129,8 +129,8 @@ The code under `src/ui` has four parts. Each builds only on those above it, exce
 `render/painting.ts` puts a frame together. It draws the tiles, leaves out those that finer ones hide, and passes them
 through one scene shader. `contents.ts` says which pictures a view needs, and how many pixels of a map or an outline show
 in it: a file is loaded only as large as that, and once more when the reader comes closer. A flight loads the painting it
-passes, and all that its end needs. `pictures.ts` loads them and keeps those that are out of view as long as all together
-fit a budget of graphics memory, counted in bytes.
+passes, and all that its end needs. 天机阁 is loaded only while it drifts through the view. `pictures.ts` loads them and keeps
+those that are out of view as long as all together fit a budget of graphics memory, counted in bytes.
 `stage/labels.ts` names a place only where its name stands right beside it with air around it, the places with the
 most characters first. The others are small points, which name themselves under the pointer and grow into marks as
 the reader comes closer. The minimap shows no places until then, but for the one the reader points at. Without any
@@ -155,13 +155,21 @@ for it. A reader loads the code of one of them. Both work from the same parts:
   of every WGSL shader follow from it. To add a way of drawing, add it there first.
 - `recorder.ts` records a frame: all numbers go into one list and all moving vertices into another, so each reaches the
   graphics card in one piece. A backend gets the finished recording in `Device.submit`. The recorder compares it with the
-  last one: what rests on a target, such as its tiles, stays as long as it is recorded alike, and what moves over it is
-  painted anew only in the squares of the canvas that it touches. A frame recorded just like the last one is not drawn at
+  last one: what rests on a target, such as its tiles, stays as long as it is recorded alike, and only the squares of the canvas
+  that something moves through are painted anew. Whatever rests is drawn through areas (`instances: 'area'`), so no second copy
+  of a target is kept to restore them from: the squares are laid bare, and the same draws fill them again. A frame recorded just like the last one is not drawn at
   all, so a map that keeps still costs nothing while the camera rests. It does so with reduced motion, and where the
   browser has no graphics card and says so (`Device.software`).
 - `shaders` holds the shaders in WGSL, put together by `source.ts`. The GLSL of WebGL is generated from them with
   [naga](https://github.com/gfx-rs/wgpu/tree/trunk/naga). After a change to a shader or to `pipelines.ts` run
   `pnpm --filter @daoyuan/world-map generate:webgl-shaders`; a test fails while `shaders.generated.ts` is out of date.
+
+**Memory.** Pictures take most of it. `Picture.keeping` says how each may lie on the graphics card, and `webgpu/packing.ts`
+packs it there, with all its levels, into blocks that the card reads directly. The painting is `packed` into a quarter of its size
+(BC7 on desktops, ASTC on phones). In a map every colour is a number of its own, so they are packed `apart`, one by one and side by side
+(BC4 or EAC), into three eighths. **Do not pack a map like the painting**: it is enlarged on the screen, and the water then shows
+bubbles of four pixels. Cut-outs are transparent and stay `exact`. WebGL has no compute shaders to pack with and keeps all pictures as they are.
+`shaders/source.ts` hides the difference: `apart` reads a map either way.
 
 Rows are counted from the south on every target. WebGPU counts them from the north, so `source.ts` turns the targets
 upside down there and the canvas not. In WGSL both sides of `select` are always worked out: use `if` where one of them
@@ -176,7 +184,10 @@ An effect that begins suddenly would come late in a tile that has been still for
 says with `stir` that it goes with the time, `SUDDENLY` or `SLOWLY`; **a new effect has to do so as well**, right after
 the line that returns where it has nothing to do. While the camera moves, the scene is drawn straight to the canvas.
 Every render pass has a cost of its own, however little it draws, so the mist, the scene and the coarser levels of the
-targets share one compute pass.
+targets share one compute pass. Windows of the maps lie deep over each other, so each is left out wherever a finer one hides it.
+
+The shaders are commented text, which no minifier shortens. The Wiki's build takes the comments out
+(`apps/wiki/tooling/build/performance/map-shaders.ts`).
 
 After a lost device `begin` is called again with a new one, and everything is loaded anew.
 

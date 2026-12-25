@@ -9,7 +9,7 @@ const frame = { camera: [1, 2, 3], level: 4, pixels: [5, 6], time: 7, ratio: 8, 
 /** Records frames as a device with this alignment would get them. */
 function setup(alignment: number, ready = () => true) {
   const recordings: Recording[] = [];
-  const record = createRecorder({ alignment, ready, submit: (recording) => { recordings.push(recording); } } as Partial<Device> as Device);
+  const record = createRecorder({ alignment, ready, submit: (recording) => { recordings.push(recording); } } as Partial<Device> as Device, mesh);
   return { record, recordings };
 }
 
@@ -48,8 +48,7 @@ describe('createRecorder', () => {
       } });
     });
     const [{ streams, passes: [{ moves }] }] = recordings;
-    expect(moves.map(({ stream }) => stream)).toEqual([{ from: 0, length: 2 }, { from: 2, length: 1 }]);
-    expect([...streams]).toEqual([1, 2, 3]);
+    expect(moves.map(({ stream }) => stream && [...streams.subarray(stream.from, stream.from + stream.length)])).toEqual([[1, 2], [3]]);
   });
 
   it('keeps what was recorded when a frame outgrows its list, and leaves nothing of the frame before', () => {
@@ -90,6 +89,23 @@ describe('createRecorder', () => {
       ['it was drawn with another picture', [{ ...still, picture: texture() }]],
     ])('is painted anew when %s', (_, before) => {
       expect(follow(...before, still)).toEqual({ steady: false, resting: false });
+    });
+
+    it('is drawn all over the canvas at first, and then only where something moves, once that is bare again', () => {
+      const { record, recordings } = setup(4);
+      const pixels = [SQUARE * 6, SQUARE * 5];
+      for (const time of [1, 2]) {
+        record({ ...frame, pixels, time }, [[SQUARE + 1, 1, SQUARE + 2, 2]], (pass) => { pass('maps', {
+          rests: (draw) => { draw({ pipeline: 'window', mesh, numbers: { area: [0, 0, 1, 1], opacity: 1, covers: [] }, textures: { picture: still.picture } }); }, moves: () => {},
+        }); });
+      }
+      /** What rests in a frame, by the share of the canvas that it is drawn through. */
+      const through = ({ streams, passes: [{ rests }] }: Recording) => rests.map(({ pipeline, stream = { from: 0, length: 0 } }) => {
+        let share = 0;
+        for (let at = stream.from; at < stream.from + stream.length; at += 4) share += (streams[at + 2] - streams[at]) * (streams[at + 3] - streams[at + 1]);
+        return [pipeline, Math.round(share * 30)];
+      });
+      expect(recordings.map(through)).toEqual([[['window', 30]], [['bareMaps', 1], ['window', 1]]]);
     });
   });
 
@@ -153,7 +169,7 @@ describe('createRecorder', () => {
       record({ ...frame, pixels }, [[0, 0, pixels[0], pixels[1]]], () => {});
       const [{ streams, areas }] = recordings;
       expect(areas).toBe(columns * rows);
-      expect([...streams.subarray(-4)]).toEqual([(columns - 1) / columns, (rows - 1) / rows, 1, 1].map(Math.fround));
+      expect([...streams.subarray(areas * 4 - 4, areas * 4)]).toEqual([(columns - 1) / columns, (rows - 1) / rows, 1, 1].map(Math.fround));
     });
 
     it('end at the canvas', () => {

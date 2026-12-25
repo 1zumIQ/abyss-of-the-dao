@@ -41,12 +41,11 @@ fn lamps(c_: vec3f) -> vec3f {
 }
 /** Coals, lamps and lava breathe. */
 fn embers(c_: vec3f) -> vec3f {
-  var c = c_;
   let ember = there.g * hot;
-  if (ember > 0.) { stir(SUDDENLY); }
-  let breath = (grain(ground, 300., vec2f(.02, -.045) * frame.time).r * 1.25 - .4) * ember * (1. - smoothstep(.72, .92, dot(c, LUMA)) * .8);
-  c = 1. - (1. - c) * (1. - c * max(breath, 0.) * .8);
-  return lamps(c * (1. + min(breath, 0.) * .5));
+  if (ember <= 0.) { return lamps(c_); }
+  stir(SUDDENLY);
+  let breath = (grain(ground, 300., vec2f(.02, -.045) * frame.time).r * 1.25 - .4) * ember * (1. - smoothstep(.72, .92, dot(c_, LUMA)) * .8);
+  return lamps((1. - (1. - c_) * (1. - c_ * max(breath, 0.) * .8)) * (1. + min(breath, 0.) * .5));
 }
 
 /** The light of each place, as its lore describes it. */
@@ -55,9 +54,9 @@ fn placeLights(c_: vec3f) -> vec3f {
   for (var i = 0; i < ${MOST_EFFECTS}; i++) {
     let p = its.place[i];
     if (p.z <= 0.) { break; }
-    let d = px - p.xy;
-    let r = length(d * vec2f(1., 1.25)) / p.z;
-    if (r >= 1.) { continue; }
+    let d = px - p.xy; let round_ = d * vec2f(1., 1.25);
+    if (dot(round_, round_) >= p.z * p.z) { continue; }
+    let r = length(round_) / p.z;
     stir(SLOWLY);
     let hue = its.tint[i].rgb;
     let strength = its.tint[i].a * smoothstep(1., .55, r); let light = dot(c, LUMA);

@@ -114,10 +114,11 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
     },
     // Every one is asked, or the driver would be asked for the second only after the first.
     ready: (...pipelines) => pipelines.map((name) => programs[name].ready()).every(Boolean),
-    texture(source, { grey = false } = {}) {
+    bytes: { exact: 4, packed: 4, apart: 4, grey: 1 },
+    texture(source, keeping = 'exact') {
       const [texture] = textureOf(ALL_LEVELS);
       const { width, height } = source;
-      const [stored, channels, type] = formats[grey ? 'grey' : 'colour'];
+      const [stored, channels, type] = formats[keeping === 'grey' ? 'grey' : 'colour'];
       gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(width, height))) + 1, stored, width, height);
       if ('data' in source) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, channels, type, source.data);
       else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, channels, type, source);
@@ -142,7 +143,7 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
         const [width, height] = sizeOf(on);
         gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
         gl.viewport(0, 0, width, height);
-        for (const [index, { clear }] of painted.entries()) gl.clearBufferfv(gl.COLOR, index, clear);
+        if (!resting) for (const [index, { clear }] of painted.entries()) gl.clearBufferfv(gl.COLOR, index, clear);
         for (const { pipeline: name, mesh, textures: read, numbers: from, stream, count } of [...rests, ...moves]) {
           const [pipeline, made, places] = [programs[name], meshes.get(mesh), PLACES[name]];
           if (!made || !pipeline.ready()) continue;

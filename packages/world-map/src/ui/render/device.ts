@@ -1,4 +1,5 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
+import type { Keeping } from '../art/index';
 import type { Pipeline, PlaneName, RowName, TargetName } from './pipelines';
 
 /**
@@ -18,9 +19,11 @@ export type Device = Readonly<{
   planes: Readonly<Record<PlaneName, Texture>>;
   /** Sizes the canvas, and every target with it. */
   resize(width: number, height: number): void;
-  /** Whether pipelines can draw. They are made in the background, so asking never waits. */
+  /** Whether pictures can be taken and pipelines can draw. What does either is made in the background, so asking never waits. */
   ready(...pipelines: readonly Pipeline[]): boolean;
-  texture(source: ImageBitmap | Pixels, options?: Readonly<{ grey?: boolean }>): Texture;
+  texture(source: ImageBitmap | Pixels, keeping?: Keeping): Texture;
+  /** Bytes that a pixel takes in each way of keeping it. */
+  bytes: Readonly<Record<Keeping, number>>;
   /** Strips of triangles. With `instances` the mesh is drawn once for each of them. */
   mesh(vertices: Rows, instances?: Rows): Mesh;
   /** Draws a recorded frame, but for the draws whose pipelines are not ready. */
@@ -55,10 +58,10 @@ export type Recording = Readonly<{
 }>;
 export type RecordedPass = Readonly<{
   on: TargetName;
-  /** What rests, and what is drawn over it. */
+  /** What rests, drawn through the areas in which it has to be painted, and what is drawn over it. */
   rests: readonly RecordedDraw[];
   moves: readonly RecordedDraw[];
-  /** Whether what rests is as it was in the last frame. Then the target needs painting only in the areas, or not at all where there are none. */
+  /** Whether what rests is as it was in the last frame. Then the target keeps what it shows but for the areas, and all of it where there are none. */
   resting: boolean;
 }>;
 export type RecordedDraw = Readonly<{

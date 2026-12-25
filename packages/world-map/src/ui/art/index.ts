@@ -29,8 +29,14 @@ export const scaleOf = (level: number) => (TILE_PIXELS / TILE_UNITS) * 2 ** leve
 /** The level that has so many pixels per 亿里, whole or between two. */
 export const levelOf = (scale: number) => Math.log2(scale / scaleOf(0));
 
-/** A picture to load. A grey one takes a quarter of the memory. One with a `width` may be loaded with fewer pixels across than its file has. */
-export type Picture = Readonly<{ key: string; url: string; grey?: boolean; width?: number }>;
+/**
+ * How a picture lies on the graphics card, where it can in much less memory: `packed` as a painting without anything transparent,
+ * in which nobody sees a colour that is a step or two off; with its colours `apart`, for a map in which each is a number of its
+ * own, that would show when it is enlarged; or `grey`, its red alone. `exact` keeps it as it is.
+ */
+export type Keeping = 'exact' | 'packed' | 'apart' | 'grey';
+/** A picture to load, and how it is kept. One with a `width` may be loaded with fewer pixels across than its file has. */
+export type Picture = Readonly<{ key: string; url: string; keeping: Keeping; width?: number }>;
 /** A tile with what it shows beyond its square: its north-west corner and its width, in 亿里. */
 export type Tile = Picture & Readonly<{
   level: number;
@@ -59,7 +65,7 @@ const TILES: ReadonlyMap<string, Tile> = (() => {
     }
     const units = TILE_UNITS / side;
     const beyond = (units * TILE_OVERLAP) / TILE_PIXELS;
-    return [key, { key, url, level, west: ORIGIN.west + column * units - beyond, north: ORIGIN.north - row * units + beyond, units: units + 2 * beyond, bare }];
+    return [key, { key, url, keeping: 'packed', level, west: ORIGIN.west + column * units - beyond, north: ORIGIN.north - row * units + beyond, units: units + 2 * beyond, bare }];
   }));
 })();
 
@@ -102,22 +108,22 @@ export function unhidden<Shown extends Tile>(tiles: readonly Shown[], [west, sou
  * water runs, and below it on water, the lower the farther from the shore.
  */
 const moving = import.meta.glob<string>('./motion/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
-export const MOTION_WINDOWS = Object.entries(MOTION).map(([id, at]) => ({ key: `motion/${id}`, url: moving[`./motion/${id}.avif`], at, width: 1024 })).sort((a, b) => b.at[2] - a.at[2]);
+export const MOTION_WINDOWS = Object.entries(MOTION).map(([id, at]) => ({ key: `motion/${id}`, url: moving[`./motion/${id}.avif`], at, keeping: 'apart' as const, width: 1024 })).sort((a, b) => b.at[2] - a.at[2]);
 
 /** What stands before water, mist and spray, outlined as finely as it is painted: white where it is solid. Only the places have one. */
 const standing = import.meta.glob<string>('./fronts/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
 export const FRONTS = Object.entries(MOTION).flatMap(([id, at]) => {
   const url = standing[`./fronts/${id}.avif`];
-  return url ? [{ key: `fronts/${id}`, url, at, grey: true, width: 2048 }] : [];
+  return url ? [{ key: `fronts/${id}`, url, at, keeping: 'grey' as const, width: 2048 }] : [];
 });
 
 /** What was cut out of the painting to move by itself, place by place. */
 const sheets = import.meta.glob<string>('./cutouts/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
-export const SHEETS = Object.entries(CUTOUTS).map(([id, sheet]) => ({ key: `cutouts/${id}`, url: sheets[`./cutouts/${id}.avif`], ...sheet }));
+export const SHEETS = Object.entries(CUTOUTS).map(([id, sheet]) => ({ key: `cutouts/${id}`, url: sheets[`./cutouts/${id}.avif`], keeping: 'exact' as const, ...sheet }));
 
 /** Where water, fire and mist may move, over the whole scroll, in the red, green and blue channels. */
-export const EFFECTS_PICTURE: Picture = { key: 'effects', url: new URL('./effects.webp', import.meta.url).href };
+export const EFFECTS_PICTURE: Picture = { key: 'effects', url: new URL('./effects.webp', import.meta.url).href, keeping: 'exact' };
 /** The sea and the great lakes of the mortal world: how far the coast is, and how much surf runs up it. */
-export const SEA_PICTURE: Picture = { key: 'sea', url: new URL('./sea.webp', import.meta.url).href };
+export const SEA_PICTURE: Picture = { key: 'sea', url: new URL('./sea.webp', import.meta.url).href, keeping: 'apart' };
 /** 天机阁, which has no fixed place and drifts over the map. */
-export const WANDERER_PICTURE: Picture = { key: 'wanderer', url: new URL('./wanderer.webp', import.meta.url).href };
+export const WANDERER_PICTURE = { key: 'wanderer', url: new URL('./wanderer.webp', import.meta.url).href, keeping: 'exact', width: 1024 } as const satisfies Picture;

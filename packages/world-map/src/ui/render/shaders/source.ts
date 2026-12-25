@@ -4,11 +4,12 @@ import { AIR, BOLT, CORE, CURTAIN, DIAL, FIRE, FURNACE, GLARE, HALO, METEOR, PAN
 import { BIRD, BIRDS, SHEET, SHEETS, SPARK, SPARKS } from './motes';
 import { MISTS, SCENE, WHOLE } from './scene';
 import { SPOTLIGHT } from './spotlight';
-import { BEACON, GLOW, PICTURE, RECTANGLE, TILE, WINDOW } from './tiles';
+import { AREA, bareOf, BEACON, GLOW, PICTURE, RECTANGLE, THROUGH, TILE, UNCOVERED, WINDOW } from './tiles';
 
 /** What the vertex and the fragment shader of every pipeline add to what all of them read. */
 const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: string]>> = {
-  tile: [RECTANGLE, TILE], window: [RECTANGLE, WINDOW], outline: [RECTANGLE, PICTURE], wanderer: [RECTANGLE, PICTURE], spotlight: [RECTANGLE, SPOTLIGHT],
+  tile: [THROUGH, TILE], window: [UNCOVERED, WINDOW], outline: [THROUGH, PICTURE], wanderer: [RECTANGLE, PICTURE], spotlight: [RECTANGLE, SPOTLIGHT],
+  bareGround: [AREA, bareOf('ground')], bareMaps: [AREA, bareOf('maps')], bareFronts: [AREA, bareOf('fronts')],
   piece: [PIECE, PAINT], pieceMaps: [PIECE, STILL], pieceOutline: [PIECE, OUTLINE], wheel: [RING, BAND],
   haze: [WHOLE, MISTS], scene: [WHOLE, SCENE], beacon: [BEACON, GLOW],
   flame: [PANEL, PATCHES.flame], plume: [PANEL, PATCHES.plume], column: [PANEL, PATCHES.column], ripples: [PANEL, PATCHES.ripples],
@@ -43,6 +44,12 @@ ${Object.keys(numbers).length > 0 ? `${structOf('Its', numbers)}\n@group(2) @bin
 fn clip(pixel: vec2f) -> vec4f { return vec4f((pixel / frame.pixels * 2. - 1.) * vec2f(1., ${upsideDown ? '-1.' : '1.'}), 0., 1.); }
 /** The pixel of the canvas that a fragment paints. */
 fn pixelOf(position: vec4f) -> vec2f { return ${upright ? 'vec2f(position.x, frame.pixels.y - position.y)' : 'position.xy'}; }
+/** What a map holds whose colours are numbers of their own. Where they are packed they stand side by side. */
+fn apart(map: texture_2d<f32>, at: vec2f, level: f32) -> vec3f {
+  ${rowsFrom === 'north'
+    ? 'let q = vec2f(at.x / 3., at.y); let next = vec2f(1. / 3., 0.);\n  return vec3f(textureSampleLevel(map, clamped, q, level).r, textureSampleLevel(map, clamped, q + next, level).r, textureSampleLevel(map, clamped, q + 2. * next, level).r);'
+    : 'return textureSampleLevel(map, clamped, at, level).rgb;'}
+}
 /** The rest of a division, which has the sign of the divisor. */
 fn wrapped(value: f32, by: f32) -> f32 { return value - by * floor(value / by); }
 fn wrapped2(value: vec2f, by: vec2f) -> vec2f { return value - by * floor(value / by); }`;

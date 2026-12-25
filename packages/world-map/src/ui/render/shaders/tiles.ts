@@ -1,10 +1,38 @@
-import { MAPS } from './numbers';
+import { MOST_COVERS, WINDOW_EDGE } from '../contract';
+import { TARGETS, type Plane } from '../pipelines';
+import { float, inMaps, MAPS } from './numbers';
 
-/** A rectangle of the canvas, for a tile, a window of the maps or the wanderer. */
+/** A rectangle of the canvas that moves as a whole. */
 export const RECTANGLE = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between { return Between(clip(its.area.xy + corner * its.area.zw), corner); }
 `;
+
+/** As much of a rectangle as lies in an area of the canvas. Where that is nothing, or `hidden` from its south-west to its north-east corner, all corners fall together. */
+const through = (hidden = '') => `
+struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
+@vertex fn vertex(@location(0) corner: vec2f, @location(1) area: vec4f) -> Between {
+  let own = its.area; let first = min(own.xy, own.xy + own.zw); let last = max(own.xy, own.xy + own.zw);
+  let from_ = clamp(area.xy * frame.pixels, first, last); var to_ = clamp(area.zw * frame.pixels, first, last);
+  ${hidden}
+  let spot = mix(from_, to_, corner);
+  return Between(clip(spot), (spot - own.xy) / own.zw);
+}
+`;
+export const THROUGH = through();
+export const UNCOVERED = through(`for (var i = 0; i < ${MOST_COVERS}; i++) { if (all(from_ >= its.covers[i].xy) && all(to_ <= its.covers[i].zw)) { to_ = from_; } }`);
+
+/** An area of the canvas, and what a target shows there while it is bare. */
+export const AREA = `
+@vertex fn vertex(@location(0) corner: vec2f, @location(1) area: vec4f) -> @builtin(position) vec4f { return clip(mix(area.xy, area.zw, corner) * frame.pixels); }
+`;
+export const bareOf = (on: 'ground' | 'maps' | 'fronts') => {
+  const planes = Object.entries<Plane>(TARGETS[on].planes);
+  return `
+struct Bare { ${planes.map(([plane], index) => `@location(${index}) ${plane}: vec4f`).join(', ')} }
+@fragment fn fragment() -> Bare { return Bare(${planes.map(([, { clear }]) => `vec4f(${clear.map(float).join(', ')})`).join(', ')}); }
+`;
+};
 
 export const PICTURE = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f { return textureSample(picture, clamped, in.at) * its.opacity; }
@@ -39,8 +67,9 @@ export const WINDOW = `
 ${WRITTEN}
 @fragment fn fragment(in: Between) -> Written {
   let edge = min(in.at, 1. - in.at);
-  let sure = smoothstep(0., .06, min(edge.x, edge.y)) * its.opacity;
-  return Written(${MAPS.map((_, index) => `vec4f(textureSample(picture, clamped, vec2f(in.at.x, (in.at.y + ${index}.) / ${MAPS.length}.)).rgb, sure)`).join(', ')});
+  let sure = smoothstep(0., ${WINDOW_EDGE}, min(edge.x, edge.y)) * its.opacity;
+  let level = log2(fwidth(in.at.y) * f32(textureDimensions(picture).y) / ${MAPS.length}.);
+  return Written(${MAPS.map((_, index) => `vec4f(apart(picture, ${inMaps('in.at', index)}, level), sure)`).join(', ')});
 }
 `;
 

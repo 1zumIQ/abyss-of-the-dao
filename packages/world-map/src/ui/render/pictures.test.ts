@@ -5,7 +5,7 @@ import type { Device } from './device';
 import { createPictures } from './pictures';
 
 const size = { width: 1024, height: 1024, ratio: 1 };
-const picture = (key: string, width?: number) => ({ key, url: `https://map.test/${key}`, width });
+const picture = (key: string, width?: number) => ({ key, url: `https://map.test/${key}`, keeping: 'exact', width }) as const;
 const moment = (now: number) => ({ now, seconds: 0, clock: now / 1000, pan: [0, 0], pointed: null, passing: false }) as const;
 
 describe('createPictures', () => {
@@ -17,7 +17,11 @@ describe('createPictures', () => {
   /** Pixels along a side of every picture that comes, unless it is asked for smaller. */
   let side = 8;
 
+  let ready = true;
+
   const pictures = () => createPictures({
+    ready: () => ready,
+    bytes: { exact: 4, packed: 1, apart: 1.5, grey: 0.5 },
     texture() {
       const texture = { release: () => { held.delete(texture); } };
       held.add(texture);
@@ -31,6 +35,7 @@ describe('createPictures', () => {
     requests.length = 0;
     answers = () => Promise.resolve();
     side = 8;
+    ready = true;
     vi.stubGlobal('fetch', async (url: string, { signal }: { signal: AbortSignal }) => {
       requests.push(url.split('/').at(-1) ?? '');
       await answers(url, signal);
@@ -51,6 +56,19 @@ describe('createPictures', () => {
       expect(shelf.show(picture('a'), 16)).toMatchObject({ since: 16 });
     });
     expect(requests).toEqual(['a']);
+  });
+
+  it('holds back pictures while the graphics card cannot take them, and asks for no more than a few', async () => {
+    ready = false;
+    const shelf = pictures();
+    const all = Array.from({ length: 40 }, (_, index) => picture(String(index)));
+    const turns = async () => { for (let turn = 0; turn < 20; turn += 1) { shelf.want(all, 0); shelf.take(size, moment(turn)); await new Promise((done) => { setTimeout(done); }); } };
+    await turns();
+    expect(held.size).toBe(0);
+    expect(requests.length).toBeLessThan(all.length);
+    ready = true;
+    await turns();
+    expect(requests).toHaveLength(all.length);
   });
 
   it('gives up on a picture that no view needs any more', async () => {

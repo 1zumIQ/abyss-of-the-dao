@@ -1,17 +1,17 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import * as Effect from 'effect/Effect';
-import { TILE_PIXELS, type Picture } from '../art/index';
+import { TILE_PIXELS, type Keeping, type Picture } from '../art/index';
 import type { Device, Texture } from './device';
 import type { Moment, Size } from './look';
 
+/** Pictures that are on their way or wait for the graphics card, each of which takes as much memory as it has pixels. */
 const LOADING = 10;
 const UPLOADS_PER_FRAME = 2;
 const RETRY_MS = 5000;
 /** Tiles for each time that one would fill the canvas, and beyond those, whose graphics memory all pictures share. */
 const [TILES, SPARE_TILES] = [8, 14];
-/** Bytes of a picture on the graphics card, whose coarser levels take a third more. */
-const bytesOf = (width: number, height: number, grey = false) => width * height * (grey ? 1 : 4) * (4 / 3);
-const TILE_BYTES = bytesOf(TILE_PIXELS, TILE_PIXELS);
+/** What the coarser levels of a picture add to its size. */
+const LEVELS = 4 / 3;
 /** A picture stays at least so long after it was last shown. */
 const KEEP_MS = 400;
 
@@ -41,7 +41,7 @@ const decode = ({ url, width }: Picture) => Effect.tryPromise(async (signal) => 
 export function createPictures(device: Device, life: Lifetime): Pictures {
   const loaded = new Map<string, Kept>();
   const loading = new Map<string, Lifetime>();
-  const arrived = new Map<string, Readonly<{ bitmap: ImageBitmap; grey?: boolean }>>();
+  const arrived = new Map<string, Readonly<{ bitmap: ImageBitmap; keeping: Keeping }>>();
   /** When a picture failed to load; it is asked for again later. */
   const failed = new Map<string, number>();
   life.defer(() => { for (const { bitmap } of arrived.values()) bitmap.close(); });
@@ -55,8 +55,8 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
         loading.delete(key);
       }
       for (const picture of wanted) {
-        const { key, grey } = picture;
-        if (loading.size >= LOADING) return;
+        const { key, keeping } = picture;
+        if (loading.size + arrived.size >= LOADING) return;
         if (suffices(loaded.get(key), picture) || loading.has(key) || arrived.has(key) || now - (failed.get(key) ?? -RETRY_MS) < RETRY_MS) continue;
         const request = life.child();
         loading.set(key, request);
@@ -64,21 +64,22 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
           loading.delete(key);
           // A tile that cannot load leaves the coarser one in view, and anything else only stands still.
           if (outcome.kind === 'failed') failed.set(key, now);
-          else arrived.set(key, { bitmap: outcome.value, grey });
+          else arrived.set(key, { bitmap: outcome.value, keeping });
           request.close();
         });
       }
     },
     take({ width, height }, { now, clock }) {
-      for (const [key, { bitmap, grey }] of [...arrived].slice(0, UPLOADS_PER_FRAME)) {
+      if (!device.ready()) return;
+      for (const [key, { bitmap, keeping }] of [...arrived].slice(0, UPLOADS_PER_FRAME)) {
         const [before, { width: across, height: down }] = [loaded.get(key), bitmap];
         // A larger one takes the place of the smaller, and nothing comes in anew.
-        loaded.set(key, { since: now, clock, ...before, texture: device.texture(bitmap, { grey }), width: across, bytes: bytesOf(across, down, grey), used: now });
+        loaded.set(key, { since: now, clock, ...before, texture: device.texture(bitmap, keeping), width: across, bytes: across * down * device.bytes[keeping] * LEVELS, used: now });
         before?.texture.release();
         arrived.delete(key);
         bitmap.close();
       }
-      const room = (Math.ceil((width * height) / TILE_PIXELS ** 2) * TILES + SPARE_TILES) * TILE_BYTES;
+      const room = (Math.ceil((width * height) / TILE_PIXELS ** 2) * TILES + SPARE_TILES) * TILE_PIXELS ** 2 * device.bytes.packed * LEVELS;
       let held = 0;
       for (const { bytes } of loaded.values()) held += bytes;
       if (held <= room) return;

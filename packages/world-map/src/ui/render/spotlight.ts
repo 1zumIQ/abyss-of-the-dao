@@ -38,7 +38,7 @@ export function createSpotlight(device: Device, square: Mesh, textures: Readonly
     let light = lights.get(id);
     if (!light) {
       const { pixels, ...place } = lightOn(line);
-      light = { ...place, picture: device.texture(pixels, { grey: true }) };
+      light = { ...place, picture: device.texture(pixels, 'grey') };
       lights.set(id, light);
     }
     return light;

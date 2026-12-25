@@ -62,10 +62,10 @@ const mannerOf = ({ kind }: Piece) => (kind === 'chain' ? MANNER.stretches : kin
 function rowOf({ look: { scale, on } }: Frame, piece: Piece, ground: Piece['ground'], { move, tilt, root, tip, wave, phase, swell, wide }: Pose, layer: number): readonly number[] {
   const { kind, sheet: [left, top, width, height], at, hinge, end, flat = 1 } = piece;
   const [x, y, smaller] = ground ?? [left, top, 1];
-  const [size, from, to] = [scale / SHEET_SCALE, on(hinge), on(end)];
+  const [size, corner, from, to] = [scale / SHEET_SCALE, on(at), on(hinge), on(end)];
   return [
-    x, y, width / smaller, height / smaller, ...on(at), width * size, height * size, ...from, to[0] - from[0], to[1] - from[1],
-    move[0] * scale, move[1] * scale, tilt, flat, root, tip, wave, phase, ...hinge, layer, 1,
+    x, y, width / smaller, height / smaller, corner[0], corner[1], width * size, height * size, from[0], from[1], to[0] - from[0], to[1] - from[1],
+    move[0] * scale, move[1] * scale, tilt, flat, root, tip, wave, phase, hinge[0], hinge[1], layer, 1,
     mannerOf(piece), wide, swell * scale, kind === 'ghost' ? WAVES.spirit : WAVES.cloth,
   ];
 }
@@ -74,13 +74,25 @@ function rowOf({ look: { scale, on } }: Frame, piece: Piece, ground: Piece['grou
 function areaOf(row: readonly number[]): Area {
   const [, , cut, , left, top, width, height, x, y, toEndEast, toEndNorth, east, north, tilt, flat, root, tip, wave, , , , layer, , manner, wide, swell] = row;
   const reach = Math.hypot(toEndEast, toEndNorth);
-  const [alongEast, alongNorth, cos, sin] = [toEndEast / reach, toEndNorth / reach, Math.cos(tilt), Math.sin(tilt)];
-  let [west, south, eastern, northern, farthest] = [Infinity, Infinity, -Infinity, -Infinity, 0];
+  // This runs for every piece in every frame, so no pair of numbers gets a list of its own.
+  const alongEast = toEndEast / reach;
+  const alongNorth = toEndNorth / reach;
+  const cos = Math.cos(tilt);
+  const sin = Math.sin(tilt);
+  let west = Infinity;
+  let south = Infinity;
+  let eastern = -Infinity;
+  let northern = -Infinity;
+  let farthest = 0;
   for (let corner = 0; corner < 4; corner += 1) {
-    const [offEast, offNorth] = [left + (corner % 2) * width - x, top - (corner >> 1) * height - y];
-    const [along, across] = [offEast * alongEast + offNorth * alongNorth, (offNorth * alongEast - offEast * alongNorth) / flat];
-    const [toEnd, aside] = [along * cos - across * sin, (along * sin + across * cos) * flat];
-    const [turnedEast, turnedNorth] = [x + toEnd * alongEast - aside * alongNorth, y + toEnd * alongNorth + aside * alongEast];
+    const offEast = left + (corner % 2) * width - x;
+    const offNorth = top - (corner >> 1) * height - y;
+    const along = offEast * alongEast + offNorth * alongNorth;
+    const across = (offNorth * alongEast - offEast * alongNorth) / flat;
+    const toEnd = along * cos - across * sin;
+    const aside = (along * sin + across * cos) * flat;
+    const turnedEast = x + toEnd * alongEast - aside * alongNorth;
+    const turnedNorth = y + toEnd * alongNorth + aside * alongEast;
     west = Math.min(west, turnedEast);
     south = Math.min(south, turnedNorth);
     eastern = Math.max(eastern, turnedEast);
@@ -91,10 +103,10 @@ function areaOf(row: readonly number[]): Area {
   // Waves lift it by a thirtieth of its length at most.
   const bends = halo + farthest * (Math.max(Math.abs(root), Math.abs(tip)) + Math.abs(wide - 1)) + Math.abs(swell) + (reach * wave) / 30 + 1;
   // What stretches stays where it is held.
-  const [heldEast, heldNorth] = manner === MANNER.stretches ? [0, 0] : [east, north];
+  const goes = manner === MANNER.stretches ? 0 : 1;
   return [
-    west + Math.min(east, heldEast) - bends, south + Math.min(north, heldNorth) - bends,
-    eastern + Math.max(east, heldEast) + bends, northern + Math.max(north, heldNorth) + bends,
+    west + Math.min(east, east * goes) - bends, south + Math.min(north, north * goes) - bends,
+    eastern + Math.max(east, east * goes) + bends, northern + Math.max(north, north * goes) + bends,
   ];
 }
 

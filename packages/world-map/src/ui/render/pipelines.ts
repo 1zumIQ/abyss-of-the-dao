@@ -1,5 +1,5 @@
 import type { Patch } from '../life/living';
-import { DIAL_RINGS, JOINTS, MOST_EFFECTS, MOST_FLASHES, MOST_RESTING } from './contract';
+import { DIAL_RINGS, JOINTS, MOST_COVERS, MOST_EFFECTS, MOST_FLASHES, MOST_RESTING } from './contract';
 
 /**
  * What every way of drawing paints on, how its paint meets what is there, and what it reads. The layers hand over exactly
@@ -49,7 +49,7 @@ export const ROWS = {
   piece: [4, 4, 4, 4, 4, 4, 4],
   /** Two rings of a wheel, and how they are tilted and which rows of its band lie on them. */
   stretch: [4, 4, 4],
-  /** A rectangle by its south-west and its north-east corner, as shares of the canvas. */
+  /** A rectangle by its south-west and its north-east corner, as shares of the canvas. What rests is drawn through one that is all of it, or through those in which something moves over it. */
   area: [4],
 } as const;
 export type RowName = keyof typeof ROWS;
@@ -111,17 +111,24 @@ const FLYING = { ...RIBBON, numbers: { ...RIBBON_NUMBERS, blade: 1, way: 2 } } a
 /** `time` is the swarm's own, `around` its middle and radius in pixels, where a radius of 0 is the whole screen, and `drawn` the seconds of its way that a mote draws out. */
 const MOTES = { ...LIVING, vertices: 'corner', instances: 'seed', numbers: { ...INK, around: 3, time: 1, pan: 2, speed: 2, size: 1, sway: 1, spin: 1, solid: 1, soft: 1, drawn: 1, shape: 1 } } as const;
 
+/** What can rest on a target, and takes the areas through which it is drawn for its instances. */
+const RESTING = { ...PICTURE, instances: 'area' } as const;
+/** Leaves an area of a target as it is before anything is painted there. */
+const BARE = { blend: 'replace', vertices: 'corner', instances: 'area', textures: [], numbers: {} } as const;
+
 /** Every way of drawing, by what it draws. */
 export const PIPELINES = {
   /** `overlap` is a share of the tile's own square on each side, and `bare` has a bit for each of the nine squares around it without paint of its level. */
-  tile: { ...PICTURE, on: 'ground', blend: 'over', numbers: { ...PICTURE.numbers, overlap: 1, bare: 1 } },
+  tile: { ...RESTING, on: 'ground', blend: 'over', numbers: { ...PICTURE.numbers, overlap: 1, bare: 1 } },
   piece: { ...PIECE, on: 'ground', blend: 'over', textures: ['picture', 'grainMap'] },
   /** The paint of a wheel and what lies over it, by corner and size in pixels of the sheet, and the turns it has made. */
   wheel: { on: 'ground', blend: 'over', vertices: 'corner', instances: 'stretch', textures: ['picture'], numbers: { band: 4, veil: 4, opacity: 1, turned: 1 } },
-  window: { ...PICTURE, on: 'maps', blend: 'mixed' },
+  /** `covers` holds the rectangles, by their south-west and north-east corners in pixels, that windows drawn later hide altogether. */
+  window: { ...RESTING, on: 'maps', blend: 'mixed', numbers: { ...PICTURE.numbers, covers: { rows: MOST_COVERS } } },
   pieceMaps: { ...PIECE, on: 'maps', blend: 'mixed', textures: ['picture', 'grainMap', 'home'] },
-  outline: { ...PICTURE, on: 'fronts', blend: 'brightest' },
+  outline: { ...RESTING, on: 'fronts', blend: 'brightest' },
   pieceOutline: { ...PIECE, on: 'fronts', blend: 'brightest', textures: ['picture', 'grainMap'] },
+  bareGround: { ...BARE, on: 'ground' }, bareMaps: { ...BARE, on: 'maps' }, bareFronts: { ...BARE, on: 'fronts' },
   haze: { on: 'mist', blend: 'replace', vertices: 'corner', textures: ['scene', 'motion', 'air', 'front', 'grainMap', 'regions'], numbers: {} },
   scene: {
     on: 'canvas', blend: 'replace', vertices: 'corner', textures: ['scene', 'motion', 'air', 'front', 'grainMap', 'regions', 'things', 'haze', 'heaves', 'sea'],
