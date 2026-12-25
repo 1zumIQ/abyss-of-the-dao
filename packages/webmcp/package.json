@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./model-context": "./src/model-context.ts",
     "./registration": "./src/index.ts"
   },
   "scripts": {

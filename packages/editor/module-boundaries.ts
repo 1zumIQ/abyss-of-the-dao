@@ -162,6 +162,7 @@ export default {
       'ui.tooltip',
       'ui.window-virtualizer',
       'validation.domain',
+      'webmcp.model-context',
       'webmcp.registration',
       'workshop-client.browser',
       'workshop-client.data',

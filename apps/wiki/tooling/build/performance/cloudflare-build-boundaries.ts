@@ -19,6 +19,7 @@ const modalLoadingModule = source('features/modal/loading/ModalLoadingStates.tsx
 const notificationStoreModule = path.join(appRoot, '../../packages/notifications/src/ui/notification-store.ts');
 const authPromptModule = source('app/composition/AuthPromptDialog.tsx');
 const searchContractsModule = path.join(appRoot, '../../packages/search/src/contracts.ts');
+const agentKnowledgeToolsModule = path.join(appRoot, '../../packages/publishing/src/agent-knowledge/ui/tools.ts');
 const preferencesUi = (file: string) => source(`features/preferences/${file}`);
 const migrationModule = preferencesUi('DomainMigrationImport.tsx');
 const migrationBannerModule = preferencesUi('DomainMigrationBanner.tsx');
@@ -77,6 +78,7 @@ export function wikiCloudflareBuildBoundaries(): Plugin {
         || id.split('?', 1)[0] === modalLoadingModule
         || id.split('?', 1)[0] === notificationStoreModule
         || id.split('?', 1)[0] === authPromptModule
+        || id.split('?', 1)[0] === agentKnowledgeToolsModule
         || id.split('?', 1)[0] === migrationBannerModule
       ));
       if (forbiddenRoot) throw new Error(`Wiki root initial JS contains deferred code: ${forbiddenRoot}`);
