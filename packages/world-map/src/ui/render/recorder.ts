@@ -122,7 +122,9 @@ export function createRecorder(device: Device) {
       const [west, south] = [(square % columns) * SQUARE, Math.floor(square / columns) * SQUARE];
       return [west / across, south / up, Math.min((west + SQUARE) / across, 1), Math.min((south + SQUARE) / up, 1)];
     });
-    streams.all.set(areas, streams.room(areas.length));
+    // Making room may replace the list, so it comes first.
+    const areasFrom = streams.room(areas.length);
+    streams.all.set(areas, areasFrom);
     moved = moving;
     const sameView = last.length > 0 && FRAME_PLACES.places.every(({ name, from, length }) => name === 'time' || alike(length, from, from));
     let steady = sameView;

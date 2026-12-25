@@ -154,6 +154,16 @@ describe('createRecorder', () => {
       expect(squares([[10, 10, 20, 20]], [[SQUARE + 1, SQUARE + 1, SQUARE + 9, SQUARE + 9]], [[SQUARE * 3, 0, across, 9]])).toEqual(['1,1', '3,0']);
     });
 
+    it('find room however many they are', () => {
+      const { record, recordings } = setup(4);
+      const [columns, rows] = [60, 34];
+      const pixels = [SQUARE * columns, SQUARE * rows];
+      record({ ...frame, pixels }, [[0, 0, pixels[0], pixels[1]]], () => {});
+      const [{ streams, areas }] = recordings;
+      expect(areas).toBe(columns * rows);
+      expect([...streams.subarray(-4)]).toEqual([(columns - 1) / columns, (rows - 1) / rows, 1, 1].map(Math.fround));
+    });
+
     it('end at the canvas', () => {
       expect(squares([[-500, SQUARE, 10, 900], [across + 5, 0, across + 9, 9]])).toEqual(['0,1']);
     });
