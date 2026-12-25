@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { MOBILE_MODAL_QUERY } from '@daoyuan/modal/vertical-cover';
+import { MOBILE_MODAL_QUERY } from '@daoyuan/modal/layout';
 import {
   NotificationProvider,
   type NotificationFailureReporting,

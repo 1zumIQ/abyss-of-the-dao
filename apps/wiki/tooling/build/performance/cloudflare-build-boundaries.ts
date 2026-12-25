@@ -14,6 +14,7 @@ const appRoot = fileURLToPath(new URL('../../..', import.meta.url));
 const source = (relative: string) => path.join(appRoot, 'src', relative);
 const layout = source('app/[locale]/layout.tsx');
 const applauseClientStore = path.join(appRoot, '../../packages/applause/src/client/client-store.ts');
+const modalMediaModule = path.join(appRoot, '../../packages/modal/src/media/index.tsx');
 const preferencesUi = (file: string) => source(`features/preferences/${file}`);
 const migrationModule = preferencesUi('DomainMigrationImport.tsx');
 const runtimeChromeModule = preferencesUi('RuntimeChrome.tsx');
@@ -65,6 +66,7 @@ export function wikiCloudflareBuildBoundaries(): Plugin {
         || isBundledPackage(id, 'semver')
         || id.split('?', 1)[0] === applauseClientStore
         || id.split('?', 1)[0] === migrationModule
+        || id.split('?', 1)[0] === modalMediaModule
       ));
       if (forbiddenRoot) throw new Error(`Wiki root initial JS contains deferred code: ${forbiddenRoot}`);
       const homeEntries = routeEntries('app/[locale]/page.tsx');

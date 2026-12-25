@@ -1,5 +1,24 @@
 import type { CSSProperties } from 'react';
 
+/** Where the detail modal takes its phone layout. */
+export const MOBILE_MODAL_QUERY = '(max-width: 45rem)';
+const MOBILE_MODAL_FALLBACK_MAX_WIDTH = 45 * 16;
+
+export function getMobileModalMediaQueryList(): MediaQueryList | undefined {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return undefined;
+  }
+  return window.matchMedia(MOBILE_MODAL_QUERY);
+}
+
+/** Whether the viewport shows the modal's phone layout. */
+export function isMobileModalViewport(): boolean {
+  const mediaQueryList = getMobileModalMediaQueryList();
+  if (mediaQueryList) return mediaQueryList.matches;
+  return typeof window !== 'undefined'
+    && window.innerWidth <= MOBILE_MODAL_FALLBACK_MAX_WIDTH;
+}
+
 /** Intrinsic dimensions at the image-renderer boundary; missing sizes use the Wiki baseline. */
 type ModalImageSize = Readonly<{ width?: number; height?: number }>;
 

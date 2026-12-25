@@ -36,7 +36,7 @@ import {
   type TermPopoverOwner,
 } from '@daoyuan/term-popover/element';
 import { useOptionalModalFrameOverlayRegistrar } from '@daoyuan/modal/frame/overlay';
-import { isMobileModalViewport } from '@daoyuan/modal/vertical-cover';
+import { isMobileModalViewport } from '@daoyuan/modal/layout';
 import { resolveTermCandidates, type TermResolution } from '@daoyuan/content/terms/domain';
 import { prepareTemplateMarkdown } from '@daoyuan/content/template-markdown';
 import { prepareCatalogMarkdown } from '@daoyuan/content/terms/markdown-text';

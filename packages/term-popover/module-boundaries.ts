@@ -18,7 +18,7 @@ export default {
       'content.terms.markdown-text',
       'content.wiki-dataset',
       'modal.frame',
-      'modal.vertical-cover',
+      'modal.layout',
       'search.query',
       'term-popover.element',
       'ui.markdown',
