@@ -24,7 +24,7 @@ import type {
   WorkshopGalleryData,
 } from '@/features/gallery/gallery';
 import { WORKSHOP_GALLERY_SOURCE } from '@/features/gallery/gallery-source';
-import { toWikiPortraitSource } from '@/shared/character/portrait';
+import { toWikiAvatarSource, toWikiPortraitSource } from '@/shared/character/portrait';
 import { wikiCatalog, wikiWorkshopDatasets } from '@/platform/catalog';
 import { orReducedView } from '@/platform/applause/optional-read';
 import { getApplauseRankingServices } from '@/platform/applause/runtime';
@@ -44,10 +44,10 @@ function listsOtherAffiliations(character: CharacterRecord): boolean {
 export function projectGalleryCharacter(character: CharacterRecord): BuiltinGalleryCharacter {
   const portrait = toWikiPortraitSource(characterPrimaryPortraitFor(character));
   const femalePortrait = hasFemalePortraitVariant(character)
-    ? toWikiPortraitSource(characterPrimaryPortraitFor(character, 'female'))
+    ? characterPrimaryPortraitFor(character, 'female')
     : undefined;
   const specialPortrait = hasSpecialPortraitVariant(character)
-    ? toWikiPortraitSource(characterPrimaryPortraitFor(character, 'special'))
+    ? characterPrimaryPortraitFor(character, 'special')
     : undefined;
 
   return {
@@ -63,8 +63,8 @@ export function projectGalleryCharacter(character: CharacterRecord): BuiltinGall
     realm: character.realm,
     realmTier: character.realmTier,
     ...(portrait ? { portrait } : {}),
-    ...(femalePortrait ? { femalePortrait } : {}),
-    ...(specialPortrait ? { specialPortrait } : {}),
+    ...(femalePortrait ? { femalePortrait: toWikiAvatarSource(femalePortrait) } : {}),
+    ...(specialPortrait ? { specialPortrait: toWikiAvatarSource(specialPortrait) } : {}),
     cardSummary: characterCardSummary(character),
   };
 }

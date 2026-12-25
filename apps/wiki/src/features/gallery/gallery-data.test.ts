@@ -132,16 +132,17 @@ describe('Gallery data projection', () => {
         url: 'female.webp',
         width: 1024,
         height: 1536,
-        blurDataURL: 'data:image/webp;base64,UklGRg==',
       },
       specialPortrait: {
         url: 'special.webp',
         width: 1024,
         height: 1536,
-        blurDataURL: 'data:image/webp;base64,UklGRg==',
       },
       cardSummary: '玉灵宫圣女',
     });
+    // Only a reader who opted in sees a variant, so none carries its placeholder.
+    expect(projected.femalePortrait).not.toHaveProperty('blurDataURL');
+    expect(projected.specialPortrait).not.toHaveProperty('blurDataURL');
     expect(projected).not.toHaveProperty('searchText');
     // The affiliation text names the record's only faction.
     expect(projected).not.toHaveProperty('affiliations');

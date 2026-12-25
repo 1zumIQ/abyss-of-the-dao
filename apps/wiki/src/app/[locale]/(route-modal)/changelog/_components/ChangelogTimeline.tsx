@@ -178,8 +178,7 @@ function UpdatedCharacterCard({
   const t = useTranslations(messages);
   const oldVersionLink = previousVersion ? characterPathWithModal(previousVersion, character.name) : undefined;
   const newVersionLink = characterPathWithModal(version, character.name);
-  const oldComparisonPortrait = character.image?.oldPortrait;
-  const newComparisonPortrait = character.image?.newPortrait;
+  const { portrait, previousPortrait } = character;
 
   return (
     <div className="c-changelog__update-item" key={character.name}>
@@ -251,7 +250,7 @@ function UpdatedCharacterCard({
             )}
           </div>
 
-          {character.image && oldComparisonPortrait && newComparisonPortrait && (
+          {previousPortrait && (
             <div className="c-changelog__img-change">
               <span className="c-changelog__img-label">{t('characterArtworkUpdated')}</span>
               <div className="c-changelog__img-comparison">
@@ -260,13 +259,13 @@ function UpdatedCharacterCard({
                     <ChangelogCharacterLink
                       {...oldVersionLink}
                       scroll={false}
-                      portrait={oldComparisonPortrait}
+                      portrait={previousPortrait}
                       targetName={character.name}
                       title={t('viewInVersion', { p0: previousVersion ? VERSION_LABELS[previousVersion] : '' })}
                       className="block w-full h-full"
                     >
                       <ThumbnailImage
-                        source={oldComparisonPortrait}
+                        source={previousPortrait}
                         sizes="2.5rem"
                         alt={t('previousArtwork')}
                         className="c-changelog__compare-img"
@@ -278,7 +277,7 @@ function UpdatedCharacterCard({
                     </ChangelogCharacterLink>
                   ) : (
                     <ThumbnailImage
-                      source={oldComparisonPortrait}
+                      source={previousPortrait}
                       sizes="2.5rem"
                       alt={t('previousArtwork')}
                       className="c-changelog__compare-img"
@@ -294,13 +293,13 @@ function UpdatedCharacterCard({
                   <ChangelogCharacterLink
                     {...newVersionLink}
                     scroll={false}
-                    portrait={newComparisonPortrait}
+                    portrait={portrait}
                     targetName={character.name}
                     title={t('viewInVersion', { p0: VERSION_LABELS[version] })}
                     className="block w-full h-full"
                   >
                     <ThumbnailImage
-                      source={newComparisonPortrait}
+                      source={portrait}
                       sizes="2.5rem"
                       alt={t('newArtwork')}
                       className="c-changelog__compare-img"

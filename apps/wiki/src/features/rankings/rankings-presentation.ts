@@ -1,6 +1,9 @@
 import type { ImageSource } from '@daoyuan/ui/image';
 import type { Route } from 'next';
 
+/** The places a board shows as its podium; the list below it holds the rest. */
+export const PODIUM_SIZE = 3;
+
 export type ApplauseBoardPeriodKind = 'weekly' | 'monthly' | 'yearly';
 
 /** Every period id with a board, in ascending order; the last of each kind is the latest. */
