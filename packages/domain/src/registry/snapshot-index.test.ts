@@ -103,6 +103,13 @@ const scriptlessFrozenIndexV3 = {
   }, frozenIndexV3.packages[1]],
 };
 
+const cardV1 = V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data;
+const nativeCardFixture: CardManifestData = {
+  coreVersion: cardV1.coreVersion, source: cardV1.source,
+  entries: cardV1.entries.flatMap((entry) => (entry.provenance === 'source-backed' ? [entry] : [])),
+  entryGroups: [{ id: 'daoyuan.worldbook.core.mvu', displayName: 'MVU', description: '', memberEntryIds: ['daoyuan.worldbook.mvu_update'] }],
+};
+
 describe('Registry Index compact wire', () => {
   it('rejects a current Index whose card manifest is invalid only once expanded', () => {
     const index = decodeRegistryIndexWire(frozenIndexV3);
@@ -214,14 +221,8 @@ describe('Registry Index compact wire', () => {
     const pkg = decoded.packages[0];
     if (pkg.availability !== 'available') throw new Error('Expected available fixture');
     change(pkg.releases[0]);
-    const v1 = V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data;
-    const native: CardManifestData = {
-      coreVersion: v1.coreVersion, source: v1.source,
-      entries: v1.entries.flatMap((entry) => (entry.provenance === 'source-backed' ? [entry] : [])),
-      entryGroups: [{ id: 'daoyuan.worldbook.core.mvu', displayName: 'MVU', description: '', memberEntryIds: ['daoyuan.worldbook.mvu_update'] }],
-    };
     const index = nativeCard
-      ? { ...decoded, cardManifests: [cardManifestDataSchemaV2.parse(native)] }
+      ? { ...decoded, cardManifests: [cardManifestDataSchemaV2.parse(nativeCardFixture)] }
       : decoded;
     // Every registered version in turn, each with its own full exactness check.
     const exhaustive = ([4, 5, 6] as const).flatMap((version) => {
@@ -238,6 +239,32 @@ describe('Registry Index compact wire', () => {
     expect(verified.sourceSchemaVersion).toBe(expected);
     expect(verified.identity.canonicalJson).toBe(canonicalizeJson(exhaustive));
     expect(verified.current).toEqual(decodeRegistryIndexWire(exhaustive));
+  });
+
+  it('lowers the packages once when the newest card is native, which v4 to v6 cannot hold', async () => {
+    const { packages, ...decoded } = decodeRegistryIndexWire(frozenIndexV3);
+    let lowered = 0;
+    const index = {
+      ...decoded,
+      cardManifests: [cardManifestDataSchemaV2.parse(nativeCardFixture)],
+      get packages() {
+        lowered += 1;
+        return packages;
+      },
+    };
+
+    expect((await encodeVerifiedRegistryIndex(index)).sourceSchemaVersion).toBe(7);
+    expect(lowered).toBe(1);
+  });
+
+  it('reads a native or compact V7 card with its own schema and reports that schema\'s issues', () => {
+    const cards = [nativeCardFixture, cardManifestCodec.decode(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE).data] as const;
+    for (const card of cards) {
+      const wire = encodeRegistryIndexWireAt(7, { ...decodeRegistryIndexWire(frozenIndexV3), cardManifests: [card] });
+      expect(decodeRegistryIndexWire(wire).cardManifests).toEqual([card]);
+      expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({ ...wire, cardManifests: [{ ...wire.cardManifests[0], unexpected: true }] })))
+        .toContainEqual(zodIssue(['cardManifests', 0], 'unrecognized_keys', { keys: ['unexpected'] }));
+    }
   });
 
   it('rejects an Index the current version cannot represent', async () => {

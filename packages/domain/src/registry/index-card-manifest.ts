@@ -89,7 +89,24 @@ export const registryCardManifestSchema = registryCardManifestSchemaV4.extend({
     for (const issue of parsed.error.issues) context.addIssue({ ...issue });
   }
 });
-export const registryCardManifestSchemaV7 = z.union([registryCardManifestSchema, cardManifestDataSchemaV2]);
+
+/**
+ * Index v7 holds compact historical cards beside native ones. Both schemas are
+ * strict and only a native card has `entryGroups`, so that member names the one
+ * schema that can accept a card. A union would first walk every native card as
+ * a compact one.
+ */
+export const registryCardManifestSchemaV7 = z.unknown().transform((
+  card,
+  context,
+): z.output<typeof registryCardManifestSchema> | z.output<typeof cardManifestDataSchemaV2> => {
+  const parsed = typeof card === 'object' && card !== null && 'entryGroups' in card
+    ? cardManifestDataSchemaV2.safeParse(card)
+    : registryCardManifestSchema.safeParse(card);
+  if (parsed.success) return parsed.data;
+  for (const issue of parsed.error.issues) context.addIssue({ ...issue });
+  return z.NEVER;
+});
 
 /** Read only the requested card from an already authenticated Index. */
 export function selectedRegistryCardManifest(
