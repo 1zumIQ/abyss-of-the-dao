@@ -5,6 +5,7 @@ import {
   workshopPackageVersionWorkflows,
   workshopSubmissionLineage,
   workshopUnpublishedQuotaAllocations,
+  workshopValidationRunLineage,
 } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
@@ -32,10 +33,13 @@ export const readEditorEvidenceRow = Effect.fn('editor.read-editor-evidence-row'
   const revisedSubmission = alias(workshopSubmissionLineage, 'authoring_revised_submission');
   const decision = reviewDecisionEvidenceSubquery(transaction, 'authoring_review_decision');
   const revisedDecision = reviewDecisionEvidenceSubquery(transaction, 'authoring_revised_decision');
-  const latestValidation = latestAuthoringValidationSubquery(transaction);
+  const { draftId, workItemId, packageRecordId, submissionValidationRunId } = context.row;
+  const latestValidation = latestAuthoringValidationSubquery(transaction, submissionValidationRunId
+    ? eq(workshopValidationRunLineage.validationRunId, submissionValidationRunId)
+    : eq(workshopValidationRunLineage.draftId, draftId));
   const snapshot = validationSnapshotEvidenceSubquery(transaction);
   const publication = releasePublicationEvidenceSubquery(transaction);
-  const latestAttempt = latestPublicationAttemptSubquery(transaction);
+  const latestAttempt = latestPublicationAttemptSubquery(transaction, sql`(${packageRecordId})`);
 
   const [row] = yield* awaitPort(transaction.select({
     validationRunId: latestValidation.validationRunId,
@@ -92,8 +96,8 @@ export const readEditorEvidenceRow = Effect.fn('editor.read-editor-evidence-row'
     ),
   ).leftJoin(
     latestValidation,
-    context.row.submissionValidationRunId
-      ? eq(latestValidation.validationRunId, context.row.submissionValidationRunId)
+    submissionValidationRunId
+      ? eq(latestValidation.validationRunId, submissionValidationRunId)
       : and(
           eq(latestValidation.draftId, workshopAuthoringDrafts.draftId),
           eq(latestValidation.selectionRank, 1),
@@ -135,8 +139,8 @@ export const readEditorEvidenceRow = Effect.fn('editor.read-editor-evidence-row'
       workshopPackageVersionWorkflows.packageRecordId,
     ),
   ).where(and(
-    eq(workshopAuthoringDrafts.draftId, context.row.draftId),
-    eq(workshopPackageVersionWorkflows.workItemId, context.row.workItemId),
+    eq(workshopAuthoringDrafts.draftId, draftId),
+    eq(workshopPackageVersionWorkflows.workItemId, workItemId),
   )).limit(1));
 
   return row;
