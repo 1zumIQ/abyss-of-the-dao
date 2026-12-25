@@ -307,6 +307,12 @@ function contentReads(submission: ReviewSubmissionRead): Partial<TestReviewPersi
   return { readSubmissionAccess, readSubmissionContent };
 }
 
+/** The reads that open the bodies rejection feedback points into. */
+function feedbackBodyReads(submission: ReviewSubmissionRead): Partial<TestReviewPersistence> {
+  const { readSubmissionDecision } = sourceReads(submission);
+  return { ...contentReads(submission), readSubmissionDecision };
+}
+
 function lockedTarget(
   submission: ReviewSubmissionRead,
   reviewer: WorkshopActor,
@@ -1180,7 +1186,7 @@ describe('Workshop review reads', () => {
       const submission = scriptSubmission();
       const moderator = actor(['moderator']);
       const open = createWorkshopReviewFeedbackBodyOpener<null>({
-        persistence: persistenceMock({ readSubmission: async () => ({ ok: true, value: submission }) }),
+        persistence: persistenceMock(feedbackBodyReads(submission)),
         entryContent: () => ({
           read: async (source) => {
             events.push('blob read');
@@ -1211,6 +1217,18 @@ describe('Workshop review reads', () => {
         snapshotHash: submission.queueItem.snapshotHash,
         entries: { [scriptEntryId]: { type: 'script' } },
       });
+    });
+
+    it('opens a decided submission without reading its content', async () => {
+      const submission = scriptSubmission();
+      const { readSubmissionAccess, readSubmissionDecision } = sourceReads({
+        ...submission, decision: rejectedDecision(submission),
+      });
+      const read = await createWorkshopReviewFeedbackBodyOpener<null>({
+        persistence: persistenceMock({ readSubmissionAccess, readSubmissionDecision }),
+        entryContent: () => entryContentStore.resolver,
+      })(actor(['moderator']), null, ids.submission, [scriptEntryId]);
+      await expect(read()).resolves.toBeNull();
     });
 
     describe('through the submission wrapper', () => {
@@ -1253,7 +1271,7 @@ describe('Workshop review reads', () => {
             reviewer,
             ...(input.persistDecision ? { persistDecision: input.persistDecision } : {}),
           }),
-          readSubmission: async () => ({ ok: true, value: input.submission }),
+          ...feedbackBodyReads(input.submission),
         };
         const identity = {
           withReadOnlyActor: async (
