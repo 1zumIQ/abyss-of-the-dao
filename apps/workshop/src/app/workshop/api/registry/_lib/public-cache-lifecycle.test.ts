@@ -120,6 +120,7 @@ it('updates real published projections through content events and retains them f
     fetchReleaseDocumentBytes: async (url) => {
       const bytes = objects.get(url); if (!bytes) throw new Error('missing object'); return bytes;
     },
+    releaseDocuments: { reuse: (_snapshot, _release, verify) => verify },
   });
   const handlers = createWorkshopRegistryHttpHandlers({ environment, getRequestService: () => reader });
   const edge = new Map<string, Response>();

@@ -1,5 +1,6 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
+import * as Effect from 'effect/Effect';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -7,6 +8,7 @@ import {
   releaseDocumentWireSchemaV1,
   releaseDocumentWireSchemaV2,
   releaseDocumentWireSchemaV3,
+  type ReleaseDocument,
   type ReleaseDocumentWireV1,
 } from '@daoyuan/domain/registry/release-document';
 import {
@@ -23,7 +25,7 @@ import {
   MaterializedReleaseDocumentReadError,
   type MaterializedReleaseDocumentByteFetcher,
 } from './release-document';
-import type { MaterializedRegistrySnapshot } from './registry-reader';
+import type { MaterializedRegistrySnapshot, MaterializedReleaseDocumentEvidence } from './registry-reader';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.public_reader`;
@@ -224,11 +226,30 @@ async function fixture(input: Readonly<{
 function reader(
   snapshot: MaterializedRegistrySnapshot,
   fetchReleaseDocumentBytes: MaterializedReleaseDocumentByteFetcher,
+  releaseDocuments = noReleaseDocuments,
 ) {
   return createMaterializedRegistryPublicReader({
     loadSnapshot: async () => snapshot,
     fetchReleaseDocumentBytes,
+    releaseDocuments,
   });
+}
+
+/** Keeps nothing: every read verifies the document it fetches. */
+const noReleaseDocuments: MaterializedReleaseDocumentEvidence = { reuse: (_snapshot, _release, verify) => verify };
+
+/** Keeps each document verified under one generation, as the snapshot reader does. */
+function keptReleaseDocuments(): MaterializedReleaseDocumentEvidence {
+  const kept = new Map<string, ReleaseDocument>();
+  return {
+    reuse: (snapshot, release, verify) => {
+      const key = `${snapshot.descriptor.generation}:${release.packageId}@${release.version}`;
+      const document = kept.get(key);
+      return document
+        ? Effect.succeed(document)
+        : Effect.tap(verify, (verified) => Effect.sync(() => { kept.set(key, verified); }));
+    },
+  };
 }
 
 function fetchFrom(
@@ -298,6 +319,21 @@ describe('materialized Registry public reader', () => {
       availability: 'available',
       completeArtifactUrl: `/workshop/api/registry/packages/${encodeURIComponent(packageId)}/releases/1.0.0/artifact`,
     });
+  });
+
+  it('reads one release once for all of its sections', async () => {
+    const current = await fixture();
+    const fetchBytes = vi.fn(fetchFrom(current.bytesByUrl));
+    const registry = reader(current.snapshot, fetchBytes, keptReleaseDocuments());
+    const input = { packageId, version: '1.0.0' };
+
+    await registry.getLatestPackage(input);
+    await registry.getReleaseReadme(input);
+    await registry.getReleaseEntries(input);
+    await registry.getReleaseAssets(input);
+    await expect(registry.getReleaseRelations(input)).resolves.toMatchObject({ availability: 'available' });
+
+    expect(fetchBytes).toHaveBeenCalledOnce();
   });
 
   it('projects pure-preset overview counts and a legal empty runtime inventory', async () => {
@@ -594,6 +630,7 @@ describe('materialized Registry public reader', () => {
     const registry = createMaterializedRegistryPublicReader({
       loadSnapshot,
       fetchReleaseDocumentBytes,
+      releaseDocuments: noReleaseDocuments,
     });
 
     await expect(registry.getExactRelease({

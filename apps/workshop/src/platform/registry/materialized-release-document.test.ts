@@ -4,14 +4,29 @@ import * as Effect from 'effect/Effect';
 
 import { causeReport } from '@daoyuan/effect-kit/failure';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { MaterializedRegistryReadError } from '@daoyuan/registry/server/materialized/registry-reader';
+import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
+import {
+  MaterializedRegistryReadError,
+  type MaterializedReleaseDocumentEvidence,
+} from '@daoyuan/registry/server/materialized/registry-reader';
 import { readWorkshopReleaseDocument } from './materialized-runtime';
 
-const { loadSnapshot, offline } = vi.hoisted(() => ({ loadSnapshot: vi.fn(), offline: new Error('Offline') }));
+const { kept, loadSnapshot, offline } = vi.hoisted(() => ({
+  /** Documents verified earlier under the cached generation, by `package@version`. */
+  kept: new Map<string, ReleaseDocument>(),
+  loadSnapshot: vi.fn(),
+  offline: new Error('Offline'),
+}));
 vi.mock('@daoyuan/registry/server/materialized/read-runtime', () => ({
   createWorkshopMaterializedRegistryRuntime: () => ({
     loadSnapshot,
     fetchReleaseDocumentBytes: async () => { throw offline; },
+    releaseDocuments: {
+      reuse: ((_snapshot, { packageId, version }, verify) => {
+        const document = kept.get(`${packageId}@${version}`);
+        return document ? Effect.succeed(document) : verify;
+      }) satisfies MaterializedReleaseDocumentEvidence['reuse'],
+    },
   }),
 }));
 
@@ -60,6 +75,16 @@ describe('ReleaseDocument admission', () => {
     await expect(runPromise(readWorkshopReleaseDocument(identity, 'available'))).resolves.toBeNull();
     await expect(runPromise(readWorkshopReleaseDocument(identity, 'listed')))
       .rejects.toMatchObject({ code: 'MATERIALIZED_RELEASE_DOCUMENT_READ_FAILED', cause: offline });
+  });
+
+  it('reuses a verified document without another fetch, and still refuses a yanked release to authoring', async () => {
+    const document = {} as ReleaseDocument;
+    kept.set(`${identity.packageId}@${identity.version}`, document);
+    try {
+      const read = await runPromise(readWorkshopReleaseDocument(identity, 'listed'));
+      expect(read?.document).toBe(document);
+      await expect(runPromise(readWorkshopReleaseDocument(identity, 'available'))).resolves.toBeNull();
+    } finally { kept.clear(); }
   });
 
   it('distinguishes a missing package from an expired snapshot', async () => {

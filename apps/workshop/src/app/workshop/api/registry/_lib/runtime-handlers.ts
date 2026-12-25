@@ -20,6 +20,7 @@ function getRequestService(): WorkshopRegistryRouteService {
     requestService = createMaterializedRegistryPublicReader({
       loadSnapshot: runtime.loadSnapshot,
       fetchReleaseDocumentBytes: runtime.fetchReleaseDocumentBytes,
+      releaseDocuments: runtime.releaseDocuments,
     });
   }
   return requestService;
