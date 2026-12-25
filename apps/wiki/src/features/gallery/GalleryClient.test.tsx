@@ -186,6 +186,13 @@ vi.mock('@/features/gallery/components/FilterPanel', async (importOriginal) => (
   ),
 }));
 
+// jsdom draws no map; what matters here is the page around it.
+vi.mock('@daoyuan/world-map/ui', () => ({
+  default: ({ onSizeChange }: { onSizeChange: (size: 'folded') => void }) => (
+    <button type="button" onClick={() => onSizeChange('folded')}>Fold map</button>
+  ),
+}));
+
 vi.mock('@/features/gallery/components/VersionControl', () => ({
   VersionControl: () => null,
 }));
@@ -566,6 +573,27 @@ describe('GalleryClient', () => {
     });
     await waitFor(() => expect(characterNames()).toHaveLength(data.characters.length));
     expect(screen.queryByRole('region', { name: galleryComponents('worldMap') })).not.toBeInTheDocument();
+  });
+
+  it('leaves only the full-screen map within reach, and the page and its bars again once it folds', async () => {
+    const user = userEvent.setup();
+    renderGallery();
+    await user.click(screen.getByRole('button', { name: 'Open filters and settings' }));
+    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Filters', exact: true }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Character filters' })).getByRole('button', { name: new RegExp(galleryComponents('worldMapHint'), 'u') }));
+
+    const fold = await screen.findByRole('button', { name: 'Fold map' });
+    const background = [
+      screen.getByRole('main', { hidden: true }),
+      screen.getAllByRole('banner', { hidden: true })[0]!,
+      screen.getByRole('navigation', { name: ui('tabNavigation'), hidden: true }),
+    ];
+    for (const part of background) expect(part.closest('[inert]')).not.toBeNull();
+    expect(fold.closest('[inert]')).toBeNull();
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await user.click(fold);
+    for (const part of background) expect(part.closest('[inert]')).toBeNull();
   });
 
   it('keeps the current search while hiding and restoring the desktop filters', async () => {

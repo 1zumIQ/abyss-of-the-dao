@@ -454,6 +454,7 @@ function GalleryClientContent({
         title={t(titles.mobileTitle)}
         search={mobileSearch}
         menu={mobileMenu}
+        inert={mapSize === 'full'}
       />
       <GalleryFilterSheet
         open={filterSheetOpen}
