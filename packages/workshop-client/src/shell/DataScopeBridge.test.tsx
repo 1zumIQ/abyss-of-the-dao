@@ -63,19 +63,28 @@ function createSessionFacade() {
   };
 }
 
-function renderBridge(children: ReactNode, revision: number, sessionKey: string) {
-  const auth = createSessionFacade();
+/** Mounts the bridge the way a server render does: before the browser confirmed a session. */
+function renderUnconfirmedBridge(
+  children: ReactNode,
+  initialSessionKey: string | null,
+  auth = createSessionFacade(),
+) {
   const tree = (next: ReactNode) => (
     <WorkshopBrowserAuthProvider createFacade={() => auth.facade}>
-      <DataScopeBridge>{next}</DataScopeBridge>
+      <DataScopeBridge initialSessionKey={initialSessionKey}>{next}</DataScopeBridge>
     </WorkshopBrowserAuthProvider>
   );
-  auth.publish(revision, sessionKey);
   const view = render(tree(children));
   return {
     publish: auth.publish,
     rerender: (next: ReactNode) => view.rerender(tree(next)),
   };
+}
+
+function renderBridge(children: ReactNode, revision: number, sessionKey: string) {
+  const auth = createSessionFacade();
+  auth.publish(revision, sessionKey);
+  return renderUnconfirmedBridge(children, null, auth);
 }
 
 function PrivateDataProbe({
@@ -204,6 +213,25 @@ describe('DataScopeBridge', () => {
       await waitFor(() => expect(privateData()).toHaveTextContent('account-b'));
       expect(readSecond).toHaveBeenCalledOnce();
       expect(readFirst).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('the first session answer of a page load', () => {
+    it.each([
+      { answer: 'the session the server read', initial: 'account-a', confirmed: 'account-a', reads: 1 },
+      { answer: 'another session', initial: 'account-a', confirmed: 'account-b', reads: 2 },
+      { answer: 'no session after the server read one', initial: 'account-a', confirmed: undefined, reads: 2 },
+      { answer: 'no session as on the server', initial: null, confirmed: undefined, reads: 1 },
+      { answer: 'a session the server did not see', initial: null, confirmed: 'account-a', reads: 2 },
+    ])('sends $reads read(s) for $answer', async ({ initial, confirmed, reads }) => {
+      const read = vi.fn(async () => 'private');
+      const bridge = renderUnconfirmedBridge(<PrivateDataProbe read={read} />, initial);
+      await waitFor(() => expect(privateData()).toHaveTextContent('private'));
+
+      bridge.publish(1, confirmed);
+
+      await waitFor(() => expect(privateData()).toHaveTextContent('private'));
+      expect(read).toHaveBeenCalledTimes(reads);
     });
   });
 

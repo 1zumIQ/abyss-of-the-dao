@@ -20,17 +20,22 @@ function createOpaqueScopeKey(_sessionAuthority: unknown): string {
  * and every local interaction state. Anonymous preview and bridge lifecycles
  * must stay outside.
  *
- * A null session also rotates into the first key on a cold load on purpose:
- * private reads send the browser cookie, so data read before the snapshot
- * resolved belongs to an unconfirmed principal and is not adopted.
+ * Until the browser confirms its first session answer, the key the server read
+ * from the same cookie stands in, so reads sent at hydration belong to a known
+ * principal and are adopted when that session is confirmed. The key only decides
+ * when the scope rotates: it enters no cache key and authorizes nothing.
  */
 export function DataScopeBridge({
   children,
-}: Readonly<{ children: ReactNode }>) {
+  initialSessionKey,
+}: Readonly<{ children: ReactNode; initialSessionKey: string | null }>) {
   const { snapshot } = useWorkshopBrowserAuth();
+  const sessionAuthority = snapshot.sessionRevision === 0
+    ? initialSessionKey
+    : snapshot.session?.sessionKey ?? null;
   const scopeKey = useMemo(
-    () => createOpaqueScopeKey(snapshot.session?.sessionKey),
-    [snapshot.session?.sessionKey],
+    () => createOpaqueScopeKey(sessionAuthority),
+    [sessionAuthority],
   );
   return (
     <WorkshopDataProvider scopeKey={scopeKey}>
