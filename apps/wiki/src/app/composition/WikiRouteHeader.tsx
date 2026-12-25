@@ -10,7 +10,7 @@ import { DocumentLink } from '@daoyuan/ui/document-link';
 import { BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@daoyuan/ui/breadcrumb';
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
 import { ArrowLeft, ArrowUpRight, House, Menu, Search, Settings, Store } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 import type { Route } from 'next';
 import Form from 'next/form';
@@ -29,12 +29,13 @@ import { wikiMainNavigation, type WikiMainSection } from '@/shared/shell/main-na
 import { CATALOG_SEARCH_QUERY_PARAM } from '@/shared/search/search-query';
 import { useAuth } from '@daoyuan/auth/wiki/client';
 import { useUserPreferencesContext } from '@/features/preferences/UserPreferencesProvider';
-import { VersionControl } from '@/features/gallery/components/VersionControl';
 import { messages as galleryMessages } from '@/features/gallery/gallery-client-messages';
-import { GALLERY_SEARCH_MODES, useGallerySearchModes } from '@/features/gallery/use-gallery-filters';
-import { SearchModeSwitch } from '@daoyuan/ui/search-mode';
 
 type WikiRouteHeaderProps = {
+  /** The version control beside the section menu; rankings only. */
+  versionControl?: ReactNode;
+  /** What leads the search field instead of the search icon; rankings only. */
+  searchLead?: ReactNode;
   children?: ReactNode;
 } & (
   | { version: VersionKey; section: WikiMainSection; breadcrumbs?: never }
@@ -44,24 +45,20 @@ type WikiRouteHeaderProps = {
   | { version?: never; section: 'character'; breadcrumbs: readonly BreadcrumbEntry[] }
 );
 
-type RankingsSearchMode = (typeof GALLERY_SEARCH_MODES)[number]['value'];
-
 type BreadcrumbEntry = {
   label: string;
   href?: string;
 };
 
-export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: pageBreadcrumbs, children }: WikiRouteHeaderProps) {
+export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: pageBreadcrumbs, versionControl, searchLead, children }: WikiRouteHeaderProps) {
   const t = useTranslations(chromeMessages);
   const { openSettings } = useAuth();
   const g = useTranslations(galleryMessages);
   const preferences = useUserPreferencesContext();
   const preferredVersion = preferences?.defaultVersion ?? DEFAULT_VERSION_KEY;
-  // Rankings are a view of the gallery: they follow, and can change, the reader's gallery version.
+  // Rankings are a view of the gallery: they follow the reader's gallery version.
   const isRankings = section === 'rankings';
   const version = (isRankings ? preferences?.defaultVersion : undefined) ?? routeVersion ?? preferredVersion;
-  const searchModes = useGallerySearchModes();
-  const [searchMode, setSearchMode] = useState<RankingsSearchMode>(GALLERY_SEARCH_MODES[0].value);
   const pathname = publicPathname(usePathname() ?? '');
   const [collapsed, setCollapsed] = useSidebarState(false);
   const hasSidebar = section === 'lore' || section === 'fortune';
@@ -117,18 +114,9 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
             ))}
           </nav>
         </TopbarMenu>
-        {isRankings && preferences ? (
-          <div className="c-gallery-topbar__version">
-            <VersionControl version={version} onVersionChange={preferences.setDefaultVersion} />
-          </div>
-        ) : null}
+        {versionControl}
         <Form action={versionPath(version) as Route} prefetch={false} className="c-topbar__search" role="search">
-          {isRankings
-            ? <SearchModeSwitch<RankingsSearchMode> value={searchMode} onValueChange={setSearchMode} options={searchModes} />
-            : <Search aria-hidden="true" />}
-          {isRankings && searchMode !== GALLERY_SEARCH_MODES[0].value
-            ? <input type="hidden" name="searchMode" value={searchMode} />
-            : null}
+          {searchLead ?? <Search aria-hidden="true" />}
           {/* Pages without a directory sidebar name the search by its subject alone. */}
           <input type="search" name={CATALOG_SEARCH_QUERY_PARAM} aria-label={t('searchCharacters')}
             placeholder={hasSidebar ? t('searchPlaceholder') : t('searchCharacters')} />
