@@ -108,6 +108,24 @@ describe('browser Auth facade session reads and logout', () => {
       expect(facade.getSnapshot()).toMatchObject({ status: 'authenticated', session: AUTHENTICATED_SESSION });
     });
 
+    it('replaces a stalled refresh on a later return', async () => {
+      const harness = createHarness();
+      const { facade, failures } = startFacade(harness, 'wiki-iframe', { adoptGrantedStorageAccessOnStart: false });
+      await facade.loadSession();
+      const stalled = harness.hold('session', { onAbort: 'reject' });
+      harness.emitVisible();
+      await settle();
+
+      await advance('30 minutes');
+      harness.signIn(REPLACEMENT_SESSION);
+      harness.emitVisible();
+      await settle();
+
+      expect(stalled.signal?.aborted).toBe(true);
+      expect(failures).toEqual([]);
+      expect(facade.getSnapshot()).toMatchObject({ status: 'authenticated', session: REPLACEMENT_SESSION });
+    });
+
     it('cancels the refresh that a session change replaces without reporting it', async () => {
       const harness = createHarness();
       const { facade, failures } = startFacade(harness, 'wiki-iframe', { adoptGrantedStorageAccessOnStart: false });
