@@ -85,13 +85,14 @@ import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { EntryEditor } from './EntryEditor';
 import { ReplacementPickerDialog, type ReplacementPick } from './ReplacementPickerDialog';
 import { FilterMenu, matchesEntrySearch, SearchField } from './SearchField';
-import { editorEntryForm, entryOrderGroupTitle, entryTypeLabel } from './kinds';
+import { editorEntryForm } from './kinds';
+import { entryOrderGroupTitle, entryTypeLabel } from './kinds/presentation';
 import { Segmented, Tip } from './kinds/field-ui';
 import { importTavernEntries, type TavernImportFailure } from './entry-import';
 import {
-  byOrdering, entryCollectionValue, entryOrdersEqual, groupEntries, importExistingEntries, orderedEntryItems, type EntryCollectionValue, type EntryListItem,
+  byOrdering, entryCollectionValue, entryListLabel, entryOrdersEqual, groupEntries, importExistingEntries, orderedEntryItems, type EntryCollectionValue, type EntryListItem,
 } from './entry-collection';
-import { EntryRows, EntryTypeIcon, entryListLabel, entrySelectionControlId } from './EntryOrderGroup';
+import { EntryRows, EntryTypeIcon, entrySelectionControlId } from './EntryOrderGroup';
 import {
   TavernJsonImportDialog,
   type TavernJsonImportCommitInput,
@@ -695,7 +696,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       const groupType = visibleByOrder[key][0]?.type;
       return groupType === undefined ? null : {
         key,
-        title: translateCopy(entryOrderGroupTitle(groupType)),
+        title: entryOrderGroupTitle(groupType, locale),
         all: entriesByOrder[key],
         shown: visibleByOrder[key],
         contextId: `${workshopEntryOrderGroup(groupType)}-entry-order-sortable`,

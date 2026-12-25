@@ -8,7 +8,7 @@ import { LocaleProvider } from '@daoyuan/i18n/react';
 import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import { presentFindingCode } from '@daoyuan/rules/findings/presentation';
 
-import { entryTypeLabel } from './kinds';
+import { entryTypeLabel } from './kinds/presentation';
 import { messages } from './messages';
 import { TavernJsonImportDialog, type TavernJsonImportDialogProps } from './TavernJsonImportDialog';
 

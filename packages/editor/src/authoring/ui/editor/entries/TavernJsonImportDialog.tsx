@@ -1,5 +1,4 @@
 'use client';
-import { translate, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
@@ -35,7 +34,7 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { formatBytes } from '../assets/asset-files';
 import type { TavernImportFailure } from './entry-import';
-import { entryTypeLabel } from './kinds';
+import { entryTypeLabel } from './kinds/presentation';
 import { readTavernJsonFile } from './native-entry-file';
 import {
   tavernImportCandidateKeys,
@@ -549,11 +548,6 @@ function TavernJsonImportReview({
   );
 }
 
-/** The kind's label in this dialog, which names Regex as its file formats do. */
-function importTypeLabel(type: EditorImportCandidate['type'], locale: Locale): string {
-  return type === 'regex' ? translate(messages, locale, 'tavernimport.typeRegex') : entryTypeLabel(type, locale);
-}
-
 function TavernJsonImportRows({ rows }: Readonly<{ rows: readonly TavernImportRow[] }>) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
@@ -575,8 +569,8 @@ function TavernJsonImportRows({ rows }: Readonly<{ rows: readonly TavernImportRo
           const detail = candidate === null
             ? null
             : candidate.type === 'worldbook'
-              ? `${importTypeLabel(candidate.type, locale)} · ${keys.length > 0 ? keys.join(translateCopy("tavernimport.keySeparator")) : translateCopy("tavernimport.noKeywords")}`
-              : importTypeLabel(candidate.type, locale);
+              ? `${entryTypeLabel(candidate.type, locale)} · ${keys.length > 0 ? keys.join(translateCopy("tavernimport.keySeparator")) : translateCopy("tavernimport.noKeywords")}`
+              : entryTypeLabel(candidate.type, locale);
           return (
             <li key={row.path} className={`c-tavern-import__row c-tavern-import__row--${row.status}`}>
               <span className="c-tavern-import__row-text">
@@ -651,7 +645,7 @@ function TavernJsonImportDone({
           {failures.map(({ candidate, error }, index) => (
             <li key={index} className="c-tavern-import__row c-tavern-import__row--not-imported">
               <span className="c-tavern-import__row-text">
-                <b>{tavernImportCandidateName(candidate) || importTypeLabel(candidate.type, locale)}</b>
+                <b>{tavernImportCandidateName(candidate) || entryTypeLabel(candidate.type, locale)}</b>
                 <small className="c-tavern-import__note">
                   {presentAuthoringFailureNotice({ error, fallbackKey: "tavernjsonimportsession.tavernJsonCouldNotBeImported" }, messages, locale)}
                 </small>

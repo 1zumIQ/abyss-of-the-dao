@@ -10,8 +10,8 @@ import { useCallback, useMemo, type KeyboardEvent, type ReactNode } from 'react'
 import { AccessibleSortableItem, AccessibleSortableList } from '@daoyuan/editor/ui/components/sortable-list';
 import { useDraftSectionSnapshot } from '../../state';
 import { localEntryIssues } from '@daoyuan/editor/ui/local-validation';
-import type { EntryListItem } from './entry-collection';
-import { entryTypeLabel } from './kinds';
+import { entryListLabel, type EntryListItem } from './entry-collection';
+import { entryTypeLabel } from './kinds/presentation';
 import type { EditorEntityEntry } from './kinds/behavior';
 import { useReplacementTargetName } from './useReplacementOwner';
 import type { WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
@@ -19,14 +19,6 @@ import {
   isWorkshopEntryResourceReference,
   type WorkshopEntryResourceReference,
 } from '@daoyuan/domain/entry-content/resource';
-
-/**
- * The name a list shows for an entry: an addition's own name, or the stable
- * identity of the entry a replacement patches, which has no name of its own.
- */
-export function entryListLabel(entry: EntryListItem): string {
-  return entry.operation === 'add' ? entry.label : entry.target.entryId;
-}
 
 export function entrySelectionControlId(entryId: string): string {
   return `entry-select-${encodeURIComponent(entryId)}`;

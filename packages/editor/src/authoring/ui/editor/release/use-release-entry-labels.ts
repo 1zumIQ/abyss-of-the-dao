@@ -4,7 +4,7 @@ import useSWR from 'swr';
 
 import { getEntryList } from '../../api/entries';
 import { authoringDataKeys } from '../../data-keys';
-import { entryListLabel } from '../entries/EntryOrderGroup';
+import { entryListLabel } from '../entries/entry-collection';
 
 const NO_LABELS: ReadonlyMap<string, string> = new Map();
 

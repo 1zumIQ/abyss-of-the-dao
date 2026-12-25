@@ -67,7 +67,8 @@ import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contrac
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { retryRead } from '../data/retry-read';
 import { useReplacementOwner } from './useReplacementOwner';
-import { editorEntryForm, entryTypeLabel } from './kinds';
+import { entryTypeLabel } from './kinds/presentation';
+import { editorEntryForm } from './kinds';
 import { EntryHead } from './EntryHead';
 import { ReplacementDiff } from './ReplacementDiff';
 import type { EditorFormEntry, EntryImageUpload } from './kinds/behavior';

@@ -24,7 +24,7 @@ import { entryContentNativeJson } from '../../api/entry-content-upload';
 import { authoringNoticeDetails, presentAuthoringFailureNotice, settleAuthoringFailures } from '../../failures';
 import { messages } from './messages';
 import { presentEntryFileMessage, readNativeEntryFile, type EntryFileMessage } from './native-entry-file';
-import { entryTypeLabel } from './kinds';
+import { entryTypeLabel } from './kinds/presentation';
 import { FieldLabel, Section, Tip, TipText } from './kinds/field-ui';
 
 const KIB = 1024;

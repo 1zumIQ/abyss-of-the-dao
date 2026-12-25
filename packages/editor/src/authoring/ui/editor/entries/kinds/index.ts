@@ -1,4 +1,3 @@
-import type { Locale } from '@daoyuan/i18n/core';
 import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 
@@ -31,18 +30,4 @@ export function editorEntryForm<Kind extends WorkshopEntityEntryKind>(kind: Kind
 
 export function editorResourceEntryForm(kind: EditorResourceKind): EditorResourceEntryForm {
   return EDITOR_RESOURCE_ENTRY_FORMS[kind];
-}
-
-function entryKindPresentation(kind: WorkshopDraftEntry['type']) {
-  return kind in EDITOR_RESOURCE_ENTRY_FORMS
-    ? editorResourceEntryForm(kind as EditorResourceKind)
-    : editorEntryForm(kind as WorkshopEntityEntryKind);
-}
-
-export function entryTypeLabel(kind: WorkshopDraftEntry['type'], locale: Locale): string {
-  return entryKindPresentation(kind).typeLabel(locale);
-}
-
-export function entryOrderGroupTitle(kind: WorkshopDraftEntry['type']) {
-  return entryKindPresentation(kind).orderGroupTitle;
 }

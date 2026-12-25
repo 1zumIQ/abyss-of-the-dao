@@ -26,7 +26,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 
 import { EntryTypeIcon } from './EntryOrderGroup';
-import { entryTypeLabel } from './kinds';
+import { entryTypeLabel } from './kinds/presentation';
 import { Tip } from './kinds/field-ui';
 import { messages } from './messages';
 

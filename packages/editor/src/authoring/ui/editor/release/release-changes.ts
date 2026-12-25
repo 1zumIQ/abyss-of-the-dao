@@ -10,7 +10,7 @@ import { translate, type Locale } from '@daoyuan/i18n/core';
 import type { WorkshopAuthoringDraftDiffTransport } from '@daoyuan/editor/authoring/domain';
 
 import { formatBytes } from '../assets/asset-files';
-import { entryTypeLabel } from '../entries/kinds';
+import { entryTypeLabel } from '../entries/kinds/presentation';
 import { messages } from './messages';
 
 type Diff = WorkshopAuthoringDraftDiffTransport['diff'];

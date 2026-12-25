@@ -33,6 +33,7 @@ import {
 } from '../../state';
 import { AuthoringIssuesProvider } from '../AuthoringIssues';
 import { AutosaveStatus } from '../AutosaveStatus';
+import { entryOrderGroupTitle, entryTypeLabel } from './kinds/presentation';
 import { EntryWorkspace } from './EntryWorkspace';
 import { EntryEditor } from './EntryEditor';
 import { TooltipProvider } from '@daoyuan/ui/tooltip';
@@ -321,7 +322,7 @@ function renderWorkspace(options: Readonly<{
 
 /** The names of the worldbook and character rows, in list order. `hidden` reads the list behind a modal dialog. */
 function displayedEntryLabels({ hidden = false }: { hidden?: boolean } = {}): readonly string[] {
-  const group = screen.getByRole('region', { name: t('entryworkspace.worldbookAndCharacterOrder'), hidden });
+  const group = screen.getByRole('region', { name: entryOrderGroupTitle('worldbook', 'en'), hidden });
   return [...group.querySelectorAll<HTMLButtonElement>('.c-row__main')].map((button) => button.getAttribute('aria-label') ?? '');
 }
 
@@ -781,7 +782,7 @@ describe('EntryWorkspace entry fields', () => {
     const user = userEvent.setup();
     renderWorkspace({ initialEntry: recursiveEntryReadModel() });
 
-    const current = within(screen.getByRole('region', { name: t('entryworkspace.worldbookAndCharacterOrder') }))
+    const current = within(screen.getByRole('region', { name: entryOrderGroupTitle('worldbook', 'en') }))
       .getByRole('button', { current: true });
     const row = current.closest('li')!;
     const issueCount = t('entryissuecount.pendingIssues', { value1: 1 });
@@ -1695,7 +1696,7 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
   ] as const)('%s the script type while script editing is %s', (_outcome, _availability, scriptEditingEnabled) => {
     renderWorkspace({ scriptEditingEnabled });
     fireEvent.pointerDown(typeFilterButton(), { button: 0, ctrlKey: false, pointerType: 'mouse' });
-    const option = screen.queryByRole('menuitemradio', { name: t('entryworkspace.script') });
+    const option = screen.queryByRole('menuitemradio', { name: entryTypeLabel('script', 'en') });
     if (scriptEditingEnabled) expect(option).toBeInTheDocument();
     else expect(option).not.toBeInTheDocument();
   });
@@ -1737,7 +1738,7 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     const composer = openComposer();
     const types = within(composer).getByRole('group', { name: t('entryworkspace.newEntryType') });
     expect(within(types).getAllByRole('button').map((button) => button.textContent))
-      .toEqual([t('entryworkspace.worldbook'), t('entryworkspace.character')]);
+      .toEqual([entryTypeLabel('worldbook', 'en'), entryTypeLabel('character', 'en')]);
     openResourceImport(composer);
 
     expect(screen.getByText(t('tavernimport.stepSource'))).toBeInTheDocument();

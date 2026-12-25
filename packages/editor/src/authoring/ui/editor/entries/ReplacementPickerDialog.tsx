@@ -29,7 +29,7 @@ import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import type { EntryListItem } from './entry-collection';
 import { EntryTypeIcon } from './EntryOrderGroup';
 import { Tip } from './kinds/field-ui';
-import { entryTypeLabel } from './kinds';
+import { entryTypeLabel } from './kinds/presentation';
 import { messages } from './messages';
 import { FilterMenu, matchesEntrySearch, SearchField } from './SearchField';
 
