@@ -1,6 +1,7 @@
 'use client';
 import { translate } from '@daoyuan/i18n/core';
 
+import { useState } from 'react';
 import useSWR from 'swr';
 
 import type { AuthoringDraftRelationsValue } from '@daoyuan/domain/mod-content/draft';
@@ -30,13 +31,20 @@ export function useDraftRelations(draftId: string) {
     { keepPreviousData: true },
   );
   const error: unknown = local ? undefined : read.error;
+  // SWR keeps an error under one revision's key, and every save starts a new
+  // key. Remember the failure, so that the next read does not pass for the first.
+  const [failedDraftId, setFailedDraftId] = useState<string>();
+  if (error && failedDraftId !== draftId) setFailedDraftId(draftId);
+  const lastRelations = local?.value ?? (read.data?.draftId === draftId ? read.data : undefined);
   return {
     /**
      * The last declarations read, whatever revision they belong to: enough to
      * show something that must not jump while they are read again. Undefined
-     * only before the first read.
+     * until a read succeeds.
      */
-    lastRelations: local?.value ?? (read.data?.draftId === draftId ? read.data : undefined),
+    lastRelations,
+    /** Whether no read has succeeded or failed yet. */
+    awaitingFirstRead: lastRelations === undefined && failedDraftId !== draftId,
     /** Undefined until the declarations of the current revision are known; notices and writes use these. */
     relations: local?.value ?? (!error && !read.isValidating && read.data?.revision === revision ? read.data : undefined),
     error,

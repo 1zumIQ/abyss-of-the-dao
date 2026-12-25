@@ -239,6 +239,22 @@ describe('a replacement in the entry editor', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(t('replacemententry.dependenciesUnavailable'));
   });
 
+  it('keeps the latest original open after a save while the declarations still cannot be read', async () => {
+    const user = userEvent.setup();
+    api.getRelationsSection.mockRejectedValueOnce(new Error('offline')).mockReturnValue(new Promise(() => {}));
+    renderReplacement();
+    await settled();
+    const order = screen.getByRole('textbox', { name: t('fields.order') });
+    await user.clear(order);
+    await user.type(order, '42');
+    await user.click(screen.getByRole('button', { name: 'Save replacement' }));
+    await waitFor(() => expect(api.getRelationsSection).toHaveBeenCalledTimes(2));
+    await clock.advance(1_000);
+
+    expect(order).toBeInTheDocument();
+    expect(api.getReplacementOriginal.mock.calls).toEqual([[target, '5.7.0']]);
+  });
+
   it('keeps the form closed and offers a retry when the same version returned a different target', async () => {
     api.getReplacementOriginal.mockImplementation(async (_target: unknown, ownerVersion: string) => ({
       ...original(ownerVersion),
