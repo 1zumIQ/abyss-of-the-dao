@@ -1,0 +1,35 @@
+import 'server-only';
+
+import * as Effect from 'effect/Effect';
+import type { ReactElement } from 'react';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import type { Locale } from '@daoyuan/i18n/core';
+import { SHARE_OG_IMAGE_SIZE } from '@daoyuan/sharing/domain';
+
+import type { OgCard } from './card';
+import { ogCardElement } from './cards';
+import type { OgFont } from './fonts';
+
+/** `@vercel/og`'s image response, which streams one PNG and fails its body when the render does. */
+export type OgImageResponse = new (
+  element: ReactElement,
+  options: { width: number; height: number; fonts: OgFont[] },
+) => Response;
+
+export type OgRendererOptions = Readonly<{
+  ImageResponse: OgImageResponse;
+  /** The site emblem, as a PNG data URL. */
+  logo: string;
+  loadFonts: () => Effect.Effect<readonly OgFont[], unknown>;
+}>;
+
+/** Draws a card to one complete PNG. The bytes are whole or the step fails, so no caller sends half an image. */
+export function createOgRenderer({ ImageResponse, logo, loadFonts }: OgRendererOptions) {
+  return Effect.fn('sharing.og.render')(function* (card: OgCard, locale: Locale) {
+    const fonts = yield* loadFonts();
+    return yield* portStep(() => (
+      new ImageResponse(ogCardElement(card, locale, logo), { ...SHARE_OG_IMAGE_SIZE, fonts: [...fonts] }).arrayBuffer()
+    ));
+  });
+}

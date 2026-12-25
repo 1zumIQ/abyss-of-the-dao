@@ -13,6 +13,8 @@ import type { CreateShare } from '@daoyuan/sharing/domain';
 
 export type SharingClientDependencies = {
   createShare: CreateShare;
+  /** Whether a share of a Workshop subject can carry a message or a passage. */
+  writesWorkshopShares: boolean;
   /** Reports why no link was made; a failure the server recorded is not sent again. */
   reportFailure(error: unknown): void;
   /** Formats the copied Markdown link title with the App's site branding. */
@@ -22,6 +24,7 @@ export type SharingClientDependencies = {
 
 const unconfiguredDependencies: SharingClientDependencies = {
   createShare: () => runPromise(Effect.fail(new Error('Sharing client dependencies are unavailable'))),
+  writesWorkshopShares: false,
   reportFailure: reportDefect,
   formatLinkTitle(title) {
     return title;

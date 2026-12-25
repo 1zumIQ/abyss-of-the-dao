@@ -6,21 +6,23 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
-import type { Locale } from '@daoyuan/i18n/core';
 import {
-  SHARE_OG_IMAGE_PATH,
-  SHARE_OG_LOCALE_PARAM,
+  characterOgImagePath,
   normalizeShareId,
   normalizeShareLandingPayload,
   shareQueryPayload,
+  storedShareOgImagePath,
+  type CharacterShare,
   type ShareLandingPayload,
+  type WikiEntryShare,
 } from '@daoyuan/sharing/domain';
 import type { ShareReader } from './share-repository';
-import { storedShare } from './stored-share';
 
-/** What a landing page needs of a share; the page owns its own copy, in its own language. */
+/** What a Wiki landing page needs of a share; the page owns its own copy, in its own language. */
 export type ShareLandingResult =
-  | Readonly<{ kind: 'ready'; shareLanding: ShareLandingPayload; description: string; ogImagePath: string }>
+  | Readonly<{ kind: 'ready'; shareLanding: CharacterShare; description: string; ogImagePath: string }>
+  /** A Workshop entry, whose page the Wiki composes from its own current read. */
+  | Readonly<{ kind: 'entry'; shareLanding: WikiEntryShare; ogImagePath: string }>
   | Readonly<{ kind: 'expired'; ogImagePath: string }>
   | Readonly<{ kind: 'invalid' }>;
 
@@ -33,72 +35,38 @@ export type ShareLandingSources = Readonly<{
   }>;
 }>;
 
-function ogImagePathOf(params: Readonly<Record<string, string>>): string {
-  return `${SHARE_OG_IMAGE_PATH}?${new URLSearchParams(params).toString()}`;
-}
-
-/** The image of a character, or of the share a direct link carries. */
-export function directShareOgImagePath(
-  { name, version, rev, portrait, message, fragment }: Pick<ShareLandingPayload, 'name' | 'version'> & Partial<ShareLandingPayload>,
-): string {
-  return ogImagePathOf({
-    name,
-    version,
-    ...(rev ? { rev: String(rev) } : {}),
-    ...(portrait ? { portrait } : {}),
-    ...(message ? { message } : {}),
-    ...(fragment ? { fragment } : {}),
-  });
-}
-
-/**
- * A landing's OG image in the language its page renders in. The explicit
- * language makes each language of a share its own image URL and CDN entry,
- * and overrides the sharer's stored language.
- */
-export function shareOgImagePathForLocale(ogImagePath: string, locale: Locale): string {
-  const [pathname = '', query = ''] = ogImagePath.split('?', 2);
-  const params = new URLSearchParams(query);
-  params.set(SHARE_OG_LOCALE_PARAM, locale);
-  return `${pathname}?${params.toString()}`;
-}
-
 /** Resolves short and direct share links into their landing page. */
 export function createShareLandingResolver({ store, catalog }: ShareLandingSources) {
-  const readyLanding = (
-    character: CharacterRecord,
-    shareLanding: ShareLandingPayload,
-    ogImagePath: string,
-  ): Effect.Effect<ShareLandingResult, unknown> => (
-    portStep(() => catalog.getCharacterTermSummary(shareLanding.version, character)).pipe(
-      Effect.map((description) => ({ kind: 'ready', shareLanding, description, ogImagePath })),
-    )
-  );
+  const characterLanding = Effect.fn('sharing.landing.character')(function* (
+    payload: ShareLandingPayload,
+    ogImagePath: (landing: ShareLandingPayload) => string,
+  ): Effect.fn.Return<ShareLandingResult, unknown> {
+    const character = yield* portStep(() => catalog.findDatasetCharacterByName(payload.version, payload.name));
+    if (!character) return { kind: 'invalid' };
+    const shareLanding = { kind: 'character', ...payload, name: character.name } as const;
+    const description = yield* portStep(() => catalog.getCharacterTermSummary(payload.version, character));
+    return { kind: 'ready', shareLanding, description, ogImagePath: ogImagePath(shareLanding) };
+  });
 
   function resolveShortShareLanding(shareIdValue: unknown): Promise<ShareLandingResult> {
     return runPromise(Effect.gen(function* (): Effect.fn.Return<ShareLandingResult, unknown> {
       const shareId = normalizeShareId(shareIdValue);
       if (!shareId) return { kind: 'invalid' };
+      const stored = yield* portStep(() => store.get(shareId));
+      if (!stored) return { kind: 'expired', ogImagePath: storedShareOgImagePath(null) };
 
-      const storedPayload = yield* portStep(() => store.get(shareId));
-      if (!storedPayload) return { kind: 'expired', ogImagePath: ogImagePathOf({ expired: '1' }) };
-
-      const stored = yield* storedShare(storedPayload, catalog.findDatasetCharacterByName);
-      if (!stored) return { kind: 'invalid' };
-      return yield* readyLanding(stored.character, stored.payload, ogImagePathOf({ share: shareId }));
+      const ogImagePath = storedShareOgImagePath(shareId);
+      // The landing leaves out what only the record needs: its time and its language.
+      const { createdAt: _createdAt, locale: _locale, ...share } = stored;
+      if (share.kind === 'wiki-entry') return { kind: 'entry', shareLanding: share, ogImagePath };
+      if (share.kind !== 'character') return { kind: 'invalid' };
+      return yield* characterLanding(share, () => ogImagePath);
     }));
   }
 
   function resolveDirectShareLanding(searchParams: URLSearchParams): Promise<ShareLandingResult> {
-    return runPromise(Effect.gen(function* (): Effect.fn.Return<ShareLandingResult, unknown> {
-      const payload = normalizeShareLandingPayload(shareQueryPayload(searchParams));
-      if (!payload) return { kind: 'invalid' };
-
-      const character = yield* portStep(() => catalog.findDatasetCharacterByName(payload.version, payload.name));
-      if (!character) return { kind: 'invalid' };
-      const shareLanding = { ...payload, name: character.name };
-      return yield* readyLanding(character, shareLanding, directShareOgImagePath(shareLanding));
-    }));
+    const payload = normalizeShareLandingPayload(shareQueryPayload(searchParams));
+    return payload ? runPromise(characterLanding(payload, characterOgImagePath)) : Promise.resolve({ kind: 'invalid' });
   }
 
   return Object.freeze({ resolveShortShareLanding, resolveDirectShareLanding });

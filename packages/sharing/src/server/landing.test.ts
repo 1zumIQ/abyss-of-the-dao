@@ -3,11 +3,7 @@ import type { CharacterRecord } from '@daoyuan/content/character/domain/contract
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
 import { findCharacterByName, loadCharacterTermSummary } from '@daoyuan/data/server/catalog';
-import {
-  createShareLandingResolver,
-  directShareOgImagePath,
-  shareOgImagePathForLocale,
-} from './landing';
+import { createShareLandingResolver } from './landing';
 import type { SharePayload, ShareStore } from '.';
 
 const catalog = {
@@ -38,6 +34,7 @@ describe('share landing resolution', () => {
   it('resolves stored short links to canonical modal data without exposing stored text in OG params', async () => {
     const store = createMemoryStore({
       frag123xyz: {
+        kind: 'character',
         name: '玉灵宫圣女',
         version: 'v49',
         rev: 2,
@@ -55,6 +52,7 @@ describe('share landing resolution', () => {
       description: '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
       ogImagePath: '/api/og?share=frag123xyz',
       shareLanding: {
+        kind: 'character',
         name: '林若悠',
         version: 'v49',
         rev: 2,
@@ -73,7 +71,7 @@ describe('share landing resolution', () => {
 
   it('refuses a stored share whose character its version no longer has', async () => {
     const store = createMemoryStore({
-      gone123456: { name: '不存在的角色', version: 'v51', rev: 1, createdAt: '2026-06-10T00:00:00.000Z' },
+      gone123456: { kind: 'character', name: '不存在的角色', version: 'v51', rev: 1, createdAt: '2026-06-10T00:00:00.000Z' },
     });
 
     await expect(resolver(store).resolveShortShareLanding('gone123456')).resolves.toEqual({ kind: 'invalid' });
@@ -95,6 +93,7 @@ describe('share landing resolution', () => {
       kind: 'ready',
       description: '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
       shareLanding: {
+        kind: 'character',
         name: '林若悠',
         version: 'v49',
         rev: 2,
@@ -109,21 +108,24 @@ describe('share landing resolution', () => {
     expect(result.kind === 'ready' ? result.ogImagePath : '').not.toContain('A+B');
   });
 
-  it.each([
-    ['/api/og?share=frag123xyz', 'zh', '/api/og?share=frag123xyz&lang=zh'],
-    ['/api/og?expired=1', 'en', '/api/og?expired=1&lang=en'],
-    [
-      '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&message=A%2BB&fragment=C%2B%2B+A%2BB',
-      'zh',
-      '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&message=A%2BB&fragment=C%2B%2B+A%2BB&lang=zh',
-    ],
-  ] as const)('names the page language on the OG image %s', (ogImagePath, locale, localized) => {
-    expect(shareOgImagePathForLocale(ogImagePath, locale)).toBe(localized);
-  });
+  it('hands a Workshop entry to its page and refuses a subject the Wiki has no page for', async () => {
+    const entry = {
+      kind: 'wiki-entry',
+      entryKind: 'lore',
+      entryId: 'workshop:0198f2a0-0000-7000-8000-000000000001',
+      message: '看这里',
+    } as const;
+    const store = createMemoryStore({
+      entry12345: { ...entry, locale: 'zh', createdAt: '2026-06-10T00:00:00.000Z' },
+      package123: { kind: 'package', packageId: 'dlc:daoyuan.snow', createdAt: '2026-06-10T00:00:00.000Z' },
+    });
 
-  it('names only the character and version for a character page', () => {
-    expect(directShareOgImagePath({ name: '卡斯蒂利亚·哈布斯堡', version: 'v51' }))
-      .toBe(`/api/og?name=${encodeURIComponent('卡斯蒂利亚·哈布斯堡')}&version=v51`);
+    await expect(resolver(store).resolveShortShareLanding('entry12345')).resolves.toEqual({
+      kind: 'entry',
+      shareLanding: entry,
+      ogImagePath: '/api/og?share=entry12345',
+    });
+    await expect(resolver(store).resolveShortShareLanding('package123')).resolves.toEqual({ kind: 'invalid' });
   });
 
   it('rejects direct share params without a concrete version', async () => {

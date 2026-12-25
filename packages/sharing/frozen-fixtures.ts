@@ -2,6 +2,6 @@ import type { WorkspaceFrozenFixtures } from '../../tooling/verification/frozen-
 
 export default {
   codecs: {
-    'packages/sharing/src/server/share-repository.ts': 'share current-only v2',
+    'packages/sharing/src/server/share-repository.ts': 'share v2 and v3',
   },
 } satisfies WorkspaceFrozenFixtures;

@@ -1,11 +1,10 @@
 'use client';
 
 import { defineMessages } from '@daoyuan/i18n/core';
-import { DEFAULT_SHARE_MESSAGE } from '@daoyuan/sharing/domain';
 
 export const messages = defineMessages({
   en: {
-    defaultShareMessage: DEFAULT_SHARE_MESSAGE.en,
+    defaultShareMessage: 'This person has nothing to say, meow~',
     share: "Share",
     characterLoreExcerpt: "{p0} lore excerpt",
     shareLinkCopied: "Link copied",
@@ -18,9 +17,10 @@ export const messages = defineMessages({
     optionalShareMessage: "Message (optional)…",
     shareToDiscord: "Copy share link",
     viewShareComment: "View message",
+    sharedMessage: "Shared message",
   },
   zh: {
-    defaultShareMessage: DEFAULT_SHARE_MESSAGE.zh,
+    defaultShareMessage: '这个人什么都没有说喵~',
     share: "分享",
     characterLoreExcerpt: "{p0} 的设定片段",
     shareLinkCopied: "链接已复制",
@@ -33,5 +33,6 @@ export const messages = defineMessages({
     optionalShareMessage: "留言（可选）…",
     shareToDiscord: "复制分享链接",
     viewShareComment: "查看留言",
+    sharedMessage: "分享留言",
   },
 });

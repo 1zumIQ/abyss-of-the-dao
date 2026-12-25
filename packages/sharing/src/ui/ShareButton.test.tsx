@@ -16,12 +16,19 @@ const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
 const mockCreateShareAction = vi.fn();
 const reportFailure = vi.fn();
 
-function SharingTestProvider({ children }: { children: React.ReactNode }) {
+const SU_MEI = {
+  target: { kind: 'character', name: '苏媚', version: 'v50' },
+  title: '苏媚',
+  path: '/v50/characters/苏媚',
+} as const;
+
+function SharingTestProvider({ children, writesWorkshopShares }: { children: React.ReactNode; writesWorkshopShares: boolean }) {
   const { showToast } = useToast();
   return (
     <SharingClientProvider
       dependencies={{
         createShare: mockCreateShareAction,
+        writesWorkshopShares,
         formatLinkTitle: (title) => `${title} - Daoyuan WIKI`,
         reportFailure,
         showToast,
@@ -32,10 +39,10 @@ function SharingTestProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-function renderShareButton(node: React.ReactNode) {
+function renderShareButton(node: React.ReactNode, { writesWorkshopShares = true } = {}) {
   return render(
     <ToastProvider>
-      <SharingTestProvider>{node}</SharingTestProvider>
+      <SharingTestProvider writesWorkshopShares={writesWorkshopShares}>{node}</SharingTestProvider>
     </ToastProvider>,
   );
 }
@@ -71,7 +78,7 @@ describe('ShareButton', () => {
       value: { writeText },
     });
 
-    renderShareButton(<ShareButton characterName="苏媚" version="v50" portrait="female" />);
+    renderShareButton(<ShareButton {...SU_MEI} target={{ ...SU_MEI.target, portrait: 'female' }} />);
 
     await user.click(screen.getByRole('button', { name: t('share') }));
     await user.type(screen.getByPlaceholderText(t('optionalShareMessage')), '秘密内容');
@@ -82,12 +89,35 @@ describe('ShareButton', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('[苏媚 - Daoyuan WIKI](https://example.test/share/abc123xyz)'));
     expect(screen.getByText(t('shareLinkCopied'))).toBeInTheDocument();
     expect(mockCreateShareAction).toHaveBeenCalledWith({
+      kind: 'character',
       name: '苏媚',
       version: 'v50',
       portrait: 'female',
       message: '秘密内容',
     });
     expect(writeText.mock.calls[0][0]).not.toContain('秘密内容');
+  });
+
+  it.each([
+    ['a character', SU_MEI, true],
+    ['a package where Workshop shares are not written yet', {
+      target: { kind: 'package', packageId: 'dlc:daoyuan.snow' },
+      title: 'Snow',
+      path: '/workshop/packages/dlc:daoyuan.snow',
+    } as const, false],
+  ])('copies the page address of %s without creating a share', async (_case, subject, writesWorkshopShares) => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+
+    renderShareButton(<ShareButton {...subject} />, { writesWorkshopShares });
+    await user.click(screen.getByRole('button', { name: t('share') }));
+    expect(screen.queryAllByPlaceholderText(t('optionalShareMessage'))).toHaveLength(writesWorkshopShares ? 1 : 0);
+    await user.click(screen.getByRole('button', { name: t('shareToDiscord') }));
+
+    const address = new URL(subject.path, window.location.origin);
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`[${subject.title} - Daoyuan WIKI](${address})`));
+    expect(mockCreateShareAction).not.toHaveBeenCalled();
   });
 
   it('creates a fragment share link with the selected setting text', async () => {
@@ -104,9 +134,9 @@ describe('ShareButton', () => {
 
     renderShareButton(
       <ShareButton
-        characterName="林若悠"
-        fragment={'## 角色信息\n- 功法/能力：空明幻体'}
-        version="v49"
+        target={{ kind: 'character', name: '林若悠', version: 'v49', fragment: '## 角色信息\n- 功法/能力：空明幻体' }}
+        title="林若悠"
+        path="/v49/characters/林若悠"
         triggerLabel="Share selected lore"
         dialogTitle="Share a lore excerpt from 林若悠"
       />
@@ -119,6 +149,7 @@ describe('ShareButton', () => {
 
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(`[${t('characterLoreExcerpt', { p0: '林若悠' })} - Daoyuan WIKI](https://example.test/share/frag123xyz)`));
     expect(mockCreateShareAction).toHaveBeenCalledWith({
+      kind: 'character',
       name: '林若悠',
       version: 'v49',
       message: '这段很关键',
@@ -137,8 +168,9 @@ describe('ShareButton', () => {
     });
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
 
-    renderShareButton(<ShareButton characterName="苏媚" version="v50" />);
+    renderShareButton(<ShareButton {...SU_MEI} />);
     await user.click(screen.getByRole('button', { name: t('share') }));
+    await user.type(screen.getByPlaceholderText(t('optionalShareMessage')), '看');
     await user.click(screen.getByRole('button', { name: t('shareToDiscord') }));
 
     const manual = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: t('shareLink') });
@@ -166,7 +198,7 @@ describe('ShareButton', () => {
       .mockResolvedValueOnce({ url: 'https://example.test/share/new456xyz' });
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
 
-    renderShareButton(<ShareButton characterName="苏媚" version="v50" />);
+    renderShareButton(<ShareButton {...SU_MEI} />);
     await user.click(screen.getByRole('button', { name: t('share') }));
     const draft = screen.getByPlaceholderText(t('optionalShareMessage'));
     await user.type(draft, 'old message');
@@ -205,7 +237,7 @@ describe('ShareButton', () => {
     });
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
 
-    renderShareButton(<ShareButton characterName="苏媚" version="v50" />);
+    renderShareButton(<ShareButton {...SU_MEI} />);
     await user.click(screen.getByRole('button', { name: t('share') }));
     const draft = screen.getByPlaceholderText(t('optionalShareMessage'));
     await user.type(draft, 'old message');
@@ -235,8 +267,9 @@ describe('ShareButton', () => {
     mockCreateShareAction.mockRejectedValue(failure);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
 
-    renderShareButton(<ShareButton characterName="苏媚" version="v50" />);
+    renderShareButton(<ShareButton {...SU_MEI} />);
     await user.click(screen.getByRole('button', { name: t('share') }));
+    await user.type(screen.getByPlaceholderText(t('optionalShareMessage')), '看');
     await user.click(screen.getByRole('button', { name: t('shareToDiscord') }));
 
     expect(await screen.findByText(t('shareCreationFailedRetry'))).toBeInTheDocument();
@@ -248,7 +281,7 @@ describe('ShareButton', () => {
   it('previews a long passage exactly as it will be stored', async () => {
     const user = userEvent.setup();
     const passage = `${'长'.repeat(SHARE_FRAGMENT_MAX_LENGTH - 1)}😀尾`;
-    renderShareButton(<ShareButton characterName="苏媚" version="v50" fragment={passage} />);
+    renderShareButton(<ShareButton {...SU_MEI} target={{ ...SU_MEI.target, fragment: passage }} />);
 
     await user.click(screen.getByRole('button', { name: t('share') }));
     expect(screen.getByLabelText(t('selectedLoreExcerpt')).textContent).toBe('长'.repeat(SHARE_FRAGMENT_MAX_LENGTH - 1));
@@ -256,7 +289,7 @@ describe('ShareButton', () => {
 
   it('focuses the dialog itself when sharing a selected passage, so the passage stays selected', async () => {
     const user = userEvent.setup();
-    renderShareButton(<ShareButton characterName="苏媚" version="v50" fragment="一段设定" />);
+    renderShareButton(<ShareButton {...SU_MEI} target={{ ...SU_MEI.target, fragment: '一段设定' }} />);
 
     await user.click(screen.getByRole('button', { name: t('share') }));
     expect(screen.getByRole('dialog', { name: /苏媚/ })).toHaveFocus();
@@ -265,7 +298,7 @@ describe('ShareButton', () => {
   it('holds the page still while open, also inside a frame that already does', async () => {
     const user = userEvent.setup();
     const releaseFrame = lockModalPageScroll();
-    renderShareButton(<ShareButton characterName="苏媚" version="v50" />);
+    renderShareButton(<ShareButton {...SU_MEI} />);
 
     await user.click(screen.getByRole('button', { name: t('share') }));
     expect(document.body.style.overflow).toBe('clip');
@@ -278,7 +311,7 @@ describe('ShareButton', () => {
 
   it('owns keyboard focus while open and returns it to the trigger on Escape', async () => {
     const user = userEvent.setup();
-    renderShareButton(<ShareButton characterName="苏媚" version="v50" />);
+    renderShareButton(<ShareButton {...SU_MEI} />);
     const trigger = screen.getByRole('button', { name: t('share') });
 
     await user.click(trigger);

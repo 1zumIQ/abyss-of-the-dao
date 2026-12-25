@@ -1,4 +1,5 @@
 'use client';
 
-export { ShareButton } from './ShareButton';
+export { ShareButton, type ShareButtonProps } from './ShareButton';
 export { SharedFragmentHighlight } from './SharedFragmentHighlight';
+export { SharedMessage } from './SharedMessage';
