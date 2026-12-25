@@ -17,6 +17,7 @@ import {
 } from '@daoyuan/blob/workshop';
 import { WorkshopBlobPreconditionFailedError } from '@daoyuan/blob/workshop/server/errors';
 import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 /**
@@ -163,9 +164,14 @@ function discardBody(stream: ReadableStream<Uint8Array>): Effect.Effect<void> {
   return Effect.ignore(portStep(() => stream.cancel()));
 }
 
-const readAndVerify = Effect.fn('publication.read-and-verify')(function* (
+/**
+ * Reads the exact object version `identity` names, such as a frozen private or
+ * inherited source, and verifies its metadata and bytes. The GET carries the
+ * metadata a HEAD would, so one request proves both.
+ */
+export const readVerifiedPublicationSource = Effect.fn('publication.read-verified-publication-source')(function* (
   store: WorkshopBlobStorePort,
-  identity: PublicationBlobIdentity,
+  identity: PublicationBlobIdentity & Readonly<{ etag: string }>,
   signal?: AbortSignal,
 ): Effect.fn.Return<VerifiedPublicationBlob, unknown> {
   const object = yield* awaitPort(store.get(identity.pathname, {
@@ -185,21 +191,6 @@ const readAndVerify = Effect.fn('publication.read-and-verify')(function* (
   return Object.freeze({ bytes, metadata: object.metadata });
 });
 
-/** Reads a frozen private/inherited source and verifies its complete identity. */
-export const readVerifiedPublicationSource = Effect.fn('publication.read-verified-publication-source')(function* (
-  store: WorkshopBlobStorePort,
-  identity: PublicationBlobIdentity,
-  signal?: AbortSignal,
-): Effect.fn.Return<VerifiedPublicationBlob, unknown> {
-  const head = yield* awaitPort(store.head(identity.pathname, { signal }));
-  if (head === null) return yield* Effect.fail(new PublicationObjectStorageError('OBJECT_NOT_FOUND'));
-  const mismatch = metadataMismatch(head, identity);
-  if (mismatch !== null) return yield* Effect.fail(identityConflict(mismatch));
-  const verified = yield* readAndVerify(store, identity, signal);
-  if (verified.metadata.etag !== head.etag) return yield* Effect.fail(identityConflict('etag-mismatch'));
-  return verified;
-});
-
 type ImmutableWrite<Access extends WorkshopBlobAccess> = Readonly<{
   store: WorkshopBlobStorePort<Access>;
   identity: PublicationBlobIdentity<Access>;
@@ -214,9 +205,11 @@ function bodyBytes(body: WorkshopBlobBody): Uint8Array {
 }
 
 /**
- * An immutable PUT can lose its response. Only a fresh HEAD and GET of the
- * exact object can establish success. The caller keeps the input bytes stable
- * until readback settles, so even a large archive needs no second buffer.
+ * An immutable PUT can lose its response, so only a GET of the exact object
+ * establishes success: its ETag must be the one the PUT returned or, when an
+ * object was already there or the response was lost, the one a HEAD found. The
+ * caller keeps the input bytes stable until readback settles, so even a large
+ * archive needs no second buffer.
  */
 const writeAndVerify = Effect.fn('publication.write-and-verify')(function* <Access extends WorkshopBlobAccess>(
   { store, identity, body, signal, cacheControlMaxAge }: ImmutableWrite<Access>,
@@ -226,30 +219,32 @@ const writeAndVerify = Effect.fn('publication.write-and-verify')(function* <Acce
   if (sha256(bytes) !== identity.sha256) return yield* Effect.fail(identityConflict('digest-mismatch'));
   const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const { pathname, contentType, byteLength } = identity;
-  let existing = yield* awaitPort(store.head(pathname, { signal }));
-  let writeFailure: unknown;
-  if (existing === null) {
-    yield* Effect.gen(function* () {
-      const written = yield* portStep(() => store.put({
-        pathname,
-        body: buffer,
-        contentType,
-        cacheControlMaxAge,
-        maximumSizeInBytes: byteLength,
-        waitForCompletion: true,
-        signal,
-      }));
-      const urlMatches = hasCompletePublicIdentity(identity)
-        ? 'downloadUrl' in written && publicUrlMatches(written.url, written.downloadUrl, identity)
-        : isCanonicalWorkshopPrivateObjectUrl(written.url, pathname);
-      if (written.pathname !== pathname) return yield* Effect.fail(identityConflict('pathname-mismatch'));
-      if (written.contentType !== contentType) return yield* Effect.fail(identityConflict('content-type-mismatch'));
-      if (!urlMatches) return yield* Effect.fail(identityConflict('url-mismatch'));
-    }).pipe(
-      Effect.catch((error) => Effect.sync(() => { writeFailure = error; })),
-    );
-    existing = yield* awaitPort(store.head(pathname, { signal }));
-    if (existing === null && writeFailure !== undefined) {
+  const found = yield* awaitPort(store.head(pathname, { signal }));
+  const write = found === null ? yield* Effect.result(Effect.gen(function* () {
+    const written = yield* portStep(() => store.put({
+      pathname,
+      body: buffer,
+      contentType,
+      cacheControlMaxAge,
+      maximumSizeInBytes: byteLength,
+      waitForCompletion: true,
+      signal,
+    }));
+    const urlMatches = hasCompletePublicIdentity(identity)
+      ? 'downloadUrl' in written && publicUrlMatches(written.url, written.downloadUrl, identity)
+      : isCanonicalWorkshopPrivateObjectUrl(written.url, pathname);
+    if (written.pathname !== pathname) return yield* Effect.fail(identityConflict('pathname-mismatch'));
+    if (written.contentType !== contentType) return yield* Effect.fail(identityConflict('content-type-mismatch'));
+    if (!urlMatches) return yield* Effect.fail(identityConflict('url-mismatch'));
+    return written.etag;
+  })) : null;
+  let storedEtag: string;
+  if (write !== null && Result.isSuccess(write)) {
+    storedEtag = write.success;
+  } else {
+    const writeFailure = write?.failure;
+    const existing = found ?? (yield* awaitPort(store.head(pathname, { signal })));
+    if (existing === null) {
       const message = store.access === 'private'
         ? 'Private publication Blob write failed before the object became visible'
         : 'Publication Blob write failed before the object became visible';
@@ -257,14 +252,14 @@ const writeAndVerify = Effect.fn('publication.write-and-verify')(function* <Acce
       // settle, so it stays declared rather than becoming a defect.
       return yield* Effect.fail(new Error(message, { cause: writeFailure }));
     }
-    if (existing === null) return yield* Effect.fail(new PublicationObjectStorageError('OBJECT_NOT_FOUND'));
+    const existingMismatch = storedObjectMismatch(existing, identity);
+    if (existingMismatch !== null) return yield* Effect.fail(identityConflict(existingMismatch, writeFailure));
+    storedEtag = existing.etag;
   }
-  const existingMismatch = storedObjectMismatch(existing, identity);
-  if (existingMismatch !== null) return yield* Effect.fail(identityConflict(existingMismatch, writeFailure));
   const readback = yield* awaitPort(store.get(pathname, { signal, bodyTimeoutMs: 45_000 }));
   if (readback === null) return yield* Effect.fail(new PublicationObjectStorageError('OBJECT_NOT_FOUND'));
   const readbackMismatch = storedObjectMismatch(readback.metadata, identity)
-    ?? (readback.metadata.etag === existing.etag ? null : 'etag-mismatch');
+    ?? (readback.metadata.etag === storedEtag ? null : 'etag-mismatch');
   if (readbackMismatch !== null) {
     yield* discardBody(readback.stream);
     return yield* Effect.fail(identityConflict(readbackMismatch));
@@ -305,7 +300,7 @@ export const deleteVerifiedPublicationObject = Effect.fn('publication.delete-ver
   if (head === null) return Object.freeze({ changed: false });
   const mismatch = metadataMismatch(head, input.identity);
   if (mismatch !== null) return yield* Effect.fail(identityConflict(mismatch));
-  const verified = yield* readAndVerify(input.store, {
+  const verified = yield* readVerifiedPublicationSource(input.store, {
     ...input.identity,
     etag: head.etag,
   }, input.signal);
