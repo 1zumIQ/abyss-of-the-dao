@@ -1,6 +1,4 @@
 'use client';
-import { codePointLimit } from '@daoyuan/ui/code-point-limit';
-import { codePointLength } from '@daoyuan/schema/text';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import type { MessageParameters } from '@daoyuan/i18n/core';
 import { messages } from './messages';
@@ -12,8 +10,6 @@ import { FeedbackStatus } from '@daoyuan/ui/feedback';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { Checkbox } from '@daoyuan/ui/checkbox';
-import { Textarea } from '@daoyuan/ui/textarea';
-import { Popover, PopoverContent, PopoverTrigger } from '@daoyuan/ui/popover';
 import { useSearchShortcut } from '@daoyuan/ui/search-shortcut';
 import {
   DropdownMenu,
@@ -26,9 +22,9 @@ import {
 } from '@daoyuan/ui/dropdown-menu';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@daoyuan/ui/collapsible';
 import {
-  ChevronDown, ChevronLeft, ChevronRight, ChevronUp, FileText, Import, ListChecks, PenSquare, Plus, Trash2, X,
+  ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ListChecks, Trash2,
 } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
 import type {
   EditorNavigationState,
@@ -37,7 +33,6 @@ import type {
   WorkshopAuthoringEntryReadModel,
 } from '@daoyuan/editor/authoring/domain';
 import {
-  isWorkshopEntityEntryKind,
   WORKSHOP_ENTRY_ORDERING_KEYS,
   workshopEntryOrderGroup,
   workshopEntryOrderingKey,
@@ -50,7 +45,7 @@ import { SectionHead } from '@daoyuan/ui/section-head';
 import {
   moveByOffset,
   reorderByIdentity,
-} from '@daoyuan/editor/ui/components/sortable-list';
+} from '@daoyuan/editor/ui/components/sortable-list/order';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import {
   createEntry,
@@ -67,6 +62,7 @@ import {
   type AuthoringFailureNotice,
   settleAuthoringFailures,
 } from '../../failures';
+import { loadPagePart } from '../../page-part';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import {
   useAutosave,
@@ -83,18 +79,19 @@ import {
 import { useEntryImageUpload } from './use-entry-image-upload';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { EntryEditor } from './EntryEditor';
-import { ReplacementPickerDialog, type ReplacementPick } from './ReplacementPickerDialog';
+import type { ReplacementPick, ReplacementPickerDialog as ReplacementPickerDialogView } from './ReplacementPickerDialog';
 import { FilterMenu, matchesEntrySearch, SearchField } from './SearchField';
-import { editorEntryForm, entryOrderGroupTitle, entryTypeLabel } from './kinds';
+import { entryOrderGroupTitle, entryTypeLabel } from './kinds/presentation';
 import { Segmented, Tip } from './kinds/field-ui';
 import { importTavernEntries, type TavernImportFailure } from './entry-import';
 import {
-  byOrdering, entryCollectionValue, entryOrdersEqual, groupEntries, importExistingEntries, orderedEntryItems, type EntryCollectionValue, type EntryListItem,
+  byOrdering, entryCollectionValue, entryListLabel, entryOrdersEqual, groupEntries, importExistingEntries, orderedEntryItems, type EntryCollectionValue, type EntryListItem,
 } from './entry-collection';
-import { EntryRows, EntryTypeIcon, entryListLabel, entrySelectionControlId } from './EntryOrderGroup';
-import {
-  TavernJsonImportDialog,
-  type TavernJsonImportCommitInput,
+import { EntryComposer } from './EntryComposer';
+import { EntryRows, entrySelectionControlId } from './EntryOrderGroup';
+import type {
+  TavernJsonImportCommitInput,
+  TavernJsonImportDialog as TavernJsonImportDialogView,
 } from './TavernJsonImportDialog';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
@@ -102,7 +99,7 @@ import {
   type WorkshopDraftEntry,
 } from '@daoyuan/domain/entry-content';
 import * as Effect from 'effect/Effect';
-import { runPromise } from '@daoyuan/effect-kit/run';
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 
@@ -166,8 +163,6 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     { type: 'all', query: '' },
   );
   const { type: filter, query } = browserFilters;
-  const [newType, setNewType] = useState<WorkshopEntityEntryKind>('worldbook');
-  const [composerOpen, setComposerOpen] = useState(false);
   // Order: the entries in the order Tavern reads them. Grouped: folded by type, for long lists.
   const [view, setView] = useRememberedState<'order' | 'grouped'>(`entry-browser-view:${initialList.draftId}`, 'order');
   const [openFolds, setOpenFolds] = useState<ReadonlySet<string>>(new Set());
@@ -176,7 +171,6 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   useSearchShortcut(searchRef);
-  const [newLabel, setNewLabel] = useState('');
   const [message, setMessage] = useState<FailureMessage | null>(null);
   const renderedMessage = presentAuthoringFailureNotice(message, messages, locale);
   const [notice, setNotice] = useState<Readonly<{
@@ -188,8 +182,11 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const renderedNotice = notice ? translateCopy(notice.messageKey, notice.parameters) : null;
   const [creating, setCreating] = useState(false);
   const [closingRecursion, setClosingRecursion] = useState(false);
+  // Each dialog loads when it first opens and then stays mounted, so it can close with its motion.
+  const [TavernJsonImportDialog, setImportDialog] = useState<typeof TavernJsonImportDialogView | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [ReplacementPickerDialog, setReplacementPicker] = useState<typeof ReplacementPickerDialogView | null>(null);
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [creatingReplacement, setCreatingReplacement] = useState(false);
   const [entryListStale, setEntryListStale] = useState(false);
@@ -335,9 +332,9 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     }));
   }
 
-  function addEntry() {
+  function addEntry(type: WorkshopEntityEntryKind, label: string, onCreated: () => void) {
     return runPromise(Effect.gen(function* () {
-      if (!newLabel || orderingDisabled) return;
+      if (orderingDisabled) return;
       setMessage(null);
       setCreating(true);
       yield* Effect.gen(function* () {
@@ -347,14 +344,13 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
           const created = yield* awaitPort(createEntry({
             draftId: initialList.draftId,
             expectedRevision,
-            type: newType,
-            label: newLabel,
+            type,
+            label,
           }));
           createdId = created.entryId;
           return created;
         }))));
-        setNewLabel('');
-        setComposerOpen(false);
+        onCreated();
         if (createdId) yield* awaitPort(selectEntry(createdId));
       }).pipe(
         settleAuthoringFailures,
@@ -629,12 +625,8 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const saveMessage = presentDraftSaveMessage(listController.snapshot.message, locale);
   const operationError = renderedMessage ?? (entryListStale ? null : saveMessage);
   const describesScripts = scriptEditingEnabled || entriesByOrder.scriptOrder.length > 0;
-  // New entries by name: the field-edited kinds. Regex and script entries come from a file.
-  const newEntryTypes = workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
-    .filter(isWorkshopEntityEntryKind);
   const typeOptions = workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
     .filter((type) => describesScripts || !editorEntryKind(type).requiresScriptEditing);
-  const newLabelMax = editorEntryKind(newType).labelMaxLength;
   const replacements = entriesByOrder.replacements.length;
   const entriesWithIssues = entries.filter((entry) => authoritativeIssues.has(entry.entryId)).length;
   // Long lists number their rows and get the overview rail in place of a scrollbar.
@@ -669,11 +661,27 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     if (batchMode) setBatchSelection(new Set());
   }
 
-  function openFromComposer(open: (value: boolean) => void) {
-    setComposerOpen(false);
+  function openDialog<Part>(component: string, load: () => Promise<Part>, open: (part: Part) => void) {
     setMessage(null);
     setNotice(null);
-    open(true);
+    fork(loadPagePart(component, load).pipe(
+      Effect.map(open),
+      Effect.catch((error) => Effect.sync(() => { setMessage({ error, fallbackKey: 'pagepart.couldNotLoad' }); })),
+    ));
+  }
+
+  function openImport() {
+    openDialog('tavern_json_import_dialog', () => import('./TavernJsonImportDialog'), (part) => {
+      setImportDialog(() => part.TavernJsonImportDialog);
+      setImportOpen(true);
+    });
+  }
+
+  function openReplacementPicker() {
+    openDialog('replacement_picker_dialog', () => import('./ReplacementPickerDialog'), (part) => {
+      setReplacementPicker(() => part.ReplacementPickerDialog);
+      setReplaceOpen(true);
+    });
   }
 
   const rowProps = {
@@ -695,7 +703,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       const groupType = visibleByOrder[key][0]?.type;
       return groupType === undefined ? null : {
         key,
-        title: translateCopy(entryOrderGroupTitle(groupType)),
+        title: entryOrderGroupTitle(groupType, locale),
         all: entriesByOrder[key],
         shown: visibleByOrder[key],
         contextId: `${workshopEntryOrderGroup(groupType)}-entry-order-sortable`,
@@ -854,72 +862,13 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                   <ListChecks aria-hidden="true" />
                 </Button>
               </Tip>
-              <Popover open={composerOpen} onOpenChange={setComposerOpen}>
-                <PopoverTrigger asChild>
-                  <Button type="button" className="c-new" disabled={orderingDisabled}>
-                    <Plus aria-hidden="true" data-icon="inline-start" />
-                    {translateCopy('browser.new')}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align="start" side="bottom" className="c-composer" aria-label={translateCopy('browser.newEntry')}>
-                  <div className="c-composer__head">
-                    <h3>{translateCopy('browser.newEntry')}</h3>
-                    <Button type="button" variant="ghost" size="icon-sm" aria-label={translateCopy('browser.close')} onClick={() => setComposerOpen(false)}>
-                      <X aria-hidden="true" />
-                    </Button>
-                  </div>
-                  <div className="c-field">
-                    <span className="c-label">{translateCopy('entryworkspace.newEntryType')}</span>
-                    <div className="c-segmented c-seg-fill" role="group" aria-label={translateCopy('entryworkspace.newEntryType')}>
-                      {newEntryTypes.map((type) => (
-                        <button
-                          key={type}
-                          type="button"
-                          className="c-segmented__item"
-                          aria-pressed={newType === type}
-                          onClick={() => setNewType(type)}
-                        >
-                          <EntryTypeIcon type={type} />
-                          {entryTypeLabel(type, locale)}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="c-field">
-                    <label className="c-label" htmlFor="entry-new-name">
-                      {translateCopy('browser.name')}
-                      <span className="c-label__aside">{`${codePointLength(newLabel)} / ${newLabelMax}`}</span>
-                    </label>
-                    <Textarea
-                      id="entry-new-name"
-                      rows={2}
-                      className="c-composer__name"
-                      value={newLabel}
-                      {...codePointLimit(newLabelMax)}
-                      placeholder={translateCopy(editorEntryForm(newType).namePlaceholder)}
-                      onChange={(event) => setNewLabel(event.currentTarget.value.replace(/\n/gu, ''))}
-                      onKeyDown={(event) => {
-                        if (event.key !== 'Enter') return;
-                        event.preventDefault();
-                        if (newLabel.trim()) void addEntry();
-                      }}
-                    />
-                    <p className="c-hint">{translateCopy('browser.nameHint')}</p>
-                  </div>
-                  <div className="c-composer__foot">
-                    <Button type="button" variant="ghost" onClick={() => setComposerOpen(false)}>{translateCopy('browser.cancel')}</Button>
-                    <Button type="button" disabled={!newLabel.trim() || orderingDisabled} onClick={() => void addEntry()}>
-                      {creating ? translateCopy("entryworkspace.creating") : translateCopy('browser.createType', { value1: entryTypeLabel(newType, locale).toLocaleLowerCase(locale) })}
-                    </Button>
-                  </div>
-                  <div className="c-composer__or">
-                    <p>{translateCopy('browser.orStartFrom')}</p>
-                    <ComposerOption icon={<PenSquare aria-hidden="true" />} title={translateCopy('entryworkspace.replaceExisting')} detail={translateCopy('browser.replaceExistingDetail')} onSelect={() => openFromComposer(setReplaceOpen)} />
-                    <ComposerOption icon={<Import aria-hidden="true" />} title={translateCopy('entryworkspace.importTavernJson')} detail={translateCopy('browser.importTavernDetail')} onSelect={() => openFromComposer(setImportOpen)} />
-                    <ComposerOption icon={<FileText aria-hidden="true" />} title={translateCopy('browser.importResource')} detail={translateCopy('browser.importResourceDetail')} onSelect={() => openFromComposer(setImportOpen)} />
-                  </div>
-                </PopoverContent>
-              </Popover>
+              <EntryComposer
+                creating={creating}
+                disabled={orderingDisabled}
+                onCreate={(type, label, onCreated) => void addEntry(type, label, onCreated)}
+                onImport={openImport}
+                onReplaceExisting={openReplacementPicker}
+              />
             </div>
           )}
           <div className="c-scope">
@@ -1139,43 +1088,36 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         busy={batchDisabled || selectedBatchIds.length === 0}
         onConfirm={() => void removeBatchEntries()}
       />
-      <TavernJsonImportDialog
-        existingEntries={importExistingEntries(entries)}
-        scriptEditingEnabled={scriptEditingEnabled}
-        importing={importing}
-        open={importOpen}
-        onImport={commitTavernImport}
-        onOpenChange={setImportOpen}
-      />
-      <ReplacementPickerDialog
-        open={replaceOpen}
-        scriptEditingEnabled={scriptEditingEnabled}
-        creating={creatingReplacement}
-        replacements={entriesByOrder.replacements}
-        onOpenChange={setReplaceOpen}
-        onOpenReplacement={(entryId) => {
-          setReplaceOpen(false);
-          openEntry(entriesByOrder.replacements.find((entry) => entry.entryId === entryId));
-        }}
-        onPick={createReplacementEntry}
-      />
+      {TavernJsonImportDialog ? (
+        <TavernJsonImportDialog
+          existingEntries={importExistingEntries(entries)}
+          scriptEditingEnabled={scriptEditingEnabled}
+          importing={importing}
+          open={importOpen}
+          onImport={commitTavernImport}
+          onOpenChange={setImportOpen}
+        />
+      ) : null}
+      {ReplacementPickerDialog ? (
+        <ReplacementPickerDialog
+          open={replaceOpen}
+          scriptEditingEnabled={scriptEditingEnabled}
+          creating={creatingReplacement}
+          replacements={entriesByOrder.replacements}
+          onOpenChange={setReplaceOpen}
+          onOpenReplacement={(entryId) => {
+            setReplaceOpen(false);
+            openEntry(entriesByOrder.replacements.find((entry) => entry.entryId === entryId));
+          }}
+          onPick={createReplacementEntry}
+        />
+      ) : null}
     </section>
   );
 }
 
 /** Entry lists longer than this number their rows and show the overview rail. */
 const LARGE_ENTRY_LIST = 40;
-
-/** One way to start an entry other than by name, in the New entry popover. */
-function ComposerOption({ icon, title, detail, onSelect }: Readonly<{ icon: ReactNode; title: string; detail: string; onSelect: () => void }>) {
-  return (
-    <button type="button" className="c-option" onClick={onSelect}>
-      <span className="c-option__icon">{icon}</span>
-      <span><b>{title}</b><small>{detail}</small></span>
-      <ChevronRight aria-hidden="true" />
-    </button>
-  );
-}
 
 type OverviewMark = Readonly<{
   key: string;

@@ -67,7 +67,8 @@ import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contrac
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { retryRead } from '../data/retry-read';
 import { useReplacementOwner } from './useReplacementOwner';
-import { editorEntryForm, entryTypeLabel } from './kinds';
+import { entryTypeLabel } from './kinds/presentation';
+import { editorEntryForm } from './kinds';
 import { EntryHead } from './EntryHead';
 import { ReplacementDiff } from './ReplacementDiff';
 import type { EditorFormEntry, EntryImageUpload } from './kinds/behavior';
@@ -159,7 +160,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
   const originalRead = useSWR(
     ownerVersion === null ? null : authoringDataKeys.replacementOriginal(target.packageId, target.entryId, ownerVersion),
     () => getReplacementOriginal(target, ownerVersion!),
-    { revalidateOnFocus: false, revalidateOnReconnect: false },
+    { revalidateIfStale: false, revalidateOnFocus: false, revalidateOnReconnect: false },
   );
   const originalError: unknown = originalRead.error;
   const original: WorkshopReplacementOriginalV1 | undefined = originalRead.data?.ownerVersion === ownerVersion
@@ -220,6 +221,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
 
   const dependencyMissing = relations !== undefined && declaredRange === undefined;
   const exactOwnerPinRequired = declaredRange !== undefined
+    && ownerVersion !== null
     && replacementOwnerNeedsPin(value, declaredRange);
   const reviewBaselineChanged = declaredRange !== undefined
     && ownerVersion !== null

@@ -3,7 +3,7 @@ import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import { runRulesetSync } from '@daoyuan/rule-engine/engine';
 import type { z } from 'zod';
 
-import { editorEntryRuleset } from '@daoyuan/rules/entry';
+import { editorEntryRuleset } from '@daoyuan/rules/entry/editor';
 import { formatJsonPointer, readJsonPath } from '@daoyuan/schema/json-pointer';
 import { presentFindingCode } from '@daoyuan/rules/findings/presentation';
 

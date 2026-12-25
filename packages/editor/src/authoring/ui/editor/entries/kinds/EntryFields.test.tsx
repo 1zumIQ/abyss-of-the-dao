@@ -193,8 +193,7 @@ describe('WorldbookFields content editing', () => {
 
     act(() => ref.current?.focusContent({ line: 2, column: 3 }));
 
-    const source = await screen.findByLabelText(t('fields.content'));
-    await waitFor(() => expect(source).toHaveFocus());
+    await waitFor(() => expect(screen.getByLabelText(t('fields.content'))).toHaveFocus());
     expect(within(contentViews()).getByRole('button', { name: markdownSourceView })).toHaveAttribute('aria-pressed', 'true');
   });
 });

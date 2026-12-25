@@ -379,6 +379,32 @@ describe('AssetStylesWorkspace style ordering', () => {
     expect(styleNode('assets/a.css')).toHaveAttribute('aria-current', 'true');
   });
 
+  it('opens a linked style at its text position', async () => {
+    renderWorkspace({
+      selectedStyle: { draftId, revision: 1, path: 'assets/a.css', content: '.a {}\n.b {}', byteLength: 11 },
+      styleTextPosition: { line: 2, column: 3 },
+    });
+    const source = await screen.findByRole('textbox', { name: t('styleeditor.cssSource', { value1: 'assets/a.css' }) });
+    await waitFor(() => expect(source).toHaveFocus());
+    const selection = document.getSelection()!;
+    const line = selection.anchorNode!.parentElement!.closest('.cm-line')!;
+    expect(line).toHaveTextContent('.b {}');
+  });
+
+  it('says so when the CSS editor could not be loaded, and opens the file on the next try', async () => {
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.doMock('./StyleEditor', () => { throw new TypeError('Failed to fetch'); });
+    renderWorkspace();
+    await act(async () => { showCss(); });
+    expect(await screen.findByRole('button', { name: ui('viewFeedback', workspaceErrorLabel) })).toBeInTheDocument();
+    reported.mockRestore();
+
+    vi.doUnmock('./StyleEditor');
+    fireEvent.click(styleNode('assets/a.css'));
+    expect(await screen.findByRole('textbox', { name: t('styleeditor.cssSource', { value1: 'assets/a.css' }) })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: ui('viewFeedback', workspaceErrorLabel) })).not.toBeInTheDocument();
+  });
+
   it('exposes a reorder failure and restores the saved order', async () => {
     const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
     api.reorderStyles.mockRejectedValue(new DraftMutationRequestError('Offline', false, failureId, null, undefined, 503));
@@ -427,7 +453,7 @@ describe('AssetStylesWorkspace style ordering', () => {
         selectedStyle: { draftId, revision: 1, path: 'assets/a.css', content: '.a {}', byteLength: 5 },
       });
       moveStyle('assets/a.css', 'ArrowDown');
-      fireEvent.click(screen.getByRole('button', { name: t('styleeditor.deleteStyle') }));
+      fireEvent.click(await screen.findByRole('button', { name: t('styleeditor.deleteStyle') }));
       await act(async () => {
         fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: t('assetcardcontent.delete') }));
       });
@@ -465,7 +491,7 @@ describe('AssetStylesWorkspace style deletion', () => {
     renderWorkspace({
       selectedStyle: { draftId, revision: 1, path: 'assets/a.css', content: '.a {}', byteLength: 5 },
     }, <AutosaveStatus />);
-    fireEvent.click(screen.getByRole('button', { name: t('styleeditor.deleteStyle') }));
+    fireEvent.click(await screen.findByRole('button', { name: t('styleeditor.deleteStyle') }));
     const dialog = screen.getByRole('dialog');
 
     fireEvent.click(within(dialog).getByRole('button', { name: t('assetcardcontent.delete') }));

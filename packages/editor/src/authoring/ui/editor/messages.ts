@@ -113,7 +113,8 @@ export const messages = defineMessages({
     "locatorlinklabel.openingPreset": "Opening preset · {value1}",
     "locatorlinklabel.dependenciesAndConflicts": "Dependencies and conflicts · {value1}",
     "stateCopy.confirmingChanges": "Confirming…",
-    "stateCopy.saveFailedClickToRetry": "Save failed. Click to retry."
+    "stateCopy.saveFailedClickToRetry": "Save failed. Click to retry.",
+    "pagepart.couldNotLoad": "Couldn’t load this part of the editor. Try again."
   },
   "zh": {
     "authoringissuesprovider.validationStatusCouldNotBeRefreshed": "无法刷新校验",
@@ -226,6 +227,7 @@ export const messages = defineMessages({
     "locatorlinklabel.openingPreset": "开局预设 · {value1}",
     "locatorlinklabel.dependenciesAndConflicts": "依赖与冲突 · {value1}",
     "stateCopy.confirmingChanges": "确认中…",
-    "stateCopy.saveFailedClickToRetry": "保存失败，点击重试"
+    "stateCopy.saveFailedClickToRetry": "保存失败，点击重试",
+    "pagepart.couldNotLoad": "无法加载编辑器的这一部分，请重试。"
   },
 });

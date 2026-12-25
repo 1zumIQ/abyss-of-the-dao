@@ -9,6 +9,14 @@ import type { TavernJsonImportExistingEntry } from '@daoyuan/editor/domain/taver
 
 export type EntryListItem = WorkshopAuthoringEntryList['entries'][number];
 
+/**
+ * The name a list shows for an entry: an addition's own name, or the stable
+ * identity of the entry a replacement patches, which has no name of its own.
+ */
+export function entryListLabel(entry: EntryListItem): string {
+  return entry.operation === 'add' ? entry.label : entry.target.entryId;
+}
+
 type EntryOrderings<Value> = Readonly<Record<WorkshopEntryOrderingKey, Value>>;
 
 export type EntryCollectionValue = EntryOrderings<readonly string[]> & Readonly<{

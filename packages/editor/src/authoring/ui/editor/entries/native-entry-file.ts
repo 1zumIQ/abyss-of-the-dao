@@ -2,13 +2,14 @@
 import { WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS } from '@daoyuan/domain/mod-content';
 import type { WorkshopEntryContentResourceKind } from '@daoyuan/domain/assets/entry-content';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
-import { parseTavernJsonImport } from '@daoyuan/editor/domain/tavern-json-import';
 import type { Locale } from '@daoyuan/i18n/core';
 import { presentFindingCode, type FindingPresentation } from '@daoyuan/rules/findings/presentation';
 import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 import type { EntryContentImportCandidate } from '../../api/entry-content-upload';
+import { loadPagePart } from '../../page-part';
 import { presentAuthoringFailureNotice, type AuthoringFailureNotice } from '../../failures';
 import { isResourceCandidate } from './entry-import';
 import { messages } from './messages';
@@ -50,7 +51,12 @@ export const readNativeEntryFile = Effect.fn('editor.read-native-entry-file')(fu
       ? 'tavernjsonimportsession.theSelectedTavernJsonExceedsThe16MibImport'
       : 'resourceentry.replaceFileUnreadable' });
   }
-  const preview = parseTavernJsonImport(source.text, {
+  const importer = yield* Effect.result(loadPagePart(
+    'tavern_json_import',
+    () => import('@daoyuan/editor/domain/tavern-json-import'),
+  ));
+  if (Result.isFailure(importer)) return refused({ error: importer.failure, fallbackKey: 'pagepart.couldNotLoad' });
+  const preview = importer.success.parseTavernJsonImport(source.text, {
     mode: 'append',
     existingEntries: [],
     // Only an editor that may change scripts offers a script entry's file control.

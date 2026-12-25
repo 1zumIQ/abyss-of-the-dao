@@ -19,6 +19,7 @@ import {
 import { tavernJsonImportEntryRuleset } from '@daoyuan/rules/entry';
 
 import { WorkshopAuthoringError } from './contracts';
+import { tavernJsonImportModeSchemaV1, type TavernJsonImportModeV1 } from './entry-mutations';
 import {
   requireWorkshopAuthoringEntrySize,
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
@@ -48,9 +49,6 @@ import {
 // the Cloudflare isolate memory budget.
 export const WORKSHOP_TAVERN_JSON_IMPORT_MAX_COMMAND_BYTES = 20 * 1024 * 1024;
 export const WORKSHOP_TAVERN_JSON_IMPORT_MAX_ISSUE_SAMPLES_PER_SEVERITY = 100;
-
-export const tavernJsonImportModeSchemaV1 = z.enum(['append', 'replace']);
-export type TavernJsonImportModeV1 = z.infer<typeof tavernJsonImportModeSchemaV1>;
 
 /** Candidates of every kind current Tavern JSON yields. */
 const tavernJsonImportEntryCandidateSchema = editorImportCandidateSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);

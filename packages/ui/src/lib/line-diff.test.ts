@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { diffTextLines, lineDiffRows, markedParts, revertLineBlock } from './line-diff';
+import { diffTextBlocks, diffTextLines, lineDiffRows, markedParts, revertLineBlock } from './line-diff';
 
 describe('diffTextLines', () => {
   it('groups changed lines into blocks numbered in the new text', () => {
@@ -31,6 +31,23 @@ describe('diffTextLines', () => {
     const { blocks } = diffTextLines('a\nb\nc\nd', after);
     expect(blocks).toEqual([{ index: 0, at: 1, removed: ['b', 'c'], added: [] }]);
     expect(revertLineBlock(after, blocks[0]!)).toBe('a\nb\nc\nd');
+  });
+});
+
+describe('diffTextBlocks', () => {
+  it.each([
+    ['a\nb\nc\nd', 'a\nB\nc\nd\ne'],
+    ['a\nb\nc\nd', 'a\nd'],
+    ['a', 'x\ny\na'],
+    ['a\nb', ''],
+    ['', 'a'],
+    ['same\ntext', 'same\ntext'],
+  ])('finds the blocks the drawn lines of %j to %j are built from', (before, after) => {
+    const { lines, blocks } = diffTextLines(before, after);
+    expect(diffTextBlocks(before, after)).toEqual(blocks);
+    const side = (kind: 'del' | 'ins') => lines.filter((line) => line.kind === 'same' || line.kind === kind)
+      .map(({ parts }) => parts.map(({ text }) => text).join('')).join('\n');
+    expect([side('del'), side('ins')]).toEqual([before, after]);
   });
 });
 

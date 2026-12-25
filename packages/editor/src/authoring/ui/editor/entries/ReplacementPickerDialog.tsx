@@ -29,7 +29,7 @@ import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import type { EntryListItem } from './entry-collection';
 import { EntryTypeIcon } from './EntryOrderGroup';
 import { Tip } from './kinds/field-ui';
-import { entryTypeLabel } from './kinds';
+import { entryTypeLabel } from './kinds/presentation';
 import { messages } from './messages';
 import { FilterMenu, matchesEntrySearch, SearchField } from './SearchField';
 
@@ -78,7 +78,7 @@ function ReplacementPickerSession({
   const targets = useSWR(
     owner && ownerVersion ? authoringDataKeys.replacementTargets(owner.targetId, ownerVersion) : null,
     () => listReplacementTargets(owner!.targetId, ownerVersion!),
-    { revalidateOnFocus: false, revalidateOnReconnect: false },
+    { revalidateIfStale: false, revalidateOnFocus: false, revalidateOnReconnect: false },
   );
   const targetsError: unknown = targets.error;
   const [query, setQuery] = useState('');

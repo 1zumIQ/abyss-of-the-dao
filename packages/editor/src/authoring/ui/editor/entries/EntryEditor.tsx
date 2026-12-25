@@ -24,7 +24,7 @@ import {
   isWorkshopEntryResourceReference,
   type WorkshopEntryResourceReference,
 } from '@daoyuan/domain/entry-content/resource';
-import { ENTRY_RECURSION_ACTIVATION_FINDING_CODE } from '@daoyuan/rules/entry';
+import { ENTRY_RECURSION_ACTIVATION_FINDING_CODE } from '@daoyuan/rules/entry/editor';
 import { Notice } from '@daoyuan/ui/notice';
 
 import { convertEntry, getEntry, updateEntry, updateEntryMetadata } from '../../api/entries';

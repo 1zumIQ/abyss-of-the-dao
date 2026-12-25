@@ -42,11 +42,10 @@ import { TAVERN_WORLDBOOK_POSITIONS } from '@daoyuan/domain/tavern/worldbook';
 import { worldbookPositionLabels } from '@daoyuan/release-presentation/domain/worldbook-positions';
 import type { z } from 'zod';
 
-import type { TextCodeEditorHandle } from '@daoyuan/ui/text-code-editor';
-import { MarkdownCodeEditor } from '@daoyuan/ui/text-code-editor/markdown';
 import { MarkdownViewTabs } from '@daoyuan/ui/markdown-view-tabs';
 import { isIntegerText, normalizeRecursionDelay, type DraftWorldbookEntityV1 } from '@daoyuan/domain/entry-content/draft-content';
 import { blankWorldbookExtensions } from '@daoyuan/editor/domain/kinds';
+import { LazyMarkdownEditor, type LazyMarkdownEditorHandle } from './LazyMarkdownEditor';
 import { worldbookExtensionFieldId, worldbookTriggerFieldId } from './field-ids';
 import {
   ChangedMark,
@@ -386,21 +385,21 @@ export const WorldbookFields = forwardRef<
   original,
 }, ref) {
   const t = useTranslations(messages);
-  const contentEditorRef = useRef<TextCodeEditorHandle>(null);
+  const contentEditorRef = useRef<LazyMarkdownEditorHandle>(null);
   const [chosenView, setContentView] = useState<ContentView>('source');
   const originalContent = original?.content;
-  const contentDiff = useMemo(
-    () => (originalContent === undefined || originalContent === content.content ? null : diffTextLines(originalContent, content.content)),
-    [content.content, originalContent],
-  );
+  const contentChanged = originalContent !== undefined && originalContent !== content.content;
   // Full diff is offered only while the content differs from the original.
-  const contentView = chosenView === 'diff' && !contentDiff ? 'source' : chosenView;
+  const contentView = chosenView === 'diff' && !contentChanged ? 'source' : chosenView;
+  const contentDiff = useMemo(
+    () => (contentView === 'diff' && originalContent !== undefined ? diffTextLines(originalContent, content.content) : null),
+    [content.content, contentView, originalContent],
+  );
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const focusContent = useCallback((position: EditorTextPosition | null = null) => {
     setContentView('source');
     window.requestAnimationFrame(() => {
-      if (position) contentEditorRef.current?.focusAt(position);
-      else contentEditorRef.current?.focus();
+      contentEditorRef.current?.focus(position);
     });
   }, []);
   useImperativeHandle(ref, () => ({ focusContent }), [focusContent]);
@@ -535,9 +534,9 @@ export const WorldbookFields = forwardRef<
         <div className="c-field">
           <div className="c-label">
             <span id={id('content-label')}>{t('fields.content')}</span>
-            {changedMark(!!contentDiff, originalContent ?? '')}
+            {changedMark(contentChanged, originalContent ?? '')}
             <span className="c-label__aside">
-              {contentDiff ? (
+              {contentChanged ? (
                 <Segmented
                   label={t('fields.contentView')}
                   value={contentView}
@@ -567,7 +566,7 @@ export const WorldbookFields = forwardRef<
                 label={t('fields.contentPreview')}
                 value={content.content}
               />
-            ) : contentView === 'diff' && contentDiff ? (
+            ) : contentDiff ? (
               <div className="c-code__diff">
                 <LineDiff
                   rows={lineDiffRows(contentDiff.lines, Infinity)}
@@ -583,7 +582,7 @@ export const WorldbookFields = forwardRef<
                 />
               </div>
             ) : (
-              <MarkdownCodeEditor
+              <LazyMarkdownEditor
                 ref={contentEditorRef}
                 id={id('content')}
                 className="c-code__editor"
@@ -598,7 +597,7 @@ export const WorldbookFields = forwardRef<
               <span>{lines === 1
                 ? t('fields.contentStatsOne', { value1: String(characters) })
                 : t('fields.contentStats', { value1: String(lines), value2: String(characters) })}</span>
-              <span>{original ? (contentDiff ? t('fields.contentEdited') : t('fields.contentSame')) : null}</span>
+              <span>{original ? (contentChanged ? t('fields.contentEdited') : t('fields.contentSame')) : null}</span>
             </div>
           </div>
         </div>
