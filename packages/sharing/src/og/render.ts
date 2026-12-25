@@ -22,14 +22,17 @@ export type OgRendererOptions = Readonly<{
   /** The site emblem, as a PNG data URL. */
   logo: string;
   loadFonts: () => Effect.Effect<readonly OgFont[], unknown>;
+  /** Reads a card's picture as PNG or JPEG bytes. */
+  loadPicture: (src: string) => Effect.Effect<ArrayBuffer, unknown>;
 }>;
 
 /** Draws a card to one complete PNG. The bytes are whole or the step fails, so no caller sends half an image. */
-export function createOgRenderer({ ImageResponse, logo, loadFonts }: OgRendererOptions) {
+export function createOgRenderer({ ImageResponse, logo, loadFonts, loadPicture }: OgRendererOptions) {
   return Effect.fn('sharing.og.render')(function* (card: OgCard, locale: Locale) {
     const fonts = yield* loadFonts();
+    const picture = 'picture' in card && card.picture ? yield* loadPicture(card.picture.src) : null;
     return yield* portStep(() => (
-      new ImageResponse(ogCardElement(card, locale, logo), { ...SHARE_OG_IMAGE_SIZE, fonts: [...fonts] }).arrayBuffer()
+      new ImageResponse(ogCardElement(card, locale, { logo, picture }), { ...SHARE_OG_IMAGE_SIZE, fonts: [...fonts] }).arrayBuffer()
     ));
   });
 }

@@ -28,7 +28,10 @@ const SERIF = `"${OG_SERIF_FONT}", "${OG_SANS_FONT}"`;
 type Style = React.CSSProperties;
 type Copy = (key: keyof typeof ogMessages.en, parameters?: Readonly<Record<string, string>>) => string;
 /** What every card needs beside its own content. */
-type CardContext = Readonly<{ t: Copy; locale: Locale; logo: string }>;
+type CardContext = Readonly<{ t: Copy; locale: Locale }> & OgCardImages;
+
+/** The images a card draws: the site emblem as a data URL, and the bytes of the card's own picture. */
+type OgCardImages = Readonly<{ logo: string; picture: ArrayBuffer | null }>;
 
 const row = (style: Style): Style => ({ display: 'flex', ...style });
 const column = (style: Style): Style => ({ display: 'flex', flexDirection: 'column', ...style });
@@ -75,15 +78,24 @@ function Emblem({ size, width, logo }: { size: number; width: number; logo: stri
   );
 }
 
-/** A picture filling the card's height, cropped to `width`. */
-function FullHeightPicture({ picture, width, position }: { picture: OgPicture; width: number; position?: string }) {
+/**
+ * The card's picture at the card's height: cropped to `width`, or whole on a
+ * panel. This is the only way a card draws one. The renderer reads the
+ * proportions from the bytes, and fails the image when it cannot; giving the
+ * element a size attribute, or no `objectFit`, would let it stretch instead.
+ */
+function Picture({ bytes, width, fit = 'cover', position = 'center' }: {
+  bytes: ArrayBuffer | null;
+  width: number;
+  fit?: 'cover' | 'contain';
+  position?: string;
+}) {
   return (
     <img
-      src={picture.src}
+      // The renderer takes bytes, which the DOM's own type does not allow.
+      src={bytes as unknown as string}
       alt=""
-      width={width}
-      height={HEIGHT}
-      style={{ flexShrink: 0, width, height: HEIGHT, objectFit: 'cover', ...(position ? { objectPosition: position } : {}) }}
+      style={{ flexShrink: 0, width, height: HEIGHT, objectFit: fit, objectPosition: position, backgroundColor: COLOR.panel }}
     />
   );
 }
@@ -181,7 +193,7 @@ function CharacterCard({ card, context }: { card: Extract<OgCard, { kind: 'chara
   return (
     <Frame>
       {card.picture
-        ? <FullHeightPicture picture={card.picture} width={PORTRAIT_WIDTH} />
+        ? <Picture bytes={context.picture} width={PORTRAIT_WIDTH} />
         : <Emblem size={280} width={PORTRAIT_WIDTH} logo={context.logo} />}
       {name ? <div style={row({ margin: '0 0 0 44px', flexShrink: 0 })}><VerticalTitle name={name} top={56} /></div> : null}
       <div style={column({ width: width + 80, height: HEIGHT, justifyContent: 'space-between', padding: '62px 40px 48px' })}>
@@ -243,7 +255,7 @@ function ExcerptCard({ card, context }: { card: Extract<OgCard, { kind: 'excerpt
   const facts = [...(name ? [] : [card.name]), ...card.facts].join(' · ');
   return (
     <Frame>
-      {card.picture ? <FullHeightPicture picture={card.picture} width={EXCERPT_PICTURE_WIDTH} position="62% 50%" /> : null}
+      {card.picture ? <Picture bytes={context.picture} width={EXCERPT_PICTURE_WIDTH} position="62% 50%" /> : null}
       {name ? <div style={row({ margin: '0 0 0 36px', flexShrink: 0 })}><VerticalTitle name={name} top={54} /></div> : null}
       <div style={column({ width: width + 88, height: HEIGHT, justifyContent: 'space-between', padding: '58px 56px 40px 32px' })}>
         <div style={lines(1, { fontSize: 30, lineHeight: 1.3, color: COLOR.muted })}>{facts}</div>
@@ -275,15 +287,9 @@ const WORK_PANEL_WIDTH = 420;
 const LANDSCAPE_PANEL_WIDTH = 560;
 
 /** An upright cover fills the height at its own ratio; a landscape one is shown whole on a panel. */
-function WorkPicture({ picture, logo }: { picture: OgPicture | null; logo: string }) {
-  if (!picture) return <Emblem size={300} width={WORK_PANEL_WIDTH} logo={logo} />;
-  if (picture.width <= picture.height) return <FullHeightPicture picture={picture} width={workPictureWidth(picture)} />;
-  const height = Math.round(LANDSCAPE_PANEL_WIDTH * picture.height / picture.width);
-  return (
-    <div style={row({ flexShrink: 0, width: LANDSCAPE_PANEL_WIDTH, height: HEIGHT, alignItems: 'center', justifyContent: 'center', backgroundColor: COLOR.panel })}>
-      <img src={picture.src} alt="" width={LANDSCAPE_PANEL_WIDTH} height={height} />
-    </div>
-  );
+function WorkPicture({ picture, context }: { picture: OgPicture | null; context: CardContext }) {
+  if (!picture) return <Emblem size={300} width={WORK_PANEL_WIDTH} logo={context.logo} />;
+  return <Picture bytes={context.picture} width={workPictureWidth(picture)} fit={picture.width <= picture.height ? 'cover' : 'contain'} />;
 }
 
 function workPictureWidth(picture: OgPicture | null): number {
@@ -333,7 +339,7 @@ function WorkCard({ card, context }: { card: Extract<OgCard, { kind: 'work' }>; 
           </div>
         ) : <div style={row({ height: 0 })} />}
       </div>
-      <WorkPicture picture={card.picture} logo={context.logo} />
+      <WorkPicture picture={card.picture} context={context} />
     </Frame>
   );
 }
@@ -413,11 +419,11 @@ function SiteCard({ site, context: { t, locale, logo } }: { site: SiteSubject['s
 }
 
 /** The element tree of a card in one language, for the image renderer. */
-export function ogCardElement(card: OgCard, locale: Locale, logo: string): React.ReactElement {
+export function ogCardElement(card: OgCard, locale: Locale, images: OgCardImages): React.ReactElement {
   const context: CardContext = {
     t: (key, parameters) => translate(ogMessages, locale, key, parameters),
     locale,
-    logo,
+    ...images,
   };
   switch (card.kind) {
     case 'site':

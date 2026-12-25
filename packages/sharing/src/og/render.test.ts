@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { createOgSansFonts } from './fonts';
+import { loadOgPicture } from './pictures';
 import { createOgRenderer, type OgImageResponse } from './render';
 
 describe('social image rendering', () => {
@@ -17,7 +18,7 @@ describe('social image rendering', () => {
       constructor() { super('png'); }
     } as unknown as OgImageResponse;
     const loadFonts = createOgSansFonts(() => 'https://fonts.example');
-    const draw = () => runPromise(createOgRenderer({ ImageResponse: FakeImageResponse, logo: 'data:,', loadFonts })({ kind: 'expired' }, 'en'));
+    const draw = () => runPromise(createOgRenderer({ ImageResponse: FakeImageResponse, logo: 'data:,', loadFonts, loadPicture: loadOgPicture })({ kind: 'expired' }, 'en'));
 
     await expect(draw()).rejects.toThrow('503');
     status = 200;
@@ -41,7 +42,7 @@ describe('social image rendering', () => {
         }));
       }
     } as unknown as OgImageResponse;
-    const render = createOgRenderer({ ImageResponse: Broken, logo: 'data:,', loadFonts: createOgSansFonts(() => 'https://fonts.example') });
+    const render = createOgRenderer({ ImageResponse: Broken, logo: 'data:,', loadFonts: createOgSansFonts(() => 'https://fonts.example'), loadPicture: loadOgPicture });
     vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([0]))));
 
     await expect(runPromise(render({ kind: 'expired' }, 'en'))).rejects.toThrow('render stopped');

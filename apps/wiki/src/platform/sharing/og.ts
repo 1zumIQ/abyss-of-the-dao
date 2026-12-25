@@ -9,6 +9,7 @@ import {
   createOgRenderer,
   createOgResolver,
   createOgSansFonts,
+  loadOgPicture,
   OG_REJECTIONS,
   type OgImageResponse,
 } from '@daoyuan/sharing/og';
@@ -47,7 +48,7 @@ export function createOgHandler({ ImageResponse, logo, readShare = defaultShareS
   readShare?: typeof defaultShareStore.get;
 }>) {
   const resolve = createOgResolver({ readShare, findCharacter: wikiCatalog.findDatasetCharacterByName });
-  const render = createOgRenderer({ ImageResponse, logo, loadFonts: createOgSansFonts(fontOrigin) });
+  const render = createOgRenderer({ ImageResponse, logo, loadFonts: createOgSansFonts(fontOrigin), loadPicture: loadOgPicture });
 
   const respond = Effect.fn('wiki.og.respond')(function* (request: Request) {
     const resolution = yield* resolve(new URL(request.url));

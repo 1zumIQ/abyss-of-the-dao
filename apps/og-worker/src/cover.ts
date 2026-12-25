@@ -1,25 +1,20 @@
 import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
-import type { OgCard } from '@daoyuan/sharing/og';
+import { fetchOgPicture } from '@daoyuan/sharing/og';
 
-/** Wider than any place a card has for a cover. */
+/** Wider than any place a card has for a picture. */
 const COVER_WIDTH = 1200;
 
-/**
- * A card whose picture the renderer can draw. A Workshop cover is WebP, which
- * it cannot, so the cover is converted once its card needs drawing; every
- * other picture has a JPEG of its own.
- */
-export const drawableCard = Effect.fn('og.cover.convert')(function* (card: OgCard, images: ImagesBinding): Effect.fn.Return<OgCard, unknown> {
-  if (card.kind !== 'work' || card.brand !== 'workshop' || card.picture === null) return card;
-  const { src, width } = card.picture;
-  const response = yield* portStep((signal) => fetch(src, { signal }));
+/** A picture the renderer can draw. It reads PNG and JPEG; a Workshop cover is WebP, so that one is converted. */
+export const loadDrawablePicture = Effect.fn('og.cover.convert')(function* (src: string, images: ImagesBinding) {
+  const response = yield* fetchOgPicture(src);
   const body = response.body as ReadableStream<Uint8Array> | null;
-  if (!response.ok || body === null) return yield* Effect.fail(new Error(`A release cover answered ${response.status}`));
+  if (body === null || /^image\/(?:jpeg|png)\b/u.test(response.headers.get('Content-Type') ?? '')) {
+    return yield* portStep(() => response.arrayBuffer());
+  }
   const converted = yield* portStep(() => images.input(body)
-    .transform({ width: Math.min(COVER_WIDTH, width) })
+    .transform({ width: COVER_WIDTH, fit: 'scale-down' })
     .output({ format: 'image/jpeg' }));
-  const jpeg = Buffer.from(yield* portStep(() => converted.response().arrayBuffer()));
-  return { ...card, picture: { ...card.picture, src: `data:image/jpeg;base64,${jpeg.toString('base64')}` } };
+  return yield* portStep(() => converted.response().arrayBuffer());
 });

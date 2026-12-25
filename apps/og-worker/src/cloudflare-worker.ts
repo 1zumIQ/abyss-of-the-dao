@@ -18,7 +18,7 @@ import {
 import logo from '@daoyuan/sharing/og/logo.png';
 import { createRedisShareStore } from '@daoyuan/sharing/server';
 
-import { drawableCard } from './cover';
+import { loadDrawablePicture } from './cover';
 import { createSubjectReads, type SubjectOwners } from './owners';
 import { serveOgImage } from './serve';
 
@@ -36,13 +36,14 @@ const serifFont: OgFont = { name: OG_SERIF_FONT, data: serif, weight: 700, style
 /** The renderer keeps the isolate's fonts, so an isolate has one; its environment never changes. */
 let renderer: ReturnType<typeof createOgRenderer> | undefined;
 
-function rendererFor({ DAOYUAN_FONT_ORIGIN }: OgWorkerEnvironment): ReturnType<typeof createOgRenderer> {
+function rendererFor({ DAOYUAN_FONT_ORIGIN, IMAGES }: OgWorkerEnvironment): ReturnType<typeof createOgRenderer> {
   if (renderer) return renderer;
   const loadSansFonts = createOgSansFonts(() => DAOYUAN_FONT_ORIGIN);
   renderer = createOgRenderer({
     ImageResponse: ImageResponse as OgImageResponse,
     logo: `data:image/png;base64,${Buffer.from(logo).toString('base64')}`,
     loadFonts: () => Effect.map(loadSansFonts(), (fonts) => [serifFont, ...fonts]),
+    loadPicture: (src) => loadDrawablePicture(src, IMAGES),
   });
   return renderer;
 }
@@ -65,9 +66,7 @@ export default {
     return runPromise(serveOgImage(request, {
       limiter: environment.SHARE_IMAGE_RATE_LIMITER,
       resolve: createOgResolver({ ...reads, readShare: (id) => readShare(environment, id) }),
-      render: (card, locale) => Effect.flatMap(drawableCard(card, environment.IMAGES), (drawable) => (
-        rendererFor(environment)(drawable, locale)
-      )),
+      render: rendererFor(environment),
       cache: (caches as CacheStorage & Readonly<{ default: Cache }>).default,
       revision: environment.CF_VERSION_METADATA.id,
       waitUntil: (work) => { context.waitUntil(work); },

@@ -35,6 +35,12 @@ the language and the Worker version. A hidden, withdrawn or expired subject ther
 disappears at once, no purge exists, and a new Worker version draws its own images.
 Browsers and crawlers revalidate with an `ETag`.
 
+A card draws its picture from the file's bytes and in the file's own proportions. The size
+the owner states only chooses between the upright and the landscape layout, so a wrong one
+can crop a picture or leave a margin but never stretch it. A picture that cannot be read
+fails the image, which is then neither sent nor stored. Workshop covers are WebP and are
+converted to JPEG first.
+
 The serif font is bundled. Both sans weights load from `DAOYUAN_FONT_ORIGIN` once per
 isolate; a failed load fails that image and the next request tries again.
 

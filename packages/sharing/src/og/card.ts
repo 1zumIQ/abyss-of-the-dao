@@ -8,7 +8,10 @@ import type { ShareLandingPayload, SiteSubject } from '@daoyuan/sharing/domain';
 
 import { excerptOf, standaloneExcerpt, type Excerpt } from './excerpt';
 
-/** A picture the renderer reads by URL: a PNG or JPEG, at its own size. */
+/**
+ * A picture by its URL. The size its owner states only chooses a layout: the
+ * card draws the file in the file's own proportions.
+ */
 export type OgPicture = Readonly<{ src: string; width: number; height: number }>;
 
 /** What a sharer wrote beside the subject; without it a card says what the subject is. */
