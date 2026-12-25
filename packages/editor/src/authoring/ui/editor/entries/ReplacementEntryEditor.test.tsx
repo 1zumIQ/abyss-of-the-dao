@@ -386,8 +386,8 @@ describe('a replacement in the entry editor', () => {
     expect(within(views).getAllByRole('button').map((button) => button.textContent)).toEqual([
       t('fields.contentViewSource'), t('fields.contentViewDiff'), t('fields.contentViewPreview'),
     ]);
+    await waitFor(() => expect(document.querySelectorAll('.c-code .cm-diff-line')).toHaveLength(2));
     const editor = screen.getByRole('textbox', { name: t('fields.content') });
-    expect(editor.closest('.c-code')?.querySelectorAll('.cm-diff-line')).toHaveLength(2);
     // The content's label carries the Changed mark and its footer says it was edited.
     expect(editor.closest('.c-field')?.querySelector('.c-mark')).toHaveTextContent(t('fields.changed'));
     expect(editor.closest('.c-code')).toHaveTextContent(t('fields.contentEdited'));

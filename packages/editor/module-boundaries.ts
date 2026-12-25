@@ -257,6 +257,7 @@ export default {
       'domain.dymod',
       'domain.entry-content',
       'domain.tavern',
+      'effect-kit.react',
       'editor.authoring.domain',
       'editor.authoring.ui',
       'editor.authoring.ui.editor.entries.messages',

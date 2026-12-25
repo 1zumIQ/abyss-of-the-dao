@@ -42,11 +42,10 @@ import { TAVERN_WORLDBOOK_POSITIONS } from '@daoyuan/domain/tavern/worldbook';
 import { worldbookPositionLabels } from '@daoyuan/release-presentation/domain/worldbook-positions';
 import type { z } from 'zod';
 
-import type { TextCodeEditorHandle } from '@daoyuan/ui/text-code-editor';
-import { MarkdownCodeEditor } from '@daoyuan/ui/text-code-editor/markdown';
 import { MarkdownViewTabs } from '@daoyuan/ui/markdown-view-tabs';
 import { isIntegerText, normalizeRecursionDelay, type DraftWorldbookEntityV1 } from '@daoyuan/domain/entry-content/draft-content';
 import { blankWorldbookExtensions } from '@daoyuan/editor/domain/kinds';
+import { LazyMarkdownEditor, type LazyMarkdownEditorHandle } from './LazyMarkdownEditor';
 import { worldbookExtensionFieldId, worldbookTriggerFieldId } from './field-ids';
 import {
   ChangedMark,
@@ -386,7 +385,7 @@ export const WorldbookFields = forwardRef<
   original,
 }, ref) {
   const t = useTranslations(messages);
-  const contentEditorRef = useRef<TextCodeEditorHandle>(null);
+  const contentEditorRef = useRef<LazyMarkdownEditorHandle>(null);
   const [chosenView, setContentView] = useState<ContentView>('source');
   const originalContent = original?.content;
   const contentDiff = useMemo(
@@ -399,8 +398,7 @@ export const WorldbookFields = forwardRef<
   const focusContent = useCallback((position: EditorTextPosition | null = null) => {
     setContentView('source');
     window.requestAnimationFrame(() => {
-      if (position) contentEditorRef.current?.focusAt(position);
-      else contentEditorRef.current?.focus();
+      contentEditorRef.current?.focus(position);
     });
   }, []);
   useImperativeHandle(ref, () => ({ focusContent }), [focusContent]);
@@ -583,7 +581,7 @@ export const WorldbookFields = forwardRef<
                 />
               </div>
             ) : (
-              <MarkdownCodeEditor
+              <LazyMarkdownEditor
                 ref={contentEditorRef}
                 id={id('content')}
                 className="c-code__editor"
