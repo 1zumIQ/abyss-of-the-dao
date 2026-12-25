@@ -44,6 +44,8 @@ export const uiMessages = defineMessages({
     unchangedLine: '1 unchanged line',
     unchangedLines: '{count} unchanged lines',
     breadcrumb: 'Breadcrumb',
+    partUnavailable: 'Couldn’t open. Check your connection, then try again or reload the page.',
+    reload: 'Reload',
   },
   zh: {
     close: '关闭',
@@ -88,6 +90,8 @@ export const uiMessages = defineMessages({
     unchangedLine: '1 行未改动',
     unchangedLines: '{count} 行未改动',
     breadcrumb: '面包屑导航',
+    partUnavailable: '无法打开，请检查网络后重试，或重新加载页面。',
+    reload: '重新加载',
   },
 });
 

@@ -8,7 +8,6 @@ import { chromeMessages } from './chrome-messages';
 import * as Effect from 'effect/Effect';
 import dynamic from 'next/dynamic';
 import {
-  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -48,14 +47,9 @@ const CatalogAccountSettingsDialog = dynamic(() => (
 ));
 
 /** Without its chunk the prompt cannot show, so the sign-in that opened it ends as dismissed. */
-function UnavailableAuthPrompt({ state, onOpenChange }: ComponentProps<typeof AuthPromptDialogComponent>) {
-  useEffect(() => {
-    if (state.open) onOpenChange(false);
-  }, [state.open, onOpenChange]);
-  return null;
-}
-
-const AuthPromptDialog = lazyPart(() => import('./AuthPromptDialog'), UnavailableAuthPrompt);
+const AuthPromptDialog = lazyPart<ComponentProps<typeof AuthPromptDialogComponent> & { open: boolean }>(
+  () => import('./AuthPromptDialog'),
+);
 
 function ApplauseAuthRequiredBridge() {
   const { expireSession } = useAuth();
@@ -152,14 +146,13 @@ function CatalogAuthDialogs({ isEmbed, settings, prompt }: AuthDialogsRenderProp
         <CatalogAccountSettingsDialog settings={settings} />
       ) : null}
       {promptMounted ? (
-        <Suspense fallback={null}>
-          <AuthPromptDialog
-            {...prompt}
-            title={prompt.state.reason === 'expired' ? t('expiredLogin')
-              : prompt.consumerPolicyId === WIKI_APPLAUSE_CONSUMER_POLICY_ID ? t('signInToApplaud')
-                : t('signInToViewNotifications')}
-          />
-        </Suspense>
+        <AuthPromptDialog
+          {...prompt}
+          open={prompt.state.open}
+          title={prompt.state.reason === 'expired' ? t('expiredLogin')
+            : prompt.consumerPolicyId === WIKI_APPLAUSE_CONSUMER_POLICY_ID ? t('signInToApplaud')
+              : t('signInToViewNotifications')}
+        />
       ) : null}
     </>
   );

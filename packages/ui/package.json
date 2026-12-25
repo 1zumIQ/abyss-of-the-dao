@@ -54,7 +54,7 @@
     "./page-link": "./src/components/page-link.tsx",
     "./intent-prefetch-link": "./src/components/intent-prefetch-link.tsx",
     "./label": "./src/components/label.tsx",
-    "./lazy-part": "./src/components/lazy-part.ts",
+    "./lazy-part": "./src/components/lazy-part.tsx",
     "./legal-consent": "./src/components/legal-consent.tsx",
     "./legal-consent.css": "./src/styles/legal-consent.css",
     "./line-diff": "./src/components/line-diff.tsx",

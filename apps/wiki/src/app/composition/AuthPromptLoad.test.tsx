@@ -4,6 +4,8 @@ import { InertApplauseStore } from '@daoyuan/applause/client/inert-store';
 import { ApplauseProvider } from '@daoyuan/applause/client/provider';
 import { encodeAuthSessionResponse } from '@daoyuan/auth/contracts';
 import { useAuth } from '@daoyuan/auth/wiki/client';
+import { translate } from '@daoyuan/i18n/core';
+import { uiMessages } from '@daoyuan/ui/messages';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { AuthClientComposition } from './AuthClientComposition';
 
@@ -29,7 +31,7 @@ function RequireSession({ onAnswer }: { onAnswer: (allowed: boolean) => void }) 
   );
 }
 
-it('answers a sign-in whose prompt cannot load as dismissed, and reports it', async () => {
+it('answers a sign-in whose prompt cannot load as dismissed, and says so', async () => {
   const reportError = vi.fn();
   vi.stubGlobal('reportError', reportError);
   vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(encodeAuthSessionResponse({
@@ -48,5 +50,6 @@ it('answers a sign-in whose prompt cannot load as dismissed, and reports it', as
   fireEvent.click(screen.getByRole('button', { name: 'require session' }));
 
   await waitFor(() => expect(answers).toEqual([false]));
+  expect((await screen.findAllByText(translate(uiMessages, 'en', 'partUnavailable'))).length).toBeGreaterThan(0);
   expect(reportError).toHaveBeenCalledOnce();
 });
