@@ -1,7 +1,19 @@
 'use client';
 
-import { makeFetchTransport } from '@sentry/browser';
-import type * as SentryBrowser from '@sentry/browser';
+import {
+  breadcrumbsIntegration,
+  captureException,
+  dedupeIntegration,
+  eventFiltersIntegration,
+  functionToStringIntegration,
+  getClient,
+  globalHandlersIntegration,
+  httpContextIntegration,
+  init,
+  linkedErrorsIntegration,
+  makeFetchTransport,
+  withScope,
+} from '@sentry/browser';
 import type { Client, Envelope, ErrorEvent, EventHint, Scope, Transport } from '@sentry/core';
 
 import * as Effect from 'effect/Effect';
@@ -10,27 +22,12 @@ import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/r
 
 import type { BrowserFailureDelivery, BrowserFailureReporter } from '@daoyuan/monitoring/browser-failure-channel';
 import { readErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
+import { failureCauses, ownValue } from '@daoyuan/monitoring/failure-facts';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { isReportingEnvironment } from '@daoyuan/monitoring/failure-reference';
 import { linkedErrorDataIntegration } from '@daoyuan/monitoring/sentry-error-data';
 import { readBrowserDiagnosticContext } from '@daoyuan/monitoring/sentry';
 import { ERROR_ONLY_SENTRY_OPTIONS } from '@daoyuan/monitoring/sentry-collection';
-
-/**
- * The app's framework SDK (`@sentry/nextjs`). Apps pass their own module so one
- * SDK instance, resolved with the app's framework peers, owns the client.
- */
-export type BrowserSentrySdk = Pick<typeof SentryBrowser,
-  | 'eventFiltersIntegration'
-  | 'functionToStringIntegration'
-  | 'globalHandlersIntegration'
-  | 'linkedErrorsIntegration'
-  | 'httpContextIntegration'
-  | 'breadcrumbsIntegration'
-  | 'dedupeIntegration'
-> & {
-  init(options: SentryBrowser.BrowserOptions): unknown;
-};
 
 /** App-owned event processing; it keeps error details and redacts credentials. */
 export type BrowserSentryEventSanitizer = (event: ErrorEvent, hint: EventHint) => ErrorEvent | null;
@@ -53,6 +50,15 @@ function recordDroppedEvent(eventId: string | undefined): void {
   }
 }
 
+/** A Next.js redirect travels as an error whose digest names it; the page is navigating, not failing. */
+function isNextRedirect(event: ErrorEvent, hint: EventHint): boolean {
+  return event.exception?.values?.[0]?.value === 'NEXT_REDIRECT'
+    || failureCauses(hint.originalException).some((cause) => {
+      const digest = ownValue(cause, 'digest');
+      return typeof digest === 'string' && digest.startsWith('NEXT_REDIRECT;');
+    });
+}
+
 /** Browser consent is checked synchronously for every event, including queued errors. */
 export function sanitizeConsentedBrowserSentryEvent(
   event: ErrorEvent,
@@ -60,7 +66,7 @@ export function sanitizeConsentedBrowserSentryEvent(
   sanitize: BrowserSentryEventSanitizer,
 ): ErrorEvent | null {
   try {
-    if (!readErrorReportingPreference().enabled) {
+    if (!readErrorReportingPreference().enabled || isNextRedirect(event, hint)) {
       recordDroppedEvent(event.event_id);
       return null;
     }
@@ -162,13 +168,6 @@ export function captureConsentedBrowserSentryDelivery(
   })), { runner });
 }
 
-/** The SDK calls a failure reporter makes; apps pass their framework SDK. */
-export type BrowserSentryCaptureSdk = {
-  getClient(): Pick<Client, 'on'> | undefined;
-  withScope<T>(callback: (scope: Scope) => T): T;
-  captureException(exception: unknown): string;
-};
-
 /** Covers the asynchronous send and the destination's response. */
 const FAILURE_DELIVERY_TIMEOUT_MS = 15_000;
 
@@ -178,13 +177,12 @@ const FAILURE_DELIVERY_TIMEOUT_MS = 15_000;
  * accepted it. Without consent nothing is captured.
  */
 export function createConsentedSentryFailureReporter<Failure>(
-  Sentry: BrowserSentryCaptureSdk,
   annotate: (scope: Scope, failure: Failure) => void,
 ): BrowserFailureReporter<Failure> {
-  return (failure, error) => captureConsentedBrowserSentryDelivery(Sentry.getClient(), () => (
-    Sentry.withScope((scope) => {
+  return (failure, error) => captureConsentedBrowserSentryDelivery(getClient(), () => (
+    withScope((scope) => {
       annotate(scope, failure);
-      return Sentry.captureException(error);
+      return captureException(error);
     })
   ), FAILURE_DELIVERY_TIMEOUT_MS);
 }
@@ -196,7 +194,7 @@ export function createConsentedSentryFailureReporter<Failure>(
  * false when initialization fails or the environment is local development or
  * a test, which never report.
  */
-export function initializeConsentedBrowserSentry(Sentry: BrowserSentrySdk, options: Readonly<{
+export function initializeConsentedBrowserSentry(options: Readonly<{
   dsn: string;
   environment: string;
   release?: string;
@@ -205,7 +203,7 @@ export function initializeConsentedBrowserSentry(Sentry: BrowserSentrySdk, optio
   // Local development shares the Preview DSN; its events carry workstation paths.
   if (!isReportingEnvironment(options.environment)) return false;
   try {
-    Sentry.init({
+    init({
       dsn: options.dsn,
       environment: options.environment,
       ...(options.release ? { release: options.release } : {}),
@@ -218,15 +216,15 @@ export function initializeConsentedBrowserSentry(Sentry: BrowserSentrySdk, optio
         guardConsentedBrowserTransport(makeFetchTransport(transportOptions))
       ),
       integrations: [
-        Sentry.eventFiltersIntegration(),
-        Sentry.functionToStringIntegration(),
-        Sentry.globalHandlersIntegration(),
-        Sentry.linkedErrorsIntegration({ limit: REPORTED_FAILURE_LIMITS.causes }),
+        eventFiltersIntegration(),
+        functionToStringIntegration(),
+        globalHandlersIntegration(),
+        linkedErrorsIntegration({ limit: REPORTED_FAILURE_LIMITS.causes }),
         linkedErrorDataIntegration(),
-        Sentry.httpContextIntegration(),
+        httpContextIntegration(),
         // Console breadcrumbs come only from the console integration, which is not installed.
-        Sentry.breadcrumbsIntegration({ dom: false, fetch: true, history: true, xhr: true, sentry: false }),
-        Sentry.dedupeIntegration(),
+        breadcrumbsIntegration({ dom: false, fetch: true, history: true, xhr: true, sentry: false }),
+        dedupeIntegration(),
       ],
       beforeSend: (event, hint) => sanitizeConsentedBrowserSentryEvent(event, hint, options.sanitize),
     });

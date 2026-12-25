@@ -333,9 +333,10 @@ only when that implementation can upload. Client code asks the observability
 layer whether browser reporting is available (`isWorkshopBrowserReportingAvailable`,
 `isWikiBrowserReportingAvailable`) instead of reading the public variables
 itself. Both apps share an origin, so one choice in Settings >
-Diagnostics (`@daoyuan/ui/error-reporting-settings`) applies to both. Each app
-passes its own `@sentry/nextjs` module and event processing: Workshop adds its
-failure projection; Wiki events carry `daoyuan.app: wiki`, and Wiki route error
+Diagnostics (`@daoyuan/ui/error-reporting-settings`) applies to both. `@daoyuan/monitoring/browser-sentry` owns
+the browser SDK and imports each `@sentry/browser` export it uses by name, so the
+consented chunk carries no Replay, Feedback, tracing or framework code. Each app
+passes its own event processing: Workshop adds its failure projection; Wiki events carry `daoyuan.app: wiki`, and Wiki route error
 pages add `wiki.failure_id` and `wiki.operation`. The Wiki uses the Workshop
 Sentry project and DSN with its own build flag,
 `NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED`.

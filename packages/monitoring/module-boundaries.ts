@@ -67,6 +67,7 @@ export default {
     'monitoring.invocation': ['effect-kit.ports', 'effect-kit.run'],
     'monitoring.browser-sentry': [
       'effect-kit.run',
+      'monitoring.failure-facts',
       'monitoring.failure-limits',
       'monitoring.failure-reference',
       'monitoring.sentry-collection',

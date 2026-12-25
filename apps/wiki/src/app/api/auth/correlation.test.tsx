@@ -17,8 +17,6 @@ vi.mock('@sentry/browser', async () => {
     }),
   };
 });
-// Vitest resolves Next's server entry; use its real browser SDK exports in jsdom.
-vi.mock('@sentry/nextjs', async () => import('@sentry/browser'));
 
 const dsn = 'https://public@sentry.example/42';
 const browserBuildId = 'd98249f0-385e-4242-a3b9-1a1f9f143c8a';

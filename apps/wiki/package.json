@@ -81,7 +81,6 @@
     "@daoyuan/world-map": "workspace:*",
     "@sentry/cloudflare": "catalog:",
     "@sentry/core": "catalog:",
-    "@sentry/nextjs": "catalog:",
     "@tanstack/react-virtual": "catalog:",
     "@upstash/redis": "catalog:",
     "@vinext/cloudflare": "catalog:",
