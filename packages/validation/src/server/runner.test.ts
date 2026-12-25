@@ -24,7 +24,7 @@ import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import { assetLocator, packageLocator } from '@daoyuan/rules/submission/findings';
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import { WORKSHOP_SCRIPT_CODE_MAX_NESTING } from '@daoyuan/rules/entry';
-import { encodeValidationSnapshot } from './canonical';
+import { encodeValidationSnapshotFixture } from '@daoyuan/validation/testing/static-catalog';
 import { runValidationRuleset } from './runner';
 import {
   EntryContentIntegrityError,
@@ -47,7 +47,7 @@ function runInput(
   materialized = createValidValidationSnapshot(),
 ) {
   const { snapshot, store } = createStoredValidationSnapshot(materialized);
-  const { snapshotHash } = encodeValidationSnapshot(snapshot);
+  const { snapshotHash } = encodeValidationSnapshotFixture(snapshot);
   return {
     validationRunId: validationTestIds.validationRunId,
     snapshotId: validationTestIds.snapshotId,
@@ -186,7 +186,7 @@ describe('validation ruleset runner', () => {
       if (entry.operation !== 'add' || !('source' in entry)) throw new Error('Expected resource reference');
       entry.name = 'Renamed';
     }
-    const { snapshotHash } = encodeValidationSnapshot(input.snapshot);
+    const { snapshotHash } = encodeValidationSnapshotFixture(input.snapshot);
     const report = await runValidationRuleset({ ...input, snapshotHash });
     expect(report).toMatchObject({ status: 'completed', summary: { gate: 'passed', errorCount: 0 } });
   });

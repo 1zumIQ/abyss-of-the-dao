@@ -195,6 +195,18 @@ export const validationSnapshotDataSchemaV3 = validationSnapshotDataSchemaBase.s
 export const storedValidationSnapshotDataSchema = storedValidationSnapshotDataSchemaBase
   .superRefine(refineValidationSnapshotDataSchemaV1)
   .superRefine(refineInheritedEntryContentSources);
+/**
+ * The writer's view of the current stored snapshot. Its Draft and trusted
+ * catalog are current values their owners already parsed, so only the composed
+ * fields and the bindings between them are checked.
+ */
+export const composedValidationSnapshotDataSchema = z.object({
+  ...storedValidationSnapshotDataSchemaBase.shape,
+  draft: z.custom<StoredValidationSnapshotData['draft']>(),
+  trustedCatalog: z.custom<StoredValidationSnapshotData['trustedCatalog']>(),
+})
+  .superRefine(refineValidationSnapshotDataSchemaV1)
+  .superRefine(refineInheritedEntryContentSources);
 
 /** Inherited resources come from the Draft base release, as inherited assets do. */
 function refineInheritedEntryContentSources(

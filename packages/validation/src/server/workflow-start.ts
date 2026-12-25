@@ -13,7 +13,7 @@ import { VALIDATION_DEADLINE_EXCEEDED_MESSAGE, validationReportLineage } from '@
 import {
   decodeValidationSnapshotIdentity,
   encodeValidationExecutionReport,
-  validationSnapshotIdentitySelection,
+  validationSnapshotEnvelopeIdentity,
   validationSnapshotLineageSelection,
 } from './canonical';
 
@@ -77,7 +77,7 @@ export function createWorkshopValidationReconciler({
       );
       return runDatabaseOperation((database) => database.transaction((transaction) => runPromise(Effect.gen(function* () {
         const [row] = yield* awaitPort(transaction.select({
-          ...validationSnapshotIdentitySelection,
+          envelopeIdentity: validationSnapshotEnvelopeIdentity,
           snapshotId: workshopValidationRuns.snapshotId,
           rulesetVersion: workshopValidationRuns.rulesetVersion,
           ...validationSnapshotLineageSelection,
@@ -87,7 +87,7 @@ export function createWorkshopValidationReconciler({
         ).where(current));
         if (!row) return false;
 
-        const identity = decodeValidationSnapshotIdentity(row, row);
+        const identity = decodeValidationSnapshotIdentity(row.envelopeIdentity, row);
         const failure = run.status === 'queued'
           ? {
               code: 'workflow_start_failed' as const,

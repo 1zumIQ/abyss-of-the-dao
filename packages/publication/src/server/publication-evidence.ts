@@ -47,11 +47,12 @@ export function releasePublicationEvidenceSubquery(
 
 /**
  * Attempts ranked newest first per publication; join on `selectionRank = 1`.
- * `packageRecordIds` scopes the ranking to those packages' publications.
+ * `packageRecordIds` scopes the ranking to those packages' publications, because
+ * PostgreSQL ranks every attempt before an outer join can discard one.
  */
 export function latestPublicationAttemptSubquery(
   transaction: WorkshopDatabaseTransaction,
-  packageRecordIds?: SQLWrapper,
+  packageRecordIds: SQLWrapper,
 ) {
   return transaction.select({
     releasePublicationId: workshopPublicationAttempts.releasePublicationId,
@@ -65,17 +66,15 @@ export function latestPublicationAttemptSubquery(
       order by ${workshopPublicationAttempts.createdAt} desc,
         ${workshopPublicationAttempts.attemptId} desc
     )`.as('attempt_selection_rank'),
-  }).from(workshopPublicationAttempts).where(packageRecordIds === undefined
-    ? undefined
-    : inArray(
-        workshopPublicationAttempts.releasePublicationId,
-        transaction.select({
-          releasePublicationId: workshopReleasePublications.releasePublicationId,
-        }).from(workshopReleasePublications).where(inArray(
-          workshopReleasePublications.packageRecordId,
-          packageRecordIds,
-        )),
-      )).as('latest_publication_attempts');
+  }).from(workshopPublicationAttempts).where(inArray(
+    workshopPublicationAttempts.releasePublicationId,
+    transaction.select({
+      releasePublicationId: workshopReleasePublications.releasePublicationId,
+    }).from(workshopReleasePublications).where(inArray(
+      workshopReleasePublications.packageRecordId,
+      packageRecordIds,
+    )),
+  )).as('latest_publication_attempts');
 }
 
 /** The state a reader sees from the aggregate and its latest attempt, with that attempt's failure. */

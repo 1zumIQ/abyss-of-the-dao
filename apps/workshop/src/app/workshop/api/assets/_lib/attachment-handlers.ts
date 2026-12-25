@@ -30,7 +30,7 @@ export const workshopAssetAttachmentHttpHandlers =
       }),
       requestIdentity: createWorkshopRegistryBackedRequestIdentity(),
       environment: resolveWorkshopR2RuntimeConfig(process.env).environment,
-      deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, process.env),
+      deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox([outboxId], process.env),
     }),
     environment: process.env,
   });

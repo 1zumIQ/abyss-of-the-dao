@@ -37,7 +37,7 @@ it('binds the reset command and publishes cleanup only after a successful commit
     changed: true, payloadBytes: 1234,
   }, cleanupOutboxIds: [outboxId] }));
   const handler = createWorkshopDraftResetHandler({ requestIdentity, environment,
-    deferCleanupOutbox: (id) => { events.push(`defer:${id}`); },
+    deferCleanupOutbox: (ids) => { events.push(`defer:${ids.join()}`); },
   });
   const data = { packageRecordId, expectedReleaseId: releaseId, expectedRevision: 4 };
   const request = (schemaVersion = 1) => new Request(`${environment.PUBLIC_SITE_ORIGIN}/workshop/api/drafts/${draftId}/reset`, {

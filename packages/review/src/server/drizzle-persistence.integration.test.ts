@@ -41,10 +41,9 @@ import {
 import {
   encodeSubmissionContent,
   encodeSubmissionReviewQueueSummary,
-  encodeValidationSnapshot,
   encodeValidationExecutionReport,
 } from '@daoyuan/validation/server/canonical';
-import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
+import { createStaticWorkshopValidationCatalogPort, encodeValidationSnapshotFixture } from '@daoyuan/validation/testing/static-catalog';
 import {
   storedReviewSnapshot,
   createReviewTestSnapshot as createValidValidationSnapshot,
@@ -193,7 +192,7 @@ const snapshot = validationSnapshotDataSchemaV3.parse({
   revision: 0,
   sourceDraftHash: 'c'.repeat(64),
 });
-const encodedSnapshot = encodeValidationSnapshot(storedReviewSnapshot(snapshot));
+const encodedSnapshot = encodeValidationSnapshotFixture(storedReviewSnapshot(snapshot));
 const snapshotHash = encodedSnapshot.snapshotHash;
 const projected = projectValidationSnapshotToSubmissionContent(snapshot);
 if (!projected.success) throw new TypeError('Expected valid submission content');
@@ -516,7 +515,7 @@ async function refreezeSubmission(revision: Readonly<{
 }>) {
   const sourceDraftHash = hashPersistedReviewEnvelope(revision.draft);
   const revised = validationSnapshotDataSchemaV3.parse({ ...snapshot, ...revision, sourceDraftHash });
-  const encodedRevisedSnapshot = encodeValidationSnapshot(storedReviewSnapshot(revised));
+  const encodedRevisedSnapshot = encodeValidationSnapshotFixture(storedReviewSnapshot(revised));
   const projection = projectValidationSnapshotToSubmissionContent(revised);
   if (!projection.success) throw new TypeError('Expected valid revised submission content');
   const encodedRevisedContent = encodeSubmissionContent(storedReviewContent(projection.data));
@@ -2591,6 +2590,17 @@ describe('Workshop review diff and rejection reads', () => {
     for (const viewer of [author, reviewer]) {
       await expect(envelopesRead(viewer, read)).resolves.toEqual({ settled: 'served', sources: own });
     }
+  });
+
+  it('reads a decision with its audit event and publication in one statement', async () => {
+    await expect(persistRejection()).resolves.toMatchObject({ ok: true });
+    const queries: QueryLogEntry[] = [];
+    await inLoggedTransaction(database, queries, (transaction) => (
+      reads.getRejection(author, transaction, ids.submission)
+    ));
+
+    const tables = ['workshop_review_decisions', 'workshop_package_audit_events', 'workshop_release_publications'];
+    expect(queries.filter(({ query }) => tables.some((table) => query.includes(`"${table}"`)))).toHaveLength(1);
   });
 
   it.each(views)('serves the $view unchanged when sources it does not show are corrupt', async ({ read, unrelated }) => {

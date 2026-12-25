@@ -55,12 +55,11 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort, portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import {
-  ValidationCanonicalError,
   decodeValidationSnapshotIdentity,
   decodeValidationSnapshotWithLineage,
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
-  validationSnapshotIdentitySelection,
+  validationSnapshotEnvelopeIdentity,
   validationSnapshotLineageSelection,
 } from './canonical';
 import { loadInheritedReleaseValidationProjection } from './drizzle-inherited-release-source';
@@ -77,7 +76,6 @@ import type {
   ValidationPersistenceResult,
   ValidationRunPreparationAdmissionInput,
   ValidationRunPreparationDecision,
-  ValidationRunPreparationIdentity,
   WorkshopValidationPersistence,
 } from './persistence';
 import { encodeSubmissionCandidate } from './submission-projection';
@@ -99,7 +97,7 @@ const readReusableValidationRunCandidate = Effect.fn('validation.read-reusable-v
   const draft = yield* awaitPort(drafts.readDraftState(transaction, identity.draftId));
   if (!draft || draft.revision !== identity.expectedRevision || draft.frozen) return null;
   const candidates = yield* awaitPort(transaction.select({
-    ...validationSnapshotIdentitySelection,
+    envelopeIdentity: validationSnapshotEnvelopeIdentity,
     validationRunId: workshopValidationRuns.validationRunId,
     packageType: workshopPackages.type,
     ownerProfileId: workshopPackages.ownerProfileId,
@@ -150,13 +148,8 @@ const readReusableValidationRunCandidate = Effect.fn('validation.read-reusable-v
       continue;
     }
     try {
-      const snapshotIdentity = decodeValidationSnapshotIdentity(candidate, candidate);
-      if (
-        identity.catalogHash === undefined
-        || snapshotIdentity.catalogHash === identity.catalogHash
-      ) {
-        return candidate;
-      }
+      const snapshotIdentity = decodeValidationSnapshotIdentity(candidate.envelopeIdentity, candidate);
+      if (snapshotIdentity.catalogHash === identity.catalogHash) return candidate;
     } catch {
       continue;
     }
@@ -167,7 +160,7 @@ const readReusableValidationRunCandidate = Effect.fn('validation.read-reusable-v
 const findExactReusableValidationRun = Effect.fn('validation.find-exact-reusable-validation-run')(function* (
   transaction: WorkshopDatabaseTransaction,
   drafts: ValidationDraftPort,
-  identity: ValidationRunPreparationIdentity & Readonly<{ catalogHash: string }>,
+  identity: ValidationRunPreparationAdmissionInput,
 ): Effect.fn.Return<ValidationPersistenceResult<PreparedValidationRun | null>, unknown> {
   const candidate = yield* readReusableValidationRunCandidate(
     transaction,
@@ -202,28 +195,13 @@ const admitValidationPreparation = Effect.fn('validation.admit-validation-prepar
   identity: ValidationRunPreparationAdmissionInput,
 ): Effect.fn.Return<ValidationPersistenceResult<ValidationRunPreparationDecision>, unknown> {
   const { actor } = identity;
-  if (identity.catalogHash === undefined) {
-    const candidate = yield* readReusableValidationRunCandidate(
-      transaction,
-      drafts,
-      identity,
-    );
-    if (candidate !== null) {
-      return success(Object.freeze({ kind: 'catalog_required' as const }));
-    }
-  } else {
-    const reusable = yield* findExactReusableValidationRun(
-      transaction,
-      drafts,
-      identity as ValidationRunPreparationIdentity & { catalogHash: string },
-    );
-    if (!reusable.ok) return reusable;
-    if (reusable.value !== null) {
-      return success(Object.freeze({
-        kind: 'reused' as const,
-        prepared: reusable.value,
-      }));
-    }
+  const reusable = yield* findExactReusableValidationRun(transaction, drafts, identity);
+  if (!reusable.ok) return reusable;
+  if (reusable.value !== null) {
+    return success(Object.freeze({
+      kind: 'reused' as const,
+      prepared: reusable.value,
+    }));
   }
 
   // Only snapshots of editable Drafts count toward the actor's retention.
@@ -544,13 +522,9 @@ export function createDrizzleWorkshopValidationPersistence(
             baseRelease,
             draft: decodedDraft.envelope,
             assetSources,
-            catalogHash: record.catalog.catalogHash,
-            trustedCatalog: record.catalog.envelope,
-          });
+          }, record.catalog);
         } catch (error) {
-          return error instanceof ValidationCanonicalError
-            ? failure('VALIDATION_INFRASTRUCTURE_FAILED', error)
-            : failure('SOURCE_BINDING_INVALID', error);
+          return failure('SOURCE_BINDING_INVALID', error);
         }
         const snapshotPayloadBytes = encodedSnapshot.payloadBytes;
         if (snapshotPayloadBytes > WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES) {
@@ -708,7 +682,7 @@ export function createDrizzleWorkshopValidationPersistence(
           return failure('VALIDATION_INFRASTRUCTURE_FAILED');
         }
         const [snapshotRow] = yield* awaitPort(transaction.select({
-          ...validationSnapshotIdentitySelection,
+          envelopeIdentity: validationSnapshotEnvelopeIdentity,
           ...validationSnapshotLineageSelection,
         }).from(workshopValidationSnapshots).where(eq(
           workshopValidationSnapshots.snapshotId,
@@ -721,7 +695,7 @@ export function createDrizzleWorkshopValidationPersistence(
         // beginExecution verified the immutable snapshot. Reuse it after
         // checking its identity against the current execution.
         try {
-          decodeValidationSnapshotIdentity(snapshotRow, snapshotRow);
+          decodeValidationSnapshotIdentity(snapshotRow.envelopeIdentity, snapshotRow);
         } catch (cause) {
           return failure('VALIDATION_INFRASTRUCTURE_FAILED', cause);
         }

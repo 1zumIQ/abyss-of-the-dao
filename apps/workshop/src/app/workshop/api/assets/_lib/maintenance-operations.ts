@@ -22,7 +22,7 @@ WorkshopImageAssetMaintenanceOperations {
     privateStore: blobPlatform.privateStore,
     environment: blobPlatform.environment,
     runTransaction: createWorkshopTransactionRunner(process.env),
-    deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, process.env),
+    deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox([outboxId], process.env),
   });
   return operations;
 }

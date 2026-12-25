@@ -1,5 +1,5 @@
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
-import type { CanonicalJsonTexts } from '@daoyuan/schema/canonical-json';
+import { CanonicalJsonTexts } from '@daoyuan/schema/canonical-json';
 import 'server-only';
 
 import {
@@ -13,6 +13,8 @@ export type FrozenWorkshopValidationCatalog = Readonly<{
   envelope: ReturnType<typeof trustedCatalogSnapshotCodec.encode>;
   catalogHash: string;
   canonicalBytes: number;
+  /** Canonical texts of the envelope's recorded parts, for writers that embed the envelope. */
+  texts: CanonicalJsonTexts;
 }>;
 
 export type WorkshopValidationCatalogPort<Transaction> = Readonly<{
@@ -31,19 +33,19 @@ export type WorkshopValidationCatalogPort<Transaction> = Readonly<{
 }>;
 
 /**
- * Freezes current catalog data with its identity. `known` holds the canonical
- * texts of frozen parts kept from an earlier catalog; every other part is
- * serialized here.
+ * Freezes current catalog data with its identity. `texts` holds the canonical
+ * texts of parts recorded before; every other part is serialized here.
  */
 export function freezeWorkshopValidationCatalog(
   data: TrustedCatalogSnapshotDataV2,
-  known?: CanonicalJsonTexts,
+  texts: CanonicalJsonTexts = new CanonicalJsonTexts(),
 ): FrozenWorkshopValidationCatalog {
-  const envelope = { schemaVersion: trustedCatalogSnapshotCodec.schemaVersion, data };
-  const encoded = canonicalJsonIdentity(envelope, known);
-  return deepFreeze({
+  const envelope = deepFreeze({ schemaVersion: trustedCatalogSnapshotCodec.schemaVersion, data });
+  const encoded = canonicalJsonIdentity(envelope, texts);
+  return Object.freeze({
     envelope,
     catalogHash: encoded.sha256,
     canonicalBytes: encoded.payloadBytes,
+    texts,
   });
 }

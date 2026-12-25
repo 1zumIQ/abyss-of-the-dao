@@ -2,7 +2,7 @@ import 'server-only';
 
 import * as Effect from 'effect/Effect';
 
-import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
@@ -14,7 +14,7 @@ import {
 } from './messages';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopCleanupOutbox } from '@daoyuan/database/workshop/schema';
-import { and, asc, eq, notInArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, notInArray } from 'drizzle-orm';
 
 export type WorkshopCleanupOutboxRow = typeof workshopCleanupOutbox.$inferSelect;
 
@@ -97,16 +97,13 @@ export const schedulePublicationCleanup = messages.publication_cleanup.schedule;
 /** One wake-up per deleted package; its report ledger rows hold the work. */
 export const scheduleScriptReviewReportCleanup = messages.script_review_report_cleanup.schedule;
 
+/** The still-pending rows among these IDs; an ID another handoff completed has none. */
 export function readWorkshopCleanupOutbox(
   transaction: WorkshopDatabaseTransaction,
-  outboxId: string,
-): Promise<WorkshopCleanupOutboxRow | null> {
-  return runPromise(Effect.map(
-    portStep(() => transaction.select().from(workshopCleanupOutbox).where(
-      eq(workshopCleanupOutbox.outboxId, outboxId),
-    ).limit(1)),
-    ([row]) => row ?? null,
-  ));
+  outboxIds: readonly string[],
+): Promise<readonly WorkshopCleanupOutboxRow[]> {
+  return transaction.select().from(workshopCleanupOutbox)
+    .where(inArray(workshopCleanupOutbox.outboxId, [...outboxIds]));
 }
 
 /** Excludes rows that failed earlier in the same reconciliation, so later rows are reached. */
@@ -129,12 +126,9 @@ export function readWorkshopCleanupOutboxPage(
 
 export function deleteWorkshopCleanupOutbox(
   transaction: WorkshopDatabaseTransaction,
-  outboxId: string,
-): Promise<boolean> {
-  return runPromise(Effect.map(
-    portStep(() => transaction.delete(workshopCleanupOutbox).where(
-      eq(workshopCleanupOutbox.outboxId, outboxId),
-    ).returning({ outboxId: workshopCleanupOutbox.outboxId })),
-    ([deleted]) => deleted !== undefined,
-  ));
+  outboxIds: readonly string[],
+): Promise<void> {
+  return runPromise(Effect.asVoid(awaitPort(
+    transaction.delete(workshopCleanupOutbox).where(inArray(workshopCleanupOutbox.outboxId, [...outboxIds])),
+  )));
 }

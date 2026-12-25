@@ -30,7 +30,7 @@ export const workshopAssetNormalizeUploadHandler =
       blobPlatform: createWorkshopBlobPlatform(),
       normalizeImage: normalizeWorkshopImage,
       runTransaction: createWorkshopTransactionRunner(process.env),
-      deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, process.env),
+      deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox([outboxId], process.env),
       runStage: (stage, operation) => withFailurePhase(operation, stage),
     }),
     environment: process.env,

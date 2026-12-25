@@ -27,9 +27,8 @@ import {
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import { createDrizzleWorkshopValidationPersistence } from '@daoyuan/validation/server/drizzle-persistence';
-import { encodeValidationSnapshot } from '@daoyuan/validation/server/canonical';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
-import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
+import { createStaticWorkshopValidationCatalogPort, encodeValidationSnapshotFixture } from '@daoyuan/validation/testing/static-catalog';
 import { createWorkshopValidationService } from '@daoyuan/validation/server/service';
 import { drizzleDraftAdmission } from '@daoyuan/editor/authoring/server/drizzle-draft-admission';
 
@@ -85,7 +84,7 @@ async function seedFixture() {
     packageType: 'dlc' as const,
     packageId: 'dlc:daoyuan.snow',
   };
-  const encodedSnapshot = encodeValidationSnapshot(snapshot);
+  const encodedSnapshot = encodeValidationSnapshotFixture(snapshot);
   assert(encodedSnapshot.payloadBytes <= WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES);
 
   await testDatabase.database.query(`

@@ -83,7 +83,7 @@ export type ScriptReviewAnalysisReader<Transaction> = Readonly<{
 export function createScriptReviewAnalysisReader<Transaction>(options: Readonly<{
   attempts: Pick<
     ScriptReviewAttemptPersistence<Transaction>,
-    'listSubmissionAttempts' | 'readSubmissionScriptEntryIds' | 'readSubmissionScriptNames'
+    'listSubmissionAttempts' | 'readSubmissionScriptLabels'
   >;
   evidence: Pick<ScriptReviewDecisionEvidencePersistence<Transaction>, 'readSubmissionDecisionEvidence'>;
   /** Observes a part of the analysis that could not be read or verified; the view shows it unavailable. */
@@ -115,21 +115,21 @@ export function createScriptReviewAnalysisReader<Transaction>(options: Readonly<
     const decisionRecord = recorded?.value ?? null;
     if (listed === null || recorded === null) return { kind: 'unavailable', submissionId, decisionRecord };
     const latest = listed.value.at(-1) ?? null;
+    const readLabels = portStep(() => options.attempts.readSubmissionScriptLabels(
+      transaction,
+      { submissionId, expectedSnapshotHash: snapshotHash },
+    ));
     if (latest === null) {
-      const scripts = known(yield* portStep(() => options.attempts.readSubmissionScriptEntryIds(
-        transaction,
-        { submissionId, expectedSnapshotHash: snapshotHash },
-      )), { part: 'script_entries', submissionId });
+      const scripts = known(yield* readLabels, { part: 'script_entries', submissionId });
       if (scripts === null) return { kind: 'unavailable', submissionId, decisionRecord };
       if (scripts.value.length === 0) return { kind: 'not_applicable' };
     }
     let scriptNames: Readonly<Record<string, string>> = {};
     if (latest !== null && latest.report !== null) {
       // Names only label the report; without them it identifies scripts by entry ID.
-      scriptNames = known(yield* portStep(() => options.attempts.readSubmissionScriptNames(
-        transaction,
-        { submissionId, expectedSnapshotHash: snapshotHash },
-      )), { part: 'script_names', submissionId, attemptId: latest.attemptId })?.value ?? {};
+      const labels = known(yield* readLabels, { part: 'script_names', submissionId, attemptId: latest.attemptId });
+      scriptNames = Object.fromEntries((labels?.value ?? [])
+        .flatMap(({ entryId, name }) => name === null ? [] : [[entryId, name]]));
     }
     return {
       kind: 'available',

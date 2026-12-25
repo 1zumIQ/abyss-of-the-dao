@@ -4,6 +4,7 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import {
   scriptReviewAnalysisViewCodec,
   type ScriptReviewAvailableAnalysisView,
+  type ScriptReviewScriptLabel,
 } from '@daoyuan/script-review/domain/analysis-view';
 import type { ScriptReviewDecisionRecord } from '@daoyuan/script-review/domain/decision-evidence';
 import {
@@ -20,6 +21,7 @@ import { mintScriptReviewViewToken } from './view-token';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 const { attemptId, submissionId, snapshotHash, badgeEntryId: scriptEntryId } = scriptReviewReportFixtureIds;
+const replacementEntryId = 'entry_019b1022-8a8e-7a86-96e8-3d458ac36301';
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac36001';
 const adminProfileId = '019b1022-8a8e-7a86-96e8-3d458ac36201';
 const submission = Object.freeze({ submissionId, snapshotHash });
@@ -85,15 +87,17 @@ async function settledAttempt(
 
 function reader(history: Readonly<{
   attempts?: readonly ScriptReviewAttempt[] | 'data_integrity';
-  scripts?: readonly string[];
+  scripts?: readonly ScriptReviewScriptLabel[];
   record?: ScriptReviewDecisionRecord | null;
 }> = {}) {
   const onUnavailable = vi.fn();
   const analysis = createScriptReviewAnalysisReader<string>({
     attempts: {
       listSubmissionAttempts: async () => history.attempts === 'data_integrity' ? dataIntegrity : ok(history.attempts ?? []),
-      readSubmissionScriptEntryIds: async () => ok(history.scripts ?? [scriptEntryId]),
-      readSubmissionScriptNames: async () => ok({ [scriptEntryId]: 'Round counter' }),
+      readSubmissionScriptLabels: async () => ok(history.scripts ?? [
+        { entryId: scriptEntryId, name: 'Round counter' },
+        { entryId: replacementEntryId, name: null },
+      ]),
     },
     evidence: { readSubmissionDecisionEvidence: async () => ok(history.record ?? null) },
     onUnavailable,
