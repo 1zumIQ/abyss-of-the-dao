@@ -29,8 +29,10 @@ export type OgRendererOptions = Readonly<{
 /** Draws a card to one complete PNG. The bytes are whole or the step fails, so no caller sends half an image. */
 export function createOgRenderer({ ImageResponse, logo, loadFonts, loadPicture }: OgRendererOptions) {
   return Effect.fn('sharing.og.render')(function* (card: OgCard, locale: Locale) {
-    const fonts = yield* loadFonts();
-    const picture = 'picture' in card && card.picture ? yield* loadPicture(card.picture.src) : null;
+    const [fonts, picture] = yield* Effect.all([
+      loadFonts(),
+      'picture' in card && card.picture ? loadPicture(card.picture.src) : Effect.succeed(null),
+    ], { concurrency: 'unbounded' });
     return yield* portStep(() => (
       new ImageResponse(ogCardElement(card, locale, { logo, picture }), { ...SHARE_OG_IMAGE_SIZE, fonts: [...fonts] }).arrayBuffer()
     ));
