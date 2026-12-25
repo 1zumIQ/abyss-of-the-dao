@@ -109,26 +109,30 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
   const prepare = () => { painting?.prepare(camera.bound, pixelsOf(camera.boundSize)); };
   const isOpen = (id: string | null) => id !== null && people.has(id) && !chosen.has(id);
 
-  const point = (id: string | null) => {
+  const point = (id: string | null, bySign = false) => {
     // A still map is seldom painted anew, but it answers at once.
     if (names.point(id)) [settled, drawn] = [false, still ? null : drawn];
-    if (isOpen(id) !== open) {
-      open = !open;
+    const chooses = isOpen(id);
+    const answers = chooses || (bySign && id !== null && chosen.has(id));
+    if (answers !== open) {
+      open = answers;
       page.onOpen(open);
     }
     // A land has no picture of its own, so only its name answers.
-    pointed = open && id !== null && PAINTED.includes(id) ? id : null;
+    pointed = chooses && id !== null && PAINTED.includes(id) ? id : null;
   };
   /** What lies at a point of the stage: a mark or a name, a place in the picture, or the land around it as long as that has a name. */
-  const under = (at: Point, finger = false) => {
+  const under = (at: Point, finger = false): Parameters<Reports['onPress']> => {
+    const sign = names.under(at, finger);
+    if (sign !== null) return [sign, true];
     const spot = camera.groundAt(...at);
-    return names.under(at, finger) ?? paintedAt(spot, clock, camera.view.scale) ?? (names.far ? landAt(spot) : null);
+    return [paintedAt(spot, clock, camera.view.scale) ?? (names.far ? landAt(spot) : null), false];
   };
   const aim = (now: number) => {
     const { view } = camera;
     if (!mouse || (aimedIn !== null && ((view === aimedIn && still) || camera.flying || now - aimedAt < AIMS_EVERY_MS))) return;
     [aimedIn, aimedAt] = [view, now];
-    point(under(mouse));
+    point(...under(mouse));
   };
 
   openGraphics(canvas, life, (device, session) => {
@@ -273,6 +277,6 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
       mouse = null;
       point(id);
     },
-    press(at, finger) { page.onPress(under(at, finger)); },
+    press(at, finger) { page.onPress(...under(at, finger)); },
   };
 }

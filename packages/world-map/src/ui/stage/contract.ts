@@ -51,10 +51,10 @@ export type Reports = Readonly<{
   onSight(sight: Readonly<{ nearness: number; immortal: boolean; away: boolean }>): void;
   /** Where every mark and name lies. */
   onSpots(spots: ReadonlyMap<string, Spot>): void;
-  /** Whether a click where the mouse rests would choose something. */
+  /** Whether a click where the mouse rests would choose something, or let go of what is chosen by its mark or name. */
   onOpen(open: boolean): void;
-  /** What was pressed: a location, or ground that stands for nothing. */
-  onPress(id: string | null): void;
+  /** What was pressed: a location, by its mark or name or only where it is painted, or ground that stands for nothing. */
+  onPress(id: string | null, bySign: boolean): void;
 }>;
 
 /** The calls of an interface as messages, for the two sides may live on different threads. */

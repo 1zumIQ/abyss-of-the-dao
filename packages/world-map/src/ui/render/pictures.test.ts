@@ -14,6 +14,7 @@ describe('createPictures', () => {
   /** The textures on the graphics card. */
   const held = new Set<object>();
   const requests: string[] = [];
+  const decoders: Decoder[] = [];
   let answers: (url: string, signal: AbortSignal) => Promise<unknown>;
   /** Pixels along a side of every picture that comes, unless it is asked for smaller. */
   let side = 8;
@@ -23,6 +24,10 @@ describe('createPictures', () => {
   /** Decodes as the worker beside the map does, which the tests have no thread for. */
   class Decoder extends EventTarget {
     private readonly asked = new Map<number, AbortController>();
+    constructor() {
+      super();
+      decoders.push(this);
+    }
     postMessage({ id, url, width = side }: Asked & { width?: number }) {
       if (url === undefined) {
         this.asked.get(id)?.abort();
@@ -53,6 +58,7 @@ describe('createPictures', () => {
     life.current = createLifetime(liveRunner);
     held.clear();
     requests.length = 0;
+    decoders.length = 0;
     answers = () => Promise.resolve();
     side = 8;
     ready = true;
@@ -105,6 +111,22 @@ describe('createPictures', () => {
     shelf.want([picture('a')], 1000);
     shelf.want([picture('a')], 6000);
     await vi.waitFor(() => { expect(requests).toEqual(['a', 'a']); });
+  });
+
+  it('does without the pictures of a decoder that breaks, and asks another for them later', async () => {
+    answers = () => new Promise(() => {});
+    const shelf = pictures();
+    shelf.want([picture('a')], 0);
+    await vi.waitFor(() => { expect(requests).toEqual(['a']); });
+    decoders[0].dispatchEvent(new Event('error'));
+    await vi.waitFor(() => { expect(shelf.answered(picture('a'))).toBe(true); });
+    answers = () => Promise.resolve();
+    await vi.waitFor(() => {
+      shelf.want([picture('a')], 6000);
+      shelf.take(size, moment(6000), 10);
+      expect(shelf.show(picture('a'), 6000)).toBeDefined();
+    });
+    expect(decoders).toHaveLength(2);
   });
 
   it('takes a larger one once it is needed, which comes in the place of the smaller', async () => {

@@ -140,6 +140,12 @@ describe('WorldMap', () => {
       expect(onSelect).toHaveBeenLastCalledWith(null);
     });
 
+    it('lets go of the chosen place when its mark is clicked', async () => {
+      const { click, onSelect } = await open(['kunlun']);
+      click(-1000, -283);
+      expect(onSelect).toHaveBeenLastCalledWith(null);
+    });
+
     it('takes a press that has moved the map for no click, wherever it ends', async () => {
       const { press, click, onSelect } = await open();
       press([-940, -260], [-700, -260], [-940, -260]);
@@ -178,6 +184,14 @@ describe('WorldMap', () => {
       await waitFor(() => { expect(nameOf('太阳神宫')).toBeVisible(); });
       fireEvent.keyDown(stage, { key: 'ArrowRight' });
       await waitFor(() => { expect(nameOf('太阳神宫')).not.toBeVisible(); });
+    });
+
+    it('shows a hand on the mark of the chosen place, but not on its picture', async () => {
+      const { stage, point } = await open(['kunlun']);
+      fireEvent.pointerMove(stage, point(-1000, -283));
+      await waitFor(() => { expect(stage).toHaveStyle({ cursor: 'pointer' }); });
+      fireEvent.pointerMove(stage, point(-940, -260));
+      await waitFor(() => { expect(stage).not.toHaveStyle({ cursor: 'pointer' }); });
     });
 
     it('shows a hand where a click chooses', async () => {

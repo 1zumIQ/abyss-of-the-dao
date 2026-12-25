@@ -174,6 +174,7 @@ and it fades out towards ground without a tile of its level. No edge of a tile s
 **Pointing.** What lights up is what a click chooses, be it a mark, a name or the picture itself. `art/precincts.ts` holds
 the line around each place, and `stage/bounds.ts` says in which of them a spot lies. Any other spot stands for its land as
 long as the lands are named, and for nothing once the reader is closer: a click there lets go of the choice.
+So does a click on the mark or name of the chosen place, while one on its picture keeps it.
 `render/spotlight.ts` lets light fall on the place. It only lifts the colours that are there, swells from the mark and thins
 out into the ground around. **It has no outline and no edge on purpose**: the lines are not exact, and a place is to stay a
 part of its land.

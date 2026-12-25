@@ -113,12 +113,12 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
     else if (people.has(id)) onSelect(id);
     else scene.current?.point(id);
   };
-  /** The picture chooses as its buttons do, but keeps what is chosen; ground that stands for nothing lets go of it. */
-  const onPress = useEffectEvent((id: string | null) => {
+  /** Marks and names choose as their buttons do. The picture does too, but keeps what is chosen; ground that stands for nothing lets go of it. */
+  const onPress = useEffectEvent((...[id, bySign]: Parameters<Reports['onPress']>) => {
     if (id === null) {
       scene.current?.point(null);
       if (selected.size > 0) onSelect(null);
-    } else if (!selected.has(id)) choose(id);
+    } else if (bySign || !selected.has(id)) choose(id);
   });
   const onSight = useEffectEvent(({ nearness, immortal, away }: Parameters<Reports['onSight']>[0]) => {
     const host = stage.current?.parentElement;
@@ -135,7 +135,7 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
         stage.current?.setAttribute('data-ready', '');
         onMapReady();
       },
-      onPress: (id) => { onPress(id); }, onSight: (sight) => { onSight(sight); },
+      onPress: (...press) => { onPress(...press); }, onSight: (sight) => { onSight(sight); },
     });
     scene.current = made;
     return () => { made.close(); };

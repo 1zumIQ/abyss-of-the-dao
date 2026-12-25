@@ -26,12 +26,12 @@ describe('runMap', () => {
     }
   };
   let spots: ReadonlyMap<string, Spot> = new Map();
-  const heard = { opened: [] as boolean[], pressed: [] as (string | null)[] };
+  const heard = { opened: [] as boolean[], pressed: [] as Parameters<Reports['onPress']>[] };
 
   function begin(still = false): Orders {
     const page: Reports = {
       onReady() {}, onStill() {}, onBare() {}, onSight() {},
-      onSpots: (all) => { spots = all; }, onOpen: (open) => { heard.opened.push(open); }, onPress: (id) => { heard.pressed.push(id); },
+      onSpots: (all) => { spots = all; }, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); },
     };
     const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still }, page, life.current);
     map.arrange({ size, overlays: { mini: false, tools: [], tale: null }, labels, course: null });
@@ -75,7 +75,7 @@ describe('runMap', () => {
     const map = begin();
     const [x, y] = spotOf(id);
     map.press([x, y - beside], beside > 0);
-    expect(heard.pressed).toEqual([id]);
+    expect(heard.pressed).toEqual([[id, true]]);
   });
 
   it('brings a location that it was sent to into the middle', () => {
