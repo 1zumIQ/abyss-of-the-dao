@@ -12,6 +12,7 @@ import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ReactNode } from 'react';
 import {
   afterEach,
+  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -119,6 +120,9 @@ const cardName = () => screen.getByRole('status', { name: 'Card name', hidden: t
 const authRevision = () => screen.getByRole('status', { name: 'Auth revision', hidden: true });
 
 describe('Workshop root layout lifecycle', () => {
+  // Settings load this chunk on first open; its first transform can outlast a query's timeout.
+  beforeAll(() => import('@daoyuan/workshop-client/shell/WorkshopAccountSettingsDialog'));
+
   beforeEach(() => {
     vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'true');
     window.history.replaceState(null, '', '/workshop/configurations');

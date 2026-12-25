@@ -163,7 +163,7 @@ describe('ResourceEntryFields', () => {
       scriptName: 'Exported', findRegex: 'rain', placement: [2], replaceString: 'x'.repeat(6 * 1024 * 1024 + extra),
     }));
     expect(props.replace).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', {
+    await user.click(await screen.findByRole('button', {
       name: tUi('viewFeedback', { label: t('resourceentry.replaceResource'), tone: tUi('error') }),
     }));
     expect(screen.getByRole('dialog')).toHaveTextContent(extra ? /JSON string.*6 MiB/u : /6 MiB.*metadata/u);
@@ -177,7 +177,7 @@ describe('ResourceEntryFields', () => {
       jsonFile({ entries: { 1: { uid: 1, key: ['snow'], content: 'Snow', comment: 'Lore' } } }),
     );
     expect(props.replace).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', {
+    await user.click(await screen.findByRole('button', {
       name: tUi('viewFeedback', { label: t('resourceentry.replaceResource'), tone: tUi('error') }),
     }));
     expect(screen.getByRole('dialog')).toHaveTextContent(t('resourceentry.replaceNeedsOneEntry'));
