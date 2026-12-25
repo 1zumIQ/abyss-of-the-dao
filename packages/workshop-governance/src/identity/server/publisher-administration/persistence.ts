@@ -26,10 +26,13 @@ export type WorkshopPublisherRoleMutationRecord = Readonly<WorkshopPublisherRole
   createOccurredAt: () => Date;
 }>;
 
+/**
+ * The service checks a reader's capability on the actor of the same snapshot. The mutations re-read
+ * and check the actor under their own locks.
+ */
 export interface WorkshopPublisherAdministrationPersistence<Transaction> {
   listPublishers(
     transaction: Transaction,
-    actorProfileId: string,
     query: ListWorkshopPublishersQueryV1,
   ): Promise<WorkshopPublisherListReadModelV1>;
   getPublisher(
@@ -39,19 +42,16 @@ export interface WorkshopPublisherAdministrationPersistence<Transaction> {
   ): Promise<WorkshopPublisherDetailReadModelV1 | null>;
   listWorks(
     transaction: Transaction,
-    actorProfileId: string,
     publisherId: string,
     query: ListWorkshopPublisherWorksQueryV1,
   ): Promise<WorkshopPublisherWorksReadModelV1 | null>;
   listPunishments(
     transaction: Transaction,
-    actorProfileId: string,
     publisherId: string,
     query: ListWorkshopAdminHistoryQueryV1,
   ): Promise<WorkshopPublisherPunishmentHistoryReadModelV1 | null>;
   listRoleHistory(
     transaction: Transaction,
-    actorProfileId: string,
     publisherId: string,
     query: ListWorkshopAdminHistoryQueryV1,
   ): Promise<WorkshopPublisherRoleHistoryReadModelV1 | null>;

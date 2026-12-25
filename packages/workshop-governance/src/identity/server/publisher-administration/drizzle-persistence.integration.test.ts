@@ -3,11 +3,16 @@ import {
   WORKSHOP_PUBLISHER_STATUS_AUDIT_EVENT_TYPE,
   WorkshopIdentityError,
   WorkshopPublisherAdministrationError,
+  listWorkshopAdminHistoryQuerySchemaV1,
+  listWorkshopPublisherWorksQuerySchemaV1,
+  listWorkshopPublishersQuerySchemaV1,
   workshopPublisherAdministrationAuditCodec,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
 import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
+import type * as z from 'zod';
+import { WORKSHOP_READ_SNAPSHOT, type WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   withReplicaFixtureWrites,
 } from '@daoyuan/database/testing/workshop/pglite';
@@ -44,6 +49,25 @@ const adminActor: WorkshopActor = {
   status: 'active',
   roles: ['admin'],
 };
+
+/** Runs a read as the handler does: in the read-only snapshot that also read its actor. */
+function readSnapshot<Result>(
+  execute: WorkshopPGliteTestDatabase['execute'],
+  read: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
+): Promise<Result> {
+  return execute((db) => db.transaction(read, WORKSHOP_READ_SNAPSHOT));
+}
+
+/** Complete queries, as the HTTP adapter parses them. */
+const publishersQuery = (input: z.input<typeof listWorkshopPublishersQuerySchemaV1> = {}) => (
+  listWorkshopPublishersQuerySchemaV1.parse(input)
+);
+const historyQuery = (input: z.input<typeof listWorkshopAdminHistoryQuerySchemaV1> = {}) => (
+  listWorkshopAdminHistoryQuerySchemaV1.parse(input)
+);
+const worksQuery = (input: z.input<typeof listWorkshopPublisherWorksQuerySchemaV1> = {}) => (
+  listWorkshopPublisherWorksQuerySchemaV1.parse(input)
+);
 
 type Harness = Readonly<{
   database: PGlite;
@@ -282,8 +306,8 @@ describe('Drizzle Workshop publisher administration', () => {
     ));
     expect(replayedStatusResult).toEqual(firstStatusResult);
 
-    const detail = await execute((db) => db.transaction(
-      (transaction) => service.getPublisher(adminActor, transaction, targetPublisherId),
+    const detail = await readSnapshot(execute, (transaction) => (
+      service.getPublisher(adminActor, transaction, targetPublisherId)
     ));
     expect(detail).toMatchObject({
       securityRevision: 2,
@@ -294,21 +318,16 @@ describe('Drizzle Workshop publisher administration', () => {
     expect(JSON.stringify(detail)).not.toContain('discordSubjectKey');
     expect(JSON.stringify(detail)).not.toContain(targetProfileId);
 
-    const selfDetail = await execute((db) => db.transaction(
-      (transaction) => service.getPublisher(adminActor, transaction, adminPublisherId),
+    const selfDetail = await readSnapshot(execute, (transaction) => (
+      service.getPublisher(adminActor, transaction, adminPublisherId)
     ));
     expect(selfDetail).toMatchObject({
       publisherId: adminPublisherId,
       viewerIsTarget: true,
     });
 
-    const punishments = await execute((db) => db.transaction(
-      (transaction) => service.listPunishments(
-        adminActor,
-        transaction,
-        targetPublisherId,
-        {},
-      ),
+    const punishments = await readSnapshot(execute, (transaction) => (
+      service.listPunishments(adminActor, transaction, targetPublisherId, historyQuery())
     ));
     expect(punishments.items).toEqual([expect.objectContaining({
       actor: {
@@ -321,7 +340,6 @@ describe('Drizzle Workshop publisher administration', () => {
       reason: 'Repeated unsafe publication attempts',
     })]);
 
-    const staleAdminActor: WorkshopActor = { ...adminActor, status: 'active' };
     await expect(execute((db) => db.transaction(
       (transaction) => service.setStatus(adminActor, transaction, {
         schemaVersion: 1,
@@ -382,11 +400,26 @@ describe('Drizzle Workshop publisher administration', () => {
     ))).rejects.toMatchObject({
       code: 'PROFILE_BANNED',
     } satisfies Partial<WorkshopIdentityError>);
-    await expect(execute((db) => db.transaction(
-      (transaction) => service.listPublishers(staleAdminActor, transaction, {}),
-    ))).rejects.toMatchObject({
-      code: 'PROFILE_BANNED',
-    } satisfies Partial<WorkshopIdentityError>);
+  });
+
+  it.each([
+    { actor: 'a moderator', access: { roles: ['moderator'] }, code: 'FORBIDDEN' },
+    { actor: 'a publisher without a role', access: { roles: [] }, code: 'FORBIDDEN' },
+    { actor: 'a banned administrator', access: { status: 'banned' }, code: 'PROFILE_BANNED' },
+  ] satisfies { actor: string; access: Partial<WorkshopActor>; code: string }[])('refuses every read to $actor', async ({ access, code }) => {
+    const { execute, service } = await createHarness();
+    const reader: WorkshopActor = { ...adminActor, ...access };
+    const reads: ((transaction: WorkshopDatabaseTransaction) => Promise<unknown>)[] = [
+      (transaction) => service.listPublishers(reader, transaction, publishersQuery()),
+      (transaction) => service.getPublisher(reader, transaction, targetPublisherId),
+      (transaction) => service.listPunishments(reader, transaction, targetPublisherId, historyQuery()),
+      (transaction) => service.listWorks(reader, transaction, targetPublisherId, worksQuery()),
+      (transaction) => service.listRoleHistory(reader, transaction, targetPublisherId, historyQuery()),
+    ];
+
+    for (const read of reads) {
+      await expect(readSnapshot(execute, read)).rejects.toMatchObject({ code });
+    }
   });
 
   it('preserves the last active admin across role revocation and status changes', async () => {
@@ -553,23 +586,13 @@ describe('Drizzle Workshop publisher administration', () => {
       JSON.stringify(details(fourthMutationId)),
     ]);
 
-    const firstPage = await execute((db) => db.transaction(
-      (transaction) => service.listPunishments(
-        adminActor,
-        transaction,
-        targetPublisherId,
-        { limit: 1 },
-      ),
+    const firstPage = await readSnapshot(execute, (transaction) => (
+      service.listPunishments(adminActor, transaction, targetPublisherId, historyQuery({ limit: 1 }))
     ));
     expect(firstPage.items).toHaveLength(1);
     expect(firstPage.nextCursor).not.toBeNull();
-    const secondPage = await execute((db) => db.transaction(
-      (transaction) => service.listPunishments(
-        adminActor,
-        transaction,
-        targetPublisherId,
-        { limit: 1, cursor: firstPage.nextCursor },
-      ),
+    const secondPage = await readSnapshot(execute, (transaction) => (
+      service.listPunishments(adminActor, transaction, targetPublisherId, historyQuery({ limit: 1, cursor: firstPage.nextCursor }))
     ));
     expect(new Set([
       firstPage.items[0]!.eventId,
@@ -602,13 +625,8 @@ describe('Drizzle Workshop publisher administration', () => {
       JSON.stringify(mismatched),
     ]);
 
-    await expect(execute((db) => db.transaction(
-      (transaction) => service.listRoleHistory(
-        adminActor,
-        transaction,
-        targetPublisherId,
-        {},
-      ),
+    await expect(readSnapshot(execute, (transaction) => (
+      service.listRoleHistory(adminActor, transaction, targetPublisherId, historyQuery())
     ))).rejects.toMatchObject({
       code: 'ADMIN_DATA_INTEGRITY_FAILED',
     } satisfies Partial<WorkshopPublisherAdministrationError>);
@@ -621,13 +639,8 @@ describe('Drizzle Workshop publisher administration', () => {
     );
     await bootstrap.bootstrapAdmin({ targetPublisherId: adminPublisherId });
 
-    await expect(execute((db) => db.transaction(
-      (transaction) => service.listRoleHistory(
-        adminActor,
-        transaction,
-        adminPublisherId,
-        {},
-      ),
+    await expect(readSnapshot(execute, (transaction) => (
+      service.listRoleHistory(adminActor, transaction, adminPublisherId, historyQuery())
     ))).resolves.toMatchObject({
       publisherId: adminPublisherId,
       currentRoles: ['admin'],
@@ -655,11 +668,8 @@ describe('Drizzle Workshop publisher administration', () => {
         },
       }),
     ));
-    const list = await execute((db) => db.transaction(
-      (transaction) => service.listPublishers(adminActor, transaction, {
-        role: 'moderator',
-        limit: 10,
-      }),
+    const list = await readSnapshot(execute, (transaction) => (
+      service.listPublishers(adminActor, transaction, publishersQuery({ role: 'moderator', limit: 10 }))
     ));
     expect(list.items).toHaveLength(1);
     expect(list.items[0]).toMatchObject({
@@ -669,13 +679,8 @@ describe('Drizzle Workshop publisher administration', () => {
       roles: ['moderator'],
       releaseCount: 0,
     });
-    const roleHistory = await execute((db) => db.transaction(
-      (transaction) => service.listRoleHistory(
-        adminActor,
-        transaction,
-        targetPublisherId,
-        {},
-      ),
+    const roleHistory = await readSnapshot(execute, (transaction) => (
+      service.listRoleHistory(adminActor, transaction, targetPublisherId, historyQuery())
     ));
     expect(roleHistory).toMatchObject({
       publisherId: targetPublisherId,
@@ -705,8 +710,8 @@ describe('Drizzle Workshop publisher administration', () => {
       set last_known_display_name = 'Snow Studio', public_display_name = 'Snow Studio'
       where profile_id = $1
     `, [targetProfileId]));
-    const search = async (text: string) => (await execute((db) => db.transaction(
-      (transaction) => service.listPublishers(adminActor, transaction, { search: text }),
+    const search = async (text: string) => (await readSnapshot(execute, (transaction) => (
+      service.listPublishers(adminActor, transaction, publishersQuery({ search: text }))
     ))).items.map((publisher) => publisher.publisherId);
     expect(await search('snow studio')).toEqual([targetPublisherId]);
     expect(await search('TARGET-')).toEqual([targetPublisherId]);
@@ -729,8 +734,8 @@ describe('Drizzle Workshop publisher administration', () => {
       publishedAt: '2026-07-19T03:00:00.000Z',
     });
 
-    const works = await execute((db) => db.transaction(
-      (transaction) => service.listWorks(adminActor, transaction, targetPublisherId, {}),
+    const works = await readSnapshot(execute, (transaction) => (
+      service.listWorks(adminActor, transaction, targetPublisherId, worksQuery())
     ));
     expect(works).toEqual({
       publisherId: targetPublisherId,
@@ -748,8 +753,8 @@ describe('Drizzle Workshop publisher administration', () => {
       }],
       nextCursor: null,
     });
-    await expect(execute((db) => db.transaction(
-      (transaction) => service.listWorks(adminActor, transaction, adminPublisherId, {}),
+    await expect(readSnapshot(execute, (transaction) => (
+      service.listWorks(adminActor, transaction, adminPublisherId, worksQuery())
     ))).resolves.toMatchObject({ items: [], nextCursor: null });
   });
 
@@ -778,19 +783,16 @@ describe('Drizzle Workshop publisher administration', () => {
       summary: 'Second work',
     });
 
-    const first = await execute((db) => db.transaction(
-      (transaction) => service.listWorks(adminActor, transaction, targetPublisherId, { limit: 1 }),
+    const first = await readSnapshot(execute, (transaction) => (
+      service.listWorks(adminActor, transaction, targetPublisherId, worksQuery({ limit: 1 }))
     ));
     expect(first.items.map((work) => work.title)).toEqual(['第二部作品']);
     expect(first.nextCursor).toEqual({
       lastPublishedAt: '2026-07-19T05:00:00.000Z',
       packageId: `mod:${targetPublisherId}.second_work`,
     });
-    const second = await execute((db) => db.transaction(
-      (transaction) => service.listWorks(adminActor, transaction, targetPublisherId, {
-        cursor: first.nextCursor,
-        limit: 1,
-      }),
+    const second = await readSnapshot(execute, (transaction) => (
+      service.listWorks(adminActor, transaction, targetPublisherId, worksQuery({ cursor: first.nextCursor, limit: 1 }))
     ));
     expect(second.items.map((work) => work.title)).toEqual(['Release history']);
     expect(second.nextCursor).toBeNull();
