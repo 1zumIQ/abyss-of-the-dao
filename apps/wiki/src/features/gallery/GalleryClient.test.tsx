@@ -26,6 +26,8 @@ import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { messages as galleryClientMessages } from './gallery-client-messages';
 import { messages as galleryComponentMessages } from './components/messages';
 import { uiMessages } from '@daoyuan/ui/messages';
+// The gallery loads the map when it opens. Loaded here, no test waits for that against its clock.
+import '@daoyuan/world-map/ui';
 import { messages as worldMapMessages } from '@daoyuan/world-map/ui/messages';
 import { startQueryStateNavigation } from '@/tooling/testing/query-state-navigation';
 
