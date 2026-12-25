@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
-import { DraftMutationRequestError } from '../../failures';
+import { DraftMutationRequestError, WorkshopAuthoringApiError } from '../../failures';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
@@ -36,6 +36,7 @@ import { AutosaveStatus } from '../AutosaveStatus';
 import { entryOrderGroupTitle, entryTypeLabel } from './kinds/presentation';
 import { EntryWorkspace } from './EntryWorkspace';
 import { EntryEditor } from './EntryEditor';
+import { entryListLabel } from './entry-collection';
 import { TooltipProvider } from '@daoyuan/ui/tooltip';
 import { messages as assetMessages } from '../assets/messages';
 import { messages } from './messages';
@@ -80,6 +81,8 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock('../../api/entries', () => api);
+// Counts row renders: every row reads its label.
+vi.mock('./entry-collection', { spy: true });
 vi.mock('../../api/relations', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../api/relations')>(),
   getRelationsSection: api.getRelationsSection,
@@ -1346,6 +1349,33 @@ describe('EntryWorkspace ordering coordination', () => {
     expect(api.reorderEntries).toHaveBeenCalledWith(expectedMoveAOrder);
     expect(await screen.findByRole('article', { name: 'New' })).toBeInTheDocument();
     expect(displayedEntryLabels()).toEqual(['B', 'A', 'C', 'New']);
+  });
+
+  it('creates the entry on Enter, and keeps the popover and the name when that fails', async () => {
+    const user = userEvent.setup();
+    api.createEntry.mockRejectedValueOnce(new WorkshopAuthoringApiError(503, 'WORKSHOP_UNAVAILABLE', 'Unavailable'));
+    renderWorkspace();
+    const composer = openComposer();
+    const name = within(composer).getByRole('textbox', { name: new RegExp(`^${escapeRegExp(t('browser.name'))}`, 'u') });
+    await user.type(name, 'New{Enter}');
+
+    expect(await screen.findByRole('alert', { name: t('entryworkspace.entryActions'), hidden: true })).toBeInTheDocument();
+    expect(composer).toBeInTheDocument();
+    expect(name).toHaveValue('New');
+
+    await user.type(name, 'er{Enter}');
+    expect(await screen.findByRole('article', { name: 'New' })).toBeInTheDocument();
+    expect(api.createEntry).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'worldbook', label: 'Newer' }));
+    expect(composer).not.toBeInTheDocument();
+  });
+
+  it('renders no list row while a new entry is named', async () => {
+    renderWorkspace();
+    const name = openComposer().querySelector('textarea')!;
+    vi.mocked(entryListLabel).mockClear();
+    await userEvent.setup().type(name, 'Snow');
+    expect(name).toHaveValue('Snow');
+    expect(entryListLabel).not.toHaveBeenCalled();
   });
 
   it('flushes ordering before a replace import and unloads the replaced selection', async () => {
