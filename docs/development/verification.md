@@ -21,7 +21,7 @@ for repository-wide commands when configured.
 | UI in a package with capability browser suites | Add `pnpm test:e2e:capabilities` |
 | Character Creator source or its Scripts build | Add `pnpm test:e2e:character-creator` |
 | Workshop review, administration or shell UI | Add `pnpm test:e2e:workshop-composition` |
-| Wiki pages, modals or cross-zone routing | Free ports 3000–3004, then add `pnpm test:e2e:wiki-apps`. |
+| Wiki pages, modals or cross-zone routing | Free ports 3000–3005, then add `pnpm test:e2e:wiki-apps`. |
 | Tavern host transport | Add `pnpm test:e2e:tavern-transport` |
 | Game version data | The [game version maintenance guide](../operations/maintenance.md) |
 

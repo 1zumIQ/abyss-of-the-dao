@@ -34,7 +34,7 @@ Start Skill below performs this synchronization.
 
 Core runs a frozen, prefer-offline install and checks the pinned Node runtime.
 It writes missing local environment files as described under
-[full five-zone development](#full-five-zone-development). A shallow cloud
+[all-zone development](#all-zone-development). A shallow cloud
 checkout also needs full history for the Catalog Data build. Bootstrap tries
 to fetch it once per invocation while the checkout is shallow.
 It also downloads the [Git LFS files](../development/local-development.md#1-install-dependencies),
@@ -146,7 +146,7 @@ Create an environment, attach this repository and set:
   body if the environment form does not offer a file picker).
 - **HTTP Preview ports** when needed: `3000`, `3001`, `3002`, `3003` and `3004`.
 - **Environment variables**: the isolated Preview values under
-  [full five-zone development](#full-five-zone-development), as direct
+  [all-zone development](#all-zone-development), as direct
   variables, when the task runs remote-backed zones.
 
 Let Codex test the setup, save and **Publish** it. Start a new task, not an
@@ -196,7 +196,7 @@ credential in the task environment. Supply the team signing key through
 Allow the cache endpoint over HTTPS. Keep CI write credentials out of agent
 environments, snapshots and logs. Without credentials, use local caching.
 
-### Full five-zone development
+### All-zone development
 
 Wiki uses the development values in its `.env.example`, with isolated
 `DAOYUAN_AUTH_SESSION_SECRET`, `CONSUMER_SUBJECT_HMAC_SECRET`,
@@ -324,7 +324,7 @@ environment files, certificates or secret values.
    committed scripts and Skill; do not create a second agent-specific workflow.
 2. Enable package-manager access and add only the optional service hosts the
    task needs. The minimal smoke test needs no provider credential.
-3. For full five-zone development, provision the isolated Preview values listed
+3. For all-zone development, provision the isolated Preview values listed
    above. Never copy them into the repository or use Production for routine
    development and tests.
 4. Publish the Codex environment and start a **new** task, or select the Claude
@@ -358,7 +358,7 @@ pnpm services stop
 ```
 
 Then run the [checks by change](../development/verification.md#checks-by-change) and its full gate when required.
-Full five-zone startup additionally proves the isolated Preview configuration;
+All-zone startup additionally proves the isolated Preview configuration;
 a successful build or smoke test is not evidence that remote-backed Workshop
 development is ready.
 

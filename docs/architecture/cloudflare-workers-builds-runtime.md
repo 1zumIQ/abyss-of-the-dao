@@ -11,24 +11,27 @@
 | daoyuan-check-ip | main-cf | disabled; no Preview Worker |
 | daoyuan-notifications-preview | dev-cf | disabled |
 | daoyuan-notifications | main-cf | disabled |
+| daoyuan-og-preview | dev-cf | disabled |
+| daoyuan-og | main-cf | disabled |
 
-All seven projects are connected. `dev-cf` is the GitHub default branch and day-to-day integration trunk; task PRs target it and its matching builds update Preview. Production remains bound to `main-cf`: manually merge a `dev-cf` to `main-cf` release PR after explicit Production release authorization to trigger matching Production builds. GitHub's default branch and these deployment bindings are independent. Current provider API readback is required before changing them. Each project root is its own apps/wiki, apps/workshop, apps/check-ip, or apps/notification-worker workspace. Build uses pnpm cloudflare-builds:prepare; branch deployment uses cloudflare-builds:deploy; nonproduction Wiki/Workshop/Notification Worker uses cloudflare-builds:upload. The underlying root Turbo filter includes the selected app's real dependencies; app-source sharing is prohibited.
+The OG projects are connected after their [first hand deployment](./og-image-worker.md#deployment-order); the other seven are connected. `dev-cf` is the GitHub default branch and day-to-day integration trunk; task PRs target it and its matching builds update Preview. Production remains bound to `main-cf`: manually merge a `dev-cf` to `main-cf` release PR after explicit Production release authorization to trigger matching Production builds. GitHub's default branch and these deployment bindings are independent. Current provider API readback is required before changing them. Each project root is its own apps/wiki, apps/workshop, apps/check-ip, apps/notification-worker, or apps/og-worker workspace. Build uses pnpm cloudflare-builds:prepare; branch deployment uses cloudflare-builds:deploy; nonproduction Wiki/Workshop/Notification/OG Worker uses cloudflare-builds:upload. The underlying root Turbo filter includes the selected app's real dependencies; app-source sharing is prohibited.
 
 Preview Wrangler routes use example hosts in Git. Wiki replaces the host from
 `NEXT_PUBLIC_SITE_URL` and derives the Workshop object host by prepending
 `workshop-objects.`. Workshop uses `PUBLIC_SITE_ORIGIN`. The notification
-Preview trigger uses the private `DAOYUAN_PREVIEW_ORIGIN` build variable
-for its route and auth origin. The three values must identify the same
+and OG Preview triggers use the private `DAOYUAN_PREVIEW_ORIGIN` build variable
+for their routes, and the notification one for its auth origin. The three values must identify the same
 origin. Use the project build commands to render the routes before deployment.
 For manual bucket policy changes, substitute the configured Preview object
 host for the example in the public bucket cache rule.
 
-The notification Workers' prepare step runs the checks and a Wrangler dry run, and
+The notification and OG Workers' prepare step runs the checks and a Wrangler dry run, and
 Wrangler bundles again at deploy or upload. Builds need no session secret:
-`keep_vars` retains `DAOYUAN_AUTH_SESSION_SECRET` from the first hand deployment.
+`keep_vars` retains `DAOYUAN_AUTH_SESSION_SECRET`, or the OG Worker's Redis
+variables, from the first hand deployment.
 
-Each trigger watches its own `apps/wiki/*`, `apps/workshop/*`, `apps/check-ip/*` or
-`apps/notification-worker/*` path, one `<workspace>/*` rule for every
+Each trigger watches its own `apps/wiki/*`, `apps/workshop/*`, `apps/check-ip/*`,
+`apps/notification-worker/*` or `apps/og-worker/*` path, one `<workspace>/*` rule for every
 workspace the app depends on, directly or through another workspace (any
 dependency field, since a build installs and may build each with its own dev
 dependencies), and the following shared build inputs:

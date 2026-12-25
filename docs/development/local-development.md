@@ -50,12 +50,13 @@ covers build and tooling inputs only. Deployments do not inherit it.
 | Wiki and Scripts | Copy each app's `.env.example` to its own `.env.local`. |
 | Workshop | Use `.env.cloudflare.preview` for [Preview inputs](../../apps/workshop/.env.cloudflare.example) and [`.env.cloudflare.development`](../../apps/workshop/.env.cloudflare.development.example) for local origins. |
 | Notification Worker | Use Wiki's `.env.local` locally and [`.env.cloudflare.<target>`](../../apps/notification-worker/.env.cloudflare.example) for deployment. |
+| OG Worker | Use Wiki's `.env.local` locally and [`.env.cloudflare.<target>`](../../apps/og-worker/.env.cloudflare.example) for deployment. |
 
 Workshop and Scripts require their enable flags to be exactly `true`.
 Wiki requires valid upstream origins for local and historical rewrites.
 
 When a file is missing, development reads same-named environment variables for
-empty template entries. [Cloud setup](../operations/cloud-development.md#full-five-zone-development)
+empty template entries. [Cloud setup](../operations/cloud-development.md#all-zone-development)
 writes the files from those variables.
 
 ## 3. Start the services
@@ -68,8 +69,8 @@ pnpm start
 pnpm services status
 ```
 
-`pnpm start` launches all five zones in the background on ports 3000–3004 and
-checks readiness. A single zone still uses all five local origins, so requests
+`pnpm start` launches every zone in the background on ports 3000–3005 and
+checks readiness. A single zone still uses every local origin, so requests
 to a stopped zone will fail.
 
 | Task | Command |
@@ -88,7 +89,7 @@ to a stopped zone will fail.
 - The launcher shares `.wrangler/dev-registry` across zones. Override it with
   `CLOUDFLARE_DEV_REGISTRY_PATH`. Without a shared registry, `wrangler dev` and
   the Cloudflare Vite plugin register in different directories and Workshop
-  cannot find the Notification Worker.
+  cannot find the Notification Worker, nor the OG Worker its owners.
 - Turbo passes `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` and `SSL_CERT_FILE`
   through `globalPassThroughEnv`. Never commit proxy values or credentials.
 - Turbo also passes `PLAYWRIGHT_BROWSERS_PATH` so browser tasks find browsers
