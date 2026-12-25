@@ -225,6 +225,11 @@ describe('consumer Registry Index projections', () => {
           blurDataURL: 'data:image/webp;base64,AAAA',
         },
       });
+    // The package page shows the directory's cover: the latest available release's, not a newer yanked one's.
+    expect(query.getPackageCover(featuredPackageId)).toEqual(directory.items.find(({ packageId }) => packageId === featuredPackageId)?.thumbnail);
+    expect(query.getPackageCover('dlc:daoyuan.package_01')).toBeNull();
+    expect(query.getPackageCover(allYankedPackageId)).toBeNull();
+    expect(query.getPackageCover(withdrawnPackageId)).toBeNull();
   });
 
   it('bounds directory pages and exposes only the latest three available exact versions', async () => {
@@ -254,6 +259,42 @@ describe('consumer Registry Index projections', () => {
       publisherId: publisher?.publisherId ?? null,
       latestPublishedAt: latestRelease.publishedAt,
     })));
+  });
+
+  it.each([
+    { type: 'all', tag: null },
+    { type: 'dlc', tag: null },
+    { type: 'mod', tag: null },
+    { type: 'all', tag: 'story' },
+    { type: 'all', tag: 'visual' },
+  ] as const)('lists the $type packages of tag $tag at once as its pages do', async (scope) => {
+    const query = createPublicIndexQuery(indexFixture(), contentBaseUrl);
+    const paged = [];
+    for (let cursor: string | null = null, more = true; more; more = cursor !== null) {
+      const page = await query.getConsumerDirectoryPage(packageListQueryCodec.encode({ ...scope, query: null, cursor, limit: 30 }));
+      paged.push(...page.items);
+      cursor = page.nextCursor;
+    }
+
+    expect(query.getConsumerCollection(scope)).toEqual(paged);
+  });
+
+  it('lists a publisher\'s works at once as its page does, and refuses an unknown one', async () => {
+    const base = indexWireFixture();
+    const query = createPublicIndexQuery(decodeRegistryIndexWire({
+      ...base,
+      packages: base.packages.map((pkg) => (pkg.packageId !== allYankedPackageId || pkg.availability !== 'available' ? pkg : {
+        ...pkg, releases: [release(recordId(40), '1.0.0')],
+      })),
+    }), contentBaseUrl);
+    const { packages } = await query.getConsumerPublisherPage(publisherId, publisherPackageListQueryCodec.encode({
+      query: null, cursor: null, limit: 30,
+    }));
+
+    expect(packages.items.map(({ packageId }) => packageId)).toEqual([allYankedPackageId]);
+    expect(query.getConsumerCollection({ publisherId })).toEqual(packages.items);
+    expect(() => query.getConsumerCollection({ publisherId: `pub_v1_${'b'.repeat(32)}` }))
+      .toThrow(expect.objectContaining({ code: 'PUBLISHER_NOT_FOUND' }));
   });
 
   it('preserves case-insensitive Registry substring search through the shared provider', async () => {

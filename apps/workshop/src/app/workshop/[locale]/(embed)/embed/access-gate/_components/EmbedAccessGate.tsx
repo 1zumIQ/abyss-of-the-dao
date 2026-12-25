@@ -3,8 +3,6 @@ import { LockKeyhole } from 'lucide-react';
 import { EmbedStatus } from '@daoyuan/modal/embed/ui/status';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
-import { WORKSHOP_OPENING_PRESETS_EMBED_PATH } from '@daoyuan/content/workshop-identity';
-import { OpeningDirectoryBridge } from '@daoyuan/registry/ui/client/OpeningDirectoryBridge';
 
 import {
   AccessGateRefreshBridge,
@@ -38,13 +36,10 @@ export function EmbedAccessGate({
     safeReturnTo,
     'https://workshop.daoyuan.invalid',
   ).pathname;
-  const openingDirectory = canonicalPath === WORKSHOP_OPENING_PRESETS_EMBED_PATH;
   const content = state === 'unauthenticated'
     ? {
-        title: translateCopy(openingDirectory ? 'openingSignInTitle' : 'entrySignInTitle'),
-        description: openingDirectory
-          ? translateCopy('openingSignInDescription')
-          : translateCopy('entrySignInDescription'),
+        title: translateCopy('entrySignInTitle'),
+        description: translateCopy('entrySignInDescription'),
       }
     : state === 'denied'
       ? {
@@ -59,10 +54,9 @@ export function EmbedAccessGate({
   return (
     <WorkshopBrowserAuthProvider>
       <AccessGateRefreshBridge />
-      {openingDirectory && <OpeningDirectoryBridge accessError={state === 'denied' ? 'forbidden' : state} />}
       <EmbedStatus
         icon={<LockKeyhole strokeWidth={1.5} />}
-        presentation={openingDirectory ? 'page' : 'modal'}
+        presentation="modal"
         canonicalPath={canonicalPath}
         title={content.title}
         description={content.description}

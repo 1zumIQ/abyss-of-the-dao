@@ -57,7 +57,7 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
     routeKey: `publisher:${publisherId}?${JSON.stringify(registryQuery.query.data)}`,
   });
   const page = pinned.projection;
-  const collection = useDirectoryCollection(page?.packages ?? null, registryQuery);
+  const collection = useDirectoryCollection(page?.packages ?? null, useMemo(() => ({ publisherId }), [publisherId]));
   const items = useMemo(() => collection.items.filter((item) => (
     (query.type === 'all' || item.type === query.type)
     && (query.tag === null || item.latestRelease.tags.includes(query.tag))

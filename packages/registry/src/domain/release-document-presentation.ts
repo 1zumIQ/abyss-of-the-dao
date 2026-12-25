@@ -23,6 +23,11 @@ import {
 } from './bounded-release-relations';
 import { projectWorkshopModalAsset, type ReleaseImagesByUrl } from './modal-entry-presentation';
 import {
+  CONSUMER_RELEASE_ASSET_PAGE_ITEMS,
+  CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
+  CONSUMER_RELEASE_STYLE_PAGE_ITEMS,
+} from './release-content-pages';
+import {
   MAX_PUBLIC_RELEASE_ASSET_ITEMS,
   addReleaseEntryOrderIssues,
   publicReleaseAddedEntrySchema,
@@ -44,44 +49,44 @@ import type {
 
 import { createReadmePreview } from '@daoyuan/domain/readme-preview';
 
-export const CONSUMER_RELEASE_ENTRY_PAGE_ITEMS = 80;
-export const CONSUMER_RELEASE_ASSET_PAGE_ITEMS = 50;
-export const CONSUMER_RELEASE_STYLE_PAGE_ITEMS = 80;
 const CONSUMER_RELEASE_TEXT_PAGE_BYTES = 64 * 1024;
 
+/** Every string inside a preset value, at any depth; object keys are structure, not text. */
+function presetTexts(value: unknown): readonly string[] {
+  if (typeof value === 'string') return [value];
+  return typeof value === 'object' && value !== null ? Object.values(value).flatMap(presetTexts) : [];
+}
+
 /**
- * Search entry labels/keywords and opening preset text, excluding runtime
- * bodies and assets. A script matches by name only; its code, info and data
- * are bodies. A replacement has no name of its own: it matches by the owner
- * and entry IDs of its target, never by its patch.
+ * The lower-cased texts entry search reads: entry labels/keywords and opening
+ * preset text, excluding runtime bodies and assets. A script is found by name
+ * only; its code, info and data are bodies. A replacement has no name of its
+ * own: it is found by the owner and entry IDs of its target, never by its
+ * patch.
  */
-export function releaseDocumentMatchesEntryQuery(document: ReleaseDocumentWire, query: string): boolean {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return false;
-  const matches = (value: string) => value.toLowerCase().includes(needle);
-  for (const [, entry] of workshopAddedEntries(document.entries)) {
-    if (matches(workshopEntryLabel(entry))) return true;
-    if (isWorkshopEntityEntry(entry)) {
+export function releaseDocumentEntrySearchTexts(document: ReleaseDocumentWire): readonly string[] {
+  return [
+    ...workshopAddedEntries(document.entries).flatMap(([, entry]) => {
+      const label = workshopEntryLabel(entry);
+      if (!isWorkshopEntityEntry(entry)) return [label];
       const { worldbook } = entry.content;
-      if ([worldbook.comment, ...worldbook.keys, ...worldbook.secondary_keys].some(matches)) return true;
-    }
-  }
-  for (const [, { target }] of replacementEntries(document)) {
-    if (matches(target.packageId) || matches(target.entryId)) return true;
-  }
-  const matchesText = (value: unknown): boolean => {
-    if (typeof value === 'string') return matches(value);
-    return typeof value === 'object' && value !== null && Object.values(value).some(matchesText);
-  };
-  return Object.values(document.openingPresets).some((preset) => {
-    const { values } = preset;
-    const openingText = values.opening?.kind === 'fixed' ? values.opening.text : values.opening?.scene;
-    return matches(preset.displayName)
-      || matchesText(values.protagonist)
-      || matchesText(values.companions)
-      || ('companion' in values && matchesText(values.companion))
-      || matchesText(openingText);
-  });
+      return [label, worldbook.comment, ...worldbook.keys, ...worldbook.secondary_keys];
+    }),
+    ...replacementEntries(document).flatMap(([, { target }]) => [target.packageId, target.entryId]),
+    ...Object.values(document.openingPresets).flatMap(({ displayName, values }) => [
+      displayName,
+      ...presetTexts(values.protagonist),
+      ...presetTexts(values.companions),
+      ...('companion' in values ? presetTexts(values.companion) : []),
+      ...presetTexts(values.opening?.kind === 'fixed' ? values.opening.text : values.opening?.scene),
+    ]),
+  ].map((text) => text.toLowerCase());
+}
+
+/** Compares text by text, so a query never matches across two of them. */
+export function entrySearchTextsMatch(texts: readonly string[], query: string): boolean {
+  const needle = query.trim().toLowerCase();
+  return needle !== '' && texts.some((text) => text.includes(needle));
 }
 
 const utf8Encoder = new TextEncoder();
@@ -128,7 +133,7 @@ const consumerReleaseEntryItemSchemaV1 = z.discriminatedUnion('operation', [
   publicReleaseReplacementEntrySchema.extend({ label: workshopEntryLabelSchema }),
 ]);
 
-const projectedReleaseReadmeSchema = z.object({
+const consumerReleaseReadmeSchemaV1 = z.object({
   preview: publicReleaseReadmeSchemaV1.shape.preview,
   totalByteLength: z.number().int().nonnegative().safe(),
   truncated: z.boolean(),
@@ -156,19 +161,6 @@ const projectedReleaseReadmeSchema = z.object({
     path: ['truncated'],
     message: 'README preview bounds must match its source byte length',
   });
-});
-
-const consumerReleaseReadmeSchemaV1 = projectedReleaseReadmeSchema.superRefine((readme, context) => {
-  if (
-    readme.preview !== null
-    && createReadmePreview(readme.preview).previewTruncated
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['preview'],
-      message: 'README preview exceeds its parsed AST node limit',
-    });
-  }
 });
 
 const consumerReleaseEntriesSchemaV1 = z.object({
@@ -283,8 +275,6 @@ export const consumerReleaseContentSchemaV1 = z.object({
   openingPresets: z.array(consumerOpeningPresetSummarySchema).max(OPENING_PRESETS_PER_PACKAGE).optional(),
   relations: boundedReleaseRelationsSchemaV1,
 });
-
-const projectedReleaseContentSchema = consumerReleaseContentSchemaV1.extend({ readme: projectedReleaseReadmeSchema });
 
 const consumerPageOffsetSchemaV1 = z.number().int().nonnegative().safe();
 /** Client-session request schemas, re-exported across the content-domain boundary. */
@@ -826,7 +816,7 @@ export function projectConsumerReleaseContent(
   const readmePreview = createReadmePreview(document.readme);
   const styles = projectReleaseStyles(document, 0);
 
-  return projectedReleaseContentSchema.parse({
+  return consumerReleaseContentSchemaV1.parse({
     packageId,
     version,
     availability: release.availability,

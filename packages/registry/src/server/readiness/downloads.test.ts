@@ -34,17 +34,11 @@ const emptySnapshot = {
   index: { packages: [] },
 } as unknown as MaterializedRegistrySnapshot;
 
-const transaction = Object.freeze({ kind: 'transaction' });
 const databaseExecute = vi.fn(async () => undefined);
-const databaseTransaction = vi.fn(async (
-  operation: (value: typeof transaction) => Promise<unknown>,
-) => operation(transaction));
+const database = { execute: databaseExecute };
 const execute = vi.fn(async (
   operation: (database: never) => Promise<unknown>,
-) => operation({
-  execute: databaseExecute,
-  transaction: databaseTransaction,
-} as never)) as never;
+) => operation(database as never)) as never;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -57,12 +51,12 @@ beforeEach(() => {
 });
 
 describe('Registry download readiness', () => {
-  it('reads the representative Production private fact in one transaction', async () => {
+  it('reads the representative Production private fact with the probe connection', async () => {
     await expect(probeRepresentativePrivateArtifact(downloadableSnapshot, execute))
       .resolves.toBeUndefined();
 
     expect(dependencies.privateFact).toHaveBeenCalledExactlyOnceWith(
-      transaction,
+      database,
       { packageId, version, environment: 'production' },
     );
     expect(databaseExecute).not.toHaveBeenCalled();
@@ -73,7 +67,6 @@ describe('Registry download readiness', () => {
       .resolves.toBeUndefined();
 
     expect(dependencies.privateFact).not.toHaveBeenCalled();
-    expect(databaseTransaction).not.toHaveBeenCalled();
     expect(databaseExecute).toHaveBeenCalledOnce();
   });
 

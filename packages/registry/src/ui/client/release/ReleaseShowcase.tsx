@@ -3,6 +3,7 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 
+import dynamic from 'next/dynamic';
 import { useContext, useEffect, useId, useRef, useState } from 'react';
 
 import { workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
@@ -20,10 +21,12 @@ import {
 } from './use-release-document-controller';
 import { OpeningPresetsSection } from './OpeningPresetsSection';
 import { EntriesSection } from './EntriesSection';
-import { EntryModal } from './EntryModal';
 import { ReadmeSection } from './ReadmeSection';
-import { StyleModal } from './StyleModal';
 import { StylesSection } from './StylesSection';
+
+// The controller loads both before it shows a detail.
+const EntryModal = dynamic(() => import('./EntryModal').then((module) => module.EntryModal), { ssr: false });
+const StyleModal = dynamic(() => import('./StyleModal').then((module) => module.StyleModal), { ssr: false });
 
 const resolveNoEntryEmbed: ConsumerEntryEmbedResolver = () => null;
 function useNoEntryWikiEmbed(): ConsumerEntryEmbedResolver {

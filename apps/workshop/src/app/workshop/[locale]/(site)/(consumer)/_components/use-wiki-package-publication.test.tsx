@@ -1,9 +1,11 @@
 /** @vitest-environment jsdom */
 
-import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
-import { SWRConfig, useSWRConfig } from 'swr';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { Fragment, type ReactNode } from 'react';
+import useSWR, { SWRConfig, useSWRConfig } from 'swr';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EffectRunnerProvider } from '@daoyuan/effect-kit/react';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import { WORKSHOP_WIKI_VISIBILITY_PATH } from '@daoyuan/content/wiki-dataset/routes';
 import { translate } from '@daoyuan/i18n/core';
 
@@ -30,7 +32,7 @@ const release: WikiPackagePublication = {
 };
 
 function wrapper({ children }: Readonly<{ children: ReactNode }>) {
-  return <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>{children}</SWRConfig>;
+  return <SWRConfig value={{ provider: () => new Map() }}>{children}</SWRConfig>;
 }
 
 function published(value: WikiPackagePublication = release) {
@@ -47,7 +49,10 @@ function serveWiki(publication: Response | Promise<Response>, visibility = 204) 
   return request;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe('PackageWikiLink', () => {
   it('reveals the package link only after its publication is known', async () => {
@@ -88,6 +93,62 @@ describe('PackageWikiLink', () => {
     await act(async () => { render(<PackageWikiLink packageId={packageId} />, { wrapper }); });
     expect(request).not.toHaveBeenCalled();
     expect(screen.queryByRole('link')).toBeNull();
+  });
+});
+
+describe('Wiki reads of an open package page', () => {
+  const readsOf = (request: ReturnType<typeof serveWiki>, path: string) => (
+    request.mock.calls.filter(([requested]) => requested === path).length
+  );
+
+  it('asks again neither on focus nor for the next page within a minute', async () => {
+    const request = serveWiki(published());
+    const cache = new Map();
+    // A neighbouring read under SWR's own policy shows when a focus or a mount has been acted on.
+    const neighbour = vi.fn(async () => 'read');
+    const Neighbour = () => { useSWR('neighbour', neighbour); return null; };
+    const page = (route: string) => (
+      <SWRConfig value={{ provider: () => cache, dedupingInterval: 0, focusThrottleInterval: -1 }}>
+        <Fragment key={route}>
+          <PackageWikiLink packageId={packageId} />
+          <Neighbour />
+        </Fragment>
+      </SWRConfig>
+    );
+    const view = render(page('first'));
+    await screen.findByRole('link', { name: linkName });
+
+    fireEvent.focus(window);
+    await waitFor(() => expect(neighbour).toHaveBeenCalledTimes(2));
+    expect(request).toHaveBeenCalledTimes(2);
+
+    view.rerender(page('second'));
+    await waitFor(() => expect(neighbour).toHaveBeenCalledTimes(3));
+    expect(readsOf(request, WORKSHOP_WIKI_VISIBILITY_PATH)).toBe(1);
+  });
+
+  it('retries a failing publication read twice, then stops', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const clock = makeTestRunner();
+    const request = serveWiki(new Response(null, { status: 503 }));
+    render(
+      <EffectRunnerProvider runner={clock.runner}><PackageWikiLink packageId={packageId} /></EffectRunnerProvider>,
+      { wrapper },
+    );
+    await waitFor(() => expect(readsOf(request, publicationPath)).toBe(1));
+
+    for (const reads of [2, 3]) {
+      const wait = await clock.nextWakeUp();
+      await act(() => clock.advance(wait));
+      await waitFor(() => expect(readsOf(request, publicationPath)).toBe(reads));
+    }
+    // Lets the last answer be handled, which is when a further retry would be scheduled.
+    await act(() => clock.advance(0));
+    await act(() => clock.advance(3_600_000));
+
+    expect(readsOf(request, publicationPath)).toBe(3);
+    expect(clock.pendingSleeps()).toBe(0);
+    await clock.dispose();
   });
 });
 

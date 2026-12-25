@@ -10,21 +10,23 @@ import {
   WorkshopConsumerReleaseContentCancelledError,
   WorkshopConsumerReleaseContentError,
 } from '@daoyuan/registry/client';
-import {
-  CONSUMER_RELEASE_ASSET_PAGE_ITEMS,
-  type ConsumerReleaseAssetItemV1,
-  type ConsumerReleaseContentV1,
-  type ConsumerReleaseContentViewV1 as ReleaseContentView,
-  type ConsumerReleaseEntryDetailPageV1,
-  type ConsumerReleaseEntryPageV1,
-  type ConsumerReleaseReadmePageV1,
-  type ConsumerReleaseStyleDetailPageV1,
-  type ConsumerReleaseStylePageV1,
+import { CONSUMER_RELEASE_ASSET_PAGE_ITEMS } from '@daoyuan/registry/domain/release-content-pages';
+import type {
+  ConsumerReleaseAssetItemV1,
+  ConsumerReleaseContentV1,
+  ConsumerReleaseContentViewV1 as ReleaseContentView,
+  ConsumerReleaseEntryDetailPageV1,
+  ConsumerReleaseEntryPageV1,
+  ConsumerReleaseReadmePageV1,
+  ConsumerReleaseStyleDetailPageV1,
+  ConsumerReleaseStylePageV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
 import {
   useWorkshopConsumerRegistry,
 } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { importClientModule } from '@daoyuan/monitoring/client-module';
+import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
 import { releaseContentFailureDetails } from './release-content-failure';
@@ -35,6 +37,16 @@ type ReleaseDocumentLoadState =
   | Readonly<{ status: 'ready'; overview: ConsumerReleaseContentV1 }>;
 
 type ReleaseContentViewKind = ReleaseContentView['kind'];
+
+/**
+ * The dialog each detail opens in. Its code loads beside the detail, and the
+ * detail is shown once both arrived: code that cannot load fails this read in
+ * place instead of the page.
+ */
+const DETAIL_DIALOGS: Partial<Record<ReleaseContentViewKind, () => Promise<unknown>>> = {
+  'entry-detail': () => import('./EntryModal'),
+  'style-detail': () => import('./StyleModal'),
+};
 
 /** What a view read reports back: whether its page was shown, and when it ended in any way. */
 type ViewReadHandlers = Readonly<{
@@ -229,7 +241,17 @@ export function useReleaseDocumentController(
       }
       onSettled?.();
     });
-    read.await(portStep((signal) => releaseContent.query(packageId, version, view, { signal })).pipe(
+    const loadDialog = DETAIL_DIALOGS[expected];
+    const dialog = loadDialog === undefined ? Effect.void : importClientModule('registry_release_dialog', loadDialog).pipe(
+      Effect.tapError((error) => Effect.sync(() => {
+        reportWorkshopClientFailure(error, { subsystem: 'registry', operation: 'query_release_document' });
+      })),
+    );
+    read.await(Effect.all([
+      portStep((signal) => releaseContent.query(packageId, version, view, { signal })),
+      dialog,
+    ], { concurrency: 'unbounded' }).pipe(
+      Effect.map(([result]) => result),
       Effect.ensuring(finish),
     ), (outcome) => {
       // The read's fiber has ended: detach its lifetime from the load's, or

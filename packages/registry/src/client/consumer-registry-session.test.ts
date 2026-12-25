@@ -4,8 +4,10 @@ import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import * as publicIndexQuery from '@daoyuan/registry/domain/public-index-query';
 
-import { cardManifestDataSchemaV2 } from '@daoyuan/domain/card-manifest';
+import { cardManifestDataSchemaV1, cardManifestDataSchemaV2 } from '@daoyuan/domain/card-manifest';
+import { compactRegistryCardManifest } from '@daoyuan/domain/registry/card-manifest';
 import {
+  RegistryIndexSchemaVersion,
   decodeRegistryIndexWire,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
@@ -73,6 +75,21 @@ describe('WorkshopConsumerRegistrySession', () => {
     expect(console.error).toHaveBeenCalledExactlyOnceWith(expect.any(String), failure);
   });
 
+  it('reads its loaded Index at once, and refuses before one is loaded', async () => {
+    const session = createWorkshopConsumerRegistrySession({
+      createSnapshotClient: () => ({ load: async () => acceptance() }),
+      now: () => createdAt + 1,
+    });
+    const everything = { type: 'all', tag: null } as const;
+    expect(() => session.consumerRegistry.collection(everything))
+      .toThrow(expect.objectContaining({ workerCode: 'REGISTRY_NOT_READY' }));
+    await session.retry();
+
+    expect(session.consumerRegistry.collection(everything)).toEqual([]);
+    expect(session.consumerRegistry.packageCover('dlc:daoyuan.missing')).toBeNull();
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
   it('reads a card manifest from the pinned Index and answers null for a card it does not list', async () => {
     const manifest = cardManifestDataSchemaV2.parse((await loadPublishedCardCoreSnapshot('5.7.0')).published.data);
     const load = vi.fn(async () => acceptance('current', '1', [manifest]));
@@ -83,6 +100,21 @@ describe('WorkshopConsumerRegistrySession', () => {
     await expect(session.cardManifest('5.7.0')).resolves.toEqual(manifest);
     await expect(session.cardManifest('5.1.0')).resolves.toBeNull();
     expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['5.5.7', '5.6.0'])('reads the published manifest of card %s, which the Index carries in compact form', async (coreVersion) => {
+    const published = cardManifestDataSchemaV1.parse((await loadPublishedCardCoreSnapshot(coreVersion)).published.data);
+    const { cardManifests } = decodeRegistryIndexWire({
+      schemaVersion: RegistryIndexSchemaVersion,
+      cardManifests: [compactRegistryCardManifest(published)],
+      openingDirectory: { sha256: 'b'.repeat(64), byteLength: 2 },
+      packages: [],
+    });
+    const session = createWorkshopConsumerRegistrySession({
+      createSnapshotClient: () => ({ load: async () => acceptance('current', '1', cardManifests) }),
+      now: () => createdAt + 1,
+    });
+    await expect(session.cardManifest(coreVersion)).resolves.toEqual(published);
   });
 
   it('refuses a card manifest from an expired snapshot', async () => {

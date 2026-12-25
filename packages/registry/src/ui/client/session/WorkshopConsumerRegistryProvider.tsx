@@ -205,6 +205,8 @@ implements WorkshopConsumerRegistrySessionPort {
   #createConsumerRegistryClient(): WorkshopConsumerRegistryClient {
     return Object.freeze({
       query: (query) => this.#ensureSession().consumerRegistry.query(query),
+      collection: (scope) => this.#ensureSession().consumerRegistry.collection(scope),
+      packageCover: (packageId) => this.#ensureSession().consumerRegistry.packageCover(packageId),
     });
   }
 

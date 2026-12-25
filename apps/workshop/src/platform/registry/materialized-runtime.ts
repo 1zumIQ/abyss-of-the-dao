@@ -156,12 +156,14 @@ export function readWorkshopReleaseDocument(
       }),
       (raised) => raised instanceof RegistrySnapshotFreshnessError ? raised : undefined,
     );
+    const { fetchReleaseDocumentBytes, releaseDocuments } = getWorkshopMaterializedRegistryRuntime();
     const verified = yield* readVerifiedMaterializedReleaseDocument(
       snapshot,
       identity.packageId,
       identity.version,
-      getWorkshopMaterializedRegistryRuntime().fetchReleaseDocumentBytes,
+      fetchReleaseDocumentBytes,
       admission,
+      releaseDocuments,
     );
     return Object.freeze({
       contentBaseUrl: snapshot.descriptor.contentBaseUrl,

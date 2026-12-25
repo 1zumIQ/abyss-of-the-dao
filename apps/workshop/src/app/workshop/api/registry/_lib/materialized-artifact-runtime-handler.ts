@@ -90,12 +90,7 @@ function createRuntimeHandlers(
     environment,
     loadSnapshot: () => getWorkshopMaterializedRegistryRuntime().loadSnapshot(),
     loadPrivateFact: (input) => withWorkshopDb(
-      (database) => database.transaction(
-        (transaction) => readDrizzlePrivateArtifactFact(transaction, {
-          ...input,
-          environment: target,
-        }),
-      ),
+      (database) => readDrizzlePrivateArtifactFact(database, { ...input, environment: target }),
       environment,
     ),
     authenticate: createWorkshopArtifactConsumer(environment),

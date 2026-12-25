@@ -3,8 +3,11 @@ import * as z from 'zod';
 import {
   packageListQueryCodec,
   publisherPackageListQueryCodec,
+  type PublicThumbnailV1,
 } from '@daoyuan/registry/domain/contracts';
 import type {
+  ConsumerCollectionScope,
+  ConsumerDirectoryItemV1,
   ConsumerDirectoryPageV1,
   ConsumerExactReleasePageV1,
   ConsumerPackagePageV1,
@@ -93,7 +96,7 @@ export class WorkshopConsumerRegistryQueryError extends Error {
     readonly workerCode: WorkshopConsumerRegistryErrorCodeV1,
     options?: ErrorOptions,
     readonly diagnostic?: Readonly<{
-      queryKind: WorkshopConsumerRegistryQueryV1['kind'];
+      queryKind: WorkshopConsumerRegistryQueryV1['kind'] | 'collection' | 'package-cover';
       packageCount?: number;
       cardManifestCount?: number;
       indexBytes?: number;
@@ -108,6 +111,12 @@ export type WorkshopConsumerRegistryClient = Readonly<{
   query(
     query: WorkshopConsumerRegistryQueryV1,
   ): Promise<WorkshopConsumerRegistryQueryResultV1>;
+  /**
+   * Reads the loaded Index at once, for a page that renders from it. Throws a
+   * filed query error before the session is ready or when the read fails.
+   */
+  collection(scope: ConsumerCollectionScope): readonly ConsumerDirectoryItemV1[];
+  packageCover(packageId: string): PublicThumbnailV1 | null;
 }>;
 
 export type WorkshopConsumerReleaseContentViewResultV1 =

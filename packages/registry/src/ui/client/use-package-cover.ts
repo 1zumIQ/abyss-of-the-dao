@@ -1,20 +1,9 @@
 'use client';
 
-import * as Effect from 'effect/Effect';
-import { useState } from 'react';
+import { useMemo } from 'react';
 
-import { useScopedEffect } from '@daoyuan/effect-kit/react';
-
-import {
-  DEFAULT_PACKAGE_LIST_PAGE_SIZE,
-  packageListQueryCodec,
-  type PublicThumbnailV1,
-} from '@daoyuan/registry/domain/contracts';
-import { MAX_REGISTRY_SEARCH_QUERY_CHARS } from '@daoyuan/registry/domain/search-limits';
-
+import type { PublicThumbnailV1 } from '@daoyuan/registry/domain/contracts';
 import { useWorkshopConsumerRegistry } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
-import { portStep } from '@daoyuan/effect-kit/ports';
-
 
 export type PackageCoverState =
   | Readonly<{ status: 'pending' }>
@@ -25,43 +14,23 @@ export const PACKAGE_COVER_UNAVAILABLE: PackageCoverState = Object.freeze({
   thumbnail: null,
 });
 
-type CoverResult = Readonly<{ packageId: string; thumbnail: PublicThumbnailV1 | null }>;
-
 /**
- * Read the cover the directory card shows for one package. Package and release projections carry no thumbnail,
- * so the browser looks the package up in its signed Registry index with the directory's own package-ID search.
+ * The cover the directory card shows for one package. A server-rendered page passes the one it read, so the image
+ * is in its HTML and stays; null says the package has none. Without it the cover comes from the signed Registry
+ * index the session holds.
  */
-export function usePackageCover(packageId: string): PackageCoverState {
+export function usePackageCover(packageId: string, initialCover?: PublicThumbnailV1 | null): PackageCoverState {
   const { consumerRegistry, status } = useWorkshopConsumerRegistry();
-  const [result, setResult] = useState<CoverResult | null>(null);
-
-  useScopedEffect(() => {
-    // A session that drops out of ready and returns (retry, freshness refresh) keeps the answer it already has.
-    if (status !== 'ready' || result?.packageId === packageId) return undefined;
-    return portStep(() => consumerRegistry.query({
-      kind: 'directory',
-      query: packageListQueryCodec.encode({
-        query: packageId.slice(0, MAX_REGISTRY_SEARCH_QUERY_CHARS),
-        type: 'all',
-        tag: null,
-        cursor: null,
-        limit: DEFAULT_PACKAGE_LIST_PAGE_SIZE,
-      }),
-    })).pipe(
-      Effect.map((page) => {
-        const items = page.kind === 'directory'
-          ? page.projection.items
-          : [];
-        return items.find((item) => item.packageId === packageId)?.thumbnail ?? null;
-      }),
-      // A cover the Registry cannot answer falls back to the placeholder.
-      Effect.orElseSucceed(() => null),
-      Effect.flatMap((thumbnail) => Effect.sync(() => setResult({ packageId, thumbnail }))),
-    );
-  }, [consumerRegistry, packageId, result, status]);
-
-  if (result?.packageId === packageId) return { status: 'ready', thumbnail: result.thumbnail };
-  // A Registry that cannot become ready never answers; fall back to the placeholder cover.
-  if (status === 'failed' || status === 'expired') return PACKAGE_COVER_UNAVAILABLE;
-  return { status: 'pending' };
+  return useMemo(() => {
+    if (initialCover !== undefined) return { status: 'ready', thumbnail: initialCover };
+    if (status === 'loading') return { status: 'pending' };
+    // A Registry that cannot become ready never answers.
+    if (status === 'failed') return PACKAGE_COVER_UNAVAILABLE;
+    try {
+      return { status: 'ready', thumbnail: consumerRegistry.packageCover(packageId) };
+    } catch {
+      // The session files its own read failures; the page falls back to the placeholder.
+      return PACKAGE_COVER_UNAVAILABLE;
+    }
+  }, [consumerRegistry, initialCover, packageId, status]);
 }
