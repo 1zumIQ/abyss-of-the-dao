@@ -23,8 +23,7 @@
     "next": "catalog:",
     "next-intl": "catalog:",
     "react": "catalog:",
-    "server-only": "catalog:",
-    "zod": "catalog:"
+    "server-only": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
