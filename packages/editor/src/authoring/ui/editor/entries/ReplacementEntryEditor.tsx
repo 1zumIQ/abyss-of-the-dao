@@ -160,7 +160,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
   const originalRead = useSWR(
     ownerVersion === null ? null : authoringDataKeys.replacementOriginal(target.packageId, target.entryId, ownerVersion),
     () => getReplacementOriginal(target, ownerVersion!),
-    { revalidateOnFocus: false, revalidateOnReconnect: false },
+    { revalidateIfStale: false, revalidateOnFocus: false, revalidateOnReconnect: false },
   );
   const originalError: unknown = originalRead.error;
   const original: WorkshopReplacementOriginalV1 | undefined = originalRead.data?.ownerVersion === ownerVersion
@@ -221,6 +221,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
 
   const dependencyMissing = relations !== undefined && declaredRange === undefined;
   const exactOwnerPinRequired = declaredRange !== undefined
+    && ownerVersion !== null
     && replacementOwnerNeedsPin(value, declaredRange);
   const reviewBaselineChanged = declaredRange !== undefined
     && ownerVersion !== null

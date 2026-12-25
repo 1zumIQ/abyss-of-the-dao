@@ -78,7 +78,7 @@ function ReplacementPickerSession({
   const targets = useSWR(
     owner && ownerVersion ? authoringDataKeys.replacementTargets(owner.targetId, ownerVersion) : null,
     () => listReplacementTargets(owner!.targetId, ownerVersion!),
-    { revalidateOnFocus: false, revalidateOnReconnect: false },
+    { revalidateIfStale: false, revalidateOnFocus: false, revalidateOnReconnect: false },
   );
   const targetsError: unknown = targets.error;
   const [query, setQuery] = useState('');

@@ -27,10 +27,17 @@ export function useDraftRelations(draftId: string) {
       }
       return relations;
     })),
+    { keepPreviousData: true },
   );
   const error: unknown = local ? undefined : read.error;
   return {
-    /** Undefined until the declarations of the current revision are known. */
+    /**
+     * The last declarations read, whatever revision they belong to: enough to
+     * show something that must not jump while they are read again. Undefined
+     * only before the first read.
+     */
+    lastRelations: local?.value ?? (read.data?.draftId === draftId ? read.data : undefined),
+    /** Undefined until the declarations of the current revision are known; notices and writes use these. */
     relations: local?.value ?? (!error && !read.isValidating && read.data?.revision === revision ? read.data : undefined),
     error,
     mutate: read.mutate,
