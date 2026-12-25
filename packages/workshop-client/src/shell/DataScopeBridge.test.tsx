@@ -48,13 +48,15 @@ function createSessionFacade() {
   } as unknown as BrowserAuthFacade;
   return {
     facade,
-    /** Reports a session refresh (`revision`) for the account `sessionKey`. */
-    publish(revision: number, sessionKey: string) {
+    /** Reports a session refresh (`revision`) for the account `sessionKey`, or signed out without one. */
+    publish(revision: number, sessionKey: string | undefined) {
       snapshot = {
         ...snapshot,
-        status: 'authenticated',
+        status: sessionKey === undefined ? 'unauthenticated' : 'authenticated',
         sessionRevision: revision,
-        session: { sessionKey } as NonNullable<BrowserAuthSnapshot['session']>,
+        session: sessionKey === undefined
+          ? undefined
+          : { sessionKey } as NonNullable<BrowserAuthSnapshot['session']>,
       };
       act(() => { for (const listener of listeners) listener(); });
     },
@@ -124,6 +126,40 @@ function InfiniteDataProbe({
   return <output aria-label="Infinite data">{data?.[0] ?? 'loading'}</output>;
 }
 
+/** A list that keeps its previous page on screen while the next one loads. */
+function PagedDataProbe({
+  page,
+  read,
+}: Readonly<{
+  page: number;
+  read: (key: readonly [string, number]) => Promise<string>;
+}>) {
+  const { data, error } = useSWR<string, Error>(
+    ['private-page', page] as const,
+    read,
+    { keepPreviousData: true, shouldRetryOnError: false },
+  );
+  return (
+    <>
+      <output aria-label="Private page">{data ?? 'loading'}</output>
+      <output aria-label="Page failure">{error?.message ?? 'none'}</output>
+    </>
+  );
+}
+
+function PagedInfiniteDataProbe({
+  read,
+}: Readonly<{
+  read: (key: readonly [string, number]) => Promise<string>;
+}>) {
+  const { data } = useSWRInfinite<string>(
+    (index) => index === 0 ? ['private-infinite-page', index] as const : null,
+    read,
+    { keepPreviousData: true },
+  );
+  return <output aria-label="Private page">{data?.[0] ?? 'loading'}</output>;
+}
+
 function GlobalMutateProbe({
   onMutate,
 }: Readonly<{
@@ -139,6 +175,9 @@ function GlobalMutateProbe({
 function privateData(): HTMLElement {
   return screen.getByRole('status', { name: 'Private data' });
 }
+
+const privatePage = () => screen.getByRole('status', { name: 'Private page' });
+const pending = () => new Promise<string>(() => undefined);
 
 describe('DataScopeBridge', () => {
   describe('cache scope', () => {
@@ -241,6 +280,75 @@ describe('DataScopeBridge', () => {
       await waitFor(() => expect(screen.getByRole('status', { name: 'Infinite data' }))
         .toHaveTextContent('account-b-page'));
       expect(readSecond).toHaveBeenCalledWith(['private-infinite-data', 0]);
+    });
+  });
+
+  describe('lists that keep their previous page', () => {
+    async function showAccountAPage() {
+      const bridge = renderBridge(
+        <PagedDataProbe page={1} read={async () => 'account-a page 1'} />,
+        60,
+        'account-a-session-key',
+      );
+      await waitFor(() => expect(privatePage()).toHaveTextContent('account-a page 1'));
+      return bridge;
+    }
+
+    it.each([
+      { change: 'an account change', sessionKey: 'account-b-session-key' },
+      { change: 'a logout', sessionKey: undefined },
+    ])('drop the page of the previous account on $change', async ({ sessionKey }) => {
+      const bridge = await showAccountAPage();
+
+      bridge.rerender(<PagedDataProbe page={1} read={pending} />);
+      bridge.publish(61, sessionKey);
+
+      expect(privatePage()).toHaveTextContent('loading');
+    });
+
+    it('do not fall back to the previous account when the new read fails', async () => {
+      const bridge = await showAccountAPage();
+
+      bridge.rerender(
+        <PagedDataProbe page={1} read={() => Promise.reject(new Error('unavailable'))} />,
+      );
+      bridge.publish(61, 'account-b-session-key');
+
+      await waitFor(() => expect(screen.getByRole('status', { name: 'Page failure' }))
+        .toHaveTextContent('unavailable'));
+      expect(privatePage()).toHaveTextContent('loading');
+    });
+
+    it('keep the page while another one loads in the same account', async () => {
+      const bridge = await showAccountAPage();
+
+      bridge.rerender(<PagedDataProbe page={2} read={pending} />);
+      expect(privatePage()).toHaveTextContent('account-a page 1');
+    });
+
+    it('keep the new account page while its next one loads', async () => {
+      const bridge = await showAccountAPage();
+      bridge.rerender(<PagedDataProbe page={1} read={async () => 'account-b page 1'} />);
+      bridge.publish(61, 'account-b-session-key');
+      await waitFor(() => expect(privatePage()).toHaveTextContent('account-b page 1'));
+
+      bridge.rerender(<PagedDataProbe page={2} read={pending} />);
+
+      expect(privatePage()).toHaveTextContent('account-b page 1');
+    });
+
+    it('drop an infinite list of the previous account', async () => {
+      const bridge = renderBridge(
+        <PagedInfiniteDataProbe read={async () => 'account-a page 1'} />,
+        60,
+        'account-a-session-key',
+      );
+      await waitFor(() => expect(privatePage()).toHaveTextContent('account-a page 1'));
+
+      bridge.rerender(<PagedInfiniteDataProbe read={pending} />);
+      bridge.publish(61, 'account-b-session-key');
+
+      expect(privatePage()).toHaveTextContent('loading');
     });
   });
 

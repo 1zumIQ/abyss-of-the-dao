@@ -1,6 +1,6 @@
 'use client';
 import * as Effect from 'effect/Effect';
-import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import {
   SWRConfig,
   unstable_serialize,
@@ -141,6 +141,12 @@ function scopeWorkshopDataKey(scopeKey: string, key: Key): Key {
   );
 }
 
+/**
+ * SWR's `keepPreviousData` value belongs to the hook and ignores its key, so it would carry one
+ * account's page into the next account's scope. The option therefore applies only once the hook has
+ * data of the current scope, which replaces the value SWR kept. A hook that also has `fallbackData`
+ * is not covered: the fallback counts as data while SWR still holds the older value.
+ */
 function createWorkshopDataScopeMiddleware(scopeKey: string): Middleware {
   return (useSWRNext) => <Data, Failure>(
     key: Key,
@@ -155,7 +161,14 @@ function createWorkshopDataScopeMiddleware(scopeKey: string): Middleware {
         return fetcher(scopedKey[2]);
       }
       : null;
-    return useSWRNext<Data, Failure>(scopeWorkshopDataKey(scopeKey, key), scopedFetcher, configuration);
+    const [keptScopeKey, setKeptScopeKey] = useState(scopeKey);
+    const response = useSWRNext<Data, Failure>(scopeWorkshopDataKey(scopeKey, key), scopedFetcher, {
+      ...configuration,
+      keepPreviousData: configuration.keepPreviousData && keptScopeKey === scopeKey,
+    });
+    // Reading `data` subscribes the hook to it, so read it only while the scope is unsettled.
+    if (keptScopeKey !== scopeKey && response.data !== undefined) setKeptScopeKey(scopeKey);
+    return response;
   };
 }
 
