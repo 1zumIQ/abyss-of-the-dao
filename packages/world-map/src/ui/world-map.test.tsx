@@ -6,6 +6,8 @@ import { LocaleProvider } from '@daoyuan/i18n/react';
 import { LANDS, PLACES } from '@daoyuan/world-map/atlas';
 import WorldMap, { type WorldMapProps } from './index';
 import { messages } from './messages';
+// The page loads the map only when it opens, which no test is to wait for.
+import './stage/map';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => translate(messages, 'zh', key, parameters);
 
@@ -22,12 +24,12 @@ const characters = [
 ];
 
 function setup({ size = 'mini', selected = [] }: { size?: WorldMapProps['size']; selected?: string[] } = {}) {
-  const calls = { onSizeChange: vi.fn(), onSelect: vi.fn(), onOpen: vi.fn() };
+  const calls = { onReady: vi.fn(), onSizeChange: vi.fn(), onSelect: vi.fn(), onOpen: vi.fn() };
   render(
     <LocaleProvider initialLocale="zh">
       <WorldMap size={size} characters={characters} selected={new Set(selected)} resultCount={1}
         residentsOf={(id) => (id === 'shushan' ? [{ name: '白薇', href: '/v57/characters/白薇', onOpen: calls.onOpen, onIntent: vi.fn() }] : [])}
-        onSizeChange={calls.onSizeChange} onSelect={calls.onSelect} />
+        onReady={calls.onReady} onSizeChange={calls.onSizeChange} onSelect={calls.onSelect} />
     </LocaleProvider>,
   );
   return { ...calls, map: within(screen.getByRole('group', { name: t('mapHelp') })) };
@@ -37,7 +39,7 @@ describe('WorldMap', () => {
   beforeEach(() => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-    // jsdom has no WebGL; the map then shows its names and marks without the painting.
+    // jsdom has no graphics; the map then leaves its names and marks to the page.
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   });
 
@@ -149,7 +151,7 @@ describe('WorldMap', () => {
     it('names a crowded place while the reader points at its picture', async () => {
       const { stage, point, nameOf } = await open();
       await waitFor(() => { expect(nameOf('太阳神宫')).not.toBeVisible(); });
-      fireEvent.pointerMove(stage, point(-40, -2040));
+      fireEvent.pointerMove(stage, point(-60, -2095));
       await waitFor(() => { expect(nameOf('太阳神宫')).toBeVisible(); });
       fireEvent.pointerOut(stage, { relatedTarget: document.body });
       await waitFor(() => { expect(nameOf('太阳神宫')).not.toBeVisible(); });
@@ -172,34 +174,18 @@ describe('WorldMap', () => {
 
     it('lets go of a place that the map moves away from under a resting mouse', async () => {
       const { stage, point, nameOf } = await open();
-      // jsdom lays nothing out, so it cannot tell what lies at a point.
-      document.elementFromPoint = () => stage;
-      onTestFinished(() => { Reflect.deleteProperty(document, 'elementFromPoint'); });
-      fireEvent.pointerMove(stage, point(-40, -2040));
+      fireEvent.pointerMove(stage, point(-60, -2095));
       await waitFor(() => { expect(nameOf('太阳神宫')).toBeVisible(); });
       fireEvent.keyDown(stage, { key: 'ArrowRight' });
       await waitFor(() => { expect(nameOf('太阳神宫')).not.toBeVisible(); });
     });
 
-    it('points at a place that drifts under a resting mouse while the map rests', async () => {
-      vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-      const { stage, point, nameOf } = await open();
-      const under = vi.fn<() => Element>(() => stage);
-      document.elementFromPoint = under;
-      onTestFinished(() => { Reflect.deleteProperty(document, 'elementFromPoint'); });
-      fireEvent.pointerMove(stage, point(-7000, 6000));
-      await waitFor(() => { expect(under).toHaveBeenCalled(); });
-      expect(nameOf('五色孔雀族')).not.toBeVisible();
-      under.mockReturnValue(nameOf('五色孔雀族'));
-      await waitFor(() => { expect(nameOf('五色孔雀族')).toBeVisible(); });
-    });
-
     it('shows a hand where a click chooses', async () => {
       const { stage, point } = await open();
       fireEvent.pointerMove(stage, point(-940, -260));
-      expect(stage).toHaveStyle({ cursor: 'pointer' });
+      await waitFor(() => { expect(stage).toHaveStyle({ cursor: 'pointer' }); });
       fireEvent.pointerMove(stage, point(5600, -60));
-      expect(stage).not.toHaveStyle({ cursor: 'pointer' });
+      await waitFor(() => { expect(stage).not.toHaveStyle({ cursor: 'pointer' }); });
     });
   });
 

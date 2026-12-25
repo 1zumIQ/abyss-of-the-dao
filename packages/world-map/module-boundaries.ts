@@ -2,7 +2,7 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 
 export default {
   packageEntries: {
-    runtimeKind: (key) => (key === './ui' ? 'client' : 'browser-safe'),
+    runtimeKind: (key) => (key === './ui' || key === './ui/opening' ? 'client' : 'browser-safe'),
     toId: (key) => `world-map.${key.slice(2)}`,
     skip: (key) => key === './styles.css',
     grouping: 'directory',

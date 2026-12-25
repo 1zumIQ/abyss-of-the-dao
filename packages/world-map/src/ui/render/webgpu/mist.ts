@@ -27,30 +27,28 @@ export function createMist(gpu: GPUDevice, layouts: readonly GPUBindGroupLayout[
   whenMade(gpu.createComputePipelineAsync({
     label: 'haze', layout: gpu.createPipelineLayout({ bindGroupLayouts: [...layouts, own] }), compute: { module: gpu.createShaderModule({ label: 'haze', code: shaderOf(format) }) },
   }), (made) => { pipeline = made; });
-  let on: Readonly<{ group: GPUBindGroup; groups: readonly [across: number, up: number] }> | undefined;
-  let frames = 0;
 
   return {
     get ready() { return pipeline !== undefined; },
-    /** Takes the pictures that it is gathered on. */
-    resize(textures: readonly GPUTexture[]) {
+    /** Prepares the pictures that it is gathered on. */
+    on(textures: readonly GPUTexture[]) {
       const [{ width, height }] = textures;
-      on = {
-        group: gpu.createBindGroup({ layout: own, entries: textures.map((texture, binding) => ({ binding, resource: texture.createView({ mipLevelCount: 1 }) })) }),
-        groups: [Math.ceil(width / SIDE), Math.ceil(height / SIDE)],
+      const group = gpu.createBindGroup({ layout: own, entries: textures.map((texture, binding) => ({ binding, resource: texture.createView({ mipLevelCount: 1 }) })) });
+      let frames = 0;
+      return {
+        /** Whether it has to be gathered in this frame. */
+        due(steady: boolean) {
+          frames = steady ? frames + 1 : 0;
+          return frames % EVERY === 0;
+        },
+        /** Gathers it. The bind groups that it shares with all that is drawn have to be set. */
+        gather(pass: GPUComputePassEncoder) {
+          if (!pipeline) return;
+          pass.setPipeline(pipeline);
+          pass.setBindGroup(3, group);
+          pass.dispatchWorkgroups(Math.ceil(width / SIDE), Math.ceil(height / SIDE));
+        },
       };
-    },
-    /** Whether it has to be gathered in this frame. */
-    due(steady: boolean) {
-      frames = steady ? frames + 1 : 0;
-      return frames % EVERY === 0;
-    },
-    /** Gathers it. The bind groups that it shares with all that is drawn have to be set. */
-    gather(pass: GPUComputePassEncoder) {
-      if (!pipeline || !on) return;
-      pass.setPipeline(pipeline);
-      pass.setBindGroup(3, on.group);
-      pass.dispatchWorkgroups(...on.groups);
     },
   };
 }

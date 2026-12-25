@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Map as MapIcon, RotateCcw } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { useModalPageScrollLock } from '@daoyuan/modal/frame';
@@ -9,15 +9,22 @@ import type { MapSize, WorldMapProps } from '@daoyuan/world-map/ui';
 import { onMap } from '@/features/gallery/filter-characters';
 import type { GalleryCharacter } from '@/features/gallery/gallery';
 import { messages as mapMessages } from '@daoyuan/world-map/ui/messages';
+import { MapOpening } from '@daoyuan/world-map/ui/opening';
 import { messages } from './messages';
 
-function WorldMapLoading() {
-  const t = useTranslations(mapMessages);
-  return <p role="status" className="c-world-map__opening">{t('opening')}</p>;
-}
-
 // The map and its artwork load when a reader opens it.
-const WorldMap = dynamic(() => import('@daoyuan/world-map/ui'), { ssr: false, loading: WorldMapLoading });
+const WorldMap = dynamic(() => import('@daoyuan/world-map/ui'), { ssr: false });
+
+/** The map, and what stands in for it until it has something to show. */
+function OpenMap(props: Omit<WorldMapProps, 'onReady'>) {
+  const [ready, setReady] = useState(false);
+  return (
+    <>
+      <WorldMap {...props} onReady={() => { setReady(true); }} />
+      <MapOpening ready={ready} />
+    </>
+  );
+}
 
 /** The map's entry in the phone's filter sheet, which opens it at full screen. */
 export function WorldMapEntry({ selected, onOpen }: { selected: ReadonlySet<string>; onOpen: () => void }) {
@@ -94,7 +101,7 @@ export function GalleryMap({ size, onSizeChange, characters, placeNames, ...choi
             ) : null}
           </>
         ) : (
-          <WorldMap size={size} onSizeChange={onSizeChange} characters={placed} {...choice} />
+          <OpenMap size={size} onSizeChange={onSizeChange} characters={placed} {...choice} />
         )}
       </section>
     </>

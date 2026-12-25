@@ -9,6 +9,7 @@ It has no Workshop counterpart, because Workshop characters carry nothing that p
 | --- | --- |
 | `./atlas` | Lands, places, recorded distances and `characterLocations`. No artwork, no React |
 | `./ui`, `./styles.css` | `WorldMap`, small or full screen, controlled by a set of location ids of which it chooses one at a time |
+| `./ui/opening` | `MapOpening`, the compass that stands in for the map until `WorldMap` is ready. It is small, so a page has it before the map's code arrives |
 
 `WorldMap` fills the element that holds it, a `.c-world-map` with `data-size`: `folded`, `mini` or `full`.
 That element belongs to the page, which draws the folded button without loading the map. At full screen the
@@ -124,11 +125,21 @@ The code under `src/ui` has four parts. Each builds only on those above it, exce
 | `art` | The painting: its tiles, maps, outlines and cut-outs, where each place stands on it and what of it belongs to the place |
 | `life` | What lives on it, as data and as functions of the clock |
 | `render` | What a frame shows, written against `device.ts`. Only `webgpu` and `webgl` in it know a graphics API |
-| `stage` | The camera, the reader's gestures, the names, and the loop that paints |
+| `stage` | The camera, the names and the loop that paints, and the page's side of all that: the reader's gestures, the layout and the lettering |
 
 `math.ts` beside them holds the numbers that all of them share, such as the chance that is always the same for the same keys, and
 `art/ground.ts` how pieces of the ground lie to each other. `index.tsx` renders the page's part and tells the scene who lives where and
 what is chosen (`Scene.heed`); the scene never reads that back from the page.
+
+**Threads.** The map runs in a worker of its own (`stage/worker.ts`), and its pictures are loaded and decoded in another (`render/decoder.ts`). So
+nothing that the page does, such as filtering its gallery, holds up a frame. `stage/map.ts` is the map and knows no page. `stage/scene.ts` is the
+page's side. They talk through the two interfaces in `stage/contract.ts`: `Orders` is what the page asks, `Reports` what the map tells. A call of
+either goes out as a message; to add one, add it to the interface. Where a browser cannot draw in a worker, the same map runs on the
+page's thread with the same calls.
+
+What the page keeps is what readers read or press beside the picture: the inscription, the tools, and **a button for every location, unseen, for
+the keyboard and for readers who hear the page**. The buttons come to their places when the map rests. What a pointer presses the map
+finds out by itself (`Names.under`), so it is right in the middle of a movement as well. Without any graphics the buttons are shown, on a dark ground.
 
 `render/painting.ts` puts a frame together. It draws the tiles, leaves out those that finer ones hide, and passes them
 through one scene shader. `contents.ts` says which pictures a view needs, and how many pixels of a map or an outline show
@@ -137,8 +148,12 @@ passes, and all that its end needs. 天机阁 is loaded only while it drifts thr
 those that are out of view as long as all together fit a budget of graphics memory, counted in bytes.
 `stage/labels.ts` names a place only where its name stands right beside it with air around it, the places with the
 most characters first. The others are small points, which name themselves under the pointer and grow into marks as
-the reader comes closer. The minimap names no places until then, but for the chosen one and the one the reader points at. Without any
-graphics the names and marks still work, on a dark ground.
+the reader comes closer. The minimap names no places until then, but for the chosen one and the one the reader points at.
+
+**Marks and names are drawn by the map** (`render/signs.ts`), over the painting and always with all pixels of the screen. Their letters are the
+page's own: `stage/letters.ts` writes every name once with the fonts and sizes that the stylesheet gives its button, on a sheet with
+the letters in red and their shadow in green, and the map draws them from there. So **the stylesheet still says how large names are and how they are
+written**; colours, labels and the ways in which they come and go are in `render/signs.ts`.
 
 **A place is either a light or a mark, never both**: on top of its light a mark looks as if it had a coloured shadow. From afar the painting
 has a light for each place, to find it by. Coming closer, the light draws together into a point and the mark grows out of it.
@@ -147,10 +162,11 @@ distance, and has no light. The minimap is to find the way by: it stops where a 
 
 **Where nobody lives, or nobody whom the other filters leave, the map shows no name**, neither of a place nor of a land, and those that have one get
 the room. A light or a quiet point stays. The name appears for a reader who points or taps there, and fades after. `stage/names.ts` alone decides
-whose name shows, and tells the stylesheet with `data-nameless`.
+whose name shows.
 
 While the map goes from one size to another, `stage/camera.ts` moves the picture exactly as far as its
-frame has come, to the same ground at the new size; `stage/overlays.ts` looks ahead at the layout it will have by then.
+frame has come, to the same ground at the new size; `stage/overlays.ts` looks ahead at the layout it will have by then, and at the course of
+the page's transition, which the map follows by the clock.
 The artwork loads when a reader opens the map, tile by tile. Each tile is compressed on its own, so its tone never quite meets its
 neighbour's. It therefore shows 12 pixels beyond its square, where the two hand over to each other,
 and it fades out towards ground without a tile of its level. No edge of a tile shows.
@@ -178,6 +194,13 @@ for it. A reader loads the code of one of them. Both work from the same parts:
 - `shaders` holds the shaders in WGSL, put together by `source.ts`. The GLSL of WebGL is generated from them with
   [naga](https://github.com/gfx-rs/wgpu/tree/trunk/naga). After a change to a shader or to `pipelines.ts` run
   `pnpm --filter @daoyuan/world-map generate:webgl-shaders`; a test fails while `shaders.generated.ts` is out of date.
+
+**Time.** At 240 frames a second one has 4.2 milliseconds. What takes longer is cut into steps, of which a frame takes one or two:
+`Device.texture` brings a picture to the graphics card strip by strip, and the layers of the places and their lights are prepared one by one, most of
+them while the first pictures load (`createPainting`). **New work of that kind has to be a generator as well.** A frame is painted as often as the screen
+asks for one. Where the device cannot keep up while the map moves, the painting is worked out with fewer pixels until it rests
+(`SWIFT` in `stage/map.ts`); shaders go on counting in pixels of the canvas, and `frame.grain` says how many of them one of the painting stands
+for. While the map changes its size only the part that shows is painted.
 
 **Memory.** Pictures take most of it. `Picture.keeping` says how each may lie on the graphics card, and `webgpu/packing.ts`
 packs it there, with all its levels, into blocks that the card reads directly. The painting is `packed` into a quarter of its size

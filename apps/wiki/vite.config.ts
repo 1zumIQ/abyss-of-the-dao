@@ -89,6 +89,9 @@ export default defineConfig({
   resolve: {
     alias: cloudflareProviderAliases,
   },
+  // The world map draws on a thread of its own, which loads the graphics API it needs by itself. Its pictures get the names that vinext
+  // gives those of the pages, so that the two builds write each file once.
+  worker: { format: 'es', plugins: () => [plainMapShaders()], rolldownOptions: { output: { assetFileNames: '_next/static/media/[name].[hash][extname]' } } },
   plugins: [
     notificationDevelopmentSockets(process.env),
     vinextBrowserSentryRelease(),

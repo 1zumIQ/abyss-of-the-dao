@@ -1,5 +1,5 @@
 import { clamp } from '../math';
-import type { Device, Mesh, RecordedDraw, RecordedPass, Texture } from './device';
+import type { Device, Mesh, RecordedDraw, RecordedPass, Recording, Shares, Texture } from './device';
 import { FRAME_PLACES, lengthOf, PIPELINES, PLACES, type FRAME, type Numbers, type Pipeline, type Places, type Reads, type TargetName, type Values } from './pipelines';
 
 /** Draws a mesh, or nothing while its pipeline is not ready. */
@@ -81,11 +81,12 @@ function wholeOf(across: number, up: number): Float32Array {
 /** What leaves an area of a target bare, for each on which something rests. */
 const BARE: Partial<Record<TargetName, Pipeline>> = { ground: 'bareGround', maps: 'bareMaps', fronts: 'bareFronts' };
 
-/** Records a frame and hands it to the device as a whole, unless the canvas shows the same already. It knows the last one, so it serves one size of the canvas only. `rectangle` is the unit square, drawn once for each area. */
-export function createRecorder(device: Device, rectangle: Mesh) {
+/** Records a frame and hands it to the device as a whole, unless the canvas shows the same already. It knows the last one, so it serves one size of the canvas and one pace only. `rectangle` is the unit square, drawn once for each area. */
+export function createRecorder(device: Device, rectangle: Mesh, pace: keyof Shares) {
   let [numbers, before] = [createList(device.alignment / BYTES), createList(device.alignment / BYTES)];
   let [streams, streamsBefore] = [createList(), createList()];
   let last: readonly Pick<RecordedPass, 'rests' | 'moves'>[] = [];
+  let seenLast: Recording['seen'] = [1, 1];
   /** Whether all of the last frame could be drawn, and nothing was left out for a pipeline that was not ready. */
   let complete = false;
   /** The squares in which something moves over what rests, in this frame and in the last. */
@@ -121,8 +122,8 @@ export function createRecorder(device: Device, rectangle: Mesh) {
     return start;
   }
 
-  /** `within` says where on the canvas something moves over what rests. */
-  return (frame: Values<typeof FRAME>, within: readonly Area[], paint: (pass: Pass) => void) => {
+  /** `seen` is how much of the canvas shows, and `within` where on it something moves over what rests. */
+  return (frame: Values<typeof FRAME>, seen: Recording['seen'], within: readonly Area[], paint: (pass: Pass) => void) => {
     [numbers, before] = [before, numbers];
     [streams, streamsBefore] = [streamsBefore, streams];
     numbers.empty();
@@ -145,7 +146,8 @@ export function createRecorder(device: Device, rectangle: Mesh) {
     streams.all.set(everywhere, end);
     streams.cut(end + everywhere.length);
     [moving, moved] = [moved, moving];
-    const sameView = last.length > 0 && FRAME_PLACES.places.every(({ name, from, length }) => name === 'time' || alike(length, from, from));
+    const sameView = last.length > 0 && seen[0] === seenLast[0] && seen[1] === seenLast[1] && FRAME_PLACES.places.every(({ name, from, length }) => name === 'time' || alike(length, from, from));
+    seenLast = seen;
     let steady = sameView;
     const passes: RecordedPass[] = [];
     const recorded: (typeof last)[number][] = [];
@@ -177,6 +179,6 @@ export function createRecorder(device: Device, rectangle: Mesh) {
     last = recorded;
     if (shown) return;
     complete = passes.every(({ rests, moves }) => [rests, moves].every((draws) => draws.every(({ pipeline }) => device.ready(pipeline))));
-    device.submit({ numbers: numbers.filled, streams: streams.filled, areas: squares.length / AREA, steady, passes });
+    device.submit({ numbers: numbers.filled, streams: streams.filled, areas: squares.length / AREA, pace, seen, steady, passes });
   };
 }

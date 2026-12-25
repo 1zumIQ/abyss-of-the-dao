@@ -92,12 +92,17 @@ export function airOf(line: readonly Sample[], width: number): readonly Sample[]
   let first = 0;
   return line.map((sample) => {
     while (whole[first].along <= sample.along - width) first += 1;
-    let [x, y, sum] = [0, 0, 0];
+    let x = 0;
+    let y = 0;
+    let sum = 0;
+    // Samples meet here by the hundred thousand, so nothing is packed into a list.
     for (let each = first; each < whole.length && whole[each].along < sample.along + width; each += 1) {
-      const [before, at, after] = [whole[each - 1] ?? whole[each], whole[each], whole[each + 1] ?? whole[each]];
+      const at = whole[each];
       // The samples do not lie equally close, so each counts for its stretch of the line.
-      const weight = (1 - Math.abs(at.along - sample.along) / width) * (after.along - before.along);
-      [x, y, sum] = [x + at.x * weight, y + at.y * weight, sum + weight];
+      const weight = (1 - Math.abs(at.along - sample.along) / width) * ((whole[each + 1] ?? at).along - (whole[each - 1] ?? at).along);
+      x += at.x * weight;
+      y += at.y * weight;
+      sum += weight;
     }
     return { ...sample, x: x / sum, y: y / sum };
   });

@@ -17,11 +17,12 @@ export type Device = Readonly<{
   alignment: number;
   /** What the passes paint for later ones. They live as long as the device, whatever the size of the canvas. */
   planes: Readonly<Record<PlaneName, Texture>>;
-  /** Sizes the canvas, and every target with it. */
-  resize(width: number, height: number): void;
+  /** Sizes the canvas, and all that it is painted from: with that share of its pixels along each side while it rests, and while it moves. */
+  resize(width: number, height: number, shares: Shares): void;
   /** Whether pictures can be taken and pipelines can draw. What does either is made in the background, so asking never waits. */
   ready(...pipelines: readonly Pipeline[]): boolean;
-  texture(source: ImageBitmap | Pixels, keeping?: Keeping): Texture;
+  /** Takes a picture step by step, each of which leaves a frame room for all else. */
+  texture(source: ImageBitmap | Pixels, keeping?: Keeping): Loading;
   /** Bytes that a pixel takes in each way of keeping it. */
   bytes: Readonly<Record<Keeping, number>>;
   /** Strips of triangles. With `instances` the mesh is drawn once for each of them. */
@@ -34,15 +35,31 @@ export type Device = Readonly<{
  * Opens a graphics API on a canvas. Calls `begin` with a device, and again with a new one after the driver took the last
  * away, or once without any where there is no such API. A canvas serves one life only.
  */
-export type Graphics = (canvas: HTMLCanvasElement, life: Lifetime, begin: (device: Device | undefined, life: Lifetime) => void) => void;
+export type Graphics = (canvas: HTMLCanvasElement | OffscreenCanvas, life: Lifetime, begin: (device: Device | undefined, life: Lifetime) => void) => void;
 
 /** Colours by rows, four bytes each, or one in a grey picture. */
 export type Pixels = Readonly<{ width: number; height: number; data: Uint8Array }>;
 export type Texture = Readonly<{ release(): void }>;
+/** A texture on its way to the graphics card. */
+export type Loading = Generator<undefined, Texture, undefined>;
+/** Takes something that is made in steps at once, where it is small or nothing shows yet. */
+export function atOnce<Made>(steps: Generator<undefined, Made, undefined>): Made {
+  for (;;) {
+    const { done, value } = steps.next();
+    if (done) return value;
+  }
+}
+/** Rows of a picture that go to the graphics card in one step. */
+export const STRIP = 256;
 /** Lives as long as its device. */
 export type Mesh = Readonly<{ kind: 'mesh' }>;
 /** Without `data` every draw brings its own. */
 export type Rows = Readonly<{ row: RowName; data?: Float32Array }>;
+
+/** Shares of the canvas's pixels, from 0 to 1. */
+export type Shares = Readonly<Record<'resting' | 'moving', number>>;
+/** How many pixels a side has that is so many times as long as one of the canvas. */
+export const sideOf = (pixels: number, share: number) => Math.ceil(pixels * share);
 
 /** A frame as numbers: all that its draws read lies in one list and all that they bring for their meshes in another, so that each goes to the graphics card in one piece. */
 export type Recording = Readonly<{
@@ -52,6 +69,10 @@ export type Recording = Readonly<{
   streams: Float32Array;
   /** The squares in which something moves over what rests, now or in the last frame: so many rows of `area`. */
   areas: number;
+  /** For which of the shares it is recorded. */
+  pace: keyof Shares;
+  /** How much of the canvas shows, as shares of its sides from its south-east corner. Nothing is painted beyond. */
+  seen: readonly [across: number, up: number];
   /** Whether the view and all that rests in it are as they were in the last frame, so that only time has gone by. */
   steady: boolean;
   passes: readonly RecordedPass[];

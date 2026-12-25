@@ -28,6 +28,8 @@ export const TARGETS = {
   /** Mist is softer than all of them, and so is the way it heaves. Its thinnest traces keep their hue only in finer steps than eight bits have. */
   mist: { scale: 1 / 4, planes: { haze: { format: 'fine', levels: 6, clear: NOTHING }, heaves: { format: 'fine', clear: NOTHING } } },
   canvas: { scale: 1, planes: {} },
+  /** What lies over the painting is drawn onto the canvas itself, which has all its pixels even while the painting makes do with fewer. */
+  signs: { scale: 1, planes: {} },
 } as const satisfies Readonly<Record<string, Target>>;
 export type TargetName = keyof typeof TARGETS;
 export type PlaneName = { [Name in TargetName]: keyof (typeof TARGETS)[Name]['planes'] }[TargetName];
@@ -49,6 +51,16 @@ export const ROWS = {
   piece: [4, 4, 4, 4, 4, 4, 4],
   /** Two rings of a wheel, and how they are tilted and which rows of its band lie on them. */
   stretch: [4, 4, 4],
+  /** A diamond: its middle in pixels, how many of them a CSS pixel has and how much of it shows, its colour and half its side, then in CSS pixels its border, the dark rim around it, how dark that is and the golden one beyond, its shadow's blur, spread, strength and shift, and last the line around all of it, or 0 without one. */
+  mark: [4, 4, 4, 4, 1],
+  /**
+   * A name: the middle of its label as that of a diamond, half the label, the room its lettering has around that, all in CSS pixels, and on which side of its mark it
+   * stands, or 0 where it opens from its middle; its north-west corner on the sheet and the step of a CSS pixel there; its colour and the strength of its shadow; the
+   * colour of the label; how much shows of the label's rim, how far the name is written, over how many CSS pixels that thins out, and the strength of the sheen and where it is.
+   */
+  name: [4, 4, 4, 4, 4, 4, 1],
+  /** A recorded distance in pixels: both ends of a line, or the middle and the radius of a circle; then whether it is a circle. */
+  rule: [4, 1],
   /** A rectangle by its south-west and its north-east corner, as shares of the canvas. What rests is drawn through one that is all of it, or through those in which something moves over it. */
   area: [4],
 } as const;
@@ -60,8 +72,8 @@ export const FRAME = {
   camera: 3,
   /** The level of the painting that has as many pixels as the canvas. */
   level: 1,
-  /** The size of the canvas. */
-  pixels: 2,
+  /** The size of the canvas, and how many of its pixels one of the painting stands for. */
+  pixels: 2, grain: 2,
   time: 1,
   /** Pixels of the canvas to a CSS pixel. */
   ratio: 1,
@@ -78,7 +90,9 @@ type TextureName =
   /** Four fields of soft noise that repeat, one per channel. */
   | 'grainMap'
   /** Where water, fire and mist may move, as far as it can be told from afar, and how far the coast is. */
-  | 'regions' | 'sea';
+  | 'regions' | 'sea'
+  /** The names as the page has drawn them: how much their letters cover in red, and their shadow in green. */
+  | 'letters';
 type Layout = Readonly<{
   on: TargetName;
   /** How paint meets what is there: `over` it, `mixed` by an alpha that is not multiplied in yet, the `brightest` of both, in its place, or as light, which `lifts` what is there by that share of itself. */
@@ -147,6 +161,13 @@ export const PIPELINES = {
   /** `picture` says where in the square the light falls, `mark` is where the mark of the place stands, in shares of the square, and `come` how far the light has come. */
   spotlight: { on: 'canvas', blend: 'lifts', vertices: 'corner', textures: ['picture', 'scene', 'grainMap'], numbers: { area: 4, mark: 2, come: 1 } },
   beacon: { ...LIVING, vertices: 'corner', instances: 'beacon', numbers: {} },
+  /** `up` is 0 where it thins out to the east, and 1 where it does to the north. */
+  scrim: { on: 'signs', blend: 'over', vertices: 'corner', textures: [], numbers: { area: 4, amount: 1, up: 1 } },
+  rule: { on: 'signs', blend: 'over', vertices: 'corner', instances: 'rule', textures: [], numbers: { amount: 1 } },
+  mark: { on: 'signs', blend: 'over', vertices: 'corner', instances: 'mark', textures: [], numbers: {} },
+  name: { on: 'signs', blend: 'over', vertices: 'corner', instances: 'name', textures: ['letters'], numbers: {} },
+  /** `opened` is how far the clouds before the map have parted, from 0 to 1. */
+  veil: { on: 'signs', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { opened: 1 } },
 
   flame: PATCH, plume: PATCH, column: PATCH, ripples: PATCH, glow: PATCH, sun: PATCH, burn: PATCH, jet: PATCH, cast: PATCH, swell: PATCH, sign: PATCH, soul: PATCH,
   dial: {

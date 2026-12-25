@@ -110,7 +110,7 @@ describe('createCamera', () => {
       camera.resize(FULL, BESIDE_TALE, MINI);
       expect(spots.map(camera.at)).toEqual(before);
       const ways = [0.25, 0.5, 0.75, 1].map((share) => {
-        camera.grow(part(share));
+        camera.grow(share);
         return spots.map(camera.at);
       });
       expect(camera.growing).toBe(false);
@@ -131,10 +131,10 @@ describe('createCamera', () => {
       camera.pan(120, -40);
       const moved = camera.view;
       camera.resize(FULL, undefined, MINI);
-      camera.grow(FULL);
+      camera.grow(1);
       expect(camera.view.scale / moved.scale).toBeCloseTo(900 / 304, 6);
       camera.resize(MINI, undefined, FULL);
-      camera.grow(MINI);
+      camera.grow(1);
       expect(camera.view.east).toBeCloseTo(moved.east, 6);
       expect(camera.view.north).toBeCloseTo(moved.north, 6);
       expect(camera.view.scale).toBeCloseTo(moved.scale, 6);
@@ -146,7 +146,7 @@ describe('createCamera', () => {
       camera.zoom(1000, undefined, undefined, false);
       const { scale } = camera.view;
       camera.resize(FULL, undefined, MINI);
-      camera.grow(FULL);
+      camera.grow(1);
       expect(camera.view.scale).toBeCloseTo(scale, 6);
     });
 
@@ -177,7 +177,7 @@ describe('createCamera', () => {
         camera.flyTo(CAPITAL, 0);
         camera.zoom(1000, undefined, undefined, false);
         camera.resize(FULL, { ...FREE, right: 48 * SHARE }, MINI);
-        camera.grow(FULL);
+        camera.grow(1);
         expect(camera.view.scale).toBeCloseTo(HELD.closest * SHARE, 6);
       });
 
@@ -187,10 +187,10 @@ describe('createCamera', () => {
         camera.zoom(1000, undefined, undefined, false);
         const close = camera.view;
         camera.resize(MINI, HELD, FULL);
-        camera.grow(MINI);
+        camera.grow(1);
         expect(camera.view.scale).toBeCloseTo(HELD.closest, 6);
         camera.resize(FULL, FREE, MINI);
-        camera.grow(FULL);
+        camera.grow(1);
         expect(camera.view.scale).toBeCloseTo(close.scale, 6);
         expect(camera.view.east).toBeCloseTo(close.east, 6);
       });
@@ -201,11 +201,11 @@ describe('createCamera', () => {
       camera.flyTo(CAPITAL, 0);
       const start = camera.view;
       camera.resize(FULL, BESIDE_TALE, MINI);
-      camera.grow(part(0.4));
+      camera.grow(0.4);
       const halfway = camera.view;
       camera.resize(MINI, BESIDE_TOOLS, part(0.4));
       expect(camera.view).toEqual(halfway);
-      camera.grow(MINI);
+      camera.grow(1);
       expect(camera.view.scale).toBeCloseTo(start.scale, 6);
       expect(camera.view.east).toBeCloseTo(start.east, 6);
     });
@@ -217,7 +217,7 @@ describe('createCamera', () => {
         camera.flyTo(CAPITAL, 0);
         camera.zoom(2, undefined, undefined, false);
         camera.resize(to, undefined, from);
-        camera.grow(part(0.5));
+        camera.grow(0.5);
         return camera;
       };
       const spot = [-20, -240] as const;
@@ -226,7 +226,7 @@ describe('createCamera', () => {
         const camera = halfway();
         const [x, y] = camera.at(spot);
         camera.pan(60, -30);
-        camera.grow(part(0.5));
+        camera.grow(0.5);
         expect(camera.at(spot)[0]).toBeCloseTo(x + 60, 6);
         expect(camera.at(spot)[1]).toBeCloseTo(y - 30, 6);
       });
@@ -236,7 +236,7 @@ describe('createCamera', () => {
         const [x, y] = camera.at(spot);
         const { scale } = camera.view;
         camera.zoom(1.2, x, y, false);
-        camera.grow(part(0.5));
+        camera.grow(0.5);
         expect(camera.view.scale / scale).toBeCloseTo(1.2, 6);
         expect(camera.at(spot)[0]).toBeCloseTo(x, 6);
         expect(camera.at(spot)[1]).toBeCloseTo(y, 6);
@@ -246,11 +246,11 @@ describe('createCamera', () => {
     it('takes a last sliver of the way as any other', () => {
       const camera = mini();
       camera.resize(FULL, undefined, MINI);
-      camera.grow({ ...FULL, height: 899.98 });
-      camera.resize(FULL, undefined, { ...FULL, height: 899.98 });
-      camera.grow({ ...FULL, height: 899.98 });
+      camera.grow(0.9999);
+      camera.resize(FULL, undefined, part(0.9999));
+      camera.grow(0);
       expect(camera.view.scale).toBeCloseTo(camera.bound.scale, 4);
-      camera.grow(FULL);
+      camera.grow(1);
       expect(camera.growing).toBe(false);
     });
 
@@ -275,11 +275,11 @@ describe('createCamera', () => {
       const before = camera.view;
       camera.resize(FULL, BESIDE_TALE, MINI);
       camera.step(400, 0);
-      camera.grow(part(1e-6));
+      camera.grow(1e-6);
       expect(camera.view.scale / before.scale).toBeCloseTo(1, 3);
       expect((camera.view.east - before.east) * before.scale).toBeCloseTo(0, 1);
       camera.step(1000, 0.016);
-      camera.grow(FULL);
+      camera.grow(1);
       expect(camera.moving).toBe(false);
       expect(camera.at([-10, -250])[0]).toBeCloseTo(648 + (1440 - 648 - 84) / 2, 0);
     });

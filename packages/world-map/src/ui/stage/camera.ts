@@ -204,13 +204,12 @@ export function createCamera(ratio: number) {
       } else if (goal && (resized || growth)) view = goal();
       else view = settle(view);
     },
-    /** Shows as much of the way to its new size as the stage has come. */
-    grow(now: Size) {
+    /** Shows so much of the way to its new size, from 0 to 1. */
+    grow(share: number) {
       if (!growth) return;
       const { size: from } = growth;
-      const side = Math.abs(size.width - from.width) > Math.abs(size.height - from.height) ? 'width' : 'height';
-      const share = clamp((now[side] - from[side]) / (size[side] - from[side]), 0, 1);
-      box = share === 1 ? size : now;
+      const side = (name: keyof Size) => from[name] + (size[name] - from[name]) * share;
+      box = share === 1 ? size : { width: side('width'), height: side('height') };
       growth = share === 1 ? null : { ...growth, share };
     },
     /** Flies to `bounds` in the time their distance asks for, or in so many milliseconds; 0 is at once. */
