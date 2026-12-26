@@ -81,8 +81,9 @@ stay consistent through a zoom):
    moved and scaled as a whole and never bent, so halls and towers stay straight. The wider ones,
    which show only land, follow their guide by optical flow.
 5. Every closer level was painted over the one above it. The coarser levels are the closest one
-   shrunk, so zooming never swaps the picture. From afar small contrasts fade, as distance does,
-   and places keep a little more colour.
+   shrunk, so zooming never swaps the picture. A closer level fades out over the coarser one, so what
+   stands there has to be on both, or it turns to glass. From afar small contrasts fade, as distance
+   does, and places keep a little more colour.
 6. Small counts from the lore were checked and corrected by hand: 万宝楼's nine storeys, 血神宫's
    twelve pillars, 大雷音寺's nine rings. Large ones, such as 太阳神宫's thirty-six chains, 昆仑's
    thirty-six falls and 星辰塔's ninety-nine storeys, are suggested rather than exact.
@@ -291,6 +292,14 @@ still while mist passes before it.
   says how far leaves and soft things give way to the wind, and marks lamps and edges that can flash.
   From afar, where no window is loaded, `effects.webp` says where water, fire and mist may move, and
   `sea.webp` how far the coast is.
+- **Shore.** Both the maps and `sea.webp` take the shore from the finished painting. On ice and sand water
+  floods in from the open sea up to the sharpest edge; on dark rock, where it would leak, the stone is told
+  from the water by its colour. So mist over the sea is sea, and every stack and floe keeps its own outline.
+  `sea.webp` is lossless, for a lossy one moves the coast by up to 6 亿里. The maps go on for an 亿里 into the
+  land, by which a shader finds the line between two of their pixels. Surf breaks on the water side of it,
+  only where a window knows the shore and `sea.webp` gives it surf: none where mist or a peak hides the foot
+  of the coast, and none at land that floats. How far mist hides the waves follows the paint, because the
+  maps tell its kind in steps, which would cut the waves along a line.
 - **Outlines.** The maps are coarser than the paint. `art/fronts` therefore outlines, as finely as the paint,
   what stands before water and mist in a place: eaves, chains, posts, boats. No effect touches what stands
   there. Between the places the maps have to do.

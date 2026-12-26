@@ -129,6 +129,7 @@ fn scenery(spot: vec2f) -> vec3f {
   c = streams(c, m);
   c = wallOfHeaven(c);
   c = openWater(c, m);
+  c = breakers(c, m);
   c = spray(c);
   c = drySand(c);
   c = embers(c);

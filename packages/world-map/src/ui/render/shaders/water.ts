@@ -23,25 +23,25 @@ fn open(offset: vec2f) -> f32 {
 }
 /** How far the paint there is clear of the bank. */
 fn inner(m: vec4f) -> f32 { return select(smoothstep(.28, .46, 1. - m.b * 2.), 1., m.b > .5); }
-/** Distance to the shore in 亿里. The map reaches half its scale 3 亿里 out and fades away at the edge of a window. */
+/** Distance to the shore in 亿里, a little way into the land below 0. The map reaches half its scale 3 亿里 out and fades away at the edge of a window. */
 fn shore(m: vec4f) -> f32 {
-  let far = clamp((.7 - 2. * (.5 + (m.b - .5) / max(m.a, .02))) / .7, 0., .96);
-  return 3. * far / (1. - far);
+  let far = clamp((.7 - 2. * (.5 + (m.b - .5) / max(m.a, .02))) / .7, -.43, .96);
+  return 3. * far / (1. - max(far, 0.));
 }
-/** How much water there is, room to move in CSS pixels, distance to the open coast in 亿里, how much surf it has, whether it lies open even while it moves, and how little stands before it. */
-struct Water { much: f32, room: f32, coast: f32, surf: f32, wide: f32, bare: f32 }
+/** How much water there is, room to move in CSS pixels, distance to the open coast in 亿里, how much surf it has, whether it lies open even while it moves, how little stands before it, and how far the coast of the sea is in 亿里 where the maps of a window know it, below 0 on land. */
+struct Water { much: f32, room: f32, coast: f32, surf: f32, wide: f32, bare: f32, edge: f32 }
 var<private> lies: Water;
 fn waterHere(m: vec4f) -> Water {
   // Most ground is dry, and close up the maps know it.
-  if (known >= 1. && max(m.z, m.w) <= 0.) { return Water(0., 0., 0., 0., 0., 1. - stood); }
+  if (known >= 1. && max(m.z, m.w) <= 0.) { return Water(0., 0., 0., 0., 0., 1. - stood, -9.); }
   let css = frame.scale / frame.ratio;
   let far = apart(sea, vec2f(ground.x - WORLD.x, WORLD.y - ground.y) / WORLD.z, log2(frame.camera.z / WORLD.z * f32(textureDimensions(sea).y)));
   var off = min((far.rg - .12) / .88, vec2f(.97));
   off = 90. * off / (1. - off);
   // The maps of a window know the shore exactly, but count in coarser and coarser steps farther out.
-  let near = shore(moving); let room = mix(max(off.x, 0.), mix(near, max(near, off.x), smoothstep(7., 18., near)), known); let out_ = off.y * step(0., off.x);
+  let edge = shore(moving); let near = max(edge, 0.); let room = mix(max(off.x, 0.), mix(near, max(near, off.x), smoothstep(7., 18., near)), known); let out_ = off.y * step(0., off.x);
   let bare = 1. - stood;
-  return Water(mix(smoothstep(-.5, 1., off.x * css), m.w, known) * bare, room * css, out_, far.b * step(-9., off.x), smoothstep(16., 30., max(room, out_)), bare);
+  return Water(mix(smoothstep(-.5, 1., off.x * css), m.w, known) * bare, room * css, out_, far.b * step(-9., off.x), smoothstep(16., 30., max(room, out_)), bare, edge - 9. * smoothstep(-3.5, -6., off.x));
 }
 /** How far a sample that has travelled belongs to the same stream: it runs the same way there, nothing stands before it, and it is no nearer to the bank, whose painted line would drift along. */
 fn kin(way: vec2f, offset: vec2f) -> f32 {
@@ -257,18 +257,20 @@ fn surface(p: vec2f) -> Surface {
 }
 
 /**
- * Surf: how much foam there is. Here and there a wave runs up the foot of the rock, breaks into lace and draws back, while the water
- * beside it lies calm. No stretch of a coast has its waves when the next has them, so nowhere do they draw the line of it.
+ * Surf: how much foam there is so many pixels of the pattern from the rock. Here and there a wave runs up its foot, whitens and draws back, while
+ * the water beside it lies calm. No stretch of a coast has its waves when the next has them, so nowhere do they draw the line of it. 'when_' changes
+ * slowly along the coast, or a wave would be cut in pieces. The foam is densest at the rock and thins out, so no scrap of it ever lies by itself.
  */
-fn surf(room: f32, torn: vec4f, lace: vec4f) -> f32 {
+fn surf(far: f32, when_: vec4f, lace: f32) -> f32 {
   let part = fract(frame.patternLevel);
   var foam = 0.;
   for (var i = 0; i < 2; i++) {
     let grow = exp2(part - f32(i)); let share = select(part, 1. - part, i == 0);
-    let turn = frame.time * .13 + torn.a * 3.; let f = fract(turn);
+    let turn = frame.time * .13 + when_.a * 5.; let f = fract(turn);
     let luck = chances(vec2f(floor(turn), 7.), 0.);
-    let stretch = smoothstep(.46, .62, mix(torn.r, torn.g, luck.y) + luck.x * .06); let reach = (3. + 9. * luck.z * torn.b) * smoothstep(0., .22, f) * smoothstep(1., .30, f);
-    foam += share * stretch * smoothstep(0., .10, f) * smoothstep(1., .45, f) * smoothstep(0., .34, lace.r * .6 + lace.g * .4 - .28 - room / grow / max(reach, .5) * .30);
+    let stretch = smoothstep(.47, .57, mix(when_.r, when_.g, luck.y) + luck.x * .04); let reach = (6. + 12. * luck.z) * smoothstep(0., .22, f) * smoothstep(1., .30, f);
+    let thin = clamp(1. - far / grow / max(reach, .5), 0., 1.);
+    foam += share * stretch * smoothstep(0., .12, f) * smoothstep(1., .45, f) * smoothstep(0., 1., thin - .3 * (1. - thin) * lace);
   }
   return foam;
 }
@@ -279,16 +281,22 @@ fn shored() -> f32 {
   return smoothstep(.05, .16, max(distance(paint(vec2f(0., near)), paint(vec2f(0., -near))), distance(paint(vec2f(near, 0.)), paint(vec2f(-near, 0.)))));
 }
 
+/** How much of the water mist hides: what the maps claim of it, as far as the paint is pale there. They tell its kind in steps, and a step would cut the waves along a line. */
+fn veiled() -> f32 {
+  if (hung.r <= .01) { return 0.; }
+  return hung.r * smoothstep(.15, .26, dot(textureSampleLevel(scene, clamped, here, 3.).rgb, LUMA));
+}
+
 /**
  * Open water. Ripples bend what it shows, sideways above all, so that reflections waver; gusts wander
- * over it; sparks, rings and a net of light on a clear bottom play in it, and surf runs up its shores.
+ * over it; sparks, rings and a net of light on a clear bottom play in it, and it laps at calm shores.
  */
 fn openWater(c_: vec3f, m: vec4f) -> vec3f {
   var c = c_;
   if (lies.much * frame.alive <= .01) { return c; }
   let room = lies.room; let still = 1. - smoothstep(.12, .45, length(m.xy));
   // The water is calmest at its shore, so the waves grow out from there; mist that hangs over it hides them, and at the wall of heaven and under its void they end.
-  let wet = lies.much * smoothstep(-.5, 8., room) * (1. - hung.r) * (1. - smoothstep(5400., 5750., distance(ground, MIDDLE))) * smoothstep(5200., 4950., ground.y) * frame.alive * max(still, lies.wide);
+  let wet = lies.much * smoothstep(-.5, 8., room) * (1. - veiled()) * (1. - smoothstep(5400., 5750., distance(ground, MIDDLE))) * smoothstep(5200., 4950., ground.y) * frame.alive * max(still, lies.wide);
   if (wet <= .01) { return c; }
   stir(SUDDENLY);
   let part = fract(frame.patternLevel); let grow = exp2(part);
@@ -337,18 +345,33 @@ fn openWater(c_: vec3f, m: vec4f) -> vec3f {
   if (shoreRoom < 18. && calm_ > .01) {
     let shoal = grain(ground, 210., vec2f(.004, .003) * frame.time);
     let beat = sin(frame.time * .75 + shoal.r * 9. + swell.a * 5.); let off = shoreRoom - 5. - 3.4 * beat;
-    let ahead = shore(textureSampleLevel(motion, clamped, here + vec2f(0., 5. * frame.detail) / frame.pixels, 0.));
+    let ahead = max(shore(textureSampleLevel(motion, clamped, here + vec2f(0., 5. * frame.detail) / frame.pixels, 0.)), 0.);
     let foot = smoothstep(.2, 2.4, room - ahead * frame.scale / frame.ratio);
     let run = exp(-off * off / select(26., 5., off > 0.)) * smoothstep(.36, .62, shoal.g) * (.75 - .25 * beat) * smoothstep(0., 2.5, shoreRoom);
     c += wet * calm_ * foot * run * glow * (.06 + light * .42) * shored();
   }
-  // Mist that turns with the sea lies at no distance from its shore, and has no surf.
-  let breaks = lies.surf * lies.much * frame.alive * still * smoothstep(.1, 1.2, room) * mix(.35, 1., smoothstep(.6, 2.6, frame.level));
-  if (breaks > .02 && shoreRoom < 30.) {
-    let torn = grain(ground, 330., vec2f(.006, .004) * frame.time); let lace = grain(ground, 52., vec2f(-.03, .02) * frame.time);
-    // The lace the painter laid along the rock swells and sinks with it.
-    let painted = smoothstep(.16, .40, light) * smoothstep(9., 3., shoreRoom); let foam = surf(shoreRoom, torn, lace) * breaks * shored();
-    c = mix(c * (1. + painted * breaks * (.55 * lace.g - .30)), vec3f(.76, .86, .92), foam * (.42 + .40 * painted));
-  }
   return c;
+}
+
+/**
+ * The surf lies over the lace that is painted along the land and joins it, but never on the stone: water and foam are bluer than that.
+ * How much there is of it says sea.webp, which has none where mist hides the coast or a peak its foot. It breaks only where the maps of a
+ * window know the coast, and near enough to be wider than a line, which it would else draw around the land.
+ */
+fn breakers(c_: vec3f, m: vec4f) -> vec3f {
+  var c = c_;
+  // In pixels of the pattern, with which it shrinks.
+  let far = lies.edge * frame.scale / frame.detail;
+  let near = lies.surf * known * frame.alive * smoothstep(3.9, 4.7, frame.level);
+  if (near <= .02 || far > 24. || lies.edge < -1.3) { return c; }
+  let breaks = near * lies.bare * (1. - veiled()) * smoothstep(-1.3, -.4, lies.edge) * (1. - smoothstep(.12, .45, length(m.xy))) * smoothstep(.03, .11, c.b - c.r);
+  if (breaks <= .02) { return c; }
+  stir(SUDDENLY);
+  let lace = grain(ground, 52., vec2f(-.03, .02) * frame.time); let strands = smoothstep(.22, .78, grainOver(ground, vec2f(1., 1.7), 130., vec2f(-.012, .008) * frame.time).r * .7 + lace.g * .3);
+  let light = dot(c, LUMA); let painted = smoothstep(.16, .40, light) * smoothstep(9., 3., far); let foam = surf(max(far, 0.), calm(ground, 2600., vec2f(.0009, .0006) * frame.time), 1. - strands) * breaks;
+  // The painted lace swells and sinks with it.
+  c *= 1. + painted * breaks * (.55 * lace.g - .30);
+  // Churned water is pale and lets the deep through. Towards the rock its strands turn white.
+  c = mix(c, vec3f(.38, .62, .72), foam * (.16 + .22 * strands));
+  return mix(c, vec3f(.84, .92, .96), foam * foam * strands * (.60 + .20 * painted));
 }`;

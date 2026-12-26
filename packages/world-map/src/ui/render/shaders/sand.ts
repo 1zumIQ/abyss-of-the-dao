@@ -87,14 +87,17 @@ fn blown(c_: vec3f, way: vec2f, much: f32, pace: f32) -> vec3f {
   return mix(c, 1. - (1. - around) * (1. - around * .9), smoke * (.07 + .58 * torn));
 }
 
-/** Sand of the western desert and snow of the north where no map knows them, told by their colour. */
+/**
+ * Sand of the western desert and snow of the north where no map knows them, told by their colour. Both fade out beyond their lands, and the
+ * snow with the wind that carries it. Where either ended at once, every gust would draw the line.
+ */
 fn loose() -> f32 {
-  let desert = ground.x < -1330. && abs(ground.y) < 1850.;
-  if (!desert && (wind > 0. || abs(ground.x) > 1750.)) { return 0.; }
+  let sandy = smoothstep(-1250., -1450., ground.x) * smoothstep(2200., 2000., abs(ground.y)); let snowy = smoothstep(2500., 2250., abs(ground.x)) * smoothstep(1350., 1150., abs(ground.y - 3050.));
+  if (max(sandy, snowy) <= 0.) { return 0.; }
   let near = textureSampleLevel(scene, clamped, here, 2.5).rgb;
   let dye = near.r - near.b; let light = dot(near, LUMA);
-  let dry = select(smoothstep(.50, .74, light), smoothstep(.08, .20, dye) * (1. - smoothstep(.54, .66, dye / max(near.r, .01))) * smoothstep(.30, .52, light), desert);
-  return .38 * dry * smoothstep(.4, 2., frame.level);
+  let sand = smoothstep(.08, .20, dye) * (1. - smoothstep(.54, .66, dye / max(near.r, .01))) * smoothstep(.30, .52, light); let snow = smoothstep(.50, .74, light) * smoothstep(.12, .04, dye);
+  return .38 * max(sandy * sand, snowy * snow) * smoothstep(.4, 2., frame.level);
 }
 /** The maps say how much of it lies at a spot, and where it does, in place of a stream, which way it runs: half as long at rest as at full pace. They take over slowly as the reader comes closer. */
 fn drySand(c_: vec3f) -> vec3f {
