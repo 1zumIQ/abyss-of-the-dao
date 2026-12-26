@@ -3,7 +3,6 @@ import {
   workshopTavernImportSettledCodec,
   type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/domain/tavern';
-import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
@@ -12,12 +11,10 @@ import * as Result from 'effect/Result';
 import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 import { fork, liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
-import { timerSleep } from '@daoyuan/effect-kit/timers';
 import { ClientModuleLoadError, importClientModule } from '@daoyuan/monitoring/client-module';
 
 import type {
   WorkshopArtifactCapabilityFetch,
-  WorkshopPrivateArtifactClient,
 } from '@daoyuan/previewer/workshop/client/private-artifact-fetch';
 import type {
   WorkshopTavernApplyResultV1,
@@ -32,7 +29,7 @@ import {
   type WorkshopLocalPreviewFailureDetails,
 } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
 import { isSameBridgeSession, type WorkshopTavernBridgeSession } from '@daoyuan/previewer/workshop/client/bridge-session';
-import { settleBeforeAbort } from '@daoyuan/previewer/workshop/client/settle-before-abort';
+import { settleBeforeAbort, startIdleDeadline } from '@daoyuan/previewer/workshop/client/settle-before-abort';
 import {
   loadWorkshopTavernBridge,
   reportWorkshopTavernBridgeStartupFailure,
@@ -60,7 +57,7 @@ import {
   type WorkshopPreviewFailureUi,
 } from './failure-policy';
 
-const TAVERN_APPLY_PREPARATION_DEADLINE_MS = 240_000;
+const TAVERN_APPLY_PREPARATION_IDLE_MS = 240_000;
 
 function tavernPreparationAbortReason(signal: AbortSignal): Error {
   return signal.reason instanceof Error
@@ -150,7 +147,6 @@ export class WorkshopTavernApplyController<
   #unsubscribeTerminals: (() => void) | null = null;
   #capture: Fiber.Fiber<boolean> | null = null;
   #artifactAbortController: AbortController | null = null;
-  #artifactClient: WorkshopPrivateArtifactClient | null = null;
   readonly #runner: EffectRunner;
 
   constructor(
@@ -163,11 +159,6 @@ export class WorkshopTavernApplyController<
     this.#reportingAvailable = reportingAvailable;
     this.#artifactAuthorization = artifactAuthorization;
     this.#runner = runner;
-  }
-
-  /** Milliseconds on the runner's monotonic clock; only differences mean anything. */
-  #monotonicNow(): number {
-    return Number(this.#runner.runSync(Clock.monotonicTimeNanos)) / 1_000_000;
   }
 
   /** Supersedes in-flight Tavern work and cancels any prepared apply. */
@@ -479,12 +470,13 @@ export class WorkshopTavernApplyController<
       this.#setOperation(Object.freeze({ status: 'preparing' }));
       const controller = new AbortController();
       this.#artifactAbortController = controller;
-      const preparationStartedAt = this.#monotonicNow();
       let preparationStage: WorkshopTavernTransportDiagnostic['stage'] = 'session-activation';
       let preparationActionId: string | undefined;
-      // The deadline aborts the preparation's signal with the stage it stalled in.
-      const preparationDeadline = fork(timerSleep(TAVERN_APPLY_PREPARATION_DEADLINE_MS).pipe(
-        Effect.andThen(Effect.sync(() => {
+      // Each download guards its own stalls. Progress on any of them keeps the batch alive.
+      const deadline = startIdleDeadline(
+        this.#runner,
+        TAVERN_APPLY_PREPARATION_IDLE_MS,
+        (durationMs) => {
           const connected = this.#bridgeClient?.getSnapshot();
           controller.abort(new WorkshopTavernBridgeTransportError(
             'prepare',
@@ -492,17 +484,16 @@ export class WorkshopTavernApplyController<
             undefined,
             {
               stage: preparationStage,
-              durationMs: Math.max(0, Math.round(this.#monotonicNow() - preparationStartedAt)),
-              budgetMs: TAVERN_APPLY_PREPARATION_DEADLINE_MS,
+              durationMs,
+              budgetMs: TAVERN_APPLY_PREPARATION_IDLE_MS,
             },
             {
               actionId: preparationActionId,
               hostRelease: connected?.status === 'ready' ? connected.releaseId : undefined,
             },
           ));
-        })),
-        Effect.withSpan('previewer.tavern-prepare-deadline'),
-      ), { runner: this.#runner });
+        },
+      );
       const signal = controller.signal;
       let bridge: WorkshopTavernBridgeClient | null = null;
       return Effect.gen({ self: this }, function* () {
@@ -543,7 +534,7 @@ export class WorkshopTavernApplyController<
         );
         yield* stillCurrent;
         const preparation = createWorkshopTavernApplyPreparation(draft);
-        let artifactClient: WorkshopPrivateArtifactClient | null = null;
+        let artifacts: WorkshopTavernArtifactTransferV1[] = [];
         if (preparation.downloads.length > 0) {
           const artifactAuthorization = this.#artifactAuthorization;
           preparationStage = 'authorization';
@@ -566,42 +557,27 @@ export class WorkshopTavernApplyController<
               signal,
             );
           yield* stillCurrent;
-          artifactClient = this.#artifactClient;
-          if (!artifactClient) {
-            artifactClient = createWorkshopPrivateArtifactClient({
-              fetchCapability: artifactAuthorization.fetchCapability,
-              runner: this.#runner,
-            });
-            this.#artifactClient = artifactClient;
-          }
-        }
-        yield* stillCurrent;
-        const downloadClient = artifactClient;
-        // pMap's signal contract rejects with `signal.reason`, which the
-        // documented embed browser baseline (Chrome 111+/Safari 16.4+) provides.
-        const artifacts: WorkshopTavernArtifactTransferV1[] = yield* settleBeforeTavernPreparationAbort(downloadWorkshopArtifacts(
-          preparation.downloads,
-          (download) => runPromise(Effect.gen({ self: this }, function* () {
-            if (!downloadClient) {
-              return yield* Effect.fail(new WorkshopPreviewWorkerProtocolError());
-            }
-            const artifact = yield* awaitPort(downloadClient.download({
+          const client = createWorkshopPrivateArtifactClient({
+            fetchCapability: artifactAuthorization.fetchCapability,
+            runner: this.#runner,
+          });
+          artifacts = yield* settleBeforeTavernPreparationAbort(downloadWorkshopArtifacts(
+            preparation.downloads,
+            (download) => runPromise(awaitPort(client.download({
               ...download,
               signal,
-            }));
-            yield* stillCurrent;
-            return artifact;
-          })),
-          signal,
-        ), signal).pipe(
-          // pMap abandons already-started downloads on the first failure; abort
-          // the shared signal so they stop instead of finishing discarded. They
-          // are cancelled, not failed: the reason only refers to the failure, so
-          // their own failure handling can never annotate or report it.
-          Effect.tapError((error) => Effect.sync(() => {
-            controller.abort(new WorkshopPreviewActionSupersededError({ cause: error }));
-          })),
-        );
+              onProgress: deadline.progress,
+            })).pipe(Effect.tap(stillCurrent))),
+            signal,
+          ), signal).pipe(
+            // pMap rejects on the first failure. Stop its in-flight siblings
+            // without giving them the original failure to annotate or report.
+            Effect.tapError((error) => Effect.sync(() => {
+              controller.abort(new WorkshopPreviewActionSupersededError({ cause: error }));
+            })),
+          );
+          yield* stillCurrent;
+        }
         preparationStage = 'controller-prepare';
         const preview = yield* settleBeforeTavernPreparationAbort(
           bridge.prepareApply(
@@ -649,7 +625,7 @@ export class WorkshopTavernApplyController<
           return null;
         })),
         Effect.ensuring(Effect.sync(() => {
-          preparationDeadline.interruptUnsafe();
+          deadline.close();
           if (this.#artifactAbortController === controller) {
             this.#artifactAbortController = null;
           }

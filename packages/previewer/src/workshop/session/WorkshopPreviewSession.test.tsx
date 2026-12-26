@@ -1959,6 +1959,32 @@ describe('Workshop preview artifact downloads', () => {
     },
   );
 
+  it('lets an artifact that keeps making progress finish past the preparation budget', async () => {
+    const started = deferred<Parameters<WorkshopPrivateArtifactClient['download']>[0]>();
+    const finish = deferred<void>();
+    privateArtifacts.download.mockImplementation(async (input) => {
+      started.resolve(input);
+      await finish.promise;
+      return {
+        release: input.release,
+        releaseDocumentBytes: input.releaseDocumentBytes,
+        artifactBytes: new Uint8Array(input.release.artifact.byteLength),
+      };
+    });
+    renderTavernPreview({ createTavernApplyPlan: async () => tavernArtifactApplyDraft(1, 6) });
+
+    const outcome = startApplyFlow();
+    const { onProgress } = await settle(started.promise);
+    for (let chunk = 0; chunk < 5; chunk++) {
+      await clock.advance('50 seconds');
+      onProgress?.();
+    }
+    expect(preview().tavern.operation.status).toBe('preparing');
+    finish.resolve();
+    expect(await settle(outcome)).toBe('applied');
+    expect(clock.pendingSleeps()).toBe(0);
+  });
+
   it('runs the artifact download deadline on the session clock', async () => {
     privateArtifacts.clientOptions.length = 0;
     privateArtifacts.download.mockImplementation(async (input) => ({
@@ -1975,21 +2001,30 @@ describe('Workshop preview artifact downloads', () => {
     const { createWorkshopPrivateArtifactClient: createReal } = await vi.importActual<
       typeof import('@daoyuan/previewer/workshop/client/private-artifact-fetch')
     >('@daoyuan/previewer/workshop/client/private-artifact-fetch');
-    const client = createReal({ ...controllerOptions, fetchCapability: () => new Promise<Response>(() => undefined) });
+    const started = deferred<RequestInit>();
+    const client = createReal({
+      ...controllerOptions,
+      fetchCapability: (_url, init) => {
+        started.resolve(init);
+        return new Promise<Response>(() => undefined);
+      },
+    });
     const releaseDocumentBytes = new Uint8Array([1, 2, 3]);
     const digest = await digestSha256Hex(releaseDocumentBytes);
     const download = client.download({
       release: {
-        packageId: 'mod:publisher.example-0',
+        packageId: 'mod:pub_v1_0123456789abcdef0123456789abcdef.private_fetch',
         version: '1.0.0',
         artifact: { sha256: '00'.repeat(32), byteLength: 1, mediaType: 'application/vnd.daoyuan.dymod+zip' },
         releaseDocumentSha256: digest,
       },
       releaseDocumentBytes,
     });
-    const failed = expect(download).rejects.toBeInstanceOf(WorkshopPrivateArtifactReadError);
+    const failed = expect(download).rejects.toMatchObject({ stage: 'transport', reason: 'temporarily-unavailable' });
 
+    const request = await started.promise;
     await clock.advance(await clock.nextWakeUp());
+    expect(request.signal?.aborted).toBe(true);
     await failed;
   });
 

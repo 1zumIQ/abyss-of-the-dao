@@ -238,7 +238,6 @@ export default {
       'effect-kit.ports',
       'effect-kit.react',
       'effect-kit.run',
-      'effect-kit.timers',
       'domain.registry',
       'crypto.errors',
       'domain.tavern',

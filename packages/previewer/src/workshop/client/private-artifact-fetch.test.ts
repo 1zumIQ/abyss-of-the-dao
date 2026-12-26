@@ -1,7 +1,6 @@
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
-import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { makeTestRunner } from '@daoyuan/effect-kit/testing';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
@@ -12,8 +11,8 @@ import {
 } from '@daoyuan/domain/dymod/media-types';
 import {
   artifactDownloadCapabilityResponseCodec,
+  registryArtifactDownloadApiPath,
 } from '@daoyuan/domain/registry/artifact-download';
-
 
 import { createWorkshopPrivateArtifactClient } from './private-artifact-fetch';
 import { WorkshopPrivateArtifactReadError } from './errors';
@@ -25,6 +24,9 @@ const version = '1.2.3';
 const signingUrl =
   'https://private-blob.example/artifact.dymod?token=private-secret';
 const signingKeyId = 'workshop-signing-key';
+const issuedAt = '2026-07-24T12:00:00.000Z';
+const validUntil = '2026-07-24T12:05:00.000Z';
+const atIssuance = () => Date.parse(issuedAt);
 
 async function sha256(bytes: Uint8Array): Promise<string> {
   const digest = await nativeSubtleForTest().digest(
@@ -64,7 +66,7 @@ function controlledBodyResponse(input: Readonly<{
   contentLength: number;
   contentType: string;
 }>) {
-  const readStarted = deferred<void>();
+  let readStarted = deferred<void>();
   const cancel = vi.fn(input.cancel ?? (async () => undefined));
   let controller!: ReadableStreamDefaultController<Uint8Array>;
   const body = new ReadableStream<Uint8Array>({
@@ -74,6 +76,12 @@ function controlledBodyResponse(input: Readonly<{
   }, { highWaterMark: 0 });
   return {
     readStarted: readStarted.promise,
+    // With no buffering, the next pull means the previous chunk was consumed.
+    send(chunk: Uint8Array) {
+      readStarted = deferred<void>();
+      controller.enqueue(chunk);
+      return readStarted.promise;
+    },
     cancel,
     controller,
     response: new Response(body, {
@@ -85,9 +93,41 @@ function controlledBodyResponse(input: Readonly<{
   };
 }
 
+function interruptedArtifact(bytes: Uint8Array, received: number) {
+  let sent = false;
+  return new Response(new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (sent) controller.error(new TypeError('network error'));
+      else controller.enqueue(bytes.slice(0, received));
+      sent = true;
+    },
+  }, { highWaterMark: 0 }), {
+    headers: {
+      'Content-Length': String(bytes.byteLength),
+      'Content-Type': DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+    },
+  });
+}
+
+function nextRetryDelay(test: TestRunner) {
+  // The current fetch or a sibling may still be waiting on a much longer idle timeout.
+  return vi.waitFor(async () => {
+    const next = await test.nextWakeUp();
+    expect(next).toBeLessThan(5_000);
+    return Math.ceil(next);
+  });
+}
+
+async function advanceArtifactRetries(test: TestRunner, count: number) {
+  for (let retry = 0; retry < count; retry += 1) {
+    await test.advance(await nextRetryDelay(test));
+  }
+}
+
 async function fixture(input: Readonly<{
   packageId?: string;
   artifactBytes?: Uint8Array;
+  downloadUrl?: string;
 }> = {}) {
   const artifactBytes = input.artifactBytes ?? new Uint8Array([9, 8, 7, 6]);
   const releaseDocumentBytes = new TextEncoder().encode('release-document');
@@ -106,10 +146,7 @@ async function fixture(input: Readonly<{
     version,
     artifact: release.artifact,
     signingKeyId,
-    download: {
-      url: signingUrl,
-      validUntil: '2026-07-24T12:05:00.000Z',
-    },
+    download: { url: input.downloadUrl ?? signingUrl, validUntil },
   });
   const capabilityBytes = new TextEncoder().encode(JSON.stringify(capability));
   return {
@@ -127,7 +164,7 @@ describe('Workshop private artifact client', () => {
       origin,
       fetchCapability: async () => response(data.capabilityBytes, 'application/json'),
       fetch: async () => response(data.artifactBytes, DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
-      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+      now: atIssuance,
     });
     const digest = nativeSubtleForTest().digest.bind(nativeSubtleForTest());
     const cause = new DOMException('private engine detail', 'OperationError');
@@ -161,7 +198,7 @@ describe('Workshop private artifact client', () => {
           controller.close();
         },
       }), { headers: { 'Content-Type': DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } }),
-      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+      now: atIssuance,
     });
 
     const artifact = await client.download({
@@ -203,7 +240,7 @@ describe('Workshop private artifact client', () => {
       origin,
       fetch,
       fetchCapability,
-      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+      now: atIssuance,
     });
 
     await expect(client.download({
@@ -239,7 +276,7 @@ describe('Workshop private artifact client', () => {
       origin,
       fetchCapability: async () => response(data.capabilityBytes, 'application/json'),
       fetch: async () => response(data.artifactBytes, DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
-      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+      now: atIssuance,
     });
     const transfer = await client.download({ release: data.release, releaseDocumentBytes: shared.subarray(1) });
     expect(new Uint8Array(transfer.releaseDocumentBytes.buffer)).toEqual(data.releaseDocumentBytes);
@@ -257,7 +294,7 @@ describe('Workshop private artifact client', () => {
       signingKeyId,
       download: {
         url: signingUrl,
-        validUntil: rejection === 'expired' ? '2026-07-24T12:00:00.000Z' : '2026-07-24T12:05:00.000Z',
+        validUntil: rejection === 'expired' ? issuedAt : validUntil,
       },
     });
     const fetch = vi.fn(async () => response(
@@ -268,7 +305,7 @@ describe('Workshop private artifact client', () => {
       origin,
       fetch,
       fetchCapability: fetch,
-      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+      now: atIssuance,
     });
 
     await expect(client.download({
@@ -298,7 +335,7 @@ describe('Workshop private artifact client', () => {
       const client = createWorkshopPrivateArtifactClient({
         origin,
         fetchCapability,
-        now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+        now: atIssuance,
       });
 
       await expect(client.download({
@@ -322,7 +359,7 @@ describe('Workshop private artifact client', () => {
           origin,
           fetchCapability: async () => response(data.capabilityBytes, 'application/json'),
           fetch: async () => new Response('private', { status }),
-          now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+          now: atIssuance,
         });
 
         const error = await client.download(data).catch((caught: unknown) => caught);
@@ -338,27 +375,40 @@ describe('Workshop private artifact client', () => {
     },
   );
 
-  it.each(['capability', 'artifact'] as const)('keeps Retry-After and network cause at %s', async (stage) => {
+  it.each([
+    ['capability', 429, 'rate-limited'],
+    ['artifact', 429, 'rate-limited'],
+    ['artifact', 503, 'temporarily-unavailable'],
+  ] as const)('respects Retry-After on %s HTTP %s without retrying early', async (stage, status, reason) => {
     const data = await fixture();
-    const rateLimited = () => new Response('private', { status: 429, headers: { 'Retry-After': '12' } });
+    const request = vi.fn(async () => new Response(null, { status, headers: { 'Retry-After': '12' } }));
     const client = createWorkshopPrivateArtifactClient({
-      origin,
-      fetchCapability: async () => stage === 'capability' ? rateLimited() : response(data.capabilityBytes, 'application/json'),
-      fetch: async () => rateLimited(),
-      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+      origin, now: atIssuance, fetch: request,
+      fetchCapability: stage === 'capability' ? request : async () => response(data.capabilityBytes, 'application/json'),
     });
-    await expect(client.download(data)).rejects.toMatchObject({ reason: 'rate-limited', stage, status: 429, retryAfterMilliseconds: 12_000 });
-    const cause = new Error(signingUrl);
-    const failed = createWorkshopPrivateArtifactClient({
-      origin,
-      fetchCapability: async () => { if (stage === 'capability') throw cause; return response(data.capabilityBytes, 'application/json'); },
-      fetch: async () => { throw cause; },
-      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
-    });
-    const error = await failed.download(data).catch((caught: unknown) => caught);
-    expect(error).toMatchObject({ reason: 'temporarily-unavailable', stage, cause, detail: 'network', status: null });
-    expect(console.error).toHaveBeenCalledWith(expect.any(String), error);
-    expect(JSON.stringify(error)).not.toContain(signingUrl);
+    await expect(client.download(data)).rejects.toMatchObject({ reason, stage, status, retryAfterMilliseconds: 12_000 });
+    expect(request).toHaveBeenCalledOnce();
+  });
+
+  it.each(['capability', 'artifact'] as const)('keeps the network cause at %s', async (stage) => {
+    const data = await fixture();
+    const test = makeTestRunner();
+    try {
+      const cause = new Error(signingUrl);
+      const request = async () => { throw cause; };
+      const client = createWorkshopPrivateArtifactClient({
+        origin, runner: test.runner, now: atIssuance, fetch: request,
+        fetchCapability: stage === 'capability' ? request : async () => response(data.capabilityBytes, 'application/json'),
+      });
+      const pending = client.download(data).catch((caught: unknown) => caught);
+      if (stage === 'artifact') await advanceArtifactRetries(test, 2);
+      const error = await pending;
+      expect(error).toMatchObject({ reason: 'temporarily-unavailable', stage, cause, detail: 'network', status: null });
+      expect(console.error).toHaveBeenCalledExactlyOnceWith(expect.any(String), error);
+      expect(JSON.stringify(error)).not.toContain(signingUrl);
+    } finally {
+      await test.dispose();
+    }
   });
 
   it('retains the server failure ID in both public error and local Console', async () => {
@@ -370,7 +420,7 @@ describe('Workshop private artifact client', () => {
         status: 503,
         headers: { 'X-Workshop-Failure-Id': failureId, 'Retry-After': 'Fri, 24 Jul 2026 12:00:15 GMT' },
       }),
-      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+      now: atIssuance,
     });
     const error = await client.download(data).catch((caught: unknown) => caught);
     expect(error).toMatchObject({ failureId, reportedByServer: true, status: 503, retryAfterMilliseconds: 15_000 });
@@ -387,7 +437,7 @@ describe('Workshop private artifact client', () => {
       origin,
       fetchCapability: async () => response(data.capabilityBytes, 'application/json'),
       fetch: async () => response(bytes, DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
-      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+      now: atIssuance,
     });
     await expect(client.download(data)).rejects.toMatchObject({
       reason: 'verification-failed', stage, detail,
@@ -409,7 +459,7 @@ describe('Workshop private artifact client', () => {
       origin,
       fetchCapability: async () => response(data.capabilityBytes, 'application/json'),
       fetch: async () => artifactResponse,
-      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+      now: atIssuance,
     });
 
     await expect(client.download(data)).rejects.toMatchObject({
@@ -438,7 +488,7 @@ describe('Workshop private artifact client', () => {
       origin,
       fetchCapability: async () => stage === 'capability' ? rejected : response(data.capabilityBytes, 'application/json'),
       fetch: async () => rejected,
-      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+      now: atIssuance,
     });
     const failure = await client.download(data).catch((error: unknown) => error);
     expect(failure).toMatchObject({ stage, detail: 'byte-length' });
@@ -459,7 +509,7 @@ describe('Workshop private artifact client', () => {
       origin,
       fetchCapability: async () => response(data.capabilityBytes, 'application/json'),
       fetch: async () => artifact,
-      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+      now: atIssuance,
     });
     const downloading = client.download(data);
     if (outcome === 'downloads') await expect(downloading).resolves.toBeDefined();
@@ -475,7 +525,7 @@ describe('Workshop private artifact client', () => {
       origin,
       fetch,
       fetchCapability: fetch,
-      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+      now: atIssuance,
     });
 
     const error = await client.download({
@@ -511,68 +561,51 @@ describe('Workshop private artifact client', () => {
   it('keeps the first failure intact when its sibling downloads are cancelled with it', async () => {
     // #1289: a caller that stops siblings with the first failure must still
     // report that failure's own package and byte counts.
+    const test = makeTestRunner();
     const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
     setWorkshopClientRemoteReporter(reporter);
     try {
-      const failing = await fixture({ artifactBytes: new Uint8Array(6).fill(1) });
+      const failingUrl = 'https://private-blob.example/failing.dymod';
+      const failing = await fixture({ artifactBytes: new Uint8Array(6).fill(1), downloadUrl: failingUrl });
       const sibling = await fixture({
         packageId: 'mod:pub_v1_0123456789abcdef0123456789abcdef.sibling',
         artifactBytes: new Uint8Array(4).fill(2),
-      });
-      const failingUrl = 'https://private-blob.example/failing.dymod';
-      const capabilityFor = (data: typeof failing, url: string) => new TextEncoder().encode(JSON.stringify(
-        artifactDownloadCapabilityResponseCodec.encode({
-          packageId: data.release.packageId,
-          version,
-          artifact: data.release.artifact,
-          signingKeyId,
-          download: { url, validUntil: '2026-07-24T12:05:00.000Z' },
-        }),
-      ));
-      let pulls = 0;
-      const interrupted = new Response(new ReadableStream<Uint8Array>({
-        pull(controller) {
-          pulls += 1;
-          if (pulls === 1) controller.enqueue(failing.artifactBytes.slice(0, 3));
-          else controller.error(new TypeError('network error'));
-        },
-      }, { highWaterMark: 0 }), {
-        headers: { 'Content-Length': '6', 'Content-Type': DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE },
       });
       const siblingBody = controlledBodyResponse({
         contentLength: sibling.artifactBytes.byteLength,
         contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
       });
-      const siblingGate = deferred<void>();
-      const fetch = vi.fn(async (request: RequestInfo | URL) => {
-        if ((request as Request).url === failingUrl) {
-          await siblingBody.readStarted;
-          return interrupted;
-        }
-        siblingGate.resolve();
-        return siblingBody.response;
-      });
       const client = createWorkshopPrivateArtifactClient({
         origin,
-        fetch,
+        runner: test.runner,
+        fetch: async (request) => request instanceof Request && request.url === failingUrl
+          ? interruptedArtifact(failing.artifactBytes, 3)
+          : siblingBody.response,
         fetchCapability: async (url) => String(url).includes(encodeURIComponent(sibling.release.packageId))
-          ? response(capabilityFor(sibling, signingUrl), 'application/json')
-          : response(capabilityFor(failing, failingUrl), 'application/json'),
-        now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+          ? response(sibling.capabilityBytes, 'application/json')
+          : response(failing.capabilityBytes, 'application/json'),
+        now: atIssuance,
       });
       const shared = new AbortController();
       const siblingDownload = client.download({ ...sibling, signal: shared.signal })
         .catch((caught: unknown) => caught);
-      await siblingGate.promise;
-      const first = await client.download({ ...failing, signal: shared.signal })
+      await siblingBody.readStarted;
+      const pending = client.download({ ...failing, signal: shared.signal })
         .catch((caught: unknown) => caught);
+      await advanceArtifactRetries(test, 2);
+      const first = await pending;
       if (!(first instanceof WorkshopPrivateArtifactReadError)) throw new Error('Expected a read failure');
       const firstDiagnostic = structuredClone(first.diagnostic);
       shared.abort(first);
       const cancelled = await siblingDownload;
 
+      expect(first).toMatchObject({
+        reason: 'temporarily-unavailable', stage: 'artifact', status: 200, detail: undefined,
+      });
       expect(first.diagnostic).toEqual(firstDiagnostic);
       expect(first.diagnostic).toMatchObject({
+        readStage: 'artifact',
+        declaredBytes: 6,
         packageId: failing.release.packageId,
         artifactBytes: 6,
         expectedBytes: 6,
@@ -590,25 +623,23 @@ describe('Workshop private artifact client', () => {
         }),
       });
       await vi.waitFor(() => expect(reporter.reports).toHaveLength(1));
-      expect(reporter.reports[0]?.failure.error).toMatchObject({ phase: 'artifact', providerStatus: 200 });
-
-      const retried = createWorkshopPrivateArtifactClient({
-        origin,
-        fetch: async () => response(failing.artifactBytes, DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
-        fetchCapability: async () => response(capabilityFor(failing, failingUrl), 'application/json'),
-        now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+      expect(reporter.reports[0]?.failure.error).toMatchObject({
+        reason: 'temporarily-unavailable', phase: 'artifact', providerStatus: 200,
       });
-      await expect(retried.download(failing)).resolves.toMatchObject({ artifactBytes: failing.artifactBytes });
+      expect(JSON.stringify(reporter.reports[0]?.failure)).not.toContain(failingUrl);
+
+      expect(test.pendingSleeps()).toBe(0);
     } finally {
       setWorkshopClientRemoteReporter(createFakeBrowserFailureReporter('rejected'));
+      await test.dispose();
     }
   });
 
   it('reports an artifact request and a later capability request that got no response separately', async () => {
-    // #1294: connectivity lost during the Blob hop, then during the next
-    // attempt's capability request. Each attempt is its own report, says that
-    // no response arrived, and a later attempt recovers with a new capability.
+    // #1294: connectivity stays down through the signed GET retries and
+    // the next download's capability request. Each download reports once.
     const data = await fixture();
+    const test = makeTestRunner();
     const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
     setWorkshopClientRemoteReporter(reporter);
     try {
@@ -617,14 +648,14 @@ describe('Workshop private artifact client', () => {
         .mockImplementationOnce(async () => response(data.capabilityBytes, 'application/json'))
         .mockImplementationOnce(async () => { throw offline(); })
         .mockImplementationOnce(async () => response(data.capabilityBytes, 'application/json'));
-      const fetch = vi.fn()
-        .mockImplementationOnce(async () => { throw offline(); })
-        .mockImplementationOnce(async () => response(data.artifactBytes, DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE));
+      const fetch = vi.fn(async (): Promise<Response> => { throw offline(); });
       const client = createWorkshopPrivateArtifactClient({
-        origin, fetch, fetchCapability, now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+        origin, fetch, fetchCapability, runner: test.runner, now: atIssuance,
       });
 
-      const transfer = await client.download(data).catch((caught: unknown) => caught);
+      const pending = client.download(data).catch((caught: unknown) => caught);
+      await advanceArtifactRetries(test, 2);
+      const transfer = await pending;
       const capability = await client.download(data).catch((caught: unknown) => caught);
 
       expect(transfer).toMatchObject({ reason: 'temporarily-unavailable', stage: 'artifact', detail: 'network', status: null });
@@ -639,13 +670,15 @@ describe('Workshop private artifact client', () => {
       );
       const failureIds = [transfer, capability].map((error) => (error as WorkshopPrivateArtifactReadError).failureId);
       expect(new Set(failureIds).size).toBe(2);
-      expect(fetch).toHaveBeenCalledOnce();
+      expect(fetch).toHaveBeenCalledTimes(3);
 
+      fetch.mockResolvedValueOnce(response(data.artifactBytes, DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE));
       await expect(client.download(data)).resolves.toMatchObject({ artifactBytes: data.artifactBytes });
       expect(fetchCapability).toHaveBeenCalledTimes(3);
-      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(fetch).toHaveBeenCalledTimes(4);
     } finally {
       setWorkshopClientRemoteReporter(createFakeBrowserFailureReporter('rejected'));
+      await test.dispose();
     }
   });
 
@@ -665,7 +698,7 @@ describe('Workshop private artifact client', () => {
       deadlineMilliseconds: 1_000,
       fetch,
       fetchCapability,
-      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+      now: atIssuance,
       origin,
     });
     const controller = new AbortController();
@@ -688,63 +721,40 @@ describe('Workshop private artifact client', () => {
     expect(console.error).not.toHaveBeenCalled();
   });
 
-  it('keeps one deadline across capability headers, body, and Blob fetch', async () => {
+  it('keeps both response streams alive past their idle budgets while bytes arrive', async () => {
     const data = await fixture();
     const test = makeTestRunner();
     try {
-      const capabilityHeaders = deferred<Response>();
-      const capabilityResponse = controlledBodyResponse({
-        contentLength: data.capabilityBytes.byteLength,
-        contentType: 'application/json',
+      const capability = controlledBodyResponse({
+        contentLength: data.capabilityBytes.byteLength, contentType: 'application/json',
       });
-      const blobHeaders = deferred<Response>();
-      const capabilityFetchStarted = deferred<void>();
-      const blobFetchStarted = deferred<void>();
-      const fetchCapability = vi.fn(() => {
-        capabilityFetchStarted.resolve();
-        return capabilityHeaders.promise;
+      const artifact = controlledBodyResponse({
+        contentLength: data.artifactBytes.byteLength, contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
       });
-      const fetch = vi.fn(() => {
-        blobFetchStarted.resolve();
-        return blobHeaders.promise;
-      });
+      let now = atIssuance();
+      const fetch = vi.fn(async () => artifact.response);
       const client = createWorkshopPrivateArtifactClient({
-        deadlineMilliseconds: 100,
-        fetch,
-        fetchCapability,
-        now: () => Date.parse('2026-07-24T12:00:00.000Z'),
-        origin,
-        runner: test.runner,
+        origin, runner: test.runner, fetch,
+        fetchCapability: async () => capability.response,
+        now: () => now,
       });
-      let settled = false;
-      const outcome = client.download({
-        release: data.release,
-        releaseDocumentBytes: data.releaseDocumentBytes,
-      }).then(
-        () => null,
-        (error: unknown) => error,
-      );
-      void outcome.then(() => {
-        settled = true;
-      });
-      await capabilityFetchStarted.promise;
-      await test.nextWakeUp();
-
-      await test.advance(40);
-      capabilityHeaders.resolve(capabilityResponse.response);
-      await capabilityResponse.readStarted;
-      await test.advance(40);
-      capabilityResponse.controller.enqueue(data.capabilityBytes);
-      capabilityResponse.controller.close();
-      await blobFetchStarted.promise;
-      await test.advance(19);
-      expect(settled).toBe(false);
-
-      await test.advance(1);
-      await expect(outcome)
-        .resolves.toBeInstanceOf(WorkshopPrivateArtifactReadError);
-      expect(fetchCapability).toHaveBeenCalledOnce();
+      const onProgress = vi.fn();
+      const pending = client.download({ ...data, onProgress });
+      for (const [stream, bytes] of [[capability, data.capabilityBytes], [artifact, data.artifactBytes]] as const) {
+        await stream.readStarted;
+        // Expiry prevents a new signed GET, but an accepted stream can finish.
+        if (stream === artifact) now = Date.parse(validUntil);
+        await test.advance('45 seconds');
+        await stream.send(bytes.slice(0, 1));
+        await test.advance('45 seconds');
+        expect(stream.cancel).not.toHaveBeenCalled();
+        await stream.send(bytes.slice(1));
+        stream.controller.close();
+      }
+      await expect(pending).resolves.toMatchObject({ artifactBytes: data.artifactBytes });
       expect(fetch).toHaveBeenCalledOnce();
+      expect(onProgress).toHaveBeenCalledTimes(4);
+      expect(test.pendingSleeps()).toBe(0);
     } finally {
       await test.dispose();
     }
@@ -767,7 +777,7 @@ describe('Workshop private artifact client', () => {
       const client = createWorkshopPrivateArtifactClient({
         fetch,
         fetchCapability,
-        now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+        now: atIssuance,
         origin,
         runner: test.runner,
       });
@@ -791,11 +801,11 @@ describe('Workshop private artifact client', () => {
     }
   });
 
-  it('keeps an interrupted artifact body unverified and lets a fresh download recover', async () => {
+  it('retries an interrupted artifact body without hashing partial bytes or reporting a recovered failure', async () => {
     // #1089: the signed object answered 200, then the body stream failed
-    // part way. The client must not hash or return the partial bytes, and a
-    // fresh download must fetch a new capability and the whole object again.
+    // part way. Only a complete response can be verified and transferred.
     const data = await fixture();
+    const test = makeTestRunner();
     const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
     setWorkshopClientRemoteReporter(reporter);
     const digest = nativeSubtleForTest().digest.bind(nativeSubtleForTest());
@@ -805,148 +815,191 @@ describe('Workshop private artifact client', () => {
       return digest(algorithm, bytes);
     });
     try {
-      const interrupted = () => {
-        let pulls = 0;
-        return new Response(new ReadableStream<Uint8Array>({
-          pull(controller) {
-            pulls += 1;
-            if (pulls === 1) controller.enqueue(data.artifactBytes.slice(0, 2));
-            else controller.error(new TypeError('network error'));
-          },
-        }, { highWaterMark: 0 }), {
-          headers: {
-            'Content-Length': String(data.artifactBytes.byteLength),
-            'Content-Type': DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-          },
-        });
-      };
       const fetch = vi.fn()
-        .mockImplementationOnce(async () => interrupted())
+        .mockImplementationOnce(async () => interruptedArtifact(data.artifactBytes, 2))
         .mockImplementationOnce(async () => response(data.artifactBytes, DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE));
       const fetchCapability = vi.fn(async () => response(data.capabilityBytes, 'application/json'));
       const client = createWorkshopPrivateArtifactClient({
         origin,
+        runner: test.runner,
         fetch,
         fetchCapability,
-        now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+        now: atIssuance,
       });
 
-      const failure = await client.download(data).catch((caught: unknown) => caught);
-
-      expect(failure).toBeInstanceOf(WorkshopPrivateArtifactReadError);
-      // An interrupted stream is a delivery failure with the response status,
-      // not a completed body with the wrong length (`verification-failed`).
-      expect(failure).toMatchObject({
-        reason: 'temporarily-unavailable', stage: 'artifact', status: 200, detail: undefined,
-      });
-      expect((failure as WorkshopPrivateArtifactReadError).diagnostic).toMatchObject({
-        readStage: 'artifact', declaredBytes: 4, expectedBytes: 4, receivedBytes: 2,
-      });
-      // Only the release document was hashed: the partial artifact never was.
-      expect(hashed).toEqual([data.releaseDocumentBytes.byteLength]);
-      await vi.waitFor(() => expect(reporter.reports).toHaveLength(1));
-      expect(reporter.reports[0]?.failure.error).toMatchObject({
-        reason: 'temporarily-unavailable', phase: 'artifact', providerStatus: 200,
-      });
-      expect(JSON.stringify(reporter.reports[0]?.failure)).not.toContain(signingUrl);
-
-      await expect(client.download(data)).resolves.toEqual({
+      const pending = client.download(data);
+      await advanceArtifactRetries(test, 1);
+      await expect(pending).resolves.toEqual({
         release: data.release,
         releaseDocumentBytes: data.releaseDocumentBytes,
         artifactBytes: data.artifactBytes,
       });
-      expect(fetchCapability).toHaveBeenCalledTimes(2);
+      expect(hashed).toEqual([data.releaseDocumentBytes.byteLength, data.artifactBytes.byteLength]);
+      expect(fetchCapability).toHaveBeenCalledOnce();
       expect(fetch).toHaveBeenCalledTimes(2);
+      expect(reporter.reports).toHaveLength(0);
+      expect(console.error).not.toHaveBeenCalled();
+      expect(test.pendingSleeps()).toBe(0);
     } finally {
       spy.mockRestore();
       setWorkshopClientRemoteReporter(createFakeBrowserFailureReporter('rejected'));
+      await test.dispose();
     }
   });
 
-  it('classifies a body that ends early without a stream error as a length failure', async () => {
-    const data = await fixture();
-    const client = createWorkshopPrivateArtifactClient({
-      origin,
-      fetchCapability: async () => response(data.capabilityBytes, 'application/json'),
-      // No Content-Length: the short body is only visible once it completes.
-      fetch: async () => new Response(Uint8Array.from(data.artifactBytes.subarray(0, 2)).buffer, {
-        headers: { 'Content-Type': DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE },
-      }),
-      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
-    });
-
-    await expect(client.download(data)).rejects.toMatchObject({
-      reason: 'verification-failed',
-      stage: 'artifact',
-      detail: 'byte-length',
-      diagnostic: expect.objectContaining({ expectedBytes: 4, receivedBytes: 2 }),
-    });
-  });
-
-  it('enforces the deadline while a response stream read is hung', async () => {
+  it('stops each idle response, ignores empty chunks and reports only the last timeout', async () => {
     const data = await fixture();
     const test = makeTestRunner();
     try {
-      const artifactResponse = controlledBodyResponse({
-        contentLength: data.artifactBytes.byteLength,
-        contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-      });
-      const fetch = vi.fn(async () => artifactResponse.response);
-      const fetchCapability = vi.fn(async () => response(
-        data.capabilityBytes,
-        'application/json',
-      ));
+      const streams = Array.from({ length: 3 }, () => controlledBodyResponse({
+        contentLength: data.artifactBytes.byteLength, contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+      }));
+      const requests: Request[] = [];
       const client = createWorkshopPrivateArtifactClient({
-        deadlineMilliseconds: 25,
-        fetch,
-        fetchCapability,
-        now: () => Date.parse('2026-07-24T12:00:00.000Z'),
-        origin,
-        runner: test.runner,
+        origin, runner: test.runner, deadlineMilliseconds: 100,
+        fetchCapability: async () => response(data.capabilityBytes, 'application/json'),
+        fetch: async (input) => {
+          requests.push(input instanceof Request ? input : new Request(input));
+          return streams[requests.length - 1]!.response;
+        },
+        now: atIssuance,
       });
       const caller = new AbortController();
-      const outcome = client.download({
-        release: data.release,
-        releaseDocumentBytes: data.releaseDocumentBytes,
-        signal: caller.signal,
-      }).then(
-        () => null,
-        (error: unknown) => error,
-      );
-      await artifactResponse.readStarted;
-      await test.nextWakeUp();
-
-      await test.advance(24);
-      expect(artifactResponse.cancel).not.toHaveBeenCalled();
-      await test.advance(1);
-
-      await expect(outcome)
-        .resolves.toBeInstanceOf(WorkshopPrivateArtifactReadError);
-      expect(artifactResponse.cancel).toHaveBeenCalledOnce();
-      expect(artifactResponse.response.body?.locked).toBe(false);
-      expect(caller.signal.aborted).toBe(false);
+      const onProgress = vi.fn();
+      const outcome = client.download({ ...data, signal: caller.signal, onProgress }).catch((error: unknown) => error);
+      for (const [index, stream] of streams.entries()) {
+        if (index > 0) await test.advance(Math.ceil(await test.nextWakeUp()));
+        await stream.readStarted;
+        await test.advance(75);
+        await stream.send(data.artifactBytes.slice(0, index + 1));
+        await test.advance(75);
+        onProgress.mockClear();
+        await stream.send(new Uint8Array());
+        expect(onProgress).not.toHaveBeenCalled();
+        await test.advance(24);
+        expect(stream.cancel).not.toHaveBeenCalled();
+        await test.advance(2);
+        expect(stream.cancel).toHaveBeenCalledOnce();
+        expect(stream.response.body?.locked).toBe(false);
+        expect(requests[index]?.signal.aborted).toBe(true);
+      }
       const failure = await outcome;
       if (!(failure instanceof WorkshopPrivateArtifactReadError)) throw new Error('Expected safe timeout failure');
       expect(failure.diagnostic).toEqual({
         readStage: 'artifact',
-        deadlineMs: 25,
+        deadlineMs: 100,
         expectedBytes: data.artifactBytes.byteLength,
         maximumBytes: data.artifactBytes.byteLength,
         declaredBytes: data.artifactBytes.byteLength,
-        receivedBytes: 0,
+        receivedBytes: 3,
         packageId: data.release.packageId,
         version: data.release.version,
         artifactBytes: data.artifactBytes.byteLength,
         releaseDocumentBytes: data.releaseDocumentBytes.byteLength,
       });
+      expect(caller.signal.aborted).toBe(false);
       expect(failure.failureId).toEqual(expect.any(String));
-      expect(console.error).toHaveBeenCalledExactlyOnceWith(
-        expect.stringContaining(failure.failureId!), failure,
-      );
+      expect(console.error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(failure.failureId!), failure);
+      expect(test.pendingSleeps()).toBe(0);
     } finally {
       await test.dispose();
     }
   });
+
+  it('recovers from missing headers and a transient HTTP response using the original signed URL', async () => {
+    const data = await fixture();
+    const test = makeTestRunner();
+    try {
+      const started = deferred<void>();
+      const requests: Request[] = [];
+      const fetchCapability = vi.fn(async () => response(data.capabilityBytes, 'application/json'));
+      const client = createWorkshopPrivateArtifactClient({
+        origin, runner: test.runner, fetchCapability,
+        fetch: async (input) => {
+          requests.push(input instanceof Request ? input : new Request(input));
+          if (requests.length === 1) {
+            started.resolve();
+            return new Promise<Response>(() => undefined);
+          }
+          if (requests.length === 2) return new Response(null, { status: 503 });
+          return response(data.artifactBytes, DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE);
+        },
+        now: atIssuance,
+      });
+      const pending = client.download(data);
+      await started.promise;
+      await test.advance(await test.nextWakeUp());
+      expect(requests[0]?.signal.aborted).toBe(true);
+      await advanceArtifactRetries(test, 2);
+      await expect(pending).resolves.toMatchObject({ artifactBytes: data.artifactBytes });
+      expect(fetchCapability).toHaveBeenCalledOnce();
+      expect(requests).toHaveLength(3);
+      for (const request of requests) {
+        expect(request).toMatchObject({ url: signingUrl, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' });
+      }
+      expect(console.error).not.toHaveBeenCalled();
+    } finally {
+      await test.dispose();
+    }
+  });
+
+  it.each(['cancelled', 'expired'] as const)('sends no retry when the download is %s during backoff', async (reason) => {
+    const data = await fixture();
+    const test = makeTestRunner();
+    try {
+      const caller = new AbortController();
+      let now = atIssuance();
+      const fetch = vi.fn(async () => new Response(null, { status: 408 }));
+      const client = createWorkshopPrivateArtifactClient({
+        origin, runner: test.runner, fetch, now: () => now,
+        fetchCapability: async () => response(data.capabilityBytes, 'application/json'),
+      });
+      const pending = client.download({ ...data, signal: caller.signal }).catch((error: unknown) => error);
+      const delay = await nextRetryDelay(test);
+      if (reason === 'cancelled') caller.abort();
+      else {
+        now = Date.parse(validUntil);
+        await test.advance(delay);
+      }
+      expect(await pending).toMatchObject(reason === 'cancelled'
+        ? { detail: 'cancelled', cause: caller.signal.reason }
+        : { reason: 'download-expired' });
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(test.pendingSleeps()).toBe(0);
+      expect(console.error).not.toHaveBeenCalled();
+    } finally {
+      await test.dispose();
+    }
+  });
+
+  it('bounds a stalled local digest without downloading the same bytes again', async () => {
+    const data = await fixture();
+    const test = makeTestRunner();
+    const hashing = deferred<void>();
+    const digest = nativeSubtleForTest().digest.bind(nativeSubtleForTest());
+    const spy = vi.spyOn(nativeSubtleForTest(), 'digest').mockImplementation((algorithm, bytes) => {
+      if (bytes.byteLength !== data.artifactBytes.byteLength) return digest(algorithm, bytes);
+      hashing.resolve();
+      return new Promise<ArrayBuffer>(() => undefined);
+    });
+    try {
+      const fetch = vi.fn(async () => response(data.artifactBytes, DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE));
+      const client = createWorkshopPrivateArtifactClient({
+        origin, runner: test.runner, fetch, now: atIssuance,
+        fetchCapability: async () => response(data.capabilityBytes, 'application/json'),
+      });
+      const pending = client.download(data).catch((failure: unknown) => failure);
+      await hashing.promise;
+      await test.advance(await test.nextWakeUp());
+      expect(await pending).toMatchObject({ reason: 'temporarily-unavailable', stage: 'transport' });
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(test.pendingSleeps()).toBe(0);
+    } finally {
+      spy.mockRestore();
+      await test.dispose();
+    }
+  });
+
 });
 
 beforeEach(() => {

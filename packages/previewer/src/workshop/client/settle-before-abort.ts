@@ -3,7 +3,34 @@
 import * as Effect from 'effect/Effect';
 
 import { untilAborted } from '@daoyuan/effect-kit/dom';
+import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
+
+/** Record progress without starting a new timer for every chunk of a download. */
+export function startIdleDeadline(
+  runner: EffectRunner,
+  idleMs: number,
+  expire: (elapsedMs: number) => void,
+) {
+  const lifetime = createLifetime(runner);
+  const timer = lifetime.slot();
+  const clock = runner.runSync(Effect.clockWith(Effect.succeed));
+  const now = () => Number(clock.monotonicTimeNanosUnsafe() / 1_000_000n);
+  const startedAt = now();
+  let lastProgress = startedAt;
+  function check() {
+    const current = now();
+    const remaining = idleMs - (current - lastProgress);
+    if (remaining > 0) timer.arm(remaining, check);
+    else expire(current - startedAt);
+  }
+  timer.arm(idleMs, check);
+  return {
+    progress: () => { lastProgress = now(); },
+    close: lifetime.close,
+  };
+}
 
 /**
  * Settles with `operation` unless `signal` aborts first; the abort then wins

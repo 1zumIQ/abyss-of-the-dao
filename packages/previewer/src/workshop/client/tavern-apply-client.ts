@@ -3,20 +3,17 @@
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 import * as Effect from 'effect/Effect';
 import pMap from 'p-map';
-import {
-  type WorkshopTavernArtifactTransferV1,
-  type WorkshopTavernReleaseIdentityV1,
-} from '@daoyuan/domain/tavern';
+import type { WorkshopTavernArtifactTransferV1 } from '@daoyuan/domain/tavern';
 
 import type {
   WorkshopTavernApplyPlanDraftV1,
 } from './session';
 import { isLowMemoryClient, readDeviceMemory } from './memory-budget';
 
-type WorkshopTavernArtifactDownloadInputV1 = Readonly<{
-  release: WorkshopTavernReleaseIdentityV1;
-  releaseDocumentBytes: Uint8Array;
-}>;
+/** The download owns these bytes through verification and transfer to Tavern. */
+export type WorkshopArtifactDownload = Readonly<Pick<
+  WorkshopTavernArtifactTransferV1, 'release' | 'releaseDocumentBytes'
+>>;
 
 /**
  * Prepares the Worker-owned final plan after Session decodes its response. The
@@ -28,7 +25,7 @@ export function createWorkshopTavernApplyPreparation(
   // WorkshopPreviewSession already decoded the Worker message from unknown.
   const response = draft.workerResponse;
   // The Worker builds the plan's evidence from these same documents, in this order.
-  const downloads: WorkshopTavernArtifactDownloadInputV1[] = response.releaseDocuments
+  const downloads: WorkshopArtifactDownload[] = response.releaseDocuments
     .map(({ release, bytes }) => ({ release, releaseDocumentBytes: bytes }));
   return Object.freeze({
     plan: response.plan,
@@ -58,8 +55,8 @@ export function resolveWorkshopDownloadBudget(deviceMemory?: number): WorkshopDo
 }
 
 export const downloadWorkshopArtifacts = promiseFunction(Effect.fn('preview.download-artifacts')(function* (
-  downloads: readonly WorkshopTavernArtifactDownloadInputV1[],
-  download: (input: WorkshopTavernArtifactDownloadInputV1) => Promise<WorkshopTavernArtifactTransferV1>,
+  downloads: readonly WorkshopArtifactDownload[],
+  download: (input: WorkshopArtifactDownload) => Promise<WorkshopTavernArtifactTransferV1>,
   signal: AbortSignal,
 ) {
   const budget = resolveWorkshopDownloadBudget(readDeviceMemory());
