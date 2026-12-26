@@ -1,6 +1,8 @@
 import 'server-only';
 
+import { chunksOf } from 'effect/Array';
 import * as Cause from 'effect/Cause';
+import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
 import * as z from 'zod';
@@ -36,11 +38,11 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { wikiGenerationOperationId } from '../generation-operation-id';
 import type {
+  WikiEntryRevision,
   WikiGeneratedProposalInput,
   WikiGeneratedRevisionInput,
   WikiGeneratedRevisionOutcome,
-  WikiImageRefreshInput,
-  WikiImageRefreshOutcome,
+  WikiImageRefreshBatch,
   WikiRevisionRejection,
 } from '../server/entry-revisions';
 import type {
@@ -51,7 +53,7 @@ import type {
   WikiGenerationSkipReason,
 } from '../server/generation-runs';
 import type { WikiGenerationTargets } from '../server/generation-source';
-import type { WikiGeneratedResultSupersession } from '../server/release-source';
+import type { WikiReleaseImagePreparation } from '../server/release-images';
 import { wikiReferenceVersionFor, type WikiReferenceIndex } from './references';
 import type { WikiSdkManifestV1 } from './sdk';
 import { WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES, wikiAgentSettingsPolicy } from './settings';
@@ -521,7 +523,36 @@ export type WikiSummaryAgentPreparation = Readonly<{
 /** What the Agent spent over the lane, as its provider reported it. */
 export type WikiGenerationUsage = AgentModelUsage;
 
-type ReleaseIdentity = Readonly<{ packageId: string; version: string }>;
+type LaneIdentity = Readonly<Pick<WikiGenerationWorkflowInput, 'runId' | 'lane' | 'packageId' | 'version'>>;
+type ReleaseIdentity = Pick<LaneIdentity, 'packageId' | 'version'>;
+type EntryImages = Readonly<Record<string, readonly ManagedImage[]>>;
+type RefreshSource = Omit<WikiImageRefreshBatch['entries'][number], 'images'>;
+type PreparationStage = 'image_preparation' | 'image_refresh' | 'agent_preparation' | 'admission_check';
+type InterruptionReason = 'interrupted' | `${PreparationStage}_${'failed' | 'timeout'}`;
+
+function preparationFailure<Stage extends PreparationStage>(stage: Stage, error: unknown) {
+  const timeout = error instanceof Error && (
+    error.name === 'WorkflowTimeoutError' || error.message.startsWith('WorkflowTimeoutError:')
+  );
+  return `${stage}_${timeout ? 'timeout' : 'failed'}` as const;
+}
+
+// The first admission check shares a shipped step with Agent setup. Workflows
+// can replay its error with only the message, without running the query again.
+class WikiAdmissionError extends Data.TaggedError('WikiAdmissionError')<{
+  readonly message: ReturnType<typeof preparationFailure<'admission_check'>>;
+  readonly cause: unknown;
+}> {}
+
+type SelectionResult =
+  | Readonly<{ status: 'selected'; revision: Pick<WikiEntryRevision, 'revisionId'> }>
+  | Exclude<WikiGeneratedRevisionOutcome, { status: 'selected' }>;
+
+type PreparedImages = Pick<WikiReleaseImagePreparation, 'pending' | 'created'> & Readonly<{
+  images: EntryImages;
+  /** Available inside the preparation step. Only source hashes enter its checkpoint. */
+  document: Parameters<typeof wikiSourceEntry>[0];
+}>;
 
 /**
  * The App's side of a lane: the release's frozen source and images, the
@@ -540,11 +571,7 @@ export type WikiGenerationLaneRuntime = Readonly<{
    * Prepares one batch of images for the requested entries only. `images` is
    * complete at `pending` zero, by entry ID; null for an unavailable release.
    */
-  prepareImages(release: ReleaseIdentity, entryIds: readonly string[]): Promise<Readonly<{
-    pending: number;
-    created: number;
-    images: Readonly<Record<string, readonly ManagedImage[]>>;
-  }> | null>;
+  prepareImages(release: ReleaseIdentity, entryIds: readonly string[]): Promise<PreparedImages | null>;
   /**
    * Whether the lane may start writing now, under the bound of
    * `WIKI_GENERATION_MAX_WRITING_LANES` lanes writing across every run.
@@ -561,18 +588,9 @@ export type WikiGenerationLaneRuntime = Readonly<{
   /** Clears a failed turn's conversation, keeping the workspace and settings. */
   clearTurn(): Promise<void>;
   readCommitted(operationIds: readonly string[]): Promise<readonly string[]>;
-  /**
-   * Carries an entry's Agent head to this release when the Agent would read
-   * the entry the same; `unwritten` when it needs a conversation.
-   */
-  refreshImages(input: WikiImageRefreshInput): Promise<
-    | { status: 'selected'; revision: { revisionId: string } }
-    | Exclude<WikiImageRefreshOutcome, { status: 'selected' }>
-  >;
-  select(input: WikiGeneratedRevisionInput): Promise<
-    | { status: 'selected'; revision: { revisionId: string } }
-    | Exclude<WikiGeneratedRevisionOutcome, { status: 'selected' }>
-  >;
+  /** Carries matching Agent heads to this release. Omitted entries still need a conversation. */
+  refreshImages(input: WikiImageRefreshBatch): Promise<ReadonlyMap<string, SelectionResult>>;
+  select(input: WikiGeneratedRevisionInput): Promise<SelectionResult>;
   readProposed(runId: string, entryIds: readonly string[]): Promise<readonly string[]>;
   propose(input: WikiGeneratedProposalInput): Promise<boolean>;
   /**
@@ -598,68 +616,36 @@ export type WikiGenerationLaneRuntime = Readonly<{
   now(): number;
 }>;
 
-export type WikiGenerationEntryOutcome = Readonly<{ entryId: string } & (
-  | { status: 'selected'; revisionId: string }
-  | { status: 'proposed' }
-  /** The automatic rule kept the head, or the entry changed since; the result was discarded. */
-  | { status: 'superseded'; reason: WikiGeneratedResultSupersession }
-  /** The answer never passed the check. */
-  | { status: 'refused'; problems: readonly string[] }
-  | {
-    status: 'failed';
-    reason:
-      | WikiRevisionRejection
-      | 'not_found'
-      | AgentConversationFailure
-      /** The conversation's answers and corrections ended without a document for it. */
-      | 'unanswered'
-      /** An earlier group lost its provider, so the lane stopped. */
-      | 'not_run';
-  }
-)>;
+/** Proposals are stored at the gate. Their document never leaves that transaction in a lane result. */
+export type WikiGenerationEntryOutcome =
+  | Exclude<WikiGenerationEntrySettlement, { status: 'proposed' | 'failed' }>
+  | Omit<Extract<WikiGenerationEntrySettlement, { status: 'proposed' }>, 'proposal'>
+  | (Extract<WikiGenerationEntrySettlement, { status: 'failed' }> & Readonly<{
+    reason: WikiRevisionRejection | 'not_found' | AgentConversationFailure | 'unanswered' | 'not_run';
+  }>);
 
-export type WikiGenerationLaneResult = Readonly<{
-  runId: string;
-  lane: number;
-  packageId: string;
-  version: string;
-}> & (
-  | Readonly<{
-    status: 'unavailable';
-    reason: 'settings_missing' | 'credential_missing' | 'sdk_unavailable' | 'sandbox_unavailable' | 'admission_timeout';
-    /** Image-only revisions selected before the writing dependency failed. */
-    refreshed: number;
-  }>
-  | Readonly<{
-    status: 'completed';
-    model: string | null;
-    sdkRevision: string | null;
-    entries: readonly WikiGenerationEntryOutcome[];
-    /** Null when the Agent's final usage read failed or its usage was already reported. */
-    usage: WikiGenerationUsage | null;
-    /** When the lane started preparing its images. */
-    startedAt: number;
-    finishedAt: number;
-  }>
-);
-
-/**
- * What a lane that stopped on an error settled and what its Agent spent until
- * then, so usage is counted for every lane that ran a turn, not only for one
- * that completed. `usage` is null when the read failed or the usage was
- * already reported. A lane its Workflow never returns from, as after
- * termination, is reported by reconciliation instead.
- */
-export type WikiGenerationLaneInterruption = Readonly<{
-  runId: string;
-  lane: number;
-  packageId: string;
-  version: string;
+type LaneMeasurements = LaneIdentity & Readonly<{
   entries: readonly WikiGenerationEntryOutcome[];
+  /** Null when the Agent's usage read failed or reconciliation already reported it. */
   usage: WikiGenerationUsage | null;
   startedAt: number;
   finishedAt: number;
 }>;
+
+export type WikiGenerationLaneResult =
+  | (LaneIdentity & Readonly<{
+    status: 'unavailable';
+    reason: 'settings_missing' | 'credential_missing' | 'sdk_unavailable' | 'sandbox_unavailable' | 'admission_timeout';
+    refreshed: number;
+  }>)
+  | (LaneMeasurements & Readonly<{
+    status: 'completed';
+    model: string | null;
+    sdkRevision: string | null;
+  }>);
+
+/** The entries settled and usage claimed before the Workflow rethrows the interruption. */
+export type WikiGenerationLaneInterruption = LaneMeasurements & Readonly<{ reason: InterruptionReason }>;
 
 /**
  * A lane's Workflow input is not one this version reads; retrying cannot
@@ -682,6 +668,8 @@ const POLICIES = {
 
 /** Image preparation stops at a batch; a lane repeats it this many times at most. */
 const IMAGE_PREPARATION_ROUNDS = 40;
+/** Bound locked selections per two-minute step, even when all heads match. */
+const IMAGE_REFRESH_BATCH_SIZE = 16;
 /** What one entry may send back to the Agent, so one broken document cannot crowd out the rest. */
 const RETURNED_PROBLEMS_PER_ENTRY = 8;
 /**
@@ -700,7 +688,7 @@ function outstanding(outcome: WikiGenerationEntryOutcome): boolean {
 
 function selectionOutcome(
   entryId: string,
-  result: Awaited<ReturnType<WikiGenerationLaneRuntime['select']>>,
+  result: SelectionResult,
 ): WikiGenerationEntryOutcome {
   switch (result.status) {
     case 'selected': return { entryId, status: 'selected', revisionId: result.revision.revisionId };
@@ -786,7 +774,7 @@ export function runWikiGenerationLane(
       group: readonly string[],
       previous: readonly WikiGenerationEntryOutcome[] | undefined,
       prepared: Prepared,
-      images: Readonly<Record<string, readonly ManagedImage[]>>,
+      images: EntryImages,
     ): Effect.fn.Return<AgentAnswerVerdict<WikiGenerationEntryOutcome[]>, unknown> {
       const byEntry = new Map((previous ?? []).map((outcome) => [outcome.entryId, outcome]));
       const needsAnswer = (entryId: string) => {
@@ -862,75 +850,111 @@ export function runWikiGenerationLane(
     });
 
     const entries: WikiGenerationEntryOutcome[] = [];
-    /** Proposals are already recorded. Settle the other outcomes, then publish any selected revisions. */
+    // Proposals and selections commit independently of the run's record step.
     const recordOutcomes = Effect.fn('wiki-authoring.record-outcomes')(function* (
       label: string,
       outcomes: readonly WikiGenerationEntryOutcome[],
-    ): Effect.fn.Return<void, unknown> {
-      entries.push(...outcomes);
+    ) {
       const unsettled = outcomes.filter((outcome) => outcome.status !== 'proposed');
-      if (unsettled.length === 0) return;
-      yield* workflowStep(step, `${label}: record`, POLICIES.persistence, Effect.gen(function* () {
-        yield* portStep(() => runtime.settle(input.runId, unsettled));
-        return null;
-      }));
-      if (!input.review && unsettled.some(({ status }) => status === 'selected')) {
-        yield* workflowStep(step, `${label}: publish`, POLICIES.persistence, Effect.gen(function* () {
-          yield* portStep(() => runtime.startPublication(input.packageId));
-          return null;
-        }));
+      if (unsettled.length > 0) {
+        yield* workflowStep(step, `${label}: record`, POLICIES.persistence,
+          portStep(() => runtime.settle(input.runId, unsettled)).pipe(Effect.as(null))).pipe(
+          Effect.tapError(() => Effect.sync(() => {
+            entries.push(...outcomes.filter(({ status }) => status === 'proposed' || status === 'selected'));
+          })),
+        );
+      }
+      entries.push(...outcomes);
+    });
+
+    const publishSelections = Effect.fn('wiki-authoring.publish-selections')(function* (
+      label: string,
+      outcomes: readonly WikiGenerationEntryOutcome[],
+    ) {
+      if (outcomes.some(({ status }) => status === 'selected')) {
+        yield* workflowStep(step, `${label}: publish`, POLICIES.persistence,
+          portStep(() => runtime.startPublication(input.packageId)).pipe(Effect.as(null)));
       }
     });
 
     let startedAt = runtime.now();
-    const runLane = Effect.gen(function* () {
-      let images: Readonly<Record<string, readonly ManagedImage[]>> | null = null;
-      for (let round = 1; images === null; round += 1) {
-        // The first batch is also the lane's first read of the published release.
+    let interruptionReason: InterruptionReason = 'interrupted';
+    // Observe the step's failure outside its callback. Workflows may time out
+    // the callback or replay a failure without entering it.
+    const during = (stage: PreparationStage) => Effect.tapError((error: unknown) => Effect.sync(() => {
+      const message = stage === 'agent_preparation' && error instanceof Error
+        ? error.message.replace(/^WikiAdmissionError: /u, '') : undefined;
+      interruptionReason = message === 'admission_check_failed' || message === 'admission_check_timeout'
+        ? message
+        : preparationFailure(stage, error);
+    }));
+
+    function refreshSources(document: PreparedImages['document']): RefreshSource[] {
+      return laneEntryIds.flatMap((entryId) => {
+        const source = wikiSourceEntry(document, workshopEntryId(entryId));
+        return source === null ? [] : [{ entryId, sourceMaterialHash: wikiSourceMaterialHash(source) }];
+      });
+    }
+
+    const prepareImages = Effect.fn('wiki-authoring.prepare-images')(function* () {
+      for (let round = 1; ; round += 1) {
         const policy = round === 1 ? POLICIES.prepare : POLICIES.stage;
         const batch = yield* workflowStep(step, `prepare images ${round}`, policy, Effect.gen(function* () {
           const preparation = yield* portStep(() => runtime.prepareImages(release, laneEntryIds));
           if (preparation === null) return yield* Effect.fail(new Error(`Release ${input.version} of ${input.packageId} is not available`));
+          const { pending, created, images, document } = preparation;
+          // Pin the exact batch membership for replay without checkpointing the release.
           return {
-            startedAt,
-            pending: preparation.pending,
-            created: preparation.created,
-            images: preparation.pending > 0 ? null : preparation.images,
+            startedAt, pending, created,
+            images: pending > 0 ? null : images,
+            ...(!input.review && pending === 0
+              ? { refreshBatches: chunksOf(refreshSources(document), IMAGE_REFRESH_BATCH_SIZE) }
+              : {}),
           };
         }));
-        // An image checkpoint from an older deployment has no start time.
         if (round === 1) startedAt = batch.startedAt ?? startedAt;
-        if (batch.images !== null) {
-          images = batch.images;
-        } else if (batch.created === 0 || round >= IMAGE_PREPARATION_ROUNDS) {
+        if (batch.images !== null) return { images: batch.images, refreshBatches: batch.refreshBatches };
+        if (batch.created === 0 || round >= IMAGE_PREPARATION_ROUNDS) {
           return yield* Effect.fail(new Error(`${batch.pending} images of ${input.packageId} ${input.version} stay unprepared`));
         }
       }
-      const laneImages = images;
+    });
 
-      // An entry whose head the Agent wrote from the same material only takes this release's images.
-      const refreshed = input.review ? [] : (yield* workflowStep(step, 'refresh images', POLICIES.persistence, Effect.gen(function* () {
-        const document = yield* portStep(() => runtime.loadRelease(release));
-        if (document === null) return yield* Effect.fail(new Error(`Release ${input.version} of ${input.packageId} is not available`));
-        const outcomes: WikiGenerationEntryOutcome[] = [];
-        for (const entryId of laneEntryIds) {
-          const source = wikiSourceEntry(document, workshopEntryId(entryId));
-          if (source === null) continue;
-          const outcome = yield* portStep(() => runtime.refreshImages({
-            runId: input.runId,
-            entryId,
-            releaseId: input.releaseId,
-            sourceMaterialHash: wikiSourceMaterialHash(source),
-            images: laneImages[entryId] ?? [],
-          }));
-          if (outcome.status === 'unwritten') continue;
-          outcomes.push(selectionOutcome(entryId, outcome));
-        }
-        return outcomes;
-      })));
-      yield* recordOutcomes('refresh images', refreshed);
-      const settledByRefresh = new Set(refreshed.map(({ entryId }) => entryId));
+    const refreshImages = Effect.fn('wiki-authoring.refresh-images')(function* (
+      images: EntryImages,
+      batches: readonly (readonly RefreshSource[])[] | undefined,
+    ) {
+      const refresh = (sources: readonly RefreshSource[]) => portStep(() => runtime.refreshImages({
+        runId: input.runId, releaseId: input.releaseId,
+        entries: sources.map((source) => ({ ...source, images: images[source.entryId] ?? [] })),
+      })).pipe(Effect.map((results) => Array.from(results, ([entryId, outcome]) => selectionOutcome(entryId, outcome))));
 
+      if (batches === undefined) {
+        // An older lane may already have recorded the whole-lane step.
+        const outcomes = yield* workflowStep(step, 'refresh images', POLICIES.persistence, Effect.gen(function* () {
+          const document = yield* portStep(() => runtime.loadRelease(release));
+          if (document === null) return yield* Effect.fail(new Error(`Release ${input.version} of ${input.packageId} is not available`));
+          return yield* refresh(refreshSources(document));
+        }));
+        return yield* recordOutcomes('refresh images', outcomes);
+      }
+      for (const [index, batch] of batches.entries()) {
+        const label = `refresh images ${index + 1}`;
+        const outcomes = yield* workflowStep(step, label, POLICIES.persistence, refresh(batch));
+        yield* recordOutcomes(label, outcomes);
+      }
+    });
+
+    const runLane = Effect.gen(function* () {
+      const { images: laneImages, refreshBatches } = yield* prepareImages().pipe(during('image_preparation'));
+      if (!input.review) {
+        // Publish settled selections once, even if a later refresh batch fails.
+        yield* refreshImages(laneImages, refreshBatches).pipe(
+          during('image_refresh'),
+          Effect.onExit(() => publishSelections('refresh images', entries)),
+        );
+      }
+      const settledByRefresh = new Set(entries.map(({ entryId }) => entryId));
       const groups = input.groups.map((planned) => planned.filter((entryId) => !settledByRefresh.has(entryId)));
       if (groups.every((group) => group.length === 0)) {
         return {
@@ -940,6 +964,7 @@ export function runWikiGenerationLane(
         } satisfies WikiGenerationLaneResult;
       }
 
+      const admitWriting = portStep(() => runtime.admitWriting({ runId: input.runId, lane: input.lane }));
       // `prepare agent` keeps the name lanes recorded before admission existed, so their checkpoints replay.
       const prepareAgent = (name: string, admit: boolean) => workflowStep(step, name, POLICIES.prepare, Effect.gen(function* () {
         const settings = yield* portStep(() => runtime.readSettings());
@@ -950,8 +975,11 @@ export function runWikiGenerationLane(
         const index = yield* portStep(() => runtime.readReferenceIndex(settings.sdkRevision));
         if (index === null) return { status: 'unavailable', reason: 'sdk_unavailable' } as const;
         // Wait before the sandbox starts, so a queued lane holds no container.
-        if (admit && !(yield* portStep(() => runtime.admitWriting({ runId: input.runId, lane: input.lane })))) {
-          return { status: 'queued', queuedAt: runtime.now() } as const;
+        if (admit) {
+          const admitted = yield* admitWriting.pipe(Effect.mapError((cause) => new WikiAdmissionError({
+            message: preparationFailure('admission_check', cause), cause,
+          })));
+          if (!admitted) return { status: 'queued', queuedAt: runtime.now() } as const;
         }
         const document = yield* portStep(() => runtime.loadRelease(release));
         if (document === null) return yield* Effect.fail(new Error(`Release ${input.version} of ${input.packageId} is not available`));
@@ -975,7 +1003,7 @@ export function runWikiGenerationLane(
           startedAt,
         } satisfies Prepared;
       }));
-      const first = yield* prepareAgent('prepare agent', true);
+      const first = yield* prepareAgent('prepare agent', true).pipe(during('agent_preparation'));
       let prepared: Exclude<typeof first, { status: 'queued' }> | Readonly<{ status: 'unavailable'; reason: 'admission_timeout' }>;
       if (first.status === 'queued') {
         // Only admission is asked while the lane waits; the checks run once more when it may write.
@@ -984,14 +1012,14 @@ export function runWikiGenerationLane(
           yield* portStep(() => step.sleep(`wait to write ${poll}`, WIKI_GENERATION_ADMISSION_WAIT));
           const admission = yield* workflowStep(step, `admit to write ${poll}`, POLICIES.persistence, Effect.gen(function* () {
             return {
-              admitted: yield* portStep(() => runtime.admitWriting({ runId: input.runId, lane: input.lane })),
+              admitted: yield* admitWriting,
               checkedAt: runtime.now(),
             };
-          }));
+          })).pipe(during('admission_check'));
           admitted = admission.admitted;
           if (!admitted && admission.checkedAt - first.queuedAt >= WIKI_GENERATION_ADMISSION_LIMIT_MS) break;
         }
-        const ready = admitted ? (yield* prepareAgent('prepare agent after admission', false)) : null;
+        const ready = admitted ? (yield* prepareAgent('prepare agent after admission', false).pipe(during('agent_preparation'))) : null;
         // That step asks no admission, so it never queues.
         if (ready?.status === 'queued') return yield* Effect.fail(new Error('An admitted Wiki generation lane was queued again'));
         prepared = ready ?? { status: 'unavailable', reason: 'admission_timeout' };
@@ -1008,7 +1036,7 @@ export function runWikiGenerationLane(
           ...identity,
           status: 'unavailable',
           reason,
-          refreshed: refreshed.filter((entry) => entry.status === 'selected').length,
+          refreshed: entries.filter((entry) => entry.status === 'selected').length,
         } satisfies WikiGenerationLaneResult;
       }
       const ready = prepared;
@@ -1053,13 +1081,13 @@ export function runWikiGenerationLane(
             // Shipped begin checkpoints are null and may have already skipped later groups.
             const failure = agentConversationFailure(error, isolateTurnFailures === true);
             if (failure === null) return Effect.fail(error);
-            // A budget record that does not decode is treated as spent; it should never happen, so it is reported.
             if (agentBudgetExhausted(error) && error.exhaustion === 'unreadable') runtime.reportWarning(error, 'conversation_budget');
             providerLost = failure === 'provider';
             return settleFailedGroup(label, group, failure);
           }),
         );
         yield* recordOutcomes(label, outcomes);
+        if (!input.review) yield* publishSelections(label, outcomes);
       }
 
       const finished = yield* claimUsage('read usage');
@@ -1092,7 +1120,7 @@ export function runWikiGenerationLane(
     const recordInterruption = Effect.fn('wiki-authoring.record-lane-interruption')(function* () {
       // The run's record must not wait on entries this lane will never settle.
       yield* workflowStep(step, 'record interruption', POLICIES.persistence, Effect.gen(function* () {
-        yield* portStep(() => runtime.failPending({ runId: input.runId, lane: input.lane, reason: 'interrupted' }));
+        yield* portStep(() => runtime.failPending({ runId: input.runId, lane: input.lane, reason: interruptionReason }));
         return null;
       })).pipe(
         // The original failure is what the Workflow reports; the lane's entries
@@ -1103,6 +1131,7 @@ export function runWikiGenerationLane(
       const spent = yield* claimUsage('read usage after interruption');
       runtime.observeInterruption({
         ...identity,
+        reason: interruptionReason,
         entries,
         usage: spent === null || spent.usage === null ? null : readAgentModelUsage(spent.usage),
         startedAt,

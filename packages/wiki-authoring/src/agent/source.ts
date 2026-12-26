@@ -81,7 +81,7 @@ export function isWikiSubjectEntry(entry: ReleaseEntry): entry is WorkshopEntity
  * One entry of a release as a run reads it; null for an entry without a Wiki
  * document or outside the release's `entry_` keys.
  */
-export function wikiSourceEntry(document: ReleaseDocument, releaseEntryId: string): WikiSourceEntry | null {
+export function wikiSourceEntry(document: Pick<ReleaseDocument, 'entries'>, releaseEntryId: string): WikiSourceEntry | null {
   const entry = document.entries[releaseEntryId];
   if (entry === undefined || !isWikiSubjectEntry(entry)) return null;
   if (!releaseEntryId.startsWith(WORKSHOP_RELEASE_ENTRY_ID_PREFIX)) return null;

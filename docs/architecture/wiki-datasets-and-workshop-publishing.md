@@ -802,6 +802,13 @@ script execution. One entry produces one Wiki document in the first version.
 1. Fix the source release. When an automatic update changes only the images of
    a listed Agent document, carry its writing and provenance forward, select
    the new images under the automatic selection rule and request publication.
+   Image preparation uses the release it already loaded to checkpoint the
+   refresh batches as entry IDs and material hashes. Each batch of up to 16
+   entries shares a database session. One query checks the heads and previous
+   commits for this run. Only potential matches and replays enter individual
+   selection transactions, which recheck the locked head. The lane settles
+   each batch before the next and requests publication once for its selections,
+   including those settled before a later batch failed.
 2. For entries that still need writing, prepare the lane's `WikiSummaryAgent`
    with the configured model and Wiki SDK revision, then use
    the shared conversation runner and `ThinkWorkflow`'s `step.prompt()` for its
@@ -883,7 +890,12 @@ prune finished runs and their outcomes through the database CLI. If a lane
 ends before settling, scheduled reconciliation recovers its committed selections,
 settles the remaining entries and releases its Agent. A failed usage read or
 Agent release emits a lane-correlated warning. Settled results and the original
-generation error survive either failure.
+generation error survive either failure. Adjacent failures with the same
+reason settle in one update. Only rows that changed count toward the run.
+Preparation failures identify the stage (image preparation, image refresh,
+admission check or Agent setup) and distinguish Workflow timeouts. A failed
+turn records a safe reason on its unwritten entries. The lane log and warning
+use the same counts. Neither copies provider messages into the report.
 
 ### WikiSummaryAgent responsibilities
 

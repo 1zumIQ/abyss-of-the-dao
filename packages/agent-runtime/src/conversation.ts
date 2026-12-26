@@ -174,21 +174,29 @@ export function agentPromptTimedOut(error: unknown): boolean {
   return error instanceof Error && error.name === 'ThinkPromptTimeoutError';
 }
 
-export type AgentConversationFailure = 'unusable_answer' | 'provider' | 'timeout' | 'turn_failed' | 'budget_exhausted';
-
 /** A safe reason for a terminal prompt. Replaying an older checkpoint uses its original failure scope. */
-export function agentConversationFailure(error: unknown, isolateTurnFailures = true): AgentConversationFailure | null {
+export function agentConversationFailure(error: unknown, isolateTurnFailures = true) {
   if (agentBudgetExhausted(error)) return 'budget_exhausted';
   if (agentPromptTimedOut(error)) return 'timeout';
   if (unusableAnswerProblems(error) !== null) return 'unusable_answer';
   if (!(error instanceof Error)) return null;
   if (!isolateTurnFailures) return error.name === 'ThinkPromptError' ? 'provider' : null;
-  if (error.name === 'ThinkPromptAbortedError' || error.name === 'ThinkPromptSkippedError') return 'turn_failed';
+  if (error.name === 'ThinkPromptAbortedError') return 'turn_aborted';
+  if (error.name === 'ThinkPromptSkippedError') return 'turn_skipped';
   if (error.name !== 'ThinkPromptError') return null;
-  // Think forwards only the message. An unavailable service after the AI SDK's
-  // retries affects the lane; exhausted retries alone may be specific to this request.
-  return /^Failed after \d+ attempts\. Last error: Service Unavailable$/iu.test(error.message) ? 'provider' : 'turn_failed';
+  if (turnUnrecovered(error)) return 'reply_lost';
+  // Only the exhausted service outage stops later groups. Think forwards the
+  // provider's text, which can echo private inputs. Persist only known reasons.
+  const message = error.message.replace(/^Failed after \d+ attempts\. Last error: /iu, '');
+  if (message !== error.message && /^Service Unavailable$/iu.test(message)) return 'provider';
+  if (/^tool_choice: .*not supported for this model\.?$/iu.test(message)) return 'tool_choice_unsupported';
+  if (/^(?:input|prompt) is too long\b|^input too long\b/iu.test(message)) return 'input_too_long';
+  if (/^(?:too many requests|rate limit (?:exceeded|reached)|this request would exceed .*rate limit)\b/iu.test(message)) return 'rate_limited';
+  if (/^(?:unauthorized|invalid x-api-key|invalid api key|incorrect api key provided)\b/iu.test(message)) return 'provider_auth_failed';
+  return 'turn_failed';
 }
+
+export type AgentConversationFailure = NonNullable<ReturnType<typeof agentConversationFailure>>;
 
 /**
  * One gated conversation with an Agent, in layers:

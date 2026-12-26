@@ -306,13 +306,25 @@ describe('agentConversationFailure', () => {
   });
 
   it.each([
-    ['ThinkPromptError', UNRECOVERED],
-    ['ThinkPromptError', 'Failed after 3 attempts. Last error: Input too long'],
-    ['ThinkPromptError', 'Unclassified submission error'],
-    ['ThinkPromptAbortedError', 'Aborted'],
-    ['ThinkPromptSkippedError', 'Skipped'],
-  ])('keeps a terminal prompt without evidence of a provider outage local to the turn (%s, %s)', (name, message) => {
-    expect(agentConversationFailure(failure(name, message))).toBe('turn_failed');
+    ['ThinkPromptError', UNRECOVERED, 'reply_lost'],
+    ['ThinkPromptError', 'Service Unavailable', 'turn_failed'],
+    ['ThinkPromptError', 'Failed after 3 attempts. Last error: Input too long', 'input_too_long'],
+    ['ThinkPromptError', 'prompt is too long: 205000 tokens', 'input_too_long'],
+    ['ThinkPromptError', 'Failed after 3 attempts. Last error: Too Many Requests', 'rate_limited'],
+    ['ThinkPromptError', 'Rate limit reached', 'rate_limited'],
+    ['ThinkPromptError', 'invalid x-api-key: private-example', 'provider_auth_failed'],
+    ['ThinkPromptError', 'Incorrect API key provided: private-example', 'provider_auth_failed'],
+    ['ThinkPromptError', 'Unclassified submission error: private-example', 'turn_failed'],
+    ['ThinkPromptAbortedError', 'Aborted', 'turn_aborted'],
+    ['ThinkPromptSkippedError', 'Skipped', 'turn_skipped'],
+  ])('keeps a terminal %s (%s) local to the turn under a safe reason', (name, message, reason) => {
+    expect(agentConversationFailure(failure(name, message))).toBe(reason);
+  });
+
+  it('identifies a model that rejects forced tool calls while preserving the older lane policy', () => {
+    const error = failure('ThinkPromptError', 'tool_choice: type "tool" and "any" are not supported for this model.');
+    expect(agentConversationFailure(error)).toBe('tool_choice_unsupported');
+    expect(agentConversationFailure(error, false)).toBe('provider');
   });
 
   it('leaves every other error to the caller', () => {

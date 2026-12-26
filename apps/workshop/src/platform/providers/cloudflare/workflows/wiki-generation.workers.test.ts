@@ -3,13 +3,13 @@ import type { ThinkWorkflowStep } from '@cloudflare/think/workflows';
 import * as z from 'zod';
 
 import type { WikiGenerationLaneResult, WikiGenerationStep } from '@daoyuan/wiki-authoring/agent/generation';
+import { capturedWorkshopFailures } from '@daoyuan/workshop-observability/testing';
 
 import { WorkshopWikiGenerationWorkflowBase } from '@/platform/providers/cloudflare/workflows/wiki-generation';
 
 const mocks = vi.hoisted(() => ({
   lane: vi.fn(),
   register: vi.fn(),
-  report: vi.fn(),
 }));
 
 vi.mock('@daoyuan/wiki-authoring/agent/generation', async (importOriginal) => ({
@@ -19,13 +19,6 @@ vi.mock('@daoyuan/wiki-authoring/agent/generation', async (importOriginal) => ({
 vi.mock('@/platform/providers/cloudflare/observability-server', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/platform/providers/cloudflare/observability-server')>(),
   registerWorkshopObservability: mocks.register,
-}));
-vi.mock('@daoyuan/workshop-observability/server/reporter', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@daoyuan/workshop-observability/server/reporter')>(),
-  reportWorkshopFailure: mocks.report,
-}));
-vi.mock('@/platform/providers/cloudflare/wiki-generation-runtime', () => ({
-  createWorkshopWikiGenerationLaneRuntime: () => ({}),
 }));
 
 const runId = '019b1022-8a8e-7a86-96e8-3d458ac37301';
@@ -51,6 +44,23 @@ function createStep(answer: unknown) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, 'info').mockImplementation(() => undefined);
+});
+
+it('reports a completed lane’s unwritten entries once with their specific failure counts', async () => {
+  mocks.lane.mockResolvedValue({
+    ...result,
+    entries: [{ entryId: runId, status: 'failed', reason: 'tool_choice_unsupported' }],
+  });
+  const workflow = new WorkshopWikiGenerationWorkflowBase({} as never, {} as never);
+  Object.defineProperty(workflow, 'agent', { value: {} });
+  await workflow.run(event, createStep(null) as unknown as ThinkWorkflowStep);
+
+  expect(capturedWorkshopFailures()).toMatchObject([{
+    failure: {
+      level: 'warning', executionId: event.instanceId, operation: 'observe_wiki_generation_lane',
+      error: { counters: { failed: 1 }, cause: { counters: { tool_choice_unsupported: 1 } } },
+    },
+  }]);
 });
 
 it('prompts the lane\'s Agent under the group\'s own deadline, which alone cancels its submission', async () => {

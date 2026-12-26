@@ -15,7 +15,7 @@ import type {
  */
 
 /** A lane's entries by outcome, and its failed entries by reason. */
-export function countWikiGenerationEntries(entries: readonly WikiGenerationEntryOutcome[]) {
+function countWikiGenerationEntries(entries: readonly WikiGenerationEntryOutcome[]) {
   const counts: Record<string, number> = {};
   const failedByReason: Record<string, number> = {};
   for (const entry of entries) {
@@ -25,9 +25,7 @@ export function countWikiGenerationEntries(entries: readonly WikiGenerationEntry
   return { counts, failedByReason };
 }
 
-type LaneIdentity = Pick<WikiGenerationLaneResult, 'runId' | 'lane' | 'packageId' | 'version'>;
-
-function laneIdentity({ runId, lane, packageId, version }: LaneIdentity, executionId: string) {
+function laneIdentity({ runId, lane, packageId, version }: WikiGenerationLaneResult | WikiGenerationLaneInterruption, executionId: string) {
   return { event: 'wiki.generation_lane', executionId, runId, lane, packageId, version };
 }
 
@@ -45,14 +43,13 @@ function laneMeasurements({ entries, usage, startedAt, finishedAt }: Pick<
 }
 
 /** What a lane that ended wrote and spent, or why it did not run. */
-export function logWikiGenerationLaneResult(result: WikiGenerationLaneResult, executionId: string): void {
-  console.info(JSON.stringify({
-    ...laneIdentity(result, executionId),
-    status: result.status,
-    ...(result.status === 'completed'
-      ? { model: result.model, sdkRevision: result.sdkRevision, ...laneMeasurements(result) }
-      : { reason: result.reason, refreshed: result.refreshed }),
-  }));
+export function logWikiGenerationLaneResult(result: WikiGenerationLaneResult, executionId: string) {
+  const identity = laneIdentity(result, executionId);
+  const record = result.status === 'completed'
+    ? { ...identity, status: result.status, model: result.model, sdkRevision: result.sdkRevision, ...laneMeasurements(result) } as const
+    : { ...identity, status: result.status, reason: result.reason, refreshed: result.refreshed } as const;
+  console.info(JSON.stringify(record));
+  return record;
 }
 
 /** A lane that stopped on an error; the error itself is reported as the Workflow's failure. */
@@ -60,6 +57,7 @@ export function logWikiGenerationLaneInterruption(interruption: WikiGenerationLa
   console.info(JSON.stringify({
     ...laneIdentity(interruption, executionId),
     status: 'interrupted',
+    reason: interruption.reason,
     ...laneMeasurements(interruption),
   }));
 }
