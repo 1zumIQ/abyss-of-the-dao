@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { describe, expect, it, vi } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
@@ -468,7 +468,11 @@ describe('runWikiGenerationLane', () => {
         sleeps.push(name);
       },
       async do<T>(name: string, _policy: Parameters<WikiGenerationStep['do']>[1], callback: () => Promise<T>) {
-        if (options.checkpoints && Object.hasOwn(options.checkpoints, name)) return options.checkpoints[name] as T;
+        if (options.checkpoints && Object.hasOwn(options.checkpoints, name)) {
+          const recorded = options.checkpoints[name];
+          if (recorded instanceof Error) throw recorded;
+          return recorded as T;
+        }
         return callback();
       },
       async prompt(name, { output, prompt }) {
@@ -763,6 +767,36 @@ describe('runWikiGenerationLane', () => {
     expect(runtime.failPending).toHaveBeenCalledExactlyOnceWith({ runId: RUN, lane: 0, reason });
     expect(runtime.observeInterruption).toHaveBeenCalledWith(expect.objectContaining({ reason }));
     expect(runtime.release).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['proposed', true],
+    ['selected', undefined],
+  ] as const)('counts only the committed %s outcome when the group record fails', async (status, review) => {
+    const error = new Error('Settlement failed');
+    const { run, runtime } = lane([{ entries: [document(A)] }, failure('ThinkPromptTimeoutError')], {
+      review, overrides: { settle: async () => { throw error; } },
+    });
+    await expect(run()).rejects.toBe(error);
+    expect(runtime.observeInterruption).toHaveBeenCalledWith(expect.objectContaining({
+      entries: [expect.objectContaining({ entryId: A, status })],
+    }));
+  });
+
+  it.each([
+    ['admission_check_failed', new Error('Query failed')],
+    ['admission_check_timeout', failure('WorkflowTimeoutError')],
+  ] as const)('retains %s for the first query on Workflow replay', async (reason, cause) => {
+    const { run, runtime } = lane([], { overrides: { admitWriting: async () => { throw cause; } } });
+    const error = await run().catch((raised: unknown) => raised);
+    expect(runtime.failPending).toHaveBeenCalledWith({ runId: RUN, lane: 0, reason });
+    expect(runtime.prepareAgent).not.toHaveBeenCalled();
+    assert(error instanceof Error);
+    expect(error.cause).toBe(cause);
+    const replay = lane([], { checkpoints: { 'prepare agent': new Error(error.message) } });
+    await expect(replay.run()).rejects.toBeInstanceOf(Error);
+    expect(replay.runtime.admitWriting).not.toHaveBeenCalled();
+    expect(replay.runtime.failPending).toHaveBeenCalledWith({ runId: RUN, lane: 0, reason });
   });
 
   it('distinguishes a failed admission poll from Agent setup and a day spent waiting', async () => {

@@ -2,6 +2,7 @@ import 'server-only';
 
 import { chunksOf } from 'effect/Array';
 import * as Cause from 'effect/Cause';
+import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
 import * as z from 'zod';
@@ -529,6 +530,20 @@ type RefreshSource = Omit<WikiImageRefreshBatch['entries'][number], 'images'>;
 type PreparationStage = 'image_preparation' | 'image_refresh' | 'agent_preparation' | 'admission_check';
 type InterruptionReason = 'interrupted' | `${PreparationStage}_${'failed' | 'timeout'}`;
 
+function preparationFailure<Stage extends PreparationStage>(stage: Stage, error: unknown) {
+  const timeout = error instanceof Error && (
+    error.name === 'WorkflowTimeoutError' || error.message.startsWith('WorkflowTimeoutError:')
+  );
+  return `${stage}_${timeout ? 'timeout' : 'failed'}` as const;
+}
+
+// The first admission check shares a shipped step with Agent setup. Workflows
+// can replay its error with only the message, without running the query again.
+class WikiAdmissionError extends Data.TaggedError('WikiAdmissionError')<{
+  readonly message: ReturnType<typeof preparationFailure<'admission_check'>>;
+  readonly cause: unknown;
+}> {}
+
 type SelectionResult =
   | Readonly<{ status: 'selected'; revision: Pick<WikiEntryRevision, 'revisionId'> }>
   | Exclude<WikiGeneratedRevisionOutcome, { status: 'selected' }>;
@@ -835,8 +850,7 @@ export function runWikiGenerationLane(
     });
 
     const entries: WikiGenerationEntryOutcome[] = [];
-    // Proposals were recorded at the gate. Expose other outcomes to the lane
-    // report only once their step has settled them.
+    // Proposals and selections commit independently of the run's record step.
     const recordOutcomes = Effect.fn('wiki-authoring.record-outcomes')(function* (
       label: string,
       outcomes: readonly WikiGenerationEntryOutcome[],
@@ -844,7 +858,11 @@ export function runWikiGenerationLane(
       const unsettled = outcomes.filter((outcome) => outcome.status !== 'proposed');
       if (unsettled.length > 0) {
         yield* workflowStep(step, `${label}: record`, POLICIES.persistence,
-          portStep(() => runtime.settle(input.runId, unsettled)).pipe(Effect.as(null)));
+          portStep(() => runtime.settle(input.runId, unsettled)).pipe(Effect.as(null))).pipe(
+          Effect.tapError(() => Effect.sync(() => {
+            entries.push(...outcomes.filter(({ status }) => status === 'proposed' || status === 'selected'));
+          })),
+        );
       }
       entries.push(...outcomes);
     });
@@ -864,10 +882,11 @@ export function runWikiGenerationLane(
     // Observe the step's failure outside its callback. Workflows may time out
     // the callback or replay a failure without entering it.
     const during = (stage: PreparationStage) => Effect.tapError((error: unknown) => Effect.sync(() => {
-      const timeout = error instanceof Error && (
-        error.name === 'WorkflowTimeoutError' || error.message.startsWith('WorkflowTimeoutError:')
-      );
-      interruptionReason = `${stage}_${timeout ? 'timeout' : 'failed'}`;
+      const message = stage === 'agent_preparation' && error instanceof Error
+        ? error.message.replace(/^WikiAdmissionError: /u, '') : undefined;
+      interruptionReason = message === 'admission_check_failed' || message === 'admission_check_timeout'
+        ? message
+        : preparationFailure(stage, error);
     }));
 
     function refreshSources(document: PreparedImages['document']): RefreshSource[] {
@@ -945,6 +964,7 @@ export function runWikiGenerationLane(
         } satisfies WikiGenerationLaneResult;
       }
 
+      const admitWriting = portStep(() => runtime.admitWriting({ runId: input.runId, lane: input.lane }));
       // `prepare agent` keeps the name lanes recorded before admission existed, so their checkpoints replay.
       const prepareAgent = (name: string, admit: boolean) => workflowStep(step, name, POLICIES.prepare, Effect.gen(function* () {
         const settings = yield* portStep(() => runtime.readSettings());
@@ -955,8 +975,11 @@ export function runWikiGenerationLane(
         const index = yield* portStep(() => runtime.readReferenceIndex(settings.sdkRevision));
         if (index === null) return { status: 'unavailable', reason: 'sdk_unavailable' } as const;
         // Wait before the sandbox starts, so a queued lane holds no container.
-        if (admit && !(yield* portStep(() => runtime.admitWriting({ runId: input.runId, lane: input.lane })))) {
-          return { status: 'queued', queuedAt: runtime.now() } as const;
+        if (admit) {
+          const admitted = yield* admitWriting.pipe(Effect.mapError((cause) => new WikiAdmissionError({
+            message: preparationFailure('admission_check', cause), cause,
+          })));
+          if (!admitted) return { status: 'queued', queuedAt: runtime.now() } as const;
         }
         const document = yield* portStep(() => runtime.loadRelease(release));
         if (document === null) return yield* Effect.fail(new Error(`Release ${input.version} of ${input.packageId} is not available`));
@@ -989,7 +1012,7 @@ export function runWikiGenerationLane(
           yield* portStep(() => step.sleep(`wait to write ${poll}`, WIKI_GENERATION_ADMISSION_WAIT));
           const admission = yield* workflowStep(step, `admit to write ${poll}`, POLICIES.persistence, Effect.gen(function* () {
             return {
-              admitted: yield* portStep(() => runtime.admitWriting({ runId: input.runId, lane: input.lane })),
+              admitted: yield* admitWriting,
               checkedAt: runtime.now(),
             };
           })).pipe(during('admission_check'));
