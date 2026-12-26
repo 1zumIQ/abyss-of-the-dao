@@ -1,8 +1,10 @@
-import { DRAGON_PICTURES, FINEST_LEVEL, FRONTS, MOTION_WINDOWS, SHEETS, tilesOver, type Picture, type SeenTile } from '../art/index';
+import { DRAGON_PICTURES, FINEST_LEVEL, FRONTS, KUN_PICTURES, MOTION_WINDOWS, SHEETS, tilesOver, type Picture, type SeenTile } from '../art/index';
 import { around, overlap, type Window } from '../art/ground';
+import { WONDERS } from '../art/wonders';
+import { SUBMERGED, tideAt } from '../life/kun';
 import { reachOf } from '../life/living';
 import { clamp } from '../math';
-import { touches, type Look } from './look';
+import { touches, type Look, type Moment } from './look';
 import { TARGETS } from './pipelines';
 
 /** Width in CSS pixels from which the maps of a window and what was cut out of it are worth loading. */
@@ -18,12 +20,13 @@ export type Contents = Readonly<{
   windows: typeof MOTION_WINDOWS;
   fronts: typeof FRONTS;
   sheets: typeof SHEETS;
+  deep: Picture | undefined;
   /** The glow in the eyes of the dragon in it, and the fires that burn once a reader stirs it, which few ever do. */
   glow: readonly Picture[]; fires: readonly Picture[];
 }>;
 
 /** The ground on which the dragon lies. */
-const DRAGON = reachOf({ kind: 'asleep', wonder: 'dragon' });
+const DRAGON = reachOf({ kind: 'dragon' });
 
 /**
  * As many pixels across as a picture is worth loading with, when it is drawn over so many. The graphics card would read a coarser
@@ -38,6 +41,7 @@ export function contentsOf(look: Look, still: boolean): Contents {
   const fitted = <Each extends Readonly<{ at: Window; width: number }>>(windows: readonly Each[], on: 'maps' | 'fronts') => (
     near(windows).map((each) => ({ ...each, width: widthFor(each.width, each.at[2] * 2 * scale * TARGETS[on].scale) }))
   );
+  const sea = WONDERS.kun.body;
   const lies = !still && touches(look, look.on(DRAGON.at), DRAGON.radius * scale);
   // A sheet that was halved more often than three times could not be packed.
   const burning = (...names: readonly (keyof typeof DRAGON_PICTURES)[]) => (lies ? names.map((name) => {
@@ -47,9 +51,21 @@ export function contentsOf(look: Look, still: boolean): Contents {
   return {
     tiles: tilesOver(clamp(Math.floor(level + FADE_FROM), 0, FINEST_LEVEL), ground),
     windows: fitted(MOTION_WINDOWS, 'maps'), fronts: fitted(FRONTS, 'fronts'), sheets: near(SHEETS),
+    deep: overlap(ground, sea) ? { ...KUN_PICTURES.deep, width: widthFor(KUN_PICTURES.deep.width, (sea[2] - sea[0]) * scale) } : undefined,
     glow: burning('glow'), fires: burning('eye', 'embers', 'flames'),
   };
 }
 
+/** The upcoming wave can be in the cache long before it needs a render pass. */
+export function kunIn({ pointed, awake: { kun: since } }: Pick<Moment, 'pointed' | 'awake'>) {
+  if (since === undefined && pointed !== 'kun') return;
+  const time = since ?? 0;
+  const swell = tideAt(time);
+  if (!swell) return;
+  const film = KUN_PICTURES[swell.bank];
+  const skin = time < SUBMERGED ? KUN_PICTURES.body : undefined;
+  return { swell, film, skin, wanted: skin ? [skin, film] : [film] };
+}
+
 /** The pictures to load. Of a view that a flight is only `passing` they are the painting alone: what moves in it would be gone before it has come in. */
-export const picturesIn = ({ tiles, windows, fronts, sheets, glow }: Contents, passing = false): readonly Picture[] => (passing ? tiles : [...tiles, ...windows, ...fronts, ...sheets, ...glow]);
+export const picturesIn = ({ tiles, windows, fronts, sheets, deep, glow }: Contents, passing = false): readonly Picture[] => (passing ? tiles : [...tiles, ...(deep ? [deep] : []), ...windows, ...fronts, ...sheets, ...glow]);

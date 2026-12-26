@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { FINEST_LEVEL } from '../art/index';
+import { FINEST_LEVEL, KUN_PICTURES } from '../art/index';
 import { SITES } from '../art/sites';
-import { contentsOf, picturesIn, widthFor } from './contents';
+import { contentsOf, kunIn, picturesIn, widthFor } from './contents';
 import { lookAt } from './look';
 
 const size = { width: 1200, height: 800, ratio: 1 };
@@ -34,6 +34,24 @@ describe('contentsOf', () => {
     // All but the glow in its eyes waits until a reader stirs it.
     expect(picturesIn(close)).toEqual(expect.arrayContaining([...close.glow]));
     for (const picture of close.fires) expect(picturesIn(close)).not.toContain(picture);
+  });
+
+  it('loads only the underwater hint at rest and leaves it out inland', () => {
+    const coast = lookAt({ east: 2400, north: 4000, scale: 1 }, size);
+    const urls = (look: typeof coast, still: boolean) => picturesIn(contentsOf(look, still)).map(({ url }) => url);
+    expect(urls(coast, true)).toContain(KUN_PICTURES.deep.url);
+    const idle = urls(coast, false);
+    for (const picture of [KUN_PICTURES.body, KUN_PICTURES.east, KUN_PICTURES.west]) expect(idle).not.toContain(picture.url);
+    expect(urls(near, false)).not.toContain(KUN_PICTURES.deep.url);
+  });
+
+  it('preloads one sea at a time and lets the skin go while the western wake recedes', () => {
+    const { body, east, west } = KUN_PICTURES;
+    const planned = (kun?: number) => kunIn({ pointed: 'kun', awake: { kun } })?.wanted;
+    expect(planned()).toEqual([body, east]);
+    expect(planned(7)).toEqual([body, west]);
+    expect(planned(13)).toEqual([west]);
+    expect(planned(15.5)).toBeUndefined();
   });
 
   it('loads nothing but the painting of what a flight passes by', () => {

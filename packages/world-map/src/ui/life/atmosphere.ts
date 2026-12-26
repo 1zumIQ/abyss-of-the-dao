@@ -1,6 +1,5 @@
 import { LANDS, type Point } from '@daoyuan/world-map/atlas';
 import { markOf, SITES } from '../art/sites';
-import { WONDERS } from '../art/wonders';
 import { clamp, smooth } from '../math';
 import type { Dial, Hue, Living, Motes, Patch, Ring, Surge, Swarm, Trail, Vein } from './living';
 import { PAINTED_LINES, PAINTED_POSTS, PAINTED_RIVER, PAINTED_SKYLINE, PAINTED_STARS } from './painted-light';
@@ -367,7 +366,7 @@ export const LIVING: Readonly<Record<string, readonly Living[]>> = {
 export const LAYERS: readonly Living[] = [
   ...Object.values(LIVING).flat(),
   ...Object.entries(PLACE_MOTES).map(([id, motes]): Swarm => ({ kind: 'motes', at: off(id), radius: SITES[id].view[2], ...motes })),
-  ...Object.keys(WONDERS).map((wonder): Living => ({ kind: 'asleep', wonder })),
+  { kind: 'dragon' },
 ];
 
 /** What the lore says fills the air of each land, and the immortal realm above them all. */

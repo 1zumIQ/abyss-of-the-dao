@@ -36,8 +36,8 @@ export const levelOf = (scale: number) => Math.log2(scale / scaleOf(0));
  * own, that would show when it is enlarged; or `grey`, its red alone. `exact` keeps it as it is.
  */
 export type Keeping = 'exact' | 'packed' | 'apart' | 'grey';
-/** A picture to load, and how it is kept. One with a `width` may be loaded with fewer pixels across than its file has. */
-export type Picture = Readonly<{ key: string; url: string; keeping: Keeping; width?: number }>;
+/** A picture with a `width` can be requested smaller. Set `mipmaps` to false for data sampled only at full resolution. */
+export type Picture = Readonly<{ key: string; url: string; keeping: Keeping; width?: number; mipmaps?: boolean }>;
 /** A tile with what it shows beyond its square: its north-west corner and its width, in 亿里. */
 export type Tile = Picture & Readonly<{
   level: number;
@@ -133,13 +133,24 @@ export const FRONTS = Object.entries(MOTION).flatMap(([id, at]) => {
 const sheets = import.meta.glob<string>('./cutouts/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
 export const SHEETS = Object.entries(CUTOUTS).map(([id, sheet]) => ({ key: `cutouts/${id}`, url: sheets[`./cutouts/${id}.avif`], keeping: 'exact' as const, ...sheet }));
 
-/** What the dragon wakes with: the light in its eyes and in its bones, and the fires that were worked out for both. Each with how many pixels it is wide, and how many 亿里 it covers with them. */
+/** Pictures of the wonders, loaded separately from the tiles. */
 const waking = import.meta.glob<string>('./wonders/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
-const wakesWith = (name: string, keeping: Keeping, width: number, units: number) => ({ key: `wonders/${name}`, url: waking[`./wonders/${name}.avif`], keeping, width, units });
+const wonderSheet = (name: string, keeping: Keeping) => ({ key: `wonders/${name}`, url: waking[`./wonders/${name}.avif`], keeping });
+/** How many pixels a sheet of the dragon is wide, and how many 亿里 it covers with them. */
+const wakesWith = (name: string, keeping: Keeping, width: number, units: number) => ({ ...wonderSheet(name, keeping), width, units });
 export const DRAGON_PICTURES = {
   glow: wakesWith('dragon-glow', 'exact', 1536, 234), eye: wakesWith('dragon-eye', 'packed', sheetOf(FILMS.eyes).width, 1600),
   embers: wakesWith('dragon-embers', 'packed', 4096, 2260), flames: wakesWith('dragon-flames', 'packed', sheetOf(FILMS.bones).width, 1440),
 } as const;
+
+// Height and aeration occupy adjacent cells. Blending coarser levels would mix unrelated data.
+const waveSheet = (name: string) => ({ ...wonderSheet(name, 'grey'), mipmaps: false });
+/** At rest only the small map is needed. Red holds its submerged shadow and green the few glints that reach the surface. */
+export const KUN_PICTURES = {
+  deep: { ...wonderSheet('kun-deep', 'exact'), width: 768 },
+  body: { ...wonderSheet('kun', 'exact'), width: 2048 },
+  east: waveSheet('kun-east'), west: waveSheet('kun-west'),
+} as const satisfies Readonly<Record<string, Picture>>;
 
 /** Where water, fire and mist may move, over the whole scroll, in the red, green and blue channels. */
 export const EFFECTS_PICTURE: Picture = { key: 'effects', url: new URL('./effects.webp', import.meta.url).href, keeping: 'exact' };

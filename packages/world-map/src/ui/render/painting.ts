@@ -3,15 +3,14 @@ import { WANDERER } from '@daoyuan/world-map/atlas';
 import { EFFECTS_PICTURE, SEA_PICTURE, TILE_OVERLAP, TILE_PIXELS, unhidden, WANDERER_PICTURE, type Picture } from '../art/index';
 import { around, holds } from '../art/ground';
 import { wandererAt, wandererWidth } from '../art/sites';
-import { WONDERS } from '../art/wonders';
 import { LAYERS } from '../life/atmosphere';
-import { WAKING } from '../life/wonders';
 import { smooth } from '../math';
 import { MOST_COVERS, WINDOW_EDGE } from './contract';
-import { contentsOf, FADE_FROM, MOVING_FROM, picturesIn, widthFor, type Contents } from './contents';
+import { contentsOf, FADE_FROM, kunIn, MOVING_FROM, picturesIn, widthFor, type Contents } from './contents';
 import { createCutouts } from './cutouts';
 import { atOnce, sideOf, type Device, type Shares } from './device';
 import { createEased, EASE } from './eased';
+import { createKun } from './kun';
 import { createLivingLayers } from './living-layers';
 import { latest, lookAt, squareOf, touches, windowOf, type Frame, type Look, type Moment, type Size, type View } from './look';
 import { QUAD, WHOLE } from './meshes';
@@ -67,6 +66,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   const surroundings = { ...device.planes, grainMap };
 
   const pictures = createPictures(device, life);
+  const kun = createKun(device, quad, grainMap, pictures);
   const cutouts = createCutouts(device, { grainMap, blank });
   const spotlight = createSpotlight(device, quad, surroundings, still);
   const living = createLivingLayers(device, surroundings, LAYERS, still, { show: pictures.show });
@@ -195,10 +195,11 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       const { now, clock } = moment;
       const contents = contentsIn(look);
       // A prepared picture is asked for once; after that it stays only as long as others do.
-      prepared = prepared.filter((picture) => !pictures.answered(picture));
+      if (prepared.length) prepared = prepared.filter((picture) => !pictures.answered(picture));
       const wanderer = wandererIn(frame);
-      const stirred = (moment.pointed !== null && moment.pointed in WONDERS) || [...moment.woken.values()].some((woke) => clock - woke < WAKING.sleeps);
-      pictures.want([...(moment.passing ? contents.passed : contents.wanted), ...(stirred ? contents.fires : []), ...(wanderer ? [wanderer.picture] : []), ...prepared], now);
+      const crossing = still ? undefined : kunIn(moment);
+      const stirred = moment.pointed === 'dragon' || moment.awake.dragon !== undefined;
+      pictures.want([...crossing?.wanted ?? [], ...(moment.passing ? contents.passed : contents.wanted), ...(stirred ? contents.fires : []), ...(wanderer ? [wanderer.picture] : []), ...prepared], now);
       const steps = shows ? Math.max(1, Math.round(moment.seconds * STEPS_A_SECOND)) : Infinity;
       let free = pictures.take(size, moment, steps);
       const until = performance.now() + (shows ? 0 : WAITING);
@@ -217,6 +218,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
         // Where two outlines meet the plainer one counts.
         pass('fronts', { rests: (draw) => { paintOutlines(draw, frame, contents.fronts); }, moves: (draw) => { cutouts.stand(draw, laid); } });
         pass('mist', { moves: (draw) => { draw({ pipeline: 'haze', mesh: whole, numbers: {}, textures: seen }); } });
+        const flight = kun.lay(pass, frame, seen.sea, crossing);
         pass('canvas', { moves: (draw) => {
           draw({ pipeline: 'scene', mesh: whole, numbers: { ...litBy(frame.look), ...flashesIn(frame.look, clock, still), rush: still ? 0 : rushing(frame) }, textures: seen });
           // What shines by itself does so in the light as well, and is not made to shine brighter.
@@ -228,6 +230,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
         } });
         pass('signs', { moves: (draw) => {
           signs.paint(draw, frame);
+          kun.paint(draw, frame, seen.sea, flight);
           paintVeil(draw, frame);
         } });
       });

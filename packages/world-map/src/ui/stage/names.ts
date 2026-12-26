@@ -38,7 +38,7 @@ export type Names = Readonly<{
   /** The chosen places are always named and marked. After them come those where most of the characters live. Where nobody lives, a name shows only while it is pointed at. */
   heed(choice: Choice): void;
   /** Keeps every name and mark where the camera shows its spot. Only over a painting, which has lights, do the marks step back from afar. */
-  place(moment: Readonly<{ now: number; clock: number; movedAt: number; painted: boolean; /** Whether the land of the chosen place is out of sight. */ away: boolean }>): Signage;
+  place(moment: Readonly<{ now: number; clock: number; movedAt: number; painted: boolean; /** Whether the land of the chosen place is out of sight. */ away: boolean; behind?: string | null }>): Signage;
   /** Takes in what lies over the stage and how large the names are. */
   arrange(layout: Pick<Layout, 'overlays' | 'labels'>): void;
   /** Shows the name of what the reader points at, be it in the picture, and lets go of the last. Tells whether it is another one than before. */
@@ -118,13 +118,13 @@ export function createNames(camera: Camera): Names {
     return at !== null;
   }
 
-  function moveMarks(clock: number) {
+  function moveMarks(clock: number, behind: string | null) {
     const { size, view } = camera;
     const sparse = (mini || camera.growing) && view.scale < MINIMAP_MARKS_FROM;
     return places.filter((sign) => {
       if (!follow(sign, clock)) return false;
       const { x, y } = sign;
-      sign.present = x > -BEYOND.x && y > -BEYOND.y && x < size.width + BEYOND.x && y < size.height + BEYOND.y
+      sign.present = sign.id !== behind && x > -BEYOND.x && y > -BEYOND.y && x < size.width + BEYOND.x && y < size.height + BEYOND.y
         // On its way to a new size the stage takes the chosen mark past the inscription, which is not to be seen yet.
         && (untold(x, y) || (camera.growing && sign.chosen)) && (!sparse || active(sign));
       return sign.present;
@@ -162,7 +162,7 @@ export function createNames(camera: Camera): Names {
       ({ people, chosen } = choice);
       describe();
     },
-    place({ now, clock, movedAt, painted, away }) {
+    place({ now, clock, movedAt, painted, away, behind = null }) {
       const { view, size } = camera;
       // In a view that rests the names are only looked at now and then.
       if (view === placedIn && now - placedAt < LABELS_EVERY_MS) {
@@ -177,7 +177,7 @@ export function createNames(camera: Camera): Names {
         told: told === null || !tale ? null : { id: told, below: tale.y > camera.boundSize.height / 2 + 1, close: view.scale > CLOSE_FROM, away },
       };
       const reserved = moveLands();
-      const seen = moveMarks(clock);
+      const seen = moveMarks(clock, behind);
       if (now - placedAt < LABELS_EVERY_MS) return signage;
       placedAt = now;
       name(seen, reserved, now - movedAt < RESTS_AFTER);

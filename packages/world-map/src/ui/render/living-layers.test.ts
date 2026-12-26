@@ -17,7 +17,7 @@ const layers = createLivingLayers(
 /** Sizes the renderer sends to the device for a ring, lights over the ground and foreground weather. */
 function sizesAt(scale: number) {
   const look = lookAt({ east: 0, north: 0, scale }, { width: 1600, height: 1400, ratio: 2 });
-  const frame = { look, now: 0, clock: 0, pan: [0, 0] as const, pointed: null, woken: new Map<string, number>() };
+  const frame = { look, now: 0, clock: 0, pan: [0, 0] as const, pointed: null, awake: {} };
   const rings: Numbers<'halo'>[] = [];
   const lights: number[] = [];
   const weather: number[] = [];

@@ -1,5 +1,7 @@
 import type { Point } from '@daoyuan/world-map/atlas';
+import type { WonderId } from '../art/wonders';
 import { chance, clamp, smooth } from '../math';
+import { surfacingAt } from './kun';
 
 /**
  * What happens when a reader wakes a wonder, in seconds. The fire in its eyes runs through the whole body (`runs`), burns there, and sinks back again from the far end (`sinks`); then the last embers cool
@@ -37,4 +39,16 @@ export function lateAlong(spine: readonly Point[]): (spot: Point) => number {
     }).reduce((a, b) => (b.aside < a.aside ? b : a));
     return clamp((near.gone + (near.aside - UPON) * ASIDE) / whole);
   };
+}
+
+/** Time on the scene clock, by wonder. A press is remembered only by the stage. */
+export type WonderTimes = Partial<Record<WonderId, number>>;
+
+/** The camera, labels and painters all see the same elapsed times. */
+export function awakeAt(clock: number, pressed: Readonly<WonderTimes>) {
+  const dragon = clock - (pressed.dragon ?? -Infinity);
+  return {
+    dragon: dragon <= WAKING.sleeps ? dragon : undefined,
+    kun: surfacingAt(clock, pressed.kun),
+  } satisfies Record<WonderId, number | undefined>;
 }

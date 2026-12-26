@@ -1,6 +1,8 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
-import type { Keeping } from '../art/index';
-import type { Pipeline, PlaneName, RowName, TargetName } from './pipelines';
+import type { Keeping, Picture } from '../art/index';
+import { TARGETS, type Pipeline, type PlaneName, type RowName, type TargetName } from './pipelines';
+
+type TextureUse = Pick<Picture, 'keeping' | 'mipmaps'>;
 
 /**
  * What the map asks of a graphics API. Everything that decides what a frame shows is written against this and knows no API;
@@ -22,7 +24,7 @@ export type Device = Readonly<{
   /** Whether pictures can be taken and pipelines can draw. What does either is made in the background, so asking never waits. */
   ready(...pipelines: readonly Pipeline[]): boolean;
   /** Takes a picture step by step, each of which leaves a frame room for all else. */
-  texture(source: ImageBitmap | Pixels, keeping?: Keeping): Loading;
+  texture(source: ImageBitmap | Pixels, use?: TextureUse): Loading;
   /** Bytes that a pixel takes in each way of keeping it. */
   bytes: Readonly<Record<Keeping, number>>;
   /** Strips of triangles. With `instances` the mesh is drawn once for each of them. */
@@ -49,12 +51,55 @@ export function atOnce<Made>(steps: Generator<undefined, Made, undefined>): Made
     if (done) return value;
   }
 }
+
+/** Levels down to a single pixel. */
+export const levelsOf = (width: number, height: number) => Math.floor(Math.log2(Math.max(width, height))) + 1;
+
+/** Numerical sheets which only sample level zero need no coarser copies. */
+export function textureLayout({ width, height }: ImageBitmap | Pixels, use?: TextureUse) {
+  const keeping = use?.keeping ?? 'exact';
+  return { width, height, keeping, format: keeping === 'grey' ? 'grey' : 'colour', levels: use?.mipmaps === false ? 1 : levelsOf(width, height) } as const;
+}
+
 /** Rows of a picture that go to the graphics card in one step. */
 export const STRIP = 256;
 /** Lives as long as its device. */
 export type Mesh = Readonly<{ kind: 'mesh' }>;
-/** Without `data` every draw brings its own. */
+/** Immutable rows can be shared by meshes. Without `data` every draw brings its own. */
 export type Rows = Readonly<{ row: RowName; data?: Float32Array }>;
+
+/** A plane has one stable handle per device. Its backing texture belongs to the current canvas size. */
+export function createPlanes(): Device['planes'] {
+  return Object.fromEntries(Object.values(TARGETS).flatMap(({ planes }) => Object.keys(planes).map((plane) => [plane, { release() {} }]))) as Device['planes'];
+}
+
+/** A pass creates its target on first use. An idle map never needs storage for spray. */
+export function createTargets<Target>(make: (name: TargetName) => Target) {
+  const made = new Map<TargetName, Target>();
+  return {
+    get(name: TargetName) {
+      const held = made.get(name);
+      if (held) return held;
+      const target = make(name);
+      made.set(name, target);
+      return target;
+    },
+    values: () => made.values(),
+  };
+}
+
+/** The same immutable rows may serve as vertices of one mesh and instances of another.
+ * Share their upload on this device without holding onto the CPU copy. */
+export function staticBuffers<Buffer>(upload: (data: Float32Array) => Buffer) {
+  const buffers = new WeakMap<Float32Array, Buffer>();
+  return (data: Float32Array) => {
+    const held = buffers.get(data);
+    if (held) return held;
+    const buffer = upload(data);
+    buffers.set(data, buffer);
+    return buffer;
+  };
+}
 
 /** Shares of the canvas's pixels, from 0 to 1. */
 export type Shares = Readonly<Record<'resting' | 'moving', number>>;
