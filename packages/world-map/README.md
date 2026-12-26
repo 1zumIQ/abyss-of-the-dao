@@ -10,6 +10,7 @@ It has no Workshop counterpart, because Workshop characters carry nothing that p
 | `./atlas` | Lands, places, recorded distances and `characterLocations`. No artwork, no React |
 | `./ui`, `./styles.css` | `WorldMap`, small or full screen, controlled by a set of location ids of which it chooses one at a time |
 | `./ui/opening` | `MapOpening`, the compass that stands in for the map until `WorldMap` is ready. It is small, so a page has it before the map's code arrives |
+| `./ui/tooling` | What [the programs behind the art](tooling/README.md) have to know of the wonders. Nothing else imports it |
 
 `WorldMap` fills the element that holds it, a `.c-world-map` with `data-size`: `folded`, `mini` or `full`.
 That element belongs to the page, which draws the folded button without loading the map. At full screen the
@@ -140,9 +141,9 @@ fitted it to two sheets in `art/wonders`. The map tiles, sea map and clouds are 
 `life/kun.ts` gives the poses, the camera path and when each film begins. The head, back and tail turn at different times along a spine of
 fixed link lengths. The fins turn at their roots. The first press builds the meshes in steps during the underwater stroke.
 
-**The sea of the Kun** is a simulation, worked out offline: 96 million particles of water in a tank as wide as the bay, with the coast of the map
-in it and the body of the Kun moving through it in its own poses. **After a change to the leap in `life/kun.ts` both films have to be made
-anew**, or the water no longer fits the body. The camera of the simulation is that of the map, so the films lie on the ground like a picture
+**The sea of the Kun** is a simulation, worked out offline by [the programs in `tooling/kun`](tooling/kun/README.md): 96 million particles of water in a
+tank as wide as the bay, with the coast of the map in it and the body of the Kun moving through it in its own poses. **After a change to the leap in
+`life/kun.ts` both films have to be made anew**, or the water no longer fits the body. The camera of the simulation is that of the map, so the films lie on the ground like a picture
 (`WATERS` in `art/wonders.ts`), and the fish that the map draws goes between their two layers:
 
 - What lies behind the fish and what lies before it are filmed apart, side by side in one frame, as colours and as how far they hide the map.
@@ -178,7 +179,8 @@ then. A map that keeps still shows it as painted and no more.
 What is left in so old a ruin is faint. So its fire stays on the bones, low and slow; it throws no sparks, nothing leaves the body, and the bones never move.
 
 **How it burns.** `art/wonders.ts` says where a wonder lies, where its eyes are and along which edges of bone fire stands; `life/wonders.ts` says when what happens
-after a press, and how late the fire gets to a spot. Each fire is a light on the bones and flames over it, from four pictures in `art/wonders`:
+after a press, and how late the fire gets to a spot. Each fire is a light on the bones and flames over it, from four pictures in `art/wonders`, which
+[the programs in `tooling/dragon`](tooling/dragon/README.md) make:
 
 - `glow` is the skull as `gemini-nano-banana-3` painted it with its eyes alight, cut down to what this changes: the hollow, the cracks and the edges
   that face it. `lit` lets it creep out from the depth of the eye.
@@ -191,7 +193,8 @@ after a press, and how late the fire gets to a spot. Each fire is a light on the
 
 `glow` is loaded where the wonder is in view, the fires only once a reader points at it or presses it: the glow comes first and covers the wait.
 
-To add one, paint it, give it an entry in `WONDERS` and its pictures, and move the name of its land if that stands on it (`LAND_NAMES`).
+To add one, paint it, give it an entry in `WONDERS` and its pictures, and move the name of its land if that stands on it (`LAND_NAMES`). **The programs that
+make its art come with it, into [`tooling`](tooling/README.md)**, so that it can be changed later.
 
 ## How it is drawn
 

@@ -1,0 +1,77 @@
+# The designs of the sea round the Kun, which its simulation and its shaders followed. `../paint.py` has them painted
+# again. The painter was shown pictures of the leap as it was before, with a disc of white noise for water;
+# `testing/stage` takes such pictures.
+
+[shared]
+scene = '''
+The picture is one frame of an animated, painted fantasy map, seen obliquely from above: the frozen cape of a northern
+land, and beside it the Kun, the immense whale of Chinese myth, in a black northern sea. The creature is as long as a
+mountain range; the peaks beside it are real mountains. Keep the creature, its pose, the coast, the night sea around,
+the framing and the way all of it is painted exactly as they are. Replace ONLY the water that the creature throws up.
+What is there now is poor: a flat, noisy white disc that looks like smoke.'''
+light = '''
+LIGHT: a cold moon from the upper left and a little behind, so that thin water is lit through and glows a deep
+turquoise at its edges, thick water is almost black-blue glass, foam is ivory and pale blue with soft shadows of its
+own, never flat white. Large, clear shapes first, then endless fine detail inside them. SCALE: the creature is
+immense, so the drops are tiny: curtains of water dissolve into threads, the threads into fine spray, the spray into
+drifting mist.'''
+hand = '''
+PAINTED by the same hand as this map: matte, crisp, fine brushwork, in the spirit of a dark Chinese mythological epic
+of today, the finest key art of a great game studio. NOT a photograph, not a 3D render, not smoke, not fire, no neon,
+no lens flare, no text, no frame.'''
+
+[design-breach]
+by = "gpt"
+size = "2400x1600"
+shows = ["breach"]
+prompt = '''
+{scene}
+
+THE WATER at the moment the Kun bursts out of the sea. The sea does not lie flat around it: a broad mound of dark,
+glassy water has been lifted with the body and is tearing open. Thick curtains of water are dragged up along its
+flanks and belly, higher than its fins, and break at their upper edge into fingers and ribbons that curl outward.
+Water pours in long cascades from the pectoral fin and from the back. At the foot a ring of heavy, folded swell rolls
+outward with foam torn into lace on its back, steep in front and long behind, and the nearest swell already climbs the
+ice of the cape. Fine mist hangs behind the creature and drifts to the right.
+
+{light}
+
+{hand}
+'''
+
+[design-dive]
+by = "gpt"
+size = "2400x1600"
+shows = ["dive"]
+prompt = '''
+{scene}
+
+THE WATER as the Kun dives and only its tail still stands above the sea. Where the body went down there is a deep,
+dark, funnel-shaped hollow in the sea, and round it a gigantic crown of water has been thrown up, as high as the tail:
+tall, curved walls of water, thick and glassy at the foot, translucent above, their rims torn into rows of fingers and
+long threads that arch outward and fall. On the near side the wall is lower and one looks over it into the hollow.
+Heavy folded swells run outward with torn lace of foam; on the right the swell breaks against the ice cliffs in tall
+white bursts. Clouds of fine spray and mist stand behind the crown.
+
+{light}
+
+{hand}
+'''
+
+[design-column]
+by = "gpt"
+size = "2400x1600"
+shows = ["column"]
+prompt = '''
+{scene}
+
+THE WATER a moment after the Kun has gone under; the creature is gone. The hollow it left has slammed shut, and out of
+its middle a colossal column of water shoots up, higher than the mountains beside it: a slender, twisted trunk, dark
+and glassy in its core, that opens at the top into a plume of ragged threads and falls back as heavy veils of spray.
+Round its foot the sea is a wide, boiling field of white and turquoise foam with dark windows of clear water, crossed
+by rings of heavy swell. On the right the swell breaks high against the ice cliffs. Mist drifts slowly to the right.
+
+{light}
+
+{hand}
+'''

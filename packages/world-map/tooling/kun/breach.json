@@ -1,0 +1,15 @@
+{
+  "starts": 0.9,
+  "tank": { "near": 230 },
+  "body": { "clears": 2.2 },
+  "pushes": [
+    { "from": 1.1, "lasts": 0.62, "at": [-150, -270], "lift": 50, "radius": [40, 290], "ease": 1.4 }
+  ],
+  "falls": { "from": 3.5, "to": 4.3, "gravity": 760 },
+  "foam": { "lasts": 2.0 },
+  "surface": { "tears": [2.55, 3.15], "whole": [0.12, 0.27] },
+  "burst": { "at": [-50, -230], "begins": 1.74, "widest": 900, "edge": 520, "heals": [4.8, 7.0] },
+  "ring": { "first": [780, 1240], "later": [720, 1120], "changes": [4.5, 6.0], "beyond": 0.25 },
+  "hides": [2.0, 2.6],
+  "look": { "shade": [0.085, 0.21, 0.335], "tornLight": 0.07 }
+}
