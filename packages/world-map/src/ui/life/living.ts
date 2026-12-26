@@ -232,10 +232,7 @@ export type Birds = Readonly<{
   size: number;
 }>;
 
-/** The fire that sleeps in a wonder. It burns in the eyes when a reader points at it, and runs through the whole body when one wakes it. */
-export type Asleep = Readonly<{ kind: 'asleep'; wonder: string }>;
-
-export type Living = Halo | Dial | Trail | Vein | Fire | Storm | Patch | Procession | Flight | Swarm | Birds | Asleep;
+export type Living = Halo | Dial | Trail | Vein | Fire | Storm | Patch | Procession | Flight | Swarm | Birds | Readonly<{ kind: 'dragon' }>;
 
 /** A layer comes in between these widths, in pixels of the device. */
 const [UNREAD, READ] = [28, 52];
@@ -424,8 +421,8 @@ export function reachOf(layer: Living): Readonly<{ at: Point; radius: number }> 
     case 'flight': return circle(layer.turns.flat(2).map(([x, y]) => [x, y]));
     case 'motes': return { at: layer.at, radius: layer.radius * 1.25 };
     case 'birds': return { at: layer.at, radius: layer.radius * 1.2 + layer.size * 2 };
-    case 'asleep': {
-      const [west, south, east, north] = WONDERS[layer.wonder].body;
+    case 'dragon': {
+      const [west, south, east, north] = WONDERS.dragon.body;
       return circle([[west, south], [east, north]]);
     }
   }

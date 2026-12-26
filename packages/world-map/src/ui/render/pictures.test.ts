@@ -1,13 +1,15 @@
 import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner } from '@daoyuan/effect-kit/run';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { KUN_PICTURES } from '../art/index';
+import { kunIn } from './contents';
 import type { Answer, Asked } from './decoder';
 import type { Device, Texture } from './device';
 import { createPictures } from './pictures';
 
 const size = { width: 1024, height: 1024, ratio: 1 };
 const picture = (key: string, width?: number) => ({ key, url: `https://map.test/${key}`, keeping: 'exact', width }) as const;
-const moment = (now: number) => ({ now, seconds: 0, clock: now / 1000, pan: [0, 0], pointed: null, woken: new Map<string, number>(), chosen: new Set<string>(), moving: false, passing: false, stage: size, signage: { signs: [], grown: 0, mini: false, small: false, told: null } }) as const;
+const moment = (now: number) => ({ now, seconds: 0, clock: now / 1000, pan: [0, 0], pointed: null, awake: {}, chosen: new Set<string>(), moving: false, passing: false, stage: size, signage: { signs: [], grown: 0, mini: false, small: false, told: null } }) as const;
 
 describe('createPictures', () => {
   const life = { current: createLifetime(liveRunner) };
@@ -77,6 +79,25 @@ describe('createPictures', () => {
       expect(shelf.show(picture('a'), 16)).toMatchObject({ since: 16 });
     });
     expect(requests).toEqual(['a']);
+  });
+
+  it('keeps the western swell through a flight over the snow even when the canvas runs out of room', async () => {
+    const shelf = pictures();
+    const { body, west } = KUN_PICTURES;
+    const peaks = picture('peaks', 2048);
+    side = 2048;
+    const wanted = (time: number) => [...kunIn({ pointed: null, awake: { kun: time } })?.wanted ?? [], peaks];
+    await vi.waitFor(() => {
+      shelf.want(wanted(6.8), 6800);
+      shelf.take(size, moment(6800), 10);
+      expect([body, west, peaks].every(shelf.answered)).toBe(true);
+    });
+    // The fish and the peaks fill the cache. The waves will only come into view on landing.
+    shelf.show(body, 8000);
+    shelf.show(peaks, 8000);
+    shelf.want(wanted(8), 8000);
+    shelf.take(size, moment(8000), 10);
+    expect(shelf.show(west, 9600)?.since).toBe(6800);
   });
 
   it('holds back pictures while the graphics card cannot take them, and asks for no more than a few', async () => {

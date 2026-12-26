@@ -1,7 +1,9 @@
 import { FRAME, PIPELINES, type Pipeline, type Sizes } from '../pipelines';
+import { BREAKERS, CROWN, ROLLERS, SPLASH, THICKNESS, WHITECAPS } from './breakers';
 import { BAND, OUTLINE, PAINT, PIECE, RING, STILL } from './cutouts';
 import { AIR, BOLT, CORE, CURTAIN, DIAL, FIRE, FURNACE, GLARE, HALO, METEOR, PANEL, PATCHES, RIBBON, SOUL, STAR, STARS, SWORD, TRAIL, VEIN } from './living';
 import { BLAZE, EMBERS, FLAME, FLAMES, LIT } from './fires';
+import { DROPLETS, FLECKS, KUN, RUNOFF, SHEEN, SKIN, TIDE } from './kun';
 import { BIRD, BIRDS, SHEET, SHEETS, SPARK, SPARKS } from './motes';
 import { MISTS, SCENE, WHOLE } from './scene';
 import { DIAMOND, DIAMONDS, LETTERED, NAMES, RULED, RULES, SCRIM } from './signs';
@@ -14,6 +16,7 @@ const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: stri
   tile: [THROUGH, TILE], window: [UNCOVERED, WINDOW], outline: [THROUGH, PICTURE], wanderer: [RECTANGLE, PICTURE], spotlight: [RECTANGLE, SPOTLIGHT],
   bareGround: [AREA, bareOf('ground')], bareMaps: [AREA, bareOf('maps')], bareFronts: [AREA, bareOf('fronts')],
   piece: [PIECE, PAINT], pieceMaps: [PIECE, STILL], pieceOutline: [PIECE, OUTLINE], wheel: [RING, BAND],
+  kun: [KUN, SKIN], breakers: [ROLLERS, BREAKERS], tide: [RECTANGLE, TIDE], whitewater: [ROLLERS, WHITECAPS], crown: [CROWN, THICKNESS], spray: [RECTANGLE, SPLASH], runoff: [RUNOFF, SHEEN], flecks: [FLECKS, DROPLETS],
   haze: [WHOLE, MISTS], scene: [WHOLE, SCENE], beacon: [BEACON, GLOW],
   scrim: [RECTANGLE, SCRIM], rule: [RULES, RULED], mark: [DIAMONDS, DIAMOND], name: [NAMES, LETTERED], veil: [WHOLE, VEIL],
   flame: [PANEL, PATCHES.flame], plume: [PANEL, PATCHES.plume], column: [PANEL, PATCHES.column], ripples: [PANEL, PATCHES.ripples],

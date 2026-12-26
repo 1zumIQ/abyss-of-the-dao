@@ -1,6 +1,7 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { levelOf, scaleOf } from '../art/index';
 import type { Window } from '../art/ground';
+import type { WonderTimes } from '../life/wonders';
 
 /** Where the reader looks: the middle of the stage in 亿里, and CSS pixels per 亿里. */
 export type View = Readonly<{ east: number; north: number; scale: number }>;
@@ -74,8 +75,8 @@ export type Moment = Readonly<{
   pan: readonly [x: number, y: number];
   /** What the reader points at in the picture: a place or an immortal domain that can be chosen, or a wonder. */
   pointed: string | null;
-  /** What the clock showed when a reader last woke each wonder. */
-  woken: ReadonlyMap<string, number>;
+  /** Seconds since the reader woke each wonder still active in this frame. */
+  awake: Readonly<WonderTimes>;
   /** The chosen places, which keep their marks where all others are lights. */
   chosen: ReadonlySet<string>;
   /** The size of the stage in CSS pixels. The canvas may be larger while that is on its way to another size; their south-east corners meet. */

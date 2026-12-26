@@ -93,7 +93,7 @@ stay consistent through a zoom):
    it was painted, and the model was painted over: straightened by words alone, it came back as a
    flat front view. The repaint was laid back by one scale and one shift and joined like a window.
    Only what changed inside its outline was added to the painting; everything outside stays as it was.
-8. Nothing was painted for the animation, except the light of the fire in the [wonders](#wonders). What moves by itself was cut out of the finished painting,
+8. Apart from the [wonders](#wonders), what moves by itself was cut out of the finished painting,
    exactly along its outline, by a segmentation model that runs locally, and the ground behind it was
    continued from its surroundings: beasts, boats, banners, bells, hanging lamps, floating land. Of the
    wheels of 万法宗 only rim and teeth turn, rebuilt from their own sharpest sector.
@@ -109,8 +109,8 @@ stay consistent through a zoom):
 | --- | --- | --- |
 | 0 to 3 | 0.08 to 0.64 | Everything |
 | 4 | 1.28 | Every land and domain |
-| 5 | 2.56 | 中央神州, and the surroundings of every other place and of the wonders |
-| 6 | 5.12 | Every place, immortal seat and wonder |
+| 5 | 2.56 | 中央神州, and the surroundings of every other place and of the dragon ruin |
+| 6 | 5.12 | Every place, immortal seat and the dragon ruin |
 | 7 | 10.24 | Every place and immortal seat |
 
 The tiles under `src/ui/art/tiles` are cut from the painting itself, never from one another, and
@@ -119,11 +119,38 @@ exist where their level has paint of its own. They decide how far each spot can 
 
 ## Wonders
 
-Of some land the lore says little more than what grows or burns there, and it looked alike from one coast to the other. A **wonder** is a great scene
-painted there that no entry records. The first are the bones of a dragon across 南离火洲. A wonder is there to be found: it has no name, no mark
-and no button, it takes no part in filters or in what is chosen, and nothing on the page speaks of it.
+A **wonder** is a scene that no lore entry records. The bones of a dragon lie across 南离火洲 and a Kun swims off the north-eastern cape of 北冥雪原.
+Neither has a name on the map, a mark or a button. They take no part in filters or in what is chosen.
+The stage keeps press times on the scene clock. Each frame, `awakeAt` in `life/wonders.ts` gives the camera,
+labels and painters the same elapsed times. The same function decides when a new press can wake a wonder.
 
-**How one is painted.** It has to look as if it had been there before the map was drawn, so what died long ago is a ruin and never a model of itself:
+**The Kun.** A few strokes show through the water off the north-eastern cape. Under the pointer one amber eye opens.
+Only a press brings the Kun up. It breaks the surface, rolls over the northern peaks and dives into the sea off the western
+cape. The camera follows and returns to the reader's view. Dragging or zooming takes control back at any point.
+
+The silhouette was drawn by hand against a crop of the coast. An image model painted the creature and OpenCV
+fitted it to two sheets in `art/wonders`. The map tiles, sea map and clouds are unchanged.
+
+- `kun-deep.avif` holds the shadow in red and the few glints on it in green. This is the only sheet the Kun needs at rest.
+- `kun.avif` wraps the side and crown paintings around the body and holds the crest, pectoral fin and flukes separately.
+- `kun-east.avif` and `kun-west.avif` hold numerical wave data. Each has 96 frames in 12 columns at 16 samples per second.
+  The top 192 by 160 cells of each frame give the surface height in steps of two map units, with 128 at rest.
+  The same grid below it gives the amount of air trapped at the crest and carried away by the returning water.
+
+`life/kun.ts` gives the poses, camera path and times at which the brow, pectorals and flukes move through the water.
+The head, back and tail turn at different times along a spine of fixed link lengths. The fins turn at their roots.
+Hovering requests the body and eastern swell. The first press builds the meshes in steps during the underwater stroke.
+`render/contents.ts` requests the western swell while the fish is over the peaks. The cache keeps it while requested,
+even before the first wave appears. The body can leave the cache as soon as the tail has gone under and the usual grace period has passed.
+
+`render/shaders/breakers.ts` interpolates the wave data to displace a local mesh. The mesh, the waterline on each joint
+and the water swept into the air share one oblique projection. The paths of the streams are fixed. While the water is
+moving, a pass at a quarter of the width and height gathers their optical thickness on the near and far sides of the fish.
+Only the active sea contributes streams. The rising crest can still carry foam once the last spray has fallen.
+The final pass lights the joined water at canvas resolution and lets the light of the map through it. WebGPU and WebGL
+play the same sequence without a fluid solver or a painted splash.
+
+**The dragon ruin.** What died long ago has to look as if it had been there before the map was drawn.
 
 1. Its form was built as plain geometry and seen as the map is seen, so that its size, its bends and its foreshortening are right.
 2. `gpt-image-2.6-sunburst` drew over that what ages of wind, ash and lava have left of it. This is only the design. It has a grain that the next
@@ -134,7 +161,7 @@ and no button, it takes no part in filters or in what is chosen, and nothing on 
    of a pixel. The windows were laid back and joined like those of a repair, and only what changed was added to the painting.
 5. In the maps lava and mist were held still wherever bone or dune lies now.
 
-**How it answers.** A wonder shows a hand under the pointer, wherever on it that is, and its eyes take fire. A press sends this fire through the whole body: it
+**How the dragon answers.** The dragon shows a hand under the pointer, wherever on it that is, and its eyes take fire. A press sends this fire through the whole body: it
 runs from the skull to the last bone of the tail, burns for a while, and sinks back again. That leaves what is chosen as it is. A place in front of the
 wonder comes first, and where that is smaller than 160 pixels the press goes to its land. While nobody is there a faint glimmer comes into the eyes now and
 then. A map that keeps still shows it as painted and no more.
@@ -217,7 +244,7 @@ the line around each place, and `stage/bounds.ts` says in which of them a spot l
 long as the lands are named, and for nothing once the reader is closer: a click there lets go of the choice.
 So does a click on the mark or name of the chosen place, while one on its picture keeps it.
 `render/spotlight.ts` lets light fall on the place. It only lifts the colours that are there, swells from the mark and thins
-out into the ground around. A [wonder](#wonders) answers with its own fire instead. **It has no outline and no edge on purpose**: the lines are not exact, and a place is to stay a
+out into the ground around. A [wonder](#wonders) has its own response. **It has no outline and no edge on purpose**: the lines are not exact, and a place is to stay a
 part of its land.
 
 **Graphics.** `render/graphics.ts` opens WebGPU, and WebGL 2 only where the browser has no WebGPU or no graphics card
@@ -249,6 +276,11 @@ packs it there, with all its levels, into blocks that the card reads directly. T
 (BC7 on desktops, ASTC on phones). In a map every colour is a number of its own, so they are packed `apart`, one by one and side by side
 (BC4 or EAC), into three eighths. **Do not pack a map like the painting**: it is enlarged on the screen, and the water then shows
 bubbles of four pixels. Cut-outs are transparent and stay `exact`. WebGL has no compute shaders to pack with and keeps all pictures as they are.
+
+The wave sheets use `grey` and disable mipmaps. The shader reads the original grid at level zero, so both the upload
+and the cache budget omit coarser copies. A render target is allocated on first use at each canvas size and resolution.
+An idle map needs no spray target. Meshes sharing the same immutable rows share one buffer per device, including
+the strips of water and the drops that leave them.
 `shaders/source.ts` hides the difference: `apart` reads a map either way.
 
 Rows are counted from the south on every target. WebGPU counts them from the north, so `source.ts` turns the targets

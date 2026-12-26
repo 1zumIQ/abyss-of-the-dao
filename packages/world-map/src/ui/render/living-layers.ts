@@ -5,7 +5,7 @@ import { weatherAt } from '../life/atmosphere';
 import { carrierOf } from '../life/isles';
 import {
   flownBy, gaugeOf, lengthOf, lies, milesOf, presence, processionOf, reachOf, samplesOf, surgeAt, turnsAt,
-  type Asleep, type Birds, type Dial, type Fire, type Flight, type Halo, type Hue, type Living, type Motes, type Patch, type Path, type Procession, type Sample, type Storm, type Surge, type Swarm, type Trail, type Vein,
+  type Birds, type Dial, type Fire, type Flight, type Halo, type Hue, type Living, type Motes, type Patch, type Path, type Procession, type Sample, type Storm, type Surge, type Swarm, type Trail, type Vein,
 } from '../life/living';
 import { boltOf, chargeAt, flare, strikesAt, type Strike } from '../life/storm';
 import { glimmerAt, lateAlong, WAKING } from '../life/wonders';
@@ -20,7 +20,7 @@ import type { Numbers, Pipeline, Reads } from './pipelines';
 import type { Draw } from './recorder';
 import { airOf, curtainOf, flamesOf, forkedOf, linesOf, ribbonOf } from './ribbons';
 
-type LayerFrame = Pick<Frame, 'look' | 'now' | 'clock' | 'pan' | 'pointed' | 'woken'>;
+type LayerFrame = Pick<Frame, 'look' | 'now' | 'clock' | 'pan' | 'pointed' | 'awake'>;
 
 export type LivingLayers = Readonly<{
   /** Makes the layers ready before they first show, one in each step. */
@@ -330,21 +330,21 @@ export function createLivingLayers(device: Pick<Device, 'mesh'>, textures: Reado
     put(brush, 'bird', motes.spark, { hue }, { around: [...brush.on(at), radius * scale], squash, turn: (clock / minutes / 60) % 1, way: minutes < 0 ? -1 : 1, size: size * scale }, { count });
   };
 
-  function wonderPainter({ wonder }: Asleep): Painter {
-    const { fire, glow, body, eye, spine, ridges } = WONDERS[wonder];
+  function dragonPainter(): Painter {
+    const { fire, glow, body, eye, spine, ridges } = WONDERS.dragon;
     const flames = device.mesh({ row: 'flame', data: flamesOf(ridges, lateAlong(spine), eye) });
     const [burning, glowing] = [createEased(), createEased()];
     let [caught, burnt] = [0, 0];
     return (brush) => {
-      const { draw, amount, on, frame: { look: { scale }, now, clock, woken, pointed } } = brush;
-      const since = clock - (woken.get(wonder) ?? -Infinity);
-      const wakes = pointed === wonder || since < WAKING.dims;
+      const { draw, amount, on, frame: { look: { scale }, now, clock, awake, pointed } } = brush;
+      const since = awake.dragon;
+      const wakes = pointed === 'dragon' || (since !== undefined && since < WAKING.dims);
       const [burns, glows] = ([[burning, FIRE_MS], [glowing, GLOW_MS]] as const).map(([eased, [comes, goes]]) => eased(Number(wakes), now, wakes ? [comes, EASE.out] : [goes, EASE.soft]));
       const lay = (name: keyof typeof DRAGON_PICTURES, [west, south, east, north]: Extent) => {
         const picture = show(DRAGON_PICTURES[name], now);
         return picture && { amount: amount * smooth((now - picture.since) / 300), area: [...on([west, north]), (east - west) * scale, (south - north) * scale], textures: { ...textures, picture: picture.texture } };
       };
-      if (since < WAKING.sleeps) {
+      if (since !== undefined) {
         const [light, small] = [lay('embers', body), lay('flames', body)];
         if (light) draw({ pipeline: 'embers', mesh: corners, textures: light.textures, numbers: { amount: light.amount, area: light.area, since } });
         if (small) draw({ pipeline: 'flames', mesh: flames, textures: small.textures, numbers: { amount: small.amount, origin: on(eye), since } });
@@ -373,7 +373,7 @@ export function createLivingLayers(device: Pick<Device, 'mesh'>, textures: Reado
       case 'flight': return flightPainter(layer);
       case 'motes': return swarmPainter(layer, index);
       case 'birds': return birdPainter(layer);
-      case 'asleep': return wonderPainter(layer);
+      case 'dragon': return dragonPainter();
     }
   }
 

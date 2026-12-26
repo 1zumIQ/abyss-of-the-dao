@@ -7,11 +7,15 @@ export type Ridge = readonly (readonly [east: number, north: number, high: numbe
  * Something that no lore records. It is painted into its land and lives there as the places do, but it has no name and no mark, and
  * nobody lives in it: a reader finds it and wakes it, and chooses nothing by it.
  */
-export type Wonder = Readonly<{
+type Wonder = Readonly<{
   /** The closed line around it. */
   line: readonly Point[];
-  /** The ground that shows the fire in its eyes, that on which this shines, and that on which its whole body glows. */
-  fire: Extent; glow: Extent; body: Extent;
+  body: Extent;
+}>;
+
+type Ruin = Wonder & Readonly<{
+  /** The ground that shows the fire in its eyes, and the ground on which this shines. */
+  fire: Extent; glow: Extent;
   /** The depth of the eye that is seen, from where its light spreads. */
   eye: Point;
   /** The line of its body as it once was, from the skull to the end of the tail, along which fire runs through it. */
@@ -19,7 +23,7 @@ export type Wonder = Readonly<{
   ridges: readonly Ridge[];
 }>;
 
-export const WONDERS: Readonly<Record<string, Wonder>> = {
+export const WONDERS = {
   // A dragon that fell in the war of gods and demons, coiled about the great volcano of 南离火洲. The land has nearly taken it back, and the last of its fire is in the skull.
   dragon: {
     line: [
@@ -74,7 +78,17 @@ export const WONDERS: Readonly<Record<string, Wonder>> = {
       [[505, -3535, 24], [583, -3557, 26], [640, -3585, 24], [690, -3604, 22], [742, -3619, 20], [800, -3633, 14]],
     ],
   },
-};
+  // The Kun lies just off the north-eastern headland of 北冥雪原. The water between the flukes and the fine barbels stays open.
+  kun: {
+    body: [1531.2, 3163.2, 3988.8, 4776],
+    line: [
+      [1885, 4020], [1855, 3945], [1880, 3875], [2000, 3770], [2220, 3720], [2435, 3735], [2515, 3655], [2870, 3500], [3060, 3460], [3055, 3520], [2945, 3665], [2970, 3750],
+      [2825, 3845], [2790, 3920], [3060, 3920], [3220, 3985], [3365, 4165], [3590, 4295], [3700, 4465], [3690, 4510], [3570, 4450], [3390, 4420], [3310, 4345],
+      [3180, 4485], [2980, 4500], [2930, 4475], [3090, 4290], [3210, 4215], [3150, 4150], [2965, 4215], [2955, 4310], [2815, 4450], [2640, 4430], [2605, 4525], [2220, 4330], [2135, 4230], [1965, 4135],
+    ],
+  },
+} as const satisfies Readonly<Record<string, Wonder | Ruin>>;
+export type WonderId = keyof typeof WONDERS;
 
 /**
  * A fire that was worked out in three dimensions and is played from a sheet, frame after frame from the north-west on: how many pixels a frame has and the cell under the frames that says how it

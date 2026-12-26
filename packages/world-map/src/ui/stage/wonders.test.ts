@@ -27,6 +27,8 @@ const MINIMAP = { width: 380, height: 240 };
 /** The ribs of the dragon, and open ground of its land. */
 const RIBS: Point = [-10, -3240];
 const LAVA: Point = [-900, -3900];
+/** The eye of the Kun, just offshore. */
+const EYE: Point = [2213, 3983];
 
 describe('a wonder', () => {
   const life = { current: createLifetime(liveRunner) };
@@ -66,26 +68,65 @@ describe('a wonder', () => {
     vi.restoreAllMocks();
   });
 
-  it('answers the mouse and wakes when it is pressed, and chooses nothing', () => {
+  it.each([['dragon', RIBS], ['kun', EYE]] as const)('answers the mouse and wakes %s on a press without changing the choice', (id, spot) => {
     const { map, at } = begin();
-    map.hover(at(RIBS));
+    map.hover(at(spot));
     play(3);
-    expect(moment?.pointed).toBe('dragon');
+    expect(moment?.pointed).toBe(id);
     expect(heard.opened).toEqual([true]);
-    map.press(at(RIBS), false);
+    map.press(at(spot), false);
     play(1);
-    expect((moment?.clock ?? 0) - (moment?.woken.get('dragon') ?? 0)).toBeLessThan(0.2);
+    expect(moment?.awake[id]).toBeCloseTo(.08);
     expect(heard.pressed).toEqual([]);
+  });
+
+  it('follows a tap from the eastern water to the western water and returns to the original view', () => {
+    const { map, at } = begin();
+    const from = view;
+    map.press(at(EYE), true);
+    play(32);
+    expect(view?.east).toBeGreaterThan(1750);
+    map.press(at(EYE), true);
+    play(104);
+    expect(view?.east).toBeLessThan(-1750);
+    play(70);
+    expect(view).toEqual(from);
+    expect(moment?.awake).toMatchObject({ kun: undefined });
+    expect(heard.pressed).toEqual([]);
+  });
+
+  it('does not open a hidden mark through the fin and restores it after the crossing', () => {
+    const { map, at } = begin();
+    map.press(at(EYE), true);
+    play(73);
+    const voidSign = () => moment?.signage.signs.find(({ id }) => id === 'tianyuan');
+    const sign = voidSign();
+    if (!sign) throw new Error('Missing sign');
+    expect(sign.present).toBe(false);
+    map.press([sign.x, sign.y], true);
+    expect(heard.pressed).toEqual([]);
+    play(36);
+    expect(voidSign()?.present).toBe(true);
+  });
+
+  it('leaves the camera with the reader after a drag during the leap', () => {
+    const { map, at } = begin();
+    map.press(at(EYE), true);
+    play(42);
+    map.pan(120, -25);
+    play(1);
+    const held = view;
+    play(180);
+    expect(view).toEqual(held);
   });
 
   it('goes on when it is pressed while it is awake', () => {
     const { map, at } = begin();
     map.press(at(RIBS), false);
     play(20);
-    const first = moment?.woken.get('dragon');
     map.press(at(RIBS), false);
     play(1);
-    expect(moment?.woken.get('dragon')).toBe(first);
+    expect(moment?.awake.dragon).toBeGreaterThan(1);
   });
 
   it('leaves the ground beside it to its land', () => {
@@ -99,7 +140,7 @@ describe('a wonder', () => {
     map.press(at(RIBS), false);
     play(1);
     expect(heard.pressed).toEqual([['nanli', false]]);
-    expect(moment?.woken.size).toBe(0);
+    expect(moment?.awake).toMatchObject({ dragon: undefined });
   });
 
   it('is a part of the painting and no more where the reader wants nothing to move', () => {
@@ -107,6 +148,6 @@ describe('a wonder', () => {
     map.press(at(RIBS), false);
     play(3);
     expect(heard.pressed).toEqual([['nanli', false]]);
-    expect(moment?.woken.size).toBe(0);
+    expect(moment?.awake).toMatchObject({ dragon: undefined });
   });
 });

@@ -2,7 +2,9 @@ import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { WANDERER, type Extent, type Point } from '@daoyuan/world-map/atlas';
 import { around, overlap } from '../art/ground';
 import { PAINTED, wandererAt } from '../art/sites';
-import { WAKING } from '../life/wonders';
+import type { WonderId } from '../art/wonders';
+import { passageAt } from '../life/kun';
+import { awakeAt, type WonderTimes } from '../life/wonders';
 import type { Shares } from '../render/device';
 import { openGraphics } from '../render/graphics';
 import { groundOf, type View } from '../render/look';
@@ -76,7 +78,8 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
 
   let clock = Math.random() * 9000;
   let following = false;
-  const letGo = () => { following = false; };
+  let crossing: View | undefined;
+  const letGo = () => { following = false; crossing = undefined; };
   let layout: Layout | undefined;
   let pan: Point = [0, 0];
   let [movedAt, last, slow, frame] = [-Infinity, 0, 0, 0];
@@ -95,7 +98,7 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
   let pointed: string | null = null;
   let open = false;
   /** What the clock showed when the reader last woke each wonder. */
-  const woken = new Map<string, number>();
+  const pressed: WonderTimes = {};
   let { people, chosen }: Choice = { people: new Map(), chosen: new Set() };
 
   const pixelsOf = ({ width, height }: Size) => ({ width: Math.max(1, Math.round(width * ratio)), height: Math.max(1, Math.round(height * ratio)), ratio });
@@ -112,7 +115,7 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
   const prepare = () => { painting?.prepare(camera.bound, pixelsOf(camera.boundSize)); };
   const isOpen = (id: string | null) => id !== null && people.has(id) && !chosen.has(id);
 
-  const point = (id: string | null, bySign = false, wonder: string | null = null) => {
+  const point = (id: string | null, bySign = false, wonder: WonderId | null = null) => {
     // A still map is seldom painted anew, but it answers at once.
     if (names.point(id)) [settled, drawn] = [false, still ? null : drawn];
     const chooses = isOpen(id);
@@ -136,7 +139,7 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
   };
   const aim = (now: number) => {
     const { view } = camera;
-    if (!mouse || (aimedIn !== null && ((view === aimedIn && still) || camera.flying || now - aimedAt < AIMS_EVERY_MS))) return;
+    if (crossing || !mouse || (aimedIn !== null && ((view === aimedIn && still) || camera.flying || now - aimedAt < AIMS_EVERY_MS))) return;
     [aimedIn, aimedAt] = [view, now];
     point(...under(mouse));
   };
@@ -197,6 +200,14 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
     // The camera waits until there is something to see.
     if (ready) camera.step(now, seconds);
     if (following && !camera.moving) camera.follow(around([...wandererAt(clock), FOLLOWING]), 1 - Math.exp(-seconds * 3));
+    const awake = awakeAt(clock, pressed);
+    let covered: string | null = null;
+    if (crossing) {
+      const shot = passageAt(awake.kun ?? 0, camera.aspect);
+      camera.frame(crossing, shot.bounds, shot.share);
+      covered = shot.behind;
+      if (awake.kun === undefined) crossing = undefined;
+    }
     if (camera.growing && layout.course) camera.grow(shareOf(layout.course));
     const { view, size, room } = camera;
     pan = [pan[0] - (view.east - before.east) * view.scale, pan[1] - (view.north - before.north) * view.scale];
@@ -204,12 +215,12 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
     const moving = now - movedAt < LINGERS;
     drawn = view;
     aim(now);
-    const signage = names.place({ now, clock, movedAt, painted: painting !== null, away });
+    const signage = names.place({ now, clock, movedAt, painted: painting !== null, away, behind: covered });
     if (!sheet || !fits(sheet, room)) {
       sheet = room;
       painting?.resize(pixelsOf(room), shares);
     }
-    const shown = painting === null || painting?.draw(viewOnSheet(sheet), { now, seconds, clock, pan, pointed, woken, chosen, moving, passing: camera.flying, stage: size, signage }) === true;
+    const shown = painting === null || painting?.draw(viewOnSheet(sheet), { now, seconds, clock, pan, pointed, awake, chosen, moving, passing: camera.flying, stage: size, signage }) === true;
     report(now);
     if (shown && !ready) {
       ready = true;
@@ -230,6 +241,7 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
   return {
     arrange(next) {
       const { size, course } = next;
+      if (layout && !sameSize(layout.size, size)) crossing = undefined;
       // It begins at the size of what opened it.
       if (!layout && course) camera.resize(course.from, mountOf({ ...next, size: course.from }));
       layout = next;
@@ -251,6 +263,7 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
       [settled, toldOf, drawn] = [false, null, still ? null : drawn];
     },
     visit(id) {
+      crossing = undefined;
       following = id === WANDERER;
       fly(following ? around([...wandererAt(clock + 2), FOLLOWING]) : (id === null ? null : boundsOf(id)) ?? WORLD);
     },
@@ -285,9 +298,19 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
     },
     press(at, finger) {
       const [id, bySign = false, wonder = null] = under(at, finger);
+      // A second tap on the moving picture cannot let go of a selection. The map's names and marks still work.
+      if (crossing && !bySign) return;
       // A wonder chooses nothing, and is no empty ground that lets go of what is chosen. One that is awake goes on.
       if (wonder === null) page.onPress(id, bySign);
-      else if (clock - (woken.get(wonder) ?? -Infinity) > WAKING.sleeps) woken.set(wonder, clock);
+      else if (awakeAt(clock, pressed)[wonder] === undefined) {
+        pressed[wonder] = clock;
+        if (wonder === 'kun') {
+          following = false;
+          if (camera.moving) camera.hold();
+          crossing = camera.view;
+          point(null);
+        }
+      }
     },
   };
 }

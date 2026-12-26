@@ -13,9 +13,6 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @fragment fn fragment(in: Between) -> @location(0) vec4f { return textureSampleLevel(finer, clamped, in.at, 0.); }
 `;
 
-/** How many levels a picture has down to a single pixel. */
-export const levelsOf = (width: number, height: number) => Math.floor(Math.log2(Math.max(width, height))) + 1;
-
 /** Makes coarser levels of pictures, each from the one before, which WebGPU leaves to its users. */
 export function createMipmaps(gpu: GPUDevice, clamped: GPUSampler) {
   const module = gpu.createShaderModule({ label: 'mipmaps', code: SHADER });

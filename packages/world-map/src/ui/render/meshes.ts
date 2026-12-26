@@ -16,8 +16,24 @@ export function joined(lists: readonly ArrayLike<number>[], length = lists.reduc
 }
 
 /** The unit square in rows of so many cells, fine enough to bend, as one strip. */
-export const gridOf = (columns: number, rows: number) => joined(Array.from({ length: rows }, (_, row) => [
-  0, row / rows,
-  ...Array.from({ length: columns + 1 }, (__, column) => [column / columns, row / rows, column / columns, (row + 1) / rows]).flat(),
-  1, (row + 1) / rows,
-]));
+export function gridOf(columns: number, rows: number) {
+  // Each row repeats its first and last vertex to disconnect the neighbouring strips.
+  const grid = new Float32Array(4 * (columns + 2) * rows);
+  let end = 0;
+  for (let row = 0; row < rows; row++) {
+    const top = row / rows;
+    const bottom = (row + 1) / rows;
+    grid[end++] = 0;
+    grid[end++] = top;
+    for (let column = 0; column <= columns; column++) {
+      const x = column / columns;
+      grid[end++] = x;
+      grid[end++] = top;
+      grid[end++] = x;
+      grid[end++] = bottom;
+    }
+    grid[end++] = 1;
+    grid[end++] = bottom;
+  }
+  return grid;
+}
