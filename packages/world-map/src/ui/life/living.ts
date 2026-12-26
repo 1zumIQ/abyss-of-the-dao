@@ -204,7 +204,7 @@ export type Motes = Readonly<{
   /** A petal's root, a leaf's veins, a slip's ink or an ember that cools. */
   second?: Hue;
   count: number;
-  /** Width of the largest in CSS pixels. */
+  /** Width of the largest in CSS pixels close up, or at any zoom for foreground weather. */
   size: number;
   speed: readonly [x: number, y: number];
   sway?: number;

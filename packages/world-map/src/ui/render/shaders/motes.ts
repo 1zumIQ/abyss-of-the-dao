@@ -46,10 +46,13 @@ struct Between {
   // Weather that leaves the screen on one side comes in on the other, which is no flight across it.
   let run = select(length(way), 0., length(way) > 200. * frame.ratio);
   let along = select(vec2f(1., 0.), way / run, run > .01);
-  let broad = max(1.2, its.size * frame.ratio * (.35 + .65 * seed.z) * .5) + 1.;
+  // A spark's soft edge belongs to it too. A subpixel spark covers only a share of the pixel.
+  let edge = select(1., frame.detail / frame.ratio, its.around.z > 0.);
+  let radius = max(1.2 * edge, its.size * (.35 + .65 * seed.z) * .5) + edge;
+  let broad = max(1., radius);
   let at = corner * 2. - 1.;
   let trace = vec2f(run * .5 - at.x * (broad + run * .5), at.y * broad);
-  return Between(clip(p.xy + vec2f(-along.y, along.x) * trace.y - along * trace.x), at, trace, p.z * its.amount, vec4f(seed.xzw, broad), run);
+  return Between(clip(p.xy + vec2f(-along.y, along.x) * trace.y - along * trace.x), at, trace, p.z * its.amount * min(1., radius * radius), vec4f(seed.xzw, broad), run);
 }`;
 
 export const SPARK = `
@@ -118,7 +121,7 @@ struct Between {
     * mat3x3f(cos(roll), 0., -sin(roll), 0., 1., 0., sin(roll), 0., cos(roll));
   n = turn * n;
   let light = vec2f(dot(n * sign(n.z), normalize(vec3f(-.45, .65, .6))), n.z);
-  return Between(clip(p.xy + (turn * s).xy * its.size * frame.ratio * (.45 + .55 * seed.z) * .5), at, p.z * its.amount, light);
+  return Between(clip(p.xy + (turn * s).xy * its.size * (.45 + .55 * seed.z) * .5), at, p.z * its.amount, light);
 }`;
 
 export const SHEET = `

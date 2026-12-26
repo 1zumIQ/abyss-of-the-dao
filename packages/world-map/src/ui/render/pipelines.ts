@@ -81,6 +81,8 @@ export const FRAME = {
   scale: 1,
   /** 0 for a reader who wants nothing to move. */
   alive: 1,
+  /** Canvas pixels for a pixel of detail on the ground, and the level its patterns are drawn at. */
+  detail: 1, patternLevel: 1,
 } as const;
 
 type TextureName =
@@ -124,7 +126,7 @@ const RIBBON = { ...LIVING, vertices: 'ribbon' } as const;
 const RUNNING_NUMBERS = { ...RIBBON_NUMBERS, width: 1, phase: 1, gap: 1, tail: 1, speed: 1, loose: 1, surges: 4 } as const;
 /** Something that flies: its length in pixels where it is now, and its way on the screen. */
 const FLYING = { ...RIBBON, numbers: { ...RIBBON_NUMBERS, blade: 1, way: 2 } } as const;
-/** `time` is the swarm's own, `around` its middle and radius in pixels, where a radius of 0 is the whole screen, and `drawn` the seconds of its way that a mote draws out. */
+/** `time` is the swarm's own, `around` its middle and radius in pixels, where a radius of 0 is the whole screen, `size` a mote's width in canvas pixels and `drawn` the seconds of its way that it draws out. */
 const MOTES = { ...LIVING, vertices: 'corner', instances: 'seed', numbers: { ...INK, around: 3, time: 1, pan: 2, speed: 2, size: 1, sway: 1, spin: 1, solid: 1, soft: 1, drawn: 1, shape: 1 } } as const;
 
 /** What can rest on a target, and takes the areas through which it is drawn for its instances. */

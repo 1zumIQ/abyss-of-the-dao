@@ -37,7 +37,7 @@ fn bent() -> vec2f {
 /** A gust turns the leaves, and their pale undersides catch the light. A smooth meadow has none to turn: only what is painted leaf by leaf shows it. */
 fn rustle(c: vec3f) -> vec3f {
   if (soft <= .01) { return c; }
-  let fine = 1. + log2(frame.ratio); let broad = dot(textureSampleLevel(scene, clamped, here, fine + 2.5).rgb, LUMA);
+  let fine = 1. + log2(frame.detail); let broad = dot(textureSampleLevel(scene, clamped, here, fine + 2.5).rgb, LUMA);
   let drawn = smoothstep(.04, .20, abs(dot(textureSampleLevel(scene, clamped, here, fine).rgb, LUMA) - broad) / (broad + .08)) * smoothstep(.03, .3, soft);
   let leaf = grain(ground, 58., vec2f(.05, .01) * frame.time).r - .42; let light = dot(c, LUMA);
   return c * (1. + drawn * (.16 * (blow - .3) + .9 * leaf * blow * (1. - light)));
