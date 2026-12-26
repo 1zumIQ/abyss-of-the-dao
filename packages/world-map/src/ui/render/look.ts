@@ -113,7 +113,11 @@ export function lookAt(view: View, size: Size): Look {
 }
 
 /** Where a square of the ground is on the canvas. Rows run south and pictures run down, so it is drawn from its north-west corner. */
-export const squareOf = (look: Look, west: number, north: number, units: number) => [...look.on([west, north]), units * look.scale, -units * look.scale];
+export function squareOf(look: Look, west: number, north: number, units: number) {
+  const [x, y] = look.on([west, north]);
+  const width = units * look.scale;
+  return [x, y, width, -width];
+}
 
 /** Where a window of the ground is on the canvas. */
 export const windowOf = (look: Look, [east, north, half]: Window) => squareOf(look, east - half, north + half, half * 2);

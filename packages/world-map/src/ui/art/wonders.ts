@@ -23,7 +23,25 @@ type Ruin = Wonder & Readonly<{
   ridges: readonly Ridge[];
 }>;
 
+/** The ruins span rows [top, bottom). Below the painting lie the walk cycles.
+ * The same window opens under an eave in both paintings, even after the lower storeys are buried. */
+export const CITY_SHEET = { width: 1536, height: 1024, top: 320, bottom: 832, windowX: 1189.5, windowY: 472 } as const;
+const BASIN: Extent = [-3360, -959.5, -2235, -209.5];
+export function citySpot(x: number, y: number): Point {
+  const [west, south, east, north] = BASIN;
+  return [west + x * (east - west) / CITY_SHEET.width, north + y * (south - north) / CITY_SHEET.height];
+}
+
 export const WONDERS = {
+  // Follow the exposed masonry and the roads between it, leaving the neighbouring shrines and the dunes above the buried palace alone.
+  city: {
+    body: BASIN,
+    line: [
+      [307, 767], [352, 715], [375, 644], [442, 596], [369, 571], [371, 491], [443, 484], [479, 536], [582, 550],
+      [662, 478], [713, 481], [742, 551], [1018, 471], [1116, 487], [1179, 383], [1220, 390], [1260, 514],
+      [1241, 560], [1165, 651], [984, 702], [784, 782], [570, 746], [388, 784],
+    ].map(([x, y]) => citySpot(x, y)),
+  },
   // A dragon that fell in the war of gods and demons, coiled about the great volcano of 南离火洲. The land has nearly taken it back, and the last of its fire is in the skull.
   dragon: {
     line: [
@@ -89,6 +107,7 @@ export const WONDERS = {
   },
 } as const satisfies Readonly<Record<string, Wonder | Ruin>>;
 export type WonderId = keyof typeof WONDERS;
+export const WONDER_IDS = Object.keys(WONDERS) as readonly WonderId[];
 
 /**
  * A fire that was worked out in three dimensions and is played from a sheet, frame after frame from the north-west on: how many pixels a frame has and the cell under the frames that says how it

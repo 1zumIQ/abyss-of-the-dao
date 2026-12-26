@@ -11,7 +11,7 @@ export const GRAVITY = 1490;
 export const WESTWARD = 6;
 /** The western cavity closes and the airborne sheet falls back into the foam. */
 export const CLOSING = [12.23, 12.72] as const;
-const DURATION = 16;
+export const CROSSING = 16;
 
 /** Each of the two swells holds the height of the water and the air carried by the breaking crests. */
 export const TIDES = { columns: 12, rows: 8, width: 192, height: 160, rate: 16, across: 3264, depth: 3200, tilt: .51, east: .47, west: 9.05 } as const;
@@ -31,12 +31,6 @@ export function tideAt(since: number) {
   // Before the wave starts its first frame is already requested, at zero strength.
   const frame = Math.max(0, (since - TIDES[bank]) * TIDES.rate);
   return { bank, at: bank === 'east' ? BREACH : SOUND, frame, strength: smooth(frame / 4) * smooth((LAST - frame) / 5) } as const;
-}
-
-/** Nothing at all stirs the Kun out of the deep until a reader presses it. */
-export function surfacingAt(clock: number, pressed = -Infinity): number | undefined {
-  const since = clock - pressed;
-  return since >= 0 && since < DURATION ? since : undefined;
 }
 
 /**
@@ -74,7 +68,7 @@ const SHOTS = [
   [0, 2320, 4020, 2430], [1.58, 2320, 4030, 1980], [2.75, 2230, 4300, 2150], [3.7, 2020, 4600, 2530],
   [4.7, 1580, 4790, 2890], [5.8, 882, 5080, 3100], [6.6, 263, 5170, 3200], [7.7, -542, 5160, 3300],
   [8.75, -1440, 4900, 3320], [9.72, -1970, 4590, 3270], [10.64, -2210, 4220, 2870], [11.86, -2320, 3840, 2470],
-  [DURATION, -2320, 3840, 2470],
+  [CROSSING, -2320, 3840, 2470],
 ] as const;
 
 /** Cubic interpolation with a level tangent at each reversal, so a stroke holds its full extension for an instant. */
@@ -109,7 +103,7 @@ export function passageAt(since: number, aspect: number) {
     bounds: [focus - half, middle - half, focus + half, middle + half] satisfies Extent,
     // The far fin passes in front of the void and its label on this camera path.
     behind: since > 4.24 && since < 8.55 ? 'tianyuan' : null,
-    share: smooth(since / 1.64) * smooth((DURATION - since) / 3.15),
+    share: smooth(since / 1.64) * smooth((CROSSING - since) / 3.15),
   };
 }
 

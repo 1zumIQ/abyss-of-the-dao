@@ -1,7 +1,7 @@
 import type { Extent } from '@daoyuan/world-map/atlas';
 import { CUTOUTS } from './cutouts';
 import { MOTION } from './motion';
-import { FILMS, sheetOf } from './wonders';
+import { CITY_SHEET, FILMS, sheetOf } from './wonders';
 
 /**
  * The painting: one zoom pyramid that holds both realms. Level z has 0.08 * 2^z
@@ -92,26 +92,41 @@ function squaresOver(level: number, [west, south, east, north]: Extent): number[
   return squares;
 }
 
-/** A tile as a view shows it, with the squares of the next level that hide all of that together. */
-export type SeenTile = Tile & Readonly<{ hiders: readonly number[] }>;
+/** Only a tile with a finer level in this view needs to know which squares might cover it. */
+type SeenTile = Tile & Readonly<{ hiders?: readonly number[] }>;
 
 /** The tiles that show on a piece of ground, from the coarsest to a `finest` level and each level from the north-west on. */
 export function tilesOver(finest: number, ground: Extent): SeenTile[] {
   const [west, south, east, north] = ground;
-  return Array.from({ length: finest + 1 }, (_, level) => squaresOver(level, ground)).flat().flatMap((square) => {
-    const tile = TILES.get(square);
-    return tile ? [{ ...tile, hiders: squaresOver(tile.level + 1, [Math.max(west, tile.west), Math.max(south, tile.north - tile.units), Math.min(east, tile.west + tile.units), Math.min(north, tile.north)]) }] : [];
-  });
+  const seen: SeenTile[] = [];
+  for (let level = 0; level <= finest; level++) {
+    for (const square of squaresOver(level, ground)) {
+      const tile = TILES.get(square);
+      if (!tile) continue;
+      if (level === finest) seen.push(tile);
+      else {
+        const hiders = squaresOver(level + 1, [
+          Math.max(west, tile.west), Math.max(south, tile.north - tile.units),
+          Math.min(east, tile.west + tile.units), Math.min(north, tile.north),
+        ]);
+        seen.push({ ...tile, hiders });
+      }
+    }
+  }
+  return seen;
 }
 
 /** Leaves out of a view's tiles, coarse to fine, those that finer ones hide. `full` tells which of them cover all of their square. */
 export function unhidden<Shown extends Readonly<{ tile: SeenTile }>>(shown: readonly Shown[], full: (each: Shown) => boolean): Shown[] {
   const covered = new Set<number>();
-  return [...shown].reverse().filter((each) => {
-    const hidden = each.tile.hiders.every((square) => covered.has(square));
+  const visible: Shown[] = [];
+  for (let i = shown.length - 1; i >= 0; i--) {
+    const each = shown[i];
+    const hidden = each.tile.hiders?.every((square) => covered.has(square));
     if (hidden || full(each)) covered.add(each.tile.square);
-    return !hidden;
-  }).reverse();
+    if (!hidden) visible.push(each);
+  }
+  return visible.reverse();
 }
 
 /**
@@ -141,6 +156,12 @@ const wakesWith = (name: string, keeping: Keeping, width: number, units: number)
 export const DRAGON_PICTURES = {
   glow: wakesWith('dragon-glow', 'exact', 1536, 234), eye: wakesWith('dragon-eye', 'packed', sheetOf(FILMS.eyes).width, 1600),
   embers: wakesWith('dragon-embers', 'packed', 4096, 2260), flames: wakesWith('dragon-flames', 'packed', sheetOf(FILMS.bones).width, 1440),
+} as const;
+
+export const CITY_PICTURES = {
+  ruins: { ...wonderSheet('city-ruins', 'exact'), width: CITY_SHEET.width },
+  time: wonderSheet('city-time', 'exact'),
+  city: wonderSheet('city', 'exact'),
 } as const;
 
 // Height and aeration occupy adjacent cells. Blending coarser levels would mix unrelated data.

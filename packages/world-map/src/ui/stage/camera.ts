@@ -167,7 +167,7 @@ export function createCamera(ratio: number) {
     /** The aspect ratio of the painting clear of the controls and the inscription. */
     get aspect() { return (size.width - mount.left - mount.right) / (size.height - mount.bottom); },
     /** The size that holds the stage from now on. */
-    get room(): Size { return { width: Math.max(box.width, size.width), height: Math.max(box.height, size.height) }; },
+    get room(): Size { return growth ? { width: Math.max(box.width, size.width), height: Math.max(box.height, size.height) } : size; },
     /** Where a spot stands on the stage, in CSS pixels from its north-west corner. */
     at([east, north]: Point): Point {
       const { east: middle, north: height, scale } = shownNow();
@@ -238,11 +238,13 @@ export function createCamera(ratio: number) {
       goal = () => fitting(bounds);
       view = between(view, goal(), share);
     },
-    /** A temporary view during a crossing. At either end the reader sees exactly the view from which it began. */
+    /** A temporary view of a wonder. Holding a shot keeps the same view so the painting can rest. */
     frame(from: View, bounds: Extent, share: number) {
       if (share === 0) view = from;
-      else if (share === 1) view = fitting(bounds);
-      else {
+      else if (share === 1) {
+        const to = fitting(bounds);
+        if (to.east !== view.east || to.north !== view.north || to.scale !== view.scale) view = to;
+      } else {
         const { length, at } = flightPath(from, fitting(bounds), size.width);
         view = settle(at(length * share));
       }

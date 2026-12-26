@@ -4,9 +4,9 @@ export const QUAD = Float32Array.of(0, 0, 1, 0, 0, 1, 1, 1);
 /** A triangle that covers the unit square and as much again to the north and to the east. */
 export const WHOLE = Float32Array.of(0, 0, 2, 0, 0, 2);
 
-/** Lists of numbers one after the other, in a list that may be longer; what is left of it stays nothing. */
-export function joined(lists: readonly ArrayLike<number>[], length = lists.reduce((sum, list) => sum + list.length, 0)): Float32Array {
-  const all = new Float32Array(length);
+/** Consecutive rows of one mesh. */
+export function joined(lists: readonly ArrayLike<number>[]): Float32Array {
+  const all = new Float32Array(lists.reduce((sum, list) => sum + list.length, 0));
   let end = 0;
   for (const list of lists) {
     all.set(list, end);

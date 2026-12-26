@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DISTANCES, LANDS, PLACES, WANDERER } from '@daoyuan/world-map/atlas';
 import { PLACE_MOTES } from '../life/atmosphere';
 import { holds } from './ground';
-import { DRAGON_PICTURES, FINEST_LEVEL, KUN_PICTURES, MOTION_WINDOWS, SCROLL, TILE_UNITS, tileAt, tilesOver, unhidden, WHOLE_LEVEL } from './index';
+import { CITY_PICTURES, DRAGON_PICTURES, FINEST_LEVEL, KUN_PICTURES, MOTION_WINDOWS, SCROLL, TILE_UNITS, tileAt, tilesOver, unhidden, WHOLE_LEVEL } from './index';
 import { PRECINCTS } from './precincts';
 import { depthIn, SITES, wandererAt } from './sites';
 import { FILMS, sheetOf, WONDERS } from './wonders';
@@ -96,7 +96,7 @@ describe('the painting', () => {
   });
 
   it('has every sheet the wonders wake with', () => {
-    for (const { key, url } of [...Object.values(DRAGON_PICTURES), ...Object.values(KUN_PICTURES)]) expect(url, key).toBeDefined();
+    for (const { key, url } of [...Object.values(DRAGON_PICTURES), ...Object.values(KUN_PICTURES), ...Object.values(CITY_PICTURES)]) expect(url, key).toBeDefined();
   });
 
   it.each(Object.entries(FILMS))('plays the fire of the %s from a sheet that holds all its frames and can be packed at every size', (_, film) => {

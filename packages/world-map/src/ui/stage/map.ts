@@ -3,6 +3,7 @@ import { WANDERER, type Extent, type Point } from '@daoyuan/world-map/atlas';
 import { around, overlap } from '../art/ground';
 import { PAINTED, wandererAt } from '../art/sites';
 import type { WonderId } from '../art/wonders';
+import { cityViewAt } from '../life/city';
 import { passageAt } from '../life/kun';
 import { awakeAt, type WonderTimes } from '../life/wonders';
 import type { Shares } from '../render/device';
@@ -27,6 +28,10 @@ const [SIGHTS_EVERY_MS, SPOTS_EVERY_MS] = [32, 1000];
 const CALM_AFTER = 400;
 /** Half the width of the view that follows 天机阁, in 亿里. */
 const FOLLOWING = 330;
+/** Only wonders with a camera path take over the view. A drag leaves the animation running on the same clock. */
+const SHOTS = { kun: passageAt, city: cityViewAt };
+type Framed = keyof typeof SHOTS;
+const hasShot = (id: WonderId): id is Framed => id in SHOTS;
 /** A device that takes longer than so many seconds for a frame, so many frames in a row, works the painting out with fewer pixels, down to so many to a CSS pixel. Marks and names keep all of theirs. */
 const [SLOW_FRAME, SLOW_FRAMES] = [0.045, 45];
 const [LEAST_RATIO, RATIO_STEP] = [0.75, 0.35];
@@ -78,8 +83,8 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
 
   let clock = Math.random() * 9000;
   let following = false;
-  let crossing: View | undefined;
-  const letGo = () => { following = false; crossing = undefined; };
+  let watching: { wonder: Framed; from: View } | undefined;
+  const letGo = () => { following = false; watching = undefined; };
   let layout: Layout | undefined;
   let pan: Point = [0, 0];
   let [movedAt, last, slow, frame] = [-Infinity, 0, 0, 0];
@@ -139,7 +144,7 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
   };
   const aim = (now: number) => {
     const { view } = camera;
-    if (crossing || !mouse || (aimedIn !== null && ((view === aimedIn && still) || camera.flying || now - aimedAt < AIMS_EVERY_MS))) return;
+    if (watching || !mouse || (aimedIn !== null && ((view === aimedIn && still) || camera.flying || now - aimedAt < AIMS_EVERY_MS))) return;
     [aimedIn, aimedAt] = [view, now];
     point(...under(mouse));
   };
@@ -202,16 +207,19 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
     if (following && !camera.moving) camera.follow(around([...wandererAt(clock), FOLLOWING]), 1 - Math.exp(-seconds * 3));
     const awake = awakeAt(clock, pressed);
     let covered: string | null = null;
-    if (crossing) {
-      const shot = passageAt(awake.kun ?? 0, camera.aspect);
-      camera.frame(crossing, shot.bounds, shot.share);
+    if (watching) {
+      const since = awake[watching.wonder];
+      const shot = SHOTS[watching.wonder](since ?? 0, camera.aspect);
+      camera.frame(watching.from, shot.bounds, shot.share);
       covered = shot.behind;
-      if (awake.kun === undefined) crossing = undefined;
+      if (since === undefined) watching = undefined;
     }
     if (camera.growing && layout.course) camera.grow(shareOf(layout.course));
     const { view, size, room } = camera;
-    pan = [pan[0] - (view.east - before.east) * view.scale, pan[1] - (view.north - before.north) * view.scale];
-    if (view !== before && !following) movedAt = now;
+    if (view !== before) {
+      pan = [pan[0] - (view.east - before.east) * view.scale, pan[1] - (view.north - before.north) * view.scale];
+      if (!following) movedAt = now;
+    }
     const moving = now - movedAt < LINGERS;
     drawn = view;
     aim(now);
@@ -241,7 +249,7 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
   return {
     arrange(next) {
       const { size, course } = next;
-      if (layout && !sameSize(layout.size, size)) crossing = undefined;
+      if (layout && !sameSize(layout.size, size)) watching = undefined;
       // It begins at the size of what opened it.
       if (!layout && course) camera.resize(course.from, mountOf({ ...next, size: course.from }));
       layout = next;
@@ -263,7 +271,7 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
       [settled, toldOf, drawn] = [false, null, still ? null : drawn];
     },
     visit(id) {
-      crossing = undefined;
+      watching = undefined;
       following = id === WANDERER;
       fly(following ? around([...wandererAt(clock + 2), FOLLOWING]) : (id === null ? null : boundsOf(id)) ?? WORLD);
     },
@@ -299,15 +307,17 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
     press(at, finger) {
       const [id, bySign = false, wonder = null] = under(at, finger);
       // A second tap on the moving picture cannot let go of a selection. The map's names and marks still work.
-      if (crossing && !bySign) return;
+      if (watching && !bySign) return;
       // A wonder chooses nothing, and is no empty ground that lets go of what is chosen. One that is awake goes on.
       if (wonder === null) page.onPress(id, bySign);
       else if (awakeAt(clock, pressed)[wonder] === undefined) {
         pressed[wonder] = clock;
-        if (wonder === 'kun') {
+        if (hasShot(wonder)) {
           following = false;
           if (camera.moving) camera.hold();
-          crossing = camera.view;
+          watching = { wonder, from: camera.view };
+          // The last light goes out in still sand, even if the mouse has not moved since the press.
+          if (wonder === 'city') mouse = null;
           point(null);
         }
       }

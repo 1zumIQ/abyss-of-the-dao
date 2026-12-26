@@ -1,5 +1,6 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { TILE_PIXELS, type Picture } from '../art/index';
+import { smooth } from '../math';
 import { createDecoding } from './decoding';
 import type { Device, Loading, Texture } from './device';
 import type { Moment, Size } from './look';
@@ -13,6 +14,9 @@ const [TILES, SPARE_TILES] = [8, 14];
 const LEVELS = 4 / 3;
 /** A picture stays at least so long after it was last requested or shown. */
 const KEEP_MS = 400;
+
+/** Newly loaded paint fades in over the existing ground. A larger replacement keeps the original arrival time. */
+export const paintOpacity = (milliseconds: number) => smooth(milliseconds / 280);
 
 /** A picture on the graphics card. `since` and `used` are times of the page, `clock` is what the scene's own clock showed when it came. */
 type Loaded = Readonly<{ texture: Texture; since: number; clock: number }>;
@@ -94,7 +98,12 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
       }
       const room = (Math.ceil((width * height) / TILE_PIXELS ** 2) * TILES + SPARE_TILES) * TILE_PIXELS ** 2 * device.bytes.packed * LEVELS;
       if (held <= room) return left > 0;
-      const oldest = [...loaded].filter(([, { used }]) => used < now - KEEP_MS).sort(([, a], [, b]) => a.used - b.used);
+      // A single busy view can exceed the budget for many frames. Only collect candidates that can actually leave.
+      const oldest: [string, Kept][] = [];
+      loaded.forEach((picture, key) => {
+        if (picture.used < now - KEEP_MS) oldest.push([key, picture]);
+      });
+      oldest.sort(([, a], [, b]) => a.used - b.used);
       for (const [key, { texture, bytes }] of oldest) {
         if (held <= room) break;
         texture.release();

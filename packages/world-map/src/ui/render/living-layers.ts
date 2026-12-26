@@ -7,28 +7,28 @@ import {
   flownBy, gaugeOf, lengthOf, lies, milesOf, presence, processionOf, reachOf, samplesOf, surgeAt, turnsAt,
   type Birds, type Dial, type Fire, type Flight, type Halo, type Hue, type Living, type Motes, type Patch, type Path, type Procession, type Sample, type Storm, type Surge, type Swarm, type Trail, type Vein,
 } from '../life/living';
-import { boltOf, chargeAt, flare, strikesAt, type Strike } from '../life/storm';
+import { boltOf, chargeAt, flare, type Strike } from '../life/storm';
 import { glimmerAt, lateAlong, WAKING } from '../life/wonders';
 import { chance, clamp, smooth, TURN } from '../math';
 import { DIAL_RINGS, JET_SPREAD, JOINTS, PLUME_FOOT, SHAPES, STREAK } from './contract';
-import type { Device, Mesh, Texture } from './device';
+import type { Device, Mesh } from './device';
 import { createEased, EASE } from './eased';
 import { latest, touches, type Frame, type Look } from './look';
 import { gridOf, joined, QUAD } from './meshes';
 import type { Pictures } from './pictures';
-import type { Numbers, Pipeline, Reads } from './pipelines';
-import type { Draw } from './recorder';
+import type { Numbers, Pipeline } from './pipelines';
+import type { Draw, DrawCall } from './recorder';
 import { airOf, curtainOf, flamesOf, forkedOf, linesOf, ribbonOf } from './ribbons';
 
-type LayerFrame = Pick<Frame, 'look' | 'now' | 'clock' | 'pan' | 'pointed' | 'awake'>;
+type LayerFrame = Pick<Frame, 'look' | 'now' | 'clock' | 'seconds' | 'pan' | 'pointed' | 'awake'>;
 
 export type LivingLayers = Readonly<{
   /** Makes the layers ready before they first show, one in each step. */
   prepare(): Generator<undefined, void, undefined>;
   /** Draws the layers of the places in view, in the order they are listed. */
-  paint(draw: Draw, frame: LayerFrame): void;
+  paint(draw: Draw, frame: LayerFrame, strikes: readonly Strike[]): void;
   /** Draws what falls or drifts before all of them. */
-  weather(draw: Draw, frame: LayerFrame): void;
+  weather(draw: Draw, frame: LayerFrame, headwind: number): void;
 }>;
 
 /** What a layer is drawn with at a moment. */
@@ -48,7 +48,7 @@ type Ink = Readonly<{ hue: Hue; second?: Hue; strength?: number; seed?: number }
 type Inked = { [Name in Pipeline]: Numbers<Name> extends Readonly<{ hue: unknown }> ? Name : never }[Pipeline];
 type Panel = { [Name in Inked]: Numbers<Name> extends Readonly<{ lean: unknown }> ? Name : never }[Inked];
 /** What a pipeline reads beside its ink. */
-type Own<Name extends Inked> = Omit<Numbers<Name>, keyof Numbers<'meteor'> & ('hue' | 'second' | 'amount' | 'strength' | 'seed')>;
+type Own<Name extends Inked> = Omit<Numbers<Name>, keyof Ink | 'amount'>;
 
 /** Layers drawn at once. The largest go first, so no device pays for what is hardly there. */
 const MOST = 64;
@@ -96,28 +96,20 @@ function starsOf(layer: Trail | Patch, index: number): Readonly<{ origin: Point;
 const surging = (surge: Surge | undefined, clock: number, before?: number) => (surge ? surgeAt(surge, clock, before) : CALM.surge);
 
 /** Draws every living layer over the finished scene, and the weather over them. With `still` nothing moves by itself, so what only exists in motion stays away. */
-export function createLivingLayers(device: Pick<Device, 'mesh'>, textures: Readonly<{
-  /** Four fields of soft noise that repeat, one per channel. */
-  grainMap: Texture;
-  /** The painting as it lies on the screen, with what was cut out of it where that is now, and its coarser levels. */
-  scene: Texture;
-  /** How much mist hangs over each spot of the screen, and nothing where something stands. */
-  air: Texture;
-  /** What stands before the mist, to the pixel. */
-  front: Texture;
-}>, living: readonly Living[], still: boolean, { show }: Pick<Pictures, 'show'>): LivingLayers {
+export function createLivingLayers(device: Pick<Device, 'mesh'>, textures: DrawCall<Inked>['textures'], living: readonly Living[], still: boolean, { show }: Pick<Pictures, 'show'>): LivingLayers {
   const seeds = { row: 'seed', data: Float32Array.from({ length: SEEDS * 4 }, (_, index) => chance(index, 1)) } as const;
   const corners = device.mesh({ row: 'corner', data: QUAD });
   const motes = { spark: device.mesh({ row: 'corner', data: QUAD }, seeds), sheet: device.mesh({ row: 'corner', data: gridOf(4, 6) }, seeds) };
   /** A band and a bolt that are another at every moment. */
   const [streak, bolt] = [device.mesh({ row: 'ribbon' }), device.mesh({ row: 'stroke' })];
 
-  const put = <Name extends Inked>({ draw, amount }: Brush, pipeline: Name, mesh: Mesh, { hue, second = hue, strength = 1, seed = 0 }: Ink, own: Own<Name>, { picture, ...more }: Readonly<{ stream?: Float32Array; count?: number; picture?: Texture }> = {}) => {
+  const put = <Name extends Inked>({ draw, amount }: Brush, pipeline: Name, mesh: Mesh, { hue, second = hue, strength = 1, seed = 0 }: Ink, own: Own<Name>, extra?: Pick<DrawCall<Name>, 'count' | 'stream'>) => {
     // TypeScript cannot tell that the two parts make up the whole again.
-    draw({ pipeline, mesh, textures: { ...textures, picture } as unknown as Readonly<Record<Reads<Name>, Texture>>, numbers: { hue, second, amount, strength, seed, ...own } as unknown as Numbers<Name>, ...more });
+    const numbers = { hue, second, amount, strength, seed, ...own } as Numbers<Name>;
+    draw({ pipeline, mesh, textures, numbers, count: extra?.count, stream: extra?.stream });
   };
   const panel = <Name extends Panel>(brush: Brush, pipeline: Name, ink: Ink, [x, y]: Point, halfWidth: number, halfHeight: number, own: Omit<Own<Name>, 'area' | 'lean'>, tilt = 0) => {
-    put(brush, pipeline, corners, ink, { area: [x, y, halfWidth, halfHeight], lean: [Math.cos(tilt), Math.sin(tilt)], ...own } as unknown as Own<Name>);
+    put(brush, pipeline, corners, ink, { area: [x, y, halfWidth, halfHeight], lean: [Math.cos(tilt), Math.sin(tilt)], ...own } as Own<Name>);
   };
   /** Lines that never change, as bands around them. */
   const ribbons = (lines: readonly (readonly Sample[])[]) => {
@@ -302,6 +294,9 @@ export function createLivingLayers(device: Pick<Device, 'mesh'>, textures: Reado
     };
   }
 
+  /** Integrate the change of speed so the airborne sand turns without jumping. */
+  let rewound = 0;
+
   /** Motes that fill the screen, or keep within `radius` pixels of a spot. */
   function paintMotes(brush: Brush, { shape, hue, second, speed, size, sway = 0, spin = 0, solid = 0, soft = 0, count: most }: Motes, [x, y]: Point = [0, 0], radius = 0, index = 0) {
     const { look: { width, height, ratio, detail }, clock, pan } = brush.frame;
@@ -320,7 +315,7 @@ export function createLivingLayers(device: Pick<Device, 'mesh'>, textures: Reado
     }
     put(brush, pipeline, motes[pipeline], { hue, second }, {
       // Each swarm lives at a time of its own, or two that stand side by side would fly in step.
-      time: clock + index * 37.3, around: [x, y, radius], pan: [pan[0] * ratio, -pan[1] * ratio], speed, size: pixels, sway, spin, solid, soft, drawn: DRAWN[shape] ?? 0, shape: number,
+      time: clock + index * 37.3 - (shape === 'sand' ? rewound : 0), around: [x, y, radius], pan: [pan[0] * ratio, -pan[1] * ratio], speed, size: pixels, sway, spin, solid, soft, drawn: DRAWN[shape] ?? 0, shape: number,
     }, { count });
   }
   const swarmPainter = (layer: Swarm, index: number): Painter => (brush) => { paintMotes(brush, layer, brush.on(layer.at, layer.depth), layer.radius * brush.frame.look.scale, index); };
@@ -408,13 +403,13 @@ export function createLivingLayers(device: Pick<Device, 'mesh'>, textures: Reado
         yield;
       }
     },
-    paint(draw, frame) {
-      const strikes = still ? [] : strikesAt(frame.clock);
+    paint(draw, frame, strikes) {
       for (const seed of shapes.keys()) if (!strikes.some((strike) => strike.seed === seed)) shapes.delete(seed);
       for (const { layer: { carried, paint }, amount } of layersIn(frame.look)) paint(brushOf(draw, frame, amount, strikes, carried?.(frame.clock)));
     },
-    weather(draw, frame) {
+    weather(draw, frame, headwind) {
       if (still) return;
+      rewound += 2 * headwind * frame.seconds;
       const { view, level } = frame.look;
       const thick = smooth((level - 2.2) / 1.8) * 0.85;
       for (const { motes: falling, amount } of weatherAt(view.east, view.north)) if (thick * amount > 0.01) paintMotes(brushOf(draw, frame, thick * amount, []), falling);

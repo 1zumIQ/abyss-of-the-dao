@@ -91,7 +91,28 @@ describe('a wonder', () => {
     expect(view?.east).toBeLessThan(-1750);
     play(70);
     expect(view).toEqual(from);
-    expect(moment?.awake).toMatchObject({ kun: undefined });
+    expect(moment?.awake).toEqual({});
+    expect(heard.pressed).toEqual([]);
+  });
+
+  it('frames the buried city on a tap, lingers on the eastern tower and returns without changing the filter', () => {
+    const { map, at } = begin();
+    map.heed({ people: new Map([['ximo', 1]]), chosen: new Set(['ximo']) });
+    const gate = at([-3000, -701]);
+    map.zoom(4, gate, false);
+    play(2);
+    const from = view;
+    map.press(gate, true);
+    play(78);
+    expect(moment?.awake.city).toBeDefined();
+    const { east, scale } = view ?? { east: NaN, scale: NaN };
+    play(58);
+    // After the gust the view comes closer to the tower at the eastern end of the broken wall.
+    const tower = -2490;
+    expect(Math.abs((view?.east ?? NaN) - tower)).toBeLessThan(Math.abs(east - tower));
+    expect(view?.scale).toBeGreaterThan(scale);
+    play(42);
+    expect(view).toEqual(from);
     expect(heard.pressed).toEqual([]);
   });
 
@@ -140,7 +161,7 @@ describe('a wonder', () => {
     map.press(at(RIBS), false);
     play(1);
     expect(heard.pressed).toEqual([['nanli', false]]);
-    expect(moment?.awake).toMatchObject({ dragon: undefined });
+    expect(moment?.awake).toEqual({});
   });
 
   it('is a part of the painting and no more where the reader wants nothing to move', () => {
@@ -148,6 +169,6 @@ describe('a wonder', () => {
     map.press(at(RIBS), false);
     play(3);
     expect(heard.pressed).toEqual([['nanli', false]]);
-    expect(moment?.awake).toMatchObject({ dragon: undefined });
+    expect(moment?.awake).toEqual({});
   });
 });

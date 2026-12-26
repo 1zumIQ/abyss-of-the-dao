@@ -1,5 +1,6 @@
 import { FRAME, PIPELINES, type Pipeline, type Sizes } from '../pipelines';
 import { BREAKERS, CROWN, ROLLERS, SPLASH, THICKNESS, WHITECAPS } from './breakers';
+import { BLOCKS, CITY, GRAINS, MASONRY, SAND, STREET, TRAVELLERS } from './city';
 import { BAND, OUTLINE, PAINT, PIECE, RING, STILL } from './cutouts';
 import { AIR, BOLT, CORE, CURTAIN, DIAL, FIRE, FURNACE, GLARE, HALO, METEOR, PANEL, PATCHES, RIBBON, SOUL, STAR, STARS, SWORD, TRAIL, VEIN } from './living';
 import { BLAZE, EMBERS, FLAME, FLAMES, LIT } from './fires';
@@ -13,7 +14,8 @@ import { VEIL } from './veil';
 
 /** What the vertex and the fragment shader of every pipeline add to what all of them read. */
 const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: string]>> = {
-  tile: [THROUGH, TILE], window: [UNCOVERED, WINDOW], outline: [THROUGH, PICTURE], wanderer: [RECTANGLE, PICTURE], spotlight: [RECTANGLE, SPOTLIGHT],
+  tile: [THROUGH, TILE], window: [UNCOVERED, WINDOW], outline: [THROUGH, PICTURE], inset: [RECTANGLE, PICTURE], spotlight: [RECTANGLE, SPOTLIGHT],
+  city: [RECTANGLE, CITY], masonry: [BLOCKS, MASONRY], sand: [GRAINS, SAND], street: [TRAVELLERS, STREET],
   bareGround: [AREA, bareOf('ground')], bareMaps: [AREA, bareOf('maps')], bareFronts: [AREA, bareOf('fronts')],
   piece: [PIECE, PAINT], pieceMaps: [PIECE, STILL], pieceOutline: [PIECE, OUTLINE], wheel: [RING, BAND],
   kun: [KUN, SKIN], breakers: [ROLLERS, BREAKERS], tide: [RECTANGLE, TIDE], whitewater: [ROLLERS, WHITECAPS], crown: [CROWN, THICKNESS], spray: [RECTANGLE, SPLASH], runoff: [RUNOFF, SHEEN], flecks: [FLECKS, DROPLETS],

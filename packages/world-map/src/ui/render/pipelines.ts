@@ -41,6 +41,11 @@ export type PlaneName = { [Name in TargetName]: keyof (typeof TARGETS)[Name]['pl
 export const ROWS = {
   /** A corner of the unit square, or of a grid over it. */
   corner: [2],
+  /** A corner of a stone and the light on its face. Below, its place in the finished wall, slope, fall and turn. */
+  block: [4],
+  course: [4, 3],
+  /** The ends of a street, its bend, starting distance and pace, then the traveller, height and gait. */
+  street: [4, 4, 3],
   /** Which surface of the Kun a grid carries, in painting order. */
   fin: [1],
   /** Release position on the water, time and signed width, then velocity and a seed. */
@@ -118,6 +123,8 @@ type Layout = Readonly<{
 
 /** A picture on a rectangle of the canvas: its corner and its size, in pixels. */
 const PICTURE = { vertices: 'corner', textures: ['picture'], numbers: { area: 4, opacity: 1 } } as const;
+/** The restored city and its time sheet share the same ground. */
+const CITY = { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['picture', 'home', 'grainMap'], numbers: { area: 4, since: 1, wind: 1, arrival: 1, opacity: 1 } } as const;
 /** `halo` is how many pixels of the sheet a boat and the water it left are drawn beyond their pictures, `awake` how far the maps of the window have come in, and `window` its north-west corner and size in pixels. */
 const PIECE = { vertices: 'corner', instances: 'piece', numbers: { window: 3, opacity: 1, halo: 1, awake: 1 } } as const;
 
@@ -176,7 +183,11 @@ export const PIPELINES = {
       rush: 1,
     },
   },
-  wanderer: { ...PICTURE, on: 'canvas', blend: 'over' },
+  inset: { ...PICTURE, on: 'canvas', blend: 'over' },
+  city: CITY,
+  masonry: { ...CITY, vertices: 'block', instances: 'course' },
+  sand: { ...CITY, instances: 'seed' },
+  street: { ...CITY, instances: 'street' },
   /** Shadow, water and the separate surfaces of the airborne fish. */
   breakers: { on: 'signs', blend: 'over', vertices: 'corner', textures: ['home', 'scene', 'sea', 'grainMap'], numbers: WAVE },
   tide: { on: 'signs', blend: 'over', vertices: 'corner', textures: ['picture', 'grainMap', 'sea'], numbers: { area: 4, age: 1, amount: 1, shade: 1 } },
