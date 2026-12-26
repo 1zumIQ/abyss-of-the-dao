@@ -163,10 +163,12 @@ it.each([false, true])('applies the OpenAI billing policy to catalog calls (allo
 });
 
 it.each([
+  ['claude-opus-5-6', { type: 'required' }, 'auto', ['lookup', 'answer']],
+  ['claude-opus-5-6', { type: 'tool', toolName: 'answer' }, 'auto', ['answer']],
   ['claude-opus-5-5', { type: 'required' }, 'auto', ['lookup', 'answer']],
   ['claude-sonnet-5-5', { type: 'tool', toolName: 'answer' }, 'auto', ['answer']],
   ['claude-haiku-5-5', { type: 'required' }, 'any', ['lookup', 'answer']],
-] as const)('routes %s through native Anthropic BYOK', async (modelId, toolChoice, nativeChoice, offered) => {
+] as const)('routes %s with %j through native Anthropic BYOK', async (modelId, toolChoice, nativeChoice, offered) => {
   const fetch = vi.fn(async (_url: string, _init: RequestInit) => Response.json({
     id: 'msg_test', type: 'message', role: 'assistant', model: modelId,
     content: [{ type: 'text', text: 'Done' }],
@@ -326,20 +328,23 @@ describe('Anthropic prompt caching', () => {
   });
 });
 
-it.each([false, true])('routes native Responses without storage (allow unified billing: %s)', async (allowOpenAIUnifiedBilling) => {
+it.each([
+  ['gpt-6.2-sol', 'xhigh', false],
+  ['gpt-6.3-astra', 'max', true],
+] as const)('routes %s through native Responses with required tools and no storage', async (modelId, effort, allowOpenAIUnifiedBilling) => {
   const fetch = vi.fn(async (_url: string, _init: RequestInit) => serverEvents(responsesStream(['ok'])));
   const { model, providerOptions } = await createAgentModel(
     { ...env, AI: { fetch } } as never,
     { ...modelAccess, allowOpenAIUnifiedBilling },
-    settings('ai-gateway-openai', { model: 'gpt-6.2-sol', effort: 'xhigh' }),
+    settings('ai-gateway-openai', { model: modelId, effort }),
     metadata,
   );
-  expect(providerOptions).toEqual({ openai: { store: false, reasoningEffort: 'xhigh', forceReasoning: true } });
   const { stream } = await (model as Exclude<typeof model, string>).doStream({
     prompt: [{ role: 'user', content: [{ type: 'text', text: 'Summarize' }] }],
     tools: [{ type: 'function', name: 'lookup', inputSchema: { type: 'object' } }],
+    toolChoice: { type: 'required' },
     providerOptions,
-  } as never);
+  });
   for await (const _part of stream as unknown as AsyncIterable<unknown>) { /* drain */ }
   expect(fetch).toHaveBeenCalledOnce();
   const [url, request] = fetch.mock.calls[0]!;
@@ -347,6 +352,8 @@ it.each([false, true])('routes native Responses without storage (allow unified b
   expect(new Headers(request.headers).has('authorization')).toBe(false);
   expect(new Headers(request.headers).get('cf-aig-no-wholesale')).toBe(allowOpenAIUnifiedBilling ? null : 'true');
   expect(JSON.parse(String(request.body))).toMatchObject({
-    model: 'gpt-6.2-sol', store: false, reasoning: { effort: 'xhigh' }, tools: [expect.objectContaining({ name: 'lookup' })],
+    model: modelId, store: false, reasoning: { effort },
+    include: expect.arrayContaining(['reasoning.encrypted_content']),
+    tool_choice: 'required', tools: [expect.objectContaining({ name: 'lookup' })],
   });
 });

@@ -16,6 +16,7 @@ import { createRunWikiGenerationOperation, WikiGenerationOperationConflict, type
 
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
 import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
+import { inRowCountedTransaction, type ReturnedRowsEntry } from '@daoyuan/database/testing/workshop/query-log';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { readWikiEntryEditorState, readWikiEntryRevision } from '@daoyuan/wiki-authoring/server/entry-editor';
@@ -391,7 +392,7 @@ describe('writing admission across runs', () => {
       }),
       credentialAvailable: async () => true,
       readReferenceIndex: async () => ({ versions: [] }),
-      prepareImages: async () => ({ pending: 0, created: 0, images: {} }),
+      prepareImages: async () => ({ pending: 0, created: 0, images: {}, document: { entries: {} } }),
       admitWriting: ({ runId, lane }) => one(runId, lane),
       // The lane is admitted, then loses its source and its Workflow fails.
       loadRelease: async () => { throw storageError; },
@@ -547,6 +548,34 @@ describe('the Wiki generation run record', () => {
       }));
     expect(await testDatabase.execute((database) => readWikiGenerationRunFailures(database, started.runId)))
       .toEqual({ packageId: 'dlc:daoyuan.pack', status: 'partial', rewrite: false, entryIds: [entries[1], entries[2]].sort() });
+  });
+
+  it('settles a group with one failure reason in a single entry update', async () => {
+    const { runId } = await start({ lanes: [entries], skipped: [] });
+    const statements: ReturnedRowsEntry[] = [];
+    await inRowCountedTransaction(testDatabase.database, statements, (transaction) => settleWikiGenerationEntries(
+      transaction, runId, entries.map((entryId) => ({ entryId, status: 'failed', reason: 'provider' })),
+    ));
+    const updates = statements.filter(({ query }) => query.startsWith('update "workshop_wiki_generation_run_entries"'));
+    expect(updates.map(({ rowCount }) => rowCount)).toEqual([entries.length]);
+  });
+
+  it('counts a group failure once per pending entry and keeps the first result for repeated entries', async () => {
+    const { runId } = await start({ lanes: [entries], skipped: [] });
+    const settle = () => testDatabase.execute((database) => settleWikiGenerationEntries(database, runId, [
+      { entryId: entries[0]!, status: 'failed', reason: 'provider' },
+      { entryId: entries[1]!, status: 'failed', reason: 'provider' },
+      { entryId: entries[1]!, status: 'failed', reason: 'timeout' },
+      { entryId: entries[2]!, status: 'superseded', reason: 'newer_source' },
+      { entryId: entries[2]!, status: 'failed', reason: 'provider' },
+    ]));
+    await settle();
+    await settle();
+    const result = await run(runId);
+    expect(result?.run).toMatchObject({ status: 'running', failed: 2, skipped: 1 });
+    expect(Object.fromEntries(result!.entries.map((entry) => [entry.entryId, entry.reason]))).toEqual({
+      [entries[0]!]: 'provider', [entries[1]!]: 'provider', [entries[2]!]: 'newer_source', [entries[3]!]: null,
+    });
   });
 
   it('records the selection a stopped lane committed instead of failing it', async () => {

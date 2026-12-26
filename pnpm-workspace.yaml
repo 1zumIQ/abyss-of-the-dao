@@ -7,8 +7,8 @@ packages:
 catalog:
   # Exact, like ai: the Script Review Agent's direct provider APIs; Think
   # resolves the same versions for its own default provider.
-  '@ai-sdk/anthropic': 4.0.119
-  '@ai-sdk/openai': 4.0.133
+  '@ai-sdk/anthropic': 4.0.128
+  '@ai-sdk/openai': 4.0.144
   '@cloudflare/workers-types': 5.20261208.1
   '@base-ui/react': ^1.9.0
   '@codemirror/lang-css': ^6.3.1

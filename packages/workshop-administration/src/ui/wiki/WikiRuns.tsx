@@ -156,6 +156,9 @@ function RunOutcomes({ run, actionsDisabled, onReadModelChanged }: Readonly<{
           {t('runs.summary', { planned: number(observed.planned), written: number(observed.written), failed: number(observed.failed) })}
           {duration === null ? '' : ` · ${t('runs.duration', { duration })}`}
         </span>
+        {counts.failed > 0 && observed.model !== null ? (
+          <span>{t('runs.model', { model: observed.model })}</span>
+        ) : null}
         <div aria-label={t('runs.outcome')} className="c-segmented" role="group">
           {(['failed', 'skipped', 'written', 'proposed'] as const).filter((option) => option !== 'proposed' || counts.proposed > 0).map((option) => (
             <button

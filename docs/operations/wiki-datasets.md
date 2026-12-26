@@ -360,7 +360,7 @@ the target has all of:
    AI Gateway. Set the environment's Worker variable `WIKI_AI_GATEWAY_ID` to the
    gateway to use. Configure the active third-party provider's credential on that
    gateway. Native Anthropic uses `ai-gateway-anthropic` and an official model ID,
-   such as `claude-opus-5-5`. `ai-gateway` accepts catalog and Workers AI models.
+   such as `claude-opus-5-6`. `ai-gateway` accepts catalog and Workers AI models.
 
 Preview evaluations use the Wiki generation entry point and the same routing as
 ordinary generation. Each third-party gateway request sets `cf-aig-no-wholesale: true`.
@@ -407,6 +407,19 @@ withdrawal and their restorations start the same runs automatically.
 Selecting another SDK commit or model changes later runs only and needs no
 deployment; publications are never replaced, so moving back means naming the
 earlier commit.
+
+For a failed run, expand **Generation runs** to see the configured model and
+each entry's reason. A completed Workflow can still have failed entries.
+Search Workers Logs by run ID for `wiki.generation_lane` and the corresponding
+`workshop.failure` records. The lane's `failedByReason` counts appear in the
+`observe_wiki_generation_lane` warning under `error.cause.counters`. For an
+unclassified failure, open the Workflow with that execution ID and check the
+group's `write:wait` event. Provider messages can contain private input.
+For `tool_choice_unsupported`, verify the native Anthropic request sends
+`tool_choice.type = auto` for Opus 5.6 before retrying. An
+`image_refresh_timeout` occurs before the model call. Check the lane's
+numbered refresh steps for the affected batch. Earlier runs retain their
+original reasons, including `turn_failed` and `interrupted`.
 
 For a fresh summary of an existing page, select the entry in the Wiki
 administration queue and choose **Regenerate**. The run can generate a

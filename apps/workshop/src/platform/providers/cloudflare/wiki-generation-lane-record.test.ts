@@ -52,8 +52,9 @@ describe('wiki.generation_lane records', () => {
   });
 
   it('records what an interrupted lane had written and spent', () => {
-    expect(recorded(() => logWikiGenerationLaneInterruption({ ...lane, ...measured }, executionId))).toEqual({
-      event: 'wiki.generation_lane', executionId, ...lane, status: 'interrupted', ...measurements,
+    const reason = 'image_refresh_timeout';
+    expect(recorded(() => logWikiGenerationLaneInterruption({ ...lane, reason, ...measured }, executionId))).toEqual({
+      event: 'wiki.generation_lane', executionId, ...lane, status: 'interrupted', reason, ...measurements,
     });
   });
 });

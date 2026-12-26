@@ -79,7 +79,7 @@ const retryPlan = {
 };
 
 /** The run's outcomes read and its retry command; records each request's method and path. */
-function stubServer(retry?: (key: string | null) => Response) {
+function stubServer(retry?: (key: string | null) => Response, data = detail) {
   const requests: string[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const { pathname } = new URL(String(input), window.location.origin);
@@ -89,7 +89,7 @@ function stubServer(retry?: (key: string | null) => Response) {
       return retry(new Headers(init.headers).get('Idempotency-Key'));
     }
     expect(pathname).toBe(`/workshop/api/admin/wiki/runs/${RUN}`);
-    return Response.json({ schemaVersion: 1, data: detail });
+    return Response.json({ schemaVersion: 1, data });
   });
   return requests;
 }
@@ -140,6 +140,22 @@ describe('the generation runs', () => {
     expect(screen.getByRole('link', { name: t('runs.openEntryNamed', { name: '紫霄雷池' }) }))
       .toHaveAttribute('href', `/workshop/admin/wiki/entries/${ENTRY}`);
     expect(requests).toEqual([`GET /workshop/api/admin/wiki/runs/${RUN}`]);
+  });
+
+  it('shows the configured model and distinguishes rejected tool settings from an image timeout', async () => {
+    const model = 'ai-gateway-anthropic:anthropic-native/claude-opus-5-6@medium';
+    stubServer(undefined, {
+      run: { ...detail.run, model },
+      entries: [
+        { ...detail.entries[0]!, outcome: 'failed', reason: 'tool_choice_unsupported', problems: null },
+        { ...detail.entries[1]!, outcome: 'failed', reason: 'image_refresh_timeout' },
+      ],
+    });
+    renderRuns();
+    await expandRun();
+    expect(screen.getByText(t('runs.model', { model }))).toBeInTheDocument();
+    expect(screen.getByText(t('wiki.reason.tool_choice_unsupported'))).toBeInTheDocument();
+    expect(screen.getByText(t('wiki.reason.image_refresh_timeout'))).toBeInTheDocument();
   });
 
   it('switches an open run to the entries it wrote', async () => {

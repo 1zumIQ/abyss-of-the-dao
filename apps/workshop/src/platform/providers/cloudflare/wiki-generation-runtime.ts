@@ -13,7 +13,7 @@ import { parseWikiReferenceIndex, type WikiReferenceIndex } from '@daoyuan/wiki-
 import { WIKI_SDK_REFERENCE_INDEX } from '@daoyuan/wiki-authoring/agent/sdk';
 import {
   recordGeneratedWikiProposal,
-  refreshGeneratedWikiEntryImages,
+  refreshGeneratedWikiImages,
   selectGeneratedWikiEntryRevision,
 } from '@daoyuan/wiki-authoring/server/entry-revisions';
 import {
@@ -80,6 +80,7 @@ export function createWorkshopWikiGenerationLaneRuntime(
         entryIds: new Set(entryIds.map((entryId) => workshopEntryId(entryId))),
       }));
       return {
+        document: loaded.document,
         pending: preparation.pending,
         created: preparation.created,
         // The release keys its entries `entry_<uuid>`; a run names them by the UUID.
@@ -97,7 +98,7 @@ export function createWorkshopWikiGenerationLaneRuntime(
     narrowGroup: (entryIds) => agent.narrowGroup(entryIds),
     clearTurn: () => agent.clearMessages(),
     readCommitted: (operationIds) => withWorkshopDb((database) => readCommittedWikiRevisionIds(database, operationIds)),
-    refreshImages: (input) => withWorkshopDb((database) => refreshGeneratedWikiEntryImages(database, input)),
+    refreshImages: (input) => withWorkshopDb((database) => refreshGeneratedWikiImages(database, input)),
     select: (input) => withWorkshopDb((database) => selectGeneratedWikiEntryRevision(database, input)),
     readProposed: (runId, entryIds) => withWorkshopDb((database) => readProposedWikiGenerationEntries(database, runId, entryIds)),
     propose: (input) => withWorkshopDb((database) => recordGeneratedWikiProposal(database, input)),

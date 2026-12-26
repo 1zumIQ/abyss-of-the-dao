@@ -22,10 +22,11 @@ import {
   workshopRegistryPublicationRequests,
 } from '@daoyuan/database/workshop/schema';
 import * as Effect from 'effect/Effect';
+import * as Iterable from 'effect/Iterable';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { inTransaction, portStep } from '@daoyuan/effect-kit/ports';
 
-import type { WikiAutomaticSelectionRefusal } from './release-source';
+import type { WikiAutomaticSelectionRefusal, WikiGeneratedResultSupersession } from './release-source';
 import { wikiGenerationOperationId } from '../generation-operation-id';
 
 /**
@@ -68,7 +69,7 @@ export type WikiGenerationRunRecord = Readonly<{
 export type WikiGenerationEntrySettlement = Readonly<{ entryId: string } & (
   | { status: 'selected'; revisionId: string }
   | { status: 'proposed'; proposal: unknown }
-  | { status: 'superseded'; reason: string }
+  | { status: 'superseded'; reason: WikiGeneratedResultSupersession }
   | { status: 'refused'; problems: readonly string[] }
   | { status: 'failed'; reason: string }
 )>;
@@ -269,18 +270,22 @@ export function settleWikiGenerationEntries(
       const run = yield* lockRunningRun(transaction, runId);
       if (!run) return;
       const settled: SettledOutcome[] = [];
-      for (const settlement of settlements) {
-        const columns = settlementColumns(settlement);
-        const [row] = yield* portStep(() => transaction
+      // Group only adjacent failures so the first outcome still wins for a repeated entry.
+      const batches = Iterable.groupWith(settlements, (a, b) => (
+        a.status === 'failed' && b.status === 'failed' && a.reason === b.reason
+      ));
+      for (const batch of batches) {
+        const columns = settlementColumns(batch[0]);
+        const rows = yield* portStep(() => transaction
           .update(wikiGenerationRunEntries)
           .set(columns)
           .where(and(
             eq(wikiGenerationRunEntries.runId, runId),
-            eq(wikiGenerationRunEntries.entryId, settlement.entryId),
+            inArray(wikiGenerationRunEntries.entryId, batch.map(({ entryId }) => entryId)),
             eq(wikiGenerationRunEntries.outcome, 'pending'),
           ))
           .returning({ outcome: wikiGenerationRunEntries.outcome }));
-        if (row !== undefined) settled.push(columns.outcome);
+        for (const _row of rows) settled.push(columns.outcome);
       }
       yield* applySettled(transaction, run, settled);
     }));

@@ -22,7 +22,6 @@ import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/re
 import { workshopWorkflow } from '@/platform/providers/cloudflare/observed-entry';
 
 import {
-  countWikiGenerationEntries,
   logWikiGenerationLaneInterruption,
   logWikiGenerationLaneResult,
 } from '../wiki-generation-lane-record';
@@ -67,31 +66,29 @@ class WikiGenerationLaneIncomplete extends Data.TaggedError('WikiGenerationLaneI
  * is missing.
  */
 function observeLaneResult(result: WikiGenerationLaneResult, executionId: string): void {
-  const { counts, failedByReason } = countWikiGenerationEntries(result.status === 'completed' ? result.entries : []);
-  const unwritten = (counts.failed ?? 0) + (counts.refused ?? 0);
-  if (result.status !== 'completed' || unwritten > 0) {
-    const incomplete = new WikiGenerationLaneIncomplete({
-      reason: result.status === 'completed' ? 'entries_unwritten' : result.reason,
-      runId: result.runId,
-    });
-    reportWorkshopFailure(incomplete, {
-      level: 'warning',
-      boundary: 'workflow',
-      subsystem: 'publication',
-      operation: 'observe_wiki_generation_lane',
-      executionId,
-      actionId: result.runId,
-      retryable: false,
-      errorProjection: result.status === 'completed'
-        ? {
-          kind: 'WikiGenerationEntriesUnwritten',
-          counters: counts,
-          ...(counts.failed ? { cause: { kind: 'WikiGenerationEntryFailures', counters: failedByReason } } : {}),
-        }
-        : { kind: 'WikiGenerationLaneUnavailable', reason: result.reason, counters: { refreshed: result.refreshed } },
-    });
-  }
-  logWikiGenerationLaneResult(result, executionId);
+  const record = logWikiGenerationLaneResult(result, executionId);
+  if (record.status === 'completed' && !record.counts.failed && !record.counts.refused) return;
+
+  const incomplete = new WikiGenerationLaneIncomplete({
+    reason: record.status === 'completed' ? 'entries_unwritten' : record.reason,
+    runId: record.runId,
+  });
+  reportWorkshopFailure(incomplete, {
+    level: 'warning',
+    boundary: 'workflow',
+    subsystem: 'publication',
+    operation: 'observe_wiki_generation_lane',
+    executionId,
+    actionId: record.runId,
+    retryable: false,
+    errorProjection: record.status === 'completed'
+      ? {
+        kind: 'WikiGenerationEntriesUnwritten',
+        counters: record.counts,
+        ...(record.counts.failed ? { cause: { kind: 'WikiGenerationEntryFailures', counters: record.failedByReason } } : {}),
+      }
+      : { kind: 'WikiGenerationLaneUnavailable', reason: record.reason, counters: { refreshed: record.refreshed } },
+  });
 }
 
 /**
