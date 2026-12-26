@@ -4,7 +4,7 @@ import { createRecorder, SQUARE, type Area } from './recorder';
 
 const mesh: Mesh = { kind: 'mesh' };
 const texture = (): Texture => ({ release() {} });
-const frame = { camera: [1, 2, 3], level: 4, pixels: [5, 6], grain: [1, 1], time: 7, ratio: 8, scale: 9, alive: 1 };
+const frame = { camera: [1, 2, 3], level: 4, pixels: [5, 6], grain: [1, 1], time: 7, ratio: 8, scale: 9, alive: 1, detail: 0.5, patternLevel: 6 };
 /** The whole canvas shows. */
 const WHOLE = [1, 1] as const;
 
@@ -25,7 +25,7 @@ describe('createRecorder', () => {
       } });
     });
     const [{ numbers, passes: [{ on, moves }] }] = recordings;
-    expect([...numbers.subarray(0, 12)]).toEqual([1, 2, 3, 4, 5, 6, 1, 1, 7, 8, 9, 1]);
+    expect([...numbers.subarray(0, 14)]).toEqual([1, 2, 3, 4, 5, 6, 1, 1, 7, 8, 9, 1, 0.5, 6]);
     expect(on).toBe('ground');
     expect(moves.map((each) => each.numbers)).toEqual([64, 128]);
     expect([...numbers.subarray(128, 133)]).toEqual([10, 20, 30, 40, 0.5]);

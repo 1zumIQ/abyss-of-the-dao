@@ -269,6 +269,12 @@ targets share one compute pass. Windows of the maps lie deep over each other, so
 The shaders are commented text, which no minifier shortens. The Wiki's build takes the comments out
 (`apps/wiki/tooling/build/performance/map-shaders.ts`).
 
+**Zoom.** `render/look.ts` projects the ground once for both the painters and the shaders. Use `scale` for lengths in 亿里.
+For a fine stroke or halo sized in CSS pixels close up, use `detail`. Below the scale of level 6 in CSS pixels it shrinks
+with the painting. Repeating patterns on water and sand take their grain from `patternLevel` so it shrinks with them too.
+Use `ratio` for things that keep their size on screen, such as names and foreground weather. A distant place's light
+combines a halo on the ground with a small point that stays visible until the mark takes over.
+
 After a lost device `begin` is called again with a new one, and everything is loaded anew.
 
 What moves is the paint itself, or light that lies in it. Solid things never bend: a tower stands

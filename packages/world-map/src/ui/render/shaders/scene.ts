@@ -58,10 +58,13 @@ fn locate(spot: vec2f) {
   calmed = smoothstep(0., 1., abs(windOver(ground)));
 }
 
-/** Noise fixed to the ground whose grain stays the same size on screen at every zoom. A pattern may be stretched, by which it gets finer. */
+/** Repeats per 亿里 of a pattern this many detail pixels wide. The next level repeats twice as often. */
+fn patternScale(size: f32) -> f32 { return COARSEST * exp2(floor(frame.patternLevel)) / (size * frame.ratio); }
+
+/** Noise fixed to the ground. A pattern may be stretched, by which it gets finer. */
 fn grainOver(ground: vec2f, stretch: vec2f, size: f32, drift: vec2f) -> vec4f {
-  let k = COARSEST * exp2(floor(frame.level)) / (size * frame.ratio); let q = ground * stretch * k; let level = levelOf(grainMap, frame.camera.z * k * max(stretch.x, stretch.y));
-  return mix(textureSampleLevel(grainMap, tiled, q + drift, level), textureSampleLevel(grainMap, tiled, q * 2. + drift, level + 1.), fract(frame.level));
+  let k = patternScale(size); let q = ground * stretch * k; let level = levelOf(grainMap, frame.camera.z * k * max(stretch.x, stretch.y));
+  return mix(textureSampleLevel(grainMap, tiled, q + drift, level), textureSampleLevel(grainMap, tiled, q * 2. + drift, level + 1.), fract(frame.patternLevel));
 }
 fn grain(ground: vec2f, size: f32, drift: vec2f) -> vec4f { return grainOver(ground, vec2f(1.), size, drift); }
 /** The light a moving surface throws back has its own colour, be it a lake, golden sand, the blood sea or the yellow river. */

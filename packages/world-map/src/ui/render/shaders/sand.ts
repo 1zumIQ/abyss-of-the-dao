@@ -5,21 +5,21 @@ const WAYS = 32.;
 /** The angle of a way by its number. Due west is reached from both sides, as 16 and as -16, and has to be the same way. */
 fn angleOf(way: f32) -> f32 { return wrapped(way, WAYS) * 6.2832 / WAYS; }
 
-/** Where a pixel lies along and across a way, in CSS pixels that keep their size from one zoom level to the next. */
-fn alongAcross(angle: f32, zoom: f32) -> vec2f {
+/** Where a pixel lies along and across a way, in pixels of detail on the ground. */
+fn alongAcross(angle: f32) -> vec2f {
   let d = vec2f(cos(angle), sin(angle));
-  return vec2f(dot(ground, d), dot(ground, vec2f(-d.y, d.x))) * COARSEST * exp2(floor(frame.level) + zoom) / frame.ratio;
+  return vec2f(dot(ground, d), dot(ground, vec2f(-d.y, d.x))) * patternScale(1.);
 }
 /** Noise drawn out along a way and running along it: 'size' pixels to a repeat across, 'long_' times as many along. */
 fn combedAlong(angle: f32, size: vec2f, speed: f32) -> f32 {
-  let sharp = log2(256. / (size.y * frame.ratio));
+  let p = alongAcross(angle); let sharp = log2(256. / (size.y * frame.detail));
   var found: vec2f;
   for (var i = 0; i < 2; i++) {
-    let q = alongAcross(angle, f32(i));
+    let q = p * f32(i + 1);
     // Leaning the rows against each other hides that the noise repeats.
     found[i] = textureSampleLevel(grainMap, tiled, vec2f((q.x - frame.time * speed) / size.x + q.y * .382 / size.y, q.y / size.y) + angle * vec2f(1.7, 2.9), sharp + f32(i)).r;
   }
-  return mix(found.x, found.y, fract(frame.level));
+  return mix(found.x, found.y, fract(frame.patternLevel));
 }
 /** The same along any way, about 0. It lies in the nearest of 32 ways, so a bend never drags it. */
 fn combed(way: vec2f, size: vec2f, speed: f32) -> f32 {
@@ -30,10 +30,10 @@ fn combed(way: vec2f, size: vec2f, speed: f32) -> f32 {
 }
 /** Single grains that fall in rows, each row at its own speed. 'often' is the share of places that hold one. */
 fn grains(way: vec2f, size: vec2f, speed: f32, often: f32) -> f32 {
-  let angle = angleOf(floor(atan2(way.y, way.x) * WAYS / 6.2832 + .5));
+  let angle = angleOf(floor(atan2(way.y, way.x) * WAYS / 6.2832 + .5)); let p = alongAcross(angle) / size;
   var found: vec2f;
   for (var i = 0; i < 2; i++) {
-    var q = alongAcross(angle, f32(i)) / size;
+    var q = p * f32(i + 1);
     let row = floor(q.y);
     let own = fract(sin(row * vec4f(12.9898, 78.233, 37.719, 93.989) + angle * 7.) * 43758.5453);
     q.x += own.x * 31. - frame.time * speed / size.x * (.75 + .5 * own.y);
@@ -41,7 +41,7 @@ fn grains(way: vec2f, size: vec2f, speed: f32, often: f32) -> f32 {
     let d = vec2f(fract(q.x) - .5, (fract(q.y) - .5 - (own.z - .5) * .5) * 2.4);
     found[i] = step(1. - often, one.x) * smoothstep(1., 0., abs(d.y)) * smoothstep(-.5, .38, d.x) * smoothstep(.5, .38, d.x) * (.4 + .6 * one.y);
   }
-  return mix(found.x, found.y, fract(frame.level));
+  return mix(found.x, found.y, fract(frame.patternLevel)) * min(1., size.y * frame.detail);
 }
 
 /** Sand that falls: threads and single grains, uneven swells that travel down with them, and dust where they end. */
@@ -60,9 +60,9 @@ fn pouring(c_: vec3f, way: vec2f, pace: f32) -> vec3f {
   c = mix(c, behind + (c - behind) * (.8 + .6 * swell), before) * (1. + gold * run.x * .8);
   // Around it and past its end hangs dust: it sinks slowly, curls and goes dark. The void is blue, so the least gold above a spot tells.
   let stray = (calm(ground, 340., vec2f(.022, .060) * frame.time).rg - .5) * 64.;
-  let over = textureSampleLevel(scene, clamped, here + (stray + vec2f(0., 30.)) * frame.ratio / frame.pixels, 4.2).rgb; let higher = textureSampleLevel(scene, clamped, here + (stray * 1.6 + vec2f(0., 88.)) * frame.ratio / frame.pixels, 5.).rgb;
+  let over = textureSampleLevel(scene, clamped, here + (stray + vec2f(0., 30.)) * frame.detail / frame.pixels, 4.2).rgb; let higher = textureSampleLevel(scene, clamped, here + (stray * 1.6 + vec2f(0., 88.)) * frame.detail / frame.pixels, 5.).rgb;
   let laden = smoothstep(-.02, .13, over.r - over.b); let trace = smoothstep(-.09, .06, higher.r - higher.b);
-  let puffs = grainOver(ground + stray * frame.ratio * frame.camera.z, vec2f(1.25, .8), 190., vec2f(-.016, .17) * frame.time);
+  let puffs = grainOver(ground + stray * frame.detail * frame.camera.z, vec2f(1.25, .8), 190., vec2f(-.016, .17) * frame.time);
   let dust = max(laden * .8, trace * .75) * (1. - gold) * smoothstep(.36, .82, puffs.g * .6 + puffs.b * .4) * smoothstep(.45, .75, pace);
   c = 1. - (1. - c) * (1. - vec3f(1., .74, .42) * dust * .47);
   return c + gleam(over) * run.y * max(gold, laden * .45) * (.40 + .3 * swell);
