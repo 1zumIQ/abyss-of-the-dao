@@ -3,7 +3,9 @@ import { WANDERER } from '@daoyuan/world-map/atlas';
 import { EFFECTS_PICTURE, SEA_PICTURE, TILE_OVERLAP, TILE_PIXELS, unhidden, WANDERER_PICTURE, type Picture } from '../art/index';
 import { around, holds } from '../art/ground';
 import { wandererAt, wandererWidth } from '../art/sites';
+import { WONDERS } from '../art/wonders';
 import { LAYERS } from '../life/atmosphere';
+import { WAKING } from '../life/wonders';
 import { smooth } from '../math';
 import { MOST_COVERS, WINDOW_EDGE } from './contract';
 import { contentsOf, FADE_FROM, MOVING_FROM, picturesIn, widthFor, type Contents } from './contents';
@@ -67,7 +69,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   const pictures = createPictures(device, life);
   const cutouts = createCutouts(device, { grainMap, blank });
   const spotlight = createSpotlight(device, quad, surroundings, still);
-  const living = createLivingLayers(device, surroundings, LAYERS, still, { show: pictures.show, drawn: spotlight.on });
+  const living = createLivingLayers(device, surroundings, LAYERS, still, { show: pictures.show });
   const signs = createSigns(device, quad, still);
   const preparations = (function* prepare() {
     yield* living.prepare();
@@ -195,7 +197,8 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       // A prepared picture is asked for once; after that it stays only as long as others do.
       prepared = prepared.filter((picture) => !pictures.answered(picture));
       const wanderer = wandererIn(frame);
-      pictures.want([...(moment.passing ? contents.passed : contents.wanted), ...(wanderer ? [wanderer.picture] : []), ...prepared], now);
+      const stirred = (moment.pointed !== null && moment.pointed in WONDERS) || [...moment.woken.values()].some((woke) => clock - woke < WAKING.sleeps);
+      pictures.want([...(moment.passing ? contents.passed : contents.wanted), ...(stirred ? contents.fires : []), ...(wanderer ? [wanderer.picture] : []), ...prepared], now);
       const steps = shows ? Math.max(1, Math.round(moment.seconds * STEPS_A_SECOND)) : Infinity;
       let free = pictures.take(size, moment, steps);
       const until = performance.now() + (shows ? 0 : WAITING);

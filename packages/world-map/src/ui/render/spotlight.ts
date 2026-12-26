@@ -1,6 +1,6 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { under } from '../art/ground';
-import { depthIn, LIT, markOf, precinctOf } from '../art/sites';
+import { depthIn, markOf, PAINTED, precinctOf } from '../art/sites';
 import { clamp } from '../math';
 import { atOnce, type Device, type Mesh, type Pixels, type Texture } from './device';
 import { squareOf, type Frame } from './look';
@@ -49,7 +49,7 @@ export function createSpotlight(device: Device, square: Mesh, textures: Readonly
 
   return {
     *prepare() {
-      for (let left = LIT; left.length > 0; left = left.filter((id) => !lights.has(id))) {
+      for (let left = PAINTED; left.length > 0; left = left.filter((id) => !lights.has(id))) {
         const id = left.find((each) => come.has(each)) ?? left[0];
         const { pixels, ...place } = yield* lightOn(precinctOf(id, 0, 1).line);
         lights.set(id, { ...place, picture: atOnce(device.texture(pixels, 'grey')) });

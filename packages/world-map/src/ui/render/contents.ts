@@ -1,4 +1,4 @@
-import { FINEST_LEVEL, FRONTS, MOTION_WINDOWS, SHEETS, tilesOver, WONDER_PICTURES, type Picture, type SeenTile } from '../art/index';
+import { DRAGON_PICTURES, FINEST_LEVEL, FRONTS, MOTION_WINDOWS, SHEETS, tilesOver, type Picture, type SeenTile } from '../art/index';
 import { around, overlap, type Window } from '../art/ground';
 import { reachOf } from '../life/living';
 import { clamp } from '../math';
@@ -18,12 +18,12 @@ export type Contents = Readonly<{
   windows: typeof MOTION_WINDOWS;
   fronts: typeof FRONTS;
   sheets: typeof SHEETS;
-  /** What the wonders in it wake with. */
-  wonders: readonly Picture[];
+  /** The glow in the eyes of the dragon in it, and the fires that burn once a reader stirs it, which few ever do. */
+  glow: readonly Picture[]; fires: readonly Picture[];
 }>;
 
-/** The ground over which each wonder lives, which is the way of its soul. */
-const WONDERS_OVER = WONDER_PICTURES.map(({ id, fire, soul }) => ({ pictures: [fire, soul], ...reachOf({ kind: 'spirit', wonder: id }) }));
+/** The ground on which the dragon lies. */
+const DRAGON = reachOf({ kind: 'asleep', wonder: 'dragon' });
 
 /**
  * As many pixels across as a picture is worth loading with, when it is drawn over so many. The graphics card would read a coarser
@@ -38,12 +38,18 @@ export function contentsOf(look: Look, still: boolean): Contents {
   const fitted = <Each extends Readonly<{ at: Window; width: number }>>(windows: readonly Each[], on: 'maps' | 'fronts') => (
     near(windows).map((each) => ({ ...each, width: widthFor(each.width, each.at[2] * 2 * scale * TARGETS[on].scale) }))
   );
+  const lies = !still && touches(look, look.on(DRAGON.at), DRAGON.radius * scale);
+  // A sheet that was halved more often than three times could not be packed.
+  const burning = (...names: readonly (keyof typeof DRAGON_PICTURES)[]) => (lies ? names.map((name) => {
+    const { width, units, ...picture } = DRAGON_PICTURES[name];
+    return { ...picture, width: Math.max(width >> 3, widthFor(width, units * scale)) };
+  }) : []);
   return {
     tiles: tilesOver(clamp(Math.floor(level + FADE_FROM), 0, FINEST_LEVEL), ground),
     windows: fitted(MOTION_WINDOWS, 'maps'), fronts: fitted(FRONTS, 'fronts'), sheets: near(SHEETS),
-    wonders: still ? [] : WONDERS_OVER.filter(({ at, radius }) => touches(look, look.on(at), radius * scale)).flatMap(({ pictures }) => pictures.map((picture) => ({ ...picture, width: widthFor(picture.width, picture.units * scale) }))),
+    glow: burning('glow'), fires: burning('eye', 'embers', 'flames'),
   };
 }
 
 /** The pictures to load. Of a view that a flight is only `passing` they are the painting alone: what moves in it would be gone before it has come in. */
-export const picturesIn = ({ tiles, windows, fronts, sheets, wonders }: Contents, passing = false): readonly Picture[] => (passing ? tiles : [...tiles, ...windows, ...fronts, ...sheets, ...wonders]);
+export const picturesIn = ({ tiles, windows, fronts, sheets, glow }: Contents, passing = false): readonly Picture[] => (passing ? tiles : [...tiles, ...windows, ...fronts, ...sheets, ...glow]);

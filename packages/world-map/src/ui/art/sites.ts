@@ -2,7 +2,6 @@ import { isPlace, LOCATIONS, WANDERER, type Point } from '@daoyuan/world-map/atl
 import { clamp } from '../math';
 import type { Window } from './ground';
 import { PRECINCTS } from './precincts';
-import { WONDERS } from './wonders';
 
 export type Site = Readonly<{
   /** What shows the painted place whole. */
@@ -80,13 +79,11 @@ type Precinct = Readonly<{ line: readonly Point[]; at: Point; unit: number }>;
 
 /** All that can be chosen in the picture. 天机阁 comes first, as it floats before the others. */
 export const PAINTED: readonly string[] = [WANDERER, ...Object.keys(PRECINCTS)];
-/** All on which light falls when a reader points at it: what can be chosen, and the wonders. */
-export const LIT: readonly string[] = [...PAINTED, ...Object.keys(WONDERS)];
 
-/** What of the picture belongs to a place, an immortal domain or a wonder, at a moment and at so many CSS pixels per 亿里. */
+/** What of the picture belongs to a place or an immortal domain, at a moment and at so many CSS pixels per 亿里. */
 export function precinctOf(id: string, seconds: number, scale: number): Precinct {
   if (id === WANDERER) return { line: WANDERING, at: wandererAt(seconds), unit: wandererWidth(scale) / scale };
-  return { line: PRECINCTS[id] ?? WONDERS[id].line, at: [0, 0], unit: 1 };
+  return { line: PRECINCTS[id], at: [0, 0], unit: 1 };
 }
 
 /** How far inside a closed line a spot lies, or how far outside, as a negative number. */

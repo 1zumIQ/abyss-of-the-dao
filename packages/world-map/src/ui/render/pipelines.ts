@@ -42,6 +42,8 @@ export const ROWS = {
   ribbon: [4, 4],
   /** Where a bolt lies and the way across it, then its side, how much of the bolt has struck before here, and its width beside the main channel. */
   stroke: [4, 3],
+  /** Where fire on an edge of bone is from its origin, in 亿里, and which spot of its picture is there; then how late it catches, how near its end is, and how many 亿里 the picture is wide. */
+  flame: [4, 3],
   /** Where a star is, its width, and a number of its own. */
   star: [4],
   /** Where a place is in pixels, the size of its star and its breath, and its colour. */
@@ -195,9 +197,13 @@ export const PIPELINES = {
   halo: { ...RIBBON, numbers: { ...RIBBON_NUMBERS, width: 1, phase: 1 } },
   sword: FLYING, furnace: FLYING,
   fire: { ...RIBBON, numbers: RIBBON_NUMBERS },
-  /** `area` is what its map covers, by its north-west corner and its size in pixels. `wave` is the share of the body that the waking fire has run through, `burns` how high it burns there, and `glows` how much of it answers a reader who points at it. */
-  remains: { ...WONDER, vertices: 'corner', numbers: { ...INK, area: 4, wave: 1, burns: 1, glows: 1 } },
-  spirit: { ...WONDER, vertices: 'ribbon', numbers: RIBBON_NUMBERS },
+  /** `area` is where the light lies, by its north-west corner and its size in pixels, `eye` where it comes from, in shares of that, and `crept` how far it has come. */
+  lit: { ...WONDER, vertices: 'corner', numbers: { amount: 1, area: 4, eye: 2, crept: 1 } },
+  /** `age` is how many seconds ago the fire caught, and `burns` how high it burns, from 0 to 1. */
+  blaze: { ...WONDER, vertices: 'corner', numbers: { amount: 1, area: 4, age: 1, burns: 1 } },
+  /** `since` is how many seconds ago a reader woke the wonder. */
+  embers: { ...WONDER, vertices: 'corner', numbers: { amount: 1, area: 4, since: 1 } },
+  flames: { ...WONDER, vertices: 'flame', numbers: { amount: 1, origin: 2, since: 1 } },
   /** `chase` holds the seconds from one post to the next and how many there are, or 0 for stars. */
   star: { ...LIVING, vertices: 'corner', instances: 'star', numbers: { ...INK, origin: 2, chase: 2 } },
   /** `struck` is how much of the bolt has come down. */

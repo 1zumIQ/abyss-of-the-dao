@@ -1,7 +1,7 @@
 import type { Extent } from '@daoyuan/world-map/atlas';
 import { CUTOUTS } from './cutouts';
 import { MOTION } from './motion';
-import { WONDERS } from './wonders';
+import { FILMS, sheetOf } from './wonders';
 
 /**
  * The painting: one zoom pyramid that holds both realms. Level z has 0.08 * 2^z
@@ -133,16 +133,13 @@ export const FRONTS = Object.entries(MOTION).flatMap(([id, at]) => {
 const sheets = import.meta.glob<string>('./cutouts/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
 export const SHEETS = Object.entries(CUTOUTS).map(([id, sheet]) => ({ key: `cutouts/${id}`, url: sheets[`./cutouts/${id}.avif`], keeping: 'exact' as const, ...sheet }));
 
-/**
- * What the wonders wake with. `fire` is a map, but as soft as paint, so it is kept like that: red says how hot it burns at a spot, green how late the fire
- * that wakes in the heart gets there, and blue how freely it licks. `soul` is light on black, stretched out straight with its head at the right. Each with how many 亿里 it is wide.
- */
+/** What the dragon wakes with: the light in its eyes and in its bones, and the fires that were worked out for both. Each with how many pixels it is wide, and how many 亿里 it covers with them. */
 const waking = import.meta.glob<string>('./wonders/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
-export const WONDER_PICTURES = Object.entries(WONDERS).map(([id, { ground: [west, , east], soul: { length } }]) => ({
-  id,
-  fire: { key: `wonders/${id}-fire`, url: waking[`./wonders/${id}-fire.avif`], keeping: 'packed', width: 4096, units: east - west },
-  soul: { key: `wonders/${id}-soul`, url: waking[`./wonders/${id}-soul.avif`], keeping: 'exact', width: 4096, units: length },
-} as const));
+const wakesWith = (name: string, keeping: Keeping, width: number, units: number) => ({ key: `wonders/${name}`, url: waking[`./wonders/${name}.avif`], keeping, width, units });
+export const DRAGON_PICTURES = {
+  glow: wakesWith('dragon-glow', 'exact', 1536, 234), eye: wakesWith('dragon-eye', 'packed', sheetOf(FILMS.eyes).width, 1600),
+  embers: wakesWith('dragon-embers', 'packed', 4096, 2260), flames: wakesWith('dragon-flames', 'packed', sheetOf(FILMS.bones).width, 1440),
+} as const;
 
 /** Where water, fire and mist may move, over the whole scroll, in the red, green and blue channels. */
 export const EFFECTS_PICTURE: Picture = { key: 'effects', url: new URL('./effects.webp', import.meta.url).href, keeping: 'exact' };

@@ -22,13 +22,18 @@ describe('contentsOf', () => {
     expect(contentsOf(far, false)).toMatchObject({ fronts: [], sheets: [] });
   });
 
-  it('needs what a wonder wakes with only where it lives, and no larger than it shows', () => {
-    const wondersIn = (at: readonly [east: number, north: number], scale: number) => contentsOf(lookAt({ east: at[0], north: at[1], scale }, size), false).wonders;
-    expect(wondersIn([east, north], 5)).toEqual([]);
-    const [distant, close] = [0.1, 2].map((scale) => wondersIn([0, -3200], scale));
-    expect(distant.length).toBeGreaterThan(0);
-    expect(close.map(({ key }) => key)).toEqual(distant.map(({ key }) => key));
-    for (const [index, { width = 0 }] of distant.entries()) expect(width).toBeLessThan(close[index].width ?? 0);
+  it('needs the fire of the dragon only where it lies, and no larger than it shows', () => {
+    const burningIn = (at: readonly [east: number, north: number], scale: number) => {
+      const contents = contentsOf(lookAt({ east: at[0], north: at[1], scale }, size), false);
+      return { ...contents, all: [...contents.glow, ...contents.fires] };
+    };
+    expect(burningIn([east, north], 5).all).toEqual([]);
+    const [distant, close] = [0.1, 2].map((scale) => burningIn([0, -3200], scale));
+    expect(distant.all.length).toBeGreaterThan(0);
+    for (const [index, { width = 0 }] of distant.all.entries()) expect(width).toBeLessThan(close.all[index].width ?? 0);
+    // All but the glow in its eyes waits until a reader stirs it.
+    expect(picturesIn(close)).toEqual(expect.arrayContaining([...close.glow]));
+    for (const picture of close.fires) expect(picturesIn(close)).not.toContain(picture);
   });
 
   it('loads nothing but the painting of what a flight passes by', () => {

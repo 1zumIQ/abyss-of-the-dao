@@ -1,6 +1,7 @@
 import { FRAME, PIPELINES, type Pipeline, type Sizes } from '../pipelines';
 import { BAND, OUTLINE, PAINT, PIECE, RING, STILL } from './cutouts';
-import { AIR, BOLT, CORE, CURTAIN, DIAL, FIRE, FURNACE, GLARE, HALO, METEOR, PANEL, PATCHES, REMAINS, RIBBON, SOUL, SPIRIT, STAR, STARS, SWORD, TRAIL, VEIN } from './living';
+import { AIR, BOLT, CORE, CURTAIN, DIAL, FIRE, FURNACE, GLARE, HALO, METEOR, PANEL, PATCHES, RIBBON, SOUL, STAR, STARS, SWORD, TRAIL, VEIN } from './living';
+import { BLAZE, EMBERS, FLAME, FLAMES, LIT } from './fires';
 import { BIRD, BIRDS, SHEET, SHEETS, SPARK, SPARKS } from './motes';
 import { MISTS, SCENE, WHOLE } from './scene';
 import { DIAMOND, DIAMONDS, LETTERED, NAMES, RULED, RULES, SCRIM } from './signs';
@@ -20,7 +21,7 @@ const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: stri
   cast: [PANEL, PATCHES.cast], swell: [PANEL, PATCHES.swell], sign: [PANEL, PATCHES.sign], soul: [PANEL, SOUL],
   dial: [PANEL, DIAL], meteor: [PANEL, METEOR], glare: [PANEL, GLARE],
   trail: [RIBBON, TRAIL], vein: [RIBBON, VEIN], air: [RIBBON, AIR], halo: [RIBBON, HALO], sword: [RIBBON, SWORD], furnace: [RIBBON, FURNACE], fire: [CURTAIN, FIRE],
-  remains: [RECTANGLE, REMAINS], spirit: [RIBBON, SPIRIT],
+  lit: [RECTANGLE, LIT], blaze: [RECTANGLE, BLAZE], embers: [RECTANGLE, EMBERS], flames: [FLAMES, FLAME],
   star: [STARS, STAR], bolt: [BOLT, CORE], spark: [SPARKS, SPARK], sheet: [SHEETS, SHEET], bird: [BIRDS, BIRD],
 };
 

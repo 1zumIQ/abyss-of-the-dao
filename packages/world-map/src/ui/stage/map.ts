@@ -2,7 +2,7 @@ import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { WANDERER, type Extent, type Point } from '@daoyuan/world-map/atlas';
 import { around, overlap } from '../art/ground';
 import { PAINTED, wandererAt } from '../art/sites';
-import { sinceWoken, WAKING } from '../life/wonders';
+import { WAKING } from '../life/wonders';
 import type { Shares } from '../render/device';
 import { openGraphics } from '../render/graphics';
 import { groundOf, type View } from '../render/look';
@@ -287,7 +287,7 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
       const [id, bySign = false, wonder = null] = under(at, finger);
       // A wonder chooses nothing, and is no empty ground that lets go of what is chosen. One that is awake goes on.
       if (wonder === null) page.onPress(id, bySign);
-      else if (sinceWoken(wonder, clock, woken.get(wonder)) > WAKING.sleeps) woken.set(wonder, clock);
+      else if (clock - (woken.get(wonder) ?? -Infinity) > WAKING.sleeps) woken.set(wonder, clock);
     },
   };
 }

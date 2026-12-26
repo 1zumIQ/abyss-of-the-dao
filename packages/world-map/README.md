@@ -93,7 +93,7 @@ stay consistent through a zoom):
    it was painted, and the model was painted over: straightened by words alone, it came back as a
    flat front view. The repaint was laid back by one scale and one shift and joined like a window.
    Only what changed inside its outline was added to the painting; everything outside stays as it was.
-8. Nothing was painted for the animation, except the souls of the [wonders](#wonders). What moves by itself was cut out of the finished painting,
+8. Nothing was painted for the animation, except the light of the fire in the [wonders](#wonders). What moves by itself was cut out of the finished painting,
    exactly along its outline, by a segmentation model that runs locally, and the ground behind it was
    continued from its surroundings: beasts, boats, banners, bells, hanging lamps, floating land. Of the
    wheels of 万法宗 only rim and teeth turn, rebuilt from their own sharpest sector.
@@ -134,19 +134,28 @@ and no button, it takes no part in filters or in what is chosen, and nothing on 
    of a pixel. The windows were laid back and joined like those of a repair, and only what changed was added to the painting.
 5. In the maps lava and mist were held still wherever bone or dune lies now.
 
-**How it lives.** `art/wonders.ts` says where each lies and which way its soul flies, `life/wonders.ts` what it does so many seconds after it woke. It wakes
-by itself about every 75 seconds, and at once when a reader presses it. Then fire runs from the heart through the whole body, and shows for a moment what
-the ages have taken; its soul leaves it, flies one round over the land and goes back into it. The bones themselves never move. Two pictures in
-`art/wonders` serve for that, and are loaded only where the wonder is in view:
+**How it answers.** A wonder shows a hand under the pointer, wherever on it that is, and its eyes take fire. A press sends this fire through the whole body: it
+runs from the skull to the last bone of the tail, burns for a while, and sinks back again. That leaves what is chosen as it is. A place in front of the
+wonder comes first, and where that is smaller than 160 pixels the press goes to its land. While nobody is there a faint glimmer comes into the eyes now and
+then. A map that keeps still shows it as painted and no more.
 
-- `fire` is a map over its ground: how hot it burns at a spot, how late the fire gets there, and how freely it licks. It is as soft as paint, so
-  it is `packed` like the painting.
-- `soul` is a creature painted in light on black and stretched out straight. `spirit` bends it along its way.
+What is left in so old a ruin is faint. So its fire stays on the bones, low and slow; it throws no sparks, nothing leaves the body, and the bones never move.
 
-**How it answers.** A wonder shows a hand and glimmers under the pointer, and a press wakes it. It leaves what is chosen as it is. A place in front of it comes
-first, and where the wonder is smaller than 160 pixels the press goes to its land. A map that keeps still shows it as painted and no more.
+**How it burns.** `art/wonders.ts` says where a wonder lies, where its eyes are and along which edges of bone fire stands; `life/wonders.ts` says when what happens
+after a press, and how late the fire gets to a spot. Each fire is a light on the bones and flames over it, from four pictures in `art/wonders`:
 
-To add one, paint it, give it an entry in `WONDERS` and its two pictures, and move the name of its land if that stands on it (`LAND_NAMES`).
+- `glow` is the skull as `gemini-nano-banana-3` painted it with its eyes alight, cut down to what this changes: the hollow, the cracks and the edges
+  that face it. `lit` lets it creep out from the depth of the eye.
+- `embers` is the light in all other bones, painted and cut out in the same way. Where bones are gone, threads of light draw them, which flash up as the
+  fire passes. Under it, in the west, lies a small map: how late the fire gets anywhere, and how much of the light there belongs to what is gone.
+- `eye` and `flames` are fires that were worked out in three dimensions, frame after frame on one sheet (`FILMS`): the one in the eyes, with the skull
+  before and behind it, and one along an edge of bone that comes round again. Red is the root of their light, green their heat and blue what burns
+  farther back. Cells under the frames say how the fire moves, so the shader can draw what burns along from one frame to the next, and fifteen frames a
+  second are enough. `blaze` plays the first over the skull. `flames` lays the second along each edge, straight up however steep that is.
+
+`glow` is loaded where the wonder is in view, the fires only once a reader points at it or presses it: the glow comes first and covers the wait.
+
+To add one, paint it, give it an entry in `WONDERS` and its pictures, and move the name of its land if that stands on it (`LAND_NAMES`).
 
 ## How it is drawn
 
@@ -207,8 +216,8 @@ and it fades out towards ground without a tile of its level. No edge of a tile s
 the line around each place, and `stage/bounds.ts` says in which of them a spot lies. Any other spot stands for its land as
 long as the lands are named, and for nothing once the reader is closer: a click there lets go of the choice.
 So does a click on the mark or name of the chosen place, while one on its picture keeps it.
-`render/spotlight.ts` lets light fall on the place, or on a [wonder](#wonders). It only lifts the colours that are there, swells from the mark and thins
-out into the ground around. **It has no outline and no edge on purpose**: the lines are not exact, and a place is to stay a
+`render/spotlight.ts` lets light fall on the place. It only lifts the colours that are there, swells from the mark and thins
+out into the ground around. A [wonder](#wonders) answers with its own fire instead. **It has no outline and no edge on purpose**: the lines are not exact, and a place is to stay a
 part of its land.
 
 **Graphics.** `render/graphics.ts` opens WebGPU, and WebGL 2 only where the browser has no WebGPU or no graphics card

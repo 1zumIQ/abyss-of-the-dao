@@ -35,7 +35,7 @@ export function paintedAt([east, north]: Point, seconds: number, scale: number):
 const MEANT_FROM = 160;
 /** The wonder that lies at a spot, at so many CSS pixels per 亿里. */
 export const wonderAt = (spot: Point, scale: number): string | null => Object.keys(WONDERS).find((id) => {
-  const { line, ground: [west, , east] } = WONDERS[id];
+  const { line, body: [west, , east] } = WONDERS[id];
   return (east - west) * scale >= MEANT_FROM && depthIn(line, spot) > 0;
 }) ?? null;
 

@@ -232,12 +232,10 @@ export type Birds = Readonly<{
   size: number;
 }>;
 
-/** The fire that sleeps in a wonder, as its map tells it, and wakes with it. */
-export type Remains = Readonly<{ kind: 'remains'; wonder: string }>;
-/** The soul of a wonder. It leaves the body when that wakes, flies its way once and goes back into it. */
-export type Spirit = Readonly<{ kind: 'spirit'; wonder: string }>;
+/** The fire that sleeps in a wonder. It burns in the eyes when a reader points at it, and runs through the whole body when one wakes it. */
+export type Asleep = Readonly<{ kind: 'asleep'; wonder: string }>;
 
-export type Living = Halo | Dial | Trail | Vein | Fire | Storm | Patch | Procession | Flight | Swarm | Birds | Remains | Spirit;
+export type Living = Halo | Dial | Trail | Vein | Fire | Storm | Patch | Procession | Flight | Swarm | Birds | Asleep;
 
 /** A layer comes in between these widths, in pixels of the device. */
 const [UNREAD, READ] = [28, 52];
@@ -426,14 +424,9 @@ export function reachOf(layer: Living): Readonly<{ at: Point; radius: number }> 
     case 'flight': return circle(layer.turns.flat(2).map(([x, y]) => [x, y]));
     case 'motes': return { at: layer.at, radius: layer.radius * 1.25 };
     case 'birds': return { at: layer.at, radius: layer.radius * 1.2 + layer.size * 2 };
-    case 'remains': {
-      const [west, south, east, north] = WONDERS[layer.wonder].ground;
+    case 'asleep': {
+      const [west, south, east, north] = WONDERS[layer.wonder].body;
       return circle([[west, south], [east, north]]);
-    }
-    case 'spirit': {
-      const { way, reach } = WONDERS[layer.wonder].soul;
-      const { at, radius } = circle(way);
-      return { at, radius: radius + reach };
     }
   }
 }
