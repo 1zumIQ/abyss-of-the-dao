@@ -1,10 +1,11 @@
-import { DRAGON_PICTURES, FINEST_LEVEL, FRONTS, KUN_PICTURES, MOTION_WINDOWS, SHEETS, tilesOver, type Picture, type SeenTile } from '../art/index';
+import { DRAGON_PICTURES, FINEST_LEVEL, FRONTS, KUN_PICTURES, KUN_REELS, MOTION_WINDOWS, SHEETS, tilesOver, type Picture, type SeenTile } from '../art/index';
 import { around, overlap, type Window } from '../art/ground';
-import { WONDERS } from '../art/wonders';
-import { SUBMERGED, tideAt } from '../life/kun';
+import { WATERS, WONDERS } from '../art/wonders';
+import { SUBMERGED, watersAt } from '../life/kun';
 import { reachOf } from '../life/living';
 import { clamp } from '../math';
-import { touches, type Look, type Moment } from './look';
+import type { Wanted } from './films';
+import { touches, type Look, type Moment, type Size } from './look';
 import { TARGETS } from './pipelines';
 
 /** Width in CSS pixels from which the maps of a window and what was cut out of it are worth loading. */
@@ -56,15 +57,19 @@ export function contentsOf(look: Look, still: boolean): Contents {
   };
 }
 
-/** The upcoming wave can be in the cache long before it needs a render pass. */
-export function kunIn({ pointed, awake: { kun: since } }: Pick<Moment, 'pointed' | 'awake'>) {
+/** Pixels across the two layers of a film, and across the ground that the camera of the leap shows of it where it is nearest, in 亿里. */
+const [FILM_WIDTH, NEAREST] = [3584, 1980];
+/** What the leap of the Kun needs: its skin until it has dived, and the films of its water. As soon as a reader points at it the skin and the first film are asked for, so that they are there when the leap begins. */
+export function kunIn({ pointed, awake: { kun: since } }: Pick<Moment, 'pointed' | 'awake'>, { width, height, ratio }: Size) {
   if (since === undefined && pointed !== 'kun') return;
   const time = since ?? 0;
-  const swell = tideAt(time);
-  if (!swell) return;
-  const film = KUN_PICTURES[swell.bank];
-  const skin = time < SUBMERGED ? KUN_PICTURES.body : undefined;
-  return { swell, film, skin, wanted: skin ? [skin, film] : [film] };
+  // On a very fine screen half as many pixels look as good.
+  const scale = Math.min(width, height) / NEAREST / Math.max(1, ratio / 2);
+  const films = watersAt(time).slice(0, since === undefined ? 1 : undefined).map(({ water, frame }): Wanted => {
+    const [west, , east] = WATERS[water].area;
+    return { key: water, reels: KUN_REELS[water], width: Math.min(FILM_WIDTH, 4 * Math.ceil((east - west) * scale / 2)), frame };
+  });
+  return { films, skin: time < SUBMERGED ? KUN_PICTURES.body : undefined };
 }
 
 /** The pictures to load. Of a view that a flight is only `passing` they are the painting alone: what moves in it would be gone before it has come in. */

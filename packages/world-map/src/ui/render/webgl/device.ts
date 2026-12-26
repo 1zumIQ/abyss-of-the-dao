@@ -1,5 +1,5 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
-import { createPlanes, createTargets, sideOf, staticBuffers, STRIP, textureLayout, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Shares, type Stream, type Texture } from '../device';
+import { createPlanes, createTargets, frameSizeOf, levelsOf, sideOf, staticBuffers, STRIP, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Shares, type Stream, type Texture } from '../device';
 import { FRAME_PLACES, lengthOf, PIPELINES, PLACES, ROWS, TARGETS, type Pipeline, type Places, type Plane, type PlaneName, type TargetName } from '../pipelines';
 import { DRAW_BLOCK, FRAME_BLOCK, program, UNITS, type Program } from './program';
 import { SHADERS } from './shaders.generated';
@@ -8,7 +8,7 @@ type Buffer = Readonly<{ buffer: WebGLBuffer; stride: number; /** Rows it holds,
 type Made = Readonly<{ array: WebGLVertexArrayObject; vertices: Buffer; instances?: Buffer }>;
 type Target = Readonly<{ frame: WebGLFramebuffer | null; planes: readonly (Plane & Readonly<{ texture: WebGLTexture }>)[] }>;
 /** All that the painting is made on at one size. */
-type Easel = Readonly<{ pixels: readonly number[]; targets: ReturnType<typeof createTargets<Target>>; /** What its planes hold. */ textures: ReadonlyMap<Texture, WebGLTexture>; /** Whether it has fewer pixels than the canvas. */ small: boolean }>;
+type Easel = Readonly<{ pixels: readonly number[]; targets: Readonly<Record<TargetName, Target>>; /** What its planes hold. */ textures: ReadonlyMap<Texture, WebGLTexture>; /** Whether it has fewer pixels than the canvas. */ small: boolean }>;
 
 const BYTES = Float32Array.BYTES_PER_ELEMENT;
 
@@ -87,7 +87,7 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
     return { pixels, targets, textures: held, small };
   }
   function discard({ targets }: Easel) {
-    for (const { frame, planes: made } of targets.values()) {
+    for (const { frame, planes: made } of Object.values(targets)) {
       gl.deleteFramebuffer(frame);
       for (const { texture } of made) forget(texture);
     }
@@ -142,10 +142,11 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
     // Every one is asked, or the driver would be asked for the second only after the first.
     ready: (...pipelines) => pipelines.map((name) => programs[name].ready()).every(Boolean),
     bytes: { exact: 4, packed: 4, apart: 4, grey: 1 },
-    *texture(source, use) {
-      const { width, height, format, levels } = textureLayout(source, use);
+    *texture(source, keeping = 'exact') {
+      const { width, height } = source;
+      const levels = levelsOf(width, height);
       const [texture, made] = textureOf(levels - 1);
-      const [stored, channels, type] = formats[format];
+      const [stored, channels, type] = formats[keeping === 'grey' ? 'grey' : 'colour'];
       gl.texStorage2D(gl.TEXTURE_2D, levels, stored, width, height);
       if ('data' in source) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, channels, type, source.data);
       else {
@@ -159,7 +160,28 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
         }
         hold(made);
       }
-      if (levels > 1) gl.generateMipmap(gl.TEXTURE_2D);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      return texture;
+    },
+    frame(source, width) {
+      const [across, up] = frameSizeOf(source, width);
+      const [stored, channels, type] = formats.colour;
+      const [whole, all] = textureOf(0);
+      // Only as a whole does it stay on the graphics card.
+      gl.texImage2D(gl.TEXTURE_2D, 0, stored, channels, type, source);
+      if (across === source.displayWidth) return whole;
+      const [texture, made] = textureOf(0);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, stored, across, up);
+      const frames = ([[gl.READ_FRAMEBUFFER, all], [gl.DRAW_FRAMEBUFFER, made]] as const).map(([end, held]) => {
+        const frame = gl.createFramebuffer();
+        gl.bindFramebuffer(end, frame);
+        gl.framebufferTexture2D(end, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, held, 0);
+        return frame;
+      });
+      gl.disable(gl.SCISSOR_TEST);
+      gl.blitFramebuffer(0, 0, source.displayWidth, source.displayHeight, 0, 0, across, up, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      for (const frame of frames) gl.deleteFramebuffer(frame);
+      whole.release();
       return texture;
     },
     mesh(vertices, instances) {
@@ -179,7 +201,7 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
       for (const { on, rests, through, moves, resting } of passes) {
         // What was painted for the last frame is still there.
         if (resting && areas === 0) continue;
-        const { frame, planes: painted } = easel.targets.get(on);
+        const { frame, planes: painted } = easel.targets[on];
         const [width, height] = on === 'signs' ? [gl.canvas.width, gl.canvas.height] : sizeOn(easel, on);
         gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
         gl.viewport(0, 0, width, height);
@@ -187,7 +209,7 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
         gl.scissor(width - wide, 0, wide, high);
         if (on === 'signs' && easel.small) {
           const [east, north] = easel.pixels;
-          gl.bindFramebuffer(gl.READ_FRAMEBUFFER, easel.targets.get('canvas').frame);
+          gl.bindFramebuffer(gl.READ_FRAMEBUFFER, easel.targets.canvas.frame);
           gl.blitFramebuffer(0, 0, east, north, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.LINEAR);
         }
         if (!resting) for (const [index, { clear }] of painted.entries()) gl.clearBufferfv(gl.COLOR, index, clear);

@@ -4,12 +4,14 @@ import { EFFECTS_PICTURE, SEA_PICTURE, TILE_OVERLAP, TILE_PIXELS, unhidden, WAND
 import { around, holds } from '../art/ground';
 import { wandererAt, wandererWidth } from '../art/sites';
 import { LAYERS } from '../life/atmosphere';
+import { watersAt } from '../life/kun';
 import { smooth } from '../math';
 import { MOST_COVERS, WINDOW_EDGE } from './contract';
 import { contentsOf, FADE_FROM, kunIn, MOVING_FROM, picturesIn, widthFor, type Contents } from './contents';
 import { createCutouts } from './cutouts';
 import { atOnce, sideOf, type Device, type Shares } from './device';
 import { createEased, EASE } from './eased';
+import { createFilms } from './films';
 import { createKun } from './kun';
 import { createLivingLayers } from './living-layers';
 import { latest, lookAt, squareOf, touches, windowOf, type Frame, type Look, type Moment, type Size, type View } from './look';
@@ -46,6 +48,8 @@ export type Painting = Readonly<{
   letter(lettering: Lettering): void;
   /** Paints one frame. Reports whether there is anything to show yet. */
   draw(view: View, moment: Moment): boolean;
+  /** Whether the Kun has water to leap from: not known while that is on its way. */
+  readonly leaps: boolean | undefined;
 }>;
 
 /**
@@ -66,7 +70,8 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   const surroundings = { ...device.planes, grainMap };
 
   const pictures = createPictures(device, life);
-  const kun = createKun(device, quad, grainMap, pictures);
+  const films = createFilms(device, life);
+  const paintKun = createKun(device, quad, grainMap, pictures, films);
   const cutouts = createCutouts(device, { grainMap, blank });
   const spotlight = createSpotlight(device, quad, surroundings, still);
   const living = createLivingLayers(device, surroundings, LAYERS, still, { show: pictures.show });
@@ -187,6 +192,10 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       record = recorders();
     },
     letter: signs.letter,
+    get leaps() {
+      const plays = films.plays(watersAt(0)[0].water);
+      return plays && !device.ready('kun', 'film', 'spray') ? undefined : plays;
+    },
     prepare(view, on) { prepared = picturesIn(contentsOf(lookAt(view, on), still)); },
     draw(view, moment) {
       if (device.lost) return false;
@@ -197,9 +206,10 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       // A prepared picture is asked for once; after that it stays only as long as others do.
       if (prepared.length) prepared = prepared.filter((picture) => !pictures.answered(picture));
       const wanderer = wandererIn(frame);
-      const crossing = still ? undefined : kunIn(moment);
+      const crossing = still ? undefined : kunIn(moment, size);
+      films.play(crossing?.films ?? []);
       const stirred = moment.pointed === 'dragon' || moment.awake.dragon !== undefined;
-      pictures.want([...crossing?.wanted ?? [], ...(moment.passing ? contents.passed : contents.wanted), ...(stirred ? contents.fires : []), ...(wanderer ? [wanderer.picture] : []), ...prepared], now);
+      pictures.want([...(crossing?.skin ? [crossing.skin] : []), ...(moment.passing ? contents.passed : contents.wanted), ...(stirred ? contents.fires : []), ...(wanderer ? [wanderer.picture] : []), ...prepared], now);
       const steps = shows ? Math.max(1, Math.round(moment.seconds * STEPS_A_SECOND)) : Infinity;
       let free = pictures.take(size, moment, steps);
       const until = performance.now() + (shows ? 0 : WAITING);
@@ -218,7 +228,6 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
         // Where two outlines meet the plainer one counts.
         pass('fronts', { rests: (draw) => { paintOutlines(draw, frame, contents.fronts); }, moves: (draw) => { cutouts.stand(draw, laid); } });
         pass('mist', { moves: (draw) => { draw({ pipeline: 'haze', mesh: whole, numbers: {}, textures: seen }); } });
-        const flight = kun.lay(pass, frame, seen.sea, crossing);
         pass('canvas', { moves: (draw) => {
           draw({ pipeline: 'scene', mesh: whole, numbers: { ...litBy(frame.look), ...flashesIn(frame.look, clock, still), rush: still ? 0 : rushing(frame) }, textures: seen });
           // What shines by itself does so in the light as well, and is not made to shine brighter.
@@ -230,7 +239,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
         } });
         pass('signs', { moves: (draw) => {
           signs.paint(draw, frame);
-          kun.paint(draw, frame, seen.sea, flight);
+          paintKun(draw, frame, seen.sea, crossing);
           paintVeil(draw, frame);
         } });
       });

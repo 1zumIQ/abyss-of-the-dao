@@ -40,18 +40,29 @@ describe('contentsOf', () => {
     const coast = lookAt({ east: 2400, north: 4000, scale: 1 }, size);
     const urls = (look: typeof coast, still: boolean) => picturesIn(contentsOf(look, still)).map(({ url }) => url);
     expect(urls(coast, true)).toContain(KUN_PICTURES.deep.url);
-    const idle = urls(coast, false);
-    for (const picture of [KUN_PICTURES.body, KUN_PICTURES.east, KUN_PICTURES.west]) expect(idle).not.toContain(picture.url);
+    expect(urls(coast, false)).not.toContain(KUN_PICTURES.body.url);
     expect(urls(near, false)).not.toContain(KUN_PICTURES.deep.url);
   });
 
-  it('preloads one sea at a time and lets the skin go while the western wake recedes', () => {
-    const { body, east, west } = KUN_PICTURES;
-    const planned = (kun?: number) => kunIn({ pointed: 'kun', awake: { kun } })?.wanted;
-    expect(planned()).toEqual([body, east]);
-    expect(planned(7)).toEqual([body, west]);
-    expect(planned(13)).toEqual([west]);
-    expect(planned(15.5)).toBeUndefined();
+  it('asks for what the Kun leaps with as soon as a reader points at it, and lets each part go when it has shown', () => {
+    const planned = (kun?: number) => {
+      const { skin, films } = kunIn({ pointed: 'kun', awake: { kun } }, size) ?? { films: [] };
+      return [skin?.key, ...films.map(({ key }) => key)];
+    };
+    const { key } = KUN_PICTURES.body;
+    expect(planned()).toEqual([key, 'breach']);
+    expect(planned(0)).toEqual([key, 'breach', 'dive']);
+    expect(planned(9)).toEqual([key, 'dive']);
+    expect(planned(14)).toEqual([undefined, 'dive']);
+    expect(planned(17.5)).toEqual([undefined]);
+    expect(kunIn({ pointed: null, awake: {} }, size)).toBeUndefined();
+  });
+
+  it('decodes a film with no more pixels than a canvas shows of it', () => {
+    const widthOn = (canvas: typeof size) => kunIn({ pointed: 'kun', awake: {} }, canvas)?.films[0].width ?? NaN;
+    const [large, small, phone] = [{ width: 2880, height: 1800, ratio: 2 }, { width: 800, height: 500, ratio: 1 }, { width: 1179, height: 2556, ratio: 3 }].map(widthOn);
+    expect(small).toBeLessThan(large / 2);
+    expect(phone).toBeLessThan(large);
   });
 
   it('loads nothing but the painting of what a flight passes by', () => {

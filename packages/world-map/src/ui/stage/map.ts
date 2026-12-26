@@ -3,7 +3,7 @@ import { WANDERER, type Extent, type Point } from '@daoyuan/world-map/atlas';
 import { around, overlap } from '../art/ground';
 import { PAINTED, wandererAt } from '../art/sites';
 import type { WonderId } from '../art/wonders';
-import { passageAt } from '../life/kun';
+import { passageAt, WAITS_AT } from '../life/kun';
 import { awakeAt, type WonderTimes } from '../life/wonders';
 import type { Shares } from '../render/device';
 import { openGraphics } from '../render/graphics';
@@ -99,6 +99,8 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
   let open = false;
   /** What the clock showed when the reader last woke each wonder. */
   const pressed: WonderTimes = {};
+  /** Whether the Kun was pressed and its water has not come yet. */
+  let lingers = false;
   let { people, chosen }: Choice = { people: new Map(), chosen: new Set() };
 
   const pixelsOf = ({ width, height }: Size) => ({ width: Math.max(1, Math.round(width * ratio)), height: Math.max(1, Math.round(height * ratio)), ratio });
@@ -200,6 +202,14 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
     // The camera waits until there is something to see.
     if (ready) camera.step(now, seconds);
     if (following && !camera.moving) camera.follow(around([...wandererAt(clock), FOLLOWING]), 1 - Math.exp(-seconds * 3));
+    if (lingers) {
+      // The Kun lingers in the deep until its water has come, and sinks back where that cannot be had.
+      if (painting?.leaps) lingers = false;
+      else if (clock - (pressed.kun ?? clock) > WAITS_AT) {
+        if (painting?.leaps === false) [pressed.kun, lingers] = [undefined, false];
+        else pressed.kun = clock - WAITS_AT;
+      }
+    }
     const awake = awakeAt(clock, pressed);
     let covered: string | null = null;
     if (crossing) {
@@ -305,6 +315,7 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
       else if (awakeAt(clock, pressed)[wonder] === undefined) {
         pressed[wonder] = clock;
         if (wonder === 'kun') {
+          lingers = true;
           following = false;
           if (camera.moving) camera.hold();
           crossing = camera.view;

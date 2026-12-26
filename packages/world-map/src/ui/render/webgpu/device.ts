@@ -1,10 +1,11 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import * as Effect from 'effect/Effect';
-import { createPlanes, createTargets, levelsOf, sideOf, staticBuffers, STRIP, textureLayout, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Shares, type Stream, type Texture } from '../device';
+import { createPlanes, createTargets, levelsOf, sideOf, staticBuffers, STRIP, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Shares, type Stream, type Texture } from '../device';
 import { FRAME_PLACES, lengthOf, PIPELINES, PLACES, ROWS, TARGETS, type Pipeline, type Plane, type PlaneName, type RowName, type TargetName } from '../pipelines';
 import { shadersOf } from '../shaders/source';
 import './globals';
 import { createEnlarging } from './enlarging';
+import { createFrames } from './frames';
 import { createKeptScene } from './kept-scene';
 import { createLevels, type Squares } from './levels';
 import { createMipmaps } from './mipmaps';
@@ -23,7 +24,7 @@ type Target = Readonly<{
 /** All that the painting is made on at one size. */
 type Easel = Readonly<{
   pixels: readonly number[];
-  targets: ReturnType<typeof createTargets<Target>>;
+  targets: Readonly<Record<TargetName, Target>>;
   /** What its planes hold, and the bind groups in which they are read. */
   views: ReadonlyMap<Texture, GPUTextureView>;
   groups: Branch;
@@ -103,11 +104,17 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
   const mist = createMist(gpu, layoutsOf('haze'), FORMATS.fine, whenMade);
   const keptScene = createKeptScene(gpu, layoutsOf('scene'), canvasFormat, whenMade);
   const enlarging = createEnlarging(gpu, clamped, canvasFormat);
+  const frameOf = createFrames(gpu, clamped, FORMATS.colour);
 
   const [views, meshes] = [new WeakMap<Texture, GPUTextureView>(), new WeakMap<Mesh, Made>()];
   const planes = createPlanes();
   let easels: Readonly<Record<keyof Shares, Easel>> | undefined;
 
+  function textureOf(made: GPUTexture): Texture {
+    const texture: Texture = { release() { made.destroy(); } };
+    views.set(texture, made.createView());
+    return texture;
+  }
   /** The bind group of a list of textures, which is made only once. */
   function groupOf(easel: Easel, textures: readonly Texture[]): GPUBindGroup {
     let branch = easel.groups;
@@ -178,12 +185,12 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
     });
     const texture = share < 1 ? gpu.createTexture({ label: 'small', size: pixels, format: canvasFormat, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING }) : undefined;
     return {
-      pixels, targets, views: held, groups: { next: new WeakMap() }, mist: mist.on(targets.get('mist').textures),
+      pixels, targets, views: held, groups: { next: new WeakMap() }, mist: mist.on(targets.mist.textures),
       small: texture && { texture, enlarge: enlarging(texture) },
     };
   }
   function discard({ targets, small }: Easel) {
-    for (const { textures } of targets.values()) for (const texture of textures) texture.destroy();
+    for (const { textures } of Object.values(targets)) for (const texture of textures) texture.destroy();
     small?.texture.destroy();
   }
 
@@ -229,10 +236,10 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
     },
     ready: (...names) => packing.ready && names.every((name) => (name === 'haze' ? mist.ready : pipelines.has(name))),
     bytes: { exact: 4, packed: 1, apart: 1.5, grey: 0.5 },
-    *texture(source, use) {
-      const { width, height, keeping, format, levels } = textureLayout(source, use);
+    *texture(source, keeping = 'exact') {
+      const { width, height } = source;
       const plain = gpu.createTexture({
-        size: [width, height], format: FORMATS[format], mipLevelCount: levels,
+        size: [width, height], format: FORMATS[keeping === 'grey' ? 'grey' : 'colour'], mipLevelCount: levelsOf(width, height),
         usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
       });
       if ('data' in source) gpu.queue.writeTexture({ texture: plain }, source.data, { bytesPerRow: source.data.byteLength / height }, [width, height]);
@@ -242,21 +249,16 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
           yield;
         }
       }
-      if (plain.mipLevelCount > 1) {
-        const encoder = gpu.createCommandEncoder({ label: 'levels of a picture' });
-        mipmapsOf(plain)(encoder);
-        gpu.queue.submit([encoder.finish()]);
-      }
-      let made = plain;
-      if (keeping !== 'exact') {
-        yield;
-        made = yield* packing.pack(plain, keeping);
-        plain.destroy();
-      }
-      const texture: Texture = { release() { made.destroy(); } };
-      views.set(texture, made.createView());
-      return texture;
+      const encoder = gpu.createCommandEncoder({ label: 'levels of a picture' });
+      mipmapsOf(plain)(encoder);
+      gpu.queue.submit([encoder.finish()]);
+      if (keeping === 'exact') return textureOf(plain);
+      yield;
+      const packed = yield* packing.pack(plain, keeping);
+      plain.destroy();
+      return textureOf(packed);
     },
+    frame: (source, width) => textureOf(frameOf(source, width)),
     mesh(vertices, instances) {
       const mesh: Mesh = { kind: 'mesh' };
       meshes.set(mesh, { vertices: bufferOf(vertices), instances: instances && bufferOf(instances) });
@@ -296,7 +298,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
       let finish: readonly ((pass: GPURenderPassEncoder) => void)[] = [];
 
       for (const { on, rests, through, moves, resting } of passes) {
-        const target = targets.get(on);
+        const target = targets[on];
         if (on === 'signs') {
           paint(on, onto(context.getCurrentTexture()), ...finish, drawing(moves));
         } else if (on === 'canvas') {

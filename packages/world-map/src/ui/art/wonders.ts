@@ -106,3 +106,15 @@ export function sheetOf({ frame: [across, down], flow, columns, rows }: Film) {
   const most = Math.floor(width / flow[0]);
   return { width, frames, most, height: Math.ceil((frames + Math.ceil((columns * rows) / most) * flow[1]) / 32) * 32 };
 }
+
+/**
+ * The sea round the Kun, worked out in three dimensions and filmed as the map sees it: the ground on which a film lies, how many seconds after the press it begins, and how many frames it has.
+ * What a frame holds is told where it is painted, in `render/shaders/film.ts`.
+ */
+export const WATERS = {
+  breach: { area: [960, 3194.3, 3760, 5205.7], begins: 1.2, frames: 192 },
+  dive: { area: [-3820, 2929.3, -1020, 4940.7], begins: 9.5, frames: 225 },
+} as const satisfies Readonly<Record<string, Readonly<{ area: Extent; begins: number; frames: number }>>>;
+export const FRAMES_A_SECOND = 30;
+/** The farthest that a frame can tell the water to move until the next one, in 亿里. */
+export const WATER_REACH = 40;

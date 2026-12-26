@@ -28,8 +28,6 @@ export const TARGETS = {
   fronts: { scale: 1, planes: { front: { format: 'grey', clear: NOTHING } } },
   /** Mist is softer than all of them, and so is the way it heaves. Its thinnest traces keep their hue only in finer steps than eight bits have. */
   mist: { scale: 1 / 4, planes: { haze: { format: 'fine', levels: 6, clear: NOTHING }, heaves: { format: 'fine', clear: NOTHING } } },
-  /** Optical thickness of the airborne water behind and in front of the Kun. */
-  spindrift: { scale: 1 / 4, planes: { spume: { format: 'colour', clear: NOTHING } } },
   canvas: { scale: 1, planes: {} },
   /** What lies over the painting is drawn onto the canvas itself, which has all its pixels even while the painting makes do with fewer. */
   signs: { scale: 1, planes: {} },
@@ -43,10 +41,13 @@ export const ROWS = {
   corner: [2],
   /** Which surface of the Kun a grid carries, in painting order. */
   fin: [1],
-  /** Release position on the water, time and signed width, then velocity and a seed. */
-  jet: [4, 4],
   /** Joint, pose, point on the skin, then release time, speed and signed width of a ribbon of water. */
   runoff: [4, 4, 4, 4],
+  /**
+   * A drop of the sea round the Kun: where it leaves the water and how fast, in 亿里 a second; how fast it goes once the air carries it, how much the air slows it,
+   * and half its width, less than nothing where it flies behind the Kun; then how many seconds after the press it comes and is gone, and how bright it is.
+   */
+  drop: [4, 4, 3],
   /** Where a ribbon lies and which way it runs, then what its shader reads along it. */
   ribbon: [4, 4],
   /** Where a bolt lies and the way across it, then its side, how much of the bolt has struck before here, and its width beside the main channel. */
@@ -140,9 +141,8 @@ const FLYING = { ...RIBBON, numbers: { ...RIBBON_NUMBERS, blade: 1, way: 2 } } a
 /** `time` is the swarm's own, `around` its middle and radius in pixels, where a radius of 0 is the whole screen, `size` a mote's width in canvas pixels and `drawn` the seconds of its way that it draws out. */
 const MOTES = { ...LIVING, vertices: 'corner', instances: 'seed', numbers: { ...INK, around: 3, time: 1, pan: 2, speed: 2, size: 1, sway: 1, spin: 1, solid: 1, soft: 1, drawn: 1, shape: 1 } } as const;
 
-/** The active sea centre, frame and strength of the swell. Water in flight also needs the time since the press. */
-const WAVE = { tide: 4 } as const;
-const SHED = { on: 'signs', blend: 'over', textures: ['grainMap', 'sea'], numbers: { since: 1, ...WAVE } } as const;
+/** What belongs to the leap of the Kun, by the time since the press. */
+const SHED = { on: 'signs', blend: 'over', textures: ['grainMap', 'sea'], numbers: { since: 1 } } as const;
 
 /** What can rest on a target, and takes the areas through which it is drawn for its instances. */
 const RESTING = { ...PICTURE, instances: 'area' } as const;
@@ -177,17 +177,17 @@ export const PIPELINES = {
     },
   },
   wanderer: { ...PICTURE, on: 'canvas', blend: 'over' },
-  /** Shadow, water and the separate surfaces of the airborne fish. */
-  breakers: { on: 'signs', blend: 'over', vertices: 'corner', textures: ['home', 'scene', 'sea', 'grainMap'], numbers: WAVE },
+  /** A film of the sea round the Kun: `picture` and `home` are the two frames between which it is, `share` how far it is on its way to the second. `layer` is 0 for what is behind the Kun and 1 for what is before it. */
+  film: { on: 'signs', blend: 'over', vertices: 'corner', textures: ['picture', 'home', 'grainMap'], numbers: { area: 4, layer: 1, share: 1 } },
+  /** The drops on one side of the Kun, behind it where `side` is -1 and before it where it is 1. */
+  spray: { on: 'signs', blend: 'over', vertices: 'corner', instances: 'drop', textures: [], numbers: { since: 1, side: 1 } },
+  /** Its shadow in the deep, and the separate surfaces of the airborne fish. */
   tide: { on: 'signs', blend: 'over', vertices: 'corner', textures: ['picture', 'grainMap', 'sea'], numbers: { area: 4, age: 1, amount: 1, shade: 1 } },
-  whitewater: { on: 'spindrift', blend: 'over', vertices: 'corner', textures: ['home', 'sea', 'grainMap'], numbers: WAVE },
-  crown: { on: 'spindrift', blend: 'over', vertices: 'corner', instances: 'jet', textures: ['home'], numbers: SHED.numbers },
-  spray: { ...SHED, vertices: 'corner', textures: [...SHED.textures, 'spume'], numbers: { ...SHED.numbers, area: 4, near: 1 } },
   runoff: { ...SHED, vertices: 'runoff' },
   flecks: { ...SHED, vertices: 'corner', instances: 'runoff', numbers: { ...SHED.numbers, airborne: 1 } },
   kun: {
-    ...SHED, vertices: 'corner', instances: 'fin', textures: ['picture', ...SHED.textures, 'home'],
-    numbers: { origin: 2, span: 1, surface: 1, turns: 4, spine: { rows: SPINE }, since: 1, mirror: 1, ...WAVE },
+    ...SHED, vertices: 'corner', instances: 'fin', textures: ['picture', ...SHED.textures],
+    numbers: { origin: 2, span: 1, surface: 1, turns: 4, spine: { rows: SPINE }, since: 1 },
   },
   /** `picture` says where in the square the light falls, `mark` is where the mark of the place stands, in shares of the square, and `come` how far the light has come. */
   spotlight: { on: 'canvas', blend: 'lifts', vertices: 'corner', textures: ['picture', 'scene', 'grainMap'], numbers: { area: 4, mark: 2, come: 1 } },

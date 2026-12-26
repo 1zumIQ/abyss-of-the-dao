@@ -1,7 +1,7 @@
 import type { Extent } from '@daoyuan/world-map/atlas';
 import { CUTOUTS } from './cutouts';
 import { MOTION } from './motion';
-import { FILMS, sheetOf } from './wonders';
+import { FILMS, sheetOf, type WATERS } from './wonders';
 
 /**
  * The painting: one zoom pyramid that holds both realms. Level z has 0.08 * 2^z
@@ -36,8 +36,8 @@ export const levelOf = (scale: number) => Math.log2(scale / scaleOf(0));
  * own, that would show when it is enlarged; or `grey`, its red alone. `exact` keeps it as it is.
  */
 export type Keeping = 'exact' | 'packed' | 'apart' | 'grey';
-/** A picture with a `width` can be requested smaller. Set `mipmaps` to false for data sampled only at full resolution. */
-export type Picture = Readonly<{ key: string; url: string; keeping: Keeping; width?: number; mipmaps?: boolean }>;
+/** A picture with a `width` can be requested smaller. */
+export type Picture = Readonly<{ key: string; url: string; keeping: Keeping; width?: number }>;
 /** A tile with what it shows beyond its square: its north-west corner and its width, in 亿里. */
 export type Tile = Picture & Readonly<{
   level: number;
@@ -143,14 +143,21 @@ export const DRAGON_PICTURES = {
   embers: wakesWith('dragon-embers', 'packed', 4096, 2260), flames: wakesWith('dragon-flames', 'packed', sheetOf(FILMS.bones).width, 1440),
 } as const;
 
-// Height and aeration occupy adjacent cells. Blending coarser levels would mix unrelated data.
-const waveSheet = (name: string) => ({ ...wonderSheet(name, 'grey'), mipmaps: false });
 /** At rest only the small map is needed. Red holds its submerged shadow and green the few glints that reach the surface. */
 export const KUN_PICTURES = {
   deep: { ...wonderSheet('kun-deep', 'exact'), width: 768 },
   body: { ...wonderSheet('kun', 'exact'), width: 2048 },
-  east: waveSheet('kun-east'), west: waveSheet('kun-west'),
 } as const satisfies Readonly<Record<string, Picture>>;
+
+const reels = import.meta.glob<string>('./wonders/*.{webm,mkv}', { eager: true, import: 'default', query: '?url&no-inline' });
+/** A film in one of the ways it can be packed. A browser plays the first that it can read. */
+export type Reel = Readonly<{ url: string; codec: string }>;
+const reelsOf = (name: string): readonly Reel[] => [
+  { url: reels[`./wonders/${name}.webm`], codec: 'av01.0.12M.08' },
+  // Safari reads the first only where the graphics card does.
+  { url: reels[`./wonders/${name}.mkv`], codec: 'hvc1.1.6.L150.B0' },
+];
+export const KUN_REELS = { breach: reelsOf('kun-breach'), dive: reelsOf('kun-dive') } as const satisfies Record<keyof typeof WATERS, readonly Reel[]>;
 
 /** Where water, fire and mist may move, over the whole scroll, in the red, green and blue channels. */
 export const EFFECTS_PICTURE: Picture = { key: 'effects', url: new URL('./effects.webp', import.meta.url).href, keeping: 'exact' };

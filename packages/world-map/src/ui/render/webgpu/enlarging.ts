@@ -1,13 +1,9 @@
 import './globals';
+import { WHOLE } from './whole';
 
-const SHADER = `
+const SHADER = `${WHOLE}
 @group(0) @binding(0) var painting: texture_2d<f32>;
 @group(0) @binding(1) var clamped: sampler;
-struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
-@vertex fn vertex(@builtin(vertex_index) index: u32) -> Between {
-  let at = vec2f(vec2u((index << 1u) & 2u, index & 2u));
-  return Between(vec4f(at.x * 2. - 1., 1. - at.y * 2., 0., 1.), at);
-}
 @fragment fn fragment(in: Between) -> @location(0) vec4f { return textureSampleLevel(painting, clamped, in.at, 0.); }
 `;
 

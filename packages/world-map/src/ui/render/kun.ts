@@ -1,18 +1,19 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { KUN_PICTURES } from '../art/index';
 import { overlap } from '../art/ground';
-import { WONDERS } from '../art/wonders';
-import { BREACH, CLOSING, leapAt, SHOULDER, SOUND, SPINE, sprayOfKun, SUBMERGED, TIDES, WESTWARD, type Bank } from '../life/kun';
+import { WATERS, WONDERS } from '../art/wonders';
+import { BREACH, leapAt, SHOULDER, SOUND, SPINE, SUBMERGED, WESTWARD, type Water } from '../life/kun';
 import { smooth } from '../math';
 import type { kunIn } from './contents';
 import { KUN_PARTS } from './contract';
 import type { Device, Mesh, Texture } from './device';
 import { createEased, EASE } from './eased';
+import type { Films, Shown } from './films';
 import { touches, type Frame } from './look';
 import { gridOf, QUAD } from './meshes';
 import { lengthOf } from './pipelines';
 import type { Pictures } from './pictures';
-import type { Draw, Pass } from './recorder';
+import type { Draw } from './recorder';
 
 const PARTS = Float32Array.from(Object.values(KUN_PARTS));
 const DRAIN_FROM = 1.5;
@@ -86,26 +87,15 @@ function* trails(): Generator<undefined, Float32Array> {
 }
 
 type Crossing = NonNullable<ReturnType<typeof kunIn>>;
-const FLAT = [0, 0, 0, 0] as const;
 
-export function createKun(device: Device, quad: Mesh, grainMap: Texture, { show }: Pick<Pictures, 'show'>) {
+export function createKun(device: Device, quad: Mesh, grainMap: Texture, { show }: Pick<Pictures, 'show'>, films: Pick<Films, 'show' | 'dropsOf'>) {
   const gaze = createEased();
   const spine = new Float32Array(SPINE * 4);
   let body: Mesh | undefined;
-  let water: { surface: Mesh; jets: Record<Bank, { first: number; mesh: Mesh }> } | undefined;
   let streams: { runoff: Mesh; flecks: Mesh } | undefined;
 
   function* prepare() {
     body = device.mesh({ row: 'corner', data: gridOf(96, 48) }, { row: 'fin', data: PARTS });
-    yield;
-    const surface = device.mesh({ row: 'corner', data: gridOf(TIDES.width, TIDES.height) });
-    yield;
-    const ribbon = { row: 'corner', data: gridOf(22, 1) } as const;
-    const jets = (bank: Bank) => {
-      const { first, data } = sprayOfKun(bank);
-      return { first, mesh: device.mesh(ribbon, { row: 'jet', data }) };
-    };
-    water = { surface, jets: { east: jets('east'), west: jets('west') } };
     yield;
     const rows = { row: 'runoff', data: yield* trails() } as const;
     streams = { runoff: device.mesh(rows), flecks: device.mesh({ row: 'corner', data: QUAD }, rows) };
@@ -113,40 +103,25 @@ export function createKun(device: Device, quad: Mesh, grainMap: Texture, { show 
 
   const preparing = prepare();
 
-  function waves(pass: Pass, { look, now }: Pick<Frame, 'look' | 'now'>, sea: Texture, since: number, { swell, film }: Crossing) {
-    if (!swell.strength || !water) return;
-    const { bank, at, frame: index, strength } = swell;
-    const [x, y] = look.on(at);
-    const half = TIDES.across * look.scale * .52;
-    if (!touches(look, [x, y], half)) return;
-    const home = show(film, now)?.texture;
-    if (!home) return;
-    const tide = [...at, index, strength];
-    const depth = TIDES.depth * TIDES.tilt * look.scale;
-    const area = [x - half, y - depth * .56, 2 * half, depth * 1.56];
-    const { surface, jets } = water;
-    const { first, mesh } = jets[bank];
-    const sprays = since >= first && since < CLOSING[1];
-    const textures = { home, grainMap, sea };
-    pass('spindrift', { moves: (draw) => {
-      draw({ pipeline: 'whitewater', mesh: surface, numbers: { tide }, textures });
-      if (sprays) draw({ pipeline: 'crown', mesh, numbers: { since, tide }, textures });
-    } });
-    return { tide, area, surface, textures, sprays };
+  const sprays = new Map<string, Mesh>();
+  /** The drops of a film, once they have come. */
+  function sprayOf(key: string) {
+    const drops = sprays.has(key) ? undefined : films.dropsOf(key);
+    if (drops?.length) sprays.set(key, device.mesh({ row: 'corner', data: QUAD }, { row: 'drop', data: drops }));
+    return sprays.get(key);
   }
 
-  /** Resolve the pictures once and gather the airborne water before compositing the fish. */
-  function lay(pass: Pass, frame: Frame, sea: Texture, crossing?: Crossing) {
-    const since = frame.awake.kun;
-    if (since === undefined || !crossing) return;
-    // A direct tap has the whole underwater stroke to prepare the leap.
-    if (!streams) preparing.next();
-    const skin = crossing.skin && show(crossing.skin, frame.now);
-    const fish = body && skin && { mesh: body, picture: skin.texture, pose: leapAt(since, spine) };
-    return { fish, swell: waves(pass, frame, sea, since, crossing) };
+  /** The films that show now, each with the rectangle of the canvas on which it lies, from its north-west corner. */
+  function seasIn({ films: playing }: Crossing, { look }: Frame) {
+    return playing.flatMap(({ key, frame }): (Shown & Readonly<{ area: readonly number[]; spray?: Mesh }>)[] => {
+      const [west, south, east, north] = WATERS[key as Water].area;
+      const shown = frame < 0 || !overlap(look.ground, [west, south, east, north]) ? undefined : films.show({ key, frame });
+      return shown ? [{ ...shown, spray: sprayOf(key), area: [...look.on([west, north]), (east - west) * look.scale, (south - north) * look.scale] }] : [];
+    });
   }
 
-  function paint(draw: Draw, { look, now, pointed, awake: { kun: since } }: Frame, sea: Texture, flight: ReturnType<typeof lay>) {
+  return (draw: Draw, frame: Frame, sea: Texture, crossing?: Crossing) => {
+    const { look, now, pointed, awake: { kun: since } } = frame;
     const watching = pointed === 'kun';
     const attention = gaze(Number(watching), now, [watching ? 930 : 1450, EASE.soft]);
     if (since === undefined && !overlap(look.ground, WONDERS.kun.body)) return;
@@ -159,30 +134,24 @@ export function createKun(device: Device, quad: Mesh, grainMap: Texture, { show 
       draw({ pipeline: 'tide', mesh: quad, numbers: { area, age: since ?? -1, amount, shade }, textures: { picture: deep.texture, grainMap, sea } });
     };
     if (since === undefined || since < 2 || since > SUBMERGED) shadow(atRest, east - west, north - south, attention, 0);
-    if (!flight || since === undefined) return;
+    if (since === undefined || !crossing) return;
 
-    const { fish, swell } = flight;
+    // It has the whole stroke under water to prepare the leap.
+    if (!streams) preparing.next();
+    const skin = crossing.skin && show(crossing.skin, now);
+    const fish = body && skin && { mesh: body, picture: skin.texture, pose: leapAt(since, spine) };
+    const seas = seasIn(crossing, frame);
+    const lay = (layer: 0 | 1) => {
+      for (const { area, share, picture, next, spray } of seas) {
+        draw({ pipeline: 'film', mesh: quad, numbers: { area, layer, share }, textures: { picture, home: next, grainMap } });
+        if (spray) draw({ pipeline: 'spray', mesh: spray, numbers: { since, side: layer * 2 - 1 }, textures: {} });
+      }
+    };
     const textures = { grainMap, sea };
-    const tide = swell?.tide ?? FLAT;
-    const numbers = { since, tide };
-    const plume = (near: number) => {
-      if (swell) draw({ pipeline: 'spray', mesh: quad, numbers: { ...numbers, area: swell.area, near }, textures: { ...textures, spume: device.planes.spume } });
-    };
-    const paintFish = (mirror: number) => {
-      if (!fish) return;
-      const { at, length, spine, turns } = fish.pose;
-      const height = since > WESTWARD ? SOUND[1] : BREACH[1];
-      draw({
-        pipeline: 'kun', mesh: fish.mesh, numbers: { ...numbers, origin: on(at), span: length * scale, surface: (height - at[1]) / length, spine, turns, mirror },
-        textures: { picture: fish.picture, ...textures, home: swell?.textures.home ?? grainMap },
-      });
-    };
-    const reflection = smooth((since - 1.62) / .64) * smooth((4.98 - since) / 1.37) + smooth((since - 8.23) / .92) * smooth((11.4 - since) / .96);
-    if (reflection > 0) paintFish(reflection * .61);
-    if (swell) draw({ pipeline: 'breakers', mesh: swell.surface, numbers: { tide }, textures: { ...swell.textures, scene: device.planes.scene } });
-    plume(0);
+    lay(0);
     if (fish) {
-      const { at: [x, y], length } = fish.pose;
+      const { at, length, spine: joints, turns } = fish.pose;
+      const [x, y] = at;
       const air = smooth((since - 2.4) / 2.2) * smooth((10 - since) / 2);
       if (air > 0) shadow([x + 650, 3750], length * 1.42, length * .57, .34 * air, 1);
       // On a tall screen the bright immortal realm comes into view above the arc. Let it recede behind the fish.
@@ -193,14 +162,16 @@ export function createKun(device: Device, quad: Mesh, grainMap: Texture, { show 
         draw({ pipeline: 'scrim', mesh: quad, numbers: { area: [0, look.height, look.width, (6010 - ceiling) * scale], amount: dim, up: 1 }, textures: {} });
       }
       if (streams && since >= DRAIN_FROM) {
-        draw({ pipeline: 'runoff', mesh: streams.runoff, numbers, textures });
+        draw({ pipeline: 'runoff', mesh: streams.runoff, numbers: { since }, textures });
         const airborne = smooth((since - 4.83) / 1.12) * smooth((9.5 - since) / 1.19);
-        if (airborne > 0) draw({ pipeline: 'flecks', mesh: streams.flecks, numbers: { ...numbers, airborne }, textures });
+        if (airborne > 0) draw({ pipeline: 'flecks', mesh: streams.flecks, numbers: { since, airborne }, textures });
       }
-      paintFish(0);
+      const height = since > WESTWARD ? SOUND[1] : BREACH[1];
+      draw({
+        pipeline: 'kun', mesh: fish.mesh, numbers: { since, origin: on(at), span: length * scale, surface: (height - y) / length, spine: joints, turns },
+        textures: { picture: fish.picture, ...textures },
+      });
     }
-    // Only spray can contribute to the near channel. The far channel also carries foam.
-    if (swell?.sprays) plume(1);
-  }
-  return { lay, paint };
+    lay(1);
+  };
 }

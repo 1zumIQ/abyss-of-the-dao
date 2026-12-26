@@ -52,7 +52,7 @@ export function createSpotlight(device: Device, square: Mesh, textures: Readonly
       for (let left = PAINTED; left.length > 0; left = left.filter((id) => !lights.has(id))) {
         const id = left.find((each) => come.has(each)) ?? left[0];
         const { pixels, ...place } = yield* lightOn(precinctOf(id, 0, 1).line);
-        lights.set(id, { ...place, picture: atOnce(device.texture(pixels, { keeping: 'grey' })) });
+        lights.set(id, { ...place, picture: atOnce(device.texture(pixels, 'grey')) });
         yield;
       }
     },

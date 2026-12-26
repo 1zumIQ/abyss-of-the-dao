@@ -2,8 +2,21 @@ import { KUN_PICTURES } from '../../art/index';
 import { SITES } from '../../art/sites';
 import { BREACH, GRAVITY, SHOULDER, SOUND, SPINE, WESTWARD } from '../../life/kun';
 import { KUN_PARTS } from '../contract';
-import { COAST, LEVELS } from './breakers';
-import { constants, float } from './numbers';
+import { constants, float, GEOGRAPHY } from './numbers';
+
+/** Where the open sea is. The small stacks off the capes count as land. */
+const COAST = `
+${GEOGRAPHY}
+fn offRock(ground: vec2f) -> f32 {
+  let at = vec2f(ground.x - WORLD.x, WORLD.y - ground.y) / WORLD.z;
+  return apart(sea, at, 0.).r;
+}
+fn afloat(ground: vec2f) -> f32 { return smoothstep(.165, .253, offRock(ground)); }
+fn aboveWater(ground: vec2f) -> f32 {
+  let sky = smoothstep(5140., 5470., distance(ground, MIDDLE));
+  return mix(afloat(ground), 1., sky);
+}
+`;
 
 /** A broken glint passes from the brow to the flukes as the fish crosses the light above the snow. */
 const [lightX, lightY] = SITES.tianyuan.view;
@@ -66,7 +79,9 @@ fn fluke(fin: vec2f, t: f32, turns: vec4f) -> Leaf {
 export const KUN = `
 ${REFLECTION}
 ${COAST}
-${LEVELS}
+/** The map is seen 30.7 degrees above the water: how much of a way north, and how much of a way up, shows. */
+const TILT = .51;
+const UP = ${float(Math.sqrt(1 - 0.51 ** 2))};
 struct Between {
   @builtin(position) position: vec4f, @location(0) uv: vec2f, @location(1) normal: vec3f,
   @location(2) above: f32, @location(3) local: vec2f, @location(4) @interpolate(flat) part: f32,
@@ -142,23 +157,8 @@ fn joint(at: f32) -> vec4f {
   if (part >= NEAR_BARBEL) { pixel += vertical * (v - .5) * max(3. * frame.ratio, its.span * .009); }
   let depth = turned.z / UP;
   let rest = its.surface - TILT * depth;
-  var water = rest;
-  if (its.tide.w > .0 && abs(projection.y - rest) < .165) {
-    let at = vec2f(frame.camera.x - its.tide.x + (pixel.x - frame.pixels.x * .5) * frame.camera.z, -depth * its.span * frame.camera.z);
-    // Along the sightline only a crest between this joint and the viewer can hide it.
-    // In particular, the near fin clears the wave behind it before its tip breaks free.
-    let local = levelAt(at) * UP;
-    let lip = max(levelAt(at - vec2f(0., 56.)) * UP - 56. * TILT, levelAt(at - vec2f(0., 134.)) * UP - 134. * TILT);
-    water += max(local, lip) * frame.scale / its.span;
-  }
-  if (its.mirror > 0.) {
-    let length_ = max(.0, projection.y - rest);
-    let drift = textureSampleLevel(grainMap, tiled, vec2f(projection.x * 3.7, length_ * 9.5) - vec2f(.0, .26) * t, 2.1).rg - .5;
-    pixel.y = its.origin.y + (rest - .52 * length_) * its.span;
-    pixel += drift * min(.064, length_) * its.span * vec2f(.8, .28);
-  }
   // The front of a round section comes through the water closer to the viewer than its far side.
-  return Between(clip(pixel), uv / ATLAS, basis * normal, projection.y - water, corner, part, (pixel - its.origin) / its.span);
+  return Between(clip(pixel), uv / ATLAS, basis * normal, projection.y - rest, corner, part, (pixel - its.origin) / its.span);
 }
 `;
 
@@ -289,34 +289,19 @@ fn wetSkin(in: Between, ink: vec4f) -> vec3f {
   return colour / (1. + .79 * max(0., hot - .83));
 }
 @fragment fn fragment(in: Between, @builtin(front_facing) back: bool) -> @location(0) vec4f {
-  let mirror = its.mirror > 0.;
-  if (in.part == TRUNK && back != mirror) { discard; }
-  // Under the lip only the first upward stroke can be seen through the water.
-  if (in.above < select(-.1, -.51, its.since < 2.58)) { discard; }
-  if (mirror) {
-    // A short, broken image beneath the swash follows the pose. Only the ripples receive it.
-    if (in.above < .0 || in.part >= NEAR_BARBEL) { discard; }
-    let pixel = its.origin + in.surface * its.span;
-    let place = frame.camera.xy + (pixel - .5 * frame.pixels) * frame.camera.z;
-    let mask = afloat(place);
-    let roll = textureSample(grainMap, tiled, place * vec2f(.0019, .0057) - vec2f(.027, .082) * its.since) - .5;
-    let wave = textureSample(grainMap, tiled, place * vec2f(.0042, .016) + .18 * roll.gb + vec2f(.049, -.14) * its.since) - .5;
-    let crest = textureSample(grainMap, tiled, place * vec2f(.0094, .036) + .21 * wave.br - vec2f(.0, .19) * its.since) - .5;
-    let sample_ = textureSampleLevel(picture, clamped, in.uv + wave.gb * .041 + crest.ar * .017, 3.4);
-    let sheen = smoothstep(.04, .58, wave.r + .71 * crest.g + .39 * roll.a);
-    let facing = smoothstep(.17, .68, abs(in.normal.z) + .31 * wave.g + .24 * crest.b);
-    let depth = (1. - smoothstep(.031, .31, in.above + .083 * roll.b + .071 * crest.g)) * facing;
-    let shine = sample_.rgb * vec3f(.61, .73, .91) * (.51 + .38 * sheen);
-    return vec4f(shine, sample_.a) * (.019 + .32 * sheen) * depth * mask * its.mirror;
-  }
-  let p = in.local;
+  if (in.part == TRUNK && back) { discard; }
   let t = its.since;
+  // Of what lies below the calm sea only the first upward stroke can be seen. Where the water is torn open it lies bare to the depth of the hollow, and the film hides it wherever there is water before it.
+  let east = frame.camera.x + (its.origin.x + in.surface.x * its.span - .5 * frame.pixels.x) * frame.camera.z;
+  let bare = .075 * smoothstep(2.15, 2.5, t) * (1. - smoothstep(8., 9., t)) * (1. - smoothstep(200., 340., abs(east - ${float(BREACH[0])})));
+  let above = in.above + bare;
+  if (above < select(-.1, -.51, t < 2.58)) { discard; }
+  let p = in.local;
   let frost = vec3f(.52, .83, 1.);
   let sun = vec3f(1., .685, .263);
   let wind = textureSample(grainMap, tiled, in.surface * vec2f(3.2, 14.) - vec2f(.095, .33) * t) - .5;
   let curl = textureSample(grainMap, tiled, in.surface * vec2f(17., 38.) + vec2f(.13, -.44) * t) - .5;
-  let contact = 1. - smoothstep(8., 9.44, t) + smoothstep(9.595, 9.701, t);
-  let height = in.above + .043 * wind.r + .024 * curl.b;
+  let height = above + .043 * wind.r + .024 * curl.b;
   let over = smoothstep(-.024, .024, height);
   let uv = in.uv + (.009 * wind.rb + .002 * curl.ga) * (1. - over);
   var ink = textureSampleBias(picture, clamped, uv, -.51);
@@ -352,21 +337,7 @@ fn wetSkin(in: Between, ink: vec4f) -> vec3f {
   let below = smoothstep(-.42, -.038, height + .07 * wind.b) * deep;
   let clear = max(.33 * below, smoothstep(-.064, .018, height) * (.37 + .63 * over));
   let filtered = paint * vec3f(.086, .32, .48) + ink.a * frost * .084 * (.83 + wind.g);
-  var water = mix(filtered, paint, over);
-  if (abs(height) < .155 && contact > .0) {
-    // A narrow meniscus, flecks pressed up against the skin, light scattered under the lip.
-    let current = in.surface + vec2f(.073, -.29) * height + wind.ra * .022;
-    let fizz = textureSample(grainMap, tiled, current * vec2f(15., 21.) + .163 * curl.ra - vec2f(.32, .24) * t) - .5;
-    let spray = textureSample(grainMap, tiled, current * vec2f(51., 67.) + .28 * fizz.gb - vec2f(.47, .66) * t) - .5;
-    let edge = exp(-abs(height + .019 * fizz.g + .013 * spray.b) * 106.);
-    let head = 1. - smoothstep(.0, .118, abs(height) - .027 * wind.g - .046 * curl.r);
-    let white = smoothstep(.19, .73, .47 * wind.b + .64 * curl.g + .83 * fizz.r + .79 * spray.g + .19);
-    let light = .55 + .48 * curl.b + .37 * fizz.g + .27 * spray.r;
-    let lip = .41 * edge * light + .56 * white * white * head;
-    let film = vec3f(.056, .28, .42) * (.32 + .37 * fizz.b + .42 * curl.g) * head;
-    water = mix(water, vec3f(.79, .93, 1.) * ink.a, lip * contact) + film * ink.a * contact;
-  }
-  return vec4f(water, ink.a) * clear;
+  return vec4f(mix(filtered, paint, over), ink.a) * clear;
 }
 `;
 
@@ -435,11 +406,10 @@ fn shed(bone: vec4f, turns: vec4f, point: vec4f, poured: vec4f) -> Cast {
 `;
 /** The film peels off along the direction of travel, thins into threads and finally breaks up. */
 export const RUNOFF = `
-${COAST}
 ${REFLECTION}
 ${RELEASE}
 struct Between {
-  @builtin(position) position: vec4f, @location(0) wet: vec4f, @location(1) strength: vec3f, @location(2) ground: vec2f,
+  @builtin(position) position: vec4f, @location(0) wet: vec4f, @location(1) strength: vec3f,
 }
 @vertex fn vertex(@location(0) bone: vec4f, @location(1) turns: vec4f, @location(2) point: vec4f, @location(3) poured: vec4f) -> Between {
   let time = poured.x;
@@ -459,7 +429,7 @@ struct Between {
   let strength = clear * grace * (.47 + .53 * jet.power);
   let pixel = frame.pixels * .5 + (at - frame.camera.xy) * frame.scale;
   // Interpolate distances first. Interpolating a normalised width over a widening strip kinks every filament at each triangle.
-  return Between(clip(pixel), vec4f(width, life, time, seed), vec3f(strength, abs(width), reflected(at)), at);
+  return Between(clip(pixel), vec4f(width, life, time, seed), vec3f(strength, abs(width), reflected(at)));
 }
 `;
 export const SHEEN = `
@@ -477,9 +447,7 @@ export const SHEEN = `
   let strip = 1. - smoothstep(.014, .136, abs(scatter.b + .47 * swirl.g + .23 * lace.r));
   let sheen = (.045 + .39 * strip + .29 * smoothstep(.23, .69, lacy.r + .49 * lace.a + .58 * scatter.r)) * torn;
   let air = exp(-5. * u * u) * (.14 + .091 * swirl.g + .06 * lacy.b);
-  var room = 1.;
-  if (its.tide.w > .0) { room = afloat(in.ground); }
-  let edge = (1. - smoothstep(.13, .88, abs(x) + .23 * swirl.g)) * in.strength.x * room;
+  let edge = (1. - smoothstep(.13, .88, abs(x) + .23 * swirl.g)) * in.strength.x;
   let tint = in.strength.z;
   let mist = mix(vec3f(.37, .63, .8), vec3f(.83, .79, .71), tint);
   let foamLight = mix(vec3f(.71, .86, .97), vec3f(1., .89, .7), tint);
@@ -491,8 +459,8 @@ export const SHEEN = `
 const BEAD = `
 ${COAST}
 ${REFLECTION}
-struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) shine: vec2f, @location(2) cloud: vec3f, @location(3) ground: vec2f }
-fn hidden() -> Between { return Between(vec4f(0., 0., 0., 1.), vec2f(0.), vec2f(0.), vec3f(0.), vec2f(0.)); }
+struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) shine: vec2f, @location(2) cloud: vec2f, @location(3) ground: vec2f }
+fn hidden() -> Between { return Between(vec4f(0., 0., 0., 1.), vec2f(0.), vec2f(0.), vec2f(0.), vec2f(0.)); }
 fn bead(corner: vec2f, at: vec2f, velocity: vec2f, size: f32, strength: f32, drift: f32) -> Between {
   if (strength < .002) { return hidden(); }
   let direction = normalize(velocity);
@@ -503,8 +471,7 @@ fn bead(corner: vec2f, at: vec2f, velocity: vec2f, size: f32, strength: f32, dri
   let p = corner * 2. - 1.;
   let offset = direction * p.y * streak + vec2f(-direction.y, direction.x) * p.x * width;
   let pixel = frame.pixels * .5 + (at - frame.camera.xy) * frame.scale + offset;
-  let sun = select(1., smoothstep(-247., 408., at.y - its.tide.y - .19 * (at.x - its.tide.x)), its.tide.w > .0);
-  return Between(clip(pixel), p, vec2f(strength * min(1., radius / width), smoothstep(.62, 2.64, radius)), vec3f(drift, sun, reflected(at)), pixel);
+  return Between(clip(pixel), p, vec2f(strength * min(1., radius / width), smoothstep(.62, 2.64, radius)), vec2f(drift, reflected(at)), pixel);
 }
 `;
 export const DROPLETS = `
@@ -525,7 +492,7 @@ export const DROPLETS = `
     let soft = 1. - smoothstep(.0, .94, r);
     let body = clamp(.63 - .83 * r + tone, 0., 1.) * soft;
     let bright = smoothstep(-.12, .54, tone + .31 * offset.y + .26 * swirl.r);
-    let light = .08 + .36 * in.cloud.y + .58 * bright;
+    let light = .44 + .58 * bright;
     let hue = mix(vec3f(.087, .26, .41), vec3f(.913, .974, 1.), light);
     let alpha = body * (.67 + .79 * tone);
     return vec4f(hue, 1.) * alpha * in.shine.x * surface;
@@ -533,8 +500,8 @@ export const DROPLETS = `
   let shape = 1. - smoothstep(.21, 1., dot(in.at, in.at));
   let glint = exp(-6. * dot(in.at + vec2f(.2, .27), in.at + vec2f(.2, .27)));
   let colour = mix(vec3f(.79, .92, 1.), vec3f(.4, .59, .71) + .81 * glint, in.shine.y);
-  let tint = mix(colour * (.74 + .26 * in.cloud.y), vec3f(1., .86, .59) + glint, in.cloud.z);
-  return vec4f(tint, .91) * in.shine.x * shape * (1. + .72 * in.cloud.z) * surface;
+  let tint = mix(colour, vec3f(1., .86, .59) + glint, in.cloud.y);
+  return vec4f(tint, .91) * in.shine.x * shape * (1. + .72 * in.cloud.y) * surface;
 }
 `;
 

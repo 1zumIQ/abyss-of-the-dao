@@ -1,8 +1,6 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
-import type { Keeping, Picture } from '../art/index';
+import type { Keeping } from '../art/index';
 import { TARGETS, type Pipeline, type PlaneName, type RowName, type TargetName } from './pipelines';
-
-type TextureUse = Pick<Picture, 'keeping' | 'mipmaps'>;
 
 /**
  * What the map asks of a graphics API. Everything that decides what a frame shows is written against this and knows no API;
@@ -24,7 +22,12 @@ export type Device = Readonly<{
   /** Whether pictures can be taken and pipelines can draw. What does either is made in the background, so asking never waits. */
   ready(...pipelines: readonly Pipeline[]): boolean;
   /** Takes a picture step by step, each of which leaves a frame room for all else. */
-  texture(source: ImageBitmap | Pixels, use?: TextureUse): Loading;
+  texture(source: ImageBitmap | Pixels, keeping?: Keeping): Loading;
+  /**
+   * Takes a frame of a film at once, no more than so many pixels wide. Its decoder left it on the graphics card, and there it stays:
+   * as a bitmap it would pass through the processor in Safari, which takes longer than the frame shows. No coarser levels are made of it.
+   */
+  frame(source: VideoFrame, width: number): Texture;
   /** Bytes that a pixel takes in each way of keeping it. */
   bytes: Readonly<Record<Keeping, number>>;
   /** Strips of triangles. With `instances` the mesh is drawn once for each of them. */
@@ -52,14 +55,14 @@ export function atOnce<Made>(steps: Generator<undefined, Made, undefined>): Made
   }
 }
 
+/** The size of a frame that is to be no wider than asked for. */
+export function frameSizeOf({ displayWidth, displayHeight }: Pick<VideoFrame, 'displayWidth' | 'displayHeight'>, width: number) {
+  const across = Math.min(width, displayWidth);
+  return [across, Math.round((displayHeight * across) / displayWidth)] as const;
+}
+
 /** Levels down to a single pixel. */
 export const levelsOf = (width: number, height: number) => Math.floor(Math.log2(Math.max(width, height))) + 1;
-
-/** Numerical sheets which only sample level zero need no coarser copies. */
-export function textureLayout({ width, height }: ImageBitmap | Pixels, use?: TextureUse) {
-  const keeping = use?.keeping ?? 'exact';
-  return { width, height, keeping, format: keeping === 'grey' ? 'grey' : 'colour', levels: use?.mipmaps === false ? 1 : levelsOf(width, height) } as const;
-}
 
 /** Rows of a picture that go to the graphics card in one step. */
 export const STRIP = 256;
@@ -73,20 +76,8 @@ export function createPlanes(): Device['planes'] {
   return Object.fromEntries(Object.values(TARGETS).flatMap(({ planes }) => Object.keys(planes).map((plane) => [plane, { release() {} }]))) as Device['planes'];
 }
 
-/** A pass creates its target on first use. An idle map never needs storage for spray. */
-export function createTargets<Target>(make: (name: TargetName) => Target) {
-  const made = new Map<TargetName, Target>();
-  return {
-    get(name: TargetName) {
-      const held = made.get(name);
-      if (held) return held;
-      const target = make(name);
-      made.set(name, target);
-      return target;
-    },
-    values: () => made.values(),
-  };
-}
+/** One of each target. */
+export const createTargets = <Target>(make: (name: TargetName) => Target) => Object.fromEntries((Object.keys(TARGETS) as TargetName[]).map((name) => [name, make(name)])) as Record<TargetName, Target>;
 
 /** The same immutable rows may serve as vertices of one mesh and instances of another.
  * Share their upload on this device without holding onto the CPU copy. */

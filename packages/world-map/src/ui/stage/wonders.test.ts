@@ -11,10 +11,13 @@ import { runMap } from './map';
 /** What the last frame showed, and by what it was painted. */
 let view: View | undefined;
 let moment: Moment | undefined;
+/** Whether the water of the Kun has come. */
+let leaps: boolean | undefined = true;
 vi.mock('../render/graphics', () => ({ openGraphics: ((_canvas, life, begin) => { begin({ software: false } as Device, life); }) satisfies Graphics }));
 vi.mock('../render/painting', () => ({
   createPainting: (): Painting => ({
     resize() {}, prepare() {}, letter() {},
+    get leaps() { return leaps; },
     draw(...painted) {
       [view, moment] = painted;
       return true;
@@ -34,9 +37,9 @@ describe('a wonder', () => {
   const life = { current: createLifetime(liveRunner) };
   let frames: FrameRequestCallback[] = [];
   let now = 0;
-  const play = (count: number) => {
+  const play = (count: number, milliseconds = 80) => {
     for (let frame = 0; frame < count; frame += 1) {
-      now += 80;
+      now += milliseconds;
       const due = frames;
       frames = [];
       for (const each of due) each(now);
@@ -57,9 +60,10 @@ describe('a wonder', () => {
 
   beforeEach(() => {
     life.current = createLifetime(liveRunner);
-    [frames, now, heard.opened, heard.pressed, view, moment] = [[], 0, [], [], undefined, undefined];
+    [frames, now, heard.opened, heard.pressed, view, moment, leaps] = [[], 0, [], [], undefined, undefined, true];
     vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
     vi.stubGlobal('cancelAnimationFrame', () => {});
+    vi.stubGlobal('VideoDecoder', class {});
     vi.spyOn(Math, 'random').mockReturnValue(0.3);
   });
   afterEach(() => {
@@ -89,10 +93,42 @@ describe('a wonder', () => {
     map.press(at(EYE), true);
     play(104);
     expect(view?.east).toBeLessThan(-1750);
-    play(70);
+    play(95);
     expect(view).toEqual(from);
     expect(moment?.awake).toMatchObject({ kun: undefined });
     expect(heard.pressed).toEqual([]);
+  });
+
+  it('leaves the Kun asleep where the browser cannot play its water', () => {
+    vi.stubGlobal('VideoDecoder', undefined);
+    const { map, at } = begin();
+    map.hover(at(EYE));
+    map.press(at(EYE), false);
+    play(3);
+    expect(moment?.pointed).toBeNull();
+    expect(moment?.awake.kun).toBeUndefined();
+  });
+
+  it('lets the Kun sink back where its water cannot be had', () => {
+    leaps = false;
+    const { map, at } = begin();
+    const from = view;
+    map.press(at(EYE), true);
+    play(60);
+    expect(moment?.awake.kun).toBeUndefined();
+    expect(view).toEqual(from);
+  });
+
+  it.each([80, 1000 / 60, 1000 / 144])('keeps the Kun in the deep until its water has come, with a frame every %f milliseconds', (every) => {
+    leaps = undefined;
+    const { map, at } = begin();
+    map.press(at(EYE), true);
+    play(4800 / every, every);
+    const waited = moment?.awake.kun ?? NaN;
+    expect(waited).toBeLessThan(1.1);
+    leaps = true;
+    play(10);
+    expect(moment?.awake.kun).toBeCloseTo(waited + 0.8);
   });
 
   it('does not open a hidden mark through the fin and restores it after the crossing', () => {

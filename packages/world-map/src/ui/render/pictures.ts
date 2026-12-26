@@ -1,5 +1,5 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
-import { TILE_PIXELS, type Picture } from '../art/index';
+import { TILE_PIXELS, type Keeping, type Picture } from '../art/index';
 import { createDecoding } from './decoding';
 import type { Device, Loading, Texture } from './device';
 import type { Moment, Size } from './look';
@@ -38,7 +38,7 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
   let held = 0;
   const loading = new Map<string, Lifetime>();
   const decode = createDecoding(life);
-  const arrived = new Map<string, Readonly<{ bitmap: ImageBitmap; picture: Picture; steps: Loading }>>();
+  const arrived = new Map<string, Readonly<{ bitmap: ImageBitmap; keeping: Keeping; steps: Loading }>>();
   /** When a picture failed to load; it is asked for again later. */
   const failed = new Map<string, number>();
   life.defer(() => { for (const { bitmap } of arrived.values()) bitmap.close(); });
@@ -61,7 +61,7 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
         }
       }
       for (const picture of wanted) {
-        const { key } = picture;
+        const { key, keeping } = picture;
         if (suffices(use(picture, now), picture) || loading.size + arrived.size >= LOADING) continue;
         if (loading.has(key) || arrived.has(key) || now - (failed.get(key) ?? -RETRY_MS) < RETRY_MS) continue;
         const request = life.child();
@@ -70,7 +70,7 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
           loading.delete(key);
           // A tile that cannot load leaves the coarser one in view, and anything else only stands still.
           if (outcome.kind === 'failed') failed.set(key, now);
-          else arrived.set(key, { bitmap: outcome.value, picture, steps: device.texture(outcome.value, picture) });
+          else arrived.set(key, { bitmap: outcome.value, keeping, steps: device.texture(outcome.value, keeping) });
           request.close();
         });
       }
@@ -78,13 +78,13 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
     take({ width, height }, { now, clock }, steps) {
       if (!device.ready()) return false;
       let left = steps;
-      for (const [key, { bitmap, picture, steps: loading }] of arrived) {
+      for (const [key, { bitmap, keeping, steps: loading }] of arrived) {
         let step = loading.next();
         for (left -= 1; !step.done && left > 0; left -= 1) step = loading.next();
         if (!step.done) return false;
         const [before, { width: across, height: down }] = [loaded.get(key), bitmap];
         // A larger one takes the place of the smaller, and nothing comes in anew.
-        const bytes = across * down * device.bytes[picture.keeping] * (picture.mipmaps === false ? 1 : LEVELS);
+        const bytes = across * down * device.bytes[keeping] * LEVELS;
         held += bytes - (before?.bytes ?? 0);
         loaded.set(key, { since: before?.since ?? now, clock: before?.clock ?? clock, texture: step.value, width: across, bytes, used: now });
         before?.texture.release();

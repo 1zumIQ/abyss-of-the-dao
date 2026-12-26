@@ -1,8 +1,6 @@
 import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner } from '@daoyuan/effect-kit/run';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { KUN_PICTURES } from '../art/index';
-import { kunIn } from './contents';
 import type { Answer, Asked } from './decoder';
 import type { Device, Texture } from './device';
 import { createPictures } from './pictures';
@@ -81,23 +79,20 @@ describe('createPictures', () => {
     expect(requests).toEqual(['a']);
   });
 
-  it('keeps the western swell through a flight over the snow even when the canvas runs out of room', async () => {
+  it('keeps what a view asks for but does not show yet, even when the canvas runs out of room', async () => {
     const shelf = pictures();
-    const { body, west } = KUN_PICTURES;
-    const peaks = picture('peaks', 2048);
+    const all = ['coming', 'peaks', 'snow'].map((key) => picture(key, 2048));
+    const [coming, ...shown] = all;
     side = 2048;
-    const wanted = (time: number) => [...kunIn({ pointed: null, awake: { kun: time } })?.wanted ?? [], peaks];
     await vi.waitFor(() => {
-      shelf.want(wanted(6.8), 6800);
+      shelf.want(all, 6800);
       shelf.take(size, moment(6800), 10);
-      expect([body, west, peaks].every(shelf.answered)).toBe(true);
+      expect(all.every(shelf.answered)).toBe(true);
     });
-    // The fish and the peaks fill the cache. The waves will only come into view on landing.
-    shelf.show(body, 8000);
-    shelf.show(peaks, 8000);
-    shelf.want(wanted(8), 8000);
+    for (const each of shown) shelf.show(each, 8000);
+    shelf.want(all, 8000);
     shelf.take(size, moment(8000), 10);
-    expect(shelf.show(west, 9600)?.since).toBe(6800);
+    expect(shelf.show(coming, 9600)?.since).toBe(6800);
   });
 
   it('holds back pictures while the graphics card cannot take them, and asks for no more than a few', async () => {

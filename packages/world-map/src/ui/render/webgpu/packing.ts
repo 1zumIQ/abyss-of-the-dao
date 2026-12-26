@@ -44,7 +44,7 @@ export function createPacking(gpu: GPUDevice, whenMade: WhenMade) {
       const [{ width, height }, { format, bytes, channels }, pipeline] = [plain, table[keeping], pipelines.get(keeping)];
       if (!pipeline) throw new Error('The map took a picture before it could pack one');
       // Channels that stand side by side have to be whole blocks wide.
-      const mipLevelCount = channels > 1 ? Math.min(plain.mipLevelCount, Math.floor(Math.log2(width / BLOCK)) + 1) : plain.mipLevelCount;
+      const mipLevelCount = channels > 1 ? Math.floor(Math.log2(width / BLOCK)) + 1 : plain.mipLevelCount;
       let size = 0;
       const levels = Array.from({ length: mipLevelCount }, (_, mipLevel) => {
         const [own, up] = [width, height].map((side) => Math.ceil(Math.max(side >> mipLevel, 1) / BLOCK));
@@ -58,7 +58,6 @@ export function createPacking(gpu: GPUDevice, whenMade: WhenMade) {
       const layout = pipeline.getBindGroupLayout(0);
       // The finest level is three quarters of the work, so all others go together.
       for (const together of [levels.slice(0, 1), levels.slice(1)]) {
-        if (!together.length) break;
         const encoder = gpu.createCommandEncoder({ label: 'packing' });
         const pass = encoder.beginComputePass({ label: 'packing' });
         pass.setPipeline(pipeline);

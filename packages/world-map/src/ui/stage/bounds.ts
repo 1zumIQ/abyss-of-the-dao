@@ -34,10 +34,12 @@ export function paintedAt([east, north]: Point, seconds: number, scale: number):
 /** CSS pixels across from which a wonder is large enough to be meant. Smaller ones leave a press to the land they lie in. */
 const MEANT_FROM = 160;
 const wonders = Object.keys(WONDERS) as WonderId[];
+/** The Kun leaps in a sea that is a film, so it stays in the deep where a browser cannot decode one frame by frame. */
+const wakes = (id: WonderId) => id !== 'kun' || typeof VideoDecoder !== 'undefined';
 /** The wonder that lies at a spot, at so many CSS pixels per 亿里. */
 export const wonderAt = (spot: Point, scale: number): WonderId | null => wonders.find((id) => {
   const { line, body: [west, , east] } = WONDERS[id];
-  return (east - west) * scale >= MEANT_FROM && depthIn(line, spot) > 0;
+  return (east - west) * scale >= MEANT_FROM && depthIn(line, spot) > 0 && wakes(id);
 }) ?? null;
 
 /** The mortal land around a spot. */
