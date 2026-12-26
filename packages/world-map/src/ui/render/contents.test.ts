@@ -22,6 +22,15 @@ describe('contentsOf', () => {
     expect(contentsOf(far, false)).toMatchObject({ fronts: [], sheets: [] });
   });
 
+  it('needs what a wonder wakes with only where it lives, and no larger than it shows', () => {
+    const wondersIn = (at: readonly [east: number, north: number], scale: number) => contentsOf(lookAt({ east: at[0], north: at[1], scale }, size), false).wonders;
+    expect(wondersIn([east, north], 5)).toEqual([]);
+    const [distant, close] = [0.1, 2].map((scale) => wondersIn([0, -3200], scale));
+    expect(distant.length).toBeGreaterThan(0);
+    expect(close.map(({ key }) => key)).toEqual(distant.map(({ key }) => key));
+    for (const [index, { width = 0 }] of distant.entries()) expect(width).toBeLessThan(close[index].width ?? 0);
+  });
+
   it('loads nothing but the painting of what a flight passes by', () => {
     const contents = contentsOf(near, false);
     expect(contents.windows.length).toBeGreaterThan(0);

@@ -1,5 +1,6 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { under } from '../art/ground';
+import { WONDERS } from '../art/wonders';
 import { chance, clamp, smooth, TURN } from '../math';
 
 /** What moves over the painting, as data. Every layer is drawn from these numbers and the clock alone, so nothing is kept between frames. */
@@ -231,7 +232,12 @@ export type Birds = Readonly<{
   size: number;
 }>;
 
-export type Living = Halo | Dial | Trail | Vein | Fire | Storm | Patch | Procession | Flight | Swarm | Birds;
+/** The fire that sleeps in a wonder, as its map tells it, and wakes with it. */
+export type Remains = Readonly<{ kind: 'remains'; wonder: string }>;
+/** The soul of a wonder. It leaves the body when that wakes, flies its way once and goes back into it. */
+export type Spirit = Readonly<{ kind: 'spirit'; wonder: string }>;
+
+export type Living = Halo | Dial | Trail | Vein | Fire | Storm | Patch | Procession | Flight | Swarm | Birds | Remains | Spirit;
 
 /** A layer comes in between these widths, in pixels of the device. */
 const [UNREAD, READ] = [28, 52];
@@ -420,5 +426,14 @@ export function reachOf(layer: Living): Readonly<{ at: Point; radius: number }> 
     case 'flight': return circle(layer.turns.flat(2).map(([x, y]) => [x, y]));
     case 'motes': return { at: layer.at, radius: layer.radius * 1.25 };
     case 'birds': return { at: layer.at, radius: layer.radius * 1.2 + layer.size * 2 };
+    case 'remains': {
+      const [west, south, east, north] = WONDERS[layer.wonder].ground;
+      return circle([[west, south], [east, north]]);
+    }
+    case 'spirit': {
+      const { way, reach } = WONDERS[layer.wonder].soul;
+      const { at, radius } = circle(way);
+      return { at, radius: radius + reach };
+    }
   }
 }

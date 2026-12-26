@@ -7,7 +7,7 @@ import { createPictures } from './pictures';
 
 const size = { width: 1024, height: 1024, ratio: 1 };
 const picture = (key: string, width?: number) => ({ key, url: `https://map.test/${key}`, keeping: 'exact', width }) as const;
-const moment = (now: number) => ({ now, seconds: 0, clock: now / 1000, pan: [0, 0], pointed: null, chosen: new Set<string>(), moving: false, passing: false, stage: size, signage: { signs: [], grown: 0, mini: false, small: false, told: null } }) as const;
+const moment = (now: number) => ({ now, seconds: 0, clock: now / 1000, pan: [0, 0], pointed: null, woken: new Map<string, number>(), chosen: new Set<string>(), moving: false, passing: false, stage: size, signage: { signs: [], grown: 0, mini: false, small: false, told: null } }) as const;
 
 describe('createPictures', () => {
   const life = { current: createLifetime(liveRunner) };

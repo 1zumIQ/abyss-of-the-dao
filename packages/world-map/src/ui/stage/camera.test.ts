@@ -55,10 +55,10 @@ describe('createCamera', () => {
 
   it('enlarges a painted place further than the wilds', () => {
     expect(levelAt(0, -283)).toBe(7);
-    expect(levelAt(-600, -3300)).toBe(4);
+    expect(levelAt(1200, -4200)).toBe(4);
     const [place, wilds] = [at(1000, 800), at(1000, 800)];
     place.flyTo(CAPITAL, 0);
-    wilds.flyTo([-900, -3600, -300, -3000], 0);
+    wilds.flyTo([900, -4500, 1500, -3900], 0);
     for (const camera of [place, wilds]) camera.zoom(1000, 500, 400, false);
     expect(place.view.scale).toBeGreaterThan(wilds.view.scale * 4);
   });

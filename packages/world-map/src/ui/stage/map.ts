@@ -2,12 +2,13 @@ import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { WANDERER, type Extent, type Point } from '@daoyuan/world-map/atlas';
 import { around, overlap } from '../art/ground';
 import { PAINTED, wandererAt } from '../art/sites';
+import { sinceWoken, WAKING } from '../life/wonders';
 import type { Shares } from '../render/device';
 import { openGraphics } from '../render/graphics';
 import { groundOf, type View } from '../render/look';
 import { createPainting, type Painting } from '../render/painting';
 import type { Lettering } from '../render/signs';
-import { boundsOf, landAt, paintedAt, regionOf } from './bounds';
+import { boundsOf, landAt, paintedAt, regionOf, wonderAt } from './bounds';
 import { createCamera, HEAVEN, REALM_BORDER, sameSize, WORLD, type Mount } from './camera';
 import type { Beginning, Choice, Layout, Orders, Reports } from './contract';
 import type { Size } from './labels';
@@ -93,6 +94,8 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
   let [aimedIn, aimedAt]: [View | null, number] = [null, 0];
   let pointed: string | null = null;
   let open = false;
+  /** What the clock showed when the reader last woke each wonder. */
+  const woken = new Map<string, number>();
   let { people, chosen }: Choice = { people: new Map(), chosen: new Set() };
 
   const pixelsOf = ({ width, height }: Size) => ({ width: Math.max(1, Math.round(width * ratio)), height: Math.max(1, Math.round(height * ratio)), ratio });
@@ -109,24 +112,27 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
   const prepare = () => { painting?.prepare(camera.bound, pixelsOf(camera.boundSize)); };
   const isOpen = (id: string | null) => id !== null && people.has(id) && !chosen.has(id);
 
-  const point = (id: string | null, bySign = false) => {
+  const point = (id: string | null, bySign = false, wonder: string | null = null) => {
     // A still map is seldom painted anew, but it answers at once.
     if (names.point(id)) [settled, drawn] = [false, still ? null : drawn];
     const chooses = isOpen(id);
-    const answers = chooses || (bySign && id !== null && chosen.has(id));
+    const answers = chooses || (bySign && id !== null && chosen.has(id)) || wonder !== null;
     if (answers !== open) {
       open = answers;
       page.onOpen(open);
     }
     // A land has no picture of its own, so only its name answers.
-    pointed = chooses && id !== null && PAINTED.includes(id) ? id : null;
+    pointed = chooses && id !== null && PAINTED.includes(id) ? id : wonder;
   };
-  /** What lies at a point of the stage: a mark or a name, a place in the picture, or the land around it as long as that has a name. */
-  const under = (at: Point, finger = false): Parameters<Reports['onPress']> => {
+  /** What lies at a point of the stage: a mark or a name, a place in the picture, a wonder that can wake there, or the land around it as long as that has a name. */
+  const under = (at: Point, finger = false): Parameters<typeof point> => {
     const sign = names.under(at, finger);
     if (sign !== null) return [sign, true];
     const spot = camera.groundAt(...at);
-    return [paintedAt(spot, clock, camera.view.scale) ?? (names.far ? landAt(spot) : null), false];
+    const place = paintedAt(spot, clock, camera.view.scale);
+    if (place !== null) return [place];
+    const wonder = painting && !still ? wonderAt(spot, camera.view.scale) : null;
+    return wonder === null ? [names.far ? landAt(spot) : null] : [null, false, wonder];
   };
   const aim = (now: number) => {
     const { view } = camera;
@@ -203,7 +209,7 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
       sheet = room;
       painting?.resize(pixelsOf(room), shares);
     }
-    const shown = painting === null || painting?.draw(viewOnSheet(sheet), { now, seconds, clock, pan, pointed, chosen, moving, passing: camera.flying, stage: size, signage }) === true;
+    const shown = painting === null || painting?.draw(viewOnSheet(sheet), { now, seconds, clock, pan, pointed, woken, chosen, moving, passing: camera.flying, stage: size, signage }) === true;
     report(now);
     if (shown && !ready) {
       ready = true;
@@ -277,6 +283,11 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
       mouse = null;
       point(id);
     },
-    press(at, finger) { page.onPress(...under(at, finger)); },
+    press(at, finger) {
+      const [id, bySign = false, wonder = null] = under(at, finger);
+      // A wonder chooses nothing, and is no empty ground that lets go of what is chosen. One that is awake goes on.
+      if (wonder === null) page.onPress(id, bySign);
+      else if (sinceWoken(wonder, clock, woken.get(wonder)) > WAKING.sleeps) woken.set(wonder, clock);
+    },
   };
 }

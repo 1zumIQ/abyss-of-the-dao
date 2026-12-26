@@ -93,7 +93,7 @@ stay consistent through a zoom):
    it was painted, and the model was painted over: straightened by words alone, it came back as a
    flat front view. The repaint was laid back by one scale and one shift and joined like a window.
    Only what changed inside its outline was added to the painting; everything outside stays as it was.
-8. Nothing was painted for the animation. What moves by itself was cut out of the finished painting,
+8. Nothing was painted for the animation, except the souls of the [wonders](#wonders). What moves by itself was cut out of the finished painting,
    exactly along its outline, by a segmentation model that runs locally, and the ground behind it was
    continued from its surroundings: beasts, boats, banners, bells, hanging lamps, floating land. Of the
    wheels of 万法宗 only rim and teeth turn, rebuilt from their own sharpest sector.
@@ -109,12 +109,44 @@ stay consistent through a zoom):
 | --- | --- | --- |
 | 0 to 3 | 0.08 to 0.64 | Everything |
 | 4 | 1.28 | Every land and domain |
-| 5 | 2.56 | 中央神州, and the surroundings of every other place |
-| 6, 7 | 5.12, 10.24 | Every place and immortal seat |
+| 5 | 2.56 | 中央神州, and the surroundings of every other place and of the wonders |
+| 6 | 5.12 | Every place, immortal seat and wonder |
+| 7 | 10.24 | Every place and immortal seat |
 
 The tiles under `src/ui/art/tiles` are cut from the painting itself, never from one another, and
 exist where their level has paint of its own. They decide how far each spot can be enlarged.
 `art.test.ts` checks that every place has its closest level and stands where the atlas puts it.
+
+## Wonders
+
+Of some land the lore says little more than what grows or burns there, and it looked alike from one coast to the other. A **wonder** is a great scene
+painted there that no entry records. The first are the bones of a dragon across 南离火洲. A wonder is there to be found: it has no name, no mark
+and no button, it takes no part in filters or in what is chosen, and nothing on the page speaks of it.
+
+**How one is painted.** It has to look as if it had been there before the map was drawn, so what died long ago is a ruin and never a model of itself:
+
+1. Its form was built as plain geometry and seen as the map is seen, so that its size, its bends and its foreshortening are right.
+2. `gpt-image-2.6-sunburst` drew over that what ages of wind, ash and lava have left of it. This is only the design. It has a grain that the next
+   model would take for a weave and paint as one, so the grain was taken out first.
+3. Dunes were laid over it by hand, and what they cover is gone. Where a stretch still looked regular it was taken away, the old ground came back,
+   and worn pieces from the finished parts were laid there one by one: turned, sunk and with gaps.
+4. `gemini-nano-banana-3` finished it window by window, with a finished part beside it to go by. It leaves everything else where it is to a fifth
+   of a pixel. The windows were laid back and joined like those of a repair, and only what changed was added to the painting.
+5. In the maps lava and mist were held still wherever bone or dune lies now.
+
+**How it lives.** `art/wonders.ts` says where each lies and which way its soul flies, `life/wonders.ts` what it does so many seconds after it woke. It wakes
+by itself about every 75 seconds, and at once when a reader presses it. Then fire runs from the heart through the whole body, and shows for a moment what
+the ages have taken; its soul leaves it, flies one round over the land and goes back into it. The bones themselves never move. Two pictures in
+`art/wonders` serve for that, and are loaded only where the wonder is in view:
+
+- `fire` is a map over its ground: how hot it burns at a spot, how late the fire gets there, and how freely it licks. It is as soft as paint, so
+  it is `packed` like the painting.
+- `soul` is a creature painted in light on black and stretched out straight. `spirit` bends it along its way.
+
+**How it answers.** A wonder shows a hand and glimmers under the pointer, and a press wakes it. It leaves what is chosen as it is. A place in front of it comes
+first, and where the wonder is smaller than 160 pixels the press goes to its land. A map that keeps still shows it as painted and no more.
+
+To add one, paint it, give it an entry in `WONDERS` and its two pictures, and move the name of its land if that stands on it (`LAND_NAMES`).
 
 ## How it is drawn
 
@@ -175,7 +207,7 @@ and it fades out towards ground without a tile of its level. No edge of a tile s
 the line around each place, and `stage/bounds.ts` says in which of them a spot lies. Any other spot stands for its land as
 long as the lands are named, and for nothing once the reader is closer: a click there lets go of the choice.
 So does a click on the mark or name of the chosen place, while one on its picture keeps it.
-`render/spotlight.ts` lets light fall on the place. It only lifts the colours that are there, swells from the mark and thins
+`render/spotlight.ts` lets light fall on the place, or on a [wonder](#wonders). It only lifts the colours that are there, swells from the mark and thins
 out into the ground around. **It has no outline and no edge on purpose**: the lines are not exact, and a place is to stay a
 part of its land.
 

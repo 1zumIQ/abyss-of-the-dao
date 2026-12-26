@@ -68,8 +68,10 @@ export type Moment = Readonly<{
   clock: number;
   /** How far the reader has dragged the scene, in CSS pixels. */
   pan: readonly [x: number, y: number];
-  /** The place or immortal domain that the reader points at and can choose. */
+  /** What the reader points at in the picture: a place or an immortal domain that can be chosen, or a wonder. */
   pointed: string | null;
+  /** What the clock showed when a reader last woke each wonder. */
+  woken: ReadonlyMap<string, number>;
   /** The chosen places, which keep their marks where all others are lights. */
   chosen: ReadonlySet<string>;
   /** The size of the stage in CSS pixels. The canvas may be larger while that is on its way to another size; their south-east corners meet. */

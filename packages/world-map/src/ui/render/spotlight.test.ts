@@ -49,7 +49,7 @@ describe('createSpotlight', () => {
   function paint(spotlight: Spotlight, pointed: string | null, seconds: number) {
     const come: number[] = [];
     const draw = ((call) => { if (call.pipeline === 'spotlight') come.push((call.numbers as { come: number }).come); }) as Draw;
-    const frame: Frame = { look, now: 0, clock: 100, seconds, pan: [0, 0], pointed, chosen: new Set(), moving: false, passing: false, stage: look, signage: { signs: [], grown: 0, mini: false, small: false, told: null } };
+    const frame: Frame = { look, now: 0, clock: 100, seconds, pan: [0, 0], pointed, woken: new Map(), chosen: new Set(), moving: false, passing: false, stage: look, signage: { signs: [], grown: 0, mini: false, small: false, told: null } };
     spotlight.paint(draw, frame);
     return come;
   }

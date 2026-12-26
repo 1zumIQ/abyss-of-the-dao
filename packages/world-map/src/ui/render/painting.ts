@@ -66,8 +66,8 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
 
   const pictures = createPictures(device, life);
   const cutouts = createCutouts(device, { grainMap, blank });
-  const living = createLivingLayers(device, surroundings, LAYERS, still);
   const spotlight = createSpotlight(device, quad, surroundings, still);
+  const living = createLivingLayers(device, surroundings, LAYERS, still, { show: pictures.show, drawn: spotlight.on });
   const signs = createSigns(device, quad, still);
   const preparations = (function* prepare() {
     yield* living.prepare();

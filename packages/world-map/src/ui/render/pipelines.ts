@@ -111,6 +111,8 @@ const PIECE = { vertices: 'corner', instances: 'piece', numbers: { window: 3, op
 /** What every living layer is drawn with, so that nothing has to be bound anew between two of them. */
 const LIVING = { on: 'canvas', blend: 'over', textures: ['grainMap', 'scene', 'air', 'front'] } as const;
 const INK = { hue: 3, amount: 1, second: 3, strength: 1, seed: 1 } as const;
+/** What lives in a wonder reads a picture of its own beside that. */
+const WONDER = { ...LIVING, textures: [...LIVING.textures, 'picture'] } as const;
 /** The middle and half the size of a rectangle in pixels, and the cosine and the sine of its tilt. */
 const PANEL_NUMBERS = { ...INK, area: 4, lean: 2 } as const;
 /** `surge` is how many seconds ago the source of a layer sent out light and how strongly, `level` how bright that is just now over its rest. */
@@ -193,6 +195,9 @@ export const PIPELINES = {
   halo: { ...RIBBON, numbers: { ...RIBBON_NUMBERS, width: 1, phase: 1 } },
   sword: FLYING, furnace: FLYING,
   fire: { ...RIBBON, numbers: RIBBON_NUMBERS },
+  /** `area` is what its map covers, by its north-west corner and its size in pixels. `wave` is the share of the body that the waking fire has run through, `burns` how high it burns there, and `glows` how much of it answers a reader who points at it. */
+  remains: { ...WONDER, vertices: 'corner', numbers: { ...INK, area: 4, wave: 1, burns: 1, glows: 1 } },
+  spirit: { ...WONDER, vertices: 'ribbon', numbers: RIBBON_NUMBERS },
   /** `chase` holds the seconds from one post to the next and how many there are, or 0 for stars. */
   star: { ...LIVING, vertices: 'corner', instances: 'star', numbers: { ...INK, origin: 2, chase: 2 } },
   /** `struck` is how much of the bolt has come down. */

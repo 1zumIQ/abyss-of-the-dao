@@ -1,0 +1,112 @@
+import { createLifetime } from '@daoyuan/effect-kit/lifetime';
+import { liveRunner } from '@daoyuan/effect-kit/run';
+import type { Point } from '@daoyuan/world-map/atlas';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Device, Graphics } from '../render/device';
+import type { Moment, View } from '../render/look';
+import type { Painting } from '../render/painting';
+import type { Reports } from './contract';
+import { runMap } from './map';
+
+/** What the last frame showed, and by what it was painted. */
+let view: View | undefined;
+let moment: Moment | undefined;
+vi.mock('../render/graphics', () => ({ openGraphics: ((_canvas, life, begin) => { begin({ software: false } as Device, life); }) satisfies Graphics }));
+vi.mock('../render/painting', () => ({
+  createPainting: (): Painting => ({
+    resize() {}, prepare() {}, letter() {},
+    draw(...painted) {
+      [view, moment] = painted;
+      return true;
+    },
+  }),
+}));
+
+const FULL = { width: 1440, height: 900 };
+const MINIMAP = { width: 380, height: 240 };
+/** The ribs of the dragon, and open ground of its land. */
+const RIBS: Point = [-10, -3240];
+const LAVA: Point = [-900, -3900];
+
+describe('a wonder', () => {
+  const life = { current: createLifetime(liveRunner) };
+  let frames: FrameRequestCallback[] = [];
+  let now = 0;
+  const play = (count: number) => {
+    for (let frame = 0; frame < count; frame += 1) {
+      now += 80;
+      const due = frames;
+      frames = [];
+      for (const each of due) each(now);
+    }
+  };
+  const heard = { opened: [] as boolean[], pressed: [] as Parameters<Reports['onPress']>[] };
+
+  /** Opens a map on the mortal world, and tells where on the stage it shows a spot. */
+  function begin(size = FULL, still = false) {
+    const page: Reports = { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); } };
+    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still }, page, life.current);
+    map.arrange({ size, overlays: { mini: size === MINIMAP, tools: [], tale: null }, labels: new Map(), course: null });
+    map.heed({ people: new Map([['nanli', 1]]), chosen: new Set() });
+    play(6);
+    const { east: middle, north: height, scale } = view ?? { east: NaN, north: NaN, scale: NaN };
+    return { map, at: ([east, north]: Point): Point => [size.width / 2 + (east - middle) * scale, size.height / 2 - (north - height) * scale] };
+  }
+
+  beforeEach(() => {
+    life.current = createLifetime(liveRunner);
+    [frames, now, heard.opened, heard.pressed, view, moment] = [[], 0, [], [], undefined, undefined];
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    vi.spyOn(Math, 'random').mockReturnValue(0.3);
+  });
+  afterEach(() => {
+    life.current.close();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('answers the mouse and wakes when it is pressed, and chooses nothing', () => {
+    const { map, at } = begin();
+    map.hover(at(RIBS));
+    play(3);
+    expect(moment?.pointed).toBe('dragon');
+    expect(heard.opened).toEqual([true]);
+    map.press(at(RIBS), false);
+    play(1);
+    expect((moment?.clock ?? 0) - (moment?.woken.get('dragon') ?? 0)).toBeLessThan(0.2);
+    expect(heard.pressed).toEqual([]);
+  });
+
+  it('goes on when it is pressed while it is awake', () => {
+    const { map, at } = begin();
+    map.press(at(RIBS), false);
+    play(20);
+    const first = moment?.woken.get('dragon');
+    map.press(at(RIBS), false);
+    play(1);
+    expect(moment?.woken.get('dragon')).toBe(first);
+  });
+
+  it('leaves the ground beside it to its land', () => {
+    const { map, at } = begin();
+    map.press(at(LAVA), false);
+    expect(heard.pressed).toEqual([['nanli', false]]);
+  });
+
+  it('leaves a press to its land where it is too small to be meant', () => {
+    const { map, at } = begin(MINIMAP);
+    map.press(at(RIBS), false);
+    play(1);
+    expect(heard.pressed).toEqual([['nanli', false]]);
+    expect(moment?.woken.size).toBe(0);
+  });
+
+  it('is a part of the painting and no more where the reader wants nothing to move', () => {
+    const { map, at } = begin(FULL, true);
+    map.press(at(RIBS), false);
+    play(3);
+    expect(heard.pressed).toEqual([['nanli', false]]);
+    expect(moment?.woken.size).toBe(0);
+  });
+});

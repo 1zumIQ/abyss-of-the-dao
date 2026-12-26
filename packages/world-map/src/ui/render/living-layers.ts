@@ -1,17 +1,21 @@
 import type { Point } from '@daoyuan/world-map/atlas';
+import { WONDER_PICTURES } from '../art/index';
+import { WONDERS } from '../art/wonders';
 import { weatherAt } from '../life/atmosphere';
 import { carrierOf } from '../life/isles';
 import {
   flownBy, gaugeOf, lengthOf, lies, milesOf, presence, processionOf, reachOf, samplesOf, surgeAt, turnsAt,
-  type Birds, type Dial, type Fire, type Flight, type Halo, type Hue, type Living, type Motes, type Patch, type Path, type Procession, type Sample, type Storm, type Surge, type Swarm, type Trail, type Vein,
+  type Birds, type Dial, type Fire, type Flight, type Halo, type Hue, type Living, type Motes, type Patch, type Path, type Procession, type Remains, type Sample, type Spirit, type Storm, type Surge, type Swarm, type Trail, type Vein,
 } from '../life/living';
 import { boltOf, chargeAt, flare, strikesAt, type Strike } from '../life/storm';
+import { fireAt, sinceWoken, soulOf, sparksOf } from '../life/wonders';
 import { chance, clamp, smooth, TURN } from '../math';
 import { DIAL_RINGS, JET_SPREAD, JOINTS, PLUME_FOOT, SHAPES, STREAK } from './contract';
 import type { Device, Mesh, Texture } from './device';
 import { latest, touches, type Frame, type Look } from './look';
 import { gridOf, joined, QUAD } from './meshes';
-import type { Numbers, Pipeline } from './pipelines';
+import type { Pictures } from './pictures';
+import type { Numbers, Pipeline, Reads } from './pipelines';
 import type { Draw } from './recorder';
 import { airOf, curtainOf, forkedOf, linesOf, ribbonOf } from './ribbons';
 
@@ -56,6 +60,8 @@ const [METEOR_BEAT, METEOR_LIFE] = [9, 0.8];
 const STILL: ReadonlySet<string> = new Set(['halo', 'trail', 'birds', 'flame', 'plume', 'column', 'ripples', 'twinkle']);
 /** Turns a minute of the light on the inmost ring of a dial. */
 const LIGHT_TURN = 8.5;
+/** The light of what a wonder wakes with, and at every how many joints of its soul a lamp hangs that lights the land. */
+const [FLAMES, LAMPS_EVERY]: readonly [Ink, number] = [{ hue: [1, 0.52, 0.18] }, 14];
 /** A patch that goes at its own pace and has no source that sends out light. */
 const CALM = { speed: 1, surge: [-1, 0], level: 0 } as const;
 
@@ -96,16 +102,16 @@ export function createLivingLayers(device: Device, textures: Readonly<{
   air: Texture;
   /** What stands before the mist, to the pixel. */
   front: Texture;
-}>, living: readonly Living[], still: boolean): LivingLayers {
+}>, living: readonly Living[], still: boolean, { show, drawn }: Pick<Pictures, 'show'> & Readonly<{ /** How far the light on something that a reader points at has come, from 0 to 1. */ drawn(id: string): number }>): LivingLayers {
   const seeds = { row: 'seed', data: Float32Array.from({ length: SEEDS * 4 }, (_, index) => chance(index, 1)) } as const;
   const corners = device.mesh({ row: 'corner', data: QUAD });
   const motes = { spark: device.mesh({ row: 'corner', data: QUAD }, seeds), sheet: device.mesh({ row: 'corner', data: gridOf(4, 6) }, seeds) };
   /** A band and a bolt that are another at every moment. */
   const [streak, bolt] = [device.mesh({ row: 'ribbon' }), device.mesh({ row: 'stroke' })];
 
-  const put = <Name extends Inked>({ draw, amount }: Brush, pipeline: Name, mesh: Mesh, { hue, second = hue, strength = 1, seed = 0 }: Ink, own: Own<Name>, more?: Readonly<{ stream?: Float32Array; count?: number }>) => {
+  const put = <Name extends Inked>({ draw, amount }: Brush, pipeline: Name, mesh: Mesh, { hue, second = hue, strength = 1, seed = 0 }: Ink, own: Own<Name>, { picture, ...more }: Readonly<{ stream?: Float32Array; count?: number; picture?: Texture }> = {}) => {
     // TypeScript cannot tell that the two parts make up the whole again.
-    draw({ pipeline, mesh, textures, numbers: { hue, second, amount, strength, seed, ...own } as unknown as Numbers<Name>, ...more });
+    draw({ pipeline, mesh, textures: { ...textures, picture } as unknown as Readonly<Record<Reads<Name>, Texture>>, numbers: { hue, second, amount, strength, seed, ...own } as unknown as Numbers<Name>, ...more });
   };
   const panel = <Name extends Panel>(brush: Brush, pipeline: Name, ink: Ink, [x, y]: Point, halfWidth: number, halfHeight: number, own: Omit<Own<Name>, 'area' | 'lean'>, tilt = 0) => {
     put(brush, pipeline, corners, ink, { area: [x, y, halfWidth, halfHeight], lean: [Math.cos(tilt), Math.sin(tilt)], ...own } as unknown as Own<Name>);
@@ -315,6 +321,37 @@ export function createLivingLayers(device: Device, textures: Readonly<{
     put(brush, 'bird', motes.spark, { hue }, { around: [...brush.on(at), radius * scale], squash, turn: (clock / minutes / 60) % 1, way: minutes < 0 ? -1 : 1, size: Math.max(9 * ratio, size * scale) }, { count });
   };
 
+  function remainsPainter({ wonder }: Remains): Painter {
+    const [west, south, east, north] = WONDERS[wonder].ground;
+    const picture = WONDER_PICTURES.find(({ id }) => id === wonder)?.fire;
+    return (brush) => {
+      const { look: { scale }, now, clock, woken } = brush.frame;
+      const fire = picture && show(picture, now);
+      if (!fire) return;
+      const dimmed = { ...brush, amount: brush.amount * smooth((now - fire.since) / 900) };
+      put(dimmed, 'remains', corners, FLAMES, { area: [...brush.on([west, north]), (east - west) * scale, (south - north) * scale], ...fireAt(sinceWoken(wonder, clock, woken.get(wonder))), glows: smooth(drawn(wonder)) }, { picture: fire.texture });
+    };
+  }
+
+  function spiritPainter({ wonder }: Spirit, index: number): Painter {
+    const { soul } = WONDERS[wonder];
+    const picture = WONDER_PICTURES.find(({ id }) => id === wonder)?.soul;
+    const [flying, sparking] = [soulOf(soul), sparksOf(soul)];
+    return (brush) => {
+      const { look: { scale }, now, clock, woken } = brush.frame;
+      const since = sinceWoken(wonder, clock, woken.get(wonder));
+      for (const { swarm, glow } of sparking(since)) paintMotes({ ...brush, amount: brush.amount * glow }, swarm, brush.on(swarm.at), swarm.radius * scale, index);
+      const [body, light] = [flying(since), picture && show(picture, now)];
+      if (body.length === 0 || !light) return;
+      // It lights the land under it.
+      for (const { x, y, front } of body.filter((_, joint) => joint % LAMPS_EVERY === 0)) {
+        panel({ ...brush, amount: brush.amount * front }, 'cast', FLAMES, brush.on([x, y - soul.reach * 0.5]), soul.reach * 2 * scale, soul.reach * 1.5 * scale, { ...CALM, speed: 2, level: 0.5 });
+      }
+      const [{ x, y }] = body;
+      put(brush, 'spirit', streak, FLAMES, { origin: brush.on([x, y]), reach: soul.reach * scale }, { stream: ribbonOf(body, [x, y]), picture: light.texture });
+    };
+  }
+
   function painterOf(layer: Living, index: number): Painter {
     switch (layer.kind) {
       case 'halo': return haloPainter(layer);
@@ -328,6 +365,8 @@ export function createLivingLayers(device: Device, textures: Readonly<{
       case 'flight': return flightPainter(layer);
       case 'motes': return swarmPainter(layer, index);
       case 'birds': return birdPainter(layer);
+      case 'remains': return remainsPainter(layer);
+      case 'spirit': return spiritPainter(layer, index);
     }
   }
 

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { DISTANCES, LANDS, PLACES, WANDERER } from '@daoyuan/world-map/atlas';
 import { PLACE_MOTES } from '../life/atmosphere';
-import { FINEST_LEVEL, MOTION_WINDOWS, SCROLL, TILE_UNITS, tileAt, tilesOver, unhidden, WHOLE_LEVEL } from './index';
+import { holds } from './ground';
+import { FINEST_LEVEL, MOTION_WINDOWS, SCROLL, TILE_UNITS, tileAt, tilesOver, unhidden, WHOLE_LEVEL, WONDER_PICTURES } from './index';
 import { PRECINCTS } from './precincts';
 import { depthIn, SITES, wandererAt } from './sites';
+import { WONDERS } from './wonders';
 
 const [WEST, SOUTH, EAST, NORTH] = SCROLL;
 /** 天机阁 has no place of its own; the scene draws it wherever it drifts. */
@@ -72,6 +74,20 @@ describe('the painting', () => {
         for (const spot of other.line) expect(depthIn(line, spot), `${other.id} in ${id}`).toBeLessThan(LOOSE);
       }
     }
+  });
+
+  it.each(Object.entries(WONDERS))('paints the wonder %s closely, clear of every place, with all that it wakes with', (id, { line, ground, soul: { way } }) => {
+    for (const spot of line) {
+      expect(holds(ground, spot), `${id} at ${spot.join()}`).toBe(true);
+      for (const [place, precinct] of Object.entries(PRECINCTS)) expect(depthIn(precinct, spot), `${id} in ${place}`).toBeLessThan(0);
+    }
+    // Its soul comes out of it and goes back into it, there where it is painted as closely as it can be seen.
+    for (const [east, north] of [way[0], way[way.length - 1]]) {
+      expect(depthIn(line, [east, north])).toBeGreaterThan(0);
+      expect(tileAt(FINEST_LEVEL - 1, east, north)).toBeDefined();
+    }
+    const pictures = WONDER_PICTURES.find((each) => each.id === id);
+    for (const { key, url } of [pictures?.fire, pictures?.soul].flatMap((picture) => picture ?? [])) expect(url, key).toBeDefined();
   });
 
   it('stands each place where the lore puts it, unless it is above, below or unrecorded', () => {
