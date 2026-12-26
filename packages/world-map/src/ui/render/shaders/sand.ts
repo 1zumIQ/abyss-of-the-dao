@@ -82,7 +82,7 @@ fn blown(c_: vec3f, way: vec2f, much: f32, pace: f32) -> vec3f {
   let around = textureSampleLevel(scene, clamped, at, 5.).rgb;
   // From afar all of it goes with the wind, and one noise is enough.
   var torn = 0.;
-  if (known < .99) { torn = smoothstep(.30, .80, grainOver(ground, vec2f(.23, 1.), 130., vec2f(-.37 * wind, 0.) * frame.time).g); }
+  if (known < .99) { torn = smoothstep(.30, .80, noiseAt(frame.level, ground, vec2f(.23, 1.), 130., vec2f(-.37 * wind, 0.) * frame.time).g); }
   if (known > .01) { torn = mix(torn, smoothstep(-.20, .30, combed(way, vec2f(560., 130.), 210.)) * (1. + .9 * combed(way, vec2f(260., 34.), 290.)), known); }
   return mix(c, 1. - (1. - around) * (1. - around * .9), smoke * (.07 + .58 * torn));
 }

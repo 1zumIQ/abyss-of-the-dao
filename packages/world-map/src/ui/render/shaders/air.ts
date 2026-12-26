@@ -129,13 +129,13 @@ fn rolling() -> vec3f {
   let brighter = dot(fresh - old, LUMA);
   return mix(old, fresh, smoothstep(-.15, .15, abs(a) - .5 + .34 * clamp(slope * 4., -1., 1.) * brighter / (abs(brighter) + .05)));
 }
-/** Noise drawn out along the wind and streaming with it: 'size' pixels of detail to a repeat, 'way' repeats a second in the view of a whole place, faster close up and slower from afar. */
+/** Fronts drawn out along the wind and streaming with it, as broad on screen at every zoom: 'size' CSS pixels to a repeat, 'way' repeats a second in the view of a whole place, faster close up and slower from afar. */
 fn stream(spot: vec2f, size: f32, way: vec2f) -> vec4f {
   // The finer octave keeps nearly the pace of the coarser one, so that together they are seen to go one way.
-  let n = floor(frame.patternLevel); let k = patternScale(size);
+  let n = floor(frame.level); let k = repeatsAt(n, size);
   let run = vec2f(way.x * wind, way.y) * frame.time * exp2((n - 5.) * .5) / sqrt(frame.ratio);
-  let fine = log2(256. / (size * frame.detail)) + fract(frame.patternLevel);
-  return mix(textureSampleLevel(grainMap, tiled, spot * k - run, fine), textureSampleLevel(grainMap, tiled, spot * k * 2. - run * 1.4142, fine), fract(frame.patternLevel));
+  let fine = log2(256. / (size * frame.ratio)) + fract(frame.level);
+  return mix(textureSampleLevel(grainMap, tiled, spot * k - run, fine), textureSampleLevel(grainMap, tiled, spot * k * 2. - run * 1.4142, fine), fract(frame.level));
 }
 /** Where the five colours of 五色谷 rise and which way each drifts: 五行灵气升腾交织成笼罩整片山谷的浩瀚五色灵瘴. */
 const SPRINGS = array(vec4f(2665., -640., .97, -.24), vec4f(2790., -612., -.94, -.34), vec4f(2815., -690., -.99, -.12), vec4f(2630., -728., 1., .06), vec4f(2850., -740., -.98, .18));
@@ -211,7 +211,7 @@ fn wallOfHeaven(c_: vec3f) -> vec3f {
   let turn = frame.time * .085 + dot(ground, vec2f(.0004, .0003)); let a = fract(turn); let share = abs(1. - 2. * a);
   let back = -flow * (a - .5); let on = -flow * (fract(a + .5) - .5);
   c = mix(c, mix(paint(back), paint(on), share), wall * within(back) * within(on));
-  let light = grain(vec2f(atan2(out_.y, out_.x) * far * .42, far), 420., vec2f(-.045, .003) * frame.time).r - .5;
+  let light = noiseAt(frame.level, vec2f(atan2(out_.y, out_.x) * far * .42, far), vec2f(1.), 420., vec2f(-.045, .003) * frame.time).r - .5;
   // Only the painted currents carry it. The night between them stays clear.
   return c * (1. + light * wall * (1. - pit) * 1.1 * smoothstep(.08, .34, dot(c, LUMA)));
 }

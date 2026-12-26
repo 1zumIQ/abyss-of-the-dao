@@ -236,12 +236,24 @@ fn surfaceAt(p_: vec2f, apart: f32) -> Surface {
   let calm_ = vec2f((b.y - .5) * 1.1, (over - b.x) * 4.6); let windy = vec2f((a.y - .5) * .45 + (b.y - .5) * .9, (up - a.x) * 5.2 + (over - b.x) * 2.6);
   return Surface(mix(calm_, windy, gust), gust, smoothstep(.44, .76, breeze.a * .7 + swell.b * .3), swell);
 }
-/** The two levels of the surface are flatter together than one alone, which is made up for. */
+/**
+ * The surface at a spot. Its strokes shrink with the ground, and from afar one would see how they repeat. So there they are left only in the
+ * heart of a gust, and farther out none is, while gusts and glades stay as broad as the view.
+ */
 fn surface(p: vec2f) -> Surface {
+  let out_ = frame.patternLevel - frame.level; let close = smoothstep(1.9, .7, out_);
+  var far = Surface(vec2f(0.), 0., 0., vec4f(.5)); var stroked = 1.;
+  if (close < 1.) {
+    let breeze = noiseAt(frame.level, ground, vec2f(.62, 1.35), 1250., vec2f(-.014, .009) * frame.time);
+    far.gust = smoothstep(.49, .70, breeze.r); far.glade = smoothstep(.44, .76, breeze.a);
+    stroked = max(close, smoothstep(.70, .90, breeze.r)) * smoothstep(2.9, 1.9, out_);
+  }
+  if (stroked <= 0.) { return far; }
+  // The two levels are flatter together than one alone, which is made up for.
   let part = fract(frame.patternLevel); let whole = 1. / length(vec2f(part, 1. - part));
   let apart = exp2(-part) / frame.detail;
   let a = surfaceAt(p, apart); let b = surfaceAt(p * 2., apart * 2.);
-  return Surface(mix(a.lean, b.lean, part) * whole, mix(a.gust, b.gust, part), mix(a.glade, b.glade, part), .5 + (mix(a.swell, b.swell, part) - .5) * whole);
+  return Surface(mix(a.lean, b.lean, part) * whole * stroked, mix(far.gust, mix(a.gust, b.gust, part), close), mix(far.glade, mix(a.glade, b.glade, part), close), .5 + (mix(a.swell, b.swell, part) - .5) * whole * close);
 }
 
 /**
