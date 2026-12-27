@@ -29,12 +29,12 @@ export type Orders = Readonly<{
   zoom(factor: number, about?: Point, eased?: boolean): void;
   /** Zooms at once to a nearness between 0 and 1. */
   approach(nearness: number): void;
-  /** Where the mouse rests on the stage, or nothing while it does not do the pointing. What lies there is pointed at, even as the picture moves under it. */
-  hover(at: Point | null): void;
+  /** Where the pointer rests as the picture moves under it. A finger can disturb the market without pointing at a place. */
+  hover(at: Point | null, finger?: boolean): void;
   /** Points at a location that the reader has come to in another way, or lets go of what was pointed at. The mouse does not point until it moves again. */
   point(id: string | null): void;
-  /** Asks what a press on the picture means. A finger needs more room than the mouse. */
-  press(at: Point, finger: boolean): void;
+  /** The map decides whether a second click belongs to the picture or zooms. A finger needs more room than the mouse. */
+  press(at: Point, finger: boolean, clicks?: number): void;
 }>;
 
 /** Where the button of a location belongs while the map rests: on its mark or its land's name, with the middle of its name so far beside. */

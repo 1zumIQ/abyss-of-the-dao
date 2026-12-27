@@ -1,7 +1,11 @@
 import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner, runPromise } from '@daoyuan/effect-kit/run';
 import type { Land } from '../../src/ui/art/deer';
+import { MARKET } from '../../src/ui/art/market';
+import { REFLECTIONS } from '../../src/ui/art/moons';
+import { FINEST_LEVEL, scaleOf } from '../../src/ui/art/scroll';
 import { WONDERS, type WonderId } from '../../src/ui/art/wonders';
+import { FIRST_MOON } from '../../src/ui/life/moons';
 import { COURSES, shotAt } from '../../src/ui/life/wonders';
 import type { Moment, View } from '../../src/ui/render/look';
 import { createPainting, type Painting } from '../../src/ui/render/painting';
@@ -9,8 +13,10 @@ import { openWebgl } from '../../src/ui/render/webgl/device';
 import { openWebgpu } from '../../src/ui/render/webgpu/device';
 import { requestGpu } from '../../src/ui/render/webgpu/request';
 
-/** A stage and the wonder that is pressed on it, on the land as the deer left it. Without a view the camera goes with the wonder. */
-export type Setting = Readonly<{ wonder: WonderId; land: Land; width: number; height: number; ratio: number; webgl: boolean; view?: View }>;
+/** With no press the camera stays at the given view. Otherwise it can follow the wonder. */
+export type Setting = Readonly<{ land: Land; width: number; height: number; ratio: number; webgl: boolean }> & (
+  Readonly<{ wonder: WonderId | 'market'; view?: View }> | Readonly<{ wonder: 'map'; view: View }>
+);
 /** A frame that was played: when it was shown, and in milliseconds how long after the last one and how long it took. */
 export type Played = Readonly<{ since: number; after: number; took: number; waits: boolean }>;
 declare global {
@@ -65,24 +71,35 @@ let since = -1;
 /** The page's own time goes with the scene's clock, so that all that fades and eases does so at its pace. */
 let ahead = 0;
 
-function viewAt({ wonder, land, width, height, view }: Setting): View {
+const pressable = (wonder: Setting['wonder']): wonder is WonderId => Object.hasOwn(WONDERS, wonder);
+
+function viewAt(stage: Setting): View {
+  if (stage.wonder === 'map') return stage.view;
+  const { wonder, land, width, height, ratio, view } = stage;
   if (view) return view;
-  const [west, south, east, north] = (shotAt(COURSES[wonder], Math.max(0, since), land, width / height) ?? WONDERS[wonder]).bounds;
-  return { east: (west + east) / 2, north: (south + north) / 2, scale: Math.min(width / (east - west), height / (north - south)) };
+  const [west, south, east, north] = wonder === 'market' ? MARKET : (shotAt(COURSES[wonder], Math.max(0, since), land, width / height) ?? WONDERS[wonder]).bounds;
+  const scale = Math.min(width / (east - west), height / (north - south));
+  return { east: (west + east) / 2, north: (south + north) / 2, scale: wonder === 'market' ? Math.min(scale, scaleOf(FINEST_LEVEL) / ratio) : scale };
 }
 
 /** Paints what there is just now. Before the press the pointer is on the wonder. */
 function paint(seconds: number, now: number) {
   if (!setting || !painting) throw new Error('Nothing is open yet');
   const { wonder, land, width, height } = setting;
+  const ambient = wonder === 'map';
   return painting.draw(viewAt(setting), {
-    now, seconds, clock: PRESSED + since, pan: [0, 0], pointed: since < 0 ? wonder : null, awake: since < 0 ? {} : { [wonder]: since }, unnamed: false, land, chosen: new Set(),
+    now, seconds, clock: PRESSED + (ambient ? Math.max(0, since) : since), pan: [0, 0],
+    pointed: pressable(wonder) && since < 0 ? wonder : null, awake: !pressable(wonder) || since < 0 ? {} : { [wonder]: since }, unnamed: false, land, chosen: new Set(),
+    // For the lake, show the last stroke and the leap it brings.
+    lake: wonder === 'moons' ? { count: REFLECTIONS.length - 1, struck: 0 } : FIRST_MOON,
+    // At the market the hand approaches at zero and moves away a second later.
+    unwatched: wonder === 'market' && since >= 0 ? Math.max(0, since - 1) : Infinity,
     stage: { width, height }, moving: false, passing: false,
     signage: { signs: [], grown: -1, mini: false, small: false, told: null },
   } satisfies Moment);
 }
 /** Whether what the wonder takes has not come yet. */
-const isLate = () => waits() || (setting !== undefined && since >= 0 && painting?.pace(setting.wonder) !== 'goes');
+const isLate = () => waits() || (setting !== undefined && pressable(setting.wonder) && since >= 0 && painting?.pace(setting.wonder) !== 'goes');
 
 /** Opens a setting, settled a moment before the wonder is pressed, with the pointer on it. */
 async function open(wanted: Setting) {
@@ -156,7 +173,8 @@ async function play(from: number, to: number) {
     const late = isLate();
     if (!late || played.length === 0) since += (now - last) / 1000;
     const before = performance.now();
-    paint(Math.max(.001, (now - last) / 1000), now + passed);
+    ahead = now + passed;
+    paint(Math.max(.001, (now - last) / 1000), ahead);
     played.push({ since, after: now - last, took: performance.now() - before, waits: late });
     last = now;
   }

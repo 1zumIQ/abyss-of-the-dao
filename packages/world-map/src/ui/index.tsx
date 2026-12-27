@@ -162,24 +162,27 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
     const { mark, land } = (target as Element).closest<HTMLElement>('[data-mark], [data-land]')?.dataset ?? {};
     return mark ?? land ?? null;
   };
-  /** The mouse points, for as long as it drags nothing; a finger does not. */
+  /** A finger can cover the hollow while held down, but only a free mouse points at names. */
   const follow = ({ clientX, clientY, pointerType, buttons, currentTarget }: PointerEvent) => {
     finger.current = pointerType === 'touch';
-    scene.current?.hover(finger.current || buttons !== 0 ? null : pointOn(currentTarget, clientX, clientY));
+    const here = finger.current ? buttons !== 0 : buttons === 0;
+    scene.current?.hover(here ? pointOn(currentTarget, clientX, clientY) : null, finger.current);
   };
   const click = (event: MouseEvent) => {
     const id = namedBy(event.target);
     // A key presses the button itself; a pointer presses what the map shows under it.
     if (event.detail === 0 && id !== null) choose(id);
-    else if (event.detail <= 1) scene.current?.press(pointOn(event.currentTarget, event.clientX, event.clientY), finger.current);
+    else if (id === null || event.detail <= 1) scene.current?.press(pointOn(event.currentTarget, event.clientX, event.clientY), finger.current, event.detail);
   };
 
   const state = (id: string) => ({ 'aria-pressed': selected.has(id), 'aria-disabled': !people.has(id) && !selected.has(id) });
   return (
     <>
       <div ref={stage} className="c-world-map__stage" role="group" tabIndex={0} aria-label={t('mapHelp')}
+        onPointerDown={(event) => { if (event.pointerType === 'touch') follow(event); }}
         onPointerMove={follow}
         onPointerUp={follow}
+        onPointerCancel={() => { scene.current?.hover(null); }}
         onPointerLeave={() => { scene.current?.point(null); }}
         onFocus={({ target }) => { if (target.matches(':focus-visible')) scene.current?.point(namedBy(target)); }}
         onBlur={() => { scene.current?.point(null); }}

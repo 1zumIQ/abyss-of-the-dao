@@ -1,0 +1,66 @@
+import { around, overlap } from '../art/ground';
+import { CRESTS, MONK, MONK_SHEET } from '../art/monk';
+import { MONK_PICTURES } from '../art/pictures';
+import { monkAt, sweptAt } from '../life/monk';
+import { chance, smooth } from '../math';
+import { fitted } from './contents';
+import type { Mesh } from './device';
+import { areaOf, latest, type Look } from './look';
+import { QUAD } from './meshes';
+import type { Palette, WonderPainter } from './painter';
+import { paintOpacity } from './pictures';
+
+const { width, height, scale, foot } = MONK_SHEET;
+const PAVING = around([...MONK.feet, 16]);
+const [FIGURE, STONE] = [1.6, 6];
+const CLOSE = { pictures: Object.values(MONK_PICTURES), waits: true } as const;
+
+/** The same drawings show him at work and looking up. Only the close shot needs the sheet at its full size. */
+export function createMonk({ mesh, quad, rectangle, show, surroundings }: Palette): WonderPainter {
+  const visible = latest((look: Look) => {
+    const { ground, scale: pixels, view } = look;
+    const monk = view.scale > FIGURE && overlap(ground, PAVING) ? fitted(MONK_PICTURES.monk, pixels, 2) : undefined;
+    const gate = pixels > STONE && overlap(ground, MONK.gate) ? fitted(MONK_PICTURES.gate, pixels) : undefined;
+    return { monk, gate, pictures: [monk, gate].filter((picture) => picture !== undefined) };
+  });
+  let [near, stirred] = [false, -Infinity];
+  let leaves: Mesh | undefined;
+  let ridges: Mesh | undefined;
+  return {
+    draws: ['monk', 'gate', 'leaves', 'drifts'],
+    asleep: (look) => visible(look).pictures,
+    needs: ({ awake }) => (awake.monk === undefined ? undefined : CLOSE),
+    ground(draw, { look, now }) {
+      const { gate } = visible(look);
+      const stone = gate && show(gate, now);
+      if (!stone) return;
+      const opacity = paintOpacity(now - stone.since) * smooth((look.scale - STONE) / 8);
+      draw({ pipeline: 'gate', mesh: rectangle, textures: { picture: stone.texture }, numbers: { area: areaOf(look, MONK.gate), opacity } });
+    },
+    paint(draw, { look, now, clock, pointed, awake: { monk: since } }) {
+      // The leaves finish their flight even when the pointer has already left.
+      if (pointed === 'monk' && !near && clock - stirred > 2) stirred = clock;
+      near = pointed === 'monk';
+      if (since !== undefined) {
+        const sweep = sweptAt(since) * smooth((2.6 - look.view.scale) / 1.6);
+        if (sweep > 0) {
+          ridges ??= mesh({ row: 'corner', data: QUAD }, { row: 'crest', data: Float32Array.from(CRESTS.flat()) });
+          draw({ pipeline: 'drifts', mesh: ridges, numbers: { since, sweep }, textures: surroundings });
+        }
+      }
+      const { monk } = visible(look);
+      const shown = monk && show(monk, now);
+      if (!shown) return;
+      const [x, y] = look.on(MONK.feet);
+      const size = look.scale / scale;
+      const area = [x - size * foot[0], y + size * foot[1], width * size, -height * size];
+      const opacity = paintOpacity(now - shown.since) * smooth((look.view.scale - FIGURE) / .85);
+      const pose = monkAt(clock, since);
+      leaves ??= mesh({ row: 'corner', data: QUAD }, { row: 'seed', data: Float32Array.from({ length: 78 * 4 }, (_, i) => chance(i, 79)) });
+      const numbers = { origin: [x, y], pose, gaze: Math.min(4, clock - stirred), since: since ?? -1, opacity };
+      draw({ pipeline: 'leaves', mesh: leaves, numbers: { ...numbers, shade: 1 }, textures: {} });
+      draw({ pipeline: 'monk', mesh: quad, numbers: { area, pose, opacity }, textures: { picture: shown.texture } });
+      draw({ pipeline: 'leaves', mesh: leaves, numbers: { ...numbers, shade: 0 }, textures: {} });
+    },
+  };
+}

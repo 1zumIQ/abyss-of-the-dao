@@ -1,9 +1,13 @@
+import { ALCHEMY } from './alchemy';
 import { CITY, CITY_SHEET } from './city';
 import { LANDS, LANDS_SIZE, STANDING_SCALE, STANDS_ON } from './deer';
 import { DRAGON, EMBERS_SHEET, FIRES, GLOW_WIDTH, sheetOf } from './dragon';
 import { FILMS, type FilmId } from './films';
 import type { Keeping, Picture } from './index';
 import { KUN, KUN_DEEP, KUN_SHEET } from './kun';
+import { LAMPS, LIGHT_SPAN } from './market';
+import { MONK, MONK_SHEET } from './monk';
+import { CARP_LENGTH, CARP_SHEET } from './moons';
 
 /** What the wonders show and wake with, loaded apart from the painting. */
 const files = import.meta.glob<string>('./wonders/*.{avif,webp}', { eager: true, import: 'default', query: '?url&no-inline' });
@@ -12,6 +16,19 @@ const pictureOf = (name: string, keeping: Keeping, kind = 'avif'): Picture => ({
 export type Sized = Picture & Readonly<{ width: number; units: number }>;
 const across = (name: string, keeping: Keeping, width: number, units: number): Sized => ({ ...pictureOf(name, keeping), width, units });
 const wideOf = ([west, , east]: readonly number[]) => east - west;
+
+export const ALCHEMY_PICTURES = {
+  house: across('alchemy-house', 'exact', ALCHEMY.resting, wideOf(ALCHEMY.body)),
+  close: pictureOf('alchemy-close', 'exact'), action: pictureOf('alchemy', 'exact'),
+} as const;
+
+/** The scales and translucent fins of the carp on a single sheet. */
+export const CARP = across('moons-carp', 'exact', CARP_SHEET.width, CARP_LENGTH * CARP_SHEET.width / CARP_SHEET.flank[2]);
+
+/** Four cells across on each sheet. A porter takes at most ten 亿里 of the path. */
+export const MARKET_PICTURES = {
+  lamps: across('market-lamps', 'exact', 768, LAMPS.length * LIGHT_SPAN), porters: across('market-porters', 'exact', 512, 4 * 10),
+} as const;
 
 /** The light in the eyes and in the bones of the dragon, and the fires that were worked out for both. */
 export const DRAGON_PICTURES = {
@@ -36,6 +53,11 @@ export const CITY_PICTURES = {
   ruins: across('city-ruins', 'exact', CITY_SHEET.width, wideOf(CITY.body)), time: pictureOf('city-time', 'exact'), city: pictureOf('city', 'exact'),
 } as const satisfies Readonly<Record<string, Picture>>;
 
+const strip = MONK_SHEET.columns * MONK_SHEET.width;
+export const MONK_PICTURES = {
+  monk: across('monk', 'exact', strip, strip / MONK_SHEET.scale), gate: across('monk-gate', 'packed', 1536, wideOf(MONK.gate)),
+} as const;
+
 export const VEIN_PICTURES = {
   hint: pictureOf('veins-hint', 'apart'),
   /** Red holds the broken seams, green the scattered light and blue the time along each ridge. */
@@ -43,6 +65,8 @@ export const VEIN_PICTURES = {
   /** The nine rock faces nearest the gates, cut out of the middle half of the same ground. */
   stone: pictureOf('veins-stone', 'exact'),
 } as const satisfies Readonly<Record<string, Picture>>;
+
+export const WEB_PICTURES = { leg: pictureOf('web-leg', 'exact') } as const;
 
 /** A file of a film, and how large its sheets are. */
 export type Print = Readonly<{ url: string; codec: string; width: number; height: number }>;

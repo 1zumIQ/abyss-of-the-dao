@@ -5,7 +5,8 @@
  *     pnpm exec tsx packages/world-map/testing/stage/stage.ts film WONDER FROM TO       a film of this stretch, with ffmpeg
  *     pnpm exec tsx packages/world-map/testing/stage/stage.ts play WONDER FROM TO       plays it and tells how smoothly
  *
- * WONDER is a name in `WONDERS`, such as kun, and all seconds count from the press. More words change the stage: `1440x900x2`
+ * WONDER is a name in `WONDERS`, such as kun. Seconds count from the press. Use `map` with `at=` for a view without a press.
+ * At `market` a hand approaches at zero and moves away a second later. More words change the stage: `1440x900x2`
  * for its size in CSS pixels and how many pixels of the screen make one, `webgl` for the other graphics API, `changed` for
  * the land as the deer has left it, `at=EAST,NORTH,SCALE` for a camera that stands still, and for `play` also `safari` for
  * Safari's own engine. Everything goes to .daoyuan/world-map/stage.
@@ -27,8 +28,10 @@ const [width = 1440, height = 900, ratio = 2] = numbersIn(SIZE);
 const [east, north, scale] = numbersIn(PLACE);
 const odd = words.find((word) => ![SECOND, SIZE, PLACE, /^(webgl|safari|changed)$/].some((pattern) => pattern.test(word)));
 if (odd !== undefined) throw new Error(`There is nothing like ${odd}: a size is written as 1440x900x2 and a place as at=846,-3470,2.4`);
-if (!['look', 'film', 'play'].includes(task) || !(wonder in WONDERS) || seconds.length < (task === 'look' ? 1 : 2)) {
-  throw new Error(`It takes look, film or play, then ${Object.keys(WONDERS).join(' or ')}, then seconds after the press, two of them for a stretch`);
+if (wonder === 'map' && scale === undefined) throw new Error('A map without a press needs a view, such as at=-332,-2145,16.5');
+const scenes = [...Object.keys(WONDERS), 'market', 'map'];
+if (!['look', 'film', 'play'].includes(task) || !scenes.includes(wonder) || seconds.length < (task === 'look' ? 1 : 2)) {
+  throw new Error(`It takes look, film or play, then ${scenes.join(' or ')}, then seconds, two of them for a stretch`);
 }
 const setting = {
   wonder, land: words.includes('changed') ? 'changed' : 'untouched', width, height, ratio, webgl: words.includes('webgl'), ...(scale === undefined ? {} : { view: { east, north, scale } }),

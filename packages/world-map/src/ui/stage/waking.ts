@@ -1,6 +1,7 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import type { Land } from '../art/deer';
 import { WONDER_IDS, type WonderId } from '../art/wonders';
+import { FIRST_MOON, MOON_TIME, ninth } from '../life/moons';
 import { COURSES, joltOf, shotAt, type WonderTimes } from '../life/wonders';
 import type { Pace } from '../render/films';
 import type { Camera } from './camera';
@@ -14,7 +15,9 @@ const ANSWERS_AFTER = 0.5;
  */
 export function createWaking(camera: Camera, left: Land, onChanged: () => void) {
   let land = left;
+  let lake = FIRST_MOON;
   let awake: WonderTimes = {};
+  let webOrigin: Point | undefined;
   /** The one that the camera goes with, from where it set out, where it comes back to, and for how many seconds it has stood still. */
   let watched: (Readonly<{ id: WonderId }> & ReturnType<Camera['lend']> & { stood: number }) | undefined;
   /** What has not begun does not begin any more. */
@@ -22,6 +25,8 @@ export function createWaking(camera: Camera, left: Land, onChanged: () => void) 
 
   return {
     get awake() { return awake; },
+    get webOrigin() { return webOrigin; },
+    get lake() { return lake; },
     /** How the land over the deer lies, or did when that was woken. */
     get land() { return land; },
     /** Whether the camera goes with one of them. */
@@ -36,8 +41,10 @@ export function createWaking(camera: Camera, left: Land, onChanged: () => void) 
       return [east + aside, north + up];
     }, [0, 0]),
     /** Wakes one. One that is awake goes on. Tells whether the camera goes with it. */
-    press(id: WonderId): boolean {
+    press(id: WonderId, spot: Point, moon = 0): boolean {
       if (awake[id] !== undefined) return false;
+      if (id === 'moons') lake = { count: lake.count, struck: moon };
+      if (id === 'web') webOrigin = spot;
       if (COURSES[id].shot) {
         drop();
         watched = { id, ...camera.lend(), stood: 0 };
@@ -67,7 +74,9 @@ export function createWaking(camera: Camera, left: Land, onChanged: () => void) 
           }
         }
         if (changes && land === 'untouched' && since === 0 && then > 0) onChanged();
-        if (pace !== 'ends' && then < lasts(land)) next[id] = then;
+        const until = id === 'moons' && !ninth(lake) ? MOON_TIME.calm : lasts(land);
+        if (pace !== 'ends' && then < until) next[id] = then;
+        else if (id === 'moons' && pace !== 'ends') lake = ninth(lake) ? FIRST_MOON : { count: lake.count + 1, struck: 0 };
         else if (changes && since > 0) land = 'changed';
       }
       awake = next;

@@ -1,0 +1,94 @@
+# The Codex image tool painted the originals. It did not report a model version.
+# The views in before/ predate the inset. Rebuilding the sheets needs only the three paintings.
+[shared]
+
+[house]
+by = "gpt"
+size = "1536x1024"
+shows = ["before/terrace", "before/valley"]
+prompt = '''
+Use case: precise-object-edit. Make one landscape 3:2 high-resolution close tile of a hand-painted Chinese xianxia
+world map for an animation. The FIRST image is the exact layout to reconstruct with crisp brushwork, as if zoomed in
+to reveal the original details beneath that blur. The SECOND image is ONLY a style guide from the larger map, in
+particular the dark blue roof tile ridges, weathered wood with warm bronze touches, warm amber lit doorways against
+muted blue-green mist, soft directional sunlight from the upper left, moss green pines, silvery grey crags and small
+calligraphic strokes in that map. No chains, towers or bridges in this close tile.
+
+Keep the entire first image framing, landmarks and camera, a slightly elevated three-quarter oblique painted map
+view with no sky, a deep valley filled with softly receding blue-green mist. In the middle of the first image
+slightly to right, keep the same small isolated SINGLE STOREY Daoist alchemy cottage on its stone terrace, lightly
+enlarge and fully resolve it in exquisite detail. Its complete silhouette, including the chimney, should occupy
+x=39% to 68% and y=28% to 65% of the canvas. Entire single blue-grey tiled hip roof with gracefully curved eaves and
+upswept corners, tiny worn gilded bronze end caps and fine patina along edges; on the RIGHT slope near the top, a
+distinct short cylindrical open aged copper stovepipe chimney with ringed rim visible against the pale valley
+behind, NO smoke yet. Front faces lower left, right wall in shadow. Accurately painted exposed dark wooden beams,
+warm amber latticed windows, ONE open central doorway on the front with the golden glow and dark bronze round
+alchemy cauldron inside. Just two shallow steps down onto open pale flagstones in front, enough empty walking space
+directly out the door toward lower left. A few herb baskets and earthenware jars by the wall, a medicinal herb
+drying rack to the far left, low stone retaining wall along cliff edges, weathered pine and a few sprigs of soft
+apricot blossom off to one side. Preserve placement of the narrow path through trees, pine silhouette on far right,
+crags and foreground rocks. Background simpler and hazier than the cottage, dark strokes for near objects. Carefully
+integrate grounded details and cast shadows. Match the old and delicate, elegant Chinese digital guohua fantasy
+painting of the second image. Preserve restraint, atmosphere, and tonal range. No new buildings, people, smoke, fire
+outside, particles, characters, writing, signage, UI, frames, borders or watermarks. No horizon. No 3D render, no
+outlines like cartoons, no tilt-shift blur on the house.
+'''
+
+# Keep the whole painting. The sheet layout tells sheets.py which part lies behind the roof.
+[rafters]
+by = "gpt"
+size = "1536x1024"
+shows = ["house"]
+prompt = '''
+Precise object removal for a game animation background plate. Preserve pixel positions, angle, lighting, colors and
+ALL of this illustration. Change ONLY the tiled roof of the little hut and its metal chimney: remove the ENTIRE blue
+tiled roof with its chimney and all the bronze finials and ornaments to expose the tops of the timber walls and the
+landscape behind where it was. Leave a ROOFLESS, open-topped, undamaged single-storey hut standing in its exact same
+position. We look down at a very shallow angle into its top. What shows above the existing front eave beam at
+mid-height of the image is a dark shadowed open rectangular loft with a few plain horizontal timber rafters over the
+hollow, a little bit of orange light glinting up between them from the fire below. No new roof of any kind. Behind
+it is the same blue-green valley mist and pine branches. KEEP unchanged the walls of the hut, the copper cauldron
+inside the golden door, windows, steps, surrounding props, stone terrace, mossy cliffs, trees and all details of
+this exact painting in the exact original positions. No movement, no zoom, no new objects, no smoke, no people or
+debris, no writing. 1536 by 1024 landscape.
+'''
+
+# The accepted transparent drawing is 1254 pixels on each side.
+[disciple]
+by = "gpt"
+size = "auto"
+transparent = true
+shows = []
+prompt = '''
+Use case: stylized-concept. Original game animation sprite atlas, 16 distinct, beautifully hand painted tiny
+full-body poses of ONE AND THE SAME unlucky young adult Chinese male alchemist's apprentice (age about 22), on
+TRANSPARENT alpha background. A rigorously even 4 columns x 4 rows layout in a square image. Every cell has a single
+isolated figure with feet, sleeves, hands and hair entirely inside, even invisible gutters. No scenery, props,
+effects, floor, shadow, frames, borders, dividers, text or numbers. Keep silhouette and proportions consistent. A
+slightly elevated, three-quarter viewpoint looking down at a little person on a Chinese mountain village map.
+Refined and charming Chinese historical fantasy illustration in painterly gouache with a few dry ink outlines, tight
+crisp shape design. Exaggerate confused guilty poses just a little. Head moderately large (about 1:4 height), black
+hair tied high in a messy dark topknot with short vermilion headband and two tufts sticking up, ENTIRE FACE coated
+in charcoal-black soot as if after an alchemical explosion, wide bright eyes and a small startled open mouth in the
+blackened face. Ivory off-white Daoist cross collar work robe with loose sleeves, muted jade green trim and jade
+under-robe tails, thin red-brown sash, dark leggings, white socks and black traditional cloth shoes. Soot smears on
+sleeves. Soft sunlight from upper left. Cool ambient shadows on the folds. Readable gestures. Hand painted
+miniatures; not pixel art, no vector cartoon outlines, no solid color blocks, no comic panels.
+
+First row (four different successive poses of a fast RUNNING cycle facing diagonally towards the viewer and to
+screen LEFT, swinging arms, feet and robe tails moving). 1 long left leg forward right arm bent forward, 2 weight on
+left foot right knee passes, 3 long right leg forward left arm bent forward, 4 weight on right foot other knee
+passes.
+
+Second row (panic and look BOTH ways). 1 screeches to a halt leaning back, 2 hunches forward hands raised near chest
+looking sharply to screen LEFT, 3 facing straight to viewer startled, 4 hunches hands close to chest looking sharply
+to screen RIGHT. Both feet stay close together.
+
+Third row (back to viewer and slightly towards screen RIGHT, approaching an invisible low eave). 1 stepping away
+from viewer to the right, 2 furtively crouch, 3 stand on tiptoe reaching UP with BOTH arms over head, 4 straighten
+and push with both palms stretched high up and right. Hands empty.
+
+Fourth row (facing away from viewer). 1 slight squat with both arms held high, 2 pulls elbows down to shoulders, 3
+peeks guiltily over the left shoulder, 4 hurries away from viewer on tiptoe towards screen right, other leg forward
+from first stride. No objects. Keep all 16 separated, similar size, no cropping.
+'''

@@ -40,6 +40,7 @@ describe('wonderAt', () => {
     ['the little lake over the eye of the deer', 4843, 1101, 'deer', null],
     ['its chin in the sea', 5480, 1640, null, 'deer'],
     ['the ribs of the dragon', -10, -3240, 'dragon', 'dragon'],
+    ['the sag in the long western strand of the web', 3790, -1406, 'web', 'web'],
     ['the eye of the Kun offshore', 2213, 3983, 'kun', 'kun'],
     ['the forest far from all', 3000, 0, null, null],
   ])('finds %s where the land lies so', (_, east, north, untouched, changed) => {

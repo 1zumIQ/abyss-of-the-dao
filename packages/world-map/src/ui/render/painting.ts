@@ -7,6 +7,7 @@ import { around, holds } from '../art/ground';
 import { WANDERER_SIZE, wandererAt, wandererWidth } from '../art/sites';
 import type { WonderId } from '../art/wonders';
 import { LAYERS } from '../life/atmosphere';
+import { sweptAt } from '../life/monk';
 import { strikesAt } from '../life/storm';
 import { smooth } from '../math';
 import { MOST_COVERS, WINDOW_EDGE } from './contract';
@@ -18,9 +19,11 @@ import type { Pace } from './films';
 import type { Lettering } from './lettering';
 import { createLivingLayers } from './living-layers';
 import { latest, lookAt, rectangleOf, touches, type Frame, type Look, type Moment, type Size, type View } from './look';
+import { createMarket } from './market';
 import { QUAD, WHOLE } from './meshes';
 import { noise } from './noise';
 import { createPictures, paintOpacity } from './pictures';
+import { createPractice } from './practice';
 import { createRecorder, type Draw } from './recorder';
 import { beaconsIn, boatsIn, flashesIn, placesIn } from './scene-lights';
 import { createSigns } from './signs';
@@ -85,7 +88,9 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   const pictures = createPictures(device, life);
   const cutouts = createCutouts(device, { grainMap, blank });
   const spotlight = createSpotlight(device, quad, surroundings, still);
-  const living = createLivingLayers(device, surroundings, LAYERS, still);
+  const living = createLivingLayers(device, surroundings, LAYERS, still, pictures.show);
+  const practice = still ? undefined : createPractice(device, surroundings);
+  const market = createMarket(device, pictures.show, still);
   const wonders = createWonders(device, life, { quad, rectangle, surroundings, blank, show: pictures.show }, pictures, still);
   const signs = createSigns(device, quad, still);
   const preparations = (function* prepare() {
@@ -220,7 +225,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
     pace: wonders.pace,
     prepare(view, on) {
       const ahead = lookAt(view, on);
-      prepared = [...picturesIn(contentsOf(ahead, still, land)), ...wonders.asleep(ahead)];
+      prepared = [...picturesIn(contentsOf(ahead, still, land)), ...living.pictures(ahead), ...wonders.asleep(ahead)];
     },
     draw(view, moment) {
       if (device.lost) return false;
@@ -237,8 +242,9 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       const wanderer = wandererIn(frame);
       wanted.length = 0;
       wanted.push(...wonders.needs(frame), ...ALWAYS, ...tiles);
+      market.ask(frame, wanted);
       // What moves in a view that a flight only passes would be gone before it has come in.
-      if (!moment.passing) wanted.push(...wonders.asleep(look), ...windows, ...fronts, ...contents.sheets);
+      if (!moment.passing) wanted.push(...wonders.asleep(look), ...windows, ...fronts, ...contents.sheets, ...living.pictures(look));
       if (wanderer) wanted.push(wanderer.picture);
       if (prepared.length) wanted.push(...prepared);
       pictures.want(wanted, now);
@@ -266,13 +272,16 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
         pass('mist', { moves: (draw) => { draw({ pipeline: 'haze', mesh: whole, numbers: {}, textures: seen }); } });
         pass('canvas', { moves: (draw) => {
           const strikes = still ? [] : strikesAt(clock);
-          draw({ pipeline: 'scene', mesh: whole, numbers: { ...litBy(frame.look), ...flashesIn(frame.look, strikes), ...wonders.moves(frame), rush: still ? 0 : rushing(frame) }, textures: seen });
+          const sweep = sweptAt(frame.awake.monk);
+          draw({ pipeline: 'scene', mesh: whole, numbers: { ...litBy(frame.look), ...flashesIn(frame.look, strikes), ...wonders.moves(frame), sweep, rush: still ? 0 : rushing(frame) }, textures: seen });
           // What shines by itself does so in the light as well, and is not made to shine brighter.
           spotlight.paint(draw, frame);
           living.paint(draw, frame, strikes);
+          practice?.(draw, frame, laid);
+          market.paint(draw, frame);
           wonders.paint(draw, frame);
           if (wanderer) paintWanderer(draw, frame, wanderer);
-          living.weather(draw, frame, wonders.headwind);
+          living.weather(draw, frame, wonders.headwind, sweep);
           paintBeacons(draw, frame);
         } });
         pass('signs', { moves: (draw) => {

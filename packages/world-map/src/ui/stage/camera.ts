@@ -309,7 +309,8 @@ export function createCamera(ratio: number, landNow: () => Land) {
       } else if (zooming) {
         const { scale, about } = zooming;
         zoomTo(view.scale * (scale / view.scale) ** (1 - Math.exp(-seconds * 11)), about);
-        if (Math.abs(Math.log(scale / view.scale)) < 0.002 || view.scale >= nearest(view)) zooming = null;
+        // A wonder can have come closer than the painting usually allows. The limit only stops a zoom in.
+        if (Math.abs(Math.log(scale / view.scale)) < 0.002 || (scale > view.scale && view.scale >= nearest(view))) zooming = null;
       } else if (Math.hypot(glide.x, glide.y) > 4) {
         shift(glide.x * seconds, glide.y * seconds);
         const slowed = Math.exp(-seconds * 4.2);

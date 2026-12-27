@@ -4,9 +4,14 @@ import type { Point } from '@daoyuan/world-map/atlas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSurroundings } from '../../../testing/map';
 import { EYES } from '../art/deer';
+import { HOLLOW } from '../art/market';
+import { REFLECTIONS } from '../art/moons';
+import { CARP, MARKET_PICTURES } from '../art/pictures';
+import { MOON_TIME } from '../life/moons';
 import { contentsOf, picturesIn } from '../render/contents';
 import type { Graphics } from '../render/device';
 import { lookAt, type Moment, type View } from '../render/look';
+import { lengthOf } from '../render/pipelines';
 import { runMap } from './map';
 
 let surroundings: ReturnType<typeof createSurroundings>;
@@ -48,6 +53,10 @@ describe('a map as a whole', () => {
     return [STAGE.width / 2 + (east - view.east) * view.scale, STAGE.height / 2 - (north - view.north) * view.scale];
   };
   const awake = () => last?.moment.awake ?? {};
+  /** Each light and each traveller that reached the graphics card is a square on the canvas. */
+  const market = () => surroundings.painted?.passes.flatMap(({ moves }) => moves).reduce((count, { pipeline, stream }) => (
+    pipeline === 'market' && stream ? count + stream.length / lengthOf('market') : count
+  ), 0);
 
   beforeEach(() => {
     life.current = createLifetime(liveRunner);
@@ -58,6 +67,74 @@ describe('a map as a whole', () => {
     life.current.close();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('paints one more moon per calm, then the carp takes eight and leaves the first where it was', async () => {
+    const map = await begin();
+    map.visit('qingyinhu');
+    await pass(4);
+    const counts: number[] = [];
+    let first: number[] | undefined;
+    let lastMoon: number[] | undefined;
+    vi.spyOn(surroundings.device, 'submit').mockImplementation(({ passes, streams }) => {
+      const light = passes.find(({ on }) => on === 'canvas')?.moves.find(({ pipeline }) => pipeline === 'moon')?.stream;
+      if (!light) return;
+      const count = light.length / lengthOf('moon');
+      if (count !== counts.at(-1)) counts.push(count);
+      if (count === 1) {
+        lastMoon = [...streams.subarray(light.from, light.from + 2)];
+        first ??= lastMoon;
+      }
+    });
+    const touch = () => map.press(at(REFLECTIONS[0].at), true);
+    for (let i = 0; i < 7; i++) {
+      touch();
+      await pass(MOON_TIME.calm + .1);
+    }
+    expect(surroundings.asked).not.toContain(CARP.url);
+    touch();
+    await pass(MOON_TIME.leap);
+    expect(surroundings.asked).toContain(CARP.url);
+    expect(counts).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    touch();
+    await pass(MOON_TIME.end - MOON_TIME.leap + .2);
+    expect(counts.slice(9)).toEqual([8, 7, 6, 5, 4, 3, 2, 1]);
+    expect(lastMoon).toEqual(first);
+    touch();
+    await pass(MOON_TIME.calm + .1);
+    expect(counts.at(-1)).toBe(2);
+  });
+
+  it('puts out all four lights at a touch of the mouse, even halfway through lighting them again', async () => {
+    const map = await begin();
+    expect(surroundings.asked).not.toContain(MARKET_PICTURES.lamps.url);
+    map.zoom(45, at(HOLLOW), false);
+    await pass(.8);
+    expect(market()).toBe(4);
+    map.hover(at(HOLLOW));
+    await pass(.05);
+    expect(market()).toBe(0);
+    map.hover(null);
+    await pass(1.4);
+    expect(market()).toBe(2);
+    map.hover(at(HOLLOW));
+    await pass(4);
+    expect(market()).toBe(0);
+    expect(surroundings.asked).not.toContain(MARKET_PICTURES.porters.url);
+  });
+
+  it('lets a tap send the porters into hiding until the lights have been back for a while', async () => {
+    const map = await begin();
+    map.zoom(45, at(HOLLOW), false);
+    await pass(5);
+    expect(market()).toBeGreaterThan(4);
+    map.press(at(HOLLOW), true);
+    await pass(.05);
+    expect(market()).toBe(0);
+    await pass(2.6);
+    expect(market()).toBe(4);
+    await pass(2);
+    expect(market()).toBeGreaterThan(4);
   });
 
   it('wakes the deer once all that it takes has come', async () => {

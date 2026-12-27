@@ -1,10 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import type { Land } from '../art/deer';
 import { overlap } from '../art/ground';
+import { PINS, webSpot } from '../art/web';
 import { WONDER_IDS, WONDERS, type WonderId } from '../art/wonders';
+import { ALCHEMY_TIME, discipleAt, roofAt } from './alchemy';
+import { weave } from './web';
 import { COURSES, shotAt } from './wonders';
 
+it('keeps the disciple indoors for two seconds after the blast and straightens the roof before he returns', () => {
+  const { burst, inside } = ALCHEMY_TIME;
+  expect(discipleAt(burst + 1.99)).toBeUndefined();
+  expect(discipleAt(burst + 2.01)).toBeDefined();
+  expect(roofAt(burst + 2)).not.toEqual(roofAt(0));
+  expect(roofAt(inside)).toEqual(roofAt(0));
+});
+
 const SHOWN = WONDER_IDS.filter((id) => COURSES[id].shot).flatMap((id) => (COURSES[id].changes ? ['untouched', 'changed'] as const : ['untouched'] as const).map((land): [WonderId, Land] => [id, land]));
+
+it('carries the tremor between the crag and the eastern trees along the silk in either direction', () => {
+  const { travel } = weave();
+  const [west, east] = [PINS[0], PINS[4]];
+  const fromWest = travel(webSpot(...west));
+  const fromEast = travel(webSpot(...east));
+  expect([fromWest[0], fromEast[4]]).toEqual([0, 0]);
+  expect(fromWest[4]).toBeGreaterThan(Math.hypot(east[0] - west[0], east[1] - west[1]));
+  expect(fromEast[0]).toBeCloseTo(fromWest[4]);
+});
 
 describe('what the camera shows of a wonder', () => {
   it.each(SHOWN)('begins and ends in the view of the reader for the %s from the %s land', (id, land) => {

@@ -72,10 +72,6 @@ export function listenToGestures(stage: HTMLElement, map: Pick<Orders, 'pan' | '
     const step = clamp(-event.deltaY * lineHeight * (event.ctrlKey ? 0.011 : 0.0021), -0.9, 0.9);
     map.zoom(Math.exp(step), pointOn(stage, event.clientX, event.clientY), !event.ctrlKey);
   }, { passive: false });
-  life.listen<MouseEvent>(stage, 'dblclick', (event) => {
-    if ((event.target as Element).closest('button')) return;
-    map.zoom(2, pointOn(stage, event.clientX, event.clientY));
-  });
   life.listen<KeyboardEvent>(stage, 'keydown', (event) => {
     if (event.target !== stage) return;
     const [move, factor] = [MOVES[event.key], ZOOMS[event.key]];

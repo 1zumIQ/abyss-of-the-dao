@@ -1,6 +1,8 @@
 import { MOST_SWELLS } from '../art/deer';
 import { SPINE } from '../life/kun';
 import type { Patch } from '../life/living';
+import { CARP_JOINTS } from '../life/moons';
+import { WEB_ROWS } from '../life/web';
 import { DIAL_RINGS, JOINTS, MOST_COVERS, MOST_EFFECTS, MOST_FLASHES, MOST_RESTING } from './contract';
 
 /**
@@ -45,20 +47,36 @@ export const ROWS = {
   course: [4, 3],
   /** The ends of a street, its bend, starting distance and pace, then the traveller, height and gait. */
   street: [4, 4, 3],
-  /** Which surface of the Kun a grid carries, in painting order. */
+  /** Where sand lifts from a dune and the length and height of the veil it makes. */
+  crest: [4],
+  /** The rectangle of a light or a porter, its column and row, how much shows and how warm it is. */
+  market: [4, 4],
+  /** Feet on the bank, size and opacity, then row and fractional step on the sheet. */
+  ghost: [4, 2],
+  /** Which surface of a fish a grid carries, in painting order. */
   fin: [1],
+  /** A moon's middle and radius in pixels, how much shows, how broken it is, how far it has risen, when the fish takes it and the handles of its arc. */
+  moon: [4, 3, 4],
+  /** A bead of water shed by the carp: position, velocity, release time and size. */
+  bead: [4, 2],
   /** Joint, pose, point on the skin, then release time, speed and signed width of a ribbon of water. */
   runoff: [4, 4, 4, 4],
   /** Where a ribbon lies and which way it runs, then what its shader reads along it. */
   ribbon: [4, 4],
+  /** Two knots of the web, the bow between them, weight and seed, then their indices in the table of travel distances. */
+  thread: [4, 4, 2],
   /** Where a bolt lies and the way across it, then its side, how much of the bolt has struck before here, and its width beside the main channel. */
   stroke: [4, 3],
+  /** Ends of one brush stroke, radii, bend and softness, then colour and opacity. */
+  brush: [4, 4, 4],
   /** Where fire on an edge of bone is from its origin, in 亿里, and which spot of its picture is there; then how late it catches, how near its end is, and how many 亿里 the picture is wide. */
   flame: [4, 3],
   /** Where a seed is shaken off, when, and how large it is, then four chance numbers. */
   pollen: [4, 4],
   /** Where a star is, its width, and a number of its own. */
   star: [4],
+  /** Offset from the cliff, tilt and time of contact. */
+  footprint: [4],
   /** Where a place is in pixels, the size of its star and its breath, and its colour. */
   beacon: [4, 3],
   /** Four chance numbers from which the whole flight of a mote follows. */
@@ -146,10 +164,12 @@ const RUNNING_NUMBERS = { ...RIBBON_NUMBERS, width: 1, phase: 1, gap: 1, tail: 1
 /** Something that flies: its length in pixels where it is now, and its way on the screen. */
 const FLYING = { ...RIBBON, numbers: { ...RIBBON_NUMBERS, blade: 1, way: 2 } } as const;
 /** `time` is the swarm's own, `around` its middle and radius in pixels, where a radius of 0 is the whole screen, `size` a mote's width in canvas pixels and `drawn` the seconds of its way that it draws out. */
-const MOTES = { ...LIVING, vertices: 'corner', instances: 'seed', numbers: { ...INK, around: 3, time: 1, pan: 2, speed: 2, size: 1, sway: 1, spin: 1, solid: 1, soft: 1, drawn: 1, shape: 1 } } as const;
+const MOTES = { ...LIVING, vertices: 'corner', instances: 'seed', numbers: { ...INK, around: 3, time: 1, pan: 2, speed: 2, size: 1, sway: 1, spin: 1, solid: 1, soft: 1, drawn: 1, shape: 1, sweep: 1 } } as const;
 
 /** What belongs to the leap of the Kun, by the time since the press. */
 const SHED = { on: 'signs', blend: 'over', textures: ['grainMap', 'sea'], numbers: { since: 1 } } as const;
+/** Both a moon and its thread of light reach the same lip, by its position in pixels and the direction the fish faces. */
+const MOON = { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'moon', textures: ['grainMap'], numbers: { lip: 4 } } as const;
 
 /** What can rest on a target, and takes the areas through which it is drawn for its instances. */
 const RESTING = { ...PICTURE, instances: 'area' } as const;
@@ -181,6 +201,8 @@ const PAINTED = {
       resting: { rows: MOST_RESTING },
       /** How fast the camera zooms, from 0 to 1. */
       rush: 1,
+      /** How much the broom under 须弥山 has turned the sand of the western desert. */
+      sweep: 1,
       /** The land over the deer: its middle and its half axes in 亿里, then how far that rises with its breath, how much fuller the streams in it run, and how far the wind has fallen silent there. */
       sleeper: 4, breath: 3,
       /** Where the ground swells before the deer breaks through it: the middle and the reach of each swelling in 亿里, and how far all of them are lifted. */
@@ -232,8 +254,31 @@ const PAINTED = {
   bird: { ...LIVING, vertices: 'corner', instances: 'seed', numbers: { ...INK, around: 3, squash: 1, turn: 1, way: 1, size: 1 } },
 } as const satisfies Readonly<Record<string, Layout> & Record<Exclude<Patch['look'], 'twinkle'>, Layout>>;
 
-/** How the wonders are drawn, one after the other. */
-const WONDROUS = {
+/** The drops follow the same curves as the strands, down to the tremor of each knot. */
+const RAIN = { on: 'canvas', blend: 'over', vertices: 'corner', numbers: { area: 4, since: 1, bank: 1, damp: 1, amount: 1 } } as const;
+const THREAD = { ...RAIN, textures: ['grainMap'], instances: 'thread', numbers: { ...RAIN.numbers, lengths: { rows: WEB_ROWS } } } as const;
+
+/** Close views and wonders. These are first compiled when the reader can see them. */
+const ON_DEMAND = {
+  practice: { ...LIVING, vertices: 'corner', instances: 'brush', numbers: { origin: 2, amount: 1, far: 1 } },
+  ghosts: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'ghost', textures: ['picture', 'grainMap', 'motion'], numbers: { opacity: 1 } },
+  footprints: { ...LIVING, vertices: 'corner', instances: 'footprint', numbers: { origin: 2, since: 1, amount: 1, beyond: 1, wind: 1 } },
+  /** The roof's translation and rotation, the disciple's footing, elevation and pose, and how far the pointer has stirred the fire. */
+  alchemy: { ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'grainMap'], numbers: { ...PICTURE.numbers, roof: 4, disciple: 4, since: 1, gaze: 1 } },
+  cinders: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'seed', textures: [], numbers: { ...PICTURE.numbers, age: 1 } },
+  /** A wave bends all the reflections it reaches. Its centre and radius are in pixels, followed by its age. */
+  moon: { ...MOON, textures: ['grainMap', 'scene', 'front'], numbers: { ...MOON.numbers, wave: 4 } }, moonTrail: MOON,
+  /** The rings around a broken moon or where the fish crosses the surface. */
+  eddy: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap', 'scene', 'front', 'motion'], numbers: { area: 4, age: 1, amount: 1, foam: 1 } },
+  /** Spray thrown out from a crossing, in seconds since the water broke. */
+  splash: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'seed', textures: ['grainMap'], numbers: { origin: 2, age: 1, amount: 1, dive: 1 } },
+  beads: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'bead', textures: ['grainMap'], numbers: { age: 1, amount: 1 } },
+  /** The shoulder in pixels, length, waterline relative to the shoulder, share of the leap, open mouth, light swallowed, and whether it is the reflection. */
+  carp: {
+    on: 'canvas', blend: 'over', vertices: 'corner', instances: 'fin', textures: ['picture', 'grainMap'],
+    numbers: { origin: 2, span: 1, surface: 1, flight: 1, feeding: 1, gulp: 1, mirror: 1, amount: 1, spine: { rows: CARP_JOINTS } },
+  },
+  market: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'market', textures: ['picture'], numbers: {} },
   /** Light under the mountains and the lamps of the capital above it. */
   veins: {
     ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'home', 'grainMap', 'scene', 'things', 'motion'],
@@ -243,6 +288,14 @@ const WONDROUS = {
   masonry: { ...CITY, vertices: 'block', instances: 'course' },
   sand: { ...CITY, instances: 'seed' },
   street: { ...CITY, instances: 'street' },
+  gate: { ...RESTING, on: 'ground', blend: 'over' },
+  /** Two adjacent drawings of the monk and the leaves on the paving beneath his feet. */
+  monk: { ...PICTURE, on: 'canvas', blend: 'over', numbers: { ...PICTURE.numbers, pose: 1 } },
+  leaves: {
+    on: 'canvas', blend: 'over', vertices: 'corner', instances: 'seed', textures: [],
+    numbers: { origin: 2, pose: 1, gaze: 1, since: 1, opacity: 1, shade: 1 },
+  },
+  drifts: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'crest', textures: ['grainMap', 'scene', 'front'], numbers: { since: 1, sweep: 1 } },
   /** `area` is where the light lies, by its north-west corner and its size in pixels, `eye` where it comes from, in shares of that, and `crept` how far it has come. */
   lit: { ...BURNING, vertices: 'corner', numbers: { amount: 1, area: 4, eye: 2, crept: 1 } },
   /** `age` is how many seconds ago the fire caught, and `burns` how high it burns, from 0 to 1. */
@@ -271,10 +324,12 @@ const WONDROUS = {
   flock: { ...LIVING, vertices: 'corner', instances: 'seed', numbers: { hue: 3, amount: 1, origin: 2, wind: 2, from_: 4, since: 1, spread: 1, lasts: 1, size: 1 } },
   /** `valleys` holds six ways that lead away from the deer, four spots each. */
   pollen: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], instances: 'pollen', numbers: { origin: 2, since: 1, amount: 1, valleys: { rows: 12 } } },
+  drizzle: { ...RAIN, textures: ['grainMap', 'haze', 'picture'] },
+  silk: THREAD, dew: { ...THREAD, textures: ['grainMap', 'scene'] },
 } as const satisfies Readonly<Record<string, Layout>>;
 
 /** Every way of drawing. A device makes most of them at once. The rest it makes when they are first asked for, since many a reader never comes to a wonder. */
-export const PIPELINES = { ...PAINTED, ...WONDROUS };
+export const PIPELINES = { ...PAINTED, ...ON_DEMAND };
 export type Pipeline = keyof typeof PIPELINES;
 export const AT_ONCE = Object.keys(PAINTED) as readonly Pipeline[];
 

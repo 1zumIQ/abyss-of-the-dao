@@ -8,7 +8,7 @@ import { holds } from './ground';
 import { MOTION_WINDOWS, tileAt, tilesOver, unhidden, type Picture } from './index';
 import { FINEST_LEVEL, SCROLL, TILE_UNITS, WHOLE_LEVEL } from './scroll';
 import { CHANGED_MOTION, MOTION } from './motion';
-import { CITY_PICTURES, DEER_PICTURES, DRAGON_PICTURES, KUN_PICTURES, printsOf, VEIN_PICTURES } from './pictures';
+import { ALCHEMY_PICTURES, CARP, CITY_PICTURES, DEER_PICTURES, DRAGON_PICTURES, KUN_PICTURES, MONK_PICTURES, printsOf, VEIN_PICTURES, WEB_PICTURES } from './pictures';
 import { PRECINCTS } from './precincts';
 import { depthIn, SITES, wandererAt } from './sites';
 import { WONDER_IDS, WONDERS, type Wonder } from './wonders';
@@ -126,7 +126,7 @@ describe('the painting', () => {
     expect(new Set(changed.map(({ square }) => square)).size).toBe(changed.length);
   });
 
-  it.each(Object.entries({ dragon: DRAGON_PICTURES, kun: KUN_PICTURES, city: CITY_PICTURES, veins: VEIN_PICTURES, deer: DEER_PICTURES }))('has every picture that the %s shows, and can pack what is packed at every size it is loaded in', (_, pictures) => {
+  it.each(Object.entries({ dragon: DRAGON_PICTURES, kun: KUN_PICTURES, city: CITY_PICTURES, monk: MONK_PICTURES, veins: VEIN_PICTURES, deer: DEER_PICTURES, alchemy: ALCHEMY_PICTURES, moons: { CARP }, web: WEB_PICTURES }))('has every picture that the %s shows, and can pack what is packed at every size it is loaded in', (_, pictures) => {
     for (const { key, url, width, keeping } of Object.values(pictures) as readonly Picture[]) {
       expect(url, key).toBeDefined();
       if (keeping === 'packed' && width !== undefined) expect((width / 4) % 4, key).toBe(0);

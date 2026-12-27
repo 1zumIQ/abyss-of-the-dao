@@ -54,6 +54,15 @@ describe('createCamera', () => {
     expect(under(200, 650)[1]).toBeCloseTo(before[1], 4);
   });
 
+  it('finishes a wheel step out of a close shot even when the shot starts beyond the ordinary zoom limit', () => {
+    const camera = at(1440, 900);
+    camera.frame(camera.view, [-1883, -426, -1827, -392], 1);
+    const close = camera.view.scale;
+    camera.zoom(.25);
+    for (let i = 1; i <= 60; i++) camera.step(i * 1000 / 60, 1 / 60);
+    expect(camera.view.scale / close).toBeCloseTo(.25, 2);
+  });
+
   it('enlarges a painted place further than the wilds', () => {
     expect(levelAt('untouched', 0, -283)).toBe(7);
     expect(levelAt('untouched', 1200, -4200)).toBe(4);

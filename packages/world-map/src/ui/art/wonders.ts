@@ -1,9 +1,13 @@
+import { ALCHEMY } from './alchemy';
 import { CITY } from './city';
 import { DEER } from './deer';
 import { DRAGON } from './dragon';
 import type { Outline } from './ground';
 import { KUN } from './kun';
+import { MONK } from './monk';
+import { MOONS } from './moons';
 import { VEINS } from './veins';
+import { WEB } from './web';
 
 /**
  * A great scene that no lore records. It is painted into its land and lives there as the places do, but it has no name and no mark, and
@@ -14,9 +18,14 @@ export type Wonder = Outline & Readonly<{
   changed?: Outline;
   /** A place whose painting wakes it. The name and the mark of that still choose the place. */
   place?: string;
+  /** CSS pixels across at which even a small figure can be made out. */
+  meantFrom?: number;
 }>;
 
 /** Each has a module of its own name in `art`, `life` and `render`, and its shaders and the programs that make its art are found under that as well. */
-export const WONDERS = { veins: VEINS, city: CITY, dragon: DRAGON, kun: KUN, deer: DEER } as const satisfies Readonly<Record<string, Wonder>>;
+export const WONDERS = {
+  veins: VEINS, city: CITY, monk: MONK, dragon: DRAGON, kun: KUN, deer: DEER,
+  alchemy: ALCHEMY, web: WEB, moons: MOONS,
+} as const satisfies Readonly<Record<string, Wonder>>;
 export type WonderId = keyof typeof WONDERS;
 export const WONDER_IDS = Object.keys(WONDERS) as readonly WonderId[];

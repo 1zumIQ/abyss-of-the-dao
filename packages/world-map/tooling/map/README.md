@@ -35,17 +35,18 @@ no tile.
 | --- | --- | --- | --- |
 | 3 | 96 | 72 | 101 |
 | 4 | 232 | 210 | 194 |
-| 5 | 237 | 171 | 159 |
-| 6 | 307 | 155 | 148 |
-| 7 | 494 | 239 | 235 |
+| 5 | 238 | 172 | 160 |
+| 6 | 309 | 156 | 149 |
+| 7 | 495 | 240 | 236 |
 
 **None of the five can be left out.** A coarser level is the finer one made smaller, but each was joined and rounded by
 itself. Where both have paint 58 to 92 percent of the pixels differ by no more than one step of 255. The others lie
 mostly along the seams of the windows in which it was painted, and on the levels 4 and 3 a twelfth of all differ by more
 than 8.
 
-The ruin of the dragon and the land over the deer were put into the finished painting by
-[their](../dragon/ruin/README.md) [own](../deer/untouched/README.md) programs, and these can put them in anew.
+The [ruin of the dragon](../dragon/ruin/README.md), [land over the deer](../deer/untouched/README.md) and
+[market tree](../market/README.md) have their own programs. The tree owns four whole sheets on levels 5 to 7.
+Change its paintings and traces before cutting the tiles. A change to those sheets alone would be lost on the next run.
 
 ## How a tile is made
 
@@ -140,8 +141,8 @@ has some afterwards, and new tiles with it.
 
 ## The originals
 
-`kit/fetch.sh map` fetches them, with [those of the maps](maps/README.md#the-originals). They are 850 MB, and **none but
-those of the ruin can be made again**.
+`kit/fetch.sh map` fetches them with [those of the maps](maps/README.md#the-originals). Most of the painting can
+only be recovered from these sheets. The three pieces above can be made again from their own originals.
 
 | Original | What it is |
 | --- | --- |

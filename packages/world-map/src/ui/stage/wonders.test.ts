@@ -4,6 +4,7 @@ import { WANDERER, type Point } from '@daoyuan/world-map/atlas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CROWNS, EYES, SCENES, type Land } from '../art/deer';
 import { holds } from '../art/ground';
+import { REFLECTIONS } from '../art/moons';
 import { wandererAt } from '../art/sites';
 import { DARKENS, wakesFor } from '../life/deer';
 import type { Device, Graphics } from '../render/device';
@@ -39,6 +40,8 @@ const EYE: Point = [2213, 3983];
 /** The little lake over the eye of the deer, and its chin in the sea once it has changed the land. */
 const LAKE = EYES.untouched.at;
 const CHIN: Point = [5480, 1640];
+/** The turn in the road just below the stairs. */
+const MONK: Point = [-1853, -410];
 
 describe('a wonder', () => {
   const life = { current: createLifetime(liveRunner) };
@@ -373,6 +376,86 @@ describe('a wonder', () => {
     expect(heard.pressed).toEqual([]);
   });
 
+  it('lets a tap on the small alchemy house keep the selected sect and its view', () => {
+    const { map, atNow } = begin({ width: 390, height: 844 });
+    map.heed({ people: new Map([['xinglingu', 1]]), chosen: new Set(['xinglingu']) });
+    map.visit('xinglingu');
+    play(40);
+    const door = atNow([139, -1035]);
+    map.zoom(2.35, door, false);
+    play(3);
+    const from = view;
+    map.press(door, true);
+    play(58);
+    expect(moment?.awake.alchemy).toBeDefined();
+    expect(view?.scale).toBeGreaterThan(from?.scale ?? NaN);
+    play(90);
+    expect(view).toEqual(from);
+    expect(heard.pressed).toEqual([]);
+  });
+
+  it('takes three clicks on the monk, shows the desert and returns without zooming on the second or changing the choice', () => {
+    const { map, atNow } = begin();
+    map.heed({ people: new Map([['xumi', 1]]), chosen: new Set(['xumi']) });
+    map.visit('xumi');
+    play(40);
+    const spot = atNow(MONK);
+    map.zoom(3, spot, false);
+    map.hover(spot);
+    play(3);
+    expect(moment?.pointed).toBe('monk');
+    const from = view;
+    map.press(spot, false);
+    map.press(spot, false, 2);
+    play(4);
+    expect(view).toEqual(from);
+    expect(moment?.awake.monk).toBeUndefined();
+    map.press(spot, false, 3);
+    play(80);
+    expect(view?.east).toBeLessThan(-2600);
+    play(90);
+    expect(view).toEqual(from);
+    expect(heard.pressed).toEqual([]);
+  });
+
+  it('stirs the leaves on a touch but forgets taps before a pause', () => {
+    const { map, atNow } = begin();
+    map.visit('xumi');
+    play(40);
+    const spot = atNow(MONK);
+    // At this distance the figure fits under a fingertip.
+    map.zoom(1.5, spot, false);
+    map.press(spot, true);
+    play(1);
+    expect(moment?.pointed).toBe('monk');
+    play(22);
+    map.press(spot, true);
+    map.press(spot, true);
+    play(2);
+    expect(moment?.awake.monk).toBeUndefined();
+    map.press(spot, true);
+    play(2);
+    expect(moment?.awake.monk).toBeDefined();
+  });
+
+  it('keeps the plucked strand in place while the reader takes the camera back', () => {
+    const { map, at } = begin();
+    const east: Point = [4156, -1427];
+    const finger = at(east);
+    map.zoom(6, finger, false);
+    play(2);
+    map.press(finger, true);
+    play(16);
+    map.pan(94, 31);
+    play(1);
+    const taken = view;
+    play(38);
+    expect(view).toEqual(taken);
+    expect(moment?.awake.web).toBeGreaterThan(4);
+    expect(moment?.webOrigin).toEqual(east.map((coordinate) => expect.closeTo(coordinate)));
+    expect(heard.pressed).toEqual([]);
+  });
+
   it('keeps the selected capital’s distance lines off the nine veins and returns to the same view', () => {
     const { map, at } = begin();
     map.heed({ people: new Map([['luoyang', 1]]), chosen: new Set(['luoyang']) });
@@ -461,6 +544,61 @@ describe('a wonder', () => {
     const { map, at } = begin();
     map.press(at(LAVA), false);
     expect(heard.pressed).toEqual([['nanli', false]]);
+  });
+
+  it('catches a sweep between samples just once, even if the pointer comes back and rests on the broken moon', () => {
+    // The lake is already large enough to brush on a narrow phone at the scale of a visit.
+    const { map, atNow } = begin({ width: 320, height: 710 });
+    map.visit('qingyinhu');
+    play(50);
+    const held = view;
+    const [first, second] = REFLECTIONS;
+    map.hover(atNow([-477, -690]));
+    map.hover(atNow([-448, -690]));
+    play(5);
+    expect(moment?.awake.moons).toBeGreaterThan(0);
+    map.hover(atNow(first.at));
+    play(10);
+    // Tapping the still-forming second reflection neither selects the sect nor starts a third.
+    map.press(atNow(second.at), true);
+    play(22);
+    map.hover(atNow(first.at));
+    play(32);
+    expect(moment?.lake.count).toBe(2);
+    map.press(atNow(second.at), true);
+    play(3);
+    expect(moment?.lake.struck).toBe(1);
+    expect(heard.pressed).toEqual([]);
+    expect(view).toBe(held);
+  });
+
+  it('leaves the lake around the moon, including a reflection that has not appeared yet, to 青玉宗', () => {
+    const { map, atNow } = begin();
+    map.visit('qingyinhu');
+    play(50);
+    const water = atNow(REFLECTIONS[1].at);
+    map.hover(water);
+    map.press(water, true);
+    play(4);
+    expect(heard.pressed).toEqual([['qingyinhu', false]]);
+    expect(moment?.awake.moons).toBeUndefined();
+  });
+
+  it('does not count a drag ending over the moon or the camera passing under a stationary mouse', () => {
+    const { map, atNow } = begin();
+    map.visit('qingyinhu');
+    play(50);
+    map.hover(null);
+    map.pan(18, 0);
+    play(2);
+    map.hover(atNow(REFLECTIONS[0].at));
+    play(4);
+    map.pan(90, 0);
+    play(4);
+    map.pan(-90, 0);
+    play(28);
+    expect(moment?.pointed).toBe('moons');
+    expect(moment?.lake.count).toBe(1);
   });
 
   it('leaves a press to its land where it is too small to be meant', () => {

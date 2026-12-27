@@ -21,6 +21,8 @@ export type Palette = Readonly<{
 export type Needs = Readonly<{
   /** The most urgent first. */
   pictures: readonly Picture[];
+  /** One pipeline the driver can prepare ahead of time, without holding up the wonder's clock. */
+  prepare?: Pipeline;
   /** The one that shows first before all others. */
   films?: readonly Wanted[];
   /** Whether all of the pictures have to be there by now. If they are not when this is said for the first time, its time stands still until they are. */
@@ -28,7 +30,7 @@ export type Needs = Readonly<{
 }>;
 
 /** What of a frame a wonder goes by. */
-export type WonderFrame = Pick<Frame, 'look' | 'now' | 'clock' | 'pointed' | 'awake' | 'land'>;
+export type WonderFrame = Pick<Frame, 'look' | 'now' | 'clock' | 'pointed' | 'awake' | 'webOrigin' | 'land' | 'lake' | 'moving'>;
 /** Paints one wonder. */
 export type WonderPainter = Readonly<{
   /** The pictures by which a view shows it while it sleeps, as large as they show there. */

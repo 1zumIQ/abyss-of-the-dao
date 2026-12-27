@@ -1,4 +1,6 @@
 import { LANDS, type Point } from '@daoyuan/world-map/atlas';
+import { GHOSTS_PICTURE } from '../art/ghosts';
+import { REFLECTIONS } from '../art/moons';
 import { markOf, SITES } from '../art/sites';
 import { clamp, smooth } from '../math';
 import type { Dial, Hue, Living, Motes, Patch, Ring, Surge, Swarm, Trail, Vein } from './living';
@@ -150,7 +152,7 @@ export const LIVING: Readonly<Record<string, readonly Living[]>> = {
   qingqiu: drift('qingqiu'),
   yaochi: drift('yaochi'),
   // The strokes of the bell cross the lake.
-  qingyinhu: [{ kind: 'patch', look: 'ripples', at: [-462, -690], size: [150, 74], hue: [0.8, 0.96, 0.97], second: [0.01, 0.12, 0.16], strength: 0.34, speed: 0.6 }],
+  qingyinhu: [{ kind: 'patch', look: 'ripples', at: REFLECTIONS[0].at, size: [150, 74], hue: [0.8, 0.96, 0.97], second: [0.01, 0.12, 0.16], strength: 0.34, speed: 0.6 }],
   // 无数玄金齿轮、上古阵盘昼夜咬合运转
   wanfa: [
     // The arrays light up in turn, and never closer than half a second.
@@ -362,10 +364,16 @@ export const LIVING: Readonly<Record<string, readonly Living[]>> = {
   ] as const).map(([east, north, width, height], seed) => fire([east, north], [width, height], CYAN, seed)),
 };
 
-/** Every layer, with the air of each place over what lives there. */
+/** Layers in painting order. The stars and motes take their seeds from their positions in this list. */
 export const LAYERS: readonly Living[] = [
   ...Object.values(LIVING).flat(),
   ...Object.entries(PLACE_MOTES).map(([id, motes]): Swarm => ({ kind: 'motes', at: off(id), radius: SITES[id].view[2], ...motes })),
+  // On the near side of the drifting souls of 黄泉冥河引, at the foot of the white lilies on the west bank.
+  {
+    kind: 'ghosts', height: 7.6, picture: GHOSTS_PICTURE,
+    way: [[-306, -2135.8], [-311, -2138], [-318, -2139.7], [-325, -2141.4], [-331, -2143.6], [-337, -2145.7],
+      [-343, -2148.8], [-349, -2152.3], [-352.5, -2155.7], [-358, -2158.2], [-361, -2159]],
+  },
 ];
 
 /** What the lore says fills the air of each land, and the immortal realm above them all. */

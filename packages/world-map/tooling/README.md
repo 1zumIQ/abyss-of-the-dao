@@ -7,13 +7,24 @@ alone**.
 | Folder | What it makes |
 | --- | --- |
 | [`map`](map/README.md) | the painting itself, cut into tiles, and the maps of what moves in it |
+| [`market`](market/README.md) | the canopy, the hollow and its motion window, the four lamps and the traders on the steps |
 | [`veins`](veins/README.md) | the light in the nine dragon veins of 神都洛阳, and the rock that shows them |
 | [`city`](city/README.md) | the buried city, as it lies there and as it was |
+| [`monk`](monk/README.md) | the monk sweeping below 大雷音寺 and a closer view of the paving |
 | [`dragon`](dragon/README.md) | the ruin of the dragon and the fire in it |
 | [`kun`](kun/README.md) | the Kun, and the sea from which it leaps and into which it dives |
 | [`deer`](deer/README.md) | the beast under 东极青木域: its body and its three films, its dust, and the land that it leaves behind |
+| [`alchemy`](alchemy/README.md) | the little alchemy house in 杏临谷, its loose roof and the disciple who puts it back |
+| [`moons`](moons/README.md) | the skin and translucent fins of the carp in 青音湖 |
+| [`web`](web/README.md) | the jointed leg behind the far peak of the web in 东极青木域 |
 | `kit` | what they share |
-| `originals` | what they start from and what no program can make: paintings, and what was drawn by hand |
+| `originals` | the accepted paintings, their guides, hand drawings and the map sheets used by other programs |
+
+Two small scenes are drawn entirely as the map runs. For the pupil on 蜀山, change the
+[poses and flight](../src/ui/life/practice.ts) or the [brushwork](../src/ui/render/practice.ts). For the footprints on
+北冥雪原, change the [steps on the slope and in the air](../src/ui/life/footprints.ts) or the
+[snow under each sole](../src/ui/render/shaders/footprints.ts). Neither has a separate picture to fetch or pack.
+The walkers on 黄泉冥河引 have a [sheet drawn with the other maps](map/maps/README.md).
 
 There are three kinds of files, and each has one place:
 
@@ -49,12 +60,20 @@ browser works them out on the graphics card through Metal (`kit/browser.ts`), an
   `uv run ruff check` and `uv run ruff format`.
 - **TypeScript and WGSL** work where a graphics card is needed, on a page in Chromium that `kit/browser.ts` opens:
   `pnpm exec tsx dragon/fire/bake.ts`.
+- The market and the gate registration use the workspace's `sharp`. Packing the market also needs ImageMagick,
+  and unpacking the gate needs `dwebp` from libwebp.
 - [`testing/stage`](../testing/stage/stage.ts) shows a wonder as a reader sees it who has pressed it, in the views
   through which the map's camera goes with it: pictures of single moments, a film, or how smoothly it plays, in Chromium
   and in Safari's engine.
 
   ```bash
   pnpm exec tsx ../testing/stage/stage.ts look kun 2.6 10.5
+  ```
+
+  For an unpressed map use `map` with a fixed view. This follows the red scarf on the bank of 黄泉冥河引 for one round.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film map 0 18 1280x720x1 at=-332,-2145,16.5
   ```
 
 ## The kit
@@ -83,10 +102,17 @@ repository. Therefore nothing fetches them by itself, neither `pnpm bootstrap` n
 kit/fetch.sh dragon
 ```
 
+The `before/` folders of [the market](market/README.md), [the alchemy house](alchemy/README.md) and
+[the gate](monk/README.md) keep the exact views from before the new paint. Their `paintings.toml` files tell
+`kit/paint.py` which guides to show for another take. Rebuilding from the accepted paintings never calls a painter.
+When saving a new transparent original, use lossless WebP with `-exact` in `cwebp` to keep colours under zero alpha.
+
 ## What follows from what
 
-- The ruin of the dragon and the land over the deer are painted into the painting (`dragon/ruin`, `deer/untouched`).
+- The ruin of the dragon, the land over the deer and the market tree are painted into the painting
+  (`dragon/ruin`, `deer/untouched`, `market/tree`). The tree also supplies its own flow, mist and sway.
 - The tiles are cut from the painting, and what moves is cut out of the tiles (`map`, `map/maps`).
+- The market's lamps and travellers are drawn and packed separately from the same hollow and four pose sheets (`market`).
 - Everything else begins with the tiles as they are published: the city, the veins, the coast before which the Kun
   leaps, and the land that the deer changes. **So whoever renews tiles there runs their `make.sh` once more.** Where
   nothing has changed they write the same files. The land of the deer has to follow wherever in the mortal world that

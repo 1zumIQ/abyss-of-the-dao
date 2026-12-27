@@ -3,6 +3,7 @@ import { BREATHES, type Land } from '../art/deer';
 import type { Picture } from '../art/index';
 import { WONDER_IDS, type WonderId } from '../art/wonders';
 import { awakeOf, goesByChanged, landUnder, swellsOf } from '../life/deer';
+import { createAlchemy } from './alchemy';
 import { createCity } from './city';
 import { createDeer, type Moves } from './deer';
 import type { Device } from './device';
@@ -10,10 +11,13 @@ import { createDragon } from './dragon';
 import { createFilms, type Pace, type Wanted } from './films';
 import { createKun } from './kun';
 import type { Look } from './look';
+import { createMonk } from './monk';
+import { createMoons } from './moons';
 import type { Needs, Palette, WonderFrame, WonderPainter } from './painter';
 import type { Pictures } from './pictures';
 import type { Draw } from './recorder';
 import { createVeins } from './veins';
+import { createWeb } from './web';
 
 /** Whoever is over a wonder for so many milliseconds is not only passing by. */
 const STAYS_MS = 700;
@@ -25,7 +29,10 @@ export function createWonders(device: Device, life: Lifetime, palette: Omit<Pale
   const films = createFilms(device, life);
   const all: Palette = { ...palette, mesh: device.mesh, films };
   const [city, kun, deer] = [createCity(all), createKun(all), still ? undefined : createDeer(all)];
-  const painters: Readonly<Partial<Record<WonderId, WonderPainter>>> = deer ? { veins: createVeins(all), city, dragon: createDragon(all), kun, deer } : { city, kun };
+  const resting = { city, kun, monk: createMonk(all), moons: createMoons(all), alchemy: createAlchemy(all, still) };
+  const painters: Readonly<Partial<Record<WonderId, WonderPainter>>> = deer
+    ? { ...resting, veins: createVeins(all), dragon: createDragon(all), deer, web: createWeb(all) }
+    : resting;
   const there = WONDER_IDS.flatMap((id) => { const painter = painters[id]; return painter ? [{ id, painter }] : []; });
   /** What each that is awake took in the last frame, and those that have had all without which they cannot begin. */
   const taken = new Map<WonderId, Needs>();
@@ -46,6 +53,7 @@ export function createWonders(device: Device, life: Lifetime, palette: Omit<Pale
         if (frame.awake[id] !== undefined) taken.set(id, needs);
         else if (taken.delete(id)) begun.delete(id);
         // The driver makes what is asked for, and that takes a moment as well.
+        if (needs.prepare) device.ready(needs.prepare);
         if (stays || frame.awake[id] !== undefined) device.ready(...painter.draws);
         wanted.push(...needs.pictures);
         if (needs.films) playing.push(...needs.films);

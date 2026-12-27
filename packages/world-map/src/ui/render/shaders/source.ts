@@ -1,17 +1,24 @@
 import { FRAME, PIPELINES, type Pipeline, type Sizes } from '../pipelines';
+import { ALCHEMY, CINDERS, COAL, COURTYARD } from './alchemy';
 import { BLOCKS, CITY, GRAINS, MASONRY, SAND, STREET, TRAVELLERS } from './city';
 import { BAND, OUTLINE, PAINT, PIECE, RING, STILL } from './cutouts';
 import { BODY, FLOCK, GAZE, LID, RENEWED, SEED, SEEDS, STANDING } from './deer';
 import { BLAZE, EMBERS, FLAME, FLAMES, LIT } from './dragon';
+import { FOOTPRINT, STEPS } from './footprints';
 import { DROPLETS, FLECKS, KUN, RUNOFF, SHEEN, SKIN, TIDE, WATER } from './kun';
-import { AIR, BOLT, CORE, CURTAIN, DIAL, FIRE, FURNACE, GLARE, HALO, METEOR, PANEL, PATCHES, RIBBON, SOUL, STAR, STARS, SWORD, TRAIL, VEIN } from './living';
+import { AIR, BOLT, CORE, CURTAIN, DIAL, FIRE, FURNACE, GHOSTS, GLARE, HALO, METEOR, PANEL, PATCHES, RIBBON, SHROUD, SOUL, STAR, STARS, SWORD, TRAIL, VEIN } from './living';
+import { MARKET, STALLS } from './market';
+import { DRIFT, DRIFTS, GATE, LEAF, LEAVES, MONK } from './monk';
+import { BEADS as DROPS, CARP, EDDY, MOON, MOONLIGHT, SCALES, SILK as MOON_TRAIL, SPLASH, SPRAY, THREAD } from './moons';
 import { BIRD, BIRDS, SHEET, SHEETS, SPARK, SPARKS } from './motes';
+import { BRUSH, INK } from './practice';
 import { MISTS, SCENE, WHOLE } from './scene';
 import { DIAMOND, DIAMONDS, LETTERED, NAMES, RULED, RULES, SCRIM } from './signs';
 import { SPOTLIGHT } from './spotlight';
 import { AREA, bareOf, BEACON, GLOW, PICTURE, RECTANGLE, THROUGH, TILE, UNCOVERED, WINDOW } from './tiles';
 import { VEIL } from './veil';
 import { VEINS } from './veins';
+import { BEADS, DEW, DRIZZLE, SILK, STRANDS } from './web';
 
 /** What the vertex and the fragment shader of every pipeline add to what all of them read. */
 const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: string]>> = {
@@ -23,14 +30,21 @@ const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: stri
   flame: [PANEL, PATCHES.flame], plume: [PANEL, PATCHES.plume], column: [PANEL, PATCHES.column], ripples: [PANEL, PATCHES.ripples],
   glow: [PANEL, PATCHES.glow], sun: [PANEL, PATCHES.sun], burn: [PANEL, PATCHES.burn], jet: [PANEL, PATCHES.jet],
   cast: [PANEL, PATCHES.cast], swell: [PANEL, PATCHES.swell], sign: [PANEL, PATCHES.sign], soul: [PANEL, SOUL],
+  ghosts: [GHOSTS, SHROUD],
   dial: [PANEL, DIAL], meteor: [PANEL, METEOR], glare: [PANEL, GLARE],
   trail: [RIBBON, TRAIL], vein: [RIBBON, VEIN], air: [RIBBON, AIR], halo: [RIBBON, HALO], sword: [RIBBON, SWORD], furnace: [RIBBON, FURNACE], fire: [CURTAIN, FIRE],
   star: [STARS, STAR], bolt: [BOLT, CORE], spark: [SPARKS, SPARK], sheet: [SHEETS, SHEET], bird: [BIRDS, BIRD],
+  footprints: [STEPS, FOOTPRINT], practice: [BRUSH, INK],
   veins: [RECTANGLE, VEINS],
+  alchemy: [COURTYARD, ALCHEMY], cinders: [CINDERS, COAL],
+  moon: [MOON, MOONLIGHT], moonTrail: [MOON_TRAIL, THREAD], eddy: [RECTANGLE, EDDY], carp: [CARP, SCALES], splash: [SPLASH, SPRAY], beads: [DROPS, SPRAY],
   city: [RECTANGLE, CITY], masonry: [BLOCKS, MASONRY], sand: [GRAINS, SAND], street: [TRAVELLERS, STREET],
+  gate: [THROUGH, GATE], monk: [RECTANGLE, MONK], leaves: [LEAVES, LEAF], drifts: [DRIFTS, DRIFT],
+  market: [MARKET, STALLS],
   lit: [RECTANGLE, LIT], blaze: [RECTANGLE, BLAZE], embers: [RECTANGLE, EMBERS], flames: [FLAMES, FLAME],
   water: [RECTANGLE, WATER], kun: [KUN, SKIN], tide: [RECTANGLE, TIDE], runoff: [RUNOFF, SHEEN], flecks: [FLECKS, DROPLETS],
   renewed: [THROUGH, RENEWED], body: [RECTANGLE, BODY], standing: [RECTANGLE, STANDING], gaze: [LID, GAZE], flock: [FLOCK, BIRD], pollen: [SEEDS, SEED],
+  drizzle: [RECTANGLE, DRIZZLE], silk: [STRANDS, SILK], dew: [BEADS, DEW],
 };
 
 const structOf = (name: string, sizes: Sizes) => `struct ${name} {\n${Object.entries(sizes).map(([number, size]) => (

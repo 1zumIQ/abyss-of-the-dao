@@ -2,6 +2,7 @@ import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { levelOf, scaleOf } from '../art/scroll';
 import type { Land } from '../art/deer';
 import type { Window } from '../art/ground';
+import type { Lake } from '../life/moons';
 import type { WonderTimes } from '../life/wonders';
 
 /** Where the reader looks: the middle of the stage in 亿里, and CSS pixels per 亿里. */
@@ -76,8 +77,13 @@ export type Moment = Readonly<{
   pan: readonly [x: number, y: number];
   /** What the reader points at in the picture: a place or an immortal domain that can be chosen, or a wonder. */
   pointed: string | null;
+  /** Seconds since a hand last approached the market. */
+  unwatched: number;
   /** The wonders that are awake, and how the land over the deer lies, or did when it was woken. */
   awake: WonderTimes;
+  /** Where the reader touched the web, independent of the camera that follows the tremor. */
+  webOrigin?: Point;
+  lake: Lake;
   land: Land;
   /** Whether what the reader watches has made it too dark for names and marks. */
   unnamed: boolean;

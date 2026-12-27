@@ -1,6 +1,6 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { FILMS, FRAMES_A_SECOND, type Playing } from '../art/films';
-import { clamp, smooth, TURN } from '../math';
+import { clamp, sample, smooth, TURN } from '../math';
 
 /** The two places where the fish crosses the water, east to west across 北冥雪原. */
 export const BREACH: Point = [2460, 3900];
@@ -60,26 +60,6 @@ const SHOTS = [
 ] as const;
 /** How much of the ground it shows where it is nearest, in 亿里. */
 export const NEAREST = Math.min(...SHOTS.map(([, , , high]) => high));
-
-/** Cubic interpolation with a level tangent at each reversal, so a stroke holds its full extension for an instant. */
-function sample(keys: readonly (readonly number[])[], time: number): number[] {
-  const next = keys.findIndex(([at]) => at > time);
-  if (next < 0) return [...keys[keys.length - 1]];
-  const a = keys[next - 1];
-  const b = keys[next];
-  const span = b[0] - a[0];
-  const t = (time - a[0]) / span;
-  const speed = (at: number, axis: number) => {
-    const left = keys[at - 1];
-    const here = keys[at];
-    const right = keys[at + 1];
-    if (!left || !right || (right[axis] - here[axis]) * (here[axis] - left[axis]) <= 0) return 0;
-    return (right[axis] - left[axis]) / (right[0] - left[0]);
-  };
-  const share = smooth(t);
-  const bend = span * t * (1 - t);
-  return a.map((v, axis) => v + share * (b[axis] - v) + bend * ((1 - t) * speed(next - 1, axis) - t * speed(next, axis)));
-}
 
 function passageAt(since: number, aspect: number) {
   const [, east, north, height] = sample(SHOTS, since);

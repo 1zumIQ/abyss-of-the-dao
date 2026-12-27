@@ -2,11 +2,15 @@ import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import type { Land } from '../art/deer';
 import type { WonderId } from '../art/wonders';
 import { smooth } from '../math';
+import { ALCHEMY_COURSE } from './alchemy';
 import { CITY_COURSE } from './city';
 import { DEER_COURSE } from './deer';
 import { DRAGON_COURSE } from './dragon';
 import { KUN_COURSE } from './kun';
+import { MONK_COURSE } from './monk';
+import { MOONS_COURSE } from './moons';
 import { VEINS_COURSE } from './veins';
+import { WEB_COURSE } from './web';
 
 /** How the camera goes with a wonder: to the ground that `view` gives for so many seconds after the press, in the first of them (`enters`), and back to where the reader was in the last ones (`leaves`). */
 type Shot = Readonly<{
@@ -25,7 +29,10 @@ export type Course = Readonly<{
   /** Whether it leaves its land changed for good. */
   changes?: boolean;
 }>;
-export const COURSES: Readonly<Record<WonderId, Course>> = { veins: VEINS_COURSE, city: CITY_COURSE, dragon: DRAGON_COURSE, kun: KUN_COURSE, deer: DEER_COURSE };
+export const COURSES: Readonly<Record<WonderId, Course>> = {
+  veins: VEINS_COURSE, city: CITY_COURSE, monk: MONK_COURSE, dragon: DRAGON_COURSE, kun: KUN_COURSE, deer: DEER_COURSE,
+  alchemy: ALCHEMY_COURSE, web: WEB_COURSE, moons: MOONS_COURSE,
+};
 
 /** The wonders that are awake, each with how many seconds have gone by for it since the press. */
 export type WonderTimes = Readonly<Partial<Record<WonderId, number>>>;

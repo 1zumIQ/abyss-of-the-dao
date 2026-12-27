@@ -45,3 +45,23 @@ export function wander(beats: number, key: number): number {
   const [from, to] = [chance(key, beat), chance(key, beat + 1)];
   return mix(from, to, smooth(beats - beat));
 }
+
+/** Cubic interpolation with a level tangent at each reversal, so a stroke holds its full extension for an instant. */
+export function sample(keys: readonly (readonly number[])[], time: number): number[] {
+  const next = keys.findIndex(([at]) => at > time);
+  if (next < 0) return [...keys[keys.length - 1]];
+  const a = keys[next - 1];
+  const b = keys[next];
+  const span = b[0] - a[0];
+  const t = (time - a[0]) / span;
+  const speed = (at: number, axis: number) => {
+    const left = keys[at - 1];
+    const here = keys[at];
+    const right = keys[at + 1];
+    if (!left || !right || (right[axis] - here[axis]) * (here[axis] - left[axis]) <= 0) return 0;
+    return (right[axis] - left[axis]) / (right[0] - left[0]);
+  };
+  const share = smooth(t);
+  const bend = span * t * (1 - t);
+  return a.map((v, axis) => v + share * (b[axis] - v) + bend * ((1 - t) * speed(next - 1, axis) - t * speed(next, axis)));
+}
