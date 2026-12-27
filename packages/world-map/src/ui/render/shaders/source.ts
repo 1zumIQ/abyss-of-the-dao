@@ -11,11 +11,13 @@ import { DIAMOND, DIAMONDS, LETTERED, NAMES, RULED, RULES, SCRIM } from './signs
 import { SPOTLIGHT } from './spotlight';
 import { AREA, bareOf, BEACON, GLOW, PICTURE, RECTANGLE, THROUGH, TILE, UNCOVERED, WINDOW } from './tiles';
 import { VEIL } from './veil';
+import { VEINS } from './veins';
 
 /** What the vertex and the fragment shader of every pipeline add to what all of them read. */
 const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: string]>> = {
   tile: [THROUGH, TILE], window: [UNCOVERED, WINDOW], outline: [THROUGH, PICTURE], inset: [RECTANGLE, PICTURE], spotlight: [RECTANGLE, SPOTLIGHT],
   city: [RECTANGLE, CITY], masonry: [BLOCKS, MASONRY], sand: [GRAINS, SAND], street: [TRAVELLERS, STREET],
+  veins: [RECTANGLE, VEINS],
   bareGround: [AREA, bareOf('ground')], bareMaps: [AREA, bareOf('maps')], bareFronts: [AREA, bareOf('fronts')],
   piece: [PIECE, PAINT], pieceMaps: [PIECE, STILL], pieceOutline: [PIECE, OUTLINE], wheel: [RING, BAND],
   kun: [KUN, SKIN], breakers: [ROLLERS, BREAKERS], tide: [RECTANGLE, TIDE], whitewater: [ROLLERS, WHITECAPS], crown: [CROWN, THICKNESS], spray: [RECTANGLE, SPLASH], runoff: [RUNOFF, SHEEN], flecks: [FLECKS, DROPLETS],

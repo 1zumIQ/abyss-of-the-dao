@@ -151,6 +151,13 @@ export const SHEETS = Object.entries(CUTOUTS).map(([id, sheet]) => ({ key: `cuto
 /** Pictures of the wonders, loaded separately from the tiles. */
 const waking = import.meta.glob<string>('./wonders/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
 const wonderSheet = (name: string, keeping: Keeping) => ({ key: `wonders/${name}`, url: waking[`./wonders/${name}.avif`], keeping });
+export const VEIN_PICTURES = {
+  hint: wonderSheet('veins-hint', 'apart'),
+  /** Red holds the broken seams, green the scattered light and blue the time along each ridge. */
+  light: wonderSheet('veins', 'apart'),
+  /** The nine rock faces nearest the gates, cut out of the middle half of the same ground. */
+  stone: wonderSheet('veins-stone', 'exact'),
+} as const;
 /** How many pixels a sheet of the dragon is wide, and how many 亿里 it covers with them. */
 const wakesWith = (name: string, keeping: Keeping, width: number, units: number) => ({ ...wonderSheet(name, keeping), width, units });
 export const DRAGON_PICTURES = {

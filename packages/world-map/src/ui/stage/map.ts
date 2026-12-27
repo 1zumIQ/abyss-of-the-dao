@@ -3,9 +3,7 @@ import { WANDERER, type Extent, type Point } from '@daoyuan/world-map/atlas';
 import { around, overlap } from '../art/ground';
 import { PAINTED, wandererAt } from '../art/sites';
 import type { WonderId } from '../art/wonders';
-import { cityViewAt } from '../life/city';
-import { passageAt } from '../life/kun';
-import { awakeAt, type WonderTimes } from '../life/wonders';
+import { awakeAt, hasShot, shotAt, SHOTS, type Framed, type WonderTimes } from '../life/wonders';
 import type { Shares } from '../render/device';
 import { openGraphics } from '../render/graphics';
 import { groundOf, type View } from '../render/look';
@@ -28,10 +26,6 @@ const [SIGHTS_EVERY_MS, SPOTS_EVERY_MS] = [32, 1000];
 const CALM_AFTER = 400;
 /** Half the width of the view that follows 天机阁, in 亿里. */
 const FOLLOWING = 330;
-/** Only wonders with a camera path take over the view. A drag leaves the animation running on the same clock. */
-const SHOTS = { kun: passageAt, city: cityViewAt };
-type Framed = keyof typeof SHOTS;
-const hasShot = (id: WonderId): id is Framed => id in SHOTS;
 /** A device that takes longer than so many seconds for a frame, so many frames in a row, works the painting out with fewer pixels, down to so many to a CSS pixel. Marks and names keep all of theirs. */
 const [SLOW_FRAME, SLOW_FRAMES] = [0.045, 45];
 const [LEAST_RATIO, RATIO_STEP] = [0.75, 0.35];
@@ -138,9 +132,8 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
     if (sign !== null) return [sign, true];
     const spot = camera.groundAt(...at);
     const place = paintedAt(spot, clock, camera.view.scale);
-    if (place !== null) return [place];
-    const wonder = painting && !still ? wonderAt(spot, camera.view.scale) : null;
-    return wonder === null ? [names.far ? landAt(spot) : null] : [null, false, wonder];
+    const wonder = painting && !still ? wonderAt(spot, camera.view.scale, place) : null;
+    return wonder === null ? [place ?? (names.far ? landAt(spot) : null)] : [null, false, wonder];
   };
   const aim = (now: number) => {
     const { view } = camera;
@@ -209,7 +202,7 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
     let covered: string | null = null;
     if (watching) {
       const since = awake[watching.wonder];
-      const shot = SHOTS[watching.wonder](since ?? 0, camera.aspect);
+      const shot = shotAt(watching.wonder, since, camera.aspect);
       camera.frame(watching.from, shot.bounds, shot.share);
       covered = shot.behind;
       if (since === undefined) watching = undefined;
@@ -316,8 +309,8 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
           following = false;
           if (camera.moving) camera.hold();
           watching = { wonder, from: camera.view };
-          // The last light goes out in still sand, even if the mouse has not moved since the press.
-          if (wonder === 'city') mouse = null;
+          // Let the ground settle even if the mouse has not moved since the press.
+          if (!SHOTS[wonder].resumeHover) mouse = null;
           point(null);
         }
       }

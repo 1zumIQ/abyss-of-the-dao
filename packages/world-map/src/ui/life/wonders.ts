@@ -1,8 +1,9 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { WONDER_IDS, type WonderId } from '../art/wonders';
 import { chance, clamp, smooth } from '../math';
-import { CITY_TIME } from './city';
-import { CROSSING } from './kun';
+import { CITY_TIME, cityViewAt } from './city';
+import { CROSSING, passageAt } from './kun';
+import { VEIN_TIME, veinViewAt } from './veins';
 
 /**
  * What happens when a reader wakes a wonder, in seconds. The fire in its eyes runs through the whole body (`runs`), burns there, and sinks back again from the far end (`sinks`); then the last embers cool
@@ -45,12 +46,24 @@ export function lateAlong(spine: readonly Point[]): (spot: Point) => number {
 /** Time on the scene clock, by wonder. A press is remembered only by the stage. */
 export type WonderTimes = Partial<Record<WonderId, number>>;
 
+/** The same end time governs the shot, the painting and when a press can start another scene. */
+export const SHOTS = {
+  kun: { view: passageAt, enter: 1.64, leave: CROSSING - 3.15, end: CROSSING, resumeHover: true },
+  city: { view: cityViewAt, enter: 1.75, leave: CITY_TIME.out, end: CITY_TIME.end, resumeHover: false },
+  veins: { view: veinViewAt, enter: 1.36, leave: VEIN_TIME.clear, end: VEIN_TIME.end, resumeHover: false },
+} as const;
+export type Framed = keyof typeof SHOTS;
+export const hasShot = (id: WonderId): id is Framed => id in SHOTS;
+
+/** A finished shot returns the exact starting view and releases the label it covered. */
+export function shotAt(id: Framed, since: number | undefined, aspect: number) {
+  const { view, enter, leave, end } = SHOTS[id];
+  const t = since ?? 0;
+  const { bounds, behind } = view(t, aspect);
+  return { bounds, behind: since === undefined ? null : behind, share: smooth(t / enter) * smooth((end - t) / (end - leave)) };
+}
+
 const ASLEEP: Readonly<WonderTimes> = {};
-const playing: Record<WonderId, (since: number) => boolean> = {
-  dragon: (since) => since <= WAKING.sleeps,
-  kun: (since) => since < CROSSING,
-  city: (since) => since < CITY_TIME.end,
-};
 
 /** The camera, labels, painters and subsequent presses use the same clock. Most frames share the idle result. */
 export function awakeAt(clock: number, pressed: Readonly<WonderTimes>): Readonly<WonderTimes> {
@@ -59,7 +72,7 @@ export function awakeAt(clock: number, pressed: Readonly<WonderTimes>): Readonly
     const start = pressed[id];
     if (start === undefined) continue;
     const since = clock - start;
-    if (since >= 0 && playing[id](since)) (awake ??= {})[id] = since;
+    if (since >= 0 && (id === 'dragon' ? since <= WAKING.sleeps : since < SHOTS[id].end)) (awake ??= {})[id] = since;
   }
   return awake ?? ASLEEP;
 }

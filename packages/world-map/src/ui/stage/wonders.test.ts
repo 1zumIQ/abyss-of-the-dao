@@ -116,6 +116,40 @@ describe('a wonder', () => {
     expect(heard.pressed).toEqual([]);
   });
 
+  it('keeps the selected capital’s distance lines off the nine veins and returns to the same view', () => {
+    const { map, at } = begin();
+    map.heed({ people: new Map([['luoyang', 1]]), chosen: new Set(['luoyang']) });
+    const wall = at([-100, -250]);
+    map.zoom(7, wall, false);
+    const tale = { x: 270, y: 450, width: 540, height: 610 };
+    map.arrange({ size: FULL, overlays: { mini: false, tools: [], tale }, labels: new Map(), course: null });
+    map.hover(wall);
+    play(3);
+    const from = view;
+    expect(moment?.pointed).toBe('veins');
+    map.press(wall, true);
+    play(80);
+    expect(moment?.awake.veins).toBeDefined();
+    expect(moment?.signage.told?.hideDistances).toBe(true);
+    play(100);
+    expect(view).toEqual(from);
+    expect(moment?.signage.told?.hideDistances).toBe(false);
+    expect(heard.pressed).toEqual([]);
+  });
+
+  it.each([
+    ['its mark up close', [0, -283], 24, false, true],
+    ['the walls from afar', [-100, -250], 3, false, false],
+    ['the walls with reduced motion', [-100, -250], 24, true, false],
+  ] as const)('still chooses Luoyang by %s', (_, spot, zoom, still, bySign) => {
+    const { map, at } = begin(FULL, still);
+    const target = at(spot);
+    map.zoom(zoom, target, false);
+    play(3);
+    map.press(target, false);
+    expect(heard.pressed).toEqual([['luoyang', bySign]]);
+  });
+
   it('does not open a hidden mark through the fin and restores it after the crossing', () => {
     const { map, at } = begin();
     map.press(at(EYE), true);

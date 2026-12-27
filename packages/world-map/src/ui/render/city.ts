@@ -6,7 +6,7 @@ import { chance, smooth } from '../math';
 import { cityIn } from './contents';
 import type { Device, Mesh, Texture } from './device';
 import { createEased, EASE } from './eased';
-import type { Frame } from './look';
+import { areaOf, type Frame } from './look';
 import { QUAD } from './meshes';
 import { paintOpacity, type Pictures } from './pictures';
 import type { Draw } from './recorder';
@@ -101,10 +101,8 @@ export function createCity(device: Device, quad: Mesh, grainMap: Texture, { show
   }
 
   function paint(draw: Draw, { now, look }: Frame, ruins: Picture, effect: ReturnType<typeof plan>) {
-    const [west, south, east, north] = WONDERS.city.body;
-    const [x, y] = look.on([west, north]);
-    const width = (east - west) * look.scale;
-    const height = (south - north) * look.scale;
+    const area = areaOf(look, WONDERS.city.body);
+    const [x, y, width, height] = area;
     const stones = show(ruins, now);
     if (stones) {
       const { top, bottom } = CITY_SHEET;
@@ -121,7 +119,7 @@ export function createCity(device: Device, quad: Mesh, grainMap: Texture, { show
     const arrival = city ? paintOpacity(now - city.since) : 0;
     const since = effect.since ?? -1;
     const textures = { picture: city?.texture ?? grainMap, home: map?.texture ?? grainMap, grainMap };
-    const numbers = { area: [x, y, width, height], since, wind, arrival, opacity: map ? smooth((now - map.since) / 240) : 1 };
+    const numbers = { area, since, wind, arrival, opacity: map ? smooth((now - map.since) / 240) : 1 };
     draw({ pipeline: 'city', mesh: quad, numbers, textures });
     if (blocks && city && since < CITY_TIME.gate) draw({ pipeline: 'masonry', mesh: blocks, numbers, textures });
     if (people && city && since > CITY_TIME.crowd && since < CITY_TIME.buried) draw({ pipeline: 'street', mesh: people, numbers, textures });

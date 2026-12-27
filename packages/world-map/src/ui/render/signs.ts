@@ -184,7 +184,7 @@ export function createSigns(device: Device, square: Mesh, still: boolean): Signs
       const area = below ? [width - wide, 0, wide, Math.min(high, SCRIM.high * ratio)] : [width - wide, 0, Math.min(wide, SCRIM.wide * ratio), high];
       draw({ pipeline: 'scrim', mesh: square, textures: {}, numbers: { area, amount, up: Number(below) } });
     }
-    const shown = clear(next?.close ? 0 : 1, now, WAYS.clears);
+    const shown = clear(next?.hideDistances ? 0 : 1, now, WAYS.clears);
     if (!told || shown <= 0) return;
     ruleRows.empty();
     for (const [start, end] of told.rows) ruleRows.add(...look.on(start), ...(typeof end === 'number' ? [end * look.scale, 0, 1] : [...look.on(end), 0]));

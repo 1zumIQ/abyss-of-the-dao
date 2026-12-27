@@ -8,13 +8,13 @@ import { strikesAt } from '../life/storm';
 import { smooth } from '../math';
 import { createCity } from './city';
 import { MOST_COVERS, WINDOW_EDGE } from './contract';
-import { contentsOf, FADE_FROM, kunIn, MOVING_FROM, picturesIn, widthFor, type Contents } from './contents';
+import { contentsOf, FADE_FROM, kunIn, MOVING_FROM, picturesIn, veinsIn, widthFor, type Contents } from './contents';
 import { createCutouts } from './cutouts';
 import { atOnce, sideOf, type Device, type Shares } from './device';
 import { createEased, EASE } from './eased';
 import { createKun } from './kun';
 import { createLivingLayers } from './living-layers';
-import { latest, lookAt, squareOf, touches, type Frame, type Look, type Moment, type Size, type View } from './look';
+import { latest, lookAt, rectangleOf, touches, type Frame, type Look, type Moment, type Size, type View } from './look';
 import { QUAD, WHOLE } from './meshes';
 import { noise } from './noise';
 import { createPictures, paintOpacity } from './pictures';
@@ -22,6 +22,7 @@ import { createRecorder, type Draw } from './recorder';
 import { beaconsIn, boatsIn, flashesIn, placesIn } from './scene-lights';
 import { createSigns, type Lettering } from './signs';
 import { createSpotlight } from './spotlight';
+import { createVeins } from './veins';
 
 /** The pictures every view needs. */
 const ALWAYS: readonly Picture[] = [EFFECTS_PICTURE, SEA_PICTURE];
@@ -70,6 +71,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   const pictures = createPictures(device, life);
   const city = createCity(device, quad, grainMap, pictures);
   const kun = createKun(device, quad, grainMap, pictures);
+  const paintVeins = createVeins(quad, surroundings, blank, pictures);
   const cutouts = createCutouts(device, { grainMap, blank });
   const spotlight = createSpotlight(device, quad, surroundings, still);
   const living = createLivingLayers(device, surroundings, LAYERS, still, pictures);
@@ -97,7 +99,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       return opacity > 0 ? [{ tile, texture: paint.texture, opacity }] : [];
     });
     for (const { tile: { west, north, units, bare }, texture, opacity } of unhidden(present, ({ tile, opacity: shown }) => shown === 1 && tile.bare === 0)) {
-      draw({ pipeline: 'tile', mesh: rectangle, numbers: { area: squareOf(seen, west, north, units), overlap: TILE_OVERLAP / TILE_PIXELS, opacity, bare }, textures: { picture: texture } });
+      draw({ pipeline: 'tile', mesh: rectangle, numbers: { area: rectangleOf(seen, west, north, units), overlap: TILE_OVERLAP / TILE_PIXELS, opacity, bare }, textures: { picture: texture } });
     }
   }
 
@@ -210,9 +212,11 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       const wanderer = wandererIn(frame);
       const crossing = still ? undefined : kunIn(moment);
       const basin = still ? undefined : city.plan(frame, contents.ruins !== undefined);
+      const veins = veinsIn(contents, moment.awake.veins);
       wanted.length = 0;
       if (crossing) wanted.push(...crossing.wanted);
       if (basin) wanted.push(...basin.wanted);
+      if (veins) wanted.push(...veins.wanted);
       wanted.push(...ALWAYS);
       wanted.push(...picturesIn(contents, moment.passing));
       if (moment.pointed === 'dragon' || moment.awake.dragon !== undefined) wanted.push(...contents.fires);
@@ -245,6 +249,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
           // What shines by itself does so in the light as well, and is not made to shine brighter.
           spotlight.paint(draw, frame);
           living.paint(draw, frame, strikes);
+          paintVeins(draw, frame, contents.veinPasses, veins);
           if (contents.ruins) city.paint(draw, frame, contents.ruins, basin);
           if (wanderer) paintWanderer(draw, frame, wanderer);
           living.weather(draw, frame, basin?.wind ?? 0);

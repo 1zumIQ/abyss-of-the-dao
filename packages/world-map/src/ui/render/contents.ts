@@ -1,12 +1,13 @@
 import type { Extent } from '@daoyuan/world-map/atlas';
-import { CITY_PICTURES, DRAGON_PICTURES, FINEST_LEVEL, FRONTS, KUN_PICTURES, MOTION_WINDOWS, SHEETS, tilesOver, type Picture } from '../art/index';
+import { CITY_PICTURES, DRAGON_PICTURES, FINEST_LEVEL, FRONTS, KUN_PICTURES, MOTION_WINDOWS, SHEETS, tilesOver, VEIN_PICTURES, type Picture } from '../art/index';
 import { around, overlap, type Window } from '../art/ground';
-import { WONDERS } from '../art/wonders';
+import { VEIN_PASSES, WONDERS } from '../art/wonders';
 import { CITY_TIME } from '../life/city';
 import { SUBMERGED, tideAt } from '../life/kun';
 import { reachOf } from '../life/living';
+import { VEIN_TIME } from '../life/veins';
 import { clamp } from '../math';
-import { touches, windowOf, type Look, type Moment } from './look';
+import { areaOf, touches, windowOf, type Look, type Moment } from './look';
 import { TARGETS } from './pipelines';
 
 /** Width in CSS pixels from which the maps of a window and what was cut out of it are worth loading. */
@@ -19,6 +20,8 @@ export type Contents = ReturnType<typeof contentsOf>;
 
 /** The ground on which the dragon lies. */
 const DRAGON = reachOf({ kind: 'dragon' });
+// The camera crosses several zoom levels. Decode the two animation sheets once for the entire shot.
+const RIDGES = [VEIN_PICTURES.light, VEIN_PICTURES.stone] as const;
 
 /**
  * As many pixels across as a picture is worth loading with, when it is drawn over so many. The graphics card would read a coarser
@@ -48,12 +51,22 @@ export function contentsOf(look: Look, still: boolean) {
   const sheets = near(SHEETS);
   const deep = inset(KUN_PICTURES.deep, WONDERS.kun.body);
   const ruins = inset(CITY_PICTURES.ruins, WONDERS.city.body);
+  const ridges = WONDERS.veins.body;
+  const veins = !still && (ridges[2] - ridges[0]) * view.scale > MOVING_FROM && overlap(ground, ridges)
+    ? { area: areaOf(look, ridges), wanted: RIDGES } : undefined;
+  const veinPasses = veins ? VEIN_PASSES.flatMap((pass, row) => overlap(ground, pass) ? [{ row, area: areaOf(look, pass) }] : []) : [];
   const glow = burning('glow');
   const wanted: Picture[] = [...tiles];
   if (deep) wanted.push(deep);
   if (ruins) wanted.push(ruins);
+  if (veinPasses.length) wanted.push(VEIN_PICTURES.hint);
   wanted.push(...windows, ...fronts, ...sheets, ...glow);
-  return { tiles, windows, fronts, sheets, ruins, wanted, fires: burning('eye', 'embers', 'flames') } as const;
+  return { tiles, windows, fronts, sheets, ruins, veins, veinPasses, wanted, fires: burning('eye', 'embers', 'flames') } as const;
+}
+
+/** The last stretch of the return flight needs only the original painting. */
+export function veinsIn({ veins }: Contents, since: number | undefined) {
+  if (since !== undefined && since < VEIN_TIME.clear) return veins;
 }
 
 const SHADOWS = [CITY_PICTURES.time] as const;

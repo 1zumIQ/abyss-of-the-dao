@@ -13,7 +13,7 @@ import { chance, clamp, smooth, TURN } from '../math';
 import { DIAL_RINGS, JET_SPREAD, JOINTS, PLUME_FOOT, SHAPES, STREAK } from './contract';
 import type { Device, Mesh } from './device';
 import { createEased, EASE } from './eased';
-import { latest, touches, type Frame, type Look } from './look';
+import { areaOf, latest, touches, type Frame, type Look } from './look';
 import { gridOf, joined, QUAD } from './meshes';
 import type { Pictures } from './pictures';
 import type { Numbers, Pipeline } from './pipelines';
@@ -335,9 +335,9 @@ export function createLivingLayers(device: Pick<Device, 'mesh'>, textures: DrawC
       const since = awake.dragon;
       const wakes = pointed === 'dragon' || (since !== undefined && since < WAKING.dims);
       const [burns, glows] = ([[burning, FIRE_MS], [glowing, GLOW_MS]] as const).map(([eased, [comes, goes]]) => eased(Number(wakes), now, wakes ? [comes, EASE.out] : [goes, EASE.soft]));
-      const lay = (name: keyof typeof DRAGON_PICTURES, [west, south, east, north]: Extent) => {
+      const lay = (name: keyof typeof DRAGON_PICTURES, bounds: Extent) => {
         const picture = show(DRAGON_PICTURES[name], now);
-        return picture && { amount: amount * smooth((now - picture.since) / 300), area: [...on([west, north]), (east - west) * scale, (south - north) * scale], textures: { ...textures, picture: picture.texture } };
+        return picture && { amount: amount * smooth((now - picture.since) / 300), area: areaOf({ on, scale }, bounds), textures: { ...textures, picture: picture.texture } };
       };
       if (since !== undefined) {
         const [light, small] = [lay('embers', body), lay('flames', body)];

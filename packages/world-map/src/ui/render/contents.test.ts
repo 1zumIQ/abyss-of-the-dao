@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CITY_PICTURES, DRAGON_PICTURES, FINEST_LEVEL, KUN_PICTURES } from '../art/index';
+import { CITY_PICTURES, DRAGON_PICTURES, FINEST_LEVEL, KUN_PICTURES, VEIN_PICTURES } from '../art/index';
 import { SITES } from '../art/sites';
-import { cityIn, contentsOf, kunIn, picturesIn, widthFor } from './contents';
+import { cityIn, contentsOf, kunIn, picturesIn, veinsIn, widthFor } from './contents';
 import { lookAt } from './look';
 
 const size = { width: 1200, height: 800, ratio: 1 };
@@ -44,6 +44,24 @@ describe('contentsOf', () => {
     const idle = urls(coast, false);
     for (const picture of [KUN_PICTURES.body, KUN_PICTURES.east, KUN_PICTURES.west]) expect(idle).not.toContain(picture.url);
     expect(urls(near, false)).not.toContain(KUN_PICTURES.deep.url);
+  });
+
+  it('keeps the full ridges out of the cache until a press, then lets them go before the camera returns', () => {
+    const { hint, light, stone } = VEIN_PICTURES;
+    const gates = contentsOf(lookAt({ east: 0, north: -250, scale: 3 }, size), false);
+    const idle = new Set(picturesIn(gates).map(({ url }) => url));
+    expect([hint, light, stone].filter(({ url }) => idle.has(url))).toEqual([hint]);
+    expect(veinsIn(gates, undefined)).toBeUndefined();
+    expect(veinsIn(gates, 0)?.wanted).toEqual([light, stone]);
+    expect(veinsIn(gates, 13)).toBeUndefined();
+  });
+
+  it('needs no glimmer while both passes are out of sight or motion is off', () => {
+    const easternHills = lookAt({ east: 407, north: -322, scale: 8 }, size);
+    const walls = lookAt({ east: 0, north: -250, scale: 3 }, size);
+    for (const view of [contentsOf(easternHills, false), contentsOf(walls, true), contentsOf(far, false)]) {
+      expect(picturesIn(view).map(({ url }) => url)).not.toContain(VEIN_PICTURES.hint.url);
+    }
   });
 
   it('keeps the ruins on a still map without loading the lost city at rest', () => {

@@ -1,15 +1,15 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
+import { outlineOf } from './ground';
 
 /** An edge of bone along which fire stands, joint by joint and never turning back in the east or the west, each with how high the flames are there, in 亿里. */
 export type Ridge = readonly (readonly [east: number, north: number, high: number])[];
 
-/**
- * Something that no lore records. It is painted into its land and lives there as the places do, but it has no name and no mark, and
- * nobody lives in it: a reader finds it and wakes it, and chooses nothing by it.
- */
+/** A hidden scene in the painting. It has no mark of its own and waking it chooses nothing. */
 type Wonder = Readonly<{
   /** The closed line around it. */
   line: readonly Point[];
+  /** A place whose painting can wake the wonder. Its name and mark still select it. */
+  place?: string;
   body: Extent;
 }>;
 
@@ -33,6 +33,17 @@ export function citySpot(x: number, y: number): Point {
 }
 
 export const WONDERS = {
+  // The nine dragon veins meet beneath 神都洛阳 (lore 77). Only the city and the first crests outside its gates answer.
+  veins: {
+    place: 'luoyang',
+    body: [-512, -634, 512, 134],
+    ...outlineOf([
+      [-198, -281], [-158, -258], [-125, -239], [-154, -206], [-174, -176], [-100, -179], [-77, -165],
+      [-71, -116], [-31, -142], [6, -140], [91, -106], [107, -126], [74, -163], [139, -164], [183, -189],
+      [179, -220], [121, -239], [181, -298], [179, -319], [142, -311], [117, -362], [76, -324], [50, -386], [16, -372],
+      [-6, -332], [-80, -358], [-131, -367], [-113, -324], [-87, -298], [-167, -305],
+    ]),
+  },
   // Follow the exposed masonry and the roads between it, leaving the neighbouring shrines and the dunes above the buried palace alone.
   city: {
     body: BASIN,
@@ -108,6 +119,12 @@ export const WONDERS = {
 } as const satisfies Readonly<Record<string, Wonder | Ruin>>;
 export type WonderId = keyof typeof WONDERS;
 export const WONDER_IDS = Object.keys(WONDERS) as readonly WonderId[];
+
+/** The two crops in the glimmer sheet, from the top down. Each covers one mountain pass. */
+export const VEIN_PASSES = [
+  [-293, -326, -37, -230],
+  [16, -249, 272, -153],
+] as const satisfies readonly Extent[];
 
 /**
  * A fire that was worked out in three dimensions and is played from a sheet, frame after frame from the north-west on: how many pixels a frame has and the cell under the frames that says how it

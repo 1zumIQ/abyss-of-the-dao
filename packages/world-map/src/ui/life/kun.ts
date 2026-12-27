@@ -103,7 +103,6 @@ export function passageAt(since: number, aspect: number) {
     bounds: [focus - half, middle - half, focus + half, middle + half] satisfies Extent,
     // The far fin passes in front of the void and its label on this camera path.
     behind: since > 4.24 && since < 8.55 ? 'tianyuan' : null,
-    share: smooth(since / 1.64) * smooth((CROSSING - since) / 3.15),
   };
 }
 

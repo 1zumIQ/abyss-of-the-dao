@@ -120,12 +120,34 @@ exist where their level has paint of its own. They decide how far each spot can 
 
 ## Wonders
 
-A **wonder** is a scene that no lore entry records. The bones of a dragon lie across 南离火洲, a Kun swims off
-the north-eastern cape of 北冥雪原 and a buried city lies in the southern dunes of 西漠佛国.
+A **wonder** is a hidden scene in the painting. The bones of a dragon lie across 南离火洲, a Kun swims off
+the north-eastern cape of 北冥雪原, a buried city lies in the southern dunes of 西漠佛国 and nine dragon veins meet beneath 神都洛阳.
 Wonders have no names on the map, marks or buttons. They take no part in filters or in what is chosen.
 The stage keeps press times on the scene clock. Each frame, `awakeAt` in `life/wonders.ts` gives the camera,
-labels and painters the same elapsed times. The same function decides when a new press can wake a wonder.
-The camera paths in `stage/map.ts` share one rule for handing control back on a drag, zoom or new destination.
+labels and painters the same elapsed times. `SHOTS` in the same file gives each camera path its approach,
+return and end. That end also decides when the next press can wake the wonder. The stage hands control
+back on a drag, zoom or new destination without stopping the scene.
+
+**The nine dragon veins.** The capital of 大周仙朝 stands where the nine veins converge (lore 77).
+An occasional thread of gold shows through the mountains. Up close, pointing at the city or the first ridges
+outside its gates draws light along two of them. Pressing there darkens the wards in turn. The view draws back
+as all nine currents run inwards, then follows them under the walls. The ground beats once and the lamps come
+back together. The mark and name still select 大周仙朝. From afar or with motion off, its picture does too.
+
+The nine paths follow the crests and watercourses of the original painting. Each dragon takes its shape
+from the slope. At the far wall a fork of rock suggests a pair of horns. On the near slopes the viewer
+looks down along overlapping plates of stone. The original tiles stay in place.
+
+- At rest and on hover, `art/wonders/veins-hint.avif` holds only the western and eastern passes, in two
+  rows cropped from the light map at the same resolution. `VEIN_PASSES` gives their bounds in that order.
+  Only a visible pass with light in it is drawn. The map needs neither crop when both are out of view.
+- A press loads the full light map and the rock faces once, across all zoom levels of the shot. In
+  `veins.avif`, red holds seams picked out of the painted rock, green the light diffused
+  around them and blue the order in which the current reaches each spot. The existing water and lamp maps
+  tell the shader where the gold goes under a stream and where each window shines.
+- In `veins-stone.avif` the nine outcrops were painted over two local studies of the same hills,
+  cut along their contours and feathered into the old stone. The sheet covers the centre half of each axis
+  of the light map. If it comes late the rock faces join the light already on its way to the city.
 
 **The buried city.** Southwest of 须弥山 the road runs out among broken pillars. Under the pointer the wind
 reverses and the ruins cast the shadows of buildings that no longer stand. Pressing brings the stones back
@@ -263,7 +285,9 @@ neighbour's. It therefore shows 12 pixels beyond its square, where the two hand 
 and it fades out towards ground without a tile of its level. No edge of a tile shows.
 
 **Pointing.** What lights up is what a click chooses, be it a mark, a name or the picture itself. `art/precincts.ts` holds
-the line around each place, and `stage/bounds.ts` says in which of them a spot lies. Any other spot stands for its land as
+the line around each place. The spotlight and hit test share its bounding rectangle. `stage/bounds.ts` only
+tests the precise outline of a place or wonder when the pointer is inside its rectangle. A wonder can take
+precedence over the painting of the place it names, as the veins do at 洛阳. Any other spot stands for its land as
 long as the lands are named, and for nothing once the reader is closer: a click there lets go of the choice.
 So does a click on the mark or name of the chosen place, while one on its picture keeps it.
 `render/spotlight.ts` lets light fall on the place. It only lifts the colours that are there, swells from the mark and thins

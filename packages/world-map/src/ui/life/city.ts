@@ -21,11 +21,9 @@ const tower = framing(1);
 
 /** First frame the basin, then come a little closer to the last lit window before giving the view back. */
 export function cityViewAt(since: number) {
-  const { wind, out, end } = CITY_TIME;
-  const near = smooth((since - wind - .7) / 2.1);
+  const near = smooth((since - CITY_TIME.wind - .7) / 2.1);
   return {
     bounds: near === 0 ? basin : near === 1 ? tower : framing(near),
     behind: null,
-    share: smooth(since / 1.75) * smooth((end - since) / (end - out)),
   };
 }
