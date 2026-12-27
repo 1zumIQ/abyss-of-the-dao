@@ -21,8 +21,9 @@ export type Palette = Readonly<{
 export type Needs = Readonly<{
   /** The most urgent first. */
   pictures: readonly Picture[];
+  /** The one that shows first before all others. */
   films?: readonly Wanted[];
-  /** Whether its time stands still until all of the pictures are there. */
+  /** Whether all of the pictures have to be there by now. If they are not when this is said for the first time, its time stands still until they are. */
   waits?: boolean;
 }>;
 
@@ -30,14 +31,12 @@ export type Needs = Readonly<{
 export type WonderFrame = Pick<Frame, 'look' | 'now' | 'clock' | 'pointed' | 'awake' | 'land'>;
 /** Paints one wonder. */
 export type WonderPainter = Readonly<{
-  /** Makes it ready before it first shows, step by step. */
-  prepare?(): Generator<undefined, void, undefined>;
   /** The pictures by which a view shows it while it sleeps, as large as they show there. */
   asleep?(look: Look): readonly Picture[];
   /** Looks ahead at a frame before anything of that is painted, and says what it takes beyond those. `stays` is whether a reader has been over it for a while. */
   needs?(frame: WonderFrame, stays: boolean): Needs | undefined;
-  /** What it cannot do without while its time goes on, and whether it cannot do without films. */
-  draws?: readonly Pipeline[];
+  /** With what it is drawn once it is awake, and whether that takes films. */
+  draws: readonly Pipeline[];
   filmed?: boolean;
   /** Lays land over the tiles, paints it into the land, and paints what of it rises over the names. */
   ground?(draw: Draw, frame: WonderFrame): void;

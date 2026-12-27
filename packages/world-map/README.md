@@ -148,25 +148,28 @@ and nothing on the page speaks of it.
 **What holds for all of them.** A wonder shows a hand under the pointer, wherever on it that is, and gives a sign that it is there. A press wakes it, and leaves what is
 chosen as it is. One that is awake goes on. A place in front of a wonder comes first, unless it is the place that wakes it, as 洛阳 does up close, and where a wonder is
 smaller than 110 pixels the press goes to its land. The camera goes to where all of it is seen and comes back to the reader's own view; whoever drags, zooms or goes elsewhere
-takes it back at once, and the scene goes on. A map that keeps still shows a wonder as it is painted, and no more.
+takes it back at once, and the scene goes on where it lies. What it does to the light and to the ground is felt around it and nowhere else. A map that keeps still shows a wonder
+as it is painted, and no more.
 
 **How one is built.** Each has a module of its own name in every part of the map:
 
 | Module | Says |
 | --- | --- |
 | `art/<wonder>.ts` | where it lies: the line around it, the ground of its pictures, and whatever was traced on them |
-| `life/<wonder>.ts` | what happens when, in seconds since the press, and its `Course`: how long it lasts, how the camera goes with it and how the ground shakes |
+| `life/<wonder>.ts` | what happens when, in seconds since the press, and its `Course`: how long it lasts, how the camera goes with it, and how it shakes and darkens the ground around it |
 | `render/<wonder>.ts` | its painter: which pictures and films it takes at a moment, and what it draws under, into and over the land |
 | `render/shaders/<wonder>.ts` | its shaders, which have their rows in `pipelines.ts` like all others |
 | [`tooling/<wonder>`](tooling/README.md) | the programs that make its art |
 
-`WONDERS`, `COURSES` and `createWonders` list them, and nothing else knows a single one. `stage/waking.ts` keeps the time of each that is awake and takes the camera along;
+`WONDERS`, `COURSES` and `createWonders` list them. Nothing else knows a single one, but for two things that go beyond a scene: the deer changes the land for good, so all that shows land goes by how
+that lies (`Land`), and the wind over the city blows against the weather (`headwind`). `stage/waking.ts` keeps the time of each that is awake and takes the camera along;
 `render/painting.ts` has their painters paint into the same passes as everything else. So there is one renderer, whatever a wonder is made of. To add one, give it these modules and
 its row in the three lists, and move the name of its land if that stands on it (`LAND_NAMES`). **The programs that make its art come with it**, so that it can be changed later.
 
 **What is loaded when.** At rest a map loads only what of a wonder belongs to the picture that it shows (`asleep` of a painter), and no larger than that. What answers the pointer comes
-with the pointer. What is large comes only for a reader who stays over it for 0.7 seconds or presses it. Its time then goes by only as long as that is there (`Pace` in `render/films.ts`):
-it waits for what is on its way or has fallen behind, while the map goes on, and it goes back to sleep where nothing can be had.
+with the pointer. What is large comes only for a reader who stays over it for 0.7 seconds or presses it, as fine as the camera will show it, and so do the pipelines that draw it. Its time then goes by
+only as long as that is there (`Pace` in `render/films.ts`): it waits for what is on its way or has fallen behind, and the ground that it shakes stands still with it. The map goes on, and after half a
+second it answers the reader as always. Where something cannot be had without which it cannot begin, it goes back to sleep and the camera flies back.
 
 **Films.** What is too much paint for a browser to draw was drawn before: the sea of the Kun, and all of the deer. `FILMS` in `art/films.ts` lists these films, and `render/films.ts` plays every one
 of them: the first of them loads first, the browser decodes a few pictures ahead beside everything else (`VideoDecoder`), and begins while the rest of the file is still on its way. The map has

@@ -1,6 +1,6 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { createPlanes, createTargets, levelsOf, sideOf, staticBuffers, STRIP, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Screen, type Shares, type Stream, type Texture } from '../device';
-import { FRAME_PLACES, lengthOf, PIPELINES, PLACES, ROWS, TARGETS, type Pipeline, type Places, type Plane, type PlaneName, type TargetName } from '../pipelines';
+import { AT_ONCE, FRAME_PLACES, lengthOf, PIPELINES, PLACES, ROWS, TARGETS, type Pipeline, type Places, type Plane, type PlaneName, type TargetName } from '../pipelines';
 import { DRAW_BLOCK, FRAME_BLOCK, program, UNITS, type Program } from './program';
 import { SHADERS } from './shaders.generated';
 
@@ -13,8 +13,14 @@ type Easel = Readonly<{ pixels: readonly number[]; targets: Readonly<Record<Targ
 const BYTES = Float32Array.BYTES_PER_ELEMENT;
 
 function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
+  const programs = new Map<Pipeline, Program>();
+  function programOf(name: Pipeline): Program {
+    const made = programs.get(name) ?? program(gl, name, SHADERS[name]);
+    programs.set(name, made);
+    return made;
+  }
   // Compiling starts at once, so that most of it is done when the first pictures have arrived.
-  const programs = Object.fromEntries((Object.keys(PIPELINES) as Pipeline[]).map((name) => [name, program(gl, name, SHADERS[name])])) as Record<Pipeline, Program>;
+  for (const name of AT_ONCE) programOf(name);
   const finer = gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float');
   const formats = {
     colour: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE],
@@ -150,8 +156,8 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
       const easel = easelOf(resting);
       easels = { resting: easel, moving: moving === resting ? easel : easelOf(moving) };
     },
-    // Every one is asked, or the driver would be asked for the second only after the first.
-    ready: (...pipelines) => pipelines.map((name) => programs[name].ready()).every(Boolean),
+    // Every one is asked for, even if the first of them is not there yet.
+    ready: (...names) => names.map((name) => programOf(name).ready()).every(Boolean),
     bytes: { exact: 4, packed: 4, apart: 4, grey: 1 },
     *texture(source, keeping = 'exact') {
       const { width, height } = source;
@@ -237,7 +243,7 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
         }
         if (!resting) for (const [index, { clear }] of painted.entries()) gl.clearBufferfv(gl.COLOR, index, clear);
         const draw = ({ pipeline: name, mesh, textures: read, numbers: from, count }: RecordedDraw, stream?: Stream) => {
-          const [pipeline, made, places] = [programs[name], meshes.get(mesh), PLACES[name]];
+          const [pipeline, made, places] = [programOf(name), meshes.get(mesh), PLACES[name]];
           if (!made || !pipeline.ready()) return;
           const { array, vertices, instances } = made;
           blend(PIPELINES[name].blend);

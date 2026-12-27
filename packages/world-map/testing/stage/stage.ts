@@ -1,5 +1,5 @@
 /**
- * Shows a wonder of the map as a reader sees it who has pressed it, with the map's own camera, straight from the package.
+ * Shows a wonder of the map as a reader sees it who has pressed it, in the views through which the map's camera goes with it, straight from the package.
  *
  *     pnpm exec tsx packages/world-map/testing/stage/stage.ts look WONDER SECONDS ...   pictures of these moments
  *     pnpm exec tsx packages/world-map/testing/stage/stage.ts film WONDER FROM TO       a film of this stretch, with ffmpeg

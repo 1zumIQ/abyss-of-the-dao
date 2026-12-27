@@ -34,9 +34,6 @@ export const STREAK = 5;
 /** Surfaces of the Kun in painting order. The signs of the fin numbers give their sides. */
 export const KUN_PARTS = { FAR_FIN: -1, FAR_BARBEL: 5, LOWER_RAY: 6, UPPER_RAY: 7, FLUKES: 2, TRUNK: 0, CREST: 3, NEAR_FIN: 1, NEAR_BARBEL: 4 } as const;
 
-/** The share of its brightness with which the picture says that a spot of the land over the deer changes in the very last moment of a scene. What is brighter stays as it is. */
-export const LAST_MOMENT = 0.98;
-
 /** The pipeline that draws each shape, and the number it knows it by: sparks are drawn out along their way, sheets tumble. */
 export const SHAPES = {
   glow: ['spark', 0], snow: ['spark', 1], ember: ['spark', 2], star: ['spark', 3], wisp: ['spark', 4], sand: ['spark', 5],

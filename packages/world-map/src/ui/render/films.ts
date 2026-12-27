@@ -160,10 +160,9 @@ function createFilm(device: Pick<Device, 'screen'>, life: Lifetime, film: FilmId
       return { picture: now.screen, next: (next ?? now).screen, share: next ? (playing.at * FRAMES_A_SECOND) % 1 : 0 };
     },
     pace(playing: Playing): Pace {
-      if (playing.at < 0) return 'goes';
       // One that breaks on its way stays where it is, and holds nothing up.
       if (broken) return begun ? 'goes' : 'ends';
-      return stands ? 'waits' : 'goes';
+      return playing.at >= 0 && stands ? 'waits' : 'goes';
     },
   };
 }

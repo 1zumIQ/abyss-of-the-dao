@@ -13,12 +13,14 @@ const comesWhole = (file: Bytes) => new ReadableStream<Bytes>({ start(stream) { 
 export function createSurroundings() {
   const browser = createDecoders(['av01']);
   const network = {
-    /** Whether a picture comes, fails, or is never heard of again. */
+    /** Whether a picture comes, fails, or is not heard of until `resume`. */
     picture: (_url: string): 'comes' | 'fails' | 'stalls' => 'comes',
     film: (_film: FilmId, file: Bytes): ReadableStream<Bytes> => comesWhole(file),
   };
   /** The addresses of the pictures that were asked for. */
   const asked: string[] = [];
+  /** What brings those that have stalled. */
+  let stalled: (() => void)[] = [];
   let [frames, now]: [FrameRequestCallback[], number] = [[], 0];
 
   class PictureThread extends EventTarget {
@@ -26,9 +28,10 @@ export function createSurroundings() {
       if (url === undefined) return;
       asked.push(url);
       const comes = network.picture(url);
-      if (comes === 'stalls') return;
       const data: Answer = comes === 'fails' ? { id, failure: 'offline' } : { id, bitmap: { width, height: width, close() {} } };
-      queueMicrotask(() => { this.dispatchEvent(new MessageEvent('message', { data })); });
+      const answer = () => { this.dispatchEvent(new MessageEvent('message', { data })); };
+      if (comes === 'stalls') stalled.push(answer);
+      else queueMicrotask(answer);
     }
     terminate() {}
   }
@@ -51,6 +54,12 @@ export function createSurroundings() {
   };
   return {
     device, network, asked,
+    /** Lets the pictures come that have stalled. */
+    resume() {
+      const due = stalled;
+      stalled = [];
+      for (const answer of due) answer();
+    },
     /** Paints the next frame, a sixtieth of a second later. What was asked for before comes until then. */
     frame() {
       now += 1000 / 60;

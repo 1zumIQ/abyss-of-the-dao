@@ -156,8 +156,8 @@ const RESTING = { ...PICTURE, instances: 'area' } as const;
 /** Leaves an area of a target as it is before anything is painted there. */
 const BARE = { blend: 'replace', vertices: 'corner', instances: 'area', textures: [], numbers: {} } as const;
 
-/** Every way of drawing, by what it draws. */
-export const PIPELINES = {
+/** How the painting is drawn and all that lives over it, by what is drawn. */
+const PAINTED = {
   /** `overlap` is a share of the tile's own square on each side, and `bare` has a bit for each of the nine squares around it without paint of its level. */
   tile: { ...RESTING, on: 'ground', blend: 'over', numbers: { ...PICTURE.numbers, overlap: 1, bare: 1 } },
   piece: { ...PIECE, on: 'ground', blend: 'over', textures: ['picture', 'grainMap'] },
@@ -230,8 +230,10 @@ export const PIPELINES = {
   spark: MOTES, sheet: MOTES,
   /** `turn` is how far they are on their round and `way` 1 or -1 as they fly it. */
   bird: { ...LIVING, vertices: 'corner', instances: 'seed', numbers: { ...INK, around: 3, squash: 1, turn: 1, way: 1, size: 1 } },
+} as const satisfies Readonly<Record<string, Layout> & Record<Exclude<Patch['look'], 'twinkle'>, Layout>>;
 
-  // ---- The wonders, one after the other.
+/** How the wonders are drawn, one after the other. */
+const WONDROUS = {
   /** Light under the mountains and the lamps of the capital above it. */
   veins: {
     ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'home', 'grainMap', 'scene', 'things', 'motion'],
@@ -269,8 +271,12 @@ export const PIPELINES = {
   flock: { ...LIVING, vertices: 'corner', instances: 'seed', numbers: { hue: 3, amount: 1, origin: 2, wind: 2, from_: 4, since: 1, spread: 1, lasts: 1, size: 1 } },
   /** `valleys` holds six ways that lead away from the deer, four spots each. */
   pollen: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], instances: 'pollen', numbers: { origin: 2, since: 1, amount: 1, valleys: { rows: 12 } } },
-} as const satisfies Readonly<Record<string, Layout> & Record<Exclude<Patch['look'], 'twinkle'>, Layout>>;
+} as const satisfies Readonly<Record<string, Layout>>;
+
+/** Every way of drawing. A device makes most of them at once. The rest it makes when they are first asked for, since many a reader never comes to a wonder. */
+export const PIPELINES = { ...PAINTED, ...WONDROUS };
 export type Pipeline = keyof typeof PIPELINES;
+export const AT_ONCE = Object.keys(PAINTED) as readonly Pipeline[];
 
 /** Where each number goes: as uniform blocks lay them out, twos on even places, threes, fours and lists on every fourth. */
 export function placesOf(sizes: Sizes) {

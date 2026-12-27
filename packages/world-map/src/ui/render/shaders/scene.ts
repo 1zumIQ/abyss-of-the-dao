@@ -3,7 +3,7 @@ import { AIR, MIST } from './air';
 import { LIGHT } from './light';
 import { MOVEMENT, WIND } from './movement';
 import { SAND } from './sand';
-import { float, GEOGRAPHY, LUMA } from './numbers';
+import { DUSK, EDGES, float, GEOGRAPHY, LUMA } from './numbers';
 import { WATER } from './water';
 
 /** One triangle that reaches beyond the canvas on two sides, so that no seam of two makes the same pixels twice. */
@@ -15,6 +15,8 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 /** What every part of the scene knows of its pixel. */
 const GROUND = `
 ${LUMA}
+${DUSK}
+${EDGES}
 ${GEOGRAPHY}
 /** Where the pixel is on the canvas, as a share of it. */
 var<private> at: vec2f;
@@ -145,9 +147,8 @@ fn scenery(spot: vec2f) -> vec3f {
   let rim = min(min(ground.x - SCROLL.x, SCROLL.z - ground.x), min(ground.y - SCROLL.y, (SCROLL.w - ground.y) * 9.));
   c = mix(vec3f(.026, .045, .078), c, smoothstep(0., 620., rim));
   // Around a beast that rises it grows dark, and the land loses some of its colour.
-  c = mix(c, mix(vec3f((c.r + c.g + c.b) / 3.), c, .84) * vec3f(.77, .82, .865), frame.dusk);
-  let v = at - .5;
-  c *= 1. - .30 * dot(v, v);
+  c = mix(c, mix(vec3f((c.r + c.g + c.b) / 3.), c, .84) * vec3f(.77, .82, .865), dusk(px));
+  c *= edged(at);
   return c + (fract(sin(dot(px, vec2f(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
 }`;
 export const SCENE = `

@@ -1,7 +1,7 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import * as Effect from 'effect/Effect';
 import { createPlanes, createTargets, levelsOf, sideOf, staticBuffers, STRIP, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Shares, type Stream, type Texture } from '../device';
-import { FRAME_PLACES, lengthOf, PIPELINES, PLACES, ROWS, TARGETS, type Pipeline, type Plane, type PlaneName, type RowName, type TargetName } from '../pipelines';
+import { AT_ONCE, FRAME_PLACES, lengthOf, PIPELINES, PLACES, ROWS, TARGETS, type Pipeline, type Plane, type PlaneName, type RowName, type TargetName } from '../pipelines';
 import { shadersOf } from '../shaders/source';
 import './globals';
 import { createEnlarging } from './enlarging';
@@ -84,11 +84,19 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
   const layoutsOf = (name: Pipeline) => [frameLayout, texturesLayoutOf(PIPELINES[name].textures.length), numbersLayout];
 
   const whenMade = createWhenMade(life);
-  // The driver compiles all of them at once and in the background, so that most of it is done when the first pictures have arrived.
-  const pipelines = new Map<Pipeline, GPURenderPipeline>();
-  for (const [name, { on, blend, vertices, instances }] of Object.entries(PIPELINES) as [Pipeline, (typeof PIPELINES)[Pipeline] & { instances?: RowName }][]) {
-    // A compute shader gathers the mist.
-    if (name === 'haze') continue;
+  // Nothing shows before these are there, so the driver begins with them.
+  const packing = createPacking(gpu, whenMade);
+  const mist = createMist(gpu, layoutsOf('haze'), FORMATS.fine, whenMade);
+  const keptScene = createKeptScene(gpu, layoutsOf('scene'), canvasFormat, whenMade);
+  const enlarging = createEnlarging(gpu, clamped, canvasFormat);
+  const screenOf = createScreens(gpu, clamped, FORMATS.colour);
+
+  /** Those that were asked for, and those of them that are there. */
+  const [asked, pipelines] = [new Set<Pipeline>(), new Map<Pipeline, GPURenderPipeline>()];
+  function pipelineOf(name: Pipeline): GPURenderPipeline | undefined {
+    if (asked.has(name)) return pipelines.get(name);
+    asked.add(name);
+    const { on, blend, vertices, instances }: (typeof PIPELINES)[Pipeline] & { instances?: RowName } = PIPELINES[name];
     const module = gpu.createShaderModule({ label: name, code: shadersOf(name, 'north') });
     const formats = on === 'canvas' || on === 'signs' ? [canvasFormat] : planesOf(on).map(([, { format }]) => FORMATS[format]);
     const made = gpu.createRenderPipelineAsync({
@@ -99,12 +107,12 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
       primitive: { topology: 'triangle-strip' },
     });
     whenMade(made, (pipeline) => { pipelines.set(name, pipeline); });
+    return undefined;
   }
-  const packing = createPacking(gpu, whenMade);
-  const mist = createMist(gpu, layoutsOf('haze'), FORMATS.fine, whenMade);
-  const keptScene = createKeptScene(gpu, layoutsOf('scene'), canvasFormat, whenMade);
-  const enlarging = createEnlarging(gpu, clamped, canvasFormat);
-  const screenOf = createScreens(gpu, clamped, FORMATS.colour);
+  // A compute shader gathers the mist.
+  const isReady = (name: Pipeline) => (name === 'haze' ? mist.ready : pipelineOf(name) !== undefined);
+  // The driver compiles all of them in the background, so that most of it is done when the first pictures have arrived.
+  for (const name of AT_ONCE) isReady(name);
 
   const [views, meshes] = [new WeakMap<Texture, GPUTextureView>(), new WeakMap<Mesh, Made>()];
   const planes = createPlanes();
@@ -212,7 +220,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
       if (lastGroup !== group) pass.setBindGroup(TEXTURES_GROUP, group);
       pass.setBindGroup(NUMBERS_GROUP, numbersGroup, [from * BYTES]);
       lastGroup = group;
-      const [pipeline, made] = [pipelines.get(name), meshes.get(mesh)];
+      const [pipeline, made] = [pipelineOf(name), meshes.get(mesh)];
       if (!pipeline || !made) continue;
       if (lastPipeline !== pipeline) pass.setPipeline(pipeline);
       lastPipeline = pipeline;
@@ -234,7 +242,8 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
       easels = { resting: easel, moving: moving === resting ? easel : easelOf(moving) };
       keptScene.resize(sideOf(width, resting), sideOf(height, resting));
     },
-    ready: (...names) => packing.ready && names.every((name) => (name === 'haze' ? mist.ready : pipelines.has(name))),
+    // Every one is asked for, even if the first of them is not there yet.
+    ready: (...names) => names.map(isReady).every(Boolean) && packing.ready,
     bytes: { exact: 4, packed: 1, apart: 1.5, grey: 0.5 },
     *texture(source, keeping = 'exact') {
       const { width, height } = source;

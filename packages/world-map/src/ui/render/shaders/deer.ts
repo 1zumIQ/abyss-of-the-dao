@@ -1,12 +1,13 @@
-import { LAST_MOMENT } from '../contract';
+import { TIMES } from '../../art/deer';
 import { readsOf } from './films';
-import { float } from './numbers';
+import { EDGES, float } from './numbers';
 
-/** What belongs to the beast lies in the same light as the painting, which gets darker towards the edges of the canvas. When it grows dark, it keeps a little more of the light than the land does. */
+/** What belongs to the beast lies in the same light as the painting. When it grows dark, it keeps a little more of the light than the land does. */
 const AIRY = `
+${EDGES}
 fn shaded(c: vec3f, position: vec4f) -> vec3f {
-  let v = pixelOf(position) / frame.pixels - .5; let dim = mix(vec3f((c.r + c.g + c.b) / 3.), c, .90) * vec3f(.85, .88, .90);
-  return mix(c, dim, frame.dusk) * (1. - .30 * dot(v, v));
+  let dim = mix(vec3f((c.r + c.g + c.b) / 3.), c, .90) * vec3f(.85, .88, .90);
+  return mix(c, dim, frame.dusk) * edged(pixelOf(position) / frame.pixels);
 }
 fn noise(p: vec2f, level: f32) -> vec4f { return textureSampleLevel(grainMap, tiled, p, level); }`;
 
@@ -38,7 +39,7 @@ ${AIRY}
 export const RENEWED = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   // Of the scenes that count the first one in which it changes.
-  let own = textureSampleLevel(home, clamped, in.at, 0.).rgb / ${float(LAST_MOMENT)} + 9. * (1. - its.by); let late = min(own.r, min(own.g, own.b));
+  let own = textureSampleLevel(home, clamped, in.at, 0.).rgb / ${float(TIMES.last / 255)} + 9. * (1. - its.by); let late = min(own.r, min(own.g, own.b));
   let edge = min(in.at, 1. - in.at);
   let come = smoothstep(late - .032, late, its.since) * step(late, max(1.004, its.since)) * smoothstep(0., .03, min(edge.x, edge.y));
   return vec4f(textureSample(picture, clamped, in.at).rgb, 1.) * come * its.opacity;

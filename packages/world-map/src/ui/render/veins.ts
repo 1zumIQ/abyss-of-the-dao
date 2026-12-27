@@ -23,9 +23,10 @@ export function createVeins({ quad, surroundings, blank, show }: Palette): Wonde
   });
 
   return {
+    draws: ['veins'],
     asleep: (look) => (seenIn(look)?.passes.length ? [VEIN_PICTURES.hint] : []),
     // The last stretch of the return flight needs only the original painting.
-    needs: ({ look, awake: { veins: since } }) => (since !== undefined && since < VEIN_TIME.clear && seenIn(look) ? { pictures: RIDGES } : undefined),
+    needs: ({ look, awake: { veins: since } }) => (since !== undefined && since < VEIN_TIME.clear && seenIn(look) ? { pictures: RIDGES, waits: since >= VEIN_TIME.rise } : undefined),
     paint(draw, { look, now, clock, pointed, awake: { veins: since = -1 } }) {
       const gaze = attention(Number(pointed === 'veins' && since < 0), now, [850, EASE.soft]);
       const seen = seenIn(look);

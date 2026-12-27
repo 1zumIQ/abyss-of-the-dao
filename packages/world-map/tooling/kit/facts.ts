@@ -18,7 +18,7 @@ console.log(JSON.stringify({
   },
   kun: { ...map.KUN, sheet: map.KUN_SHEET, deep: map.KUN_DEEP, crossings: { 'kun-breach': map.BREACH, 'kun-dive': map.SOUND }, tilt: map.TILT, rise: map.RISE },
   deer: {
-    ...map.WONDERS.deer, scenes: map.SCENES, swells: map.SWELLS, trembles: map.TREMBLES, windows: map.CHANGED_MOTION, eyes: map.EYES, lastMoment: map.LAST_MOMENT,
+    ...map.WONDERS.deer, scenes: map.SCENES, swells: map.SWELLS, trembles: map.TREMBLES, windows: map.CHANGED_MOTION, eyes: map.EYES, times: map.TIMES,
     filmed: map.FILMED, filmedScale: map.FILMED_SCALE, lands: map.LANDS, landsSize: map.LANDS_SIZE, standsOn: map.STANDS_ON, standingScale: map.STANDING_SCALE,
   },
 }));

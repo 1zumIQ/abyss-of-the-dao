@@ -130,9 +130,9 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
   };
   /** What lies at a point of the stage: a mark or a name, a place in the picture, a wonder that can wake there, or the land around it as long as that has a name. */
   const under = (at: Point, finger = false): Parameters<typeof point> => {
-    const sign = names.under(at, finger);
-    if (sign !== null) return [sign, true];
     const spot = camera.groundAt(...at);
+    const sign = waking.hides(spot) ? null : names.under(at, finger);
+    if (sign !== null) return [sign, true];
     const place = paintedAt(spot, clock, camera.view.scale);
     const wonder = wonderAt(spot, camera.view.scale, place, waking.land);
     return wonder !== null && painting?.able(wonder) ? [null, false, wonder] : [place ?? (names.far ? landAt(spot) : null)];
@@ -153,12 +153,10 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
     sheet = null;
   });
 
-  /** The view as it trembles with the ground: a few pixels, never twice the same way. */
+  /** The view as it trembles with the ground. */
   const shaken = (view: View): View => {
-    const { quake } = waking;
-    if (quake < 0.01) return view;
-    const jolt = (period: number, own: number) => Math.sin(clock * period + own) + 0.6 * Math.sin(clock * period * 1.73 + 2 * own);
-    return { ...view, east: view.east + (1.6 * quake * jolt(71, 1)) / view.scale, north: view.north + (2.2 * quake * jolt(83, 4)) / view.scale };
+    const [east, north] = waking.joltAt([view.east, view.north]);
+    return east === 0 && north === 0 ? view : { ...view, east: view.east + east / view.scale, north: view.north + north / view.scale };
   };
 
   /** Tells the page what it shows of the view, and where its buttons belong. They are for the keyboard and for readers who hear the page, so they come to their places once the map rests; without graphics they are all there is to see. */
@@ -208,7 +206,10 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
     // The camera waits until there is something to see.
     if (ready) camera.step(now, seconds);
     if (following && !camera.moving) camera.follow(around([...wandererAt(clock), FOLLOWING]), 1 - Math.exp(-seconds * 3));
+    const watched = waking.watching;
     waking.pass(seconds, (id) => painting?.pace(id) ?? 'ends');
+    // What the reader has pointed at in the meantime does not stay lit through all that comes.
+    if (waking.watching && !watched) point(null);
     const behindIt = waking.frame();
     if (camera.growing && layout.course) camera.grow(shareOf(layout.course));
     const { view, size, room } = camera;
@@ -216,7 +217,6 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
       pan = [pan[0] - (view.east - before.east) * view.scale, pan[1] - (view.north - before.north) * view.scale];
       if (!following) movedAt = now;
     }
-    const moving = now - movedAt < LINGERS;
     drawn = view;
     aim(now);
     const signage = names.place({ now, clock, movedAt, painted: painting !== null, away, behind: behindIt });
@@ -224,7 +224,10 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
       sheet = room;
       painting?.resize(pixelsOf(room), shares);
     }
-    const shown = painting === null || painting?.draw(shaken(viewOnSheet(sheet)), { now, seconds, clock, pan, pointed, awake: waking.awake, land: waking.land, chosen, moving, passing: camera.flying, stage: size, signage }) === true;
+    const onSheet = viewOnSheet(sheet);
+    const trembling = shaken(onSheet);
+    const moving = now - movedAt < LINGERS || trembling !== onSheet;
+    const shown = painting === null || painting?.draw(trembling, { now, seconds, clock, pan, pointed, awake: waking.awake, land: waking.land, chosen, moving, passing: camera.flying, stage: size, signage }) === true;
     report(now);
     if (shown && !ready) {
       ready = true;

@@ -24,8 +24,8 @@ vi.mock('../render/painting', async (original) => {
 });
 
 const STAGE = { width: 1440, height: 900 };
-/** The little lake over the eye of the deer, and the eye of the Kun, just offshore. */
-const [LAKE, EYE]: readonly [Point, Point] = [EYES.untouched.at, [2213, 3983]];
+/** The little lake over the eye of the deer, the eye of the Kun, just offshore, and the gate of the buried city. */
+const [LAKE, EYE, GATE]: readonly [Point, Point, Point] = [EYES.untouched.at, [2213, 3983], [-3000, -701]];
 
 /** A press goes through the stage, the wonders, their pictures and their films, and none of these is pretended here. */
 describe('a map as a whole', () => {
@@ -66,6 +66,32 @@ describe('a map as a whole', () => {
     map.press(at(LAKE), true);
     await pass(0.5);
     expect(awake()).toEqual({ deer: 0 });
+    surroundings.resume();
+    await pass(0.5);
+    expect(awake().deer).toBeGreaterThan(0.3);
+  });
+
+  it.each([
+    ['the Kun, whose sea could not be loaded while the mouse rested on it', EYE, 1.5, 'breach'], ['the Kun, whose sea cannot be loaded', EYE, 0, 'breach'], ['the city, whose sheets cannot be loaded', GATE, 0, 'city'],
+  ] as const)('leaves the camera where it is, or brings it back without a jump, for %s', async (_, spot, rests, missing) => {
+    const map = await begin();
+    if (missing === 'breach') surroundings.network.film = () => new ReadableStream({ start(stream) { stream.error(new TypeError('offline')); } });
+    else surroundings.network.picture = (url) => (/city-time|city\.avif/.test(url) ? 'fails' : 'comes');
+    if (missing === 'city') map.zoom(8, at(spot), false);
+    await pass(0.5);
+    const from = last?.view;
+    map.hover(at(spot));
+    await pass(rests);
+    map.press(at(spot), true);
+    let [widest, before] = [0, from?.scale ?? NaN];
+    for (let frame = 0; frame < 180; frame += 1) {
+      await pass(1 / 60);
+      const { scale = NaN } = last?.view ?? {};
+      [widest, before] = [Math.max(widest, Math.abs(Math.log2(scale / before))), scale];
+    }
+    expect(awake()).toEqual({});
+    expect(widest).toBeLessThan(0.1);
+    expect(last?.view.scale).toBeCloseTo(from?.scale ?? NaN);
   });
 
   it('wakes it on a press after it could not be loaded for a while', async () => {

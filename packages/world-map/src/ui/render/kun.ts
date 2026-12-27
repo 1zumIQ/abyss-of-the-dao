@@ -105,7 +105,7 @@ export function createKun({ mesh, quad, surroundings: { grainMap }, blank, show,
 
   return {
     asleep: deepIn,
-    draws: ['kun', 'water'],
+    draws: ['kun', 'water', 'tide', 'runoff', 'flecks'],
     filmed: true,
     /** Its skin until it has dived, and the films of its water. They are asked for while a reader is still over it, so that the skin and the first film are there when the leap begins. */
     needs({ look, awake: { kun: since } }, stays) {

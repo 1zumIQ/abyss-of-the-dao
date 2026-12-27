@@ -103,6 +103,7 @@ export function createCity({ mesh, quad, surroundings: { grainMap }, show }: Pal
 
   return {
     get wind() { return moves ? wind : 0; },
+    draws: ['city', 'masonry', 'sand', 'street'],
     asleep: ruinsIn,
     needs({ look, now, pointed, awake: { city: since } }) {
       const stirring = since === undefined ? pointed === 'city' : since < CITY_TIME.last;
@@ -113,7 +114,7 @@ export function createCity({ mesh, quad, surroundings: { grainMap }, show }: Pal
       if (!pictures) return undefined;
       if (pictures !== AFTERGLOW && !sand) sand = mesh(corners, { row: 'seed', data: Float32Array.from({ length: 2048 * 4 }, (_, i) => chance(i, 83)) });
       else if (pictures === REBUILD && !people) preparing.next();
-      return { pictures };
+      return { pictures, waits: since !== undefined && since >= CITY_TIME.first };
     },
     paint(draw, { now, look, awake }) {
       const [ruins] = ruinsIn(look);
@@ -135,7 +136,7 @@ export function createCity({ mesh, quad, surroundings: { grainMap }, show }: Pal
       const arrival = city ? paintOpacity(now - city.since) : 0;
       const since = awake.city ?? -1;
       const textures = { picture: city?.texture ?? grainMap, home: map?.texture ?? grainMap, grainMap };
-      const numbers = { area, since, wind, arrival, opacity: map ? smooth((now - map.since) / 240) : 1 };
+      const numbers = { area, since, wind, arrival, opacity: map ? paintOpacity(now - map.since) : 1 };
       draw({ pipeline: 'city', mesh: quad, numbers, textures });
       if (blocks && city && since < CITY_TIME.gate) draw({ pipeline: 'masonry', mesh: blocks, numbers, textures });
       if (people && city && since > CITY_TIME.crowd && since < CITY_TIME.buried) draw({ pipeline: 'street', mesh: people, numbers, textures });

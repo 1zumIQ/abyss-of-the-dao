@@ -6,7 +6,10 @@ import { createDecoders, filmed } from '../../../testing/films';
 import type { Picture } from '../art/index';
 import { CITY_PICTURES, DEER_PICTURES, DRAGON_PICTURES, KUN_PICTURES, VEIN_PICTURES } from '../art/pictures';
 import { WONDER_IDS, type WonderId } from '../art/wonders';
+import { CITY_TIME } from '../life/city';
+import { WAKING } from '../life/dragon';
 import { WATERS } from '../life/kun';
+import { VEIN_TIME } from '../life/veins';
 import type { Device, Mesh } from './device';
 import { lookAt } from './look';
 import type { WonderFrame } from './painter';
@@ -84,21 +87,32 @@ describe('the wonders', () => {
     });
   });
 
-  it.each([
-    ['city', [CITY_PICTURES.time]], ['dragon', [DRAGON_PICTURES.eye, DRAGON_PICTURES.embers, DRAGON_PICTURES.flames]],
-  ] as const)('answer a reader who points at the %s with what that shows then', (id, pictures) => {
+  it('answer a reader who points at the city with the shadows over it', () => {
     const wonders = begin();
-    wonders.needs(over(id, { near: true }));
-    expect(keysOf(...wonders.needs(over(id, { now: 400, near: true })))).toEqual(keysOf(...pictures));
+    wonders.needs(over('city', { near: true }));
+    expect(keysOf(...wonders.needs(over('city', { now: 400, near: true })))).toEqual(keysOf(CITY_PICTURES.time));
   });
 
-  it.each([['kun', [KUN_PICTURES.body]], ['deer', Object.values(DEER_PICTURES)]] as const)('load what the %s wakes with only for a reader who stays over it', (id, pictures) => {
+  it.each([
+    ['kun', [], [KUN_PICTURES.body]], ['deer', [], Object.values(DEER_PICTURES)], ['dragon', [DRAGON_PICTURES.eye], [DRAGON_PICTURES.eye, DRAGON_PICTURES.embers, DRAGON_PICTURES.flames]],
+  ] as const)('load what the %s wakes with only for a reader who stays over it', (id, first, all) => {
     const wonders = begin();
     const asked = (now: number, near = true) => keysOf(...wonders.needs(over(id, { now, near })));
-    expect([asked(0), asked(500)]).toEqual([[], []]);
-    expect(new Set(asked(900))).toEqual(new Set(keysOf(...pictures)));
+    expect([asked(0), asked(500)]).toEqual([keysOf(...first), keysOf(...first)]);
+    expect(new Set(asked(900))).toEqual(new Set(keysOf(...all)));
     // Whoever comes back later has only just come.
-    expect([asked(2000, false), asked(2100)]).toEqual([[], []]);
+    expect([asked(2000, false), asked(2100)]).toEqual([[], keysOf(...first)]);
+  });
+
+  it.each(['kun', 'deer', 'dragon'] as const)('have the driver make what draws the %s only for somebody who stays over it', (id) => {
+    const wonders = begin();
+    const made = vi.spyOn(device, 'ready');
+    wonders.needs(over(id));
+    wonders.needs(over('nothing', { now: 100 }));
+    expect(made).not.toHaveBeenCalled();
+    wonders.needs(over(id, { now: 200, near: true }));
+    wonders.needs(over(id, { now: 1000, near: true }));
+    expect(new Set(made.mock.calls.flat()).size).toBeGreaterThan(2);
   });
 
   it.each([
@@ -154,13 +168,32 @@ describe('the wonders', () => {
       await goesTo('goes', wonders, 'kun', leaps);
     });
 
-    it('put one back to sleep of which nothing can be had', async () => {
-      offline = true;
+    it.each([
+      ['veins', VEIN_TIME.rise, [VEIN_PICTURES.light, VEIN_PICTURES.stone]], ['city', CITY_TIME.first, [CITY_PICTURES.time, CITY_PICTURES.city]],
+      ['dragon', WAKING.runs[0], [DRAGON_PICTURES.eye, DRAGON_PICTURES.embers, DRAGON_PICTURES.flames]],
+    ] as const)('let the %s go on up to the moment that takes its sheets, and wait there', async (id, takes, [first, ...others]) => {
       const wonders = begin();
-      await goesTo('ends', wonders, 'kun', WATERS['kun-breach']);
-      const [picture] = wonders.needs(over('deer', { since: 0 }));
-      failed.add(picture.key);
-      await goesTo('ends', wonders, 'deer', 0);
+      await goesTo('goes', wonders, id, takes - 0.01);
+      await goesTo('waits', wonders, id, takes);
+      for (const { key } of others) held.add(key);
+      await goesTo('waits', wonders, id, takes);
+      held.add(first.key);
+      await goesTo('goes', wonders, id, takes);
+      // One that has begun is not held up by a sheet that the graphics card had to give up.
+      held.clear();
+      failed.add(first.key);
+      await goesTo('goes', wonders, id, takes + 0.1);
+    });
+
+    it.each([['veins', VEIN_PICTURES.light], ['city', CITY_PICTURES.city], ['dragon', DRAGON_PICTURES.embers], ['deer', DEER_PICTURES.times]] as const)('put the %s back to sleep before anything of it shows where a picture is not to be had', async (id, { key }) => {
+      const wonders = begin();
+      failed.add(key);
+      await goesTo('ends', wonders, id, 0);
+    });
+
+    it('put the Kun back to sleep as soon as its sea turns out not to be had', async () => {
+      offline = true;
+      await goesTo('ends', begin(), 'kun', 0);
     });
 
     it('let one that has begun go on without a film that is not to be had', async () => {

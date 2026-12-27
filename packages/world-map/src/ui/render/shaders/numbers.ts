@@ -1,4 +1,5 @@
 import { ORIGIN, scaleOf, SCROLL, TILE_UNITS } from '../../art/scroll';
+import { FELT } from '../../life/deer';
 import { TARGETS } from '../pipelines';
 
 /** The maps of a window, in the order in which its picture holds them one under the other and in which shaders write them. */
@@ -14,6 +15,14 @@ export const constants = (table: Readonly<Record<string, number>>) => Object.ent
 
 /** How much each colour counts for how bright paint looks. */
 export const LUMA = 'const LUMA = vec3f(.299, .587, .114);';
+/** How dark the deer that has risen makes a pixel of the canvas, from 0 to 1. Nothing is named there. */
+export const DUSK = `
+fn dusk(pixel: vec2f) -> f32 {
+  let spot = frame.camera.xy + (pixel - .5 * frame.pixels) * frame.camera.z;
+  return frame.dusk * smoothstep(${float(FELT.none)}, ${float(FELT.full)}, distance(spot, ${vector(...FELT.at)}));
+}`;
+/** How much of its light a spot of the picture keeps, which gets darker towards its edges. */
+export const EDGES = 'fn edged(spot: vec2f) -> f32 { let v = spot - .5; return 1. - .30 * dot(v, v); }';
 /** Where things lie on the ground, in 亿里. */
 export const GEOGRAPHY = `
 const SCROLL = ${vector(...SCROLL)};

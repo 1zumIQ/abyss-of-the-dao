@@ -19,7 +19,7 @@ export type Device = Readonly<{
   planes: Readonly<Record<PlaneName, Texture>>;
   /** Sizes the canvas, and all that it is painted from: with that share of its pixels along each side while it rests, and while it moves. */
   resize(width: number, height: number, shares: Shares): void;
-  /** Whether pictures can be taken and pipelines can draw. What does either is made in the background, so asking never waits. */
+  /** Whether pictures can be taken and pipelines can draw. What does either is made in the background, so asking never waits, and what is asked for the first time is made then. */
   ready(...pipelines: readonly Pipeline[]): boolean;
   /** Takes a picture step by step, each of which leaves a frame room for all else. */
   texture(source: ImageBitmap | Pixels, keeping?: Keeping): Loading;

@@ -1,5 +1,5 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import type { Ridge } from '../art/dragon';
+import { FIRES, type Ridge } from '../art/dragon';
 import { lengthOf, samplesOf, type Fire, type Sample, type Vein } from '../life/living';
 import type { Channel } from '../life/storm';
 import { joined } from './meshes';
@@ -121,7 +121,7 @@ export const curtainOf = ({ skyline, height }: Fire, [east, north]: Point) => {
 /** Two rows of flames stand on every edge of bone, the farther one smaller and shifted, so that none stands alone: how large each is, and how far it is shifted, as a share of its picture. */
 const ROWS_OF_FIRE = [[0.68, 0.43], [1, 0]] as const;
 /** How much of the height of its picture a flame fills, how far up in that it stands, and how many times as wide as high the picture is. */
-const [FILLS, STANDS, WIDE] = [0.74, 0.13, 3.2];
+const [FILLS, STANDS, WIDE] = [0.74, 0.13, FIRES.bones.frame[0] / FIRES.bones.frame[1]];
 /** The vertices of the fire on edges of bone, which rises straight up however steep they are: where it is from its origin and which spot of the picture is there, then how late it catches, how far it is to the nearer end, in heights of a flame, and how many 亿里 the picture is wide. */
 export const flamesOf = (ridges: readonly Ridge[], late: (spot: Point) => number, [east, north]: Point) => joined(ridges.flatMap((ridge, edge) => ROWS_OF_FIRE.map(([size, shift]) => {
   const [first, last] = [ridge[0][0], ridge[ridge.length - 1][0]];

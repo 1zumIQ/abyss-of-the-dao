@@ -3,12 +3,12 @@ import { DRAGON } from '../art/dragon';
 import { DRAGON_PICTURES } from '../art/pictures';
 import { glimmerAt, lateAlong, WAKING } from '../life/dragon';
 import { circle, presence } from '../life/living';
-import { smooth } from '../math';
 import { fitted } from './contents';
 import type { Mesh } from './device';
 import { createEased, EASE } from './eased';
 import { areaOf, latest, touches, type Look } from './look';
 import type { Palette, WonderPainter } from './painter';
+import { paintOpacity } from './pictures';
 import { flamesOf } from './ribbons';
 
 /** Milliseconds in which the fire in the eyes comes and goes, and in which its light on the bones does. */
@@ -24,24 +24,24 @@ export function createDragon({ mesh, quad, surroundings, show }: Palette): Wonde
   const [burning, glowing] = [createEased(), createEased()];
   let flames: Mesh | undefined;
   let [caught, burnt] = [0, 0];
-  /** How much of it shows, and its sheets as large as they show; nothing where it lies out of view or is too small. */
+  /** How much of it shows, and its sheets as large as they show: for the glow while it sleeps, for its eyes under the pointer, and for all of its fire; nothing where it lies out of view or is too small. */
   const seenIn = latest((look: Look) => {
     const half = around.radius * look.scale;
     const amount = presence(2 * half);
     if (amount <= 0.004 || !touches(look, look.on(around.at), half)) return undefined;
     const sheet = (name: keyof typeof DRAGON_PICTURES) => fitted(DRAGON_PICTURES[name], look.scale, HALVES);
-    return { amount, glow: [sheet('glow')], fires: [sheet('eye'), sheet('embers'), sheet('flames')] };
+    return { amount, glow: [sheet('glow')], eyes: [sheet('eye')], fires: [sheet('eye'), sheet('embers'), sheet('flames')] };
   });
 
   return {
-    *prepare() {
-      flames = mesh({ row: 'flame', data: flamesOf(ridges, lateAlong(spine), eye) });
-      yield;
-    },
+    draws: ['lit', 'blaze', 'embers', 'flames'],
     asleep: (look) => seenIn(look)?.glow ?? [],
-    needs({ look, pointed, awake }) {
-      const seen = pointed === 'dragon' || awake.dragon !== undefined ? seenIn(look) : undefined;
-      return seen && { pictures: seen.fires };
+    needs({ look, pointed, awake: { dragon: since } }, stays) {
+      const seen = pointed === 'dragon' || since !== undefined ? seenIn(look) : undefined;
+      if (!seen) return undefined;
+      if (since === undefined && !stays) return { pictures: seen.eyes };
+      flames ??= mesh({ row: 'flame', data: flamesOf(ridges, lateAlong(spine), eye) });
+      return { pictures: seen.fires, waits: since !== undefined && since >= WAKING.runs[0] };
     },
     paint(draw, { look, now, clock, awake: { dragon: since }, pointed }) {
       const seen = seenIn(look);
@@ -50,7 +50,7 @@ export function createDragon({ mesh, quad, surroundings, show }: Palette): Wonde
       const [burns, glows] = ([[burning, FIRE_MS], [glowing, GLOW_MS]] as const).map(([eased, [comes, goes]]) => eased(Number(wakes), now, wakes ? [comes, EASE.out] : [goes, EASE.soft]));
       const lay = (name: keyof typeof DRAGON_PICTURES, bounds: Extent) => {
         const picture = show(DRAGON_PICTURES[name], now);
-        return picture && { amount: seen.amount * smooth((now - picture.since) / 300), area: areaOf(look, bounds), textures: { ...surroundings, picture: picture.texture } };
+        return picture && { amount: seen.amount * paintOpacity(now - picture.since), area: areaOf(look, bounds), textures: { ...surroundings, picture: picture.texture } };
       };
       if (since !== undefined) {
         const [light, small] = [lay('embers', body), lay('flames', body)];

@@ -87,7 +87,6 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   const signs = createSigns(device, quad, still);
   const preparations = (function* prepare() {
     yield* living.prepare();
-    yield* wonders.prepare();
     yield* spotlight.prepare();
   })();
 

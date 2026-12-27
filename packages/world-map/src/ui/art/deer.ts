@@ -31,6 +31,8 @@ export const LANDS: Extent = [3400, 660, 5800, 3294.375];
 export const STANDS_ON: Extent = [3480, 1290.31, 5580, 3270];
 /** How many pixels wide and high the pictures of these lands are, and how many an 亿里 has where it stands. */
 export const [LANDS_SIZE, STANDING_SCALE] = [[2560, 2816], 1.28] as const;
+/** How `deer-times.webp` says when a spot of the land changes in a scene, of 255: by how much of that has gone by then, up to `last`; then `beast` where nothing is new but the beast itself, and `never`. */
+export const TIMES = { last: 250, beast: 252, never: 255 } as const;
 
 /** What was filmed of it, and for how many seconds: how it rises out of the untouched ground, how it lies down, and how it rises from where it has slept since. */
 export const SCENES = { rise: 10.4, lie: 8, wake: 8 } as const;

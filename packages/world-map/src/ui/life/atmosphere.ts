@@ -362,7 +362,7 @@ export const LIVING: Readonly<Record<string, readonly Living[]>> = {
   ] as const).map(([east, north, width, height], seed) => fire([east, north], [width, height], CYAN, seed)),
 };
 
-/** Every layer, with the air of each place over what lives there, and the souls of the wonders over all of them. */
+/** Every layer, with the air of each place over what lives there. */
 export const LAYERS: readonly Living[] = [
   ...Object.values(LIVING).flat(),
   ...Object.entries(PLACE_MOTES).map(([id, motes]): Swarm => ({ kind: 'motes', at: off(id), radius: SITES[id].view[2], ...motes })),

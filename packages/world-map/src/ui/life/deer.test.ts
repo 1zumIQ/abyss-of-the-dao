@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MOST_SWELLS, SCENES, SWELLS, type Land } from '../art/deer';
 import { FILMS, FRAMES_A_SECOND } from '../art/films';
-import { actOf, along, breathAt, breathesIn, DARKENS, DAWNS, duskOf, filmsOf, goesByChanged, HANDS_OVER, landUnder, opensOf, quakeOf, shedsFor, STANDS, swellsOf, wakesFor, type Act, type Awake } from './deer';
+import { SITES } from '../art/sites';
+import { actOf, along, breathAt, breathesIn, DARKENS, DAWNS, DEER_COURSE, duskOf, filmsOf, FRAMED, goesByChanged, HANDS_OVER, landUnder, opensOf, quakeOf, shedsFor, STANDS, swellsOf, wakesFor, type Act, type Awake } from './deer';
 
 const LANDS: readonly Land[] = ['untouched', 'changed'];
 /** Every frame of a screen while it is awake, from the land on which it was woken. */
@@ -110,6 +111,13 @@ describe('the ground around it', () => {
       // What is not lifted at all still divides by its reach.
       for (let at = 2; at < swells.length; at += 4) expect(Math.min(swells[at], swells[at + 1])).toBeGreaterThan(0);
     }
+  });
+
+  it('darkens all that the camera shows of it, and nothing in the lands beyond', () => {
+    const [west, south, east, north] = FRAMED;
+    const dark = (spot: readonly [number, number]) => DEER_COURSE.dusk(DARKENS + 3, 'untouched', spot);
+    for (const corner of [[west, south], [east, south], [west, north], [east, north]] as const) expect(dark(corner)).toBe(1);
+    for (const id of ['luoyang', 'kunlun', 'jiankang'] as const) expect(dark([SITES[id].view[0], SITES[id].view[1]]), id).toBe(0);
   });
 
   it('shakes hardest as its foot comes down', () => {

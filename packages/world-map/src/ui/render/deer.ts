@@ -1,12 +1,13 @@
-import { BREATHES, CROWNS, EYES, FILMED, LANDS, ROOSTS, SCENES, STANDS_ON, VALLEYS, type Eye, type Land, type Roost, type Scene } from '../art/deer';
+import { BREATHES, CROWNS, EYES, FILMED, LANDS, ROOSTS, SCENES, STANDS_ON, TIMES, VALLEYS, type Eye, type Land, type Roost, type Scene } from '../art/deer';
 import type { Playing } from '../art/films';
 import { overlap } from '../art/ground';
 import { tilesOver } from '../art/index';
 import { DEER_PICTURES } from '../art/pictures';
-import { actOf, AIRS, breathAt, breathesIn, duskOf, filmsOf, FRAMED, handover, HANDS_OVER, HEAVES, landUnder, opensOf, risesFrom, shedsFor, STANDS, swellsOf, type Act } from '../life/deer';
+import { levelOf } from '../art/scroll';
+import { actOf, AIRS, awakeOf, breathAt, breathesIn, duskOf, filmsOf, FRAMED, handover, HANDS_OVER, HEAVES, landUnder, opensOf, risesFrom, shedsFor, STANDS, swellsOf, type Act } from '../life/deer';
 import { chance, smooth } from '../math';
 import { finestIn, fitted } from './contents';
-import type { Texture } from './device';
+import type { Mesh, Texture } from './device';
 import { createEased, EASE } from './eased';
 import { finely } from './films';
 import { areaOf, latest, type Look } from './look';
@@ -34,38 +35,37 @@ const BIRDS = 44;
 /** The channel that says when each spot of the land changes in a scene, those that say it of all in which it lies down on new land, and all of them. */
 const COMES_BY = { rise: [1, 0, 0], lie: [0, 1, 0], wake: [0, 0, 1], first: [1, 1, 0], ever: [1, 1, 1] } as const satisfies Readonly<Record<Scene | 'first' | 'ever', readonly number[]>>;
 /** So far beyond the last moment of a scene those spots count as well in which nothing is new but the beast itself. */
-const WITH_ITSELF = 1.012;
+const WITH_ITSELF = (TIMES.beast + TIMES.never) / 2 / TIMES.last;
 const isScene = (name: Act['name']): name is Scene => name in SCENES;
+/** What the scene has to know of the land over it. */
+export type Moves = Pick<Numbers<'scene'>, 'sleeper' | 'breath' | 'swells' | 'lifts'>;
 
 /** The beast under 东极青木域: the land that breathes over it, the eye that opens when somebody comes near, how it rises, and how it lies down. */
-export function createDeer({ mesh, quad, rectangle, surroundings, show, films }: Palette): WonderPainter & Readonly<{
-  dusk(frame: WonderFrame): number;
-  moves(frame: WonderFrame): Pick<Numbers<'scene'>, 'sleeper' | 'breath' | 'swells' | 'lifts'>;
-}> {
+export function createDeer({ mesh, quad, rectangle, surroundings, show, films }: Palette): WonderPainter & Readonly<{ dusk(frame: WonderFrame): number; moves(frame: WonderFrame): Moves }> {
   const { grainMap } = surroundings;
-  const pollen = mesh({ row: 'corner', data: QUAD }, { row: 'pollen', data: pollenOf() });
+  let pollen: Mesh | undefined;
   const birds = mesh({ row: 'corner', data: QUAD }, { row: 'seed', data: Float32Array.from({ length: BIRDS * 4 }, (_, index) => chance(index, 23)) });
   const valleys = VALLEYS.flat().flatMap(([east, north]) => [east - MIDDLE[0], north - MIDDLE[1]]);
   const [silence, gaze] = [createEased(), createEased()];
   let [noticed, scared] = [false, -Infinity];
 
-  /** How many pixels an 亿里 has once the camera is where all of it shows. */
-  const scaleThere = (look: Look) => Math.max(look.scale, Math.min(look.width / (FRAMED[2] - FRAMED[0]), look.height / (FRAMED[3] - FRAMED[1])));
+  /** How many pixels an 亿里 has once the camera is where all of it shows. From close by a reader sees it only before it moves. */
+  const scaleThere = (look: Look) => Math.min(look.width / (FRAMED[2] - FRAMED[0]), look.height / (FRAMED[3] - FRAMED[1]));
   /** All that it rises with. Where it has slept, that is the land without it as well, as far as one will see it. */
   const risingFrom = (land: Land) => latest((look: Look) => {
     const { open, asleep, standing, times } = DEER_PICTURES;
     const pictures = [open, asleep, standing].map((picture) => fitted(picture, scaleThere(look), 2));
     if (land === 'untouched') return [...pictures, times];
-    const finest = finestIn({ level: look.level + Math.log2(scaleThere(look) / look.scale) });
+    const finest = finestIn({ level: levelOf(scaleThere(look)) });
     const known = new Set(tilesOver(finest, FRAMED, land).map(({ key }) => key));
     return [...pictures, times, ...tilesOver(finest, FRAMED).filter(({ key }) => !known.has(key))];
   });
   const risesWith = { untouched: risingFrom('untouched'), changed: risingFrom('changed') };
   const pictureOf = (name: keyof typeof DEER_PICTURES, now: number) => show(DEER_PICTURES[name], now)?.texture;
   /** What it does just now, and whether somebody is over it. */
-  function seen({ awake: { deer: since }, land, pointed }: WonderFrame) {
-    const awake = since === undefined ? undefined : { since, from: land };
-    return { awake, act: awake && actOf(awake), near: pointed === 'deer' };
+  function seen(frame: WonderFrame) {
+    const awake = awakeOf(frame);
+    return { awake, act: awake && actOf(awake), near: frame.pointed === 'deer' };
   }
 
   function paintEye(draw: Draw, { look: { on, scale } }: WonderFrame, { at, half, leans, shore }: Eye, open: number, looks: number, rung: number) {
@@ -95,12 +95,13 @@ export function createDeer({ mesh, quad, rectangle, surroundings, show, films }:
   }
 
   return {
-    draws: ['renewed', 'body', 'standing'],
+    draws: ['renewed', 'body', 'standing', 'gaze', 'pollen', 'flock'],
     filmed: true,
     needs(frame, stays) {
       const { look, land } = frame;
       const { awake } = seen(frame);
       if (!awake && !stays) return undefined;
+      pollen ??= mesh({ row: 'corner', data: QUAD }, { row: 'pollen', data: pollenOf() });
       const playing: readonly Playing[] = awake ? filmsOf(awake) : [{ film: `deer-${risesFrom(land)}`, at: -1 }];
       return {
         pictures: risesWith[land](look),
@@ -157,7 +158,7 @@ export function createDeer({ mesh, quad, rectangle, surroundings, show, films }:
         }
         if (standing) paintEye(draw, frame, EYES.standing, opensOf(act), 0.35 + 0.65 * smooth((act.time - 1.8) / 1.6), RINGS);
         const sheds = shedsFor(awake);
-        if (sheds > 0) draw({ pipeline: 'pollen', mesh: pollen, textures: { grainMap }, numbers: { origin: on(MIDDLE), since: sheds, amount: 0.95 * (1 - Number(act.name === 'dawns') * smooth(act.time / 2)), valleys } });
+        if (sheds > 0 && pollen) draw({ pipeline: 'pollen', mesh: pollen, textures: { grainMap }, numbers: { origin: on(MIDDLE), since: sheds, amount: 0.95 * (1 - Number(act.name === 'dawns') * smooth(act.time / 2)), valleys } });
       }
       // Birds leave the trees in alarm, or now and then for no reason that anybody could tell.
       const fright = awake ? awake.since - 0.25 : clock - scared;

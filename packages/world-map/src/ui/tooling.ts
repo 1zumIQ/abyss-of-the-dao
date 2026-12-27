@@ -2,7 +2,7 @@
 
 /** What the programs in `tooling` have to know of the painting and of the wonders whose art they make. The map itself takes nothing from here. */
 export { CITY, CITY_SHEET } from './art/city';
-export { EYES, FILMED, FILMED_SCALE, LANDS, LANDS_SIZE, SCENES, STANDING_SCALE, STANDS_ON, SWELLS } from './art/deer';
+export { EYES, FILMED, FILMED_SCALE, LANDS, LANDS_SIZE, SCENES, STANDING_SCALE, STANDS_ON, SWELLS, TIMES } from './art/deer';
 export { DRAGON, EMBERS_SHEET, FIRE_LIGHT, FIRE_REACH, FIRES, GLOW_WIDTH } from './art/dragon';
 export { FILMS, FRAMES_A_SECOND, SHEETS } from './art/films';
 export { KUN, KUN_DEEP, KUN_SHEET, RISE, TILT, WATER_EDGE, WATER_GROUND, WATER_REACH } from './art/kun';
@@ -16,4 +16,4 @@ export { TREMBLES } from './life/deer';
 export { ASIDE, UPON } from './life/dragon';
 export { BREACH, SOUND, WATERS } from './life/kun';
 export { clamp, mix, smooth, TURN } from './math';
-export { LAST_MOMENT, WINDOW_EDGE } from './render/contract';
+export { WINDOW_EDGE } from './render/contract';

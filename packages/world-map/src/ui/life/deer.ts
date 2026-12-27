@@ -1,4 +1,4 @@
-import type { Extent } from '@daoyuan/world-map/atlas';
+import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { MOST_SWELLS, SCENES, SWELLS, type Keys, type Land, type Scene } from '../art/deer';
 import type { Playing } from '../art/films';
 import { clamp, smooth } from '../math';
@@ -15,6 +15,9 @@ export const [DARKENS, STANDS, DAWNS] = [1, 7.6, 2.6];
 export type Act = Readonly<{ name: 'darkens' | 'stands' | 'dawns' | Scene; time: number }>;
 /** A beast that a reader woke so many seconds ago, and the land from which it rose. */
 export type Awake = Readonly<{ since: number; from: Land }>;
+
+/** The one that is up, by how many seconds ago it was woken and how the land lay then. */
+export const awakeOf = ({ awake: { deer: since }, land }: Readonly<{ awake: Readonly<{ deer?: number }>; land: Land }>): Awake | undefined => (since === undefined ? undefined : { since, from: land });
 
 /** The scene in which it gets up. */
 export const risesFrom = (from: Land): Scene => (from === 'untouched' ? 'rise' : 'wake');
@@ -149,9 +152,13 @@ export function quakeOf(act: Act | undefined): number {
 
 /** The ground that shows all of it. */
 export const FRAMED: Extent = [3330, 790, 5910, 3240];
+/** It darkens the land and shakes the ground around it: in full up to so many 亿里 from its middle, and not at all from so many on. */
+export const FELT = { at: [(FRAMED[0] + FRAMED[2]) / 2, (FRAMED[1] + FRAMED[3]) / 2], full: 3000, none: 4500 } as const;
+/** How much of that is felt at a spot, from 0 to 1. */
+const feltAt = ([east, north]: Point) => smooth((FELT.none - Math.hypot(east - FELT.at[0], north - FELT.at[1])) / (FELT.none - FELT.full));
 export const DEER_COURSE = {
   lasts: wakesFor, shot: { view: () => ({ bounds: FRAMED }), enters: 2, leaves: 2.8 },
-  quake: (since: number, from: Land) => quakeOf(actOf({ since, from })), changes: true,
+  quake: (since: number, from: Land, at: Point) => quakeOf(actOf({ since, from })) * feltAt(at), dusk: (since: number, from: Land, at: Point) => duskOf(actOf({ since, from })) * feltAt(at), changes: true,
 } as const;
 
 /** How far the land over the sleeper rises with a breath, in 亿里, and the seconds from one to the next. */

@@ -12,7 +12,7 @@ import type { WonderFrame, WonderPainter } from './painter';
 
 const texture = { release() {} };
 const mesh: Mesh = { kind: 'mesh' };
-const keysOf = (pictures: readonly Readonly<{ key: string }>[]) => new Set(pictures.map(({ key }) => key));
+const keysOf = (pictures: readonly Readonly<{ key: string }>[] = []) => new Set(pictures.map(({ key }) => key));
 const largest = (pictures: readonly Readonly<{ width?: number }>[] = []) => Math.max(...pictures.map(({ width = 0 }) => width));
 /** The seconds from which on and up to which the beast moves in each film. Before and after that it is at rest there. */
 const MOVES: Readonly<Partial<Record<string, readonly [from: number, to: number]>>> = { rise: [0, 10.3], lie: [0, 7.8], wake: [0.55, 7.9] };
@@ -36,7 +36,10 @@ function begin() {
   };
   return {
     deer, at,
-    painted: (frame: WonderFrame) => drawnBy(deer.paint, frame),
+    painted(frame: WonderFrame) {
+      deer.needs?.(frame, false);
+      return drawnBy(deer.paint, frame);
+    },
     laid: (frame: WonderFrame) => drawnBy(deer.ground, frame).map(({ numbers }) => (numbers as Numbers<'renewed'>).opacity),
     /** The films that showed in what was painted since the last time. */
     films() { const all = played; played = []; return all; },
@@ -44,12 +47,19 @@ function begin() {
 }
 
 describe('what it rises with', () => {
-  it('is asked for only once somebody stays over it, and no larger than the reader will see it', () => {
+  it('is asked for only once somebody stays over it', () => {
     const { deer, at } = begin();
     expect(deer.needs?.(at(10, { near: true }), false)).toBeUndefined();
-    const [far, close] = [0.05, 3].map((scale) => deer.needs?.(at(10, { near: true, scale }), true)?.pictures);
-    expect(keysOf(far ?? [])).toEqual(keysOf(Object.values(DEER_PICTURES)));
-    expect(largest(far)).toBeLessThan(largest(close));
+    expect(keysOf(deer.needs?.(at(10, { near: true }), true)?.pictures)).toEqual(keysOf(Object.values(DEER_PICTURES)));
+  });
+
+  // The camera draws back to show all of it, and nobody sees it from closer than that.
+  it.each(['untouched', 'changed'] as const)('is as large as the camera will show it on the %s land, from however close the reader comes', (land) => {
+    const { deer, at } = begin();
+    const [far, close] = [0.05, 3].map((scale) => deer.needs?.(at(10, { near: true, scale, land }), true));
+    expect(close).toEqual(far);
+    const phone = deer.needs?.(at(10, { near: true, scale: 3, land, on: { width: 780, height: 1688, ratio: 2 } }), true);
+    expect(largest(phone?.pictures)).toBeLessThan(largest(close?.pictures));
   });
 
   it('is the land without it as well where it has slept, for that comes from under it', () => {

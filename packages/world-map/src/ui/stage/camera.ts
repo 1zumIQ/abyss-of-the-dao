@@ -130,9 +130,9 @@ export function createCamera(ratio: number, landNow: () => Land) {
     // Beside an inscription a place at the edge of the scroll still stands clear of it, over some of the dark beyond.
     return settle({ east: (west + east) / 2 + (right - left) / 2 / scale, north: (south + north) / 2 - bottom / 2 / scale, scale }, left + bottom > 0 ? 0.5 : 0);
   };
-  /** Keeps the ground in the middle of the opening, however the stage changes. */
-  const holding = () => {
-    const [held, from, most] = [view, openingOf(size, mount), Math.max(nearestPainted(view), view.scale)];
+  /** Keeps the ground of a view in the middle of the opening, however the stage changes. */
+  const holding = (held = view) => {
+    const [from, most] = [openingOf(size, mount), Math.max(nearestPainted(held), held.scale)];
     return () => settle(reframed(held, from, openingOf(size, mount), Math.min(most, closest())));
   };
   /** The opening of the stage right now. */
@@ -145,6 +145,11 @@ export function createCamera(ratio: number, landNow: () => Land) {
   const shownNow = () => (growth ? between(growth.view, view, growth.share) : view);
   const setOut = (from: Size): Growth => ({ size: from, opening: openingNow(), view: shownNow(), share: 0 });
   const halt = () => { flight = null; zooming = null; glide = { x: 0, y: 0 }; goal = null; };
+  /** Sets out for a view, in the time that its distance asks for or in so many milliseconds. */
+  const setOutFor = (to: View, milliseconds?: number) => {
+    const { length, at } = flightPath(view, to, size.width);
+    flight = { course: (share) => at(length * share), planned: to, to, begun: null, duration: milliseconds ?? clamp(length * 760, 450, 2600) };
+  };
   /** Moves what the stage shows. On its way to another size it moves both ends of the way alike, so that all between them follows. */
   const move = (moved: (from: View) => View) => {
     if (growth) growth = { ...growth, view: settle(moved(growth.view), 0.5, growth.size) };
@@ -232,8 +237,14 @@ export function createCamera(ratio: number, landNow: () => Land) {
         if (growth) growth = { ...growth, view: reframed(to, opening, growth.opening) };
         return;
       }
-      const { length, at } = flightPath(view, to, size.width);
-      flight = { course: (share) => at(length * share), planned: to, to, begun: null, duration: milliseconds ?? clamp(length * 760, 450, 2600) };
+      setOutFor(to, milliseconds);
+    },
+    /** Flies back to a view that it had before. */
+    flyBack(to: View) {
+      if (to === view) return;
+      halt();
+      goal = holding(to);
+      setOutFor(to);
     },
     /** Stays where it is, whatever it was framed for. */
     hold: halt,

@@ -51,6 +51,13 @@ describe('a wonder', () => {
       for (const each of due) each(now);
     }
   };
+  /** Frames of a sixtieth of a second, until the deer has been awake for so many seconds. */
+  const playTo = (since: number) => { while ((moment?.awake.deer ?? 0) < since) play(1, 1000 / 60); };
+  /** By how many CSS pixels the view goes up and down in half a second. */
+  function trembles() {
+    const heights = Array.from({ length: 30 }, () => { play(1, 1000 / 60); return (view?.north ?? NaN) * (view?.scale ?? NaN); });
+    return Math.max(...heights) - Math.min(...heights);
+  }
   const heard = { opened: [] as boolean[], pressed: [] as Parameters<Reports['onPress']>[], changed: 0 };
 
   /** Opens a map on the mortal world, and tells where on the stage it shows a spot. */
@@ -60,9 +67,14 @@ describe('a wonder', () => {
     map.arrange({ size, overlays: { mini: size === MINIMAP, tools: [], tale: null }, labels: new Map(), course: null });
     map.heed({ people: new Map([['nanli', 1]]), chosen: new Set() });
     play(6);
-    const { east: middle, north: height, scale } = view ?? { east: NaN, north: NaN, scale: NaN };
-    return { map, at: ([east, north]: Point): Point => [size.width / 2 + (east - middle) * scale, size.height / 2 - (north - height) * scale] };
+    const shownIn = ({ east: middle, north: height, scale }: View = { east: NaN, north: NaN, scale: NaN }) => ([east, north]: Point): Point => [size.width / 2 + (east - middle) * scale, size.height / 2 - (north - height) * scale];
+    return { map, at: shownIn(view), /** Where a spot is by now. */ atNow: (spot: Point) => shownIn(view)(spot) };
   }
+  const signOf = (id: string): Point => {
+    const sign = moment?.signage.signs.find((each) => each.id === id);
+    if (!sign?.present) throw new Error(`There is no mark for ${id}`);
+    return [sign.x, sign.y];
+  };
   const placed = ({ east, north, scale }: View = { east: NaN, north: NaN, scale: NaN }) => [east, north, scale].map((value) => value.toFixed(3));
 
   beforeEach(() => {
@@ -116,15 +128,18 @@ describe('a wonder', () => {
     expect(moment?.awake).toEqual({});
   });
 
-  it('sleeps on, and gives the view back, where what it takes cannot be had', () => {
+  it('sleeps on where what it takes cannot be had, and the camera flies back to where the reader was', () => {
     const { map, at } = begin();
     const from = view;
+    const scale = () => view?.scale ?? NaN;
     map.press(at(EYE), true);
-    play(12);
+    play(60, 1000 / 60);
+    expect(scale()).toBeGreaterThan(2 * (from?.scale ?? NaN));
     pace = 'ends';
-    play(1);
+    const steps = Array.from({ length: 170 }, () => { const before = scale(); play(1, 1000 / 60); return Math.abs(Math.log2(scale() / before)); });
     expect(moment?.awake.kun).toBeUndefined();
-    expect(view).toEqual(from);
+    expect(Math.max(...steps)).toBeLessThan(0.1);
+    expect(placed(view)).toEqual(placed(from));
   });
 
   it.each([80, 1000 / 60, 1000 / 144])('waits where it is until what it takes has come, with a frame every %f milliseconds', (every) => {
@@ -149,6 +164,62 @@ describe('a wonder', () => {
     expect(moment).toMatchObject({ pointed: 'dragon', awake: { deer: 0 } });
     map.press(at(LAVA), false);
     expect(heard.pressed).toEqual([['nanli', false]]);
+  });
+
+  it('leaves the map to the reader in the middle of it as well, once it has had to wait for a while', () => {
+    const { map, at, atNow } = begin();
+    map.press(at(EYE), true);
+    play(15);
+    pace = 'waits';
+    map.hover(atNow(EYE));
+    play(5);
+    // Whoever watches does not notice a short stop.
+    expect(moment?.pointed).toBeNull();
+    play(3);
+    expect(moment?.pointed).toBe('kun');
+    expect(heard.opened.at(-1)).toBe(true);
+  });
+
+  it.each([['begins', LAKE, 1], ['goes on', EYE, 15]] as const)('has nothing stay lit that the mouse came upon in the meantime once it %s', (_, spot, before) => {
+    const { map, at, atNow } = begin();
+    if (before === 1) pace = 'waits';
+    map.press(at(spot), true);
+    play(before);
+    pace = 'waits';
+    map.hover(atNow(spot));
+    play(10);
+    expect(moment?.pointed).not.toBeNull();
+    pace = 'goes';
+    play(2);
+    expect(moment?.pointed).toBeNull();
+    expect(heard.opened.at(-1)).toBe(false);
+  });
+
+  it('shakes the ground as long as its time goes by, and not while that stands still', () => {
+    const { map, at } = begin();
+    map.press(at(LAKE), true);
+    playTo(DARKENS + 4.76);
+    pace = 'waits';
+    play(1);
+    expect(trembles()).toBe(0);
+    pace = 'goes';
+    expect(trembles()).toBeGreaterThan(5);
+    // The painting is told, for a slow device paints what moves with fewer pixels.
+    expect(moment?.moving).toBe(true);
+  });
+
+  it('is felt around it and nowhere else', () => {
+    const { map, at } = begin();
+    map.press(at(LAKE), true);
+    playTo(DARKENS + 1);
+    // Nothing is named in the dark, so nothing answers there either.
+    map.press(signOf('qingqiu'), true);
+    expect(heard.pressed).toEqual([]);
+    map.visit('kunlun');
+    playTo(DARKENS + 4.7);
+    expect(trembles()).toBe(0);
+    map.press(signOf('kunlun'), true);
+    expect(heard.pressed).toEqual([['kunlun', true]]);
   });
 
   it('begins from the view that there is after a resize, and comes back to that', () => {
