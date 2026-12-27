@@ -140,6 +140,48 @@ describe('a wonder', () => {
     expect(moment?.awake.kun).toBeCloseTo(since + 0.8);
   });
 
+  it('leaves the map to the reader as long as it waits to begin', () => {
+    const { map, at } = begin();
+    pace = 'waits';
+    map.press(at(LAKE), true);
+    map.hover(at(RIBS));
+    play(3);
+    expect(moment).toMatchObject({ pointed: 'dragon', awake: { deer: 0 } });
+    map.press(at(LAVA), false);
+    expect(heard.pressed).toEqual([['nanli', false]]);
+  });
+
+  it('begins from the view that there is after a resize, and comes back to that', () => {
+    const { map, at } = begin();
+    const first = view;
+    pace = 'waits';
+    map.press(at(EYE), true);
+    play(3);
+    map.arrange({ size: { ...FULL, height: FULL.height - 56 }, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
+    play(3);
+    const resized = view;
+    // The smaller stage frames the world anew.
+    expect(resized?.scale).toBeLessThan(first?.scale ?? 0);
+    pace = 'goes';
+    play(32);
+    expect(view?.east).toBeGreaterThan(1750);
+    play(200);
+    expect(moment?.awake).toEqual({});
+    expect(placed(view)).toEqual(placed(resized));
+  });
+
+  it('goes on without the camera when the stage is resized under way', () => {
+    const { map, at } = begin();
+    map.press(at(EYE), true);
+    play(42);
+    map.arrange({ size: { ...FULL, height: FULL.height - 56 }, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
+    play(2);
+    const resized = view;
+    play(60);
+    expect(moment?.awake.kun).toBeGreaterThan(7);
+    expect(placed(view)).toEqual(placed(resized));
+  });
+
   it('frames the buried city on a tap, lingers on the eastern tower and returns without changing the filter', () => {
     const { map, at } = begin();
     map.heed({ people: new Map([['ximo', 1]]), chosen: new Set(['ximo']) });
@@ -308,6 +350,8 @@ describe('a wonder', () => {
       map.press(at(CHIN), false);
       play(2);
       expect(moment?.awake.deer).toBeGreaterThan(0);
+      // That it will never be again as it was the page knows already.
+      expect(heard.changed).toBe(0);
     });
 
     it('is shown whole while it is up, and leaves the reader where they were', () => {

@@ -1,4 +1,5 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
+import type { Land } from '../art/deer';
 import { tileAt } from '../art/index';
 import { FINEST_LEVEL, scaleOf, SCROLL, WHOLE_LEVEL } from '../art/scroll';
 import { clamp } from '../math';
@@ -64,10 +65,10 @@ export function flightPath(from: View, to: View, width: number): Readonly<{ leng
   };
 }
 
-/** The finest level painted at a spot. */
-export function levelAt(east: number, north: number): number {
+/** The finest level painted at a spot of a land. */
+export function levelAt(land: Land, east: number, north: number): number {
   let level = FINEST_LEVEL;
-  while (level > WHOLE_LEVEL && !tileAt(level, east, north)) level -= 1;
+  while (level > WHOLE_LEVEL && !tileAt(land, level, east, north)) level -= 1;
   return level;
 }
 
@@ -89,8 +90,10 @@ type Growth = Readonly<{ size: Size; opening: Opening; view: View; share: number
  *
  * While the stage grows or shrinks, `size`, `mount` and `view` are already those it will have. What it shows until then
  * lies between them and what it set out with, as far along as the stage itself, so that the picture and its frame move as one.
+ *
+ * `landNow` says how the land over the deer lies, for each is painted finer elsewhere.
  */
-export function createCamera(ratio: number) {
+export function createCamera(ratio: number, landNow: () => Land) {
   let size: Size = { width: 1, height: 1 };
   let view: View = { east: 0, north: 0, scale: scaleOf(0) };
   let mount: Mount = { left: 0, right: 0, bottom: 0 };
@@ -105,7 +108,7 @@ export function createCamera(ratio: number) {
 
   const farthest = ({ width, height } = size) => Math.min(height / (SCROLL[3] - SCROLL[1]), width / (SCROLL[2] - SCROLL[0])) * 0.98;
   const closest = () => mount.closest ?? Infinity;
-  const nearestPainted = (at: View) => (scaleOf(levelAt(at.east, at.north)) * OVERZOOM) / ratio;
+  const nearestPainted = (at: View) => (scaleOf(levelAt(landNow(), at.east, at.north)) * OVERZOOM) / ratio;
   const nearest = (at: View) => Math.min(nearestPainted(at), closest());
   /** Keeps a view on the scroll. A dragged one may show some of the dark beyond the sides, so a place at the edge can stand in the middle. */
   const settle = (next: View, beyond = 0.5, on = size): View => {

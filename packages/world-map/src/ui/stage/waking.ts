@@ -19,8 +19,8 @@ export function createWaking(camera: Camera, left: Land, onChanged: () => void) 
     get awake() { return awake; },
     /** How the land over the deer lies, or did when that was woken. */
     get land() { return land; },
-    /** Whether the camera goes with one of them. */
-    get watching() { return watching !== undefined; },
+    /** Whether the camera goes with one of them. As long as that waits for what it takes the map answers as always. */
+    get watching() { return watching !== undefined && awake[watching.id] !== 0; },
     /** How hard the ground shakes. */
     get quake() { return WONDER_IDS.reduce((most, id) => Math.max(most, awake[id] === undefined ? 0 : COURSES[id].quake?.(awake[id], land) ?? 0), 0); },
     /** Wakes one. One that is awake goes on. Tells whether the camera goes with it. */
@@ -29,9 +29,11 @@ export function createWaking(camera: Camera, left: Land, onChanged: () => void) 
       awake = { ...awake, [id]: 0 };
       if (!COURSES[id].shot) return false;
       if (camera.moving) camera.hold();
-      watching = { id, from: camera.view };
+      watching = { id, from: camera.bound };
       return true;
     },
+    /** The stage has got another size. What is under way goes on without the camera, and what has not begun sets out from the view that there is now. */
+    resize() { watching = watching && awake[watching.id] === 0 ? { ...watching, from: camera.bound } : undefined; },
     /** The reader moves the camera. What has not begun by then does not begin any more. */
     letGo() {
       watching = undefined;
@@ -46,7 +48,7 @@ export function createWaking(camera: Camera, left: Land, onChanged: () => void) 
         const { lasts, changes } = COURSES[id];
         const pace = paceOf(id);
         const then = pace === 'goes' ? since + seconds : since;
-        if (changes && since === 0 && then > 0) onChanged();
+        if (changes && land === 'untouched' && since === 0 && then > 0) onChanged();
         if (pace !== 'ends' && then < lasts(land)) next[id] = then;
         else if (changes && since > 0) land = 'changed';
       }

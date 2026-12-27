@@ -69,7 +69,7 @@ function shareOf({ begun, milliseconds, shares }: Course): number {
 export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: Reports, life: Lifetime): Orders {
   /** Whether nothing moves by itself: the reader asked for it, or there is no graphics card to paint that with. */
   let still = asked;
-  const camera = createCamera(ratio);
+  const camera = createCamera(ratio, () => waking.land);
   const names = createNames(camera);
   const waking = createWaking(camera, land, page.onChanged);
   /** Nothing while the graphics are being opened, and null where there are none. */
@@ -244,11 +244,12 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
   return {
     arrange(next) {
       const { size, course } = next;
-      if (layout && !sameSize(layout.size, size)) waking.letGo();
+      const resized = layout !== undefined && !sameSize(layout.size, size);
       // It begins at the size of what opened it.
       if (!layout && course) camera.resize(course.from, mountOf({ ...next, size: course.from }));
       layout = next;
       camera.resize(size, mountOf(next), course?.from ?? size);
+      if (resized) waking.resize();
       if (camera.growing) prepare();
       names.arrange(next);
       [settled, drawn] = [false, still ? null : drawn];

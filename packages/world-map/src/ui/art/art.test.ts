@@ -21,7 +21,7 @@ describe('the painting', () => {
     for (let level = 0; level <= WHOLE_LEVEL; level += 1) {
       const units = TILE_UNITS / 2 ** level;
       for (let east = WEST + 1; east < EAST; east += units) {
-        for (let north = SOUTH + 1; north < NORTH; north += units) expect(tileAt(level, east, north), `${level} at ${east}, ${north}`).toBeDefined();
+        for (let north = SOUTH + 1; north < NORTH; north += units) expect(tileAt('untouched', level, east, north), `${level} at ${east}, ${north}`).toBeDefined();
       }
     }
   });
@@ -30,7 +30,7 @@ describe('the painting', () => {
     const [east, north] = SITES[id].view;
     // The void in the wall of heaven has no form to look at more closely.
     const finest = id === 'tianyuan' ? 4 : FINEST_LEVEL;
-    for (let level = 0; level <= finest; level += 1) expect(tileAt(level, east, north), `level ${level}`).toBeDefined();
+    for (let level = 0; level <= finest; level += 1) expect(tileAt('untouched', level, east, north), `level ${level}`).toBeDefined();
   });
 
   it('leaves out the tiles that finer ones hide, and none that shows through', () => {
@@ -50,13 +50,13 @@ describe('the painting', () => {
 
   it('tells a tile on which side its level stops', () => {
     // The coarse levels cover the whole scroll, and nothing is missing beyond its corner.
-    expect(tileAt(WHOLE_LEVEL, WEST + 1, SOUTH + 1)?.bare).toBe(0);
+    expect(tileAt('untouched', WHOLE_LEVEL, WEST + 1, SOUTH + 1)?.bare).toBe(0);
     const units = TILE_UNITS / 2 ** FINEST_LEVEL;
     const [east, north] = SITES.wanbaolou.view;
     let last = east;
-    while (tileAt(FINEST_LEVEL, last + units, north)) last += units;
+    while (tileAt('untouched', FINEST_LEVEL, last + units, north)) last += units;
     const [itself, eastward] = [1 << 4, 1 << 5];
-    expect((tileAt(FINEST_LEVEL, last, north)?.bare ?? 0) & (itself | eastward)).toBe(eastward);
+    expect((tileAt('untouched', FINEST_LEVEL, last, north)?.bare ?? 0) & (itself | eastward)).toBe(eastward);
   });
 
   it('shows every place and immortal domain', () => {
@@ -95,7 +95,7 @@ describe('the painting', () => {
   it('keeps fire on the bones of the dragon', () => {
     const { line, fire, glow, eye, ridges } = DRAGON;
     for (const ground of [fire, glow]) expect(holds(ground, eye)).toBe(true);
-    expect(tileAt(FINEST_LEVEL - 1, ...eye)).toBeDefined();
+    expect(tileAt('untouched', FINEST_LEVEL - 1, ...eye)).toBeDefined();
     for (const ridge of ridges) {
       for (const [east, north] of ridge) expect(depthIn(line, [east, north]), `fire at ${east}, ${north}`).toBeGreaterThan(-20);
       // Flames that stood on a line that turns back would stand in each other.
@@ -107,7 +107,7 @@ describe('the painting', () => {
   it.each(['untouched', 'changed'] as const)('paints the eye of the deer and the ground that breathes over it closely on the %s land', (land) => {
     const { line, bounds } = land === 'changed' ? DEER.changed : DEER;
     const [east, north] = EYES[land].at;
-    expect(tileAt(FINEST_LEVEL - 1, east, north, land)).toBeDefined();
+    expect(tileAt(land, FINEST_LEVEL - 1, east, north)).toBeDefined();
     expect(depthIn(line, EYES[land].at)).toBeGreaterThan(0);
     expect(holds(bounds, [BREATHES[land][0], BREATHES[land][1]])).toBe(true);
   });

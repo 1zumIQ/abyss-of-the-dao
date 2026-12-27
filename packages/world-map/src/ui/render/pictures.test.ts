@@ -137,7 +137,11 @@ describe('createPictures', () => {
     await vi.waitFor(() => { expect(shelf.answered(picture('a'))).toBe(true); });
     expect(shelf.holds(picture('a'))).toBe(false);
     shelf.want([picture('a')], 1000);
+    expect(shelf.answered(picture('a'))).toBe(true);
+    answers = () => new Promise(() => {});
     shelf.want([picture('a')], 6000);
+    // Now it may come after all.
+    expect(shelf.answered(picture('a'))).toBe(false);
     await vi.waitFor(() => { expect(requests).toEqual(['a', 'a']); });
   });
 

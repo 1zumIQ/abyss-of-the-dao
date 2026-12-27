@@ -6,7 +6,7 @@ import { createCamera, flightPath, HEAVEN, levelAt, REALM_BORDER, WORLD } from '
 const CAPITAL: Extent = [-140, -380, 120, -120];
 
 function at(width: number, height: number, ratio = 2) {
-  const camera = createCamera(ratio);
+  const camera = createCamera(ratio, () => 'untouched');
   camera.resize({ width, height });
   return camera;
 }
@@ -54,13 +54,26 @@ describe('createCamera', () => {
   });
 
   it('enlarges a painted place further than the wilds', () => {
-    expect(levelAt(0, -283)).toBe(7);
-    expect(levelAt(1200, -4200)).toBe(4);
+    expect(levelAt('untouched', 0, -283)).toBe(7);
+    expect(levelAt('untouched', 1200, -4200)).toBe(4);
     const [place, wilds] = [at(1000, 800), at(1000, 800)];
     place.flyTo(CAPITAL, 0);
     wilds.flyTo([900, -4500, 1500, -3900], 0);
     for (const camera of [place, wilds]) camera.zoom(1000, 500, 400, false);
     expect(place.view.scale).toBeGreaterThan(wilds.view.scale * 4);
+  });
+
+  it('comes as close to the changed land as that is painted', () => {
+    /** Around the back of the deer that sleeps there. */
+    const back: Extent = [4900, 1700, 6300, 2700];
+    const [before, after] = (['untouched', 'changed'] as const).map((land) => {
+      const camera = createCamera(2, () => land);
+      camera.resize({ width: 1000, height: 800 });
+      camera.flyTo(back, 0);
+      camera.zoom(1000, 500, 400, false);
+      return camera.view.scale;
+    });
+    expect(after).toBeGreaterThan(before * 3);
   });
 
   it('shows any stretch of the way from a view to some ground, which begins at that very view', () => {
@@ -111,7 +124,7 @@ describe('createCamera', () => {
     const [BESIDE_TOOLS, BESIDE_TALE] = [{ left: 0, right: 48, bottom: 0 }, { left: 648, right: 84, bottom: 0 }];
     const part = (share: number) => ({ width: MINI.width + (FULL.width - MINI.width) * share, height: MINI.height + (FULL.height - MINI.height) * share });
     const mini = () => {
-      const camera = createCamera(2);
+      const camera = createCamera(2, () => 'untouched');
       camera.resize(MINI, BESIDE_TOOLS);
       return camera;
     };
@@ -168,7 +181,7 @@ describe('createCamera', () => {
       const HELD = { ...BESIDE_TOOLS, closest: 1.28 };
       const [FREE, SHARE] = [{ left: 0, right: 0, bottom: 0 }, FULL.height / MINI.height];
       const held = () => {
-        const camera = createCamera(2);
+        const camera = createCamera(2, () => 'untouched');
         camera.resize(MINI, HELD);
         return camera;
       };
@@ -226,7 +239,7 @@ describe('createCamera', () => {
 
     describe.each([['grows', MINI, FULL], ['shrinks', FULL, MINI]])('when it %s', (_, from, to) => {
       const halfway = () => {
-        const camera = createCamera(2);
+        const camera = createCamera(2, () => 'untouched');
         camera.resize(from);
         camera.flyTo(CAPITAL, 0);
         camera.zoom(2, undefined, undefined, false);

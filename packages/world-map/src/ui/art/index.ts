@@ -60,8 +60,8 @@ function tilesOf(...files: readonly Readonly<Record<string, string>>[]): Readonl
 /** Every tile there is. */
 const TILES: Readonly<Record<Land, ReadonlyMap<number, Tile>>> = { untouched: tilesOf(painted), changed: tilesOf(painted, repainted) };
 
-/** The tile that a level paints a spot with. */
-export function tileAt(level: number, east: number, north: number, land: Land = 'untouched'): Tile | undefined {
+/** The tile that a level paints a spot of a land with. */
+export function tileAt(land: Land, level: number, east: number, north: number): Tile | undefined {
   const units = TILE_UNITS / 2 ** level;
   return TILES[land].get(squareAt(level, Math.floor((east - ORIGIN.west) / units), Math.floor((ORIGIN.north - north) / units)));
 }

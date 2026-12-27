@@ -71,6 +71,8 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
         const { key, keeping } = picture;
         if (suffices(use(picture, now), picture) || loading.size + arrived.size >= LOADING) continue;
         if (loading.has(key) || arrived.has(key) || now - (failed.get(key) ?? -RETRY_MS) < RETRY_MS) continue;
+        // While it is on its way once more nobody knows whether it can be had.
+        failed.delete(key);
         const request = life.child();
         loading.set(key, request);
         request.await(decode(picture), (outcome) => {
