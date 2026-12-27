@@ -10,9 +10,10 @@ that part of it was, for the shadows grow out of the ruins.
 import numpy as np
 
 from kit.facts import facts
+from kit.pictures import keep_numbers
 from restored import city
 from shapes import Drawing, moved
-from sheet import HEIGHT, TRACED, WIDTH, X, Y, mask, pack, smaller, soft, whole
+from sheet import HEIGHT, TRACED, WIDTH, X, Y, file_of, mask, smaller, soft, whole
 
 # The seconds after the press between which all of it returns.
 FIRST, LAST = facts()["city"]["returns"]
@@ -135,5 +136,6 @@ def times() -> np.ndarray:
 
 
 if __name__ == "__main__":
-    # Numbers have to be right everywhere, and not only where an eye would see it.
-    pack(times(), "city-time", quality=92, speed=2, advanced={"tune": "psnr"})
+    out, sheet = file_of("city-time"), np.uint8(times())
+    keep_numbers(sheet, out, quality=88)
+    print(f"{out.name}: {sheet.shape[1]} x {sheet.shape[0]}, {out.stat().st_size // 1024} KB")

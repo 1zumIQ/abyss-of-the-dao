@@ -1,10 +1,11 @@
-import { VEIN_PASSES } from '../../art/veins';
+import { VEIN_PASSES, VEIN_WALLS } from '../../art/veins';
 import { VEIN_TIME } from '../../life/veins';
 import { constants, float, LUMA } from './numbers';
 
 /** Beneath 神都洛阳. The strokes stay with the rock. Only their light runs, in the order painted into blue. */
 export const VEINS = `
 ${constants(VEIN_TIME)}
+const WALLS = ${float(VEIN_WALLS)};
 ${LUMA}
 fn bell(x: f32) -> f32 { return exp(-x * x); }
 
@@ -51,8 +52,8 @@ fn glimmer(p: vec2f, along: f32) -> f32 {
     shade = .34 * dusk * (1. - smoothstep(.56, 1., edge));
 
     // The current passes under the walls and slows on its last turn into the palace.
-    let inside = smoothstep(.873, .996, along);
-    let reach = mix(RISE, GATES, min(1., along / .873)) + inside * (BEAT - GATES);
+    let inside = smoothstep(WALLS, .996, along);
+    let reach = mix(RISE, GATES, min(1., along / WALLS)) + inside * (BEAT - GATES);
     let age = t - reach + (grain.r - .5) * .23;
     let sink = smoothstep(0., 1.4, t - SINK - along * (CLEAR - SINK - 1.4));
     let awake = smoothstep(-.36, .37, age) * (1. - sink);

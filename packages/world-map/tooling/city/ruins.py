@@ -57,4 +57,4 @@ def ruins() -> np.ndarray:
 
 
 if __name__ == "__main__":
-    pack(ruins(), "city-ruins", quality=76, cover=82, speed=5)
+    pack(ruins(), "city-ruins", quality=76, cover=82)

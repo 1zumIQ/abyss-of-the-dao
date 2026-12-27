@@ -43,4 +43,4 @@ def restored() -> np.ndarray:
 
 
 if __name__ == "__main__":
-    pack(restored(), "city", quality=78, cover=87, speed=5)
+    pack(restored(), "city", quality=78, cover=87)

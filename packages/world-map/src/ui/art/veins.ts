@@ -14,6 +14,9 @@ export const VEINS = {
   ]),
 } as const;
 
+/** Where on its way, from 0 at the farthest spring to 1 under the palace, the light gets to the walls of the city. */
+export const VEIN_WALLS = .874;
+
 /** The two crops in the glimmer sheet, from the top down. Each covers one mountain pass. */
 export const VEIN_PASSES = [
   [-293, -326, -37, -230],

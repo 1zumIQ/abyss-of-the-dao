@@ -4,8 +4,8 @@
 
 EVERY TAKE COSTS MONEY. WONDER is a folder of programs, such as `dragon` or `kun/body`. Its `paintings.toml` says for
 each painting who paints it, what it is told, whether the ground is to stay transparent, and what the painter is shown:
-originals by their names, outlines (`guides/<name>.svg`), and what other programs have made for it, which lies in
-.daoyuan/world-map/<wonder> (`made/<name>`).
+originals by their names, outlines (`guides/<name>.svg`), what other programs have made for it, which lies in
+.daoyuan/world-map/<wonder> (`made/<name>`), and lines on top of any of these (`{ lines = ..., over = ... }`).
 
 The takes go to .daoyuan/world-map/<wonder>/takes, and one that is there is never painted again. **No painter paints the
 same picture twice, so the one that is chosen is an original**: copy it to `originals/<wonder>/<painting>.webp`, where
@@ -60,16 +60,20 @@ def fetched(address: str, waits: tuple[int, ...] = (4, 8, 16, 32)) -> bytes:
         return fetched(address, waits[1:])
 
 
-def png(wonder: str, name: str) -> bytes:
-    """What a painter is shown, for none of them takes anything else."""
-    if name.endswith(".svg"):
-        command = ["pnpm", "exec", "tsx", "kit/draw.ts", f"{wonder}/{name}"]
-        return subprocess.run(command, cwd=TOOLING, stdout=subprocess.PIPE, check=True).stdout
-    if name.startswith("made/"):
-        path = MADE / wonder / f"{name.removeprefix('made/')}.webp"
-    else:
-        path = original(f"{wonder}/{name}.webp")
-    return cv2.imencode(".png", read(path))[1].tobytes()
+def picture_of(wonder: str, shown: str | dict[str, str]) -> np.ndarray:
+    """What a painter is shown."""
+    if isinstance(shown, dict):
+        lines, under = picture_of(wonder, shown["lines"]), picture_of(wonder, shown["over"])[..., :3]
+        lines = cv2.resize(lines, under.shape[1::-1], interpolation=cv2.INTER_AREA).astype(float)
+        cover = lines[..., 3:] / 255
+        return np.uint8(under * (1 - cover) + lines[..., :3] * cover)
+    if shown.endswith(".svg"):
+        command = ["pnpm", "exec", "tsx", "kit/draw.ts", f"{wonder}/{shown}"]
+        drawn = subprocess.run(command, cwd=TOOLING, stdout=subprocess.PIPE, check=True).stdout
+        return cv2.imdecode(np.frombuffer(drawn, np.uint8), cv2.IMREAD_UNCHANGED)
+    if shown.startswith("made/"):
+        return read(MADE / wonder / f"{shown.removeprefix('made/')}.webp")
+    return read(original(f"{wonder}/{shown}.webp"))
 
 
 def by_gpt(painting: dict, prompt: str, shown: list[bytes]) -> bytes:
@@ -158,7 +162,8 @@ if __name__ == "__main__":
     painting = listed[name]
     # What several paintings are told stands under [shared] once.
     prompt = prose(painting["prompt"].format(**listed["shared"]))
-    shown = [png(wonder, picture) for picture in painting["shows"]]
+    # None of the painters takes anything but PNG.
+    shown = [cv2.imencode(".png", picture_of(wonder, one))[1].tobytes() for one in painting["shows"]]
     folder = MADE / wonder / "takes"
     folder.mkdir(parents=True, exist_ok=True)
     outs = [folder / f"{name}-{take + 1}.webp" for take in range(takes)]

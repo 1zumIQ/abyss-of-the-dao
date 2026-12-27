@@ -80,13 +80,16 @@ def over(piece: np.ndarray, picture: np.ndarray) -> np.ndarray:
     return np.dstack([colours, cover // 255]).astype(float)
 
 
-def pack(sheet: np.ndarray, name: str, cover: int | None = None, **how: object) -> None:
-    """Writes a sheet into the package's own art, or into the folder that is named to look at it there first. Where the
-    quality of its cover is another than that of its colours, the encoder is told so on its own scale from 63 to 0."""
-    if cover:
-        how["advanced"] = {"alpha:cq-level": str((100 - cover) * 63 // 100)}
-    out = (Path(sys.argv[1]) if len(sys.argv) > 1 else ART / "wonders") / f"{name}.avif"
-    picture = Image.fromarray(np.uint8(sheet)[..., [2, 1, 0, 3][: sheet.shape[2]]])
+def file_of(name: str) -> Path:
+    """A sheet in the package's own art, or in the folder that is named to look at it there first."""
+    return (Path(sys.argv[1]) if len(sys.argv) > 1 else ART / "wonders") / f"{name}.avif"
+
+
+def pack(sheet: np.ndarray, name: str, quality: int, cover: int) -> None:
+    """Writes a sheet of colours and their cover. The encoder takes the quality of that on a scale of its own, from 63
+    down to 0."""
+    out, picture = file_of(name), Image.fromarray(np.uint8(sheet)[..., [2, 1, 0, 3]])
+    how = {"alpha:cq-level": str((100 - cover) * 63 // 100)}
     # With another number of threads the same sheet makes another file.
-    picture.save(out, subsampling="4:4:4", max_threads=6, **how)
+    picture.save(out, quality=quality, speed=5, subsampling="4:4:4", max_threads=6, advanced=how)
     print(f"{out.name}: {picture.width} x {picture.height}, {out.stat().st_size // 1024} KB")
