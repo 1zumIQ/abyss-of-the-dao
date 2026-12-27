@@ -22,6 +22,7 @@ def pack(name: str, rgba: np.ndarray, quality: int) -> None:
     out = OUT / f"{name}.avif"
     rgba[rgba[..., 3] == 0] = 0
     picture = Image.fromarray(rgba[..., [2, 1, 0, 3]])
+    picture.save(MADE / "alchemy" / f"{name}.png")
     picture.save(out, quality=quality, speed=5, subsampling="4:4:4", max_threads=4, advanced={"alpha:cq-level": "6"})
     print(f"{out.name}: {picture.width} x {picture.height}, {out.stat().st_size // 1024} KB")
 
@@ -75,6 +76,7 @@ def disciple() -> np.ndarray:
 
 
 if __name__ == "__main__":
+    (MADE / "alchemy").mkdir(parents=True, exist_ok=True)
     terrace = house()
     ratio = ALCHEMY["resting"] / ALCHEMY["wide"]
     pack("alchemy-house", cv2.resize(terrace, None, fx=ratio, fy=ratio, interpolation=cv2.INTER_AREA), 66)

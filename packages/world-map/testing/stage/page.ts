@@ -10,6 +10,7 @@ import { WONDERS, type WonderId } from '../../src/ui/art/wonders';
 import { createDunes, STAR } from '../../src/ui/life/dunes';
 import { LANDING } from '../../src/ui/life/ferry';
 import { BANK, castingTime, type Haul, QUIET, SHOAL } from '../../src/ui/life/fishing';
+import { CLIFF } from '../../src/ui/life/footprints';
 import { FIRST_MOON } from '../../src/ui/life/moons';
 import { createPeak } from '../../src/ui/life/peak';
 import { returnsAt, tease, waiting } from '../../src/ui/life/rabbit';
@@ -95,6 +96,7 @@ function viewAt(stage: Setting): View {
   if (stage.wonder === 'map') return stage.view;
   const { wonder, land, width, height, ratio, view } = stage;
   if (view) return view;
+  if (wonder === 'footprints') return { east: CLIFF[0] + 91, north: CLIFF[1], scale: 2.176 / ratio };
   if (wonder === 'caravan') return { east: PASS[0] - 3, north: PASS[1] + 1.4, scale: Math.min(width / 62, 17.4 / ratio) };
   if (wonder === 'peak') return { east: -540, north: -253, scale: Math.min(width / 142, height / 82, 17.4 / ratio) };
   if (wonder === 'cranes') return { east: -29, north: -1116, scale: Math.min(width / 66, height / 40, 17.4 / ratio) };
@@ -130,6 +132,16 @@ function paint(seconds: number, now: number) {
   let view = viewAt(setting);
   let pan: Moment['pan'] = [0, 0];
   let moving = false;
+  if (wonder === 'footprints') {
+    // Let the first step wait until the stage has settled. Follow the trail over the lip, then fit both ends on a phone.
+    const west = smooth((since - 7.17) / 2.35);
+    const back = width < height ? smooth((since - 10.2) / 1.65) : 0;
+    const x = 147 * west - 47 * back;
+    const y = 13 * west + 15 * back;
+    moving = since < 0 || (west > 0 && west < 1) || (back > 0 && back < 1);
+    pan = [x * view.scale, -y * view.scale];
+    view = { ...view, east: view.east - x, north: view.north + y };
+  }
   if (wonder === 'peak') {
     const before = dragAt(since - seconds);
     const pull = dragAt(since);

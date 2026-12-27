@@ -36,11 +36,13 @@ choose which side of the ridge faces the sun. The brushwork inside them gives ea
 
 ## Guides
 
-[The prompts](paintings.toml) describe both studies. To recover the guides from the unchanged tiles and the
-accepted first study, run the following from the repository root. These commands call no image model.
+[The prompts](paintings.toml) describe both studies. [The guide maker](guides.py) reads the bay and
+the glass rectangle from the map. It takes the ridges from the wider coast and enlarges the crop of the
+accepted ice with ImageMagick. Run this from the repository root before another take.
 
 ```bash
-uv run --directory packages/world-map/tooling kit/chart.py -1826 2962 -1442 3218 4 ../../../.daoyuan/world-map/sunset/bay.webp
-uv run --directory packages/world-map/tooling kit/chart.py -2010 2650 -810 3450 1.28 ../../../.daoyuan/world-map/sunset/ridges.webp
-magick packages/world-map/tooling/originals/sunset/ice.webp -crop 600x400+474+336 +repage -resize 1536x1024 -define webp:lossless=true .daoyuan/world-map/sunset/glass.webp
+uv run --directory packages/world-map/tooling sunset/guides.py
 ```
+
+This writes `bay.webp`, `ridges.webp` and `glass.webp` under `.daoyuan/world-map/sunset` without calling a painter.
+The regular `make.sh` leaves the two registered paintings and the light channels there as PNGs before AVIF encoding.

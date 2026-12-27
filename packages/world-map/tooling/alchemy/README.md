@@ -18,6 +18,9 @@ pnpm exec tsx packages/world-map/testing/stage/stage.ts look alchemy 1.5 2.35 5.
 | `alchemy-close.avif` | The same ground at the scale of the shot. |
 | `alchemy.avif` | `rafters` beside the loose tiled roof, then sixteen drawings from `disciple` aligned by their feet. |
 
+The three sheets also appear as PNGs in `.daoyuan/world-map/alchemy` before encoding.
+Check the join of the roof over the rafters there, especially the fine edges near the chimney.
+
 [The traces](traced.toml) follow the finials and the lip of the chimney and place the feet under each pose. The second
 painting gave the valley a different blue. Carrying the colour difference in from just outside the roof keeps its old
 silhouette out of the mist when the roof moves. The rafters only darken under the eaves.

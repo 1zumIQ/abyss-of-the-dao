@@ -1,7 +1,9 @@
 /** The tracings, continuation behind the little cliff, and drawings of its four feet. */
+import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { clamp, FINEST_LEVEL, mix, PEAK, smooth } from '@daoyuan/world-map/ui/tooling';
 import sharp, { type OverlayOptions, type Sharp } from 'sharp';
+import { MADE } from '../kit/browser';
 
 const { column, row, clearing: [left, top, width, height] } = PEAK;
 const tile = (x: number, y: number) => sharp(`../src/ui/art/tiles/${FINEST_LEVEL}-${x}-${y}.avif`);
@@ -95,5 +97,9 @@ for (const [i, [x]] of PEAK.hips.entries()) {
   await lay([u + i * w, v, w, h], leg);
 }
 
-await sharp({ create: { width: 2 * width, height: PEAK.leg[1] + PEAK.leg[3], channels: 4, background: '#00000000' } })
-  .composite(layers).avif({ quality: 78, effort: 5, chromaSubsampling: '4:4:4' }).toFile(path.join(process.argv[2], 'peak.avif'));
+const folder = path.join(MADE, 'peak');
+mkdirSync(folder, { recursive: true });
+const sheet = sharp({ create: { width: 2 * width, height: PEAK.leg[1] + PEAK.leg[3], channels: 4, background: '#00000000' } })
+  .composite(layers);
+await sheet.clone().png().toFile(path.join(folder, 'peak.png'));
+await sheet.avif({ quality: 78, effort: 5, chromaSubsampling: '4:4:4' }).toFile(path.join(process.argv[2], 'peak.avif'));

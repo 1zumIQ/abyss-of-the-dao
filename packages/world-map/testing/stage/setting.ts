@@ -4,7 +4,7 @@ import type { View } from '../../src/ui/render/look';
 
 /** The command and the browser use the same names for the scenes that can be played. */
 export const SCENES = [
-  ...WONDER_IDS, 'market', 'dunes', 'wedding', 'cranes', 'fishing', 'skiff', 'caravan', 'tails', 'ferry', 'peak', 'map',
+  ...WONDER_IDS, 'market', 'footprints', 'dunes', 'wedding', 'cranes', 'fishing', 'skiff', 'caravan', 'tails', 'ferry', 'peak', 'map',
 ] as const;
 
 /** An unprompted view of the map always needs an explicit camera. */

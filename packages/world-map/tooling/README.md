@@ -31,6 +31,7 @@ alone**.
 | [`feather`](feather/README.md) | the bend of the weak water at 玄冥仙域, the drowned palace and the hand that catches the feather |
 | [`ape`](ape/README.md) | the young ape, the hand behind the ridge and the light on the ore in 万妖山脉 |
 | [`desk`](desk/README.md) | the painting table beyond the wall, the ink island and the hand that rolls up 玄天界 |
+| [`studies`](studies/README.md) | earlier views beside the current map, details for tracing, key frames and films of the hidden scenes |
 | `kit` | what they share |
 | `originals` | the accepted paintings, their guides, hand drawings and the map sheets used by other programs |
 
@@ -106,8 +107,8 @@ browser works them out on the graphics card through Metal (`kit/browser.ts`), an
   `uv run ruff check` and `uv run ruff format`.
 - **TypeScript and WGSL** work where a graphics card is needed, on a page in Chromium that `kit/browser.ts` opens:
   `pnpm exec tsx dragon/fire/bake.ts`.
-- The market and the gate registration use the workspace's `sharp`. Packing the market also needs ImageMagick,
-  and unpacking the gate needs `dwebp` from libwebp.
+- The sheet makers use the workspace's `sharp`. Packing the market and the wedding, cutting the drawing studies
+  and making the glacier guides also need ImageMagick. Unpacking the gate needs `dwebp` from libwebp.
 - [`testing/stage`](../testing/stage/stage.ts) shows a wonder as a reader sees it who has pressed it, in the views
   through which the map's camera goes with it: pictures of single moments, a film, or how smoothly it plays, in Chromium
   and in Safari's engine.
@@ -120,6 +121,14 @@ browser works them out on the graphics card through Metal (`kit/browser.ts`), an
 
   ```bash
   pnpm exec tsx ../testing/stage/stage.ts film map 0 18 1280x720x1 at=-332,-2145,16.5
+  ```
+
+  At `footprints` the camera rests on the snow, crosses the cliff after seven seconds and, in portrait,
+  turns back to take in both ends of the trail.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film footprints 0 18 1280x720x1
+  pnpm exec tsx ../testing/stage/stage.ts look footprints 4.5 9.52 13.2 15 390x844x2
   ```
 
   At `ferry` the pointer approaches the lantern at five seconds and taps at six. The wider view keeps
@@ -220,9 +229,11 @@ repository. Therefore nothing fetches them by itself, neither `pnpm bootstrap` n
 kit/fetch.sh dragon
 ```
 
-The `before/` folders of [the market](market/README.md), [the alchemy house](alchemy/README.md),
-[the gate](monk/README.md) and [the fox](fox/README.md) keep the exact views from before the new paint. Their `paintings.toml` files tell
-`kit/paint.py` which guides to show for another take. Rebuilding from the accepted paintings never calls a painter.
+The `before/` folders keep the views used to paint or trace a scene. A new frame from the same spot can already
+show a traveller, different mist or a repainted ledge. [The working views](studies/README.md) list these originals
+and put them beside the current map. A `paintings.toml` names the guides for another take. Rebuilding the art from
+accepted paintings never calls a painter.
+
 When saving a new transparent original, use lossless WebP with `-exact` in `cwebp` to keep colours under zero alpha.
 
 ## What follows from what
@@ -253,7 +264,9 @@ kit/fetch.sh
    with the way it is made and what was learnt. Name the folder in the `make.sh` that makes all of them.
 2. Take what the map knows about it from the map (`kit/facts.py`): where it lies, when it begins, how it moves.
 3. Keep the numbers that shape it apart from the code, by name (`deer/traced.toml`, `dragon/fire/eye.ts`).
-4. Bring its originals, its programs and its art **in the same commit**, and prove that the one makes the other: empty its
+4. Save the exact frame used for a tracing in `originals/<folder>/before` if later paint will hide or change it.
+   Record the camera in [the working views](studies/views.toml). For a repeatable crop, keep the cutting instructions.
+5. Bring its originals, its programs and its art **in the same commit**, and prove that the one makes the other: empty its
    folder in `.daoyuan/world-map`, run `make.sh`, and `git status` shows no change.
 
 What holds for all of them:

@@ -9,7 +9,7 @@ from PIL import Image
 from kit.chart import chart
 from kit.facts import facts
 from kit.joining import toned
-from kit.paths import TOOLING, art_folder, original
+from kit.paths import MADE, TOOLING, art_folder, original
 from kit.pictures import blur, bytes_of, eased, grey, keep_numbers, read
 
 BAY = facts()["sunset"]
@@ -17,6 +17,7 @@ TRACED = tomllib.loads((TOOLING / "sunset/traced.toml").read_text())
 WIDTH, HEIGHT = BAY["wide"], BAY["high"]
 Y, X = np.indices((HEIGHT, WIDTH), dtype=np.float32)
 OUT = art_folder("wonders")
+STUDIES = MADE / "sunset"
 
 
 def mask(lines: list, spread: float) -> np.ndarray:
@@ -72,13 +73,18 @@ def light(ice: np.ndarray, cover: np.ndarray) -> np.ndarray:
 def pack(name: str, image: np.ndarray) -> None:
     path = OUT / f"sunset-{name}.avif"
     image[image[..., 3] == 0] = 0
-    Image.fromarray(image[..., [2, 1, 0, 3]]).save(path, quality=72, speed=5, subsampling="4:4:4", max_threads=4)
+    picture = Image.fromarray(image[..., [2, 1, 0, 3]])
+    picture.save(STUDIES / f"{path.stem}.png")
+    picture.save(path, quality=72, speed=5, subsampling="4:4:4", max_threads=4)
 
 
 if __name__ == "__main__":
+    STUDIES.mkdir(parents=True, exist_ok=True)
     ice, cover = painting()
     close = bytes_of(np.dstack([ice, cover]))
     pack("close", close)
     small = BAY["resting"], round(HEIGHT * BAY["resting"] / WIDTH)
     pack("ice", cv2.resize(close, small, interpolation=cv2.INTER_AREA))
-    keep_numbers(light(ice, cover), OUT / "sunset-light.avif", 81)
+    channels = light(ice, cover)
+    Image.fromarray(channels[..., ::-1]).save(STUDIES / "sunset-light.png")
+    keep_numbers(channels, OUT / "sunset-light.avif", 81)

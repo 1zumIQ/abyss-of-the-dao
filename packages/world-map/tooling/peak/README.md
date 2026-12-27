@@ -18,5 +18,7 @@ cliff in place. The pale sky between the needles has to come out too, or the pin
 it moves east across that cliff. Cloud from `7-50-66` continues the valley behind it. Two curls from
 `7-51-66` cross in front at different heights.
 
-The rear legs are cooler and sit higher in the picture. The [walk](../../src/ui/life/peak.ts) plants
-diagonal pairs in turn. The rock and both trees turn together about the foot of the slope.
+The uncompressed sheet is `.daoyuan/world-map/peak/peak.png`. Check the empty valley beside the lifted peak,
+then the clouds, shadow and feet below them. The rear legs are cooler and sit higher in the picture.
+The [walk](../../src/ui/life/peak.ts) plants diagonal pairs in turn. The rock and both trees turn together
+about the foot of the slope.

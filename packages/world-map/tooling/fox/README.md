@@ -22,6 +22,16 @@ An absolute path after `make.sh` sends the three AVIFs to that folder. Repacking
 | `fox-terrace.avif` | The close painting. Its edge falls short of the moving water. |
 | `fox.avif` | The complete drawings in rows of eight, then the mask of the near sprays. |
 
+When replacing a pose sheet, [measure the figures](measure.py) before choosing the cuts. From the repository root:
+
+```bash
+uv run --directory packages/world-map/tooling fox/measure.py cub shoes spirit flight turns bows
+```
+
+A path to a new transparent sheet works in place of a name. The printed boxes exclude the far right and bottom
+coordinates. Check the gold rectangles on `.daoyuan/world-map/fox/<name>-cuts.webp` for loose hairs and detached
+pieces. Leave room for those in the cuts and mark the supporting foot by hand.
+
 The [cuts](traced.ts) give the ankle or the balance point in each drawing. Numbers in `WISHES` count from zero.
 `cub` takes 0–11, `shoes` 12–19, `spirit` 20–31 and `flight` 32–43. The intervening gestures in `turns` and
 `bows` take 44–55 and 56–67. In three drawings a tail held in the hands still appeared behind the shoulder.
