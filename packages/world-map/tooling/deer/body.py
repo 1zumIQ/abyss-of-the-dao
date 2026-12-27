@@ -101,10 +101,6 @@ def leaning_back(foot, y, stands=0.0):
     return -line / (SIN * COS) + y * SIN / COS - stands
 
 
-def between(x, begins: float, ends: float):
-    return eased((x - begins) / (ends - begins))
-
-
 def bone(one, other, to_one, to_other) -> np.ndarray:
     """What carries a bone from one place to another. It may grow or shrink a little on the way."""
     way, new = np.subtract(other, one), np.subtract(to_other, to_one)
@@ -353,7 +349,7 @@ class Body:
         begins, ends = self.BENDS_FROM, self.BENDS_TO
         # Its spine: how steep it is and how far one has come along it.
         along = np.linspace(0, 1500, 301)
-        steep = np.radians(trunk.pitch) * between(along, begins, ends)
+        steep = np.radians(trunk.pitch) * eased(along, begins, ends)
         step = along[1] - along[0]
         east, down = (
             np.concatenate([[0], np.cumsum(way[1:] + way[:-1]) / 2 * step / 100])
@@ -361,10 +357,10 @@ class Body:
         )
         steep = np.interp(x, along, steep)
         east = np.interp(x, along, east)
-        down = np.interp(x, along, down) - trunk.sink / 100 / COS * between(x, begins, ends + 120)
+        down = np.interp(x, along, down) - trunk.sink / 100 / COS * eased(x, begins, ends + 120)
         high, across = places[:, 2] - self.loins[2], places[:, 1] - self.loins[1]
-        high = high * (1 + trunk.breath * between(x, 500, 900) * (1 - between(x, 1250, 1400)))
-        roll = np.radians(trunk.roll) * between(x, begins + 80, ends + 200)
+        high = high * (1 + trunk.breath * eased(x, 500, 900) * (1 - eased(x, 1250, 1400)))
+        roll = np.radians(trunk.roll) * eased(x, begins + 80, ends + 200)
         north = self.loins[1] + across * np.cos(roll) - high * np.sin(roll)
         high = high * np.cos(roll) + across * np.sin(roll) * 0.6
         return np.stack(

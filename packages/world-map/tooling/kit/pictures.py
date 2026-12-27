@@ -22,9 +22,9 @@ def keep(picture: np.ndarray, path: Path) -> None:
     Image.fromarray(picture).save(path, "WEBP", lossless=True, quality=100, method=6, exact=True)
 
 
-def eased(x):
-    """From 0 to 1, at rest at both ends."""
-    t = np.clip(x, 0, 1)
+def eased(x, begins: float = 0.0, ends: float = 1.0):
+    """From 0 where it begins to 1 where it ends, at rest at both."""
+    t = np.clip((x - begins) / (ends - begins), 0, 1)
     return t * t * (3 - 2 * t)
 
 

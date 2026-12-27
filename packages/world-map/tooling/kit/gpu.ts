@@ -59,6 +59,7 @@ export async function bytesOf(gpu: GPUDevice, picture: GPUTexture) {
 
 /** Hands something in to the program that opened the page, and waits until that has taken it. */
 export async function give(bytes: Uint8Array<ArrayBuffer>, note: unknown = null) {
-  const { ok, statusText } = await fetch(`/given?${encodeURIComponent(JSON.stringify(note))}`, { method: 'POST', body: bytes });
+  // Playwright copies plain bytes through its own connection to the browser, which takes twenty times as long as a blob.
+  const { ok, statusText } = await fetch(`/given?${encodeURIComponent(JSON.stringify(note))}`, { method: 'POST', body: new Blob([bytes]) });
   if (!ok) throw new Error(`What the page has made was not taken: ${statusText}`);
 }

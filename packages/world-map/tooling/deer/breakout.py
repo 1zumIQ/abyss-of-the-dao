@@ -457,7 +457,7 @@ class Breakout:
         if time >= STANDS + 0.05:
             return self.standing(time), nothing
         picture, lines = self.breaking(time, samples)
-        share = float(eased((time - STILL_BREAKS) / (STANDS - STILL_BREAKS)))
+        share = float(eased(time, STILL_BREAKS, STANDS))
         if share > 0:
             picture = picture * (1 - share) + self.standing(time) * share
         return picture, lines
