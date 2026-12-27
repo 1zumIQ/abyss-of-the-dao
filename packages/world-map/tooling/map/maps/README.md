@@ -81,11 +81,12 @@ spot by hand as well, and make what follows from them.
    uv run map/maps/ground.py -690 -240
    ```
 
-2. Cut out the painting of such a window to have something to draw on. A map has 1024 pixels a side, so for `shushan`,
-   whose middle is -690, -268 and whose half is 136, it is this:
+2. Cut out the painting of such a window, as large as the original that you correct, to have something to draw on. `mist`
+   has 1440 pixels a side, nearly all others have 1024, and each of the `fronts` has its own size. So for the mist of
+   `shushan`, whose middle is -690, -268 and whose half is 136, the scale is 1440 / 272:
 
    ```bash
-   uv run kit/chart.py -826 -404 -554 -132 3.76471 ../../../.daoyuan/world-map/map/maps/shushan.webp
+   uv run kit/chart.py -826 -404 -554 -132 5.29412 ../../../.daoyuan/world-map/map/maps/shushan.webp
    ```
 
 3. Draw over the original in any program for pictures, in **every** window that shows the spot, and save it as WebP
