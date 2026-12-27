@@ -7,7 +7,7 @@ import { createDecoders, filmed } from './films';
 
 type Bytes = Uint8Array<ArrayBuffer>;
 /** A film whose file comes as a whole. */
-export const comesWhole = (file: Bytes) => new ReadableStream<Bytes>({ start(stream) { stream.enqueue(file); stream.close(); } });
+const comesWhole = (file: Bytes) => new ReadableStream<Bytes>({ start(stream) { stream.enqueue(file); stream.close(); } });
 
 /** Everything comes at once and is drawn at once, until a test says otherwise. Its time goes by only as it is told. */
 export function createSurroundings() {
