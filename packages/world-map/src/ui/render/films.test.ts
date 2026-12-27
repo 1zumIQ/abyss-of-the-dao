@@ -313,6 +313,15 @@ describe('a film', () => {
     expect(films.pace({ film: WATER, at: at(-30) })).toBe('goes');
   });
 
+  it('is not asked for again once it is due, for all that it belongs to has gone on without it', async () => {
+    comes = () => Promise.reject(new TypeError('offline'));
+    const films = open();
+    await vi.waitFor(() => { play(films, [WATER, -30]); expect(films.pace({ film: WATER, at: at(-30) })).toBe('ends'); });
+    now += 6000;
+    play(films, [WATER, 3]);
+    expect(asked).toHaveLength(1);
+  });
+
   it('holds nothing up once it breaks on its way', async () => {
     let more: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>> | undefined;
     const { file, pictures } = filmed({ count: FILMS[WATER].frames });

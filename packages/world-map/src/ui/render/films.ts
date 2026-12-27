@@ -222,7 +222,9 @@ export function createFilms(device: Pick<Device, 'screen'>, life: Lifetime): Fil
     get able() { return way === undefined ? undefined : way !== null; },
     play(wanted, now) {
       for (const [film, { life: own, film: { lost } }] of running) {
-        if (!lost(now) && wanted.some((each) => each.film === film)) continue;
+        const each = wanted.find((one) => one.film === film);
+        // Once it is due nothing waits for it any more.
+        if (each && (each.at >= 0 || !lost(now))) continue;
         own.close();
         running.delete(film);
       }
