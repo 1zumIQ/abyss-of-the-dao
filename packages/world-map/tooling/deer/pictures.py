@@ -7,9 +7,6 @@ Writes `deer-standing.avif`, the deer as it stands there, finer than the films a
 art, or into another folder.
 """
 
-import sys
-from pathlib import Path
-
 import cv2
 import numpy as np
 from PIL import Image
@@ -17,22 +14,20 @@ from PIL import Image
 from body import Pose
 from figure import Figure
 from kit.chart import chart
-from kit.paths import ART
-from kit.pictures import bytes_of
+from kit.paths import art_folder
+from kit.pictures import bytes_of, read
 from originals import untouched_sheet
-from space import MADE, TOLD, Frame
-
-# Pixels in a map unit, and how large the lands are.
-STANDING_SCALE, LAND_SIZE = 1.28, (2560, 2816)
+from space import TOLD, Frame, made
 
 
 def standing() -> np.ndarray:
     """The same body that moves in the films."""
-    figure = Figure(Frame(STANDING_SCALE))
+    scale = TOLD["standingScale"]
+    figure = Figure(Frame(scale))
     picture, _ = figure.whole(Pose(), figure.around.shows)
     west, south, east, north = TOLD["standsOn"]
-    left, top = round((west - Frame.WEST) * STANDING_SCALE), round((Frame.NORTH - north) * STANDING_SCALE)
-    width, height = round((east - west) * STANDING_SCALE), round((north - south) * STANDING_SCALE)
+    left, top = round((west - Frame.WEST) * scale), round((Frame.NORTH - north) * scale)
+    width, height = round((east - west) * scale), round((north - south) * scale)
     picture = picture[top : top + height, left : left + width]
     cover = picture[..., 3:]
     assert max(cover[0].max(), cover[-1].max(), cover[:, 0].max(), cover[:, -1].max()) < 0.05, "Something is cut off"
@@ -42,18 +37,17 @@ def standing() -> np.ndarray:
 
 def land(name: str) -> np.ndarray:
     """As the tiles of the map show it, and only what is new from the painting."""
-    untouched = np.uint8(untouched_sheet() * 255 + 0.5).astype(np.float32)
-    new = cv2.imread(str(MADE / f"{name}.png")).astype(np.float32) - untouched
+    untouched = bytes_of(untouched_sheet()).astype(np.float32)
+    new = read(made("body", f"{name}.png")).astype(np.float32) - untouched
     new[np.abs(new).max(2) < 1.5] = 0
-    west, south, east, north = TOLD["lands"]
-    ground = chart(west, south, east, north, LAND_SIZE[0] / (east - west))
-    ground = cv2.resize(ground, LAND_SIZE, interpolation=cv2.INTER_AREA)
-    picture = ground + cv2.resize(new, LAND_SIZE, interpolation=cv2.INTER_AREA)
+    (west, south, east, north), size = TOLD["lands"], tuple(TOLD["landsSize"])
+    ground = cv2.resize(chart(west, south, east, north, size[0] / (east - west)), size, interpolation=cv2.INTER_AREA)
+    picture = ground + cv2.resize(new, size, interpolation=cv2.INTER_AREA)
     return np.uint8(np.clip(picture[..., ::-1], 0, 255) + 0.5)
 
 
 if __name__ == "__main__":
-    folder = Path(sys.argv[1]) if len(sys.argv) > 1 else ART / "wonders"
+    folder = art_folder("wonders")
     pictures = {"standing": (standing(), 78), "open": (land("standing-in"), 72), "asleep": (land("open"), 72)}
     for name, (picture, quality) in pictures.items():
         path = folder / f"deer-{name}.avif"

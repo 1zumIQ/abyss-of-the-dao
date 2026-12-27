@@ -33,7 +33,9 @@ export type Plan = Readonly<{
   /** Where the canvas begins on the film, and how many pixels of that one of its own takes. */
   corner: readonly [left: number, top: number];
   fine: number;
+  /** So much of a step to the south, and of one upwards, shows on the picture. */
+  tilt: readonly [south: number, up: number];
+  /** `lines.f16` tells ground lines as shares of so many pixels of the canvas. */
+  lines: number;
   billows: readonly Billow[];
 }>;
-
-export const FRAMES_A_SECOND = 30;

@@ -27,11 +27,12 @@ from body import AXIS, PLATES, SHOULDER
 from breakout import LOOSE_BEHIND, Breakout, Clods
 from cutouts import POLL
 from figure import Figure
+from frames import LINES
 from kit.pictures import eased
 from motion import Motion, frames_of
 from physics import RATE
 from scenes import OF_LEG
-from space import COS, FILM_SCALE, FRAMES_A_SECOND, MADE, SIN, Frame, on, seen, through
+from space import COS, FILM_SCALE, FRAMES_A_SECOND, MADE, SIN, Frame, made, on, seen, through
 from surroundings import MEETS
 
 # Where the wind takes it in the end, and how fast it settles: canvas pixels a second to the east, the south and up.
@@ -126,7 +127,7 @@ class Dust:
 
     # ---- The six sorts
 
-    def boil(self, born: float, at, much: float, up: float = 1.0, push=(0.0, 0.0, 0.0), **more) -> None:
+    def boil(self, born: float, at, much: float, up: float, push=(0.0, 0.0, 0.0), **more) -> None:
         way = np.array(push) + [self.about(34), self.some(10, 60), up * self.some(90, 210) * much**0.6]
         size = 7 + 10 * much, self.some(26, 50) * (0.45 + 0.75 * much)
         self.billow(born, at, way, size, self.some(1.5, 2.6) * (0.7 + 0.5 * much), **{"held": 0.42} | more)
@@ -143,7 +144,7 @@ class Dust:
         facts = {"thick": 1.4, "held": 0.28, "stretch": [0.8, 0.8, 1.5], "rolls": 0.8, "soft": 0.36}
         self.billow(born, at, push, (6, self.some(20, 38) * (0.5 + 0.6 * much)), self.some(0.8, 1.3), **facts | more)
 
-    def veil(self, born: float, at, push=(0.0, 0.0, 0.0), much: float = 1.0, **more) -> None:
+    def veil(self, born: float, at, push, much: float, **more) -> None:
         way = np.array(push) + [self.about(22), self.some(0, 30), self.some(-20, 50)]
         size = 12, self.some(26, 48) * (0.6 + 0.5 * much)
         facts = {
@@ -211,12 +212,13 @@ class Dust:
         if self.random.random() < 0.12:
             self.jet(second, spot(x + self.about(12), y, line + 14), 0.7 * much, (x - 1080) * 0.2, **more)
 
-    def strikes(self, second: float, strong: Callable, runs: float = 0.0006, middle: float = 1270.0) -> None:
+    def strikes(self, second: float, strong: Callable) -> None:
         """Where its weight comes down dust is pressed out from under it, first at the breast and then to the rear."""
         x = 560.0
         while x < 1405:
             much, line = float(strong(x)), float(MEETS(x))
-            born = second + runs * abs(x - middle)
+            # The farther from the breast the later.
+            born = second + 0.0006 * abs(x - 1270.0)
             # Great and small ones side by side, or it is a wall.
             big = much * float(self.random.choice([1.3, 0.95, 0.6], p=[0.3, 0.4, 0.3]))
             east = (x - 1120) * 0.5
@@ -239,7 +241,7 @@ class Dust:
                 self.haze(born + self.some(0, 0.1), spot(x, line, line + 40), (east * 1.6, 520 * much), much)
             x += 20 + 16 * big
 
-    def out_of_neck(self, begins: float, ends: float, strong: Callable, a_second: float = 70) -> None:
+    def out_of_neck(self, begins: float, ends: float, strong: Callable) -> None:
         """Where the plates of its neck slide over each other: a veil out of every seam, and earth that pours from below
         them into the dark hollow under its neck."""
 
@@ -247,7 +249,7 @@ class Dust:
             own = SHOULDER + AXIS * (number + along) / PLATES * LONG_NECK + np.array([-AXIS[1], AXIS[0]]) * across
             return lambda moment: on(self.motion.body.plates(self.pose(moment))[number], own)
 
-        for second in self.every(begins, ends, a_second):
+        for second in self.every(begins, ends, 70):
             much = float(strong(second))
             if self.random.random() > much:
                 continue
@@ -386,7 +388,7 @@ class Dust:
         """Wherever a finished picture shows a dark hole in the earth, or in the west the bare side of a clod, dust
         hangs before it, for the one has no bottom and the other is flat."""
         frame = Frame(FILM_SCALE)
-        pictures = np.memmap(MADE / self.name / "body.rgba8", np.uint8, "r").reshape(-1, *frame.shape, 4)
+        pictures = np.memmap(made(self.name, f"{self.name}/body.rgba8"), np.uint8, "r").reshape(-1, *frame.shape, 4)
         x, y = frame.x[::3, ::3], frame.y[::3, ::3]
         for number in range(40, 200):
             red, green, blue, cover = np.moveaxis(pictures[number, ::3, ::3].astype(int), 2, 0)
@@ -489,6 +491,8 @@ class Dust:
             "size": frame.size,
             "corner": [frame.left, frame.top],
             "fine": frame.fine,
+            "tilt": [SIN, COS],
+            "lines": LINES,
             "billows": billows,
         }
 

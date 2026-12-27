@@ -4,7 +4,7 @@ import type { Land } from '../art/deer';
 import { EFFECTS_PICTURE, SEA_PICTURE, unhidden, WANDERER_PICTURE, type Picture } from '../art/index';
 import { TILE_OVERLAP, TILE_PIXELS } from '../art/scroll';
 import { around, holds } from '../art/ground';
-import { wandererAt, wandererWidth } from '../art/sites';
+import { WANDERER_SIZE, wandererAt, wandererWidth } from '../art/sites';
 import type { WonderId } from '../art/wonders';
 import { LAYERS } from '../life/atmosphere';
 import { strikesAt } from '../life/storm';
@@ -182,7 +182,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
     const clearer = 1 + 0.35 * smooth(spotlight.on(WANDERER));
     draw({
       pipeline: 'inset', mesh: quad, textures: { picture: shown.texture },
-      numbers: { area: [x - span / 2, y + span * 0.46 + Math.sin(clock * 0.5) * span * 0.012, span, -span * 0.875], opacity: (0.93 + 0.05 * Math.sin(clock * 0.7)) * clearer * paintOpacity(now - shown.since) },
+      numbers: { area: [x - span / 2, y + span * 0.46 + Math.sin(clock * 0.5) * span * 0.012, span, (-span * WANDERER_SIZE[1]) / WANDERER_SIZE[0]], opacity: (0.93 + 0.05 * Math.sin(clock * 0.7)) * clearer * paintOpacity(now - shown.since) },
     });
   }
 

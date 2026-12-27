@@ -1,5 +1,6 @@
-# What Nano Banana painted for the deer: the prompts of the paintings that are in use. `../paint.py` has them painted again.
-# What it was shown besides `-before` pictures are pieces of the published map, see README.md.
+# What Nano Banana painted for the deer: the prompts of the paintings that are in use. `kit/paint.py` has them painted again.
+# What stands under `made/` is cut out by `windows.py`. The other `-before` pictures are collages that no program here
+# makes, and all without that ending are pieces of the published map, see README.md.
 
 [shared]
 close = '''
@@ -29,7 +30,7 @@ outlines, no text, no frame.'''
 by = "nano-banana"
 aspect = "1:1"
 resolution = "4K"
-shows = ["back-before", "rock", "tree"]
+shows = ["made/back-before", "rock", "tree"]
 prompt = '''{close}
 
 {hand}'''
@@ -38,7 +39,7 @@ prompt = '''{close}
 by = "nano-banana"
 aspect = "1:1"
 resolution = "4K"
-shows = ["loins-before", "rock", "tree"]
+shows = ["made/loins-before", "rock", "tree"]
 prompt = '''{close}
 
 {hand}'''
@@ -47,7 +48,7 @@ prompt = '''{close}
 by = "nano-banana"
 aspect = "1:1"
 resolution = "4K"
-shows = ["left-before", "rock", "tree"]
+shows = ["made/left-before", "rock", "tree"]
 prompt = '''{close}
 
 {hand}'''
@@ -56,7 +57,7 @@ prompt = '''{close}
 by = "nano-banana"
 aspect = "1:1"
 resolution = "4K"
-shows = ["right-before", "rock", "tree"]
+shows = ["made/right-before", "rock", "tree"]
 prompt = '''{close}
 
 {hand}'''
@@ -65,7 +66,7 @@ prompt = '''{close}
 by = "nano-banana"
 aspect = "1:1"
 resolution = "4K"
-shows = ["bay-before", "rock", "tree"]
+shows = ["made/bay-before", "rock", "tree"]
 prompt = '''{close}
 
 {hand}'''
@@ -74,7 +75,7 @@ prompt = '''{close}
 by = "nano-banana"
 aspect = "1:1"
 resolution = "4K"
-shows = ["east-before", "rock", "tree"]
+shows = ["made/east-before", "rock", "tree"]
 prompt = '''{close}
 
 {hand}'''
@@ -83,7 +84,7 @@ prompt = '''{close}
 by = "nano-banana"
 aspect = "1:1"
 resolution = "4K"
-shows = ["foot-before", "rock", "tree"]
+shows = ["made/foot-before", "rock", "tree"]
 prompt = '''{close}
 
 {hand}'''
@@ -92,7 +93,7 @@ prompt = '''{close}
 by = "nano-banana"
 aspect = "1:1"
 resolution = "4K"
-shows = ["head-before", "rock", "tree"]
+shows = ["made/head-before", "rock", "tree"]
 prompt = '''{close}
 
 {hand}'''
@@ -102,7 +103,7 @@ prompt = '''{close}
 by = "nano-banana"
 aspect = "1:1"
 resolution = "4K"
-shows = ["neck-before", "rock", "tree"]
+shows = ["made/neck-before", "rock", "tree"]
 prompt = '''
 {close}
 
@@ -119,7 +120,7 @@ like paper, ice or cloth.
 by = "nano-banana"
 aspect = "1:1"
 resolution = "4K"
-shows = ["leg-before", "rock", "tree"]
+shows = ["made/leg-before", "rock", "tree"]
 prompt = '''
 {close}
 
@@ -269,6 +270,8 @@ off. Paint these places together into a finished picture, in the same hand as ev
 Everything else stays exactly as it is, to the last pixel: forest, trees, cliffs, sea. The same fine crisp brush, the
 same size of detail, the same cool colours, the same light from the upper left. No text, no frame.'''
 
+# The bed of its lake. **This take is no original of its own**: it was laid into `standing`, and from there it came into
+# `empty-before` and so into `empty`, out of which `lands.py` takes it. Another take would have to go the same way.
 [dry]
 by = "nano-banana"
 aspect = "1:1"

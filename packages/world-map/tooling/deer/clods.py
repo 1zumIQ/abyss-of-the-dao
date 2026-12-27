@@ -19,7 +19,8 @@ import numpy as np
 from skimage.segmentation import slic
 
 from kit.chart import chart
-from kit.pictures import blur
+from kit.pictures import LUMA, blur, disc, read
+from pieces import clouds
 from raster import triangles_of
 from space import (
     ABOVE,
@@ -30,6 +31,7 @@ from space import (
     SHEET_HEIGHT,
     SHEET_WIDTH,
     Frame,
+    made,
     standing_at,
     through,
 )
@@ -74,7 +76,7 @@ class Clod:
 
 def kept_clods() -> list[Clod]:
     """All clods, as this program has written them down."""
-    return [Clod(**facts) for facts in pickle.loads((MADE / "clods.pkl").read_bytes())]
+    return [Clod(**facts) for facts in pickle.loads(made("ground", "clods.pkl").read_bytes())]
 
 
 # ---- The land, and what of it is mist
@@ -82,8 +84,7 @@ def kept_clods() -> list[Clod]:
 
 def land_and_mist() -> tuple[np.ndarray, np.ndarray]:
     """The untouched land as it is under the mist, and the mist, on a sheet."""
-    east, south = Frame.WEST + Frame.EASTWARDS, Frame.NORTH - Frame.SOUTHWARDS
-    around = chart(Frame.WEST, south, east, Frame.NORTH, 1.41)
+    around = chart(Frame.WEST, Frame.SOUTH, Frame.EAST, Frame.NORTH, 1.41)
     around = np.uint8(np.clip(around, 0, 255) + 0.5).astype(np.float32)
     frame = Frame(FILM_SCALE)
     finer_x, finer_y = around.shape[1] / frame.width, around.shape[0] / frame.height
@@ -108,7 +109,7 @@ def land_and_mist() -> tuple[np.ndarray, np.ndarray]:
     thick = cv2.resize(haze[..., 0], small.shape[1::-1], interpolation=cv2.INTER_AREA)
     forest = cv2.inpaint(np.uint8(small * 255), np.uint8(thick > 0.34), 5, cv2.INPAINT_TELEA)
     forest = cv2.resize(forest, clear.shape[1::-1], interpolation=cv2.INTER_CUBIC).astype(np.float32) / 255
-    light = clear @ np.float32([0.114, 0.587, 0.299])
+    light = clear @ LUMA
     fine = np.clip(light / np.maximum(blur(light, 14), 0.02), 0.35, 1.9)[..., None]
     share = np.clip((haze - 0.34) / 0.22, 0, 1)
     clear = clear * (1 - share) + forest * fine * share
@@ -118,7 +119,7 @@ def land_and_mist() -> tuple[np.ndarray, np.ndarray]:
 
 def earth() -> np.ndarray:
     """The rock of the deer, brown and dark, with a paler vein here and there."""
-    lab = cv2.cvtColor(cv2.imread(str(MADE / "stone.png")), cv2.COLOR_BGR2LAB).astype(np.float32)
+    lab = cv2.cvtColor(read(made("body", "stone.png")), cv2.COLOR_BGR2LAB).astype(np.float32)
     height, width = lab.shape[:2]
     light = 50 + (lab[..., 0] - 112) * 1.75
     for size, seed, strong in ((64, 61, 34), (21, 62, 26), (7, 63, 14)):
@@ -127,11 +128,6 @@ def earth() -> np.ndarray:
     lab[..., 1] = 127.5 + (lab[..., 1] - 124) * 0.4
     lab[..., 2] = 132 + (lab[..., 2] - 124) * 0.6
     return cv2.cvtColor(np.uint8(np.clip(lab, 0, 255)), cv2.COLOR_LAB2BGR)
-
-
-def clouds(height: int, width: int, size: float, seed: int) -> np.ndarray:
-    small = np.random.default_rng(seed).random((int(height / size) + 3, int(width / size) + 3)).astype(np.float32)
-    return cv2.resize(small, (width, height), interpolation=cv2.INTER_CUBIC) - 0.5
 
 
 # ---- Where it breaks
@@ -168,7 +164,7 @@ def broken_ground(land: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     # Open water in the east is no coast.
     calm = blur(land, 4).astype(np.float32) / 255
     water = (calm[..., 0] > calm[..., 1] * 1.18) & (calm.max(2) < 0.30) & (x > 1700)
-    return forest, sea & ~opened(water, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (45, 45)))
+    return forest, sea & ~opened(water, disc(45))
 
 
 def cells(mask: np.ndarray, size: float, look: np.ndarray, random: np.random.Generator) -> list[np.ndarray]:
@@ -294,8 +290,8 @@ if __name__ == "__main__":
     look += np.dstack(uneven).astype(float)
     random, clods = np.random.default_rng(21), []
     for mask, of_coast, (size, thick) in ((forest, False, FOREST), (coast, True, COAST)):
-        made = [clod(piece, of_coast, thick, random) for piece in cells(mask, size, look, random)]
-        clods += [one for one in made if one]
+        broken = [clod(piece, of_coast, thick, random) for piece in cells(mask, size, look, random)]
+        clods += [one for one in broken if one]
     (MADE / "clods.pkl").write_bytes(pickle.dumps([vars(one) for one in clods]))
     slabs = sum(one.of_coast for one in clods)
     print(f"{len(clods) - slabs} clods of forest and {slabs} slabs of coast")

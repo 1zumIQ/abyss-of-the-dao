@@ -10,15 +10,14 @@ itself (`SHEETS.body`). `<film>/covers.npy` tells the same small, for `times.py`
 import subprocess
 import sys
 from collections.abc import Iterator
-from pathlib import Path
 
 import cv2
 import numpy as np
 
 from kit.films import pack
-from kit.paths import ART
+from kit.paths import art_folder
 from motion import frames_of
-from space import FILM_SCALE, MADE, Frame
+from space import FILM_SCALE, MADE, Frame, made
 
 SMALL = 600, 512
 
@@ -26,7 +25,7 @@ SMALL = 600, 512
 def pictures(name: str) -> Iterator[np.ndarray]:
     """What `dust/bake.ts` has made: blue, green, red and how much of it there is."""
     frame = Frame(FILM_SCALE)
-    command = ["ffmpeg", "-loglevel", "error", "-i", str(MADE / f"{name}/film.mkv")]
+    command = ["ffmpeg", "-loglevel", "error", "-i", str(made(name, f"{name}/film.mkv"))]
     with subprocess.Popen([*command, "-f", "rawvideo", "-pix_fmt", "bgra", "-"], stdout=subprocess.PIPE) as film:
         for _ in range(frames_of(name)):
             picture = np.frombuffer(film.stdout.read(frame.width * frame.height * 4), np.uint8)
@@ -42,4 +41,4 @@ if __name__ == "__main__":
     name = sys.argv[1]
     covers = [cv2.resize(picture[..., 3], SMALL, interpolation=cv2.INTER_AREA) for picture in pictures(name)]
     np.save(MADE / f"{name}/covers.npy", np.array(covers))
-    pack(f"deer-{name}", lambda: sheets(name), Path(sys.argv[2]) if len(sys.argv) > 2 else ART / "wonders")
+    pack(f"deer-{name}", lambda: sheets(name), art_folder("wonders", 2))

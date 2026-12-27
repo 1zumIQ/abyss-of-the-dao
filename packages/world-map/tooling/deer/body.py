@@ -17,10 +17,10 @@ import cv2
 import numpy as np
 
 from cutouts import POLL
-from kit.pictures import blur, eased
+from kit.pictures import blur, disc, eased, grown, read
 from pieces import SURFACES
 from raster import BODY, SHIN, THIGH, Stage
-from space import COS, MADE, SIN, at_depth, on, seen, through, turned
+from space import COS, SIN, at_depth, made, on, seen, through, turned
 from tracing import TRACED, sixteenths
 
 BOXES = {name: box for name, (_, box) in SURFACES.items()}
@@ -178,7 +178,7 @@ class Body:
 
     def _read(self, name: str) -> np.ndarray:
         if name not in self._pictures:
-            self._pictures[name] = cv2.imread(str(MADE / f"{name}.png"), cv2.IMREAD_UNCHANGED)
+            self._pictures[name] = read(made("body", f"{name}.png"))
         return self._pictures[name]
 
     def _places(self, name: str) -> tuple[np.ndarray, np.ndarray]:
@@ -189,9 +189,9 @@ class Body:
 
     def _neck(self) -> np.ndarray:
         """Below the ear a thin slit runs between what is painted of it and what the head hides. That is closed."""
-        paint = cv2.imread(str(MADE / "neck.png"), cv2.IMREAD_UNCHANGED)
+        paint = read(made("body", "neck.png"))
         cover = paint[..., 3]
-        full = cv2.morphologyEx(cover, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (45, 45)))
+        full = cv2.morphologyEx(cover, cv2.MORPH_CLOSE, disc(45))
         new = (full > 100) & (cover < 200)
         solid = np.float32(cover > 200)
         around = np.maximum(blur(solid, 9), 1e-3)
@@ -202,7 +202,7 @@ class Body:
 
     def _thigh(self) -> np.ndarray:
         """What the breast hides of it ends in a slope, so that no corner of it shows once it lies."""
-        paint = cv2.imread(str(MADE / "thigh.png"), cv2.IMREAD_UNCHANGED)
+        paint = read(made("body", "thigh.png"))
         x = np.arange(paint.shape[1]) / 2 + BOXES["thigh"][0]
         y = (np.arange(paint.shape[0]) / 2 + BOXES["thigh"][1])[:, None]
         top = np.interp(x, [1240, 1290, 1330, 1370, 1402, 1412], [1246, 1206, 1180, 1163, 1154, 1100])
@@ -308,12 +308,12 @@ class Body:
             triangles = np.vstack([one, other]).astype(np.int32)
             # Only where there is paint, or nearly.
             cover = self.paint(name)[..., 3]
-            near = cv2.dilate(np.uint8(cover > 60), np.ones((2 * step + 3, 2 * step + 3)))
+            near = grown(cover > 60, np.ones((2 * step + 3, 2 * step + 3)))
             spots = np.stack([(x.ravel() - x0) * 2, (y.ravel() - y0) * 2], 1)
             row, column = (
                 np.clip(spots[:, i].astype(int), 0, side - 1) for i, side in ((1, near.shape[0]), (0, near.shape[1]))
             )
-            keep = near[row, column] > 0
+            keep = near[row, column]
             self._nets[name, step] = Net(
                 x.ravel(), y.ravel(), triangles[keep[triangles].any(1)], spots, (rows, columns)
             )
@@ -321,7 +321,7 @@ class Body:
 
     @cached_property
     def relief(self) -> np.ndarray:
-        return np.load(MADE / "relief.npy")
+        return np.load(made("body", "relief.npy"))
 
     def stands_out(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
         x0, y0 = BOXES["trunk"][:2]

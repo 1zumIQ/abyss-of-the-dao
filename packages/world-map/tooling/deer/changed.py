@@ -8,7 +8,6 @@ what is new there. Writes `art/changed/<level>-<column>-<row>.avif` into the pac
 
 import multiprocessing
 import os
-import sys
 from functools import partial
 from pathlib import Path
 
@@ -17,12 +16,12 @@ import numpy as np
 from PIL import Image
 
 from kit.chart import NORTH, PIXELS, RIM, SIDE, WEST, chart, tile
-from kit.painting import graded, ungraded
-from kit.paths import ART
+from kit.painting import ungraded
+from kit.paths import art_folder
 from kit.pictures import blur
 from land import FINEST, HEIGHT, SCALE, WIDTH
 from map import tiles
-from space import MADE
+from space import made
 
 # How well each level is kept: up close a little better than the map's own tiles, for their paint is packed once more.
 QUALITY = tiles.QUALITY | {4: 40, 5: 40, 6: 38}
@@ -32,7 +31,7 @@ WHOLE = PIXELS + 2 * RIM
 
 
 def kept(name: str) -> np.ndarray:
-    return np.load(MADE / f"{name}.npy", mmap_mode="r")
+    return np.load(made("land", f"{name}.npy"), mmap_mode="r")
 
 
 def squares(level: int, least: float) -> list[tuple[int, int, int]]:
@@ -98,7 +97,7 @@ def far_tiles(folder: Path, level: int) -> list[tuple[int, int]]:
     kept_there = np.zeros((whole, whole), np.float32)
 
     def seen(land: np.ndarray) -> np.ndarray:
-        return graded(tiles.from_afar(np.clip(ungraded(land / 255), 0, 1), level, kept_there), 0.8) * 255
+        return tiles.seen_from_afar(ungraded(land / 255), level, kept_there) * 255
 
     done = []
     for place in squares(level, 0.0):
@@ -118,11 +117,11 @@ def far_tiles(folder: Path, level: int) -> list[tuple[int, int]]:
 
 
 if __name__ == "__main__":
-    folder = Path(sys.argv[1]) if len(sys.argv) > 1 else ART / "changed"
-    folder.mkdir(parents=True, exist_ok=True)
+    folder = art_folder("changed")
+    close = [place for level, least in CLOSE.items() for place in squares(level, least)]
+    # Only now is it certain that there will be new ones.
     for old in folder.glob("*.avif"):
         old.unlink()
-    close = [place for level, least in CLOSE.items() for place in squares(level, least)]
     with multiprocessing.get_context("spawn").Pool(max(2, os.cpu_count() // 2)) as pool:
         far = pool.map_async(partial(far_tiles, folder), sorted(tiles.FAR, reverse=True), chunksize=1)
         sizes = pool.map(partial(close_tile, folder), close, chunksize=1)

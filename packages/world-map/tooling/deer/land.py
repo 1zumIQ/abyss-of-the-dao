@@ -12,17 +12,19 @@ import numpy as np
 
 from body import Body
 from kit.chart import chart
-from kit.pictures import blur, bytes_of
+from kit.pictures import blur, bytes_of, disc, eased, grown, read
 from motion import Motion
 from originals import painting
-from space import ABOVE, MADE, NORTH, UNIT, WEST
+from space import ABOVE, MADE, NORTH, UNIT, WEST, made
 from surroundings import made_mask
 from tracing import sixteenths
 from water import FAR_SHORE, HOLLOW, MIDDLE
 
 # The piece of the map in map units, and pixels in one of these.
 FINEST = {"west": 3400, "south": 990, "east": 5800, "north": 2900}
-SCALE, WIDTH, HEIGHT = 5.12, 12288, 9779
+SCALE = 5.12
+WIDTH = round((FINEST["east"] - FINEST["west"]) * SCALE)
+HEIGHT = round((FINEST["north"] - FINEST["south"]) * SCALE)
 # The windows of the canvas that were painted anew, from the first to the last that is laid: their corner and their
 # side.
 WIDE, CLOSE = 700, 480
@@ -74,11 +76,10 @@ def lay_window(name: str, shown: np.ndarray, onto: np.ndarray) -> None:
 
     window = np.clip(window + np.clip(tone(before) - tone(window), -0.06, 0.06), 0, 1)
     inwards = np.minimum(np.arange(pixels), pixels - 1 - np.arange(pixels))
-    edge = np.clip(inwards / (pixels * (0.10 if side == WIDE else 0.07)), 0, 1)
-    edge = edge * edge * (3 - 2 * edge)
+    edge = eased(inwards / (pixels * (0.10 if side == WIDE else 0.07)))
     mask = np.minimum(edge[None], edge[:, None]).astype(np.float32)
     if side == CLOSE:
-        own = np.float32(np.load(MADE / f"window-{name}.npy"))
+        own = np.float32(np.load(made("body", f"window-{name}.npy")))
         mask = mask * cv2.resize(own, (pixels, pixels), interpolation=cv2.INTER_LINEAR)
     y0, x0, y1, x1 = max(top, 0), max(left, 0), min(top + pixels, HEIGHT), min(left + pixels, WIDTH)
     there, here = np.s_[y0:y1, x0:x1], np.s_[y0 - top : y1 - top, x0 - left : x1 - left]
@@ -112,9 +113,10 @@ def brush_waterline(picture: np.ndarray) -> None:
 
 if __name__ == "__main__":
     whole, shaded, plain = (
-        np.load(MADE / f"resting-{name}.npy").astype(np.float32) / 255 for name in ("whole", "shaded", "plain")
+        np.load(made("land", f"resting-{name}.npy")).astype(np.float32) / 255 for name in ("whole", "shaded", "plain")
     )
-    opened, shown = (cv2.imread(str(MADE / f"{name}.png")).astype(np.float32) / 255 for name in ("open", "resting"))
+    opened = read(made("body", "open.png")).astype(np.float32) / 255
+    shown = read(made("land", "resting.png")).astype(np.float32) / 255
     resting = whole[..., :3] + opened * (1 - whole[..., 3:])
     deer = finest(shown)
     for name in WINDOWS:
@@ -129,7 +131,7 @@ if __name__ == "__main__":
     def shadow(over: np.ndarray, under: np.ndarray) -> np.ndarray:
         return finest(np.clip((over[..., 3] - under[..., 3]) / np.maximum(1 - under[..., 3], 0.02), 0, 1))[..., None]
 
-    wide = cv2.dilate(np.float32(plain[..., 3] > 0.10), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+    wide = grown(plain[..., 3] > 0.10, disc(9)).astype(np.float32)
     mine = np.clip(finest(np.clip(blur(wide, 2.0) * 1.15 - 0.08, 0, 1)), 0, 1)[..., None]
     beside = 1 - np.clip(finest(plain[..., 3])[..., None], 0, 1)
     out = land * (1 - shadow(whole, plain)) * (1 - mine) + deer * (1 - shadow(whole, shaded) * beside) * mine

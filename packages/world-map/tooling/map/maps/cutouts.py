@@ -3,8 +3,8 @@
     uv run map/maps/cutouts.py [FOLDER] [--only PLACE ...]
 
 `things.toml` says what is cut out. Each place has a sheet, cutouts/<place>.avif, and cutouts.ts tells where on it each
-piece is. Both go into the package's own art, or into another folder to look at them first. With `--only` the other
-places stay as they were made before. What `motion.py` and `fronts.py` have to know of it all goes to
+piece is. Both go into the package's own art, or into another folder to look at them first. With `--only` that table
+keeps what it has of all other places. What `motion.py` and `fronts.py` have to know of it all goes to
 .daoyuan/world-map/map/maps (`moving.py`).
 
 At rest every piece lies over its ground just where it was painted, and both together are the painting again. How far
@@ -13,6 +13,7 @@ colours are those of the published tiles, so a sheet has to be made anew when it
 """
 
 import argparse
+import re
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field, replace
@@ -28,10 +29,10 @@ from PIL import Image
 import moving
 import wheels
 from boats import Afloat, afloat
-from cut import LUMA, Crop, Cut, around, cut, falls_of, ground_behind, softly
-from ground import CLOSEST, Point, distance, filled, grown
+from cut import Crop, Cut, around, cut, falls_of, ground_behind, softly
+from ground import CLOSEST, Point, distance, filled
 from kit.paths import ART
-from kit.pictures import blur, bytes_of, disc, eased
+from kit.pictures import LUMA, blur, bytes_of, disc, eased, grown
 from matting import needed, own_colour
 from things import Part, Place, Thing, places
 
@@ -405,12 +406,19 @@ def table_of(place: Place, sheet: Sheet, corners: list[tuple[int, int]]) -> str:
     return "\n".join([*lines, "  ] },\n"])
 
 
-def make(folder: Path, place: Place) -> str:
+def entries_in(table: str) -> dict[str, str]:
+    """What cutouts.ts has of each place."""
+    return {entry[1]: entry[0] for entry in re.finditer(r"^  (\w+): .*?^  \] \},\n", table, re.MULTILINE | re.DOTALL)}
+
+
+def make(folder: Path, place: Place) -> tuple[str, str]:
+    """Writes the sheet of a place, and gives its entry in cutouts.ts and what there is to say of it."""
     cv2.setNumThreads(2)
     numba.set_num_threads(2)
+    # Should this fail, nothing from before may pass for what it was to leave.
     for old in moving.FOLDER.glob(f"{place.name}-*.npz"):
         old.unlink()
-    cuts = {name: cut(thing) for name, thing in place.things.items() if not (thing.wheel or thing.disc)}
+    cuts = {name: cut(thing) for name, thing in place.things.items() if not thing.turns}
     boats = [own for own in cuts.values() if own.thing.boat]
     if boats:
         cuts |= {own.thing.name: own for own in afloat(place, boats)}
@@ -432,22 +440,27 @@ def make(folder: Path, place: Place) -> str:
     # One thread alone would give another file than several.
     picture = Image.fromarray(bytes_of(picture[..., [2, 1, 0, 3]]))
     picture.save(path, quality=78, speed=3, subsampling="4:4:4", max_threads=2)
-    (moving.FOLDER / f"{place.name}.txt").write_text(table_of(place, sheet, corners))
     worst = max(off, key=off.get)
     size = f"{picture.width} x {picture.height}, {path.stat().st_size // 1024} KB"
-    return f"{path.name}: {len(sheet.pieces)} pieces, {size}, {worst} is off by {off[worst]:.0f} at rest"
+    told = f"{path.name}: {len(sheet.pieces)} pieces, {size}, {worst} is off by {off[worst]:.0f} at rest"
+    return table_of(place, sheet, corners), told
 
 
 if __name__ == "__main__":
+    listed = places()
     asked = argparse.ArgumentParser()
     asked.add_argument("folder", nargs="?", type=Path, default=ART)
-    asked.add_argument("--only", nargs="+", metavar="PLACE")
+    asked.add_argument("--only", nargs="+", metavar="PLACE", choices=listed, default=listed)
     asked = asked.parse_args()
-    listed = places()
+    table = asked.folder / "cutouts.ts"
+    # A new folder begins with what the art has, for whoever looks at it in the map takes the other sheets from there.
+    entries = entries_in((table if table.exists() else ART / table.name).read_text())
+    if new := [name for name in listed if name not in {*entries, *asked.only}]:
+        raise SystemExit(f"{table.name} does not have {', '.join(new)} yet, so make them as well")
     (asked.folder / "cutouts").mkdir(parents=True, exist_ok=True)
-    moving.FOLDER.mkdir(exist_ok=True)
     with ProcessPoolExecutor(3) as workers:
-        for line in workers.map(partial(make, asked.folder), [listed[name] for name in asked.only or listed]):
-            print(line, flush=True)
-    entries = [(moving.FOLDER / f"{name}.txt").read_text() for name in listed]
-    (asked.folder / "cutouts.ts").write_text(HEAD + "".join(entries) + "};\n")
+        done = workers.map(partial(make, asked.folder), [listed[name] for name in asked.only])
+        for name, (entry, told) in zip(asked.only, done, strict=True):
+            entries[name] = entry
+            print(told, flush=True)
+    table.write_text(HEAD + "".join(entries[name] for name in listed) + "};\n")

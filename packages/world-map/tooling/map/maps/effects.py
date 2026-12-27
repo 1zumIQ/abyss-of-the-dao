@@ -10,20 +10,17 @@ It needs no original but the cover of the dragon's ruin, where no mist hangs. Th
 and their borders are the painted ones, for the painting began with the very noise that bends them here.
 """
 
-import sys
-from pathlib import Path
-
 import cv2
 import numpy as np
-from numba import njit, prange
 
 import ruin
 from coast import from_middle
 from ground import grid
 from kit.chart import NORTH, SCROLL, SIDE, WEST
 from kit.facts import facts
-from kit.paths import ART
+from kit.paths import art_folder
 from kit.pictures import blur, eased, keep
+from map.noise import billows
 
 # Pixels in a map unit here, and in the finer picture on which the lands are worked out.
 SCALE, FINE = 1 / 25, 1 / 10
@@ -52,43 +49,6 @@ KEEPS_OFF, OTHERWISE = 0.85, {"shushan": 0.35, "biyu": 0.3, "tianyuan": 0, "huan
 SQUARES = {"taiyang": (-40, -2050, 92), "guanghan": (0, 3070, 130), "xumi": (-1915, -200, 230)}
 
 
-# ---- The noise that bends coasts and borders
-
-
-@njit(cache=True)
-def _slope(x, y, seed, right, down):
-    """What a corner of the grid says of a spot so far from it."""
-    mixed = (x * 374761393 + y * 668265263 + seed * 2147483647) & 0xFFFFFFFF
-    mixed = ((mixed ^ (mixed >> 13)) * 1274126177) & 0xFFFFFFFF
-    angle = ((mixed ^ (mixed >> 16)) & 0xFFFFFFFF) * (6.283185307179586 / 4294967296.0)
-    return np.cos(angle) * right + np.sin(angle) * down
-
-
-@njit(parallel=True, cache=True)
-def noise(east, north, size, octaves, seed):
-    """Perlin's noise, from a wave of so many map units on in ever smaller ones."""
-    out = np.empty(east.shape, np.float32)
-    for row in prange(east.shape[0]):
-        for column in range(east.shape[1]):
-            x, y = east[row, column] / size, north[row, column] / size
-            strength, total, whole = 1.0, 0.0, 0.0
-            for octave in range(octaves):
-                left, top, own = int(np.floor(x)), int(np.floor(y)), seed + octave * 17
-                right, down = x - left, y - top
-                across = right * right * right * (right * (right * 6 - 15) + 10)
-                along = down * down * down * (down * (down * 6 - 15) + 10)
-                above = _slope(left, top, own, right, down)
-                above += (_slope(left + 1, top, own, right - 1, down) - above) * across
-                below = _slope(left, top + 1, own, right, down - 1)
-                below += (_slope(left + 1, top + 1, own, right - 1, down - 1) - below) * across
-                total += strength * (above + (below - above) * along) * 1.5
-                whole += strength
-                strength *= 0.5
-                x, y = x * 2.03 + 13.7, y * 2.03 - 7.3
-            out[row, column] = total / whole
-    return out
-
-
 # ---- Lands and lakes, as distances in map units, below 0 inside
 
 
@@ -103,8 +63,8 @@ def outside(east: np.ndarray, north: np.ndarray, box: tuple[float, ...], corner:
 def lands(east: np.ndarray, north: np.ndarray) -> dict[str, np.ndarray]:
     """Their coasts wander, and the borders between them wander less."""
     wide, fine, far = (
-        [noise(east, north, size, octaves, seed) for seed in seeds]
-        for size, octaves, seeds in ((900, 5, (11, 29)), (260, 5, (41, 59)), (2100, 3, (211, 223)))
+        [billows(east, north, size, finer, seed) for seed in seeds]
+        for size, finer, seeds in ((900, 5, (11, 29)), (260, 5, (41, 59)), (2100, 3, (211, 223)))
     )
     coast = [at + f * 420 + w * 520 + s * 190 for at, w, s, f in zip((east, north), wide, fine, far, strict=True)]
     border = [at + w * 150 + s * 95 for at, w, s in zip((east, north), wide, fine, strict=True)]
@@ -118,14 +78,14 @@ def lands(east: np.ndarray, north: np.ndarray) -> dict[str, np.ndarray]:
     }
     out = {name: outside(*ends.get(name, border), boxes[name], corner) for name, corner in ROUND.items()}
     # 归墟 opens in the far east, and the coast bends round its whirl.
-    whirl = np.hypot(east - 5600, north * 1.05) + noise(east, north, 200, 4, 233) * 90 - 330
+    whirl = np.hypot(east - 5600, north * 1.05) + billows(east, north, 200, 4, 233) * 90 - 330
     out["qingmu"] = np.maximum(out["qingmu"], -whirl)
     return out
 
 
 def lakes(east: np.ndarray, north: np.ndarray) -> np.ndarray:
     """The inlet of 建康, 青音湖, and the two lakes of 青丘."""
-    bent = noise(east, north, 110, 5, 77)
+    bent = billows(east, north, 110, 5, 77)
     inlet = np.hypot((east - 650) / 2, (north + 1015) / 0.95) + bent * 95 - 165
     lake = np.hypot((east + 412) / 1.25, (north + 694) * 1.05) + bent * 78 - 70
     fox = np.hypot((east - 2985) / 1.3, north - 1010) + bent * 26 - 30
@@ -172,10 +132,10 @@ def in_steps(share: np.ndarray, steps: int = 31) -> np.ndarray:
 
 
 if __name__ == "__main__":
-    folder = Path(sys.argv[1]) if len(sys.argv) > 1 else ART
+    path = art_folder() / "effects.webp"
     picture = in_steps(effects())
     covered = ruin.on_scroll(SCALE, picture.shape[:2])
     clear = in_steps(picture[..., 0] / 255 * (1 - eased(covered, 0, 0.45)))
     picture[..., 0] = np.where(covered > 0, clear, picture[..., 0])
-    keep(picture, folder / "effects.webp")
-    print(f"effects.webp: {(folder / 'effects.webp').stat().st_size // 1024} KB")
+    keep(picture, path)
+    print(f"{path.name}: {path.stat().st_size // 1024} KB")

@@ -89,6 +89,11 @@ class Thing:
     def boat(self) -> bool:
         return any(part.kind == "boat" for part in self.parts)
 
+    @property
+    def turns(self) -> bool:
+        """A wheel or a disc: it goes round where it was painted, and leaves no gap there."""
+        return bool(self.wheel or self.disc)
+
 
 def around(
     box: Box, west: float, south: float | None = None, east: float | None = None, north: float | None = None

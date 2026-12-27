@@ -20,9 +20,9 @@ from numba import njit
 from scipy.ndimage import distance_transform_edt
 
 from cutouts import Cutouts
-from kit.pictures import blur, bytes_of, disc, eased
+from kit.pictures import blur, bytes_of, disc, eased, grown
 from originals import painting
-from space import ABOVE, CANVAS_HEIGHT, CANVAS_WIDTH, MADE, SHEET_HEIGHT, SHEET_WIDTH, Frame, under
+from space import ABOVE, CANVAS_HEIGHT, CANVAS_WIDTH, MADE, SHEET_HEIGHT, SHEET_SCALE, SHEET_WIDTH, Frame, under
 from surroundings import FOOT, Surroundings, made_mask
 from tracing import TRACED, on_sheet, to_painted_edges
 
@@ -55,7 +55,7 @@ def sky(picture: np.ndarray) -> np.ndarray:
     )
 
 
-def snug(picture: np.ndarray, outline, band: int = 13) -> np.ndarray:
+def snug(picture: np.ndarray, outline, band: int) -> np.ndarray:
     """Lets a rough outline go to the edge that is painted within `band` pixels of it: rock against forest, mist and
     sky."""
     small, mask = halved(picture), halved(on_sheet(outline, 0.1))
@@ -64,7 +64,7 @@ def snug(picture: np.ndarray, outline, band: int = 13) -> np.ndarray:
     x1, y1 = min(CANVAS_WIDTH, x + width + 40), min(CANVAS_HEIGHT, y + height + 40)
     inside = np.uint8(mask[y0:y1, x0:x1] > 0.5)
     guess = np.full(inside.shape, cv2.GC_BGD, np.uint8)
-    guess[cv2.dilate(inside, disc(band * 2 + 1)) > 0] = cv2.GC_PR_BGD
+    guess[grown(inside, disc(band * 2 + 1))] = cv2.GC_PR_BGD
     guess[inside > 0] = cv2.GC_PR_FGD
     guess[cv2.erode(inside, disc(band * 2 + 1)) > 0] = cv2.GC_FGD
     models = np.zeros((1, 65)), np.zeros((1, 65))
@@ -308,7 +308,7 @@ def darker(stone: np.ndarray) -> np.ndarray:
 
 def as_painted() -> np.ndarray:
     """The standing deer put together again out of its pieces, on a sheet."""
-    frame = Frame(1.7066667)
+    frame = Frame(SHEET_SCALE)
     around, cutouts = Surroundings(frame), Cutouts(frame)
     rear = eased((frame.corner_x[:1] - 104) / 44)
     shows = around.shows | {"rear": (around.shows["body"] * rear).astype(np.float32)}

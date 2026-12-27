@@ -20,10 +20,6 @@ def depth(mask: np.ndarray) -> np.ndarray:
     return cv2.distanceTransform(np.uint8(mask), cv2.DIST_L2, 5)
 
 
-def grown(picture: np.ndarray, pixels: float) -> np.ndarray:
-    return cv2.dilate(picture, disc(2 * int(pixels) + 1))
-
-
 # ---- Its light
 
 
@@ -69,7 +65,7 @@ def laid(old: np.ndarray, new: np.ndarray, limit: np.ndarray, band: float, softl
     softer, new detail gives way to it over some pixels more, and the tone may change some pixels beyond the paint."""
     inside = depth(limit)
     # What is narrower than the band is new almost to its edges.
-    core = limit & (inside > np.minimum(band, 0.4 * grown(inside, band) + 0.6))
+    core = limit & (inside > np.minimum(band, 0.4 * cv2.dilate(inside, disc(2 * int(band) + 1)) + 0.6))
     chosen = seam(old, new, core, ~limit, min(700, old.shape[0])) > 0.5
     softer = blur(np.clip(1.15 - 1.25 * fineness(old) / (fineness(new) + 1e-4), 0, 1), 10)
     inside = depth(chosen)

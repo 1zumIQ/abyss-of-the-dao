@@ -4,8 +4,9 @@
 
 Writes sea.webp into the package's own art, or into another folder to look at it first. It has .16 pixels in a map unit:
 
-  red    how far it is to the coast: .12 at the coast itself, less on land, and .12 + .88 d / (d + 90) at d map units
-         from it on water. It is corrected until the line that a shader reads between its pixels is the painted one
+  red    how far it is to the coast, coded as `SEA_SHORE` in the map's `art/motion.ts` says: `at` at the coast itself,
+         less on land, and at + (1 - at) d / (d + halfway) at d map units from it on water. It is corrected until the
+         line that a shader reads between its pixels is the painted one
   green  the same, but smooth and without rocks and floes: the fronts of the waves lie along it
   blue   how much surf runs up the coast: full where rock, sand and ice end sharply at the water and one sees their
          foot, none along the outline of a peak that hides its foot, none where mist hides the coast, none at floes,
@@ -15,25 +16,24 @@ The file is without loss, for a lossy one moves the coast by 3 to 6 map units. W
 steps.
 """
 
-import sys
 from concurrent.futures import ProcessPoolExecutor
-from pathlib import Path
 
 import cv2
 import numpy as np
 from scipy.ndimage import distance_transform_edt
 
-from coast import AT_COAST, LAKE, SCALE, SEA, WHOLE, from_middle
-from ground import distance, grid, grown, parts
+from coast import LAKE, SCALE, SEA, from_middle, whole_coast
+from ground import distance, grid, parts
 from kit.chart import NORTH, SIDE, WEST, chart
-from kit.paths import ART
-from kit.pictures import blur, bytes_of, disc, eased, keep
+from kit.facts import facts
+from kit.paths import art_folder
+from kit.pictures import blur, bytes_of, disc, eased, grown, keep
 
 SIZE = 2048
 # Fronts and surf are worked out on a coarser picture than the coast, with so many pixels in a map unit.
 COARSE = SCALE / 2
-# The code of a distance has come half of its way to 1 at so many map units.
-HALFWAY = 90
+# What that code is at the coast itself, and at how many map units from it on water it has come half of its way to 1.
+AT_COAST, HALFWAY = (facts()["shores"]["sea"][told] for told in ("at", "halfway"))
 # Islands of so many pixels and more bend the fronts of the waves.
 BENDS_WAVES = 2600
 # Floes drift, and nothing breaks at them. They have less than so many square map units.
@@ -92,7 +92,7 @@ def plainness_in(corner: tuple[int, int]) -> np.ndarray | None:
     side = round(PIECE * SCALE)
     x, y = round((west - WEST) * SCALE), round((NORTH - north) * SCALE)
     left, top = max(0, x - RIM), max(0, y - RIM)
-    known = np.load(WHOLE, mmap_mode="r")[top : y + side + RIM, left : x + side + RIM] > 0
+    known = whole_coast()[top : y + side + RIM, left : x + side + RIM] > 0
     wet = np.zeros((side + 2 * RIM, side + 2 * RIM), np.uint8)
     wet[top - y + RIM :, left - x + RIM :][: known.shape[0], : known.shape[1]] = known
     if wet.min() == wet.max():
@@ -159,8 +159,7 @@ def in_steps(values: np.ndarray, step: int) -> np.ndarray:
 
 
 if __name__ == "__main__":
-    folder = Path(sys.argv[1]) if len(sys.argv) > 1 else ART
-    whole = np.load(WHOLE)
+    whole, path = whole_coast(), art_folder() / "sea.webp"
     signed = (distance(whole > 0) - distance(whole == 0)) / SCALE
     fine = round(SIDE * COARSE)
     kind = cv2.resize(whole, (fine, fine), interpolation=cv2.INTER_NEAREST)
@@ -175,5 +174,5 @@ if __name__ == "__main__":
     red = np.where(far > 5760, np.where(red > 0, in_steps(red, 8), 0), red)
     green = in_steps(green, 4)
     green = np.where(far > 5600, int(np.median(green[(far > 5500) & (far < 5600)])), green)
-    keep(np.dstack([in_steps(blue, 17), green, red]).astype(np.uint8), folder / "sea.webp")
-    print(f"sea.webp: {(folder / 'sea.webp').stat().st_size // 1024} KB")
+    keep(np.dstack([in_steps(blue, 17), green, red]).astype(np.uint8), path)
+    print(f"{path.name}: {path.stat().st_size // 1024} KB")

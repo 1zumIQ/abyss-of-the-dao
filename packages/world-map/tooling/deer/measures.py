@@ -3,8 +3,8 @@
 
     uv run deer/measures.py
 
-These are the outline that a reader points at (`WONDERS.deer.changed` in `art/wonders.ts`), and the shores of the three
-waters that are its eye (`EYES` in `art/deer.ts`).
+These are the outline that a reader points at (`changed` of `DEER`), and the shores of the three waters that are its eye
+(`EYES`), both in `art/deer.ts`.
 """
 
 import json
@@ -14,7 +14,7 @@ import numpy as np
 
 from kit.pictures import disc
 from maps import eye_asleep
-from space import ABOVE, CANVAS_HEIGHT, CANVAS_WIDTH, MADE, NORTH, TOLD, UNIT, WEST
+from space import ABOVE, CANVAS_HEIGHT, CANVAS_WIDTH, NORTH, TOLD, UNIT, WEST, made
 from tracing import TRACED
 
 # Pixels in a map unit, for what is measured here.
@@ -24,7 +24,7 @@ ANGLES = np.linspace(0, 2 * np.pi, 720, endpoint=False)
 
 def outline() -> list[list[int]]:
     """Generous, for it is there to be found, and without gaps between boughs."""
-    cover = np.load(MADE / "resting-plain.npy")[..., 3]
+    cover = np.load(made("land", "resting-plain.npy"))[..., 3]
     cover = cv2.resize(cover, (CANVAS_WIDTH // 2, CANVAS_HEIGHT // 2), interpolation=cv2.INTER_AREA)
     mask = cv2.morphologyEx(cv2.dilate(np.uint8(cover > 60), disc(13)), cv2.MORPH_CLOSE, disc(41))
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)

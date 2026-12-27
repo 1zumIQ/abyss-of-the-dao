@@ -7,10 +7,6 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 uv run map/maps/coast.py
-uv run map/maps/sea.py "$@"
-uv run map/maps/effects.py "$@"
-uv run map/maps/cutouts.py "$@"
-uv run map/maps/fronts.py "$@"
-uv run map/maps/motion.py "$@"
-# The land over the deer was painted anew after the maps of the two wide windows over it were made.
-uv run deer/untouched_maps.py ../../../.daoyuan/world-map/map/maps/motion "${1:-../src/ui/art}/motion"
+for step in sea effects cutouts fronts motion over_deer; do
+  uv run "map/maps/$step.py" "$@"
+done

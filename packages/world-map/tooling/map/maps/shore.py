@@ -4,16 +4,21 @@ import cv2
 import numpy as np
 
 from coast import open_sea
-from ground import PLACE, WINDOWS, distance, grown, parts, window_grid
+from ground import PLACE, WINDOWS, distance, parts, window_grid
 from kit.chart import NORTH
-from kit.pictures import disc
+from kit.facts import facts
+from kit.pictures import bytes_of, disc, grown
 
 # The flow of a window has so many pixels a side, and its shore is worked out on a picture twice as fine, which goes on
 # for so many map units beyond the window.
-SIZE, FINE, BEYOND = 1024, 2048, 60
+SIZE = facts()["mapPixels"]
+FINE, BEYOND = 2 * SIZE, 60
 # The bay with the whirl of 归墟, 蓬莱 and the ruin, where the maps are finer than the coast was read: its middle and
 # its half axes.
 BAY, BAY_REACH = (5589, 20), (430, 345)
+# How a window codes the way to the shore (`WINDOW_SHORE` in the map's `art/motion.ts`): what it says at the shore
+# itself, and at how many map units from there it has come half of its way to 1.
+AT_SHORE, HALFWAY = (facts()["shores"]["window"][told] for told in ("at", "halfway"))
 
 
 def at_the_coast(name: str) -> bool:
@@ -23,11 +28,12 @@ def at_the_coast(name: str) -> bool:
 
 
 def from_shore(distance: np.ndarray) -> np.ndarray:
-    """How strongly something is water at so many map units from the shore. A shader takes the shore to be where .3 lies
-    between two pixels. So the value goes on evenly into the land, and the line that it reads is the painted one,
-    however coarse the map is."""
-    on_land = np.maximum(0.3 + 0.7 / 3 * distance, 0)
-    return np.where(distance > 0, 0.3 + 0.7 * distance / (np.maximum(distance, 0) + 3), on_land)
+    """How strongly something is water at so many map units from the shore. A shader takes the shore to be where
+    AT_SHORE lies between two pixels. So the value goes on evenly into the land, and the line that it reads is the
+    painted one, however coarse the map is."""
+    on_land = np.maximum(AT_SHORE + (1 - AT_SHORE) / HALFWAY * distance, 0)
+    on_water = AT_SHORE + (1 - AT_SHORE) * distance / (np.maximum(distance, 0) + HALFWAY)
+    return np.where(distance > 0, on_water, on_land)
 
 
 def enlarged(picture: np.ndarray) -> np.ndarray:
@@ -73,7 +79,7 @@ def with_coast(flow: np.ndarray, name: str) -> np.ndarray:
     now = np.where(shrunk(stays) > 0.99, before, now)
 
     old = flow[..., 2]
-    blue = np.clip((0.5 - 0.5 * now) * 255 + 0.5, 0, 255).astype(np.uint8)
+    blue = bytes_of(0.5 - 0.5 * now)
     # A change that nobody sees is none.
     blue = np.where(np.abs(blue.astype(int) - old) <= 2, old, blue)
     if (blue != old).mean() < 0.0004:

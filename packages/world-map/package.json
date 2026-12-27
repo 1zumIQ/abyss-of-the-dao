@@ -42,6 +42,7 @@
     "naga-wasm": "catalog:",
     "react-dom": "catalog:",
     "tsrs": "catalog:",
+    "tsx": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

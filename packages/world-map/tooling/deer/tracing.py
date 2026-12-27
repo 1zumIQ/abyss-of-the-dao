@@ -13,25 +13,25 @@ from space import ABOVE, CANVAS_HEIGHT, CANVAS_WIDTH, SHEET_HEIGHT, SHEET_WIDTH
 TRACED = tomllib.loads((TOOLING / "deer/traced.toml").read_text())
 
 
-def smooth_line(points, steps: int = 14, closed: bool = False) -> np.ndarray:
-    """A smooth line through all spots, as a hand would draw it, with so many steps from one to the next."""
+def smooth_outline(points, steps: int) -> np.ndarray:
+    """A smooth line round through all spots, as a hand would draw it, with so many steps from one to the next."""
     p = np.array(points, float)
     count = len(p)
     out = []
-    for i in range(count if closed else count - 1):
-        a, b, c, d = (p[(i + k) % count] if closed else p[min(max(i + k, 0), count - 1)] for k in (-1, 0, 1, 2))
+    for i in range(count):
+        a, b, c, d = (p[(i + k) % count] for k in (-1, 0, 1, 2))
         t = np.linspace(0, 1, steps, endpoint=False)[:, None]
         # A spot counts the less for the way of the line the farther it is.
         ab, bc, cd = (max(np.linalg.norm(v) ** 0.5, 1e-6) for v in (b - a, c - b, d - c))
-        begins = c - b + bc * ((b - a) / ab - (c - a) / (ab + bc)) if np.any(b != a) else (c - b) * 0.5
-        ends = c - b + bc * ((d - c) / cd - (d - b) / (bc + cd)) if np.any(d != c) else (c - b) * 0.5
+        begins = c - b + bc * ((b - a) / ab - (c - a) / (ab + bc))
+        ends = c - b + bc * ((d - c) / cd - (d - b) / (bc + cd))
         out.append(
             (2 * t**3 - 3 * t**2 + 1) * b
             + (t**3 - 2 * t**2 + t) * begins
             + (-2 * t**3 + 3 * t**2) * c
             + (t**3 - t**2) * ends
         )
-    return np.vstack(out + ([] if closed else [p[-1:]]))
+    return np.vstack(out)
 
 
 def sixteenths(points: np.ndarray) -> np.ndarray:
@@ -39,24 +39,24 @@ def sixteenths(points: np.ndarray) -> np.ndarray:
     return np.int32(np.round(np.asarray(points) * 16))
 
 
-def drawn(shape: tuple[int, int], outline: np.ndarray, smooth_edge: bool = True) -> np.ndarray:
+def drawn(shape: tuple[int, int], outline: np.ndarray) -> np.ndarray:
     """The inside of an outline that is given in the pixels of the picture, from 0 to 255."""
     mask = np.zeros(shape, np.uint8)
-    cv2.fillPoly(mask, [sixteenths(outline)], 255, cv2.LINE_AA if smooth_edge else cv2.LINE_8, 4)
+    cv2.fillPoly(mask, [sixteenths(outline)], 255, cv2.LINE_AA, 4)
     return mask
 
 
 def on_sheet(outline, soft: float, smooth: bool = True) -> np.ndarray:
     """The inside of a traced outline on a sheet, with an edge that is `soft` canvas pixels wide."""
     points = np.array(outline, float) + [0, ABOVE]
-    points = smooth_line(points, 8, True) if smooth else points
+    points = smooth_outline(points, 8) if smooth else points
     mask = drawn((SHEET_HEIGHT, SHEET_WIDTH), points * 2 + 0.5)
     return blur(mask.astype(np.float32) / 255, soft * 2)
 
 
 def zone(outline, soft: float) -> np.ndarray:
     """The same for a rough outline with a wide edge."""
-    points = smooth_line(np.array(outline, float) + [0, ABOVE], 12, True)
+    points = smooth_outline(np.array(outline, float) + [0, ABOVE], 12)
     mask = np.zeros((CANVAS_HEIGHT, CANVAS_WIDTH), np.uint8)
     cv2.fillPoly(mask, [np.int32(points)], 255, cv2.LINE_AA)
     wide = blur(mask.astype(np.float32) / 255, soft)
@@ -82,9 +82,9 @@ def guided(picture: np.ndarray, mask: np.ndarray, reach: int, least: float) -> n
     return (mean(weights) * picture).sum(-1) + mean(rest)
 
 
-def distances(mask: np.ndarray, middle: float = 0.5) -> tuple[np.ndarray, np.ndarray]:
+def distances(mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """How far inside of a mask each spot is, and how far outside of it."""
-    inside, outside = (np.uint8(part) for part in (mask > middle, mask <= middle))
+    inside, outside = (np.uint8(part) for part in (mask > 0.5, mask <= 0.5))
     return cv2.distanceTransform(inside, cv2.DIST_L2, 5), cv2.distanceTransform(outside, cv2.DIST_L2, 5)
 
 

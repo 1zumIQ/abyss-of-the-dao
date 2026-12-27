@@ -1,28 +1,32 @@
+import { FRAMES_A_SECOND, mix, smooth } from '@daoyuan/world-map/ui/tooling';
 import { bytesOf, give, kernelsOf, openGpu, type Groups } from '../../kit/gpu';
 import source from './clouds.wgsl?raw';
 import brushes from './brush.wgsl?raw';
-import { FRAMES_A_SECOND, type Billow, type Plan, type Triple } from './plan';
+import type { Billow, Plan, Triple } from './plan';
 
-/** Cells of dust and of its light, and the ground lines from the farthest to the nearest. */
-const CELLS: Triple = [960, 820, 96];
-const LIGHTS: Triple = [480, 410, 96];
-const [FARTHEST, NEAREST] = [880, 1580];
-/** Pixels of the film in a tile, for which it is known what lies in it. */
-const TILE = 32;
+/** Pixels of the film in a cell of dust, and such cells in one of its light and in a tile, for which it is known what lies in it. */
+const [CELL, LIGHT_CELL, TILE] = [2, 2, 16];
+/** How many cells lie one behind the other, and the ground lines of the farthest and the nearest. */
+const [LAYERS, FARTHEST, NEAREST] = [96, 880, 1580];
 /** The brushes with which it is painted, in pixels. */
 const BRUSHES = [3.6, 2.4];
-/** So much of a step to the south, and of one upwards, shows on the picture. */
-const [SIN, COS] = [Math.sin((35 / 180) * Math.PI), Math.cos((35 / 180) * Math.PI)];
-/** So thick is a billow that is as dense as can be, for each pixel of its radius. The shader lets that much light through. */
+/** By this the `thick` of a billow holds for all of it, however large that is: about so much light is lost in the shader for each pixel of its way through dust. */
 const DEEP = 0.047;
 /** Numbers of a billow, and the most of them that one picture has. */
 const [NUMBERS, MOST] = [28, 8000];
 
-const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
-const mix = (from: number, to: number, share: number) => from + (to - from) * share;
+/** What the shader has to know as well. It stands before its source. **The tilt has the seven digits with which the films were made**, for with more of them single pixels come out otherwise. */
+const constantsFor = ({ tilt: [south, up], lines }: Plan) => `
+const SIN = ${south.toFixed(7)};
+const COS = ${up.toFixed(7)};
+const LINES = ${lines};
+const CELL = ${CELL};
+const LIGHT_CELL = ${LIGHT_CELL};
+const TILE = ${TILE};
+`;
 
 /** A billow at a time as the shader has it, and what it covers at most: from the west, the north, to the east and the south. */
-function billowAt({ born, lives, at, push, drift, held, size: [from, to, within], stretch, rolls, thick, uneven, soft, wisp, wet, luck }: Billow, time: number) {
+function billowAt({ born, lives, at, push, drift, held, size: [from, to, within], stretch, rolls, thick, uneven, soft, wisp, wet, luck }: Billow, time: number, tilt: Plan['tilt']) {
   const age = time - born;
   if (age <= 0 || age >= lives) return undefined;
   const way = held * (1 - Math.exp(-age / held));
@@ -48,21 +52,22 @@ function billowAt({ born, lives, at, push, drift, held, size: [from, to, within]
     luck * 7.13 + age * 0.020, luck * 3.71 - age * 0.026, luck * 5.39 + age * 0.014, wet,
     ...speed.map((part) => part / fast), Math.min(1, wisp + 0.95 * smooth((share - 0.38) / 0.60)),
   ];
-  const [across, high] = [size * stretch[0] * reach, size * Math.hypot(stretch[1] * SIN, stretch[2] * COS) * reach];
-  const y = south * SIN - up * COS;
+  const [across, high] = [size * stretch[0] * reach, size * Math.hypot(stretch[1] * tilt[0], stretch[2] * tilt[1]) * reach];
+  const y = south * tilt[0] - up * tilt[1];
   return { numbers, bounds: [east - across, y - high, east + across, y + high] as const };
 }
 
 /** What a picture is made of: all billows that are there, and for every tile which of them may show in it. */
-function sceneAt({ billows, size: [width, height], corner: [left, top], fine }: Plan, time: number) {
-  const [across, down] = [Math.ceil(width / TILE), Math.ceil(height / TILE)];
+function sceneAt({ billows, size: [width, height], corner: [left, top], fine, tilt }: Plan, time: number) {
+  const tile = TILE * CELL;
+  const [across, down] = [Math.ceil(width / tile), Math.ceil(height / tile)];
   const inTile: number[][] = Array.from({ length: across * down }, () => []);
   const numbers: number[] = [];
   for (const billow of billows) {
-    const now = billowAt(billow, time);
+    const now = billowAt(billow, time, tilt);
     if (!now) continue;
     if (numbers.length >= MOST * NUMBERS) throw new Error(`There are more than ${MOST} billows after ${time} seconds`);
-    const [west, north, east, south] = now.bounds.map((bound, side) => Math.floor((bound * fine + (side % 2 === 0 ? left : top)) / TILE));
+    const [west, north, east, south] = now.bounds.map((bound, side) => Math.floor((bound * fine + (side % 2 === 0 ? left : top)) / tile));
     const number = numbers.length / NUMBERS;
     for (let row = Math.max(0, north); row <= Math.min(down - 1, south); row += 1) {
       for (let column = Math.max(0, west); column <= Math.min(across - 1, east); column += 1) inTile[row * across + column].push(number);
@@ -86,6 +91,8 @@ export async function bake(folder: string, only: readonly number[]) {
   const [gpu, plan] = await Promise.all([openGpu('texture-formats-tier1'), fetch(`${folder}/dust.json`).then((answer) => answer.json() as Promise<Plan>)]);
   const frames = only.length > 0 ? only : Array.from({ length: plan.frames }, (_, frame) => frame);
   const [width, height] = plan.size;
+  const [across, down] = [width / CELL, height / CELL];
+  const [ofDust, ofLight]: Triple[] = [[across, down, LAYERS], [across / LIGHT_CELL, down / LIGHT_CELL, LAYERS]];
   const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING;
   const cells = (format: string, size: Triple) => gpu.createTexture({ size: [...size], dimension: '3d', format: format as GPUTextureFormat, usage });
   const picture = (format: GPUTextureFormat, more = usage) => gpu.createTexture({ size: [width, height], format, usage: more });
@@ -93,9 +100,9 @@ export async function bake(folder: string, only: readonly number[]) {
 
   // ---- What there is
   const grain = cells('rgba8unorm', [128, 128, 128]);
-  const [dust, light] = [cells('rg16float', CELLS), cells('rg16float', LIGHTS)];
+  const [dust, light] = [cells('rg16float', ofDust), cells('rg16float', ofLight)];
   const sight = gpu.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-  const tileCount = Math.ceil(width / TILE) * Math.ceil(height / TILE);
+  const tileCount = Math.ceil(across / TILE) * Math.ceil(down / TILE);
   const [billows, tiles, lists] = [MOST * NUMBERS * 4, tileCount * 8, 4_000_000].map(storage);
   const counts = gpu.createBuffer({ size: 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
   const counted = gpu.createBuffer({ size: 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
@@ -108,7 +115,7 @@ export async function bake(folder: string, only: readonly number[]) {
   const finished = picture('rgba8unorm', usage | GPUTextureUsage.COPY_SRC);
 
   // ---- What is done with it
-  const kernel = kernelsOf(gpu, source, BINDINGS);
+  const kernel = kernelsOf(gpu, constantsFor(plan) + source, BINDINGS);
   const [makeGrain, fill, shine, show] = ['makeGrain', 'fill', 'shine', 'show'].map((name) => kernel(name));
   const brush = kernelsOf(gpu, brushes, BRUSH_BINDINGS);
   const [findEdges, soften, softenDown, join] = [brush('findEdges'), brush('soften'), brush('soften', { down: 1 }), brush('join')];
@@ -145,15 +152,15 @@ export async function bake(folder: string, only: readonly number[]) {
     const time = frame / FRAMES_A_SECOND;
     const scene = sceneAt(plan, time);
     gpu.queue.writeBuffer(sight, 0, new Float32Array([
-      width, height, FARTHEST, (NEAREST - FARTHEST) / CELLS[2], ...plan.corner, plan.fine, scene.across,
+      width, height, FARTHEST, (NEAREST - FARTHEST) / LAYERS, ...plan.corner, plan.fine, scene.across,
     ]));
     for (const [buffer, numbers] of [[billows, scene.numbers], [tiles, scene.tiles], [lists, scene.lists]] as const) gpu.queue.writeBuffer(buffer, 0, numbers);
 
     const encoder = gpu.createCommandEncoder();
     encoder.clearBuffer(counts);
     const pass = encoder.beginComputePass();
-    fill(pass, { sight, billows, tiles, lists, grain, tiled, outDust: dust }, inCells(CELLS));
-    shine(pass, { sight, clamped, dust, outLight: light }, inCells(LIGHTS));
+    fill(pass, { sight, billows, tiles, lists, grain, tiled, outDust: dust }, inCells(ofDust));
+    shine(pass, { sight, clamped, dust, outLight: light }, inCells(ofLight));
     show(pass, { sight, tiles, clamped, dust, light, body, lines, outFront: front, outBehind: behind, outBody: deer, outGround: ground, counts }, onPicture);
     paint(pass, front, frontPainted);
     paint(pass, behind, behindPainted);

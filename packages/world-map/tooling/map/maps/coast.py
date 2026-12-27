@@ -5,7 +5,8 @@
 The squares in `originals/map/maps/coast` are the only place where the coast is told. `sea.py` makes `sea.webp` of it,
 and `motion.py` the shore in the maps of the windows. A square is named after the west and the north of its corner,
 covers 800 map units and has 2.56 pixels in one: white is the open sea, grey a lake and black land. Where nobody read
-the coast, `rest.webp` says how far it is, with .16 pixels in a map unit and coded like the red of `sea.webp`.
+the coast, `rest.webp` says how far it is, with .16 pixels in a map unit: .12 at the coast itself, more on water and
+less on land.
 
 Writes coast.npy to .daoyuan/world-map/map/maps: 1 for the sea, 2 for a lake and 0 for land, with 1.28 pixels in a map
 unit over the whole mortal world.
@@ -16,18 +17,18 @@ from functools import cache
 import cv2
 import numpy as np
 
-from ground import MADE, grown, layer, parts
+from ground import MADE, layer, parts
 from kit.chart import MIDDLE, NORTH, SIDE, WEST
-from kit.paths import ORIGINALS
-from kit.pictures import blur
+from kit.paths import ORIGINALS, made
+from kit.pictures import blur, grown
 
 LAND, SEA, LAKE = 0, 1, 2
 WHOLE, SCALE = MADE / "coast.npy", 1.28
 # The squares, and what their greys mean.
 SQUARE, FINE = 800, 2.56
 WHITE, GREY = 255, 128
-# How far it is to the coast at the coast itself, as `sea.webp` and `rest.webp` code it.
-AT_COAST = 0.12
+# What `rest.webp` says at the coast itself. An original keeps its code, whatever `sea.webp` may have one day.
+REST_AT_COAST = 0.12
 # So far from the middle of the mortal world the sea ends in the void beyond the wall of heaven.
 VOID = 5850
 # A spot of the ocean. Water that does not join it is a lake.
@@ -48,7 +49,7 @@ def from_middle(east: np.ndarray, north: np.ndarray) -> np.ndarray:
 def put_together() -> np.ndarray:
     size, side = round(SIDE * SCALE), round(SQUARE * SCALE)
     coded = layer("coast/rest").astype(np.float32) / 255
-    whole = (cv2.resize(coded, (size, size), interpolation=cv2.INTER_LINEAR) > AT_COAST).astype(np.uint8)
+    whole = (cv2.resize(coded, (size, size), interpolation=cv2.INTER_LINEAR) > REST_AT_COAST).astype(np.uint8)
     for (west, north), square in squares().items():
         x, y = round((west - WEST) * SCALE), round((NORTH - north) * SCALE)
         sea, lake = (
@@ -67,11 +68,16 @@ def put_together() -> np.ndarray:
     return whole
 
 
+@cache
+def whole_coast() -> np.ndarray:
+    """All of it, as this program leaves it for the others."""
+    return np.load(made(WHOLE, "uv run map/maps/coast.py"), mmap_mode="r")
+
+
 def open_sea(west: float, north: float, side: float, scale: float) -> np.ndarray:
     """Where the open sea is in a square of the ground, as finely as it was read. A square of the coast ends at its
     border and is not mixed with what lies beyond, for that drew a line of land through the sea."""
-    size = round(side * scale)
-    whole = np.load(WHOLE, mmap_mode="r")
+    size, whole = round(side * scale), whole_coast()
     x0, x1 = (round((value - WEST) * SCALE) for value in (west, west + side))
     y0, y1 = (round((NORTH - value) * SCALE) for value in (north, north - side))
     here = np.zeros((y1 - y0, x1 - x0), np.float32)

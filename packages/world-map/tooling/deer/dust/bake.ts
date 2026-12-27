@@ -10,8 +10,9 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { FRAMES_A_SECOND } from '@daoyuan/world-map/ui/tooling';
 import { MADE, onGpu } from '../../kit/browser';
-import { FRAMES_A_SECOND, type Plan } from './plan';
+import type { Plan } from './plan';
 
 const [film, ...seconds] = process.argv.slice(2);
 const folder = path.join(MADE, 'deer', film);
@@ -19,8 +20,8 @@ const plan = JSON.parse(readFileSync(path.join(folder, 'dust.json'), 'utf8')) as
 const [width, height] = plan.size;
 const frames = seconds.map((second) => Math.round(Number(second) * FRAMES_A_SECOND));
 
-/** So much of the deer may be behind dust at most. It hides seams and never the deer. */
-const HIDES = 0.30;
+/** So much of the deer may be behind dust at most: it hides seams and never the deer, of which three quarters are to be seen at every moment. */
+const HIDES = 0.25;
 const hides: number[] = [];
 
 /** Has every finished picture taken, in their order. */

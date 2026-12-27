@@ -30,9 +30,9 @@ COARSEST = PIXELS / SIDE
 
 
 @lru_cache(400)
-def tile(level: int, column: int, row: int, folder: Path = ART / "tiles") -> np.ndarray | None:
+def tile(level: int, column: int, row: int) -> np.ndarray | None:
     """What a file holds, rim and all: blue, green and red up to 255."""
-    path = folder / f"{level}-{column}-{row}.avif"
+    path = ART / f"tiles/{level}-{column}-{row}.avif"
     if not path.exists():
         return None
     return np.asarray(Image.open(path).convert("RGB"))[..., ::-1].astype(np.float32)

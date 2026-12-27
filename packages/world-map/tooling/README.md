@@ -18,10 +18,11 @@ alone**.
 There are three kinds of files, and each has one place:
 
 - **Originals** lie in [`originals/<folder>`](#originals), in Git LFS.
-- **Art** is what comes out in the end. Every `make.sh` writes it into `src/ui/art`, or into another folder to look at it
-  first. From the same originals the same art comes out, byte for byte on the same machine.
-- **Everything on the way** goes to `.daoyuan/world-map/<folder>`. Git ignores it, and whoever deletes it only waits
-  longer the next time.
+- **Art** is what comes out in the end. A `make.sh` writes it into `src/ui/art`, or into the folder that it is given, to
+  look at it there first. Only that of the deer is given stages instead, and its single programs take the folder. From
+  the same originals the same art comes out, byte for byte on the same machine.
+- **Everything on the way** goes to `.daoyuan/world-map/<folder>`. Git ignores it, and it can be deleted at any time.
+  Then all steps of a `make.sh` have to run once more, and not only the one that is wanted.
 
 ## Running them
 
@@ -38,7 +39,8 @@ dragon/make.sh
 They need `pnpm install`, [uv](https://docs.astral.sh/uv/), which gets Python and its packages by itself, and the Chromium
 of Playwright. Films need an ffmpeg with SVT-AV1 and x265, sheets of numbers `avifenc` from
 [libavif](https://github.com/AOMediaCodec/libavif), and the ground that breaks under the deer
-[Blender](https://www.blender.org).
+[Blender](https://www.blender.org). The fire of the dragon, the sea of the Kun and the dust of the deer need a Mac: a
+browser works them out on the graphics card through Metal (`kit/browser.ts`), and so far only ever on Apple silicon.
 
 - **Python** works on pictures. All programs have the very same packages (`pyproject.toml`, `uv.lock`):
   `uv run deer/look.py lie 3.0 3.8 16`. Programs import what lies beside them by its name (`from body import Body`) and
@@ -57,16 +59,16 @@ of Playwright. Films need an ffmpeg with SVT-AV1 and x265, sheets of numbers `av
 
 | File | Holds |
 | --- | --- |
-| `paths.py` | where everything lies, and `original()`, which finds an original or says how to fetch it |
-| `facts.py`, `facts.ts` | what the map knows, straight out of its own code: where a wonder lies, when what happens, how films and sheets are laid out. **A number that stands in two places will differ one day** |
+| `paths.py` | where everything lies. `original()` finds an original or says how to fetch it, `made()` finds what another program has made or says which one that is, and `art_folder()` is where the art goes |
+| `facts.py`, `facts.ts` | what the map knows, straight out of its own code: where a wonder lies, when what happens, how films and sheets are laid out, and how its maps code what they tell. **A number that stands in two places will differ one day** |
 | `chart.py` | any piece of the published map at any size. As a program it cuts one out, to trace on it or to have it painted over |
 | `painting.py` | the same of the painting from which the map's tiles are cut, the light in which the map shows it, and the way back into its sheets |
 | `piece.py` | the piece of the painting that a wonder changes: the land there as it was before, and what is new on every level |
 | `joining.py` | how a painted window is laid over the land and joined to it, so that nobody sees where |
-| `pictures.py` | how pictures are read and kept, and the few things that are done to them everywhere |
+| `pictures.py` | how pictures are read and kept, and what is done to them everywhere: how bright they look, how a mask grows, how paint goes on into a hole |
 | `films.py` | packs the sheets of a film into the files that the map plays, and compares these with what was packed |
 | `browser.ts`, `gpu.ts` | a browser with a graphics card for the other programs, and what they do with that |
-| `paint.py`, `draw.ts` | has an image model paint what a `paintings.toml` describes, and draws the outlines that it is shown. **Every take costs money** |
+| `paint.py`, `draw.ts` | has an image model paint what a `paintings.toml` describes, and draws the outlines that it is shown. **Every take costs money**, and is known by all that its painter was told and shown |
 | `fetch.sh` | fetches originals |
 
 ## Originals
@@ -83,9 +85,10 @@ kit/fetch.sh dragon
 
 - The ruin of the dragon and the land over the deer are painted into the painting (`dragon/ruin`, `deer/untouched`).
 - The tiles are cut from the painting, and what moves is cut out of the tiles (`map`, `map/maps`).
-- Everything else begins with the tiles as they are published: the city, the veins, the coast before which the Kun leaps,
-  and the land that the deer changes. **So whoever renews tiles there runs their `make.sh` once more.** Where nothing
-  has changed they write the same files.
+- Everything else begins with the tiles as they are published: the city, the veins, the coast before which the Kun
+  leaps, and the land that the deer changes. **So whoever renews tiles there runs their `make.sh` once more.** Where
+  nothing has changed they write the same files. The land of the deer has to follow wherever in the mortal world that
+  is, for from afar its tiles show all of it (`deer/make.sh land`).
 
 ## Adding the next one
 
@@ -100,8 +103,9 @@ What holds for all of them:
 
 - They have to look painted by the hand that painted the map, and old. What looks like a model or a museum piece is
   wrong, and so is what outshines the map. Under the pointer something small answers, and a press does the rest.
-- GPT Image is for designs alone. It shifts what it should keep and leaves a grain that makes land restless. Nano Banana
-  keeps everything in its place, so what it paints can be laid into the map.
+- **What is new in the land is painted by Nano Banana**, which keeps everything else in its place. GPT Image shifts what
+  it should keep and leaves a grain that makes land restless. So it is for designs, and for what is cut out of its
+  painting and gets a sheet of its own: the rock of the veins, the buried city, the Kun and the wanderer.
 - **What moves is designed, and drawn anew for every picture**, in the hand of the map: neither simulated nor a painting
   that is moved. A simulation has no composition, and a painting that is stretched, bent or faded looks like a toy. Only
   how it looks counts, not whether it could be. The fires of the dragon are older than this rule and were accepted.

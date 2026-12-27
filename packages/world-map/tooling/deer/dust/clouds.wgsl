@@ -1,14 +1,10 @@
 // Billows of dust. Each is a ball with round lobes that turn over as it rolls, and in the end it breaks up into wisps.
 // All of them are laid into cells that lie as the painter looks: across and down as the film, and one behind the other
 // by their ground line. Lengths are pixels of the canvas, and a place is told as east, south and up.
-
-/** The painter looks down at 35 degrees. */
-const SIN = .5735764;
-const COS = .8191520;
-/** Pixels of the film in a cell, cells of light, and cells in a tile, for which it is known what lies in it. */
-const CELL = 2.;
-const LIGHT_CELL = 2.;
-const TILE = 16u;
+//
+// `clouds.ts` writes the numbers before this that it has to know as well: SIN and COS (so much of a step to the south, and
+// of one upwards, shows on the picture), LINES (ground lines are told as shares of so many pixels), CELL (pixels of the
+// film in a cell), LIGHT_CELL and TILE (such cells in one of light, and in a tile, for which it is known what lies in it).
 
 struct Sight {
   /** Pixels of the film, and the ground lines of the farthest cell and from one to the next. */
@@ -63,7 +59,7 @@ struct Billow {
 @group(0) @binding(14) var outFront: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(15) var outBehind: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(16) var outBody: texture_storage_2d<rgba16float, write>;
-/** How far to the south stands what one sees, as a share of 2040 canvas pixels. */
+/** How far to the south stands what one sees, as a share of LINES. */
 @group(0) @binding(18) var outGround: texture_storage_2d<rgba16float, write>;
 /** Pixels of the deer, and how many of them the dust hides, in 256ths. */
 @group(0) @binding(17) var<storage, read_write> counts: array<atomic<u32>, 2>;
@@ -215,15 +211,15 @@ fn dither(p: vec2u) -> f32 { return fract(52.9829189 * fract(dot(vec2f(p), vec2f
   let pixel = vec2f(id.xy) + .5;
   let at = (pixel - sight.corner) / sight.fine;
   let own = textureLoad(lines, id.xy, 0);
-  let line = abs(own.r) * 2040.;
+  let line = abs(own.r) * LINES;
   var deer = textureLoad(body, id.xy, 0);
   let cells = f32(textureDimensions(dust).z);
-  let tile = tiles[(id.y / 2u / TILE) * u32(sight.across) + id.x / 2u / TILE];
+  let tile = tiles[(id.y / CELL / TILE) * u32(sight.across) + id.x / CELL / TILE];
   // Lightness, spray and cover of what lies before all, between what the map hides the deer with and that, and behind.
   var layers: array<vec3f, 3>;
   var through = 1.;
   var layer = 0;
-  let edge = own.b * 2040.;
+  let edge = own.b * LINES;
   // Such water as only shades what lies under it is no part of the deer here.
   let isDeer = deer.a > .1;
   if (tile.y > 0u) {
@@ -274,5 +270,5 @@ fn dither(p: vec2u) -> f32 { return fract(52.9829189 * fract(dot(vec2f(p), vec2f
   textureStore(outFront, id.xy, front);
   textureStore(outBehind, id.xy, behind * free);
   textureStore(outBody, id.xy, deer * shows);
-  textureStore(outGround, id.xy, vec4f(select(select(at.y, edge, own.a > .5), line, isDeer) / 2040.));
+  textureStore(outGround, id.xy, vec4f(select(select(at.y, edge, own.a > .5), line, isDeer) / LINES));
 }

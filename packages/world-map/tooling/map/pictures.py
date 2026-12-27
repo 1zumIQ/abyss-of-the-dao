@@ -12,21 +12,22 @@ nothing and into which the lowest halls sink.
 """
 
 import sys
-from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
+from kit.facts import facts
 from kit.painting import graded, painting
-from kit.paths import ART, original
-from kit.pictures import blur, eased, read
+from kit.paths import art_folder, original
+from kit.pictures import blur, bytes_of, eased, read
+from noise import billows
 
 # West, south, east and north of the thumbnail, and its pixels in a map unit.
 THUMBNAIL, THUMBNAIL_SCALE = (-1230, -905, 1010, -205), 0.5
 
 # The wanderer is put together on so many pixels, its picture so far from the top, and then made smaller.
 WIDTH, HEIGHT, TOP = 1600, 1400, 190
-WANDERER = 1024, 896
+WANDERER = tuple(facts()["wanderer"])
 # Its mist in shade and in light, as cool as the painted one and as rosy: blue, green and red.
 COOL = np.float32([0.52, 0.40, 0.36]), np.float32([0.93, 0.88, 0.86])
 ROSY = np.float32([0.50, 0.37, 0.42]), np.float32([0.92, 0.88, 0.95])
@@ -37,35 +38,6 @@ def thumbnail() -> np.ndarray:
 
 
 # ---- The wanderer
-
-
-def swell(x: np.ndarray, y: np.ndarray, seed: int) -> np.ndarray:
-    """Perlin's noise: every corner of a grid has a slope that chance gave it, and between them it goes over from one to
-    the next."""
-    column, row = np.floor(x), np.floor(y)
-    right, down = x - column, y - row
-    column, row = column.astype(np.int64), row.astype(np.int64)
-
-    def slope(i: int, j: int) -> np.ndarray:
-        chance = ((column + i) * 374761393 + (row + j) * 668265263 + seed * 2147483647) & 0xFFFFFFFF
-        chance = ((chance ^ (chance >> 13)) * 1274126177) & 0xFFFFFFFF
-        angle = (chance ^ (chance >> 16)) * (2 * np.pi / 2**32)
-        return np.cos(angle) * (right - i) + np.sin(angle) * (down - j)
-
-    across, along = (t * t * t * (t * (t * 6 - 15) + 10) for t in (right, down))
-    above = slope(0, 0) + (slope(1, 0) - slope(0, 0)) * across
-    below = slope(0, 1) + (slope(1, 1) - slope(0, 1)) * across
-    return (above + (below - above) * along) * 1.5
-
-
-def billows(x: np.ndarray, y: np.ndarray, wide: float, finer: int, seed: int) -> np.ndarray:
-    """Swells so wide, with others on them that are half as strong and half as wide each time."""
-    x, y = x / wide, y / wide
-    total = np.zeros(x.shape)
-    for step in range(finer):
-        total += 0.5**step * swell(x, y, seed + step * 17)
-        x, y = x * 2.03 + 13.7, y * 2.03 - 7.3
-    return (total / (2 - 0.5 ** (finer - 1))).astype(np.float32)
 
 
 def placed() -> tuple[np.ndarray, np.ndarray, int]:
@@ -130,8 +102,8 @@ def wanderer() -> np.ndarray:
 if __name__ == "__main__":
     name = sys.argv[1]
     made, size, quality = {"thumbnail": (thumbnail, None, 78), "wanderer": (wanderer, WANDERER, 84)}[name]
-    out = (Path(sys.argv[2]) if len(sys.argv) > 2 else ART) / f"{name}.webp"
-    picture = np.uint8(np.clip(made(), 0, 1) * 255 + 0.5)
+    out = art_folder(word=2) / f"{name}.webp"
+    picture = bytes_of(made())
     picture = Image.fromarray(picture[..., [2, 1, 0, 3][: picture.shape[2]]])
     picture = picture.resize(size, Image.LANCZOS) if size else picture
     picture.save(out, quality=quality, method=6)

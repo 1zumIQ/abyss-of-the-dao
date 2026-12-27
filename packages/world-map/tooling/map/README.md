@@ -16,6 +16,7 @@ map/make.sh
 | `pictures.py` | makes `thumbnail.webp`, a piece of the painting for the folded button, and `wanderer.webp`, 天机阁 on its bank of mist |
 | `mend.py`, `laying.py` | have a spot painted anew, and lay that into every level so that nobody sees where |
 | `levels.py` | puts what a wonder changes into every level: the ruin of the dragon, and the land over the deer |
+| `noise.py` | the noise in the mist under the wanderer, with which [`maps`](maps/README.md) finds the borders of the lands as well |
 
 [`kit/painting.py`](../kit/painting.py) reads any piece of the painting at any size, and writes pieces of a level back into
 its sheets.
@@ -97,6 +98,9 @@ are two kinds of faults:
    uv run --env-file ../../../.env map/mend.py paint corner-tower
    ```
 
+   With `2` behind it there are two takes in the end, for those that are there already count. A take belongs to what its
+   painter was told and shown. So once you have cut the window anew or changed the words, the old ones count no more.
+
 4. Look at it in its place, before and after:
 
    ```bash
@@ -113,10 +117,18 @@ are two kinds of faults:
    uv run map/mend.py commit corner-tower 1
    ```
 
+6. Let all follow that is made from these tiles, in this order:
+
+   | Where the spot lies | What to run |
+   | --- | --- |
+   | where there is water, mist, a lamp or a thing that moves | [its maps](maps/README.md#when-the-painting-changes) |
+   | in the piece that the folded button shows (`THUMBNAIL` in `pictures.py`) | `uv run map/pictures.py thumbnail` |
+   | around 神都洛阳, at the buried city, or at a coast before which the Kun leaps | the `make.sh` of [`veins`](../veins/README.md), [`city`](../city/README.md) or [`kun`](../kun/README.md) |
+   | anywhere in the mortal world | `deer/make.sh land`, for the land that [the deer](../deer/README.md) leaves behind has tiles of its own, and from afar these show all of the world. Where `.daoyuan` is empty it is `deer/make.sh body land` |
+   | on the ground that the films of the deer show, from E 3300 to 5970 and from N 660 to 3300 | all of `deer/make.sh` instead, once [its own picture of that ground](../deer/untouched/README.md#changing-it) is cut out anew |
+
 Repairs that overlap go one after the other: commit the first before you cut the next. A spot that had no close paint
-has some afterwards, and new tiles with it. If water, a lamp or a thing that moves is there, [its maps](maps/README.md)
-have to follow. And the tiles of the land that the deer has changed are laid over these, so after every repair in the
-mortal world cut them anew as well (`changed.py` in [its programs](../deer/README.md)).
+has some afterwards, and new tiles with it.
 
 - **A building that has to stand exactly somewhere needs a model.** Straightened by words alone it comes back as a flat
   front view. Draw it plainly, as solid shapes seen from where the map is seen, into `<name>-hole.png` after `cut`, and
@@ -128,7 +140,8 @@ mortal world cut them anew as well (`changed.py` in [its programs](../deer/READM
 
 ## The originals
 
-`kit/fetch.sh map` fetches them. They are 850 MB, and **none but those of the ruin can be made again**.
+`kit/fetch.sh map` fetches them, with [those of the maps](maps/README.md#the-originals). They are 850 MB, and **none but
+those of the ruin can be made again**.
 
 | Original | What it is |
 | --- | --- |

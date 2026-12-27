@@ -10,9 +10,9 @@ import cv2
 import numpy as np
 from scipy.interpolate import RBFInterpolator
 
-from kit.pictures import blur
+from kit.pictures import blur, grey, read
 from pieces import SURFACES
-from space import MADE
+from space import MADE, made
 from tracing import TRACED
 
 STEP = 4
@@ -39,9 +39,8 @@ if __name__ == "__main__":
     great = between_lines(*np.meshgrid(np.arange(x0, x1, STEP) + STEP / 2, np.arange(y0, y1, STEP) + STEP / 2))
     great = np.clip(great, -230, 70)
 
-    paint = cv2.imread(str(MADE / "trunk.png"), cv2.IMREAD_UNCHANGED).astype(np.float32)
-    light = cv2.cvtColor(np.uint8(paint[..., :3]), cv2.COLOR_BGR2GRAY).astype(np.float32)
-    cover = paint[..., 3] / 255
+    paint = read(made("body", "trunk.png"))
+    light, cover = grey(paint[..., :3]).astype(np.float32), paint[..., 3].astype(np.float32) / 255
 
     def around(sigma: float) -> np.ndarray:
         return blur(light * cover, sigma) / np.maximum(blur(cover, sigma), 0.05)

@@ -16,21 +16,19 @@ from body import Body, Pose, carried, leaning_back
 from clods import kept_clods
 from cutouts import CROWN, ROOTS, Bend, Cutout
 from figure import Figure, waterline
-from kit.pictures import blur, eased
+from kit.pictures import blur, eased, read
 from loosen import GROUND_OF_LEG
 from motion import Motion, frames_of
 from physics import RATE
 from raster import BODY, LOOSE, NOTHING, SHIN, THIGH, TO_LIGHT, Stage, shadows
 from scenes import OF_LEG, along_leg
-from space import AWAY, COS, FRAMES_A_SECOND, MADE, SIN, ground_line_of, on, seen, standing_at, turned, under
+from space import ABOVE, AWAY, COS, FRAMES_A_SECOND, SIN, ground_line_of, made, on, seen, standing_at, turned, under
 from surroundings import FOOT, GROUND_BEFORE, MEETS
 from tracing import sixteenths
 from water import Spill, Surf
 
 # How the clods look beside the map: measured there, a tenth of a second before and after the film takes one over.
 LIKE_MAP = {True: (0.955, 0.954, 1.071), False: (1.0, 1.0, 1.067)}
-# A slab of the coast leans over so far at most.
-STEEPEST = np.radians(38)
 # When its trees begin to grow out of its head, and within how many seconds they do.
 GROWS, GROWN = {"left": 2.30, "right": 2.48}, 2.75
 # Until when the deer is drawn as it breaks out, and from when on as it stands.
@@ -52,30 +50,16 @@ class Clods:
     def __init__(self, figure: Figure) -> None:
         self.figure, self.frame, self.around = figure, figure.frame, figure.around
         self.all = kept_clods()
-        moves = np.load(MADE / "weighed.npz")
+        moves = np.load(made("ground", "weighed.npz"))
+        self.place, self.turn = moves["place"], moves["turn"]
         self.coast = np.array([clod.of_coast for clod in self.all])
-        self.starts = np.load(MADE / "starts.npy")
-        self.place, self.turn = self.calmer(moves["place"].copy(), moves["turn"].astype(float))
+        self.starts = np.load(made("ground", "starts.npy"))
         at = np.array([clod.at for clod in self.all])
         # What lies south of the deer is drawn before it.
         self.before = ~self.coast & (at[:, 1] > FOOT["body"](at[:, 0]) - 34)
         self.outlines = [sixteenths(np.stack(self.frame.pixel(clod.rim[:, 0], clod.rim[:, 1]), 1)) for clod in self.all]
-        self.soil, self.land, self.dark = (
-            cv2.imread(str(MADE / f"{name}.png")) for name in ("soil", "land", "stone-dark")
-        )
-
-    def calmer(self, place: np.ndarray, turn: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """No slab of the coast stands on its edge: it leans over so far and then goes down as it is. And what is still
-        there when the foot has been set down follows it soon."""
-        w = np.abs(turn[..., 0]).clip(0, 1)
-        angle = 2 * np.arccos(w)
-        less = np.sin(STEEPEST * (1 - np.exp(-angle / STEEPEST)) / 2) / np.maximum(np.sqrt(1 - w * w), 1e-6)
-        axis = turn[..., 1:] * np.sign(turn[..., :1] + 1e-12) * np.where(angle > 1e-4, less, 1.0)[..., None]
-        real = np.sqrt(np.maximum(1 - (axis**2).sum(-1, keepdims=True), 0))
-        turn = np.where(self.coast[:, None, None], np.concatenate([real, axis], -1), turn).astype(np.float32)
-        late = np.maximum(np.arange(place.shape[1]) / RATE - 4.85, 0)
-        place[self.coast, :, 2] -= (3.4 * late**2).astype(np.float32)
-        return place, turn
+        self.soil, self.land = (read(made("ground", f"{name}.png")) for name in ("soil", "land"))
+        self.dark = read(made("body", "stone-dark.png"))
 
     def at(self, number: int, time: float) -> tuple[np.ndarray, np.ndarray]:
         """Where a clod is, and how it is turned."""
@@ -174,7 +158,7 @@ class Clods:
             mask = np.uint8(mask * np.clip((inside - closed) / 2.5, 0, 1))
         if not mask.any():
             return None
-        cover = cv2.GaussianBlur(mask, (0, 0), 0.7).astype(np.float32) / 255
+        cover = blur(mask, 0.7).astype(np.float32) / 255
         lower = np.zeros_like(cover)
         lower[19:] = cover[:-19]
         edge = np.clip(np.clip(cover - blur(lower, 3), 0, 1) * 1.25, 0, 1)[..., None]
@@ -224,7 +208,7 @@ class Breakout:
             tops = tops + strong * np.abs(small - 0.5)
         mask = self.clods.filled(np.ones(len(self.clods.all), bool))
         mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((9, 9)))
-        wide = cv2.GaussianBlur(cv2.dilate(mask, np.ones((5, 5))), (0, 0), 1.5).astype(np.float32) / 255
+        wide = blur(cv2.dilate(mask, np.ones((5, 5))), 1.5).astype(np.float32) / 255
         water = eased((frame.x - 1360) / 50) * eased((frame.y - 1215) / 40) * (1 - eased((frame.y - 1445) / 20))
         return (tops * (1 - np.clip(wide * 1.6, 0, 1)) * (1 - water)).astype(np.float32)
 
@@ -232,7 +216,7 @@ class Breakout:
     def deep(self) -> np.ndarray:
         """How deep the earth is where it is torn."""
         mask = cv2.morphologyEx(self.clods.filled(~self.clods.coast), cv2.MORPH_CLOSE, np.ones((9, 9)))
-        mask = cv2.GaussianBlur(cv2.erode(mask, np.ones((9, 9))), (0, 0), 3).astype(np.float32) / 255
+        mask = blur(cv2.erode(mask, np.ones((9, 9))), 3).astype(np.float32) / 255
         rough = self.around.noise(57, ((44, 44), 0.5), ((17, 17), 0.35), ((8, 8), 0.15))
         return mask * np.clip(0.55 + 1.5 * rough, 0.12, 1.5)
 
@@ -245,7 +229,7 @@ class Breakout:
         uneven and deep, so that a clod goes down into it bit by bit."""
         frame = self.frame
         torn = cv2.erode(cv2.morphologyEx(self.held(time), cv2.MORPH_CLOSE, np.ones((9, 9))), np.ones((7, 7)))
-        torn = cv2.GaussianBlur(torn, (0, 0), 1.2).astype(np.float32) / 255
+        torn = blur(torn, 1.2).astype(np.float32) / 255
         age = np.clip((time - np.minimum(self.clods.since, 90) - 0.45) / 0.6, 0, 1)
         high = self.uneven - 0.16 * np.clip(torn * 1.4 - 0.2, 0, 1) - 0.95 * self.deep * age * torn
         if swell is not None:
@@ -331,8 +315,8 @@ class Breakout:
         placed = turned(CROWN, turn, tuple(on(pose.head, CROWN) - np.array(CROWN)))
         cutouts.draw(picture, cutouts.crown, placed, shows)
         for side, angles, leans in (("left", pose.sway[:2], -9), ("right", pose.sway[2:], 9)):
-            time = float(np.clip((pose.time - GROWS[side]) / GROWN, 0, 1))
-            share = time * time * (3 - 2 * time)
+            time = (pose.time - GROWS[side]) / GROWN
+            share = float(eased(time))
             if share <= 0.02:
                 continue
             root = ROOTS[side]
@@ -347,8 +331,9 @@ class Breakout:
     def mist(self) -> np.ndarray:
         """The mist that lay over the clods."""
         frame, fine = self.frame, self.frame.fine
-        picture = blur(np.load(MADE / "mist.npy").astype(np.float32), 0.5)
-        place = np.float32([[fine, 0, frame.left - 0.5 + fine / 2], [0, fine, frame.top - 200 * fine - 0.5 + fine / 2]])
+        picture = blur(np.load(made("ground", "mist.npy")).astype(np.float32), 0.5)
+        left, top = frame.left, frame.top - ABOVE * fine
+        place = np.float32([[fine, 0, left - 0.5 + fine / 2], [0, fine, top - 0.5 + fine / 2]])
         return cv2.warpAffine(picture, place, frame.size, flags=cv2.INTER_LINEAR)
 
     def blown(self, picture: np.ndarray, time: float, swell: np.ndarray | None) -> np.ndarray:

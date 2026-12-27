@@ -13,10 +13,14 @@ map/maps/make.sh
 | `coast.py` | how sea, lakes and land lie in the whole mortal world, for the other steps | the coast |
 | `sea.py` | `sea.webp`: how far the coast is, and how much surf runs up it | the coast, and the tiles |
 | `effects.py` | `effects.webp`: where water, fire and mist may move, seen from afar | the lands of the atlas, and the ruin of the dragon |
-| `cutouts.py` | `cutouts/*.avif` and `cutouts.ts`: what was cut out to move by itself, the ground behind it, and where all of it lies | [`things.toml`](things.toml), the outlines of these things, the tiles, and for wheels the painting |
+| `cutouts.py` | `cutouts/*.avif` and `cutouts.ts`: what was cut out to move by itself, the ground behind it, and where all of it lies | [`things.toml`](things.toml), the outlines of these things, and the tiles. For wheels the painting as well, for boats the flow of their window, and for what has `spares` the outlines of what stands there |
 | `fronts.py` | `fronts/*.avif`: what stands before water and mist, as finely as it is painted | the outlines of what stands, without what moves by itself |
 | `motion.py` | `motion/*.avif`: for each of the 101 windows the flow, the mist, and leaves and lamps | the maps of the windows, the coast, the ruin, and what moves by itself |
-| [`untouched_maps.py`](../../deer/untouched_maps.py) | fits two of these to the land over the deer, which is newer than they are | both, and the tiles |
+| `over_deer.py` | fits two of these to the land over the deer, which is newer than they are | both, `solid`, and the tiles |
+
+A step that needs what another leaves in `.daoyuan` says so where that is missing. **What lies there is always from the
+last run, also from one into another folder.** So whoever takes a change back first runs `coast.py` or `cutouts.py` once
+more, whichever has read it.
 
 `ground.py` says where everything lies, `shore.py` brings the coast into a window, and `ruin.py` keeps lava and mist off
 the ruin. A thing is cut out in `cut.py`, all boats of a place together in `boats.py` and wheels in `wheels.py`. They
@@ -42,6 +46,7 @@ all of them, and one of a window covers exactly its square.
 | `fronts/<window>` | what stands before water, mist and spray, for the windows of the places |
 | `things/<place>/<thing>` | the rough outline of what is cut out, on the piece of the painting that `things.toml` gives it. `-shore` is what stands before the water beside a boat |
 | `coast/<west>_<north>` | the coast in 67 squares: white is the open sea, grey a lake. `rest` says much more coarsely where water is beyond them |
+| `solid` | what stands in the mist on the land over the deer, its ridges with their trees |
 | `ruin/cover`, `ruin/glow` | what the ruin of the dragon covers, and where lava glows in it. **[Its programs](../../dragon/ruin/README.md) make these two**, so they are not to be patched here |
 
 They came to be in three ways, and were looked at over the painting before they were kept:
@@ -66,9 +71,9 @@ new reading decides otherwise in some hundred places that were right.
 
 ## When the painting changes
 
-Where everything still stands as it stood, cut the tiles and then run `sea.py` and `cutouts.py`, for both take their
-colours from these. If something else is there now, correct the originals of that spot by hand as well, and make what
-follows from them.
+Where everything still stands as it stood, cut the tiles and then run `sea.py` and `cutouts.py`, and over the deer
+`over_deer.py`, for they take their colours from these. If something else is there now, correct the originals of that
+spot by hand as well, and make what follows from them.
 
 1. See which windows show the spot, and where on them it lies:
 
@@ -89,12 +94,12 @@ follows from them.
 
 | What is there now | What to correct | What to run |
 | --- | --- | --- |
-| rock, a house or a road where water, fire or cloud ran | `flow` to 128, 128, 128, and `spray` to black | `motion.py` |
-| water where none was | `flow`: red and green its way, 128 for a pond. Blue is 89 at the bank, 21 ten map units out and 0 far from it | `motion.py` |
+| rock, a house or a road where water, fire or cloud ran | `flow` to 128, 128, 128, and `spray` to black | `motion.py`. Where boats lie, in `jiankang` and `qingyinhu`, `cutouts.py` and `fronts.py` before it |
+| water where none was | `flow`: red and green its way, 128 for a pond. Blue is 89 at the bank, 21 ten map units out and 0 far from it | the same |
 | more mist, or less | `mist` | `motion.py` |
 | another lamp, tree or golden edge | `lamp`, `sway`, `shine` | `motion.py` |
 | another coast | the square in `coast`, and nothing in the windows | `coast.py`, `sea.py`, `motion.py` |
-| something solid before water or mist, or no longer | `fronts` | `fronts.py` |
+| something solid before water or mist, or no longer | `fronts` | `fronts.py`. Where something moves close to what stands, in `yanji`, `xinglingu` and `yaochi`, `cutouts.py` before it and `motion.py` after it |
 | a thing that moves has another form or place | its entry in `things.toml` and its outline in `things` | `cutouts.py`, `fronts.py`, `motion.py` |
 | a new thing is to move | the same, with an entry of its own | the same |
 
@@ -106,18 +111,15 @@ follows from them.
   - 194 to 255: low mist between things that stand in it. The paint holds still, and the denser it is the higher.
 - An outline in `things` need not be exact, only within two pixels of the closest tiles. `cut.py` finds the rim in the
   paint. If a thing is missed or taken for too much, tell it with `add`, `less` and `keep` instead.
-- `cutouts.py --only <place>` makes a single sheet. Look at what it says of the worst thing: what is far off at rest
-  jumps when it begins to move. Some are off on purpose, because they go on under what stands before them.
+- `cutouts.py --only <place>` makes a single sheet, and `cutouts.ts` keeps what it has of all others. Look at what it
+  says of the worst thing: what is far off at rest jumps when it begins to move. Some are off on purpose, because they
+  go on under what stands before them.
 - **After `motion.py` the deer has to follow.** Its land is newer than the two wide windows over it, so they lie in
-  `.daoyuan` until they are fitted to that, which `make.sh` does as its last step:
-
-  ```bash
-  uv run deer/untouched_maps.py ../../../.daoyuan/world-map/map/maps/motion
-  ```
-
-  The maps of the land that the deer has changed start from both. If one of them came out otherwise, run `deer/maps.py`.
-- The sea of the Kun ends at the coast that `sea.webp` tells, and is packed into its films
-  ([its programs](../../kun/README.md)).
+  `.daoyuan` until `over_deer.py` fits them to that. The maps of the land that [the deer](../../deer/README.md) leaves
+  behind start from both. If one of them came out otherwise, run `deer/make.sh land`, or `deer/make.sh body land` where
+  `.daoyuan` is empty.
+- The sea of the Kun ends at the coast that `sea.webp` tells, and is packed into its films. So after another coast there
+  run [`kun/make.sh`](../../kun/README.md).
 
 Something as large as the ruin of the dragon is told as that is: one picture of what it covers, for flow, mist and
 effects alike (`ruin.py`).

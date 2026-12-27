@@ -7,14 +7,19 @@ each painting who paints it, what it is told, whether the ground is to stay tran
 originals by their names, outlines (`guides/<name>.svg`), what other programs have made for it, which lies in
 .daoyuan/world-map/<wonder> (`made/<name>`), and lines on top of any of these (`{ lines = ..., over = ... }`).
 
-The takes go to .daoyuan/world-map/<wonder>/takes, and one that is there is never painted again. **No painter paints the
-same picture twice, so the one that is chosen is an original**: copy it to `originals/<wonder>/<painting>.webp`, where
-the other programs and later paintings find it, and commit it with them.
+The takes go to .daoyuan/world-map/<wonder>/takes as `<painting>-<mark>-<number>.webp`. TAKES says how many there are to
+be, one if nothing is said, and **those that are there already count**: none is ever painted again. The mark follows
+from who paints and from all that this painter is told and shown. So what another model has painted does not count, nor
+what was painted after other words or pictures.
+
+**No painter paints the same picture twice, so the one that is chosen is an original**: copy it to
+`originals/<wonder>/<painting>.webp`, where the other programs and later paintings find it, and commit it with them.
 
 The addresses and keys of the two services come from the environment (see .env.example) and are never shown.
 """
 
 import base64
+import hashlib
 import json
 import os
 import subprocess
@@ -34,6 +39,8 @@ from kit.paths import MADE, TOOLING, original
 from kit.pictures import keep, read
 
 SERVICES = ("OPENAI_BASE_URL", "OPENAI_API_KEY", "NANOBANANA_BASE_URL", "NANOBANANA_API_KEY")
+# The painters by the names that a `paintings.toml` has for them.
+MODELS = {"gpt": "gpt-image-2.6-sunburst", "nano-banana": "gemini-nano-banana-3"}
 
 
 def prose(text: str) -> str:
@@ -76,13 +83,20 @@ def picture_of(wonder: str, shown: str | dict[str, str]) -> np.ndarray:
     return read(original(f"{wonder}/{shown}.webp"))
 
 
+def mark_of(painting: dict, prompt: str, shown: list[bytes]) -> str:
+    """A short mark of who paints and of all that this painter is told and shown, by which the takes of it are known."""
+    settings = {key: painting[key] for key in sorted(painting) if key not in ("prompt", "shows")}
+    told = json.dumps([MODELS[painting["by"]], settings, prompt]).encode()
+    return hashlib.sha256(b"".join([told, *shown])).hexdigest()[:8]
+
+
 def by_gpt(painting: dict, prompt: str, shown: list[bytes]) -> bytes:
-    """GPT Image. Good at designs. It shifts what it should keep and leaves grain, so nothing of it goes into the
-    map."""
+    """GPT Image. Good at designs, and at what gets a sheet of its own. It shifts what it should keep and leaves grain,
+    so nothing is painted into the land with it."""
     address = os.environ["OPENAI_BASE_URL"].rstrip("/")
     key = {"Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"}
     asked = {
-        "model": "gpt-image-2.6-sunburst",
+        "model": MODELS["gpt"],
         "prompt": prompt,
         "size": painting["size"],
         "quality": "high",
@@ -105,7 +119,7 @@ def by_gpt(painting: dict, prompt: str, shown: list[bytes]) -> bytes:
 
 
 def by_nano_banana(painting: dict, prompt: str, shown: list[bytes]) -> bytes:
-    """Nano Banana 3. It keeps what it is shown in its place, so what it paints can be laid into the map."""
+    """Nano Banana 3. It keeps what it is shown in its place, so what it paints can be laid into the land."""
     address = os.environ["NANOBANANA_BASE_URL"].rstrip("/").removesuffix("/v1beta")
     key = os.environ["NANOBANANA_API_KEY"]
     pictures = [
@@ -119,7 +133,7 @@ def by_nano_banana(painting: dict, prompt: str, shown: list[bytes]) -> bytes:
         },
     }
     answer = answered(
-        f"{address}/v1beta/models/gemini-nano-banana-3:generateContent",
+        f"{address}/v1beta/models/{MODELS['nano-banana']}:generateContent",
         json.dumps(asked).encode(),
         "application/json",
         {"x-goog-api-key": key, "Authorization": f"Bearer {key}"},
@@ -136,7 +150,7 @@ def by_nano_banana(painting: dict, prompt: str, shown: list[bytes]) -> bytes:
 
 def paint(painting: dict, prompt: str, shown: list[bytes], out: Path) -> bool:
     if out.exists():
-        print(f"{out.name} is there")
+        print(f"{out} is there")
         return True
     begun = time.time()
     try:
@@ -148,10 +162,12 @@ def paint(painting: dict, prompt: str, shown: list[bytes], out: Path) -> bool:
         if isinstance(error, urllib.error.HTTPError):
             told += error.read(400).decode(errors="replace")
         for service in SERVICES:
-            told = told.replace(os.environ[service], f"<{service}>")
+            # Whoever has only one of the two painters leaves the other's empty or out.
+            if own := os.environ.get(service):
+                told = told.replace(own, f"<{service}>")
         print(f"{out.name} was not painted: {told}")
         return False
-    print(f"{out.name}: {painted.shape[1]} x {painted.shape[0]} in {time.time() - begun:.0f} seconds", flush=True)
+    print(f"{out}: {painted.shape[1]} x {painted.shape[0]} in {time.time() - begun:.0f} seconds", flush=True)
     return True
 
 
@@ -166,7 +182,8 @@ if __name__ == "__main__":
     shown = [cv2.imencode(".png", picture_of(wonder, one))[1].tobytes() for one in painting["shows"]]
     folder = MADE / wonder / "takes"
     folder.mkdir(parents=True, exist_ok=True)
-    outs = [folder / f"{name}-{take + 1}.webp" for take in range(takes)]
+    mark = mark_of(painting, prompt, shown)
+    outs = [folder / f"{name}-{mark}-{take + 1}.webp" for take in range(takes)]
     with ThreadPoolExecutor(8) as painters:
         done = list(painters.map(lambda out: paint(painting, prompt, shown, out), outs))
     sys.exit(not all(done))

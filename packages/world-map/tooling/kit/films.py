@@ -5,6 +5,7 @@ says how a sheet is laid out. The program that makes a film hands its sheets to 
 x265.
 """
 
+import os
 import subprocess
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -77,7 +78,8 @@ class Film:
             params,
         ]
         command += [*COLOURS, "-movflags", "+faststart", "-an", str(path)]
-        return subprocess.Popen(command, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        # SVT-AV1 tells how it is set up, whatever ffmpeg is told, unless it is asked for errors alone.
+        return subprocess.Popen(command, stdin=subprocess.PIPE, env=os.environ | {"SVT_LOG": "1"})
 
     def wrong_blocks(self, kind: str, path: Path, sheets: Iterable[np.ndarray]) -> Iterator[str]:
         """Where a file shows something else than what was packed."""

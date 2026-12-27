@@ -2,7 +2,7 @@
 
 The north-east of 东极青木域 as it lies there until somebody wakes [the deer](../README.md): two ridges whose spurs hint
 at its antlers, with giant trees at their ends, a little lake over its eye, and in the saddle between them the stump of
-a gate from an older age. This paints it anew in about a minute, from the land as it was before to every level of
+a gate from an older age. This paints it anew in about forty seconds, from the land as it was before to every level of
 [the painting](../../map/README.md):
 
 ```bash
@@ -47,8 +47,26 @@ and gets into every level is told with [the ruin of the dragon](../../dragon/rui
    more.
 4. When it is good, run `make.sh` without a folder and cut the tiles. The land takes the place of all that lies there,
    so what was mended in it since is lost.
-5. **The deer carries this ground on its back** and breaks it as it rises. So cut out its own picture of it anew, and
-   then make the deer once more:
+5. **Much was traced on this land by hand, and no program makes it follow.** Wherever something stands elsewhere now, or
+   is no longer there, trace it anew:
+
+   | Where | What was traced |
+   | --- | --- |
+   | `SHORE`, `OUTLET`, `CROWNS` and `STONES` in `map/maps/over_deer.py` | the shore of the lake and where its water leaves it, the trees at the ends of the ridges, and the stones |
+   | `originals/map/maps/solid.webp` | what stands in the mist |
+   | `wide-e10` and `wide-e20` among the originals of [the maps of what moves](../../map/maps/README.md) | where streams run, mist hangs and leaves sway |
+   | `foreground`, `meets`, `pillars`, `land` and `shore.untouched` in `deer/traced.toml` | what stands before the deer and its dust, where its coast breaks and its lake runs dry, and the shore of that |
+   | `DEER` in the map's `art/deer.ts` | the outline of the ridges, at which a reader points |
+
+   Then make the maps of what moves anew:
+
+   ```bash
+   map/maps/make.sh
+   ```
+
+6. **The deer carries this ground on its back** and breaks it as it rises. So cut out its own picture of it anew, and
+   then make the deer once more. If the coast around the bay has changed, `empty` has to be painted again before that, for
+   it shows this land as well:
 
    ```bash
    uv run kit/chart.py 3400 660 5800 3060 1.7066667 originals/deer/untouched.webp

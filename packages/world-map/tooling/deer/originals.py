@@ -5,7 +5,7 @@ import numpy as np
 
 from kit.chart import chart
 from kit.paths import original
-from space import ABOVE, NORTH, SHEET_SCALE, SHEET_WIDTH, UNIT, WEST
+from space import ABOVE, CANVAS_WIDTH, NORTH, SHEET_SCALE, SHEET_WIDTH, UNIT, WEST
 
 
 def painting(name: str) -> np.ndarray:
@@ -15,7 +15,7 @@ def painting(name: str) -> np.ndarray:
 
 def above() -> np.ndarray:
     """What the map shows north of the canvas."""
-    east, north = WEST + 2048 * UNIT, NORTH + ABOVE * UNIT
+    east, north = WEST + CANVAS_WIDTH * UNIT, NORTH + ABOVE * UNIT
     strip = (chart(WEST, NORTH, east, north, SHEET_SCALE) / 255).astype(np.float32)
     return cv2.resize(strip, (SHEET_WIDTH, 2 * ABOVE))
 

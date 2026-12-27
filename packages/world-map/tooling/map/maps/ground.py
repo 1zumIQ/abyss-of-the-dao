@@ -10,7 +10,7 @@ originals of a window cover exactly this square, whatever their size.
 """
 
 import sys
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 
 import cv2
 import numpy as np
@@ -18,7 +18,7 @@ import numpy as np
 from kit import paths
 from kit.chart import COARSEST
 from kit.facts import facts
-from kit.pictures import blur, read
+from kit.pictures import blur, carried_on, read
 
 type Point = tuple[float, float]
 
@@ -74,10 +74,6 @@ def inside(outline: Sequence[Point], west: float, north: float, scale: float, sh
     return mask.astype(np.float32) / 255
 
 
-def grown(mask: np.ndarray, kernel: np.ndarray) -> np.ndarray:
-    return cv2.dilate(mask.astype(np.uint8), kernel) > 0
-
-
 def distance(mask: np.ndarray) -> np.ndarray:
     """How many pixels it is from each spot of a mask to where it ends."""
     return cv2.distanceTransform(mask.astype(np.uint8), cv2.DIST_L2, 5)
@@ -87,22 +83,6 @@ def parts(mask: np.ndarray, corners: bool = True) -> tuple[np.ndarray, np.ndarra
     """The number of the part to which each pixel of a mask belongs, 0 outside, and how many pixels each part has."""
     _, numbers, told, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=8 if corners else 4)
     return numbers, told[:, cv2.CC_STAT_AREA]
-
-
-def carried_on(picture: np.ndarray, known: np.ndarray, sizes: Iterable[float], gain: float = 8) -> np.ndarray:
-    """Carries what is known of a picture on into the rest of it, evenly and the nearest first."""
-
-    def of(share: np.ndarray) -> np.ndarray:
-        return share if picture.ndim == 2 else share[..., None]
-
-    known = known.astype(np.float32)
-    near, done = np.zeros_like(picture), np.zeros_like(known)
-    for size in sizes:
-        weight = blur(known, size)
-        share = np.clip(weight * gain, 0, 1) * (1 - done)
-        near += blur(picture * of(known), size) / (of(weight) + 1e-5) * of(share)
-        done += share
-    return near / np.maximum(of(done), 1e-3)
 
 
 def filled(picture: np.ndarray, hole: np.ndarray, never: np.ndarray | None = None) -> np.ndarray:

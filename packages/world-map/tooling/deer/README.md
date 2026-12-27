@@ -3,7 +3,7 @@
 What sleeps under 东极青木域, roughly a deer: its three films, the land that it leaves behind, and all that the map has to
 know of both. What the map does with them stands in the [README of the package](../../README.md#the-beast-under-东极青木域),
 and how the land over it was painted that nobody has disturbed yet in [`untouched`](untouched/README.md). This makes all of
-it anew, in about eleven minutes on an M-series Mac:
+it anew, in about ten minutes on an M-series Mac:
 
 ```bash
 deer/make.sh
@@ -24,14 +24,18 @@ follows.
 | `rise`, `lie`, `wake` | `frames.py`, `pops.py` | every frame of the film but for its dust, and what appears or vanishes in it from one to the next |
 | | `dust.py` | where dust rises, and how each of its billows goes |
 | | `dust/bake.ts` | that dust, drawn on the graphics card before and behind the deer, and how much of the deer it hides |
-| | `films.py` | the film in the three forms in which the map plays it |
+| | `films.py` | the film in the four forms in which the map plays it |
 | `land` | `resting.py`, `land.py` | the deer as it lies there, on its land, as fine as the closest tiles |
 | | `changed.py`, `maps.py`, `pictures.py` | the tiles of that land, how it moves, and the pictures between and under the films |
 | | `measures.py` | whether the map's code still has the right outline and the right eyes |
 | `times` | `times.py` | when every spot of the ground changes in the films, once all three are there |
 
 Without a word `make.sh` runs all stages, and with some of their names only those, in that order. A single step runs by
-itself as well: `uv run deer/pieces.py`. Each says at its head what it does.
+itself as well: `uv run deer/pieces.py`. Each says at its head what it does, and if something is missing, which stage
+makes it.
+
+`make.sh` takes no folder and always writes into the map's art. To look at something there first, run the step that makes
+it with a folder: `films.py`, `changed.py`, `maps.py`, `pictures.py` and `times.py` take one.
 
 `space.py` says where everything lies: on the map, on the canvas on which it was traced, in a film and in space.
 `traced.toml` holds what was traced by hand. The deer itself is in `body.py` (its form), `motion.py` (how it moves),
@@ -48,24 +52,46 @@ head and trees, `surroundings.py` for the ground that hides and lifts it, `traci
    uv run deer/look.py lie 3.0 3.8 16
    ```
 
-2. Then make the film. `pops.py` runs with it and says what appears or vanishes from one frame to the next:
+   That needs what the stage `body` makes, and for `rise` what `ground` makes as well.
+2. Then make the film, and all that follows from the change:
 
    ```bash
    deer/make.sh lie times
    ```
 
-3. **If it comes to rest elsewhere, its land changes with it**: `make.sh body lie wake land times`. What `measures.py` then
-   calls new belongs into the map's code.
-4. **Wherever it moves otherwise, its dust has to follow.** `dust.py` takes the joints and the clods as they are, but when
+   | What you change | What to make |
+   | --- | --- |
+   | `LIE` or `WAKE` | that film and `times` |
+   | `RISE` | `ground rise times`, for the deer pushes the clods. **Without `ground` the old ones fly beside it**, and nothing says so |
+   | how it lies in the end: `LYING_…` and the last keys of `LIE` | `body lie wake land times`, but all of it for hip, knee and shin, for the leg unfolds from there as it rises |
+   | `clods.py`, `loosen.py`, `physics.py`, `weigh.py` | `ground rise times` |
+   | `breakout.py` | `rise times` |
+   | `dust.py`, or what is in `dust` | the film and `times` |
+   | `water.py` | `rise lie wake land times` |
+   | `SWELLS` in the map's `art/deer.ts` | the films over this ground and `times`, and for the rise `ground` before them |
+   | `neck` or `leg` among the originals | `body lie wake land times` |
+   | another of the closer paintings, or tiles of the map elsewhere in the mortal world | `land` |
+   | anything else, such as `body.py`, `traced.toml`, another painting, or the tiles around it | all of it |
+
+3. `pops.py` runs with every film and says what appears or vanishes from one frame to the next.
+4. If it comes to rest elsewhere, what `measures.py` then calls new belongs into the map's code.
+5. **Wherever it moves otherwise, its dust has to follow.** `dust.py` takes the joints and the clods as they are, but when
    it strikes the ground is written there. A second is enough for a picture with other dust, for each is drawn by itself.
-5. For the last word look at it in the map, frame by frame wherever a film and a picture take over from each other.
+6. For the last word look at it in the map, frame by frame wherever a film and a picture take over from each other.
 
-`SWELLS` in `art/deer.ts` says how the ground moves under it. A film is made over a ground that moves exactly so, so it
-has to be made anew after a change of that. **Not even rounding is harmless**: the ground pushes the clods of the first
-film, and after five hundred-thousandths of a difference some of them flew somewhere else.
+A film is made over a ground that moves exactly as `SWELLS` says. **Not even rounding is harmless**: the ground pushes the
+clods of the first film, and after five hundred-thousandths of a difference some of them flew somewhere else.
 
-**If `wide-e10` or `wide-e20` in `art/motion` is made anew for another reason**, fit it to the land over the deer first
-(`untouched_maps.py`), and then run `maps.py`.
+**If `wide-e10` or `wide-e20` in `art/motion` is made anew for another reason** by [its programs](../map/maps/README.md),
+fit both to the land over the deer, and then make its own land, for `maps.py` begins with them:
+
+```bash
+uv run map/maps/over_deer.py
+```
+
+```bash
+deer/make.sh land
+```
 
 ## The originals
 
@@ -78,11 +104,13 @@ film, and after five hundred-thousandths of a difference some of them flew somew
 | `empty` | the bay without it |
 | `back`, `loins`, `left`, `right`, `bay`, `east`, `foot`, `head` | the sleeping deer once more, closer than the films show it |
 | `neck`, `leg` | the same for what shows only while it lies |
-| `solid` | what of the untouched land stands in its mist (for `untouched_maps.py`) |
 | `rock`, `tree`, `range`, `great-tree` | pieces of the published map that a painter was shown |
+| `standing-body-before`, `standing-crown-before`, `standing-bay-before`, `empty-before` | the collages that the painters of `standing` and `empty` were shown. No program here makes them |
+| `dry-before` | the same for the bed of its lake, which has run dry. That take is not kept by itself: it was laid into `standing`, and from there it came into `empty-before` and `empty` |
 
-[`paintings.toml`](paintings.toml) holds the prompts, and a picture that ends in `-before` is what the painter was shown.
-To have a window painted once more, cut that out anew, because the deer may lie differently by now:
+[`paintings.toml`](paintings.toml) holds the prompts. What the painters of the closer windows are shown is no original, for
+`windows.py` cuts it out of the deer as it lies there now, and writes it to `.daoyuan/world-map/deer`. To have a window
+painted once more, begin with that:
 
 ```bash
 uv run deer/windows.py head
@@ -103,8 +131,9 @@ uv run kit/chart.py 4180 1330 4560 1620 5 originals/deer/rock.webp
 uv run kit/chart.py 4880 1180 5200 1420 5 originals/deer/tree.webp
 ```
 
-`standing` was put together out of three takes and the map around them. The design came from GPT Image, but nothing of
-that is in it: the old ground was smoothed, the lines of the rock were drawn by hand, and Nano Banana painted over that.
+`standing` was put together out of four takes and the map around them: its body, its crown, the bay and the dry lake. The
+design came from GPT Image, but nothing of that is in it: the old ground was smoothed, the lines of the rock were drawn
+by hand, and Nano Banana painted over that.
 
 ## What was learnt
 

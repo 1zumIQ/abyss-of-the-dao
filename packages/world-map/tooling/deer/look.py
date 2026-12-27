@@ -11,6 +11,7 @@ from near: what is a fine cloud from afar may be chips and stains.
 import multiprocessing
 import subprocess
 import sys
+from concurrent.futures import ProcessPoolExecutor
 
 import cv2
 import numpy as np
@@ -22,7 +23,7 @@ from kit.paths import TOOLING
 from kit.pictures import eased
 from motion import Motion
 from scenes import LiesOrWakes, Scene
-from space import FILM_SCALE, FRAMES_A_SECOND, MADE, Frame
+from space import FILM_SCALE, FRAMES_A_SECOND, MADE, Frame, made
 
 COLUMNS, CELL = 4, 640
 
@@ -57,6 +58,8 @@ def shown(asked: tuple[str, float, np.ndarray | None]) -> np.ndarray:
 
 
 def with_dust(name: str, times: list[float], frame: Frame) -> np.ndarray:
+    # The frames are there if this is, which was made out of them.
+    made(name, f"{name}/dust.json")
     command = ["pnpm", "exec", "tsx", str(TOOLING / "deer/dust/bake.ts"), name, *(f"{time:.3f}" for time in times)]
     subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
     return np.memmap(MADE / f"{name}/look.rgba8", np.uint8, "r").reshape(-1, *frame.shape, 4)
@@ -79,8 +82,10 @@ if __name__ == "__main__":
     else:
         asked = [(name, time, None) for time in times]
     shown(asked[0])
-    with multiprocessing.get_context("fork").Pool(max(2, multiprocessing.cpu_count() // 2)) as pool:
-        cells = pool.map(shown, asked, chunksize=1)
+    workers = max(2, multiprocessing.cpu_count() // 2)
+    # A `Pool` would wait for ever for a worker that finds something missing and ends.
+    with ProcessPoolExecutor(workers, multiprocessing.get_context("fork")) as pool:
+        cells = list(pool.map(shown, asked))
     cells += [np.zeros_like(cells[0])] * (-len(cells) % COLUMNS)
     rows = [np.hstack(cells[i : i + COLUMNS]) for i in range(0, len(cells), COLUMNS)]
     out = MADE / f"look/{name}.jpg"

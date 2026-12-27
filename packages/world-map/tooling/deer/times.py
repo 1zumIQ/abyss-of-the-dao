@@ -4,12 +4,9 @@
 
 What is solid changes while rock or dust hides it, mist and water slowly and in the open, for nobody minds that, and the
 coast clod by clod, each while the film holds it but has not moved it yet. Writes `deer-times.webp` into the package's
-own art, or into another folder: red for the rise, green for lying down and blue for waking. 250 is the end of the film,
-252 means that nothing but the deer itself is new there, and 255 that nothing changes.
+own art, or into another folder: red for the rise, green for lying down and blue for waking. `TIMES` in the map's
+`art/deer.ts` says what its numbers mean.
 """
-
-import sys
-from pathlib import Path
 
 import cv2
 import numpy as np
@@ -17,18 +14,31 @@ from PIL import Image
 
 from breakout import NEVER, Clods
 from figure import Figure
-from kit.paths import ART
-from kit.pictures import blur
+from kit.paths import art_folder
+from kit.pictures import LUMA, blur, grown, read
 from originals import untouched_sheet
-from space import ABOVE, FILM_SCALE, FRAMES_A_SECOND, MADE, NORTH, SHEET_HEIGHT, SHEET_WIDTH, TOLD, UNIT, WEST, Frame
+from space import (
+    ABOVE,
+    FILM_SCALE,
+    FRAMES_A_SECOND,
+    NORTH,
+    SHEET_HEIGHT,
+    SHEET_WIDTH,
+    TOLD,
+    UNIT,
+    WEST,
+    Frame,
+    made,
+)
 from surroundings import made_mask
+from tracing import TRACED
 
 # The picture covers the canvas with all that is above it.
 WIDTH, HEIGHT = 600, 659
-LAST, ONLY_DEER, NOTHING = 250, 252, 255
+# The end of a film, and what stands where nothing but the deer itself is new, and where nothing changes.
+LAST, ONLY_DEER, NOTHING = (TOLD["times"][name] for name in ("last", "beast", "never"))
 # The map begins to change a spot a third of a second before the time that is written here.
 BEGINS_BEFORE = 0.37
-LUMA = np.float32([0.114, 0.587, 0.299])
 
 _east = WEST + (np.arange(WIDTH) + 0.5) * SHEET_WIDTH / 2 * UNIT / WIDTH
 _north = NORTH + ABOVE * UNIT - (np.arange(HEIGHT) + 0.5) * SHEET_HEIGHT / 2 * UNIT / HEIGHT
@@ -40,7 +50,7 @@ def small(picture: np.ndarray) -> np.ndarray:
 
 
 def sheet(name: str) -> np.ndarray:
-    return cv2.imread(str(MADE / f"{name}.png")).astype(np.float32) / 255
+    return read(made("body", f"{name}.png")).astype(np.float32) / 255
 
 
 def differ(one: np.ndarray, other: np.ndarray) -> np.ndarray:
@@ -58,7 +68,7 @@ def sometime(calm: tuple[float, float], noise: np.ndarray) -> np.ndarray:
 
 
 def covers_of(film: str) -> np.ndarray:
-    covers = np.load(MADE / f"{film}/covers.npy")
+    covers = np.load(made(film, f"{film}/covers.npy"))
     frame = Frame(FILM_SCALE)
     finer = covers.shape[2] / frame.width
     x, y = (EAST - frame.WEST) * FILM_SCALE * finer - 0.5, (frame.NORTH - NORTHWARDS) * FILM_SCALE * finer - 0.5
@@ -105,12 +115,13 @@ def rises() -> np.ndarray:
     when = np.where((coast > 0.45) & (held > 0), held + BEGINS_BEFORE, when)
     # The lake runs dry from its shore to its middle.
     x, y = (EAST - WEST) / UNIT, (NORTH - NORTHWARDS) / UNIT
-    inwards = np.clip(1.15 - np.hypot((x - 1231) / 138, (y - 1684) / 62), 0, 1.15) / 1.15
+    across, down = TRACED["land"]["lake"]
+    inwards = np.clip(1.15 - np.hypot((x - across) / 138, (y - down) / 62), 0, 1.15) / 1.15
     return np.where(lake > 0.01, 0.55 + 1.9 * inwards + 0.25 * (clouds(7, 4) - 0.5), when)
 
 
 if __name__ == "__main__":
-    folder = Path(sys.argv[1]) if len(sys.argv) > 1 else ART / "wonders"
+    folder = art_folder("wonders")
     standing, asleep = sheet("standing-in"), sheet("open")
     lands = {"rise": differ(untouched_sheet(), standing)} | dict.fromkeys(("lie", "wake"), differ(standing, asleep))
     with_deer, without = small(asleep), small(standing)
@@ -129,13 +140,14 @@ if __name__ == "__main__":
     }
     channels = []
     for film, when in whens.items():
-        changes = cv2.dilate(np.uint8(lands[film] > 0.012), np.ones((5, 5))) > 0
+        changes = grown(lands[film] > 0.012, np.ones((5, 5)))
         channels.append(np.where(changes, np.clip(when / TOLD["scenes"][film] * LAST, 0, LAST), NOTHING))
     picture = np.uint8(np.round(np.stack(channels, -1)))
     # From afar the land under it is a trace darker than the tiles. So it comes where the deer itself lies or its shadow
     # is dark, and not under a faint shadow on the open sea.
     whole, plain = (
-        small(np.load(MADE / f"resting-{name}.npy")[..., 3].astype(np.float32) / 255) for name in ("whole", "plain")
+        small(np.load(made("land", f"resting-{name}.npy"))[..., 3].astype(np.float32) / 255)
+        for name in ("whole", "plain")
     )
     deer = (cv2.dilate(plain, np.ones((3, 3))) > 0.01) | (whole > 0.3)
     picture[..., 2] = np.where(deer & (picture[..., 2] > LAST), ONLY_DEER, picture[..., 2])

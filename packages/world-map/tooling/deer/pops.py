@@ -16,7 +16,7 @@ import numpy as np
 from breakout import Clods
 from clods import DUSK
 from figure import Figure
-from space import FILM_SCALE, FRAMES_A_SECOND, MADE, NORTH, UNIT, WEST, Frame
+from space import FILM_SCALE, FRAMES_A_SECOND, MADE, NORTH, UNIT, WEST, Frame, made
 from times import BEGINS_BEFORE
 
 # It looks at half the size, at squares of so many pixels.
@@ -30,7 +30,7 @@ class Film:
     def __init__(self, name: str) -> None:
         self.name, self.figure = name, Figure(Frame(FILM_SCALE))
         frame = self.figure.frame
-        pictures = np.memmap(MADE / f"{name}/body.rgba8", np.uint8, "r")
+        pictures = np.memmap(made(name, f"{name}/body.rgba8"), np.uint8, "r")
         self.pictures = pictures.reshape(-1, *frame.shape, 4)
         self.size = frame.width // 2, frame.height // 2
         self.x = self.smaller(frame.x)[..., None]

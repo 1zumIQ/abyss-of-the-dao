@@ -12,6 +12,7 @@ stands has a **ground line**: the y at which the ground under it shows. Depth is
 """
 
 from collections.abc import Callable, Sequence
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -25,6 +26,12 @@ MADE = paths.MADE / "deer"
 MADE.mkdir(parents=True, exist_ok=True)
 
 FRAMES_A_SECOND = facts()["framesASecond"]
+
+
+def made(stage: str, name: str) -> Path:
+    """What a stage of `make.sh` has made, or word that it has to run first."""
+    return paths.made(MADE / name, f"deer/make.sh {stage}")
+
 
 # ---- The canvas and its sheets
 
@@ -44,21 +51,21 @@ def sheet_grid() -> tuple[np.ndarray, np.ndarray]:
 
 
 class Frame:
-    """The piece of the map that a film shows, from E 3300 and N 3300 on, with so many pixels in a map unit."""
+    """The piece of the map that a film shows, with so many pixels in a map unit."""
 
-    WEST, NORTH = 3300, 3300
-    # As many of these as it shows, but for a few pixels in the south.
-    EASTWARDS, SOUTHWARDS = 8000 / 3, 2280
+    WEST, _, EAST, NORTH = TOLD["filmed"]
+    # It ends here but for a few pixels, for its height is a multiple of eight.
+    SOUTH = NORTH - 2280
 
     def __init__(self, scale: float) -> None:
         self.scale = scale
-        self.width = round(self.EASTWARDS * scale)
-        self.height = round(self.SOUTHWARDS * scale / 8) * 8
+        self.width = round((self.EAST - self.WEST) * scale)
+        self.height = round((self.NORTH - self.SOUTH) * scale / 8) * 8
         self.shape = self.height, self.width
         self.size = self.width, self.height
         # Its pixels in one of the canvas, and where the canvas begins on it.
         self.fine = scale * UNIT
-        self.left, self.top = 100 * scale, 240 * scale
+        self.left, self.top = (WEST - self.WEST) * scale, (self.NORTH - NORTH) * scale
         # What of the canvas lies at its own corner.
         self.canvas_left, self.canvas_top = (self.WEST - WEST) / UNIT, (NORTH - self.NORTH) / UNIT
         rows, columns = np.mgrid[0 : self.height, 0 : self.width].astype(np.float32)
@@ -75,17 +82,18 @@ class Frame:
         """A picture with nothing on it: colours times cover, and cover."""
         return np.zeros((*self.shape, 4), np.float32)
 
-    def from_sheet(self, sheet: np.ndarray, border: int = cv2.BORDER_REPLICATE) -> np.ndarray:
+    def from_sheet(self, sheet: np.ndarray) -> np.ndarray:
         """What a sheet shows, as the frame sees it."""
         share = self.fine * 0.5
         if abs(share - 1) > 1e-3:
             sheet = cv2.resize(sheet, None, fx=share, fy=share, interpolation=cv2.INTER_AREA)
         place = np.float32([[1, 0, -self.canvas_left * self.fine], [0, 1, (-ABOVE - self.canvas_top) * self.fine]])
-        return cv2.warpAffine(sheet.astype(np.float32), place, self.size, flags=cv2.INTER_LINEAR, borderMode=border)
+        sheet = sheet.astype(np.float32)
+        return cv2.warpAffine(sheet, place, self.size, flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
 
 
-# The films, and pictures as fine as the sheets.
-FILM_SCALE = 0.72
+# Pixels of a film in a map unit.
+FILM_SCALE = TOLD["filmedScale"]
 
 # ---- Space
 

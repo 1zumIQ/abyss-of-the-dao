@@ -1,8 +1,9 @@
 import type { Extent } from '@daoyuan/world-map/atlas';
 import { CUTOUTS } from './cutouts';
 import type { Land } from './deer';
-import { CHANGED_MOTION, MOTION } from './motion';
+import { CHANGED_MOTION, MAP_PIXELS, MOTION, OUTLINE_PIXELS } from './motion';
 import { ORIGIN, TILE_OVERLAP, TILE_PIXELS, TILE_UNITS, WHOLE_LEVEL } from './scroll';
+import { WANDERER_SIZE } from './sites';
 
 /**
  * The painting: one zoom pyramid that holds both realms. Level z has 0.08 * 2^z
@@ -130,12 +131,12 @@ const inWindowsOf = (land: Land, kind: 'motion' | 'fronts', files: Readonly<Reco
     return url ? [{ key, url, at }] : [];
   })
 );
-const windowsOf = (land: Land) => inWindowsOf(land, 'motion', moving).map((window) => ({ ...window, keeping: 'apart' as const, width: 1024 })).sort((a, b) => b.at[2] - a.at[2]);
+const windowsOf = (land: Land) => inWindowsOf(land, 'motion', moving).map((window) => ({ ...window, keeping: 'apart' as const, width: MAP_PIXELS })).sort((a, b) => b.at[2] - a.at[2]);
 export const MOTION_WINDOWS = { untouched: windowsOf('untouched'), changed: windowsOf('changed') } as const satisfies Readonly<Record<Land, unknown>>;
 
 /** What stands before water, mist and spray, outlined as finely as it is painted: white where it is solid. Only the places have one, and the trees of the beast where it has lain down. */
 const standing = import.meta.glob<string>(['./fronts/*.avif', './changed/fronts/*.avif'], { eager: true, import: 'default', query: '?url&no-inline' });
-const frontsOf = (land: Land) => inWindowsOf(land, 'fronts', standing).map((window) => ({ ...window, keeping: 'grey' as const, width: 2048 }));
+const frontsOf = (land: Land) => inWindowsOf(land, 'fronts', standing).map((window) => ({ ...window, keeping: 'grey' as const, width: OUTLINE_PIXELS }));
 export const FRONTS = { untouched: frontsOf('untouched'), changed: frontsOf('changed') } as const satisfies Readonly<Record<Land, unknown>>;
 
 /** What was cut out of the painting to move by itself, place by place. */
@@ -147,4 +148,4 @@ export const EFFECTS_PICTURE: Picture = { key: 'effects', url: new URL('./effect
 /** The sea and the great lakes of the mortal world: how far the coast is, and how much surf runs up it. */
 export const SEA_PICTURE: Picture = { key: 'sea', url: new URL('./sea.webp', import.meta.url).href, keeping: 'apart' };
 /** 天机阁, which has no fixed place and drifts over the map. */
-export const WANDERER_PICTURE = { key: 'wanderer', url: new URL('./wanderer.webp', import.meta.url).href, keeping: 'exact', width: 1024 } as const satisfies Picture;
+export const WANDERER_PICTURE = { key: 'wanderer', url: new URL('./wanderer.webp', import.meta.url).href, keeping: 'exact', width: WANDERER_SIZE[0] } as const satisfies Picture;

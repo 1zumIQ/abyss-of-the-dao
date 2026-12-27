@@ -3,7 +3,7 @@
 # hand.
 #   deer/untouched/make.sh [FOLDER]
 # It goes into the sheets of the painting (originals/map/painting), or as one picture for each level into another
-# folder, to look at it first. A minute and a half on an M-series Mac.
+# folder, to look at it first. Forty seconds on an M-series Mac.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 

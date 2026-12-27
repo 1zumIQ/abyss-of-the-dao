@@ -16,10 +16,9 @@ under the ruin of the dragon (`ruin.py`), the shore is that of the painted coast
 painted that now moves by itself, water and mist go on as if it had never been there.
 
 **`wide-e10` and `wide-e20` do not go into the art but to .daoyuan/world-map/map/maps/motion**, for the land over the
-deer has been painted anew since these were made: `deer/untouched_maps.py` fits them to it.
+deer has been painted anew since these were made: `over_deer.py` fits them to it.
 """
 
-import sys
 from concurrent.futures import ProcessPoolExecutor
 from functools import cache, partial
 from pathlib import Path
@@ -30,17 +29,22 @@ from PIL import Image
 
 import moving
 import ruin
-from ground import CLOSEST, MADE, WINDOWS, carried_on, colours, layer, there
-from kit.paths import ART
-from kit.pictures import blur, disc
+from coast import whole_coast
+from ground import CLOSEST, MADE, WINDOWS, colours, layer, there
+from kit.facts import facts
+from kit.paths import art_folder
+from kit.pictures import blur, carried_on, disc
 from shore import at_the_coast, with_coast
 
-SIZE = 1024
+SIZE = facts()["mapPixels"]
 AIR, THINGS = ("mist", "spray", "sand"), ("sway", "lamp", "shine")
 # The windows whose land the deer has changed.
-OF_THE_DEER = "wide-e10", "wide-e20"
-# The outer share of a window in which it fades into those under it, and from where on these are there in full.
-RIM, WHOLE = 0.07, 0.06
+OF_THE_DEER = [name for name in WINDOWS if name in facts()["deer"]["windows"]]
+# A window fades into those under it within so much of its width. There, and a little farther in, it says what they say.
+EDGE = facts()["windowEdge"]
+RIM = EDGE + 0.01
+# Where the maps of the windows of the deer wait to be fitted to its land.
+APART = MADE / "motion"
 # How much of a pixel has to have moved away to be filled, how much to be no source for that, and how much of it has to
 # be falling water to stay as it is.
 MOVED, BESIDE, FALLS = 61 / 255, 21 / 255, 0.4
@@ -81,7 +85,7 @@ def rimmed(mist: np.ndarray, name: str) -> np.ndarray:
     for other in coarse_to_fine[: coarse_to_fine.index(name)]:
         middle_east, middle_north, half = WINDOWS[other]
         x, y = (east - middle_east + half) / (2 * half), (middle_north + half - north) / (2 * half)
-        inside = outer & (np.minimum(np.minimum(x, 1 - x), np.minimum(y, 1 - y)) > WHOLE)
+        inside = outer & (np.minimum(np.minimum(x, 1 - x), np.minimum(y, 1 - y)) > EDGE)
         if inside.any():
             under, size = mist_of(other), len(mist_of(other))
             says = cv2.remap(under, x * size - 0.5, y * size - 0.5, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
@@ -119,18 +123,24 @@ def packed(name: str) -> np.ndarray:
     return np.vstack([flow, air, things]).astype(np.uint8)
 
 
-def pack(folder: Path, name: str) -> str:
-    cv2.setNumThreads(2)
-    path = (MADE if name in OF_THE_DEER else folder) / f"motion/{name}.avif"
+def save(picture: np.ndarray, path: Path) -> str:
     # One thread alone would give another file than several.
-    Image.fromarray(packed(name)).save(path, quality=74, speed=4, subsampling="4:4:4", max_threads=2)
+    Image.fromarray(picture).save(path, quality=74, speed=4, subsampling="4:4:4", max_threads=2)
     return f"{path.name}: {path.stat().st_size // 1024} KB"
 
 
+def pack(folder: Path, name: str) -> str:
+    cv2.setNumThreads(2)
+    return save(packed(name), (APART if name in OF_THE_DEER else folder) / f"{name}.avif")
+
+
 if __name__ == "__main__":
-    folder = Path(sys.argv[1]) if len(sys.argv) > 1 else ART
-    for place in (folder, MADE):
-        (place / "motion").mkdir(parents=True, exist_ok=True)
+    # What is missing has to be told before anything is written.
+    whole_coast()
+    moving.files()
+    folder = art_folder() / "motion"
+    for place in (folder, APART):
+        place.mkdir(exist_ok=True)
     with ProcessPoolExecutor(3) as workers:
         for line in workers.map(partial(pack, folder), WINDOWS):
             print(line, flush=True)

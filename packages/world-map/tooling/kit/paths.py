@@ -30,3 +30,10 @@ def original(name: str) -> Path:
         whose = path.relative_to(ORIGINALS).parts[0]
         raise SystemExit(f"{path.name} has not been fetched: run `kit/fetch.sh {whose}`")
     return path
+
+
+def made(path: Path, by: str) -> Path:
+    """What another program has to have made on the way before, or word of which one that is."""
+    if not path.exists():
+        raise SystemExit(f"There is no {path}: run `{by}` first")
+    return path

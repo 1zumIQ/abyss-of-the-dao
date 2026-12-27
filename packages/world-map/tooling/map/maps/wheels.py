@@ -12,9 +12,9 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from ground import CLOSEST, Point, carried_on, inside
+from ground import CLOSEST, Point, inside
 from kit.painting import graded, painting
-from kit.pictures import blur, disc, eased
+from kit.pictures import LUMA, blur, carried_on, disc, eased
 from seen import seen
 
 # A wheel is worked out twice as fine as it is shown. Columns of a strip to a degree, and pixels of the finished band to
@@ -23,7 +23,6 @@ FINER, DEGREE, BAND = 2, 12, 12.8
 SCALE = FINER * CLOSEST
 # How many spots a veil has round the wheel, and from the hub outwards.
 VEIL = 72, 10
-LUMA = np.float32([0.114, 0.587, 0.299])
 
 type Ring = tuple[float, float, float, float, float]
 type Curve = Callable[[np.ndarray], np.ndarray]
@@ -61,8 +60,8 @@ def ellipse_through(points: Sequence[Sequence[float]]) -> Ring:
     return float(x / 50 + middle[0]), float(y / 50 + middle[1]), float(wide), float(high), float(tilt)
 
 
-def on_ring(ring: Ring, angle: np.ndarray, farther: np.ndarray | float = 0) -> tuple[np.ndarray, np.ndarray]:
-    """The points of a ring at some angles, or a share of its size farther out."""
+def on_ring(ring: Ring, angle: np.ndarray, farther: np.ndarray | float) -> tuple[np.ndarray, np.ndarray]:
+    """The points of a ring at some angles, a share of its size farther out."""
     east, north, wide, high, tilt = ring
     across, along = (1 + farther) * wide * np.cos(angle - tilt), (1 + farther) * high * np.sin(angle - tilt)
     return (

@@ -1,7 +1,8 @@
 #!/bin/bash
 # Makes all art of the deer anew, from its paintings to the files that the map shows.
 #   deer/make.sh [body] [ground] [rise] [lie] [wake] [land] [times]
-# Without a word all of it, in about eleven minutes on an M-series Mac.
+# Without a word all of it, in about ten minutes on an M-series Mac. It always goes into the map's art. To look at
+# something there first, run the step that makes it with a folder (README.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

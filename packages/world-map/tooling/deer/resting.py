@@ -22,12 +22,12 @@ import numpy as np
 from body import Body
 from cutouts import ROOTS
 from figure import Figure
-from kit.pictures import bytes_of
+from kit.pictures import bytes_of, read
 from motion import Motion
-from space import ABOVE, MADE, SHEET_HEIGHT, SHEET_WIDTH, Frame
+from space import ABOVE, MADE, SHEET_HEIGHT, SHEET_SCALE, SHEET_WIDTH, Frame, made
 
-# As fine as the sheets, or a trace finer.
-SCALE = 1.7066667
+# As fine as the sheets, but for the last digits: with all of them single pixels of the deer come out otherwise.
+SCALE = round(SHEET_SCALE, 7)
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["bare"]:
@@ -59,6 +59,6 @@ if __name__ == "__main__":
     np.save(MADE / "resting-trees.npy", on_sheet(trees[..., 3]))
     np.save(MADE / "resting-crown.npy", on_sheet(crown[..., 3]))
 
-    whole, land = whole.astype(np.float32) / 255, cv2.imread(str(MADE / "open.png")).astype(np.float32) / 255
+    whole, land = whole.astype(np.float32) / 255, read(made("body", "open.png")).astype(np.float32) / 255
     cv2.imwrite(str(MADE / "resting.png"), bytes_of(whole[..., :3] + land * (1 - whole[..., 3:])))
     print(f"it covers {100 * whole[..., 3].mean():.1f} % of the canvas")

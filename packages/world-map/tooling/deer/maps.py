@@ -10,7 +10,6 @@ the farther from the shore), how much mist hangs there, and how far leaves give 
 the water, as finely as it is painted.
 """
 
-import sys
 from functools import cached_property
 from pathlib import Path
 
@@ -19,17 +18,19 @@ import numpy as np
 from PIL import Image
 
 from body import Body
-from kit.paths import ART
-from kit.pictures import blur, disc, eased
+from kit.facts import facts
+from kit.paths import ART, art_folder
+from kit.pictures import blur, disc, eased, grown, read
 from motion import Motion
-from space import ABOVE, MADE, NORTH, SHEET_SCALE, TOLD, UNIT, WEST, sheet_grid
+from space import ABOVE, CANVAS_WIDTH, NORTH, SHEET_SCALE, TOLD, UNIT, WEST, made, sheet_grid
 from surroundings import made_mask
 from tracing import distances
 from water import lake_when_turned
 
-SIDE, FRONT_SIDE = 1024, 2048
-WIDE, CLOSE = ("wide-e10", "wide-e20"), ("deer-west", "deer-east")
-STILL, LUMA = 128, np.float32([0.114, 0.587, 0.299])
+SIDE, FRONT_SIDE, STILL = facts()["mapPixels"], facts()["outlinePixels"], 128
+# The windows that the map has there on the untouched land as well, and those for the trees of the deer alone.
+WIDE = [name for name in TOLD["windows"] if name in facts()["windows"]]
+CLOSE = [name for name in TOLD["windows"] if name not in WIDE]
 # Water smaller than this, in square map units, is no sea.
 LEAST_SEA = 60_000
 
@@ -52,10 +53,6 @@ def on_window(sheet: np.ndarray, east: np.ndarray, north: np.ndarray) -> np.ndar
     return cv2.remap(soft, x, y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
 
 
-def grown(mask: np.ndarray, pixels: int) -> np.ndarray:
-    return cv2.dilate(mask, np.ones((pixels, pixels), np.uint8))
-
-
 def closed(mask: np.ndarray, pixels: int) -> np.ndarray:
     return cv2.morphologyEx(np.uint8(mask), cv2.MORPH_CLOSE, np.ones((pixels, pixels), np.uint8))
 
@@ -65,11 +62,11 @@ class Land:
 
     def __init__(self) -> None:
         self.x, self.y = sheet_grid()
-        self.colours = cv2.imread(str(MADE / "resting.png")).astype(np.float32) / 255
-        self.without_deer = cv2.imread(str(MADE / "open.png")).astype(np.float32) / 255
-        self.deer = np.load(MADE / "resting-whole.npy")[..., 3].astype(np.float32) / 255
+        self.colours = read(made("land", "resting.png")).astype(np.float32) / 255
+        self.without_deer = read(made("body", "open.png")).astype(np.float32) / 255
+        self.deer = np.load(made("land", "resting-whole.npy"))[..., 3].astype(np.float32) / 255
         self.trees, self.crown = (
-            np.load(MADE / f"resting-{n}.npy").astype(np.float32) / 255 for n in ("trees", "crown")
+            np.load(made("land", f"resting-{n}.npy")).astype(np.float32) / 255 for n in ("trees", "crown")
         )
         self.coast, lake = made_mask("coast"), made_mask("lake")
         self.new = np.clip(np.maximum(self.deer, np.maximum(self.coast, lake)), 0, 1)
@@ -79,7 +76,7 @@ class Land:
         self.sea = np.maximum(blur(self.coast * sea * (1 - self.deer), 2), 0)
         sky = eased((blue - np.maximum(green * 0.99, red + 0.010) - 0.002) / 0.022)
         self.dark_water = sky * eased((0.36 - np.maximum(green, red)) / 0.06)
-        self.near_trees = grown(np.float32(self.trees > 0.05), 13)
+        self.near_trees = grown(self.trees > 0.05, np.ones((13, 13)))
 
     @cached_property
     def eye(self) -> np.ndarray:
@@ -108,7 +105,7 @@ class Land:
         where = (self.behind | ((self.y > 1196) & (self.coast > 0.3))) & (self.x < 2036)
         dark = closed((blue > other + 0.004) & (other < 0.34) & (self.deer < 0.4) & where, 13)
         # A dark hollow in the forest is no sea.
-        return np.where(self.y < 1200, dark & grown(self.open_behind, 25), dark).astype(np.uint8)
+        return np.where(self.y < 1200, dark & grown(self.open_behind, np.ones((25, 25))), dark).astype(np.uint8)
 
 
 def eye_asleep() -> np.ndarray:
@@ -144,13 +141,13 @@ class Sea:
         curve = np.minimum.accumulate([float(STILL), *curve])
 
         def ground(sheet: np.ndarray) -> np.ndarray:
-            return self.on_ground(sheet.astype(np.float32), WEST, NORTH + ABOVE * UNIT, 2048 * UNIT)
+            return self.on_ground(sheet.astype(np.float32), WEST, NORTH + ABOVE * UNIT, CANVAS_WIDTH * UNIT)
 
         inside = np.float32(land.x < 2036)
         own = (ground(land.new) > 0.04) & (ground(inside) > 0.5)
         water = np.where(own, np.uint8(ground(land.open_water) > 0.5), was)
         water = np.where(own, cv2.medianBlur(np.uint8(water), 7), water)
-        water[ground(land.deer * (1 - land.near_trees)) > 0.45] = 0
+        water[ground(land.deer * ~land.near_trees) > 0.45] = 0
         # A tree stands in the water of the map only where there is water behind it.
         tree = ground(np.maximum(land.trees, land.deer * land.near_trees)) > 0.1
         water[tree] = 0
@@ -162,8 +159,8 @@ class Sea:
         blue = np.interp(self.from_shore(water), np.r_[0, (self.STEPS[1:] + self.STEPS[:-1]) / 2], curve)
         blue = np.where(ponds, old, blue)
         to_tree = self.from_shore(np.uint8(~(tree | (ground(land.deer) > 0.45))))
-        at_tree = np.interp(to_tree, [0, 1.2, 3, 5], [STILL, 100, 30, 3]) * (grown(np.uint8(tree), 41) > 0)
-        share = eased(blur(grown(np.uint8(own), 161).astype(np.float32), 24) * 1.6 - 0.3)
+        at_tree = np.interp(to_tree, [0, 1.2, 3, 5], [STILL, 100, 30, 3]) * grown(tree, np.ones((41, 41)))
+        share = eased(blur(grown(own, np.ones((161, 161))).astype(np.float32), 24) * 1.6 - 0.3)
         # With the trees in it, where something is new, and without the trees.
         self.map = np.dstack(
             [
@@ -188,8 +185,8 @@ class Sea:
         return cv2.distanceTransform(water, cv2.DIST_L2, 5) * self.UNIT
 
     def large(self, water: np.ndarray) -> np.ndarray:
-        count, spots, facts, _ = cv2.connectedComponentsWithStats(water, connectivity=4)
-        wide = facts[:, cv2.CC_STAT_AREA] * self.UNIT**2 > LEAST_SEA
+        count, spots, boxes, _ = cv2.connectedComponentsWithStats(water, connectivity=4)
+        wide = boxes[:, cv2.CC_STAT_AREA] * self.UNIT**2 > LEAST_SEA
         return np.isin(spots, [i for i in range(1, count) if wide[i]])
 
     def at(self, east: np.ndarray, north: np.ndarray) -> list[np.ndarray]:
@@ -264,7 +261,7 @@ def fronts(land: Land) -> np.ndarray:
     plain = eased((blur((land.colours - land.without_deer).max(2), 0.8) - 0.022) / 0.05)
     bark = cv2.erode(land.deer, np.ones((9, 9))) > 0.5
     plain = np.maximum(plain, cv2.morphologyEx(plain, cv2.MORPH_CLOSE, disc(11)) * bark)
-    return land.deer * grown(np.float32(land.trees > 0.05), 25) * plain
+    return land.deer * grown(land.trees > 0.05, np.ones((25, 25))) * plain
 
 
 def save(picture: np.ndarray, path: Path, **how) -> None:
@@ -274,8 +271,7 @@ def save(picture: np.ndarray, path: Path, **how) -> None:
 
 
 if __name__ == "__main__":
-    folder = Path(sys.argv[1]) if len(sys.argv) > 1 else ART / "changed"
-    land = Land()
+    folder, land = art_folder("changed"), Land()
     sea, wide = Sea(land), {}
     for name in WIDE:
         wide[name] = changed(name, before(name), land, sea)

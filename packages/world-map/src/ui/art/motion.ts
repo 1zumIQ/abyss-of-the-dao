@@ -6,6 +6,9 @@ import type { Window } from './ground';
  */
 export const [WINDOW_SHORE, SEA_SHORE] = [{ at: 0.3, halfway: 3 }, { at: 0.12, halfway: 90 }] as const;
 
+/** How many pixels wide each of the three maps of a window is, and the outline of what stands in it. */
+export const [MAP_PIXELS, OUTLINE_PIXELS] = [1024, 2048] as const;
+
 /** Windows whose maps are in `./motion`, by file. */
 export const MOTION: Readonly<Record<string, Window>> = {
   luoyang: [-10, -250, 122],

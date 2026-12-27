@@ -8,9 +8,9 @@ from functools import cached_property
 import cv2
 import numpy as np
 
-from kit.pictures import blur
+from kit.pictures import blur, read
 from raster import DARKENS, MIST
-from space import DEGREE, MADE, Frame, on
+from space import DEGREE, Frame, made, on
 from tracing import TRACED, drawn
 
 # Spots of the standing deer about which its pieces turn: where its neck carries the head, where the forest and the ear
@@ -49,7 +49,7 @@ class Bend:
 class Cutouts:
     def __init__(self, frame: Frame) -> None:
         self.frame = frame
-        self.boxes = json.loads((MADE / "pieces.json").read_text())
+        self.boxes = json.loads(made("body", "pieces.json").read_text())
         # From the canvas to the middles of the pixels.
         fine = frame.fine
         self.onto = np.array(
@@ -59,7 +59,7 @@ class Cutouts:
     def piece(self, name: str) -> Cutout:
         left, top, width, height = self.boxes[name]
         across, down = (max(1, round(side * self.frame.fine)) for side in (width, height))
-        picture = cv2.imread(str(MADE / f"pieces/{name}.png"), cv2.IMREAD_UNCHANGED).astype(np.float32) / 255
+        picture = read(made("body", f"pieces/{name}.png")).astype(np.float32) / 255
         picture[..., :3] *= picture[..., 3:]
         picture = cv2.resize(picture, (across, down), interpolation=cv2.INTER_AREA)
         picture = cv2.copyMakeBorder(picture, RIM, RIM, RIM, RIM, cv2.BORDER_CONSTANT)

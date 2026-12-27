@@ -4,7 +4,8 @@
 
 In a world as large as this the bodies of a game still behave like pebbles: some are flung about, some hang on the deer,
 and some are knocked aside within a single frame. What does so slides off to the front and falls instead, turning
-slowly. Then each follows its way no faster than something so heavy can be set in motion. Writes `weighed.npz`.
+slowly. Then each follows its way no faster than something so heavy can be set in motion. No slab of the coast stands on
+its edge. Writes `weighed.npz`.
 """
 
 import pickle
@@ -13,10 +14,12 @@ from dataclasses import dataclass
 import numpy as np
 
 from clods import kept_clods
-from physics import MADE, RATE
+from physics import RATE
+from space import MADE, made
 
-# The slabs of the coast never lean farther, or they would stand on end in the water.
-STEEPEST = np.radians(44)
+# How far the slabs of the coast lean over at most, or they would stand on end in the water: as they are thrown about,
+# and then once more on the way that they take. **Both together leave 26 degrees**, so whoever wants more raises both.
+STEEPEST_THROWN, STEEPEST = np.radians(44), np.radians(38)
 # How eagerly a clod follows its way, and by how much its speed and its turning can change at most, in space, in the
 # square of a second.
 EAGER, HARDEST, HARDEST_TURN = 15.0, 24.0, 16.0
@@ -100,7 +103,7 @@ def less_steep(turn: np.ndarray) -> np.ndarray:
     turn = turn * np.sign(np.where(turn[:, :1] == 0, 1, turn[:, :1]))
     angle = 2 * np.arccos(np.clip(turn[:, 0], -1, 1))
     axis = turn[:, 1:] / np.maximum(np.linalg.norm(turn[:, 1:], axis=1, keepdims=True), 1e-9)
-    return about(axis, STEEPEST * np.tanh(angle / STEEPEST))
+    return about(axis, STEEPEST_THROWN * np.tanh(angle / STEEPEST_THROWN))
 
 
 def follows(way: np.ndarray, hardest: float) -> np.ndarray:
@@ -116,16 +119,28 @@ def follows(way: np.ndarray, hardest: float) -> np.ndarray:
     return out
 
 
+def calmer(place: np.ndarray, turn: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """A slab of the coast leans over so far and then goes down as it is. And what is still there when the foot has been
+    set down follows it soon."""
+    w = np.abs(turn[..., 0]).clip(0, 1)
+    angle = 2 * np.arccos(w)
+    less = np.sin(STEEPEST * (1 - np.exp(-angle / STEEPEST)) / 2) / np.maximum(np.sqrt(1 - w * w), 1e-6)
+    axis = turn[..., 1:] * np.sign(turn[..., :1] + 1e-12) * np.where(angle > 1e-4, less, 1.0)[..., None]
+    real = np.sqrt(np.maximum(1 - (axis**2).sum(-1, keepdims=True), 0))
+    late = np.maximum(np.arange(place.shape[1]) / RATE - 4.85, 0)
+    place[..., 2] -= (3.4 * late**2).astype(np.float32)
+    return place, np.concatenate([real, axis], -1)
+
+
 if __name__ == "__main__":
-    job = pickle.loads((MADE / "loose.pkl").read_bytes())
-    clods = kept_clods()
-    moved = np.load(MADE / "moved.npz")
+    job = pickle.loads(made("ground", "loose.pkl").read_bytes())
+    of_coast = np.array([clod.of_coast for clod in kept_clods()])
+    moved = np.load(made("ground", "moved.npz"))
     place, turn = moved["place"].astype(float), moved["turn"].astype(float)
     tamed = 0
     for i, body in job["bodies"].items():
-        coast = clods[i].of_coast
-        tamed += tame(place[i], turn[i], i, body["free"], COAST if coast else FOREST)
-        if coast:
+        tamed += tame(place[i], turn[i], i, body["free"], COAST if of_coast[i] else FOREST)
+        if of_coast[i]:
             turn[i] = less_steep(turn[i])
     place, turn = (values.astype(np.float32).astype(float) for values in (place, turn))
     # A turn and its opposite are the same: it takes the nearer way.
@@ -133,7 +148,9 @@ if __name__ == "__main__":
         turn[:, frame] *= np.where((turn[:, frame] * turn[:, frame - 1]).sum(-1, keepdims=True) < 0, -1, 1)
     heavy, turns = follows(place, HARDEST), follows(turn, HARDEST_TURN)
     turns[:, 1:] /= np.linalg.norm(turns[:, 1:], axis=2, keepdims=True)
-    np.savez(MADE / "weighed.npz", place=heavy.astype(np.float32), turn=turns.astype(np.float32))
+    ways, turns = heavy.astype(np.float32), turns.astype(np.float32)
+    ways[of_coast], turns[of_coast] = calmer(ways[of_coast], turns[of_coast].astype(float))
+    np.savez(MADE / "weighed.npz", place=ways, turn=turns)
 
     def fastest(way: np.ndarray) -> float:
         return float(np.linalg.norm(np.diff(way, axis=1), axis=2).max() * 100)

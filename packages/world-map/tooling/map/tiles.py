@@ -28,7 +28,7 @@ from kit.chart import NORTH, PIXELS, RIM, SCROLL, SIDE, WEST
 from kit.facts import facts
 from kit.painting import FADES, PAINTING, WHOLE, graded, on_scroll, painting, piece, scale_of, shows
 from kit.paths import ART, original
-from kit.pictures import blur, grey
+from kit.pictures import blur, bytes_of, grey
 
 # How well each level is kept.
 QUALITY = {0: 58, 1: 56, 2: 50, 3: 44, 4: 38, 5: 37, 6: 36, 7: 36}
@@ -116,6 +116,11 @@ def from_afar(picture: np.ndarray, level: int, keep: np.ndarray) -> np.ndarray:
     return (soft * (1 - keep[..., None] * 0.8) + strong * keep[..., None] * 0.8) ** lift
 
 
+def seen_from_afar(picture: np.ndarray, level: int, keep: np.ndarray) -> np.ndarray:
+    """A piece of the painting as the map shows it there, in a little less than its full light."""
+    return graded(from_afar(picture, level, keep), 0.8)
+
+
 def far_tile(place: Place) -> np.ndarray:
     level, column, row = place
     left, top = column * PIXELS, row * PIXELS
@@ -124,7 +129,7 @@ def far_tile(place: Place) -> np.ndarray:
     land = piece(WHOLE, x0 * finer, y0 * finer, x1 * finer, y1 * finer)[..., :3].astype(np.float32) / 255
     if finer > 1:
         land = cv2.resize(land, (x1 - x0, y1 - y0), interpolation=cv2.INTER_AREA)
-    seen = graded(from_afar(land, level, kept(level, x0, y0, x1, y1)), 0.8)
+    seen = seen_from_afar(land, level, kept(level, x0, y0, x1, y1))
     # The rim of a tile at the end of the scroll goes on as that ends.
     rows, columns = (np.arange(-RIM, PIXELS + RIM) + first for first in (top, left))
     tile = seen[np.clip(rows, y0, y1 - 1) - y0][:, np.clip(columns, x0, x1 - 1) - x0]
@@ -163,8 +168,7 @@ def cut(folder: Path, place: Place) -> tuple[int, int] | None:
         path.unlink(missing_ok=True)
         return None
     tile = far_tile(place) if level <= WHOLE else close_tile(place)
-    picture = np.uint8(np.clip(tile, 0, 1) * 255 + 0.5)[..., ::-1]
-    Image.fromarray(picture).save(path, quality=QUALITY[level], speed=3, subsampling="4:2:0")
+    Image.fromarray(bytes_of(tile)[..., ::-1]).save(path, quality=QUALITY[level], speed=3, subsampling="4:2:0")
     return level, path.stat().st_size
 
 

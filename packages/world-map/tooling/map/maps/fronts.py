@@ -7,7 +7,6 @@ it first: white where something is solid. The originals show the outlines of all
 itself is taken out of them, for the map draws the outline of that where it is just now.
 """
 
-import sys
 from concurrent.futures import ProcessPoolExecutor
 from functools import partial
 from pathlib import Path
@@ -17,11 +16,12 @@ import numpy as np
 from PIL import Image
 
 import moving
-from ground import CLOSEST, WINDOWS, filled, grown, layer, parts, there
-from kit.paths import ART
-from kit.pictures import bytes_of, disc, eased
+from ground import CLOSEST, WINDOWS, filled, layer, parts, there
+from kit.facts import facts
+from kit.paths import art_folder
+from kit.pictures import bytes_of, disc, eased, grown
 
-SIZE = 2048
+SIZE = facts()["outlinePixels"]
 # Something smaller than so many square map units, beside a thing that was taken out, was a part of it.
 CRUMB = 6
 
@@ -46,15 +46,17 @@ def outline(name: str) -> np.ndarray:
 
 def draw(folder: Path, name: str) -> str:
     cv2.setNumThreads(2)
-    path = folder / f"fronts/{name}.avif"
+    path = folder / f"{name}.avif"
     picture = Image.fromarray(bytes_of(outline(name))).convert("RGB")
     picture.save(path, quality=50, speed=2, subsampling="4:0:0", max_threads=2)
     return f"{path.name}: {path.stat().st_size // 1024} KB"
 
 
 if __name__ == "__main__":
-    folder = Path(sys.argv[1]) if len(sys.argv) > 1 else ART
-    (folder / "fronts").mkdir(parents=True, exist_ok=True)
+    # What is missing has to be told before anything is written.
+    moving.files()
+    folder = art_folder() / "fronts"
+    folder.mkdir(exist_ok=True)
     with ProcessPoolExecutor(3) as workers:
         for line in workers.map(partial(draw, folder), [name for name in WINDOWS if there(f"fronts/{name}")]):
             print(line, flush=True)

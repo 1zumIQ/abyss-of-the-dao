@@ -10,8 +10,8 @@ import cv2
 import numpy as np
 from scipy.ndimage import distance_transform_edt
 
-from kit.pictures import blur, eased
-from space import MADE, NORTH, TOLD, UNIT, WEST, Frame, through, track
+from kit.pictures import blur, eased, read
+from space import NORTH, TOLD, UNIT, WEST, Frame, made, through, track
 from tracing import TRACED, drawn
 
 # The lines along which its body, its thigh and its shin go into the ground, on the canvas.
@@ -30,7 +30,7 @@ NEVER_BEFORE = 1700
 
 def made_mask(name: str) -> np.ndarray:
     """A mask that another of these programs has made, from 0 to 1."""
-    return cv2.imread(str(MADE / f"{name}.png"), cv2.IMREAD_GRAYSCALE).astype(np.float32) / 255
+    return read(made("body", f"{name}.png")).astype(np.float32) / 255
 
 
 def shifted(picture: np.ndarray, right: float, down: float) -> np.ndarray:
@@ -179,7 +179,7 @@ class Surroundings:
 
     def of_film(self, name: str) -> np.ndarray:
         """A land, or a mask, as `lands.py` made it for the films."""
-        picture = cv2.imread(str(MADE / f"film-{name}.png"), cv2.IMREAD_UNCHANGED).astype(np.float32) / 255
+        picture = read(made("body", f"film-{name}.png")).astype(np.float32) / 255
         if picture.shape[:2] == self.frame.shape:
             return picture
         how = cv2.INTER_AREA if picture.shape[1] > self.frame.width else cv2.INTER_CUBIC

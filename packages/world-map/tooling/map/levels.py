@@ -22,8 +22,8 @@ import numpy as np
 
 from kit.chart import PIXELS
 from kit.painting import PAINTING, sheet, squares
-from kit.paths import ORIGINALS
-from kit.pictures import keep
+from kit.paths import ORIGINALS, made
+from kit.pictures import keep, read
 from kit.piece import Piece, Spot
 
 
@@ -47,7 +47,7 @@ def replace(level: int, x: int, y: int, picture: np.ndarray) -> int:
 
 if __name__ == "__main__":
     piece, folder = Piece(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv) > 2 else None
-    new, share = (cv2.imread(str(piece.made / f"{name}.png"), cv2.IMREAD_UNCHANGED) for name in ("new", "share"))
+    new, share = (read(made(piece.made / f"{name}.png", f"{piece.folder}/make.sh")) for name in ("new", "share"))
     for level, x, y, picture in piece.levels(new, share):
         if folder is None:
             print(f"level {level}: {replace(level, x, y, picture)} sheets are new")
@@ -56,7 +56,7 @@ if __name__ == "__main__":
             cv2.imwrite(str(folder / f"{level}-{x}-{y}.png"), picture)
             print(f"level {level}: {picture.shape[1]} x {picture.shape[0]} pixels from {x}, {y} on")
     if folder is None:
-        for made, told in piece.placed.get("tells", {}).items():
-            shutil.copyfile(piece.made / made, ORIGINALS / told)
+        for name, told in piece.placed.get("tells", {}).items():
+            shutil.copyfile(piece.made / name, ORIGINALS / told)
     west, south, east, north = (round(border) for border in (piece.west, piece.south, piece.east, piece.north))
     print(f"now cut its tiles: uv run map/tiles.py --over {west} {south} {east} {north}")

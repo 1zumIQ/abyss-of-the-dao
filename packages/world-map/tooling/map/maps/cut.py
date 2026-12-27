@@ -12,13 +12,11 @@ import cv2
 import numpy as np
 
 from behind import cloned, folded, patched
-from ground import CLOSEST, PLACE, WINDOWS, Point, distance, filled, grown, inside, layer, parts, there
-from kit.pictures import blur, disc, eased
+from ground import CLOSEST, PLACE, WINDOWS, Point, distance, filled, inside, layer, parts, there
+from kit.pictures import blur, disc, eased, grown
 from matting import share_of
 from seen import seen
 from things import Thing
-
-LUMA = np.float32([0.114, 0.587, 0.299])
 
 
 class Crop:

@@ -63,7 +63,6 @@ if __name__ == "__main__":
     stands = filled(traced["edge"], *traced["trees"])
     edges = to_painted_edges(picture, stands[TOP:BOTTOM], 7, 6e-4, 1.9, (5, 4), (5, 4))
     stands[TOP:BOTTOM] = np.maximum(edges, hanging(traced["hairs"])[TOP:BOTTOM])
-    MADE.mkdir(parents=True, exist_ok=True)
     cv2.imwrite(str(MADE / "foreground.png"), bytes_of(stands))
 
     still = filled(traced["asleep"])

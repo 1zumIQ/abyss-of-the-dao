@@ -69,6 +69,8 @@ export function wandererAt(seconds: number): Point {
   return [740 + reach * Math.cos(turn), -100 + reach * 0.88 * Math.sin(turn)];
 }
 
+/** How many pixels wide and high the picture of 天机阁 is. */
+export const WANDERER_SIZE = [1024, 896] as const;
 /** How wide 天机阁 is drawn, in CSS pixels, at so many of them per 亿里: wide enough to be found from afar. */
 export const wandererWidth = (scale: number) => clamp(560 * scale, 104, 900);
 /** The line around it, in shares of that width from where it is. */

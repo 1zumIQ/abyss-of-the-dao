@@ -14,14 +14,14 @@ import numpy as np
 from body import BOXES, PLATES
 from figure import Figure, waterline
 from kit.paths import original
-from kit.pictures import blur
+from kit.pictures import blur, grown
+from land import WINDOWS
 from motion import Motion
 from space import FILM_SCALE, MADE, Frame
 from tracing import TRACED, sixteenths
 
-# The windows of the canvas on which the two were painted: their corner and their side.
-WINDOWS = {"neck": (1000, 640), "leg": (1230, 1010)}
-SIDE, FINE = 480, 3
+# The two paintings are taken with so many pixels for one of the canvas.
+FINE = 3
 # All of this is worked out on a table that covers the canvas from here on, with two pixels for each of its own.
 LEFT, TOP, WIDTH, HEIGHT = 900, 560, 1700, 2000
 ROWS, COLUMNS = np.mgrid[0:HEIGHT, 0:WIDTH].astype(np.float32)
@@ -37,8 +37,8 @@ def traced(name: str) -> np.ndarray:
 
 def painted(name: str) -> tuple[np.ndarray, np.ndarray]:
     """One of the two paintings on the table, and where it reaches."""
-    x0, y0 = WINDOWS[name]
-    side = SIDE * FINE
+    x0, y0, side = WINDOWS[name]
+    side *= FINE
     picture = cv2.imread(str(original(f"deer/{name}.webp"))).astype(np.float32)
     picture = blur(cv2.resize(picture, (side, side), interpolation=cv2.INTER_AREA), 0.55)
     x, y = (X - x0) * FINE - 0.5, (Y - y0) * FINE - 0.5
@@ -91,9 +91,10 @@ def carry(name: str, box: str, paint: np.ndarray, placed: np.ndarray, own, pictu
 
 def keep_window(name: str, mask: np.ndarray) -> None:
     """Where a painting shows what it was made for, on its own window."""
-    x, y = ((corner - begins) * 2 for corner, begins in zip(WINDOWS[name], (LEFT, TOP), strict=True))
-    wide = blur(cv2.dilate(np.float32(mask > 0.5), np.ones((5, 5))), 3)
-    np.save(MADE / f"window-{name}.npy", wide[y : y + 2 * SIDE, x : x + 2 * SIDE])
+    x0, y0, side = WINDOWS[name]
+    x, y = (x0 - LEFT) * 2, (y0 - TOP) * 2
+    wide = blur(grown(mask > 0.5, np.ones((5, 5))).astype(np.float32), 3)
+    np.save(MADE / f"window-{name}.npy", wide[y : y + 2 * side, x : x + 2 * side])
 
 
 def nearest_owner(owner: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -118,7 +119,7 @@ if __name__ == "__main__":
     shows = np.stack([around.shows[part] for part in ("body", "thigh", "shin")])
     trunk = figure.trunk(pose, shows, around.shows["haze"], around.shows["dusk"])
     covered = on_table(np.maximum(figure.head(pose)[..., 3], trunk[..., 3]))
-    bare = 1 - cv2.dilate(np.uint8(covered > 0.12), np.ones((7, 7))).astype(np.float32)
+    bare = 1 - grown(covered > 0.12, np.ones((7, 7))).astype(np.float32)
     crest, throat, leg = traced("crest"), traced("throat"), traced("leg")
 
     # Every spot of the crest belongs to the plate of the neck that is seen there.

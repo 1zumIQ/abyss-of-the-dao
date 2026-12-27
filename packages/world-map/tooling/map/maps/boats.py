@@ -9,9 +9,9 @@ import cv2
 import numpy as np
 
 from behind import patched
-from cut import LUMA, Crop, Cut, around, joined, warmth
-from ground import CLOSEST, WINDOWS, colours, filled, grown, parts
-from kit.pictures import blur, disc, eased
+from cut import Crop, Cut, around, joined, warmth
+from ground import CLOSEST, WINDOWS, colours, filled, parts
+from kit.pictures import LUMA, blur, disc, eased, grown
 from matting import needed
 from things import Place
 
@@ -37,9 +37,9 @@ def gapless(mask: np.ndarray, reach: int = 9) -> np.ndarray:
     return (closed > 0) | small[numbers]
 
 
-def keel_of(share: np.ndarray, high: int = 24) -> np.ndarray:
+def keel_of(share: np.ndarray) -> np.ndarray:
     """The lower part of a boat. It floats, so there is water behind that wherever it lies."""
-    hull = share > 0.5
+    hull, high = share > 0.5, 24
     foot = np.where(hull.any(0), len(hull) - 1 - np.argmax(hull[::-1], 0), -high - 1)
     return (hull & (np.arange(len(hull))[:, None] > foot[None] - high)).astype(np.float32)
 

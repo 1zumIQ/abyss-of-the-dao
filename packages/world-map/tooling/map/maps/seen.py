@@ -15,7 +15,7 @@ from kit.pictures import eased
 
 # What a tile shows beyond its square, and how far before its end the paint of a level begins to fade, as shares of a
 # square.
-OVER, FADES = RIM / PIXELS, 0.12
+OVER, FADES = RIM / PIXELS, SCROLL["fades"]
 
 
 def seen(west: float, north: float, width: int, height: int, scale: float = CLOSEST) -> np.ndarray:

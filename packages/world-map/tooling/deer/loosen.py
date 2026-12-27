@@ -16,9 +16,10 @@ import numpy as np
 
 from body import Body
 from clods import Clod, kept_clods
+from kit.pictures import blur, read
 from motion import Motion
 from physics import RATE
-from space import AWAY, COS, FRAMES_A_SECOND, MADE, NORTH, TOLD, UNIT, WEST, on, standing_at, through, track
+from space import AWAY, COS, FRAMES_A_SECOND, MADE, NORTH, TOLD, UNIT, WEST, made, on, standing_at, through, track
 from surroundings import FOOT
 
 # The leg breaks through the coast here, and the slabs around it go down one after the other.
@@ -42,11 +43,10 @@ def leaning(ground, x, y):
 def shell(name: str, ground) -> tuple[np.ndarray, np.ndarray]:
     """A flat piece as a thick sheet of rock: its spots in space and its triangles."""
     step, behind, thick = 30.0, -0.75, 2.3
-    left, top, width, height = json.loads((MADE / "pieces.json").read_text())[name]
-    cover = cv2.imread(str(MADE / f"pieces/{name}.png"), cv2.IMREAD_UNCHANGED)[..., 3]
+    left, top, width, height = json.loads(made("body", "pieces.json").read_text())[name]
+    cover = read(made("body", f"pieces/{name}.png"))[..., 3]
     x, y = np.meshgrid(np.arange(left + step / 2, left + width, step), np.arange(top + step / 2, top + height, step))
-    soft = cv2.GaussianBlur(cover, (0, 0), 3)
-    there = cv2.remap(soft, np.float32((x - left) * 2), np.float32((y - top) * 2), cv2.INTER_LINEAR) > 110
+    there = cv2.remap(blur(cover, 3), np.float32((x - left) * 2), np.float32((y - top) * 2), cv2.INTER_LINEAR) > 110
     number = np.full(there.shape, -1)
     number[there] = np.arange(there.sum())
     x, y = x[there], y[there]
@@ -72,7 +72,7 @@ def rigid(placed: np.ndarray, middle, ground) -> np.ndarray:
 
 
 def pushing_piece(name: str, ground, ways: list[np.ndarray]) -> dict:
-    left, top, width, height = json.loads((MADE / "pieces.json").read_text())[name]
+    left, top, width, height = json.loads(made("body", "pieces.json").read_text())[name]
     middle = left + width / 2, top + height / 2
     spots, triangles = shell(name, ground)
     return {
