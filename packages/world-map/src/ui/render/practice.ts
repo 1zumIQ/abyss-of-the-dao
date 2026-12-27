@@ -4,15 +4,13 @@ import { carrierOf } from '../life/isles';
 import { presence } from '../life/living';
 import { LEDGE, practiceAt } from '../life/practice';
 import { chance, smooth, TURN } from '../math';
+import { createBrush, type Stroke } from './brush';
 import type { Cutouts } from './cutouts';
 import type { Device } from './device';
 import type { Frame } from './look';
-import { QUAD } from './meshes';
-import { lengthOf } from './pipelines';
 import type { Draw, DrawCall } from './recorder';
 
 type Practice = ReturnType<typeof practiceAt>;
-type Stroke = (from: Point, to: Point, root: number, tip: number, ink: number, opacity?: number, bend?: number, wet?: number) => void;
 const [INK, BLUE, GREY, SILK, SUN, BRASS, TIE] = [0x1b293b, 0x325069, 0x7897a6, 0xd6e1de, 0xfff3d5, 0xcda363, 0xab4530];
 
 /** From the feet or the middle of the blade. As he turns towards us the blade runs down the oblique plane. */
@@ -176,37 +174,19 @@ function spray(stroke: Stroke, age: number) {
 }
 
 /** The figure, the sword and the spray together are a single draw. Refill the same rows on each visit. */
-function createBrush(device: Pick<Device, 'mesh'>) {
-  const brush = device.mesh({ row: 'corner', data: QUAD }, { row: 'brush' });
-  const marks = new Float32Array(128 * lengthOf('brush'));
-  let end = 0;
-  let size = 1;
-  const stroke: Stroke = ([x, y], [u, v], root, tip, ink, opacity = 1, bend = 0, wet = 0) => {
-    marks[end++] = x;
-    marks[end++] = y;
-    marks[end++] = u;
-    marks[end++] = v;
-    marks[end++] = root * size;
-    marks[end++] = tip * size;
-    marks[end++] = bend * size;
-    marks[end++] = wet;
-    marks[end++] = (ink >> 16) / 255;
-    marks[end++] = ((ink >> 8) & 255) / 255;
-    marks[end++] = (ink & 255) / 255;
-    marks[end++] = opacity;
-  };
-
+function createLesson(device: Pick<Device, 'mesh'>) {
+  const brush = createBrush(device, 128);
   return (pose: Practice) => {
     const { feet, impact, far, light } = pose;
-    end = 0;
-    size = 1 - .35 * far;
+    const size = 1 - .35 * far;
+    const stroke = brush.scaled(size);
     const shadow = 1 - smooth(Math.hypot(...feet) / 3);
     stroke([-.56, -.08], [1.32, -.02], .25, .35, INK, .71 * shadow, 0, 1);
     stroke([-.6, .02], [.93, 0], .36, .31, 0xb0f1ff, .41 * shadow * light, 0, 1);
     blade(stroke, pose, size);
     disciple(stroke, pose, size);
     spray(stroke, impact);
-    return { mesh: brush, stream: marks.subarray(0, end) };
+    return brush.take();
   };
 }
 
@@ -218,7 +198,7 @@ export function createPractice(device: Pick<Device, 'mesh' | 'ready'>, textures:
   const [east, north] = LEDGE;
   const valley: Extent = [east - 70, north - 16, east + 6, north + 15];
   let begun: number | undefined;
-  let brush: ReturnType<typeof createBrush> | undefined;
+  let lesson: ReturnType<typeof createLesson> | undefined;
 
   return (draw: Draw, { look, clock, moving, passing }: Pick<Frame, 'look' | 'clock' | 'moving' | 'passing'>, laid: readonly Island[]) => {
     const amount = presence(look.scale * 5.6);
@@ -229,10 +209,10 @@ export function createPractice(device: Pick<Device, 'mesh' | 'ready'>, textures:
     if (begun === undefined && (moving || !holds(look.ground, LEDGE))) return;
     if (!peak || !laid.some(({ sheet, settled }) => sheet === peak.sheet && settled === 1) || !device.ready('practice')) return;
     begun ??= clock;
-    brush ??= createBrush(device);
+    lesson ??= createLesson(device);
     const pose = practiceAt(clock - begun);
     const [dx, dy] = peak.move(clock);
     const origin = look.on([east + dx, north + dy]);
-    draw({ pipeline: 'practice', ...brush(pose), textures, numbers: { origin, far: pose.far, amount: amount * smooth((clock - begun) / .45) } });
+    draw({ pipeline: 'practice', ...lesson(pose), textures, numbers: { origin, far: pose.far, amount: amount * smooth((clock - begun) / .45) } });
   };
 }

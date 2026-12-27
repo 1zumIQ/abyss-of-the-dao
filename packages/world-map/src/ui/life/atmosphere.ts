@@ -3,7 +3,7 @@ import { GHOSTS_PICTURE } from '../art/ghosts';
 import { REFLECTIONS } from '../art/moons';
 import { markOf, SITES } from '../art/sites';
 import { clamp, smooth } from '../math';
-import type { Dial, Hue, Living, Motes, Patch, Ring, Surge, Swarm, Trail, Vein } from './living';
+import type { Dial, Hue, Living, Motes, Patch, Ring, Storm, Surge, Swarm, Trail, Vein } from './living';
 import { PAINTED_LINES, PAINTED_POSTS, PAINTED_RIVER, PAINTED_SKYLINE, PAINTED_STARS } from './painted-light';
 import { FURNACE_WAYS, SWORD_WAYS } from './ways';
 
@@ -364,6 +364,11 @@ export const LIVING: Readonly<Record<string, readonly Living[]>> = {
   ] as const).map(([east, north, width, height], seed) => fire([east, north], [width, height], CYAN, seed)),
 };
 
+/** Beyond the east eave of 万宝楼. It borrows a distant strike's instant, so it has no turn of its own in `LIVING`. */
+export const THUNDER: Storm = {
+  kind: 'storm', at: [16, 64], radius: 1.8, hue: [.52, .76, 1], every: 19, reach: [17, 23], forks: 5, strength: .87,
+};
+
 /** Layers in painting order. The stars and motes take their seeds from their positions in this list. */
 export const LAYERS: readonly Living[] = [
   ...Object.values(LIVING).flat(),
@@ -374,6 +379,7 @@ export const LAYERS: readonly Living[] = [
     way: [[-306, -2135.8], [-311, -2138], [-318, -2139.7], [-325, -2141.4], [-331, -2143.6], [-337, -2145.7],
       [-343, -2148.8], [-349, -2152.3], [-352.5, -2155.7], [-358, -2158.2], [-361, -2159]],
   },
+  THUNDER,
 ];
 
 /** What the lore says fills the air of each land, and the immortal realm above them all. */

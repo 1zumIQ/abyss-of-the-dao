@@ -1,4 +1,5 @@
 import { MOST_SWELLS } from '../art/deer';
+import { BANKS } from '../life/dunes';
 import { SPINE } from '../life/kun';
 import type { Patch } from '../life/living';
 import { CARP_JOINTS } from '../life/moons';
@@ -51,10 +52,14 @@ export const ROWS = {
   crest: [4],
   /** The rectangle of a light or a porter, its column and row, how much shows and how warm it is. */
   market: [4, 4],
+  /** Feet and the direction across a drawing, its sheet column and row, opacity and light, then the direction down it. */
+  wedding: [4, 4, 2],
   /** Feet on the bank, size and opacity, then row and fractional step on the sheet. */
   ghost: [4, 2],
   /** Which surface of a fish a grid carries, in painting order. */
   fin: [1],
+  /** Two sections across a skin, their rectangle on the sheet and their heights and opacities. */
+  fold: [4, 4, 4, 4],
   /** A moon's middle and radius in pixels, how much shows, how broken it is, how far it has risen, when the fish takes it and the handles of its arc. */
   moon: [4, 3, 4],
   /** A bead of water shed by the carp: position, velocity, release time and size. */
@@ -123,7 +128,7 @@ export const FRAME = {
 type TextureName =
   | PlaneName
   /** What a pipeline draws, and the maps of the window it was painted in or what else is known of it. */
-  | 'picture' | 'home'
+  | 'picture' | 'home' | 'curtain'
   /** Four fields of soft noise that repeat, one per channel. */
   | 'grainMap'
   /** Where water, fire and mist may move, as far as it can be told from afar, and how far the coast is. */
@@ -260,9 +265,18 @@ const THREAD = { ...RAIN, textures: ['grainMap'], instances: 'thread', numbers: 
 
 /** Close views and wonders. These are first compiled when the reader can see them. */
 const ON_DEMAND = {
+  /** The two edges of the furrow, and the position of the last star and scale of its tile. */
+  dunes: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap', 'scene', 'front', 'picture'], numbers: { area: 4, sky: 3, amount: 1, banks: { rows: BANKS } } },
   practice: { ...LIVING, vertices: 'corner', instances: 'brush', numbers: { origin: 2, amount: 1, far: 1 } },
+  peaches: { ...LIVING, vertices: 'corner', instances: 'brush', numbers: { origin: 2, amount: 1 } },
+  peachMist: { ...LIVING, vertices: 'corner', numbers: { area: 4, since: 1, amount: 1 } },
   ghosts: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'ghost', textures: ['picture', 'grainMap', 'motion'], numbers: { opacity: 1 } },
   footprints: { ...LIVING, vertices: 'corner', instances: 'footprint', numbers: { origin: 2, since: 1, amount: 1, beyond: 1, wind: 1 } },
+  /** The pose behind the lamp and the light from the window and the valley beyond. */
+  tenth: { ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'curtain', 'grainMap'], numbers: { ...PICTURE.numbers, pose: 1, gaze: 1, flash: 1 } },
+  glacier: { ...RESTING, on: 'ground', blend: 'over' },
+  /** The light held in the ice, the warmth under a pointer and the time since the sun began to set. */
+  sunset: { ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'scene', 'grainMap'], numbers: { ...PICTURE.numbers, held: 1, gaze: 1, since: 1 } },
   /** The roof's translation and rotation, the disciple's footing, elevation and pose, and how far the pointer has stirred the fire. */
   alchemy: { ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'grainMap'], numbers: { ...PICTURE.numbers, roof: 4, disciple: 4, since: 1, gaze: 1 } },
   cinders: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'seed', textures: [], numbers: { ...PICTURE.numbers, age: 1 } },
@@ -270,6 +284,8 @@ const ON_DEMAND = {
   moon: { ...MOON, textures: ['grainMap', 'scene', 'front'], numbers: { ...MOON.numbers, wave: 4 } }, moonTrail: MOON,
   /** The rings around a broken moon or where the fish crosses the surface. */
   eddy: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap', 'scene', 'front', 'motion'], numbers: { area: 4, age: 1, amount: 1, foam: 1 } },
+  shed: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'fold', textures: ['picture', 'grainMap', 'scene', 'front', 'motion'], numbers: { water: 1, shadow: 1, glint: 1, opacity: 1 } },
+  spring: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap', 'scene', 'front', 'motion'], numbers: { area: 4, age: 1, calm: 1, amount: 1 } },
   /** Spray thrown out from a crossing, in seconds since the water broke. */
   splash: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'seed', textures: ['grainMap'], numbers: { origin: 2, age: 1, amount: 1, dive: 1 } },
   beads: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'bead', textures: ['grainMap'], numbers: { age: 1, amount: 1 } },
@@ -279,6 +295,13 @@ const ON_DEMAND = {
     numbers: { origin: 2, span: 1, surface: 1, flight: 1, feeding: 1, gulp: 1, mirror: 1, amount: 1, spine: { rows: CARP_JOINTS } },
   },
   market: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'market', textures: ['picture'], numbers: {} },
+  wedding: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'wedding', textures: ['picture'], numbers: { origin: 2, opacity: 1 } },
+  /** The drawing and its cast shadow on the paving, then the petals shaken loose. */
+  fox: { ...PICTURE, on: 'canvas', blend: 'over', numbers: { ...PICTURE.numbers, pose: 4, close: 1, flash: 1 } },
+  peach: {
+    on: 'canvas', blend: 'over', vertices: 'corner', instances: 'seed', textures: [],
+    numbers: { area: 4, opacity: 1, spray: 4, behind: 1, hue: 3, second: 3, solid: 1, shape: 1, soft: 1 },
+  },
   /** Light under the mountains and the lamps of the capital above it. */
   veins: {
     ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'home', 'grainMap', 'scene', 'things', 'motion'],
@@ -289,8 +312,8 @@ const ON_DEMAND = {
   sand: { ...CITY, instances: 'seed' },
   street: { ...CITY, instances: 'street' },
   gate: { ...RESTING, on: 'ground', blend: 'over' },
-  /** Two adjacent drawings of the monk and the leaves on the paving beneath his feet. */
-  monk: { ...PICTURE, on: 'canvas', blend: 'over', numbers: { ...PICTURE.numbers, pose: 1 } },
+  /** Two adjacent drawings on a sheet, grid given in columns and rows. */
+  poses: { ...PICTURE, on: 'canvas', blend: 'over', numbers: { ...PICTURE.numbers, pose: 1, grid: 2 } },
   leaves: {
     on: 'canvas', blend: 'over', vertices: 'corner', instances: 'seed', textures: [],
     numbers: { origin: 2, pose: 1, gaze: 1, since: 1, opacity: 1, shade: 1 },

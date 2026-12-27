@@ -143,6 +143,16 @@ The market has no mark, selection, camera move or saved state. It follows the ma
 the hollow has been left alone, `life/market.ts` sets the pace and `render/market.ts` asks for the [two sheets](tooling/market/README.md)
 separately. A still map shows just the burning lamps. The [wonders](#wonders) below wake on a press.
 
+## The wedding outside Luoyang
+
+Look close at the arched bridge beside the double eaves below the south-west wall of 神都洛阳. A lantern leads four bearers
+out of the pavilion. They step aside for an old man with two baskets, then carry the red chair up to the gate.
+A tap on the chair lifts one corner of its curtain. The procession repeats every thirty seconds.
+
+The [drawings and foreground](tooling/wedding/README.md) share a sheet. The stage checks the chair where it was last
+painted, after the names and before the nine veins. The rest of the road still answers as it did. Like the market,
+the procession leaves the camera and the gallery selection alone. On a still map the bridge stays empty.
+
 ## Wonders
 
 A **wonder** is a scene hidden in the painting. It has no name, mark or button on the map. Waking one leaves the reader's
@@ -159,6 +169,11 @@ choice of places and the gallery filters alone.
 | `alchemy` | the little alchemy house beyond the eastern ridge of 杏临谷 | the stove brightens and the blue smoke thickens | the roof lifts in a rush of soot. Two seconds later a blackened disciple runs out, looks both ways and nudges it back into place |
 | `moons` | a moon reflected between the three boats on 青音湖 | a stroke across a reflection breaks it, and one more appears as the water settles | a tap does the same. At nine a carp leaps, swallows eight and leaves the first |
 | `web` | 千里蛛网 between the peaks in the south-east of 东极青木域 | mist gathers on the silk and drops run down it | the touched strand trembles, and a single great claw stirs behind the far ridge |
+| `tenth` | one more storey of 万宝楼 in the light of distant lightning | the wick burns brighter | a shadow at the lamp stops short, then draws the curtain |
+| `sunset` | a setting sun held in the glacier on the west coast of 北冥雪原 | the amber disc brightens behind the ice | the sun sinks, gilding the fractures and the snow before the bay turns cold again |
+| `fox` | a fox cub practising under the lone pine in 青丘国 | it tips its head | each tap brings another attempt at a human shape. First a second tail, then two enormous shoes, then a girl with ears and tails to hide |
+| `rabbit` | a white rabbit pounding medicine beneath the ice tree at 广寒宫 | each blow shakes loose one or two ice flowers | it hides the pestle until the hand leaves. Three quick taps and it pulls the mortar over its head |
+| `shed` | a scrap of snakeskin on the south bank of 碧玉温泉 | light catches on the scales | a little snake takes it back into the grass. The pool settles, a much larger empty skin floats up and a single ripple crosses the pool |
 
 **Finding a wonder.** The pointer becomes a hand where a wonder can wake. A name or mark comes first, as does a place in
 front of it unless that place itself wakes the wonder, as 洛阳 does up close. The default threshold is 110 CSS pixels across.
@@ -173,7 +188,7 @@ takes the camera back at once. A still map shows the painting alone.
 | `art/<wonder>.ts` | where it lies: the line around it, the ground of its pictures, and whatever was traced on them |
 | `life/<wonder>.ts` | what happens when, in seconds since the press, and its `Course`: how long it lasts, how the camera goes with it, and how it shakes and darkens the ground around it |
 | `render/<wonder>.ts` | its painter: which pictures and films it takes at a moment, and what it draws under, into and over the land |
-| `render/shaders/<wonder>.ts` | its shaders, which have their rows in `pipelines.ts` like all others |
+| `render/shaders/<wonder>.ts` | any shaders of its own. The monk and the rabbit share `poses` in `tiles.ts` |
 | [`tooling/<wonder>`](tooling/README.md) | the programs that make its art |
 
 `WONDERS`, `COURSES` and `createWonders` list them. The rest of the map knows a single one only where that reaches beyond its own scene. The deer changes the land for good, so all that shows land goes by
@@ -365,6 +380,60 @@ A press stays at its spot on the ground as the camera moves. From the nearest kn
 The two ends of each strand tell the shader which way the tremor reaches any part of it first. A second, weaker tremor starts where the claw touches the rock again.
 Only the leg has a [sheet](tooling/web/README.md). It loads on a lingering hover or a press and the camera can follow the first tremor while it arrives.
 
+### The forgotten tenth storey of 万宝楼
+
+Keep the top of the nine-storey tower in a close view, with space above the gold spire. When lightning
+flashes in the valley to the right, press the amber window just above the old eaves. There are about
+seven seconds to do so. A late press still leaves time to see the whole gesture. Miss it and the
+spire stands alone until the next flash.
+
+The valley catches the light of a strike on the map's [storm timetable](src/ui/life/storm.ts). The first
+one after the view settles and the room is ready reveals the window. Only then can it take a press.
+The [drawings](tooling/tenth/README.md) share the spire and roof tiles of the nine-storey painting.
+
+### The frozen sunset (北冥冰川 · 冰封的日落)
+
+North of the [footprints](src/ui/life/footprints.ts) the coast folds around a dark inlet. Zoom in and tap the amber sun in the blue wall at its head.
+The camera comes close enough to see the ice needles cut into the disc. The last arc sinks behind them, the snow loses its colour and the camera returns.
+Only then does a faint sun form in the ice again. A still map keeps that first view.
+
+The [two studies](tooling/sunset/README.md) of the bay and its ice sit below the moving mist, water and snow. A lingering pointer or a press
+loads the finer painting and the light map. The fractures stay fixed while they bend the light of the moving sun. Only the slopes facing it
+catch the gold, and the reflection ends at the two spurs that enclose the bay.
+
+### The fox cub in 青丘国
+
+At 九尾天狐族, follow the water south to the stream that runs out between two banks of peach blossom. Zoom in on the
+round paving beneath the pine. The cub sits between the trunk and the stone lamp. Tap it once for each try.
+
+The camera comes close just once. The cub waits with its two tails, then in its shoes, for as long as the reader likes.
+The third time it discovers its ears, takes a tail in both hands and dives into the flowers. A single tail comes out
+as the view draws back. A drag or zoom takes the camera back at any time. The cub keeps waiting through a small
+pan. Once the terrace leaves the view or fades into the distance, the next visit starts with a single tail.
+
+The [drawings and the edge of the blossom](tooling/fox/README.md) share a sheet. Each wish stirs the same petals that
+fall over the lake. Only the little seated fox loads on approach.
+
+### The rabbit at 广寒宫
+
+Look to the right of the trunk, on the short bridge between the low pavilion and the tall one. Follow the falling flowers
+to the mortar. Press the rabbit once and keep the pointer there. It looks straight at you until you leave. On a touch
+screen it goes back to work by itself. Press three times in quick succession and it pretends to be a stone.
+Watch for the eye under the rim just before it gets up.
+
+The [drawings](tooling/rabbit/README.md) share one small sheet. A flower already loose finishes its fall even when
+the pestle stops. The next flower waits for the first blow after the hand leaves. The reader keeps the camera and the
+choice of place throughout. With reduced motion the rabbit sits still with both paws on the pestle.
+
+### The snakeskin at 碧玉温泉
+
+At 柳蛇族, follow the near bank to the low pine. Just to its right, a pale skin lies across the white stones with its tip in the water.
+Tap the skin. The snake slips out between two tufts of grass and backs away with it. Watch the water behind the small island after the last scale has gone.
+
+Both skins carry the [same drawing](tooling/shed/README.md). The little one follows the snake's lip. The two edges of the larger one
+rise separately, with the rocks and branches in front of them. The water ahead of the ripple briefly shows the still painting.
+The larger snake never appears. With reduced motion only the grass and the scrap remain.
+
 ## How it is drawn
 
 The code under `src/ui` has four parts. Each builds only on those above it, except that `life` says what a cut-out is:
@@ -537,6 +606,12 @@ still while mist passes before it.
   `life/practice.ts` measures the steps from the moving ledge. `render/practice.ts` draws pupil, sword and
   cloud together in brush strokes, using the painted mist and the outlines of the far pines to hide them.
   Following him across the valley keeps the lesson going. Leaving the valley or zooming out resets it.
+- **The peach grove.** East of 桃花宗, follow the lower of the two stone bridges to a blue roof. Zoom in on
+  the path behind its left finial and hold still. Two young cultivators chase each other into the mist. By the time
+  the petal tossed from the vermilion sleeve lands in the same palm, both have white hair and walk hand in hand.
+  The scene repeats every 28 seconds. The [paths and gestures](src/ui/life/peaches.ts) follow the bend behind the
+  roof. The [figures](src/ui/render/peaches.ts) share the brush of the sword lesson, and the [mist and figures](src/ui/render/shaders/peaches.ts)
+  share the outline of the eaves.
 - **The wrong way.** Close to 黄泉冥河引, below the white lilies on the west bank, one ghost runs back through the
   procession. In `life/ghosts.ts` the distance to that ghost tells each walker when to turn aside. The last walker
   of one group leads the next, so the red scarf never has to jump back to the start. The [sheet of poses](tooling/map/maps/README.md)
@@ -545,6 +620,10 @@ still while mist passes before it.
   snow until the first print appears, then pan left across the lip. The prints continue in the air. Once seen they remain
   visible as the reader pans back, until a gust of snow fills them in. `life/footprints.ts` places each step and
   `render/living-layers.ts` draws them together in the weather pass.
+- **Stars under the sand.** On the south rim of 无垠沙海镜像, sweep quickly across the sunlit ridge between the pavilion
+  and the black rocks. A finger can do it in a single drag. `life/dunes.ts` traces the stroke in the view where it began
+  so the map can still pan and glide. The sand parts along the stroke and runs back over the same patch of sky, last
+  over the star at (-1555, -237). The [drawing and replay](tooling/README.md#running-them) use the mirror's own tiles.
 
 The scene clock drives these movements. A close view can start a local sequence, and the clock stands still for a
 reader who asks for less motion.

@@ -3,6 +3,7 @@ import { levelOf, scaleOf } from '../art/scroll';
 import type { Land } from '../art/deer';
 import type { Window } from '../art/ground';
 import type { Lake } from '../life/moons';
+import type { Teasing } from '../life/rabbit';
 import type { WonderTimes } from '../life/wonders';
 
 /** Where the reader looks: the middle of the stage in 亿里, and CSS pixels per 亿里. */
@@ -79,11 +80,16 @@ export type Moment = Readonly<{
   pointed: string | null;
   /** Seconds since a hand last approached the market. */
   unwatched: number;
+  /** The two banks of disturbed sand on the southern lip of the mirror. */
+  dunes?: Float32Array;
+  /** Seconds since a hand touched the wedding chair. */
+  curtain?: number;
   /** The wonders that are awake, and how the land over the deer lies, or did when it was woken. */
   awake: WonderTimes;
   /** Where the reader touched the web, independent of the camera that follows the tremor. */
   webOrigin?: Point;
   lake: Lake;
+  rabbit?: Teasing;
   land: Land;
   /** Whether what the reader watches has made it too dark for names and marks. */
   unnamed: boolean;

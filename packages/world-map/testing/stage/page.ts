@@ -3,9 +3,13 @@ import { liveRunner, runPromise } from '@daoyuan/effect-kit/run';
 import type { Land } from '../../src/ui/art/deer';
 import { MARKET } from '../../src/ui/art/market';
 import { REFLECTIONS } from '../../src/ui/art/moons';
+import { RABBIT } from '../../src/ui/art/rabbit';
 import { FINEST_LEVEL, scaleOf } from '../../src/ui/art/scroll';
+import { BRIDGE } from '../../src/ui/art/wedding';
 import { WONDERS, type WonderId } from '../../src/ui/art/wonders';
+import { createDunes, STAR } from '../../src/ui/life/dunes';
 import { FIRST_MOON } from '../../src/ui/life/moons';
+import { returnsAt, tease, waiting } from '../../src/ui/life/rabbit';
 import { COURSES, shotAt } from '../../src/ui/life/wonders';
 import type { Moment, View } from '../../src/ui/render/look';
 import { createPainting, type Painting } from '../../src/ui/render/painting';
@@ -15,7 +19,7 @@ import { requestGpu } from '../../src/ui/render/webgpu/request';
 
 /** With no press the camera stays at the given view. Otherwise it can follow the wonder. */
 export type Setting = Readonly<{ land: Land; width: number; height: number; ratio: number; webgl: boolean }> & (
-  Readonly<{ wonder: WonderId | 'market'; view?: View }> | Readonly<{ wonder: 'map'; view: View }>
+  Readonly<{ wonder: WonderId | 'market' | 'dunes' | 'wedding'; view?: View }> | Readonly<{ wonder: 'map'; view: View }>
 );
 /** A frame that was played: when it was shown, and in milliseconds how long after the last one and how long it took. */
 export type Played = Readonly<{ since: number; after: number; took: number; waits: boolean }>;
@@ -68,42 +72,73 @@ const frame = () => new Promise<number>((done) => { requestAnimationFrame(done);
 let [setting, painting]: [Setting?, Painting?] = [];
 /** How long ago the wonder was pressed. */
 let since = -1;
+let active: WonderId | undefined;
 /** The page's own time goes with the scene's clock, so that all that fades and eases does so at its pace. */
 let ahead = 0;
 
 const pressable = (wonder: Setting['wonder']): wonder is WonderId => Object.hasOwn(WONDERS, wonder);
+const dunes = createDunes();
 
 function viewAt(stage: Setting): View {
   if (stage.wonder === 'map') return stage.view;
   const { wonder, land, width, height, ratio, view } = stage;
   if (view) return view;
-  const [west, south, east, north] = wonder === 'market' ? MARKET : (shotAt(COURSES[wonder], Math.max(0, since), land, width / height) ?? WONDERS[wonder]).bounds;
+  if (wonder === 'dunes') return { east: STAR[0], north: STAR[1] + 12, scale: Math.min(width / 128, height / 66) };
+  if (wonder === 'rabbit') return { east: RABBIT.feet[0], north: RABBIT.feet[1] + 9, scale: Math.min(17.4 / ratio, height / 28) };
+  const [west, south, east, north] = wonder === 'market' ? MARKET : wonder === 'wedding' ? BRIDGE
+    : (shotAt(COURSES[wonder], Math.max(0, since), land, width / height) ?? WONDERS[wonder]).bounds;
   const scale = Math.min(width / (east - west), height / (north - south));
   return { east: (west + east) / 2, north: (south + north) / 2, scale: wonder === 'market' ? Math.min(scale, scaleOf(FINEST_LEVEL) / ratio) : scale };
+}
+
+/** Watch the first flinch, leave, then come back for three quick taps. */
+function reaction(wonder: Setting['wonder'], at: number): Pick<Moment, 'pointed' | 'awake' | 'rabbit'> {
+  if (!pressable(wonder)) return { pointed: null, awake: {} };
+  if (at < 0) return { pointed: wonder, awake: {} };
+  if (wonder !== 'rabbit') return { pointed: null, awake: { [wonder]: at } };
+  const t = at < 4.4 ? at : at - 4.4;
+  let rabbit = tease();
+  if (at < 4.4) rabbit = waiting(rabbit, 1.5);
+  else for (const tap of [.53, 1.07]) if (t >= tap) rabbit = tease(rabbit, tap);
+  return { pointed: at < 1.5 ? 'rabbit' : null, awake: t < returnsAt(rabbit) ? { rabbit: t } : {}, rabbit };
 }
 
 /** Paints what there is just now. Before the press the pointer is on the wonder. */
 function paint(seconds: number, now: number) {
   if (!setting || !painting) throw new Error('Nothing is open yet');
   const { wonder, land, width, height } = setting;
-  const ambient = wonder === 'map';
-  return painting.draw(viewAt(setting), {
-    now, seconds, clock: PRESSED + (ambient ? Math.max(0, since) : since), pan: [0, 0],
-    pointed: pressable(wonder) && since < 0 ? wonder : null, awake: !pressable(wonder) || since < 0 ? {} : { [wonder]: since }, unnamed: false, land, chosen: new Set(),
+  const ambient = wonder === 'map' || wonder === 'dunes' || wonder === 'wedding';
+  const view = viewAt(setting);
+  const clock = PRESSED + (ambient ? Math.max(0, since) : since);
+  if (wonder === 'dunes') {
+    const along = since - 1;
+    if (Math.abs(along) <= .24) {
+      const x = along * 170;
+      const y = x * .23 - 1.6 * Math.sin(x / 12);
+      dunes.move([x * view.scale, -y * view.scale], [STAR[0] + x, STAR[1] + y], view.scale, false, clock);
+    } else dunes.leave();
+  }
+  const response = reaction(wonder, since);
+  active = pressable(wonder) && response.awake[wonder] !== undefined ? wonder : undefined;
+  return painting.draw(view, {
+    now, seconds, clock, pan: [0, 0], dunes: dunes.at(clock, seconds),
+    ...response, unnamed: false, land, chosen: new Set(),
     // For the lake, show the last stroke and the leap it brings.
     lake: wonder === 'moons' ? { count: REFLECTIONS.length - 1, struck: 0 } : FIRST_MOON,
     // At the market the hand approaches at zero and moves away a second later.
     unwatched: wonder === 'market' && since >= 0 ? Math.max(0, since - 1) : Infinity,
+    curtain: wonder === 'wedding' ? since - 5 : undefined,
     stage: { width, height }, moving: false, passing: false,
     signage: { signs: [], grown: -1, mini: false, small: false, told: null },
   } satisfies Moment);
 }
 /** Whether what the wonder takes has not come yet. */
-const isLate = () => waits() || (setting !== undefined && pressable(setting.wonder) && since >= 0 && painting?.pace(setting.wonder) !== 'goes');
+const isLate = () => waits() || (active !== undefined && painting?.pace(active) !== 'goes');
 
 /** Opens a setting, settled a moment before the wonder is pressed, with the pointer on it. */
 async function open(wanted: Setting) {
   setting = wanted;
+  since = wanted.wonder === 'rabbit' ? -4 : -1;
   const { width, height, ratio, webgl } = wanted;
   const canvas = document.body.appendChild(document.createElement('canvas'));
   [canvas.style.width, canvas.style.height] = [`${width}px`, `${height}px`];

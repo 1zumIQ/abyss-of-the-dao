@@ -29,8 +29,8 @@ export type Orders = Readonly<{
   zoom(factor: number, about?: Point, eased?: boolean): void;
   /** Zooms at once to a nearness between 0 and 1. */
   approach(nearness: number): void;
-  /** Where the pointer rests as the picture moves under it. A finger can disturb the market without pointing at a place. */
-  hover(at: Point | null, finger?: boolean): void;
+  /** A hand held down can disturb the market or the dunes without pointing at a place. */
+  hover(at: Point | null, held?: boolean): void;
   /** Points at a location that the reader has come to in another way, or lets go of what was pointed at. The mouse does not point until it moves again. */
   point(id: string | null): void;
   /** The map decides whether a second click belongs to the picture or zooms. A finger needs more room than the mouse. */

@@ -102,12 +102,14 @@ ${OPEN}
   return vec4f(c * a, a * max(its.solid, max(c.r, max(c.g, c.b)) * .85));
 }`;
 
-/** Petals, leaves and paper slips: a small bent sheet that tumbles in space. */
-export const SHEETS = `${FLIGHT}
+export const SHEET_BETWEEN = `
 struct Between {
   @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) shine: f32,
   @location(2) light: vec2f,    // how squarely it meets the light, and which side it shows
-}
+}`;
+
+/** Petals, leaves and paper slips: a small bent sheet that tumbles in space. */
+export const SHEETS = `${FLIGHT}${SHEET_BETWEEN}
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) numbers: vec4f) -> Between {
   seed = numbers;
   let p = flight(its.time);

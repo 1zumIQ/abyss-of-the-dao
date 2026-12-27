@@ -40,6 +40,8 @@ export function paintedAt([east, north]: Point, seconds: number, scale: number):
 
 /** CSS pixels across from which a wonder is large enough to be meant. Smaller ones leave a press to the land they lie in. */
 const MEANT_FROM = 110;
+/** Extra CSS pixels at each edge of a small target on a touch screen. */
+export const FINGER_ROOM = 7;
 
 /** A tap, or the first reflection entered between two pointer samples. Staying on a moon never starts another ripple. */
 export function brushedMoon(count: number, scale: number, to: Point, from?: Point, finger = false): number {
@@ -53,7 +55,7 @@ export function brushedMoon(count: number, scale: number, to: Point, from?: Poin
   for (let i = 0; i < count; i++) {
     const { at, radius } = REFLECTIONS[i];
     const [a, b] = [at[0] - x, at[1] - y];
-    const reach = radius + (finger ? 7 : 1) / scale;
+    const reach = radius + (finger ? FINGER_ROOM : 1) / scale;
     if (from && a * a + b * b <= reach * reach) continue;
     const along = length2 ? clamp((a * dx + b * dy) / length2) : 0;
     if (along < first && (a - dx * along) ** 2 + (b - dy * along) ** 2 <= reach * reach) [hit, first] = [i, along];
@@ -66,9 +68,12 @@ const OUTLINES = WONDER_IDS.map((id) => {
   return { id, place, meantFrom, untouched, changed: changed ?? untouched };
 });
 /** The wonder that lies at a spot, on a land that one of them may have changed. A place in front of it wins, except where the place itself wakes it. */
-export const wonderAt = (spot: Point, scale: number, place: string | null, land: Land): WonderId | null => OUTLINES.find((wonder) => {
+export const wonderAt = (spot: Point, scale: number, place: string | null, land: Land, finger = false): WonderId | null => OUTLINES.find((wonder) => {
   const { bounds: [west, , east] } = wonder[land];
-  return (place === null || wonder.place === place) && (east - west) * scale >= wonder.meantFrom && inside(wonder[land], spot);
+  if ((place !== null && wonder.place !== place) || (east - west) * scale < wonder.meantFrom) return false;
+  // A fingertip can hide the entire window or figure.
+  if (finger && (wonder.id === 'tenth' || wonder.id === 'rabbit' || wonder.id === 'fox')) return depthIn(wonder[land].line, spot) * scale > -FINGER_ROOM;
+  return inside(wonder[land], spot);
 })?.id ?? null;
 
 /** The mortal land around a spot. */

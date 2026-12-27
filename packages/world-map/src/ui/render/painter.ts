@@ -30,7 +30,7 @@ export type Needs = Readonly<{
 }>;
 
 /** What of a frame a wonder goes by. */
-export type WonderFrame = Pick<Frame, 'look' | 'now' | 'clock' | 'pointed' | 'awake' | 'webOrigin' | 'land' | 'lake' | 'moving'>;
+export type WonderFrame = Pick<Frame, 'look' | 'now' | 'clock' | 'pointed' | 'awake' | 'webOrigin' | 'land' | 'lake' | 'rabbit' | 'moving'>;
 /** Paints one wonder. */
 export type WonderPainter = Readonly<{
   /** The pictures by which a view shows it while it sleeps, as large as they show there. */

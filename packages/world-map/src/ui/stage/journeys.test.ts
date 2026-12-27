@@ -6,12 +6,16 @@ import { createSurroundings } from '../../../testing/map';
 import { EYES } from '../art/deer';
 import { HOLLOW } from '../art/market';
 import { REFLECTIONS } from '../art/moons';
-import { CARP, MARKET_PICTURES } from '../art/pictures';
+import { CARP, MARKET_PICTURES, TENTH_PICTURES } from '../art/pictures';
+import { RABBIT, RABBIT_SHEET } from '../art/rabbit';
+import { TENTH } from '../art/tenth';
+import { WEDDING_SHEET } from '../art/wedding';
 import { MOON_TIME } from '../life/moons';
+import { BEND } from '../life/peaches';
 import { contentsOf, picturesIn } from '../render/contents';
 import type { Graphics } from '../render/device';
 import { lookAt, type Moment, type View } from '../render/look';
-import { lengthOf } from '../render/pipelines';
+import { lengthOf, PLACES, type Pipeline } from '../render/pipelines';
 import { runMap } from './map';
 
 let surroundings: ReturnType<typeof createSurroundings>;
@@ -53,10 +57,17 @@ describe('a map as a whole', () => {
     return [STAGE.width / 2 + (east - view.east) * view.scale, STAGE.height / 2 - (north - view.north) * view.scale];
   };
   const awake = () => last?.moment.awake ?? {};
+  const painted = (name: Pipeline) => surroundings.painted?.passes.some(({ moves }) => moves.some(({ pipeline }) => pipeline === name));
   /** Each light and each traveller that reached the graphics card is a square on the canvas. */
   const market = () => surroundings.painted?.passes.flatMap(({ moves }) => moves).reduce((count, { pipeline, stream }) => (
     pipeline === 'market' && stream ? count + stream.length / lengthOf('market') : count
   ), 0);
+  /** The drawing of the rabbit followed by any ice flowers still aloft. */
+  function gallery() {
+    const { numbers, passes } = surroundings.painted!;
+    const pose = PLACES.poses.places.find(({ name }) => name === 'pose')!.from;
+    return passes.flatMap(({ moves }) => moves.filter(({ pipeline }) => pipeline === 'poses').map((draw) => numbers[draw.numbers + pose]));
+  }
 
   beforeEach(() => {
     life.current = createLifetime(liveRunner);
@@ -105,6 +116,29 @@ describe('a map as a whole', () => {
     expect(counts.at(-1)).toBe(2);
   });
 
+  it('answers only at the lit window and keeps the room for a late tap until the curtain closes', async () => {
+    const map = await begin();
+    map.zoom(60, at(TENTH.lamp), false);
+    await pass(.5);
+    map.press(at(TENTH.lamp), false);
+    await pass(.1);
+    expect(awake().tenth).toBeUndefined();
+
+    for (let step = 0; step < 60 && !painted('tenth'); step++) await pass(.1);
+    map.press(at([3, 54]), false); // The dark shutter next to it.
+    await pass(6.6);
+    expect(painted('tenth')).toBe(true);
+    expect(surroundings.asked).not.toContain(TENTH_PICTURES.curtain.url);
+
+    const [x, y] = at([TENTH.bounds[2], TENTH.lamp[1]]);
+    map.press([x + 4, y], true);
+    await pass(4.8);
+    expect(awake().tenth).toBeGreaterThan(4);
+    expect(painted('tenth')).toBe(true);
+    await pass(3.3);
+    expect(painted('tenth')).toBe(false);
+  });
+
   it('puts out all four lights at a touch of the mouse, even halfway through lighting them again', async () => {
     const map = await begin();
     expect(surroundings.asked).not.toContain(MARKET_PICTURES.lamps.url);
@@ -135,6 +169,135 @@ describe('a map as a whole', () => {
     expect(market()).toBe(4);
     await pass(2);
     expect(market()).toBeGreaterThan(4);
+  });
+
+  it('opens the ridge even between two distant pointer samples, then buries the sky again', async () => {
+    const map = await begin();
+    map.visit('jingxiang');
+    await pass(4);
+    map.hover(at([-1603, -246]));
+    await pass(.05);
+    map.hover(at([-1507, -228]));
+    await pass(.5);
+    expect(painted('dunes')).toBe(true);
+    await pass(3.5);
+    expect(painted('dunes')).toBe(false);
+  });
+
+  it('catches a finger entering from beside the ridge even as the map follows the whole drag', async () => {
+    const map = await begin();
+    map.visit('jingxiang');
+    await pass(4);
+    const ridge: Point = [-1555, -237];
+    const [x, y] = at(ridge);
+    const [west, south] = at([-1601, -246]);
+    map.hover([west, south], true);
+    await pass(.05);
+    map.pan(x - west, y - south);
+    map.hover([x, y], true);
+    map.hover(null, true);
+    await pass(.4);
+    expect(painted('dunes')).toBe(true);
+    expect(at(ridge)[0] - x).toBeCloseTo(x - west);
+    expect(at(ridge)[1] - y).toBeCloseTo(y - south);
+  });
+
+  it('leaves the ridge undisturbed by a slow pass', async () => {
+    const map = await begin();
+    map.visit('jingxiang');
+    await pass(4);
+    const [x, y] = at([-1555, -237]);
+    for (let dx = -30; dx <= 30; dx += 10) {
+      map.hover([x + dx, y]);
+      await pass(.1);
+    }
+    expect(painted('dunes')).toBe(false);
+  });
+
+  it('lifts the curtain on a tap and leaves the same spot to the nine veins once the chair has moved on', async () => {
+    const map = await begin();
+    // The flagstone between the pavilion and the first steps.
+    const stone: Point = [-82.2, -291.5];
+    map.visit('luoyang');
+    await pass(3);
+    map.zoom(8, at(stone), false);
+    await pass(6);
+    const curtain = () => {
+      const frame = surroundings.painted;
+      const batch = frame?.passes.flatMap(({ moves }) => moves).find(({ pipeline }) => pipeline === 'wedding')?.stream;
+      if (!frame || !batch) return undefined;
+      for (let i = batch.from; i < batch.from + batch.length; i += lengthOf('wedding')) {
+        if (frame.streams[i + 5] === WEDDING_SHEET.rows.indexOf('silk')) return frame.streams[i + 4];
+      }
+      return undefined;
+    };
+    map.press(at(stone), true);
+    await pass(.8);
+    expect(awake().veins).toBeUndefined();
+    expect(curtain()).toBeGreaterThan(0);
+    await pass(1);
+    expect(curtain()).toBe(0);
+    await pass(8);
+    map.press(at(stone), false);
+    await pass(.25);
+    expect(awake().veins).toBeGreaterThan(0);
+  });
+
+  it('waits for a continuous pause by the peach path, then lets the reader follow the chase', async () => {
+    const map = await begin();
+    map.zoom(45, at(BEND), false);
+    map.approach(1);
+    await pass(1.3);
+    map.pan(22, 0);
+    await pass(1.3);
+    expect(painted('peaches')).toBe(false);
+    await pass(1.6);
+    map.pan(-48, 16);
+    await pass(.1);
+    expect(painted('peaches')).toBe(true);
+    map.approach(.4);
+    await pass(.2);
+    expect(painted('peaches')).toBe(false);
+    map.approach(1);
+    await pass(.5);
+    expect(painted('peaches')).toBe(false);
+  });
+
+  it('hides the pestle and lets the last flowers fall, then drops fresh ones only after the mouse leaves', async () => {
+    const map = await begin();
+    map.visit(RABBIT.place);
+    await pass(3);
+    const spot = at([75, 3102]);
+    map.zoom(3, spot, false);
+    map.hover(spot);
+    await pass(.5);
+    map.press(spot, false);
+    await pass(3);
+    expect(gallery()).toEqual([RABBIT_SHEET.hidden]);
+    map.hover(null);
+    await pass(1);
+    expect(gallery()).toHaveLength(1);
+    await pass(.42);
+    const [working, ...flowers] = gallery();
+    expect(working).toBeLessThan(RABBIT_SHEET.raised);
+    expect([1, 2]).toContain(flowers.length);
+  });
+
+  it('takes three rapid taps over the gallery without zooming, remains a stone and gets up again on touch screens', async () => {
+    const map = await begin();
+    map.visit(RABBIT.place);
+    await pass(3);
+    // At this zoom the visible rabbit is just over twenty CSS pixels wide. The fingertip lands by the tail.
+    const spot = at([78.5, 3102]);
+    map.zoom(1.1, spot, false);
+    await pass(.5);
+    const held = last?.view;
+    for (const clicks of [1, 2, 3]) map.press(spot, true, clicks);
+    await pass(2.5);
+    expect(gallery()).toEqual([RABBIT_SHEET.stone]);
+    expect(last?.view).toEqual(held);
+    await pass(4.1);
+    expect(gallery()[0]).toBeLessThan(RABBIT_SHEET.raised);
   });
 
   it('wakes the deer once all that it takes has come', async () => {

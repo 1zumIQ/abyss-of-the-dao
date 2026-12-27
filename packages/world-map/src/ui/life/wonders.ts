@@ -6,9 +6,14 @@ import { ALCHEMY_COURSE } from './alchemy';
 import { CITY_COURSE } from './city';
 import { DEER_COURSE } from './deer';
 import { DRAGON_COURSE } from './dragon';
+import { FOX_COURSE } from './fox';
 import { KUN_COURSE } from './kun';
 import { MONK_COURSE } from './monk';
 import { MOONS_COURSE } from './moons';
+import { RABBIT_COURSE } from './rabbit';
+import { SHED_COURSE } from './shed';
+import { SUNSET_COURSE } from './sunset';
+import { TENTH_COURSE } from './tenth';
 import { VEINS_COURSE } from './veins';
 import { WEB_COURSE } from './web';
 
@@ -20,7 +25,7 @@ type Shot = Readonly<{
 }>;
 /** What becomes of a wonder that a reader has woken, by the seconds since then and by how the land over the deer lay. */
 export type Course = Readonly<{
-  /** After how many seconds it sleeps again. Until then a press leaves it alone. */
+  /** After how many seconds it ordinarily sleeps again. The lake and the rabbit also depend on the reader's gestures. */
   lasts(land: Land): number;
   shot?: Shot;
   /** How hard it shakes the ground at a spot, and how dark it makes the land around it, from 0 to 1. */
@@ -32,6 +37,7 @@ export type Course = Readonly<{
 export const COURSES: Readonly<Record<WonderId, Course>> = {
   veins: VEINS_COURSE, city: CITY_COURSE, monk: MONK_COURSE, dragon: DRAGON_COURSE, kun: KUN_COURSE, deer: DEER_COURSE,
   alchemy: ALCHEMY_COURSE, web: WEB_COURSE, moons: MOONS_COURSE,
+  tenth: TENTH_COURSE, sunset: SUNSET_COURSE, fox: FOX_COURSE, rabbit: RABBIT_COURSE, shed: SHED_COURSE,
 };
 
 /** The wonders that are awake, each with how many seconds have gone by for it since the press. */

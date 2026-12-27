@@ -39,6 +39,20 @@ export const PICTURE = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f { return textureSample(picture, clamped, in.at) * its.opacity; }
 `;
 
+/** Adjacent drawings of a figure, or a single cell for an integer pose. */
+export const POSES = `
+fn pose(at: vec2f, index: f32, level: f32) -> vec4f {
+  let row = floor(index / its.grid.x);
+  return textureSampleLevel(picture, clamped, (vec2f(index - row * its.grid.x, row) + at) / its.grid, level);
+}
+@fragment fn fragment(in: Between) -> @location(0) vec4f {
+  let size = vec2f(textureDimensions(picture)) / its.grid;
+  let level = clamp(log2(size.x * frame.grain.x / its.area.z), 0., 3.);
+  let first = floor(its.pose);
+  let ink = mix(pose(in.at, first, level), pose(in.at, min(first + 1., its.grid.x * its.grid.y - 1.), level), fract(its.pose));
+  return ink * its.opacity;
+}`;
+
 /**
  * A tile of the painting. Every tile is compressed on its own, so two of them never meet quite evenly:
  * where they overlap one hands over to the other, and towards ground that was not painted this closely

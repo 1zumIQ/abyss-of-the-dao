@@ -4,6 +4,7 @@ import { overlap } from '../art/ground';
 import { PINS, webSpot } from '../art/web';
 import { WONDER_IDS, WONDERS, type WonderId } from '../art/wonders';
 import { ALCHEMY_TIME, discipleAt, roofAt } from './alchemy';
+import { scrapAt, snakeAt } from './shed';
 import { weave } from './web';
 import { COURSES, shotAt } from './wonders';
 
@@ -16,6 +17,17 @@ it('keeps the disciple indoors for two seconds after the blast and straightens t
 });
 
 const SHOWN = WONDER_IDS.filter((id) => COURSES[id].shot).flatMap((id) => (COURSES[id].changes ? ['untouched', 'changed'] as const : ['untouched'] as const).map((land): [WonderId, Land] => [id, land]));
+
+it('holds the scrap at the lip on the way back and leaves it on the stones for another visit', () => {
+  const lip = (since: number) => {
+    const pose = snakeAt(since);
+    return pose && scrapAt(0, pose);
+  };
+  const pulling = snakeAt(3.4);
+  expect(lip(3.4)).toMatchObject({ x: pulling?.x, y: pulling?.y });
+  expect(lip(6)).toBeUndefined();
+  expect(lip(COURSES.shed.lasts('untouched') - .2)).toEqual(lip(-1));
+});
 
 it('carries the tremor between the crag and the eastern trees along the silk in either direction', () => {
   const { travel } = weave();

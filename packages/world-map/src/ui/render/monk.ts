@@ -10,7 +10,8 @@ import { QUAD } from './meshes';
 import type { Palette, WonderPainter } from './painter';
 import { paintOpacity } from './pictures';
 
-const { width, height, scale, foot } = MONK_SHEET;
+const { width, height, scale, foot, columns, down } = MONK_SHEET;
+const GRID = [columns, (down + 1) / columns];
 const PAVING = around([...MONK.feet, 16]);
 const [FIGURE, STONE] = [1.6, 6];
 const CLOSE = { pictures: Object.values(MONK_PICTURES), waits: true } as const;
@@ -27,7 +28,7 @@ export function createMonk({ mesh, quad, rectangle, show, surroundings }: Palett
   let leaves: Mesh | undefined;
   let ridges: Mesh | undefined;
   return {
-    draws: ['monk', 'gate', 'leaves', 'drifts'],
+    draws: ['poses', 'gate', 'leaves', 'drifts'],
     asleep: (look) => visible(look).pictures,
     needs: ({ awake }) => (awake.monk === undefined ? undefined : CLOSE),
     ground(draw, { look, now }) {
@@ -59,7 +60,7 @@ export function createMonk({ mesh, quad, rectangle, show, surroundings }: Palett
       leaves ??= mesh({ row: 'corner', data: QUAD }, { row: 'seed', data: Float32Array.from({ length: 78 * 4 }, (_, i) => chance(i, 79)) });
       const numbers = { origin: [x, y], pose, gaze: Math.min(4, clock - stirred), since: since ?? -1, opacity };
       draw({ pipeline: 'leaves', mesh: leaves, numbers: { ...numbers, shade: 1 }, textures: {} });
-      draw({ pipeline: 'monk', mesh: quad, numbers: { area, pose, opacity }, textures: { picture: shown.texture } });
+      draw({ pipeline: 'poses', mesh: quad, numbers: { area, pose, opacity, grid: GRID }, textures: { picture: shown.texture } });
       draw({ pipeline: 'leaves', mesh: leaves, numbers: { ...numbers, shade: 0 }, textures: {} });
     },
   };

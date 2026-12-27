@@ -1,24 +1,32 @@
 import { FRAME, PIPELINES, type Pipeline, type Sizes } from '../pipelines';
 import { ALCHEMY, CINDERS, COAL, COURTYARD } from './alchemy';
+import { BRUSH } from './brush';
 import { BLOCKS, CITY, GRAINS, MASONRY, SAND, STREET, TRAVELLERS } from './city';
 import { BAND, OUTLINE, PAINT, PIECE, RING, STILL } from './cutouts';
 import { BODY, FLOCK, GAZE, LID, RENEWED, SEED, SEEDS, STANDING } from './deer';
 import { BLAZE, EMBERS, FLAME, FLAMES, LIT } from './dragon';
+import { DUNES } from './dunes';
 import { FOOTPRINT, STEPS } from './footprints';
+import { CUB, FOX, PETALS } from './fox';
 import { DROPLETS, FLECKS, KUN, RUNOFF, SHEEN, SKIN, TIDE, WATER } from './kun';
 import { AIR, BOLT, CORE, CURTAIN, DIAL, FIRE, FURNACE, GHOSTS, GLARE, HALO, METEOR, PANEL, PATCHES, RIBBON, SHROUD, SOUL, STAR, STARS, SWORD, TRAIL, VEIN } from './living';
 import { MARKET, STALLS } from './market';
-import { DRIFT, DRIFTS, GATE, LEAF, LEAVES, MONK } from './monk';
+import { DRIFT, DRIFTS, GATE, LEAF, LEAVES } from './monk';
 import { BEADS as DROPS, CARP, EDDY, MOON, MOONLIGHT, SCALES, SILK as MOON_TRAIL, SPLASH, SPRAY, THREAD } from './moons';
 import { BIRD, BIRDS, SHEET, SHEETS, SPARK, SPARKS } from './motes';
-import { BRUSH, INK } from './practice';
+import { PEACHES, PEACH_MIST } from './peaches';
+import { INK } from './practice';
 import { MISTS, SCENE, WHOLE } from './scene';
+import { FOLD, SHED, SPRING } from './shed';
 import { DIAMOND, DIAMONDS, LETTERED, NAMES, RULED, RULES, SCRIM } from './signs';
 import { SPOTLIGHT } from './spotlight';
-import { AREA, bareOf, BEACON, GLOW, PICTURE, RECTANGLE, THROUGH, TILE, UNCOVERED, WINDOW } from './tiles';
+import { SUNSET } from './sunset';
+import { TENTH } from './tenth';
+import { AREA, bareOf, BEACON, GLOW, PICTURE, POSES, RECTANGLE, THROUGH, TILE, UNCOVERED, WINDOW } from './tiles';
 import { VEIL } from './veil';
 import { VEINS } from './veins';
 import { BEADS, DEW, DRIZZLE, SILK, STRANDS } from './web';
+import { ROAD, WEDDING } from './wedding';
 
 /** What the vertex and the fragment shader of every pipeline add to what all of them read. */
 const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: string]>> = {
@@ -34,13 +42,18 @@ const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: stri
   dial: [PANEL, DIAL], meteor: [PANEL, METEOR], glare: [PANEL, GLARE],
   trail: [RIBBON, TRAIL], vein: [RIBBON, VEIN], air: [RIBBON, AIR], halo: [RIBBON, HALO], sword: [RIBBON, SWORD], furnace: [RIBBON, FURNACE], fire: [CURTAIN, FIRE],
   star: [STARS, STAR], bolt: [BOLT, CORE], spark: [SPARKS, SPARK], sheet: [SHEETS, SHEET], bird: [BIRDS, BIRD],
-  footprints: [STEPS, FOOTPRINT], practice: [BRUSH, INK],
+  dunes: [RECTANGLE, DUNES], footprints: [STEPS, FOOTPRINT], practice: [BRUSH, INK],
+  glacier: [THROUGH, PICTURE], sunset: [RECTANGLE, SUNSET],
+  peaches: [BRUSH, PEACHES], peachMist: [RECTANGLE, PEACH_MIST],
   veins: [RECTANGLE, VEINS],
+  tenth: [RECTANGLE, TENTH],
   alchemy: [COURTYARD, ALCHEMY], cinders: [CINDERS, COAL],
+  shed: [FOLD, SHED], spring: [RECTANGLE, SPRING],
   moon: [MOON, MOONLIGHT], moonTrail: [MOON_TRAIL, THREAD], eddy: [RECTANGLE, EDDY], carp: [CARP, SCALES], splash: [SPLASH, SPRAY], beads: [DROPS, SPRAY],
   city: [RECTANGLE, CITY], masonry: [BLOCKS, MASONRY], sand: [GRAINS, SAND], street: [TRAVELLERS, STREET],
-  gate: [THROUGH, GATE], monk: [RECTANGLE, MONK], leaves: [LEAVES, LEAF], drifts: [DRIFTS, DRIFT],
-  market: [MARKET, STALLS],
+  market: [MARKET, STALLS], wedding: [WEDDING, ROAD],
+  gate: [THROUGH, GATE], poses: [RECTANGLE, POSES], leaves: [LEAVES, LEAF], drifts: [DRIFTS, DRIFT],
+  fox: [FOX, CUB], peach: [PETALS, SHEET],
   lit: [RECTANGLE, LIT], blaze: [RECTANGLE, BLAZE], embers: [RECTANGLE, EMBERS], flames: [FLAMES, FLAME],
   water: [RECTANGLE, WATER], kun: [KUN, SKIN], tide: [RECTANGLE, TIDE], runoff: [RUNOFF, SHEEN], flecks: [FLECKS, DROPLETS],
   renewed: [THROUGH, RENEWED], body: [RECTANGLE, BODY], standing: [RECTANGLE, STANDING], gaze: [LID, GAZE], flock: [FLOCK, BIRD], pollen: [SEEDS, SEED],

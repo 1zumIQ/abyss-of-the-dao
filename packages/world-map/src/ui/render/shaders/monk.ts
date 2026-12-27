@@ -2,7 +2,7 @@ import { MONK_SHEET } from '../../art/monk';
 import { MONK_TIME, SWEEP } from '../../life/monk';
 import { float, vector } from './numbers';
 
-const { columns, down, rest } = MONK_SHEET;
+const { down, rest } = MONK_SHEET;
 /** The centre of the paving comes into focus first. Leave the ends to the old stone. */
 export const GATE = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
@@ -11,20 +11,6 @@ export const GATE = `
   let rim = smoothstep(vec2f(.01), vec2f(.17), edge);
   let a = rim.x * rim.y * its.opacity;
   return vec4f(c * a, a);
-}`;
-
-export const MONK = `
-const GRID = ${vector(columns, (down + 1) / columns)};
-fn pose(at: vec2f, index: f32, level: f32) -> vec4f {
-  let row = floor(index / GRID.x);
-  return textureSampleLevel(picture, clamped, (vec2f(index - row * GRID.x, row) + at) / GRID, level);
-}
-@fragment fn fragment(in: Between) -> @location(0) vec4f {
-  let size = vec2f(textureDimensions(picture)) / GRID;
-  let level = clamp(log2(size.x * frame.grain.x / its.area.z), 0., 3.);
-  let first = floor(its.pose);
-  let ink = mix(pose(in.at, first, level), pose(in.at, min(first + 1., ${float(down)}), level), fract(its.pose));
-  return ink * its.opacity;
 }`;
 
 /** The leaves lie along the two kerbs or in a small drift ahead of the broom. A few more flutter down from the tree. */

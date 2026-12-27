@@ -8,6 +8,7 @@ alone**.
 | --- | --- |
 | [`map`](map/README.md) | the painting itself, cut into tiles, and the maps of what moves in it |
 | [`market`](market/README.md) | the canopy, the hollow and its motion window, the four lamps and the traders on the steps |
+| [`wedding`](wedding/README.md) | the wedding chair, the travellers and the stone in front of them outside 神都洛阳 |
 | [`veins`](veins/README.md) | the light in the nine dragon veins of 神都洛阳, and the rock that shows them |
 | [`city`](city/README.md) | the buried city, as it lies there and as it was |
 | [`monk`](monk/README.md) | the monk sweeping below 大雷音寺 and a closer view of the paving |
@@ -17,13 +18,25 @@ alone**.
 | [`alchemy`](alchemy/README.md) | the little alchemy house in 杏临谷, its loose roof and the disciple who puts it back |
 | [`moons`](moons/README.md) | the skin and translucent fins of the carp in 青音湖 |
 | [`web`](web/README.md) | the jointed leg behind the far peak of the web in 东极青木域 |
+| [`tenth`](tenth/README.md) | the extra storey of 万宝楼, the shadow in the window and the silk curtain |
+| [`sunset`](sunset/README.md) | the glacier on the west coast of 北冥, the light inside it and the snow that catches it |
+| [`fox`](fox/README.md) | the peach boughs, the clearing under the pine and the fox's three attempts in 青丘国 |
+| [`rabbit`](rabbit/README.md) | the rabbit, mortar and falling ice flowers on the east gallery of 广寒宫 |
+| [`shed`](shed/README.md) | the little snake, the grass on the bank of 碧玉温泉 and both empty skins |
 | `kit` | what they share |
 | `originals` | the accepted paintings, their guides, hand drawings and the map sheets used by other programs |
 
-Two small scenes are drawn entirely as the map runs. For the pupil on 蜀山, change the
-[poses and flight](../src/ui/life/practice.ts) or the [brushwork](../src/ui/render/practice.ts). For the footprints on
-北冥雪原, change the [steps on the slope and in the air](../src/ui/life/footprints.ts) or the
-[snow under each sole](../src/ui/render/shaders/footprints.ts). Neither has a separate picture to fetch or pack.
+Some scenes are drawn as the map runs. They need no separate picture to fetch or pack.
+
+- On 蜀山, change the pupil's [poses and flight](../src/ui/life/practice.ts) or the [brushwork](../src/ui/render/practice.ts).
+- On 北冥雪原, change the [steps on the slope and in the air](../src/ui/life/footprints.ts) or the
+  [snow under each sole](../src/ui/render/shaders/footprints.ts).
+- In 无垠沙海镜像 the [traced crests and stroke](../src/ui/life/dunes.ts) shape the opening. The
+  [falling sand](../src/ui/render/shaders/dunes.ts) frames the original galaxy, aligned on its white star
+  in [the painter](../src/ui/render/painting.ts).
+- At 桃花宗 the [steps and the flight of one petal](../src/ui/life/peaches.ts) are measured from the bend
+  behind the roof. The [brush strokes](../src/ui/render/peaches.ts) are the original drawings.
+
 The walkers on 黄泉冥河引 have a [sheet drawn with the other maps](map/maps/README.md).
 
 There are three kinds of files, and each has one place:
@@ -76,6 +89,18 @@ browser works them out on the graphics card through Metal (`kit/browser.ts`), an
   pnpm exec tsx ../testing/stage/stage.ts film map 0 18 1280x720x1 at=-332,-2145,16.5
   ```
 
+  At `dunes` the hand passes over the buried star one second in, from the pavilion towards the rocks.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film dunes 0 5 1920x1080x1 at=-1561,-223,12
+  ```
+
+  This follows the walk at 桃花宗 from the first pause until both travellers disappear behind the tree.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film map 0 24 1152x720x1 at=961,-663,17.4
+  ```
+
 ## The kit
 
 | File | Holds |
@@ -102,8 +127,8 @@ repository. Therefore nothing fetches them by itself, neither `pnpm bootstrap` n
 kit/fetch.sh dragon
 ```
 
-The `before/` folders of [the market](market/README.md), [the alchemy house](alchemy/README.md) and
-[the gate](monk/README.md) keep the exact views from before the new paint. Their `paintings.toml` files tell
+The `before/` folders of [the market](market/README.md), [the alchemy house](alchemy/README.md),
+[the gate](monk/README.md) and [the fox](fox/README.md) keep the exact views from before the new paint. Their `paintings.toml` files tell
 `kit/paint.py` which guides to show for another take. Rebuilding from the accepted paintings never calls a painter.
 When saving a new transparent original, use lossless WebP with `-exact` in `cwebp` to keep colours under zero alpha.
 

@@ -376,22 +376,74 @@ describe('a wonder', () => {
     expect(heard.pressed).toEqual([]);
   });
 
-  it('lets a tap on the small alchemy house keep the selected sect and its view', () => {
+  it.each([
+    ['alchemy', 'xinglingu', [139, -1035]],
+    ['shed', 'biyu', [2988, 1334]],
+  ] as const)('lets a tap on %s keep the selected place and its view', (id, place, spot) => {
     const { map, atNow } = begin({ width: 390, height: 844 });
-    map.heed({ people: new Map([['xinglingu', 1]]), chosen: new Set(['xinglingu']) });
-    map.visit('xinglingu');
+    map.heed({ people: new Map([[place, 1]]), chosen: new Set([place]) });
+    map.visit(place);
     play(40);
-    const door = atNow([139, -1035]);
-    map.zoom(2.35, door, false);
+    const target = atNow(spot);
+    map.zoom(2.35, target, false);
     play(3);
     const from = view;
-    map.press(door, true);
+    map.press(target, true);
     play(58);
-    expect(moment?.awake.alchemy).toBeDefined();
+    expect(moment?.awake[id]).toBeDefined();
     expect(view?.scale).toBeGreaterThan(from?.scale ?? NaN);
-    play(90);
+    play(150);
     expect(view).toEqual(from);
     expect(heard.pressed).toEqual([]);
+  });
+
+  it('waits for each tap on the cub and returns to the same view of 青丘 after the third attempt', () => {
+    const { map, atNow } = begin({ width: 390, height: 844 });
+    map.heed({ people: new Map([['qingqiu', 1]]), chosen: new Set(['qingqiu']) });
+    map.visit('qingqiu');
+    play(40);
+    const cub = () => atNow([3047, 960]);
+    map.zoom(3, cub(), false);
+    play(3);
+    const from = view;
+    // Wait longer than the whole scene at each pause. Neither the camera nor the cub goes on by itself.
+    map.press(cub(), true);
+    play(220);
+    const first = moment?.awake.fox ?? NaN;
+    expect(first).toBeGreaterThan(0);
+    expect(view?.scale).toBeGreaterThan(from?.scale ?? 0);
+    map.press(cub(), true);
+    play(220);
+    expect(moment?.awake.fox).toBeGreaterThan(first);
+    map.press(cub(), true);
+    play(220);
+    expect(moment?.awake.fox).toBeUndefined();
+    expect(view).toEqual(from);
+    expect(heard.pressed).toEqual([]);
+  });
+
+  it('keeps the cub waiting during a small pan but starts a new encounter after leaving the terrace', () => {
+    const { map, atNow } = begin();
+    const approach = () => {
+      map.visit('qingqiu');
+      play(40);
+      const cub: Point = [3047, 960];
+      map.zoom(3, atNow(cub), false);
+      play(2);
+      map.press(atNow(cub), true);
+      play(50);
+    };
+    approach();
+    const waiting = moment?.awake.fox;
+    map.pan(12, 0);
+    play(5);
+    expect(moment?.awake.fox).toBe(waiting);
+    map.visit('guanghan');
+    play(40);
+    expect(moment?.awake.fox).toBeUndefined();
+    approach();
+    expect(moment?.awake.fox).toBeGreaterThan(0);
+    expect(moment?.awake.fox).toBe(waiting);
   });
 
   it('takes three clicks on the monk, shows the desert and returns without zooming on the second or changing the choice', () => {

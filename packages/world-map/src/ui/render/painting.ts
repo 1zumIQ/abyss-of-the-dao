@@ -1,12 +1,13 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { WANDERER } from '@daoyuan/world-map/atlas';
 import type { Land } from '../art/deer';
-import { EFFECTS_PICTURE, SEA_PICTURE, unhidden, WANDERER_PICTURE, type Picture } from '../art/index';
-import { TILE_OVERLAP, TILE_PIXELS } from '../art/scroll';
-import { around, holds } from '../art/ground';
+import { EFFECTS_PICTURE, SEA_PICTURE, tileAt, unhidden, WANDERER_PICTURE, type Picture } from '../art/index';
+import { FINEST_LEVEL, TILE_OVERLAP, TILE_PIXELS } from '../art/scroll';
+import { around, holds, overlap } from '../art/ground';
 import { WANDERER_SIZE, wandererAt, wandererWidth } from '../art/sites';
 import type { WonderId } from '../art/wonders';
 import { LAYERS } from '../life/atmosphere';
+import { RIDGE, visibleSand } from '../life/dunes';
 import { sweptAt } from '../life/monk';
 import { strikesAt } from '../life/storm';
 import { smooth } from '../math';
@@ -18,20 +19,24 @@ import { createEased, EASE } from './eased';
 import type { Pace } from './films';
 import type { Lettering } from './lettering';
 import { createLivingLayers } from './living-layers';
-import { latest, lookAt, rectangleOf, touches, type Frame, type Look, type Moment, type Size, type View } from './look';
+import { areaOf, latest, lookAt, rectangleOf, touches, type Frame, type Look, type Moment, type Size, type View } from './look';
 import { createMarket } from './market';
 import { QUAD, WHOLE } from './meshes';
 import { noise } from './noise';
+import { createPeaches } from './peaches';
 import { createPictures, paintOpacity } from './pictures';
 import { createPractice } from './practice';
 import { createRecorder, type Draw } from './recorder';
 import { beaconsIn, boatsIn, flashesIn, placesIn } from './scene-lights';
 import { createSigns } from './signs';
 import { createSpotlight } from './spotlight';
+import { createWedding } from './wedding';
 import { createWonders } from './wonders';
 
 /** The pictures every view needs. */
 const ALWAYS: readonly Picture[] = [EFFECTS_PICTURE, SEA_PICTURE];
+/** The white star in the galaxy of 无垠沙海镜像. The same tile goes on under the near bank even when the pit is out of view. */
+const GALAXY = [-1520.95, -183.3] as const;
 /** How much shows of the maps and the outlines of a window so many milliseconds after they came. */
 const cameIn = (milliseconds: number) => smooth(milliseconds / 900);
 /** Steps a second in which pictures go to the graphics card once the map shows, and all else is prepared that a frame has no time to make. */
@@ -62,6 +67,8 @@ export type Painting = Readonly<{
   letter(lettering: Lettering): void;
   /** Whether a wonder can wake here. */
   able(id: WonderId): boolean;
+  /** The moving chair in the last frame, if the map is alive. */
+  onChair?: ReturnType<typeof createWedding>['onChair'];
   /** Whether time goes on for one that is awake, by what the last frame took. */
   pace(id: WonderId): Pace;
   /** Paints one frame. Reports whether there is anything to show yet. */
@@ -90,7 +97,9 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   const spotlight = createSpotlight(device, quad, surroundings, still);
   const living = createLivingLayers(device, surroundings, LAYERS, still, pictures.show);
   const practice = still ? undefined : createPractice(device, surroundings);
+  const peaches = still ? undefined : createPeaches(device, quad, surroundings);
   const market = createMarket(device, pictures.show, still);
+  const wedding = still ? undefined : createWedding(device, pictures.show);
   const wonders = createWonders(device, life, { quad, rectangle, surroundings, blank, show: pictures.show }, pictures, still);
   const signs = createSigns(device, quad, still);
   const preparations = (function* prepare() {
@@ -221,7 +230,8 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       record = recorders();
     },
     letter: signs.letter,
-    able: wonders.able,
+    able: (id) => wonders.able(id) && (id !== 'tenth' || wonders.tenth.open),
+    onChair: wedding?.onChair,
     pace: wonders.pace,
     prepare(view, on) {
       const ahead = lookAt(view, on);
@@ -240,9 +250,15 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       // A prepared picture is asked for once; after that it stays only as long as others do.
       if (prepared.length) prepared = prepared.filter((picture) => !pictures.answered(picture));
       const wanderer = wandererIn(frame);
+      const sand = !still && !moment.passing && overlap(look.ground, RIDGE) ? visibleSand(look.scale) : 0;
+      if (sand) device.ready('dunes');
+      const sky = sand && moment.dunes ? tileAt(land, FINEST_LEVEL, ...GALAXY) : undefined;
       wanted.length = 0;
       wanted.push(...wonders.needs(frame), ...ALWAYS, ...tiles);
       market.ask(frame, wanted);
+      if (sky) wanted.push(sky);
+      const procession = wedding?.ask(frame);
+      if (procession) wanted.push(procession);
       // What moves in a view that a flight only passes would be gone before it has come in.
       if (!moment.passing) wanted.push(...wonders.asleep(look), ...windows, ...fronts, ...contents.sheets, ...living.pictures(look));
       if (wanderer) wanted.push(wanderer.picture);
@@ -272,13 +288,24 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
         pass('mist', { moves: (draw) => { draw({ pipeline: 'haze', mesh: whole, numbers: {}, textures: seen }); } });
         pass('canvas', { moves: (draw) => {
           const strikes = still ? [] : strikesAt(clock);
+          if (!still) wonders.tenth.lightning(frame, strikes);
           const sweep = sweptAt(frame.awake.monk);
           draw({ pipeline: 'scene', mesh: whole, numbers: { ...litBy(frame.look), ...flashesIn(frame.look, strikes), ...wonders.moves(frame), sweep, rush: still ? 0 : rushing(frame) }, textures: seen });
           // What shines by itself does so in the light as well, and is not made to shine brighter.
           spotlight.paint(draw, frame);
           living.paint(draw, frame, strikes);
+          if (sky && moment.dunes) {
+            const stars = pictures.show(sky, now);
+            const { west, north, units } = sky;
+            if (stars) draw({
+              pipeline: 'dunes', mesh: quad, textures: { ...surroundings, picture: stars.texture },
+              numbers: { area: areaOf(frame.look, RIDGE), amount: sand, banks: moment.dunes, sky: [(GALAXY[0] - west) / units, (north - GALAXY[1]) / units, 1 / units] },
+            });
+          }
           practice?.(draw, frame, laid);
+          peaches?.(draw, frame);
           market.paint(draw, frame);
+          wedding?.paint(draw, frame);
           wonders.paint(draw, frame);
           if (wanderer) paintWanderer(draw, frame, wanderer);
           living.weather(draw, frame, wonders.headwind, sweep);

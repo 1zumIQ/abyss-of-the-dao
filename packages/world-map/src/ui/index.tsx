@@ -162,11 +162,12 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
     const { mark, land } = (target as Element).closest<HTMLElement>('[data-mark], [data-land]')?.dataset ?? {};
     return mark ?? land ?? null;
   };
-  /** A finger can cover the hollow while held down, but only a free mouse points at names. */
-  const follow = ({ clientX, clientY, pointerType, buttons, currentTarget }: PointerEvent) => {
+  /** A hand dragging the map can stir the sand. Only a free pointer points at names. */
+  const follow = ({ clientX, clientY, pointerType, buttons, currentTarget, isPrimary }: PointerEvent) => {
     finger.current = pointerType === 'touch';
-    const here = finger.current ? buttons !== 0 : buttons === 0;
-    scene.current?.hover(here ? pointOn(currentTarget, clientX, clientY) : null, finger.current);
+    const held = buttons === 1 && isPrimary;
+    const here = held || (!finger.current && buttons === 0);
+    scene.current?.hover(here ? pointOn(currentTarget, clientX, clientY) : null, held || finger.current);
   };
   const click = (event: MouseEvent) => {
     const id = namedBy(event.target);
@@ -179,7 +180,7 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
   return (
     <>
       <div ref={stage} className="c-world-map__stage" role="group" tabIndex={0} aria-label={t('mapHelp')}
-        onPointerDown={(event) => { if (event.pointerType === 'touch') follow(event); }}
+        onPointerDown={follow}
         onPointerMove={follow}
         onPointerUp={follow}
         onPointerCancel={() => { scene.current?.hover(null); }}

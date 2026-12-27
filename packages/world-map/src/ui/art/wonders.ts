@@ -2,10 +2,15 @@ import { ALCHEMY } from './alchemy';
 import { CITY } from './city';
 import { DEER } from './deer';
 import { DRAGON } from './dragon';
+import { FOX } from './fox';
 import type { Outline } from './ground';
 import { KUN } from './kun';
 import { MONK } from './monk';
 import { MOONS } from './moons';
+import { RABBIT } from './rabbit';
+import { SHED } from './shed';
+import { SUNSET } from './sunset';
+import { TENTH } from './tenth';
 import { VEINS } from './veins';
 import { WEB } from './web';
 
@@ -22,10 +27,11 @@ export type Wonder = Outline & Readonly<{
   meantFrom?: number;
 }>;
 
-/** Each has a module of its own name in `art`, `life` and `render`, and its shaders and the programs that make its art are found under that as well. */
+/** Each has a module of its own name in `art`, `life` and `render`, and a folder in `tooling` for its art. */
 export const WONDERS = {
   veins: VEINS, city: CITY, monk: MONK, dragon: DRAGON, kun: KUN, deer: DEER,
   alchemy: ALCHEMY, web: WEB, moons: MOONS,
+  tenth: TENTH, sunset: SUNSET, fox: FOX, rabbit: RABBIT, shed: SHED,
 } as const satisfies Readonly<Record<string, Wonder>>;
 export type WonderId = keyof typeof WONDERS;
 export const WONDER_IDS = Object.keys(WONDERS) as readonly WonderId[];

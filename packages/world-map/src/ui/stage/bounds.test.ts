@@ -42,6 +42,8 @@ describe('wonderAt', () => {
     ['the ribs of the dragon', -10, -3240, 'dragon', 'dragon'],
     ['the sag in the long western strand of the web', 3790, -1406, 'web', 'web'],
     ['the eye of the Kun offshore', 2213, 3983, 'kun', 'kun'],
+    ['the sun inside the glacier', -1632, 3085, 'sunset', 'sunset'],
+    ['the water reflecting the sun', -1632, 3024, null, null],
     ['the forest far from all', 3000, 0, null, null],
   ])('finds %s where the land lies so', (_, east, north, untouched, changed) => {
     expect((['untouched', 'changed'] as const).map((land) => wonderAt([east, north], NEAR, null, land))).toEqual([untouched, changed]);
