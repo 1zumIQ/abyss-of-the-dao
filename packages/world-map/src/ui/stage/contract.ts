@@ -22,8 +22,8 @@ export type Orders = Readonly<{
   /** Stays where the view is, on no location. */
   release(): void;
   ascend(): void;
-  /** Follows a hand, and glides on at the speed at which it lets go. */
-  pan(x: number, y: number): void;
+  /** Only a single pointer drags. Pinch centres and keys also pan. */
+  pan(x: number, y: number, drag?: 'start' | 'move'): void;
   glide(x: number, y: number): void;
   /** Zooms about a point, or about the middle: at once for a pinch, eased for a wheel or a button. */
   zoom(factor: number, about?: Point, eased?: boolean): void;

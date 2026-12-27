@@ -5,9 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDecoders, filmed } from '../../../testing/films';
 import type { Picture } from '../art/index';
 import {
-  ALCHEMY_PICTURES, BARGAIN_PICTURES, BOTTLE_PICTURES, CITY_PICTURES, DEER_PICTURES, DRAGON_PICTURES, FALLS_ROCK,
-  FOX_PICTURES, HUNDRED_PICTURE, KUN_PICTURES, MONK_PICTURES, RABBIT_PICTURE, SHED_PICTURES, SUNSET_PICTURES,
-  TENTH_PICTURES, VEIN_PICTURES, WEB_PICTURES,
+  ALCHEMY_PICTURES, APE_PICTURES, BARGAIN_PICTURES, BOTTLE_PICTURES, CITY_PICTURES, DEER_PICTURES, DESK_PICTURES,
+  DRAGON_PICTURES, FALLS_ROCK, FEATHER_PICTURES, FOX_PICTURES, HUNDRED_PICTURE, KUN_PICTURES, MONK_PICTURES,
+  RABBIT_PICTURE, SHED_PICTURES, SUNSET_PICTURES, TENTH_PICTURES, VEIN_PICTURES, WEB_PICTURES,
 } from '../art/pictures';
 import { WONDER_IDS, type WonderId } from '../art/wonders';
 import { CITY_TIME } from '../life/city';
@@ -30,7 +30,8 @@ const AT: Readonly<Record<WonderId | 'nothing', readonly [...spot: Point, scale:
   monk: [-1855, -410, 4], dragon: [0, -3200, 1], kun: [2400, 4000, 1], deer: [4720, 1420, 0.4],
   alchemy: [139, -1034, 5], web: [4040, -1390, 1], moons: [-462, -690, 5], sunset: [-1632, 3085, 1],
   fox: [3046, 959, 5], rabbit: [74, 3102, 5], shed: [2989, 1335, 6], falls: [-931, -390, 6],
-  hundred: [4, 3386, 6], bottle: [5641, -115, 6], nothing: [1900, -900, 1],
+  hundred: [4, 3386, 6], bottle: [5641, -115, 6], feather: [816, 10_783, 6], ape: [1778, 1155, 6],
+  desk: [6470, -3075, 1], nothing: [1900, -900, 1],
 };
 
 describe('the wonders', () => {
@@ -81,8 +82,10 @@ describe('the wonders', () => {
       ['the tenth storey without its occupant', 'tenth', TENTH_PICTURES.room, false],
       ['the traders without the chase', 'bargain', BARGAIN_PICTURES.stall, true],
       ['the frozen sun', 'sunset', SUNSET_PICTURES.ice, true],
+      ['the young ape without the hand', 'ape', APE_PICTURES.cub, true],
       ['the cub under the pine', 'fox', FOX_PICTURES.cub, true],
       ['the skin on the bank', 'shed', SHED_PICTURES.bank, true],
+      ['the desk without the hand', 'desk', DESK_PICTURES.table, true],
     ] as const)('load %s and nothing else, only where that lies', (_, id, { key }, still) => {
       const wonders = begin();
       expect(keysOf(...wonders.asleep(over(id).look))).toEqual([key]);
@@ -101,6 +104,13 @@ describe('the wonders', () => {
     it('need no glimmer while both passes are out of sight', () => {
       const look = lookAt({ east: 407, north: -322, scale: 8 }, { width: 1200, height: 800, ratio: 1 });
       expect(begin().asleep(look)).toEqual([]);
+    });
+
+    it('leave the writing table out of a wide opening view, then show it without the hand', () => {
+      const wonders = begin();
+      const near = (scale: number) => keysOf(...wonders.asleep(over('desk', { scale }).look));
+      expect(near(.15)).not.toContain(DESK_PICTURES.table.key);
+      expect(near(.24)).toEqual([DESK_PICTURES.table.key]);
     });
 
     it('pass over the monk from afar and load the finer stone only on the last approach', () => {
@@ -137,8 +147,11 @@ describe('the wonders', () => {
     ['fox', [], [FOX_PICTURES.action, FOX_PICTURES.terrace]],
     ['shed', [], Object.values(SHED_PICTURES)],
     ['falls', [], [FALLS_ROCK]],
+    ['feather', [], Object.values(FEATHER_PICTURES)],
     ['hundred', [], [HUNDRED_PICTURE]],
+    ['ape', [], Object.values(APE_PICTURES)],
     ['bottle', [], [BOTTLE_PICTURES.glass, BOTTLE_PICTURES.close, BOTTLE_PICTURES.answer]],
+    ['desk', [], Object.values(DESK_PICTURES)],
   ] as const)('load what the %s wakes with only for a reader who stays over it', (id, first, all) => {
     const wonders = begin();
     const asked = (now: number, near = true) => keysOf(...wonders.needs(over(id, { now, near })));
@@ -167,6 +180,27 @@ describe('the wonders', () => {
   });
 
   describe('once one is awake', () => {
+    it('holds the ink and its island on a press and leaves the water clear until the next dip', () => {
+      const wonders = begin();
+      const look = lookAt({ east: 5850, north: -2700, scale: .52 }, { width: 1440, height: 900, ratio: 1 });
+      held.add(DESK_PICTURES.table.key);
+      const painted = (clock: number, since?: number) => {
+        const frame = { ...over('desk', { now: clock * 1000, since }), look, clock };
+        wonders.needs(frame);
+        const draw = vi.fn<Draw>();
+        wonders.paint(draw, frame);
+        return draw.mock.calls.map(([call]) => call.pipeline);
+      };
+      const dip = painted(3, 0);
+      expect(dip).toContain('inkIsland');
+      // The map clock passes another tide while the sleeve is loading. The brush stays where it was tapped.
+      expect(painted(6, 0)).toEqual(dip);
+      held.add(DESK_PICTURES.hand.key);
+      expect(painted(22.5, 16.5)).not.toContain('inkIsland');
+      expect(painted(22.7)).toEqual(['desk']);
+      expect(painted(25.5)).toContain('inkIsland');
+    });
+
     it('keeps the ice and sun visible on the first frame of a tap without a hover', () => {
       const wonders = begin();
       const frame = over('sunset', { since: .01, now: 10 });
@@ -225,6 +259,7 @@ describe('the wonders', () => {
     it.each([
       ['veins', 0, [VEIN_PICTURES.light, VEIN_PICTURES.stone]], ['city', CITY_TIME.first, [CITY_PICTURES.time, CITY_PICTURES.city]],
       ['alchemy', 0, [ALCHEMY_PICTURES.close, ALCHEMY_PICTURES.action]],
+      ['ape', 0, [APE_PICTURES.hand, APE_PICTURES.cub]],
       ['fox', 0, [FOX_PICTURES.action, FOX_PICTURES.terrace]],
       ['web', WEB_TIME.part, [WEB_PICTURES.leg]],
       ['dragon', WAKING.runs[0], [DRAGON_PICTURES.eye, DRAGON_PICTURES.embers, DRAGON_PICTURES.flames]],

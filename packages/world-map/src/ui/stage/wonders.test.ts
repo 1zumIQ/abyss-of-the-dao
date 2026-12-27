@@ -378,8 +378,10 @@ describe('a wonder', () => {
 
   it.each([
     ['alchemy', 'xinglingu', [139, -1035]],
+    ['ape', 'wanyao', [1778, 1155]],
     ['shed', 'biyu', [2988, 1334]],
     ['falls', 'kunlun', [-933, -387]],
+    ['feather', 'xuanming', [816.5, 10_782.6]],
   ] as const)('lets a tap on %s keep the selected place and its view', (id, place, spot) => {
     const { map, atNow } = begin({ width: 390, height: 844 });
     map.heed({ people: new Map([[place, 1]]), chosen: new Set([place]) });

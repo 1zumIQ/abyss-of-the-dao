@@ -1,8 +1,10 @@
 import { ALCHEMY } from './alchemy';
+import { APE } from './ape';
 import { BARGAIN, STREET_SCALE } from './bargain';
 import { BOTTLE } from './bottle';
 import { CITY, CITY_SHEET } from './city';
 import { LANDS, LANDS_SIZE, STANDING_SCALE, STANDS_ON } from './deer';
+import { DESK } from './desk';
 import { DRAGON, EMBERS_SHEET, FIRES, GLOW_WIDTH, sheetOf } from './dragon';
 import { FILMS, type FilmId } from './films';
 import { FOX } from './fox';
@@ -25,7 +27,21 @@ export type Sized = Picture & Readonly<{ width: number; units: number }>;
 const across = (name: string, keeping: Keeping, width: number, units: number): Sized => ({ ...pictureOf(name, keeping), width, units });
 const wideOf = ([west, , east]: readonly number[]) => east - west;
 
+const { grid: [acrossCub], size: [cubWidth], pixels: [cubPixels] } = APE.cub;
+export const APE_PICTURES = {
+  cub: across('ape', 'exact', acrossCub * cubPixels, acrossCub * cubWidth / APE.scale), hand: pictureOf('ape-hand', 'exact'),
+} as const;
+
 export const FALLS_ROCK = pictureOf('falls', 'exact', 'webp');
+export const FEATHER_PICTURES = {
+  bend: pictureOf('feather-bend', 'packed'), abyss: pictureOf('feather-abyss', 'packed'), sage: pictureOf('feather-sage', 'exact'),
+} as const;
+
+const fingers = DESK.hand.width * DESK.hand.columns;
+export const DESK_PICTURES = {
+  table: across('desk', 'exact', DESK.width, DESK.width * DESK.pineWidth / DESK.sheet.pine[2]),
+  hand: across('desk-hand', 'exact', fingers * DESK.hand.density, fingers / DESK.scale),
+} as const;
 export const BOTTLE_PICTURES = {
   house: across('bottle-house', 'exact', BOTTLE.resting, wideOf(BOTTLE.shore)), close: pictureOf('bottle-close', 'exact'),
   glass: across('bottle-glass', 'exact', BOTTLE.glass.width / 2, BOTTLE.glass.width / BOTTLE.glass.scale),
@@ -70,6 +86,7 @@ export const MARKET_PICTURES = {
 
 const procession = WEDDING_SHEET.cell * WEDDING_SHEET.steps;
 export const WEDDING_PICTURE = across('wedding', 'exact', procession, procession / BRIDGE_SCALE);
+export const PEAK_PICTURE = pictureOf('peak', 'exact');
 
 /** The light in the eyes and in the bones of the dragon, and the fires that were worked out for both. */
 export const DRAGON_PICTURES = {

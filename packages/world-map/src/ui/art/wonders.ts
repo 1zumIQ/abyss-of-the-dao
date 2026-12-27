@@ -1,10 +1,13 @@
 import { ALCHEMY } from './alchemy';
+import { APE } from './ape';
 import { BARGAIN } from './bargain';
 import { BOTTLE } from './bottle';
 import { CITY } from './city';
 import { DEER } from './deer';
+import { DESK } from './desk';
 import { DRAGON } from './dragon';
 import { FALLS } from './falls';
+import { FEATHER } from './feather';
 import { FOX } from './fox';
 import type { Outline } from './ground';
 import { HUNDRED } from './hundred';
@@ -37,6 +40,7 @@ export const WONDERS = {
   alchemy: ALCHEMY, web: WEB, moons: MOONS,
   tenth: TENTH, sunset: SUNSET, fox: FOX, rabbit: RABBIT, shed: SHED,
   falls: FALLS, hundred: HUNDRED, bargain: BARGAIN, bottle: BOTTLE,
+  feather: FEATHER, ape: APE, desk: DESK,
 } as const satisfies Readonly<Record<string, Wonder>>;
 export type WonderId = keyof typeof WONDERS;
 export const WONDER_IDS = Object.keys(WONDERS) as readonly WonderId[];

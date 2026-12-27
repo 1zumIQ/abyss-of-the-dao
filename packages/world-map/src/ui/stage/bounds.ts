@@ -42,6 +42,8 @@ export function paintedAt([east, north]: Point, seconds: number, scale: number):
 const MEANT_FROM = 110;
 /** Extra CSS pixels at each edge of a small target on a touch screen. */
 export const FINGER_ROOM = 7;
+/** At its first useful zoom a target up to this many CSS pixels wide fits under a fingertip. */
+const FINGERTIP = 24;
 
 /** A tap, or the first reflection entered between two pointer samples. Staying on a moon never starts another ripple. */
 export function brushedMoon(count: number, scale: number, to: Point, from?: Point, finger = false): number {
@@ -63,7 +65,6 @@ export function brushedMoon(count: number, scale: number, to: Point, from?: Poin
   return hit;
 }
 
-const SMALL_TARGETS = new Set<WonderId>(['tenth', 'rabbit', 'fox', 'falls', 'hundred', 'bottle']);
 const OUTLINES = WONDER_IDS.map((id) => {
   const { place, changed, meantFrom = MEANT_FROM, ...untouched }: Wonder = WONDERS[id];
   return { id, place, meantFrom, untouched, changed: changed ?? untouched };
@@ -73,7 +74,7 @@ export const wonderAt = (spot: Point, scale: number, place: string | null, land:
   const { bounds: [west, , east] } = wonder[land];
   if ((place !== null && wonder.place !== place) || (east - west) * scale < wonder.meantFrom) return false;
   // A fingertip can hide the entire window or figure.
-  if (finger && SMALL_TARGETS.has(wonder.id)) return depthIn(wonder[land].line, spot) * scale > -FINGER_ROOM;
+  if (finger && wonder.meantFrom <= FINGERTIP) return depthIn(wonder[land].line, spot) * scale > -FINGER_ROOM;
   return inside(wonder[land], spot);
 })?.id ?? null;
 

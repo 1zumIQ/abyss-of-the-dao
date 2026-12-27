@@ -74,6 +74,8 @@ export const ROWS = {
   stroke: [4, 3],
   /** Ends of one brush stroke, radii, bend and softness, then colour and opacity. */
   brush: [4, 4, 4],
+  /** The spine of a fox tail, then width, light, grain and how far it has dispersed. */
+  tail: [4, 3, 3],
   /** Position of a corner in the fall, its paint on the cutout sheet and either stone lighting or a twist of silk. */
   shard: [4, 2],
   /** The three corners of a fold, its paper colour and the side carrying the seal. */
@@ -132,7 +134,7 @@ export const FRAME = {
 type TextureName =
   | PlaneName
   /** What a pipeline draws, and the maps of the window it was painted in or what else is known of it. */
-  | 'picture' | 'home' | 'curtain'
+  | 'picture' | 'home' | 'curtain' | 'hand'
   /** Four fields of soft noise that repeat, one per channel. */
   | 'grainMap'
   /** Where water, fire and mist may move, as far as it can be told from afar, and how far the coast is. */
@@ -275,17 +277,37 @@ const ON_DEMAND = {
   dunes: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap', 'scene', 'front', 'picture'], numbers: { area: 4, sky: 3, amount: 1, banks: { rows: BANKS } } },
   practice: { ...BRUSH, numbers: { ...BRUSH.numbers, far: 1 } },
   woodcutter: { ...BRUSH, numbers: { ...BRUSH.numbers, behind: 1 } },
+  caravan: { ...BRUSH, numbers: { ...BRUSH.numbers, shade: 1 } },
   shard: { ...WITH_PICTURE, vertices: 'shard', numbers: { origin: 2, amount: 1 } },
   gilt: BRUSH,
   rift: { ...LIVING, vertices: 'corner', numbers: { area: 4, crossing: 1, amount: 1, high: 1 } },
   cranes: { ...BRUSH, numbers: { ...BRUSH.numbers, behind: 1, foot: 3, mist: 1 } },
+  ferry: { ...BRUSH, numbers: { ...BRUSH.numbers, waterline: 3, reflected: 1, mist: 1 } },
+  riverMist: { ...LIVING, vertices: 'corner', numbers: { area: 4, amount: 1 } },
   fishing: { ...BRUSH, numbers: { ...BRUSH.numbers, water: 1 } },
+  skiff: { ...BRUSH, numbers: { ...BRUSH.numbers, keel: 3, cut: 1 } },
   peaches: BRUSH,
+  tails: { ...LIVING, vertices: 'corner', instances: 'tail', numbers: BRUSH.numbers },
+  /** Foot of the red peak, the two poses and the single light they exchange. */
+  ape: {
+    ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'hand', 'grainMap', 'scene'],
+    numbers: { ...PICTURE.numbers, origin: 2, cub: 3, grip: 4, star: 4, mist: 1, light: 1, since: 1 },
+  },
   bottle: { ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'grainMap'], numbers: { ...PICTURE.numbers, glass: 3, cork: 4, gaze: 1 } },
+  desk: {
+    ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'home', 'grainMap'],
+    numbers: { ...PICTURE.numbers, pen: 4, palm: 4, well: 2, ink: 4, roll: 1, wet: 1, binding: 1, gaze: 1 },
+  },
+  inkIsland: { ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'grainMap', 'regions'], numbers: { ...PICTURE.numbers, wet: 1, ring: 1, rush: 1 } },
   paperCrane: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'paper', textures: ['grainMap'], numbers: { origin: 2, opacity: 1, lamp: 1 } },
   strokes: { ...BRUSH, textures: ['grainMap'], numbers: { origin: 2 } },
   peachMist: { ...LIVING, vertices: 'corner', numbers: { area: 4, since: 1, amount: 1 } },
   falls: { ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'grainMap', 'front'], numbers: { ...PICTURE.numbers, origin: 2, since: 1, gaze: 1 } },
+  /** The heel, length and angle of a quill over a single bend. The steps and the hand lie at different depths. */
+  feather: {
+    ...PICTURE, on: 'canvas', blend: 'over', textures: ['grainMap', 'home', 'picture', 'curtain'],
+    numbers: { ...PICTURE.numbers, origin: 2, since: 1, gaze: 1, close: 1, quill: 4, grip: 1, roll: 1, visible: 1, depth: 1, descent: 4 },
+  },
   spindrift: { ...BRUSH, textures: ['grainMap', 'front'], numbers: { origin: 2 } },
   ghosts: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'ghost', textures: ['picture', 'grainMap', 'motion'], numbers: { opacity: 1 } },
   footprints: { ...LIVING, vertices: 'corner', instances: 'footprint', numbers: { origin: 2, since: 1, amount: 1, beyond: 1, wind: 1 } },

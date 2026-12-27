@@ -199,7 +199,7 @@ function together(brush: Brush, { hands, scale, shown }: Traveller) {
 export function createPeaches(device: Pick<Device, 'mesh' | 'ready'>, quad: Mesh, textures: DrawCall<'peaches'>['textures']) {
   const [east, north] = BEND;
   const grove: Extent = [east - 31, north - 13, east + 24, north + 20];
-  const watch = watchPath(BEND, grove, REST, () => device.ready('peaches', 'peachMist'), ROUND);
+  const watch = watchPath(BEND, grove, REST, () => device.ready('peaches', 'peachMist'), { every: ROUND });
   let brush: Brush | undefined;
   let petals: ReturnType<typeof shakenLoose> | undefined;
 

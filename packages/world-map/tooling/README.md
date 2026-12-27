@@ -9,6 +9,7 @@ alone**.
 | [`map`](map/README.md) | the painting itself, cut into tiles, and the maps of what moves in it |
 | [`market`](market/README.md) | the canopy, the hollow and its motion window, the four lamps and the traders on the steps |
 | [`wedding`](wedding/README.md) | the wedding chair, the travellers and the stone in front of them outside 神都洛阳 |
+| [`peak`](peak/README.md) | the pine peak east of 蜀山, the valley behind it, its feet and the mist they stir |
 | [`veins`](veins/README.md) | the light in the nine dragon veins of 神都洛阳, and the rock that shows them |
 | [`city`](city/README.md) | the buried city, as it lies there and as it was |
 | [`monk`](monk/README.md) | the monk sweeping below 大雷音寺 and a closer view of the paving |
@@ -27,6 +28,9 @@ alone**.
 | [`falls`](falls/README.md) | the wet cliff and the quiet pool under one of Kunlun's jade falls |
 | [`hundred`](hundred/README.md) | the room that six stars draw above 星辰塔, its lamp and the night behind it |
 | [`bottle`](bottle/README.md) | the drift bottle, cottage, white blossoms and lamplight off 蓬莱仙岛 |
+| [`feather`](feather/README.md) | the bend of the weak water at 玄冥仙域, the drowned palace and the hand that catches the feather |
+| [`ape`](ape/README.md) | the young ape, the hand behind the ridge and the light on the ore in 万妖山脉 |
+| [`desk`](desk/README.md) | the painting table beyond the wall, the ink island and the hand that rolls up 玄天界 |
 | `kit` | what they share |
 | `originals` | the accepted paintings, their guides, hand drawings and the map sheets used by other programs |
 
@@ -35,8 +39,14 @@ Some scenes are drawn as the map runs. They need no separate picture to fetch or
 - On 蜀山, change the pupil's [poses and flight](../src/ui/life/practice.ts) or the [brushwork](../src/ui/render/practice.ts).
 - At 庚金剑冢 the [original strokes](../src/ui/render/woodcutter.ts) share that brush. The [path, poses and sword](../src/ui/life/woodcutter.ts)
   and [foreground edges](../src/ui/render/shaders/woodcutter.ts) are measured east and north from the ford at (-1496, -40.5).
+- South of the buried city in 西漠, the [original brush strokes](../src/ui/render/skiff.ts) draw the reed shelter, boatman,
+  paddle and two cuts in the sand. The [course and stroke](../src/ui/life/skiff.ts) and [foreground ridges](../src/ui/render/shaders/skiff.ts)
+  were traced on a 1232 by 720 view at `-2340,-1185,2.176` with the notch at (-2340, -1220) as origin.
 - On 北冥雪原, change the [steps on the slope and in the air](../src/ui/life/footprints.ts) or the
   [snow under each sole](../src/ui/render/shaders/footprints.ts).
+- North of 青丘国, the [nine curves and the banks of the mist](../src/ui/life/tails.ts) are measured east and north
+  from the flowering ridge at (2993, 1156). The [brush](../src/ui/render/shaders/tails.ts) draws the rose undercoat,
+  pale tips and escaping wisps of all ten tails. These are the originals.
 - In 无垠沙海镜像 the [traced crests and stroke](../src/ui/life/dunes.ts) shape the opening. The
   [falling sand](../src/ui/render/shaders/dunes.ts) frames the original galaxy, aligned on its white star
   in [the painter](../src/ui/render/painting.ts).
@@ -52,8 +62,15 @@ Some scenes are drawn as the map runs. They need no separate picture to fetch or
 - South-west of 建康 the [two rods and their catches](../src/ui/life/fishing.ts) move from the stone under the willow.
   The [drawings](../src/ui/render/fishing.ts) use the brush of the sword lesson. Only the [willow and waterline](../src/ui/render/shaders/fishing.ts)
   need a shader of their own.
+- North of 庚金剑冢 the [guide, camels and loads](../src/ui/render/caravan.ts) are drawn in strokes, using the
+  [city camel](city/travellers.py) as a study. The [road and rocks](../src/ui/art/caravan.ts) were traced on a
+  1920 by 1008 view at `-1584,105,16`. The [two walks](../src/ui/life/caravan.ts) use the same poses.
+  The [shadow](../src/ui/render/shaders/caravan.ts) takes its colour from the sand under each stroke.
 
 The walkers on 黄泉冥河引 have a [sheet drawn with the other maps](map/maps/README.md).
+Across from them, the [boat and the travellers](../src/ui/render/ferry.ts) and
+the [queue and the crossing](../src/ui/life/ferry.ts) use map units east and north of the black point at `-315,-2168`.
+The [water and fog](../src/ui/render/shaders/ferry.ts) share the grain of the map.
 
 There are three kinds of files, and each has one place:
 
@@ -105,10 +122,26 @@ browser works them out on the graphics card through Metal (`kit/browser.ts`), an
   pnpm exec tsx ../testing/stage/stage.ts film map 0 18 1280x720x1 at=-332,-2145,16.5
   ```
 
+  At `ferry` the pointer approaches the lantern at five seconds and taps at six. The wider view keeps
+  the red scarf across the bend in sight too. Use `map` in that view to leave the boat waiting.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film ferry 0 25 1032x664x1
+  pnpm exec tsx ../testing/stage/stage.ts look ferry 5.79 9.3 11.5 14 19 1584x990x1 at=-327,-2159.5,15.4
+  ```
+
   At `dunes` the hand passes over the buried star one second in, from the pavilion towards the rocks.
 
   ```bash
   pnpm exec tsx ../testing/stage/stage.ts film dunes 0 5 1920x1080x1 at=-1561,-223,12
+  ```
+
+  At `tails` the hand crosses the pink mist from the west at 4.5 seconds, then from the east at 11 seconds when
+  the nine have gone. Use `map` to watch the hollow undisturbed.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film tails 0 14 1600x960x1
+  pnpm exec tsx ../testing/stage/stage.ts look map 0 5.6 1600x960x1 at=2993,1177,10.9
   ```
 
   This follows the walk at 桃花宗 from the first pause until both travellers disappear behind the tree.
@@ -121,6 +154,14 @@ browser works them out on the graphics card through Metal (`kit/browser.ts`), an
 
   ```bash
   pnpm exec tsx ../testing/stage/stage.ts film map 0 33 1440x900x1 at=-1500,-20,15
+  ```
+
+  At `skiff` the hand approaches from the north as the boat passes the notch, about eleven seconds in.
+  The second view follows an undisturbed crossing and the start of the next one.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film skiff 0 21 704x396x1
+  pnpm exec tsx ../testing/stage/stage.ts film map 0 33 704x396x1 at=-2340,-1204,2.176
   ```
 
   At 五行碎层 keep the waterfall and the gate in view for two falls.
@@ -145,6 +186,13 @@ browser works them out on the graphics card through Metal (`kit/browser.ts`), an
   pnpm exec tsx ../testing/stage/stage.ts look map 0 768x432x1 at=114.02,-864.65,17.4
   ```
 
+  At `caravan` the hand taps the first pack camel's shadow at 5.1 seconds. Use `map` to let the two lines pass.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film caravan 0 17.6 1120x630x1
+  pnpm exec tsx ../testing/stage/stage.ts look map 0 5 10 1920x1008x1 at=-1584,105,16
+  ```
+
 ## The kit
 
 | File | Holds |
@@ -157,6 +205,7 @@ browser works them out on the graphics card through Metal (`kit/browser.ts`), an
 | `joining.py` | how a painted window is laid over the land and joined to it, so that nobody sees where |
 | `pictures.py` | how pictures are read and kept, and what is done to them everywhere: how bright they look, how a mask grows, how paint goes on into a hole |
 | `films.py` | packs the sheets of a film into the files that the map plays, and compares these with what was packed |
+| `brush.ts` | the brush used for the rabbit and the two apes, with one enlarged cell to draw on |
 | `browser.ts`, `gpu.ts` | a browser with a graphics card for the other programs, and what they do with that |
 | `paint.py`, `draw.ts` | has an image model paint what a `paintings.toml` describes, and draws the outlines that it is shown. **Every take costs money**, and is known by all that its painter was told and shown |
 | `fetch.sh` | fetches originals |

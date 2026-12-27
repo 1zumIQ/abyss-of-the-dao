@@ -7,6 +7,7 @@ import { atSpan } from '../art/cranes';
 import { EYES } from '../art/deer';
 import { HOLLOW } from '../art/market';
 import { REFLECTIONS } from '../art/moons';
+import { onPeak, PEAK_ROOT } from '../art/peak';
 import { CARP, HUNDRED_PICTURE, MARKET_PICTURES, TENTH_PICTURES } from '../art/pictures';
 import { RABBIT, RABBIT_SHEET } from '../art/rabbit';
 import { TENTH } from '../art/tenth';
@@ -16,7 +17,7 @@ import { BEND } from '../life/peaches';
 import { contentsOf, picturesIn } from '../render/contents';
 import type { Graphics } from '../render/device';
 import { lookAt, type Moment, type View } from '../render/look';
-import { lengthOf, PLACES, type Pipeline } from '../render/pipelines';
+import { lengthOf, PIPELINES, PLACES, type Pipeline } from '../render/pipelines';
 import type { Reports } from './contract';
 import { runMap } from './map';
 
@@ -60,10 +61,10 @@ describe('a map as a whole', () => {
   };
   const awake = () => last?.moment.awake ?? {};
   const painted = (name: Pipeline) => surroundings.painted?.passes.some(({ moves }) => moves.some(({ pipeline }) => pipeline === name));
-  /** Each light and each traveller that reached the graphics card is a square on the canvas. */
-  const market = () => surroundings.painted?.passes.flatMap(({ moves }) => moves).reduce((count, { pipeline, stream }) => (
-    pipeline === 'market' && stream ? count + stream.length / lengthOf('market') : count
+  const instances = (name: 'market' | 'tails') => surroundings.painted?.passes.flatMap(({ moves }) => moves).reduce((count, { pipeline, stream }) => (
+    pipeline === name && stream ? count + stream.length / lengthOf(PIPELINES[name].instances) : count
   ), 0);
+  const market = () => instances('market');
   /** The drawing of the rabbit followed by any ice flowers still aloft. */
   function gallery() {
     const { numbers, passes } = surroundings.painted!;
@@ -210,6 +211,29 @@ describe('a map as a whole', () => {
     expect(market()).toBeGreaterThan(4);
   });
 
+  it.each(['hover', 'tap'])('leaves only the wake after a %s near the skiff without moving the camera or clearing the choice', async (gesture) => {
+    const press = vi.fn();
+    const map = await begin(press);
+    const notch: Point = [-2340, -1210];
+    // Only the hull, boatman and paddle are cut by the surface. The tracks lie on top.
+    const cut = PLACES.skiff.places.find(({ name }) => name === 'cut')!.from;
+    const aboveSand = () => {
+      const { passes, numbers } = surroundings.painted!;
+      return passes.some(({ moves }) => moves.some((draw) => draw.pipeline === 'skiff' && numbers[draw.numbers + cut]));
+    };
+    map.zoom(24, at(notch), false);
+    await pass(11);
+    const view = last?.view;
+    expect(aboveSand()).toBe(true);
+    if (gesture === 'hover') map.hover(at(notch));
+    else map.press(at(notch), true);
+    await pass(6);
+    expect(aboveSand()).toBe(false);
+    expect(painted('skiff')).toBe(true);
+    expect(last?.view).toEqual(view);
+    expect(press).not.toHaveBeenCalled();
+  });
+
   it('opens the ridge even between two distant pointer samples, then buries the sky again', async () => {
     const map = await begin();
     map.visit('jingxiang');
@@ -251,6 +275,62 @@ describe('a map as a whole', () => {
       await pass(.1);
     }
     expect(painted('dunes')).toBe(false);
+  });
+
+  it('adds just one tail to the nine even on a fast crossing, then loses it without a pointer leave', async () => {
+    const map = await begin();
+    map.visit('qingqiu');
+    await pass(7.6);
+    expect(instances('tails')).toBe(9);
+    map.hover(at([2918, 1178]));
+    await pass(.05);
+    map.hover(at([3114, 1178]));
+    await pass(.1);
+    expect(instances('tails')).toBe(10);
+    await pass(1);
+    expect(instances('tails')).toBe(9);
+    await pass(5);
+    expect(painted('tails')).toBe(false);
+  });
+
+  it('trails the dragging finger through the mist while the ground stays under it', async () => {
+    const map = await begin();
+    map.visit('qingqiu');
+    await pass(4);
+    const mist: Point = [2991, 1174];
+    const [x, y] = at(mist);
+    map.hover([x, y], true);
+    await pass(.1);
+    expect(last?.moment.tenthTail).toBeUndefined();
+    map.pan(90, 0);
+    map.hover([x + 90, y], true);
+    await pass(.05);
+    const [root, , tip] = last!.moment.tenthTail!;
+    expect(at(mist)[0]).toBeCloseTo(x + 90);
+    expect(tip).toBeLessThan(root);
+    await pass(1);
+    expect(last?.moment.tenthTail).toBeUndefined();
+  });
+
+  it('waits for the ferry to dock and takes a single crossing without zooming or choosing a place', async () => {
+    const press = vi.fn();
+    const map = await begin(press);
+    const berth: Point = [-324.55, -2170.5];
+    map.visit('huangquan');
+    await pass(3);
+    map.zoom(4, at(berth), false);
+    await pass(3);
+    const view = last?.view;
+    // The boat is still rounding the bend. The same tap at the berth calls the shadows.
+    map.press(at([-329.6, -2167.2]), false);
+    await pass(3);
+    map.press(at(berth), true);
+    await pass(.3);
+    map.press(at(berth), false, 2);
+    await pass(.4);
+    expect(last?.moment.ferryTap).toBeCloseTo(.7);
+    expect(last?.view).toEqual(view);
+    expect(press).not.toHaveBeenCalled();
   });
 
   it('takes one catch on a dip of the float and keeps early and repeated taps out of the gallery', async () => {
@@ -319,6 +399,55 @@ describe('a map as a whole', () => {
     map.press(at(atSpan(x, y)), finger);
     await pass(.3);
     expect(last?.moment.craneTap).toBeCloseTo(.3);
+    expect(last?.view).toEqual(view);
+  });
+
+  it('carries the whole view with each drag while only the small peak lags, then steps home', async () => {
+    const map = await begin();
+    map.visit('shushan');
+    await pass(4);
+    const [x, y] = at(PEAK_ROOT);
+    map.pan(-50, 15, 'start');
+    map.pan(-50, 15, 'move');
+    await pass(.1);
+    expect(at(PEAK_ROOT)).toEqual([expect.closeTo(x - 100), expect.closeTo(y + 30)]);
+    expect(last?.moment.peak).toBeUndefined();
+    map.hover([360, 410], true);
+    map.pan(100, -30, 'start');
+    await pass(.65);
+    expect(last?.moment.peak?.stride).toBe(0);
+    map.hover(null, true);
+    await pass(.1);
+    expect(at(PEAK_ROOT)).toEqual([expect.closeTo(x), expect.closeTo(y)]);
+    const lag = last!.moment.peak!.x;
+    expect(lag).toBeLessThan(0);
+    await pass(.52);
+    expect(last?.moment.peak?.x).toBeGreaterThan(lag);
+    await pass(.8);
+    expect(last?.moment.peak).toBeUndefined();
+
+    // Bringing the peak into view mid-drag cannot revive a lag from a previous gesture.
+    map.pan(-x - 80, 0);
+    map.pan(20, 0, 'start');
+    map.pan(x + 60, 0, 'move');
+    await pass(.1);
+    expect(last?.moment.peak).toBeUndefined();
+  });
+
+  it('takes a tap on the displaced western flank without selecting Shushan or moving the camera', async () => {
+    const pressed = vi.fn();
+    const map = await begin(pressed);
+    map.visit('shushan');
+    await pass(4);
+    map.pan(-100, 0, 'start');
+    map.pan(100, 0, 'start');
+    await pass(.1);
+    const view = last?.view;
+    // In the still painting this point is mist, west of both pines.
+    map.press(at(onPeak(104, 390)), true);
+    await pass(1.4);
+    expect(last?.moment.peak?.cloud).toBeGreaterThan(0);
+    expect(pressed).not.toHaveBeenCalled();
     expect(last?.view).toEqual(view);
   });
 

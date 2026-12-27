@@ -38,9 +38,9 @@ export function listenToGestures(stage: HTMLElement, map: Pick<Orders, 'pan' | '
     if (fingers.size === 1) {
       if (!dragging && Math.hypot(to.x - from.x, to.y - from.y) < DRAG_FROM) return;
       if (!dragging) stage.setPointerCapture(event.pointerId);
-      dragging = true;
       fingers.set(event.pointerId, to);
-      map.pan(to.x - from.x, to.y - from.y);
+      map.pan(to.x - from.x, to.y - from.y, dragging ? 'move' : 'start');
+      dragging = true;
       trail = [...trail.filter(({ at }) => event.timeStamp - at < 90), { ...to, at: event.timeStamp }];
       return;
     }

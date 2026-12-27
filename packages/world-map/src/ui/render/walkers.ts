@@ -6,10 +6,10 @@ import type { Frame } from './look';
 export type WalkFrame = Pick<Frame, 'look' | 'clock' | 'moving' | 'passing'>;
 
 /** Wait for a steady view of the meeting place. Once the walkers appear they can be followed along the path. */
-export function watchPath(at: Point, path: Extent, wait: number, ready: () => boolean, every = Infinity) {
+export function watchPath(at: Point, path: Extent, wait: number, ready: () => boolean, { every = Infinity, width = 4.7 } = {}) {
   let began: number | undefined;
   return ({ look, clock, moving, passing }: WalkFrame) => {
-    const amount = presence(look.scale * 4.7);
+    const amount = presence(look.scale * width);
     if (!amount || passing || !overlap(look.ground, path)) {
       began = undefined;
       return;

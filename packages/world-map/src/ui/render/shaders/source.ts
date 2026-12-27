@@ -1,16 +1,21 @@
 import { FRAME, PIPELINES, type Pipeline, type Sizes } from '../pipelines';
 import { ALCHEMY, CINDERS, COAL, COURTYARD } from './alchemy';
+import { APE } from './ape';
 import { EAVES, RIDER } from './bargain';
 import { BOTTLE, CREASES, PAPER } from './bottle';
 import { BRUSH } from './brush';
+import { CARAVAN } from './caravan';
 import { BLOCKS, CITY, GRAINS, MASONRY, SAND, STREET, TRAVELLERS } from './city';
 import { CRANES } from './cranes';
 import { BAND, OUTLINE, PAINT, PIECE, RING, STILL } from './cutouts';
 import { BODY, FLOCK, GAZE, LID, RENEWED, SEED, SEEDS, STANDING } from './deer';
+import { DESK, INK_ISLAND } from './desk';
 import { BLAZE, EMBERS, FLAME, FLAMES, LIT } from './dragon';
 import { DUNES } from './dunes';
 import { CLIFF, GILT, RIFT, SHARD } from './falling-isle';
 import { FALLS, SPINDRIFT } from './falls';
+import { FEATHER } from './feather';
+import { FERRY, RIVER_MIST } from './ferry';
 import { FISHING } from './fishing';
 import { FOOTPRINT, STEPS } from './footprints';
 import { CUB, FOX, PETALS } from './fox';
@@ -26,8 +31,10 @@ import { INK } from './practice';
 import { MISTS, SCENE, WHOLE } from './scene';
 import { FOLD, SHED, SPRING } from './shed';
 import { DIAMOND, DIAMONDS, LETTERED, NAMES, RULED, RULES, SCRIM } from './signs';
+import { SKIFF } from './skiff';
 import { SPOTLIGHT } from './spotlight';
 import { SUNSET } from './sunset';
+import { FUR, TAILS } from './tails';
 import { TENTH } from './tenth';
 import { AREA, bareOf, BEACON, GLOW, PICTURE, POSES, RECTANGLE, THROUGH, TILE, UNCOVERED, WINDOW } from './tiles';
 import { VEIL } from './veil';
@@ -51,13 +58,20 @@ const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: stri
   trail: [RIBBON, TRAIL], vein: [RIBBON, VEIN], air: [RIBBON, AIR], halo: [RIBBON, HALO], sword: [RIBBON, SWORD], furnace: [RIBBON, FURNACE], fire: [CURTAIN, FIRE],
   star: [STARS, STAR], bolt: [BOLT, CORE], spark: [SPARKS, SPARK], sheet: [SHEETS, SHEET], bird: [BIRDS, BIRD],
   dunes: [RECTANGLE, DUNES], footprints: [STEPS, FOOTPRINT], practice: [BRUSH, INK], woodcutter: [BRUSH, WOODCUTTER],
+  caravan: [BRUSH, CARAVAN],
   shard: [SHARD, CLIFF], gilt: [BRUSH, GILT], rift: [RECTANGLE, RIFT],
   cranes: [BRUSH, CRANES],
+  ferry: [BRUSH, FERRY], riverMist: [RECTANGLE, RIVER_MIST],
   fishing: [BRUSH, FISHING],
+  skiff: [BRUSH, SKIFF],
   glacier: [THROUGH, PICTURE], sunset: [RECTANGLE, SUNSET],
   peaches: [BRUSH, PEACHES], peachMist: [RECTANGLE, PEACH_MIST],
+  tails: [TAILS, FUR],
   falls: [RECTANGLE, FALLS], spindrift: [BRUSH, SPINDRIFT],
+  feather: [RECTANGLE, FEATHER],
+  ape: [RECTANGLE, APE],
   bottle: [RECTANGLE, BOTTLE], paperCrane: [CREASES, PAPER],
+  desk: [RECTANGLE, DESK], inkIsland: [RECTANGLE, INK_ISLAND],
   strokes: [BRUSH, '@fragment fn fragment(in: Between) -> @location(0) vec4f { return pigment(in); }'],
   veins: [RECTANGLE, VEINS],
   tenth: [RECTANGLE, TENTH],

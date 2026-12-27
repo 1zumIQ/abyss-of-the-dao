@@ -3,12 +3,15 @@ import type { Land } from '../art/deer';
 import type { WonderId } from '../art/wonders';
 import { smooth } from '../math';
 import { ALCHEMY_COURSE } from './alchemy';
+import { APE_COURSE } from './ape';
 import { BARGAIN_COURSE } from './bargain';
 import { BOTTLE_COURSE } from './bottle';
 import { CITY_COURSE } from './city';
 import { DEER_COURSE } from './deer';
+import { DESK_COURSE } from './desk';
 import { DRAGON_COURSE } from './dragon';
 import { FALLS_COURSE } from './falls';
+import { FEATHER_COURSE } from './feather';
 import { FOX_COURSE } from './fox';
 import { HUNDRED_COURSE } from './hundred';
 import { KUN_COURSE } from './kun';
@@ -43,6 +46,7 @@ export const COURSES: Readonly<Record<WonderId, Course>> = {
   alchemy: ALCHEMY_COURSE, web: WEB_COURSE, moons: MOONS_COURSE,
   tenth: TENTH_COURSE, sunset: SUNSET_COURSE, fox: FOX_COURSE, rabbit: RABBIT_COURSE, shed: SHED_COURSE,
   falls: FALLS_COURSE, hundred: HUNDRED_COURSE, bargain: BARGAIN_COURSE, bottle: BOTTLE_COURSE,
+  feather: FEATHER_COURSE, ape: APE_COURSE, desk: DESK_COURSE,
 };
 
 /** The wonders that are awake, each with how many seconds have gone by for it since the press. */

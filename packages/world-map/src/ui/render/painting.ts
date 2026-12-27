@@ -7,10 +7,12 @@ import { around, holds, overlap } from '../art/ground';
 import { WANDERER_SIZE, wandererAt, wandererWidth } from '../art/sites';
 import type { WonderId } from '../art/wonders';
 import { LAYERS } from '../life/atmosphere';
+import type { Exchange } from '../life/caravan';
 import { RIDGE, visibleSand } from '../life/dunes';
 import { sweptAt } from '../life/monk';
 import { strikesAt } from '../life/storm';
 import { smooth } from '../math';
+import { createCaravan } from './caravan';
 import { MOST_COVERS, WINDOW_EDGE } from './contract';
 import { contentsOf, eitherOf, FADE_FROM, MOVING_FROM, picturesIn, widthFor, type Contents } from './contents';
 import { createCranes } from './cranes';
@@ -18,6 +20,7 @@ import { createCutouts } from './cutouts';
 import { atOnce, sideOf, type Device, type Shares } from './device';
 import { createEased, EASE } from './eased';
 import { createFallingIsle } from './falling-isle';
+import { createFerry } from './ferry';
 import type { Pace } from './films';
 import { createFishing } from './fishing';
 import type { Lettering } from './lettering';
@@ -27,12 +30,15 @@ import { createMarket } from './market';
 import { QUAD, WHOLE } from './meshes';
 import { noise } from './noise';
 import { createPeaches } from './peaches';
+import { createMountain } from './peak';
 import { createPictures, paintOpacity } from './pictures';
 import { createPractice } from './practice';
 import { createRecorder, type Draw } from './recorder';
 import { beaconsIn, boatsIn, flashesIn, placesIn } from './scene-lights';
 import { createSigns } from './signs';
+import { createSkiff } from './skiff';
 import { createSpotlight } from './spotlight';
+import { createTails } from './tails';
 import { createWedding } from './wedding';
 import { createWoodcutter } from './woodcutter';
 import { createWonders } from './wonders';
@@ -62,6 +68,13 @@ const AROUND = 96;
 /** The share of a side of the canvas that has to be painted for so many pixels of it to show. */
 const seenOf = (shown: number, side: number) => Math.min(1, (shown + (shown < side ? AROUND : 0)) / side);
 
+/** A quiet float or a ferry still in motion takes the tap without offering an action. */
+export type Figure = Readonly<
+  { kind: 'chair' | 'crane' | 'peak' | 'ferry' | null } |
+  { kind: 'float'; bite: number } |
+  { kind: 'shadow'; exchange: Exchange }
+>;
+
 export type Painting = Readonly<{
   /** Takes a new canvas, and how many of its pixels the painting on it is worked out with while it rests and while it moves. */
   resize(size: Size, shares: Shares): void;
@@ -71,8 +84,10 @@ export type Painting = Readonly<{
   letter(lettering: Lettering): void;
   /** Whether a wonder can wake here. */
   able(id: WonderId): boolean;
-  /** The moving target in the last frame. A quiet float still occupies its place. */
-  figureAt?(spot: Point, room: number): Readonly<{ kind: 'chair' | 'crane' } | { kind: 'float'; bite: number }> | undefined;
+  /** A hand approaching the boat where it was last painted. */
+  approachSkiff?(spot: Point): boolean;
+  /** Test a moving figure where it was painted in the last frame. */
+  figureAt?(spot: Point, room: number): Figure | undefined;
   /** Whether time goes on for one that is awake, by what the last frame took. */
   pace(id: WonderId): Pace;
   /** Paints one frame. Reports whether there is anything to show yet. */
@@ -102,12 +117,17 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   const living = createLivingLayers(device, surroundings, LAYERS, still, pictures.show);
   const practice = still ? undefined : createPractice(device, surroundings);
   const woodcutter = still ? undefined : createWoodcutter(device, surroundings);
+  const caravan = still ? undefined : createCaravan(device, surroundings);
   const isle = still ? undefined : createFallingIsle(device, quad, surroundings);
   const peaches = still ? undefined : createPeaches(device, quad, surroundings);
   const market = createMarket(device, pictures.show, still);
   const wedding = still ? undefined : createWedding(device, pictures.show);
+  const peak = still ? undefined : createMountain(cutouts, pictures.show);
   const cranes = still ? undefined : createCranes(device, surroundings);
   const fishing = still ? undefined : createFishing(device, surroundings);
+  const skiff = still ? undefined : createSkiff(device, surroundings);
+  const tails = still ? undefined : createTails(device, surroundings);
+  const ferry = still ? undefined : createFerry(device, quad, surroundings);
   const wonders = createWonders(device, life, { quad, rectangle, surroundings, blank, show: pictures.show }, pictures, still);
   const signs = createSigns(device, quad, still);
   const preparations = (function* prepare() {
@@ -239,11 +259,17 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
     },
     letter: signs.letter,
     able: (id) => wonders.able(id) && (id !== 'tenth' || wonders.tenth.open),
+    approachSkiff: skiff?.approach,
     figureAt(spot, room) {
       if (wedding?.onChair(spot, room)) return { kind: 'chair' };
       if (cranes?.onCrane(spot, room)) return { kind: 'crane' };
+      const exchange = caravan?.onShadow(spot, room);
+      if (exchange) return { kind: 'shadow', exchange };
+      if (peak?.under(spot, room)) return { kind: 'peak' };
       const bite = fishing?.onFloat(spot, room);
-      if (bite !== undefined) return { kind: 'float', bite };
+      if (bite !== undefined) return bite < 0 ? { kind: null } : { kind: 'float', bite };
+      const moored = ferry?.onBoat(spot, room);
+      if (moored !== undefined) return { kind: moored ? 'ferry' : null };
     },
     pace: wonders.pace,
     prepare(view, on) {
@@ -272,6 +298,8 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       if (sky) wanted.push(sky);
       const procession = wedding?.ask(frame);
       if (procession) wanted.push(procession);
+      const mountain = peak?.ask(frame);
+      if (mountain) wanted.push(mountain);
       // What moves in a view that a flight only passes would be gone before it has come in.
       if (!moment.passing) wanted.push(...wonders.asleep(look), ...windows, ...fronts, ...contents.sheets, ...living.pictures(look));
       if (wanderer) wanted.push(wanderer.picture);
@@ -285,6 +313,8 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
 
       const motion = layMaps(frame, windows, changes);
       const laid = layCutouts(frame, contents.sheets, motion.maps);
+      const walking = peak?.lay(frame);
+      if (walking) laid.push(walking);
       const within = laid.flatMap((sheet) => sheet.within);
       const { width, height, ratio, scale, level, detail, patternLevel } = look;
       const seen = { ...surroundings, regions: pictures.show(EFFECTS_PICTURE, now)?.texture ?? blank, sea: pictures.show(SEA_PICTURE, now)?.texture ?? blank };
@@ -303,7 +333,8 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
           const strikes = still ? [] : strikesAt(clock);
           if (!still) wonders.tenth.lightning(frame, strikes);
           const sweep = sweptAt(frame.awake.monk);
-          draw({ pipeline: 'scene', mesh: whole, numbers: { ...litBy(frame.look), ...flashesIn(frame.look, strikes), ...wonders.moves(frame), sweep, rush: still ? 0 : rushing(frame) }, textures: seen });
+          const throughClouds = still ? 0 : rushing(frame);
+          draw({ pipeline: 'scene', mesh: whole, numbers: { ...litBy(frame.look), ...flashesIn(frame.look, strikes), ...wonders.moves(frame), sweep, rush: throughClouds }, textures: seen });
           // What shines by itself does so in the light as well, and is not made to shine brighter.
           spotlight.paint(draw, frame);
           living.paint(draw, frame, strikes);
@@ -317,13 +348,17 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
           }
           practice?.(draw, frame, laid);
           woodcutter?.(draw, frame);
+          caravan?.paint(draw, frame);
           isle?.(draw, frame, laid);
           peaches?.(draw, frame);
           market.paint(draw, frame);
           wedding?.paint(draw, frame);
           cranes?.paint(draw, frame);
           fishing?.paint(draw, frame);
-          wonders.paint(draw, frame);
+          skiff?.paint(draw, frame);
+          tails?.(draw, frame);
+          ferry?.paint(draw, frame);
+          wonders.paint(draw, frame, throughClouds);
           if (wanderer) paintWanderer(draw, frame, wanderer);
           living.weather(draw, frame, wonders.headwind, sweep);
           paintBeacons(draw, frame);

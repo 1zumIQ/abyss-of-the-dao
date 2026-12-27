@@ -10,6 +10,7 @@ export { KUN, KUN_DEEP, KUN_SHEET, RISE, TILT, WATER_EDGE, WATER_GROUND, WATER_R
 export { LAMPS, LIGHT_SPAN, POSES as MARKET_POSES } from './art/market';
 export { MONK_SHEET } from './art/monk';
 export { CARP_SHEET } from './art/moons';
+export { PEAK } from './art/peak';
 export { CHANGED_MOTION, MAP_PIXELS, MOTION, OUTLINE_PIXELS, SEA_SHORE, WINDOW_SHORE } from './art/motion';
 export { RABBIT_SHEET } from './art/rabbit';
 export { FINEST_LEVEL, ORIGIN, SCROLL, TILE_FADES, TILE_OVERLAP, TILE_PIXELS, TILE_UNITS, WALL, WHOLE_LEVEL } from './art/scroll';
@@ -19,7 +20,9 @@ export { chairSide, WEDDING_SHEET } from './art/wedding';
 export { WONDERS } from './art/wonders';
 export { CITY_TIME } from './life/city';
 export { TREMBLES } from './life/deer';
+export { handStroke, wristAt } from './life/desk';
 export { ASIDE, UPON } from './life/dragon';
+export { fingerAt } from './life/feather';
 export { HUNDRED_TIME, hundredStrokes } from './life/hundred';
 export { BREACH, SOUND, WATERS } from './life/kun';
 export { chance, clamp, mix, smooth, TURN } from './math';

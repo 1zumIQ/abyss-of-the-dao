@@ -42,6 +42,6 @@ export type WonderPainter = Readonly<{
   filmed?: boolean;
   /** Lays land over the tiles, paints it into the land, and paints what of it rises over the names. */
   ground?(draw: Draw, frame: WonderFrame): void;
-  paint?(draw: Draw, frame: WonderFrame): void;
+  paint?(draw: Draw, frame: WonderFrame, rush?: number): void;
   over?(draw: Draw, frame: WonderFrame): void;
 }>;

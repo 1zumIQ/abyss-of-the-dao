@@ -4,13 +4,16 @@ import type { Picture } from '../art/index';
 import { WONDER_IDS, type WonderId } from '../art/wonders';
 import { awakeOf, goesByChanged, landUnder, swellsOf } from '../life/deer';
 import { createAlchemy } from './alchemy';
+import { createApe } from './ape';
 import { createBargain } from './bargain';
 import { createBottle } from './bottle';
 import { createCity } from './city';
 import { createDeer, type Moves } from './deer';
+import { createDesk } from './desk';
 import type { Device } from './device';
 import { createDragon } from './dragon';
 import { createFalls } from './falls';
+import { createFeather } from './feather';
 import { createFilms, type Pace, type Wanted } from './films';
 import { createFox } from './fox';
 import { createHundred } from './hundred';
@@ -43,6 +46,7 @@ export function createWonders(device: Device, life: Lifetime, palette: Omit<Pale
     city, kun, monk: createMonk(all), moons: createMoons(all), alchemy: createAlchemy(all, still),
     sunset: createSunset(all), fox: createFox(all, still), rabbit: createRabbit(all, still), shed: createShed(all, still),
     bargain: createBargain(all, still), bottle: createBottle(all, still),
+    feather: createFeather(all), ape: createApe(all, still), desk: createDesk(all, still),
   };
   const painters: Readonly<Partial<Record<WonderId, WonderPainter>>> = deer
     ? {
@@ -105,7 +109,7 @@ export function createWonders(device: Device, life: Lifetime, palette: Omit<Pale
     moves: (frame: WonderFrame) => deer?.moves(frame) ?? FLAT,
     get headwind() { return city.wind; },
     ground(draw: Draw, frame: WonderFrame) { for (const { painter } of there) painter.ground?.(draw, frame); },
-    paint(draw: Draw, frame: WonderFrame) { for (const { painter } of there) painter.paint?.(draw, frame); },
+    paint(draw: Draw, frame: WonderFrame, rush?: number) { for (const { painter } of there) painter.paint?.(draw, frame, rush); },
     over(draw: Draw, frame: WonderFrame) { for (const { painter } of there) painter.over?.(draw, frame); },
   };
 }

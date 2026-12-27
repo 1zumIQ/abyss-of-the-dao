@@ -2,9 +2,12 @@ import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { levelOf, scaleOf } from '../art/scroll';
 import type { Land } from '../art/deer';
 import type { Window } from '../art/ground';
+import type { Exchange } from '../life/caravan';
 import type { Haul } from '../life/fishing';
 import type { Lake } from '../life/moons';
+import type { Peak } from '../life/peak';
 import type { Teasing } from '../life/rabbit';
+import type { Tail } from '../life/tails';
 import type { WonderTimes } from '../life/wonders';
 
 /** Where the reader looks: the middle of the stage in 亿里, and CSS pixels per 亿里. */
@@ -77,16 +80,24 @@ export type Moment = Readonly<{
   clock: number;
   /** How far the reader has dragged the scene, in CSS pixels. */
   pan: readonly [x: number, y: number];
-  /** What the reader points at in the picture: a place or an immortal domain that can be chosen, or a wonder. */
+  /** The place, wonder or figure the reader points at in the picture. */
   pointed: string | null;
   /** Seconds since a hand last approached the market. */
   unwatched: number;
   /** The two banks of disturbed sand on the southern lip of the mirror. */
   dunes?: Float32Array;
+  /** The wisp drawn out of the mist behind 青丘. */
+  tenthTail?: Tail;
   /** Seconds since a hand touched the wedding chair. */
   curtain?: number;
   /** Seconds since a hand startled the cranes on the bridge. */
   craneTap?: number;
+  /** Where and when the pack train last traded places with its shadow. */
+  exchange?: Exchange;
+  /** Seconds since a hand called the shadows aboard. */
+  ferryTap?: number;
+  /** The pine peak while it is out of its painted place. */
+  peak?: Peak;
   /** The last strike under the willow at Jiankang. */
   haul?: Haul;
   /** The wonders that are awake, and how the land over the deer lies, or did when it was woken. */
