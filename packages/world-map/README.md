@@ -128,6 +128,9 @@ exist where their level has paint of its own. They decide how far each spot can 
 land that a [wonder](#the-beast-under-东极青木域) has changed.
 `art.test.ts` checks that every place has its closest level and stands where the atlas puts it.
 
+[`tooling/map`](tooling/map/README.md) keeps the painting itself, without loss, and the programs that cut it into tiles and mend a
+spot of it. [`tooling/map/maps`](tooling/map/maps/README.md) makes the pictures and maps of what moves.
+
 ## Wonders
 
 Of some land the lore says little more than what grows or burns there, and it looked alike from one coast to the other. A **wonder** is a great scene
@@ -184,7 +187,7 @@ The capital of 大周仙朝 stands where the nine veins converge. Now and then a
 as all nine currents run inwards, and follows them under the walls. The ground beats once.
 
 The nine paths follow the crests and watercourses of the original painting, and each dragon takes its shape from the slope. At the far wall a fork of rock suggests a pair of horns. On the near slopes the
-viewer looks down along overlapping plates of stone. The original tiles stay in place.
+viewer looks down along overlapping plates of stone. The original tiles stay in place. [The programs in `tooling/veins`](tooling/veins/README.md) find the light in the paint and cut out the stone.
 
 - At rest and under the pointer `veins-hint.avif` holds only the western and the eastern pass, in two rows cropped from the light map at the same resolution (`VEIN_PASSES`). Only a visible pass with
   light in it is drawn.
@@ -198,7 +201,7 @@ viewer looks down along overlapping plates of stone. The original tiles stay in 
 Southwest of 须弥山 the road runs out among broken pillars. A press brings the stones back into their courses, then the palace, markets and towers return, and the streets fill for two and a half seconds in the evening
 light. A gust sweeps the city away. One window under the eaves of the half-buried eastern tower stays lit a little longer, and the camera comes closer to that.
 
-The two paintings follow a plan drawn over the same crop of the dunes. Soft masks join them to the original ground at every scale, leaving the tiles alone. The three sheets share the coordinates of `CITY_SHEET`.
+The two paintings follow a plan drawn over the same crop of the dunes. Soft masks join them to the original ground at every scale, leaving the tiles alone. [The programs in `tooling/city`](tooling/city/README.md) make three sheets of them, which share the coordinates of `CITY_SHEET`.
 
 - `city-ruins.avif` holds the exposed stones and paths from row 320 through 831. Only this inset loads at rest.
 - `city-time.avif` loads under the pointer. It records when each part returns in red, the cast shadows in green and the distance along them in blue.
@@ -241,7 +244,7 @@ These fires are sheets and no films, because they come round again and are small
 
 A few strokes show through the water off the cape. After a press the Kun breaks the surface, rolls over the northern peaks and dives into the sea off the western cape.
 
-The silhouette was drawn by hand against a crop of the coast. An image model painted the creature, and OpenCV fitted it to two sheets. The tiles, the sea map and the clouds are unchanged.
+The silhouette was drawn by hand against a crop of the coast. An image model painted the creature, and [the programs in `tooling/kun/body`](tooling/kun/body/README.md) lay it on two sheets. The tiles, the sea map and the clouds are unchanged.
 
 - `kun-deep.avif` holds the shadow in red and the few glints on it in green. This is the only sheet that the Kun needs at rest.
 - `kun.avif` wraps the side and crown paintings around the body and holds the crest, pectoral fin and flukes separately.
