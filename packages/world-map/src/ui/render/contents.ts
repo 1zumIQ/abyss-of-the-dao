@@ -1,3 +1,4 @@
+import type { Land } from '../art/deer';
 import { DRAGON_PICTURES, FINEST_LEVEL, FRONTS, MOTION_WINDOWS, SHEETS, tilesOver, type Picture, type SeenTile } from '../art/index';
 import { around, overlap, type Window } from '../art/ground';
 import { reachOf } from '../life/living';
@@ -15,8 +16,8 @@ export type Contents = Readonly<{
   /** Coarse to fine and each level from the north-west on, the order in which they hand over to each other. */
   tiles: readonly SeenTile[];
   /** The maps of the windows, the outlines and the cut-outs, where they are large enough for anything to move in them. */
-  windows: typeof MOTION_WINDOWS;
-  fronts: typeof FRONTS;
+  windows: (typeof MOTION_WINDOWS)[Land];
+  fronts: (typeof FRONTS)[Land];
   sheets: typeof SHEETS;
   /** The glow in the eyes of the dragon in it, and the fires that burn once a reader stirs it, which few ever do. */
   glow: readonly Picture[]; fires: readonly Picture[];
@@ -31,9 +32,12 @@ const DRAGON = reachOf({ kind: 'asleep', wonder: 'dragon' });
  */
 export const widthFor = (whole: number, shown: number) => whole >> Math.max(0, Math.floor(Math.log2(whole / shown)));
 
-/** What a view shows; `still` leaves out all that is only there to move. */
-export function contentsOf(look: Look, still: boolean): Contents {
-  const { view, scale, level, ground } = look;
+/** The level whose tiles are the finest that a view shows. */
+export const finestIn = ({ level }: Pick<Look, 'level'>) => clamp(Math.floor(level + FADE_FROM), 0, FINEST_LEVEL);
+
+/** What a view shows of a land; `still` leaves out all that is only there to move. */
+export function contentsOf(look: Look, still: boolean, land: Land): Contents {
+  const { view, scale, ground } = look;
   const near = <Each extends Readonly<{ at: Window }>>(windows: readonly Each[]) => (still ? [] : windows.filter(({ at }) => at[2] * 2 * view.scale > MOVING_FROM && overlap(around(at), ground)));
   const fitted = <Each extends Readonly<{ at: Window; width: number }>>(windows: readonly Each[], on: 'maps' | 'fronts') => (
     near(windows).map((each) => ({ ...each, width: widthFor(each.width, each.at[2] * 2 * scale * TARGETS[on].scale) }))
@@ -45,8 +49,8 @@ export function contentsOf(look: Look, still: boolean): Contents {
     return { ...picture, width: Math.max(width >> 3, widthFor(width, units * scale)) };
   }) : []);
   return {
-    tiles: tilesOver(clamp(Math.floor(level + FADE_FROM), 0, FINEST_LEVEL), ground),
-    windows: fitted(MOTION_WINDOWS, 'maps'), fronts: fitted(FRONTS, 'fronts'), sheets: near(SHEETS),
+    tiles: tilesOver(finestIn(look), ground, land),
+    windows: fitted(MOTION_WINDOWS[land], 'maps'), fronts: fitted(FRONTS[land], 'fronts'), sheets: near(SHEETS),
     glow: burning('glow'), fires: burning('eye', 'embers', 'flames'),
   };
 }

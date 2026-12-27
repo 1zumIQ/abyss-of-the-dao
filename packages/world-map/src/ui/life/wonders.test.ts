@@ -1,7 +1,7 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { describe, expect, it } from 'vitest';
-import { WONDERS } from '../art/wonders';
-import { glimmerAt, lateAlong } from './wonders';
+import { RUINS } from '../art/wonders';
+import { canWake, glimmerAt, lateAlong } from './wonders';
 
 describe('glimmerAt', () => {
   const glimmers = Array.from({ length: 6000 }, (_, tenth) => glimmerAt(tenth / 10));
@@ -18,6 +18,14 @@ describe('glimmerAt', () => {
   });
 });
 
+describe('canWake', () => {
+  it('lets a ruin be woken, but not again before it sleeps', () => {
+    expect(canWake(500)).toBe(true);
+    expect(canWake(500, 499)).toBe(false);
+    expect(canWake(500, 400)).toBe(true);
+  });
+});
+
 describe('lateAlong', () => {
   it('lets fire run from the first joint of a spine to its last, and to what lies beside it a little later', () => {
     const late = lateAlong([[0, 0], [1000, 0], [1000, 1000]]);
@@ -29,7 +37,7 @@ describe('lateAlong', () => {
     expect(far).toBeLessThan(late([1000, 0]));
   });
 
-  it.each(Object.entries(WONDERS))('gets to the bones of the wonder %s one after the other', (_, { spine, ridges }) => {
+  it.each(Object.entries(RUINS))('gets to the bones of the ruined %s one after the other', (_, { spine, ridges }) => {
     const late = lateAlong(spine);
     const joints = spine.map((joint: Point) => late(joint));
     expect(joints).toEqual([...joints].sort((a, b) => a - b));

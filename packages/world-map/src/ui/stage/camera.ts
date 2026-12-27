@@ -236,6 +236,14 @@ export function createCamera(ratio: number) {
       goal = () => fitting(bounds);
       view = between(view, goal(), share);
     },
+    /** Shows what lies so much of the way from a view of the reader's to `bounds`. At 0 it is that very view again. */
+    frame(from: View, bounds: Extent, share: number) {
+      if (share === 0) view = from;
+      else {
+        const { length, at } = flightPath(from, fitting(bounds), size.width);
+        view = settle(at(length * share));
+      }
+    },
     pan(x: number, y: number) {
       halt();
       shift(x, y);

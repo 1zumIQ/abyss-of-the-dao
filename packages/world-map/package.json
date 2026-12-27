@@ -8,25 +8,29 @@
     "./styles.css": "./src/ui/world-map.css",
     "./ui": "./src/ui/index.tsx",
     "./ui/messages": "./src/ui/messages.ts",
-    "./ui/opening": "./src/ui/opening.tsx"
+    "./ui/opening": "./src/ui/opening.tsx",
+    "./ui/tooling": "./src/ui/tooling.ts"
   },
   "scripts": {
     "generate:webgl-shaders": "vitest run --config vitest.config.ts src/ui/render/webgl/shaders.test.ts --update",
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
-    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
+    "lint": "node ../../tooling/verification/lint.mjs src tooling vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
     "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "effect": "catalog:",
     "lucide-react": "catalog:",
-    "react": "catalog:"
+    "react": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
     "@daoyuan/content": "workspace:*",
+    "@playwright/test": "catalog:",
     "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/node": "catalog:",

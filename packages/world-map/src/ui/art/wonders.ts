@@ -7,11 +7,17 @@ export type Ridge = readonly (readonly [east: number, north: number, high: numbe
  * Something that no lore records. It is painted into its land and lives there as the places do, but it has no name and no mark, and
  * nobody lives in it: a reader finds it and wakes it, and chooses nothing by it.
  */
-export type Wonder = Readonly<{
-  /** The closed line around it. */
+type Wonder = Readonly<{
+  /** The closed line around it, and the ground that holds all of it. */
   line: readonly Point[];
-  /** The ground that shows the fire in its eyes, that on which this shines, and that on which its whole body glows. */
-  fire: Extent; glow: Extent; body: Extent;
+  body: Extent;
+  /** Both where it lies once a reader has woken it, if it does not go back to where it was. */
+  changed?: Readonly<{ line: readonly Point[]; body: Extent }>;
+}>;
+/** One that is long dead, and in which there is still fire. */
+type Ruin = Wonder & Readonly<{
+  /** The ground that shows the fire in its eyes, and that on which this shines. */
+  fire: Extent; glow: Extent;
   /** The depth of the eye that is seen, from where its light spreads. */
   eye: Point;
   /** The line of its body as it once was, from the skull to the end of the tail, along which fire runs through it. */
@@ -19,7 +25,7 @@ export type Wonder = Readonly<{
   ridges: readonly Ridge[];
 }>;
 
-export const WONDERS: Readonly<Record<string, Wonder>> = {
+export const RUINS: Readonly<Record<string, Ruin>> = {
   // A dragon that fell in the war of gods and demons, coiled about the great volcano of 南离火洲. The land has nearly taken it back, and the last of its fire is in the skull.
   dragon: {
     line: [
@@ -73,6 +79,29 @@ export const WONDERS: Readonly<Record<string, Wonder>> = {
       [[946, -3509, 26], [972, -3529, 28], [1000, -3548, 26], [1034, -3563, 20]],
       [[505, -3535, 24], [583, -3557, 26], [640, -3585, 24], [690, -3604, 22], [742, -3619, 20], [800, -3633, 14]],
     ],
+  },
+};
+
+export const WONDERS: Readonly<Record<string, Wonder>> = {
+  ...RUINS,
+  // A beast of earth and rock that sleeps under 东极青木域. Two ridges with their spurs are the antlers of what is roughly a deer, and a little lake lies where its eye is.
+  deer: {
+    body: [3830, 930, 5400, 2030],
+    line: [
+      [4190, 1240], [4330, 1160], [4560, 1130], [4700, 1100], [4740, 1040], [4850, 1020], [4960, 1050], [5080, 1010], [5240, 950], [5330, 960], [5320, 1090], [5250, 1220], [5200, 1360], [5290, 1500], [5385, 1590],
+      [5385, 1720], [5290, 1830], [5140, 1880], [5010, 1960], [4860, 1950], [4800, 1870], [4900, 1790], [5010, 1720], [4980, 1590], [4800, 1590], [4640, 1610], [4560, 1760], [4480, 1850], [4380, 1820], [4330, 1720],
+      [4240, 1800], [4230, 1960], [4110, 2025], [4040, 1960], [3960, 1945], [3850, 1920], [3840, 1800], [3960, 1690], [4060, 1560], [4200, 1420],
+    ],
+    // Then it lies there as a mountain of bare rock: its long back in the west, its breast with a foreleg drawn up in the bay, the forest on its head with both great trees, and its chin in the sea.
+    changed: {
+      body: [3520, 1350, 5750, 2700],
+      line: [
+        [3530, 1850], [3580, 1790], [3850, 1790], [3900, 1820], [4080, 1740], [4130, 1800], [4180, 1810], [4210, 1780], [4220, 1710], [4300, 1720], [4360, 1660], [4410, 1680], [4590, 1660], [4660, 1620], [4730, 1630], [4810, 1540], [4980, 1500], [5010, 1430], [5080, 1420],
+        [5130, 1360], [5220, 1360], [5270, 1390], [5260, 1440], [5100, 1540], [5070, 1570], [5080, 1610], [5160, 1660], [5300, 1630], [5420, 1570], [5500, 1570], [5550, 1630], [5560, 1700], [5390, 1850], [5370, 1990], [5430, 2040], [5680, 2100],
+        [5700, 2170], [5740, 2210], [5710, 2260], [5720, 2310], [5590, 2400], [5430, 2360], [5390, 2300], [5340, 2310], [5310, 2370], [5360, 2430], [5240, 2590], [5160, 2570], [5100, 2600], [4980, 2550], [4840, 2590], [4750, 2550], [4660, 2620],
+        [4610, 2620], [4470, 2690], [4330, 2640], [4470, 2520], [4470, 2480], [4370, 2410], [4520, 2340], [4550, 2260], [4690, 2200], [4690, 2160], [4570, 2050], [4240, 1940], [4010, 1930], [3930, 1890], [3790, 1920], [3600, 1890],
+      ],
+    },
   },
 };
 

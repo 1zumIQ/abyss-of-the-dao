@@ -1,15 +1,18 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { WANDERER } from '@daoyuan/world-map/atlas';
+import type { Land } from '../art/deer';
 import { EFFECTS_PICTURE, SEA_PICTURE, TILE_OVERLAP, TILE_PIXELS, unhidden, WANDERER_PICTURE, type Picture } from '../art/index';
 import { around, holds } from '../art/ground';
 import { wandererAt, wandererWidth } from '../art/sites';
-import { WONDERS } from '../art/wonders';
+import { RUINS } from '../art/wonders';
 import { LAYERS } from '../life/atmosphere';
+import { goesByChanged, landUnder } from '../life/deer';
 import { WAKING } from '../life/wonders';
 import { smooth } from '../math';
 import { MOST_COVERS, WINDOW_EDGE } from './contract';
 import { contentsOf, FADE_FROM, MOVING_FROM, picturesIn, widthFor, type Contents } from './contents';
 import { createCutouts } from './cutouts';
+import { createBeast } from './deer';
 import { atOnce, sideOf, type Device, type Shares } from './device';
 import { createEased, EASE } from './eased';
 import { createLivingLayers } from './living-layers';
@@ -28,10 +31,15 @@ const ALWAYS: readonly Picture[] = [EFFECTS_PICTURE, SEA_PICTURE];
 const cameIn = (milliseconds: number) => smooth(milliseconds / 900);
 /** Steps a second in which pictures go to the graphics card once the map shows, and all else is prepared that a frame has no time to make. */
 const STEPS_A_SECOND = 360;
+/** Milliseconds of a frame after which none of those steps begins. Safari takes so long for each that a frame would come later and later if it made up for the one before. */
+const TAKING = 5;
 /** Milliseconds of a frame that go into those preparations while nothing shows yet and the map waits for its pictures. */
 const WAITING = 5;
 /** Milliseconds in which the clouds before the map part. */
 const PARTING = 1900;
+
+/** The maps and the outlines that a frame needs. While the beast is up those of the changed land are among them. */
+type Windows = Readonly<{ [Kind in 'windows' | 'fronts']: readonly (Contents[Kind][number] & Readonly<{ changed?: boolean }>)[] }>;
 
 /** Pixels beyond the part of the canvas that shows which are painted as well: what lies there shines into it. */
 const AROUND = 96;
@@ -45,6 +53,12 @@ export type Painting = Readonly<{
   prepare(view: View, on: Size): void;
   /** Takes the names as the page has drawn them. */
   letter(lettering: Lettering): void;
+  /** Whether a wonder can wake here. */
+  able(id: string): boolean;
+  /** Loads what a wonder wakes with, and tells whether all of that is there. */
+  rouse(id: string): boolean;
+  /** Whether what is filmed of the beast has fallen behind, so that its time has to stand still. */
+  readonly late: boolean;
   /** Paints one frame. Reports whether there is anything to show yet. */
   draw(view: View, moment: Moment): boolean;
 }>;
@@ -71,6 +85,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   const spotlight = createSpotlight(device, quad, surroundings, still);
   const living = createLivingLayers(device, surroundings, LAYERS, still, { show: pictures.show });
   const signs = createSigns(device, quad, still);
+  const beast = createBeast(device, life, quad, surroundings, pictures, still);
   const preparations = (function* prepare() {
     yield* living.prepare();
     yield* spotlight.prepare();
@@ -82,10 +97,22 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   let [rush, lastScale] = [0, 0];
   let shows = false;
   const parting = createEased();
-  const contentsIn = latest((seen: Look) => {
-    const contents = contentsOf(seen, still);
+  const contentsOn = (land: Land) => latest((seen: Look) => {
+    const contents = contentsOf(seen, still, land);
     return { ...contents, wanted: [...ALWAYS, ...picturesIn(contents)], passed: [...ALWAYS, ...picturesIn(contents, true)] };
   });
+  const contentsIn = { untouched: contentsOn('untouched'), changed: contentsOn('changed') };
+  /** The maps and the outlines of both lands while the beast is up, those of the changed one right over the ones whose place they take. */
+  const ofBoth = latest((seen: Look) => {
+    const [before, after] = [contentsIn.untouched(seen), contentsIn.changed(seen)];
+    const over = <Each extends Contents['windows'][number] | Contents['fronts'][number]>(old: readonly Each[], next: readonly Each[]) => {
+      const known = new Set(old.map(({ key }) => key));
+      return [...old, ...next.filter(({ key }) => !known.has(key)).map((each) => ({ ...each, changed: true }))].sort((a, b) => b.at[2] - a.at[2]);
+    };
+    return { windows: over(before.windows, after.windows), fronts: over(before.fronts, after.fronts) };
+  });
+  /** How the land of the beast lies that the tiles show. */
+  let land: Land = 'untouched';
   const litBy = latest((seen: Look) => ({ ...placesIn(seen), ...boatsIn(seen, still) }));
 
   function paintTiles(draw: Draw, { look: seen, now }: Frame, tiles: Contents['tiles']) {
@@ -121,12 +148,15 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
     });
   }
 
+  /** How much shows of what is so in the changed land alone. */
+  const shareOf = ({ changed }: Readonly<{ changed?: boolean }>, { awake }: Frame['beast']) => (changed && awake ? goesByChanged(awake) : 1);
+
   /** Lays the maps of the windows over each other. */
-  function paintMaps(draw: Draw, { look: seen, now }: Frame, windows: Contents['windows']) {
+  function paintMaps(draw: Draw, { look: seen, now, beast: itself }: Frame, windows: Windows['windows']) {
     const present = windows.flatMap((window) => {
       const shown = pictures.show(window, now);
       // They come in with time, and with the zoom as well, so that nothing stops at once when the camera draws back.
-      return shown ? [{ texture: shown.texture, area: windowOf(seen, window.at), opacity: cameIn(now - shown.since) * smooth((window.at[2] * 2 * seen.view.scale - MOVING_FROM) / 110) }] : [];
+      return shown ? [{ texture: shown.texture, area: windowOf(seen, window.at), opacity: cameIn(now - shown.since) * smooth((window.at[2] * 2 * seen.view.scale - MOVING_FROM) / 110) * shareOf(window, itself) }] : [];
     });
     /** What a window hides once it is all there: all but its edges. */
     const hides = ({ area: [west, north, width], opacity }: (typeof present)[number]) => (opacity === 1
@@ -136,10 +166,10 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
     }
   }
 
-  function paintOutlines(draw: Draw, { look: seen, now }: Frame, windows: Contents['fronts']) {
+  function paintOutlines(draw: Draw, { look: seen, now, beast: itself }: Frame, windows: Windows['fronts']) {
     for (const window of windows) {
       const shown = pictures.show(window, now);
-      if (shown) draw({ pipeline: 'outline', mesh: rectangle, numbers: { area: windowOf(seen, window.at), opacity: cameIn(now - shown.since) }, textures: { picture: shown.texture } });
+      if (shown) draw({ pipeline: 'outline', mesh: rectangle, numbers: { area: windowOf(seen, window.at), opacity: cameIn(now - shown.since) * shareOf(window, itself) }, textures: { picture: shown.texture } });
     }
   }
 
@@ -187,20 +217,25 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       record = recorders();
     },
     letter: signs.letter,
-    prepare(view, on) { prepared = picturesIn(contentsOf(lookAt(view, on), still)); },
+    able: (id) => id !== 'deer' || beast.able,
+    rouse: (id) => id !== 'deer' || (look !== undefined && beast.rouse(look, land)),
+    get late() { return beast.late; },
+    prepare(view, on) { prepared = picturesIn(contentsOf(lookAt(view, on), still, land)); },
     draw(view, moment) {
       if (device.lost) return false;
       if (look?.view !== view) look = lookAt(view, size);
       const frame: Frame = { ...moment, look };
       const { now, clock } = moment;
-      const contents = contentsIn(look);
+      land = moment.beast.awake ? landUnder(moment.beast.awake) : moment.beast.land;
+      const contents = contentsIn[land](look);
+      const { windows, fronts }: Windows = moment.beast.awake ? ofBoth(look) : contents;
       // A prepared picture is asked for once; after that it stays only as long as others do.
       prepared = prepared.filter((picture) => !pictures.answered(picture));
       const wanderer = wandererIn(frame);
-      const stirred = (moment.pointed !== null && moment.pointed in WONDERS) || [...moment.woken.values()].some((woke) => clock - woke < WAKING.sleeps);
-      pictures.want([...(moment.passing ? contents.passed : contents.wanted), ...(stirred ? contents.fires : []), ...(wanderer ? [wanderer.picture] : []), ...prepared], now);
+      const stirred = Object.keys(RUINS).some((id) => moment.pointed === id || clock - (moment.woken.get(id) ?? -Infinity) < WAKING.sleeps);
+      pictures.want([...(moment.passing ? contents.passed : contents.wanted), ...(moment.beast.awake ? [...windows, ...fronts] : []), ...beast.wants(frame), ...(stirred ? contents.fires : []), ...(wanderer ? [wanderer.picture] : []), ...prepared], now);
       const steps = shows ? Math.max(1, Math.round(moment.seconds * STEPS_A_SECOND)) : Infinity;
-      let free = pictures.take(size, moment, steps);
+      let free = pictures.take(size, moment, steps, shows ? performance.now() + TAKING : Infinity);
       const until = performance.now() + (shows ? 0 : WAITING);
       while (free) free = !preparations.next().done && performance.now() < until;
       if (!device.ready('tile', 'window', 'outline', 'bareGround', 'bareMaps', 'bareFronts', 'haze', 'scene', 'wanderer', 'beacon', 'mark', 'name', 'veil')) return false;
@@ -211,17 +246,21 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       const seen = { ...surroundings, regions: pictures.show(EFFECTS_PICTURE, now)?.texture ?? blank, sea: pictures.show(SEA_PICTURE, now)?.texture ?? blank };
       const pace = shares.moving < shares.resting && moment.moving ? 'moving' : 'resting';
       const grain = [width, height].map((side) => side / sideOf(side, shares[pace]));
-      record[pace]({ camera: [view.east, view.north, 1 / scale], level, pixels: [width, height], grain, time: clock, ratio, scale, alive: still ? 0 : 1, detail, patternLevel }, [seenOf(moment.stage.width * ratio, width), seenOf(moment.stage.height * ratio, height)], within, (pass) => {
-        pass('ground', { rests: (draw) => { paintTiles(draw, frame, contents.tiles); }, moves: (draw) => { cutouts.paint(draw, laid, frame); } });
-        pass('maps', { rests: (draw) => { paintMaps(draw, frame, contents.windows); }, moves: (draw) => { cutouts.hold(draw, laid, frame); } });
+      record[pace]({ camera: [view.east, view.north, 1 / scale], level, pixels: [width, height], grain, time: clock, ratio, scale, alive: still ? 0 : 1, dusk: beast.dusk(frame), detail, patternLevel }, [seenOf(moment.stage.width * ratio, width), seenOf(moment.stage.height * ratio, height)], within, (pass) => {
+        pass('ground', { rests: (draw) => {
+          paintTiles(draw, frame, contents.tiles);
+          for (const { textures, numbers } of beast.renewed(frame)) draw({ pipeline: 'renewed', mesh: rectangle, textures, numbers });
+        }, moves: (draw) => { cutouts.paint(draw, laid, frame); } });
+        pass('maps', { rests: (draw) => { paintMaps(draw, frame, windows); }, moves: (draw) => { cutouts.hold(draw, laid, frame); } });
         // Where two outlines meet the plainer one counts.
-        pass('fronts', { rests: (draw) => { paintOutlines(draw, frame, contents.fronts); }, moves: (draw) => { cutouts.stand(draw, laid); } });
+        pass('fronts', { rests: (draw) => { paintOutlines(draw, frame, fronts); }, moves: (draw) => { cutouts.stand(draw, laid); } });
         pass('mist', { moves: (draw) => { draw({ pipeline: 'haze', mesh: whole, numbers: {}, textures: seen }); } });
         pass('canvas', { moves: (draw) => {
-          draw({ pipeline: 'scene', mesh: whole, numbers: { ...litBy(frame.look), ...flashesIn(frame.look, clock, still), rush: still ? 0 : rushing(frame) }, textures: seen });
+          draw({ pipeline: 'scene', mesh: whole, numbers: { ...litBy(frame.look), ...flashesIn(frame.look, clock, still), rush: still ? 0 : rushing(frame), ...beast.land(frame) }, textures: seen });
           // What shines by itself does so in the light as well, and is not made to shine brighter.
           spotlight.paint(draw, frame);
           living.paint(draw, frame);
+          beast.paint(draw, frame);
           if (wanderer) paintWanderer(draw, frame, wanderer);
           living.weather(draw, frame);
           paintBeacons(draw, frame);

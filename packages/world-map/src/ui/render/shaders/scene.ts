@@ -117,7 +117,7 @@ fn scenery(spot: vec2f) -> vec3f {
   at = spot;
   px = at * frame.pixels;
   ground = frame.camera.xy + (px - .5 * frame.pixels) * frame.camera.z;
-  locate(at - bent() / frame.pixels);
+  locate(at - (bent() + risen()) / frame.pixels);
   living = textureSampleLevel(things, clamped, here, 0.);
   let far = distance(ground, MIDDLE);
   wall = smoothstep(5150., 5500., far) * (1. - smoothstep(6250., 6650., far)) * (1. - heaven);
@@ -142,6 +142,8 @@ fn scenery(spot: vec2f) -> vec3f {
   // The scroll fades into the dark at its edges.
   let rim = min(min(ground.x - SCROLL.x, SCROLL.z - ground.x), min(ground.y - SCROLL.y, (SCROLL.w - ground.y) * 9.));
   c = mix(vec3f(.026, .045, .078), c, smoothstep(0., 620., rim));
+  // Around a beast that rises it grows dark, and the land loses some of its colour.
+  c = mix(c, mix(vec3f((c.r + c.g + c.b) / 3.), c, .84) * vec3f(.77, .82, .865), frame.dusk);
   let v = at - .5;
   c *= 1. - .30 * dot(v, v);
   return c + (fract(sin(dot(px, vec2f(12.9898, 78.233))) * 43758.5453) - .5) / 255.;

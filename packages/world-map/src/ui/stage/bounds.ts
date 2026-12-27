@@ -1,6 +1,7 @@
 import { isPlace, LANDS, LOCATIONS, type Extent, type Point } from '@daoyuan/world-map/atlas';
 import { around, holds } from '../art/ground';
 import { depthIn, PAINTED, precinctOf, SITES } from '../art/sites';
+import type { Land } from '../art/deer';
 import { WONDERS } from '../art/wonders';
 
 /** 亿里 around a land and, as a share of its own size, around a place that is visited. */
@@ -32,10 +33,10 @@ export function paintedAt([east, north]: Point, seconds: number, scale: number):
 }
 
 /** CSS pixels across from which a wonder is large enough to be meant. Smaller ones leave a press to the land they lie in. */
-const MEANT_FROM = 160;
-/** The wonder that lies at a spot, at so many CSS pixels per 亿里. */
-export const wonderAt = (spot: Point, scale: number): string | null => Object.keys(WONDERS).find((id) => {
-  const { line, body: [west, , east] } = WONDERS[id];
+const MEANT_FROM = 110;
+/** The wonder that lies at a spot, at so many CSS pixels per 亿里, on a land that one of them may have changed. */
+export const wonderAt = (spot: Point, scale: number, land: Land): string | null => Object.keys(WONDERS).find((id) => {
+  const { line, body: [west, , east] } = land === 'changed' ? WONDERS[id].changed ?? WONDERS[id] : WONDERS[id];
   return (east - west) * scale >= MEANT_FROM && depthIn(line, spot) > 0;
 }) ?? null;
 

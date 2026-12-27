@@ -1,5 +1,5 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
-import { sideOf, STRIP, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Shares, type Stream, type Texture } from '../device';
+import { sideOf, STRIP, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Screen, type Shares, type Stream, type Texture } from '../device';
 import { FRAME_PLACES, lengthOf, PIPELINES, PLACES, ROWS, TARGETS, type Pipeline, type Places, type Plane, type PlaneName, type TargetName } from '../pipelines';
 import { DRAW_BLOCK, FRAME_BLOCK, program, UNITS, type Program } from './program';
 import { SHADERS } from './shaders.generated';
@@ -157,6 +157,19 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
       }
       gl.generateMipmap(gl.TEXTURE_2D);
       return texture;
+    },
+    screen(width, height) {
+      const [texture, made] = textureOf(0);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height);
+      const screen: Screen = {
+        ...texture,
+        show(frame) {
+          hold(made);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+        },
+      };
+      textures.set(screen, made);
+      return screen;
     },
     mesh(vertices, instances) {
       const array = gl.createVertexArray();

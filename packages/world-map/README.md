@@ -10,10 +10,19 @@ It has no Workshop counterpart, because Workshop characters carry nothing that p
 | `./atlas` | Lands, places, recorded distances and `characterLocations`. No artwork, no React |
 | `./ui`, `./styles.css` | `WorldMap`, small or full screen, controlled by a set of location ids of which it chooses one at a time |
 | `./ui/opening` | `MapOpening`, the compass that stands in for the map until `WorldMap` is ready. It is small, so a page has it before the map's code arrives |
+| `./ui/tooling` | What [the programs behind the art](tooling/README.md) have to know of the wonders. Nothing else imports it |
 
 `WorldMap` fills the element that holds it, a `.c-world-map` with `data-size`: `folded`, `mini` or `full`.
 That element belongs to the page, which draws the folded button without loading the map. At full screen the
 chosen place is told on the picture; what the atlas records beyond that, such as distances, shows only as lines.
+
+## Wire lineages
+
+Writer and reader rules, down-level emission and the index of every workspace's lineages are in [schema evolution](../../docs/architecture/schema-evolution.md#3-registered-wire-lineages).
+
+| Boundary | Writer | Historical/current-only policy and owner |
+| --- | --- | --- |
+| What a reader has done to the map (`localStorage`, `daoyuan_world_map`) | browser Envelope v1 | Holds the ids of the wonders whose land has changed, and keeps those it does not know. Missing, invalid, future or refused storage means an untouched map. `stage/keeping.ts` |
 
 ## Where positions come from
 
@@ -93,7 +102,7 @@ stay consistent through a zoom):
    it was painted, and the model was painted over: straightened by words alone, it came back as a
    flat front view. The repaint was laid back by one scale and one shift and joined like a window.
    Only what changed inside its outline was added to the painting; everything outside stays as it was.
-8. Nothing was painted for the animation, except the light of the fire in the [wonders](#wonders). What moves by itself was cut out of the finished painting,
+8. Nothing was painted for the animation, except for the [wonders](#wonders). What moves by itself was cut out of the finished painting,
    exactly along its outline, by a segmentation model that runs locally, and the ground behind it was
    continued from its surroundings: beasts, boats, banners, bells, hanging lamps, floating land. Of the
    wheels of 万法宗 only rim and teeth turn, rebuilt from their own sharpest sector.
@@ -114,16 +123,26 @@ stay consistent through a zoom):
 | 7 | 10.24 | Every place and immortal seat |
 
 The tiles under `src/ui/art/tiles` are cut from the painting itself, never from one another, and
-exist where their level has paint of its own. They decide how far each spot can be enlarged.
+exist where their level has paint of its own. They decide how far each spot can be enlarged. Those under `src/ui/art/changed` take their place on the
+land that a [wonder](#the-beast-under-东极青木域) has changed.
 `art.test.ts` checks that every place has its closest level and stands where the atlas puts it.
 
 ## Wonders
 
 Of some land the lore says little more than what grows or burns there, and it looked alike from one coast to the other. A **wonder** is a great scene
-painted there that no entry records. The first are the bones of a dragon across 南离火洲. A wonder is there to be found: it has no name, no mark
-and no button, it takes no part in filters or in what is chosen, and nothing on the page speaks of it.
+painted there that no entry records: the bones of a dragon across 南离火洲, and a beast that sleeps under the north-east of 东极青木域. A wonder is there
+to be found: it has no name, no mark and no button, it takes no part in filters or in what is chosen, and nothing on the page speaks of it.
 
-**How one is painted.** It has to look as if it had been there before the map was drawn, so what died long ago is a ruin and never a model of itself:
+**How they answer.** A wonder shows a hand under the pointer, wherever on it that is, and gives a sign that it is there. A press wakes it, and leaves what is
+chosen as it is. One that is awake goes on. A place in front of a wonder comes first, and where that is smaller than 110 pixels the press goes to its land. A
+map that keeps still shows it as painted and no more.
+
+To add one, paint it, give it an entry in `WONDERS` and its pictures, and move the name of its land if that stands on it (`LAND_NAMES`). **The programs that
+make its art come with it, into [`tooling`](tooling/README.md)**, so that it can be changed later.
+
+### The dragon of 南离火洲
+
+**How it was painted.** It has to look as if it had been there before the map was drawn, so what died long ago is a ruin and never a model of itself:
 
 1. Its form was built as plain geometry and seen as the map is seen, so that its size, its bends and its foreshortening are right.
 2. `gpt-image-2.6-sunburst` drew over that what ages of wind, ash and lava have left of it. This is only the design. It has a grain that the next
@@ -134,14 +153,12 @@ and no button, it takes no part in filters or in what is chosen, and nothing on 
    of a pixel. The windows were laid back and joined like those of a repair, and only what changed was added to the painting.
 5. In the maps lava and mist were held still wherever bone or dune lies now.
 
-**How it answers.** A wonder shows a hand under the pointer, wherever on it that is, and its eyes take fire. A press sends this fire through the whole body: it
-runs from the skull to the last bone of the tail, burns for a while, and sinks back again. That leaves what is chosen as it is. A place in front of the
-wonder comes first, and where that is smaller than 160 pixels the press goes to its land. While nobody is there a faint glimmer comes into the eyes now and
-then. A map that keeps still shows it as painted and no more.
+**What it does.** Its eyes take fire under the pointer. A press sends this fire through the whole body: it runs from the skull to the last bone of the tail,
+burns for a while, and sinks back again. While nobody is there a faint glimmer comes into the eyes now and then.
 
 What is left in so old a ruin is faint. So its fire stays on the bones, low and slow; it throws no sparks, nothing leaves the body, and the bones never move.
 
-**How it burns.** `art/wonders.ts` says where a wonder lies, where its eyes are and along which edges of bone fire stands; `life/wonders.ts` says when what happens
+**How it burns.** `RUINS` in `art/wonders.ts` says where it lies, where its eyes are and along which edges of bone fire stands; `life/wonders.ts` says when what happens
 after a press, and how late the fire gets to a spot. Each fire is a light on the bones and flames over it, from four pictures in `art/wonders`:
 
 - `glow` is the skull as `gemini-nano-banana-3` painted it with its eyes alight, cut down to what this changes: the hollow, the cracks and the edges
@@ -155,7 +172,58 @@ after a press, and how late the fire gets to a spot. Each fire is a light on the
 
 `glow` is loaded where the wonder is in view, the fires only once a reader points at it or presses it: the glow comes first and covers the wait.
 
-To add one, paint it, give it an entry in `WONDERS` and its pictures, and move the name of its land if that stands on it (`LAND_NAMES`).
+### The beast under 东极青木域
+
+**What it is.** Roughly a deer, and no animal: a range of earth and rock that comes up out of the ground. The top of its head *is* the ground, so only there anything grows.
+While nobody has woken it, two ridges with their spurs hint at its antlers, and a little lake lies over its eye.
+
+**What it does.** The land over it rises and sinks with its breath, the streams around run fuller as it breathes out, and now and then a flock leaves the trees. When a
+reader comes near, the wind falls silent, birds start up, rings run over the lake, and under the water a deep green opens with a rift across it. A press wakes it. It grows dark, the
+ground swells and tears open along its back, and clods of forest lean over to both sides. What comes up between them is the top of its head: the ground itself, with a wood and a lake on it. Two old trees grow out of
+that as its antlers, and neck, shoulders and back follow under falling earth. Its leg breaks through the coast, which leans over and goes down into the sea piece by piece, and the lake in its eye spills over and falls. It looks out over the
+eastern sea and shakes pollen from its crown, which drifts along the valleys. Then it lies down as any heavy animal does: it draws breath, its foreleg gives way, its breast follows and strikes the ground, and last it lays down its
+neck and its head, chin in the sea. The camera draws back to show all of this and returns to where the reader was, unless they move the map themselves.
+
+**It changes its land for good.** From then on the coast is broken, the old lake is dry, and the beast lies there as a mountain of bare rock, which is nothing but its own body. So the land has two states
+(`Land` in `art/deer.ts`), each with its own tiles, maps and outline: `untouched`, and `changed` in `art/changed`, which holds only the squares that differ. The browser remembers in which of them a
+reader left it (`stage/keeping.ts`). From the changed land it can be woken again and again. Then it breathes in, lifts its head out of the sea, gathers itself and gets up.
+
+**It is one body, and nothing else moves.** The mountain that sleeps there, the beast that stands, and all that lies between them are the same stone on the same joints. It is never exchanged for another picture, never
+built up out of pieces, and never faded in or out. Stone only ever falls: the one time that anything goes up besides the beast is when it lifts the forest off its back as it breaks out. The ground gives way under its
+weight and goes along a little as it gets up. The land around it changes while the beast, dust, rock or water hides that very spot.
+
+**Nothing so large moves without dust, and dust hides the seams.** It bursts out of every crack that opens, fills the holes, breaks out along the line on which the body goes into the ground, rolls away from under it where it strikes, and
+hangs about the joints in which stone grinds on stone. So whatever could give the movement away lies behind it. The valley before the beast fills with it, and the range on the near side cuts it off, so that it belongs to the land. At
+every moment at least three quarters of the beast itself are seen.
+
+A film gives way to a picture, and a picture to a film, only while it is at rest: the new one comes over the old one, and only then that goes from under it (`HANDS_OVER` in `render/deer.ts`). Both at once while it moves
+would show every branch twice, and neither is left out, for at its soft edge one sees through to what lies beneath.
+
+**How it is moved.** The beast is filmed and the land is not. The map paints the land as always, lifts it where it swells, and lays the beast over it from these files in `art/wonders`:
+
+- `deer-rise`, `deer-lie` and `deer-wake` (`SCENES`) hold the beast, the clods of forest that it throws off the first time, its dust, the surf around its leg and chin, and the water that runs down its cheek. The left half of every picture is its colours, the right half how much of it there is. Each
+  exists in AV1 in two sizes, and in HEVC for Apple devices whose graphics card knows no AV1.
+- `deer-standing` is the beast between two films, finer than these.
+- `deer-open` and `deer-asleep` are the land without it: with the foam around the leg on which it stands, and as it was before it stood there.
+- `deer-times` says when each spot of the new land takes the place of the old one: in red while it rises for the first time, in green while it lies down, in blue while it wakes again.
+
+`render/film.ts` has the browser decode a film picture by picture beside everything else (`VideoDecoder`) and shows the one that the clock asks for. So the quake, the swelling ground, the land that
+changes and the eye always keep to it. Where decoding falls behind, the time of the beast stands still and the map goes on. A browser that can decode none of the files, or gives none of their
+pictures to its graphics, never wakes it: a press goes to the land. `life/deer.ts` says what happens when. **The films were made over a ground that swells exactly as `SWELLS` says**, so
+neither can change without the other. [The programs in `tooling/deer`](tooling/deer/README.md) make them anew.
+
+The graphics card reads each picture as its decoder left it (`webgpu/screens.ts`), because Firefox copies none into a texture and Safari does so only slowly. On that way colours are converted from what the film
+says they are, so **a film has to be marked as sRGB with the primaries and the matrix of bt709** (`COLOURS`), in the file as well: `ffprobe` shows `bt709,iec61966-2-1,bt709`. Otherwise the beast grows a little
+lighter or darker where a painting takes over from it.
+
+Its pictures and the first film are loaded once a reader stays over it or presses it, and it wakes when they are there.
+
+**How it was painted.** `gpt-image-2.6-sunburst` drew the design. For everything that shows, the old ground was smoothed and the lines of the rock were drawn by hand before `gemini-nano-banana-3` painted over them: the
+beast as it stands. That painting lies over real volume, which has a back that bends at the loins, a neck of plates that slide over each other so that none of them ever stretches, and a leg with a hip and a knee. All three films are
+that one body in motion. Where it comes to rest its neck, its throat and its leg were painted once more, and this paint belongs to the same pieces of stone. The ground that it throws off is its own painting in some hundred
+clods that fall as a simulation of their weight says. The dust is no simulation: every billow of it was given a place, a way and an end. What stands before the
+beast, such as a great tree, the crests and the pillars of a ruin, was outlined by hand and stays before it at every moment. How all of that is done, and what was learnt on the way, stands
+with [its programs](tooling/deer/README.md).
 
 ## How it is drawn
 
@@ -166,7 +234,7 @@ The code under `src/ui` has four parts. Each builds only on those above it, exce
 | `art` | The painting: its tiles, maps, outlines and cut-outs, where each place stands on it and what of it belongs to the place |
 | `life` | What lives on it, as data and as functions of the clock |
 | `render` | What a frame shows, written against `device.ts`. Only `webgpu` and `webgl` in it know a graphics API |
-| `stage` | The camera, the names and the loop that paints, and the page's side of all that: the reader's gestures, the layout and the lettering |
+| `stage` | The camera, the names and the loop that paints, and the page's side of all that: the reader's gestures, the layout, the lettering, and what a browser remembers |
 
 `math.ts` beside them holds the numbers that all of them share, such as the chance that is always the same for the same keys, and
 `art/ground.ts` how pieces of the ground lie to each other. `index.tsx` renders the page's part and tells the scene who lives where and
@@ -217,7 +285,7 @@ the line around each place, and `stage/bounds.ts` says in which of them a spot l
 long as the lands are named, and for nothing once the reader is closer: a click there lets go of the choice.
 So does a click on the mark or name of the chosen place, while one on its picture keeps it.
 `render/spotlight.ts` lets light fall on the place. It only lifts the colours that are there, swells from the mark and thins
-out into the ground around. A [wonder](#wonders) answers with its own fire instead. **It has no outline and no edge on purpose**: the lines are not exact, and a place is to stay a
+out into the ground around. A [wonder](#wonders) answers in its own way instead. **It has no outline and no edge on purpose**: the lines are not exact, and a place is to stay a
 part of its land.
 
 **Graphics.** `render/graphics.ts` opens WebGPU, and WebGL 2 only where the browser has no WebGPU or no graphics card
@@ -239,7 +307,8 @@ for it. A reader loads the code of one of them. Both work from the same parts:
 
 **Time.** At 240 frames a second one has 4.2 milliseconds. What takes longer is cut into steps, of which a frame takes one or two:
 `Device.texture` brings a picture to the graphics card strip by strip, and the layers of the places and their lights are prepared one by one, most of
-them while the first pictures load (`createPainting`). **New work of that kind has to be a generator as well.** A frame is painted as often as the screen
+them while the first pictures load (`createPainting`). **New work of that kind has to be a generator as well.** Once a frame has spent five milliseconds on
+pictures it begins no further step (`TAKING` in `render/painting.ts`): Safari goes through a whole picture for each strip of it. A frame is painted as often as the screen
 asks for one. Where the device cannot keep up while the map moves, the painting is worked out with fewer pixels until it rests
 (`SWIFT` in `stage/map.ts`); shaders go on counting in pixels of the canvas, and `frame.grain` says how many of them one of the painting stands
 for. While the map changes its size only the part that shows is painted.
@@ -292,8 +361,8 @@ still while mist passes before it.
   From afar, where no window is loaded, `effects.webp` says where water, fire and mist may move, and
   `sea.webp` how far the coast is.
 - **Outlines.** The maps are coarser than the paint. `art/fronts` therefore outlines, as finely as the paint,
-  what stands before water and mist in a place: eaves, chains, posts, boats. No effect touches what stands
-  there. Between the places the maps have to do.
+  what stands before water and mist in a place: eaves, chains, posts, boats, and the trees of the beast where it has
+  lain down (`art/changed/fronts`). No effect touches what stands there. Between the places the maps have to do.
 - **Scene.** `render/shaders/scene.ts` calls one part after the other for every pixel: `movement.ts` the
   wind, `water.ts`, `sand.ts`, `light.ts` with lamps and glints, and `air.ts` with mist, clouds, the
   aurora and the wall of heaven. A small pass before it gathers the mist without what stands in it, so

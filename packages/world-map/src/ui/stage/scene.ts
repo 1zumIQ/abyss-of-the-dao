@@ -4,6 +4,7 @@ import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
 import * as Effect from 'effect/Effect';
 import { carryOut, sending, type Beginning, type Call, type Choice, type Orders, type Reports } from './contract';
 import { listenToGestures } from './gestures';
+import { keepChanged, keptLand } from './keeping';
 import { createLetters, type Named } from './letters';
 import { atRest, isGrowing, overlaysOf, sizeOf } from './overlays';
 
@@ -65,6 +66,8 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight }: P
   let bare: () => void;
   let orders: Orders;
   let choice: Choice | undefined;
+  /** How the land of the beast lies, which this browser remembers. */
+  let land = keptLand();
   /** The location the view was last sent to. */
   let goal: string | null = null;
   const letters = createLetters(life, (lettering) => { orders.letter(lettering); });
@@ -93,6 +96,10 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight }: P
       }
     },
     onOpen: (open) => { stage.toggleAttribute('data-over', open); },
+    onChanged: () => {
+      land = 'changed';
+      keepChanged();
+    },
   };
   /** Begins on a new canvas, beside the page or `here`. */
   function begin(here: boolean) {
@@ -106,7 +113,7 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight }: P
     }, (made) => { made.remove(); });
     canvas.style.scale = String(1 / ratio);
     bare = here ? () => { stage.toggleAttribute('data-bare', true); } : () => { begin(true); };
-    orders = here ? runHere({ canvas, ratio, still }, reports, run) : runAside({ canvas: canvas.transferControlToOffscreen(), ratio, still }, reports, run, () => { bare(); });
+    orders = here ? runHere({ canvas, ratio, still, land }, reports, run) : runAside({ canvas: canvas.transferControlToOffscreen(), ratio, still, land }, reports, run, () => { bare(); });
     if (choice) orders.heed(choice);
     letters.forget();
     arrange();

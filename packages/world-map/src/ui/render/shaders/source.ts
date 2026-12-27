@@ -2,6 +2,7 @@ import { FRAME, PIPELINES, type Pipeline, type Sizes } from '../pipelines';
 import { BAND, OUTLINE, PAINT, PIECE, RING, STILL } from './cutouts';
 import { AIR, BOLT, CORE, CURTAIN, DIAL, FIRE, FURNACE, GLARE, HALO, METEOR, PANEL, PATCHES, RIBBON, SOUL, STAR, STARS, SWORD, TRAIL, VEIN } from './living';
 import { BLAZE, EMBERS, FLAME, FLAMES, LIT } from './fires';
+import { FLOCK, GAZE, LID, PLAYED, RENEWED, SEED, SEEDS, STANDING } from './deer';
 import { BIRD, BIRDS, SHEET, SHEETS, SPARK, SPARKS } from './motes';
 import { MISTS, SCENE, WHOLE } from './scene';
 import { DIAMOND, DIAMONDS, LETTERED, NAMES, RULED, RULES, SCRIM } from './signs';
@@ -22,6 +23,7 @@ const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: stri
   dial: [PANEL, DIAL], meteor: [PANEL, METEOR], glare: [PANEL, GLARE],
   trail: [RIBBON, TRAIL], vein: [RIBBON, VEIN], air: [RIBBON, AIR], halo: [RIBBON, HALO], sword: [RIBBON, SWORD], furnace: [RIBBON, FURNACE], fire: [CURTAIN, FIRE],
   lit: [RECTANGLE, LIT], blaze: [RECTANGLE, BLAZE], embers: [RECTANGLE, EMBERS], flames: [FLAMES, FLAME],
+  renewed: [THROUGH, RENEWED], film: [RECTANGLE, PLAYED], standing: [RECTANGLE, STANDING], gaze: [LID, GAZE], flock: [FLOCK, BIRD], pollen: [SEEDS, SEED],
   star: [STARS, STAR], bolt: [BOLT, CORE], spark: [SPARKS, SPARK], sheet: [SHEETS, SHEET], bird: [BIRDS, BIRD],
 };
 

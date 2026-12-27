@@ -104,3 +104,6 @@ export const MOTION: Readonly<Record<string, Window>> = {
   'wide-s11': [0, -4020, 850],
   'wide-s21': [1420, -4020, 850],
 };
+
+/** Those that the beast under 东极青木域 has changed for good, and one over each of its trees, in `./changed/motion`. The trees stand before open water, so they have an outline in `./changed/fronts` as well. */
+export const CHANGED_MOTION: Readonly<Record<string, Window>> = { 'wide-e10': MOTION['wide-e10'], 'wide-e20': MOTION['wide-e20'], 'deer-west': [4640, 2385, 450], 'deer-east': [5320, 2290, 470] };

@@ -11,6 +11,7 @@ import { createMipmaps, levelsOf } from './mipmaps';
 import { createMist } from './mist';
 import { createPacking } from './packing';
 import { requestGpu } from './request';
+import { createScreens } from './screens';
 import { createWhenMade } from './when-made';
 
 type Buffer = Readonly<{ stride: number; /** Without one every draw brings its own rows. */ buffer?: GPUBuffer; rows: number }>;
@@ -68,7 +69,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
   context.configure({ device: gpu, format: canvasFormat, alphaMode: 'opaque' });
   const linear = { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' } as const;
   const [clamped, tiled] = [gpu.createSampler(linear), gpu.createSampler({ ...linear, addressModeU: 'repeat', addressModeV: 'repeat' })];
-  const [mipmapsOf, levels] = [createMipmaps(gpu, clamped), createLevels(gpu, clamped)];
+  const [mipmapsOf, levels, screenOf] = [createMipmaps(gpu, clamped), createLevels(gpu, clamped), createScreens(gpu, FORMATS.colour)];
 
   const visibility = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT | GPUShaderStage.COMPUTE;
   const frameLayout = gpu.createBindGroupLayout({ entries: [{ binding: 0, visibility, buffer: {} }, { binding: 1, visibility, sampler: {} }, { binding: 2, visibility, sampler: {} }] });
@@ -248,6 +249,11 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
       views.set(texture, made.createView());
       return texture;
     },
+    screen: screenOf && ((width, height) => {
+      const { screen, view } = screenOf(width, height);
+      views.set(screen, view);
+      return screen;
+    }),
     mesh(vertices, instances) {
       const mesh: Mesh = { kind: 'mesh' };
       meshes.set(mesh, { vertices: bufferOf(vertices), instances: instances && bufferOf(instances) });

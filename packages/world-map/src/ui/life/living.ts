@@ -1,6 +1,6 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { under } from '../art/ground';
-import { WONDERS } from '../art/wonders';
+import { RUINS } from '../art/wonders';
 import { chance, clamp, smooth, TURN } from '../math';
 
 /** What moves over the painting, as data. Every layer is drawn from these numbers and the clock alone, so nothing is kept between frames. */
@@ -425,7 +425,7 @@ export function reachOf(layer: Living): Readonly<{ at: Point; radius: number }> 
     case 'motes': return { at: layer.at, radius: layer.radius * 1.25 };
     case 'birds': return { at: layer.at, radius: layer.radius * 1.2 + layer.size * 2 };
     case 'asleep': {
-      const [west, south, east, north] = WONDERS[layer.wonder].body;
+      const [west, south, east, north] = RUINS[layer.wonder].body;
       return circle([[west, south], [east, north]]);
     }
   }

@@ -136,14 +136,14 @@ fn streams(c_: vec3f, m: vec4f) -> vec3f {
   let bank = mix(.8, 7., smoothstep(2.4, 5.2, frame.level)); let stream = max(river * liquid * smoothstep(0., bank, room), lava * .7) * moves;
   if (stream <= .01) { return c; }
   let light = dot(c, LUMA); let thread = threads(m.xy / pace, back, on, turn, share); let water = stream * (1. - lava) * mix(1.6, 1., smoothstep(2.4, 5.2, frame.level));
-  let gain = thread * stream * .55; let heat = thread * stream * 2.6;
+  let fuller = swollen(); let gain = (thread + .22 * fuller) * stream * (.55 + .5 * fuller); let heat = thread * stream * 2.6;
   // What is bright already gains little, so that mist and foam never burn out. Fire glows up in its own colour and cools to a dark red.
   let lit = c * (1. + min(gain, 0.)) + c * 1.4 * (1. - c) * max(gain, 0.);
   let burns = select(1. - (1. - c) * (1. - vec3f(.80, .34, .07) * light * min(heat, 1.)), c * mix(vec3f(1.), vec3f(.86, .40, .25), min(-heat, 1.)), heat < 0.);
   c = mix(lit, burns, lava);
   c += gleam(c) * (1. - light) * smoothstep(.03, .28, thread) * water * .12;
   // Close up the foam that is painted where a river brushes its banks and the rocks in it comes and goes.
-  return c + gleam(c) * (1. - light) * smoothstep(0., .06, light - dot(low, LUMA)) * smoothstep(9., 3., room) * smoothstep(.02, .2, thread) * water * smoothstep(5., 6.4, frame.level) * .2;
+  return c + gleam(c) * (1. - light) * smoothstep(0., .06, light - dot(low, LUMA)) * smoothstep(9., 3., room) * smoothstep(.02, .2, thread + .16 * fuller) * water * smoothstep(5., 6.4, frame.level) * (.2 + .36 * fuller);
 }
 
 /** Where a fall breaks, white mist churns, rises and drifts off. */

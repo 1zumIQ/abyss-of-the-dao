@@ -9,6 +9,9 @@ export const WAKING = { runs: [0.4, 3.6], sinks: [8.4, 12.4], dims: 13, sleeps: 
 /** Seconds in which the flames die at a spot once the fire sinks there, and in which the embers under them do. */
 export const [DIES, COOLS] = [1.6, 4.2];
 
+/** Whether a reader can wake a wonder, by what the clock showed when it was last pressed. One that is awake goes on. */
+export const canWake = (clock: number, pressed = -Infinity) => clock - pressed > WAKING.sleeps;
+
 /** Every how many seconds, about, there is a glimmer in the eyes of a wonder that sleeps, how long that lasts, and how strong it is. */
 const [GLIMMERS, LASTS, FAINT] = [34, 7, 0.34];
 /** How much of its glow an eye has while nobody is there to see it burn. */

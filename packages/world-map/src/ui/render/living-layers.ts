@@ -1,6 +1,6 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { DRAGON_PICTURES } from '../art/index';
-import { WONDERS } from '../art/wonders';
+import { RUINS } from '../art/wonders';
 import { weatherAt } from '../life/atmosphere';
 import { carrierOf } from '../life/isles';
 import {
@@ -331,7 +331,7 @@ export function createLivingLayers(device: Pick<Device, 'mesh'>, textures: Reado
   };
 
   function wonderPainter({ wonder }: Asleep): Painter {
-    const { fire, glow, body, eye, spine, ridges } = WONDERS[wonder];
+    const { fire, glow, body, eye, spine, ridges } = RUINS[wonder];
     const flames = device.mesh({ row: 'flame', data: flamesOf(ridges, lateAlong(spine), eye) });
     const [burning, glowing] = [createEased(), createEased()];
     let [caught, burnt] = [0, 0];

@@ -1,6 +1,8 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { levelOf, scaleOf } from '../art/index';
+import type { Land } from '../art/deer';
 import type { Window } from '../art/ground';
+import type { Awake } from '../life/deer';
 
 /** Where the reader looks: the middle of the stage in 亿里, and CSS pixels per 亿里. */
 export type View = Readonly<{ east: number; north: number; scale: number }>;
@@ -74,8 +76,10 @@ export type Moment = Readonly<{
   pan: readonly [x: number, y: number];
   /** What the reader points at in the picture: a place or an immortal domain that can be chosen, or a wonder. */
   pointed: string | null;
-  /** What the clock showed when a reader last woke each wonder. */
+  /** What the clock showed when a reader last woke each ruin. */
   woken: ReadonlyMap<string, number>;
+  /** How the land over the beast of 东极青木域 lies, and since when that has been awake. */
+  beast: Readonly<{ land: Land; awake?: Awake }>;
   /** The chosen places, which keep their marks where all others are lights. */
   chosen: ReadonlySet<string>;
   /** The size of the stage in CSS pixels. The canvas may be larger while that is on its way to another size; their south-east corners meet. */

@@ -1,4 +1,5 @@
 import type { Patch } from '../life/living';
+import { MOST_SWELLS } from '../art/deer';
 import { DIAL_RINGS, JOINTS, MOST_COVERS, MOST_EFFECTS, MOST_FLASHES, MOST_RESTING } from './contract';
 
 /**
@@ -44,6 +45,8 @@ export const ROWS = {
   stroke: [4, 3],
   /** Where fire on an edge of bone is from its origin, in 亿里, and which spot of its picture is there; then how late it catches, how near its end is, and how many 亿里 the picture is wide. */
   flame: [4, 3],
+  /** Where a seed is shaken off, when, and how large it is, then four chance numbers. */
+  pollen: [4, 4],
   /** Where a star is, its width, and a number of its own. */
   star: [4],
   /** Where a place is in pixels, the size of its star and its breath, and its colour. */
@@ -83,13 +86,15 @@ export const FRAME = {
   scale: 1,
   /** 0 for a reader who wants nothing to move. */
   alive: 1,
+  /** How dark it is around a beast that rises, from 0 to 1. */
+  dusk: 1,
   /** Canvas pixels for a pixel of detail on the ground, and the level its patterns are drawn at. */
   detail: 1, patternLevel: 1,
 } as const;
 
 type TextureName =
   | PlaneName
-  /** What a pipeline draws, and the maps of the window it was painted in. */
+  /** What a pipeline draws, and the maps of the window it was painted in or what else is known of it. */
   | 'picture' | 'home'
   /** Four fields of soft noise that repeat, one per channel. */
   | 'grainMap'
@@ -161,6 +166,10 @@ export const PIPELINES = {
       resting: { rows: MOST_RESTING },
       /** How fast the camera zooms, from 0 to 1. */
       rush: 1,
+      /** The land over the sleeper: its middle and its half axes in 亿里, then how far that rises with its breath, how much fuller the streams in it run, and how far the wind has fallen silent there. */
+      sleeper: 4, breath: 3,
+      /** Where the ground swells before the beast breaks through it: the middle and the reach of each swelling in 亿里, and how far all of them are lifted. */
+      swells: { rows: MOST_SWELLS }, lifts: 3,
     },
   },
   wanderer: { ...PICTURE, on: 'canvas', blend: 'over' },
@@ -206,6 +215,17 @@ export const PIPELINES = {
   /** `since` is how many seconds ago a reader woke the wonder. */
   embers: { ...WONDER, vertices: 'corner', numbers: { amount: 1, area: 4, since: 1 } },
   flames: { ...WONDER, vertices: 'flame', numbers: { amount: 1, origin: 2, since: 1 } },
+  /** Land over the tiles. `by` picks the channel of `home` that says when each spot of it comes, and `since` is how far the scene has gone, from 0 to 1. */
+  renewed: { ...RESTING, on: 'ground', blend: 'over', textures: ['picture', 'home'], numbers: { ...PICTURE.numbers, by: 3, since: 1 } },
+  /** A picture of a film, and the beast as it stands, `loose` how far the wind may move its crown, `shade` how much of its shadow is its own. */
+  film: { ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'grainMap'] },
+  standing: { ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'grainMap'], numbers: { ...PICTURE.numbers, loose: 1, shade: 1 } },
+  /** `eye` is the middle of the lake and half its axes in pixels, and `leans` the cosine and the sine of its tilt. `open` is how far the eye in it is, `looks` how far that looks to the east, and `rung` how many seconds ago the rings set out over it. */
+  gaze: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { eye: 4, leans: 2, open: 1, looks: 1, shore: { rows: 3 }, rung: 1 } },
+  /** `from_` is the ground they rise from, `spread` the seconds in which all of them have, `wind` how fast that carries them and `lasts` how long they can be seen. */
+  flock: { ...LIVING, vertices: 'corner', instances: 'seed', numbers: { hue: 3, amount: 1, origin: 2, wind: 2, from_: 4, since: 1, spread: 1, lasts: 1, size: 1 } },
+  /** `valleys` holds six ways that lead away from the beast, four spots each. */
+  pollen: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], instances: 'pollen', numbers: { origin: 2, since: 1, amount: 1, valleys: { rows: 12 } } },
   /** `chase` holds the seconds from one post to the next and how many there are, or 0 for stars. */
   star: { ...LIVING, vertices: 'corner', instances: 'star', numbers: { ...INK, origin: 2, chase: 2 } },
   /** `struck` is how much of the bolt has come down. */

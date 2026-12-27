@@ -23,6 +23,8 @@ export type Device = Readonly<{
   ready(...pipelines: readonly Pipeline[]): boolean;
   /** Takes a picture step by step, each of which leaves a frame room for all else. */
   texture(source: ImageBitmap | Pixels, keeping?: Keeping): Loading;
+  /** Makes a texture for the pictures of a film, which is empty until the first of them. Missing where the browser gives none of those to its graphics. */
+  screen?(width: number, height: number): Screen;
   /** Bytes that a pixel takes in each way of keeping it. */
   bytes: Readonly<Record<Keeping, number>>;
   /** Strips of triangles. With `instances` the mesh is drawn once for each of them. */
@@ -40,6 +42,8 @@ export type Graphics = (canvas: HTMLCanvasElement | OffscreenCanvas, life: Lifet
 /** Colours by rows, four bytes each, or one in a grey picture. */
 export type Pixels = Readonly<{ width: number; height: number; data: Uint8Array }>;
 export type Texture = Readonly<{ release(): void }>;
+/** A texture that shows one picture of a film after another. */
+export type Screen = Texture & Readonly<{ show(frame: VideoFrame): void }>;
 /** A texture on its way to the graphics card. */
 export type Loading = Generator<undefined, Texture, undefined>;
 /** Takes something that is made in steps at once, where it is small or nothing shows yet. */

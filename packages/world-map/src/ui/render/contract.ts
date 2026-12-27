@@ -31,6 +31,9 @@ export const JET_SPREAD = 7;
 /** How many of its own lengths something that flies draws out behind it. */
 export const STREAK = 5;
 
+/** The share of its brightness with which the picture says that a spot of the land changes in the very last moment of a scene. What is brighter stays as it is. */
+export const LAST_MOMENT = 0.98;
+
 /** The pipeline that draws each shape, and the number it knows it by: sparks are drawn out along their way, sheets tumble. */
 export const SHAPES = {
   glow: ['spark', 0], snow: ['spark', 1], ember: ['spark', 2], star: ['spark', 3], wisp: ['spark', 4], sand: ['spark', 5],
