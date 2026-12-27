@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { focusConfigurationGraph, foldConfigurationGraph } from '@daoyuan/previewer/view-model';
+import { configurationGraphIndex, focusConfigurationGraph, foldConfigurationGraph } from '@daoyuan/previewer/view-model';
 
 import {
   configurationTestIds as ids,
@@ -9,7 +9,8 @@ import {
 import { CONFIGURATION_MAP_PADDING, configurationMapPhoneGeometry, layoutConfigurationMap } from './configuration-map-layout';
 
 describe('layoutConfigurationMap', () => {
-  const overview = foldConfigurationGraph(heavyConfigurationGraph());
+  const graph = configurationGraphIndex(heavyConfigurationGraph());
+  const overview = foldConfigurationGraph(graph);
   const layout = layoutConfigurationMap(overview.nodes, overview.edges);
   const column = (id: string) => layout.nodes.get(id)!.column;
 
@@ -96,7 +97,7 @@ describe('layoutConfigurationMap', () => {
   });
 
   it('puts what conflicts with a focus’s item directly under it, in its column', () => {
-    const focus = focusConfigurationGraph(heavyConfigurationGraph(), ids.qingyun, 2);
+    const focus = focusConfigurationGraph(graph, ids.qingyun, 2);
     for (const geometry of [undefined, configurationMapPhoneGeometry]) {
       const focused = layoutConfigurationMap(focus.nodes, focus.edges, geometry, { anchorId: ids.qingyun });
       const qingyun = focused.nodes.get(ids.qingyun)!;

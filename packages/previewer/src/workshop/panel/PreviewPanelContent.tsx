@@ -18,6 +18,7 @@ import { WorkshopPreviewFailureNotices } from '@daoyuan/previewer/workshop/sessi
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import { SectionHead } from '@daoyuan/ui/section-head';
 
+import { fieldHandlesEscape } from '@daoyuan/previewer/ui/components/configuration-search';
 import { hasPreviewAdjustments, workshopPreviewSessionStatus } from './presentation';
 import { FullPreviewLink } from './FullPreviewLink';
 import { useRepairFeedback } from './useRepairFeedback';
@@ -51,13 +52,6 @@ export interface PreviewPanelContentProps {
   preview: WorkshopPreviewContextValue;
   /** Where the card comes from: a file read on the configuration page, or Tavern's open character. */
   surface?: ConfigurationSurface;
-}
-
-/** A search field whose results are open takes Escape for itself before the dock does. */
-function isOpenCombobox(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement
-    && target.getAttribute('role') === 'combobox'
-    && target.getAttribute('aria-expanded') === 'true';
 }
 
 export function PreviewPanelContent({
@@ -262,7 +256,7 @@ export function PreviewPanelContent({
       onPointerDownOutside={dismissAfterOutsideClick}
       onEscapeKeyDown={(event) => {
         event.preventDefault();
-        if (isOpenCombobox(event.target)) return;
+        if (fieldHandlesEscape(event)) return;
         changeExpanded(false, true);
       }}
       onFocusOutside={(event) => event.preventDefault()}

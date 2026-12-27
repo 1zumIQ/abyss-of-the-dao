@@ -35,8 +35,6 @@ import {
   configurationChecksSummary,
   configurationGraphIndex,
   configurationRangeKey,
-  configurationEntryTitlesFromDiff,
-  configurationItemStatuses,
   configurationItemType,
   configurationPublisherKey,
   createConfigurationSearchIndex,
@@ -45,7 +43,6 @@ import {
   localPreviewViewModelNodeId,
   searchConfiguration,
   type ConfigurationCategoryIdV1,
-  type ConfigurationEntryTitleV1,
   type ConfigurationFocusDepthV1,
   type ConfigurationOverviewGroupNodeV1,
   type ConfigurationOverviewMissingNodeV1,
@@ -58,12 +55,11 @@ import {
   type LocalPreviewAnalysis,
   type LocalPreviewGraphNodeViewModelV1,
   type LocalPreviewGraphViewModelV1,
-  type LocalPreviewInteractionNodeV1,
   type LocalPreviewUnifiedDiffViewModelV1,
 } from '@daoyuan/previewer/view-model';
 
 import type { LocalPreviewConflictNodeAction } from './conflict-action';
-import { entryKindLabel, entryTitle } from './entry-presentation';
+import { entryKindLabel } from './entry-presentation';
 import { localPreviewNodeLabelText } from './node-label-text';
 import {
   CONFIGURATION_BROWSE_SIDEBAR_ID,
@@ -102,7 +98,6 @@ import {
   configurationItemRemoving,
   configurationItemStatusText,
   configurationItemVersion,
-  configurationMissingTarget,
   configurationPublisherName,
   configurationPublisherText,
   configurationTypeText,
@@ -400,22 +395,29 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [scope, setScope] = useState<ConfigurationSearchScopeFilter>('all');
   const [activeIndex, setActiveIndex] = useState(0);
-  const [loadedEntries, setLoadedEntries] = useState<ReadonlyMap<string, readonly ConfigurationEntryTitleV1[]>>(() => new Map());
   const [phoneSheet, setPhoneSheet] = useState<'browse' | 'checks' | 'search' | null>(null);
   const [checksTab, setChecksTab] = useState<ConfigurationPhoneChecksTab>('checks');
   const [legendOpen, setLegendOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const focusSearchOnExpand = useRef(false);
 
-  const relations = useMemo(() => configurationGraphIndex(graph), [graph]);
-  const { nodesById } = relations;
-  const core = graph.nodes.find(node => node.kind === 'core');
+  const graphIndex = useMemo(() => configurationGraphIndex(graph), [graph]);
+  const { nodesById, statuses, missingByNodeId } = graphIndex;
+  const core = useMemo(() => graph.nodes.find(node => node.kind === 'core'), [graph]);
   // Offers without a graph node are browsable, but never participate in dependency layout or checks.
   const bundles = useMemo(() => new Map(props.bundles?.map(bundle => [
     localPreviewViewModelNodeId('package', bundle.packageId), bundle,
   ])), [props.bundles]);
-  const builtinNodeIds = useMemo(() => new Set(bundles.keys()), [bundles]);
-  const availableDlcs = useMemo(() => [...bundles.keys()].filter(id => !nodesById.has(id)), [bundles, nodesById]);
+  const { availableDlcs, builtinAttention } = useMemo(() => {
+    const availableDlcs: string[] = [];
+    let builtinAttention: 'action' | 'changed' | null = null;
+    for (const id of bundles.keys()) {
+      const status = statuses.get(id);
+      if (!status) availableDlcs.push(id);
+      else if (status === 'action' || (status === 'changed' && !builtinAttention)) builtinAttention = status;
+    }
+    return { availableDlcs, builtinAttention };
+  }, [bundles, statuses]);
   const browseCount = graph.nodes.length + availableDlcs.length;
   const labelOf = useCallback((nodeId: string) => {
     const node = nodesById.get(nodeId);
@@ -428,16 +430,15 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     return node !== undefined && configurationItemType(node) === 'core';
   }, [nodesById]);
   const rangeOf = useCallback((sourceId: string, targetId: string) => (
-    relations.ranges.get(configurationRangeKey(sourceId, targetId)) ?? null
-  ), [relations]);
+    graphIndex.ranges.get(configurationRangeKey(sourceId, targetId)) ?? null
+  ), [graphIndex]);
   const none: readonly string[] = useMemo(() => [], []);
-  const requirementsOf = useCallback((id: string) => relations.requirementsOf.get(id) ?? none, [none, relations]);
-  const dependentsOf = useCallback((id: string) => relations.dependentsOf.get(id) ?? none, [none, relations]);
-  const conflictsOf = useCallback((id: string) => relations.conflictsOf.get(id) ?? none, [none, relations]);
+  const requirementsOf = useCallback((id: string) => graphIndex.requirementsOf.get(id) ?? none, [none, graphIndex]);
+  const dependentsOf = useCallback((id: string) => graphIndex.dependentsOf.get(id) ?? none, [none, graphIndex]);
+  const conflictsOf = useCallback((id: string) => graphIndex.conflictsOf.get(id) ?? none, [none, graphIndex]);
 
-  const statuses = useMemo(() => configurationItemStatuses(graph), [graph]);
-  const overview = useMemo(() => foldConfigurationGraph(graph, { builtinNodeIds }), [builtinNodeIds, graph]);
-  const categories = useMemo(() => configurationCategories(graph, overview, availableDlcs), [availableDlcs, graph, overview]);
+  const overview = useMemo(() => foldConfigurationGraph(graphIndex, { builtinNodeIds: bundles }), [bundles, graphIndex]);
+  const categories = useMemo(() => configurationCategories(graphIndex, overview, availableDlcs), [availableDlcs, overview, graphIndex]);
   const groupsById = useMemo(() => new Map(
     overview.nodes.filter((node): node is ConfigurationOverviewGroupNodeV1 => node.kind === 'group').map((group) => [group.id, group] as const),
   ), [overview]);
@@ -452,12 +453,12 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   // A built-in has its own inspector and history id, but the map stays anchored to its enclosing core.
   const mapItem = selectedBundle ? core ?? selectedItem : selectedItem;
   const focus = useMemo<ConfigurationOverviewV1 | null>(() => (
-    mapItem ? focusConfigurationGraph(graph, mapItem.nodeId, depth, { builtinNodeIds }) : null
-  ), [builtinNodeIds, depth, graph, mapItem]);
+    mapItem ? focusConfigurationGraph(graphIndex, mapItem.nodeId, depth, { builtinNodeIds: bundles }) : null
+  ), [bundles, depth, mapItem, graphIndex]);
   // Drawing a group's members pins them, so the overview draws each in place of the group's stack.
   const drawnOverview = useMemo(() => (
-    drawnGroup ? foldConfigurationGraph(graph, { builtinNodeIds, pinnedNodeIds: drawnGroup.memberNodeIds }) : null
-  ), [builtinNodeIds, drawnGroup, graph]);
+    drawnGroup ? foldConfigurationGraph(graphIndex, { builtinNodeIds: bundles, pinnedNodeIds: drawnGroup.memberNodeIds }) : null
+  ), [bundles, drawnGroup, graphIndex]);
   const displayed = focus ?? drawnOverview ?? overview;
   const toggleGroupMembers = useCallback((group: ConfigurationOverviewGroupNodeV1) => {
     setDrawnGroup((current) => (current?.id === group.id ? null : group));
@@ -473,34 +474,22 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     configurationGroupTitle(group, labelOf, isCore, t)
   ), [isCore, labelOf, t]);
 
-  const entries = useMemo(() => {
-    const merged = new Map(configurationEntryTitlesFromDiff(diff));
-    for (const [nodeId, list] of loadedEntries) merged.set(nodeId, list);
-    return merged;
-  }, [diff, loadedEntries]);
-  const searchIndex = useMemo(() => createConfigurationSearchIndex({
-    graph,
-    overview,
-    availableDlcs: new Map(availableDlcs.map(id => [id, labelOf(id)])),
-    itemTitle: (node) => labelOf(node.nodeId),
-    groupTitle,
-    entries,
-  }), [availableDlcs, entries, graph, groupTitle, labelOf, overview]);
+  const { detail, loadedEntries } = useConfigurationDetail(selectedBundle ? core ?? null : selectedItem, props);
+  const { retry } = detail;
+  // Opening a detail populates the title cache. Index it only when the global search needs it.
+  const hasQuery = query.trim().length > 0;
+  const searching = phone ? phoneSheet === 'search' : searchOpen;
+  const searchIndex = useMemo(() => {
+    if (!searching) return { records: [] };
+    return createConfigurationSearchIndex({
+      graph: graphIndex, overview, groupTitle, diff, availableDlcs, itemTitle: labelOf, entries: loadedEntries,
+    });
+  }, [availableDlcs, diff, groupTitle, labelOf, loadedEntries, overview, graphIndex, searching]);
   const searchResult = useMemo(() => searchConfiguration(searchIndex, query), [query, searchIndex]);
   const visibleHits = useMemo(() => configurationVisibleHits(searchResult, scope), [scope, searchResult]);
-  const resultsShown = hasCard && searchOpen && query.trim().length > 0;
+  const resultsShown = hasCard && searching && hasQuery;
   const activeHit = visibleHits[Math.min(activeIndex, visibleHits.length - 1)] ?? null;
 
-  // Entry titles join the search index as each item's details load.
-  const recordEntries = useCallback((node: LocalPreviewInteractionNodeV1) => {
-    setLoadedEntries(current => new Map(current).set(node.nodeId, node.entries.map(entry => ({
-      entryId: entry.entryId,
-      kind: entry.kind,
-      title: entryTitle(entry),
-    }))));
-  }, []);
-  const detail = useConfigurationDetail(selectedBundle ? core ?? null : selectedItem, props, recordEntries);
-  const { retry } = detail;
   const entryGroups = detail.visible.status === 'ready' ? detail.visible.node.entryGroups : [];
   const coreView = selection?.kind === 'item' ? selection.coreView : undefined;
   const selectedEntryGroup = typeof coreView === 'object' ? entryGroups.find(group => group.id === coreView.groupId) : undefined;
@@ -547,6 +536,11 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     setSearchOpen(false);
     setActiveIndex(0);
   }, []);
+  const changeQuery = useCallback((value: string) => {
+    setQuery(value);
+    setSearchOpen(true);
+    setActiveIndex(0);
+  }, []);
   const pickHit = useCallback((hit: ConfigurationSearchHitV1) => {
     closeSearch();
     searchRef.current?.blur();
@@ -559,6 +553,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     else browseItem(hit.targetId);
   }, [browseItem, closeSearch, groupsById, selectGroup, selectItem]);
   const onSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       closeSearch();
@@ -566,7 +561,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
       return;
     }
     if (!resultsShown) {
-      if (event.key === 'ArrowDown' && query.trim().length > 0) setSearchOpen(true);
+      if (event.key === 'ArrowDown' && hasQuery) setSearchOpen(true);
       return;
     }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -623,8 +618,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     }
     if (!node) return { end: '', sub: t('bundle.title'), status: 'inactive' as const };
     const status = statuses.get(node.nodeId) ?? 'ok';
-    const representative = overview.representativeByNodeId.get(node.nodeId);
-    const group = representative && representative !== node.nodeId ? groupsById.get(representative) : undefined;
+    const group = groupOf(node.nodeId);
     const publisher = configurationPublisherKey(node);
     const dependents = dependentsOf(node.nodeId).length;
     // "MOD · publisher · Conflict · used by 37", or "… · in “36 MODs build on …”" for a grouped item; only the
@@ -634,7 +628,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
       ...(publisher ? [configurationPublisherText(publisher, node.publisherName, t)] : []),
       ...(status === 'ok' ? [] : [(
         <span data-tone={status} key="status">
-          {configurationItemStatusText(node, status, graphT, t, configurationMissingTarget(graph, node.nodeId))}
+          {configurationItemStatusText(node, status, graphT, t, missingByNodeId.get(node.nodeId)?.[0]?.targetOwnerId)}
         </span>
       )]),
       // A phone row names a group by its size: "in a group of 36".
@@ -647,7 +641,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
       sub: <>{parts.flatMap((part, index) => (index === 0 ? [part] : [' · ', part]))}</>,
       status,
     };
-  }, [dependentsOf, explorerT, graph, graphT, groupTitle, groupsById, labelOf, nodesById, overview.representativeByNodeId, phone, statuses, t]);
+  }, [dependentsOf, explorerT, graphT, groupOf, groupTitle, groupsById, labelOf, missingByNodeId, nodesById, phone, statuses, t]);
 
   const itemRow = useCallback((nodeId: string): ConfigurationListRow | null => {
     const node = nodesById.get(nodeId);
@@ -774,17 +768,12 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     label: t('search.label'),
     placeholder: t('search.placeholder'),
     value: query,
-    onValueChange: (value) => {
-      setQuery(value);
-      setSearchOpen(true);
-      setActiveIndex(0);
-    },
+    onValueChange: changeQuery,
     onCancel: () => {
-      setSearchOpen(false);
-      setActiveIndex(0);
+      closeSearch();
       setPhoneSheet(null);
     },
-  } : null), [phone, phoneSheet, query, t]);
+  } : null), [changeQuery, closeSearch, phone, phoneSheet, query, t]);
   const phoneControls = useMemo<ConfigurationWorkbenchPhoneControls>(() => ({
     openChecks,
     legendOpen,
@@ -801,11 +790,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
         onClose={closeSearch}
         onKeyDown={onSearchKeyDown}
         onOpen={() => setSearchOpen(true)}
-        onQueryChange={(value) => {
-          setQuery(value);
-          setSearchOpen(true);
-          setActiveIndex(0);
-        }}
+        onQueryChange={changeQuery}
         open={resultsShown}
         query={query}
       />
@@ -838,7 +823,6 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     />
   ) : null;
 
-  const builtinStatuses = new Set([...builtinNodeIds].map(id => statuses.get(id)));
   const mapProps = {
     focus: mapItem && focus ? {
       name: labelOf(mapItem.nodeId),
@@ -854,7 +838,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     overview: displayed,
     selectedId: mapSelectedId,
     builtinCount: bundles.size,
-    builtinAttention: builtinStatuses.has('action') ? 'action' as const : builtinStatuses.has('changed') ? 'changed' as const : null,
+    builtinAttention,
     contents: expanded && core ? {
       bundles,
       statuses,
@@ -981,7 +965,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
           onOpenBrowse={() => setPhoneSheet('browse')}
           onOpenSearch={() => setPhoneSheet('search')}
           search={{
-            results: query.trim().length > 0 ? (
+            results: hasQuery ? (
               <ConfigurationSearchResults
                 activeIndex={Math.min(activeIndex, Math.max(0, visibleHits.length - 1))}
                 describe={describeHit}

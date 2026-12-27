@@ -11,6 +11,7 @@ import type {
   LocalPreviewGraphEdgeViewModelV1,
   LocalPreviewGraphUnresolvedRelationV1,
 } from './graph';
+import type { LocalPreviewInteractionEntryV1 } from './interaction';
 
 /**
  * The configuration overview: a client-side fold of the projection's graph for heavy configurations.
@@ -129,7 +130,7 @@ export type ConfigurationFocusDepthV1 = 1 | 2 | 'all';
 
 export type ConfigurationOverviewOptionsV1 = Readonly<{
   /** Installed built-ins are drawn inside their core when it is in view. */
-  builtinNodeIds?: ReadonlySet<string>;
+  builtinNodeIds?: Pick<ReadonlySet<string>, 'has' | 'size' | 'keys'>;
   /** Items always drawn, such as the focused item. */
   pinnedNodeIds?: Iterable<string>;
   /** Graphs this small are drawn whole. */
@@ -143,7 +144,10 @@ type ConfigurationGraphInput = Pick<LocalPreviewGraphViewModelV1, 'nodes' | 'edg
 const DEFAULT_MINIMUM_FOLDED_NODES = 16;
 const DEFAULT_HUB_MINIMUM_DEPENDENTS = 8;
 
-const TYPE_ORDER: Readonly<Record<ConfigurationItemTypeV1, number>> = { core: 0, dlc: 1, mod: 2 };
+export const configurationTypeOrder: Readonly<Record<ConfigurationItemTypeV1 | 'group', number>> = { core: 0, dlc: 1, mod: 2, group: 3 };
+export const configurationStatusOrder: Readonly<Record<ConfigurationItemStatusV1, number>> = {
+  action: 0, changed: 1, warning: 2, inactive: 3, ok: 4,
+};
 
 export function configurationItemType(node: Pick<LocalPreviewGraphNodeViewModelV1, 'kind' | 'packageType'>): ConfigurationItemTypeV1 {
   if (node.kind === 'core') return 'core';
@@ -166,14 +170,6 @@ export function configurationItemBlocked({ attention }: Pick<LocalPreviewGraphNo
   return attention === 'blocked' || attention === 'conflict';
 }
 
-function needsAction(
-  node: LocalPreviewGraphNodeViewModelV1,
-  unresolved: ReadonlyMap<string, readonly LocalPreviewGraphUnresolvedRelationV1[]>,
-): boolean {
-  return configurationItemBlocked(node)
-    || (unresolved.get(node.nodeId) ?? []).some(isConfigurationMissingRequirement);
-}
-
 export function configurationItemChanged(node: LocalPreviewGraphNodeViewModelV1): boolean {
   return node.change !== 'preserved'
     || node.changedEntryCount > 0
@@ -189,11 +185,10 @@ function itemWarning(node: LocalPreviewGraphNodeViewModelV1): boolean {
   return node.attention === 'warning' || node.runtimeStatus.proposed === 'mixed';
 }
 
-function unresolvedByDeclarer(
-  graph: ConfigurationGraphInput,
-): ReadonlyMap<string, readonly LocalPreviewGraphUnresolvedRelationV1[]> {
-  const byNode = new Map<string, LocalPreviewGraphUnresolvedRelationV1[]>();
+function missingByDeclarer(graph: ConfigurationGraphInput): ReadonlyMap<string, readonly ConfigurationMissingRequirementV1[]> {
+  const byNode = new Map<string, ConfigurationMissingRequirementV1[]>();
   for (const relation of graph.unresolvedRelations) {
+    if (!isConfigurationMissingRequirement(relation)) continue;
     const list = byNode.get(relation.declaredByNodeId) ?? [];
     list.push(relation);
     byNode.set(relation.declaredByNodeId, list);
@@ -203,9 +198,9 @@ function unresolvedByDeclarer(
 
 function statusOf(
   node: LocalPreviewGraphNodeViewModelV1,
-  unresolved: ReadonlyMap<string, readonly LocalPreviewGraphUnresolvedRelationV1[]>,
+  missing: ReturnType<typeof missingByDeclarer>,
 ): ConfigurationItemStatusV1 {
-  if (needsAction(node, unresolved)) return 'action';
+  if (configurationItemBlocked(node) || missing.has(node.nodeId)) return 'action';
   if (configurationItemChanged(node)) return 'changed';
   if (configurationItemInactive(node)) return 'inactive';
   if (itemWarning(node)) return 'warning';
@@ -213,9 +208,13 @@ function statusOf(
 }
 
 /** Status of every graph item, by node id. */
-export function configurationItemStatuses(graph: ConfigurationGraphInput): ReadonlyMap<string, ConfigurationItemStatusV1> {
-  const unresolved = unresolvedByDeclarer(graph);
-  return new Map(graph.nodes.map((node) => [node.nodeId, statusOf(node, unresolved)] as const));
+function configurationItemStatuses(
+  graph: ConfigurationGraphInput,
+  missing = missingByDeclarer(graph),
+): ReadonlyMap<string, ConfigurationItemStatusV1> {
+  const statuses = new Map<string, ConfigurationItemStatusV1>();
+  for (const node of graph.nodes) statuses.set(node.nodeId, statusOf(node, missing));
+  return statuses;
 }
 
 export type ConfigurationChecksSummaryV1 = Readonly<{
@@ -257,7 +256,11 @@ export function configurationChecksSummary(
 }
 
 export type ConfigurationGraphIndexV1 = Readonly<{
+  graph: ConfigurationGraphInput;
   nodesById: ReadonlyMap<string, LocalPreviewGraphNodeViewModelV1>;
+  sortedNodes: ConfigurationGraphInput['nodes'];
+  missingByNodeId: ReturnType<typeof missingByDeclarer>;
+  statuses: ReturnType<typeof configurationItemStatuses>;
   requirementsOf: ReadonlyMap<string, readonly string[]>;
   dependentsOf: ReadonlyMap<string, readonly string[]>;
   conflictsOf: ReadonlyMap<string, readonly string[]>;
@@ -269,9 +272,13 @@ export function configurationRangeKey(sourceId: string, targetId: string): strin
   return `${sourceId}\u0000${targetId}`;
 }
 
-/** What each item builds on, what builds on it, what it conflicts with, and the ranges between them. */
-export function configurationGraphIndex(graph: Pick<ConfigurationGraphInput, 'nodes' | 'edges'>): ConfigurationGraphIndexV1 {
-  const nodesById = new Map(graph.nodes.map((node) => [node.nodeId, node] as const));
+/** Status, ordering and relations shared by the overview, focus traversal, inspector, rail and search. */
+export function configurationGraphIndex(graph: ConfigurationGraphInput): ConfigurationGraphIndexV1 {
+  const sortedNodes = [...graph.nodes].sort((left, right) => compareUtf16CodeUnits(left.nodeId, right.nodeId));
+  const nodesById = new Map<string, LocalPreviewGraphNodeViewModelV1>();
+  for (const node of graph.nodes) nodesById.set(node.nodeId, node);
+  const missingByNodeId = missingByDeclarer(graph);
+  const statuses = configurationItemStatuses(graph, missingByNodeId);
   const requirementsOf = new Map<string, string[]>();
   const dependentsOf = new Map<string, string[]>();
   const conflictsOf = new Map<string, string[]>();
@@ -303,7 +310,7 @@ export function configurationGraphIndex(graph: Pick<ConfigurationGraphInput, 'no
       if (range !== null) ranges.set(configurationRangeKey(edge.targetNodeId, edge.sourceNodeId), range);
     }
   }
-  return { nodesById, requirementsOf, dependentsOf, conflictsOf, ranges };
+  return { graph, nodesById, sortedNodes, missingByNodeId, statuses, requirementsOf, dependentsOf, conflictsOf, ranges };
 }
 
 function edgeRange(edge: LocalPreviewGraphEdgeViewModelV1): string | null {
@@ -327,20 +334,15 @@ export function configurationPublisherKey(node: Pick<LocalPreviewGraphNodeViewMo
  * Every other item joins the group of its type whose members reach the same drawn items.
  */
 export function foldConfigurationGraph(
-  graph: ConfigurationGraphInput,
+  index: ConfigurationGraphIndexV1,
   options: ConfigurationOverviewOptionsV1 = {},
 ): ConfigurationOverviewV1 {
+  const { graph, statuses, sortedNodes, missingByNodeId } = index;
   const minimumFoldedNodes = options.minimumFoldedNodes ?? DEFAULT_MINIMUM_FOLDED_NODES;
   const hubMinimumDependents = options.hubMinimumDependents ?? DEFAULT_HUB_MINIMUM_DEPENDENTS;
   const pinned = new Set(options.pinnedNodeIds ?? []);
   const { builtinNodeIds } = options;
   const core = builtinNodeIds?.size ? graph.nodes.find(node => node.kind === 'core') : undefined;
-  // Keep built-ins out of mixed stacks of external DLC. They still participate in relation and status calculations.
-  if (core && builtinNodeIds) for (const id of builtinNodeIds) pinned.add(id);
-  const index = configurationGraphIndex(graph);
-  const unresolved = unresolvedByDeclarer(graph);
-  const statuses = new Map(graph.nodes.map((node) => [node.nodeId, statusOf(node, unresolved)] as const));
-  const sortedNodes = [...graph.nodes].sort((left, right) => compareUtf16CodeUnits(left.nodeId, right.nodeId));
   const folded = sortedNodes.length > minimumFoldedNodes;
 
   const reasons = new Map<string, ConfigurationOverviewItemReasonV1>();
@@ -349,7 +351,8 @@ export function foldConfigurationGraph(
   } else {
     for (const node of sortedNodes) {
       const status = statuses.get(node.nodeId);
-      if (pinned.has(node.nodeId)) reasons.set(node.nodeId, 'pinned');
+      // Built-ins participate in dependency calculations but never join an external DLC stack.
+      if (pinned.has(node.nodeId) || (core && builtinNodeIds?.has(node.nodeId))) reasons.set(node.nodeId, 'pinned');
       else if (status === 'action') reasons.set(node.nodeId, 'action');
       else if (status === 'changed') reasons.set(node.nodeId, 'changed');
       else if (configurationItemType(node) === 'core') reasons.set(node.nodeId, 'core');
@@ -417,25 +420,31 @@ export function foldConfigurationGraph(
   }
 
   const dependentCount = (nodeId: string) => (index.dependentsOf.get(nodeId) ?? []).length;
+  // Only the drawing uses the core as the endpoint. Group anchors and missing requirements keep the package ID.
+  const endpoint = (id: string) => core && builtinNodeIds?.has(id) ? core.nodeId : id;
   const nodes: ConfigurationOverviewNodeV1[] = [];
   const representativeByNodeId = new Map<string, string>();
+  let actionCount = 0;
   for (const node of sortedNodes) {
+    const status = statuses.get(node.nodeId)!;
+    if (status === 'action') actionCount += 1;
     const reason = reasons.get(node.nodeId);
     if (reason === undefined) continue;
-    representativeByNodeId.set(node.nodeId, node.nodeId);
+    const representative = endpoint(node.nodeId);
+    representativeByNodeId.set(node.nodeId, representative);
+    if (representative !== node.nodeId) continue;
     nodes.push({
       kind: 'item',
       id: node.nodeId,
       node,
       type: configurationItemType(node),
-      status: statuses.get(node.nodeId) ?? 'ok',
+      status,
       reason,
       dependentCount: dependentCount(node.nodeId),
-      missing: (unresolved.get(node.nodeId) ?? []).filter(isConfigurationMissingRequirement),
+      missing: missingByNodeId.get(node.nodeId) ?? [],
     });
   }
   const groups = [...groupDrafts.entries()]
-    .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
     .map(([id, draft]): ConfigurationOverviewGroupNodeV1 => {
       const counts = emptyCounts();
       const publishers = new Set<string>();
@@ -469,58 +478,55 @@ export function foldConfigurationGraph(
       };
     })
     .sort((left, right) => (
-      TYPE_ORDER[left.type] - TYPE_ORDER[right.type]
+      configurationTypeOrder[left.type] - configurationTypeOrder[right.type]
       || right.memberNodeIds.length - left.memberNodeIds.length
       || compareUtf16CodeUnits(left.id, right.id)
     ));
   nodes.push(...groups);
 
   const edges: ConfigurationOverviewEdgeV1[] = [];
+  const conflicts: ConfigurationOverviewEdgeV1[] = [];
   const sortedEdges = [...graph.edges].sort((left, right) => compareUtf16CodeUnits(left.edgeId, right.edgeId));
   for (const edge of sortedEdges) {
     if (!reasons.has(edge.sourceNodeId) || !reasons.has(edge.targetNodeId)) continue;
-    edges.push({
+    const sourceId = endpoint(edge.sourceNodeId);
+    const targetId = endpoint(edge.targetNodeId);
+    if (core && sourceId === targetId) continue;
+    // A conflict with a child can share the path of a dependency on the core. Paint it last.
+    const layer = core && edge.kind === 'conflict' ? conflicts : edges;
+    layer.push({
       id: edge.edgeId,
       kind: edge.kind,
-      sourceId: edge.sourceNodeId,
-      targetId: edge.targetNodeId,
+      sourceId,
+      targetId,
       change: edge.change,
       attention: edge.attention,
       range: edgeRange(edge),
       memberCount: 1,
     });
   }
+  const addBundle = (sourceId: string, anchor: string, memberCount: number) => {
+    edges.push({
+      id: `bundle:${sourceId}->${anchor}`,
+      kind: 'bundle',
+      sourceId,
+      targetId: endpoint(anchor),
+      change: 'preserved',
+      attention: 'none',
+      range: null,
+      memberCount,
+    });
+  };
   // A single item whose requirements are folded reaches its drawn anchors through them.
   for (const node of nodes) {
     if (node.kind !== 'item' || node.reason !== 'single') continue;
     const direct = new Set(index.requirementsOf.get(node.id) ?? []);
     for (const anchor of anchorsOf(node.id, new Set())) {
-      if (direct.has(anchor)) continue;
-      edges.push({
-        id: `bundle:${node.id}->${anchor}`,
-        kind: 'bundle',
-        sourceId: node.id,
-        targetId: anchor,
-        change: 'preserved',
-        attention: 'none',
-        range: null,
-        memberCount: 1,
-      });
+      if (!direct.has(anchor)) addBundle(node.id, anchor, 1);
     }
   }
   for (const group of groups) {
-    for (const anchor of group.anchorNodeIds) {
-      edges.push({
-        id: `bundle:${group.id}->${anchor}`,
-        kind: 'bundle',
-        sourceId: group.id,
-        targetId: anchor,
-        change: 'preserved',
-        attention: 'none',
-        range: null,
-        memberCount: group.memberNodeIds.length,
-      });
-    }
+    for (const anchor of group.anchorNodeIds) addBundle(group.id, anchor, group.memberNodeIds.length);
   }
   const missing = new Map<string, { relation: ConfigurationMissingRequirementV1; requiredBy: Set<string>; ranges: Set<string> }>();
   const sortedRelations = graph.unresolvedRelations.filter(isConfigurationMissingRequirement).sort((left, right) => compareUtf16CodeUnits(left.relationId, right.relationId));
@@ -535,7 +541,7 @@ export function foldConfigurationGraph(
     edges.push({
       id: `missing:${relation.relationId}`,
       kind: 'missing',
-      sourceId: relation.declaredByNodeId,
+      sourceId: endpoint(relation.declaredByNodeId),
       targetId: `missing:${relation.targetNodeId}`,
       change: relation.change,
       attention: relation.attention,
@@ -555,30 +561,13 @@ export function foldConfigurationGraph(
     });
   }
 
-  // Only the drawing uses the frame as the endpoint. A group's title, a missing requirement and the inspector
-  // still identify the actual package. Edges wholly inside the frame need no line across its children.
-  let drawnNodes = nodes;
-  let drawnEdges = edges;
-  if (core && builtinNodeIds) {
-    for (const id of builtinNodeIds) {
-      if (index.nodesById.has(id)) representativeByNodeId.set(id, core.nodeId);
-    }
-    const endpoint = (id: string) => representativeByNodeId.get(id) ?? id;
-    drawnNodes = nodes.filter(node => endpoint(node.id) === node.id);
-    drawnEdges = edges.flatMap(edge => {
-      const sourceId = endpoint(edge.sourceId);
-      const targetId = endpoint(edge.targetId);
-      return sourceId === targetId ? [] : [{ ...edge, sourceId, targetId }];
-    });
-    // A conflict with a child can share the same path as a dependency on the core. Paint it on top.
-    drawnEdges.sort((a, b) => Number(a.kind === 'conflict') - Number(b.kind === 'conflict'));
-  }
+  for (const conflict of conflicts) edges.push(conflict);
   return {
-    nodes: drawnNodes,
-    edges: drawnEdges,
+    nodes,
+    edges,
     representativeByNodeId,
     itemCount: sortedNodes.length,
-    actionCount: [...statuses.values()].filter((status) => status === 'action').length,
+    actionCount,
     folded,
   };
 }
@@ -588,18 +577,18 @@ export function foldConfigurationGraph(
  * its own direction, plus what it conflicts with. The result keeps only relations among those items.
  */
 export function configurationNeighbourhood(
-  graph: ConfigurationGraphInput,
+  index: ConfigurationGraphIndexV1,
   nodeId: string,
   depth: ConfigurationFocusDepthV1,
-  builtinNodeIds?: ReadonlySet<string>,
+  builtinNodeIds?: ConfigurationOverviewOptionsV1['builtinNodeIds'],
 ): ConfigurationGraphInput {
-  const index = configurationGraphIndex(graph);
+  const { graph } = index;
   if (!index.nodesById.has(nodeId)) return { nodes: [], edges: [], unresolvedRelations: [] };
   const limit = depth === 'all' ? Number.POSITIVE_INFINITY : depth;
   // The expanded core and the built-ins it contains share one depth. Absent offers have no graph node.
   const roots = [nodeId];
   if (builtinNodeIds && index.nodesById.get(nodeId)?.kind === 'core') {
-    for (const id of builtinNodeIds) if (index.nodesById.has(id)) roots.push(id);
+    for (const id of builtinNodeIds.keys()) if (index.nodesById.has(id)) roots.push(id);
   }
   const included = new Set(roots);
   const walk = (neighbours: ConfigurationGraphIndexV1['requirementsOf']) => {
@@ -621,6 +610,7 @@ export function configurationNeighbourhood(
   for (const root of roots) {
     for (const conflict of index.conflictsOf.get(root) ?? []) included.add(conflict);
   }
+  if (included.size === graph.nodes.length) return graph;
   return {
     nodes: graph.nodes.filter(({ nodeId: id }) => included.has(id)),
     edges: graph.edges.filter(({ sourceNodeId, targetNodeId }) => included.has(sourceNodeId) && included.has(targetNodeId)),
@@ -630,14 +620,15 @@ export function configurationNeighbourhood(
 
 /** One item's neighbourhood, folded with the item pinned, so its many dependents still read as groups. */
 export function focusConfigurationGraph(
-  graph: ConfigurationGraphInput,
+  index: ConfigurationGraphIndexV1,
   nodeId: string,
   depth: ConfigurationFocusDepthV1,
   options: Omit<ConfigurationOverviewOptionsV1, 'pinnedNodeIds'> = {},
 ): ConfigurationOverviewV1 {
-  return foldConfigurationGraph(configurationNeighbourhood(graph, nodeId, depth, options.builtinNodeIds), {
-    ...options,
-    pinnedNodeIds: [nodeId],
+  const neighbourhood = configurationNeighbourhood(index, nodeId, depth, options.builtinNodeIds);
+  // A smaller neighbourhood has its own adjacency and counts. A full one can reuse the entire index.
+  return foldConfigurationGraph(neighbourhood === index.graph ? index : configurationGraphIndex(neighbourhood), {
+    ...options, pinnedNodeIds: [nodeId],
   });
 }
 
@@ -673,12 +664,11 @@ export type ConfigurationCategoriesV1 = Readonly<{
 
 /** Counts by status, type and publisher, for the rail. Groups come from the overview. */
 export function configurationCategories(
-  graph: ConfigurationGraphInput,
+  index: ConfigurationGraphIndexV1,
   overview: Pick<ConfigurationOverviewV1, 'nodes'>,
   availableDlcs: readonly string[] = [],
 ): ConfigurationCategoriesV1 {
-  const statuses = configurationItemStatuses(graph);
-  const nodes = [...graph.nodes].sort((left, right) => compareUtf16CodeUnits(left.nodeId, right.nodeId));
+  const { statuses, sortedNodes: nodes } = index;
   const ids = (predicate: (node: LocalPreviewGraphNodeViewModelV1) => boolean) => (
     nodes.filter(predicate).map(({ nodeId }) => nodeId)
   );
@@ -723,11 +713,7 @@ export function configurationCategories(
   };
 }
 
-export type ConfigurationEntryTitleV1 = Readonly<{
-  entryId: string;
-  kind: string;
-  title: string;
-}>;
+export type ConfigurationEntryTitleV1 = Pick<LocalPreviewInteractionEntryV1, 'entryId' | 'kind'> & Readonly<{ title: string }>;
 
 /** The title an entry ID carries after its `.<kind>.` segment, or the whole ID. */
 export function configurationEntryTitleFromId(entryId: string, kind: string): string {
@@ -738,61 +724,23 @@ export function configurationEntryTitleFromId(entryId: string, kind: string): st
   return title.length > 0 ? title : entryId;
 }
 
-/**
- * Entry titles the projection already carries: the entries its adjustments touch. Entries load per item, so the
- * remaining titles join the index as their items' details load.
- */
-export function configurationEntryTitlesFromDiff(
-  diff: Pick<LocalPreviewUnifiedDiffViewModelV1, 'groups'>,
-): ReadonlyMap<string, readonly ConfigurationEntryTitleV1[]> {
-  const byNode = new Map<string, ConfigurationEntryTitleV1[]>();
-  for (const group of diff.groups) {
-    for (const item of group.items) {
-      const entries = byNode.get(item.nodeId) ?? [];
-      const entryIds = new Set(entries.map(({ entryId }) => entryId));
-      for (const entryGroup of item.entryGroups) {
-        for (const entry of entryGroup.items) {
-          if (entryIds.has(entry.entryId)) continue;
-          entryIds.add(entry.entryId);
-          entries.push({
-            entryId: entry.entryId,
-            kind: entry.kind,
-            title: configurationEntryTitleFromId(entry.entryId, entry.kind),
-          });
-        }
-      }
-      if (entries.length > 0) byNode.set(item.nodeId, entries);
-    }
-  }
-  return byNode;
-}
-
 export type ConfigurationSearchScopeV1 = 'item' | 'group' | 'entry';
 
-type ConfigurationSearchRecord = Readonly<{
+type ConfigurationSearchRecord = ReturnType<typeof configurationSearchKeys> & Readonly<{
   scope: ConfigurationSearchScopeV1;
   /** Item node ID, group ID, or the entry's item node ID. */
   targetId: string;
   entryId: string | null;
   kind: string | null;
-  title: string;
-  normalizedTitle: string;
-  /** Extra text matched but not shown as the title, such as the owner ID. */
-  normalizedAlias: string;
-  status: ConfigurationItemStatusV1 | null;
+  statusRank: number;
 }>;
 
 export type ConfigurationSearchIndexV1 = Readonly<{
   records: readonly ConfigurationSearchRecord[];
 }>;
 
-export type ConfigurationSearchHitV1 = Readonly<{
-  scope: ConfigurationSearchScopeV1;
-  targetId: string;
-  entryId: string | null;
-  kind: string | null;
-  title: string;
-  /** Where the query matched the title, or null when it matched the alias. */
+export type ConfigurationSearchHitV1 = Pick<ConfigurationSearchRecord, 'scope' | 'targetId' | 'entryId' | 'kind' | 'title'> & Readonly<{
+  /** Display offsets for a title match, absent for ID hits or length-changing normalization. */
   match: Readonly<{ start: number; end: number }> | null;
 }>;
 
@@ -806,66 +754,85 @@ export function normalizeConfigurationSearchText(text: string): string {
   return text.normalize('NFKC').toLocaleLowerCase('en');
 }
 
+/** Normalize once per title and ID, independently of the current query. */
+export function configurationSearchKeys(title: string, alias = '') {
+  return { title, normalizedTitle: normalizeConfigurationSearchText(title), normalizedAlias: normalizeConfigurationSearchText(alias) } as const;
+}
+
+/** Prefer the title. Only the bundle list displays a matching ID and needs its highlight. */
+export function matchConfigurationText(
+  { title, normalizedTitle, normalizedAlias }: ReturnType<typeof configurationSearchKeys>,
+  needle: string,
+  visibleAlias?: string,
+) {
+  const at = normalizedTitle.indexOf(needle);
+  const byAlias = at < 0;
+  const start = byAlias ? normalizedAlias.indexOf(needle) : at;
+  if (start < 0) return null;
+  // Never apply normalized offsets to a display string whose length changed.
+  const aligned = byAlias ? normalizedAlias.length === visibleAlias?.length : normalizedTitle.length === title.length;
+  return { byAlias, rank: byAlias ? 2 : start === 0 ? 0 : 1, match: aligned ? { start, end: start + needle.length } : null };
+}
+
 /**
  * A light search index over items, overview groups and the entry titles known so far. Titles come from the UI,
  * which owns the wording for unnamed items and groups.
  */
 export function createConfigurationSearchIndex(input: Readonly<{
-  graph: ConfigurationGraphInput;
+  graph: ConfigurationGraphIndexV1;
   overview: Pick<ConfigurationOverviewV1, 'nodes'>;
-  availableDlcs?: ReadonlyMap<string, string>;
-  itemTitle(node: LocalPreviewGraphNodeViewModelV1): string;
+  diff: Pick<LocalPreviewUnifiedDiffViewModelV1, 'groups'>;
+  availableDlcs: readonly string[];
+  itemTitle(nodeId: string): string;
   groupTitle(group: ConfigurationOverviewGroupNodeV1): string;
   entries: ReadonlyMap<string, readonly ConfigurationEntryTitleV1[]>;
 }>): ConfigurationSearchIndexV1 {
-  const statuses = configurationItemStatuses(input.graph);
-  const nodeIds = new Set(input.graph.nodes.map(({ nodeId }) => nodeId));
+  const { graph, statuses } = input.graph;
   const records: ConfigurationSearchRecord[] = [];
-  function indexItem(targetId: string, kind: ConfigurationItemTypeV1, title: string, alias: string) {
+  function indexItem(targetId: string, kind: ConfigurationItemTypeV1, alias: string) {
     records.push({
-      scope: 'item', targetId, entryId: null, kind, title,
-      normalizedTitle: normalizeConfigurationSearchText(title),
-      normalizedAlias: normalizeConfigurationSearchText(alias),
-      status: statuses.get(targetId) ?? 'inactive',
+      scope: 'item', targetId, entryId: null, kind,
+      ...configurationSearchKeys(input.itemTitle(targetId), alias),
+      statusRank: configurationStatusOrder[statuses.get(targetId) ?? 'inactive'],
     });
   }
-  for (const node of input.graph.nodes) {
-    indexItem(node.nodeId, configurationItemType(node), input.itemTitle(node), node.ownerId);
+  for (const node of graph.nodes) {
+    indexItem(node.nodeId, configurationItemType(node), node.ownerId);
   }
-  for (const [id, title] of input.availableDlcs ?? []) indexItem(id, 'dlc', title, id);
+  for (const id of input.availableDlcs) indexItem(id, 'dlc', id);
   for (const node of input.overview.nodes) {
     if (node.kind !== 'group') continue;
-    const title = input.groupTitle(node);
     records.push({
       scope: 'group',
       targetId: node.id,
       entryId: null,
       kind: node.type,
-      title,
-      normalizedTitle: normalizeConfigurationSearchText(title),
-      normalizedAlias: '',
-      status: null,
+      ...configurationSearchKeys(input.groupTitle(node)),
+      statusRank: 0,
     });
   }
-  for (const [nodeId, entries] of [...input.entries].sort(([left], [right]) => compareUtf16CodeUnits(left, right))) {
-    if (!nodeIds.has(nodeId)) continue;
-    for (const entry of entries) {
-      records.push({
-        scope: 'entry',
-        targetId: nodeId,
-        entryId: entry.entryId,
-        kind: entry.kind,
-        title: entry.title,
-        normalizedTitle: normalizeConfigurationSearchText(entry.title),
-        normalizedAlias: normalizeConfigurationSearchText(entry.entryId),
-        status: null,
-      });
+  function indexEntry(targetId: string, entryId: string, kind: string, title: string) {
+    records.push({
+      scope: 'entry', targetId, entryId, kind,
+      ...configurationSearchKeys(title, entryId),
+      statusRank: 0,
+    });
+  }
+  // Each projection has unique entries per node. Loaded titles replace the diff's ID-derived names.
+  for (const group of input.diff.groups) {
+    for (const { nodeId, entryGroups } of group.items) {
+      if (input.entries.has(nodeId) || !statuses.has(nodeId)) continue;
+      for (const { items } of entryGroups) {
+        for (const { entryId, kind } of items) indexEntry(nodeId, entryId, kind, configurationEntryTitleFromId(entryId, kind));
+      }
     }
+  }
+  for (const [nodeId, entries] of input.entries) {
+    if (!statuses.has(nodeId)) continue;
+    for (const { entryId, kind, title } of entries) indexEntry(nodeId, entryId, kind, title);
   }
   return { records };
 }
-
-const STATUS_RANK: Readonly<Record<ConfigurationItemStatusV1, number>> = { action: 0, changed: 1, warning: 2, inactive: 3, ok: 4 };
 
 /** Match the query against titles and aliases; title prefixes rank first, then items needing the user. */
 export function searchConfiguration(
@@ -874,45 +841,33 @@ export function searchConfiguration(
   limitPerScope = 20,
 ): ConfigurationSearchResultV1 {
   const needle = normalizeConfigurationSearchText(query.trim());
-  const scopes = ['item', 'group', 'entry'] as const;
-  const matched: Record<ConfigurationSearchScopeV1, { hit: ConfigurationSearchHitV1; rank: number; status: number }[]> = {
+  const matched: Record<ConfigurationSearchScopeV1, {
+    record: ConfigurationSearchRecord;
+    result: NonNullable<ReturnType<typeof matchConfigurationText>>;
+  }[]> = {
     item: [],
     group: [],
     entry: [],
   };
   if (needle.length > 0) {
     for (const record of index.records) {
-      const at = record.normalizedTitle.indexOf(needle);
-      const aliasMatch = at < 0 && record.normalizedAlias.includes(needle);
-      if (at < 0 && !aliasMatch) continue;
-      matched[record.scope].push({
-        hit: {
-          scope: record.scope,
-          targetId: record.targetId,
-          entryId: record.entryId,
-          kind: record.kind,
-          title: record.title,
-          // Normalization keeps most titles' length; drop the highlight where it does not.
-          match: at >= 0 && record.normalizedTitle.length === record.title.length
-            ? { start: at, end: at + needle.length }
-            : null,
-        },
-        rank: at === 0 ? 0 : at > 0 ? 1 : 2,
-        status: record.status === null ? 5 : STATUS_RANK[record.status],
-      });
+      const result = matchConfigurationText(record, needle);
+      if (result) matched[record.scope].push({ record, result });
     }
   }
-  const hits = {} as Record<ConfigurationSearchScopeV1, readonly ConfigurationSearchHitV1[]>;
-  const totals = {} as Record<ConfigurationSearchScopeV1, number>;
-  for (const scope of scopes) {
-    const sorted = matched[scope].sort((left, right) => (
-      left.rank - right.rank
-      || left.status - right.status
-      || compareUtf16CodeUnits(left.hit.title, right.hit.title)
-      || compareUtf16CodeUnits(left.hit.targetId, right.hit.targetId)
-    ));
-    totals[scope] = sorted.length;
-    hits[scope] = sorted.slice(0, limitPerScope).map(({ hit }) => hit);
+  function hitsFor(scope: ConfigurationSearchScopeV1): ConfigurationSearchHitV1[] {
+    return matched[scope].sort((left, right) => (
+      left.result.rank - right.result.rank
+      || left.record.statusRank - right.record.statusRank
+      || compareUtf16CodeUnits(left.record.title, right.record.title)
+      || compareUtf16CodeUnits(left.record.targetId, right.record.targetId)
+    )).slice(0, limitPerScope).map(({ record: { scope, targetId, entryId, kind, title }, result }) => ({
+      scope, targetId, entryId, kind, title, match: result.match,
+    }));
   }
-  return { query, hits, totals };
+  return {
+    query,
+    hits: { item: hitsFor('item'), group: hitsFor('group'), entry: hitsFor('entry') },
+    totals: { item: matched.item.length, group: matched.group.length, entry: matched.entry.length },
+  };
 }

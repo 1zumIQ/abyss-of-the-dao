@@ -47,7 +47,7 @@ import { localPreviewDiagnosticCategoryMessageKeys, localPreviewDiagnosticItemMe
 import { localPreviewNodeLabelText } from '../node-label-text';
 import { ConfigurationDiffList } from './ConfigurationDiffList';
 import { FindingBody, FindingEvidence, findingItem, FindingGuidance, FindingText, type ConfigurationFindingLinks } from './ConfigurationFinding';
-import { BundleDetail, ConfigurationItemDetail, type ConfigurationDetailActions, type ConfigurationItemSelection } from './ConfigurationItemDetail';
+import { BundleDetail, ConfigurationItemDetail, type ConfigurationDetailControls, type ConfigurationItemSelection } from './ConfigurationItemDetail';
 import {
   configurationGroupFacts,
   configurationGroupName,
@@ -74,9 +74,7 @@ export type ConfigurationInspectorSelection =
   | Readonly<{ kind: 'missing'; missing: ConfigurationOverviewMissingNodeV1 }>
   | null;
 
-type DetailProps = Omit<ConfigurationDetailActions, 'loadNodeDetail' | 'revision'>;
-
-export interface ConfigurationInspectorProps extends DetailProps {
+export interface ConfigurationInspectorProps extends ConfigurationDetailControls {
   tab: ConfigurationInspectorTab;
   onTabChange(tab: ConfigurationInspectorTab): void;
   hasCard: boolean;
@@ -905,7 +903,7 @@ export function ConfigurationDetails(props: ConfigurationDetailsProps) {
           />
         )}
         {kind === 'bundle' ? (
-          <>
+          <div className={styles.bundle}>
             <BundleDetail
               bundle={selection.bundle}
               checking={props.checking}
@@ -915,7 +913,7 @@ export function ConfigurationDetails(props: ConfigurationDetailsProps) {
               applySwitchAction={props.applySwitchAction}
             />
             {relations}
-          </>
+          </div>
         ) : (
           <ConfigurationItemDetail
             applyPackageContentAction={props.applyPackageContentAction}

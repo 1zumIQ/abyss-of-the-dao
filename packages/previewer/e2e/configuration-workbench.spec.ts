@@ -8,6 +8,7 @@ import {
   expectAligned,
   expectContained,
   expectContainedHorizontally,
+  expectDisjoint,
   expectNoOverflow,
   expectNoPageOverflow,
   settleAnimations,
@@ -523,7 +524,7 @@ test.describe('phone', () => {
   const phoneSearch = startingWith(workbench('phone.search', { count: slot }));
   const moreMenu = workbench('phone.menu.more', { count: unread });
   // While a modal sheet is open the shell's bars leave the accessibility tree but stay on screen.
-  const dock = (page: Page) => page.getByRole('toolbar', { name: ui('pageActions'), includeHidden: true });
+  const dock = (page: Page, locale: Locale = 'en') => page.getByRole('toolbar', { name: catalog(uiMessages, locale)('pageActions'), includeHidden: true });
   const tabBar = (page: Page) => page.getByRole('navigation', { name: ui('tabNavigation'), includeHidden: true });
   const sheetFor = (page: Page, title: string) => page.getByRole('dialog', { name: title });
 
@@ -630,6 +631,92 @@ test.describe('phone', () => {
       await localized.getByRole('button', { name: /^玄天界/u }).tap();
       await shot(page, 'phone-core-group-members-zh');
     }
+  });
+
+  async function openDlcSearch(page: Page, locale: Locale = 'zh', width = 320) {
+    await page.setViewportSize({ width, height: 667 });
+    const frame = await openCore(page, locale);
+    const t = catalog(configurationWorkbenchMessages, locale);
+    const name = '聚宝乾坤';
+    await frame.getByRole('button', { name: startingWith(name) }).tap();
+    const sheet = sheetFor(page, name);
+    const field = sheet.getByRole('group', { name: t('bundle.search') });
+    const search = field.getByRole('searchbox', { name: t('bundle.search') });
+    const clear = field.getByRole('button', { name: t('bundle.clearSearch') });
+    await expect(search).toBeVisible();
+    await settleAnimations(page);
+    return { sheet, t, name, field, search, clear };
+  }
+
+  test('a narrow DLC sheet keeps search beside the switch and clears it before closing', async ({ page }) => {
+    const { sheet, t, name, field, search, clear } = await openDlcSearch(page);
+    const install = sheet.getByRole('switch', { name: t('bundle.install', { name }) });
+    expectAligned(await bounds(install), await bounds(search), 'centerY');
+    expectAligned(await bounds(install), await bounds(sheet.getByText(t('entryGroup.enabled', { enabled: 5, total: 8 }))), 'centerY');
+    await search.fill('万');
+    await expect(sheet.getByRole('listitem')).toHaveCount(3);
+    await expect(sheet.getByText(t('bundle.matches', { count: 3, total: 8 }))).toBeVisible();
+    await expectContained(clear, field);
+    await expectNoOverflow(field);
+    await search.press('Escape');
+    await expect(search).toHaveValue('');
+    await expect(sheet.getByRole('listitem')).toHaveCount(8);
+    await expectNoPageOverflow(page);
+  });
+
+  for (const [locale, width, fontSize] of [['zh', 320, '125%'], ['en', 354, '100%']] as const) {
+    test(`DLC search fits the entry name and clear button at ${width}px with ${fontSize} text in ${locale}`, async ({ page }) => {
+      const { sheet, field, search, clear } = await openDlcSearch(page, locale, width);
+      await page.evaluate(size => { document.documentElement.style.fontSize = size; }, fontSize);
+      await search.fill('势力详情_万宝楼');
+      await expect(sheet.getByRole('listitem')).toHaveCount(1);
+      await settleAnimations(page);
+      await expectNoOverflow(search);
+      await expectNoOverflow(field);
+      await expectContained(clear, field);
+      await expectContained(field, sheet);
+      await clear.tap();
+      await expect(search).toBeFocused();
+      await expect(sheet.getByRole('listitem')).toHaveCount(8);
+    });
+  }
+
+  test('DLC search stays fully visible on scroll and rotation and reveals the first match', async ({ page }) => {
+    const { sheet, field, search } = await openDlcSearch(page);
+    const actions = dock(page, 'zh');
+    const rows = sheet.getByRole('listitem');
+    const expectFieldVisible = async () => {
+      await settleAnimations(page);
+      await expect(field).toBeInViewport({ ratio: 1 });
+      expectAbove(await bounds(field), await bounds(actions));
+      await expectNoOverflow(field);
+      // A viewport intersection alone misses a sticky header or floating control painted over an edge.
+      expect(await field.evaluate(element => {
+        const { left, top, right, bottom, width, height } = element.getBoundingClientRect();
+        const x = left + width / 2;
+        const y = top + height / 2;
+        const visible = (px: number, py: number) => element.contains(document.elementFromPoint(px, py));
+        return visible(x, top + 1) && visible(x, bottom - 1) && visible(left + 1, y) && visible(right - 1, y);
+      })).toBe(true);
+    };
+    await rows.last().scrollIntoViewIfNeeded();
+    await expectFieldVisible();
+    await search.fill('万');
+    await expect(rows).toHaveCount(3);
+    await expect(search).toBeFocused();
+    expectAbove(await bounds(field), await bounds(rows.first()));
+    expectAbove(await bounds(rows.first()), await bounds(actions));
+    await page.setViewportSize({ width: 568, height: 320 });
+    await expectFieldVisible();
+    await expectDisjoint(rows.first(), actions);
+    await page.evaluate(() => { document.documentElement.style.fontSize = '125%'; });
+    await expectFieldVisible();
+    await expectDisjoint(rows.first(), actions);
+    await page.setViewportSize({ width: 320, height: 667 });
+    await search.fill('势力详情_万宝楼');
+    await expectFieldVisible();
+    expectAbove(await bounds(field), await bounds(rows.first()));
+    expectAbove(await bounds(rows.first()), await bounds(actions));
   });
 
   for (const [title, installed] of [['聚宝乾坤', true], ['桃花灼灼', false]] as const) {

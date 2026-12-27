@@ -413,21 +413,33 @@ describe('ConfigurationWorkbench search', () => {
     expectFocusOn(QINGYUN);
   });
 
-  it('searches entry titles once an item’s details load', async () => {
+  function renderWithEntry() {
     const graph = heavyConfigurationGraph();
     const detail = configurationNodeDetailFixture(graph, { nodeKind: 'package', ownerId: ids.zongmen.slice('package:'.length) });
     const loadNodeDetail = async () => ({
       ...detail,
       entries: [{ ...detail.entries[0]!, title: '宗门势力表' }],
     });
-    await act(async () => {
-      renderWorkbench({ graph, loadNodeDetail, initialSelectedNodeId: ids.zongmen });
-    });
+    return renderWorkbench({ graph, loadNodeDetail, initialSelectedNodeId: ids.zongmen, baseline: 1 });
+  }
+
+  it('keeps loaded titles searchable while the same card refreshes', async () => {
+    const { props, rerender } = renderWithEntry();
     search('势力');
-    const results = await screen.findByRole('listbox', { name: t('search.results') });
-    const entries = within(results).getByRole('group', { name: t('search.scope.entry') });
+    const entries = await screen.findByRole('group', { name: t('search.scope.entry') });
     expect(entries).toHaveTextContent('宗门势力表');
     expect(entries).toHaveTextContent(t('search.entryHit', { item: '宗门系统' }));
+    rerender(<ConfigurationWorkbench {...props} revision={2} loadNodeDetail={pendingRead} />);
+    expect(screen.getByRole('group', { name: t('search.scope.entry') })).toHaveTextContent('宗门势力表');
+  });
+
+  it('drops loaded titles when another card reuses the selected node ID', async () => {
+    const { props, rerender } = renderWithEntry();
+    search('势力');
+    expect(await screen.findByRole('group', { name: t('search.scope.entry') })).toHaveTextContent('宗门势力表');
+    rerender(<ConfigurationWorkbench {...props} baseline={2} revision={2} loadNodeDetail={pendingRead} />);
+    expect(screen.getByText(t('search.none', { query: '势力' }))).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: t('search.scope.entry') })).not.toBeInTheDocument();
   });
 
   it('says when nothing matches and closes on Escape', () => {
@@ -766,6 +778,53 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
           fireEvent.click(panel.getByRole('switch', { name: t('bundle.install', { name }) }));
         });
         expect(props.setPackageIntent).toHaveBeenCalledExactlyOnceWith(injectionId, { operation: 'add-unlocked' });
+      });
+
+      function searchBundle(value: string) {
+        const { props } = renderWorkbench({
+          initialSelectedNodeId: ids.core,
+          bundles: [
+            { packageId: 'dlc:daoyuan.jubaoqiankun', displayName: '聚宝乾坤', installed: true, entries: [
+              { entryId: CONTROLLER, name: '玄天总控', enabled: true, editable: true },
+              { entryId: POOL, name: 'MVU 状态栏', enabled: false, editable: true },
+            ] },
+            { packageId: 'dlc:daoyuan.taohuazhuozhuo', displayName: '桃花灼灼', installed: false, entries: [
+              { entryId: 'flower', name: '桃花宗', enabled: null, editable: false },
+              { entryId: 'garden', name: '桃源', enabled: null, editable: false },
+            ] },
+          ],
+        });
+        const frame = within(coreContents());
+        fireEvent.click(frame.getByRole('button', { name: startsWith('聚宝乾坤') }));
+        const panel = within(screen.getByRole('tabpanel'));
+        fireEvent.change(panel.getByRole('searchbox'), { target: { value } });
+        return { panel, frame, applySwitchAction: props.applySwitchAction };
+      }
+
+      it.each(['  ｍｖｕ ', POOL])('finds a built-in entry by %s and edits the matching core switch', async (query) => {
+        const { panel, applySwitchAction } = searchBundle(query);
+        expect(panel.getByRole('listitem').textContent).toBe(query === POOL ? `MVU 状态栏${POOL}` : 'MVU 状态栏');
+        await act(async () => {
+          fireEvent.click(panel.getByRole('switch', { name: graphT('value_toggle', { value1: 'MVU 状态栏' }) }));
+        });
+        expect(applySwitchAction).toHaveBeenCalledExactlyOnceWith({
+          kind: 'set-entry-enabled', owner: { kind: 'core', id: 'daoyuan.core' }, entryId: POOL, enabled: true,
+        });
+      });
+
+      it('clears an unmatched search to restore all built-in entries', () => {
+        const { panel } = searchBundle('missing');
+        expect(panel.getByText(t('list.empty'))).toBeVisible();
+        fireEvent.click(panel.getByRole('button', { name: t('bundle.clearSearch') }));
+        expect(panel.getByRole('searchbox')).toHaveValue('');
+        expect(panel.getAllByRole('listitem')).toHaveLength(2);
+      });
+
+      it('opens another built-in without carrying over the entry search', () => {
+        const { panel, frame } = searchBundle('玄天');
+        fireEvent.click(frame.getByRole('button', { name: startsWith('桃花灼灼') }));
+        expect(panel.getByRole('searchbox')).toHaveValue('');
+        expect(panel.getByText('桃花宗')).toBeVisible();
       });
 
       it.each([

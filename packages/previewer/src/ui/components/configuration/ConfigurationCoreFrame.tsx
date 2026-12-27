@@ -4,7 +4,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
 import type { ConfigurationItemStatusV1, LocalPreviewBundle } from '@daoyuan/previewer/view-model';
 import { ChevronLeft, ChevronRight, ChevronsUp, Layers } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import type { ConfigurationEntryGroup } from './ConfigurationItemDetail';
 import styles from './configuration.module.css';
@@ -31,6 +31,8 @@ const PAGER_HEIGHT = 38;
 /** Keep the chosen card on screen when the phone sheet changes how many rows fit.
  * Page by index within each section, without introducing a second scroll gesture on the canvas. */
 export function useCorePage(contents: ConfigurationCoreContents | null, phone: boolean, availableHeight: number) {
+  const bundles = contents?.bundles;
+  const bundleIds = useMemo(() => bundles ? [...bundles.keys()] : [], [bundles]);
   const [position, setPosition] = useState({ groups: false, index: 0 });
   const selected = contents?.selectedBundleId ?? contents?.selectedGroupId ?? null;
   const [previous, setPrevious] = useState<string | null>(null);
@@ -39,15 +41,14 @@ export function useCorePage(contents: ConfigurationCoreContents | null, phone: b
     if (position.groups || position.index) setPosition({ groups: false, index: 0 });
     return null;
   }
-  const { bundles, entryGroups } = contents;
-  const bundleIds = [...bundles.keys()];
+  const { entryGroups } = contents;
   if (selected && previous !== selected) {
     const groups = contents.selectedGroupId !== null;
     const index = groups ? entryGroups.findIndex(group => group.id === selected) : bundleIds.indexOf(selected);
     setPosition({ groups, index });
   }
-  const groups = !bundles.size || (position.groups && entryGroups.length > 0);
-  const count = groups ? entryGroups.length : bundles.size;
+  const groups = !bundleIds.length || (position.groups && entryGroups.length > 0);
+  const count = groups ? entryGroups.length : bundleIds.length;
   const needed = Math.ceil(count / COLUMNS);
   const rowsThatFit = (extra: number) => Math.max(1, Math.min(MAX_ROWS, Math.floor((availableHeight - FRAME_CHROME - extra) / ROW_PITCH)));
   const paged = needed > rowsThatFit(0);

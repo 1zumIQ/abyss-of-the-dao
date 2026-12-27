@@ -9,6 +9,7 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@daoyuan/
 import { ChevronLeft, IdCard, LayoutGrid, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 
+import { fieldHandlesEscape } from '../configuration-search';
 import styles from './configuration.module.css';
 
 /** What a phone sheet holds: the selection, a category's list, the category tiles, the whole card's checks, search. */
@@ -278,6 +279,9 @@ export function ConfigurationPhone({
           className={styles.phoneSheet}
           data-core={item?.expandedCore || undefined}
           data-size={half ? 'half' : 'full'}
+          onEscapeKeyDown={(event) => {
+            if (fieldHandlesEscape(event)) event.preventDefault();
+          }}
           // The map, dock and tab bar stay usable under a sheet: a press outside it does not close it.
           onInteractOutside={(event) => event.preventDefault()}
           onOpenAutoFocus={(event) => event.preventDefault()}

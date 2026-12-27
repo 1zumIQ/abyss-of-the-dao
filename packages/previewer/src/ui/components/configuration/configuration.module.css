@@ -637,7 +637,8 @@
   white-space: nowrap;
 }
 
-.hit__name mark {
+.hit__name mark,
+.bundle mark {
   color: var(--gold-bright);
   background: none;
   font-weight: 700;
@@ -2379,6 +2380,134 @@
   display: none;
 }
 
+/* Keep the pinned controls clear of entries scrolled into view by keyboard focus. */
+.pane:has(> .bundle),
+.phoneSheet__content:has(.bundle),
+.phoneSheet__body:has(.bundle) {
+  --bundle-tools-height: calc(var(--control-block-size-mobile) + 0.5rem);
+  scroll-padding-block-start: calc(var(--bundle-tools-height) + 0.375rem);
+}
+
+/* Keep the installation switch, entry count and local search on the same line. */
+.bundle {
+  container: bundle / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.bundleTools {
+  position: sticky;
+  z-index: 1;
+  inset-block-start: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-block-end: -0.25rem;
+  padding-block: 0.25rem;
+  background: var(--panel);
+  white-space: nowrap;
+}
+
+.bundleTools .switch {
+  flex: none;
+  block-size: 2.125rem;
+}
+
+.bundleCount {
+  min-inline-size: 5em;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.bundleCount[data-filtered="true"] {
+  color: var(--gold-bright);
+}
+
+.bundleTools .searchField {
+  flex: 1 1 0;
+  block-size: auto;
+  min-block-size: var(--control-block-size-mobile);
+}
+
+.bundleTools .searchField input {
+  block-size: auto;
+  align-self: stretch;
+  line-height: 1.5;
+}
+
+.bundleTools .searchField:focus-within {
+  border-color: var(--gold-bright);
+  box-shadow: inset 0 0 0 1px var(--gold-bright);
+}
+
+.bundle .ent__name code {
+  display: block;
+  color: var(--text-muted);
+  font: 0.6875rem var(--font-mono);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.bundleTools .searchField [data-align="inline-end"] {
+  padding: 0;
+  margin: 0;
+}
+
+.bundleTools .searchField button {
+  inline-size: 2rem;
+  block-size: 2rem;
+  color: var(--text-muted);
+}
+
+.phoneSheet__body:has(.bundle) {
+  margin-block-start: -0.25rem;
+}
+
+@container bundle (width < 23rem) {
+  .bundleTools {
+    gap: 0.5rem;
+  }
+
+  .bundle .bundleTools .switch {
+    gap: 0.375rem;
+    padding-inline: 0;
+    border: 0;
+  }
+
+  .bundleTools [data-align="inline-start"] {
+    padding-inline-start: 0.5rem;
+  }
+
+  .bundleTools .searchField input:not(:placeholder-shown) {
+    padding-inline: 0.625rem 0.125rem;
+  }
+}
+
+/* Reserve room for an entry name as the clear button appears, even at larger text sizes. */
+@container bundle (width < 20rem) {
+  .bundleTools:has(.searchField) .switch span {
+    display: none;
+  }
+}
+
+@container bundle (width < 17rem) {
+  .bundleTools {
+    gap: 0.25rem;
+  }
+
+  .bundleCount {
+    min-inline-size: 3em;
+    inline-size: min-content;
+    text-align: center;
+    line-height: 1.25;
+    white-space: normal;
+    word-break: keep-all;
+  }
+}
+
 .switch {
   display: inline-flex;
   align-items: center;
@@ -2948,6 +3077,7 @@
 
 .phone,
 .phoneSheet {
+  --phone-min-height: 20rem;
   --phone-nav-foot: calc(var(--mobile-shell-tabbar-size) + var(--mobile-shell-safe-area-bottom));
   --phone-dock-foot: calc(var(--mobile-shell-float-clearance) + 0.75rem);
   --phone-map-foot: calc(var(--phone-nav-foot) + var(--phone-dock-foot));
@@ -2957,7 +3087,7 @@
 /* Leave space for the frame's header, one row and its pager above a child sheet on shorter phones. */
 .phone[data-core],
 .phoneSheet[data-core] {
-  --phone-half-height: clamp(20rem, calc(100dvh - var(--mobile-shell-topbar-size) - var(--mobile-shell-safe-area-top) - 16.25rem), calc(var(--phone-nav-foot) + var(--phone-dock-foot) + 22.5rem));
+  --phone-half-height: clamp(var(--phone-min-height), calc(100dvh - var(--mobile-shell-topbar-size) - var(--mobile-shell-safe-area-top) - 16.25rem), calc(var(--phone-nav-foot) + var(--phone-dock-foot) + 22.5rem));
 }
 
 /* A half-height item sheet covers the map's foot up to its own top. */
@@ -3069,6 +3199,14 @@
   block-size: var(--phone-half-height);
 }
 
+/* Bound the drawer's inline height after rotation with a focused input. On short screens use
+ * the space up to the top bar so the search row clears the floating actions. */
+.phoneSheet:has(.bundle) {
+  --available-height: calc(100dvh - var(--mobile-shell-topbar-size) - var(--mobile-shell-safe-area-top));
+  min-block-size: min(var(--phone-min-height), var(--available-height));
+  max-block-size: var(--available-height);
+}
+
 /* The sheet's own grip replaces the drawer's handle, so it can raise as well as lower. */
 .phoneSheet > :global(.c-drawer__handle) {
   display: none;
@@ -3103,6 +3241,7 @@
 
 /* The head, tools and body under the grip. */
 .phoneSheet__content {
+  container: sheet / inline-size;
   display: flex;
   flex: 1 1 auto;
   min-height: 0;
@@ -3254,7 +3393,7 @@
   }
 
   .phoneSheet__content {
-    container-type: size;
+    container: sheet / size;
     overflow: hidden auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
@@ -3269,6 +3408,77 @@
   .phoneSheet__body .sheet[data-variant="sheet"] .sheet__list {
     flex: none;
     block-size: 100cqb;
+  }
+}
+
+@container sheet (width < 19rem) {
+  .phoneSheet__head:has(+ .phoneSheet__body .bundle) .ihead__tile {
+    display: none;
+  }
+}
+
+/* Keep the title and close button beside the search when there is only room for one header row. */
+@container sheet (height < 13rem) and (width >= 26rem) {
+  .phoneSheet__head:has(+ .phoneSheet__body .bundle) {
+    position: sticky;
+    z-index: 2;
+    inset-block-start: 0;
+    inline-size: 10rem;
+    block-size: var(--bundle-tools-height);
+    margin-block-end: calc(-1 * var(--bundle-tools-height));
+    padding-block-end: 0;
+  }
+
+  .phoneSheet__head:has(+ .phoneSheet__body .bundle) :is(.ihead__tile, .tag),
+  .bundleTools:has(.searchField) .switch span {
+    display: none;
+  }
+
+  .phoneSheet__body:has(.bundle) {
+    margin-block-start: 0;
+  }
+
+  .bundleTools {
+    gap: 0.375rem;
+    padding-inline-start: 9rem;
+  }
+
+  .bundle .bundleTools .switch {
+    padding: 0;
+    border: 0;
+  }
+}
+
+/* Reclaim the empty side slots for action labels at large text sizes. */
+:global(:root):has(.phoneSheet .bundle) :global(.c-mobile-dock:only-child) {
+  grid-column: 1 / -1;
+}
+
+/* When a result and the dock share the last visible row, give each its own column. */
+@media (orientation: landscape) and (max-height: 36rem) {
+  :global(:root):has(.phoneSheet .bundle) {
+    --bundle-dock-width: 13rem;
+  }
+
+  :global(:root):has(.phoneSheet .bundle) :global(.c-mobile-dock:only-child) {
+    justify-self: end;
+    max-inline-size: var(--bundle-dock-width);
+  }
+
+  :global(:root):has(.phoneSheet .bundle) :global(.c-mobile-dock__action) {
+    padding-inline: 0.625rem;
+  }
+
+  @container sheet (height < 9.5rem) and (width >= 26rem) {
+    .bundle > :not(.bundleTools) {
+      margin-inline-end: var(--bundle-dock-width);
+    }
+  }
+}
+
+@container sheet (height >= 13rem) {
+  .bundle .ent:first-child {
+    scroll-margin-block-start: 4rem;
   }
 }
 
@@ -3735,6 +3945,10 @@
 .phoneSheet__content,
 .sheet[data-variant="sheet"] .sheet__list {
   scroll-padding-block-end: var(--phone-dock-foot);
+}
+
+.phoneSheet__content:has(.bundle) {
+  scroll-padding-block-end: clamp(0rem, 100% - 6rem, var(--phone-dock-foot));
 }
 
 /* The category list owns its insets. */
