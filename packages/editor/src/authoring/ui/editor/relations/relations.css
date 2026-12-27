@@ -349,14 +349,6 @@
   font-size: 0.6875rem;
 }
 
-.c-relations-row .c-segmented {
-  width: 100%;
-}
-
-.c-relations-row .c-segmented__item {
-  flex: 1 1 0;
-}
-
 .c-relations-row__range {
   display: flex;
   min-width: 0;

@@ -125,7 +125,10 @@ function runBridgeCall<A>(
  * when the session changes, another mutation ends or the host accepts a cancel.
  */
 export function createWorkshopTavernMaintenanceStore(
-  bridge: WorkshopTavernBridgeClient,
+  bridge: Pick<WorkshopTavernBridgeClient,
+    | 'getSnapshot' | 'subscribe' | 'subscribeMutationTerminals' | 'subscribeCancellations'
+    | 'inspectInstallations' | 'prepareMaintenance' | 'prepareReset' | 'prepareGlobalReset' | 'applyMaintenance'
+  >,
   options: Readonly<{ activateBridge?: () => void }> = {},
 ): WorkshopMaintenanceStore {
   const listeners = new Set<() => void>();

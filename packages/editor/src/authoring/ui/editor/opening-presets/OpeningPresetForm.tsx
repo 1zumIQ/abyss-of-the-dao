@@ -76,7 +76,7 @@ function Segmented<Value extends string>({ id, label, options, value, disabled, 
   onChange: (value: Value) => void;
 }>) {
   return (
-    <div id={id} tabIndex={-1} className="c-segmented" role="group" aria-label={label}>
+    <div id={id} tabIndex={-1} className="c-segmented c-segmented--fill" role="group" aria-label={label}>
       {options.map((option) => (
         <button key={option.value} type="button" className="c-segmented__item" aria-pressed={option.value === value} disabled={disabled} onClick={() => onChange(option.value)}>{option.label}</button>
       ))}

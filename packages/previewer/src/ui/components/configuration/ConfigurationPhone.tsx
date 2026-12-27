@@ -187,10 +187,11 @@ export function ConfigurationPhone({
           title={t('phone.sheet.checks')}
         />
         <div className={styles.phoneSheet__tools}>
-          <div aria-label={t('phone.sheet.checks')} className={styles.phoneSeg} role="tablist">
+          <div aria-label={t('phone.sheet.checks')} className="c-segmented c-segmented--fill" role="tablist">
             {(['checks', 'adjustments'] as const).map((candidate) => (
               <button
                 aria-selected={checksTab === candidate}
+                className="c-segmented__item"
                 key={candidate}
                 onClick={() => onChecksTabChange(candidate)}
                 role="tab"

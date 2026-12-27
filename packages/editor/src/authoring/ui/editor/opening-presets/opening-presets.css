@@ -153,15 +153,6 @@
 .c-opening-field > .c-segmented {
   /* The track is as tall as the fields beside it. */
   --segment-control-height: 2rem;
-
-  display: flex;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.c-opening-field > .c-segmented .c-segmented__item {
-  min-height: 1.5rem;
-  flex: 1 1 0;
 }
 
 .c-opening-danger {
