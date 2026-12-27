@@ -10,7 +10,7 @@ export const [SPINE, SHOULDER] = [17, 5];
 export const GRAVITY = 1490;
 /** Above the peaks both the body and its trailing water change to the western reference plane. */
 export const WESTWARD = 6;
-const DURATION = 18;
+export const CROSSING = 18;
 
 export type Water = keyof typeof WATERS;
 /** The films of water that have not ended so many seconds after the press, the first one first, and how many of their frames have gone by: below 0 before one begins. */
@@ -20,12 +20,6 @@ export const watersAt = (since: number) => (Object.entries(WATERS) as [Water, (t
 });
 /** So long after the press the Kun waits under the surface, if the first of them has not come by then. */
 export const WAITS_AT = 1;
-
-/** Nothing at all stirs the Kun out of the deep until a reader presses it. */
-export function surfacingAt(clock: number, pressed = -Infinity): number | undefined {
-  const since = clock - pressed;
-  return since >= 0 && since < DURATION ? since : undefined;
-}
 
 /**
  * The shoulder carries the weight of the fish. Angles in degrees, nose up positive. At takeoff the tail is still driving down.
@@ -62,7 +56,7 @@ const SHOTS = [
   [0, 2320, 4020, 2430], [1.58, 2320, 4030, 1980], [2.75, 2230, 4300, 2150], [3.7, 2020, 4600, 2530],
   [4.7, 1580, 4790, 2890], [5.8, 882, 5080, 3100], [6.6, 263, 5170, 3200], [7.7, -542, 5160, 3300],
   [8.75, -1440, 4900, 3320], [9.72, -1970, 4590, 3270], [10.64, -2210, 4230, 2870], [11.86, -2330, 4010, 2560],
-  [12.9, -2350, 4080, 2660], [DURATION, -2350, 4040, 2560],
+  [12.9, -2350, 4080, 2660], [CROSSING, -2350, 4040, 2560],
 ] as const;
 
 /** Cubic interpolation with a level tangent at each reversal, so a stroke holds its full extension for an instant. */
@@ -97,7 +91,6 @@ export function passageAt(since: number, aspect: number) {
     bounds: [focus - half, middle - half, focus + half, middle + half] satisfies Extent,
     // The far fin passes in front of the void and its label on this camera path.
     behind: since > 4.24 && since < 8.55 ? 'tianyuan' : null,
-    share: smooth(since / 1.64) * smooth((DURATION - since) / 3.15),
   };
 }
 

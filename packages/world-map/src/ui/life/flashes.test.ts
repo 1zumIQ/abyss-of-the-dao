@@ -3,7 +3,7 @@ import type { Point } from '@daoyuan/world-map/atlas';
 import { GLINTS } from '../render/contract';
 import { LIVING } from './atmosphere';
 import { reachOf, surgeAt, type Living, type Surge } from './living';
-import { flashesAt } from './storm';
+import { flashesOf, strikesAt } from './storm';
 
 /** The seconds that are watched. */
 const WATCHED = 900;
@@ -36,7 +36,7 @@ function startsOf(surge: Surge): readonly number[] {
 const LAYERS = Object.values(LIVING).flat();
 const surges = LAYERS.flatMap((layer) => ('surge' in layer && layer.surge ? startsOf(layer.surge) : []).flatMap((start) => groundOf(layer).map((ground): Light => ({ ...ground, start }))));
 
-const watched = Array.from({ length: WATCHED * 20 }, (_, index) => flashesAt(index / 20).map((flash) => ({ ...flash, clock: index / 20 }))).flat();
+const watched = Array.from({ length: WATCHED * 20 }, (_, index) => flashesOf(strikesAt(index / 20)).map((flash) => ({ ...flash, clock: index / 20 }))).flat();
 const strikes = watched.filter(({ at, clock }, index) => !watched.slice(Math.max(0, index - 12), index).some((other) => other.at.join() === at.join() && other.clock < clock))
   .map(({ at, radius, clock }): Light => ({ start: clock, at, half: [radius * 0.65, radius * 0.65] }));
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Point } from '@daoyuan/world-map/atlas';
+import { outlineOf } from '../art/ground';
 import { SITES } from '../art/sites';
 import { atOnce, type Device, type Mesh, type Texture } from './device';
 import { lookAt, type Frame } from './look';
@@ -16,7 +17,7 @@ describe('lightOn', () => {
   const box: readonly Point[] = [[-HALF, -HALF], [HALF, -HALF], [HALF, HALF], [-HALF, HALF]];
   /** How much light falls on spots of the shape's own ground, from 0 to 1. */
   const falls = (line: readonly Point[], ...spots: readonly Point[]) => {
-    const { west, north: top, units, pixels: { width, data } } = atOnce(lightOn(line));
+    const { west, north: top, units, pixels: { width, data } } = atOnce(lightOn(outlineOf(line)));
     const pixel = (way: number) => Math.min(width - 1, Math.max(0, Math.floor((way / units) * width)));
     return spots.map(([x, y]) => data[pixel(top - y) * width + pixel(x - west)] / 255);
   };

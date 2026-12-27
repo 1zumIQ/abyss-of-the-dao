@@ -60,8 +60,8 @@ export type Signage = Readonly<{
   mini: boolean;
   /** Whether a phone's small marks are asked for. */
   small: boolean;
-  /** The location that an inscription tells, whether along the bottom of the stage, whether the reader is so close that its distances would only cross the painting, and whether its land is out of sight. */
-  told: Readonly<{ id: string; below: boolean; close: boolean; away: boolean }> | null;
+  /** The location that an inscription tells, whether along the bottom of the stage, whether to hide its distance lines and whether its land is out of sight. */
+  told: Readonly<{ id: string; below: boolean; hideDistances: boolean; away: boolean }> | null;
 }>;
 
 /** One moment of the map. */
@@ -112,11 +112,16 @@ export function lookAt(view: View, size: Size): Look {
   };
 }
 
-/** Where a square of the ground is on the canvas. Rows run south and pictures run down, so it is drawn from its north-west corner. */
-export const squareOf = (look: Look, west: number, north: number, units: number) => [...look.on([west, north]), units * look.scale, -units * look.scale];
+type Projection = Pick<Look, 'on' | 'scale'>;
 
-/** Where a window of the ground is on the canvas. */
-export const windowOf = (look: Look, [east, north, half]: Window) => squareOf(look, east - half, north + half, half * 2);
+/** Pictures start at the north-west corner. Their rows run down the canvas. */
+export function rectangleOf({ on, scale }: Projection, west: number, north: number, across: number, down = across) {
+  const [x, y] = on([west, north]);
+  return [x, y, across * scale, -down * scale];
+}
+
+export const areaOf = (look: Projection, [west, south, east, north]: Extent) => rectangleOf(look, west, north, east - west, north - south);
+export const windowOf = (look: Look, [east, north, half]: Window) => rectangleOf(look, east - half, north + half, half * 2);
 
 /** Whether a circle on the canvas touches it. */
 export const touches = ({ width, height }: Size, [x, y]: Point, radius: number) => x > -radius && y > -radius && x < width + radius && y < height + radius;

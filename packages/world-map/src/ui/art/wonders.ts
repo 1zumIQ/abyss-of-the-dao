@@ -1,15 +1,15 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
+import { outlineOf } from './ground';
 
 /** An edge of bone along which fire stands, joint by joint and never turning back in the east or the west, each with how high the flames are there, in 亿里. */
 export type Ridge = readonly (readonly [east: number, north: number, high: number])[];
 
-/**
- * Something that no lore records. It is painted into its land and lives there as the places do, but it has no name and no mark, and
- * nobody lives in it: a reader finds it and wakes it, and chooses nothing by it.
- */
+/** A hidden scene in the painting. It has no mark of its own and waking it chooses nothing. */
 type Wonder = Readonly<{
   /** The closed line around it. */
   line: readonly Point[];
+  /** A place whose painting can wake the wonder. Its name and mark still select it. */
+  place?: string;
   body: Extent;
 }>;
 
@@ -23,7 +23,36 @@ type Ruin = Wonder & Readonly<{
   ridges: readonly Ridge[];
 }>;
 
+/** The ruins span rows [top, bottom). Below the painting lie the walk cycles.
+ * The same window opens under an eave in both paintings, even after the lower storeys are buried. */
+export const CITY_SHEET = { width: 1536, height: 1024, top: 320, bottom: 832, windowX: 1189.5, windowY: 472 } as const;
+const BASIN: Extent = [-3360, -959.5, -2235, -209.5];
+export function citySpot(x: number, y: number): Point {
+  const [west, south, east, north] = BASIN;
+  return [west + x * (east - west) / CITY_SHEET.width, north + y * (south - north) / CITY_SHEET.height];
+}
+
 export const WONDERS = {
+  // The nine dragon veins meet beneath 神都洛阳 (lore 77). Only the city and the first crests outside its gates answer.
+  veins: {
+    place: 'luoyang',
+    body: [-512, -634, 512, 134],
+    ...outlineOf([
+      [-198, -281], [-158, -258], [-125, -239], [-154, -206], [-174, -176], [-100, -179], [-77, -165],
+      [-71, -116], [-31, -142], [6, -140], [91, -106], [107, -126], [74, -163], [139, -164], [183, -189],
+      [179, -220], [121, -239], [181, -298], [179, -319], [142, -311], [117, -362], [76, -324], [50, -386], [16, -372],
+      [-6, -332], [-80, -358], [-131, -367], [-113, -324], [-87, -298], [-167, -305],
+    ]),
+  },
+  // Follow the exposed masonry and the roads between it, leaving the neighbouring shrines and the dunes above the buried palace alone.
+  city: {
+    body: BASIN,
+    line: [
+      [307, 767], [352, 715], [375, 644], [442, 596], [369, 571], [371, 491], [443, 484], [479, 536], [582, 550],
+      [662, 478], [713, 481], [742, 551], [1018, 471], [1116, 487], [1179, 383], [1220, 390], [1260, 514],
+      [1241, 560], [1165, 651], [984, 702], [784, 782], [570, 746], [388, 784],
+    ].map(([x, y]) => citySpot(x, y)),
+  },
   // A dragon that fell in the war of gods and demons, coiled about the great volcano of 南离火洲. The land has nearly taken it back, and the last of its fire is in the skull.
   dragon: {
     line: [
@@ -89,6 +118,13 @@ export const WONDERS = {
   },
 } as const satisfies Readonly<Record<string, Wonder | Ruin>>;
 export type WonderId = keyof typeof WONDERS;
+export const WONDER_IDS = Object.keys(WONDERS) as readonly WonderId[];
+
+/** The two crops in the glimmer sheet, from the top down. Each covers one mountain pass. */
+export const VEIN_PASSES = [
+  [-293, -326, -37, -230],
+  [16, -249, 272, -153],
+] as const satisfies readonly Extent[];
 
 /**
  * A fire that was worked out in three dimensions and is played from a sheet, frame after frame from the north-west on: how many pixels a frame has and the cell under the frames that says how it

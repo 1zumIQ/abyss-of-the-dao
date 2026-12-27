@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { FINEST_LEVEL, KUN_PICTURES } from '../art/index';
+import { CITY_PICTURES, DRAGON_PICTURES, FINEST_LEVEL, KUN_PICTURES, VEIN_PICTURES } from '../art/index';
 import { SITES } from '../art/sites';
-import { contentsOf, kunIn, picturesIn, widthFor } from './contents';
+import { cityIn, contentsOf, kunIn, picturesIn, veinsIn, widthFor } from './contents';
 import { lookAt } from './look';
 
 const size = { width: 1200, height: 800, ratio: 1 };
@@ -25,14 +25,15 @@ describe('contentsOf', () => {
   it('needs the fire of the dragon only where it lies, and no larger than it shows', () => {
     const burningIn = (at: readonly [east: number, north: number], scale: number) => {
       const contents = contentsOf(lookAt({ east: at[0], north: at[1], scale }, size), false);
-      return { ...contents, all: [...contents.glow, ...contents.fires] };
+      const glow = picturesIn(contents).filter(({ key }) => key === DRAGON_PICTURES.glow.key);
+      return { ...contents, all: [...glow, ...contents.fires] };
     };
     expect(burningIn([east, north], 5).all).toEqual([]);
     const [distant, close] = [0.1, 2].map((scale) => burningIn([0, -3200], scale));
     expect(distant.all.length).toBeGreaterThan(0);
     for (const [index, { width = 0 }] of distant.all.entries()) expect(width).toBeLessThan(close.all[index].width ?? 0);
     // All but the glow in its eyes waits until a reader stirs it.
-    expect(picturesIn(close)).toEqual(expect.arrayContaining([...close.glow]));
+    expect(picturesIn(close).map(({ url }) => url)).toContain(DRAGON_PICTURES.glow.url);
     for (const picture of close.fires) expect(picturesIn(close)).not.toContain(picture);
   });
 
@@ -63,6 +64,42 @@ describe('contentsOf', () => {
     const [large, small, phone] = [{ width: 2880, height: 1800, ratio: 2 }, { width: 800, height: 500, ratio: 1 }, { width: 1179, height: 2556, ratio: 3 }].map(widthOn);
     expect(small).toBeLessThan(large / 2);
     expect(phone).toBeLessThan(large);
+  });
+
+  it('keeps the full ridges out of the cache until a press, then lets them go before the camera returns', () => {
+    const { hint, light, stone } = VEIN_PICTURES;
+    const gates = contentsOf(lookAt({ east: 0, north: -250, scale: 3 }, size), false);
+    const idle = new Set(picturesIn(gates).map(({ url }) => url));
+    expect([hint, light, stone].filter(({ url }) => idle.has(url))).toEqual([hint]);
+    expect(veinsIn(gates, undefined)).toBeUndefined();
+    expect(veinsIn(gates, 0)?.wanted).toEqual([light, stone]);
+    expect(veinsIn(gates, 13)).toBeUndefined();
+  });
+
+  it('needs no glimmer while both passes are out of sight or motion is off', () => {
+    const easternHills = lookAt({ east: 407, north: -322, scale: 8 }, size);
+    const walls = lookAt({ east: 0, north: -250, scale: 3 }, size);
+    for (const view of [contentsOf(easternHills, false), contentsOf(walls, true), contentsOf(far, false)]) {
+      expect(picturesIn(view).map(({ url }) => url)).not.toContain(VEIN_PICTURES.hint.url);
+    }
+  });
+
+  it('keeps the ruins on a still map without loading the lost city at rest', () => {
+    const desert = lookAt({ east: -2800, north: -650, scale: 1 }, size);
+    const urls = (still: boolean) => picturesIn(contentsOf(desert, still)).map(({ url }) => url);
+    expect(urls(true)).toContain(CITY_PICTURES.ruins.url);
+    const resting = urls(false);
+    expect(resting).toContain(CITY_PICTURES.ruins.url);
+    expect(resting).not.toContain(CITY_PICTURES.city.url);
+    expect(resting).not.toContain(CITY_PICTURES.time.url);
+  });
+
+  it('uses only shadows on hover and releases the city after the last grains have blown away', () => {
+    const { time, city } = CITY_PICTURES;
+    expect(cityIn(undefined, 1)).toEqual([time]);
+    expect(cityIn(0, 0)).toContain(city);
+    expect(cityIn(8.9, 0)).toContain(city);
+    expect(cityIn(10.9, 0)).toEqual([]);
   });
 
   it('loads nothing but the painting of what a flight passes by', () => {

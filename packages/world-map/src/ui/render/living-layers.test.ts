@@ -17,15 +17,15 @@ const layers = createLivingLayers(
 /** Sizes the renderer sends to the device for a ring, lights over the ground and foreground weather. */
 function sizesAt(scale: number) {
   const look = lookAt({ east: 0, north: 0, scale }, { width: 1600, height: 1400, ratio: 2 });
-  const frame = { look, now: 0, clock: 0, pan: [0, 0] as const, pointed: null, awake: {} };
+  const frame = { look, now: 0, clock: 0, seconds: 0, pan: [0, 0] as const, pointed: null, awake: {} };
   const rings: Numbers<'halo'>[] = [];
   const lights: number[] = [];
   const weather: number[] = [];
   layers.paint(({ pipeline, numbers }) => {
     if (pipeline === 'halo') rings.push(numbers as Numbers<'halo'>);
     if (pipeline === 'spark') lights.push((numbers as Numbers<'spark'>).size);
-  }, frame);
-  layers.weather(({ numbers }) => { weather.push((numbers as Numbers<'spark'>).size); }, frame);
+  }, frame, []);
+  layers.weather(({ numbers }) => { weather.push((numbers as Numbers<'spark'>).size); }, frame, 0);
   return { ring: rings[0], light: lights[0], weather: weather[0] };
 }
 

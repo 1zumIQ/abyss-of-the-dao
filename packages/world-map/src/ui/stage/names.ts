@@ -174,7 +174,10 @@ export function createNames(camera: Camera): Names {
       const [told = null] = chosen;
       signage = {
         signs, mini, grown: near < 0 ? -1 : smooth(near), small: size.width <= PHONE && !mini,
-        told: told === null || !tale ? null : { id: told, below: tale.y > camera.boundSize.height / 2 + 1, close: view.scale > CLOSE_FROM, away },
+        told: told === null || !tale ? null : {
+          id: told, below: tale.y > camera.boundSize.height / 2 + 1, away,
+          hideDistances: view.scale > CLOSE_FROM || told === behind,
+        },
       };
       const reserved = moveLands();
       const seen = moveMarks(clock, behind);

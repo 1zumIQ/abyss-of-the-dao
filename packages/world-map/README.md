@@ -121,10 +121,52 @@ exist where their level has paint of its own. They decide how far each spot can 
 
 ## Wonders
 
-A **wonder** is a scene that no lore entry records. The bones of a dragon lie across 南离火洲 and a Kun swims off the north-eastern cape of 北冥雪原.
-Neither has a name on the map, a mark or a button. They take no part in filters or in what is chosen.
+A **wonder** is a hidden scene in the painting. The bones of a dragon lie across 南离火洲, a Kun swims off
+the north-eastern cape of 北冥雪原, a buried city lies in the southern dunes of 西漠佛国 and nine dragon veins meet beneath 神都洛阳.
+Wonders have no names on the map, marks or buttons. They take no part in filters or in what is chosen.
 The stage keeps press times on the scene clock. Each frame, `awakeAt` in `life/wonders.ts` gives the camera,
-labels and painters the same elapsed times. The same function decides when a new press can wake a wonder.
+labels and painters the same elapsed times. `SHOTS` in the same file gives each camera path its approach,
+return and end. That end also decides when the next press can wake the wonder. The stage hands control
+back on a drag, zoom or new destination without stopping the scene.
+
+**The nine dragon veins.** The capital of 大周仙朝 stands where the nine veins converge (lore 77).
+An occasional thread of gold shows through the mountains. Up close, pointing at the city or the first ridges
+outside its gates draws light along two of them. Pressing there darkens the wards in turn. The view draws back
+as all nine currents run inwards, then follows them under the walls. The ground beats once and the lamps come
+back together. The mark and name still select 大周仙朝. From afar or with motion off, its picture does too.
+
+The nine paths follow the crests and watercourses of the original painting. Each dragon takes its shape
+from the slope. At the far wall a fork of rock suggests a pair of horns. On the near slopes the viewer
+looks down along overlapping plates of stone. The original tiles stay in place.
+
+- At rest and on hover, `art/wonders/veins-hint.avif` holds only the western and eastern passes, in two
+  rows cropped from the light map at the same resolution. `VEIN_PASSES` gives their bounds in that order.
+  Only a visible pass with light in it is drawn. The map needs neither crop when both are out of view.
+- A press loads the full light map and the rock faces once, across all zoom levels of the shot. In
+  `veins.avif`, red holds seams picked out of the painted rock, green the light diffused
+  around them and blue the order in which the current reaches each spot. The existing water and lamp maps
+  tell the shader where the gold goes under a stream and where each window shines.
+- In `veins-stone.avif` the nine outcrops were painted over two local studies of the same hills,
+  cut along their contours and feathered into the old stone. The sheet covers the centre half of each axis
+  of the light map. If it comes late the rock faces join the light already on its way to the city.
+
+**The buried city.** Southwest of 须弥山 the road runs out among broken pillars. Under the pointer the wind
+reverses and the ruins cast the shadows of buildings that no longer stand. Pressing brings the stones back
+into their courses, then the palace, markets and towers return. The streets fill for two and a half seconds
+in the evening light. A gust sweeps the city away. One window under the eaves of the half-buried eastern
+tower stays lit a little longer. The camera comes closer to that window, then returns unless the reader has taken control.
+
+The two paintings follow a plan drawn over the same crop of the dunes. Soft masks join them to the original
+ground at every scale, leaving the tiles alone. The three sheets in `art/wonders` share coordinates in `CITY_SHEET`.
+
+- `city-ruins.avif` holds the exposed stones and paths from row 320 through 831. Only this inset loads at rest.
+- `city-time.avif` loads on hover. It records when each part returns in red, the cast shadows in green and distance along them in blue.
+- `city.avif` holds the restored city and eight steps of each traveller and pack camel below it. The stones in
+  `render/city.ts` take their faces from this sheet and their arrival times from the same map as the standing walls.
+
+A press requests the restored city and prepares the masonry and travellers on successive frames. If the sheet
+arrives late, the paint fades into the current moment. The last airborne grains still take their colour from it.
+Once they settle, neither animation sheet needs to stay in the cache. The light falls on the original ruins.
 
 **The Kun.** A few strokes show through the water off the north-eastern cape. Under the pointer one amber eye opens.
 Only a press brings the Kun up. It breaks the surface, rolls over the northern peaks and dives into the sea off the western
@@ -223,7 +265,9 @@ the keyboard and for readers who hear the page**. The buttons come to their plac
 finds out by itself (`Names.under`), so it is right in the middle of a movement as well. Without any graphics the buttons are shown, on a dark ground.
 
 `render/painting.ts` puts a frame together. It draws the tiles, leaves out those that finer ones hide, and passes them
-through one scene shader. `contents.ts` says which pictures a view needs, and how many pixels of a map or an outline show
+through one scene shader. The ground and the moving pieces share the loaded windows and their positions.
+Each window records where its finer neighbours begin in one list of opaque interiors.
+`contents.ts` says which pictures a view needs, and how many pixels of a map or an outline show
 in it: a file is loaded only as large as that, and once more when the reader comes closer. A flight loads the painting it
 passes, and all that its end needs. 天机阁 is loaded only while it drifts through the view. `pictures.ts` loads them and keeps
 those that are out of view as long as all together fit a budget of graphics memory, counted in bytes.
@@ -253,7 +297,9 @@ neighbour's. It therefore shows 12 pixels beyond its square, where the two hand 
 and it fades out towards ground without a tile of its level. No edge of a tile shows.
 
 **Pointing.** What lights up is what a click chooses, be it a mark, a name or the picture itself. `art/precincts.ts` holds
-the line around each place, and `stage/bounds.ts` says in which of them a spot lies. Any other spot stands for its land as
+the line around each place. The spotlight and hit test share its bounding rectangle. `stage/bounds.ts` only
+tests the precise outline of a place or wonder when the pointer is inside its rectangle. A wonder can take
+precedence over the painting of the place it names, as the veins do at 洛阳. Any other spot stands for its land as
 long as the lands are named, and for nothing once the reader is closer: a click there lets go of the choice.
 So does a click on the mark or name of the chosen place, while one on its picture keeps it.
 `render/spotlight.ts` lets light fall on the place. It only lifts the colours that are there, swells from the mark and thins

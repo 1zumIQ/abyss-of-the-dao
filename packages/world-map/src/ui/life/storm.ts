@@ -117,8 +117,8 @@ export function boltOf(strike: Strike): readonly Channel[] {
 }
 
 /** The strikes of a moment, the brightest first, for the scene to light its clouds and its ground by; with a circle, those whose light falls into it. */
-export function flashesAt(clock: number, within?: Readonly<{ at: Point; radius: number }>): readonly Flash[] {
-  return strikesAt(clock).map((strike): Flash => {
+export function flashesOf(strikes: readonly Strike[], within?: Readonly<{ at: Point; radius: number }>): readonly Flash[] {
+  return strikes.map((strike): Flash => {
     const { storm: { at, hue, strength } } = strike;
     const [[x0, y0], [x1, y1]] = spanOf(strike);
     return { at: [at[0] + (x0 + x1) / 2, at[1] + (y0 + y1) / 2], radius: 1.8 * Math.hypot(x1 - x0, y1 - y0), brightness: flare(strike) * strength, hue };
