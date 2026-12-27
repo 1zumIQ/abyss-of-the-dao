@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Extent } from '@daoyuan/world-map/atlas';
 import { SCROLL } from '../art/scroll';
+import type { View } from '../render/look';
 import { createCamera, flightPath, HEAVEN, levelAt, REALM_BORDER, WORLD } from './camera';
 
 const CAPITAL: Extent = [-140, -380, 120, -120];
@@ -268,6 +269,31 @@ describe('createCamera', () => {
         expect(camera.at(spot)[0]).toBeCloseTo(x, 6);
         expect(camera.at(spot)[1]).toBeCloseTo(y, 6);
       });
+    });
+
+    it.each<[string, (camera: ReturnType<typeof mini>, home: () => View) => void]>([
+      ['is sent elsewhere', (camera) => { camera.flyTo(HEAVEN); }], ['comes back from a wonder', (camera, home) => { camera.flyBack(home); }],
+    ])('sets out from what the stage shows halfway when it %s', (_, sends) => {
+      const camera = mini();
+      const { home } = camera.lend();
+      // Its breadth fills the small stage, and not what the inscription leaves of the large one.
+      const shot: Extent = [-400, -400, 400, -100];
+      camera.frame(home(), shot, 1);
+      camera.resize(FULL, BESIDE_TALE, MINI);
+      camera.frame(home(), shot, 1);
+      camera.grow(0.5);
+      const [before, size] = [camera.view, camera.size];
+      const staysSo = () => {
+        expect(camera.size).toEqual(size);
+        expect(camera.view.scale / before.scale).toBeCloseTo(1, 6);
+        expect((camera.view.east - before.east) * before.scale).toBeCloseTo(0, 6);
+        expect((camera.view.north - before.north) * before.scale).toBeCloseTo(0, 6);
+      };
+      sends(camera, home);
+      staysSo();
+      camera.step(0, 0.016);
+      camera.grow(0.5);
+      staysSo();
     });
 
     it('takes a last sliver of the way as any other', () => {

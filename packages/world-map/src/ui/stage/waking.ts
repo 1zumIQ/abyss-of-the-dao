@@ -62,7 +62,7 @@ export function createWaking(camera: Camera, left: Land, onChanged: () => void) 
         if (watched?.id === id) {
           watched.stood = pace === 'waits' ? watched.stood + seconds : 0;
           if (pace === 'ends') {
-            if (since > 0) camera.flyBack(watched.home);
+            camera.flyBack(watched.home);
             watched = undefined;
           }
         }
@@ -72,7 +72,7 @@ export function createWaking(camera: Camera, left: Land, onChanged: () => void) 
       }
       awake = next;
     },
-    /** Takes the camera to what it shows of a wonder. Gives the location whose name and mark step aside for that. */
+    /** Takes the camera to what it shows of a wonder. Gives the location whose name and mark step aside for that once it has begun. */
     frame(): string | undefined {
       if (!watched) return undefined;
       const { id, start, home } = watched;
@@ -81,9 +81,8 @@ export function createWaking(camera: Camera, left: Land, onChanged: () => void) 
       const since = awake[id] ?? lasts;
       const shot = shotAt(COURSES[id], since, land, camera.aspect);
       if (shot) camera.frame(since < lasts / 2 ? start() : home(), shot.bounds, shot.share);
-      if (awake[id] !== undefined) return shot?.behind;
-      watched = undefined;
-      return undefined;
+      if (awake[id] === undefined) watched = undefined;
+      return watched && since > 0 ? shot?.behind : undefined;
     },
   };
 }

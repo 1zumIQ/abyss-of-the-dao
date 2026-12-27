@@ -76,7 +76,7 @@ function paint(seconds: number, now: number) {
   if (!setting || !painting) throw new Error('Nothing is open yet');
   const { wonder, land, width, height } = setting;
   return painting.draw(viewAt(setting), {
-    now, seconds, clock: PRESSED + since, pan: [0, 0], pointed: since < 0 ? wonder : null, awake: since < 0 ? {} : { [wonder]: since }, watching: since >= 0, land, chosen: new Set(),
+    now, seconds, clock: PRESSED + since, pan: [0, 0], pointed: since < 0 ? wonder : null, awake: since < 0 ? {} : { [wonder]: since }, unnamed: false, land, chosen: new Set(),
     stage: { width, height }, moving: false, passing: false,
     signage: { signs: [], grown: -1, mini: false, small: false, told: null },
   } satisfies Moment);

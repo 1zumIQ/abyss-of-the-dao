@@ -146,10 +146,22 @@ export function createCamera(ratio: number, landNow: () => Land) {
     return { x: mix(from.x, to.x, share), y: mix(from.y, to.y, share), reach: mix(from.reach, to.reach, share) };
   };
   const shownNow = () => (growth ? between(growth.view, view, growth.share) : view);
-  const setOut = (from: Size): Growth => ({ size: from, opening: openingNow(), view: shownNow(), share: 0 });
   const halt = () => { flight = null; zooming = null; glide = { x: 0, y: 0 }; goal = null; };
-  /** Sets out for a view, in the time that its distance asks for or in so many milliseconds. */
-  const setOutFor = (to: View, milliseconds?: number) => {
+  /** Has both ends of its way to another size show what a stage with such an opening does. */
+  const show = (shown: View, opening: Opening) => {
+    view = reframed(shown, opening, openingOf(size, mount));
+    if (growth) growth = { ...growth, view: reframed(shown, opening, growth.opening) };
+  };
+  /** Flies to what the reader has framed from now on, in the time that its distance asks for or in so many milliseconds; 0 is at once. */
+  const flyOn = (wanted: () => View, milliseconds?: number) => {
+    halt();
+    goal = wanted;
+    const to = goal();
+    if (milliseconds === 0) {
+      show(to, openingOf(size, mount));
+      return;
+    }
+    show(shownNow(), openingNow());
     const { length, at } = flightPath(view, to, size.width);
     flight = { course: (share) => at(length * share), planned: to, to, begun: null, duration: milliseconds ?? clamp(length * 760, 450, 2600) };
   };
@@ -203,7 +215,8 @@ export function createCamera(ratio: number, landNow: () => Land) {
      * What is framed stays framed, or else the ground the reader has moved to.
      */
     resize(next: Size, around = mount, now = next) {
-      const [setting, from] = [setOut(now), openingOf(size, mount)];
+      const setting: Growth = { size: now, opening: openingNow(), view: shownNow(), share: 0 };
+      const from = openingOf(size, mount);
       const resized = !sameSize(next, size);
       if (resized) {
         goal ??= holding();
@@ -227,24 +240,10 @@ export function createCamera(ratio: number, landNow: () => Land) {
       growth = share === 1 ? null : { ...growth, share };
     },
     /** Flies to `bounds` in the time their distance asks for, or in so many milliseconds; 0 is at once. */
-    flyTo(bounds: Extent, milliseconds?: number) {
-      halt();
-      goal = () => fitting(bounds);
-      const [to, opening] = [goal(), openingOf(size, mount)];
-      if (growth) {
-        growth = setOut(box);
-        view = reframed(growth.view, growth.opening, opening);
-      }
-      if (milliseconds === 0) {
-        view = to;
-        if (growth) growth = { ...growth, view: reframed(to, opening, growth.opening) };
-        return;
-      }
-      setOutFor(to, milliseconds);
-    },
+    flyTo(bounds: Extent, milliseconds?: number) { flyOn(() => fitting(bounds), milliseconds); },
     /**
-     * Has a wonder take the camera along. Gives where it sets out and what the reader has the map framed for, or was on the way to, where it comes back: each as a view on the stage as it is by then. A stage that
-     * changes in the meantime goes by the second.
+     * Lends the camera to a wonder. Gives where it sets out, and where it comes back to: what the reader has the map framed for, or was on the way to.
+     * Each is a view on the stage as it is by then. A stage that changes in the meantime goes by the second.
      */
     lend(): Readonly<{ start: () => View; home: () => View }> {
       const home = goal ?? holding();
@@ -254,12 +253,8 @@ export function createCamera(ratio: number, landNow: () => Land) {
       goal = home;
       return { start, home };
     },
-    /** Flies back to where it was lent. */
-    flyBack(home: () => View) {
-      halt();
-      goal = home;
-      setOutFor(home());
-    },
+    /** Flies back to where it was lent, or on to where it was going then. */
+    flyBack(home: () => View) { if (!sameView(view, home())) flyOn(home); },
     /** Stays where it is, whatever it was framed for. */
     hold: halt,
     /** Closes a share of the way to bounds that move. */

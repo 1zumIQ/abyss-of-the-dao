@@ -205,7 +205,9 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
     const before = drawn ?? camera.view;
     // The camera waits until there is something to see.
     if (ready) camera.step(now, seconds);
-    if (following && !camera.moving) camera.follow(around([...wandererAt(clock), FOLLOWING]), 1 - Math.exp(-seconds * 3));
+    // A wonder takes the camera along, and gives it back.
+    const follows = following && !waking.watching;
+    if (follows && !camera.moving) camera.follow(around([...wandererAt(clock), FOLLOWING]), 1 - Math.exp(-seconds * 3));
     const { answers } = waking;
     waking.pass(seconds, (id) => painting?.pace(id) ?? 'ends');
     // What the reader has pointed at in the meantime does not stay lit through all that comes.
@@ -215,7 +217,7 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
     const { view, size, room } = camera;
     if (view !== before) {
       pan = [pan[0] - (view.east - before.east) * view.scale, pan[1] - (view.north - before.north) * view.scale];
-      if (!following) movedAt = now;
+      if (!follows) movedAt = now;
     }
     drawn = view;
     aim(now);
@@ -227,7 +229,7 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
     const onSheet = viewOnSheet(sheet);
     const trembling = shaken(onSheet);
     const moving = now - movedAt < LINGERS || trembling !== onSheet;
-    const shown = painting === null || painting?.draw(trembling, { now, seconds, clock, pan, pointed, awake: waking.awake, watching: waking.watching, land: waking.land, chosen, moving, passing: camera.flying, stage: size, signage }) === true;
+    const shown = painting === null || painting?.draw(trembling, { now, seconds, clock, pan, pointed, awake: waking.awake, unnamed: waking.unnamed, land: waking.land, chosen, moving, passing: camera.flying, stage: size, signage }) === true;
     report(now);
     if (shown && !ready) {
       ready = true;
@@ -309,7 +311,6 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
       // A wonder chooses nothing, and is no empty ground that lets go of what is chosen.
       if (wonder === null) page.onPress(id, bySign);
       else if (waking.press(wonder)) {
-        following = false;
         // The ground settles even if the mouse has not moved since the press.
         mouse = null;
         point(null);

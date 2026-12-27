@@ -1,9 +1,10 @@
 import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner } from '@daoyuan/effect-kit/run';
-import type { Point } from '@daoyuan/world-map/atlas';
+import { WANDERER, type Point } from '@daoyuan/world-map/atlas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CROWNS, EYES, SCENES, type Land } from '../art/deer';
 import { holds } from '../art/ground';
+import { wandererAt } from '../art/sites';
 import { DARKENS, wakesFor } from '../life/deer';
 import type { Device, Graphics } from '../render/device';
 import type { Pace } from '../render/films';
@@ -209,24 +210,31 @@ describe('a wonder', () => {
   });
 
   it('is felt around it and nowhere else', () => {
-    const { map, at } = begin();
+    const { map, at, atNow } = begin();
     map.press(at(LAKE), true);
     playTo(DARKENS + 1);
     // Nothing is named while the reader watches it in the dark, so nothing answers there either.
-    expect(moment?.watching).toBe(true);
+    expect(moment?.unnamed).toBe(true);
     map.press(signOf('qingqiu'), true);
     expect(heard.pressed).toEqual([]);
     map.visit('kunlun');
     playTo(DARKENS + 4.7);
     expect(trembles()).toBe(0);
     // Whoever has taken the camera gets the names back, also close by.
-    expect(moment?.watching).toBe(false);
+    expect(moment?.unnamed).toBe(false);
     for (const id of ['kunlun', 'penglai']) {
       map.visit(id);
       play(180, 1000 / 60);
       map.press(signOf(id), true);
     }
     expect(heard.pressed).toEqual([['kunlun', true], ['penglai', true]]);
+    // Another one that the camera goes with is not in the dark.
+    map.visit(null);
+    play(180, 1000 / 60);
+    map.press(atNow(EYE), true);
+    play(60, 1000 / 60);
+    expect(Object.keys(moment?.awake ?? {})).toEqual(['kun', 'deer']);
+    expect(moment?.unnamed).toBe(false);
   });
 
   it('begins from the view that there is after a resize, and comes back to that', () => {
@@ -289,6 +297,49 @@ describe('a wonder', () => {
     expect(placed(view)).toEqual(placed(from));
   });
 
+  it('does not keep a reader from the place they were flying to when they pressed it, if it cannot begin', () => {
+    const { map, atNow } = begin();
+    map.visit('penglai');
+    play(60);
+    const there = view;
+    map.visit(null);
+    play(60);
+    map.visit('penglai');
+    play(5);
+    pace = 'ends';
+    map.press(atNow(LAKE), true);
+    play(60);
+    expect(moment?.awake).toEqual({});
+    expect(placed(view)).toEqual(placed(there));
+  });
+
+  it('gives the camera back to 天机阁 for a reader who followed that', () => {
+    // It is on its way past the buried city just then.
+    vi.spyOn(Math, 'random').mockReturnValue(2765 / 9000);
+    const { map, atNow } = begin();
+    /** How far from it the middle of the view is, to the east and to the north. */
+    const beside = () => {
+      const [east, north] = wandererAt(moment?.clock ?? NaN);
+      return [(view?.east ?? NaN) - east, (view?.north ?? NaN) - north];
+    };
+    map.visit(WANDERER);
+    play(60);
+    const [east, north] = beside();
+    pace = 'waits';
+    map.press(atNow([-3000, -701]), true);
+    play(3);
+    const waiting = view;
+    play(3);
+    // Nothing follows it in the meantime, so that the painting can rest.
+    expect(view).toBe(waiting);
+    pace = 'goes';
+    play(60);
+    expect(moment?.awake.city).toBeGreaterThan(4);
+    play(200);
+    expect(moment?.awake).toEqual({});
+    expect(Math.hypot(beside()[0] - east, beside()[1] - north)).toBeLessThan(5);
+  });
+
   it('is not missed by a reader who goes with another one before it has begun', () => {
     const { map, at } = begin();
     pace = 'waits';
@@ -341,6 +392,22 @@ describe('a wonder', () => {
     expect(view).toEqual(from);
     expect(moment?.signage.told?.hideDistances).toBe(false);
     expect(heard.pressed).toEqual([]);
+  });
+
+  it('leaves the capital its name and its mark until its veins begin', () => {
+    const { map, at } = begin();
+    const wall = at([-100, -250]);
+    map.zoom(7, wall, false);
+    play(3);
+    pace = 'waits';
+    map.press(wall, true);
+    play(12);
+    expect(moment?.awake.veins).toBe(0);
+    map.press(signOf('luoyang'), true);
+    expect(heard.pressed).toEqual([['luoyang', true]]);
+    pace = 'goes';
+    play(20);
+    expect(() => signOf('luoyang')).toThrow('There is no mark');
   });
 
   it.each([
