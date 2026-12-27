@@ -3,7 +3,7 @@ import type { Point } from '@daoyuan/world-map/atlas';
 import { outlineOf } from '../art/ground';
 import { SITES } from '../art/sites';
 import { atOnce, type Device, type Mesh, type Texture } from './device';
-import { lookAt, type Frame } from './look';
+import { lookAt } from './look';
 import type { Draw } from './recorder';
 import { createSpotlight, lightOn, type Spotlight } from './spotlight';
 
@@ -50,8 +50,7 @@ describe('createSpotlight', () => {
   function paint(spotlight: Spotlight, pointed: string | null, seconds: number) {
     const come: number[] = [];
     const draw = ((call) => { if (call.pipeline === 'spotlight') come.push((call.numbers as { come: number }).come); }) as Draw;
-    const frame: Frame = { look, now: 0, clock: 100, seconds, pan: [0, 0], pointed, awake: {}, chosen: new Set(), moving: false, passing: false, stage: look, signage: { signs: [], grown: 0, mini: false, small: false, told: null } };
-    spotlight.paint(draw, frame);
+    spotlight.paint(draw, { look, clock: 100, seconds, pointed });
     return come;
   }
   /** Follows what the reader points at, so many seconds each, and tells after each how far the lights have come. */

@@ -5,13 +5,13 @@ import { FRAME_PLACES, lengthOf, PIPELINES, PLACES, ROWS, TARGETS, type Pipeline
 import { shadersOf } from '../shaders/source';
 import './globals';
 import { createEnlarging } from './enlarging';
-import { createFrames } from './frames';
 import { createKeptScene } from './kept-scene';
 import { createLevels, type Squares } from './levels';
 import { createMipmaps } from './mipmaps';
 import { createMist } from './mist';
 import { createPacking } from './packing';
 import { requestGpu } from './request';
+import { createScreens } from './screens';
 import { createWhenMade } from './when-made';
 
 type Buffer = Readonly<{ stride: number; /** Without one every draw brings its own rows. */ buffer?: GPUBuffer; rows: number }>;
@@ -104,7 +104,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
   const mist = createMist(gpu, layoutsOf('haze'), FORMATS.fine, whenMade);
   const keptScene = createKeptScene(gpu, layoutsOf('scene'), canvasFormat, whenMade);
   const enlarging = createEnlarging(gpu, clamped, canvasFormat);
-  const frameOf = createFrames(gpu, clamped, FORMATS.colour);
+  const screenOf = createScreens(gpu, clamped, FORMATS.colour);
 
   const [views, meshes] = [new WeakMap<Texture, GPUTextureView>(), new WeakMap<Mesh, Made>()];
   const planes = createPlanes();
@@ -258,7 +258,11 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
       plain.destroy();
       return textureOf(packed);
     },
-    frame: (source, width) => textureOf(frameOf(source, width)),
+    screen(width, height) {
+      const { screen, view } = screenOf(width, height);
+      views.set(screen, view);
+      return screen;
+    },
     mesh(vertices, instances) {
       const mesh: Mesh = { kind: 'mesh' };
       meshes.set(mesh, { vertices: bufferOf(vertices), instances: instances && bufferOf(instances) });

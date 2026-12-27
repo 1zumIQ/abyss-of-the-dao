@@ -3,12 +3,9 @@ import { FINE, MOST_BEDS, PACE, STEPS, type Bed, type Fire, type Triple } from '
 
 declare global {
   interface Window {
-    /** Works a fire out and gives its pictures, one after the other and layer after layer, as bytes in base 64. */
-    bake: typeof bake;
     take(picture: string): Promise<void>;
   }
 }
-window.bake = bake;
 
 /** Where the shader looks for what it is given. */
 const BINDINGS = {
@@ -53,7 +50,7 @@ function noiseOf(seed: number) {
   });
 }
 
-async function bake(fire: Fire) {
+export async function bake(fire: Fire) {
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) throw new Error('There is no graphics card');
   const { maxBufferSize, maxStorageBufferBindingSize } = adapter.limits;

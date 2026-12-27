@@ -1,5 +1,5 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
-import { createPlanes, createTargets, frameSizeOf, levelsOf, sideOf, staticBuffers, STRIP, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Shares, type Stream, type Texture } from '../device';
+import { createPlanes, createTargets, levelsOf, sideOf, staticBuffers, STRIP, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Screen, type Shares, type Stream, type Texture } from '../device';
 import { FRAME_PLACES, lengthOf, PIPELINES, PLACES, ROWS, TARGETS, type Pipeline, type Places, type Plane, type PlaneName, type TargetName } from '../pipelines';
 import { DRAW_BLOCK, FRAME_BLOCK, program, UNITS, type Program } from './program';
 import { SHADERS } from './shaders.generated';
@@ -93,6 +93,16 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
     }
   }
 
+  /** One end of a copy between two textures. */
+  function frameOf(end: GLenum, texture: WebGLTexture) {
+    const frame = gl.createFramebuffer();
+    gl.bindFramebuffer(end, frame);
+    gl.framebufferTexture2D(end, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    return frame;
+  }
+  /** Where the pictures of all films arrive, made for the first of them. */
+  let reel: Readonly<{ whole: WebGLTexture; frame: WebGLFramebuffer }> | undefined;
+
   const uploadRows = staticBuffers((data) => {
     const buffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -163,26 +173,32 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
       gl.generateMipmap(gl.TEXTURE_2D);
       return texture;
     },
-    frame(source, width) {
-      const [across, up] = frameSizeOf(source, width);
-      const [stored, channels, type] = formats.colour;
-      const [whole, all] = textureOf(0);
-      // Only as a whole does it stay on the graphics card.
-      gl.texImage2D(gl.TEXTURE_2D, 0, stored, channels, type, source);
-      if (across === source.displayWidth) return whole;
+    screen(width, height) {
       const [texture, made] = textureOf(0);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, stored, across, up);
-      const frames = ([[gl.READ_FRAMEBUFFER, all], [gl.DRAW_FRAMEBUFFER, made]] as const).map(([end, held]) => {
-        const frame = gl.createFramebuffer();
-        gl.bindFramebuffer(end, frame);
-        gl.framebufferTexture2D(end, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, held, 0);
-        return frame;
-      });
-      gl.disable(gl.SCISSOR_TEST);
-      gl.blitFramebuffer(0, 0, source.displayWidth, source.displayHeight, 0, 0, across, up, gl.COLOR_BUFFER_BIT, gl.LINEAR);
-      for (const frame of frames) gl.deleteFramebuffer(frame);
-      whole.release();
-      return texture;
+      gl.texStorage2D(gl.TEXTURE_2D, 1, formats.colour[0], width, height);
+      const frame = frameOf(gl.DRAW_FRAMEBUFFER, made);
+      const screen: Screen = {
+        release() {
+          gl.deleteFramebuffer(frame);
+          texture.release();
+        },
+        show(picture) {
+          // Only as a whole does it stay on the graphics card, so it comes to one place for all of them first.
+          if (!reel) {
+            const [, whole] = textureOf(0);
+            reel = { whole, frame: frameOf(gl.READ_FRAMEBUFFER, whole) };
+          }
+          const [stored, channels, type] = formats.colour;
+          hold(reel.whole);
+          gl.texImage2D(gl.TEXTURE_2D, 0, stored, channels, type, picture);
+          gl.bindFramebuffer(gl.READ_FRAMEBUFFER, reel.frame);
+          gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, frame);
+          gl.disable(gl.SCISSOR_TEST);
+          gl.blitFramebuffer(0, 0, picture.displayWidth, picture.displayHeight, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+        },
+      };
+      textures.set(screen, made);
+      return screen;
     },
     mesh(vertices, instances) {
       const array = gl.createVertexArray();

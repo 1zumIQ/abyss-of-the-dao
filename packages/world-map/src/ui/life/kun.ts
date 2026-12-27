@@ -1,5 +1,5 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
-import { FRAMES_A_SECOND, WATERS } from '../art/wonders';
+import { FILMS, FRAMES_A_SECOND, type Playing } from '../art/films';
 import { clamp, smooth, TURN } from '../math';
 
 /** The two places where the fish crosses the water, east to west across 北冥雪原. */
@@ -10,16 +10,16 @@ export const [SPINE, SHOULDER] = [17, 5];
 export const GRAVITY = 1490;
 /** Above the peaks both the body and its trailing water change to the western reference plane. */
 export const WESTWARD = 6;
-export const CROSSING = 18;
+/** Seconds from the press until the last column of water has fallen. */
+const CROSSING = 18;
 
-export type Water = keyof typeof WATERS;
-/** The films of water that have not ended so many seconds after the press, the first one first, and how many of their frames have gone by: below 0 before one begins. */
-export const watersAt = (since: number) => (Object.entries(WATERS) as [Water, (typeof WATERS)[Water]][]).flatMap(([water, { begins, frames }]) => {
-  const frame = (since - begins) * FRAMES_A_SECOND;
-  return frame < frames ? [{ water, frame }] : [];
+/** When the films of its sea begin, in seconds after the press. While the first has not come the Kun still waits under the surface. */
+export const WATERS = { 'kun-breach': 1.2, 'kun-dive': 9.5 } as const;
+/** The films of its sea that have not ended so many seconds after the press, the first one first. */
+export const watersAt = (since: number) => (Object.keys(WATERS) as (keyof typeof WATERS)[]).flatMap((film): (Playing & Readonly<{ film: keyof typeof WATERS }>)[] => {
+  const at = since - WATERS[film];
+  return at * FRAMES_A_SECOND < FILMS[film].frames ? [{ film, at }] : [];
 });
-/** So long after the press the Kun waits under the surface, if the first of them has not come by then. */
-export const WAITS_AT = 1;
 
 /**
  * The shoulder carries the weight of the fish. Angles in degrees, nose up positive. At takeoff the tail is still driving down.
@@ -79,7 +79,7 @@ function sample(keys: readonly (readonly number[])[], time: number): number[] {
   return a.map((v, axis) => v + share * (b[axis] - v) + bend * ((1 - t) * speed(next - 1, axis) - t * speed(next, axis)));
 }
 
-export function passageAt(since: number, aspect: number) {
+function passageAt(since: number, aspect: number) {
   const [, east, north, height] = sample(SHOTS, since);
   const wide = smooth((since - 3) / 2) * smooth((11 - since) / 2);
   const spread = smooth((since - 4.4) / 1.8) * smooth((8.52 - since) / 1.72);
@@ -90,9 +90,11 @@ export function passageAt(since: number, aspect: number) {
   return {
     bounds: [focus - half, middle - half, focus + half, middle + half] satisfies Extent,
     // The far fin passes in front of the void and its label on this camera path.
-    behind: since > 4.24 && since < 8.55 ? 'tianyuan' : null,
+    behind: since > 4.24 && since < 8.55 ? 'tianyuan' : undefined,
   };
 }
+
+export const KUN_COURSE = { lasts: () => CROSSING, shot: { view: passageAt, enters: 1.64, leaves: 3.15 } } as const;
 
 /** A joint holds the projected position of the spine in body lengths, its pitch and its bearing. Integrate from the shoulder without stretching the links. */
 export function leapAt(since: number, spine = new Float32Array(SPINE * 4)) {

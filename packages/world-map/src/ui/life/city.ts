@@ -1,5 +1,5 @@
 import type { Extent } from '@daoyuan/world-map/atlas';
-import { CITY_SHEET, citySpot } from '../art/wonders';
+import { CITY_SHEET, citySpot } from '../art/city';
 import { smooth } from '../math';
 
 /** Red in the time sheet runs from the first stone to the last finial. The wind leaves two and a half seconds of daylight. */
@@ -20,10 +20,11 @@ const basin = framing(0);
 const tower = framing(1);
 
 /** First frame the basin, then come a little closer to the last lit window before giving the view back. */
-export function cityViewAt(since: number) {
+function cityViewAt(since: number) {
   const near = smooth((since - CITY_TIME.wind - .7) / 2.1);
-  return {
-    bounds: near === 0 ? basin : near === 1 ? tower : framing(near),
-    behind: null,
-  };
+  return { bounds: near === 0 ? basin : near === 1 ? tower : framing(near) };
 }
+
+export const CITY_COURSE = {
+  lasts: () => CITY_TIME.end, shot: { view: cityViewAt, enters: 1.75, leaves: CITY_TIME.end - CITY_TIME.out },
+} as const;

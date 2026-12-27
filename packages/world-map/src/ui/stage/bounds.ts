@@ -1,7 +1,8 @@
 import { isPlace, LANDS, LOCATIONS, type Extent, type Point } from '@daoyuan/world-map/atlas';
+import type { Land } from '../art/deer';
 import { around, holds, type Outline } from '../art/ground';
 import { depthIn, PAINTED, precinctOf, SITES } from '../art/sites';
-import { WONDER_IDS, WONDERS, type WonderId } from '../art/wonders';
+import { WONDER_IDS, WONDERS, type Wonder, type WonderId } from '../art/wonders';
 
 /** 亿里 around a land and, as a share of its own size, around a place that is visited. */
 const [LAND_MARGIN, SITE_MARGIN] = [180, 1.12];
@@ -36,19 +37,16 @@ export function paintedAt([east, north]: Point, seconds: number, scale: number):
 }
 
 /** CSS pixels across from which a wonder is large enough to be meant. Smaller ones leave a press to the land they lie in. */
-const MEANT_FROM = 160;
-const TARGETS = WONDER_IDS.map((id) => {
-  const wonder = WONDERS[id];
-  const bounds = 'bounds' in wonder ? wonder.bounds : wonder.body;
-  return { id, bounds, line: wonder.line, place: 'place' in wonder ? wonder.place : null, width: bounds[2] - bounds[0] };
+const MEANT_FROM = 110;
+const OUTLINES = WONDER_IDS.map((id) => {
+  const { place, changed, ...untouched }: Wonder = WONDERS[id];
+  return { id, place, untouched, changed: changed ?? untouched };
 });
-/** The Kun leaps in a sea that is a film, so it stays in the deep where a browser cannot decode one frame by frame. */
-const wakes = (id: WonderId) => id !== 'kun' || typeof VideoDecoder !== 'undefined';
-
-/** A place in front of a wonder wins, except where the place itself wakes it. */
-export const wonderAt = (spot: Point, scale: number, place: string | null): WonderId | null => TARGETS.find((target) =>
-  (place === null || target.place === place) && target.width * scale >= MEANT_FROM && inside(target, spot) && wakes(target.id),
-)?.id ?? null;
+/** The wonder that lies at a spot, on a land that one of them may have changed. A place in front of it wins, except where the place itself wakes it. */
+export const wonderAt = (spot: Point, scale: number, place: string | null, land: Land): WonderId | null => OUTLINES.find((wonder) => {
+  const { bounds: [west, , east] } = wonder[land];
+  return (place === null || wonder.place === place) && (east - west) * scale >= MEANT_FROM && inside(wonder[land], spot);
+})?.id ?? null;
 
 /** The mortal land around a spot. */
 export const landAt = (spot: Point): string | null => LANDS.find(({ extent }) => extent && holds(extent, spot))?.id ?? null;

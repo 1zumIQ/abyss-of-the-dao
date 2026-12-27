@@ -6,15 +6,13 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { BREACH, FRAMES_A_SECOND, SOUND, WATER_EDGE, WATER_GROUND, WATER_REACH, WATERS } from '@daoyuan/world-map/ui/tooling';
+import { BREACH, FILMS, FRAMES_A_SECOND, SOUND, WATER_EDGE, WATER_GROUND, WATER_REACH, WATERS } from '@daoyuan/world-map/ui/tooling';
 
 const made = path.resolve(import.meta.dirname, '../../../../.daoyuan/world-map/kun');
+const filmOf = (film: keyof typeof WATERS) => ({ area: FILMS[film].area, begins: WATERS[film], frames: FILMS[film].frames });
 const leap = {
   framesASecond: FRAMES_A_SECOND, waterReach: WATER_REACH, waterEdge: WATER_EDGE, waterGround: WATER_GROUND,
-  films: {
-    breach: { crossing: BREACH, ...WATERS.breach },
-    dive: { crossing: SOUND, ...WATERS.dive },
-  } satisfies Record<keyof typeof WATERS, unknown>,
+  films: { breach: { crossing: BREACH, ...filmOf('kun-breach') }, dive: { crossing: SOUND, ...filmOf('kun-dive') } },
 };
 
 mkdirSync(made, { recursive: true });

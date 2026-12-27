@@ -1,15 +1,19 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import type { Picture } from '../art/index';
-import { CITY_SHEET, WONDERS } from '../art/wonders';
+import { CITY, CITY_SHEET } from '../art/city';
+import { overlap } from '../art/ground';
+import { CITY_PICTURES } from '../art/pictures';
 import { CITY_TIME } from '../life/city';
 import { chance, smooth } from '../math';
-import { cityIn } from './contents';
-import type { Device, Mesh, Texture } from './device';
+import { fitted } from './contents';
+import type { Mesh } from './device';
 import { createEased, EASE } from './eased';
-import { areaOf, type Frame } from './look';
+import { areaOf, latest, type Look } from './look';
 import { QUAD } from './meshes';
-import { paintOpacity, type Pictures } from './pictures';
-import type { Draw } from './recorder';
+import type { Needs, Palette, WonderPainter } from './painter';
+import { paintOpacity } from './pictures';
+
+/** The shadow map alone, that and the city, and neither. */
+const [SHADOWS, REBUILD, AFTERGLOW] = [[CITY_PICTURES.time], [CITY_PICTURES.time, CITY_PICTURES.city], []] as const;
 
 /** Three visible faces of a block, from the lit top to the face that meets the painting. */
 const BLOCK = Float32Array.of(
@@ -72,58 +76,70 @@ function streets() {
   return Float32Array.from(rows);
 }
 
-export function createCity(device: Device, quad: Mesh, grainMap: Texture, { show }: Pick<Pictures, 'show'>) {
+/** The buried city: its ruins, the wind and the shadows over them under the pointer, and the city that comes back for a while. */
+export function createCity({ mesh, quad, surroundings: { grainMap }, show }: Palette): WonderPainter & Readonly<{ wind: number }> {
   const gaze = createEased();
+  let [wind, moves] = [0, false];
   let sand: Mesh | undefined;
   let blocks: Mesh | undefined;
   let people: Mesh | undefined;
   const corners = { row: 'corner', data: QUAD } as const;
+  const ruinsIn = latest((look: Look) => (overlap(look.ground, CITY.body) ? [fitted(CITY_PICTURES.ruins, look.scale)] : []));
 
   /** Prepare a mesh per frame. A passing pointer sets the sand in motion without building the walls or streets. */
   function* rebuild() {
-    blocks = device.mesh({ row: 'block', data: BLOCK }, { row: 'course', data: masonry() });
+    blocks = mesh({ row: 'block', data: BLOCK }, { row: 'course', data: masonry() });
     yield;
-    people = device.mesh(corners, { row: 'street', data: streets() });
+    people = mesh(corners, { row: 'street', data: streets() });
   }
   const preparing = rebuild();
 
-  function plan({ now, pointed, awake: { city: since } }: Frame, visible: boolean) {
-    const stirring = since === undefined ? pointed === 'city' : since < CITY_TIME.last;
-    const attention = gaze(Number(stirring), now, [stirring ? 1450 : 780, EASE.soft]);
-    if (!visible) return;
-    const wind = since === undefined ? attention : Math.max(attention, smooth(since / .62)) * smooth((CITY_TIME.last - since) / 1.4);
-    const wanted = cityIn(since, wind);
-    if (!wanted) return;
-    const [timing, restored] = wanted;
-    if (timing && !sand) sand = device.mesh(corners, { row: 'seed', data: Float32Array.from({ length: 2048 * 4 }, (_, i) => chance(i, 83)) });
-    else if (restored && !people) preparing.next();
-    return { since, wind, wanted };
+  /** Hover needs the shadow map alone. The departing sand still samples the city. The final light needs neither sheet. */
+  function sheetsAt(since: number | undefined): Needs['pictures'] | undefined {
+    if (since === undefined) return wind > 0 ? SHADOWS : undefined;
+    if (since < CITY_TIME.clear) return REBUILD;
+    return since < CITY_TIME.daylight ? AFTERGLOW : undefined;
   }
 
-  function paint(draw: Draw, { now, look }: Frame, ruins: Picture, effect: ReturnType<typeof plan>) {
-    const area = areaOf(look, WONDERS.city.body);
-    const [x, y, width, height] = area;
-    const stones = show(ruins, now);
-    if (stones) {
-      const { top, bottom } = CITY_SHEET;
-      const row = height / CITY_SHEET.height;
-      draw({ pipeline: 'inset', mesh: quad, textures: { picture: stones.texture },
-        numbers: { area: [x, y + row * top, width, row * (bottom - top)], opacity: paintOpacity(now - stones.since) } });
-    }
-    if (!effect) return;
-    const { wanted: [timing, restored], wind } = effect;
-    const map = timing && show(timing, now);
-    if (timing && !map) return;
-    const city = restored && show(restored, now);
-    // A late city joins the current scene without restarting the shadows or fading out the wind.
-    const arrival = city ? paintOpacity(now - city.since) : 0;
-    const since = effect.since ?? -1;
-    const textures = { picture: city?.texture ?? grainMap, home: map?.texture ?? grainMap, grainMap };
-    const numbers = { area, since, wind, arrival, opacity: map ? smooth((now - map.since) / 240) : 1 };
-    draw({ pipeline: 'city', mesh: quad, numbers, textures });
-    if (blocks && city && since < CITY_TIME.gate) draw({ pipeline: 'masonry', mesh: blocks, numbers, textures });
-    if (people && city && since > CITY_TIME.crowd && since < CITY_TIME.buried) draw({ pipeline: 'street', mesh: people, numbers, textures });
-    if (sand && (wind > 0 || (city && since >= CITY_TIME.wind))) draw({ pipeline: 'sand', mesh: sand, numbers, textures });
-  }
-  return { plan, paint };
+  return {
+    get wind() { return moves ? wind : 0; },
+    asleep: ruinsIn,
+    needs({ look, now, pointed, awake: { city: since } }) {
+      const stirring = since === undefined ? pointed === 'city' : since < CITY_TIME.last;
+      const attention = gaze(Number(stirring), now, [stirring ? 1450 : 780, EASE.soft]);
+      wind = since === undefined ? attention : Math.max(attention, smooth(since / .62)) * smooth((CITY_TIME.last - since) / 1.4);
+      const pictures = ruinsIn(look).length ? sheetsAt(since) : undefined;
+      moves = pictures !== undefined;
+      if (!pictures) return undefined;
+      if (pictures !== AFTERGLOW && !sand) sand = mesh(corners, { row: 'seed', data: Float32Array.from({ length: 2048 * 4 }, (_, i) => chance(i, 83)) });
+      else if (pictures === REBUILD && !people) preparing.next();
+      return { pictures };
+    },
+    paint(draw, { now, look, awake }) {
+      const [ruins] = ruinsIn(look);
+      if (!ruins) return;
+      const area = areaOf(look, CITY.body);
+      const [x, y, width, height] = area;
+      const stones = show(ruins, now);
+      if (stones) {
+        const { top, bottom } = CITY_SHEET;
+        const row = height / CITY_SHEET.height;
+        draw({ pipeline: 'inset', mesh: quad, textures: { picture: stones.texture },
+          numbers: { area: [x, y + row * top, width, row * (bottom - top)], opacity: paintOpacity(now - stones.since) } });
+      }
+      const sheets = moves ? sheetsAt(awake.city) : undefined;
+      if (!sheets) return;
+      const [map, city] = [CITY_PICTURES.time, CITY_PICTURES.city].map((picture) => (sheets.includes(picture) ? show(picture, now) : undefined));
+      if (sheets !== AFTERGLOW && !map) return;
+      // A late city joins the current scene without restarting the shadows or fading out the wind.
+      const arrival = city ? paintOpacity(now - city.since) : 0;
+      const since = awake.city ?? -1;
+      const textures = { picture: city?.texture ?? grainMap, home: map?.texture ?? grainMap, grainMap };
+      const numbers = { area, since, wind, arrival, opacity: map ? smooth((now - map.since) / 240) : 1 };
+      draw({ pipeline: 'city', mesh: quad, numbers, textures });
+      if (blocks && city && since < CITY_TIME.gate) draw({ pipeline: 'masonry', mesh: blocks, numbers, textures });
+      if (people && city && since > CITY_TIME.crowd && since < CITY_TIME.buried) draw({ pipeline: 'street', mesh: people, numbers, textures });
+      if (sand && (wind > 0 || (city && since >= CITY_TIME.wind))) draw({ pipeline: 'sand', mesh: sand, numbers, textures });
+    },
+  };
 }

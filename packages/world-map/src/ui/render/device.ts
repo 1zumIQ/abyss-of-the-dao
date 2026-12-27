@@ -23,11 +23,8 @@ export type Device = Readonly<{
   ready(...pipelines: readonly Pipeline[]): boolean;
   /** Takes a picture step by step, each of which leaves a frame room for all else. */
   texture(source: ImageBitmap | Pixels, keeping?: Keeping): Loading;
-  /**
-   * Takes a frame of a film at once, no more than so many pixels wide. Its decoder left it on the graphics card, and there it stays:
-   * as a bitmap it would pass through the processor in Safari, which takes longer than the frame shows. No coarser levels are made of it.
-   */
-  frame(source: VideoFrame, width: number): Texture;
+  /** Makes a texture for the pictures of a film, which is empty until the first of them. */
+  screen(width: number, height: number): Screen;
   /** Bytes that a pixel takes in each way of keeping it. */
   bytes: Readonly<Record<Keeping, number>>;
   /** Strips of triangles. With `instances` the mesh is drawn once for each of them. */
@@ -45,6 +42,11 @@ export type Graphics = (canvas: HTMLCanvasElement | OffscreenCanvas, life: Lifet
 /** Colours by rows, four bytes each, or one in a grey picture. */
 export type Pixels = Readonly<{ width: number; height: number; data: Uint8Array }>;
 export type Texture = Readonly<{ release(): void }>;
+/**
+ * A texture that shows one picture of a film after another, each shrunk to its size. The decoder has left it on the graphics card, and there it stays:
+ * as a bitmap it would pass through the processor in Safari, which takes longer than the picture shows. No coarser levels are made of it.
+ */
+export type Screen = Texture & Readonly<{ show(picture: VideoFrame): void }>;
 /** A texture on its way to the graphics card. */
 export type Loading = Generator<undefined, Texture, undefined>;
 /** Takes something that is made in steps at once, where it is small or nothing shows yet. */
@@ -53,12 +55,6 @@ export function atOnce<Made>(steps: Generator<undefined, Made, undefined>): Made
     const { done, value } = steps.next();
     if (done) return value;
   }
-}
-
-/** The size of a frame that is to be no wider than asked for. */
-export function frameSizeOf({ displayWidth, displayHeight }: Pick<VideoFrame, 'displayWidth' | 'displayHeight'>, width: number) {
-  const across = Math.min(width, displayWidth);
-  return [across, Math.round((displayHeight * across) / displayWidth)] as const;
 }
 
 /** Levels down to a single pixel. */

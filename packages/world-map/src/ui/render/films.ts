@@ -1,76 +1,200 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
-import type { Reel } from '../art/index';
-import type { Device, Texture } from './device';
-import type { Answer, Asked } from './projector';
+import * as Effect from 'effect/Effect';
+import { FILMS, FRAMES_A_SECOND, SHEETS, type FilmId, type Playing } from '../art/films';
+import { printsOf, type Print } from '../art/pictures';
+import type { Device, Screen, Texture } from './device';
+import { reelOf, type Reel } from './reel';
 
-/** A film and where it is: before 0 it is only loaded. */
-export type Wanted = Readonly<{ key: string; reels: readonly Reel[]; /** How many pixels across it is worth decoding with. */ width: number; frame: number }>;
-/** The two frames between which a film is, and how far it is on its way to the second. */
-export type Shown = Readonly<{ picture: Texture; next: Texture; share: number }>;
+/** Pictures that are decoded ahead of the one that shows, and those of them that have to be there before a film begins. */
+const [AHEAD, BEGINS_WITH] = [8, 3];
+/** So many seconds before it begins a film that is only loaded so far gets its first pictures decoded. */
+const SOON = 0.6;
+/** A film may fall so many pictures behind before all that belongs to it waits. */
+const LATE = 2;
+/** After so long without its first pictures a film that is due is not to be had. */
+const PATIENCE = '20 seconds';
+/** A coarser file will do where it has at least such a share of the pixels that one can see. */
+const ENOUGH = 0.875;
+/** What a film holds are numbers, and no browser is to bend them on their way. Some go by what they are told here, others by the film, which says the same. */
+const COLOURS = { primaries: 'bt709', transfer: 'iec61966-2-1', matrix: 'bt709', fullRange: false } as const satisfies VideoColorSpaceInit;
+
+/** A film that is wanted, and how many pixels across it is worth showing with. */
+export type Wanted = Playing & Readonly<{ width: number }>;
+/** The two pictures between which a film is, and how far it is on its way to the second. */
+type Shown = Readonly<{ picture: Texture; next: Texture; share: number }>;
+/** Whether time can go on for what a film belongs to: it stands still while that has not come or has fallen behind, and ends where nothing of it can be had. */
+export type Pace = 'goes' | 'waits' | 'ends';
 export type Films = Readonly<{
-  /** Plays these films and ends all others. They load one after the other, the first one first. */
+  /** Whether this browser can decode films. That is found out for the first one, and not known before. */
+  readonly able: boolean | undefined;
+  /** Plays these films, each once from its beginning, and lets go of all others. They load one after the other, the first one first. */
   play(wanted: readonly Wanted[]): void;
-  show(wanted: Pick<Wanted, 'key' | 'frame'>): Shown | undefined;
-  /** Whether a film can play: not known while it is on its way. */
-  plays(key: string): boolean | undefined;
+  show(playing: Playing): Shown | undefined;
+  pace(playing: Playing): Pace;
 }>;
 
-/** Plays films, each of which is decoded on a thread of its own a few frames before they show. */
-export function createFilms(device: Device, life: Lifetime): Films {
-  type Running = Readonly<{ life: Lifetime; projector: Worker; frames: Map<number, Texture> }> & { plays?: boolean };
-  const running = new Map<string, Running>();
+/** How many pixels across a film is worth showing with where an 亿里 has so many of the canvas. On a very fine screen half as many look as good. */
+export function finely(film: FilmId, scale: number, ratio: number): number {
+  const [west, , east] = FILMS[film].area;
+  return ((east - west) * scale) / Math.max(1, ratio / 2);
+}
 
-  function begin({ reels, width }: Wanted): Running {
-    const own = life.child();
-    const projector = own.acquire(() => new Worker(new URL('./projector.ts', import.meta.url), { type: 'module', name: 'world-map-film' }), (made) => { made.terminate(); });
-    const frames = new Map<number, Texture>();
-    own.defer(() => { for (const frame of frames.values()) frame.release(); });
-    const film: Running = { life: own, projector, frames };
-    own.listen<MessageEvent<Answer>>(projector, 'message', ({ data }) => {
-      if ('picture' in data) {
-        frames.set(data.picture.timestamp, device.frame(data.picture, width));
-        data.picture.close();
-        return;
-      }
-      film.plays = 'opened' in data;
-    });
-    own.listen(projector, 'error', () => { film.plays = false; });
-    projector.postMessage({ reels } satisfies Asked);
-    return film;
+/** The number of the picture that is due at a time. A film stays on its last one. */
+const dueAt = ({ film, at }: Playing) => Math.min(Math.floor(at * FRAMES_A_SECOND), FILMS[film].frames - 1);
+
+/** A film that is loaded and decoded picture after picture, a few before they show. The browser does both beside everything else. */
+function createFilm(device: Pick<Device, 'screen'>, life: Lifetime, film: FilmId, print: Print) {
+  /** One that tells how it goes on to its next picture has that at hand as well. */
+  const most = 'east' in SHEETS[FILMS[film].sheet] ? 2 : 1;
+  let [file, come]: [Uint8Array<ArrayBuffer>, number] = [new Uint8Array(), 0];
+  let reel: Reel | undefined;
+  let [asked, decoded] = [0, 0];
+  let [loaded, broken] = [false, false];
+  /** What has been decoded and is still to come, in the order in which it shows. */
+  const waiting: VideoFrame[] = [];
+  /** The pictures on the graphics card, the latest last. */
+  const screens: { number: number; width: number; screen: Screen }[] = [];
+  const breaks = () => { broken = true; };
+  const patience = life.slot();
+
+  const decoder = life.acquire(() => new VideoDecoder({
+    output(picture) {
+      decoded += 1;
+      if (decoded === BEGINS_WITH) patience.clear();
+      if (life.closed) picture.close();
+      else waiting.push(picture);
+    },
+    error: breaks,
+  }), (made) => {
+    for (const picture of waiting) picture.close();
+    if (made.state !== 'closed') made.close();
+  });
+  life.defer(() => { for (const { screen } of screens) screen.release(); });
+
+  function feed() {
+    while (reel && decoder.state === 'configured' && asked < reel.shots.length && asked - decoded + waiting.length < AHEAD) {
+      const { from, to, whole, number } = reel.shots[asked];
+      if (to > come) return;
+      // The map has a clock of its own, so a picture carries its number for a time.
+      decoder.decode(new EncodedVideoChunk({ type: whole ? 'key' : 'delta', timestamp: number, data: file.subarray(from, to) }));
+      asked += 1;
+      // It would keep the last ones to itself in case more came.
+      if (asked === reel.shots.length) life.await(Effect.tryPromise(() => decoder.flush()), ({ kind }) => { if (kind === 'failed') breaks(); });
+    }
   }
-  /** The latest frame that has come by then. */
-  const latest = (frames: Map<number, Texture>, frame: number) => Math.max(...[...frames.keys()].filter((each) => each <= frame));
+
+  life.await(Effect.tryPromise(async (signal) => {
+    const { body, headers } = await fetch(print.url, { signal });
+    file = new Uint8Array(Number(headers.get('content-length')));
+    const reader = body?.getReader();
+    for (let part = await reader?.read(); part?.value; part = await reader?.read()) {
+      if (come + part.value.length > file.length) {
+        const larger = new Uint8Array((come + part.value.length) * 2);
+        larger.set(file.subarray(0, come));
+        file = larger;
+      }
+      file.set(part.value, come);
+      come += part.value.length;
+      if (reel) continue;
+      reel = reelOf(file, come);
+      if (reel) decoder.configure({ codec: print.codec, description: reel.description, colorSpace: COLOURS });
+    }
+    if (!reel) throw new Error('A file without a film');
+  }), ({ kind }) => {
+    loaded = true;
+    if (kind === 'failed') breaks();
+  });
+
+  /** Brings a picture to the graphics card, in the place of one that is over. */
+  function put(picture: VideoFrame, wanted: number) {
+    const width = Math.min(print.width, 2 * Math.ceil(wanted / 2));
+    const over = screens.length < most ? undefined : screens.shift();
+    // The reader may have come closer since.
+    const wide = Math.max(width, over?.width ?? 0);
+    const screen = over?.width === wide ? over.screen : device.screen(wide, Math.round((print.height * wide) / print.width));
+    if (screen !== over?.screen) over?.screen.release();
+    screen.show(picture);
+    screens.push({ number: picture.timestamp, width: wide, screen });
+  }
 
   return {
+    get loaded() { return loaded; },
+    play(playing: Playing, width: number) {
+      if (playing.at < -SOON) return;
+      if (playing.at >= 0 && decoded < BEGINS_WITH) {
+        if (!patience.armed) patience.arm(PATIENCE, breaks);
+      } else if (playing.at >= 0) {
+        const due = dueAt(playing);
+        const over = waiting.splice(0, waiting.filter(({ timestamp }) => timestamp < due + most).length);
+        const latest = over.filter(({ timestamp }) => timestamp <= due).at(-1);
+        for (const picture of over) {
+          if (picture === latest || picture.timestamp > due) put(picture, width);
+          picture.close();
+        }
+      }
+      feed();
+    },
+    show(playing: Playing): Shown | undefined {
+      const due = dueAt(playing);
+      const now = screens.filter(({ number }) => number <= due).at(-1);
+      if (!now) return undefined;
+      const next = screens.find(({ number }) => number === due + 1);
+      return { picture: now.screen, next: (next ?? now).screen, share: next ? (playing.at * FRAMES_A_SECOND) % 1 : 0 };
+    },
+    pace(playing: Playing): Pace {
+      if (playing.at < 0) return 'goes';
+      // One that breaks on its way stays where it is, and holds nothing up.
+      if (broken) return screens.length > 0 ? 'goes' : 'ends';
+      return (screens.at(-1)?.number ?? -Infinity) < dueAt(playing) - LATE ? 'waits' : 'goes';
+    },
+  };
+}
+
+/** Plays the films of the map. */
+export function createFilms(device: Pick<Device, 'screen'>, life: Lifetime): Films {
+  const running = new Map<FilmId, Readonly<{ life: Lifetime; film: ReturnType<typeof createFilm> }>>();
+  /** Which of the ways in which films are packed this browser can decode, none where there is no such, and nothing while that is not known. */
+  let way: number | null | undefined = typeof VideoDecoder === 'undefined' ? null : undefined;
+  let asking = false;
+  function ask(film: FilmId) {
+    if (asking) return;
+    asking = true;
+    const ways = printsOf(film);
+    const decodes = Effect.forEach(ways, ([{ codec, width, height }]) => Effect.tryPromise(() => VideoDecoder.isConfigSupported({ codec, codedWidth: width, codedHeight: height })), { concurrency: 'unbounded' });
+    life.await(decodes, (outcome) => {
+      const first = outcome.kind === 'succeeded' ? outcome.value.findIndex(({ supported }) => supported) : -1;
+      way = first < 0 ? null : first;
+    });
+  }
+  /** The coarsest file of a film that is fine enough, or the finest. */
+  function printFor(film: FilmId, width: number, prints: readonly Print[]) {
+    const [, , colours] = SHEETS[FILMS[film].sheet].colour;
+    return prints.filter((print) => print.width * colours >= ENOUGH * width).at(-1) ?? prints[0];
+  }
+
+  return {
+    get able() { return way === undefined ? undefined : way !== null; },
     play(wanted) {
-      for (const [key, film] of running) {
-        if (wanted.some((each) => each.key === key)) continue;
-        film.life.close();
-        running.delete(key);
+      for (const [film, { life: own }] of running) {
+        if (wanted.some((each) => each.film === film)) continue;
+        own.close();
+        running.delete(film);
       }
-      for (const each of wanted) {
-        let film = running.get(each.key);
-        if (!film) {
-          if ([...running.values()].some(({ plays }) => plays === undefined)) return;
-          film = begin(each);
-          running.set(each.key, film);
+      for (const { film, at, width } of wanted) {
+        if (way === undefined) ask(film);
+        if (way === undefined || way === null) return;
+        let each = running.get(film);
+        if (!each) {
+          if ([...running.values()].some((other) => !other.film.loaded)) return;
+          const own = life.child();
+          each = { life: own, film: createFilm(device, own, film, printFor(film, width, printsOf(film)[way])) };
+          running.set(film, each);
         }
-        film.projector.postMessage({ frame: each.frame } satisfies Asked);
-        const shown = latest(film.frames, each.frame);
-        for (const [frame, texture] of film.frames) {
-          if (frame >= shown) continue;
-          texture.release();
-          film.frames.delete(frame);
-        }
+        const [, , colours] = SHEETS[FILMS[film].sheet].colour;
+        each.film.play({ film, at }, width / colours);
       }
     },
-    show({ key, frame }) {
-      const frames = running.get(key)?.frames;
-      const first = frames && latest(frames, frame);
-      const picture = first === undefined ? undefined : frames?.get(first);
-      const next = frames?.get(Math.floor(frame) + 1);
-      return picture && { picture, next: next ?? picture, share: next ? frame % 1 : 0 };
-    },
-    plays: (key) => running.get(key)?.plays,
+    show: (playing) => running.get(playing.film)?.film.show(playing),
+    pace: (playing) => (way === null ? 'ends' : running.get(playing.film)?.film.pace(playing) ?? (playing.at < 0 ? 'goes' : 'waits')),
   };
 }

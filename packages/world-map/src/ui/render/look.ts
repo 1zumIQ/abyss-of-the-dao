@@ -1,5 +1,6 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { levelOf, scaleOf } from '../art/index';
+import type { Land } from '../art/deer';
 import type { Window } from '../art/ground';
 import type { WonderTimes } from '../life/wonders';
 
@@ -75,8 +76,9 @@ export type Moment = Readonly<{
   pan: readonly [x: number, y: number];
   /** What the reader points at in the picture: a place or an immortal domain that can be chosen, or a wonder. */
   pointed: string | null;
-  /** Seconds since the reader woke each wonder still active in this frame. */
-  awake: Readonly<WonderTimes>;
+  /** The wonders that are awake, and how the land over the deer lies, or did when it was woken. */
+  awake: WonderTimes;
+  land: Land;
   /** The chosen places, which keep their marks where all others are lights. */
   chosen: ReadonlySet<string>;
   /** The size of the stage in CSS pixels. The canvas may be larger while that is on its way to another size; their south-east corners meet. */

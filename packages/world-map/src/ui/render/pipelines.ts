@@ -1,5 +1,6 @@
-import type { Patch } from '../life/living';
+import { MOST_SWELLS } from '../art/deer';
 import { SPINE } from '../life/kun';
+import type { Patch } from '../life/living';
 import { DIAL_RINGS, JOINTS, MOST_COVERS, MOST_EFFECTS, MOST_FLASHES, MOST_RESTING } from './contract';
 
 /**
@@ -54,6 +55,8 @@ export const ROWS = {
   stroke: [4, 3],
   /** Where fire on an edge of bone is from its origin, in 亿里, and which spot of its picture is there; then how late it catches, how near its end is, and how many 亿里 the picture is wide. */
   flame: [4, 3],
+  /** Where a seed is shaken off, when, and how large it is, then four chance numbers. */
+  pollen: [4, 4],
   /** Where a star is, its width, and a number of its own. */
   star: [4],
   /** Where a place is in pixels, the size of its star and its breath, and its colour. */
@@ -93,13 +96,15 @@ export const FRAME = {
   scale: 1,
   /** 0 for a reader who wants nothing to move. */
   alive: 1,
+  /** How dark it is around the deer that rises, from 0 to 1. */
+  dusk: 1,
   /** Canvas pixels for a pixel of detail on the ground, and the level its patterns are drawn at. */
   detail: 1, patternLevel: 1,
 } as const;
 
 type TextureName =
   | PlaneName
-  /** What a pipeline draws, and the maps of the window it was painted in. */
+  /** What a pipeline draws, and the maps of the window it was painted in or what else is known of it. */
   | 'picture' | 'home'
   /** Four fields of soft noise that repeat, one per channel. */
   | 'grainMap'
@@ -127,8 +132,8 @@ const PIECE = { vertices: 'corner', instances: 'piece', numbers: { window: 3, op
 /** What every living layer is drawn with, so that nothing has to be bound anew between two of them. */
 const LIVING = { on: 'canvas', blend: 'over', textures: ['grainMap', 'scene', 'air', 'front'] } as const;
 const INK = { hue: 3, amount: 1, second: 3, strength: 1, seed: 1 } as const;
-/** What lives in a wonder reads a picture of its own beside that. */
-const WONDER = { ...LIVING, textures: [...LIVING.textures, 'picture'] } as const;
+/** What burns in the dragon reads a picture of its own beside that. */
+const BURNING = { ...LIVING, textures: [...LIVING.textures, 'picture'] } as const;
 /** The middle and half the size of a rectangle in pixels, and the cosine and the sine of its tilt. */
 const PANEL_NUMBERS = { ...INK, area: 4, lean: 2 } as const;
 /** `surge` is how many seconds ago the source of a layer sent out light and how strongly, `level` how bright that is just now over its rest. */
@@ -176,28 +181,13 @@ export const PIPELINES = {
       resting: { rows: MOST_RESTING },
       /** How fast the camera zooms, from 0 to 1. */
       rush: 1,
+      /** The land over the deer: its middle and its half axes in 亿里, then how far that rises with its breath, how much fuller the streams in it run, and how far the wind has fallen silent there. */
+      sleeper: 4, breath: 3,
+      /** Where the ground swells before the deer breaks through it: the middle and the reach of each swelling in 亿里, and how far all of them are lifted. */
+      swells: { rows: MOST_SWELLS }, lifts: 3,
     },
   },
   inset: { ...PICTURE, on: 'canvas', blend: 'over' },
-  /** Light under the mountains and the lamps of the capital above it. */
-  veins: {
-    ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'home', 'grainMap', 'scene', 'things', 'motion'],
-    numbers: { ...PICTURE.numbers, since: 1, gaze: 1, hint: 1, row: 1, arrival: 1 },
-  },
-  city: CITY,
-  masonry: { ...CITY, vertices: 'block', instances: 'course' },
-  sand: { ...CITY, instances: 'seed' },
-  street: { ...CITY, instances: 'street' },
-  /** A film of the sea round the Kun: `picture` and `home` are the two frames between which it is, `share` how far it is on its way to the second. `layer` is 0 for all of the water, over which the Kun is drawn, and 1 for what is before it. */
-  film: { on: 'signs', blend: 'over', vertices: 'corner', textures: ['picture', 'home'], numbers: { area: 4, layer: 1, share: 1 } },
-  /** Its shadow in the deep, and the separate surfaces of the airborne fish. */
-  tide: { on: 'signs', blend: 'over', vertices: 'corner', textures: ['picture', 'grainMap', 'sea'], numbers: { area: 4, age: 1, amount: 1, shade: 1 } },
-  runoff: { ...SHED, vertices: 'runoff' },
-  flecks: { ...SHED, vertices: 'corner', instances: 'runoff', numbers: { ...SHED.numbers, airborne: 1 } },
-  kun: {
-    ...SHED, vertices: 'corner', instances: 'fin', textures: ['picture', ...SHED.textures],
-    numbers: { origin: 2, span: 1, surface: 1, turns: 4, spine: { rows: SPINE }, since: 1 },
-  },
   /** `picture` says where in the square the light falls, `mark` is where the mark of the place stands, in shares of the square, and `come` how far the light has come. */
   spotlight: { on: 'canvas', blend: 'lifts', vertices: 'corner', textures: ['picture', 'scene', 'grainMap'], numbers: { area: 4, mark: 2, come: 1 } },
   beacon: { ...LIVING, vertices: 'corner', instances: 'beacon', numbers: {} },
@@ -233,13 +223,6 @@ export const PIPELINES = {
   halo: { ...RIBBON, numbers: { ...RIBBON_NUMBERS, width: 1, phase: 1 } },
   sword: FLYING, furnace: FLYING,
   fire: { ...RIBBON, numbers: RIBBON_NUMBERS },
-  /** `area` is where the light lies, by its north-west corner and its size in pixels, `eye` where it comes from, in shares of that, and `crept` how far it has come. */
-  lit: { ...WONDER, vertices: 'corner', numbers: { amount: 1, area: 4, eye: 2, crept: 1 } },
-  /** `age` is how many seconds ago the fire caught, and `burns` how high it burns, from 0 to 1. */
-  blaze: { ...WONDER, vertices: 'corner', numbers: { amount: 1, area: 4, age: 1, burns: 1 } },
-  /** `since` is how many seconds ago a reader woke the wonder. */
-  embers: { ...WONDER, vertices: 'corner', numbers: { amount: 1, area: 4, since: 1 } },
-  flames: { ...WONDER, vertices: 'flame', numbers: { amount: 1, origin: 2, since: 1 } },
   /** `chase` holds the seconds from one post to the next and how many there are, or 0 for stars. */
   star: { ...LIVING, vertices: 'corner', instances: 'star', numbers: { ...INK, origin: 2, chase: 2 } },
   /** `struck` is how much of the bolt has come down. */
@@ -247,6 +230,45 @@ export const PIPELINES = {
   spark: MOTES, sheet: MOTES,
   /** `turn` is how far they are on their round and `way` 1 or -1 as they fly it. */
   bird: { ...LIVING, vertices: 'corner', instances: 'seed', numbers: { ...INK, around: 3, squash: 1, turn: 1, way: 1, size: 1 } },
+
+  // ---- The wonders, one after the other.
+  /** Light under the mountains and the lamps of the capital above it. */
+  veins: {
+    ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'home', 'grainMap', 'scene', 'things', 'motion'],
+    numbers: { ...PICTURE.numbers, since: 1, gaze: 1, hint: 1, row: 1, arrival: 1 },
+  },
+  city: CITY,
+  masonry: { ...CITY, vertices: 'block', instances: 'course' },
+  sand: { ...CITY, instances: 'seed' },
+  street: { ...CITY, instances: 'street' },
+  /** `area` is where the light lies, by its north-west corner and its size in pixels, `eye` where it comes from, in shares of that, and `crept` how far it has come. */
+  lit: { ...BURNING, vertices: 'corner', numbers: { amount: 1, area: 4, eye: 2, crept: 1 } },
+  /** `age` is how many seconds ago the fire caught, and `burns` how high it burns, from 0 to 1. */
+  blaze: { ...BURNING, vertices: 'corner', numbers: { amount: 1, area: 4, age: 1, burns: 1 } },
+  /** `since` is how many seconds ago a reader woke the wonder. */
+  embers: { ...BURNING, vertices: 'corner', numbers: { amount: 1, area: 4, since: 1 } },
+  flames: { ...BURNING, vertices: 'flame', numbers: { amount: 1, origin: 2, since: 1 } },
+  /** Its sea: `picture` and `home` are the two pictures of a film between which that is, `share` how far it is on its way to the second. `layer` is 0 for all of the water, over which the Kun is drawn, and 1 for what is before it. */
+  water: { on: 'signs', blend: 'over', vertices: 'corner', textures: ['picture', 'home'], numbers: { area: 4, layer: 1, share: 1 } },
+  /** Its shadow in the deep, and the separate surfaces of the airborne fish. */
+  tide: { on: 'signs', blend: 'over', vertices: 'corner', textures: ['picture', 'grainMap', 'sea'], numbers: { area: 4, age: 1, amount: 1, shade: 1 } },
+  runoff: { ...SHED, vertices: 'runoff' },
+  flecks: { ...SHED, vertices: 'corner', instances: 'runoff', numbers: { ...SHED.numbers, airborne: 1 } },
+  kun: {
+    ...SHED, vertices: 'corner', instances: 'fin', textures: ['picture', ...SHED.textures],
+    numbers: { origin: 2, span: 1, surface: 1, turns: 4, spine: { rows: SPINE }, since: 1 },
+  },
+  /** Land over the tiles. `by` picks the channel of `home` that says when each spot of it comes, and `since` is how far the scene has gone, from 0 to 1. */
+  renewed: { ...RESTING, on: 'ground', blend: 'over', textures: ['picture', 'home'], numbers: { ...PICTURE.numbers, by: 3, since: 1 } },
+  /** The deer in a picture of a film, and as it stands, `loose` how far the wind may move its crown, `shade` how much of its shadow is its own. */
+  body: { ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'grainMap'] },
+  standing: { ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'grainMap'], numbers: { ...PICTURE.numbers, loose: 1, shade: 1 } },
+  /** `eye` is the middle of the lake and half its axes in pixels, and `leans` the cosine and the sine of its tilt. `open` is how far the eye in it is, `looks` how far that looks to the east, and `rung` how many seconds ago the rings set out over it. */
+  gaze: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { eye: 4, leans: 2, open: 1, looks: 1, shore: { rows: 3 }, rung: 1 } },
+  /** `from_` is the ground they rise from, `spread` the seconds in which all of them have, `wind` how fast that carries them and `lasts` how long they can be seen. */
+  flock: { ...LIVING, vertices: 'corner', instances: 'seed', numbers: { hue: 3, amount: 1, origin: 2, wind: 2, from_: 4, since: 1, spread: 1, lasts: 1, size: 1 } },
+  /** `valleys` holds six ways that lead away from the deer, four spots each. */
+  pollen: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], instances: 'pollen', numbers: { origin: 2, since: 1, amount: 1, valleys: { rows: 12 } } },
 } as const satisfies Readonly<Record<string, Layout> & Record<Exclude<Patch['look'], 'twinkle'>, Layout>>;
 export type Pipeline = keyof typeof PIPELINES;
 

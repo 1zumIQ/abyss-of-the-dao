@@ -5,9 +5,9 @@ import type { Answer, Asked } from './decoder';
 import type { Device, Texture } from './device';
 import { createPictures } from './pictures';
 
-const size = { width: 1024, height: 1024, ratio: 1 };
+const size = { width: 1024, height: 1024 };
 const picture = (key: string, width?: number) => ({ key, url: `https://map.test/${key}`, keeping: 'exact', width }) as const;
-const moment = (now: number) => ({ now, seconds: 0, clock: now / 1000, pan: [0, 0], pointed: null, awake: {}, chosen: new Set<string>(), moving: false, passing: false, stage: size, signage: { signs: [], grown: 0, mini: false, small: false, told: null } }) as const;
+const moment = (now: number) => ({ now, clock: now / 1000 });
 
 describe('createPictures', () => {
   const life = { current: createLifetime(liveRunner) };
@@ -108,6 +108,17 @@ describe('createPictures', () => {
     expect(requests).toHaveLength(all.length);
   });
 
+  it('takes only one step in a frame that has no time for more', async () => {
+    const shelf = pictures();
+    shelf.want(['a', 'b', 'c', 'd'].map((key) => picture(key)), 0);
+    await vi.waitFor(() => { expect(requests).toHaveLength(4); });
+    await new Promise((done) => { setTimeout(done); });
+    expect(shelf.take(size, moment(16), 10, 0)).toBe(false);
+    expect(held.size).toBe(1);
+    expect(shelf.take(size, moment(32), 10)).toBe(true);
+    expect(held.size).toBe(4);
+  });
+
   it('gives up on a picture that no view needs any more', async () => {
     let aborted = false;
     answers = (_, signal) => new Promise((_resolve, reject) => { signal.addEventListener('abort', () => { aborted = true; reject(new Error('aborted')); }); });
@@ -124,6 +135,7 @@ describe('createPictures', () => {
     const shelf = pictures();
     shelf.want([picture('a')], 0);
     await vi.waitFor(() => { expect(shelf.answered(picture('a'))).toBe(true); });
+    expect(shelf.holds(picture('a'))).toBe(false);
     shelf.want([picture('a')], 1000);
     shelf.want([picture('a')], 6000);
     await vi.waitFor(() => { expect(requests).toEqual(['a', 'a']); });
@@ -156,6 +168,7 @@ describe('createPictures', () => {
       return shelf.show(picture('a'), now);
     };
     const small = await showing(256, 16);
+    expect([256, 1024].map((width) => shelf.holds(picture('a', width)))).toEqual([true, false]);
     const large = await showing(1024, 5000);
     expect(large?.texture).not.toBe(small?.texture);
     expect(large).toMatchObject({ since: 16 });
@@ -185,6 +198,19 @@ describe('createPictures', () => {
       const shelf = await settled();
       expect(shelf.show(all[0], 5000)).toBeDefined();
       expect(held.size).toBeLessThan(all.length);
+    });
+
+    it('keeps those that are still asked for, however long they wait to be shown', async () => {
+      side = 1024;
+      const shelf = await settled();
+      const kept = all.filter((each) => shelf.holds(each));
+      const more = all.filter((each) => !shelf.holds(each)).slice(0, 4);
+      await vi.waitFor(() => {
+        shelf.want([...more, ...kept], 9000);
+        shelf.take(size, moment(9000), 10);
+        expect(more.every((each) => shelf.holds(each))).toBe(true);
+      });
+      expect(kept.every((each) => shelf.holds(each))).toBe(true);
     });
 
     it('keeps all where they are small', async () => {

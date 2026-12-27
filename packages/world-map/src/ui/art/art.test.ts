@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { DISTANCES, LANDS, PLACES, WANDERER } from '@daoyuan/world-map/atlas';
 import { PLACE_MOTES } from '../life/atmosphere';
+import { BREATHES, DEER, EYES, FILMED, LANDS as BEAST_LANDS, SCENES, STANDS_ON, SWELLS } from './deer';
+import { DRAGON, FIRES, sheetOf } from './dragon';
+import { FILMS, FRAMES_A_SECOND, SHEETS, type FilmId } from './films';
 import { holds } from './ground';
-import { CITY_PICTURES, DRAGON_PICTURES, FINEST_LEVEL, KUN_PICTURES, KUN_REELS, MOTION_WINDOWS, SCROLL, TILE_UNITS, tileAt, tilesOver, unhidden, VEIN_PICTURES, WHOLE_LEVEL } from './index';
+import { FINEST_LEVEL, MOTION_WINDOWS, SCROLL, TILE_UNITS, tileAt, tilesOver, unhidden, WHOLE_LEVEL, type Picture } from './index';
+import { CHANGED_MOTION, MOTION } from './motion';
+import { CITY_PICTURES, DEER_PICTURES, DRAGON_PICTURES, KUN_PICTURES, printsOf, VEIN_PICTURES } from './pictures';
 import { PRECINCTS } from './precincts';
 import { depthIn, SITES, wandererAt } from './sites';
-import { FILMS, sheetOf, WONDERS } from './wonders';
+import { WONDER_IDS, WONDERS, type Wonder } from './wonders';
 
 const [WEST, SOUTH, EAST, NORTH] = SCROLL;
 /** 天机阁 has no place of its own; the scene draws it wherever it drifts. */
@@ -76,15 +81,18 @@ describe('the painting', () => {
     }
   });
 
-  it.each(Object.entries(WONDERS))('keeps the boundary of %s inside its painting and outside each place', (id, { line, body }) => {
+  it.each(WONDER_IDS.flatMap((id) => {
+    const { changed, line }: Wonder = WONDERS[id];
+    return [[id, line] as const, ...(changed ? [[`${id} on the land that it changed`, changed.line] as const] : [])];
+  }))('lets the wonder %s answer nowhere in the painting of a place that does not wake it', (id, line) => {
+    const { place: itself }: Wonder = WONDERS[id.split(' ')[0] as keyof typeof WONDERS];
     for (const spot of line) {
-      expect(holds(body, spot), `${id} at ${spot.join()}`).toBe(true);
-      for (const [place, precinct] of Object.entries(PRECINCTS)) expect(depthIn(precinct, spot), `${id} in ${place}`).toBeLessThan(0);
+      for (const [place, precinct] of Object.entries(PRECINCTS)) if (place !== itself) expect(depthIn(precinct, spot), `${id} in ${place}`).toBeLessThan(0);
     }
   });
 
   it('keeps fire on the bones of the dragon', () => {
-    const { line, fire, glow, eye, ridges } = WONDERS.dragon;
+    const { line, fire, glow, eye, ridges } = DRAGON;
     for (const ground of [fire, glow]) expect(holds(ground, eye)).toBe(true);
     expect(tileAt(FINEST_LEVEL - 1, ...eye)).toBeDefined();
     for (const ridge of ridges) {
@@ -95,14 +103,56 @@ describe('the painting', () => {
     }
   });
 
-  it('has every sheet and film the wonders wake with', () => {
-    for (const sheets of [DRAGON_PICTURES, KUN_PICTURES, CITY_PICTURES, VEIN_PICTURES]) {
-      for (const { key, url } of Object.values(sheets)) expect(url, key).toBeDefined();
-    }
-    for (const { url, codec } of Object.values(KUN_REELS).flat()) expect(url, codec).toBeDefined();
+  it.each(['untouched', 'changed'] as const)('paints the eye of the deer and the ground that breathes over it closely on the %s land', (land) => {
+    const { line, bounds } = land === 'changed' ? DEER.changed : DEER;
+    const [east, north] = EYES[land].at;
+    expect(tileAt(FINEST_LEVEL - 1, east, north, land)).toBeDefined();
+    expect(depthIn(line, EYES[land].at)).toBeGreaterThan(0);
+    expect(holds(bounds, [BREATHES[land][0], BREATHES[land][1]])).toBe(true);
   });
 
-  it.each(Object.entries(FILMS))('plays the fire of the %s from a sheet that holds all its frames and can be packed at every size', (_, film) => {
+  it('changes the land over the deer only where its lands are shown while it moves, and on every level', () => {
+    const [untouched, changed] = (['untouched', 'changed'] as const).map((land) => tilesOver(FINEST_LEVEL, SCROLL, land));
+    const known = new Set(untouched.map(({ key }) => key));
+    const repainted = changed.filter(({ key }) => !known.has(key));
+    expect(new Set(repainted.map(({ level }) => level)).size).toBeGreaterThan(5);
+    const [west, south, east, north] = BEAST_LANDS;
+    for (const { key, url, level, west: from, north: to, units } of repainted) {
+      expect(url, key).toBeDefined();
+      if (level > 4) expect(from + units > west && from < east && to > south && to - units < north, key).toBe(true);
+    }
+    // Where a tile was repainted there is no other left of the old land.
+    expect(new Set(changed.map(({ square }) => square)).size).toBe(changed.length);
+  });
+
+  it.each(Object.entries({ dragon: DRAGON_PICTURES, kun: KUN_PICTURES, city: CITY_PICTURES, veins: VEIN_PICTURES, deer: DEER_PICTURES }))('has every picture that the %s shows, and can pack what is packed at every size it is loaded in', (_, pictures) => {
+    for (const { key, url, width, keeping } of Object.values(pictures) as readonly Picture[]) {
+      expect(url, key).toBeDefined();
+      if (keeping === 'packed' && width !== undefined) expect((width / 4) % 4, key).toBe(0);
+    }
+  });
+
+  it.each(Object.keys(FILMS) as FilmId[])('has the film %s in both of the ways in which browsers decode one, each laid out as its shader reads it', (film) => {
+    const { area: [west, south, east, north], sheet } = FILMS[film];
+    const ways = printsOf(film);
+    expect(ways.map(([{ codec }]) => codec.split('.')[0])).toEqual(['av01', 'hvc1']);
+    const [, , across, down] = SHEETS[sheet].colour;
+    for (const { url, codec, width, height } of ways.flat()) {
+      expect(url, codec).toBeDefined();
+      expect((width * across) / (height * down)).toBeCloseTo((east - west) / (north - south), 1);
+    }
+  });
+
+  it.each(Object.keys(SCENES) as (keyof typeof SCENES)[])('moves the ground under the deer forward in time in the scene %s, which is a whole number of pictures long', (scene) => {
+    for (const { high, east } of SWELLS[scene]) for (const keys of [high, east]) expect(keys.every(([time], index) => time > (keys[index - 1]?.[0] ?? -1))).toBe(true);
+    expect((SCENES[scene] * FRAMES_A_SECOND) % 1).toBeCloseTo(0);
+  });
+
+  it('shows the deer that stands within what was filmed of it', () => {
+    for (const spot of [[STANDS_ON[0], STANDS_ON[1]], [STANDS_ON[2], STANDS_ON[3]], EYES.standing.at] as const) expect(holds(FILMED, spot), spot.join()).toBe(true);
+  });
+
+  it.each(Object.entries(FIRES))('plays the fire in the %s of the dragon from a sheet that holds all its frames and can be packed at every size', (_, film) => {
     const { columns, rows, catches, round } = film;
     expect(columns * rows).toBeGreaterThanOrEqual(catches + round);
     const { width, height, frames } = sheetOf(film);
@@ -127,12 +177,10 @@ describe('the painting', () => {
     expect(Math.hypot(east - capital[0], north - capital[1])).toBeCloseTo(statement?.distance ?? 0, 0);
   });
 
-  it('has a picture for every window of the motion map, the widest first', () => {
-    expect(MOTION_WINDOWS.length).toBeGreaterThan(0);
-    for (const [index, { key, url, at: [, , half] }] of MOTION_WINDOWS.entries()) {
-      expect(url, key).toBeDefined();
-      expect(half).toBeLessThanOrEqual(MOTION_WINDOWS[index - 1]?.at[2] ?? Infinity);
-    }
+  it.each([['untouched', MOTION], ['changed', { ...MOTION, ...CHANGED_MOTION }]] as const)('has a picture for every window of the motion map of the %s land, the widest first', (land, known) => {
+    const windows = MOTION_WINDOWS[land];
+    expect(windows).toHaveLength(Object.keys(known).length);
+    for (const [index, { at: [, , half] }] of windows.entries()) expect(half).toBeLessThanOrEqual(windows[index - 1]?.at[2] ?? Infinity);
   });
 
   it('keeps 天机阁 inside the wall of heaven', () => {

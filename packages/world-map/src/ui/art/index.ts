@@ -1,7 +1,7 @@
 import type { Extent } from '@daoyuan/world-map/atlas';
 import { CUTOUTS } from './cutouts';
-import { MOTION } from './motion';
-import { CITY_SHEET, FILMS, sheetOf, type WATERS } from './wonders';
+import type { Land } from './deer';
+import { CHANGED_MOTION, MOTION } from './motion';
 
 /**
  * The painting: one zoom pyramid that holds both realms. Level z has 0.08 * 2^z
@@ -12,6 +12,8 @@ import { CITY_SHEET, FILMS, sheetOf, type WATERS } from './wonders';
  * was painted closer, so the files present say how far each spot can be enlarged.
  */
 const painted = import.meta.glob<string>('./tiles/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
+/** The tiles that the beast under 东极青木域 has changed for good. Everything else looks as before. */
+const repainted = import.meta.glob<string>('./changed/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
 
 export const TILE_PIXELS = 1024;
 /** Pixels a tile shows beyond each edge of its square. */
@@ -53,30 +55,31 @@ export type Tile = Picture & Readonly<{
 /** The number of a square, in a level that may be one finer than the finest and a step beyond the scroll. A view asks for hundreds of them in every frame that it moves, so they are no text. */
 const squareAt = (level: number, column: number, row: number) => (level * 1024 + row + 512) * 1024 + column + 1;
 
-/** Every tile there is, by its square. */
-const TILES: ReadonlyMap<number, Tile> = (() => {
-  const squares = Object.entries(painted).map(([path, url]) => {
+/** The tiles of some files, by their squares. Later files take the place of earlier ones. */
+function tilesOf(...files: readonly Readonly<Record<string, string>>[]): ReadonlyMap<number, Tile> {
+  const squares = new Map(files.flatMap((paths) => Object.entries(paths)).map(([path, url]) => {
     const [level, column, row] = /(\d+)-(\d+)-(-?\d+)\.avif$/.exec(path)?.slice(1).map(Number) ?? [];
-    return { square: squareAt(level, column, row), url, level, column, row };
-  });
-  const known = new Set(squares.map(({ square }) => square));
-  return new Map(squares.map(({ square, url, level, column, row }) => {
+    return [squareAt(level, column, row), { path, url, level, column, row }];
+  }));
+  return new Map([...squares].map(([square, { path, url, level, column, row }]) => {
     const side = 2 ** level;
     let bare = 0;
     for (let beside = 0; beside < 9; beside += 1) {
-      const [i, j] = [column + (beside % 3) - 1, row + Math.floor(beside / 3) - 1];
-      if (i >= 0 && i < side && j >= -side / 2 && j < side && !known.has(squareAt(level, i, j))) bare |= 1 << beside;
+      const [x, y] = [column + (beside % 3) - 1, row + Math.floor(beside / 3) - 1];
+      if (level > WHOLE_LEVEL && x >= 0 && x < side && y >= -side / 2 && y < side && !squares.has(squareAt(level, x, y))) bare |= 1 << beside;
     }
     const units = TILE_UNITS / side;
     const beyond = (units * TILE_OVERLAP) / TILE_PIXELS;
-    return [square, { key: `${level}/${column}/${row}`, url, keeping: 'packed', square, level, west: ORIGIN.west + column * units - beyond, north: ORIGIN.north - row * units + beyond, units: units + 2 * beyond, bare }];
+    return [square, { key: path, url, keeping: 'packed', square, level, west: ORIGIN.west + column * units - beyond, north: ORIGIN.north - row * units + beyond, units: units + 2 * beyond, bare }];
   }));
-})();
+}
+/** Every tile there is. */
+const TILES: Readonly<Record<Land, ReadonlyMap<number, Tile>>> = { untouched: tilesOf(painted), changed: tilesOf(painted, repainted) };
 
 /** The tile that a level paints a spot with. */
-export function tileAt(level: number, east: number, north: number): Tile | undefined {
+export function tileAt(level: number, east: number, north: number, land: Land = 'untouched'): Tile | undefined {
   const units = TILE_UNITS / 2 ** level;
-  return TILES.get(squareAt(level, Math.floor((east - ORIGIN.west) / units), Math.floor((ORIGIN.north - north) / units)));
+  return TILES[land].get(squareAt(level, Math.floor((east - ORIGIN.west) / units), Math.floor((ORIGIN.north - north) / units)));
 }
 
 /** The squares of a level whose tiles, with what they show beyond their edges, touch a piece of ground, row by row from the north-west. */
@@ -96,12 +99,12 @@ function squaresOver(level: number, [west, south, east, north]: Extent): number[
 type SeenTile = Tile & Readonly<{ hiders?: readonly number[] }>;
 
 /** The tiles that show on a piece of ground, from the coarsest to a `finest` level and each level from the north-west on. */
-export function tilesOver(finest: number, ground: Extent): SeenTile[] {
+export function tilesOver(finest: number, ground: Extent, land: Land = 'untouched'): SeenTile[] {
   const [west, south, east, north] = ground;
   const seen: SeenTile[] = [];
   for (let level = 0; level <= finest; level++) {
     for (const square of squaresOver(level, ground)) {
-      const tile = TILES.get(square);
+      const tile = TILES[land].get(square);
       if (!tile) continue;
       if (level === finest) seen.push(tile);
       else {
@@ -134,58 +137,26 @@ export function unhidden<Shown extends Readonly<{ tile: SeenTile }>>(shown: read
  * pace; blue is at its middle where the paint stands still, above it where something other than
  * water runs, and below it on water, the lower the farther from the shore.
  */
-const moving = import.meta.glob<string>('./motion/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
-export const MOTION_WINDOWS = Object.entries(MOTION).map(([id, at]) => ({ key: `motion/${id}`, url: moving[`./motion/${id}.avif`], at, keeping: 'apart' as const, width: 1024 })).sort((a, b) => b.at[2] - a.at[2]);
+const moving = import.meta.glob<string>(['./motion/*.avif', './changed/motion/*.avif'], { eager: true, import: 'default', query: '?url&no-inline' });
+/** What a land has in each of its windows. Where the beast has changed it the picture is another. */
+const inWindowsOf = (land: Land, kind: 'motion' | 'fronts', files: Readonly<Record<string, string | undefined>>) => (
+  Object.entries(land === 'changed' ? { ...MOTION, ...CHANGED_MOTION } : MOTION).flatMap(([id, at]) => {
+    const key = `./${land === 'changed' && id in CHANGED_MOTION ? 'changed/' : ''}${kind}/${id}.avif`;
+    const url = files[key];
+    return url ? [{ key, url, at }] : [];
+  })
+);
+const windowsOf = (land: Land) => inWindowsOf(land, 'motion', moving).map((window) => ({ ...window, keeping: 'apart' as const, width: 1024 })).sort((a, b) => b.at[2] - a.at[2]);
+export const MOTION_WINDOWS = { untouched: windowsOf('untouched'), changed: windowsOf('changed') } as const satisfies Readonly<Record<Land, unknown>>;
 
-/** What stands before water, mist and spray, outlined as finely as it is painted: white where it is solid. Only the places have one. */
-const standing = import.meta.glob<string>('./fronts/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
-export const FRONTS = Object.entries(MOTION).flatMap(([id, at]) => {
-  const url = standing[`./fronts/${id}.avif`];
-  return url ? [{ key: `fronts/${id}`, url, at, keeping: 'grey' as const, width: 2048 }] : [];
-});
+/** What stands before water, mist and spray, outlined as finely as it is painted: white where it is solid. Only the places have one, and the trees of the beast where it has lain down. */
+const standing = import.meta.glob<string>(['./fronts/*.avif', './changed/fronts/*.avif'], { eager: true, import: 'default', query: '?url&no-inline' });
+const frontsOf = (land: Land) => inWindowsOf(land, 'fronts', standing).map((window) => ({ ...window, keeping: 'grey' as const, width: 2048 }));
+export const FRONTS = { untouched: frontsOf('untouched'), changed: frontsOf('changed') } as const satisfies Readonly<Record<Land, unknown>>;
 
 /** What was cut out of the painting to move by itself, place by place. */
 const sheets = import.meta.glob<string>('./cutouts/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
 export const SHEETS = Object.entries(CUTOUTS).map(([id, sheet]) => ({ key: `cutouts/${id}`, url: sheets[`./cutouts/${id}.avif`], keeping: 'exact' as const, ...sheet }));
-
-/** Pictures of the wonders, loaded separately from the tiles. */
-const waking = import.meta.glob<string>('./wonders/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
-const wonderSheet = (name: string, keeping: Keeping) => ({ key: `wonders/${name}`, url: waking[`./wonders/${name}.avif`], keeping });
-export const VEIN_PICTURES = {
-  hint: wonderSheet('veins-hint', 'apart'),
-  /** Red holds the broken seams, green the scattered light and blue the time along each ridge. */
-  light: wonderSheet('veins', 'apart'),
-  /** The nine rock faces nearest the gates, cut out of the middle half of the same ground. */
-  stone: wonderSheet('veins-stone', 'exact'),
-} as const;
-/** How many pixels a sheet of the dragon is wide, and how many 亿里 it covers with them. */
-const wakesWith = (name: string, keeping: Keeping, width: number, units: number) => ({ ...wonderSheet(name, keeping), width, units });
-export const DRAGON_PICTURES = {
-  glow: wakesWith('dragon-glow', 'exact', 1536, 234), eye: wakesWith('dragon-eye', 'packed', sheetOf(FILMS.eyes).width, 1600),
-  embers: wakesWith('dragon-embers', 'packed', 4096, 2260), flames: wakesWith('dragon-flames', 'packed', sheetOf(FILMS.bones).width, 1440),
-} as const;
-
-export const CITY_PICTURES = {
-  ruins: { ...wonderSheet('city-ruins', 'exact'), width: CITY_SHEET.width },
-  time: wonderSheet('city-time', 'exact'),
-  city: wonderSheet('city', 'exact'),
-} as const;
-
-/** At rest only the small map is needed. Red holds its submerged shadow and green the few glints that reach the surface. */
-export const KUN_PICTURES = {
-  deep: { ...wonderSheet('kun-deep', 'exact'), width: 768 },
-  body: { ...wonderSheet('kun', 'exact'), width: 2048 },
-} as const satisfies Readonly<Record<string, Picture>>;
-
-const reels = import.meta.glob<string>('./wonders/*.{webm,mkv}', { eager: true, import: 'default', query: '?url&no-inline' });
-/** A film in one of the ways it can be packed. A browser plays the first that it can read. */
-export type Reel = Readonly<{ url: string; codec: string }>;
-const reelsOf = (name: string): readonly Reel[] => [
-  { url: reels[`./wonders/${name}.webm`], codec: 'av01.0.12M.08' },
-  // Safari reads the first only where the graphics card does.
-  { url: reels[`./wonders/${name}.mkv`], codec: 'hvc1.1.6.L150.B0' },
-];
-export const KUN_REELS = { breach: reelsOf('kun-breach'), dive: reelsOf('kun-dive') } as const satisfies Record<keyof typeof WATERS, readonly Reel[]>;
 
 /** Where water, fire and mist may move, over the whole scroll, in the red, green and blue channels. */
 export const EFFECTS_PICTURE: Picture = { key: 'effects', url: new URL('./effects.webp', import.meta.url).href, keeping: 'exact' };

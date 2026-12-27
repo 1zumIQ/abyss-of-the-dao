@@ -11,13 +11,13 @@ const layers = createLivingLayers(
     { kind: 'halo', at: [0, 0], radius: 40, turn: 2, hue: [1, 1, 1], strength: 1 },
     { kind: 'motes', at: [0, 0], radius: 180, shape: 'glow', size: 8, speed: [0, 1], hue: [1, 1, 1], count: 60 },
   ],
-  false, { show: () => undefined },
+  false,
 );
 
 /** Sizes the renderer sends to the device for a ring, lights over the ground and foreground weather. */
 function sizesAt(scale: number) {
   const look = lookAt({ east: 0, north: 0, scale }, { width: 1600, height: 1400, ratio: 2 });
-  const frame = { look, now: 0, clock: 0, seconds: 0, pan: [0, 0] as const, pointed: null, awake: {} };
+  const frame = { look, clock: 0, seconds: 0, pan: [0, 0] as const };
   const rings: Numbers<'halo'>[] = [];
   const lights: number[] = [];
   const weather: number[] = [];

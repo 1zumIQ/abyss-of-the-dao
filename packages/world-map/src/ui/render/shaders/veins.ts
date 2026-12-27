@@ -1,4 +1,4 @@
-import { VEIN_PASSES } from '../../art/wonders';
+import { VEIN_PASSES } from '../../art/veins';
 import { VEIN_TIME } from '../../life/veins';
 import { constants, float, LUMA } from './numbers';
 

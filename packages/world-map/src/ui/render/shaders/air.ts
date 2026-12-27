@@ -124,7 +124,7 @@ fn rolling() -> vec3f {
   let rolled = (heave.rg * 2. - 1.) * 24. * size; let drift = select(vec2f(wind, .05) * 56., up * 90., steams) * size;
   // Every spot has a moment of its own, or the sea would pulse.
   let turn = frame.time / CROSSING * select(1., 1.6, steams) + heave.a * 1.8 - .9; let a = fract(turn) * 2. - 1.; let b = fract(turn + .5) * 2. - 1.;
-  let most = (cloudy * .5 * room / frame.camera.z + (hazy + much * (1. - mapped)) * 34. * size) * calmed;
+  let most = (cloudy * .5 * room / frame.camera.z + (hazy + much * (1. - mapped)) * 34. * size) * calmed * (1. - .8 * hushed());
   let old = upwind(rolled - drift * a, most, open); let fresh = upwind(rolled - drift * b, most, open);
   let brighter = dot(fresh - old, LUMA);
   return mix(old, fresh, smoothstep(-.15, .15, abs(a) - .5 + .34 * clamp(slope * 4., -1., 1.) * brighter / (abs(brighter) + .05)));

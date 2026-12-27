@@ -1,5 +1,5 @@
 import type { Extent } from '@daoyuan/world-map/atlas';
-import { VEIN_PASSES, WONDERS } from '../art/wonders';
+import { VEIN_PASSES, VEINS } from '../art/veins';
 import { smooth } from '../math';
 
 /** Seconds from the press. The light reaches the walls before the nine currents meet beneath the palace. */
@@ -15,11 +15,15 @@ export function veinHintAt(clock: number, row: number) {
 }
 
 /** Stay close for the last lamps, draw back to the headwaters, then follow the light home. */
-export function veinViewAt(since: number) {
+function veinViewAt(since: number) {
   const { dark, gates, sink } = VEIN_TIME;
-  const { bounds: near, body: far, place } = WONDERS.veins;
+  const { bounds: near, body: far, place } = VEINS;
   const wide = smooth((since - dark + .24) / 1.72) * smooth((sink - since) / (sink - gates - .52));
   const edge = (i: number) => near[i] + (far[i] - near[i]) * wide;
   const bounds: Extent = wide === 0 ? near : wide === 1 ? far : [edge(0), edge(1), edge(2), edge(3)];
   return { bounds, behind: place };
 }
+
+export const VEINS_COURSE = {
+  lasts: () => VEIN_TIME.end, shot: { view: veinViewAt, enters: 1.36, leaves: VEIN_TIME.end - VEIN_TIME.clear },
+} as const;

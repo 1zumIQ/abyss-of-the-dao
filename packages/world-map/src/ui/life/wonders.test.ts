@@ -1,54 +1,28 @@
-import type { Point } from '@daoyuan/world-map/atlas';
 import { describe, expect, it } from 'vitest';
-import { WONDERS } from '../art/wonders';
-import { BREACH, leapAt, SOUND } from './kun';
-import { glimmerAt, lateAlong } from './wonders';
+import type { Land } from '../art/deer';
+import { overlap } from '../art/ground';
+import { WONDER_IDS, WONDERS, type WonderId } from '../art/wonders';
+import { COURSES, shotAt } from './wonders';
 
-describe('glimmerAt', () => {
-  const glimmers = Array.from({ length: 6000 }, (_, tenth) => glimmerAt(tenth / 10));
+const SHOWN = WONDER_IDS.filter((id) => COURSES[id].shot).flatMap((id) => (COURSES[id].changes ? ['untouched', 'changed'] as const : ['untouched'] as const).map((land): [WonderId, Land] => [id, land]));
 
-  it('comes again and again, and leaves the eyes dark for most of the time', () => {
-    const begins = glimmers.filter((glimmer, tenth) => glimmer > 0 && glimmers[tenth - 1] === 0);
-    expect(begins.length).toBeGreaterThan(12);
-    expect(glimmers.filter((glimmer) => glimmer === 0).length).toBeGreaterThan(glimmers.length * 0.7);
+describe('what the camera shows of a wonder', () => {
+  it.each(SHOWN)('begins and ends in the view of the reader for the %s from the %s land', (id, land) => {
+    const course = COURSES[id];
+    const [first, last] = [0, course.lasts(land)].map((since) => shotAt(course, since, land, 1.6)?.share);
+    expect(first).toBe(0);
+    expect(last).toBe(0);
   });
 
-  it('is faint, and never comes or goes at once', () => {
-    expect(Math.max(...glimmers)).toBeLessThan(0.4);
-    for (const [tenth, glimmer] of glimmers.slice(1).entries()) expect(Math.abs(glimmer - glimmers[tenth]), `at ${tenth / 10}`).toBeLessThan(0.03);
-  });
-});
-
-describe('lateAlong', () => {
-  it('lets fire run from the first joint of a spine to its last, and to what lies beside it a little later', () => {
-    const late = lateAlong([[0, 0], [1000, 0], [1000, 1000]]);
-    expect(late([0, 0])).toBe(0);
-    expect(late([1000, 1000])).toBeCloseTo(1, 1);
-    const [near, far] = [late([500, 60]), late([500, 300])];
-    expect(near).toBeCloseTo(0.25, 1);
-    expect(far).toBeGreaterThan(near);
-    expect(far).toBeLessThan(late([1000, 0]));
+  it.each(SHOWN)('gets there without a jump, and stays for a while for the %s from the %s land', (id, land) => {
+    const course = COURSES[id];
+    const shares = Array.from({ length: Math.ceil(course.lasts(land) * 60) }, (_, frame) => shotAt(course, frame / 60, land, 1.6)?.share ?? NaN);
+    expect(Math.max(...shares.slice(1).map((share, index) => Math.abs(share - shares[index])))).toBeLessThan(0.03);
+    expect(shares.filter((share) => share === 1).length).toBeGreaterThan(300);
   });
 
-  it('gets to the bones of the dragon one after the other', () => {
-    const { spine, ridges } = WONDERS.dragon;
-    const late = lateAlong(spine);
-    const joints = spine.map((joint: Point) => late(joint));
-    expect(joints).toEqual([...joints].sort((a, b) => a - b));
-    for (const [east, north] of ridges.flat()) {
-      expect(late([east, north])).toBeGreaterThanOrEqual(0);
-      expect(late([east, north])).toBeLessThan(1);
-    }
+  it.each(SHOWN)('is where the %s lies when it goes there, on the %s land', (id, land) => {
+    const { bounds } = shotAt(COURSES[id], 0, land, 1.6) ?? {};
+    expect(bounds && overlap(bounds, WONDERS[id].bounds)).toBe(true);
   });
-});
-
-it('takes the Kun head first out of the eastern sea, over the snow and into the western sea', () => {
-  const crossing = Array.from({ length: 48 }, (_, beat) => {
-    const { at: [east, north], length, spine } = leapAt(beat / 4);
-    return { east, nose: north + spine[1] * length, tail: north + spine[spine.length - 3] * length };
-  });
-  // The snow plain reaches 1750 either side of the meridian, and 4335 north.
-  expect(crossing.some(({ east, nose, tail }) => east > 1750 && nose > BREACH[1] && tail < BREACH[1])).toBe(true);
-  expect(crossing.some(({ east, nose, tail }) => Math.abs(east) < 1750 && Math.min(nose, tail) > 4335)).toBe(true);
-  expect(crossing.some(({ east, nose, tail }) => east < -1750 && nose < SOUND[1] && tail > SOUND[1])).toBe(true);
 });

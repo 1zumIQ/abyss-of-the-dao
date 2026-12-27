@@ -20,10 +20,12 @@
   "dependencies": {
     "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "effect": "catalog:",
     "lucide-react": "catalog:",
-    "react": "catalog:"
+    "react": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WANDERER } from '@daoyuan/world-map/atlas';
 import { markOf } from '../art/sites';
-import { landAt, paintedAt } from './bounds';
+import { landAt, paintedAt, wonderAt } from './bounds';
 
 const [CLOCK, NEAR, FAR] = [100, 4, 0.1];
 
@@ -32,5 +32,26 @@ describe('landAt', () => {
     ['the immortal realm, which has no lands', 745, 9525, null],
   ])('finds %s', (_, east, north, land) => {
     expect(landAt([east, north])).toBe(land);
+  });
+});
+
+describe('wonderAt', () => {
+  it.each([
+    ['the little lake over the eye of the deer', 4843, 1101, 'deer', null],
+    ['its chin in the sea', 5480, 1640, null, 'deer'],
+    ['the ribs of the dragon', -10, -3240, 'dragon', 'dragon'],
+    ['the eye of the Kun offshore', 2213, 3983, 'kun', 'kun'],
+    ['the forest far from all', 3000, 0, null, null],
+  ])('finds %s where the land lies so', (_, east, north, untouched, changed) => {
+    expect((['untouched', 'changed'] as const).map((land) => wonderAt([east, north], NEAR, null, land))).toEqual([untouched, changed]);
+  });
+
+  it('leaves what is too small to be meant to its land', () => {
+    expect(wonderAt([4843, 1101], 0.05, null, 'untouched')).toBeNull();
+  });
+
+  it('lets a place in front of it win, except where that wakes it', () => {
+    expect(wonderAt([-10, -3240], NEAR, 'nanming', 'untouched')).toBeNull();
+    expect(wonderAt([-100, -250], NEAR, 'luoyang', 'untouched')).toBe('veins');
   });
 });

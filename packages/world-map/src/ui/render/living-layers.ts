@@ -1,6 +1,4 @@
-import type { Extent, Point } from '@daoyuan/world-map/atlas';
-import { DRAGON_PICTURES } from '../art/index';
-import { WONDERS } from '../art/wonders';
+import type { Point } from '@daoyuan/world-map/atlas';
 import { weatherAt } from '../life/atmosphere';
 import { carrierOf } from '../life/isles';
 import {
@@ -8,19 +6,16 @@ import {
   type Birds, type Dial, type Fire, type Flight, type Halo, type Hue, type Living, type Motes, type Patch, type Path, type Procession, type Sample, type Storm, type Surge, type Swarm, type Trail, type Vein,
 } from '../life/living';
 import { boltOf, chargeAt, flare, type Strike } from '../life/storm';
-import { glimmerAt, lateAlong, WAKING } from '../life/wonders';
 import { chance, clamp, smooth, TURN } from '../math';
 import { DIAL_RINGS, JET_SPREAD, JOINTS, PLUME_FOOT, SHAPES, STREAK } from './contract';
 import type { Device, Mesh } from './device';
-import { createEased, EASE } from './eased';
-import { areaOf, latest, touches, type Frame, type Look } from './look';
+import { latest, touches, type Frame, type Look } from './look';
 import { gridOf, joined, QUAD } from './meshes';
-import type { Pictures } from './pictures';
 import type { Numbers, Pipeline } from './pipelines';
 import type { Draw, DrawCall } from './recorder';
-import { airOf, curtainOf, flamesOf, forkedOf, linesOf, ribbonOf } from './ribbons';
+import { airOf, curtainOf, forkedOf, linesOf, ribbonOf } from './ribbons';
 
-type LayerFrame = Pick<Frame, 'look' | 'now' | 'clock' | 'seconds' | 'pan' | 'pointed' | 'awake'>;
+type LayerFrame = Pick<Frame, 'look' | 'clock' | 'seconds' | 'pan'>;
 
 export type LivingLayers = Readonly<{
   /** Makes the layers ready before they first show, one in each step. */
@@ -63,8 +58,6 @@ const [METEOR_BEAT, METEOR_LIFE] = [9, 0.8];
 const STILL: ReadonlySet<string> = new Set(['halo', 'trail', 'birds', 'flame', 'plume', 'column', 'ripples', 'twinkle']);
 /** Turns a minute of the light on the inmost ring of a dial. */
 const LIGHT_TURN = 8.5;
-/** Milliseconds in which the fire in the eyes of a wonder comes and goes, and in which its light on the bones does. */
-const [FIRE_MS, GLOW_MS] = [[260, 1900], [1100, 3400]] as const;
 /** A patch that goes at its own pace and has no source that sends out light. */
 const CALM = { speed: 1, surge: [-1, 0], level: 0 } as const;
 
@@ -96,7 +89,7 @@ function starsOf(layer: Trail | Patch, index: number): Readonly<{ origin: Point;
 const surging = (surge: Surge | undefined, clock: number, before?: number) => (surge ? surgeAt(surge, clock, before) : CALM.surge);
 
 /** Draws every living layer over the finished scene, and the weather over them. With `still` nothing moves by itself, so what only exists in motion stays away. */
-export function createLivingLayers(device: Pick<Device, 'mesh'>, textures: DrawCall<Inked>['textures'], living: readonly Living[], still: boolean, { show }: Pick<Pictures, 'show'>): LivingLayers {
+export function createLivingLayers(device: Pick<Device, 'mesh'>, textures: DrawCall<Inked>['textures'], living: readonly Living[], still: boolean): LivingLayers {
   const seeds = { row: 'seed', data: Float32Array.from({ length: SEEDS * 4 }, (_, index) => chance(index, 1)) } as const;
   const corners = device.mesh({ row: 'corner', data: QUAD });
   const motes = { spark: device.mesh({ row: 'corner', data: QUAD }, seeds), sheet: device.mesh({ row: 'corner', data: gridOf(4, 6) }, seeds) };
@@ -325,36 +318,6 @@ export function createLivingLayers(device: Pick<Device, 'mesh'>, textures: DrawC
     put(brush, 'bird', motes.spark, { hue }, { around: [...brush.on(at), radius * scale], squash, turn: (clock / minutes / 60) % 1, way: minutes < 0 ? -1 : 1, size: size * scale }, { count });
   };
 
-  function dragonPainter(): Painter {
-    const { fire, glow, body, eye, spine, ridges } = WONDERS.dragon;
-    const flames = device.mesh({ row: 'flame', data: flamesOf(ridges, lateAlong(spine), eye) });
-    const [burning, glowing] = [createEased(), createEased()];
-    let [caught, burnt] = [0, 0];
-    return (brush) => {
-      const { draw, amount, on, frame: { look: { scale }, now, clock, awake, pointed } } = brush;
-      const since = awake.dragon;
-      const wakes = pointed === 'dragon' || (since !== undefined && since < WAKING.dims);
-      const [burns, glows] = ([[burning, FIRE_MS], [glowing, GLOW_MS]] as const).map(([eased, [comes, goes]]) => eased(Number(wakes), now, wakes ? [comes, EASE.out] : [goes, EASE.soft]));
-      const lay = (name: keyof typeof DRAGON_PICTURES, bounds: Extent) => {
-        const picture = show(DRAGON_PICTURES[name], now);
-        return picture && { amount: amount * smooth((now - picture.since) / 300), area: areaOf({ on, scale }, bounds), textures: { ...textures, picture: picture.texture } };
-      };
-      if (since !== undefined) {
-        const [light, small] = [lay('embers', body), lay('flames', body)];
-        if (light) draw({ pipeline: 'embers', mesh: corners, textures: light.textures, numbers: { amount: light.amount, area: light.area, since } });
-        if (small) draw({ pipeline: 'flames', mesh: flames, textures: small.textures, numbers: { amount: small.amount, origin: on(eye), since } });
-      }
-      const [light, crept] = [lay('glow', glow), Math.max(glows, glimmerAt(clock))];
-      const [west, south, east, north] = glow;
-      if (light && crept > 0.004) draw({ pipeline: 'lit', mesh: corners, textures: light.textures, numbers: { amount: light.amount * Math.min(1, crept * 1.4), area: light.area, eye: [(eye[0] - west) / (east - west), (north - eye[1]) / (north - south)], crept } });
-      const blaze = burns > 0.004 && lay('eye', fire);
-      // It catches once it can be seen, and one that has not died yet goes on where it is.
-      if (burnt < 0.02 || !blaze) caught = clock;
-      burnt = burns;
-      if (blaze) draw({ pipeline: 'blaze', mesh: corners, textures: blaze.textures, numbers: { amount: blaze.amount, area: blaze.area, age: clock - caught, burns } });
-    };
-  }
-
   function painterOf(layer: Living, index: number): Painter {
     switch (layer.kind) {
       case 'halo': return haloPainter(layer);
@@ -368,7 +331,6 @@ export function createLivingLayers(device: Pick<Device, 'mesh'>, textures: DrawC
       case 'flight': return flightPainter(layer);
       case 'motes': return swarmPainter(layer, index);
       case 'birds': return birdPainter(layer);
-      case 'dragon': return dragonPainter();
     }
   }
 

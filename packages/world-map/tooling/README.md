@@ -10,6 +10,7 @@ here, so that it can be changed later and made again.
 | --- | --- |
 | [`kun`](kun/README.md) | the sea from which the Kun leaps and into which it dives: waves that are designed one by one, the program that draws them, and their films |
 | [`dragon`](dragon/README.md) | the fire of the dragon: two simulated fires, and the light on its bones, which was painted |
+| [`deer`](deer/README.md) | the beast that sleeps under 东极青木域: its body and its three films, its dust, and the land that it leaves behind |
 
 What several of them need:
 
@@ -25,7 +26,8 @@ What several of them need:
 
 All of them are started from the root of the repository. They need `pnpm install`, [uv](https://docs.astral.sh/uv/),
 which gets the Python packages by itself, and the Chromium of Playwright. The sea needs a Mac with Apple silicon and
-Xcode as well, and its films an ffmpeg with SVT-AV1 and x265.
+Xcode as well, all films an ffmpeg with SVT-AV1 and x265, and the ground that breaks under the deer
+[Blender](https://www.blender.org).
 
 ## Adding the next one
 

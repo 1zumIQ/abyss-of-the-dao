@@ -2,8 +2,12 @@ import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner } from '@daoyuan/effect-kit/run';
 import type { Point } from '@daoyuan/world-map/atlas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CROWNS, EYES, SCENES, type Land } from '../art/deer';
+import { holds } from '../art/ground';
+import { DARKENS, wakesFor } from '../life/deer';
 import type { Device, Graphics } from '../render/device';
-import type { Moment, View } from '../render/look';
+import type { Pace } from '../render/films';
+import { groundOf, type Moment, type View } from '../render/look';
 import type { Painting } from '../render/painting';
 import type { Reports } from './contract';
 import { runMap } from './map';
@@ -11,13 +15,12 @@ import { runMap } from './map';
 /** What the last frame showed, and by what it was painted. */
 let view: View | undefined;
 let moment: Moment | undefined;
-/** Whether the water of the Kun has come. */
-let leaps: boolean | undefined = true;
+/** Whether this browser can show what is filmed, and whether time goes on for what is awake. */
+let [able, pace]: [boolean, Pace] = [true, 'goes'];
 vi.mock('../render/graphics', () => ({ openGraphics: ((_canvas, life, begin) => { begin({ software: false } as Device, life); }) satisfies Graphics }));
 vi.mock('../render/painting', () => ({
-  createPainting: (): Painting => ({
-    resize() {}, prepare() {}, letter() {},
-    get leaps() { return leaps; },
+  createPainting: (_device: Device, _life: unknown, still: boolean): Painting => ({
+    resize() {}, prepare() {}, letter() {}, able: () => able && !still, pace: () => pace,
     draw(...painted) {
       [view, moment] = painted;
       return true;
@@ -32,6 +35,9 @@ const RIBS: Point = [-10, -3240];
 const LAVA: Point = [-900, -3900];
 /** The eye of the Kun, just offshore. */
 const EYE: Point = [2213, 3983];
+/** The little lake over the eye of the deer, and its chin in the sea once it has changed the land. */
+const LAKE = EYES.untouched.at;
+const CHIN: Point = [5480, 1640];
 
 describe('a wonder', () => {
   const life = { current: createLifetime(liveRunner) };
@@ -45,25 +51,25 @@ describe('a wonder', () => {
       for (const each of due) each(now);
     }
   };
-  const heard = { opened: [] as boolean[], pressed: [] as Parameters<Reports['onPress']>[] };
+  const heard = { opened: [] as boolean[], pressed: [] as Parameters<Reports['onPress']>[], changed: 0 };
 
   /** Opens a map on the mortal world, and tells where on the stage it shows a spot. */
-  function begin(size = FULL, still = false) {
-    const page: Reports = { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); } };
-    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still }, page, life.current);
+  function begin(size = FULL, still = false, land: Land = 'untouched') {
+    const page: Reports = { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onChanged: () => { heard.changed += 1; }, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); } };
+    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still, land }, page, life.current);
     map.arrange({ size, overlays: { mini: size === MINIMAP, tools: [], tale: null }, labels: new Map(), course: null });
     map.heed({ people: new Map([['nanli', 1]]), chosen: new Set() });
     play(6);
     const { east: middle, north: height, scale } = view ?? { east: NaN, north: NaN, scale: NaN };
     return { map, at: ([east, north]: Point): Point => [size.width / 2 + (east - middle) * scale, size.height / 2 - (north - height) * scale] };
   }
+  const placed = ({ east, north, scale }: View = { east: NaN, north: NaN, scale: NaN }) => [east, north, scale].map((value) => value.toFixed(3));
 
   beforeEach(() => {
     life.current = createLifetime(liveRunner);
-    [frames, now, heard.opened, heard.pressed, view, moment, leaps] = [[], 0, [], [], undefined, undefined, true];
+    [frames, now, heard.opened, heard.pressed, heard.changed, view, moment, able, pace] = [[], 0, [], [], 0, undefined, undefined, true, 'goes'];
     vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
     vi.stubGlobal('cancelAnimationFrame', () => {});
-    vi.stubGlobal('VideoDecoder', class {});
     vi.spyOn(Math, 'random').mockReturnValue(0.3);
   });
   afterEach(() => {
@@ -72,7 +78,7 @@ describe('a wonder', () => {
     vi.restoreAllMocks();
   });
 
-  it.each([['dragon', RIBS], ['kun', EYE]] as const)('answers the mouse and wakes %s on a press without changing the choice', (id, spot) => {
+  it.each([['dragon', RIBS], ['kun', EYE], ['deer', LAKE]] as const)('answers the mouse and wakes %s on a press without changing the choice', (id, spot) => {
     const { map, at } = begin();
     map.hover(at(spot));
     play(3);
@@ -99,36 +105,39 @@ describe('a wonder', () => {
     expect(heard.pressed).toEqual([]);
   });
 
-  it('leaves the Kun asleep where the browser cannot play its water', () => {
-    vi.stubGlobal('VideoDecoder', undefined);
+  it('is ground like any other where the browser cannot show it', () => {
+    able = false;
     const { map, at } = begin();
-    map.hover(at(EYE));
-    map.press(at(EYE), false);
+    map.hover(at(RIBS));
     play(3);
     expect(moment?.pointed).toBeNull();
-    expect(moment?.awake.kun).toBeUndefined();
+    map.press(at(RIBS), false);
+    expect(heard.pressed).toEqual([['nanli', false]]);
+    expect(moment?.awake).toEqual({});
   });
 
-  it('lets the Kun sink back where its water cannot be had', () => {
-    leaps = false;
+  it('sleeps on, and gives the view back, where what it takes cannot be had', () => {
     const { map, at } = begin();
     const from = view;
     map.press(at(EYE), true);
-    play(60);
+    play(12);
+    pace = 'ends';
+    play(1);
     expect(moment?.awake.kun).toBeUndefined();
     expect(view).toEqual(from);
   });
 
-  it.each([80, 1000 / 60, 1000 / 144])('keeps the Kun in the deep until its water has come, with a frame every %f milliseconds', (every) => {
-    leaps = undefined;
+  it.each([80, 1000 / 60, 1000 / 144])('waits where it is until what it takes has come, with a frame every %f milliseconds', (every) => {
     const { map, at } = begin();
     map.press(at(EYE), true);
+    play(960 / every, every);
+    const [since, seen] = [moment?.awake.kun ?? NaN, view];
+    pace = 'waits';
     play(4800 / every, every);
-    const waited = moment?.awake.kun ?? NaN;
-    expect(waited).toBeLessThan(1.1);
-    leaps = true;
+    expect([moment?.awake.kun, view]).toEqual([since, seen]);
+    pace = 'goes';
     play(10);
-    expect(moment?.awake.kun).toBeCloseTo(waited + 0.8);
+    expect(moment?.awake.kun).toBeCloseTo(since + 0.8);
   });
 
   it('frames the buried city on a tap, lingers on the eastern tower and returns without changing the filter', () => {
@@ -200,15 +209,15 @@ describe('a wonder', () => {
     expect(voidSign()?.present).toBe(true);
   });
 
-  it('leaves the camera with the reader after a drag during the leap', () => {
+  it.each([['Kun', EYE, 42], ['deer', LAKE, 160]] as const)('leaves the camera with a reader who drags the map while the %s is up', (_, spot, after) => {
     const { map, at } = begin();
-    map.press(at(EYE), true);
-    play(42);
+    map.press(at(spot), true);
+    play(after);
     map.pan(120, -25);
     play(1);
     const held = view;
-    play(180);
-    expect(view).toEqual(held);
+    play(400);
+    expect(placed(view)).toEqual(placed(held));
   });
 
   it('goes on when it is pressed while it is awake', () => {
@@ -240,5 +249,77 @@ describe('a wonder', () => {
     play(3);
     expect(heard.pressed).toEqual([['nanli', false]]);
     expect(moment?.awake).toEqual({});
+  });
+
+  describe('that changes its land', () => {
+    /** Frames that show so many seconds. */
+    const seconds = (count: number) => Math.ceil(count / 0.08);
+    const whole = seconds(wakesFor('untouched')) + 2;
+
+    it('does so once its time goes by, and not before', () => {
+      const { map, at } = begin();
+      pace = 'waits';
+      map.press(at(LAKE), true);
+      play(40);
+      expect(moment).toMatchObject({ land: 'untouched', awake: { deer: 0 } });
+      expect(heard.changed).toBe(0);
+      pace = 'goes';
+      play(2);
+      expect(heard.changed).toBe(1);
+    });
+
+    it('leaves it as it was for a reader who moves on before anything has begun', () => {
+      const { map, at } = begin();
+      pace = 'waits';
+      map.press(at(LAKE), true);
+      play(3);
+      map.pan(20, 0);
+      pace = 'goes';
+      play(whole);
+      expect(moment).toMatchObject({ land: 'untouched', awake: {} });
+      expect(heard.changed).toBe(0);
+    });
+
+    it('does so for good, and says so once', () => {
+      const { map, at } = begin();
+      map.press(at(LAKE), false);
+      play(seconds(4));
+      // Until it has lain down the painting goes by the land from which it rose.
+      expect(moment?.land).toBe('untouched');
+      play(whole);
+      expect(moment).toMatchObject({ land: 'changed', awake: {} });
+      expect(heard).toMatchObject({ changed: 1, pressed: [] });
+    });
+
+    it('does so even where the rest of it cannot be had', () => {
+      const { map, at } = begin();
+      map.press(at(LAKE), false);
+      play(seconds(4));
+      pace = 'ends';
+      play(1);
+      expect(moment).toMatchObject({ land: 'changed', awake: {} });
+    });
+
+    it('wakes again from the land that it has changed, wherever it lies on that', () => {
+      const { map, at } = begin(FULL, false, 'changed');
+      map.press(at(LAKE), false);
+      play(2);
+      expect(moment?.awake).toEqual({});
+      map.press(at(CHIN), false);
+      play(2);
+      expect(moment?.awake.deer).toBeGreaterThan(0);
+    });
+
+    it('is shown whole while it is up, and leaves the reader where they were', () => {
+      const { map, at } = begin();
+      const before = view;
+      map.press(at(LAKE), false);
+      play(seconds(DARKENS + SCENES.rise + 1));
+      const shown = groundOf(view as View, FULL);
+      for (const spot of CROWNS) expect(holds(shown, spot), spot.join()).toBe(true);
+      expect(view?.scale).toBeGreaterThan((before?.scale ?? 0) * 3);
+      play(whole);
+      expect(placed(view)).toEqual(placed(before));
+    });
   });
 });

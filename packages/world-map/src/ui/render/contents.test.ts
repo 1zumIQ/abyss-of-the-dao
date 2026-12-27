@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CITY_PICTURES, DRAGON_PICTURES, FINEST_LEVEL, KUN_PICTURES, VEIN_PICTURES } from '../art/index';
+import { FINEST_LEVEL } from '../art/index';
 import { SITES } from '../art/sites';
-import { cityIn, contentsOf, kunIn, picturesIn, veinsIn, widthFor } from './contents';
+import { contentsOf, fitted, picturesIn, widthFor } from './contents';
 import { lookAt } from './look';
 
 const size = { width: 1200, height: 800, ratio: 1 };
@@ -11,105 +11,34 @@ const far = lookAt({ east: 740, north: -122, scale: 0.08 }, size);
 
 describe('contentsOf', () => {
   it('needs finer tiles the closer a view is, and always the coarsest', () => {
-    const levels = (look: typeof near) => [...new Set(contentsOf(look, false).tiles.map(({ level }) => level))];
+    const levels = (look: typeof near) => [...new Set(contentsOf(look, false, 'untouched').tiles.map(({ level }) => level))];
     expect(levels(near)).toEqual(Array.from({ length: FINEST_LEVEL }, (_, level) => level));
     expect(levels(far)).toEqual([0]);
   });
 
   it('needs the maps and the cut-outs of a place only close to it', () => {
-    const { windows, fronts, sheets } = contentsOf(near, false);
-    expect([windows, fronts, sheets].map((list) => list.some(({ key }) => key.endsWith('/shushan')))).toEqual([true, true, true]);
-    expect(contentsOf(far, false)).toMatchObject({ fronts: [], sheets: [] });
+    const { windows, fronts, sheets } = contentsOf(near, false, 'untouched');
+    expect([windows, fronts, sheets].map((list) => list.some(({ key }) => key.includes('/shushan')))).toEqual([true, true, true]);
+    expect(contentsOf(far, false, 'untouched')).toMatchObject({ fronts: [], sheets: [] });
   });
 
-  it('needs the fire of the dragon only where it lies, and no larger than it shows', () => {
-    const burningIn = (at: readonly [east: number, north: number], scale: number) => {
-      const contents = contentsOf(lookAt({ east: at[0], north: at[1], scale }, size), false);
-      const glow = picturesIn(contents).filter(({ key }) => key === DRAGON_PICTURES.glow.key);
-      return { ...contents, all: [...glow, ...contents.fires] };
-    };
-    expect(burningIn([east, north], 5).all).toEqual([]);
-    const [distant, close] = [0.1, 2].map((scale) => burningIn([0, -3200], scale));
-    expect(distant.all.length).toBeGreaterThan(0);
-    for (const [index, { width = 0 }] of distant.all.entries()) expect(width).toBeLessThan(close.all[index].width ?? 0);
-    // All but the glow in its eyes waits until a reader stirs it.
-    expect(picturesIn(close).map(({ url }) => url)).toContain(DRAGON_PICTURES.glow.url);
-    for (const picture of close.fires) expect(picturesIn(close)).not.toContain(picture);
-  });
-
-  it('loads only the underwater hint at rest and leaves it out inland', () => {
-    const coast = lookAt({ east: 2400, north: 4000, scale: 1 }, size);
-    const urls = (look: typeof coast, still: boolean) => picturesIn(contentsOf(look, still)).map(({ url }) => url);
-    expect(urls(coast, true)).toContain(KUN_PICTURES.deep.url);
-    expect(urls(coast, false)).not.toContain(KUN_PICTURES.body.url);
-    expect(urls(near, false)).not.toContain(KUN_PICTURES.deep.url);
-  });
-
-  it('asks for what the Kun leaps with as soon as a reader points at it, and lets each part go when it has shown', () => {
-    const planned = (kun?: number) => {
-      const { skin, films } = kunIn({ pointed: 'kun', awake: { kun } }, size) ?? { films: [] };
-      return [skin?.key, ...films.map(({ key }) => key)];
-    };
-    const { key } = KUN_PICTURES.body;
-    expect(planned()).toEqual([key, 'breach']);
-    expect(planned(0)).toEqual([key, 'breach', 'dive']);
-    expect(planned(9)).toEqual([key, 'dive']);
-    expect(planned(14)).toEqual([undefined, 'dive']);
-    expect(planned(17.5)).toEqual([undefined]);
-    expect(kunIn({ pointed: null, awake: {} }, size)).toBeUndefined();
-  });
-
-  it('decodes a film with no more pixels than a canvas shows of it', () => {
-    const widthOn = (canvas: typeof size) => kunIn({ pointed: 'kun', awake: {} }, canvas)?.films[0].width ?? NaN;
-    const [large, small, phone] = [{ width: 2880, height: 1800, ratio: 2 }, { width: 800, height: 500, ratio: 1 }, { width: 1179, height: 2556, ratio: 3 }].map(widthOn);
-    expect(small).toBeLessThan(large / 2);
-    expect(phone).toBeLessThan(large);
-  });
-
-  it('keeps the full ridges out of the cache until a press, then lets them go before the camera returns', () => {
-    const { hint, light, stone } = VEIN_PICTURES;
-    const gates = contentsOf(lookAt({ east: 0, north: -250, scale: 3 }, size), false);
-    const idle = new Set(picturesIn(gates).map(({ url }) => url));
-    expect([hint, light, stone].filter(({ url }) => idle.has(url))).toEqual([hint]);
-    expect(veinsIn(gates, undefined)).toBeUndefined();
-    expect(veinsIn(gates, 0)?.wanted).toEqual([light, stone]);
-    expect(veinsIn(gates, 13)).toBeUndefined();
-  });
-
-  it('needs no glimmer while both passes are out of sight or motion is off', () => {
-    const easternHills = lookAt({ east: 407, north: -322, scale: 8 }, size);
-    const walls = lookAt({ east: 0, north: -250, scale: 3 }, size);
-    for (const view of [contentsOf(easternHills, false), contentsOf(walls, true), contentsOf(far, false)]) {
-      expect(picturesIn(view).map(({ url }) => url)).not.toContain(VEIN_PICTURES.hint.url);
+  it('has the land over the deer as it lies, with the maps that belong to it', () => {
+    const over = lookAt({ east: 4700, north: 1900, scale: 0.6 }, size);
+    const [untouched, changed] = (['untouched', 'changed'] as const).map((land) => contentsOf(over, false, land));
+    expect(changed.tiles.map(({ square }) => square)).toEqual(untouched.tiles.map(({ square }) => square));
+    for (const list of ['tiles', 'windows'] as const) {
+      const known = new Set(untouched[list].map(({ key }) => key));
+      expect(changed[list].some(({ key }) => !known.has(key)), list).toBe(true);
+      expect(changed[list].some(({ key }) => known.has(key)), list).toBe(list === 'tiles');
     }
-  });
-
-  it('keeps the ruins on a still map without loading the lost city at rest', () => {
-    const desert = lookAt({ east: -2800, north: -650, scale: 1 }, size);
-    const urls = (still: boolean) => picturesIn(contentsOf(desert, still)).map(({ url }) => url);
-    expect(urls(true)).toContain(CITY_PICTURES.ruins.url);
-    const resting = urls(false);
-    expect(resting).toContain(CITY_PICTURES.ruins.url);
-    expect(resting).not.toContain(CITY_PICTURES.city.url);
-    expect(resting).not.toContain(CITY_PICTURES.time.url);
-  });
-
-  it('uses only shadows on hover and releases the city after the last grains have blown away', () => {
-    const { time, city } = CITY_PICTURES;
-    expect(cityIn(undefined, 1)).toEqual([time]);
-    expect(cityIn(0, 0)).toContain(city);
-    expect(cityIn(8.9, 0)).toContain(city);
-    expect(cityIn(10.9, 0)).toEqual([]);
-  });
-
-  it('loads nothing but the painting of what a flight passes by', () => {
-    const contents = contentsOf(near, false);
-    expect(contents.windows.length).toBeGreaterThan(0);
-    expect(picturesIn(contents, true)).toEqual(contents.tiles);
+    // Its trees stand before open water where it has lain down.
+    expect([untouched, changed].map(({ fronts }) => fronts.map(({ key }) => key))).toEqual([[], ['./changed/fronts/deer-west.avif', './changed/fronts/deer-east.avif']]);
+    const elsewhere = (['untouched', 'changed'] as const).map((land) => picturesIn(contentsOf(near, false, land)).map(({ key }) => key));
+    expect(elsewhere[1].filter((key) => !elsewhere[0].includes(key)).every((key) => /wide|\/[0-3]-/.test(key))).toBe(true);
   });
 
   it('loads nothing but the painting where nothing moves', () => {
-    const contents = contentsOf(near, true);
+    const contents = contentsOf(near, true, 'untouched');
     expect(picturesIn(contents)).toEqual(contents.tiles);
   });
 });
@@ -120,4 +49,8 @@ describe('widthFor', () => {
     expect(width).toBeGreaterThanOrEqual(Math.min(1024, shown));
     expect(width).toBeLessThanOrEqual(shown * 2);
   });
+});
+
+it.each([['from afar no smaller than it can be packed', 0.001, 3, 128], ['as large as it shows', 3, 3, 512], ['whole up close', 80, 3, 1024]])('loads a picture on the ground %s', (_, scale, halves, width) => {
+  expect(fitted({ key: 'a', url: 'a', keeping: 'packed', width: 1024, units: 100 }, scale, halves)).toEqual({ key: 'a', url: 'a', keeping: 'packed', width });
 });

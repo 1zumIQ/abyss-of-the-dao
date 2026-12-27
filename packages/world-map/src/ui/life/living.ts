@@ -1,6 +1,5 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { under } from '../art/ground';
-import { WONDERS } from '../art/wonders';
 import { chance, clamp, smooth, TURN } from '../math';
 
 /** What moves over the painting, as data. Every layer is drawn from these numbers and the clock alone, so nothing is kept between frames. */
@@ -232,7 +231,7 @@ export type Birds = Readonly<{
   size: number;
 }>;
 
-export type Living = Halo | Dial | Trail | Vein | Fire | Storm | Patch | Procession | Flight | Swarm | Birds | Readonly<{ kind: 'dragon' }>;
+export type Living = Halo | Dial | Trail | Vein | Fire | Storm | Patch | Procession | Flight | Swarm | Birds;
 
 /** A layer comes in between these widths, in pixels of the device. */
 const [UNREAD, READ] = [28, 52];
@@ -395,13 +394,16 @@ export function gaugeOf(layer: Living): number {
   }
 }
 
+type Circle = Readonly<{ at: Point; radius: number }>;
+/** A circle that holds some spots. */
+export function circle(points: readonly Point[]): Circle {
+  const [west, south, east, north] = under(points);
+  const at: Point = [(west + east) / 2, (south + north) / 2];
+  return { at, radius: Math.max(...points.map(([x, y]) => Math.hypot(x - at[0], y - at[1]))) };
+}
+
 /** A circle that holds all a layer draws. */
-export function reachOf(layer: Living): Readonly<{ at: Point; radius: number }> {
-  const circle = (points: readonly Point[]) => {
-    const [west, south, east, north] = under(points);
-    const at: Point = [(west + east) / 2, (south + north) / 2];
-    return { at, radius: Math.max(...points.map(([x, y]) => Math.hypot(x - at[0], y - at[1]))) };
-  };
+export function reachOf(layer: Living): Circle {
   switch (layer.kind) {
     // A little more than its line, for the light around it.
     case 'halo': return { at: layer.at, radius: layer.radius * 1.3 };
@@ -421,9 +423,5 @@ export function reachOf(layer: Living): Readonly<{ at: Point; radius: number }> 
     case 'flight': return circle(layer.turns.flat(2).map(([x, y]) => [x, y]));
     case 'motes': return { at: layer.at, radius: layer.radius * 1.25 };
     case 'birds': return { at: layer.at, radius: layer.radius * 1.2 + layer.size * 2 };
-    case 'dragon': {
-      const [west, south, east, north] = WONDERS.dragon.body;
-      return circle([[west, south], [east, north]]);
-    }
   }
 }

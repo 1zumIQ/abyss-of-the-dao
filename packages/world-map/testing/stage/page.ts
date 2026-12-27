@@ -1,17 +1,16 @@
 import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner, runPromise } from '@daoyuan/effect-kit/run';
-import { WATERS, WONDERS, type WonderId } from '../../src/ui/art/wonders';
-import { passageAt } from '../../src/ui/life/kun';
-import { awakeAt } from '../../src/ui/life/wonders';
+import type { Land } from '../../src/ui/art/deer';
+import { WONDERS, type WonderId } from '../../src/ui/art/wonders';
+import { COURSES, shotAt } from '../../src/ui/life/wonders';
 import type { Moment, View } from '../../src/ui/render/look';
 import { createPainting, type Painting } from '../../src/ui/render/painting';
-import type { Answer, Asked } from '../../src/ui/render/projector';
 import { openWebgl } from '../../src/ui/render/webgl/device';
 import { openWebgpu } from '../../src/ui/render/webgpu/device';
 import { requestGpu } from '../../src/ui/render/webgpu/request';
 
-/** A stage and the wonder that is pressed on it. Without a view the camera goes with the wonder. */
-export type Setting = Readonly<{ wonder: WonderId; width: number; height: number; ratio: number; webgl: boolean; view?: View }>;
+/** A stage and the wonder that is pressed on it, on the land as the deer left it. Without a view the camera goes with the wonder. */
+export type Setting = Readonly<{ wonder: WonderId; land: Land; width: number; height: number; ratio: number; webgl: boolean; view?: View }>;
 /** A frame that was played: when it was shown, and in milliseconds how long after the last one and how long it took. */
 export type Played = Readonly<{ since: number; after: number; took: number; waits: boolean }>;
 declare global {
@@ -20,69 +19,70 @@ declare global {
   }
 }
 
-/** What the painting has asked its workers for and not got. It paints without it, so nothing else would tell. */
+/** What the painting has asked for and not got: pictures from its workers, and those of films from their decoders. It paints without them, so nothing else would tell. */
 const pictures = new Set<number>();
-const films = new Set<{ last: number; asked: number; come: number; loaded: boolean }>();
-const waits = () => pictures.size > 0
-  || [...films].some(({ last, asked, come, loaded }) => !loaded || (asked >= 0 && come < Math.min(Math.floor(asked) + 1, last)));
+const decoders = new Set<{ asked: number; come: number }>();
+/** So many pictures of a film a decoder may keep until it is given more. */
+const KEPT = 4;
+const waits = () => pictures.size > 0 || [...decoders].some(({ asked, come }) => asked - come > KEPT);
 type ForPictures = Readonly<{ id: number; url?: string }>;
 window.Worker = class extends Worker {
-  private film: { last: number; asked: number; come: number; loaded: boolean } | undefined;
   constructor(url: string | URL, options?: WorkerOptions) {
     super(url, options);
-    this.addEventListener('message', ({ data }: MessageEvent<Answer | ForPictures>) => {
-      if ('id' in data) pictures.delete(data.id);
-      else if (!this.film) return;
-      else if ('picture' in data) this.film.come = Math.max(this.film.come, data.picture.timestamp);
-      else if ('opened' in data) this.film.loaded = true;
-      else throw new Error(data.failure);
-    });
+    this.addEventListener('message', ({ data }: MessageEvent<ForPictures>) => { pictures.delete(data.id); });
   }
-  override postMessage(asked: Asked | ForPictures) {
-    if ('reels' in asked) {
-      const [, water] = Object.entries(WATERS).find(([name]) => asked.reels[0].url.includes(name)) ?? [];
-      this.film = { last: (water?.frames ?? Infinity) - 1, asked: -1, come: -1, loaded: false };
-      films.add(this.film);
-    } else if ('frame' in asked) {
-      if (this.film) this.film.asked = asked.frame;
-    } else if (asked.url === undefined) pictures.delete(asked.id);
+  override postMessage(asked: ForPictures) {
+    if (asked.url === undefined) pictures.delete(asked.id);
     else pictures.add(asked.id);
     super.postMessage(asked);
   }
-  override terminate() {
-    if (this.film) films.delete(this.film);
-    super.terminate();
-  }
 };
+if (typeof VideoDecoder !== 'undefined') {
+  window.VideoDecoder = class extends VideoDecoder {
+    private readonly own = { asked: 0, come: 0 };
+    constructor({ output, error }: VideoDecoderInit) {
+      super({ output: (picture) => { this.own.come += 1; output(picture); }, error });
+      decoders.add(this.own);
+    }
+    override decode(chunk: EncodedVideoChunk) {
+      this.own.asked += 1;
+      super.decode(chunk);
+    }
+    override close() {
+      decoders.delete(this.own);
+      super.close();
+    }
+  };
+}
 
 /** What the scene's clock shows when the wonder is pressed. */
 const PRESSED = 100;
 const STEP = 1 / 60;
 const frame = () => new Promise<number>((done) => { requestAnimationFrame(done); });
-const pause = () => new Promise<void>((done) => { setTimeout(done, 10); });
 let [setting, painting]: [Setting?, Painting?] = [];
-let clock = PRESSED;
+/** How long ago the wonder was pressed. */
+let since = -1;
 /** The page's own time goes with the scene's clock, so that all that fades and eases does so at its pace. */
 let ahead = 0;
 
-function viewAt({ wonder, width, height, view }: Setting, since: number): View {
+function viewAt({ wonder, land, width, height, view }: Setting): View {
   if (view) return view;
-  const [west, south, east, north] = wonder === 'kun' ? passageAt(Math.max(0, since), width / height).bounds : WONDERS[wonder].body;
+  const [west, south, east, north] = (shotAt(COURSES[wonder], Math.max(0, since), land, width / height) ?? WONDERS[wonder]).bounds;
   return { east: (west + east) / 2, north: (south + north) / 2, scale: Math.min(width / (east - west), height / (north - south)) };
 }
 
-/** Paints what there is at a time of the clock. Before the press the pointer is on the wonder. */
-function paint(at: number, seconds: number, now: number) {
+/** Paints what there is just now. Before the press the pointer is on the wonder. */
+function paint(seconds: number, now: number) {
   if (!setting || !painting) throw new Error('Nothing is open yet');
-  const { wonder, width, height } = setting;
-  const pressed = at >= PRESSED ? { [wonder]: PRESSED } : {};
-  clock = at;
-  return painting.draw(viewAt(setting, at - PRESSED), {
-    now, seconds, clock, pan: [0, 0], pointed: at < PRESSED ? wonder : null, awake: awakeAt(clock, pressed), chosen: new Set(),
+  const { wonder, land, width, height } = setting;
+  return painting.draw(viewAt(setting), {
+    now, seconds, clock: PRESSED + since, pan: [0, 0], pointed: since < 0 ? wonder : null, awake: since < 0 ? {} : { [wonder]: since }, land, chosen: new Set(),
     stage: { width, height }, moving: false, passing: false,
     signage: { signs: [], grown: -1, mini: false, small: false, told: null },
   } satisfies Moment);
 }
+/** Whether what the wonder takes has not come yet. */
+const isLate = () => waits() || (setting !== undefined && since >= 0 && painting?.pace(setting.wonder) !== 'goes');
 
 /** Opens a setting, settled a moment before the wonder is pressed, with the pointer on it. */
 async function open(wanted: Setting) {
@@ -102,33 +102,37 @@ async function open(wanted: Setting) {
     });
   });
   painting?.resize({ width: width * ratio, height: height * ratio, ratio }, { resting: 1, moving: 1 });
-  // Until all is there and has faded in.
-  for (let quiet = 0; quiet < 30;) {
-    const shows = paint(PRESSED - 1, STEP, performance.now());
+  // Until all is there and has faded in. Only after a while the pointer has not come by chance.
+  for (let quiet = 0; quiet < 90;) {
+    const shows = paint(STEP, performance.now());
     quiet = shows && !waits() ? quiet + 1 : 0;
     await frame();
   }
   for (let i = 0; i < 180; i += 1) {
     ahead += STEP * 1000;
-    paint(PRESSED - 1, STEP, performance.now() + ahead);
+    paint(STEP, performance.now() + ahead);
     if (i % 8 === 0) await frame();
   }
   ahead += performance.now();
 }
 
 /** Goes on to so many seconds after the press, waits for all that is seen there and gives a picture of it. */
-async function show(since: number, type: 'image/png' | 'image/jpeg') {
-  const until = PRESSED + since;
+async function show(until: number, type: 'image/png' | 'image/jpeg') {
   // Every frame on the way is painted as well, for much of what is seen depends on what was before.
-  while (clock < until - 1e-6) {
-    const next = Math.min(until, clock + STEP);
-    ahead += (next - clock) * 1000;
-    paint(next, next - clock, ahead);
-    for (let i = 0; i < 500 && waits(); i += 1) await pause();
+  while (since < until - 1e-6) {
+    const next = Math.min(until, since < 0 ? 0 : since + STEP);
+    const seconds = next - since;
+    since = next;
+    ahead += seconds * 1000;
+    paint(seconds, ahead);
+    for (let i = 0; i < 2000 && isLate(); i += 1) {
+      await new Promise<void>((done) => { setTimeout(done, 3); });
+      paint(0, ahead);
+    }
   }
   // Once more with all of it, a moment later or the painting would see no reason to.
   ahead += .01;
-  paint(clock + 1e-5, 1e-5, ahead);
+  paint(1e-5, ahead);
   const canvas = document.querySelector('canvas');
   if (!canvas) throw new Error('Nothing is open yet');
   // Read in the same task, for a browser empties the canvas after it.
@@ -138,22 +142,24 @@ async function show(since: number, type: 'image/png' | 'image/jpeg') {
   return picture.toDataURL(type, .95);
 }
 
-/** Plays a stretch at its own pace. */
+/** Plays a stretch at its own pace. As on the map its time stands still while what it takes has not come. */
 async function play(from: number, to: number) {
   const played: Played[] = [];
   const begun = await frame();
   /** Time goes on from where it was. */
   const passed = ahead - begun;
+  since = from;
   let last = begun;
-  for (;;) {
+  while (since < to) {
     const now = await frame();
-    const since = from + (now - begun) / 1000;
-    if (since > to) return played;
+    const late = isLate();
+    if (!late || played.length === 0) since += (now - last) / 1000;
     const before = performance.now();
-    paint(PRESSED + since, Math.max(.001, (now - last) / 1000), now + passed);
-    played.push({ since, after: now - last, took: performance.now() - before, waits: waits() });
+    paint(Math.max(.001, (now - last) / 1000), now + passed);
+    played.push({ since, after: now - last, took: performance.now() - before, waits: late });
     last = now;
   }
+  return played;
 }
 
 window.stage = { open, show, play };

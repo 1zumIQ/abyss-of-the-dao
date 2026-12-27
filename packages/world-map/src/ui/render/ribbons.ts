@@ -1,5 +1,5 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import type { Ridge } from '../art/wonders';
+import type { Ridge } from '../art/dragon';
 import { lengthOf, samplesOf, type Fire, type Sample, type Vein } from '../life/living';
 import type { Channel } from '../life/storm';
 import { joined } from './meshes';

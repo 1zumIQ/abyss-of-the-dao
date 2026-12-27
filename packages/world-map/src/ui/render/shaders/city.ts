@@ -1,4 +1,4 @@
-import { CITY_SHEET } from '../../art/wonders';
+import { CITY_SHEET } from '../../art/city';
 import { CITY_TIME } from '../../life/city';
 import { constants, LUMA } from './numbers';
 

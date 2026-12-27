@@ -10,7 +10,7 @@
  */
 import { closeSync, mkdirSync, openSync, writeFileSync, writeSync } from 'node:fs';
 import path from 'node:path';
-import { FILMS } from '@daoyuan/world-map/ui/tooling';
+import { FIRES } from '@daoyuan/world-map/ui/tooling';
 import { MADE, onPage } from '../../browser';
 import eye from './eye';
 import { FINE, PACE, type Fire } from './fire';
@@ -18,7 +18,7 @@ import ridge from './ridge';
 
 const fires: Readonly<Record<string, Fire>> = { eye, ridge };
 /** How the map divides the sheet of each. */
-const films: Readonly<Record<string, unknown>> = { eye: FILMS.eyes, ridge: FILMS.bones };
+const films: Readonly<Record<string, unknown>> = { eye: FIRES.eyes, ridge: FIRES.bones };
 const [names, changes] = [false, true].map((braces) => process.argv.slice(2).filter((word) => word.startsWith('{') === braces));
 const wanted = names.length > 0 ? names : Object.keys(fires);
 const folder = path.join(MADE, 'dragon');
@@ -30,8 +30,7 @@ for (const name of wanted) {
   const [file, begun] = [openSync(path.join(folder, `${name}.f16`), 'w'), Date.now()];
   await onPage('tooling/dragon/fire/index.html', async (page) => {
     await page.exposeFunction('take', (picture: string) => { writeSync(file, Buffer.from(picture, 'base64')); });
-    await page.waitForFunction(() => 'bake' in window);
-    await page.evaluate((asked) => window.bake(asked), fire);
+    await page.evaluate(async ([solver, asked]) => { await (await import(solver) as typeof import('./solver')).bake(asked); }, ['/tooling/dragon/fire/solver.ts', fire] as const);
   });
   closeSync(file);
   const { view, picture, layers, frames } = fire;

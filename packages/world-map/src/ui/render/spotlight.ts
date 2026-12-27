@@ -39,7 +39,7 @@ export type Spotlight = Readonly<{
   /** Works the lights of all places out, step by step, the one that a reader waits for first. A light falls once it is worked out. */
   prepare(): Generator<undefined, void, undefined>;
   /** Lets light fall on the place the reader points at. It comes and goes slowly, so on the way from one place to the next both are lit. */
-  paint(draw: Draw, frame: Frame): void;
+  paint(draw: Draw, frame: Pick<Frame, 'look' | 'clock' | 'seconds' | 'pointed'>): void;
   /** How far the light on a place has come, from 0 to 1. */
   on(id: string): number;
 }>;

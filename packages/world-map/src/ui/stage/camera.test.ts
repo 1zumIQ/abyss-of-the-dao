@@ -63,6 +63,20 @@ describe('createCamera', () => {
     expect(place.view.scale).toBeGreaterThan(wilds.view.scale * 4);
   });
 
+  it('shows any stretch of the way from a view to some ground, which begins at that very view', () => {
+    const [camera, there] = [at(1000, 800), at(1000, 800)];
+    camera.flyTo(WORLD, 0);
+    there.flyTo(CAPITAL, 0);
+    const from = camera.view;
+    camera.frame(from, CAPITAL, 1);
+    expect(camera.view.scale).toBeCloseTo(there.view.scale, 6);
+    camera.frame(from, CAPITAL, 0.5);
+    expect(camera.view.scale).toBeGreaterThan(from.scale);
+    expect(camera.view.scale).toBeLessThan(there.view.scale);
+    camera.frame(from, CAPITAL, 0);
+    expect(camera.view).toBe(from);
+  });
+
   it('flies, then rests where it was sent', () => {
     const camera = at(1000, 800);
     camera.flyTo(WORLD, 0);

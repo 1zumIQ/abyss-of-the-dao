@@ -43,9 +43,9 @@ type Laid = State & Pick<Table, 'both' | 'grounds' | 'pieces' | 'solid'> & Pick<
 
 export type Cutouts = Readonly<{
   /** Works out where everything on a sheet is at a moment. */
-  lay(state: State, frame: Frame): Laid;
+  lay(state: State, frame: Pick<Frame, 'look' | 'clock'>): Laid;
   /** Paints them over the tiles. */
-  paint(draw: Draw, laid: readonly Laid[], frame: Frame): void;
+  paint(draw: Draw, laid: readonly Laid[], frame: Pick<Frame, 'clock'>): void;
   /** Writes into the maps that the paint of a piece holds still, wherever it is now, and takes its lamps and leaves along. */
   hold(draw: Draw, laid: readonly Laid[]): void;
   /** Draws the outlines of what is solid, wherever it is now. */

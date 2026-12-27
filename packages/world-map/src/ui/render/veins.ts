@@ -1,45 +1,57 @@
-import { VEIN_PICTURES } from '../art/index';
+import { overlap } from '../art/ground';
+import { VEIN_PICTURES } from '../art/pictures';
+import { VEIN_PASSES, VEINS } from '../art/veins';
 import { VEIN_TIME, veinHintAt } from '../life/veins';
 import { smooth } from '../math';
-import type { Contents, veinsIn } from './contents';
-import type { Mesh, Texture } from './device';
+import { MOVING_FROM } from './contents';
 import { createEased, EASE } from './eased';
-import type { Frame } from './look';
-import { paintOpacity, type Pictures } from './pictures';
-import type { Draw, DrawCall } from './recorder';
+import { areaOf, latest, type Look } from './look';
+import type { Palette, WonderPainter } from './painter';
+import { paintOpacity } from './pictures';
 
-type Surroundings = Omit<DrawCall<'veins'>['textures'], 'picture' | 'home'>;
+// The camera crosses several zoom levels. Decode the two animation sheets once for the entire shot.
+const RIDGES = [VEIN_PICTURES.light, VEIN_PICTURES.stone] as const;
 
-/** The west and east passes stay in place as the full light map loads behind them. */
-export function createVeins(mesh: Mesh, surroundings: Surroundings, blank: Texture, { show }: Pick<Pictures, 'show'>) {
+/** The nine dragon veins under 神都洛阳. The west and east passes stay in place as the full light map loads behind them. */
+export function createVeins({ quad, surroundings, blank, show }: Palette): WonderPainter {
   const attention = createEased();
-  return (draw: Draw, { now, clock, pointed, awake: { veins: since = -1 } }: Frame, passes: Contents['veinPasses'], pulse: ReturnType<typeof veinsIn>) => {
-    const gaze = attention(Number(pointed === 'veins' && since < 0), now, [850, EASE.soft]);
-    if (pulse) {
-      const { area, wanted: [light, rock] } = pulse;
-      const map = show(light, now);
-      const stone = show(rock, now);
-      // The lamps belong to the original painting. Only the seams and rock faces wait for their sheets.
-      const opacity = map ? paintOpacity(now - map.since) : 0;
-      const arrival = stone ? opacity * paintOpacity(now - stone.since) : 0;
-      draw({
-        pipeline: 'veins', mesh, textures: { ...surroundings, picture: map?.texture ?? blank, home: stone?.texture ?? blank },
-        numbers: { area, row: 0, since, gaze: 0, hint: 0, opacity, arrival },
-      });
-    }
-    if (!passes.length) return;
-    const fade = 1 - smooth(since / VEIN_TIME.dusk);
-    if (!fade) return;
-    const map = show(VEIN_PICTURES.hint, now);
-    if (!map) return;
-    const opacity = paintOpacity(now - map.since) * fade;
-    for (const { row, area } of passes) {
-      const hint = veinHintAt(clock, row);
-      if (!gaze && !hint) continue;
-      draw({
-        pipeline: 'veins', mesh, textures: { ...surroundings, picture: map.texture, home: blank },
-        numbers: { area, row, since: -1, gaze, hint, opacity, arrival: 0 },
-      });
-    }
+  /** Where the light map lies, and the passes in view; nothing where the ridges are out of view or too small for anything to move in them. */
+  const seenIn = latest((look: Look) => {
+    const [west, , east] = VEINS.body;
+    if ((east - west) * look.view.scale <= MOVING_FROM || !overlap(look.ground, VEINS.body)) return undefined;
+    return { area: areaOf(look, VEINS.body), passes: VEIN_PASSES.flatMap((pass, row) => (overlap(look.ground, pass) ? [{ row, area: areaOf(look, pass) }] : [])) };
+  });
+
+  return {
+    asleep: (look) => (seenIn(look)?.passes.length ? [VEIN_PICTURES.hint] : []),
+    // The last stretch of the return flight needs only the original painting.
+    needs: ({ look, awake: { veins: since } }) => (since !== undefined && since < VEIN_TIME.clear && seenIn(look) ? { pictures: RIDGES } : undefined),
+    paint(draw, { look, now, clock, pointed, awake: { veins: since = -1 } }) {
+      const gaze = attention(Number(pointed === 'veins' && since < 0), now, [850, EASE.soft]);
+      const seen = seenIn(look);
+      if (!seen) return;
+      if (since >= 0 && since < VEIN_TIME.clear) {
+        const [map, stone] = RIDGES.map((picture) => show(picture, now));
+        // The lamps belong to the original painting. Only the seams and rock faces wait for their sheets.
+        const opacity = map ? paintOpacity(now - map.since) : 0;
+        const arrival = stone ? opacity * paintOpacity(now - stone.since) : 0;
+        draw({
+          pipeline: 'veins', mesh: quad, textures: { ...surroundings, picture: map?.texture ?? blank, home: stone?.texture ?? blank },
+          numbers: { area: seen.area, row: 0, since, gaze: 0, hint: 0, opacity, arrival },
+        });
+      }
+      const fade = 1 - smooth(since / VEIN_TIME.dusk);
+      const map = seen.passes.length && fade ? show(VEIN_PICTURES.hint, now) : undefined;
+      if (!map) return;
+      const opacity = paintOpacity(now - map.since) * fade;
+      for (const { row, area } of seen.passes) {
+        const hint = veinHintAt(clock, row);
+        if (!gaze && !hint) continue;
+        draw({
+          pipeline: 'veins', mesh: quad, textures: { ...surroundings, picture: map.texture, home: blank },
+          numbers: { area, row, since: -1, gaze, hint, opacity, arrival: 0 },
+        });
+      }
+    },
   };
 }

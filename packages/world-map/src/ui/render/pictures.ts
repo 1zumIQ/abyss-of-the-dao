@@ -28,11 +28,13 @@ const suffices = (kept: Kept | undefined, { width = 0 }: Picture) => kept !== un
 export type Pictures = Readonly<{
   /** Asks for the pictures a frame needs, the most urgent first, and gives up on those it no longer does. */
   want(wanted: readonly Picture[], now: number): void;
-  /** Takes those that have arrived to the graphics card, as far as so many steps go, and drops those that have not been shown for longest. Tells whether steps are left. */
-  take(size: Size, moment: Moment, steps: number): boolean;
+  /** Takes those that have arrived to the graphics card, as far as so many steps go and none begins after a time of the page, and drops those that have not been shown for longest. Tells whether anything is left of both. */
+  take(size: Pick<Size, 'width' | 'height'>, moment: Pick<Moment, 'now' | 'clock'>, steps: number, until?: number): boolean;
   /** One to show now, if it is there. */
   show(picture: Picture, now: number): Loaded | undefined;
-  /** Whether a picture is there as large as it is asked for, or could not be loaded. */
+  /** Whether a picture is there as large as it is asked for. */
+  holds(picture: Picture): boolean;
+  /** Whether it is, or could not be loaded. */
   answered(picture: Picture): boolean;
 }>;
 
@@ -79,12 +81,13 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
         });
       }
     },
-    take({ width, height }, { now, clock }, steps) {
+    take({ width, height }, { now, clock }, steps, until = Infinity) {
       if (!device.ready()) return false;
       let left = steps;
+      const goesOn = () => left > 0 && performance.now() < until;
       for (const [key, { bitmap, keeping, steps: loading }] of arrived) {
         let step = loading.next();
-        for (left -= 1; !step.done && left > 0; left -= 1) step = loading.next();
+        for (left -= 1; !step.done && goesOn(); left -= 1) step = loading.next();
         if (!step.done) return false;
         const [before, { width: across, height: down }] = [loaded.get(key), bitmap];
         // A larger one takes the place of the smaller, and nothing comes in anew.
@@ -94,10 +97,10 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
         before?.texture.release();
         arrived.delete(key);
         bitmap.close();
-        if (left <= 0) break;
+        if (!goesOn()) break;
       }
       const room = (Math.ceil((width * height) / TILE_PIXELS ** 2) * TILES + SPARE_TILES) * TILE_PIXELS ** 2 * device.bytes.packed * LEVELS;
-      if (held <= room) return left > 0;
+      if (held <= room) return goesOn();
       // A single busy view can exceed the budget for many frames. Only collect candidates that can actually leave.
       const oldest: [string, Kept][] = [];
       loaded.forEach((picture, key) => {
@@ -110,9 +113,10 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
         loaded.delete(key);
         held -= bytes;
       }
-      return left > 0;
+      return goesOn();
     },
     show: use,
+    holds: (picture) => suffices(loaded.get(picture.key), picture),
     answered: (picture) => suffices(loaded.get(picture.key), picture) || failed.has(picture.key),
   };
 }

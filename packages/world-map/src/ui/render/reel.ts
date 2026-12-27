@@ -1,43 +1,76 @@
-/** The frames of a film in the order in which they are decoded, each with its time in milliseconds. One that is `whole` needs none before it. */
-export type Frames = readonly Readonly<{ whole: boolean; time: number; data: Uint8Array }>[];
+/** One picture of a film as it is written down: where in the file, whether it stands by itself, and the how manieth it is of those that show. */
+type Shot = Readonly<{ from: number; to: number; whole: boolean; number: number }>;
+/** A film as a decoder wants it: what that has to know of all of it, and picture after picture in the order in which they are decoded. */
+export type Reel = Readonly<{ description: Uint8Array; shots: readonly Shot[] }>;
 
-/** Elements of a Matroska file, of which WebM is one kind: those to look into, and those that are wanted. */
-const [SEGMENT, TRACKS, TRACK, CLUSTER, GROUP] = [0x18538067, 0x1654ae6b, 0xae, 0x1f43b675, 0xa0];
-const [SETUP, TIME, SIMPLE_BLOCK, BLOCK] = [0x63a2, 0xe7, 0xa3, 0xa1];
-/** Before a frame stand its track, its time from that of its cluster and its flags. */
-const BLOCK_HEAD = 4;
+/** Where the content of a box lies in the file. */
+type Room = Readonly<{ from: number; to: number }>;
+/** The length and the name with which a box begins, the version and the flags that many have after that, and what the entry of a film says of its pictures before the boxes in it begin. */
+const [HEAD, VERSION, ENTRY] = [8, 4, 78];
+/** The box that tells a decoder how a film is written, by its kind. */
+const SETUP: Readonly<Record<string, string>> = { av01: 'av1C', hvc1: 'hvcC' };
 
-/** Reads a file with one film in it. An element is its name, its length and so many bytes, which may hold more elements. */
-export function openReel(file: Uint8Array): Readonly<{
-  frames: Frames;
-  /** What a decoder has to know before the first frame, where its format keeps that apart. */
-  description?: Uint8Array;
-}> {
-  const frames: { whole: boolean; time: number; data: Uint8Array }[] = [];
-  let begins = 0;
-  let description: Uint8Array | undefined;
-  let at = 0;
-  /** A number that tells in its first byte how many follow. A name keeps that mark. */
-  const number = (named: boolean) => {
-    const first = file[at];
-    const length = Math.clz32(first) - 23;
-    let value = named ? first : first & (0xff >> length);
-    for (let next = at + 1; next < at + length; next += 1) value = value * 256 + file[next];
-    at += length;
-    return value;
-  };
-  while (at < file.length) {
-    const [name, length] = [number(true), number(false)];
-    if ([SEGMENT, TRACKS, TRACK, CLUSTER, GROUP].includes(name)) continue;
-    const data = file.subarray(at, at + length);
-    if (name === SETUP) description = data;
-    if (name === TIME) begins = data.reduce((sum, byte) => sum * 256 + byte, 0);
-    // Only a simple block tells whether it is whole. What stands in a group is not.
-    if (name === SIMPLE_BLOCK || name === BLOCK) {
-      const [, high, low, flags] = data;
-      frames.push({ whole: name === SIMPLE_BLOCK && flags >= 0x80, time: begins + ((high << 24) >> 16 | low), data: data.subarray(BLOCK_HEAD) });
+/** Reads an MP4 file that holds one film and no sound. What it says of that stands before the pictures, so they can be decoded while the rest of the file is on its way. Gives nothing while that has not come. */
+export function reelOf(file: Uint8Array, come = file.length): Reel | undefined {
+  const data = new DataView(file.buffer, file.byteOffset, come);
+  const number = (at: number) => data.getUint32(at);
+  /** The boxes in a room that have come as a whole. */
+  const within = ({ from, to }: Room) => {
+    const boxes = new Map<string, Room>();
+    for (let at = from; at + HEAD <= Math.min(to, come);) {
+      const end = at + number(at);
+      if (end < at + HEAD || end > come) break;
+      boxes.set(String.fromCharCode(...file.subarray(at + 4, at + HEAD)), { from: at + HEAD, to: end });
+      at = end;
     }
-    at += length;
+    return boxes;
+  };
+  const inside = (room: Room, ...path: readonly string[]) => path.reduce((outer, name) => {
+    const box = within(outer).get(name);
+    if (!box) throw new Error(`The film has no ${path.join('/')}`);
+    return box;
+  }, room);
+
+  const film = within({ from: 0, to: come }).get('moov');
+  if (!film) return undefined;
+  const table = inside(film, 'trak', 'mdia', 'minf', 'stbl');
+  const tables = within(table);
+  /** The rows of a table, each of so many numbers. */
+  const rows = (name: string, wide: number, skips = 0) => {
+    const box = tables.get(name);
+    if (!box) return [];
+    const from = box.from + VERSION + skips;
+    return Array.from({ length: number(from) }, (_, row) => Array.from({ length: wide }, (__, column) => number(from + 4 + (row * wide + column) * 4)));
+  };
+  /** What a table says of each picture, where each of its rows holds for as many as it begins with. */
+  const each = (name: string) => rows(name, 2).flatMap(([times, value]) => Array.from({ length: times }, () => value | 0));
+
+  const list = inside(table, 'stsd');
+  const [[kind, entry]] = within({ from: list.from + VERSION + 4, to: list.to });
+  const setup = inside({ from: entry.from + ENTRY, to: entry.to }, SETUP[kind] ?? kind);
+  const sizes = rows('stsz', 1, 4).map(([size]) => size);
+  const [chunks, packs] = [rows('stco', 1), rows('stsc', 3)];
+  const byThemselves = new Set(rows('stss', 1).map(([at]) => at - 1));
+  const later = each('ctts');
+  const lasting = each('stts');
+
+  let decoded = 0;
+  const shots: { from: number; to: number; whole: boolean; at: number }[] = [];
+  for (const [index, [chunk]] of chunks.entries()) {
+    let from = chunk;
+    const pack = packs.filter(([first]) => first <= index + 1).at(-1)?.[1] ?? 0;
+    for (let count = 0; count < pack; count += 1) {
+      const shot = shots.length;
+      const to = from + sizes[shot];
+      shots.push({ from, to, whole: byThemselves.has(shot), at: decoded + (later[shot] ?? 0) });
+      from = to;
+      decoded += lasting[shot];
+    }
   }
-  return { frames, description };
+  const first = Math.min(...shots.map(({ at }) => at));
+  return {
+    description: file.slice(setup.from, setup.to),
+    // All of them show for the same time.
+    shots: shots.map(({ at, ...shot }) => ({ ...shot, number: Math.round((at - first) / lasting[0]) })),
+  };
 }

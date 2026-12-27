@@ -41,7 +41,7 @@ export const RULED = `
   let off = select(abs(in.aside), abs(distance(in.spot, in.ends.xy) - in.ends.z), in.round > .5);
   let place = in.along - 12. * frame.ratio * floor(in.along / (12. * frame.ratio));
   let dash = clamp(.5 + min(place, 7. * frame.ratio - place), 0., 1.);
-  let shown = clamp(.5 + .7 * frame.ratio - off, 0., 1.) * dash * its.amount;
+  let shown = clamp(.5 + .7 * frame.ratio - off, 0., 1.) * dash * its.amount * (1. - frame.dusk);
   return vec4f(vec3f(.9255, .8235, .5490) * shown, shown);
 }
 `;
@@ -69,7 +69,8 @@ ${SOFTENED}
   let inner = clamp(.5 - (out + in.rims.x) * fine, 0., 1.);
   color = over(vec4f(mix(vec3f(.9412, .8902, .7490), in.fill.rgb, select(1., inner, in.rims.x > 0.)), 1.) * body, color);
   let line = clamp(.5 + min(out - in.line, in.line + 1. - out) * fine, 0., 1.) * step(.01, in.line);
-  return over(vec4f(.9529, .8627, .6157, 1.) * line, color) * in.look.y;
+  // Nothing is named while a beast stands over the land.
+  return over(vec4f(.9529, .8627, .6157, 1.) * line, color) * in.look.y * (1. - frame.dusk);
 }
 `;
 
@@ -102,6 +103,6 @@ fn rounded(at: vec2f, half_: vec2f, corner: f32) -> f32 { let q = abs(at) - half
   let gleam = max(1. - abs(at.x - in.sheen) / ${LABEL.sheen / 2}., 0.) * in.how.w * body; color = over(vec4f(.9529, .8627, .6157, 1.) * gleam, color);
   // It is written away from its mark, or opens to both sides from its middle.
   let way = select(at.x * in.box.w + half_.x, abs(at.x), in.box.w == 0.);
-  return color * clamp((in.how.y - way) / in.how.z, 0., 1.) * in.look.y;
+  return color * clamp((in.how.y - way) / in.how.z, 0., 1.) * in.look.y * (1. - frame.dusk);
 }
 `;

@@ -3,8 +3,6 @@ import { WANDERER, type Extent, type Point } from '@daoyuan/world-map/atlas';
 import { around, overlap } from '../art/ground';
 import { PAINTED, wandererAt } from '../art/sites';
 import type { WonderId } from '../art/wonders';
-import { WAITS_AT } from '../life/kun';
-import { awakeAt, hasShot, shotAt, SHOTS, type Framed, type WonderTimes } from '../life/wonders';
 import type { Shares } from '../render/device';
 import { openGraphics } from '../render/graphics';
 import { groundOf, type View } from '../render/look';
@@ -16,6 +14,7 @@ import type { Beginning, Choice, Layout, Orders, Reports } from './contract';
 import type { Size } from './labels';
 import { createNames } from './names';
 import { sharedNow, type Course } from './overlays';
+import { createWaking } from './waking';
 
 /** A map on which nothing moves by itself only looks for new tiles so often. */
 const STILL_MS = 200;
@@ -67,19 +66,22 @@ function shareOf({ begun, milliseconds, shares }: Course): number {
  * The map itself: one loop moves the camera, finds the names their places and paints all of it. It knows no page, but hears from one what
  * the reader does and tells it what comes of that. Without graphics it goes on telling where everything lies, so that the page can show the names by itself.
  */
-export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports, life: Lifetime): Orders {
+export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: Reports, life: Lifetime): Orders {
   /** Whether nothing moves by itself: the reader asked for it, or there is no graphics card to paint that with. */
   let still = asked;
   const camera = createCamera(ratio);
   const names = createNames(camera);
+  const waking = createWaking(camera, land, page.onChanged);
   /** Nothing while the graphics are being opened, and null where there are none. */
   let painting: Painting | null | undefined;
   let lettering: Lettering | undefined;
 
   let clock = Math.random() * 9000;
   let following = false;
-  let watching: { wonder: Framed; from: View } | undefined;
-  const letGo = () => { following = false; watching = undefined; };
+  const letGo = () => {
+    following = false;
+    waking.letGo();
+  };
   let layout: Layout | undefined;
   let pan: Point = [0, 0];
   let [movedAt, last, slow, frame] = [-Infinity, 0, 0, 0];
@@ -97,10 +99,6 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
   let [aimedIn, aimedAt]: [View | null, number] = [null, 0];
   let pointed: string | null = null;
   let open = false;
-  /** What the clock showed when the reader last woke each wonder. */
-  const pressed: WonderTimes = {};
-  /** Whether the Kun was pressed and its water has not come yet. */
-  let lingers = false;
   let { people, chosen }: Choice = { people: new Map(), chosen: new Set() };
 
   const pixelsOf = ({ width, height }: Size) => ({ width: Math.max(1, Math.round(width * ratio)), height: Math.max(1, Math.round(height * ratio)), ratio });
@@ -135,12 +133,12 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
     if (sign !== null) return [sign, true];
     const spot = camera.groundAt(...at);
     const place = paintedAt(spot, clock, camera.view.scale);
-    const wonder = painting && !still ? wonderAt(spot, camera.view.scale, place) : null;
-    return wonder === null ? [place ?? (names.far ? landAt(spot) : null)] : [null, false, wonder];
+    const wonder = wonderAt(spot, camera.view.scale, place, waking.land);
+    return wonder !== null && painting?.able(wonder) ? [null, false, wonder] : [place ?? (names.far ? landAt(spot) : null)];
   };
   const aim = (now: number) => {
     const { view } = camera;
-    if (watching || !mouse || (aimedIn !== null && ((view === aimedIn && still) || camera.flying || now - aimedAt < AIMS_EVERY_MS))) return;
+    if (waking.watching || !mouse || (aimedIn !== null && ((view === aimedIn && still) || camera.flying || now - aimedAt < AIMS_EVERY_MS))) return;
     [aimedIn, aimedAt] = [view, now];
     point(...under(mouse));
   };
@@ -153,6 +151,14 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
     if (lettering) painting?.letter(lettering);
     sheet = null;
   });
+
+  /** The view as it trembles with the ground: a few pixels, never twice the same way. */
+  const shaken = (view: View): View => {
+    const { quake } = waking;
+    if (quake < 0.01) return view;
+    const jolt = (period: number, own: number) => Math.sin(clock * period + own) + 0.6 * Math.sin(clock * period * 1.73 + 2 * own);
+    return { ...view, east: view.east + (1.6 * quake * jolt(71, 1)) / view.scale, north: view.north + (2.2 * quake * jolt(83, 4)) / view.scale };
+  };
 
   /** Tells the page what it shows of the view, and where its buttons belong. They are for the keyboard and for readers who hear the page, so they come to their places once the map rests; without graphics they are all there is to see. */
   const report = (now: number) => {
@@ -201,23 +207,8 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
     // The camera waits until there is something to see.
     if (ready) camera.step(now, seconds);
     if (following && !camera.moving) camera.follow(around([...wandererAt(clock), FOLLOWING]), 1 - Math.exp(-seconds * 3));
-    if (lingers) {
-      // The Kun lingers in the deep until its water has come, and sinks back where that cannot be had.
-      if (painting?.leaps) lingers = false;
-      else if (clock - (pressed.kun ?? clock) > WAITS_AT) {
-        if (painting?.leaps === false) [pressed.kun, lingers] = [undefined, false];
-        else pressed.kun = clock - WAITS_AT;
-      }
-    }
-    const awake = awakeAt(clock, pressed);
-    let covered: string | null = null;
-    if (watching) {
-      const since = awake[watching.wonder];
-      const shot = shotAt(watching.wonder, since, camera.aspect);
-      camera.frame(watching.from, shot.bounds, shot.share);
-      covered = shot.behind;
-      if (since === undefined) watching = undefined;
-    }
+    waking.pass(seconds, (id) => painting?.pace(id) ?? 'ends');
+    const behindIt = waking.frame();
     if (camera.growing && layout.course) camera.grow(shareOf(layout.course));
     const { view, size, room } = camera;
     if (view !== before) {
@@ -227,12 +218,12 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
     const moving = now - movedAt < LINGERS;
     drawn = view;
     aim(now);
-    const signage = names.place({ now, clock, movedAt, painted: painting !== null, away, behind: covered });
+    const signage = names.place({ now, clock, movedAt, painted: painting !== null, away, behind: behindIt });
     if (!sheet || !fits(sheet, room)) {
       sheet = room;
       painting?.resize(pixelsOf(room), shares);
     }
-    const shown = painting === null || painting?.draw(viewOnSheet(sheet), { now, seconds, clock, pan, pointed, awake, chosen, moving, passing: camera.flying, stage: size, signage }) === true;
+    const shown = painting === null || painting?.draw(shaken(viewOnSheet(sheet)), { now, seconds, clock, pan, pointed, awake: waking.awake, land: waking.land, chosen, moving, passing: camera.flying, stage: size, signage }) === true;
     report(now);
     if (shown && !ready) {
       ready = true;
@@ -253,7 +244,7 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
   return {
     arrange(next) {
       const { size, course } = next;
-      if (layout && !sameSize(layout.size, size)) watching = undefined;
+      if (layout && !sameSize(layout.size, size)) waking.letGo();
       // It begins at the size of what opened it.
       if (!layout && course) camera.resize(course.from, mountOf({ ...next, size: course.from }));
       layout = next;
@@ -275,7 +266,7 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
       [settled, toldOf, drawn] = [false, null, still ? null : drawn];
     },
     visit(id) {
-      watching = undefined;
+      waking.letGo();
       following = id === WANDERER;
       fly(following ? around([...wandererAt(clock + 2), FOLLOWING]) : (id === null ? null : boundsOf(id)) ?? WORLD);
     },
@@ -311,20 +302,14 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
     press(at, finger) {
       const [id, bySign = false, wonder = null] = under(at, finger);
       // A second tap on the moving picture cannot let go of a selection. The map's names and marks still work.
-      if (watching && !bySign) return;
-      // A wonder chooses nothing, and is no empty ground that lets go of what is chosen. One that is awake goes on.
+      if (waking.watching && !bySign) return;
+      // A wonder chooses nothing, and is no empty ground that lets go of what is chosen.
       if (wonder === null) page.onPress(id, bySign);
-      else if (awakeAt(clock, pressed)[wonder] === undefined) {
-        pressed[wonder] = clock;
-        if (wonder === 'kun') lingers = true;
-        if (hasShot(wonder)) {
-          following = false;
-          if (camera.moving) camera.hold();
-          watching = { wonder, from: camera.view };
-          // Let the ground settle even if the mouse has not moved since the press.
-          if (!SHOTS[wonder].resumeHover) mouse = null;
-          point(null);
-        }
+      else if (waking.press(wonder)) {
+        following = false;
+        // The ground settles even if the mouse has not moved since the press.
+        mouse = null;
+        point(null);
       }
     },
   };
