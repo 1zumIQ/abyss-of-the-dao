@@ -14,15 +14,15 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import distance_transform_edt
 
-from kit.chart import NORTH, SIDE, WEST, chart
+from kit.chart import MIDDLE, NORTH, SIDE, WEST, chart
 from kit.facts import facts
 from kit.paths import ART, MADE
 from kit.pictures import blur, disc
 
 # How much of a step towards the viewer goes down the picture, and how much of one upwards goes up.
 TILT, RISE = facts()["kun"]["tilt"], facts()["kun"]["rise"]
-# The middle of the mortal world, and how far from it the wall of heaven stands.
-HEAVEN, WALL = (740, -122), 5150
+# So far from the middle of the mortal world the wall of heaven begins (`render/shaders/scene.ts`).
+WALL = 5150
 NOTHING = -1e9
 # Pixels to a map unit. `landOf` in `water/artist.ts` tells from the length of the file how wide the picture is.
 FINELY = 0.857142857
@@ -42,7 +42,7 @@ def distance_to_coast(east: np.ndarray, north: np.ndarray) -> np.ndarray:
     code = cv2.remap(red, x.astype(np.float32), y.astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
     out = (code - 0.12) / 0.88
     distance = np.where(out > 0, 90 * out / np.maximum(1 - out, 1e-3), 90 * (code - 0.12))
-    beyond = np.hypot(east - HEAVEN[0], north - HEAVEN[1]) > WALL
+    beyond = np.hypot(east - MIDDLE[0], north - MIDDLE[1]) > WALL
     return np.where(beyond, np.maximum(distance, 1), distance)
 
 

@@ -21,6 +21,8 @@ from kit.pictures import keep
 SCROLL = facts()["scroll"]
 # The west and the north of the square that the tiles divide and that `sea.webp` covers, and its side, in map units.
 WEST, NORTH, SIDE = SCROLL["west"], SCROLL["north"], SCROLL["units"]
+# The mortal world is round and lies in the middle of it.
+MIDDLE = WEST + SIDE / 2, NORTH - SIDE / 2
 # Each tile has so many pixels, and a rim that shows a little of its neighbours. The coarsest level has so many in
 # a map unit, and every other twice as many as the one before.
 PIXELS, RIM = SCROLL["pixels"], SCROLL["overlap"]
