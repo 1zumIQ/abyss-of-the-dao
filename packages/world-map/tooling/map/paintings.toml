@@ -1,0 +1,22 @@
+# What an image model painted for the map besides the painting itself: the prompt of the one that was chosen.
+# `kit/paint.py` has it painted again. A spot of the painting is mended with other words, see mends.toml.
+
+[shared]
+
+# 天机阁, which drifts over the map. Image 1, of which the prompt speaks, was the lore's own painting of the place. It
+# is not kept here, so show the painter another one or take that sentence out.
+[wanderer]
+by = "gpt"
+size = "1536x1024"
+transparent = true
+shows = []
+prompt = '''
+A single floating pavilion for a painted fantasy world map, on a fully transparent background: the wandering tower of
+heaven's secrets, an ethereal mirage palace of tiered, half translucent halls woven from pale void light, drifting on a
+small bank of star-mist and rosy cloud. It is seen from high above in an orthographic oblique bird's-eye view, upright,
+in parallel perspective, complete with margins on all sides. The cloud around its foot dissolves softly into nothing.
+Image 1 shows the place in another view: take architecture, materials and colours from there, never its camera, sky,
+figures, banners or lettering. Style: a cinematic Chinese xianxia matte painting with soft overcast light from the upper
+left, layers of pale mist lying between ridges, a restrained palette, deep shadow in ravines, crisp summits, broad
+confident brushwork and very few small warm accents. No ground, no text, no frame, no glowing outline.
+'''

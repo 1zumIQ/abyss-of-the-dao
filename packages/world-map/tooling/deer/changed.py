@@ -17,18 +17,17 @@ import numpy as np
 from PIL import Image
 
 from kit.chart import NORTH, PIXELS, RIM, SIDE, WEST, chart, tile
+from kit.painting import graded, ungraded
 from kit.paths import ART
 from kit.pictures import blur
 from land import FINEST, HEIGHT, SCALE, WIDTH
+from map import tiles
 from space import MADE
 
-# How well each level is kept.
-QUALITY = {0: 58, 1: 56, 2: 50, 3: 44, 4: 40, 5: 40, 6: 38}
+# How well each level is kept: up close a little better than the map's own tiles, for their paint is packed once more.
+QUALITY = tiles.QUALITY | {4: 40, 5: 40, 6: 38}
 # A tile of these levels is left out if no more than this share of it is new.
 CLOSE = {4: 0.0, 5: 0.0, 6: 0.004}
-# How the map is painted from afar: how much of its small contrasts goes, how wide the brush is, and how much lighter it
-# becomes.
-FAR = {0: (0.80, 0.9, 0.86), 1: (0.58, 1.0, 0.88), 2: (0.36, 1.5, 0.93), 3: (0.16, 2.0, 0.97)}
 WHOLE = PIXELS + 2 * RIM
 
 
@@ -91,49 +90,15 @@ def close_tile(folder: Path, place: tuple[int, int, int]) -> tuple[int, int]:
 # ---- From afar
 
 
-def grey(picture: np.ndarray) -> np.ndarray:
-    return cv2.cvtColor(picture.astype(np.float32), cv2.COLOR_BGR2GRAY)
-
-
-def simplified(picture: np.ndarray, much: float, wide: float, lift: float) -> np.ndarray:
-    """From afar a painting loses its small contrasts, keeps its great forms, and gains air."""
-    calm = picture.astype(np.float32)
-    for reach, edges in ((10, 0.42), (5, 0.30)):
-        calm = (np.clip(calm, 0, 1) * 255).astype(np.uint8)
-        calm = cv2.edgePreservingFilter(calm, flags=cv2.RECURS_FILTER, sigma_s=reach * wide, sigma_r=edges)
-        calm = calm.astype(np.float32) / 255
-    light, light_calm = grey(picture), grey(calm)
-    small = (light - light_calm) * (1 - 0.86 * much)
-    forms = (blur(light_calm, 3.2 * wide) - blur(light_calm, 26 * wide)) * 0.55 * much
-    out = calm + small[..., None] * (picture / np.maximum(light, 0.04)[..., None]) * 0.9
-    out = out + forms[..., None] * (calm / np.maximum(light_calm, 0.06)[..., None])
-    return np.clip(picture * (1 - much) + out * much, 0, 1) ** lift
-
-
-def graded(picture: np.ndarray, much: float) -> np.ndarray:
-    """The light of the map: deeper shadows, brighter mist and a little more colour."""
-    c = np.clip(picture, 0, 1)
-    c = c * (1 - 0.34 * much) + c * c * (3 - 2 * c) * 0.34 * much
-    light = grey(c)[..., None]
-    return np.clip(light + (c - light) * (1 + 0.14 * much), 0, 1)
-
-
-def ungraded(picture: np.ndarray) -> np.ndarray:
-    """The painting as it was before it got that light."""
-    light = grey(picture)[..., None]
-    c = np.clip(light + (picture - light) / 1.14, 0, 1)
-    x = np.linspace(0, 1, 4097)
-    return np.interp(c, x * (1 - 0.34) + x * x * (3 - 2 * x) * 0.34, x).astype(np.float32)
-
-
 def far_tiles(folder: Path, level: int) -> list[tuple[int, int]]:
     """What is new changes a tile by as much as it changes the painting seen from there."""
     side, beyond = SIDE / 2**level, 200
     scale, whole = PIXELS / side, WHOLE + 2 * beyond
-    much, wide, lift = FAR[level]
+    # No place lies here that would have to keep its contrast.
+    kept_there = np.zeros((whole, whole), np.float32)
 
     def seen(land: np.ndarray) -> np.ndarray:
-        return graded(simplified(np.clip(ungraded(land / 255), 0, 1), much, wide, lift), 0.8) * 255
+        return graded(tiles.from_afar(np.clip(ungraded(land / 255), 0, 1), level, kept_there), 0.8) * 255
 
     done = []
     for place in squares(level, 0.0):
@@ -159,9 +124,9 @@ if __name__ == "__main__":
         old.unlink()
     close = [place for level, least in CLOSE.items() for place in squares(level, least)]
     with multiprocessing.get_context("spawn").Pool(max(2, os.cpu_count() // 2)) as pool:
-        far = pool.map_async(partial(far_tiles, folder), sorted(FAR, reverse=True), chunksize=1)
+        far = pool.map_async(partial(far_tiles, folder), sorted(tiles.FAR, reverse=True), chunksize=1)
         sizes = pool.map(partial(close_tile, folder), close, chunksize=1)
         sizes += [size for level in far.get() for size in level]
-    for level in QUALITY:
+    for level in (*tiles.FAR, *CLOSE):
         some = [size for one, size in sizes if one == level]
         print(f"level {level}: {len(some)} tiles, {sum(some) // 1024} KB")

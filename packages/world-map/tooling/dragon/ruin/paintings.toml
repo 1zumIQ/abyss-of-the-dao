@@ -1,0 +1,298 @@
+# What the painters of the ruin were told and shown, in the order in which they were painted. `kit/paint.py` has them
+# painted again. What stands under `made/` has been worked out by the programs here, see README.md.
+
+[shared]
+# For the five windows of the whole ruin.
+soft = '''
+The FIRST picture is a part of a fantasy map painting: a dead volcanic land seen obliquely from above in parallel
+projection. An unimaginably enormous Chinese dragon died here TENS OF MILLIONS OF YEARS ago, and this is what nature
+has left of it. The picture is nearly finished, only soft: the remains and the drifts of ash that lie over them are
+still smooth and blurred. Finish them, as crisp and finely drawn as the mountains around them, exactly where they are:
+the same places, the same sizes, the same light and dark. Everything else is finished and stays exactly as it is.'''
+buried = '''
+THE DRIFTS: every soft, misty shape that lies over the bones is a real dune of fine grey ash that the wind has piled
+up against them over ages. Paint them as solid ground: long, smooth, softly rippled slopes that bury the bones to half
+their height or altogether, with a fine sharp crest where they meet the bone. They are not fog and not clouds. What is
+buried stays buried.
+
+THE BONES: the SECOND picture shows only the MATERIAL: bone that wind, acid rain and heat have gnawed at for ages.
+Take from it the surface, nothing else: mottled, pitted and hollowed out, holes eaten through the thin places, the
+outer layer flaked off in patches, long splits along the grain, every edge worn round and uneven, broken ends crumbled
+away. Stained by soot, rust and sulphur, crusted with black lava near the ground, dusted with ash above. Grey brown
+like the rocks around, paler only on worn upper edges. No straight clean edges, no smooth clean surfaces, no polished
+sculpture, no anatomical model, nothing complete.
+
+Bone and land have become one: rock has grown around the foot of the bones, small ridges of stone run on from them
+into the ground, gravel lies in their hollows.
+
+Add no bones and complete nothing. Large calm surfaces of ash between the forms. No grain, no speckles, no fabric
+pattern, no crosshatching, no clutter, no outlines, no text, no frame.'''
+# For the last three, in which worn bones were laid down by hand.
+rough = '''
+The pieces have only been laid down roughly, like paper cut-outs on the finished land, and the drifts of ash over them
+are still blurred. Paint them properly into this land, exactly where they are: the same places, the same sizes, the
+same outlines, the same tilt. Everything else is finished and stays exactly as it is, above all the rivers of lava,
+the mountains, the pillars of rock and the cracked plates of old lava.'''
+like_there = '''
+The SECOND picture is a finished part of the same painting: the back of the same dragon. Do it like there: the same
+hollowed, pitted bone with holes eaten through it, the same brushwork, the same light from the upper left, the same
+smooth dunes with one sharp crest that lie against the bone and bury it, the same dark rust where the bone goes into
+the ground. Take nothing else from it, and none of its shapes.
+
+THE ASH: every soft, misty shape in front of the bones is meant to be a real dune of fine ash that the wind has piled
+up there over ages. Paint it as solid ground in the greys and reds of the land right beside it: long, smooth, faintly
+rippled slopes with a fine sharp crest, one side in the light and the other in the shade. It hides the lower half of
+the bones, and where a dune runs across the row nothing of the row shows. It is not fog and not cloud.
+
+THE BONES: every piece goes INTO the ground. No floating edge, no paper outline, no cut-out look: a dark line of
+contact where bone meets ash, grit and a few chips of bone at its foot, ash in its hollows, soot and rust on its
+shaded side. Where two pieces touch they have grown together, and low ribs of dark rock run on from them into the
+ground. Grey brown like the rocks around, paler only on the worn upper edges.
+
+It has lain here for tens of millions of years: no complete vertebra, no regular row of spikes, no smooth clean
+surface, no straight clean edge, nothing polished, no anatomical model, no museum piece. Add no new bones and complete
+nothing.
+
+Large calm surfaces between the forms. No grain, no speckles, no fabric pattern, no crosshatching, no clutter, no
+outlines, no text, no frame.'''
+
+# What ages have left of the dragon that was whole (`../body`). It is a design and no more: GPT Image shifts what it
+# should keep, and leaves a grain.
+[design]
+by = "gpt"
+size = "2048x1232"
+shows = ["../body"]
+prompt = '''
+Concept art. The picture is a finished part of a painted fantasy map: a volcanic land, and in it the skeleton of an
+unimaginably enormous Chinese dragon. The skeleton is far too intact, too clean and too much like a model. Paint the
+same picture again as it would look if the dragon had died TENS OF MILLIONS OF YEARS ago.
+
+For tens of millions of years ash storms, acid rain, earthquakes and lava have worked on it. It is no skeleton any
+more, it is a RUIN that nature has nearly taken back: half of it is gone or buried, and what still sticks out of the
+land has turned to stone.
+
+- THE TAIL: only broken stretches of it still come out of the ground, like a row of worn boulders and ruined walls.
+Between them it lies deep under dunes of ash and hardened black lava. The vertebrae there are eroded to rough blocks,
+some have rolled out of line or lie tilted. Where the rivers of lava cross it, it is burnt through, and only charred
+stumps stand on either bank.
+
+- THE RIBS: a few still stand as tall arches; others have snapped at different heights and end in jagged, splintered
+stumps; some lean, some have fallen and lie in pieces, half buried, on the ground below. Their feet are grown over
+with gravel and black basalt.
+
+- THE SPINE: dorsal spines are worn down to stubs or missing; some vertebrae have slipped, some are lost; ash has
+filled the hollows and drifted up to half its height. In places a ridge of rock has grown into it, and nobody can say
+where the bone ends and the mountain begins.
+
+- THE NECK has come apart: there is a gap, with a few scattered, half-sunk blocks in it.
+
+- THE LEGS: broken off, scattered, half sunk; single toe bones stick out of the ash.
+
+- THE SKULL still tells what it was, but it has sunk to one side: a wide crack runs across the brow, a piece of the
+cheek and the rim of the eye socket has fallen in, half the teeth are gone, the snout is blunt and crumbled, the lower
+jaw is half buried and has come loose, ash lies in the eye socket. One antler has broken off short, and its fallen
+piece lies half buried on the ground in front of the jaw; the other has lost most of its points.
+
+- THE SURFACE: nothing about it is clean, smooth, white or polished. It is deeply eroded stone: pitted, split along
+its grain, flaking off in layers, edges rounded and crumbled, stained with soot, rust and sulphur, dusted with ash,
+crusted here and there with black lava. Its colour is a dirty grey brown that comes close to the rocks around it,
+paler only where the light from the upper left catches a worn upper edge, and nearly black in the shade.
+
+It must NOT look like a model, a museum exhibit, a complete or symmetrical skeleton, or something laid on top of the
+land. And yet, seen from far away, the eye still finds the dragon at once: the sweep of its spine, the standing ribs,
+the long skull with its antlers.
+
+Everything around it stays exactly as it is: every mountain, crater, river of lava, small beast skeleton, rock and
+band of mist in the same place, the same size, the same colours, the same brushwork. Seen obliquely from above in
+parallel projection. Fine painting, big calm shapes, no noise, no outlines. No text, no frame.
+'''
+
+# The first painting of all of it, over the design without its grain.
+[whole]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["made/whole-before"]
+prompt = '''
+The picture is a part of a finished fantasy map painting: a dead volcanic land seen obliquely from above in parallel
+projection. One thing in it is still unfinished: soft, blurred, out-of-focus shapes of a dull grey brown. They show
+where the remains of an unimaginably enormous Chinese dragon lie, which died here TENS OF MILLIONS OF YEARS ago. Paint
+those remains to the end, as crisp and finely drawn as the mountains around them, exactly where the soft shapes are:
+the same places, sizes, light and dark. Everything that is already sharp is finished and stays exactly as it is: every
+mountain, rock, crack, river of lava and band of mist, same place, same size, same colours, same brushwork.
+
+What they show, from left to right: a curved stretch of the tail like a ruined wall, crossed by a river of lava; then
+the tail sinks into the ash; the bend of the spine, a long broken ridge of pale stone blocks at the foot of a
+mountain; a few great ribs that still stand as weathered arches; behind them a low ridge of rubble in which the rest
+of the rib cage has collapsed; the shoulder and the remains of a clawed foreleg; the neck, a row of half buried
+vertebrae; and the long dragon skull, sunk to one side, with a deep dark eye socket, a cracked brow, a crumbled snout,
+few teeth, one great antler with broken points still standing on it and the other lying half sunk in the ash in front
+of it.
+
+What the remains are like: no skeleton any more but a ruin that the land has taken back. The bone has turned to stone.
+It is deeply eroded by wind, acid rain and heat: pitted, split along its grain, flaking off in layers, its edges
+rounded and crumbled, its ends broken and splintered. It is stained by soot, rust and sulphur, dusted with ash above
+and crusted with black lava below: a dirty grey brown close to the colour of the rocks, paler only where the light
+from the upper left catches a worn upper edge, nearly black in the hollows. Every piece is sunk deep into the ground;
+drifts of ash and gravel lie against it, and where a soft shape is dark or vague it is only a low ridge of dark rock
+and ash with a stump of bone in it. In many places nobody can say where the bone ends and the rock begins.
+
+It must NOT look like a model, a museum piece, a sculpture, a clean or complete skeleton, or like something laid on
+top of the land. Complete nothing, add no bones.
+
+How it is painted: sure, elegant brushwork in the manner of the mountains, with large calm surfaces of ash between the
+forms. No grain, no speckles, no fabric pattern, no crosshatching, no clutter of little stones, no driftwood, no
+roots, no outlines. No text, no frame.
+'''
+
+# Close windows of that, after it was buried. `material` is a piece of a take that was turned down.
+[tail]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["made/tail-before", "material"]
+prompt = '''
+{soft}
+
+WHAT THE REMAINS ARE: a curved stretch of the tail that comes out of the ash only here and there, like the top of a
+buried, ruined wall, crossed by a river of lava; between the pieces it lies under dunes; at the far left a last lump
+looks out.
+
+{buried}
+'''
+
+[bend]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["made/bend-before", "material"]
+prompt = '''
+{soft}
+
+WHAT THE REMAINS ARE: the root of the tail and the bend of the spine, eroded to a long broken ridge of stone blocks
+that comes out of the slope of the dark mountain and sinks back into the ash.
+
+{buried}
+'''
+
+[ribs]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/ribs-before", "material"]
+prompt = '''
+{soft}
+
+WHAT THE REMAINS ARE: a few great ribs that still stand as weathered arches, sunk to their knees in a dune, split and
+uneven, some broken off; to the right of them the spine has collapsed into a low ridge of dark rock and ash from which
+only worn stumps still stick out. A thin river of lava runs below.
+
+{buried}
+'''
+
+[neck]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["made/neck-before", "material"]
+prompt = '''
+{soft}
+
+WHAT THE REMAINS ARE: on the left the collapsed end of the rib cage, grown together with a low ridge of rock; in the
+middle, below, what is left of a foreleg: a worn lump of stone and a few knuckles that look out of the ash; to the
+right the neck, a broken row of eroded vertebrae that rises out of a long dune and sinks back into it, with gaps.
+
+{buried}
+'''
+
+[skull]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/skull-before", "material"]
+prompt = '''
+{soft}
+
+WHAT THE REMAINS ARE: the last vertebrae of the neck, sunk into a dune; the long dragon skull, fallen to one side and
+buried to the teeth, so that its lower jaw is under the ground, with a deep dark eye socket in which ash has gathered,
+a brow that has caved in, a blunt crumbled snout, few worn teeth; one great antler that still stands on it, split and
+with broken points; the other antler, fallen long ago, of which only a few pieces look out of the ash at the lower
+left, beside the small skeleton of an ordinary beast.
+
+{buried}
+'''
+
+# The foreleg once more, without its hand. `rubble` is another take of the very same, for the lumps of stone at the
+# upper left were better in that.
+[foreleg]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["made/foreleg-before"]
+prompt = '''
+The picture is a part of a finished fantasy map painting: a dead volcanic land seen obliquely from above, and in it
+the stone remains of an enormous dragon that nature has been taking back for tens of millions of years. Two spots in
+it are still soft and unfinished. Finish only these, as crisp and finely drawn as the rest; everything else is
+finished and stays exactly as it is.
+
+1. In the lower middle a foreleg lies under fresh drifts of ash. The soft grey heaps are real dunes of fine grey ash
+that have buried the forearm and the hand: paint them as solid, softly rippled slopes with a fine crest, in the manner
+of the dune to the right. Only what looks out of them is still to be seen: at the top the worn end of one bone, at the
+left a crumbled stump, and in front the tips of two claws, eaten by time. There is NO hand, NO row of fingers, NO
+forearm: they are under the ground and stay there.
+
+2. At the upper left, right of the pale worn vertebra, some brown shapes are blurred: they are lumps of eroded stone
+and rubble, half sunk in ash. Give them clear, quiet, rough forms.
+
+Same light from the upper left, same colours, same brushwork. No grain, no pattern, no outlines, no text, no frame.
+'''
+
+# The tail as a broken wall. `tail-tip` is another take of this one, of which the tip of the tail was taken.
+[tail-west]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["made/tail-west-before", "made/like-before"]
+prompt = '''
+The FIRST picture is a part of a fantasy map painting: a dead volcanic land seen obliquely from above in parallel
+projection. The tail of an unimaginably enormous dragon that died here TENS OF MILLIONS OF YEARS ago runs through it
+from the right edge to the lower left, and this is what nature has left of it: a broken row of eroded vertebrae,
+tilted, hollow, half sunk in dunes of ash. {rough} At the right edge a river of lava has eaten its way through the
+tail: the last bone on its bank is charred at the foot. The river itself stays as it is.
+
+{like_there}
+'''
+
+[tail-east]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["made/tail-east-before", "made/like-before"]
+prompt = '''
+The FIRST picture is a part of a fantasy map painting: a dead volcanic land seen obliquely from above in parallel
+projection. The tail of an unimaginably enormous dragon that died here TENS OF MILLIONS OF YEARS ago runs through it
+from the left to the lower right, and this is what nature has left of it: a broken row of eroded vertebrae, tilted,
+hollow, half sunk in dunes of ash and in old cracked lava. {rough} At the left edge a river of lava has eaten its way
+through the tail: the bone on its bank is charred at the foot. At the right another river of lava runs down and
+disappears under the bones. Both rivers stay as they are.
+
+{like_there}
+'''
+
+[stump]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["made/stump-before", "made/like-before"]
+prompt = '''
+The FIRST picture is a part of a fantasy map painting: a dead volcanic land seen obliquely from above in parallel
+projection. The spine of an unimaginably enormous dragon that died here TENS OF MILLIONS OF YEARS ago lies at the
+bottom, eroded to a low ridge of broken bone and rock. In the middle, just above the ridge, a small broken stump of
+bone and a chip beside it have only been laid down roughly, like paper cut-outs on the finished land, and the drifts
+of ash over them are still blurred. Paint that stump properly into this land, exactly where it is: the same places,
+the same sizes, the same outlines, the same tilt. Everything else is finished and stays exactly as it is, above all
+the rivers of lava, the mountains, the pillars of rock and the cracked plates of old lava. Give the flat facets of the
+bones near it the worn, pitted surface of the second picture.
+
+{like_there}
+'''

@@ -73,7 +73,7 @@ film, and after five hundred-thousandths of a difference some of them flew somew
 
 | Original | What it is |
 | --- | --- |
-| `untouched` | the land before the deer ever rose, on its canvas of 4096 pixels |
+| `untouched` | the land before the deer ever rose, on its canvas of 4096 pixels: a piece of the map (`kit/chart.py 3400 660 5800 3060 1.7066667`). It is kept so that the rocks of the first film go on falling as they do when the tiles of the map are only packed anew |
 | `standing` | the deer in its land, 200 pixels of the canvas higher |
 | `empty` | the bay without it |
 | `back`, `loins`, `left`, `right`, `bay`, `east`, `foot`, `head` | the sleeping deer once more, closer than the films show it |
