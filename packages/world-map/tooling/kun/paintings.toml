@@ -1,0 +1,102 @@
+# What GPT Image painted as the goal for the sea of the Kun: the prompts of the four designs that were chosen, each of
+# them the first take. They lie in `originals/kun/designs`. The painter was shown the map at that moment, with the water
+# that it had then, and was to change nothing but that. `testing/stage` takes such pictures.
+
+[shared]
+repaint = '''
+The picture is one frame of an animated, painted fantasy map, seen obliquely from above: frozen mountains of a
+northern land, a black northern sea, and the Kun, the immense whale of Chinese myth. Keep the creature, its pose, the
+ice, the night, the framing, and the place, size and outline of the splash exactly as they are. Repaint ONLY the
+water that the creature throws up. As it is now it is cheap: covered all over with the same white grain, without
+forms, without lines, grey and frayed like crumpled foil.'''
+
+planes = '''
+THE WATER is painted by the hand that painted the glaciers and the fins in this very picture. Look at how these are
+made and do the same: a few broad, calm planes with a clear light side and a clear dark side; long, flowing brush
+lines that run along each form from its foot to its rim, as the ice flows down its valleys and as the veins run
+through the fins; and at every edge one thin, crisp, bright line. COLOURS in clear steps: deep ink blue in the
+hollows, slate blue, then jade and turquoise where the water is thin and the moon shines through it, and moonlit
+white with a breath of lavender only on the crests and on the curling tips. Foam is drawn, not sprinkled: rounded,
+curling shapes with clean outlines, large ones beside small ones, and calm, empty water between them. Three sizes of
+shape, and nothing finer than a hair of the brush. NO white grain, no noise, no speckle, no froth like soap, no mist,
+no glitter.'''
+
+lines = '''
+THE WATER is drawn as the great masters of Chinese scrolls drew it, Ma Yuan in his studies of water and Chen Rong in
+his Nine Dragons, and then coloured by the hand that painted this map. Its forms are carried by LINE: families of
+long, even, swinging lines, fine as a hair and close together, that run along each sheet of water from its foot to
+its rim, part, meet again and roll up at the tips into curling claws of foam. Under the lines lie calm washes in
+mineral colours: ink blue in the depth, indigo, then malachite and turquoise where the water is thin and the moon
+shines through it. The lines are pale jade and moonlit white, and brightest on the crests; the claws of foam are
+ivory with clean, rounded outlines. Large, plain shapes, much rest between them, and nothing sprinkled. NO white
+grain, no noise, no speckle, no froth like soap, no mist, no glitter, no black cartoon outline.'''
+
+hand = '''
+IT BELONGS to this map: matte, dark and noble, crisp and finely painted, moonlight from the upper left, the same
+depth of blue as the night around it, never brighter than the snow on the peaks. The finest key art of a great game
+in the spirit of a dark Chinese mythological epic. NOT a photograph, not a 3D render, not a cartoon, no neon, no
+text, no frame.'''
+
+[painted-leap]
+by = "gpt"
+size = "2400x1600"
+shows = ["made/leap"]
+prompt = '''
+{repaint}
+
+THE MOMENT: the Kun has burst out of the sea and rises. Round its body stands a broad skirt of water that it has torn
+up with it: heavy folds at the foot, tall sheets along its flank and back, which open at their upper rim into long,
+curling fingers. A low swell runs away from the foot.
+
+{planes}
+
+{hand}
+'''
+
+[painted-crown]
+by = "gpt"
+size = "2400x1600"
+shows = ["made/crown"]
+prompt = '''
+{repaint}
+
+THE MOMENT: the Kun has dived and only its flukes still stand above the sea. Round them a crown of water has been
+thrown up: one great bowl whose walls stand high behind and lower in front, so that one looks into its dark hollow.
+Its rim is torn into long fingers that lean outward and curl over, with a few large drops flying from their tips.
+
+{planes}
+
+{hand}
+'''
+
+[inked-leap]
+by = "gpt"
+size = "2400x1600"
+shows = ["made/leap"]
+prompt = '''
+{repaint}
+
+THE MOMENT: the Kun has burst out of the sea and rises. Round its body stands a broad skirt of water that it has torn
+up with it: heavy folds at the foot, tall sheets along its flank and back, which open at their upper rim into long,
+curling fingers. A low swell runs away from the foot.
+
+{lines}
+
+{hand}
+'''
+
+[inked-crown]
+by = "gpt"
+size = "2400x1600"
+shows = ["made/crown"]
+prompt = '''
+{repaint}
+
+THE MOMENT: the Kun has dived and only its flukes still stand above the sea. Round them a crown of water has been
+thrown up: one great bowl whose walls stand high behind and lower in front, so that one looks into its dark hollow.
+Its rim is torn into long fingers that lean outward and curl over, with a few large drops flying from their tips.
+
+{lines}
+
+{hand}
+'''

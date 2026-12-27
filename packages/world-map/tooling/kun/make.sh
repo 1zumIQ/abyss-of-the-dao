@@ -1,18 +1,12 @@
 #!/bin/bash
-# Makes the films of the sea round the Kun anew, from the waves as they are designed to the files in the map's art.
-#   packages/world-map/tooling/kun/make.sh [breach] [dive]
-# About three minutes for both on an M-series Mac. It needs Xcode, uv, and ffmpeg with SVT-AV1 and x265.
+# Makes both films of the sea round the Kun anew, from its waves as they are designed.
+#   kun/make.sh [FOLDER]
+# They go into the map's art, or into another folder to look at them first. Four minutes on an M-series Mac.
 set -euo pipefail
-cd "$(dirname "$0")"
-made=../../../../.daoyuan/world-map/kun
-films=("$@")
-[ $# -gt 0 ] || films=(breach dive)
+cd "$(dirname "$0")/.."
 
-pnpm exec tsx leap.ts
-# With their whole paths, for the program finds its shaders beside its own source.
-xcrun swiftc -O -o "$made/water" "$PWD"/water/*.swift
-for film in "${films[@]}"; do
-  uv run coast.py "$film"
-  "$made/water" bake "$film"
-  uv run films.py "$film"
+for film in breach dive; do
+  uv run kun/coast.py "$film"
+  pnpm exec tsx kun/water/bake.ts "$film"
+  uv run kun/films.py "$film" "$@"
 done

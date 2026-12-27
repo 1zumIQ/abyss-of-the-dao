@@ -18,6 +18,9 @@ export const KUN_SHEET = {
   trunk: [16, 16, 2016, 560], flukes: [1072, 616, 752, 552], fin: [16, 632, 916, 488], crest: [16, 1200, 1520, 304],
 } as const;
 
+/** The map is seen 30.7 degrees above the water: how much of a way to the north, and how much of a way up, goes up the picture. */
+export const [TILT, RISE] = [.51, Math.sqrt(1 - .51 ** 2)];
+
 /** The ground on which the films of its sea lie: where it leaps out of that, and where it dives into it. */
 export const SEAS = {
   breach: [960, 3187.7, 3760, 5212.3],

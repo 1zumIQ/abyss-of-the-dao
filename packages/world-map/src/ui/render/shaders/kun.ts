@@ -1,5 +1,5 @@
 import { SHEETS } from '../../art/films';
-import { KUN_SHEET, SEAS, WATER_EDGE, WATER_GROUND, WATER_REACH } from '../../art/kun';
+import { KUN_SHEET, RISE, SEAS, TILT, WATER_EDGE, WATER_GROUND, WATER_REACH } from '../../art/kun';
 import { SITES } from '../../art/sites';
 import { BREACH, GRAVITY, SHOULDER, SOUND, SPINE, WESTWARD } from '../../life/kun';
 import { KUN_PARTS } from '../contract';
@@ -81,9 +81,8 @@ fn fluke(fin: vec2f, t: f32, turns: vec4f) -> Leaf {
 export const KUN = `
 ${REFLECTION}
 ${COAST}
-/** The map is seen 30.7 degrees above the water: how much of a way north, and how much of a way up, shows. */
-const TILT = .51;
-const UP = ${float(Math.sqrt(1 - 0.51 ** 2))};
+const TILT = ${float(TILT)};
+const UP = ${float(RISE)};
 struct Between {
   @builtin(position) position: vec4f, @location(0) uv: vec2f, @location(1) normal: vec3f,
   @location(2) above: f32, @location(3) local: vec2f, @location(4) @interpolate(flat) part: f32,
