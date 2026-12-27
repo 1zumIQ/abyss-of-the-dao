@@ -10,8 +10,9 @@ valley.
 import cv2
 import numpy as np
 
+from kit.pictures import bytes_of
 from originals import untouched_sheet
-from space import ABOVE, CANVAS_HEIGHT, CANVAS_WIDTH, MADE, SHEET_HEIGHT, SHEET_WIDTH, bytes_of
+from space import ABOVE, CANVAS_HEIGHT, CANVAS_WIDTH, MADE, SHEET_HEIGHT, SHEET_WIDTH
 from tracing import TRACED, sixteenths, to_painted_edges
 
 # Drawn so many times finer than the canvas. Only this stretch from north to south has anything in it.

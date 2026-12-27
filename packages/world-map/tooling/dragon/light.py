@@ -23,8 +23,9 @@ import numpy as np
 from PIL import Image
 
 from kit.facts import facts
+from kit.joining import aligned, resized, toned
 from kit.paths import ART, original
-from kit.pictures import blur, eased
+from kit.pictures import blur, eased, grey
 from skeleton import HEIGHT, NORTH, PIXELS, SPINE, WEST, WIDTH, body, smooth_line
 from socket_of_skull import RIM as SOCKET_RIM
 
@@ -35,18 +36,6 @@ SHEET, SMALL = (4096, 2048), (512, 256)
 
 def read(name: str) -> np.ndarray:
     return cv2.imread(str(original(f"dragon/{name}.webp")), cv2.IMREAD_COLOR).astype(np.float32) / 255
-
-
-def resized(picture: np.ndarray, size: tuple[int, int], how: int = cv2.INTER_AREA) -> np.ndarray:
-    return cv2.resize(picture, size, interpolation=how)
-
-
-def blur_each(picture: np.ndarray, sigma: float) -> np.ndarray:
-    return np.dstack([blur(picture[..., channel], sigma) for channel in range(3)])
-
-
-def grey(picture: np.ndarray) -> np.ndarray:
-    return cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY)
 
 
 def grown(mask: np.ndarray, pixels: int) -> np.ndarray:
@@ -121,77 +110,6 @@ def glow() -> Image.Image:
 # ---- The embers in the body
 
 
-def flow_between(one: np.ndarray, other: np.ndarray) -> np.ndarray:
-    """How far each spot of the one lies from the same in the other, told by their structure and not by their light."""
-    height, width = one.shape[:2]
-    small = (width // 2, height // 2)
-
-    def structure(picture: np.ndarray) -> np.ndarray:
-        light = blur(resized(grey(picture), small), 1.6)
-        own = light - blur(light, 40)
-        return np.clip(128 + 40 * own / (np.sqrt(blur(own**2, 40)) + 0.02), 0, 255).astype(np.uint8)
-
-    search = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
-    search.setFinestScale(1)
-    search.setVariationalRefinementAlpha(40)
-    flow = cv2.GaussianBlur(search.calc(structure(one), structure(other), None), (0, 0), 6)
-    return resized(flow, (width, height), cv2.INTER_LINEAR) / 0.5
-
-
-def aligned(painting: np.ndarray, lit: np.ndarray, same: np.ndarray) -> np.ndarray:
-    """Lays a take over the painting by one scale and one shift for each axis and never by a bend, measured where both
-    show the same."""
-    height, width = painting.shape[:2]
-    shrink = 1200 / max(height, width)
-    small = (int(width * shrink), int(height * shrink))
-    one, other = (resized(picture, small) for picture in (painting, lit))
-    ground = resized(same.astype(np.float32), small, cv2.INTER_LINEAR) > 0.5
-    flow = flow_between(one, other)
-    light = grey(one)
-    edges = blur(np.hypot(cv2.Sobel(light, cv2.CV_32F, 1, 0), cv2.Sobel(light, cv2.CV_32F, 0, 1)), 5)
-    tells = ground & (edges > np.percentile(edges[ground], 40)) & (np.hypot(flow[..., 0], flow[..., 1]) < 20)
-    y, x = np.mgrid[0 : small[1], 0 : small[0]].astype(np.float32)
-    fits = []
-    for axis, along in enumerate((x, y)):
-        at, by = along[tells].astype(np.float64) - small[axis] / 2, flow[..., axis][tells].astype(np.float64)
-        scale, shift = np.polyfit(at, by, 1)
-        for _ in range(6):
-            off = np.abs(by - (scale * at + shift))
-            near = off < max(0.5, np.median(off) * 1.8)
-            scale, shift = np.polyfit(at[near], by[near], 1)
-        fits.append((float(scale), float(shift)))
-    height, width = lit.shape[:2]
-    y, x = np.mgrid[0:height, 0:width].astype(np.float32)
-    from_x = x + fits[0][0] * (x - width / 2) + fits[0][1] * (width / small[0])
-    from_y = y + fits[1][0] * (y - height / 2) + fits[1][1] * (height / small[1])
-    return np.clip(cv2.remap(lit, from_x, from_y, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE), 0, 1)
-
-
-def toned(painting: np.ndarray, lit: np.ndarray, same: np.ndarray) -> np.ndarray:
-    """Gives a take the colours of the painting, measured where both show the same: first by one mixing of the channels,
-    then by what differs slowly from place to place."""
-    height, width = painting.shape[:2]
-    shrink = max(1, width // 1200)
-    small = (width // shrink, height // shrink)
-    one, other = resized(painting, small), resized(lit, small)
-    ground = resized(same.astype(np.float32), small) > 0.98
-    wanted, given = blur_each(one, 2)[ground][::7], blur_each(other, 2)[ground][::7]
-    given = np.concatenate([given, np.ones((len(given), 1), np.float32)], 1)
-    # Held near to no mixing at all where the measured colours do not decide it.
-    tie = np.sqrt(len(given) * 2e-4)
-    mixing = np.linalg.lstsq(
-        np.concatenate([given, tie * np.eye(4)]), np.concatenate([wanted, tie * np.eye(4, 3)]), rcond=None
-    )[0].astype(np.float32)
-    mixed = np.clip(lit @ mixing[:3] + mixing[3], 0, 1)
-    weight = ground.astype(np.float32)
-    differs = (one - resized(mixed, small)) * weight[..., None]
-    near, wide = blur(weight, 15), blur(weight, 60)
-    by_near = blur_each(differs, 15) / (near[..., None] + 1e-5)
-    by_wide = blur_each(differs, 60) / (wide[..., None] + 1e-5)
-    share = np.clip(near * 3, 0, 1)[..., None]
-    return np.clip(mixed + resized(by_near * share + by_wide * (1 - share), (width, height), cv2.INTER_LINEAR), 0, 1)
-
-
 def lateness() -> tuple[np.ndarray, int]:
     """When the fire that comes from the skull gets to each place of the stage, from 0 at the neck to 1 at the end of
     the tail and a little later to each side of the spine, and how many pixels of the stage make one of this map."""
@@ -222,7 +140,7 @@ def embers() -> Image.Image:
     bone = eased((grey(ruin) - 0.27) / 0.12) * eased((np.abs(ruin - land).max(2) - 0.05) / 0.06)
     solid = np.clip(blur(grown(bone, 9), 7) * 1.5, 0, 1)
     # The light that was added, in the colours of fire: what was added in grey are bones that are not there.
-    blue, green, red = np.moveaxis(np.clip(lit - blur_each(ruin, 0.8), 0, 1), 2, 0)
+    blue, green, red = np.moveaxis(np.clip(lit - blur(ruin, 0.8), 0, 1), 2, 0)
     warm = np.clip((red - 0.9 * blue) * 1.25, 0, 1)
     strong = 1 - (1 - warm * eased((warm - 0.03) / 0.07)) ** 1.6
     amber = np.minimum(np.maximum(green * 1.3, strong * 0.12), strong * (0.16 + 0.56 * eased(strong / 0.75)))
@@ -230,7 +148,7 @@ def embers() -> Image.Image:
     glowing *= (near * np.clip(grown(solid, 25) * 1.1, 0, 1))[..., None]
     # Threads only where no bone is left.
     gone = np.clip(1 - 1.15 * solid, 0, 1)
-    threads = blur_each(drawn, 0.7) * (eased((drawn.max(2) - 0.05) / 0.12) * gone * near)[..., None]
+    threads = blur(drawn, 0.7) * (eased((drawn.max(2) - 0.05) / 0.12) * gone * near)[..., None]
     threads = np.clip(threads * np.float32([0.30, 0.72, 0.92]), 0, 1)
     light = 1 - (1 - glowing) * (1 - threads)
 

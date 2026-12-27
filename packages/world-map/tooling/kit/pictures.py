@@ -2,7 +2,9 @@
 things that are done to them everywhere.
 """
 
+import subprocess
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import cv2
 import numpy as np
@@ -20,6 +22,26 @@ def keep(picture: np.ndarray, path: Path) -> None:
         picture = picture[..., [2, 1, 0, 3][: picture.shape[2]]]
     path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(picture).save(path, "WEBP", lossless=True, quality=100, method=6, exact=True)
+
+
+def keep_numbers(picture: np.ndarray, path: Path, quality: int) -> None:
+    """Packs three separate numbers for each pixel, bytes that the map finds in its blue, green and red. Pillow only
+    knows colours and mixes them, which takes a quarter more and leaves the smoothest of the three uneven."""
+    with NamedTemporaryFile(suffix=".png") as whole:
+        cv2.imwrite(whole.name, picture)
+        apart = ["--cicp", "1/13/0", "-y", "444"]
+        command = ["avifenc", *apart, "-q", str(quality), "-s", "2", "-j", "4", whole.name, str(path)]
+        subprocess.run(command, stdout=subprocess.DEVNULL, check=True)
+
+
+def bytes_of(picture: np.ndarray) -> np.ndarray:
+    """From 0 to 1 to whole numbers up to 255."""
+    return np.uint8(np.clip(picture, 0, 1) * 255 + 0.5)
+
+
+def grey(picture: np.ndarray) -> np.ndarray:
+    """How bright a picture looks."""
+    return cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY)
 
 
 def eased(x, begins: float = 0.0, ends: float = 1.0):

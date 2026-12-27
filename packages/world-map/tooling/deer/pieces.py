@@ -20,9 +20,9 @@ from numba import njit
 from scipy.ndimage import distance_transform_edt
 
 from cutouts import Cutouts
-from kit.pictures import blur, disc, eased
+from kit.pictures import blur, bytes_of, disc, eased
 from originals import painting
-from space import ABOVE, CANVAS_HEIGHT, CANVAS_WIDTH, MADE, SHEET_HEIGHT, SHEET_WIDTH, Frame, bytes_of, under
+from space import ABOVE, CANVAS_HEIGHT, CANVAS_WIDTH, MADE, SHEET_HEIGHT, SHEET_WIDTH, Frame, under
 from surroundings import FOOT, Surroundings, made_mask
 from tracing import TRACED, on_sheet, to_painted_edges
 

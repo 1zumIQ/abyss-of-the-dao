@@ -12,10 +12,10 @@ import numpy as np
 
 from body import Body
 from kit.chart import chart
-from kit.pictures import blur
+from kit.pictures import blur, bytes_of
 from motion import Motion
 from originals import painting
-from space import ABOVE, MADE, NORTH, UNIT, WEST, bytes_of
+from space import ABOVE, MADE, NORTH, UNIT, WEST
 from surroundings import made_mask
 from tracing import sixteenths
 from water import FAR_SHORE, HOLLOW, MIDDLE

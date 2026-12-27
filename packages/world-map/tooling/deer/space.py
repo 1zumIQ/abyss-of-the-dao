@@ -146,11 +146,6 @@ def under(below: np.ndarray, above: np.ndarray) -> np.ndarray:
     return below * (1 - above[..., 3:]) + above
 
 
-def bytes_of(picture: np.ndarray) -> np.ndarray:
-    """From 0 to 1 to whole numbers up to 255."""
-    return np.uint8(np.clip(picture, 0, 1) * 255 + 0.5)
-
-
 # ---- Movement over time
 
 

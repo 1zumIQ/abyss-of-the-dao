@@ -15,9 +15,9 @@ import cv2
 import numpy as np
 
 from kit.chart import chart
-from kit.pictures import blur, eased
+from kit.pictures import blur, bytes_of, eased
 from originals import painting, untouched_sheet
-from space import MADE, SHEET_HEIGHT, SHEET_WIDTH, UNIT, Frame, bytes_of, sheet_grid
+from space import MADE, SHEET_HEIGHT, SHEET_WIDTH, UNIT, Frame, sheet_grid
 from surroundings import made_mask
 from tracing import TRACED, zone
 

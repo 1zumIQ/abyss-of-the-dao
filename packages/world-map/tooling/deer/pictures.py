@@ -18,8 +18,9 @@ from body import Pose
 from figure import Figure
 from kit.chart import chart
 from kit.paths import ART
+from kit.pictures import bytes_of
 from originals import untouched_sheet
-from space import MADE, TOLD, Frame, bytes_of
+from space import MADE, TOLD, Frame
 
 # Pixels in a map unit, and how large the lands are.
 STANDING_SCALE, LAND_SIZE = 1.28, (2560, 2816)

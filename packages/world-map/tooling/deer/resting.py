@@ -22,8 +22,9 @@ import numpy as np
 from body import Body
 from cutouts import ROOTS
 from figure import Figure
+from kit.pictures import bytes_of
 from motion import Motion
-from space import ABOVE, MADE, SHEET_HEIGHT, SHEET_WIDTH, Frame, bytes_of
+from space import ABOVE, MADE, SHEET_HEIGHT, SHEET_WIDTH, Frame
 
 # As fine as the sheets, or a trace finer.
 SCALE = 1.7066667

@@ -19,9 +19,10 @@ import numpy as np
 
 from breakout import Breakout
 from figure import Figure
+from kit.pictures import bytes_of
 from motion import Motion, frames_of
 from scenes import LiesOrWakes, Scene
-from space import FILM_SCALE, FRAMES_A_SECOND, MADE, Frame, bytes_of
+from space import FILM_SCALE, FRAMES_A_SECOND, MADE, Frame
 
 # What stands for the ground line of a pixel is this share of it.
 LINES = 2040
