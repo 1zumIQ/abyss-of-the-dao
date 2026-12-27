@@ -1,5 +1,5 @@
 import type { Extent } from '@daoyuan/world-map/atlas';
-import { FILMED, SCENES } from './deer';
+import { FILMED, FILMED_SIZE, SCENES } from './deer';
 import { SEAS } from './kun';
 
 /** Pictures a second in every film. */
@@ -32,7 +32,7 @@ type Film = Readonly<{
   /** The pixels of its sheets. Every film is packed at half that size as well, for whoever would not see the difference. */
   size: readonly [width: number, height: number];
 }>;
-const sceneOf = (seconds: number) => ({ area: FILMED, frames: seconds * FRAMES_A_SECOND, sheet: 'body', size: [3840, 1640] }) as const satisfies Film;
+const sceneOf = (seconds: number) => ({ area: FILMED, frames: seconds * FRAMES_A_SECOND, sheet: 'body', size: [2 * FILMED_SIZE[0], FILMED_SIZE[1]] }) as const satisfies Film;
 /** Everything that is filmed on the map, by the name of its files. */
 export const FILMS = {
   'kun-breach': { area: SEAS.breach, frames: 192, sheet: 'water', size: [2080, 2444] },

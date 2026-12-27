@@ -22,7 +22,7 @@ import numpy as np
 
 from kit.chart import COARSEST, NORTH, PIXELS, SCROLL, WEST
 from kit.paths import ORIGINALS, original
-from kit.pictures import eased, grey, keep, read
+from kit.pictures import bytes_of, eased, grey, keep, read
 
 PAINTING = ORIGINALS / "map/painting"
 WHOLE, FINEST = SCROLL["whole"], SCROLL["finest"]
@@ -79,7 +79,7 @@ def piece(level: int, x0: int, y0: int, x1: int, y1: int) -> np.ndarray:
 
 def put(level: int, x: int, y: int, colours: np.ndarray, where: np.ndarray) -> list[str]:
     """Paints colours from 0 to 1 into a level, only where it is said, and tells the sheets that it has written."""
-    paint = np.dstack([np.uint8(np.clip(colours, 0, 1) * 255 + 0.5), np.full(where.shape, 255, np.uint8)])
+    paint = np.dstack([bytes_of(colours), np.full(where.shape, 255, np.uint8)])
     written = []
     for column, row, here, there in squares(x, y, x + where.shape[1], y + where.shape[0]):
         if where[here].any():
@@ -186,6 +186,6 @@ def ungraded(picture: np.ndarray) -> np.ndarray:
 
 if __name__ == "__main__":
     *place, out = sys.argv[1:]
-    shown = np.uint8(graded(painting(*map(float, place))) * 255 + 0.5)
+    shown = bytes_of(graded(painting(*map(float, place))))
     keep(shown, Path(out))
     print(f"{out}: {shown.shape[1]} x {shown.shape[0]}")

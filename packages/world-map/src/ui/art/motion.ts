@@ -1,5 +1,11 @@
 import type { Window } from './ground';
 
+/**
+ * How maps tell how far it is to the shore, from 0 to 1: what they say at the shore itself, with less on land, and how many 亿里 out on the water they have come half of the way from there to 1. The first holds for
+ * the blue of a window, turned so that still ground has 0 and water more, the second for the red and the green of `sea.webp`.
+ */
+export const [WINDOW_SHORE, SEA_SHORE] = [{ at: 0.3, halfway: 3 }, { at: 0.12, halfway: 90 }] as const;
+
 /** Windows whose maps are in `./motion`, by file. */
 export const MOTION: Readonly<Record<string, Window>> = {
   luoyang: [-10, -250, 122],

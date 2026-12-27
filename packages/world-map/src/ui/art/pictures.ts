@@ -1,9 +1,9 @@
 import { CITY, CITY_SHEET } from './city';
-import { LANDS, STANDS_ON } from './deer';
-import { DRAGON, EMBERS_SHEET, FIRES, sheetOf } from './dragon';
+import { LANDS, LANDS_SIZE, STANDING_SCALE, STANDS_ON } from './deer';
+import { DRAGON, EMBERS_SHEET, FIRES, GLOW_WIDTH, sheetOf } from './dragon';
 import { FILMS, type FilmId } from './films';
 import type { Keeping, Picture } from './index';
-import { KUN, KUN_SHEET } from './kun';
+import { KUN, KUN_DEEP, KUN_SHEET } from './kun';
 
 /** What the wonders show and wake with, loaded apart from the painting. */
 const files = import.meta.glob<string>('./wonders/*.{avif,webp}', { eager: true, import: 'default', query: '?url&no-inline' });
@@ -15,20 +15,20 @@ const wideOf = ([west, , east]: readonly number[]) => east - west;
 
 /** The light in the eyes and in the bones of the dragon, and the fires that were worked out for both. */
 export const DRAGON_PICTURES = {
-  glow: across('dragon-glow', 'exact', 1536, wideOf(DRAGON.glow)), eye: across('dragon-eye', 'packed', sheetOf(FIRES.eyes).width, FIRES.eyes.columns * wideOf(DRAGON.fire)),
+  glow: across('dragon-glow', 'exact', GLOW_WIDTH, wideOf(DRAGON.glow)), eye: across('dragon-eye', 'packed', sheetOf(FIRES.eyes).width, FIRES.eyes.columns * wideOf(DRAGON.fire)),
   embers: across('dragon-embers', 'packed', EMBERS_SHEET.light[0], wideOf(DRAGON.body)), flames: across('dragon-flames', 'packed', sheetOf(FIRES.bones).width, 1440),
 } as const;
 
 /** At rest only the small sheet is needed. Red holds the shadow in the deep and green the few glints that reach the surface. */
-export const KUN_PICTURES = { deep: across('kun-deep', 'exact', 768, wideOf(KUN.body)), body: { ...pictureOf('kun', 'exact'), width: KUN_SHEET.width } } as const satisfies Readonly<Record<string, Picture>>;
+export const KUN_PICTURES = { deep: across('kun-deep', 'exact', KUN_DEEP[0], wideOf(KUN.body)), body: { ...pictureOf('kun', 'exact'), width: KUN_SHEET.width } } as const satisfies Readonly<Record<string, Picture>>;
 
 /**
  * What the beast under 东极青木域 rises with: the land whose coast has broken and whose lake has run dry, the one it sleeps on but without it, both over all of `LANDS`, and the beast as it stands. `times` says in
  * red, green and blue when each spot of the new land shows while it rises for the first time, lies down, and rises again: the brighter the later.
  */
 export const DEER_PICTURES = {
-  open: across('deer-open', 'packed', 2560, wideOf(LANDS)), asleep: across('deer-asleep', 'packed', 2560, wideOf(LANDS)),
-  standing: across('deer-standing', 'exact', 2688, wideOf(STANDS_ON)), times: pictureOf('deer-times', 'exact', 'webp'),
+  open: across('deer-open', 'packed', LANDS_SIZE[0], wideOf(LANDS)), asleep: across('deer-asleep', 'packed', LANDS_SIZE[0], wideOf(LANDS)),
+  standing: across('deer-standing', 'exact', wideOf(STANDS_ON) * STANDING_SCALE, wideOf(STANDS_ON)), times: pictureOf('deer-times', 'exact', 'webp'),
 } as const satisfies Readonly<Record<string, Picture>>;
 
 /** The ruins as they lie there, when each stone returns and which shadow it casts, and the city as it was. */

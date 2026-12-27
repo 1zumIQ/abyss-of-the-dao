@@ -72,6 +72,8 @@ export const DRAGON = {
   ],
 } as const satisfies Ruin;
 
+/** How many pixels wide the sheet with the light on its bones is. */
+export const GLOW_WIDTH = 1536;
 /** On the sheet of its embers their light lies above, and below that in the west the map that says how late the fire gets anywhere: so many pixels across and down. */
 export const EMBERS_SHEET = { light: [4096, 2048], late: [512, 256] } as const;
 
@@ -85,6 +87,8 @@ export const FIRES = {
   eyes: { frame: [400, 300], flow: [50, 40], columns: 8, rows: 8, catches: 21, round: 42, beyond: 0 },
   bones: { frame: [512, 160], flow: [128, 40], columns: 5, rows: 8, catches: 8, round: 32, beyond: 6 },
 } as const satisfies Readonly<Record<string, Flipbook>>;
+/** The most light of a fire that a sheet can tell, and the farthest that it can tell a fire to move until the next frame, as a share of that. */
+export const [FIRE_LIGHT, FIRE_REACH] = [2, 0.14] as const;
 /** The rows of pixels under the frames, and those of the whole sheet, which has as many that it can be halved three times and still be packed. */
 export function sheetOf({ frame: [across, down], flow, columns, rows }: Flipbook) {
   const [width, frames] = [columns * across, rows * down];

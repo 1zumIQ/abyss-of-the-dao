@@ -1,8 +1,9 @@
+import { WALL } from '../../art/scroll';
 import { AIR, MIST } from './air';
 import { LIGHT } from './light';
 import { MOVEMENT, WIND } from './movement';
 import { SAND } from './sand';
-import { GEOGRAPHY, LUMA } from './numbers';
+import { float, GEOGRAPHY, LUMA } from './numbers';
 import { WATER } from './water';
 
 /** One triangle that reaches beyond the canvas on two sides, so that no seam of two makes the same pixels twice. */
@@ -120,7 +121,7 @@ fn scenery(spot: vec2f) -> vec3f {
   locate(at - (bent() + risen()) / frame.pixels);
   living = textureSampleLevel(things, clamped, here, 0.);
   let far = distance(ground, MIDDLE);
-  wall = smoothstep(5150., 5500., far) * (1. - smoothstep(6250., 6650., far)) * (1. - heaven);
+  wall = smoothstep(${float(WALL)}, 5500., far) * (1. - smoothstep(6250., 6650., far)) * (1. - heaven);
   var c = rolling();
   hot = smoothstep(.20, .52, c.r - c.b) * smoothstep(.40, .82, c.r);
   c = rustle(c);

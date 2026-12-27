@@ -1,3 +1,4 @@
+import { SEA_SHORE, WINDOW_SHORE } from '../../art/motion';
 import { FINEST_LEVEL, scaleOf } from '../../art/scroll';
 import { MOST_RESTING } from '../contract';
 import { float } from './numbers';
@@ -25,8 +26,8 @@ fn open(offset: vec2f) -> f32 {
 fn inner(m: vec4f) -> f32 { return select(smoothstep(.28, .46, 1. - m.b * 2.), 1., m.b > .5); }
 /** Distance to the shore in 亿里, a little way into the land below 0. The map reaches half its scale 3 亿里 out and fades away at the edge of a window. */
 fn shore(m: vec4f) -> f32 {
-  let far = clamp((.7 - 2. * (.5 + (m.b - .5) / max(m.a, .02))) / .7, -.43, .96);
-  return 3. * far / (1. - max(far, 0.));
+  let far = clamp((${float(1 - WINDOW_SHORE.at)} - 2. * (.5 + (m.b - .5) / max(m.a, .02))) / ${float(1 - WINDOW_SHORE.at)}, -.43, .96);
+  return ${float(WINDOW_SHORE.halfway)} * far / (1. - max(far, 0.));
 }
 /** How much water there is, room to move in CSS pixels, distance to the open coast in 亿里, how much surf it has, whether it lies open even while it moves, how little stands before it, and how far the coast of the sea is in 亿里 where the maps of a window know it, below 0 on land. */
 struct Water { much: f32, room: f32, coast: f32, surf: f32, wide: f32, bare: f32, edge: f32 }
@@ -36,8 +37,8 @@ fn waterHere(m: vec4f) -> Water {
   if (known >= 1. && max(m.z, m.w) <= 0.) { return Water(0., 0., 0., 0., 0., 1. - stood, -9.); }
   let css = frame.scale / frame.ratio;
   let far = apart(sea, vec2f(ground.x - WORLD.x, WORLD.y - ground.y) / WORLD.z, log2(frame.camera.z / WORLD.z * f32(textureDimensions(sea).y)));
-  var off = min((far.rg - .12) / .88, vec2f(.97));
-  off = 90. * off / (1. - off);
+  var off = min((far.rg - ${float(SEA_SHORE.at)}) / ${float(1 - SEA_SHORE.at)}, vec2f(.97));
+  off = ${float(SEA_SHORE.halfway)} * off / (1. - off);
   // The maps of a window know the shore exactly, but count in coarser and coarser steps farther out.
   let edge = shore(moving); let near = max(edge, 0.); let room = mix(max(off.x, 0.), mix(near, max(near, off.x), smoothstep(7., 18., near)), known); let out_ = off.y * step(0., off.x);
   let bare = 1. - stood;

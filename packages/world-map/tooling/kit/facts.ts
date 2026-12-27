@@ -1,16 +1,24 @@
 /** Tells the programs in Python what the map knows, out of its own code. `facts.py` reads it. */
 import { LANDS as REALMS } from '@daoyuan/world-map/atlas';
-import { BREACH, CHANGED_MOTION, CITY, CITY_SHEET, CITY_TIME, DRAGON, EMBERS_SHEET, EYES, FILMS, FINEST_LEVEL, FIRES, FRAMES_A_SECOND, KUN, KUN_SHEET, LANDS, MOTION, ORIGIN, RISE, SCENES, SCROLL, SITES, SOUND, STANDS_ON, SWELLS, TILE_OVERLAP, TILE_PIXELS, TILE_UNITS, TILT, TREMBLES, VEIN_PASSES, VEIN_WALLS, VEINS, WHOLE_LEVEL, WONDERS } from '@daoyuan/world-map/ui/tooling';
+import * as map from '@daoyuan/world-map/ui/tooling';
 
 console.log(JSON.stringify({
-  scroll: { bounds: SCROLL, west: ORIGIN.west, north: ORIGIN.north, units: TILE_UNITS, pixels: TILE_PIXELS, overlap: TILE_OVERLAP, finest: FINEST_LEVEL, whole: WHOLE_LEVEL },
-  places: Object.fromEntries(Object.entries(SITES).map(([id, { view }]) => [id, view])),
+  scroll: {
+    bounds: map.SCROLL, west: map.ORIGIN.west, north: map.ORIGIN.north, units: map.TILE_UNITS, pixels: map.TILE_PIXELS, overlap: map.TILE_OVERLAP, fades: map.TILE_FADES,
+    finest: map.FINEST_LEVEL, whole: map.WHOLE_LEVEL, wall: map.WALL,
+  },
+  places: Object.fromEntries(Object.entries(map.SITES).map(([id, { view }]) => [id, view])),
   lands: Object.fromEntries(REALMS.flatMap(({ id, extent }) => (extent ? [[id, extent]] : []))),
-  windows: MOTION,
-  films: FILMS, framesASecond: FRAMES_A_SECOND,
-  veins: { ...VEINS, passes: VEIN_PASSES, walls: VEIN_WALLS },
-  city: { ...CITY, sheet: CITY_SHEET, returns: [CITY_TIME.first, CITY_TIME.last] },
-  dragon: { ...DRAGON, fires: FIRES, embers: EMBERS_SHEET },
-  kun: { ...KUN, sheet: KUN_SHEET, crossings: { 'kun-breach': BREACH, 'kun-dive': SOUND }, tilt: TILT, rise: RISE },
-  deer: { ...WONDERS.deer, scenes: SCENES, swells: SWELLS, trembles: TREMBLES, windows: CHANGED_MOTION, lands: LANDS, standsOn: STANDS_ON, eyes: EYES },
+  windows: map.MOTION, windowEdge: map.WINDOW_EDGE, shores: { sea: map.SEA_SHORE, window: map.WINDOW_SHORE },
+  films: map.FILMS, framesASecond: map.FRAMES_A_SECOND,
+  veins: { ...map.VEINS, passes: map.VEIN_PASSES, walls: map.VEIN_WALLS },
+  city: { ...map.CITY, sheet: map.CITY_SHEET, returns: [map.CITY_TIME.first, map.CITY_TIME.last] },
+  dragon: {
+    ...map.DRAGON, fires: map.FIRES, light: map.FIRE_LIGHT, reach: map.FIRE_REACH, glowWidth: map.GLOW_WIDTH, embers: map.EMBERS_SHEET, aside: map.ASIDE, upon: map.UPON,
+  },
+  kun: { ...map.KUN, sheet: map.KUN_SHEET, deep: map.KUN_DEEP, crossings: { 'kun-breach': map.BREACH, 'kun-dive': map.SOUND }, tilt: map.TILT, rise: map.RISE },
+  deer: {
+    ...map.WONDERS.deer, scenes: map.SCENES, swells: map.SWELLS, trembles: map.TREMBLES, windows: map.CHANGED_MOTION, eyes: map.EYES, lastMoment: map.LAST_MOMENT,
+    filmed: map.FILMED, filmedScale: map.FILMED_SCALE, lands: map.LANDS, landsSize: map.LANDS_SIZE, standsOn: map.STANDS_ON, standingScale: map.STANDING_SCALE,
+  },
 }));

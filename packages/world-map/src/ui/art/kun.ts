@@ -12,6 +12,8 @@ export const KUN = {
   ]),
 } as const;
 
+/** How many pixels wide and high the sheet of its shadow in the deep is. */
+export const KUN_DEEP = [768, 480] as const;
 /** Where each part of its skin lies on its sheet, in pixels: its left and upper edge, its width and its height. The trunk is unrolled from the nose to the tail, and from the back over the flank to the belly. */
 export const KUN_SHEET = {
   width: 2048, height: 1536,

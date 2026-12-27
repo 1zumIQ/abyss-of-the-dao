@@ -23,10 +23,14 @@ export const DEER = {
 /** How the land over it lies: as nobody ever disturbed it, or as the beast has left it. */
 export type Land = 'untouched' | 'changed';
 
+/** How many pixels wide and high the pictures of its films are, and how many of these an 亿里 has. */
+export const [FILMED_SIZE, FILMED_SCALE] = [[1920, 1640], 0.72] as const;
 /** The ground that each of its films shows, that the lands it moves over cover, and that where it stands. */
-export const FILMED: Extent = [3300, 1022.22, 5966.67, 3300];
+export const FILMED: Extent = [3300, 3300 - FILMED_SIZE[1] / FILMED_SCALE, 3300 + FILMED_SIZE[0] / FILMED_SCALE, 3300];
 export const LANDS: Extent = [3400, 660, 5800, 3294.375];
 export const STANDS_ON: Extent = [3480, 1290.31, 5580, 3270];
+/** How many pixels wide and high the pictures of these lands are, and how many an 亿里 has where it stands. */
+export const [LANDS_SIZE, STANDING_SCALE] = [[2560, 2816], 1.28] as const;
 
 /** What was filmed of it, and for how many seconds: how it rises out of the untouched ground, how it lies down, and how it rises from where it has slept since. */
 export const SCENES = { rise: 10.4, lie: 8, wake: 8 } as const;

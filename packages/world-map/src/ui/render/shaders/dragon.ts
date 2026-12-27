@@ -1,6 +1,6 @@
-import { EMBERS_SHEET, FIRES, sheetOf, type Flipbook } from '../../art/dragon';
+import { EMBERS_SHEET, FIRE_LIGHT, FIRE_REACH, FIRES, sheetOf, type Flipbook } from '../../art/dragon';
 import { COOLS, DIES, WAKING } from '../../life/dragon';
-import { constants } from './numbers';
+import { constants, float } from './numbers';
 
 /** The colour of a fire. Little of its light is dark crimson, more of it vermilion and amber, and only where much of it lies one over the other it is pale gold, never lemon. */
 const HUES = `
@@ -24,10 +24,10 @@ fn held(cell: f32, at: vec2f) -> vec2f { return (vec2f(wrapped(cell, COLUMNS), f
 /** How far what is at a spot of a frame runs until the next one, as a share of the frame. */
 fn runs(cell: f32, at: vec2f) -> vec2f {
   let spot = vec2f(wrapped(cell, MOST), floor(cell / MOST)) * FLOW + vec2f(0., TOP) + clamp(at * FLOW, vec2f(.5), FLOW - .5);
-  return (textureSampleLevel(picture, clamped, spot / SHEET, 0.).rg - .502) * vec2f(.28, -.28);
+  return (textureSampleLevel(picture, clamped, spot / SHEET, 0.).rg - .502) * vec2f(${float(2 * FIRE_REACH)}, -${float(2 * FIRE_REACH)});
 }
 /** The root of the light is what the sheet holds, so that its dark parts are fine. */
-fn lights(c: vec3f) -> vec3f { return vec3f(c.r * c.r * 2., c.g, c.b * c.b * 2.); }
+fn lights(c: vec3f) -> vec3f { return vec3f(c.r * c.r * ${float(FIRE_LIGHT)}, c.g, c.b * c.b * ${float(FIRE_LIGHT)}); }
 /** What burns at a spot so many seconds after the fire has caught: its light, its heat, and the light of what burns farther back. */
 fn burning(at: vec2f, age: f32, first: f32, level: f32) -> vec3f {
   let caught = age - CATCHES / CATCHES_AT; let frames = max(0., CATCHES + caught * select(CATCHES_AT, BURNS_AT, caught > 0.)); let whole = floor(frames); let part = frames - whole;

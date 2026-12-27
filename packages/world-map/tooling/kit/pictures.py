@@ -3,6 +3,7 @@ things that are done to them everywhere.
 """
 
 import subprocess
+from collections.abc import Iterable
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -10,10 +11,16 @@ import cv2
 import numpy as np
 from PIL import Image
 
+# How much blue, green and red count for how bright a picture looks.
+LUMA = np.float32([0.114, 0.587, 0.299])
+
 
 def read(path: Path) -> np.ndarray:
     """What a file holds, as bytes."""
-    return cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
+    picture = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
+    if picture is None:
+        raise FileNotFoundError(f"There is no picture {path}")
+    return picture
 
 
 def keep(picture: np.ndarray, path: Path) -> None:
@@ -57,3 +64,24 @@ def blur(picture: np.ndarray, sigma: float, across: float | None = None) -> np.n
 def disc(size: int) -> np.ndarray:
     """The round spot by which a mask grows or shrinks, so many pixels wide."""
     return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
+
+
+def grown(mask: np.ndarray, spot: np.ndarray) -> np.ndarray:
+    """A mask with all that a spot covers whose middle lies in it."""
+    return cv2.dilate(mask.astype(np.uint8), spot) > 0
+
+
+def carried_on(picture: np.ndarray, known: np.ndarray, sizes: Iterable[float], gain: float = 8) -> np.ndarray:
+    """Carries what is known of a picture on into the rest of it, evenly and the nearest first."""
+
+    def of(share: np.ndarray) -> np.ndarray:
+        return share if picture.ndim == 2 else share[..., None]
+
+    known = known.astype(np.float32)
+    near, done = np.zeros_like(picture), np.zeros_like(known)
+    for size in sizes:
+        weight = blur(known, size)
+        share = np.clip(weight * gain, 0, 1) * (1 - done)
+        near += blur(picture * of(known), size) / (of(weight) + 1e-5) * of(share)
+        done += share
+    return near / np.maximum(of(done), 1e-3)

@@ -1,5 +1,6 @@
 """Where everything lies."""
 
+import sys
 from pathlib import Path
 
 TOOLING = Path(__file__).resolve().parents[1]
@@ -10,6 +11,14 @@ ART = TOOLING.parent / "src/ui/art"
 MADE = REPOSITORY / ".daoyuan/world-map"
 # What cannot be made again: paintings, and what was drawn by hand. It lies in Git LFS and is fetched only on request.
 ORIGINALS = TOOLING / "originals"
+
+
+def art_folder(folder: str = "", word: int = 1) -> Path:
+    """Where a program puts the art that it makes: this folder of the package's own, or the one that it is given as its
+    how manieth word, to look at it there first."""
+    place = Path(sys.argv[word]) if len(sys.argv) > word else ART / folder
+    place.mkdir(parents=True, exist_ok=True)
+    return place
 
 
 def original(name: str) -> Path:

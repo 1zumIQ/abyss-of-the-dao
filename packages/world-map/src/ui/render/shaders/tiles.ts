@@ -1,3 +1,4 @@
+import { TILE_FADES } from '../../art/scroll';
 import { MOST_COVERS, WINDOW_EDGE } from '../contract';
 import { TARGETS, type Plane } from '../pipelines';
 import { float, inMaps, MAPS } from './numbers';
@@ -52,7 +53,7 @@ fn wayTo(row: vec3f, bits: u32) -> vec3f { return select(vec3f(1.), row, (vec3u(
   let across = vec3f(near.x, beyond.x, far.x) * vec3f(near.x, beyond.x, far.x); let down = vec3f(near.y, beyond.y, far.y) * vec3f(near.y, beyond.y, far.y);
   let bits = vec3u(u32(its.bare)) >> vec3u(0u, 3u, 6u);
   let ways = min(min(wayTo(across + down.x, bits.x), wayTo(across + down.y, bits.y)), wayTo(across + down.z, bits.z));
-  let shown = its.opacity * smoothstep(0., .12, sqrt(min(ways.x, min(ways.y, ways.z))));
+  let shown = its.opacity * smoothstep(0., ${float(TILE_FADES)}, sqrt(min(ways.x, min(ways.y, ways.z))));
   // The shares of the neighbours. Those to the east and the south are drawn later and cover this one, so it gives way by that much less.
   let before = 1. - smoothstep(vec2f(-overlap), vec2f(overlap), spot); let after = smoothstep(vec2f(1. - overlap), vec2f(1. + overlap), spot); let own = 1. - before - after;
   let later = after.y + own.y * after.x;

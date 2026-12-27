@@ -19,7 +19,7 @@ export function glimmerAt(clock: number): number {
 }
 
 /** How much later fire gets to a spot for each 亿里 that this lies beside the spine, and how far beside it still counts as on it. */
-const [ASIDE, UPON] = [0.45, 54];
+export const [ASIDE, UPON] = [0.45, 54] as const;
 /** How late the fire that runs down a spine gets to a spot, from 0 where that begins to 1 at its end. The map under the picture of the embers says the same. */
 export function lateAlong(spine: readonly Point[]): (spot: Point) => number {
   let whole = 0;

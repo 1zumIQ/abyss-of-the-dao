@@ -2,15 +2,18 @@
 
 /** What the programs in `tooling` have to know of the painting and of the wonders whose art they make. The map itself takes nothing from here. */
 export { CITY, CITY_SHEET } from './art/city';
-export { EYES, FILMED, LANDS, SCENES, STANDS_ON, SWELLS } from './art/deer';
-export { DRAGON, EMBERS_SHEET, FIRES } from './art/dragon';
+export { EYES, FILMED, FILMED_SCALE, LANDS, LANDS_SIZE, SCENES, STANDING_SCALE, STANDS_ON, SWELLS } from './art/deer';
+export { DRAGON, EMBERS_SHEET, FIRE_LIGHT, FIRE_REACH, FIRES, GLOW_WIDTH } from './art/dragon';
 export { FILMS, FRAMES_A_SECOND, SHEETS } from './art/films';
-export { KUN, KUN_SHEET, RISE, TILT, WATER_EDGE, WATER_GROUND, WATER_REACH } from './art/kun';
-export { CHANGED_MOTION, MOTION } from './art/motion';
-export { FINEST_LEVEL, ORIGIN, SCROLL, TILE_OVERLAP, TILE_PIXELS, TILE_UNITS, WHOLE_LEVEL } from './art/scroll';
+export { KUN, KUN_DEEP, KUN_SHEET, RISE, TILT, WATER_EDGE, WATER_GROUND, WATER_REACH } from './art/kun';
+export { CHANGED_MOTION, MOTION, SEA_SHORE, WINDOW_SHORE } from './art/motion';
+export { FINEST_LEVEL, ORIGIN, SCROLL, TILE_FADES, TILE_OVERLAP, TILE_PIXELS, TILE_UNITS, WALL, WHOLE_LEVEL } from './art/scroll';
 export { SITES } from './art/sites';
 export { VEIN_PASSES, VEIN_WALLS, VEINS } from './art/veins';
 export { WONDERS } from './art/wonders';
 export { CITY_TIME } from './life/city';
 export { TREMBLES } from './life/deer';
+export { ASIDE, UPON } from './life/dragon';
 export { BREACH, SOUND, WATERS } from './life/kun';
+export { clamp, mix, smooth, TURN } from './math';
+export { LAST_MOMENT, WINDOW_EDGE } from './render/contract';

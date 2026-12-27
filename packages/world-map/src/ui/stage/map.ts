@@ -3,6 +3,7 @@ import { WANDERER, type Extent, type Point } from '@daoyuan/world-map/atlas';
 import { around, overlap } from '../art/ground';
 import { PAINTED, wandererAt } from '../art/sites';
 import type { WonderId } from '../art/wonders';
+import { mix } from '../math';
 import type { Shares } from '../render/device';
 import { openGraphics } from '../render/graphics';
 import { groundOf, type View } from '../render/look';
@@ -59,7 +60,7 @@ function mountOf({ overlays: { mini, tale }, size: { width, height } }: Layout):
 function shareOf({ begun, milliseconds, shares }: Course): number {
   const step = (Math.max(0, sharedNow() - begun) / milliseconds) * (shares.length - 1);
   const [before, after] = [shares[Math.floor(step)] ?? 1, shares[Math.floor(step) + 1] ?? 1];
-  return step >= shares.length - 1 ? 1 : before + (after - before) * (step % 1);
+  return step >= shares.length - 1 ? 1 : mix(before, after, step % 1);
 }
 
 /**

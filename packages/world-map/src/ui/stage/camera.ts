@@ -2,7 +2,7 @@ import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import type { Land } from '../art/deer';
 import { tileAt } from '../art/index';
 import { FINEST_LEVEL, scaleOf, SCROLL, WHOLE_LEVEL } from '../art/scroll';
-import { clamp } from '../math';
+import { clamp, mix } from '../math';
 import type { View } from '../render/look';
 import type { Size } from './labels';
 
@@ -37,7 +37,7 @@ function reframed(view: View, from: Opening, to: Opening, most = Infinity): View
 
 /** A view between two, for a stage as far between theirs. Every spot of the ground goes from one to the other in a straight line. */
 function between(from: View, to: View, share: number): View {
-  const scale = from.scale + (to.scale - from.scale) * share;
+  const scale = mix(from.scale, to.scale, share);
   const middle = (axis: 'east' | 'north') => (from[axis] * from.scale * (1 - share) + to[axis] * to.scale * share) / scale;
   return { scale, east: middle('east'), north: middle('north') };
 }
@@ -140,7 +140,7 @@ export function createCamera(ratio: number, landNow: () => Land) {
     const to = openingOf(size, mount);
     if (!growth) return to;
     const { opening: from, share } = growth;
-    return { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share, reach: from.reach + (to.reach - from.reach) * share };
+    return { x: mix(from.x, to.x, share), y: mix(from.y, to.y, share), reach: mix(from.reach, to.reach, share) };
   };
   const shownNow = () => (growth ? between(growth.view, view, growth.share) : view);
   const setOut = (from: Size): Growth => ({ size: from, opening: openingNow(), view: shownNow(), share: 0 });
