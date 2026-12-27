@@ -1,8 +1,8 @@
 """Packs the sheets of a film into the files that the map plays, and makes sure that they show it.
 
-`FILMS` in the map's code says which films there are, how many pictures each has, how large its sheets are and whether
-it is packed at half that size as well; `SHEETS` says how a sheet is laid out. The program that makes a film hands its
-sheets to `pack`. It needs ffmpeg with SVT-AV1 and x265.
+`FILMS` in the map's code says which films there are, how many pictures each has and how large its sheets are; `SHEETS`
+says how a sheet is laid out. The program that makes a film hands its sheets to `pack`. It needs ffmpeg with SVT-AV1 and
+x265.
 """
 
 import subprocess
@@ -24,17 +24,21 @@ FILTERS = (
     "scale={size}:flags=lanczos+accurate_rnd+full_chroma_int:out_color_matrix=bt709:out_range=tv,format=yuv420p,"
     "setparams=color_primaries=bt709:color_trc=iec61966-2-1:colorspace=bt709:range=tv"
 )
-# How each file of a film is packed, by the ending of its name: the codec, how well, and what else it is told. Only the
-# first picture stands by itself, for a film always plays from its beginning.
+# How each file of a film is packed, by the ending of its name: the codec, how well, and what else it is told. The small
+# ones are half as wide and high. Only the first picture stands by itself, for a film always plays from its beginning.
 SVT_AV1 = "tune=0:lp=6"
 X265 = "keyint=-1:min-keyint=1:scenecut=0:open-gop=0:bframes=4:pools=6:log-level=error"
 CODECS = {
     # Overlay frames would come out a little different every time.
-    "": ("libsvtav1", ["-preset", "4", "-crf", "32", "-g", "-1"], SVT_AV1),
-    "-small": ("libsvtav1", ["-preset", "4", "-crf", "33", "-g", "-1"], SVT_AV1),
+    "": ("libsvtav1", ["-crf", "32", "-g", "-1"], SVT_AV1),
+    "-small": ("libsvtav1", ["-crf", "33", "-g", "-1"], SVT_AV1),
     # With its preset medium x265 4.3 gets single blocks wrong, up to 17 in a film, and each flashes up for a moment.
     "-hevc": ("libx265", ["-preset", "slow", "-crf", "26", "-tag:v", "hvc1"], X265),
+    "-hevc-small": ("libx265", ["-preset", "slow", "-crf", "26", "-tag:v", "hvc1"], X265),
 }
+# How long SVT-AV1 may think, less for a higher number. All the fine strokes of painted water get a tenth smaller by it
+# and closer to what was packed, and a body gains nothing.
+PRESETS = {"body": "4", "water": "2"}
 # What a codec loses first is colour, and the light strokes of painted water turn pink. So there both spend more on it.
 COLOURFUL = {
     "libsvtav1": ":".join(f"chroma-{plane}-{kind}-qindex-offset=-24" for plane in "uv" for kind in ("dc", "ac")),
@@ -48,18 +52,19 @@ class Film:
     def __init__(self, name: str) -> None:
         told = facts()["films"][name]
         self.name, self.frames, self.size = name, told["frames"], tuple(told["size"])
-        self.colourful = told["sheet"] == "water"
-        self.kinds = [kind for kind in CODECS if kind != "-small" or told.get("small")]
+        self.sheet = told["sheet"]
 
     def size_of(self, kind: str) -> tuple[int, int]:
         """How wide and high the sheets are in a file."""
         width, height = self.size
-        return (width // 2, height // 2) if kind == "-small" else (width, height)
+        return (width // 2, height // 2) if kind.endswith("-small") else (width, height)
 
     def encoder(self, kind: str, path: Path) -> subprocess.Popen:
         (width, height), size = self.size, "{}:{}".format(*self.size_of(kind))
         codec, how, told = CODECS[kind]
-        params = f"{told}:{COLOURFUL[codec]}" if self.colourful else told
+        if codec == "libsvtav1":
+            how = ["-preset", PRESETS[self.sheet], *how]
+        params = f"{told}:{COLOURFUL[codec]}" if self.sheet == "water" else told
         command = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24"]
         command += ["-s", f"{width}x{height}", "-r", str(facts()["framesASecond"]), "-i", "-"]
         command += [
@@ -93,7 +98,7 @@ def pack(name: str, sheets: Callable[[], Iterable[np.ndarray]], folder: Path = A
     red as bytes. The files go into the package's own art, or into another folder to look at them first."""
     film = Film(name)
     folder.mkdir(parents=True, exist_ok=True)
-    files = {kind: folder / f"{name}{kind}.mp4" for kind in film.kinds}
+    files = {kind: folder / f"{name}{kind}.mp4" for kind in CODECS}
     encoders = [film.encoder(kind, path) for kind, path in files.items()]
     count = 0
     # An encoder that has given up says so when it ends.

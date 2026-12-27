@@ -6,7 +6,7 @@ import { FILMS, FRAMES_A_SECOND, type FilmId } from '../art/films';
 import type { Screen, Texture } from './device';
 import { createFilms, type Films } from './films';
 
-/** One whose pictures say how they go on to the next, and one that is packed at half its size as well. */
+/** One whose pictures say how they go on to the next, and one whose colours take half of each sheet. */
 const [WATER, BODY] = ['kun-breach', 'deer-rise'] as const satisfies readonly FilmId[];
 const at = (frame: number) => frame / FRAMES_A_SECOND;
 
@@ -172,13 +172,13 @@ describe('a film', () => {
 
   it.each([
     ['AV1 where the browser knows that', ['av01', 'hvc1'], ''], ['HEVC where it does not', ['hvc1'], '-hevc'],
-  ])('comes in %s', async (_, knows, kind) => {
+  ])('comes in %s, no larger than one sees it', async (_, knows, kind) => {
     browser = createDecoders(knows);
     vi.stubGlobal('VideoDecoder', browser.VideoDecoder);
     const films = open();
     await begun(films, 1, [WATER, 0]);
     expect(films.able).toBe(true);
-    expect(asked[0]).toContain(`${WATER}${kind}.mp4`);
+    expect(asked[0]).toContain(`${WATER}${kind}-small.mp4`);
   });
 
   it.each([['knows none of its kinds', ['vp9']], ['has no decoder at all', undefined]])('is not to be had where the browser %s', async (_, knows) => {
@@ -189,7 +189,6 @@ describe('a film', () => {
     expect(asked).toEqual([]);
   });
 
-  // Its colours take half of each sheet.
   it.each([
     ['the small file, halved,', 470, '-small', [960, 410]], ['the small file', 900, '-small', [1920, 820]], ['the large file', 1900, '', [3840, 1640]],
   ] as const)('is kept no finer than one sees it: %s where it is %i pixels wide', async (_, width, kind, size) => {

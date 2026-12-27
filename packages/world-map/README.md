@@ -171,8 +171,8 @@ the clock and asks for the picture that is due, so whatever goes with a film kee
 
 - A codec knows no cover. So every picture is a sheet: the colours on one part of it, and on others how much of the map they cover and what else a shader has to know of each spot, all of that in
   green, which a codec keeps best. `SHEETS` says how a sheet is laid out. The shaders read it by that (`render/shaders/films.ts`), and the programs in `tooling` write it by that.
-- Every film comes in AV1, a large one in two sizes, and in HEVC for Safari where the graphics card knows no AV1. A browser that can decode neither never wakes what is filmed: a press goes to the
-  land. That is found out only once a film is wanted.
+- Every film comes in AV1, and in HEVC for Safari where the graphics card knows no AV1, and each of them in two sizes: a phone loads about a third. A browser that can decode neither never wakes
+  what is filmed: a press goes to the land. That is found out only once a film is wanted.
 - The graphics card reads each picture where its decoder left it (`webgpu/screens.ts`). **Do not make a bitmap of it, and do not copy it**: Safari takes a bitmap through the processor, and Firefox
   copies none into a texture at all. A picture is kept no larger than the canvas shows it, and only the one or two that show are kept.
 - On that way a browser converts colours from what a film says they are, and would bend the numbers. So **a film has to be marked as sRGB with the primaries and the matrix of bt709** (`COLOURS`), in

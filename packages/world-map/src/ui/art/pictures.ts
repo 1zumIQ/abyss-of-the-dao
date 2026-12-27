@@ -51,10 +51,10 @@ const printed = import.meta.glob<string>('./wonders/*.mp4', { eager: true, impor
  * The files of a film, by the way they are packed and the finest first. AV1 comes first: it is the smallest, and every browser that decodes films knows it, but Safari only where the graphics card does. For that one there is HEVC.
  */
 export function printsOf(film: FilmId): readonly (readonly Print[])[] {
-  const { size: [width, height], ...packed } = FILMS[film];
+  const [width, height] = FILMS[film].size;
   const print = (kind: string, codec: string, share = 1): Print => ({ url: printed[`./wonders/${film}${kind}.mp4`], codec, width: width * share, height: height * share });
   return [
-    [print('', 'av01.0.12M.08'), ...('small' in packed ? [print('-small', 'av01.0.08M.08', 1 / 2)] : [])],
-    [print('-hevc', 'hvc1.1.6.L150.90')],
+    [print('', 'av01.0.12M.08'), print('-small', 'av01.0.08M.08', 1 / 2)],
+    [print('-hevc', 'hvc1.1.6.L150.90'), print('-hevc-small', 'hvc1.1.6.L120.90', 1 / 2)],
   ];
 }
