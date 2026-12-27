@@ -36,5 +36,17 @@ export function contentsOf(look: Look, still: boolean, land: Land) {
   return { tiles: tilesOver(finestIn(look), ground, land), windows: shown(MOTION_WINDOWS[land], 'maps'), fronts: shown(FRONTS[land], 'fronts'), sheets: near(SHEETS) } as const;
 }
 
+/** All that either land shows in a view, for one may take the place of the other from one moment to the next. The maps and the outlines of the changed one lie over all others that are as wide, and say that they are its own. */
+export function eitherOf(untouched: Contents, changed: Contents) {
+  const own = <Each extends Readonly<{ key: string }>>(before: readonly Each[], after: readonly Each[]) => {
+    const known = new Set(before.map(({ key }) => key));
+    return after.filter(({ key }) => !known.has(key));
+  };
+  const over = <Each extends Readonly<{ key: string; at: Window }>>(before: readonly Each[], after: readonly Each[]): readonly (Each & Readonly<{ changed?: true }>)[] => (
+    [...before, ...own(before, after).map((each) => ({ ...each, changed: true as const }))].sort((a, b) => b.at[2] - a.at[2])
+  );
+  return { tiles: [...untouched.tiles, ...own(untouched.tiles, changed.tiles)], windows: over(untouched.windows, changed.windows), fronts: over(untouched.fronts, changed.fronts) } as const;
+}
+
 /** The pictures of all that, in the order in which they are to load. */
 export const picturesIn = ({ tiles, windows, fronts, sheets }: Contents): readonly Picture[] => [...tiles, ...windows, ...fronts, ...sheets];

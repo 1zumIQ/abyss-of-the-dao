@@ -43,7 +43,7 @@ export type Graphics = (canvas: HTMLCanvasElement | OffscreenCanvas, life: Lifet
 export type Pixels = Readonly<{ width: number; height: number; data: Uint8Array }>;
 export type Texture = Readonly<{ release(): void }>;
 /**
- * A texture that shows one picture of a film after another, each shrunk to its size. The decoder has left it on the graphics card, and there it stays:
+ * A texture that shows one picture of a film after another, whole or halved to its size. The decoder has left it on the graphics card, and there it stays:
  * as a bitmap it would pass through the processor in Safari, which takes longer than the picture shows. No coarser levels are made of it.
  */
 export type Screen = Texture & Readonly<{ show(picture: VideoFrame): void }>;

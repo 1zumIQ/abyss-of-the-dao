@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FINEST_LEVEL } from '../art/index';
 import { SITES } from '../art/sites';
-import { contentsOf, fitted, picturesIn, widthFor } from './contents';
+import { contentsOf, eitherOf, fitted, picturesIn, widthFor } from './contents';
 import { lookAt } from './look';
 
 const size = { width: 1200, height: 800, ratio: 1 };
@@ -35,6 +35,19 @@ describe('contentsOf', () => {
     expect([untouched, changed].map(({ fronts }) => fronts.map(({ key }) => key))).toEqual([[], ['./changed/fronts/deer-west.avif', './changed/fronts/deer-east.avif']]);
     const elsewhere = (['untouched', 'changed'] as const).map((land) => picturesIn(contentsOf(near, false, land)).map(({ key }) => key));
     expect(elsewhere[1].filter((key) => !elsewhere[0].includes(key)).every((key) => /wide|\/[0-3]-/.test(key))).toBe(true);
+  });
+
+  it('has all of either land while one takes the place of the other, the maps of the changed one over those that they replace', () => {
+    const over = lookAt({ east: 4700, north: 1900, scale: 0.6 }, size);
+    const [untouched, changed] = (['untouched', 'changed'] as const).map((land) => contentsOf(over, false, land));
+    const either = eitherOf(untouched, changed);
+    for (const list of ['tiles', 'windows', 'fronts'] as const) {
+      const keys = either[list].map(({ key }) => key);
+      expect(new Set(keys), list).toEqual(new Set([...untouched[list], ...changed[list]].map(({ key }) => key)));
+      expect(keys, list).toHaveLength(new Set(keys).size);
+    }
+    const replaced = either.windows.filter(({ key }) => key.endsWith('/wide-e10.avif'));
+    expect(replaced.map(({ changed: its = false }) => its)).toEqual([false, true]);
   });
 
   it('loads nothing but the painting where nothing moves', () => {

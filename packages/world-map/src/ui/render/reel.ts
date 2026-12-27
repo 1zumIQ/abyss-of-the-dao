@@ -67,10 +67,10 @@ export function reelOf(file: Uint8Array, come = file.length): Reel | undefined {
       decoded += lasting[shot];
     }
   }
-  const first = Math.min(...shots.map(({ at }) => at));
+  // They are counted and not timed: a file may tell a thirtieth of a second only roughly.
+  const order = shots.map(({ at }) => at).sort((a, b) => a - b);
   return {
     description: file.slice(setup.from, setup.to),
-    // All of them show for the same time.
-    shots: shots.map(({ at, ...shot }) => ({ ...shot, number: Math.round((at - first) / lasting[0]) })),
+    shots: shots.map(({ at, ...shot }) => ({ ...shot, number: order.indexOf(at) })),
   };
 }

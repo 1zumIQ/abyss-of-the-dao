@@ -5,7 +5,7 @@ import { WHOLE } from './whole';
 const SHADER = `${WHOLE}
 @group(0) @binding(0) var film: texture_external;
 @group(0) @binding(1) var clamped: sampler;
-/** A pixel may be up to twice as wide as one of the film. Then it takes the mean of four places in it, which come together where both are of a size. */
+/** A pixel is as wide as one of the film, or twice as wide. Then it takes the mean of four of them. */
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let apart = (fwidth(in.at) - 1. / vec2f(textureDimensions(film))) / 2.;
   var sum = vec4f(0.);

@@ -132,6 +132,7 @@ async function show(until: number, type: 'image/png' | 'image/jpeg') {
   }
   // Once more with all of it, a moment later or the painting would see no reason to.
   ahead += .01;
+  since += 1e-5;
   paint(1e-5, ahead);
   const canvas = document.querySelector('canvas');
   if (!canvas) throw new Error('Nothing is open yet');

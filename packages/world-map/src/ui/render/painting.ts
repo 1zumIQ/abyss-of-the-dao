@@ -9,7 +9,7 @@ import { LAYERS } from '../life/atmosphere';
 import { strikesAt } from '../life/storm';
 import { smooth } from '../math';
 import { MOST_COVERS, WINDOW_EDGE } from './contract';
-import { contentsOf, FADE_FROM, MOVING_FROM, picturesIn, widthFor, type Contents } from './contents';
+import { contentsOf, eitherOf, FADE_FROM, MOVING_FROM, picturesIn, widthFor, type Contents } from './contents';
 import { createCutouts } from './cutouts';
 import { atOnce, sideOf, type Device, type Shares } from './device';
 import { createEased, EASE } from './eased';
@@ -38,8 +38,8 @@ const WAITING = 5;
 /** Milliseconds in which the clouds before the map part. */
 const PARTING = 1900;
 
-/** The maps and the outlines that a frame needs. While the deer is up those of the changed land are among them. */
-type Windows = Readonly<{ [Kind in 'windows' | 'fronts']: readonly (Contents[Kind][number] & Readonly<{ changed?: boolean }>)[] }>;
+/** What a frame may show. While the deer is up that is what either land has. */
+type Shows = ReturnType<typeof eitherOf>;
 
 /** Pixels beyond the part of the canvas that shows which are painted as well: what lies there shines into it. */
 const AROUND = 96;
@@ -98,15 +98,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   const parting = createEased();
   const contentsOn = (land: Land) => latest((seen: Look) => contentsOf(seen, still, land));
   const contentsIn = { untouched: contentsOn('untouched'), changed: contentsOn('changed') };
-  /** The maps and the outlines of both lands, those of the changed one right over the ones whose place they take. */
-  const ofBoth = latest((seen: Look): Windows => {
-    const [before, after] = [contentsIn.untouched(seen), contentsIn.changed(seen)];
-    const over = <Each extends Contents['windows'][number] | Contents['fronts'][number]>(old: readonly Each[], next: readonly Each[]) => {
-      const known = new Set(old.map(({ key }) => key));
-      return [...old, ...next.filter(({ key }) => !known.has(key)).map((each) => ({ ...each, changed: true }))].sort((a, b) => b.at[2] - a.at[2]);
-    };
-    return { windows: over(before.windows, after.windows), fronts: over(before.fronts, after.fronts) };
-  });
+  const eitherIn = latest((seen: Look) => eitherOf(contentsIn.untouched(seen), contentsIn.changed(seen)));
   /** How the land over the deer lies that the tiles show. */
   let land: Land = 'untouched';
   const wanted: Picture[] = [];
@@ -126,7 +118,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
 
   /** Resolve each loaded window once for the moving pieces and the ground beneath them.
    * A window hides only what is under its fully opaque interior. Later windows are finer. `changes` is how much shows of those of the changed land. */
-  function layMaps({ look: seen, now }: Frame, windows: Windows['windows'], changes: number) {
+  function layMaps({ look: seen, now }: Frame, windows: Shows['windows'], changes: number) {
     const covers: number[] = [];
     const maps = windows.flatMap((window) => {
       const shown = pictures.show(window, now);
@@ -170,7 +162,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
     }
   }
 
-  function paintOutlines(draw: Draw, now: number, windows: Windows['fronts'], changes: number) {
+  function paintOutlines(draw: Draw, now: number, windows: Shows['fronts'], changes: number) {
     for (const window of windows) {
       const shown = pictures.show(window, now);
       if (shown) draw({ pipeline: 'outline', mesh: rectangle, numbers: { area: window.area, opacity: cameIn(now - shown.since) * (window.changed ? changes : 1) }, textures: { picture: shown.texture } });
@@ -232,16 +224,16 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       if (look?.view !== view) look = lookAt(view, size);
       const frame: Frame = { ...moment, look };
       const { now, clock } = moment;
-      const both = wonders.lands(moment);
-      ({ land } = both);
+      const lies = wonders.lands(moment);
+      ({ land } = lies);
       const contents = contentsIn[land](look);
-      const { windows, fronts }: Windows = both.changes === undefined ? contents : ofBoth(look);
-      const { changes = 1 } = both;
+      const { tiles, windows, fronts }: Shows = lies.changes === undefined ? contents : eitherIn(look);
+      const { changes = 1 } = lies;
       // A prepared picture is asked for once; after that it stays only as long as others do.
       if (prepared.length) prepared = prepared.filter((picture) => !pictures.answered(picture));
       const wanderer = wandererIn(frame);
       wanted.length = 0;
-      wanted.push(...wonders.needs(frame), ...ALWAYS, ...contents.tiles);
+      wanted.push(...wonders.needs(frame), ...ALWAYS, ...tiles);
       // What moves in a view that a flight only passes would be gone before it has come in.
       if (!moment.passing) wanted.push(...wonders.asleep(look), ...windows, ...fronts, ...contents.sheets);
       if (wanderer) wanted.push(wanderer.picture);

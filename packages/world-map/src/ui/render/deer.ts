@@ -103,8 +103,7 @@ export function createDeer({ mesh, quad, rectangle, surroundings, show, films }:
       if (!awake && !stays) return undefined;
       const playing: readonly Playing[] = awake ? filmsOf(awake) : [{ film: `deer-${risesFrom(land)}`, at: -1 }];
       return {
-        // The other land than the one that shows comes under all of this later, and has to be there by then.
-        pictures: [...risesWith[land](look), ...(awake ? tilesOver(finestIn(look), look.ground, landUnder(awake) === 'changed' ? 'untouched' : 'changed') : [])],
+        pictures: risesWith[land](look),
         films: playing.map(({ film, at }) => ({ film, at, width: finely(film, scaleThere(look), look.ratio) })),
         waits: awake?.since === 0,
       };

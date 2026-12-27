@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SCENES, type Land } from '../art/deer';
 import type { Playing } from '../art/films';
 import { DEER_PICTURES } from '../art/pictures';
-import { actOf, DARKENS, landUnder, STANDS, wakesFor } from '../life/deer';
-import { contentsOf } from './contents';
+import { actOf, DARKENS, STANDS, wakesFor } from '../life/deer';
 import { createDeer } from './deer';
 import type { Mesh } from './device';
 import { lookAt } from './look';
@@ -60,15 +59,6 @@ describe('what it rises with', () => {
     const beneath = (changed?.pictures ?? []).filter(({ key }) => !keysOf(Object.values(DEER_PICTURES)).has(key));
     expect(beneath.length).toBeGreaterThan(0);
     expect(new Set(beneath.map(({ key }) => key.split('/')[1]))).toEqual(new Set(['tiles']));
-  });
-
-  it.each(['untouched', 'changed'] as const)('is both lands for as long as it is up from the %s one', (from) => {
-    const { deer, at } = begin();
-    for (let since = 0.1; since < wakesFor(from); since += 0.5) {
-      const frame = at(100, { land: from, since });
-      const wanted = keysOf([...deer.needs?.(frame, false)?.pictures ?? [], ...contentsOf(frame.look, false, landUnder({ since, from })).tiles]);
-      for (const land of ['untouched', 'changed'] as const) expect(contentsOf(frame.look, false, land).tiles.filter(({ key }) => !wanted.has(key)), `${land} after ${since} seconds`).toEqual([]);
-    }
   });
 
   // In the coarser files it is 960 pixels wide.

@@ -6,7 +6,7 @@ import type { Device, Screen, Texture } from './device';
 import { reelOf, type Reel } from './reel';
 
 /** Pictures that are decoded ahead of the one that shows, and those of them that have to be there before a film begins. */
-const [AHEAD, BEGINS_WITH] = [8, 3];
+const [AHEAD, BEGINS_WITH] = [6, 3];
 /** So many seconds before it begins a film that is only loaded so far gets its first pictures decoded. */
 const SOON = 0.6;
 /** A film may fall so many pictures behind before all that belongs to it waits. */
@@ -107,14 +107,13 @@ function createFilm(device: Pick<Device, 'screen'>, life: Lifetime, film: FilmId
 
   /** Brings a picture to the graphics card, in the place of one that is over. */
   function put(picture: VideoFrame, wanted: number) {
-    const width = Math.min(print.width, 2 * Math.ceil(wanted / 2));
     const over = screens.length < most ? undefined : screens.shift();
-    // The reader may have come closer since.
-    const wide = Math.max(width, over?.width ?? 0);
-    const screen = over?.width === wide ? over.screen : device.screen(wide, Math.round((print.height * wide) / print.width));
+    // It is kept whole, or halved where that is still as fine as it shows. At any size between the two it would lose more. The reader may have come closer since the last one.
+    const width = Math.max(over?.width ?? 0, wanted * 2 > print.width ? print.width : print.width / 2);
+    const screen = over?.width === width ? over.screen : device.screen(width, (print.height * width) / print.width);
     if (screen !== over?.screen) over?.screen.release();
     screen.show(picture);
-    screens.push({ number: picture.timestamp, width: wide, screen });
+    screens.push({ number: picture.timestamp, width, screen });
   }
 
   return {

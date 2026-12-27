@@ -400,7 +400,7 @@ packs it there, with all its levels, into blocks that the card reads directly. T
 bubbles of four pixels. Cut-outs are transparent and stay `exact`. WebGL has no compute shaders to pack with and keeps all pictures as they are.
 `shaders/source.ts` hides the difference: `apart` reads a map either way.
 
-Of a [film](#wonders) only the picture that shows is a texture, and the next one where the shader draws it along to that. The eight after it wait in the memory of the decoder.
+Of a [film](#wonders) only the picture that shows is a texture, and the next one where the shader draws it along to that. The few after it wait where their decoder has left them.
 Meshes sharing the same immutable rows share one buffer per device, including the strips of water that run off the Kun and the drops that leave them.
 
 Rows are counted from the south on every target. WebGPU counts them from the north, so `source.ts` turns the targets

@@ -11,16 +11,18 @@ export const SAYS = [1, 2, 3, 4];
 export const lengthAt = (index: number) => 10 + (index % 23);
 /**
  * An MP4 file with so many pictures in two chunks, each of which is filled with its place in the order in which they are decoded. Every second one shows before the one that is decoded ahead of it, as in films
- * that look both ways. `pictures` is where they begin: all before that has to be there for a decoder to begin.
+ * that look both ways. `lasts` is for how many ticks of its clock each of them shows. `pictures` is where they begin: all before that has to be there for a decoder to begin.
  */
-export function filmed({ count = 17, entry = 'av01', says = 'av1C', without = '' } = {}): Readonly<{ file: Uint8Array<ArrayBuffer>; pictures: number }> {
-  const [ticks, first, half] = [15360, 512, Math.floor(count / 2)];
+export function filmed({ count = 17, entry = 'av01', says = 'av1C', without = '', ticks = 15360, lasts = (_index: number): number => 512 } = {}): Readonly<{ file: Uint8Array<ArrayBuffer>; pictures: number }> {
+  const half = Math.floor(count / 2);
   const lengths = Array.from({ length: count }, (_, index) => lengthAt(index));
-  const later = lengths.map((_, index) => (index === 0 || index === count - 1 && count % 2 === 0 ? 1 : index % 2 === 1 ? 2 : 0));
+  /** When each shows and when it is decoded, one picture later at the least. */
+  const begins = Array.from({ length: count + 2 }, (_, index) => Array.from({ length: index }, (__, before) => lasts(before)).reduce((sum, ticksOf) => sum + ticksOf, 0));
+  const later = lengths.map((_, index) => begins[index + (index === 0 || index === count - 1 && count % 2 === 0 ? 1 : index % 2 === 1 ? 2 : 0)] - begins[index]);
   const sum = (some: readonly number[]) => some.reduce((all, length) => all + length, 0);
   const file = (chunks: readonly number[]) => {
     const tables = {
-      stsd: full('stsd', words(1), box(entry, Array.from({ length: 78 }, () => 0), box(says, SAYS))), stts: full('stts', words(1, count, first)), ctts: full('ctts', words(count, ...later.flatMap((frames) => [1, frames * first]))),
+      stsd: full('stsd', words(1), box(entry, Array.from({ length: 78 }, () => 0), box(says, SAYS))), stts: full('stts', words(count, ...lengths.flatMap((_, index) => [1, lasts(index)]))), ctts: full('ctts', words(count, ...later.flatMap((shift) => [1, shift]))),
       stss: full('stss', words(1, 1)), stsc: full('stsc', words(2, 1, half, 1, 2, count - half, 1)), stsz: full('stsz', words(0, count, ...lengths)), stco: full('stco', words(chunks.length, ...chunks)),
     };
     const table = box('stbl', ...Object.entries(tables).filter(([name]) => name !== without).map(([, bytes]) => bytes));
