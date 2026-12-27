@@ -10,5 +10,6 @@ export { CHANGED_MOTION, MOTION } from './art/motion';
 export { FINEST_LEVEL, ORIGIN, SCROLL, TILE_OVERLAP, TILE_PIXELS, TILE_UNITS, WHOLE_LEVEL } from './art/scroll';
 export { VEIN_PASSES, VEINS } from './art/veins';
 export { WONDERS } from './art/wonders';
+export { CITY_TIME } from './life/city';
 export { TREMBLES } from './life/deer';
 export { BREACH, SOUND, WATERS } from './life/kun';

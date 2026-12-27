@@ -1,0 +1,103 @@
+# What an image model painted for the buried city: the prompts of the four paintings in use, as the image tool of Codex
+# got them, which does not say which GPT Image it is. `kit/paint.py` has them painted again.
+
+# Nothing is told to more than one of them.
+[shared]
+
+# The city as it was, over its plan (`plan.py city`).
+[city]
+by = "gpt"
+size = "1536x1024"
+shows = ["made/city-before", "made/dunes"]
+prompt = '''
+Use case: sketch-to-render. Create a finished localized painting for the restored state of a secret moving feature of
+an existing illustrated Chinese high fantasy map. Image 1 is a local crop of the ORIGINAL landscape with my FLAT
+architectural guide drawn over the center, Image 2 is the untouched local terrain for precise style reference. Produce
+a single borderless 3:2 frame like Image 1. Only repaint the sketch and the sand immediately at its feet. All the
+surrounding painted dunes, paths, hills, tiny existing shrines and mist should remain in their exact original
+positions, identical scale and colors. Keep precisely the same overhead oblique parallel projection, no horizon or
+sky.
+
+Inside that footprint paint an extraordinary, majestic city of a lost dynasty of the Western Desert Buddhist Kingdom
+at the height of its splendor, as if intimately painted into these dunes by the original artist. This is a finely
+detailed, hugely populated walled city on the Silk Road, with hundreds of minuscule houses, alleys, stairways,
+delicate flying eaves, hanging vermilion pennants, stupa courtyards, sandstone buttresses, market awnings, strings of
+warm glowing lanterns and a grand entrance avenue unwinding to the lower left through an ornate open arched gate
+flanked by sculpted columns. Keep the broad diagonal avenues, the open gate, the front city walls, the two slender
+tiered pagodas, and the taller centrally placed royal palace-temple with its shining golden crown and spire at the
+guide positions. The guide indicates volumes and perspective only! Replace all the simple geometry with sophisticated
+and exquisite varied, intricate Buddhist architecture, Chinese Tang dynasty and ancient Dunhuang, monumental stepped
+arcaded temple with gilded lotus finials and multiple sweeping curved tiled roofs. Make the street between the gate
+and the main temple wide and unobstructed. Rich but restrained, a vibrant sunlit amber atmosphere, light streaming
+from the upper left glancing off gilt, beautiful shadowed cool bronze and oxidized muted peacock roof tiles, tiny
+crimson and gold accents, natural earth, grounded contact shadows to the right. Preserve the brush painted, very fine
+realistic cartography of the neighboring terrain. Tactile, atmospheric, painterly. Clear architectural silhouettes in
+golden raking light. Streets are to be animated separately so leave the wide roads clear of large figures. No lineart,
+no vector style, no pieces of the sketch, no UI or symbols or letters or text, no frame, no modern buildings. No
+cropping or zooming.
+'''
+
+# What is left of it, over pieces cut out of that painting (`plan.py ruins`).
+[ruins]
+by = "gpt"
+size = "1536x1024"
+shows = ["made/ruins-before"]
+prompt = '''
+Use case: sketch-to-render. A local 3:2 crop of a painterly Chinese fantasy game world map. Please turn this rough
+cut-and-paste mockup into a finished seamless exquisite map painting. The empty rolling dune landscape is complete.
+Repaint ONLY the few pasted stone fragments and paths in the lower middle to integrate them, exactly at their current
+positions and same sizes. Preserve the entire background and original camera angle, ridges, caves, tiny existing
+distant white shrines, dunes and trees as closely as possible. A secret archaeological site in a sea of sand. A
+thousand years after a Silk Road Buddhist city was reclaimed by the sand, all that remains are several ancient
+weathered, crumbling, sand-blasted sandstone pillars with worn traces of carved divine reliefs and lotus capitals,
+tilted and broken off at different heights, half swallowed by the dunes. The isolated brown pentagonal placeholder
+between two pillars should become the broken stone arch spring of a ruined gateway. One short jagged expanse of broken
+old city wall disappearing into the sand, just the top few chipped roof tiers of one old ruined pagoda protruding from
+the dune at right, weathered bare, entombed in the sand, lower stories completely hidden. Emphasize the ruin, the
+tower has no intact ground floor, much has fallen away. The straight lines in the sand are only to be subtle traces of
+ancient eroded old paved roads, fragmented stone paths partly buried, winding towards nothing, trailing away gradually
+into sand. Add tiny realistic fragments, fallen carved stones and scree at the bases blending with the ripples of the
+dunes, small drifts of sand across wall and masonry, bright golden raking rimlight on western edges, long soft cast
+shadows on the eastern side, at the right scale, worn dark stone and pale sandstone. Evocative and lonely, everything
+long abandoned, heavily eroded, no people. Keep the same oblique cartographic miniature style and painterly detail, NO
+intact city, NO large new structures, plants, labels, symbols or text. Do not change the light or palette. Do not
+zoom, do not move the subjects.
+'''
+
+# The broken paving south of the pillars, with a lamp that was to be the last light. The painter was shown the ground
+# there four times as large, with a few stones and a lamp sketched on it. That is not kept, since the lamp is gone.
+[lamp]
+by = "gpt"
+size = "1536x1024"
+shows = ["lamp-before"]
+prompt = '''
+Use case: sketch-to-render. This is a highly enlarged 3:2 local detail of a hand-painted Chinese fantasy world map of
+a ruined Buddhist desert city. The map artist placed a rough sketch of one small freestanding lamp on the sand and a
+few broken paving stones. Finish just the small lamp at the exact center of this image and the paving directly beneath
+it in the same realistic, painterly, finely detailed Tang Dynasty style and oblique three-quarter angle as the rest of
+the map. Keep this exact framing and all proportions, no change of camera, same size as the sketch. A lonely but still
+beautifully intact antique dark gilt bronze street lantern with intricate delicate lattice openwork, a narrow and
+elegant sweeping golden pagoda roof, tiny hanging tassel ornaments, traditional lotus finial, a short sculpted stone
+foot half sunk in the dunes. A tiny single brilliant golden flame within warms the paper windows from inside, casts a
+soft delicate pool of amber light on a part of the old flagstone road poking through the sand at its foot. It is at
+the edge of a broken ancient street: a thin strip of irregular scattered flat worn paving stones running from lower
+left past the lamp then right into the dunes towards the gate. Let these stones fade out at both ends and be mostly
+buried by rippled sand. Intimate, an elegiac magical parting detail of a civilization buried in time. The pillars and
+gate and all dunes stay exactly where they are, same light and time of day, no other buildings, no people, no letters,
+logo or frame, no crop, no stylized icon or vector lines, no lens flare.
+'''
+
+# The same without the lamp, for the last light then came to burn in a window of the eastern pagoda.
+[paving]
+by = "gpt"
+size = "1536x1024"
+shows = ["lamp"]
+prompt = '''
+Use case: precise-object-edit. On this exact 1536 by 1024 crop, make a single local removal. Remove the solitary
+freestanding bronze lamp and its small orange pool of light at the lower center (x 50.6%, y 48.7% through 67% height)
+completely. Fill only the hole with matching natural warm sand and the continuation of the existing few broken worn
+flagstones behind it so the faint old road passes through, half buried. The result has empty sand and a fragmentary
+path, no lamp, no glow, no new objects. Preserve the original composition, exact framing, same camera, style, original
+lighting, colors, shadows, pillars, broken arch, background, trees, fine sand ripples and all unrelated details
+unchanged. Do not add any tower or other building in this crop.
+'''

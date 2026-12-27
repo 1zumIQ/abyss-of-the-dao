@@ -1,9 +1,12 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { outlineOf } from './ground';
 
-/** The ruins span rows [top, bottom). Below the painting lie the walk cycles.
+/** The ruins span rows [top, bottom). Below the painting lie the walk cycles: so many steps, a stride apart, of the pilgrims abreast and of the camel, from these rows on.
  * The same window opens under an eave in both paintings, even after the lower storeys are buried. */
-export const CITY_SHEET = { width: 1536, height: 1024, top: 320, bottom: 832, windowX: 1189.5, windowY: 472 } as const;
+export const CITY_SHEET = {
+  width: 1536, height: 1024, top: 320, bottom: 832, windowX: 1189.5, windowY: 472,
+  steps: 8, stride: 160, pilgrims: 850, abreast: 48, camel: 920,
+} as const;
 const BASIN: Extent = [-3360, -959.5, -2235, -209.5];
 export function citySpot(x: number, y: number): Point {
   const [west, south, east, north] = BASIN;

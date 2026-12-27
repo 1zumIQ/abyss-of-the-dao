@@ -172,7 +172,7 @@ export const SAND = `
   return vec4f(in.dye.rgb, 1.) * in.dye.a * smoothstep(1., .04, dot(in.q, in.q));
 }`;
 
-/** The strip under the city holds eight steps of each walk. */
+/** The strip under the city holds the steps of each walk. */
 export const TRAVELLERS = `
 ${BASIN}
 struct Between {
@@ -184,9 +184,9 @@ struct Between {
   let bend = mix(road.xy, path.xy, progress);
   let spot = mix(bend, mix(path.xy, road.zw, progress), progress);
   let camel = who.x == 3.;
-  let stride = floor(8. * fract(who.z + t * select(1.37 + .25 * who.z, .87, camel)));
-  let cell = select(vec4f(48. * who.x, 850., 48., 64.), vec4f(0., 920., 144., 96.), camel);
-  let at = (vec2f(160. * stride, 0.) + cell.xy + corner * cell.zw) / SHEET;
+  let stride = floor(STEPS * fract(who.z + t * select(1.37 + .25 * who.z, .87, camel)));
+  let cell = select(vec4f(ABREAST * who.x, PILGRIMS, ABREAST, 64.), vec4f(0., CAMEL, 144., 96.), camel);
+  let at = (vec2f(STRIDE * stride, 0.) + cell.xy + corner * cell.zw) / SHEET;
   let way = vec2f(sign(path.w), 1.);
   let offset = (corner - vec2f(.46, .9)) * cell.zw / cell.w * way;
   let moving = smoothstep(0., .08, progress) * smoothstep(1., .92, progress);

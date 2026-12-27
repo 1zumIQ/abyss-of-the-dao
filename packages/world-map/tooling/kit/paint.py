@@ -3,10 +3,13 @@
     uv run --env-file ../../../.env kit/paint.py WONDER PAINTING [TAKES]
 
 EVERY TAKE COSTS MONEY. WONDER is a folder of programs, such as `dragon` or `kun/body`. Its `paintings.toml` says for
-each painting who paints it, which originals or outlines (`guides/<name>.svg`) the painter is shown, what it is told,
-and whether the ground is to stay transparent. The takes go to .daoyuan/world-map/<wonder>/takes, and one that is there
-is never painted again. **No painter paints the same picture twice, so the one that is chosen is an original**: copy it
-to `originals/<wonder>/<painting>.webp`, where the other programs and later paintings find it, and commit it with them.
+each painting who paints it, what it is told, whether the ground is to stay transparent, and what the painter is shown:
+originals by their names, outlines (`guides/<name>.svg`), and what other programs have made for it, which lies in
+.daoyuan/world-map/<wonder> (`made/<name>`).
+
+The takes go to .daoyuan/world-map/<wonder>/takes, and one that is there is never painted again. **No painter paints the
+same picture twice, so the one that is chosen is an original**: copy it to `originals/<wonder>/<painting>.webp`, where
+the other programs and later paintings find it, and commit it with them.
 
 The addresses and keys of the two services come from the environment (see .env.example) and are never shown.
 """
@@ -62,7 +65,11 @@ def png(wonder: str, name: str) -> bytes:
     if name.endswith(".svg"):
         command = ["pnpm", "exec", "tsx", "kit/draw.ts", f"{wonder}/{name}"]
         return subprocess.run(command, cwd=TOOLING, stdout=subprocess.PIPE, check=True).stdout
-    return cv2.imencode(".png", read(original(f"{wonder}/{name}.webp")))[1].tobytes()
+    if name.startswith("made/"):
+        path = MADE / wonder / f"{name.removeprefix('made/')}.webp"
+    else:
+        path = original(f"{wonder}/{name}.webp")
+    return cv2.imencode(".png", read(path))[1].tobytes()
 
 
 def by_gpt(painting: dict, prompt: str, shown: list[bytes]) -> bytes:
