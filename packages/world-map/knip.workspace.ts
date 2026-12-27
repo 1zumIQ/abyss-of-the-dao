@@ -2,7 +2,7 @@ import type { WorkspaceKnipConfig } from '../../tooling/verification/code-health
 
 export default {
   // Programs that are started by hand, and the modules that they have at work in a browser.
-  entry: ['testing/stage/{page,stage}.ts', 'tooling/kit/facts.ts', 'tooling/dragon/fire/{bake,solver}.ts', 'tooling/deer/dust/{bake,clouds}.ts'],
+  entry: ['testing/stage/{page,stage}.ts', 'tooling/kit/{draw,facts}.ts', 'tooling/dragon/fire/{bake,solver}.ts', 'tooling/deer/dust/{bake,clouds}.ts'],
   // Whoever makes a film has it installed; see tooling/README.md.
   ignoreBinaries: ['ffmpeg'],
 } satisfies WorkspaceKnipConfig;

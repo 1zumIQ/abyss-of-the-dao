@@ -1,0 +1,133 @@
+# What GPT Image painted for the Kun: the prompts of the four paintings that are in use, each of them the first take. The
+# outlines in `guides` were drawn by hand.
+
+# Each of them was told in its own words.
+[shared]
+
+# The Kun as one looks down on it in the sea. The other three were painted after it.
+[whole]
+by = "gpt"
+size = "auto"
+transparent = true
+shows = ["guides/whole.svg"]
+prompt = '''
+Use case: sketch-to-render. A single isolated, original full-body mythic creature painting with TRUE TRANSPARENT
+BACKGROUND, landscape format. Image 1 is my rough hand drawing for the POSE and main silhouettes only. Replace the
+crude vector art completely with the finished, astonishingly refined naturalistic creature painting for an oblique
+Chinese shanshui fantasy world map. Preserve the distinct, graceful curved pose and direction of the sketch. Subject:
+北冥之鲲, the immense and ancient primeval fish Kun of Zhuangzi's Northern Ocean. It feels like a living mountain ridge,
+not an ordinary whale. Dark, solemn, restrained Chinese mythology, sophisticated atmospheric realism of an AAA Chinese
+dark fantasy game. Beautiful at small scale; impossibly fine gongbi brushwork up close.
+
+View DOWN FROM ABOVE at 42 degrees, oblique three-quarter dorsal view, seeing both face and back, broad immense blunt
+head in the lower left swimming toward lower left and viewer, high muscular arched back receding into distance,
+narrowing into a gracefully curved tail stock rising to the upper right with a huge two-lobed swept forked tail, a
+long sweeping near pectoral fin spread like a wing down to the right, far fin foreshortened behind the head. Gravity,
+volume, flowing natural anatomy. NOT side-on. Tiny deep-set intelligent old golden eye under a weathered heavy brow,
+closed powerful long mouth with no smile or teeth, ridged ivory pleats along the chin. A pair of very long fine
+tapering silver barbels streaming back naturally in the current. Natural asymmetry. A few swept layered fins along the
+back like a distant ridge in moonlight. Exquisite translucent frayed edges and fine fin rays like ink-wash brush tips.
+No rigid decoration.
+
+Materials and lighting: Cool moonlight from the UPPER LEFT raking across slightly wet, blue-black pelagic skin. Large
+calm quiet masses of rich deep ink-blue slate, deep desaturated peacock green midtones; silvery glacial blue and pale
+bone highlights sculpting brow, top ridge and fin tips. Keep vaulted head and shoulders legible in the moonlight.
+Areas of subtle irregular overlapping ancient carp scales integrated with skin, occasional barnacle-like weathering,
+tiny natural scars. Only the faintest thread-thin veins of muted antique gold and silver in the skin, in graceful
+broken patterns like ancient Chinese curling clouds which follow gill and fins, not armor. Rich atmospheric, sharp
+form, clean fine painterly material variation, exquisite purposeful detail without noise. A real living ancient wild
+god.
+
+Cutout only: entire creature from snout and whisker tips to both tail tips fits comfortably inside frame with clear
+margin all sides. Nothing else. No decorative base, no ground, no water, no splashes, no clouds, no particles, no
+surroundings, no shadow on background, no glow outline. No riders, buildings, islands, scenery, horns, limbs, dragon
+head, jewelry, armor or text. Avoid bright candy colors, neon or excessive gold, cartoon, vector lines, plastic
+statues, uniform noise, speckled textures, outlines, or graphic design.
+'''
+
+# Its trunk and its head, without anything that moves by itself.
+[side]
+by = "gpt"
+size = "auto"
+transparent = true
+shows = ["guides/side.svg", "whole"]
+prompt = '''
+Use case: sketch-to-render. Create a new transparent texture element for a 3D mythological creature rig. It is one
+component of an original illustration. ULTRAWIDE landscape canvas. Image 1 is my silhouette guide, its exact geometry
+dictates what paint must cover. Image 2 is the identity and material reference ONLY. Paint the SKIN OF THE TRUNK AND
+HEAD ONLY of this same magnificent Northern Sea Kun. Copy the outer contour and the straight truncated right end of my
+first guide. No need to preserve the graphic strokes, redraw all in mature realistic Gongbi detail as for an AAA
+mythological Chinese game. True pure LEFT SIDE ORTHOGRAPHIC ELEVATION profile, straight horizontal, no foreshortening.
+Show the complete arched brow, intelligent small amber eye, powerful closed mouth and softly pleated ivory ridges of
+the left jaw, majestic massive shoulder and long smooth tapering fish trunk stretched out straight, ending in a small
+FLAT VERTICAL RIGHT EDGE at the tail joint as in the first guide. Fins, whiskers and flukes are separate parts on
+another texture sheet, so they MUST all be absent here. Smooth uninterrupted contour of the guide on top, sides and
+bottom, no sticking out appendages of any kind. NO PECTORAL FIN, NO DORSAL FIN, NO TAIL FAN, NO flying ribbons, NO
+whiskers. Think a texture for a bare whale torso with all limbs omitted, exactly as drawn.
+
+Ancient god of a cold Chinese ocean. Sublime obsidian-blue hide, subtle blue jade, pale glacial highlights, undulating
+sweeping alabaster striae, graceful natural ancient Chinese curling motifs as very fine seams of pale antique gold
+beneath the skin, broken lines along cheek and length of body, a few windswept layered scales of an immense black carp
+on upper back blending into a cetacean, light scratches, no artificial embellishments. Sculpted planes, dignified eye
+clearly legible as a small luminous amber under a strong worn silvery eyebrow. Closed mouth, no teeth or smile. Clear
+underbelly as lighter periwinkle grey pleats. Raking silvery cold light from above. No noisy textures or busy surface.
+High tonal clarity. Do not crop snout or tail base. Use entire width and leave a narrow transparent margin. No
+scenery, no text, no water or splashes, no cast shadow, no particles, no aura or rim stroke. One isolated, single
+straight, finless volume, fully transparent outside it.
+'''
+
+# What the side view shows only edge-on. Of the `side` the painter saw the first 1380 columns.
+[crown]
+by = "gpt"
+size = "auto"
+transparent = true
+shows = ["guides/crown.svg", "side"]
+prompt = '''
+Use case: sketch-to-render. Local texture for a 3D Chinese mythological Kun in an atmospheric game. Draw just one new
+patch of the TOP OF ITS HEAD AND UPPER BACK. True straight DOWN orthographic view from DIRECTLY ABOVE the skull of
+this great cetacean fish, centered. My first image is the exact hand template for this patch of skin from ABOVE: the
+blunt round end of the nose at the LEFT looking left, spine is straight horizontal down the middle and the RIGHT edge
+cut straight and square exactly as in my first guide. Follow the guide as a texture footprint, free yourself from all
+crude graphic style. The second image shows the head from THE SIDE and is only a material and identity reference. Do
+not copy the side view! Show the top of the skull only, symmetrical V-shaped ridges. No eyes, no lower jaw and no
+mouth can be seen because the view is straight downward.
+
+A living whale as vast, old and weathered as a sacred mountain. Grave, exquisite Chinese court painting detail and
+lifelike blue-black pelagic skin. The forehead carries a set of natural low swept sculptural ridges with an ancient
+mountain-like calm to them. A gorgeous subtle flowing pattern of a few broken thread-fine organic veins of old pale
+gold and silver like Chinese 祥云 clouds worked naturally into the hide, sweeping back from the forehead of this dark
+god of the ocean. Back transitions into patches of great irregular overlapped black carp scales sweeping right, a few
+beautifully worn edges touched with cold luminous pale blue silver. The crown has the most detail. Very refined hand
+painted brush work, sculpted planes and dramatic chiaroscuro: slate-black, midnight blue, ink, glacial silver on
+ridges, tiny gold accents, a soft cool light from above. Controlled surface contrast, no bright blown out reflections.
+Surface richly textured in select places only. No repetitive pattern or excessive fine noise. No straight shiny line
+in the middle, the graphite sketch is only a guide for the direction of the surface brushwork. Nothing sticking out,
+no horns, buildings, fins, no flippers, no tail or other additions. No armor, metal plates, jewelry, ornaments,
+lettering, water or background. One centered horizontal texture patch on genuine transparency.
+'''
+
+# What moves by itself, each part apart from the others.
+[fins]
+by = "gpt"
+size = "auto"
+transparent = true
+shows = ["guides/fins.svg", "whole"]
+prompt = '''
+Use case: sketch-to-render. A landscape game texture atlas on transparent background. Reference 1 is my exact
+hand-drawn SHAPE AND SPACING guide. Reference 2 is the creature whose FIN MATERIALS alone you will use. Draw only the
+three individual, disconnected, floating fin parts in the first guide. The natural fins belong to an enormous
+life-sized ancient Chinese Kun, from an exquisite, mature dark Chinese fantasy. Keep each of my THREE silhouettes in
+its exact place and orientation, as realistic richly hand-painted FIN PARTS on a transparent sheet. No fish body at
+all. Exquisite silver translucent fin-ray strands, fine glassy wet glacial silver edges, indigo slate shadows, natural
+pleated ridges and subtle wear on the fin edges as if flowing underwater, restrained sinuous antique gold threads here
+and there following ridges. Soft cool light from above. An age-old immense sea god's fins. Detailed material on each
+part, completely replace the flat colors, no vector look or graphic outlines.
+
+Top left: one single long elegant flowing asymmetrical wing-shaped pectoral fin, with the small dark root at the left
+edge, streaming to the right to its pointed torn trailing tips. Top right: ONE separate, huge V shaped sweeping
+two-lobed forked tail fan, both extended full tips pointing UPWARDS, short narrow dark pointed stalk base at BOTTOM.
+Bottom across full width: one long, low dorsal crest with four uneven sweeping sharp brush-tip peaks following one
+another, all facing RIGHT. Keep the gaps between all three pieces empty, leaving ample clear air around all parts.
+They must not touch or overlap. No creature, no head, no torso, no other fins, no other objects or scene, no splashes,
+no particles, no glows, no text. Real transparency outside the three fins.
+'''

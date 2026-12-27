@@ -2,10 +2,11 @@
 
     uv run --env-file ../../../.env kit/paint.py WONDER PAINTING [TAKES]
 
-EVERY TAKE COSTS MONEY. `<wonder>/paintings.toml` says for each painting who paints it, which pictures the painter is
-shown and what it is told. The takes go to .daoyuan/world-map/<wonder>/takes, and one that is there is never painted
-again. **No painter paints the same picture twice, so the one that is chosen is an original**: copy it to
-`originals/<wonder>/<painting>.webp`, where the other programs and later paintings find it, and commit it with them.
+EVERY TAKE COSTS MONEY. WONDER is a folder of programs, such as `dragon` or `kun/body`. Its `paintings.toml` says for
+each painting who paints it, which originals or outlines (`guides/<name>.svg`) the painter is shown, what it is told,
+and whether the ground is to stay transparent. The takes go to .daoyuan/world-map/<wonder>/takes, and one that is there
+is never painted again. **No painter paints the same picture twice, so the one that is chosen is an original**: copy it
+to `originals/<wonder>/<painting>.webp`, where the other programs and later paintings find it, and commit it with them.
 
 The addresses and keys of the two services come from the environment (see .env.example) and are never shown.
 """
@@ -13,6 +14,7 @@ The addresses and keys of the two services come from the environment (see .env.e
 import base64
 import json
 import os
+import subprocess
 import sys
 import time
 import tomllib
@@ -55,6 +57,14 @@ def fetched(address: str, waits: tuple[int, ...] = (4, 8, 16, 32)) -> bytes:
         return fetched(address, waits[1:])
 
 
+def png(wonder: str, name: str) -> bytes:
+    """What a painter is shown, for none of them takes anything else."""
+    if name.endswith(".svg"):
+        command = ["pnpm", "exec", "tsx", "kit/draw.ts", f"{wonder}/{name}"]
+        return subprocess.run(command, cwd=TOOLING, stdout=subprocess.PIPE, check=True).stdout
+    return cv2.imencode(".png", read(original(f"{wonder}/{name}.webp")))[1].tobytes()
+
+
 def by_gpt(painting: dict, prompt: str, shown: list[bytes]) -> bytes:
     """GPT Image. Good at designs. It shifts what it should keep and leaves grain, so nothing of it goes into the
     map."""
@@ -66,6 +76,7 @@ def by_gpt(painting: dict, prompt: str, shown: list[bytes]) -> bytes:
         "size": painting["size"],
         "quality": "high",
         "output_format": "png",
+        "background": "transparent" if painting.get("transparent") else "auto",
     }
     if shown:
         border = uuid.uuid4().hex
@@ -119,7 +130,7 @@ def paint(painting: dict, prompt: str, shown: list[bytes], out: Path) -> bool:
     begun = time.time()
     try:
         picture = {"gpt": by_gpt, "nano-banana": by_nano_banana}[painting["by"]](painting, prompt, shown)
-        painted = cv2.imdecode(np.frombuffer(picture, np.uint8), cv2.IMREAD_COLOR)
+        painted = cv2.imdecode(np.frombuffer(picture, np.uint8), cv2.IMREAD_UNCHANGED)
         keep(painted, out)
     except (urllib.error.URLError, TimeoutError, KeyError, ValueError) as error:
         told = repr(error)
@@ -140,9 +151,7 @@ if __name__ == "__main__":
     painting = listed[name]
     # What several paintings are told stands under [shared] once.
     prompt = prose(painting["prompt"].format(**listed["shared"]))
-    # The painters take no WebP.
-    shows = [read(original(f"{wonder}/{picture}.webp")) for picture in painting["shows"]]
-    shown = [cv2.imencode(".png", picture)[1].tobytes() for picture in shows]
+    shown = [png(wonder, picture) for picture in painting["shows"]]
     folder = MADE / wonder / "takes"
     folder.mkdir(parents=True, exist_ok=True)
     outs = [folder / f"{name}-{take + 1}.webp" for take in range(takes)]

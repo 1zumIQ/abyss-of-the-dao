@@ -12,6 +12,12 @@ export const KUN = {
   ]),
 } as const;
 
+/** Where each part of its skin lies on its sheet, in pixels: its left and upper edge, its width and its height. The trunk is unrolled from the nose to the tail, and from the back over the flank to the belly. */
+export const KUN_SHEET = {
+  width: 2048, height: 1536,
+  trunk: [16, 16, 2016, 560], flukes: [1072, 616, 752, 552], fin: [16, 632, 916, 488], crest: [16, 1200, 1520, 304],
+} as const;
+
 /** The ground on which the films of its sea lie: where it leaps out of that, and where it dives into it. */
 export const SEAS = {
   breach: [960, 3187.7, 3760, 5212.3],

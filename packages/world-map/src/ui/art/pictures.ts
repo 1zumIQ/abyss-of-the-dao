@@ -3,7 +3,7 @@ import { LANDS, STANDS_ON } from './deer';
 import { DRAGON, FIRES, sheetOf } from './dragon';
 import { FILMS, type FilmId } from './films';
 import type { Keeping, Picture } from './index';
-import { KUN } from './kun';
+import { KUN, KUN_SHEET } from './kun';
 
 /** What the wonders show and wake with, loaded apart from the painting. */
 const files = import.meta.glob<string>('./wonders/*.{avif,webp}', { eager: true, import: 'default', query: '?url&no-inline' });
@@ -20,7 +20,7 @@ export const DRAGON_PICTURES = {
 } as const;
 
 /** At rest only the small sheet is needed. Red holds the shadow in the deep and green the few glints that reach the surface. */
-export const KUN_PICTURES = { deep: across('kun-deep', 'exact', 768, wideOf(KUN.body)), body: { ...pictureOf('kun', 'exact'), width: 2048 } } as const satisfies Readonly<Record<string, Picture>>;
+export const KUN_PICTURES = { deep: across('kun-deep', 'exact', 768, wideOf(KUN.body)), body: { ...pictureOf('kun', 'exact'), width: KUN_SHEET.width } } as const satisfies Readonly<Record<string, Picture>>;
 
 /**
  * What the beast under 东极青木域 rises with: the land whose coast has broken and whose lake has run dry, the one it sleeps on but without it, both over all of `LANDS`, and the beast as it stands. `times` says in

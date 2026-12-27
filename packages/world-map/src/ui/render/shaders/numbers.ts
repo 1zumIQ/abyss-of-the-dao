@@ -8,7 +8,7 @@ export const inMaps = (at: string, map: number) => `vec2f(${at}.x, (${at}.y + ${
 
 /** Numbers of the map, written as the shaders want them. */
 export const float = (value: number) => (Number.isInteger(value) ? `${value}.` : String(value));
-const vector = (...values: readonly number[]) => `vec${values.length}f(${values.map(float).join(', ')})`;
+export const vector = (...values: readonly number[]) => `vec${values.length}f(${values.map(float).join(', ')})`;
 /** Declares a table of numbers as constants with the names it has, in capitals. */
 export const constants = (table: Readonly<Record<string, number>>) => Object.entries(table).map(([name, value]) => `const ${name.toUpperCase()} = ${float(value)};`).join(' ');
 

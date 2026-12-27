@@ -1,11 +1,10 @@
 import { SHEETS } from '../../art/films';
-import { SEAS, WATER_EDGE, WATER_GROUND, WATER_REACH } from '../../art/kun';
-import { KUN_PICTURES } from '../../art/pictures';
+import { KUN_SHEET, SEAS, WATER_EDGE, WATER_GROUND, WATER_REACH } from '../../art/kun';
 import { SITES } from '../../art/sites';
 import { BREACH, GRAVITY, SHOULDER, SOUND, SPINE, WESTWARD } from '../../life/kun';
 import { KUN_PARTS } from '../contract';
 import { readsOf } from './films';
-import { constants, float, GEOGRAPHY } from './numbers';
+import { constants, float, GEOGRAPHY, vector } from './numbers';
 
 /** Where the open sea is. The small stacks off the capes count as land. */
 const COAST = `
@@ -91,8 +90,9 @@ struct Between {
   @location(5) surface: vec2f,
 }
 ${SHAPE}
-const ATLAS = vec2f(${float(KUN_PICTURES.body.width)}, 1536.);
-const SIDE = vec4f(16., 16., 2016., 560.);
+/** The size of the sheet with its skin, and where each part lies on that: its corner and its size. */
+const ATLAS = ${vector(KUN_SHEET.width, KUN_SHEET.height)};
+const TRUNK_SKIN = ${vector(...KUN_SHEET.trunk)}; const FIN_SKIN = ${vector(...KUN_SHEET.fin)}; const FLUKES_SKIN = ${vector(...KUN_SHEET.flukes)}; const CREST_SKIN = ${vector(...KUN_SHEET.crest)};
 fn joint(at: f32) -> vec4f {
   let t = clamp(at, 0., 1.) * LINKS;
   let i = min(i32(t), ${SPINE - 2});
@@ -113,14 +113,14 @@ fn joint(at: f32) -> vec4f {
     normal = normalize(vec3f((radius(at - .003) - radius(at + .003)) / .006, cos(a), sin(a) / .92));
     let latitude = abs(v * 2. - 1.);
     let cap = .095 * smoothstep(.39, .56, at) * (1. - smoothstep(.0, .26, latitude));
-    uv = vec2f(SIDE.x + SIDE.z * at, SIDE.y + SIDE.w * (latitude + cap));
+    uv = TRUNK_SKIN.xy + TRUNK_SKIN.zw * vec2f(at, latitude + cap);
   } else if (abs(part) == NEAR_FIN) {
     // The near and far pectorals beat at the shoulder. The tips yield to the air after the leading edge.
     at = ${float(SHOULDER / (SPINE - 1))};
     offset = wing(part, corner, t, its.turns);
     let fold = finFold(corner);
     normal = normalize(vec3f(-.16 - fold * .51, .37 + .24 * draped + .115 * roll - .71 * fold, part * (.48 + v)));
-    uv = vec2f(16., 632.) + corner * vec2f(916., 488.);
+    uv = FIN_SKIN.xy + corner * FIN_SKIN.zw;
   } else if (part == FLUKES || part >= LOWER_RAY) {
     // The flukes twist about the last joint, the two leaves lagging their narrow root.
     let tip = select(vec2f(.048, .14), vec2f(.965, .08), part == UPPER_RAY);
@@ -135,13 +135,13 @@ fn joint(at: f32) -> vec4f {
       offset += vec3f(u * (.186 + .039 * way), curl * sin(bend), curl * cos(bend));
     }
     normal = normalize(vec3f(-leaf.high * 3. + .13, cos(bend) - leaf.across * 1.65, .32 + sin(bend) * .5));
-    uv = vec2f(1072., 616.) + corner * vec2f(752., 552.);
+    uv = FLUKES_SKIN.xy + corner * FLUKES_SKIN.zw;
   } else if (part == CREST) {
     at = .254 + u * .615;
     let height = (.814 - v) * .166;
     offset = vec3f(0., radius(at) + height, height * (.068 + .13 * draped));
     normal = normalize(vec3f(-.31, .45 + .21 * draped + height * 3., .82));
-    uv = vec2f(16., 1200.) + corner * vec2f(1520., 304.);
+    uv = CREST_SKIN.xy + corner * CREST_SKIN.zw;
   } else {
     // Two silver barbels. Their roots follow the lower lip and their ends trail behind the travelling head.
     at = .027 + .493 * u;
@@ -192,7 +192,7 @@ fn wetSkin(in: Between, ink: vec4f) -> vec3f {
   let n = normalize(in.normal);
   let v = vec3f(n.xy, abs(n.z));
   let uv = in.uv;
-  var along = (uv.x * ATLAS.x - SIDE.x) / SIDE.z;
+  var along = (uv.x * ATLAS.x - TRUNK_SKIN.x) / TRUNK_SKIN.z;
   if (in.part == FLUKES) { along = .87 + .42 * (1. - in.local.y); }
   if (in.part == CREST) { along = .25 + .61 * in.local.x; }
   if (abs(in.part) == NEAR_FIN) { along = .32 + .34 * in.local.x; }
@@ -376,7 +376,7 @@ fn bloom(q: vec2f) -> f32 { return exp(-dot(q, q)); }
   let hint = deep.g * (.041 + .17 * glimmer + .086 * sense);
   var gaze = vec3f(0.);
   if (sense > .0) {
-    let scale = max(.34, abs(its.area.z) / (${float(KUN_PICTURES.body.width)} * frame.ratio));
+    let scale = max(.34, abs(its.area.z) / (${float(KUN_SHEET.width)} * frame.ratio));
     let d = (uv - vec2f(.2773, .4918) + vec2f(0., .024 * rises)) * abs(its.area.zw) / (frame.ratio * scale);
     let eye = vec2f(d.x, d.y + .21 * d.x) + air.rg * vec2f(2.5, 2.);
     let lid = eye / vec2f(21., 1.1 + 7.3 * sense);

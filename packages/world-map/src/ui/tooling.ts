@@ -5,7 +5,7 @@ export { CITY, CITY_SHEET } from './art/city';
 export { EYES, FILMED, LANDS, SCENES, STANDS_ON, SWELLS } from './art/deer';
 export { DRAGON, FIRES } from './art/dragon';
 export { FILMS, FRAMES_A_SECOND, SHEETS } from './art/films';
-export { KUN, WATER_EDGE, WATER_GROUND, WATER_REACH } from './art/kun';
+export { KUN, KUN_SHEET, WATER_EDGE, WATER_GROUND, WATER_REACH } from './art/kun';
 export { CHANGED_MOTION, MOTION } from './art/motion';
 export { FINEST_LEVEL, ORIGIN, SCROLL, TILE_OVERLAP, TILE_PIXELS, TILE_UNITS, WHOLE_LEVEL } from './art/scroll';
 export { VEIN_PASSES, VEINS } from './art/veins';
