@@ -106,6 +106,12 @@
   border-radius: calc(var(--segment-control-height) / 2);
 }
 
+/* Keep line breaks stable on selection and scroll the whole hit area into view. */
+.c-segmented--wrap > .c-segmented__item {
+  font-weight: 600;
+  scroll-margin-block: var(--segmented-padding);
+}
+
 @container (max-width: 20rem) {
   .c-segmented--wrap > .c-segmented__item {
     gap: var(--space-1);

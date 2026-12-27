@@ -784,11 +784,16 @@ test('the phone review workspace opens from the shell dock and stays within the 
   await expect(drawer.getByRole('textbox', { name: reasonName, exact: true })).toHaveValue('Mobile review draft');
 });
 
-for (const [locale, fontSize] of [['zh', 24], ['en', 32]] as const) {
-  test(`the focused review decision fits at 320px with enlarged ${locale} text`, async ({ page }) => {
+for (const { locale, width, fontSize } of [
+  { locale: 'zh', width: 320, fontSize: 24 },
+  { locale: 'en', width: 320, fontSize: 32 },
+  { locale: 'en', width: 390, fontSize: 32 },
+  { locale: 'en', width: 412, fontSize: 24 },
+] as const) {
+  test(`the focused review decision fits at ${width}px with enlarged ${locale} text`, async ({ page }) => {
     const copy = catalog(reviewClientMessages, locale);
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await open(page, 320, `/review-submission?locale=${locale}`);
+    await open(page, width, `/review-submission?locale=${locale}`);
     await page.evaluate((size) => { document.documentElement.style.fontSize = `${size}px`; }, fontSize);
     await workspaceTrigger(page, locale).click();
     const tabs = page.getByRole('tablist', { name: copy('reviewdecisionform.reviewDecision') });
