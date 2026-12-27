@@ -94,6 +94,23 @@ describe('foldConfigurationGraph', () => {
 describe('focusConfigurationGraph', () => {
   const graph = heavyConfigurationGraph();
 
+  it('draws dependencies on built-ins at the core boundary, keeping external DLC and excluding absent offers', () => {
+    const builtinNodeIds = new Set([ids.jingjie, 'package:dlc:daoyuan.absent']);
+    const focus = focusConfigurationGraph(graph, ids.core, 1, { builtinNodeIds });
+    expect(focus.representativeByNodeId.get(ids.jingjie)).toBe(ids.core);
+    expect(focus.representativeByNodeId.has('package:dlc:daoyuan.absent')).toBe(false);
+    expect(focus.nodes.some(node => node.id === ids.jingjie)).toBe(false);
+    expect(focus.edges.some(edge => edge.sourceId === edge.targetId)).toBe(false);
+    const external = focus.representativeByNodeId.get(ids.zongmen);
+    expect(focus.edges).toContainEqual(expect.objectContaining({ sourceId: external, targetId: ids.core }));
+  });
+
+  it('keeps a built-in visible when the focused neighbourhood does not reach its core', () => {
+    const focus = focusConfigurationGraph(graph, ids.zongmen, 1, { builtinNodeIds: new Set([ids.jingjie]) });
+    expect(focus.representativeByNodeId.get(ids.jingjie)).toBe(ids.jingjie);
+    expect(focus.nodes.some(node => node.id === ids.jingjie)).toBe(true);
+  });
+
   it('follows requirements and dependents in their own direction', () => {
     const depthOne = configurationNeighbourhood(graph, ids.qingyun, 1);
     const one = new Set(depthOne.nodes.map(({ nodeId }) => nodeId));

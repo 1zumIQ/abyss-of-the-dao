@@ -9,6 +9,7 @@ import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 import {
   ChevronRight,
+  ChevronsDown,
   Gift,
   Layers,
   Layers3,
@@ -54,11 +55,11 @@ import {
 } from './configuration-text';
 import {
   CONFIGURATION_MAP_PADDING,
-  configurationMapNodeSize,
   configurationMapPhoneGeometry,
   layoutConfigurationMap,
   type ConfigurationMapEdgeRoute,
 } from './configuration-map-layout';
+import { ConfigurationCoreFrame, useCorePage, type ConfigurationCoreContents } from './ConfigurationCoreFrame';
 import styles from './configuration.module.css';
 
 /** Each item type's icon, on its map card and the inspector's tile. */
@@ -74,7 +75,7 @@ const FIT_PADDING = 12;
 /** On a phone the fit never shrinks cards: the map pans instead. */
 const PHONE_MIN_FIT_SCALE = 1;
 /** Room above a phone map that is taller than the screen, for the focus chip. */
-const PHONE_TOP_CLEARANCE = 52;
+const FOCUS_TOP_CLEARANCE = 52;
 /** The board's left edge for a phone overview's first column. */
 const PHONE_LEFT_INSET = 8;
 
@@ -123,6 +124,9 @@ function missingTargetType(
 
 interface ConfigurationMapProps {
   overview: ConfigurationOverviewV1;
+  contents: ConfigurationCoreContents | null;
+  builtinCount: number;
+  builtinAttention: 'action' | 'changed' | null;
   labelOf(nodeId: string): string;
   isCore(nodeId: string): boolean;
   selectedId: string | null;
@@ -175,14 +179,12 @@ function Minimap({
   nodes,
   viewport,
   canvas,
-  nodeSize,
   onCenter,
 }: Readonly<{
   layout: ReturnType<typeof layoutConfigurationMap>;
   nodes: readonly ConfigurationOverviewNodeV1[];
   viewport: Viewport;
   canvas: Readonly<{ width: number; height: number }>;
-  nodeSize: Readonly<{ width: number; height: number }>;
   onCenter(x: number, y: number): void;
 }>) {
   const t = useTranslations(configurationWorkbenchMessages);
@@ -215,10 +217,10 @@ function Minimap({
           return (
             <rect
               data-tone={tone(node)}
-              height={nodeSize.height * scale}
+              height={position.height * scale}
               key={node.id}
               rx={2}
-              width={nodeSize.width * scale}
+              width={position.width * scale}
               x={position.x * scale}
               y={position.y * scale}
             />
@@ -299,6 +301,9 @@ function Legend({ onClose }: Readonly<{ onClose(): void }>) {
  */
 export function ConfigurationMap({
   overview,
+  builtinCount,
+  builtinAttention,
+  contents,
   labelOf,
   isCore,
   selectedId,
@@ -316,13 +321,6 @@ export function ConfigurationMap({
   const graphT = useTranslations(localPreviewGraphMessages);
   // A focus anchors on its item: what conflicts with it sits directly under it, as the boards draw the focus.
   const anchorId = focus ? selectedId : null;
-  const layout = useMemo(() => layoutConfigurationMap(
-    overview.nodes,
-    overview.edges,
-    variant === 'phone' ? configurationMapPhoneGeometry : undefined,
-    { anchorId },
-  ), [anchorId, overview, variant]);
-  const nodeSize = variant === 'phone' ? configurationMapPhoneGeometry : configurationMapNodeSize;
   const canvasRef = useRef<HTMLDivElement | null>(null);
   // The part of the canvas a fit uses: on a phone, what the dock, tab bar or a half-height sheet leaves clear.
   const fitAreaRef = useRef<HTMLDivElement | null>(null);
@@ -336,6 +334,21 @@ export function ConfigurationMap({
     onLegendOpenChange?.(open);
   }, [onLegendOpenChange]);
   const phone = variant === 'phone';
+  const compact = phone && canvasSize.height < 280;
+  const topInset = compact ? 0 : FOCUS_TOP_CLEARANCE;
+  const bottomInset = phone ? 0 : 56;
+  const page = useCorePage(contents, phone, canvasSize.height - topInset - bottomInset - FIT_PADDING * 2);
+  const frameWidth = page?.width;
+  const frameHeight = page?.height;
+  const layout = useMemo(() => layoutConfigurationMap(
+    overview.nodes,
+    overview.edges,
+    phone ? configurationMapPhoneGeometry : undefined,
+    {
+      anchorId,
+      expanded: anchorId && frameWidth && frameHeight ? { id: anchorId, width: frameWidth, height: frameHeight } : undefined,
+    },
+  ), [anchorId, frameHeight, frameWidth, overview, phone]);
   const userMoved = useRef(false);
   const drag = useRef<{ pointerId: number; x: number; y: number } | null>(null);
 
@@ -350,6 +363,20 @@ export function ConfigurationMap({
       setViewport({ x: 0, y: 0, scale: 1 });
       return;
     }
+    // Keep the frame legible even on a large graph. Leave some of its incoming lines in view on the left.
+    const frame = frameHeight && selectedId ? layout.nodes.get(selectedId) : undefined;
+    if (frame) {
+      const room = Math.max(0, height - topInset - bottomInset);
+      const scale = Math.max(MIN_SCALE, Math.min(1, (width - FIT_PADDING * 2) / frame.width, (room - 12) / frame.height));
+      const spare = width - frame.width * scale;
+      const left = Math.min(spare - FIT_PADDING, spare / 2 + (frame.x + frame.width / 2 - layout.width / 2) * scale);
+      setViewport({
+        x: Math.max(FIT_PADDING, left) - frame.x * scale,
+        y: top + topInset + room / 2 - (frame.y + frame.height / 2) * scale,
+        scale,
+      });
+      return;
+    }
     const scale = Math.min(1, Math.max(phone ? PHONE_MIN_FIT_SCALE : MIN_SCALE, Math.min(
       (width - FIT_PADDING * 2) / layout.width,
       (height - FIT_PADDING * 2) / layout.height,
@@ -358,8 +385,8 @@ export function ConfigurationMap({
     const centred = phone && focused && selectedId !== null ? layout.nodes.get(selectedId) : undefined;
     if (centred) {
       setViewport({
-        x: width / 2 - (centred.x + nodeSize.width / 2),
-        y: top + height / 2 - (centred.y + nodeSize.height / 2),
+        x: width / 2 - (centred.x + centred.width / 2),
+        y: top + height / 2 - (centred.y + centred.height / 2),
         scale: 1,
       });
       return;
@@ -369,10 +396,10 @@ export function ConfigurationMap({
     const y = (height - layout.height * scale) / 2;
     setViewport({
       x: phone && x < FIT_PADDING ? PHONE_LEFT_INSET - CONFIGURATION_MAP_PADDING : x,
-      y: top + (phone && y < FIT_PADDING ? PHONE_TOP_CLEARANCE : Math.max(FIT_PADDING / 2, y)),
+      y: top + (phone && y < FIT_PADDING ? FOCUS_TOP_CLEARANCE : Math.max(FIT_PADDING / 2, y)),
       scale,
     });
-  }, [focused, layout, nodeSize, phone, selectedId]);
+  }, [bottomInset, focused, frameHeight, layout, phone, selectedId, topInset]);
 
   // New structure fits again; so does a resize until the user moves the view. Status changes keep the view.
   const structureKey = useMemo(() => (
@@ -385,7 +412,7 @@ export function ConfigurationMap({
   useLayoutEffect(() => {
     userMoved.current = false;
     latestFit.current();
-  }, [structureKey]);
+  }, [structureKey, frameWidth, frameHeight, compact]);
   // The phone's Fit view, from the shell's float slot.
   const fitRequested = useRef(fitRequest);
   useEffect(() => {
@@ -397,11 +424,12 @@ export function ConfigurationMap({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => {
-      setCanvasSize({ width: canvas.clientWidth, height: canvas.clientHeight });
+    const measure = () => {
+      setCanvasSize({ width: canvas.clientWidth, height: fitAreaRef.current?.clientHeight ?? canvas.clientHeight });
       if (!userMoved.current) latestFit.current();
-    });
-    setCanvasSize({ width: canvas.clientWidth, height: canvas.clientHeight });
+    };
+    const observer = new ResizeObserver(measure);
+    measure();
     observer.observe(canvas);
     if (fitAreaRef.current) observer.observe(fitAreaRef.current);
     return () => observer.disconnect();
@@ -477,7 +505,7 @@ export function ConfigurationMap({
   const renderNode = (node: ConfigurationOverviewNodeV1) => {
     const position = layout.nodes.get(node.id);
     if (!position) return null;
-    const style = { left: position.x, top: position.y, width: nodeSize.width, height: nodeSize.height };
+    const style = { left: position.x, top: position.y, width: position.width, height: position.height };
     const selected = selectedId === node.id;
     const common = {
       'aria-pressed': selected,
@@ -544,10 +572,24 @@ export function ConfigurationMap({
     );
     const version = configurationItemVersion(node.node);
     const removing = configurationItemRemoving(node.node, node.status);
+    if (selected && contents && page) {
+      return (
+        <div className={styles.coreSlot} key={node.id} style={style}>
+          <ConfigurationCoreFrame contents={contents} labelOf={labelOf} name={name} page={page} version={version} />
+        </div>
+      );
+    }
+    const builtin = node.type === 'core' && builtinCount > 0;
+    const summary = builtin ? [
+      status,
+      t('core.builtins', { count: builtinCount }),
+      builtinAttention && t(`status.${builtinAttention}`),
+    ].filter(Boolean).join(' · ') : status;
     return (
       <button
         {...common}
-        aria-label={t('node.label', { name, type: configurationTypeText(node.type, t), status })}
+        aria-expanded={builtin ? false : undefined}
+        aria-label={t('node.label', { name, type: configurationTypeText(node.type, t), status: summary })}
         data-change={node.node.change}
         data-kind="item"
         data-status={node.status}
@@ -557,9 +599,13 @@ export function ConfigurationMap({
           <span aria-hidden="true" className={styles.dot} data-tone={removing ? 'inactive' : node.status} />
           <TypeIcon aria-hidden="true" className={styles.card__icon} />
           <span className={styles.card__name}>{name}</span>
-          {node.type === 'dlc' || node.type === 'mod' || node.type === 'core'
-            ? <span className={styles.tag}>{configurationTypeText(node.type, t)}</span>
-            : null}
+          {builtin ? (
+            <span className={styles.coreBadge} data-tone={builtinAttention ?? undefined}>
+              {builtinAttention === 'action' ? '!' : builtinAttention === 'changed' ? '•' : null}
+              {phone ? `${t('type.dlc')} · ${builtinCount}` : t('core.builtins', { count: builtinCount })}
+              <ChevronsDown aria-hidden="true" />
+            </span>
+          ) : <span className={styles.tag}>{configurationTypeText(node.type, t)}</span>}
         </span>
         <span className={styles.card__status}>
           {version ? <code>{version}</code> : null}
@@ -656,7 +702,7 @@ export function ConfigurationMap({
         )}
         {phone ? <div aria-hidden="true" className={styles.fitArea} ref={fitAreaRef} /> : null}
         {/* A phone's legend opens where the chip sits, so the chip gives way while it is open. */}
-        {focus && !(phone && legendOpen) ? (
+        {focus && !(phone && (legendOpen || (compact && contents))) ? (
           <div className={styles.focusChip} role="status">
             <span>
               <b title={focus.name}>{focus.name}</b>
@@ -673,7 +719,6 @@ export function ConfigurationMap({
           <Minimap
             canvas={canvasSize}
             layout={layout}
-            nodeSize={nodeSize}
             nodes={overview.nodes}
             onCenter={(x, y) => {
               userMoved.current = true;

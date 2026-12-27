@@ -31,7 +31,7 @@ interface ConfigurationPhoneProps {
   onOpenBrowse(): void;
   /** The folded overview map, or a focused neighbourhood. */
   map: ReactNode;
-  item: Readonly<{ title: string; details: ReactNode; identity?: ConfigurationPhoneItemIdentity }> | null;
+  item: Readonly<{ title: string; expandedCore: boolean; details: ReactNode; identity?: ConfigurationPhoneItemIdentity }> | null;
   category: ReactNode;
   browse: ReactNode;
   /** Results under the shell's search field, which replaces the top bar while searching. */
@@ -52,7 +52,7 @@ interface ConfigurationPhoneProps {
 }
 
 /** An item's identity in its sheet's head: the type's tile, its type tag, then its version and who made it. */
-export type ConfigurationPhoneItemIdentity = Readonly<{ icon: ReactNode; tag: string | null; meta: ReactNode }>;
+export type ConfigurationPhoneItemIdentity = Readonly<{ key: string; icon: ReactNode; tag: string | null; meta: ReactNode }>;
 
 function SheetHead({
   title,
@@ -117,13 +117,14 @@ export function ConfigurationPhone({
   const t = useTranslations(configurationWorkbenchMessages);
   // An item's sheet rests at half height; pulling it up shows the entries.
   const [raised, setRaised] = useState<{ item: string; up: boolean } | null>(null);
-  const itemRaised = sheet === 'item' && item !== null && raised?.item === item.title && raised.up;
+  const itemKey = item?.identity?.key ?? item?.title;
+  const itemRaised = sheet === 'item' && raised !== null && raised.item === itemKey && raised.up;
   const grip = useRef<{ pointerId: number; y: number } | null>(null);
   const dragged = useRef(false);
   const half = sheet === 'item' && !itemRaised;
 
   const raise = (up: boolean) => {
-    if (item) setRaised({ item: item.title, up });
+    if (itemKey) setRaised({ item: itemKey, up });
   };
   const onGripDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
     grip.current = { pointerId: event.pointerId, y: event.clientY };
@@ -160,7 +161,7 @@ export function ConfigurationPhone({
           onClose={onCloseSheet}
           title={item.title}
         />
-        <div className={styles.phoneSheet__body} data-detail="item">{item.details}</div>
+        <div className={styles.phoneSheet__body} data-detail="item" key={itemKey}>{item.details}</div>
       </>
     );
   } else if (sheet === 'category') {
@@ -228,7 +229,7 @@ export function ConfigurationPhone({
   }, [open]);
 
   return (
-    <div className={styles.phone} data-searching={searching || undefined} data-sheet={open ? sheet : undefined}>
+    <div className={styles.phone} data-core={item?.expandedCore || undefined} data-searching={searching || undefined} data-sheet={open ? sheet : undefined}>
       {!searching && poolNotice}
       {hasCard && !searching ? (
         <div className={styles.phone__find}>
@@ -275,6 +276,7 @@ export function ConfigurationPhone({
         <DrawerContent
           aria-describedby={undefined}
           className={styles.phoneSheet}
+          data-core={item?.expandedCore || undefined}
           data-size={half ? 'half' : 'full'}
           // The map, dock and tab bar stay usable under a sheet: a press outside it does not close it.
           onInteractOutside={(event) => event.preventDefault()}

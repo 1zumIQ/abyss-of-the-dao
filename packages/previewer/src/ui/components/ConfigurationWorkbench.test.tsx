@@ -3,7 +3,7 @@
 import { diagnosticsMessages } from '@daoyuan/ui/messages';
 import { injectionId } from '@daoyuan/content/workshop-identity';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { act, cleanup as cleanupRender, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
@@ -697,60 +697,105 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
         };
       }
 
+      const coreContents = () => within(map()).getByRole('group', { name: t('core.contents', { name: CORE }) });
+
       async function renderCore(detail: Detail = coreDetail()) {
         const applySwitchAction = vi.fn(async () => true);
         const restoreReplacementTargets = vi.fn(async () => true);
-        await act(async () => {
-          renderWorkbench({
-            applySwitchAction,
-            restoreReplacementTargets,
-            loadNodeDetail: async () => detail,
-            initialSelectedNodeId: ids.core,
-          });
+        const { props, rerender } = renderWorkbench({
+          applySwitchAction,
+          restoreReplacementTargets,
+          loadNodeDetail: async () => detail,
+          initialSelectedNodeId: ids.core,
         });
         const panel = screen.getByRole('tabpanel');
         return {
           applySwitchAction,
           restoreReplacementTargets,
           panel,
-          groups: within(panel).getByRole('list', { name: t('entryGroup.heading', { count: detail.entryGroups.length }) }),
-          entries: within(panel).getByRole('list', { name: t('inspector.entries', { count: detail.entries.length }) }),
+          entries: await within(panel).findByRole('list', { name: t('inspector.entries', { count: detail.entries.length }) }),
+          refresh: (next: Detail) => rerender(<ConfigurationWorkbench {...props} revision={2} loadNodeDetail={async () => next} />),
         };
       }
 
-      it('lists an Entry Group with its enabled, total and unavailable counts, and no group switch of its own', async () => {
-        const { groups, panel } = await renderCore();
-        const row = within(groups).getByRole('listitem');
-        expect(row).toHaveTextContent('玄天');
-        expect(row).toHaveTextContent(`${t('entryGroup.enabled', { enabled: 1, total: 10 })} · ${t('entryGroup.unavailable', { count: 1 })}`);
-        expect(within(row).queryByRole('switch')).not.toBeInTheDocument();
-        // The core is the card itself: its runtime switch never toggles it whole.
+      function selectXuantian() {
+        fireEvent.click(within(coreContents()).getByRole('button', { name: /玄天/u }));
+      }
+
+      it('shows group counts on the map and reserves the batch actions for the selected group', async () => {
+        const { panel } = await renderCore();
+        const card = within(coreContents()).getByRole('button', { name: /玄天/u });
+        expect(card).toHaveTextContent(t('entryGroup.enabled', { enabled: 1, total: 10 }));
+        expect(within(panel).queryByRole('button', { name: t('entryGroup.enableAll') })).not.toBeInTheDocument();
         expect(within(panel).getByRole('switch', { name: graphT('value_toggle', { value1: graphT('node.core') }) })).toBeDisabled();
+        fireEvent.click(card);
+        expect(within(panel).getByText(new RegExp(literal(t('entryGroup.unavailable', { count: 1 })), 'u'))).toBeVisible();
+        expect(within(panel).queryByRole('switch', { name: graphT('value_toggle', { value1: graphT('node.core') }) })).not.toBeInTheDocument();
+      });
+
+      it('keeps built-ins usable and retries the groups in place after a failed core read', async () => {
+        let unavailable = true;
+        renderWorkbench({
+          bundles: [{ packageId: injectionId, displayName: null, installed: false, entries: [] }],
+          initialSelectedNodeId: ids.core,
+          loadNodeDetail: async () => {
+            if (unavailable) throw new Error('Fixture detail unavailable');
+            return coreDetail();
+          },
+        });
+        const frame = within(coreContents());
+        const retry = await frame.findByRole('button', { name: t('core.retryGroups') });
+        expect(frame.getByRole('button', { name: startsWith(graphT('injection.name')) })).toBeEnabled();
+        unavailable = false;
+        fireEvent.click(retry);
+        fireEvent.click(await frame.findByRole('button', { name: t('entryGroup.kindPlural') }));
+        expect(frame.getByRole('button', { name: /玄天/u })).toBeEnabled();
+      });
+
+      it('installs a built-in offer with no independent graph node directly from the core', async () => {
+        const { props } = renderWorkbench({
+          bundles: [{ packageId: injectionId, displayName: null, installed: false, entries: [] }],
+          loadNodeDetail: async () => coreDetail(),
+        });
+        const name = graphT('injection.name');
+        fireEvent.click(within(map()).getByRole('button', { name: startsWith(`${CORE},`) }));
+        const frame = await within(map()).findByRole('group', { name: t('core.contents', { name: CORE }) });
+        fireEvent.click(within(frame).getByRole('button', { name: new RegExp(literal(name), 'u') }));
+        const panel = within(screen.getByRole('tabpanel'));
+        await act(async () => {
+          fireEvent.click(panel.getByRole('switch', { name: t('bundle.install', { name }) }));
+        });
+        expect(props.setPackageIntent).toHaveBeenCalledExactlyOnceWith(injectionId, { operation: 'add-unlocked' });
       });
 
       it.each([
         ['entryGroup.enableAll', 'enable-all'],
         ['entryGroup.disableAll', 'disable-all'],
       ] as const)('runs %s as one batch of ordinary switch edits', async (label, action) => {
-        const { applySwitchAction, groups } = await renderCore();
+        const { applySwitchAction, panel } = await renderCore();
+        selectXuantian();
         await act(async () => {
-          fireEvent.click(within(groups).getByRole('button', { name: t(label) }));
+          fireEvent.click(within(panel).getByRole('button', { name: t(label) }));
         });
         expect(applySwitchAction).toHaveBeenCalledWith({ kind: 'apply-entry-group', groupId: 'daoyuan.realm.xuantian', action });
       });
 
-      it('restores group defaults only once a member differs from its effective default', async () => {
-        const { groups } = await renderCore();
-        expect(within(groups).getByRole('button', { name: t('entryGroup.restoreDefaults') })).toBeDisabled();
-        cleanupRender();
-        const changed = await renderCore(coreDetail({
-          entryGroups: [{ ...coreDetail().entryGroups[0]!, enabledCount: 10, canEnableAll: false, canRestoreDefaults: true }],
-        }));
-        expect(within(changed.groups).getByRole('button', { name: t('entryGroup.enableAll') })).toBeDisabled();
-        await act(async () => {
-          fireEvent.click(within(changed.groups).getByRole('button', { name: t('entryGroup.restoreDefaults') }));
+      it('keeps the selected group across a revision and refreshes its counts and available actions', async () => {
+        const initial = coreDetail();
+        const { panel, refresh, applySwitchAction } = await renderCore(initial);
+        selectXuantian();
+        expect(within(panel).getByRole('button', { name: t('entryGroup.restoreDefaults') })).toBeDisabled();
+        refresh({
+          ...initial,
+          entries: initial.entries.map(entry => entry.editable ? { ...entry, enabled: { ...entry.enabled, next: true } } : entry),
+          entryGroups: [{ ...initial.entryGroups[0]!, enabledCount: 9, canEnableAll: false, canRestoreDefaults: true }],
         });
-        expect(changed.applySwitchAction).toHaveBeenCalledWith({
+        expect(await within(coreContents()).findByText(t('entryGroup.enabled', { enabled: 9, total: 10 }))).toBeVisible();
+        expect(within(panel).getByRole('button', { name: t('entryGroup.enableAll') })).toBeDisabled();
+        await act(async () => {
+          fireEvent.click(within(panel).getByRole('button', { name: t('entryGroup.restoreDefaults') }));
+        });
+        expect(applySwitchAction).toHaveBeenCalledWith({
           kind: 'apply-entry-group',
           groupId: 'daoyuan.realm.xuantian',
           action: 'restore-defaults',
@@ -758,8 +803,9 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
       });
 
       it('shows a group’s members with their own switches, one member edited at a time', async () => {
-        const { applySwitchAction, groups, entries, panel } = await renderCore();
-        fireEvent.click(within(groups).getByRole('button', { name: t('entryGroup.showMembers') }));
+        const { applySwitchAction, panel } = await renderCore();
+        selectXuantian();
+        const entries = within(panel).getByRole('list', { name: t('inspector.entries', { count: 10 }) });
         expect(within(panel).getByText(t('list.range', { start: 1, end: 6, total: 10 }))).toBeInTheDocument();
         expect(within(entries).queryByText('角色池 1')).not.toBeInTheDocument();
         await act(async () => {
@@ -771,8 +817,31 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
           entryId: RESOURCES[0],
           enabled: true,
         });
-        fireEvent.click(within(groups).getByRole('button', { name: t('entryGroup.showAllEntries') }));
+        fireEvent.click(within(coreContents()).getByRole('button', { name: t('core.details', { name: CORE }) }));
         expect(within(panel).getByText(t('list.range', { start: 1, end: 6, total: 11 }))).toBeInTheDocument();
+      });
+
+      it('starts at the first member when switching to another group on the map', async () => {
+        const initial = coreDetail();
+        const group = initial.entryGroups[0]!;
+        const { panel } = await renderCore({
+          ...initial,
+          entryGroups: [group, {
+            ...group,
+            id: 'daoyuan.resources',
+            displayName: '资源',
+            memberEntryIds: RESOURCES,
+            enabledCount: 0,
+            totalCount: RESOURCES.length,
+            canDisableAll: false,
+          }],
+        });
+        selectXuantian();
+        fireEvent.click(within(panel).getByRole('button', { name: t('inspector.nextPage') }));
+        expect(within(panel).queryByText('玄天资源 1')).not.toBeInTheDocument();
+        fireEvent.click(within(coreContents()).getByRole('button', { name: /资源/u }));
+        expect(within(panel).getByText('玄天资源 1')).toBeVisible();
+        expect(within(panel).queryByText('玄天总控')).not.toBeInTheDocument();
       });
 
       it('opens a merged Worldbook body as a line diff against its published original, with templates as text', async () => {

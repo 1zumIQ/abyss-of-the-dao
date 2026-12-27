@@ -116,7 +116,7 @@ export type ConfigurationOverviewEdgeV1 = Readonly<{
 export type ConfigurationOverviewV1 = Readonly<{
   nodes: readonly ConfigurationOverviewNodeV1[];
   edges: readonly ConfigurationOverviewEdgeV1[];
-  /** The overview node that stands for each graph node: its own id when drawn, else its group's. */
+  /** Each graph node's visible representative: itself, a group or its enclosing core. */
   representativeByNodeId: ReadonlyMap<string, string>;
   /** Graph items the overview stands for. */
   itemCount: number;
@@ -128,6 +128,8 @@ export type ConfigurationOverviewV1 = Readonly<{
 export type ConfigurationFocusDepthV1 = 1 | 2 | 'all';
 
 export type ConfigurationOverviewOptionsV1 = Readonly<{
+  /** Installed built-ins are drawn inside their core when it is in view. */
+  builtinNodeIds?: ReadonlySet<string>;
   /** Items always drawn, such as the focused item. */
   pinnedNodeIds?: Iterable<string>;
   /** Graphs this small are drawn whole. */
@@ -331,6 +333,10 @@ export function foldConfigurationGraph(
   const minimumFoldedNodes = options.minimumFoldedNodes ?? DEFAULT_MINIMUM_FOLDED_NODES;
   const hubMinimumDependents = options.hubMinimumDependents ?? DEFAULT_HUB_MINIMUM_DEPENDENTS;
   const pinned = new Set(options.pinnedNodeIds ?? []);
+  const { builtinNodeIds } = options;
+  const core = builtinNodeIds?.size ? graph.nodes.find(node => node.kind === 'core') : undefined;
+  // Keep built-ins out of mixed stacks of external DLC. They still participate in relation and status calculations.
+  if (core && builtinNodeIds) for (const id of builtinNodeIds) pinned.add(id);
   const index = configurationGraphIndex(graph);
   const unresolved = unresolvedByDeclarer(graph);
   const statuses = new Map(graph.nodes.map((node) => [node.nodeId, statusOf(node, unresolved)] as const));
@@ -549,9 +555,27 @@ export function foldConfigurationGraph(
     });
   }
 
+  // Only the drawing uses the frame as the endpoint. A group's title, a missing requirement and the inspector
+  // still identify the actual package. Edges wholly inside the frame need no line across its children.
+  let drawnNodes = nodes;
+  let drawnEdges = edges;
+  if (core && builtinNodeIds) {
+    for (const id of builtinNodeIds) {
+      if (index.nodesById.has(id)) representativeByNodeId.set(id, core.nodeId);
+    }
+    const endpoint = (id: string) => representativeByNodeId.get(id) ?? id;
+    drawnNodes = nodes.filter(node => endpoint(node.id) === node.id);
+    drawnEdges = edges.flatMap(edge => {
+      const sourceId = endpoint(edge.sourceId);
+      const targetId = endpoint(edge.targetId);
+      return sourceId === targetId ? [] : [{ ...edge, sourceId, targetId }];
+    });
+    // A conflict with a child can share the same path as a dependency on the core. Paint it on top.
+    drawnEdges.sort((a, b) => Number(a.kind === 'conflict') - Number(b.kind === 'conflict'));
+  }
   return {
-    nodes,
-    edges,
+    nodes: drawnNodes,
+    edges: drawnEdges,
     representativeByNodeId,
     itemCount: sortedNodes.length,
     actionCount: [...statuses.values()].filter((status) => status === 'action').length,
@@ -567,13 +591,19 @@ export function configurationNeighbourhood(
   graph: ConfigurationGraphInput,
   nodeId: string,
   depth: ConfigurationFocusDepthV1,
+  builtinNodeIds?: ReadonlySet<string>,
 ): ConfigurationGraphInput {
   const index = configurationGraphIndex(graph);
   if (!index.nodesById.has(nodeId)) return { nodes: [], edges: [], unresolvedRelations: [] };
   const limit = depth === 'all' ? Number.POSITIVE_INFINITY : depth;
-  const included = new Set<string>([nodeId]);
+  // The expanded core and the built-ins it contains share one depth. Absent offers have no graph node.
+  const roots = [nodeId];
+  if (builtinNodeIds && index.nodesById.get(nodeId)?.kind === 'core') {
+    for (const id of builtinNodeIds) if (index.nodesById.has(id)) roots.push(id);
+  }
+  const included = new Set(roots);
   const walk = (neighbours: ConfigurationGraphIndexV1['requirementsOf']) => {
-    let frontier = [nodeId];
+    let frontier = roots;
     for (let step = 0; step < limit && frontier.length > 0; step += 1) {
       const next: string[] = [];
       for (const id of frontier) {
@@ -588,7 +618,9 @@ export function configurationNeighbourhood(
   };
   walk(index.requirementsOf);
   walk(index.dependentsOf);
-  for (const conflict of index.conflictsOf.get(nodeId) ?? []) included.add(conflict);
+  for (const root of roots) {
+    for (const conflict of index.conflictsOf.get(root) ?? []) included.add(conflict);
+  }
   return {
     nodes: graph.nodes.filter(({ nodeId: id }) => included.has(id)),
     edges: graph.edges.filter(({ sourceNodeId, targetNodeId }) => included.has(sourceNodeId) && included.has(targetNodeId)),
@@ -603,7 +635,7 @@ export function focusConfigurationGraph(
   depth: ConfigurationFocusDepthV1,
   options: Omit<ConfigurationOverviewOptionsV1, 'pinnedNodeIds'> = {},
 ): ConfigurationOverviewV1 {
-  return foldConfigurationGraph(configurationNeighbourhood(graph, nodeId, depth), {
+  return foldConfigurationGraph(configurationNeighbourhood(graph, nodeId, depth, options.builtinNodeIds), {
     ...options,
     pinnedNodeIds: [nodeId],
   });

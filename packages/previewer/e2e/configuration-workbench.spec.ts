@@ -14,7 +14,7 @@ import {
   type Box,
 } from '@daoyuan/config/testing/browser-geometry';
 import { workshopDymodPackageDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
-import { translate, type LocalizedMessages, type MessageParameters } from '@daoyuan/i18n/core';
+import { translate, type Locale, type LocalizedMessages, type MessageParameters } from '@daoyuan/i18n/core';
 import { uiMessages } from '@daoyuan/ui/messages';
 
 import { configurationWorkbenchMessages } from '../src/ui/configuration-messages';
@@ -35,8 +35,8 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await fixture?.close(); });
 
-function catalog<Key extends string>(messages: LocalizedMessages<Key>) {
-  return (key: Key, parameters?: MessageParameters) => translate(messages, 'en', key, parameters);
+function catalog<Key extends string>(messages: LocalizedMessages<Key>, locale: Locale = 'en') {
+  return (key: Key, parameters?: MessageParameters) => translate(messages, locale, key, parameters);
 }
 const workbench = catalog(configurationWorkbenchMessages);
 const graph = catalog(localPreviewGraphMessages);
@@ -280,6 +280,25 @@ test('the inspector tabs move with the arrow keys and carry each tab’s own con
     .getByRole('button', { name: workbench('list.close', { title: group }) }).click();
   await expect(inspector.getByRole('button', { name: workbench('inspector.openList') })).toBeVisible();
   await shot(page, 'group-1600');
+});
+
+test('the expanded core stays inside the desktop map and collapses back to one card', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${fixture.origin}/?builtins=1`);
+  const name = graph('node.core');
+  const core = node(page, name);
+  await expect(core).toHaveAttribute('aria-expanded', 'false');
+  await core.click();
+  const frame = map(page).getByRole('group', { name: workbench('core.contents', { name }) });
+  await frame.getByRole('button', { name: /聚宝乾坤/u }).click();
+  await expect(page.getByRole('switch', { name: workbench('bundle.install', { name: '聚宝乾坤' }) })).toBeChecked();
+  await settleAnimations(page);
+  await expectContained(frame, map(page));
+  await expectNoPageOverflow(page);
+  await shot(page, 'desktop-core-builtins');
+  await frame.getByRole('button', { name: workbench('core.collapse', { name }) }).click();
+  await expect(frame).toBeHidden();
+  await expect(core).toHaveAttribute('aria-expanded', 'false');
 });
 
 test('a text-patched Core entry shows its outcome, its packages and its changes as a line diff', async ({ page }) => {
@@ -580,6 +599,83 @@ test.describe('phone', () => {
       await setTheme(page, theme);
       await shot(page, `phone-overview-${theme}`);
     }
+  });
+
+  async function openCore(page: Page, locale: Locale = 'en') {
+    const t = catalog(configurationWorkbenchMessages, locale);
+    const name = catalog(localPreviewGraphMessages, locale)('node.core');
+    await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=tavern&step=loaded&builtins=1${locale === 'zh' ? '&zh=1' : ''}`);
+    await setTheme(page, 'light');
+    const canvas = page.getByRole('group', { name: t('map.label') });
+    if (locale === 'zh') await shot(page, 'phone-core-folded-zh');
+    await canvas.getByRole('button', { name: startingWith(name) }).tap();
+    const frame = canvas.getByRole('group', { name: t('core.contents', { name }) });
+    await expect(frame.getByRole('button', { name: t('bundle.title') })).toBeVisible();
+    await settleAnimations(page);
+    return frame;
+  }
+
+  test('the expanded core keeps its built-in DLC cards in reach above the dock', async ({ page }) => {
+    const frame = await openCore(page);
+    await expectContained(frame, map(page));
+    expectAbove(await bounds(frame), await bounds(dock(page)));
+    expect(await covered(frame)).toBeNull();
+    await expectNoPageOverflow(page);
+    await shot(page, 'phone-core-builtins-en');
+    if (shots) {
+      const localized = await openCore(page, 'zh');
+      await shot(page, 'phone-core-builtins-zh');
+      await localized.getByRole('button', { name: catalog(configurationWorkbenchMessages, 'zh')('entryGroup.kindPlural') }).tap();
+      await shot(page, 'phone-core-groups-zh');
+      await localized.getByRole('button', { name: /^玄天界/u }).tap();
+      await shot(page, 'phone-core-group-members-zh');
+    }
+  });
+
+  for (const [title, installed] of [['聚宝乾坤', true], ['桃花灼灼', false]] as const) {
+    test(`closing the ${title} built-in DLC sheet returns to the expanded core`, async ({ page }) => {
+      if (!installed) await page.setViewportSize({ width: 375, height: 667 });
+      const frame = await openCore(page);
+      const card = frame.getByRole('button', { name: new RegExp(title, 'u') });
+      await card.tap();
+      const sheet = sheetFor(page, title);
+      await expect(sheet.getByRole('switch', { name: workbench('bundle.install', { name: title }) }))
+        .toBeChecked({ checked: installed });
+      await settleAnimations(page);
+      const visibleFrame = map(page, true).getByRole('group', { name: workbench('core.contents', { name: graph('node.core') }), includeHidden: true });
+      expectAbove(await bounds(visibleFrame), await bounds(sheet));
+      await shot(page, `phone-core-dlc-${installed ? 'installed' : 'available'}`);
+      // A sibling remains tappable while the sheet is open.
+      const sibling = installed ? '桃花灼灼' : '聚宝乾坤';
+      await visibleFrame.getByRole('button', { name: new RegExp(sibling, 'u'), includeHidden: true }).tap();
+      await expect(sheetFor(page, sibling)).toBeVisible();
+      await visibleFrame.getByRole('button', { name: new RegExp(title, 'u'), includeHidden: true }).tap();
+      await sheet.getByRole('button', { name: workbench('phone.closeSheet', { title }) }).tap();
+      await expect(sheet).toBeHidden();
+      await settleAnimations(page);
+      await expect(card).toBeInViewport({ ratio: 1 });
+      expect(await covered(card)).toBeNull();
+    });
+  }
+
+  test('paging through the expanded core opens just the chosen entry group in its sheet', async ({ page }) => {
+    const frame = await openCore(page);
+    await frame.getByRole('button', { name: workbench('entryGroup.kindPlural') }).tap();
+    await expect(frame.getByRole('button', { name: /基础世界书/u })).toBeVisible();
+    await shot(page, 'phone-core-groups');
+    const next = frame.getByRole('button', { name: workbench('inspector.nextPage') });
+    const title = '道渊小手机';
+    const last = frame.getByRole('button', { name: new RegExp(title, 'u') });
+    await expect(last).toBeHidden();
+    do {
+      await next.tap();
+      await settleAnimations(page);
+    } while (!await last.isVisible() && await next.isEnabled());
+    await last.tap();
+    const sheet = sheetFor(page, title);
+    await expect(sheet.getByRole('switch', { name: graph('value_toggle', { value1: '道渊小手机·总控' }) })).toBeVisible();
+    await expect(sheet.getByText('基础世界书·总控')).toHaveCount(0);
+    await shot(page, 'phone-core-group-members');
   });
 
   test('an item rises at half height, pulls up to its entries, and leaves the map controls clear', async ({ page }) => {
