@@ -2,6 +2,7 @@ import type { Extent } from '@daoyuan/world-map/atlas';
 import { CUTOUTS } from './cutouts';
 import type { Land } from './deer';
 import { CHANGED_MOTION, MOTION } from './motion';
+import { ORIGIN, TILE_OVERLAP, TILE_PIXELS, TILE_UNITS, WHOLE_LEVEL } from './scroll';
 
 /**
  * The painting: one zoom pyramid that holds both realms. Level z has 0.08 * 2^z
@@ -14,23 +15,6 @@ import { CHANGED_MOTION, MOTION } from './motion';
 const painted = import.meta.glob<string>('./tiles/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
 /** The tiles that the beast under 东极青木域 has changed for good. Everything else looks as before. */
 const repainted = import.meta.glob<string>('./changed/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
-
-export const TILE_PIXELS = 1024;
-/** Pixels a tile shows beyond each edge of its square. */
-export const TILE_OVERLAP = 12;
-export const FINEST_LEVEL = 7;
-/** Levels up to this one cover the whole scroll. */
-export const WHOLE_LEVEL = 3;
-/** Width of a level 0 tile in 亿里. */
-export const TILE_UNITS = 12_800;
-export const ORIGIN = { west: -5660, north: 6278 } as const;
-/** The whole scroll. */
-export const SCROLL: Extent = [-5660, -6522, 7140, 12_678];
-
-/** Pixels per 亿里 at a level. */
-export const scaleOf = (level: number) => (TILE_PIXELS / TILE_UNITS) * 2 ** level;
-/** The level that has so many pixels per 亿里, whole or between two. */
-export const levelOf = (scale: number) => Math.log2(scale / scaleOf(0));
 
 /**
  * How a picture lies on the graphics card, where it can in much less memory: `packed` as a painting without anything transparent,

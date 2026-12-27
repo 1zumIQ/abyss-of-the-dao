@@ -6,10 +6,12 @@ from functools import cached_property
 
 import cv2
 import numpy as np
+
 from body import Body, Pose
 from cutouts import EAR, ROOTS, Bend, Cutouts
+from kit.pictures import blur, eased
 from raster import Stage, shadows
-from space import FILM_SCALE, Frame, blur, eased, on, through, turned, under
+from space import FILM_SCALE, Frame, on, through, turned, under
 from surroundings import Surroundings, shifted
 from water import Foam, Lake, on_water
 

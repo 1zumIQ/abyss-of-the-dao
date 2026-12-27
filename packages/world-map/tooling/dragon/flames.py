@@ -1,10 +1,6 @@
-# /// script
-# requires-python = ">=3.12"
-# dependencies = ["numpy==2.5.5", "opencv-python-headless==5.1.0.95", "pillow==13.0.0"]
-# ///
 """Lays the baked fires of the dragon on the sheets from which the map plays them.
 
-    uv run packages/world-map/tooling/dragon/flames.py eye|ridge [FOLDER]
+    uv run dragon/flames.py eye|ridge [FOLDER]
 
 Writes into the package's own art, or into another folder to look at it first.
 
@@ -12,8 +8,7 @@ Frame after frame, row by row from the top: red is the root of how much the fire
 the glow of what burns behind the skull. Below them lies one small cell for each frame that says how far the fire moves
 until the next, to the right in red and up in green. The first frames show how it catches, the others go round. The
 sheet of the eye has one cell more, which says where on the skull of both one sees anything. How the map reads all that
-is in `render/shaders/fires.ts`, and `FILMS` in `art/wonders.ts` says how a sheet is divided: `fire/bake.ts` passes it
-on.
+is in `render/shaders/dragon.ts`, and `FIRES` in `art/dragon.ts` says how a sheet is divided.
 """
 
 import json
@@ -23,20 +18,18 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image
+
+from kit.facts import facts
+from kit.paths import ART, MADE
+from kit.pictures import blur
 from socket_of_skull import PIXELS, SOCKET, where_fire_shows
 
-REPOSITORY = Path(__file__).resolve().parents[4]
-MADE = REPOSITORY / ".daoyuan/world-map/dragon"
-ART = REPOSITORY / "packages/world-map/src/ui/art/wonders"
-SHEETS = {"eye": "dragon-eye.avif", "ridge": "dragon-flames.avif"}
+# The file of each fire, and its name in the map's code.
+SHEETS = {"eye": ("dragon-eye.avif", "eyes"), "ridge": ("dragon-flames.avif", "bones")}
 # So many frames take over from each other where the fire goes round.
 SOFT = {"eye": 10, "ridge": 8}
 # The most that a sheet can say of a glow, and the farthest that it can say the fire moves, as a share of a frame.
 MOST_GLOW, REACH = 2.0, 0.14
-
-
-def blur(picture: np.ndarray, sigma: float) -> np.ndarray:
-    return cv2.GaussianBlur(picture, (0, 0), sigma)
 
 
 def shrunk(picture: np.ndarray, width: int, height: int) -> np.ndarray:
@@ -47,11 +40,11 @@ class Bake:
     """A fire as it was worked out: in each frame and layer how much every pixel glows, how hot it is, how it moves."""
 
     def __init__(self, name: str) -> None:
-        self.shape = json.loads((MADE / f"{name}.json").read_text())
+        self.shape = json.loads((MADE / f"dragon/{name}.json").read_text())
         width, height = self.shape["picture"]
         size = (self.shape["frames"], self.shape["layers"], height, width, 4)
-        self.numbers = np.memmap(MADE / f"{name}.f16", np.float16, "r", shape=size)
-        self.film, self.soft = self.shape["film"], SOFT[name]
+        self.numbers = np.memmap(MADE / f"dragon/{name}.f16", np.float16, "r", shape=size)
+        self.film, self.soft = facts()["dragon"]["fires"][SHEETS[name][1]], SOFT[name]
         self.width, self.height = self.film["frame"]
         assert (self.width, self.height) == (width // 2, height // 2), "A frame is half as large as the picture"
         self.shows = self.seen() if name == "eye" else None
@@ -173,7 +166,7 @@ def sheet_of(bake: Bake) -> np.ndarray:
 
 if __name__ == "__main__":
     name = sys.argv[1]
-    out = (Path(sys.argv[2]) if len(sys.argv) > 2 else ART) / SHEETS[name]
+    out = (Path(sys.argv[2]) if len(sys.argv) > 2 else ART / "wonders") / SHEETS[name][0]
     picture = (np.clip(sheet_of(Bake(name)), 0, 1) * 255 + 0.5).astype(np.uint8)
     Image.fromarray(picture).save(out, quality=60, speed=4, subsampling="4:4:4")
     print(f"{out.name}: {picture.shape[1]} x {picture.shape[0]}, {out.stat().st_size // 1024} KB")

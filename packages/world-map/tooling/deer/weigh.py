@@ -1,6 +1,6 @@
 """Gives the clods that `physics.py` has moved the weight of land. After that.
 
-    uv run packages/world-map/tooling/deer/deer.py weigh
+    uv run deer/weigh.py
 
 In a world as large as this the bodies of a game still behave like pebbles: some are flung about, some hang on the deer,
 and some are knocked aside within a single frame. What does so slides off to the front and falls instead, turning
@@ -11,6 +11,7 @@ import pickle
 from dataclasses import dataclass
 
 import numpy as np
+
 from clods import kept_clods
 from physics import MADE, RATE
 

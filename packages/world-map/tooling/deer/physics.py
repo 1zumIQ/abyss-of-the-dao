@@ -1,6 +1,6 @@
 """Moves the clods by their weight: rigid bodies in Blender, which calculates and renders nothing. After `loosen.py`.
 
-    blender -b --factory-startup --python-exit-code 1 -P packages/world-map/tooling/deer/physics.py
+    blender -b --factory-startup --python-exit-code 1 -P deer/physics.py
 
 `loose.pkl` says how each clod lies until it is let go, and how the deer moves that pushes them. Writes `moved.npz` with
 where each is (`place`) and how it is turned (`turn`: w, x, y, z) in every frame. It ran with Blender 5.2.
@@ -11,7 +11,8 @@ from pathlib import Path
 
 import numpy as np
 
-MADE = Path(__file__).resolve().parents[4] / ".daoyuan/world-map/deer/made"
+# Blender has a Python of its own, which does not know the kit.
+MADE = Path(__file__).resolve().parents[4] / ".daoyuan/world-map/deer"
 # Frames a second.
 RATE = 60
 

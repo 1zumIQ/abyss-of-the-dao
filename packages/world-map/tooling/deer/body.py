@@ -15,10 +15,12 @@ from typing import NamedTuple
 
 import cv2
 import numpy as np
+
 from cutouts import POLL
+from kit.pictures import blur, eased
 from pieces import SURFACES
 from raster import BODY, SHIN, THIGH, Stage
-from space import COS, MADE, SIN, at_depth, blur, eased, on, seen, through, turned
+from space import COS, MADE, SIN, at_depth, on, seen, through, turned
 from tracing import TRACED, sixteenths
 
 BOXES = {name: box for name, (_, box) in SURFACES.items()}

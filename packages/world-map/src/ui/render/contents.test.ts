@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FINEST_LEVEL } from '../art/index';
+import { FINEST_LEVEL } from '../art/scroll';
 import { SITES } from '../art/sites';
 import { contentsOf, eitherOf, fitted, picturesIn, widthFor } from './contents';
 import { lookAt } from './look';

@@ -4,7 +4,9 @@ lighter as it turns. Whatever lies before something else hides it, in whatever o
 import cv2
 import numpy as np
 from numba import njit
-from space import Frame, blur, ground_line_of, seen
+
+from kit.pictures import blur
+from space import Frame, ground_line_of, seen
 
 # What is drawn: loose land, which the ground before it hides, and the deer itself, of which it is settled how much
 # shows.

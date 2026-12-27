@@ -15,7 +15,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { WONDERS } from '../../src/ui/art/wonders';
-import { MADE, onPage } from '../../tooling/browser';
+import { MADE, onPage } from '../../tooling/kit/browser';
 import type { Played, Setting } from './page';
 import { inSafari } from './safari';
 
@@ -43,7 +43,7 @@ const onStage = <Result>(use: (page: Page) => Promise<Result>) => onPage(PAGE, a
   await page.waitForFunction(() => document.title === 'ready');
   await page.evaluate((wanted) => window.stage.open(wanted), setting);
   return use(page);
-}, { width: width + 20, height: height + 20 });
+}, { viewport: { width: width + 20, height: height + 20 } });
 async function picture(page: Page, since: number, file: string) {
   const type = file.endsWith('.png') ? 'image/png' : 'image/jpeg';
   const data = await page.evaluate(([at, kind]) => window.stage.show(at, kind), [since, type] as const);

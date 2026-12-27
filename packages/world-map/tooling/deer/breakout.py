@@ -10,31 +10,19 @@ from functools import cached_property, lru_cache
 
 import cv2
 import numpy as np
+from skimage.graph import MCP_Geometric
+
 from body import Body, Pose, carried, leaning_back
 from clods import kept_clods
 from cutouts import CROWN, ROOTS, Bend, Cutout
 from figure import Figure, waterline
+from kit.pictures import blur, eased
 from loosen import GROUND_OF_LEG
 from motion import Motion, frames_of
 from physics import RATE
 from raster import BODY, LOOSE, NOTHING, SHIN, THIGH, TO_LIGHT, Stage, shadows
 from scenes import OF_LEG, along_leg
-from skimage.graph import MCP_Geometric
-from space import (
-    AWAY,
-    COS,
-    FRAMES_A_SECOND,
-    MADE,
-    SIN,
-    blur,
-    eased,
-    ground_line_of,
-    on,
-    seen,
-    standing_at,
-    turned,
-    under,
-)
+from space import AWAY, COS, FRAMES_A_SECOND, MADE, SIN, ground_line_of, on, seen, standing_at, turned, under
 from surroundings import FOOT, GROUND_BEFORE, MEETS
 from tracing import sixteenths
 from water import Spill, Surf

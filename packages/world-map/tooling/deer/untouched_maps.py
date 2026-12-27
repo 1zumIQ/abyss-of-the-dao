@@ -1,6 +1,6 @@
 """Fits the motion maps of the two wide windows to the untouched land over the deer.
 
-    uv run packages/world-map/tooling/deer/deer.py untouched_maps BASE [FOLDER]
+    uv run deer/untouched_maps.py BASE [FOLDER]
 
 BASE is a folder with `wide-e10.avif` and `wide-e20.avif` **as they would be without the deer**. Whoever makes these two
 anew for another reason runs this over them and then `maps.py`. Its lake is as large as it is painted, the crowns of the
@@ -13,13 +13,15 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from maps import SIDE, STILL, WIDE, save, window_grid
 from PIL import Image
-from space import ART, PAINTINGS, blur, eased
-from tiles import published
+
+from kit.chart import chart
+from kit.paths import ART, original
+from kit.pictures import blur, eased
+from maps import SIDE, STILL, WIDE, save, window_grid
 
 # All places here are map units. What of the land was painted for the deer: west, south, east and north, looked at with
-# so many pixels in one of them; and the ground that `solid.png` covers.
+# so many pixels in one of them; and the ground that `solid` covers.
 PAINTED, FINE = (3799.375, 940.5, 5440.0, 2120.1875), 1.024
 SOLID_WEST, SOLID_EAST, SOLID_NORTH = 3800, 3800 + 2432 / 1.44, 2060
 # The shore of the lake, and where its water leaves it.
@@ -99,8 +101,8 @@ def fitted(picture: np.ndarray, name: str, land: np.ndarray, solid: np.ndarray) 
 
 if __name__ == "__main__":
     base, folder = Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv) > 2 else ART / "motion"
-    land = (published(*PAINTED, FINE) / 255).astype(np.float32)
-    solid = cv2.imread(str(PAINTINGS / "solid.png"), cv2.IMREAD_GRAYSCALE).astype(np.float32) / 255
+    land = (chart(*PAINTED, FINE) / 255).astype(np.float32)
+    solid = cv2.imread(str(original("deer/solid.webp")), cv2.IMREAD_GRAYSCALE).astype(np.float32) / 255
     for name in WIDE:
         picture = np.asarray(Image.open(base / f"{name}.avif").convert("RGB"))
         save(fitted(picture, name, land, solid), folder / f"{name}.avif", quality=74, subsampling="4:4:4")

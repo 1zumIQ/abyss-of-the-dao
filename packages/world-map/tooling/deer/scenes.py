@@ -4,9 +4,11 @@ for the first time that it rises."""
 from typing import Protocol
 
 import numpy as np
+
 from figure import Figure
+from kit.pictures import eased
 from motion import Motion, frames_of
-from space import FRAMES_A_SECOND, eased
+from space import FRAMES_A_SECOND
 from surroundings import MEETS
 from water import Spill, Surf
 

@@ -1,7 +1,7 @@
 """Breaks the ground from which the deer rises for the first time: the forest over its back into clods, and the coast
 over its leg into slabs that will go down into the sea. After `pieces.py`.
 
-    uv run packages/world-map/tooling/deer/deer.py clods
+    uv run deer/clods.py
 
 Every clod has a thickness and carries its own bit of the painting away with it. Writes
 
@@ -16,8 +16,11 @@ from dataclasses import dataclass
 
 import cv2
 import numpy as np
-from raster import triangles_of
 from skimage.segmentation import slic
+
+from kit.chart import chart
+from kit.pictures import blur
+from raster import triangles_of
 from space import (
     ABOVE,
     CANVAS_HEIGHT,
@@ -27,12 +30,10 @@ from space import (
     SHEET_HEIGHT,
     SHEET_WIDTH,
     Frame,
-    blur,
     standing_at,
     through,
 )
 from surroundings import FOOT, Surroundings
-from tiles import published
 
 # As dark as the map is while the deer is awake: blue, green and red.
 DUSK = np.float32([0.955, 0.925, 0.90])
@@ -82,7 +83,7 @@ def kept_clods() -> list[Clod]:
 def land_and_mist() -> tuple[np.ndarray, np.ndarray]:
     """The untouched land as it is under the mist, and the mist, on a sheet."""
     east, south = Frame.WEST + Frame.EASTWARDS, Frame.NORTH - Frame.SOUTHWARDS
-    around = published(Frame.WEST, south, east, Frame.NORTH, 1.41)
+    around = chart(Frame.WEST, south, east, Frame.NORTH, 1.41)
     around = np.uint8(np.clip(around, 0, 255) + 0.5).astype(np.float32)
     frame = Frame(FILM_SCALE)
     finer_x, finer_y = around.shape[1] / frame.width, around.shape[0] / frame.height

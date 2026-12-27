@@ -1,6 +1,6 @@
 """Reads the form of the trunk out of its painting: how far each spot of it stands out towards us. After `pieces.py`.
 
-    uv run packages/world-map/tooling/deer/deer.py relief
+    uv run deer/relief.py
 
 The great forms come from ridges and furrows that were traced by hand with a height for each, the small ones from the
 light of the painting: what is lit stands out. Writes `relief.npy`, in canvas pixels, a number for every fourth of them.
@@ -8,9 +8,11 @@ light of the painting: what is lit stands out. Writes `relief.npy`, in canvas pi
 
 import cv2
 import numpy as np
-from pieces import SURFACES
 from scipy.interpolate import RBFInterpolator
-from space import MADE, blur
+
+from kit.pictures import blur
+from pieces import SURFACES
+from space import MADE
 from tracing import TRACED
 
 STEP = 4

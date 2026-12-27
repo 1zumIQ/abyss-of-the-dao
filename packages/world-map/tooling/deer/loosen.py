@@ -1,6 +1,6 @@
 """Says when each clod of the ground comes loose, how it lies until then, and what pushes it. After `clods.py`.
 
-    uv run packages/world-map/tooling/deer/deer.py loosen
+    uv run deer/loosen.py
 
 The land over its back is lifted from below, leans to both sides of the line of that, and comes loose from the head
 towards the tail. Then the leg breaks through the coast, which goes down into the sea piece by piece. Writes `loose.pkl`
@@ -13,12 +13,13 @@ import pickle
 
 import cv2
 import numpy as np
+
 from body import Body
 from clods import Clod, kept_clods
 from motion import Motion
 from physics import RATE
-from space import AWAY, COS, FRAMES_A_SECOND, MADE, NORTH, UNIT, WEST, on, standing_at, through, track
-from surroundings import FOOT, known
+from space import AWAY, COS, FRAMES_A_SECOND, MADE, NORTH, TOLD, UNIT, WEST, on, standing_at, through, track
+from surroundings import FOOT
 
 # The leg breaks through the coast here, and the slabs around it go down one after the other.
 FOOT_LANDS = (1560, 1345)
@@ -114,7 +115,7 @@ def pushing_trunk(body: Body, ways: list[np.ndarray], stands: np.ndarray, west: 
 def what_pushes() -> list[dict]:
     body = Body()
     motion = Motion(body)
-    count = round(known()["scenes"]["rise"] * RATE) + 1
+    count = round(TOLD["scenes"]["rise"] * RATE) + 1
     poses = [motion.pose("rise", k * FRAMES_A_SECOND / RATE) for k in range(count)]
     heads, legs = [pose.head for pose in poses], [body.leg(pose) for pose in poses]
     # The trunk in three stretches, each a little under the next.
@@ -135,7 +136,7 @@ def what_pushes() -> list[dict]:
 class Ground:
     def __init__(self, clods: list[Clod]) -> None:
         self.clods = clods
-        self.times = np.arange(round(known()["scenes"]["rise"] * RATE) + 1) / RATE
+        self.times = np.arange(round(TOLD["scenes"]["rise"] * RATE) + 1) / RATE
         self.at = np.array([clod.at for clod in clods])
         self.size = np.sqrt([clod.area for clod in clods])
         self.of_coast = np.array([clod.of_coast for clod in clods])
@@ -166,7 +167,7 @@ class Ground:
     def swollen(self, x: float, y: float) -> np.ndarray:
         """How high the map itself lifts the land there, in space."""
         lift = np.zeros(len(self.times))
-        for swell in known()["swells"]["rise"]:
+        for swell in TOLD["swells"]["rise"]:
             high = track(self.times, [(time, value / UNIT) for time, value in swell["high"]])
             east = (np.interp(self.times, *np.array(swell["east"], float).T) - WEST) / UNIT
             wide, deep = (reach / UNIT for reach in swell["reach"])

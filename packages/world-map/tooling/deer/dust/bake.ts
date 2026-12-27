@@ -1,7 +1,7 @@
 /**
  * Lays dust over the frames of a film of the deer.
  *
- *     pnpm exec tsx packages/world-map/tooling/deer/dust/bake.ts rise|lie|wake [SECOND ...]
+ *     pnpm exec tsx deer/dust/bake.ts rise|lie|wake [SECOND ...]
  *
  * After `frames.py` and `dust.py`. Writes `film.mkv` beside those frames, without loss and with how much each pixel covers.
  * With some seconds only those, as bytes into `look.rgba8`, for `look.py`.
@@ -10,11 +10,11 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { MADE, onPage } from '../../browser';
+import { MADE, onGpu } from '../../kit/browser';
 import { FRAMES_A_SECOND, type Plan } from './plan';
 
 const [film, ...seconds] = process.argv.slice(2);
-const folder = path.join(MADE, 'deer/made', film);
+const folder = path.join(MADE, 'deer', film);
 const plan = JSON.parse(readFileSync(path.join(folder, 'dust.json'), 'utf8')) as Plan;
 const [width, height] = plan.size;
 const frames = seconds.map((second) => Math.round(Number(second) * FRAMES_A_SECOND));
@@ -24,15 +24,10 @@ const HIDES = 0.30;
 const hides: number[] = [];
 
 /** Has every finished picture taken, in their order. */
-async function baked(take: (picture: Buffer) => Promise<void> | void) {
-  await onPage('tooling/deer/dust/index.html', async (page) => {
-    await page.exposeFunction('take', (picture: string, hidden: number) => {
-      hides.push(hidden);
-      return take(Buffer.from(picture, 'base64'));
-    });
-    await page.evaluate(async ([clouds, place, only]) => { await (await import(clouds) as typeof import('./clouds')).bake(place, only); }, ['/tooling/deer/dust/clouds.ts', `/@fs${folder}`, frames] as const);
-  });
-}
+const baked = (take: (picture: Buffer) => Promise<void> | void) => onGpu<typeof import('./clouds')>('deer/dust/clouds.ts', 'bake', [`/@fs${folder}`, frames], (picture, hidden) => {
+  hides.push(Number(hidden));
+  return take(picture);
+});
 
 const begun = Date.now();
 if (seconds.length > 0) {

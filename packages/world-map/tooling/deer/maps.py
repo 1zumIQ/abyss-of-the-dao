@@ -1,7 +1,7 @@
 """Maps of how the changed land moves: for the two wide windows of the map over it, and for a closer one over each tree
 of the deer. After `resting.py`.
 
-    uv run packages/world-map/tooling/deer/deer.py maps [FOLDER]
+    uv run deer/maps.py [FOLDER]
 
 **Needed again whenever `art/motion/wide-e10.avif` or `wide-e20.avif` changes**, for what is not new comes from these.
 Writes `motion/*.avif` and `fronts/*.avif` into `art/changed`, or into another folder. A map holds three squares one
@@ -16,11 +16,14 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from body import Body
-from motion import Motion
 from PIL import Image
-from space import ABOVE, ART, MADE, NORTH, SHEET_SCALE, UNIT, WEST, blur, eased, sheet_grid
-from surroundings import known, made_mask
+
+from body import Body
+from kit.paths import ART
+from kit.pictures import blur, disc, eased
+from motion import Motion
+from space import ABOVE, MADE, NORTH, SHEET_SCALE, TOLD, UNIT, WEST, sheet_grid
+from surroundings import made_mask
 from tracing import distances
 from water import lake_when_turned
 
@@ -33,7 +36,7 @@ LEAST_SEA = 60_000
 
 def window_grid(name: str, side: int) -> tuple[np.ndarray, np.ndarray]:
     """East and north of the pixels of a window."""
-    east, north, half = known()["windows"][name]
+    east, north, half = TOLD["windows"][name]
     y, x = np.mgrid[0:side, 0:side].astype(np.float32)
     return east - half + (x + 0.5) / side * 2 * half, north + half - (y + 0.5) / side * 2 * half
 
@@ -47,10 +50,6 @@ def on_window(sheet: np.ndarray, east: np.ndarray, north: np.ndarray) -> np.ndar
     soft = blur(sheet, max(0.3, 0.5 * (east[0, 1] - east[0, 0]) * SHEET_SCALE))
     x, y = (east - WEST) * SHEET_SCALE - 0.5, (NORTH + ABOVE * UNIT - north) * SHEET_SCALE - 0.5
     return cv2.remap(soft, x, y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
-
-
-def disc(size: int) -> np.ndarray:
-    return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
 
 
 def grown(mask: np.ndarray, pixels: int) -> np.ndarray:
@@ -131,7 +130,7 @@ class Sea:
     def __init__(self, land: Land) -> None:
         old = np.full((self.HEIGHT, self.WIDTH), 3.0, np.float32)
         for name in WIDE:
-            east, north, half = known()["windows"][name]
+            east, north, half = TOLD["windows"][name]
             corner = east - half, north + half, 2 * half
             blue = self.on_ground(published_map(name)[:SIDE, :, 2].astype(np.float32), *corner, -1)
             inner = np.pad(np.ones((SIDE - 40, SIDE - 40), np.float32), 20)
@@ -215,7 +214,7 @@ def going_on(name: str, land: Land, wide: dict[str, Layers]) -> Layers:
     flow, air, leaves = np.full((SIDE, SIDE, 3), STILL, np.float32), *np.zeros((2, SIDE, SIDE, 3), np.float32)
     flow[..., 2] = np.where(dark > 0.5, 3, STILL)
     for other, layers in wide.items():
-        middle_east, middle_north, half = known()["windows"][other]
+        middle_east, middle_north, half = TOLD["windows"][other]
         x = (east - (middle_east - half)) / (2 * half) * SIDE - 0.5
         y = ((middle_north + half) - north) / (2 * half) * SIDE - 0.5
         inwards = np.minimum(np.minimum(x, SIDE - 1 - x), np.minimum(y - 14, SIDE - 1 - y))
@@ -231,7 +230,7 @@ def changed(name: str, layers: Layers, land: Land, sea: Sea) -> Layers:
     """What is new laid over a map."""
     flow, air, leaves = layers
     east, north = window_grid(name, SIDE)
-    unit = 2 * known()["windows"][name][2] / SIDE
+    unit = 2 * TOLD["windows"][name][2] / SIDE
     new, deer, wet, eye = (on_window(sheet, east, north) for sheet in (land.new, land.deer, land.sea, land.eye))
     rests = eased(new * 1.6)[..., None]
     flow = flow * (1 - rests) + STILL * rests

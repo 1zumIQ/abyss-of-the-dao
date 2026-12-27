@@ -6,8 +6,10 @@ from functools import cached_property, lru_cache
 
 import cv2
 import numpy as np
+
 from cutouts import RIM, Cutout, Cutouts
-from space import FILM_SCALE, FRAMES_A_SECOND, Frame, blur, eased, on, through, track
+from kit.pictures import blur, eased
+from space import FILM_SCALE, FRAMES_A_SECOND, Frame, on, through, track
 from tracing import TRACED, drawn
 
 FAR_SHORE, NEAR_SHORE, HOLLOW = (np.array(TRACED["eye"][name], float) for name in ("far", "near", "hollow"))

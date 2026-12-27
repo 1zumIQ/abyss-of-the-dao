@@ -1,7 +1,7 @@
 """Finds the numbers that the map's code needs of the sleeping deer, and says whether it still has them. After
 `resting.py`.
 
-    uv run packages/world-map/tooling/deer/deer.py measures
+    uv run deer/measures.py
 
 These are the outline that a reader points at (`WONDERS.deer.changed` in `art/wonders.ts`), and the shores of the three
 waters that are its eye (`EYES` in `art/deer.ts`).
@@ -11,18 +11,15 @@ import json
 
 import cv2
 import numpy as np
+
+from kit.pictures import disc
 from maps import eye_asleep
-from space import ABOVE, CANVAS_HEIGHT, CANVAS_WIDTH, MADE, NORTH, UNIT, WEST
-from surroundings import known
+from space import ABOVE, CANVAS_HEIGHT, CANVAS_WIDTH, MADE, NORTH, TOLD, UNIT, WEST
 from tracing import TRACED
 
 # Pixels in a map unit, for what is measured here.
 FINE = 3
 ANGLES = np.linspace(0, 2 * np.pi, 720, endpoint=False)
-
-
-def disc(size: int) -> np.ndarray:
-    return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
 
 
 def outline() -> list[list[int]]:
@@ -80,6 +77,6 @@ if __name__ == "__main__":
     waters = {"untouched": TRACED["shore"]["untouched"], "changed": asleep, "standing": TRACED["shore"]["standing"]}
     found = {f"eyes.{name}": shore(np.array(points, float)) for name, points in waters.items()}
     found["outline"] = outline()
-    has = {f"eyes.{name}": eye for name, eye in known()["eyes"].items()} | {"outline": known()["outline"]}
+    has = {f"eyes.{name}": eye for name, eye in TOLD["eyes"].items()} | {"outline": TOLD["changed"]["line"]}
     for name, value in found.items():
         print(f"{name}: as the map has it" if alike(value, has[name]) else f"{name} is new: {json.dumps(value)}")

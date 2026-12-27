@@ -1,4 +1,4 @@
-import { FINEST_LEVEL, scaleOf } from '../../art/index';
+import { FINEST_LEVEL, scaleOf } from '../../art/scroll';
 import { MOST_RESTING } from '../contract';
 import { float } from './numbers';
 

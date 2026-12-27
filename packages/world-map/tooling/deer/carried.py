@@ -1,6 +1,6 @@
 """Carries the paint of the lying neck, throat and foreleg back onto the pieces that move there. After `relief.py`.
 
-    uv run packages/world-map/tooling/deer/deer.py carried
+    uv run deer/carried.py
 
 What shows only once the deer lies was painted where it comes to rest (`neck` and `leg` among the paintings). With this
 it arrives there together with its stone, and nothing has to change once all is still. Writes `lying-<part>.png` for the
@@ -10,11 +10,13 @@ very parts that they were made for.
 
 import cv2
 import numpy as np
+
 from body import BOXES, PLATES
 from figure import Figure, waterline
+from kit.paths import original
+from kit.pictures import blur
 from motion import Motion
-from originals import PAINTINGS
-from space import FILM_SCALE, MADE, Frame, blur
+from space import FILM_SCALE, MADE, Frame
 from tracing import TRACED, sixteenths
 
 # The windows of the canvas on which the two were painted: their corner and their side.
@@ -37,7 +39,7 @@ def painted(name: str) -> tuple[np.ndarray, np.ndarray]:
     """One of the two paintings on the table, and where it reaches."""
     x0, y0 = WINDOWS[name]
     side = SIDE * FINE
-    picture = cv2.imread(str(PAINTINGS / f"{name}.png")).astype(np.float32)
+    picture = cv2.imread(str(original(f"deer/{name}.webp"))).astype(np.float32)
     picture = blur(cv2.resize(picture, (side, side), interpolation=cv2.INTER_AREA), 0.55)
     x, y = (X - x0) * FINE - 0.5, (Y - y0) * FINE - 0.5
     inside = (x > 4) & (y > 4) & (x < side - 5) & (y < side - 5)

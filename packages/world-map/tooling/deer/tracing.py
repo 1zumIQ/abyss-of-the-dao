@@ -5,9 +5,12 @@ import tomllib
 
 import cv2
 import numpy as np
-from space import ABOVE, CANVAS_HEIGHT, CANVAS_WIDTH, HERE, SHEET_HEIGHT, SHEET_WIDTH, blur, eased
 
-TRACED = tomllib.loads((HERE / "traced.toml").read_text())
+from kit.paths import TOOLING
+from kit.pictures import blur, eased
+from space import ABOVE, CANVAS_HEIGHT, CANVAS_WIDTH, SHEET_HEIGHT, SHEET_WIDTH
+
+TRACED = tomllib.loads((TOOLING / "deer/traced.toml").read_text())
 
 
 def smooth_line(points, steps: int = 14, closed: bool = False) -> np.ndarray:

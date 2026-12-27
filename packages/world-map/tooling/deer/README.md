@@ -1,11 +1,12 @@
 # The deer
 
 What sleeps under 东极青木域, roughly a deer: its three films, the land that it leaves behind, and all that the map has to
-know of both. What the map does with them stands in the [README of the package](../../README.md#the-beast-under-东极青木域).
-This makes all of it anew, in about eleven minutes on an M-series Mac:
+know of both. What the map does with them stands in the [README of the package](../../README.md#the-beast-under-东极青木域),
+and how the land over it was painted that nobody has disturbed yet in [`untouched`](untouched/README.md). This makes all of
+it anew, in about eleven minutes on an M-series Mac:
 
 ```bash
-packages/world-map/tooling/deer/make.sh
+deer/make.sh
 ```
 
 **It is one body.** The mountain that sleeps there, the beast that stands and all that lies between them are the same
@@ -15,7 +16,6 @@ follows.
 
 | Stage of `make.sh` | Step | What it makes |
 | --- | --- | --- |
-| | `known.ts` | how long the films are and how the ground swells under them, out of the map's own code |
 | `body` | `foreground.py`, `lands.py` | what stands before it and before its dust, and the land with a broken coast and a dry lake |
 | | `pieces.py`, `relief.py` | the painting of the standing deer, taken apart along its crests, and how far each spot stands out |
 | | `carried.py` | the paint of the lying neck and leg, brought back onto the pieces that move there |
@@ -30,15 +30,14 @@ follows.
 | | `measures.py` | whether the map's code still has the right outline and the right eyes |
 | `times` | `times.py` | when every spot of the ground changes in the films, once all three are there |
 
-Without a word `make.sh` runs all stages, and with some of their names only those, in that order. A single step in Python
-is run by `deer.py`, which sees to its packages: `uv run packages/world-map/tooling/deer/deer.py pieces`. Each says at
-its head what it does.
+Without a word `make.sh` runs all stages, and with some of their names only those, in that order. A single step runs by
+itself as well: `uv run deer/pieces.py`. Each says at its head what it does.
 
 `space.py` says where everything lies: on the map, on the canvas on which it was traced, in a film and in space.
 `traced.toml` holds what was traced by hand. The deer itself is in `body.py` (its form), `motion.py` (how it moves),
 `water.py` (its lake, what slops out of that, the surf) and `figure.py` (all of it in one moment). `scenes.py` and
 `breakout.py` put it into its films. They all build on `raster.py`, which draws painted surfaces, `cutouts.py` for its
-head and trees, `surroundings.py` for the ground that hides and lifts it, `tracing.py`, `tiles.py` and `originals.py`.
+head and trees, `surroundings.py` for the ground that hides and lifts it, `tracing.py` and `originals.py`.
 
 ## Changing how it moves
 
@@ -46,13 +45,13 @@ head and trees, `surroundings.py` for the ground that hides and lifts it, `traci
    or with `dust` at the end once that is made:
 
    ```bash
-   uv run packages/world-map/tooling/deer/deer.py look lie 3.0 3.8 16
+   uv run deer/look.py lie 3.0 3.8 16
    ```
 
 2. Then make the film. `pops.py` runs with it and says what appears or vanishes from one frame to the next:
 
    ```bash
-   packages/world-map/tooling/deer/make.sh lie times
+   deer/make.sh lie times
    ```
 
 3. **If it comes to rest elsewhere, its land changes with it**: `make.sh body lie wake land times`. What `measures.py` then
@@ -68,11 +67,11 @@ film, and after five hundred-thousandths of a difference some of them flew somew
 **If `wide-e10` or `wide-e20` in `art/motion` is made anew for another reason**, fit it to the land over the deer first
 (`untouched_maps.py`), and then run `maps.py`.
 
-## The paintings
+## The originals
 
-They lie in `.daoyuan/world-map/deer/paintings`, and **none of them can be made again as they are**.
+`kit/fetch.sh deer` fetches them, and **none of them can be made again as they are**.
 
-| Painting | What it is |
+| Original | What it is |
 | --- | --- |
 | `untouched` | the land before the deer ever rose, on its canvas of 4096 pixels |
 | `standing` | the deer in its land, 200 pixels of the canvas higher |
@@ -86,28 +85,26 @@ They lie in `.daoyuan/world-map/deer/paintings`, and **none of them can be made 
 To have a window painted once more, cut that out anew, because the deer may lie differently by now:
 
 ```bash
-uv run packages/world-map/tooling/deer/deer.py windows head
+uv run deer/windows.py head
 ```
 
 ```bash
-uv run --env-file .env packages/world-map/tooling/paint.py deer head 2
+uv run --env-file ../../../.env kit/paint.py deer head 2
 ```
 
 Neck and leg are shown in the paint in which the deer stands. So run `resting.py bare` before that, and after it
 `carried.py` and `resting.py` once more. The two pieces of the map beside each window are these:
 
 ```bash
-uv run packages/world-map/tooling/ground.py 4180 1330 4560 1620 5 .daoyuan/world-map/deer/paintings/rock.png
+uv run kit/chart.py 4180 1330 4560 1620 5 originals/deer/rock.webp
 ```
 
 ```bash
-uv run packages/world-map/tooling/ground.py 4880 1180 5200 1420 5 .daoyuan/world-map/deer/paintings/tree.png
+uv run kit/chart.py 4880 1180 5200 1420 5 originals/deer/tree.webp
 ```
 
 `standing` was put together out of three takes and the map around them. The design came from GPT Image, but nothing of
 that is in it: the old ground was smoothed, the lines of the rock were drawn by hand, and Nano Banana painted over that.
-The untouched land, with two ridges that hint at antlers and a lake over the eye, was painted on the master of the map's
-painting. That is not in Git, and neither are its programs.
 
 ## What was learnt
 

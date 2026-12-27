@@ -12,20 +12,19 @@ stands has a **ground line**: the y at which the ground under it shows. Depth is
 """
 
 from collections.abc import Callable, Sequence
-from pathlib import Path
 
 import cv2
 import numpy as np
 
-HERE = Path(__file__).resolve().parent
-REPOSITORY = HERE.parents[3]
-UI = HERE.parents[1] / "src/ui"
-ART = UI / "art"
-KEPT = REPOSITORY / ".daoyuan/world-map/deer"
-# The originals, which cannot be painted again, and what these programs make of them on the way.
-PAINTINGS, MADE = KEPT / "paintings", KEPT / "made"
+from kit import paths
+from kit.facts import facts
 
-FRAMES_A_SECOND = 30
+# What the map knows of the deer, and what these programs make on the way.
+TOLD = facts()["deer"]
+MADE = paths.MADE / "deer"
+MADE.mkdir(parents=True, exist_ok=True)
+
+FRAMES_A_SECOND = facts()["framesASecond"]
 
 # ---- The canvas and its sheets
 
@@ -119,15 +118,6 @@ def ground_line_of(place: np.ndarray) -> np.ndarray:
 
 
 # ---- Small helpers
-
-
-def eased(x):
-    t = np.clip(x, 0, 1)
-    return t * t * (3 - 2 * t)
-
-
-def blur(picture: np.ndarray, sigma: float, across: float | None = None) -> np.ndarray:
-    return cv2.GaussianBlur(picture, (0, 0), sigma if across is None else across, sigmaY=sigma)
 
 
 def through(points: Sequence[tuple[float, float]]) -> Callable:

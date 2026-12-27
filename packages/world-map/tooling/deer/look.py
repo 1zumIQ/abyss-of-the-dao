@@ -1,6 +1,6 @@
 """Shows moments of a film on one sheet before that is made, over the land.
 
-    uv run packages/world-map/tooling/deer/deer.py look rise|lie|wake FROM TO COUNT [WEST SOUTH EAST NORTH] [dust]
+    uv run deer/look.py rise|lie|wake FROM TO COUNT [WEST SOUTH EAST NORTH] [dust]
 
 FROM and TO are seconds, and the borders are map units, for a closer look. Without its dust a moment is worked out from
 scratch, and with that it is taken out of what `frames.py` and `dust.py` have made. Writes `look/<film>.jpg`. **Go in
@@ -14,12 +14,15 @@ import sys
 
 import cv2
 import numpy as np
+
 from breakout import Breakout
 from clods import DUSK
 from figure import Figure
+from kit.paths import TOOLING
+from kit.pictures import eased
 from motion import Motion
 from scenes import LiesOrWakes, Scene
-from space import FILM_SCALE, FRAMES_A_SECOND, HERE, KEPT, MADE, Frame, eased
+from space import FILM_SCALE, FRAMES_A_SECOND, MADE, Frame
 
 COLUMNS, CELL = 4, 640
 
@@ -54,7 +57,7 @@ def shown(asked: tuple[str, float, np.ndarray | None]) -> np.ndarray:
 
 
 def with_dust(name: str, times: list[float], frame: Frame) -> np.ndarray:
-    command = ["pnpm", "exec", "tsx", str(HERE / "dust/bake.ts"), name, *(f"{time:.3f}" for time in times)]
+    command = ["pnpm", "exec", "tsx", str(TOOLING / "deer/dust/bake.ts"), name, *(f"{time:.3f}" for time in times)]
     subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
     return np.memmap(MADE / f"{name}/look.rgba8", np.uint8, "r").reshape(-1, *frame.shape, 4)
 
@@ -80,7 +83,7 @@ if __name__ == "__main__":
         cells = pool.map(shown, asked, chunksize=1)
     cells += [np.zeros_like(cells[0])] * (-len(cells) % COLUMNS)
     rows = [np.hstack(cells[i : i + COLUMNS]) for i in range(0, len(cells), COLUMNS)]
-    out = KEPT / f"look/{name}.jpg"
+    out = MADE / f"look/{name}.jpg"
     out.parent.mkdir(parents=True, exist_ok=True)
     cv2.imwrite(str(out), np.vstack(rows), [cv2.IMWRITE_JPEG_QUALITY, 90])
     print(out)

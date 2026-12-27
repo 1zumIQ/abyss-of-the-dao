@@ -1,6 +1,7 @@
 import type { Land } from '../art/deer';
 import { around, overlap, type Window } from '../art/ground';
-import { FINEST_LEVEL, FRONTS, MOTION_WINDOWS, SHEETS, tilesOver, type Picture } from '../art/index';
+import { FRONTS, MOTION_WINDOWS, SHEETS, tilesOver, type Picture } from '../art/index';
+import { FINEST_LEVEL } from '../art/scroll';
 import type { Sized } from '../art/pictures';
 import { clamp } from '../math';
 import { windowOf, type Look } from './look';

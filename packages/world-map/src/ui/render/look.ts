@@ -1,5 +1,5 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
-import { levelOf, scaleOf } from '../art/index';
+import { levelOf, scaleOf } from '../art/scroll';
 import type { Land } from '../art/deer';
 import type { Window } from '../art/ground';
 import type { WonderTimes } from '../life/wonders';

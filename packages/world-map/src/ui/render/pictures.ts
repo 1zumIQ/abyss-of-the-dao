@@ -1,5 +1,6 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
-import { TILE_PIXELS, type Keeping, type Picture } from '../art/index';
+import { type Keeping, type Picture } from '../art/index';
+import { TILE_PIXELS } from '../art/scroll';
 import { smooth } from '../math';
 import { createDecoding } from './decoding';
 import type { Device, Loading, Texture } from './device';

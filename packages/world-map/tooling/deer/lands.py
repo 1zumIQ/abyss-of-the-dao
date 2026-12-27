@@ -1,6 +1,6 @@
 """The land as the deer leaves it, without the deer: its coast is broken and its old lake is dry. After `foreground.py`.
 
-    uv run packages/world-map/tooling/deer/deer.py lands
+    uv run deer/lands.py
 
 Only what is new differs from the untouched land, to the last pixel. Writes on sheets of the canvas
 
@@ -13,10 +13,12 @@ and `film-untouched`, `film-open` and `film-coast` in the frame of the films.
 
 import cv2
 import numpy as np
+
+from kit.chart import chart
+from kit.pictures import blur, eased
 from originals import painting, untouched_sheet
-from space import MADE, SHEET_HEIGHT, SHEET_WIDTH, UNIT, Frame, blur, bytes_of, eased, sheet_grid
+from space import MADE, SHEET_HEIGHT, SHEET_WIDTH, UNIT, Frame, bytes_of, sheet_grid
 from surroundings import made_mask
-from tiles import published
 from tracing import TRACED, zone
 
 # The window of the sheet on which the open bay was painted.
@@ -87,7 +89,7 @@ if __name__ == "__main__":
         return cv2.warpAffine(smaller, place, (width, height), flags=cv2.INTER_LINEAR, borderMode=border)
 
     east, south = Frame.WEST + Frame.EASTWARDS, Frame.NORTH - Frame.SOUTHWARDS
-    around = published(Frame.WEST, south, east, Frame.NORTH, scale) / 255
+    around = chart(Frame.WEST, south, east, Frame.NORTH, scale) / 255
     columns, rows = 2 * x, 2 * y + 400
     rim = np.minimum(
         np.minimum(eased(columns / 24), eased((SHEET_WIDTH - 1 - columns) / 24)),

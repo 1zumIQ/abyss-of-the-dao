@@ -7,8 +7,10 @@ from functools import cached_property
 
 import cv2
 import numpy as np
+
+from kit.pictures import blur
 from raster import DARKENS, MIST
-from space import DEGREE, MADE, Frame, blur, on
+from space import DEGREE, MADE, Frame, on
 from tracing import TRACED, drawn
 
 # Spots of the standing deer about which its pieces turn: where its neck carries the head, where the forest and the ear

@@ -14,10 +14,11 @@
 from functools import lru_cache
 
 import numpy as np
+
 from body import HIP, KNEE, SHOULDER, Body, Pose, Trunk
 from cutouts import POLL
-from space import FRAMES_A_SECOND, eased, now, smoothed, spring, track, turned
-from surroundings import known
+from kit.pictures import eased
+from space import FRAMES_A_SECOND, TOLD, now, smoothed, spring, track, turned
 
 # How it lies in the end: its trunk, where the neck carries the head and how that is turned, its leg and its ear. The
 # head is a little nearer to us then, and so larger.
@@ -88,7 +89,7 @@ LONG_UP, STEEP_UP = float(np.hypot(*_UP)), float(np.degrees(np.arctan2(_UP[1], _
 
 
 def frames_of(scene: str) -> int:
-    return int(known()["scenes"][scene] * FRAMES_A_SECOND)
+    return int(TOLD["scenes"][scene] * FRAMES_A_SECOND)
 
 
 def times_of(scene: str) -> np.ndarray:

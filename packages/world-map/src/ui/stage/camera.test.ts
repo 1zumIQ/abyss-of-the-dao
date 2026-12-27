@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Extent } from '@daoyuan/world-map/atlas';
-import { SCROLL } from '../art/index';
+import { SCROLL } from '../art/scroll';
 import { createCamera, flightPath, HEAVEN, levelAt, REALM_BORDER, WORLD } from './camera';
 
 const CAPITAL: Extent = [-140, -380, 120, -120];

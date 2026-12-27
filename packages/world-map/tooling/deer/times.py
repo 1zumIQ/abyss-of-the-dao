@@ -1,6 +1,6 @@
 """Says when each spot of the ground changes in the three films. After `films.py` for all of them, and `resting.py`.
 
-    uv run packages/world-map/tooling/deer/deer.py times [FOLDER]
+    uv run deer/times.py [FOLDER]
 
 What is solid changes while rock or dust hides it, mist and water slowly and in the open, for nobody minds that, and the
 coast clod by clod, each while the film holds it but has not moved it yet. Writes `deer-times.webp` into the package's
@@ -13,25 +13,15 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from PIL import Image
+
 from breakout import NEVER, Clods
 from figure import Figure
+from kit.paths import ART
+from kit.pictures import blur
 from originals import untouched_sheet
-from PIL import Image
-from space import (
-    ABOVE,
-    ART,
-    FILM_SCALE,
-    FRAMES_A_SECOND,
-    MADE,
-    NORTH,
-    SHEET_HEIGHT,
-    SHEET_WIDTH,
-    UNIT,
-    WEST,
-    Frame,
-    blur,
-)
-from surroundings import known, made_mask
+from space import ABOVE, FILM_SCALE, FRAMES_A_SECOND, MADE, NORTH, SHEET_HEIGHT, SHEET_WIDTH, TOLD, UNIT, WEST, Frame
+from surroundings import made_mask
 
 # The picture covers the canvas with all that is above it.
 WIDTH, HEIGHT = 600, 659
@@ -140,7 +130,7 @@ if __name__ == "__main__":
     channels = []
     for film, when in whens.items():
         changes = cv2.dilate(np.uint8(lands[film] > 0.012), np.ones((5, 5))) > 0
-        channels.append(np.where(changes, np.clip(when / known()["scenes"][film] * LAST, 0, LAST), NOTHING))
+        channels.append(np.where(changes, np.clip(when / TOLD["scenes"][film] * LAST, 0, LAST), NOTHING))
     picture = np.uint8(np.round(np.stack(channels, -1)))
     # From afar the land under it is a trace darker than the tiles. So it comes where the deer itself lies or its shadow
     # is dark, and not under a faint shadow on the open sea.

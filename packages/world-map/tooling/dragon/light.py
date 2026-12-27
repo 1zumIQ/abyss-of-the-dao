@@ -1,22 +1,18 @@
-# /// script
-# requires-python = ">=3.12"
-# dependencies = ["numpy==2.5.5", "opencv-python-headless==5.1.0.95", "pillow==13.0.0"]
-# ///
 """Takes the light of the dragon's fire out of the paintings that show it.
 
-    uv run packages/world-map/tooling/dragon/light.py glow|embers [FOLDER]
+    uv run dragon/light.py glow|embers [FOLDER]
 
-An image model painted the finished map once more and added nothing but light (`prompts.json`), so the light is what is
-brighter in the second painting than in the first. Writes into the package's own art, or into another folder to look at
-it first:
+An image model painted the finished map once more and added nothing but light (`paintings.toml`), so the light is what
+is brighter in the second painting than in the first. Writes into the package's own art, or into another folder to look
+at it first:
 
   dragon-glow.avif    the skull lit by the fire in its eyes, and how much of that shows
   dragon-embers.avif  the embers in the old bones and, where these are gone, threads of fire, as light on black. Below
                       lies a small map: in red how late the fire that comes from the skull gets anywhere, and in green
                       how much of the light there belongs to what is gone
 
-The paintings are not in Git. They lie in .daoyuan/world-map/dragon/paintings: `skull` and `ruin` as the map shows them,
-each also `-lit`, the `threads`, and the `land` as it was before the dragon.
+It takes these originals: `skull` and `ruin` as the map shows them, each also `-lit`, the `threads`, and the `land` as
+it was before the dragon.
 """
 
 import sys
@@ -25,33 +21,24 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image
+
+from kit.facts import facts
+from kit.paths import ART, original
+from kit.pictures import blur, eased
 from skeleton import HEIGHT, NORTH, PIXELS, SPINE, WEST, WIDTH, body, smooth_line
 from socket_of_skull import RIM as SOCKET_RIM
 
-REPOSITORY = Path(__file__).resolve().parents[4]
-PAINTINGS = REPOSITORY / ".daoyuan/world-map/dragon/paintings"
-ART = REPOSITORY / "packages/world-map/src/ui/art/wonders"
-# What of the ground the embers cover, as `WONDERS.dragon.body` in `art/wonders.ts`, and the pixels of their sheet and
-# of the small map under it.
-GROUND_WEST, GROUND_SOUTH, GROUND_EAST, GROUND_NORTH = -1130, -3785, 1130, -2655
+# What of the ground the embers cover, and the pixels of their sheet and of the small map under it.
+GROUND_WEST, GROUND_SOUTH, GROUND_EAST, GROUND_NORTH = facts()["dragon"]["body"]
 SHEET, SMALL = (4096, 2048), (512, 256)
 
 
 def read(name: str) -> np.ndarray:
-    return cv2.imread(str(PAINTINGS / f"{name}.png"), cv2.IMREAD_COLOR).astype(np.float32) / 255
+    return cv2.imread(str(original(f"dragon/{name}.webp")), cv2.IMREAD_COLOR).astype(np.float32) / 255
 
 
 def resized(picture: np.ndarray, size: tuple[int, int], how: int = cv2.INTER_AREA) -> np.ndarray:
     return cv2.resize(picture, size, interpolation=how)
-
-
-def eased(x: np.ndarray) -> np.ndarray:
-    t = np.clip(x, 0, 1)
-    return t * t * (3 - 2 * t)
-
-
-def blur(picture: np.ndarray, sigma: float) -> np.ndarray:
-    return cv2.GaussianBlur(np.asarray(picture, np.float32), (0, 0), sigma)
 
 
 def blur_each(picture: np.ndarray, sigma: float) -> np.ndarray:
@@ -282,7 +269,7 @@ def embers() -> Image.Image:
 if __name__ == "__main__":
     name = sys.argv[1]
     made, quality = {"glow": (glow, 64), "embers": (embers, 60)}[name]
-    out = (Path(sys.argv[2]) if len(sys.argv) > 2 else ART) / f"dragon-{name}.avif"
+    out = (Path(sys.argv[2]) if len(sys.argv) > 2 else ART / "wonders") / f"dragon-{name}.avif"
     picture = made()
     picture.save(out, quality=quality, speed=4, subsampling="4:4:4")
     print(f"{out.name}: {picture.width} x {picture.height}, {out.stat().st_size // 1024} KB")

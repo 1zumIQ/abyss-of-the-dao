@@ -1,6 +1,6 @@
 """Finds what appears or vanishes in a film from one frame to the next. After `frames.py`, and before the dust.
 
-    uv run packages/world-map/tooling/deer/deer.py pops rise|lie|wake
+    uv run deer/pops.py rise|lie|wake
 
 **Run it after every change.** In ten minutes it found what sheets of chosen moments had not shown in three hours: an
 ear that was gone for half a second, holes in a leg, earth beside the clod that belonged there. Whatever moves differs
@@ -12,10 +12,11 @@ import sys
 
 import cv2
 import numpy as np
+
 from breakout import Clods
 from clods import DUSK
 from figure import Figure
-from space import FILM_SCALE, FRAMES_A_SECOND, KEPT, MADE, NORTH, UNIT, WEST, Frame
+from space import FILM_SCALE, FRAMES_A_SECOND, MADE, NORTH, UNIT, WEST, Frame
 from times import BEGINS_BEFORE
 
 # It looks at half the size, at squares of so many pixels.
@@ -94,7 +95,7 @@ if __name__ == "__main__":
         before, after = film.picture(number - 1)[spot], film.picture(number)[spot]
         shown.append(np.hstack([before, after, np.abs(before - after) * 3]))
     if shown:
-        out = KEPT / f"look/pops-{film.name}.jpg"
+        out = MADE / f"look/pops-{film.name}.jpg"
         out.parent.mkdir(parents=True, exist_ok=True)
         cv2.imwrite(str(out), np.uint8(np.clip(np.vstack(shown), 0, 255)))
         print(out)

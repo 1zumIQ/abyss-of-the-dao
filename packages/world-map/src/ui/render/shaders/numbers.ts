@@ -1,4 +1,4 @@
-import { ORIGIN, scaleOf, SCROLL, TILE_UNITS } from '../../art/index';
+import { ORIGIN, scaleOf, SCROLL, TILE_UNITS } from '../../art/scroll';
 import { TARGETS } from '../pipelines';
 
 /** The maps of a window, in the order in which its picture holds them one under the other and in which shaders write them. */

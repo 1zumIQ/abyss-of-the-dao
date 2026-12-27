@@ -1,10 +1,11 @@
 # The fire of the dragon
 
 The fire that a reader wakes in the bones of 南离火洲. What the map does with it stands in the [README of the
-package](../../README.md#wonders). This makes its four pictures anew, in about two minutes:
+package](../../README.md#the-dragon-of-南离火洲), and how the bones themselves were painted into the land in
+[`ruin`](ruin/README.md). This makes the four pictures of the fire anew, in about two minutes:
 
 ```bash
-packages/world-map/tooling/dragon/make.sh
+dragon/make.sh
 ```
 
 It has two halves, and it was this split that made it work:
@@ -17,14 +18,14 @@ It has two halves, and it was this split that made it work:
   everything in its place, so the light is what is brighter afterwards, and `light.py` takes that out:
   `dragon-glow.avif` and `dragon-embers.avif`. What is gone of the body was drawn as threads of embers on black.
 
-## The paintings
+## The originals
 
-They lie in `.daoyuan/world-map/dragon/paintings`. `light.py` cannot do without the first six, and **only the first two
-can be made again.**
+`kit/fetch.sh dragon` fetches them. `light.py` cannot do without the first six, and **none of them can be made again as
+they are**.
 
-| Painting | What it is |
+| Original | What it is |
 | --- | --- |
-| `skull`, `ruin` | pieces of the published map, see below |
+| `skull`, `ruin` | pieces of the published map as the painter was shown them, see below |
 | `skull-lit`, `ruin-lit` | both once more with nothing but light added |
 | `threads` | the whole body, drawn in threads of fire |
 | `land` | the ground as it was before the dragon, by which `light.py` tells bone from ash |
@@ -35,20 +36,18 @@ can be made again.**
 differs between them. So before you have one painted over, cut it anew, as the map may have changed since:
 
 ```bash
-uv run packages/world-map/tooling/ground.py 615.625 -3646.25 1084.375 -3333.75 5.12 .daoyuan/world-map/dragon/paintings/skull.png
+uv run kit/chart.py 615.625 -3646.25 1084.375 -3333.75 5.12 originals/dragon/skull.webp
 ```
 
 ```bash
-uv run packages/world-map/tooling/ground.py -1250 -3950.766 1250 -2450 2.0896 .daoyuan/world-map/dragon/paintings/ruin.png
+uv run kit/chart.py -1250 -3950.766 1250 -2450 2.0896 originals/dragon/ruin.webp
 ```
 
 ```bash
-uv run --env-file .env packages/world-map/tooling/paint.py dragon skull-lit 4
+uv run --env-file ../../../.env kit/paint.py dragon skull-lit 4
 ```
 
-How the ruin itself was painted is told in the README of the package. That was done in many small steps on the master of
-the painting, which is not in Git, and its programs are not here. Of them only the plain model is, because its shape
-says where the body lies (`skeleton.py`).
+`skeleton.py` is the plain model over which the ruin was painted. Here its shape says where the body lies.
 
 ## What was learnt
 

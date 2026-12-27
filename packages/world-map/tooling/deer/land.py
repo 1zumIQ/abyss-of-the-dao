@@ -1,6 +1,6 @@
 """The changed land with the sleeping deer on it, as fine as the closest tiles. After `resting.py`.
 
-    uv run packages/world-map/tooling/deer/deer.py land
+    uv run deer/land.py
 
 Its stone and its trees come from the windows that were painted once more at that size, and the land from the tiles of
 the map, both under the shadows that lie on them. Writes `changed.npy`, colours for all of the piece of the map that
@@ -9,12 +9,14 @@ FINEST is, and `changed-mask.npy`: where of it something is new.
 
 import cv2
 import numpy as np
+
 from body import Body
+from kit.chart import chart
+from kit.pictures import blur
 from motion import Motion
 from originals import painting
-from space import ABOVE, MADE, NORTH, UNIT, WEST, blur, bytes_of
+from space import ABOVE, MADE, NORTH, UNIT, WEST, bytes_of
 from surroundings import made_mask
-from tiles import published
 from tracing import sixteenths
 from water import FAR_SHORE, HOLLOW, MIDDLE
 
@@ -119,7 +121,7 @@ if __name__ == "__main__":
         lay_window(name, shown, deer)
     brush_waterline(deer)
 
-    land = published(*FINEST.values(), SCALE).astype(np.float32) / 255
+    land = chart(*FINEST.values(), SCALE).astype(np.float32) / 255
     coast, lake = (np.clip(finest(made_mask(name)), None if name == "coast" else 0, 1) for name in ("coast", "lake"))
     land = land * (1 - coast[..., None]) + finest(opened) * coast[..., None]
 

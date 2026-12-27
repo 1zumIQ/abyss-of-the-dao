@@ -1,22 +1,20 @@
 #!/bin/bash
 # Makes all art of the deer anew, from its paintings to the files that the map shows.
-#   packages/world-map/tooling/deer/make.sh [body] [ground] [rise] [lie] [wake] [land] [times]
-# Without a word all of it, in about eleven minutes on an M-series Mac. It needs uv, Blender, the Chromium of Playwright,
-# ffmpeg with SVT-AV1 and x265, and the paintings (see README.md).
+#   deer/make.sh [body] [ground] [rise] [lie] [wake] [land] [times]
+# Without a word all of it, in about eleven minutes on an M-series Mac.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 if [ $# -eq 0 ]; then
-  ./make.sh body
+  deer/make.sh body
   # None of these three needs another, so they run at the same time.
-  printf '%s\n' 'ground rise' 'lie wake' 'land' | xargs -P 3 -L 1 ./make.sh
-  exec ./make.sh times
+  printf '%s\n' 'ground rise' 'lie wake' 'land' | xargs -P 3 -L 1 deer/make.sh
+  exec deer/make.sh times
 fi
 
 blender=$(command -v blender || echo /Applications/Blender.app/Contents/MacOS/Blender)
-steps() { for step in "$@"; do uv run deer.py "$step"; done; }
+steps() { for step in "$@"; do uv run "deer/$step.py"; done; }
 
-pnpm exec tsx known.ts
 for stage in "$@"; do
   case $stage in
     # What it consists of, and the land in which it stands.
@@ -24,15 +22,15 @@ for stage in "$@"; do
     # The ground that it breaks as it rises for the first time.
     ground)
       steps clods loosen
-      "$blender" -b --factory-startup --python-exit-code 1 -P physics.py | grep moved
+      "$blender" -b --factory-startup --python-exit-code 1 -P deer/physics.py | grep moved
       steps weigh
       ;;
     rise | lie | wake)
-      uv run deer.py frames "$stage"
-      uv run deer.py pops "$stage"
-      uv run deer.py dust "$stage"
-      pnpm exec tsx dust/bake.ts "$stage"
-      uv run deer.py films "$stage"
+      uv run deer/frames.py "$stage"
+      uv run deer/pops.py "$stage"
+      uv run deer/dust.py "$stage"
+      pnpm exec tsx deer/dust/bake.ts "$stage"
+      uv run deer/films.py "$stage"
       ;;
     # The land on which it sleeps.
     land) steps resting land changed maps pictures measures ;;

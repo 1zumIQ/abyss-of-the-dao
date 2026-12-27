@@ -5,7 +5,8 @@ import { BREATHES, DEER, EYES, FILMED, LANDS as BEAST_LANDS, SCENES, STANDS_ON, 
 import { DRAGON, FIRES, sheetOf } from './dragon';
 import { FILMS, FRAMES_A_SECOND, SHEETS, type FilmId } from './films';
 import { holds } from './ground';
-import { FINEST_LEVEL, MOTION_WINDOWS, SCROLL, TILE_UNITS, tileAt, tilesOver, unhidden, WHOLE_LEVEL, type Picture } from './index';
+import { MOTION_WINDOWS, tileAt, tilesOver, unhidden, type Picture } from './index';
+import { FINEST_LEVEL, SCROLL, TILE_UNITS, WHOLE_LEVEL } from './scroll';
 import { CHANGED_MOTION, MOTION } from './motion';
 import { CITY_PICTURES, DEER_PICTURES, DRAGON_PICTURES, KUN_PICTURES, printsOf, VEIN_PICTURES } from './pictures';
 import { PRECINCTS } from './precincts';

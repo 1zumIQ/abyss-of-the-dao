@@ -1,6 +1,6 @@
 """Works out every frame of a film but for its dust. After `carried.py`, and `weigh.py` for the rise.
 
-    uv run packages/world-map/tooling/deer/deer.py frames rise|lie|wake
+    uv run deer/frames.py rise|lie|wake
 
 A minute and a half for each on an M-series Mac. Writes to `<film>/`, frame after frame
 
@@ -16,6 +16,7 @@ import time
 
 import cv2
 import numpy as np
+
 from breakout import Breakout
 from figure import Figure
 from motion import Motion, frames_of

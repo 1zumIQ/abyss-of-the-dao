@@ -1,21 +1,16 @@
-# /// script
-# requires-python = ">=3.12"
-# dependencies = ["pillow==13.0.0"]
-# ///
 """Has the image models paint for a wonder: designs, and light or pieces that other programs then lay into the map.
 
-    uv run --env-file .env packages/world-map/tooling/paint.py WONDER PAINTING [TAKES]
+    uv run --env-file ../../../.env kit/paint.py WONDER PAINTING [TAKES]
 
 EVERY TAKE COSTS MONEY. `<wonder>/paintings.toml` says for each painting who paints it, which pictures the painter is
 shown and what it is told. The takes go to .daoyuan/world-map/<wonder>/takes, and one that is there is never painted
-again. Copy the best one to .daoyuan/world-map/<wonder>/paintings/<painting>.png, where later paintings and the other
-programs find it.
+again. **No painter paints the same picture twice, so the one that is chosen is an original**: copy it to
+`originals/<wonder>/<painting>.webp`, where the other programs and later paintings find it, and commit it with them.
 
 The addresses and keys of the two services come from the environment (see .env.example) and are never shown.
 """
 
 import base64
-import io
 import json
 import os
 import sys
@@ -27,9 +22,12 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from PIL import Image
+import cv2
+import numpy as np
 
-MADE = Path(__file__).resolve().parents[3] / ".daoyuan/world-map"
+from kit.paths import MADE, TOOLING, original
+from kit.pictures import keep, read
+
 SERVICES = ("OPENAI_BASE_URL", "OPENAI_API_KEY", "NANOBANANA_BASE_URL", "NANOBANANA_API_KEY")
 
 
@@ -44,20 +42,20 @@ def answered(address: str, body: bytes, kind: str, key: dict[str, str]) -> dict:
         return json.load(response)
 
 
-def fetched(address: str) -> bytes:
+def fetched(address: str, waits: tuple[int, ...] = (4, 8, 16, 32)) -> bytes:
     """A finished picture, which may need a moment until it is there."""
-    for wait in (4, 8, 16, 32, 0):
-        try:
-            request = urllib.request.Request(address, headers={"User-Agent": "image-client/1"})
-            with urllib.request.urlopen(request, timeout=180) as response:
-                return response.read()
-        except urllib.error.URLError:
-            if not wait:
-                raise
-            time.sleep(wait)
+    try:
+        request = urllib.request.Request(address, headers={"User-Agent": "image-client/1"})
+        with urllib.request.urlopen(request, timeout=180) as response:
+            return response.read()
+    except urllib.error.URLError:
+        if not waits:
+            raise
+        time.sleep(waits[0])
+        return fetched(address, waits[1:])
 
 
-def by_gpt(painting: dict, prompt: str, shown: list[Path]) -> bytes:
+def by_gpt(painting: dict, prompt: str, shown: list[bytes]) -> bytes:
     """GPT Image. Good at designs. It shifts what it should keep and leaves grain, so nothing of it goes into the
     map."""
     address = os.environ["OPENAI_BASE_URL"].rstrip("/")
@@ -73,9 +71,9 @@ def by_gpt(painting: dict, prompt: str, shown: list[Path]) -> bytes:
         border = uuid.uuid4().hex
         field = f"--{border}\r\nContent-Disposition: form-data; name="
         parts = [f'{field}"{name}"\r\n\r\n{value}\r\n'.encode() for name, value in asked.items()]
-        for path in shown:
-            head = f'{field}"image[]"; filename="{path.name}"\r\nContent-Type: image/png\r\n\r\n'
-            parts += [head.encode(), path.read_bytes(), b"\r\n"]
+        for number, picture in enumerate(shown):
+            head = f'{field}"image[]"; filename="{number}.png"\r\nContent-Type: image/png\r\n\r\n'
+            parts += [head.encode(), picture, b"\r\n"]
         body = b"".join([*parts, f"--{border}--\r\n".encode()])
         answer = answered(f"{address}/images/edits", body, f"multipart/form-data; boundary={border}", key)
     else:
@@ -84,13 +82,12 @@ def by_gpt(painting: dict, prompt: str, shown: list[Path]) -> bytes:
     return base64.b64decode(picture["b64_json"]) if picture.get("b64_json") else fetched(picture["url"])
 
 
-def by_nano_banana(painting: dict, prompt: str, shown: list[Path]) -> bytes:
+def by_nano_banana(painting: dict, prompt: str, shown: list[bytes]) -> bytes:
     """Nano Banana 3. It keeps what it is shown in its place, so what it paints can be laid into the map."""
     address = os.environ["NANOBANANA_BASE_URL"].rstrip("/").removesuffix("/v1beta")
     key = os.environ["NANOBANANA_API_KEY"]
     pictures = [
-        {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(path.read_bytes()).decode()}}
-        for path in shown
+        {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(picture).decode()}} for picture in shown
     ]
     asked = {
         "contents": [{"role": "user", "parts": [{"text": prompt}, *pictures]}],
@@ -115,14 +112,15 @@ def by_nano_banana(painting: dict, prompt: str, shown: list[Path]) -> bytes:
     raise ValueError(f"It gave no picture: {' '.join(part.get('text', '') for part in parts)[:300]}")
 
 
-def paint(name: str, painting: dict, prompt: str, shown: list[Path], out: Path) -> bool:
+def paint(painting: dict, prompt: str, shown: list[bytes], out: Path) -> bool:
     if out.exists():
         print(f"{out.name} is there")
         return True
     begun = time.time()
     try:
         picture = {"gpt": by_gpt, "nano-banana": by_nano_banana}[painting["by"]](painting, prompt, shown)
-        Image.open(io.BytesIO(picture)).save(out)
+        painted = cv2.imdecode(np.frombuffer(picture, np.uint8), cv2.IMREAD_COLOR)
+        keep(painted, out)
     except (urllib.error.URLError, TimeoutError, KeyError, ValueError) as error:
         told = repr(error)
         if isinstance(error, urllib.error.HTTPError):
@@ -131,23 +129,23 @@ def paint(name: str, painting: dict, prompt: str, shown: list[Path], out: Path) 
             told = told.replace(os.environ[service], f"<{service}>")
         print(f"{out.name} was not painted: {told}")
         return False
-    print(f"{out.name}: {' x '.join(map(str, Image.open(out).size))} in {time.time() - begun:.0f} seconds", flush=True)
+    print(f"{out.name}: {painted.shape[1]} x {painted.shape[0]} in {time.time() - begun:.0f} seconds", flush=True)
     return True
 
 
 if __name__ == "__main__":
     wonder, name = sys.argv[1:3]
     takes = int(sys.argv[3]) if len(sys.argv) > 3 else 1
-    listed = tomllib.loads((Path(__file__).parent / wonder / "paintings.toml").read_text())
+    listed = tomllib.loads((TOOLING / wonder / "paintings.toml").read_text())
     painting = listed[name]
     # What several paintings are told stands under [shared] once.
     prompt = prose(painting["prompt"].format(**listed["shared"]))
-    folder = MADE / wonder
-    shown = [folder / "paintings" / f"{picture}.png" for picture in painting["shows"]]
-    if missing := [str(path) for path in shown if not path.exists()]:
-        sys.exit(f"The painter is to be shown what is not there: {', '.join(missing)}")
-    (folder / "takes").mkdir(parents=True, exist_ok=True)
-    outs = [folder / "takes" / f"{name}-{take + 1}.png" for take in range(takes)]
+    # The painters take no WebP.
+    shows = [read(original(f"{wonder}/{picture}.webp")) for picture in painting["shows"]]
+    shown = [cv2.imencode(".png", picture)[1].tobytes() for picture in shows]
+    folder = MADE / wonder / "takes"
+    folder.mkdir(parents=True, exist_ok=True)
+    outs = [folder / f"{name}-{take + 1}.webp" for take in range(takes)]
     with ThreadPoolExecutor(8) as painters:
-        done = list(painters.map(lambda out: paint(name, painting, prompt, shown, out), outs))
+        done = list(painters.map(lambda out: paint(painting, prompt, shown, out), outs))
     sys.exit(not all(done))

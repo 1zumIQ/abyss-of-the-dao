@@ -1,13 +1,7 @@
+import { bytesOf, give, kernelsOf, openGpu, type Groups } from '../../kit/gpu';
 import source from './clouds.wgsl?raw';
 import brushes from './brush.wgsl?raw';
 import { FRAMES_A_SECOND, type Billow, type Plan, type Triple } from './plan';
-
-declare global {
-  interface Window {
-    /** `hidden` is how much of the deer the dust hides in it. */
-    take(picture: string, hidden: number): Promise<void>;
-  }
-}
 
 /** Cells of dust and of its light, and the ground lines from the farthest to the nearest. */
 const CELLS: Triple = [960, 820, 96];
@@ -86,37 +80,10 @@ const BINDINGS = {
   body: 12, lines: 13, outFront: 14, outBehind: 15, outBody: 16, counts: 17, outGround: 18,
 } as const;
 const BRUSH_BINDINGS = { picture: 0, edges: 1, clamped: 2, out: 3, behind: 4, body: 5, film: 6, ground: 7 } as const;
-type Given<Names extends string> = Partial<Record<Names, GPUTexture | GPUBuffer | GPUSampler>>;
-type Groups = readonly [across: number, down: number, deep?: number];
 
-async function openGpu() {
-  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
-  if (!adapter) throw new Error('There is no graphics card');
-  const { maxBufferSize, maxStorageBufferBindingSize } = adapter.limits;
-  const gpu = await adapter.requestDevice({
-    requiredFeatures: ['texture-formats-tier1'] as unknown as GPUFeatureName[], requiredLimits: { maxBufferSize, maxStorageBufferBindingSize },
-  });
-  gpu.addEventListener('uncapturederror', ({ error }) => { throw new Error(error.message); });
-  return gpu;
-}
-
-/** The kernels of a shader. Each is given what it reads and writes by name. */
-function kernelsOf<Names extends string>(gpu: GPUDevice, code: string, bindings: Readonly<Record<Names, number>>) {
-  const module = gpu.createShaderModule({ code });
-  return (entryPoint: string, constants: Readonly<Record<string, number>> = {}) => {
-    const pipeline = gpu.createComputePipeline({ layout: 'auto', compute: { module, entryPoint, constants } });
-    return (pass: GPUComputePassEncoder, given: Given<Names>, [across, down, deep]: Groups) => {
-      const entries = Object.entries(given).map(([name, resource]) => ({ binding: bindings[name as Names], resource: resource as GPUBindingResource }));
-      pass.setPipeline(pipeline);
-      pass.setBindGroup(0, gpu.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries }));
-      pass.dispatchWorkgroups(across, down, deep);
-    };
-  };
-}
-
-/** `folder` is where the server has the frames of the film and the plan for its dust. */
+/** Lays dust over all frames of a film, or over some, and gives them finished, one after the other, each with how much of the deer that hides. `folder` is where the server has the frames of the film and the plan for its dust. */
 export async function bake(folder: string, only: readonly number[]) {
-  const [gpu, plan] = await Promise.all([openGpu(), fetch(`${folder}/dust.json`).then((answer) => answer.json() as Promise<Plan>)]);
+  const [gpu, plan] = await Promise.all([openGpu('texture-formats-tier1'), fetch(`${folder}/dust.json`).then((answer) => answer.json() as Promise<Plan>)]);
   const frames = only.length > 0 ? only : Array.from({ length: plan.frames }, (_, frame) => frame);
   const [width, height] = plan.size;
   const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING;
@@ -198,25 +165,6 @@ export async function bake(folder: string, only: readonly number[]) {
     await counted.mapAsync(GPUMapMode.READ);
     const [all, hidden] = new Uint32Array(counted.getMappedRange());
     counted.unmap();
-    await window.take(picture_, all > 0 ? hidden / 256 / all : 0);
+    await give(picture_, all > 0 ? hidden / 256 / all : 0);
   }
-}
-
-/** What a picture of bytes holds, row after row, in base 64. */
-async function bytesOf(gpu: GPUDevice, picture: GPUTexture) {
-  const { width, height } = picture;
-  // The rows of a copy begin at multiples of 256 bytes.
-  const [row, stride] = [width * 4, Math.ceil((width * 4) / 256) * 256];
-  const copy = gpu.createBuffer({ size: stride * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-  const encoder = gpu.createCommandEncoder();
-  encoder.copyTextureToBuffer({ texture: picture }, { buffer: copy, bytesPerRow: stride }, [width, height]);
-  gpu.queue.submit([encoder.finish()]);
-  await copy.mapAsync(GPUMapMode.READ);
-  const all = new Uint8Array(copy.getMappedRange());
-  const bytes = new Uint8Array(row * height);
-  for (let y = 0; y < height; y += 1) bytes.set(all.subarray(stride * y, stride * y + row), row * y);
-  copy.destroy();
-  let text = '';
-  for (let at = 0; at < bytes.length; at += 32_768) text += String.fromCharCode(...bytes.subarray(at, at + 32_768));
-  return btoa(text);
 }

@@ -2,7 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { MADE, served } from '../../tooling/browser';
+import { MADE, served } from '../../tooling/kit/browser';
 
 /**
  * Opens a page of this workspace in Safari's own engine, which only a Mac has, runs a script in it once it is titled `ready`,

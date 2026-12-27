@@ -1,6 +1,6 @@
 """Makes the pictures that the map shows between and under the films. After `carried.py`.
 
-    uv run packages/world-map/tooling/deer/deer.py pictures [FOLDER]
+    uv run deer/pictures.py [FOLDER]
 
 Writes `deer-standing.avif`, the deer as it stands there, finer than the films are, and the changed land without it:
 `deer-open.avif` while it stands and `deer-asleep.avif` while it lies down and gets up. All go into the package's own
@@ -12,13 +12,14 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from PIL import Image
+
 from body import Pose
 from figure import Figure
+from kit.chart import chart
+from kit.paths import ART
 from originals import untouched_sheet
-from PIL import Image
-from space import ART, MADE, Frame, bytes_of
-from surroundings import known
-from tiles import published
+from space import MADE, TOLD, Frame, bytes_of
 
 # Pixels in a map unit, and how large the lands are.
 STANDING_SCALE, LAND_SIZE = 1.28, (2560, 2816)
@@ -28,7 +29,7 @@ def standing() -> np.ndarray:
     """The same body that moves in the films."""
     figure = Figure(Frame(STANDING_SCALE))
     picture, _ = figure.whole(Pose(), figure.around.shows)
-    west, south, east, north = known()["shows"]["standing"]
+    west, south, east, north = TOLD["standsOn"]
     left, top = round((west - Frame.WEST) * STANDING_SCALE), round((Frame.NORTH - north) * STANDING_SCALE)
     width, height = round((east - west) * STANDING_SCALE), round((north - south) * STANDING_SCALE)
     picture = picture[top : top + height, left : left + width]
@@ -43,8 +44,8 @@ def land(name: str) -> np.ndarray:
     untouched = np.uint8(untouched_sheet() * 255 + 0.5).astype(np.float32)
     new = cv2.imread(str(MADE / f"{name}.png")).astype(np.float32) - untouched
     new[np.abs(new).max(2) < 1.5] = 0
-    west, south, east, north = known()["shows"]["lands"]
-    ground = published(west, south, east, north, LAND_SIZE[0] / (east - west))
+    west, south, east, north = TOLD["lands"]
+    ground = chart(west, south, east, north, LAND_SIZE[0] / (east - west))
     ground = cv2.resize(ground, LAND_SIZE, interpolation=cv2.INTER_AREA)
     picture = ground + cv2.resize(new, LAND_SIZE, interpolation=cv2.INTER_AREA)
     return np.uint8(np.clip(picture[..., ::-1], 0, 255) + 0.5)

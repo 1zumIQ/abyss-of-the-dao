@@ -1,16 +1,17 @@
 """What the deer stands in, as far as it changes how one sees it: the ground that hides its foot and swells under it,
 the mist of the valley over that, and its shadow on the land.
 
-The map draws the land itself and lifts it by the very same swells, which `known.ts` writes down out of the map's code.
+The map draws the land itself and lifts it by the very same swells, which its own code tells (`TOLD`).
 """
 
-import json
-from functools import cached_property, lru_cache
+from functools import cached_property
 
 import cv2
 import numpy as np
 from scipy.ndimage import distance_transform_edt
-from space import MADE, NORTH, UNIT, WEST, Frame, blur, eased, through, track
+
+from kit.pictures import blur, eased
+from space import MADE, NORTH, TOLD, UNIT, WEST, Frame, through, track
 from tracing import TRACED, drawn
 
 # The lines along which its body, its thigh and its shin go into the ground, on the canvas.
@@ -25,12 +26,6 @@ GROUND_BEFORE = through(
 MEETS = through(TRACED["meets"]["line"])
 # The ground line of what no dust gets over.
 NEVER_BEFORE = 1700
-
-
-@lru_cache(None)
-def known() -> dict:
-    """What the map knows of the deer."""
-    return json.loads((MADE / "known.json").read_text())
 
 
 def made_mask(name: str) -> np.ndarray:
@@ -135,11 +130,11 @@ class Surroundings:
         """How far the ground is lifted everywhere, in canvas pixels, or nothing where it lies still."""
         lift = None
         x, y = self.frame.corner_x[:1], self.frame.corner_y[:, :1]
-        for swell in known()["swells"][scene]:
+        for swell in TOLD["swells"][scene]:
             high = float(track(np.array([time]), swell["high"])[0]) / UNIT
             if abs(high) < 0.02:
                 continue
-            high += sum(share * high * np.sin(time * fast + late) for share, fast, late in known()["trembles"])
+            high += sum(share * high * np.sin(time * fast + late) for share, fast, late in TOLD["trembles"])
             east = (np.interp(time, *np.array(swell["east"], float).T) - WEST) / UNIT
             south = (NORTH - swell["north"]) / UNIT
             wide, deep = (reach / UNIT for reach in swell["reach"])

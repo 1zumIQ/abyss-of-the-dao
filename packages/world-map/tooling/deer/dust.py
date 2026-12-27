@@ -1,6 +1,6 @@
 """Says where dust rises in a film, and how each of its billows goes. After `frames.py`.
 
-    uv run packages/world-map/tooling/deer/deer.py dust rise|lie|wake
+    uv run deer/dust.py rise|lie|wake
 
 Something as large as a mountain cannot move without dust, **and dust hides what would give it away**: the line on which
 it goes into the ground, the joints and the plates of its neck, holes in the earth, and torn edges. So it comes out of
@@ -22,14 +22,16 @@ import sys
 from collections.abc import Callable, Iterator
 
 import numpy as np
+
 from body import AXIS, PLATES, SHOULDER
 from breakout import LOOSE_BEHIND, Breakout, Clods
 from cutouts import POLL
 from figure import Figure
+from kit.pictures import eased
 from motion import Motion, frames_of
 from physics import RATE
 from scenes import OF_LEG
-from space import COS, FILM_SCALE, FRAMES_A_SECOND, MADE, SIN, Frame, eased, on, seen, through
+from space import COS, FILM_SCALE, FRAMES_A_SECOND, MADE, SIN, Frame, on, seen, through
 from surroundings import MEETS
 
 # Where the wind takes it in the end, and how fast it settles: canvas pixels a second to the east, the south and up.

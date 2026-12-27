@@ -1,11 +1,14 @@
 'use client';
 
-/** What the programs in `tooling` have to know of the wonders whose art they make. The map itself takes nothing from here. */
+/** What the programs in `tooling` have to know of the painting and of the wonders whose art they make. The map itself takes nothing from here. */
+export { CITY, CITY_SHEET } from './art/city';
 export { EYES, FILMED, LANDS, SCENES, STANDS_ON, SWELLS } from './art/deer';
-export { FIRES } from './art/dragon';
+export { DRAGON, FIRES } from './art/dragon';
 export { FILMS, FRAMES_A_SECOND, SHEETS } from './art/films';
-export { WATER_EDGE, WATER_GROUND, WATER_REACH } from './art/kun';
+export { KUN, WATER_EDGE, WATER_GROUND, WATER_REACH } from './art/kun';
 export { CHANGED_MOTION, MOTION } from './art/motion';
+export { FINEST_LEVEL, ORIGIN, SCROLL, TILE_OVERLAP, TILE_PIXELS, TILE_UNITS, WHOLE_LEVEL } from './art/scroll';
+export { VEIN_PASSES, VEINS } from './art/veins';
 export { WONDERS } from './art/wonders';
 export { TREMBLES } from './life/deer';
 export { BREACH, SOUND, WATERS } from './life/kun';

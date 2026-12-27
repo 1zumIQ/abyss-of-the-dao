@@ -1,32 +1,48 @@
-"""The map as it is published: any piece of it at any size, put together from its tiles."""
+"""The map as it is published: any piece of it at any size, put together from its tiles.
 
+    uv run kit/chart.py WEST SOUTH EAST NORTH SCALE OUT.webp
+
+cuts such a piece out, to trace on it or to have it painted over. The borders are in map units (亿里), and SCALE says
+how many pixels make one of them. The finest tiles have 10.24.
+"""
+
+import sys
 from functools import lru_cache
+from pathlib import Path
 
 import cv2
 import numpy as np
 from PIL import Image
-from space import ART
 
-# The square that the tiles divide, in map units: its west, its north and its side. Each tile has so many pixels, and a
-# rim that shows a little of its neighbours.
-WEST, NORTH, SIDE = -5660, 6278, 12800
-PIXELS, RIM = 1024, 12
+from kit.facts import facts
+from kit.paths import ART
+from kit.pictures import keep
+
+SCROLL = facts()["scroll"]
+# The west and the north of the square that the tiles divide and that `sea.webp` covers, and its side, in map units.
+WEST, NORTH, SIDE = SCROLL["west"], SCROLL["north"], SCROLL["units"]
+# Each tile has so many pixels, and a rim that shows a little of its neighbours. The coarsest level has so many in
+# a map unit, and every other twice as many as the one before.
+PIXELS, RIM = SCROLL["pixels"], SCROLL["overlap"]
+COARSEST = PIXELS / SIDE
 
 
 @lru_cache(400)
-def tile(level: int, column: int, row: int) -> np.ndarray | None:
-    path = ART / f"tiles/{level}-{column}-{row}.avif"
+def tile(level: int, column: int, row: int, folder: Path = ART / "tiles") -> np.ndarray | None:
+    """What a file holds, rim and all: blue, green and red up to 255."""
+    path = folder / f"{level}-{column}-{row}.avif"
     if not path.exists():
         return None
     return np.asarray(Image.open(path).convert("RGB"))[..., ::-1].astype(np.float32)
 
 
-def published(west: float, south: float, east: float, north: float, scale: float, finest: int = 7) -> np.ndarray:
+def chart(west: float, south: float, east: float, north: float, scale: float) -> np.ndarray:
     """The map between these borders with so many pixels in a map unit: blue, green and red up to 255."""
     width, height = round((east - west) * scale), round((north - south) * scale)
     out = np.zeros((height, width, 3), np.float32)
-    top = min(finest, max(0, int(np.ceil(np.log2(scale / 0.08) - 1e-6))))
-    for level in range(max(0, min(3, top)), top + 1):
+    # Up to the first level that is as fine. Those up to `whole` have paint everywhere.
+    top = min(SCROLL["finest"], max(0, int(np.ceil(np.log2(scale / COARSEST) - 1e-6))))
+    for level in range(min(SCROLL["whole"], top), top + 1):
         side = SIDE / 2**level
         own = PIXELS / side
         for column in range(int((west - WEST) // side), int((east - WEST) // side) + 1):
@@ -53,3 +69,10 @@ def published(west: float, south: float, east: float, north: float, scale: float
                     source, place, (x1 - x0, y1 - y0), flags=how, borderMode=cv2.BORDER_REPLICATE
                 )
     return np.clip(out, 0, 255)
+
+
+if __name__ == "__main__":
+    *place, out = sys.argv[1:]
+    piece = chart(*map(float, place))
+    keep(np.uint8(piece + 0.5), Path(out))
+    print(f"{out}: {piece.shape[1]} x {piece.shape[0]}")

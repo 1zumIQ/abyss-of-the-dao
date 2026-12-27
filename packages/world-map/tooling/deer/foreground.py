@@ -1,6 +1,6 @@
 """What stands before the deer and hides its foot: crowns, crests and pillars, as masks on a sheet of the canvas.
 
-    uv run packages/world-map/tooling/deer/deer.py foreground
+    uv run deer/foreground.py
 
 They were traced by hand and go to the edges that are painted there. Writes `foreground.png`, `foreground-asleep.png`
 for the deer that lies there, whose leg comes to rest before the crest, and `range.png`, which keeps its dust in the
@@ -9,6 +9,7 @@ valley.
 
 import cv2
 import numpy as np
+
 from originals import untouched_sheet
 from space import ABOVE, CANVAS_HEIGHT, CANVAS_WIDTH, MADE, SHEET_HEIGHT, SHEET_WIDTH, bytes_of
 from tracing import TRACED, sixteenths, to_painted_edges

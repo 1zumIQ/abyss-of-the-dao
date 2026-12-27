@@ -1,7 +1,8 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { WANDERER } from '@daoyuan/world-map/atlas';
 import type { Land } from '../art/deer';
-import { EFFECTS_PICTURE, SEA_PICTURE, TILE_OVERLAP, TILE_PIXELS, unhidden, WANDERER_PICTURE, type Picture } from '../art/index';
+import { EFFECTS_PICTURE, SEA_PICTURE, unhidden, WANDERER_PICTURE, type Picture } from '../art/index';
+import { TILE_OVERLAP, TILE_PIXELS } from '../art/scroll';
 import { around, holds } from '../art/ground';
 import { wandererAt, wandererWidth } from '../art/sites';
 import type { WonderId } from '../art/wonders';

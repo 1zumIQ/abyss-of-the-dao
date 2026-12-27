@@ -1,6 +1,6 @@
 """Cuts the changed land into tiles, on every level of the map and only where something is new. After `land.py`.
 
-    uv run packages/world-map/tooling/deer/deer.py changed [FOLDER]
+    uv run deer/changed.py [FOLDER]
 
 A tile is the published one with what is new laid over it. From afar the map is painted softer than close up, and so is
 what is new there. Writes `art/changed/<level>-<column>-<row>.avif` into the package, or the same into another folder.
@@ -14,10 +14,13 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from land import FINEST, HEIGHT, SCALE, WIDTH
 from PIL import Image
-from space import ART, MADE, blur
-from tiles import NORTH, PIXELS, RIM, SIDE, WEST, published, tile
+
+from kit.chart import NORTH, PIXELS, RIM, SIDE, WEST, chart, tile
+from kit.paths import ART
+from kit.pictures import blur
+from land import FINEST, HEIGHT, SCALE, WIDTH
+from space import MADE
 
 # How well each level is kept.
 QUALITY = {0: 58, 1: 56, 2: 50, 3: 44, 4: 40, 5: 40, 6: 38}
@@ -80,7 +83,7 @@ def close_tile(folder: Path, place: tuple[int, int, int]) -> tuple[int, int]:
     west, north = WEST + column * side - RIM / scale, NORTH - row * side + RIM / scale
     before = tile(*place)
     if before is None:
-        before = published(west, north - WHOLE / scale, west + WHOLE / scale, north, scale)[:WHOLE, :WHOLE]
+        before = chart(west, north - WHOLE / scale, west + WHOLE / scale, north, scale)[:WHOLE, :WHOLE]
     new = np.clip(piece(west, north, WHOLE, scale, "changed-mask") / 255, 0, 1)[..., None]
     return save(folder, *place, before * (1 - new) + piece(west, north, WHOLE, scale, "changed") * new)
 
@@ -138,7 +141,7 @@ def far_tiles(folder: Path, level: int) -> list[tuple[int, int]]:
         west, north = WEST + column * side - (RIM + beyond) / scale, NORTH - row * side + (RIM + beyond) / scale
         # The painting itself, and not what it is from afar.
         fine = 0.64 if level < 3 else scale
-        land = published(west, north - whole / scale, west + whole / scale, north, fine)
+        land = chart(west, north - whole / scale, west + whole / scale, north, fine)
         land = land if level == 3 else cv2.resize(land, (whole, whole), interpolation=cv2.INTER_AREA)
         new = np.clip(piece(west, north, whole, scale, "changed-mask") / 255, 0, 1)[..., None]
         after = seen(land * (1 - new) + piece(west, north, whole, scale, "changed") * new)

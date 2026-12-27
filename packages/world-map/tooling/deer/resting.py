@@ -1,6 +1,6 @@
 """The deer as it lies there in the end, for the land that keeps it. After `carried.py`.
 
-    uv run packages/world-map/tooling/deer/deer.py resting [bare]
+    uv run deer/resting.py [bare]
 
 **The mountain that sleeps there is the last picture of the film that goes before it**, only finer. Writes on sheets of
 the canvas
@@ -18,6 +18,7 @@ import sys
 
 import cv2
 import numpy as np
+
 from body import Body
 from cutouts import ROOTS
 from figure import Figure

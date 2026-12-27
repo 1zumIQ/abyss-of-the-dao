@@ -1,6 +1,6 @@
 """Takes the painting of the standing deer apart along its crests. After `lands.py`.
 
-    uv run packages/world-map/tooling/deer/deer.py pieces
+    uv run deer/pieces.py
 
 Behind every seam the stone goes on, so that nothing opens where two pieces slide over each other: out of furrows from
 farther inside, and where even those end out of the deer's own rock, put together anew. Writes
@@ -16,23 +16,13 @@ from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 import numpy as np
-from cutouts import Cutouts
 from numba import njit
-from originals import painting
 from scipy.ndimage import distance_transform_edt
-from space import (
-    ABOVE,
-    CANVAS_HEIGHT,
-    CANVAS_WIDTH,
-    MADE,
-    SHEET_HEIGHT,
-    SHEET_WIDTH,
-    Frame,
-    blur,
-    bytes_of,
-    eased,
-    under,
-)
+
+from cutouts import Cutouts
+from kit.pictures import blur, disc, eased
+from originals import painting
+from space import ABOVE, CANVAS_HEIGHT, CANVAS_WIDTH, MADE, SHEET_HEIGHT, SHEET_WIDTH, Frame, bytes_of, under
 from surroundings import FOOT, Surroundings, made_mask
 from tracing import TRACED, on_sheet, to_painted_edges
 
@@ -45,10 +35,6 @@ SURFACES = {
     "thigh": (("thigh",), (1240, 1100, 1620, 1370)),
     "shin": (("shin",), (1470, 1120, 1770, 1520)),
 }
-
-
-def disc(size: int) -> np.ndarray:
-    return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
 
 
 def halved(picture: np.ndarray) -> np.ndarray:

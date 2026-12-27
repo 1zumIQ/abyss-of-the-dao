@@ -1,5 +1,6 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
-import { FINEST_LEVEL, scaleOf, SCROLL, tileAt, WHOLE_LEVEL } from '../art/index';
+import { tileAt } from '../art/index';
+import { FINEST_LEVEL, scaleOf, SCROLL, WHOLE_LEVEL } from '../art/scroll';
 import { clamp } from '../math';
 import type { View } from '../render/look';
 import type { Size } from './labels';

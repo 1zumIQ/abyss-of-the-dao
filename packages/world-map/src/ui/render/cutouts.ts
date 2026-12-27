@@ -1,4 +1,4 @@
-import { FINEST_LEVEL, scaleOf } from '../art/index';
+import { FINEST_LEVEL, scaleOf } from '../art/scroll';
 import { eased, PAINTED, poseOf, wakeOf, type Piece, type Pose, type Sheet } from '../life/movement';
 import { LAYER, MANNER } from './contract';
 import type { Device, Texture } from './device';
