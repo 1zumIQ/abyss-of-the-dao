@@ -48,8 +48,9 @@ browser works them out on the graphics card through Metal (`kit/browser.ts`), an
   `uv run ruff check` and `uv run ruff format`.
 - **TypeScript and WGSL** work where a graphics card is needed, on a page in Chromium that `kit/browser.ts` opens:
   `pnpm exec tsx dragon/fire/bake.ts`.
-- [`testing/stage`](../testing/stage/stage.ts) shows a wonder as a reader sees it who has pressed it, with the map's own
-  camera: pictures of single moments, a film, or how smoothly it plays, in Chromium and in Safari's engine.
+- [`testing/stage`](../testing/stage/stage.ts) shows a wonder as a reader sees it who has pressed it, in the views
+  through which the map's camera goes with it: pictures of single moments, a film, or how smoothly it plays, in Chromium
+  and in Safari's engine.
 
   ```bash
   pnpm exec tsx ../testing/stage/stage.ts look kun 2.6 10.5
@@ -90,10 +91,21 @@ kit/fetch.sh dragon
   nothing has changed they write the same files. The land of the deer has to follow wherever in the mortal world that
   is, for from afar its tiles show all of it (`deer/make.sh land`).
 
+**`make.sh` in this folder makes all of it in this order**, from the originals to the last film, in half an hour, and
+lists what has come out otherwise than it is committed. In an empty checkout that proves that nothing is missing here:
+
+```bash
+kit/fetch.sh
+```
+
+```bash
+./make.sh
+```
+
 ## Adding the next one
 
 1. Give it a folder with the name it has in `WONDERS`, a `make.sh` that runs all steps in their order, and a `README.md`
-   with the way it is made and what was learnt.
+   with the way it is made and what was learnt. Name the folder in the `make.sh` that makes all of them.
 2. Take what the map knows about it from the map (`kit/facts.py`): where it lies, when it begins, how it moves.
 3. Keep the numbers that shape it apart from the code, by name (`deer/traced.toml`, `dragon/fire/eye.ts`).
 4. Bring its originals, its programs and its art **in the same commit**, and prove that the one makes the other: empty its
