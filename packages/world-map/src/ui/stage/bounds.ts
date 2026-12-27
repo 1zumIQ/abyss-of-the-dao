@@ -63,6 +63,7 @@ export function brushedMoon(count: number, scale: number, to: Point, from?: Poin
   return hit;
 }
 
+const SMALL_TARGETS = new Set<WonderId>(['tenth', 'rabbit', 'fox', 'falls', 'hundred', 'bottle']);
 const OUTLINES = WONDER_IDS.map((id) => {
   const { place, changed, meantFrom = MEANT_FROM, ...untouched }: Wonder = WONDERS[id];
   return { id, place, meantFrom, untouched, changed: changed ?? untouched };
@@ -72,7 +73,7 @@ export const wonderAt = (spot: Point, scale: number, place: string | null, land:
   const { bounds: [west, , east] } = wonder[land];
   if ((place !== null && wonder.place !== place) || (east - west) * scale < wonder.meantFrom) return false;
   // A fingertip can hide the entire window or figure.
-  if (finger && (wonder.id === 'tenth' || wonder.id === 'rabbit' || wonder.id === 'fox')) return depthIn(wonder[land].line, spot) * scale > -FINGER_ROOM;
+  if (finger && SMALL_TARGETS.has(wonder.id)) return depthIn(wonder[land].line, spot) * scale > -FINGER_ROOM;
   return inside(wonder[land], spot);
 })?.id ?? null;
 

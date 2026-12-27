@@ -19,16 +19,22 @@ alone**.
 | [`moons`](moons/README.md) | the skin and translucent fins of the carp in 青音湖 |
 | [`web`](web/README.md) | the jointed leg behind the far peak of the web in 东极青木域 |
 | [`tenth`](tenth/README.md) | the extra storey of 万宝楼, the shadow in the window and the silk curtain |
+| [`bargain`](bargain/README.md) | the traders at the foot of 万宝楼, their goods and the low eaves that hide the chase |
 | [`sunset`](sunset/README.md) | the glacier on the west coast of 北冥, the light inside it and the snow that catches it |
 | [`fox`](fox/README.md) | the peach boughs, the clearing under the pine and the fox's three attempts in 青丘国 |
 | [`rabbit`](rabbit/README.md) | the rabbit, mortar and falling ice flowers on the east gallery of 广寒宫 |
 | [`shed`](shed/README.md) | the little snake, the grass on the bank of 碧玉温泉 and both empty skins |
+| [`falls`](falls/README.md) | the wet cliff and the quiet pool under one of Kunlun's jade falls |
+| [`hundred`](hundred/README.md) | the room that six stars draw above 星辰塔, its lamp and the night behind it |
+| [`bottle`](bottle/README.md) | the drift bottle, cottage, white blossoms and lamplight off 蓬莱仙岛 |
 | `kit` | what they share |
 | `originals` | the accepted paintings, their guides, hand drawings and the map sheets used by other programs |
 
 Some scenes are drawn as the map runs. They need no separate picture to fetch or pack.
 
 - On 蜀山, change the pupil's [poses and flight](../src/ui/life/practice.ts) or the [brushwork](../src/ui/render/practice.ts).
+- At 庚金剑冢 the [original strokes](../src/ui/render/woodcutter.ts) share that brush. The [path, poses and sword](../src/ui/life/woodcutter.ts)
+  and [foreground edges](../src/ui/render/shaders/woodcutter.ts) are measured east and north from the ford at (-1496, -40.5).
 - On 北冥雪原, change the [steps on the slope and in the air](../src/ui/life/footprints.ts) or the
   [snow under each sole](../src/ui/render/shaders/footprints.ts).
 - In 无垠沙海镜像 the [traced crests and stroke](../src/ui/life/dunes.ts) shape the opening. The
@@ -36,6 +42,16 @@ Some scenes are drawn as the map runs. They need no separate picture to fetch or
   in [the painter](../src/ui/render/painting.ts).
 - At 桃花宗 the [steps and the flight of one petal](../src/ui/life/peaches.ts) are measured from the bend
   behind the roof. The [brush strokes](../src/ui/render/peaches.ts) are the original drawings.
+- At 五行碎层 the [tracings](../src/ui/art/falling-isle.ts) use pixels of the individual pieces on the
+  [cutout sheet](../src/ui/art/cutouts/suiceng.avif). The [painter](../src/ui/render/falling-isle.ts) joins the paving to
+  the cliff along their common rim and draws the two tails of silk from the same knot. If a piece is cut anew,
+  check its tracing in the [fall](../src/ui/life/falling-isle.ts) and at both edges of the [crack](../src/ui/render/shaders/falling-isle.ts).
+- In 杏临谷 the [bridge tracing](../src/ui/art/cranes.ts) follows a 1344 by 816 view at `-29,-1116,16`.
+  The [flight and stride](../src/ui/life/cranes.ts) pose the [original drawings](../src/ui/render/cranes.ts).
+  The [foreground](../src/ui/render/shaders/cranes.ts) keeps the cliff, eaves and bridge posts in front.
+- South-west of 建康 the [two rods and their catches](../src/ui/life/fishing.ts) move from the stone under the willow.
+  The [drawings](../src/ui/render/fishing.ts) use the brush of the sword lesson. Only the [willow and waterline](../src/ui/render/shaders/fishing.ts)
+  need a shader of their own.
 
 The walkers on 黄泉冥河引 have a [sheet drawn with the other maps](map/maps/README.md).
 
@@ -99,6 +115,34 @@ browser works them out on the graphics card through Metal (`kit/browser.ts`), an
 
   ```bash
   pnpm exec tsx ../testing/stage/stage.ts film map 0 24 1152x720x1 at=961,-663,17.4
+  ```
+
+  This keeps the heap, ridge and ford in view from the woodcutter's arrival until the sword stands alone.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film map 0 33 1440x900x1 at=-1500,-20,15
+  ```
+
+  At 五行碎层 keep the waterfall and the gate in view for two falls.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film map 0.7 16 1600x1080x1 at=67,1244.3,14.25
+  ```
+
+  The two cranes at 杏临谷 drop the fruit on a tap at 7.6 seconds. Use `map` in place of `cranes` to see them
+  skim the far parapet undisturbed. At zero the view is clear for tracing.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film cranes 0 18 1152x720x1 at=-29,-1115,17.4
+  pnpm exec tsx ../testing/stage/stage.ts look map 0 1344x816x1 at=-29,-1116,16
+  ```
+
+  At `fishing` the stage taps on the second dip. The catches follow their first appearance in the shoal, ending
+  with the other angler at 48 seconds. Use `map` with the same view to watch the undisturbed float.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film fishing 0 59 768x432x1
+  pnpm exec tsx ../testing/stage/stage.ts look map 0 768x432x1 at=114.02,-864.65,17.4
   ```
 
 ## The kit

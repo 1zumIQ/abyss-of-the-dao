@@ -6,8 +6,9 @@
  *     pnpm exec tsx packages/world-map/testing/stage/stage.ts play WONDER FROM TO       plays it and tells how smoothly
  *
  * WONDER is a name in `WONDERS`, such as kun. Seconds count from the press. Use `map` with `at=` for a view without a press.
- * At `market` the hand leaves after a second. It brushes the ridge at `dunes`, lifts the curtain after five
- * seconds at `wedding` and taps once, then three times from 4.4 seconds at `rabbit`. More options: `1440x900x2`
+ * The hand leaves the market after a second, sweeps the dunes at one second and lifts the wedding curtain at five.
+ * It taps a crane at 7.6 seconds. At `rabbit` it taps once, then three times at 4.4 seconds. At `fishing` it lands
+ * each catch in turn, starting with a fish at three seconds. More options: `1440x900x2`
  * for its size in CSS pixels and how many pixels of the screen make one, `webgl` for the other graphics API, `changed` for
  * the land as the deer has left it, `at=EAST,NORTH,SCALE` for a camera that stands still, and for `play` also `safari` for
  * Safari's own engine. Everything goes to .daoyuan/world-map/stage.
@@ -30,7 +31,7 @@ const [east, north, scale] = numbersIn(PLACE);
 const odd = words.find((word) => ![SECOND, SIZE, PLACE, /^(webgl|safari|changed)$/].some((pattern) => pattern.test(word)));
 if (odd !== undefined) throw new Error(`There is nothing like ${odd}: a size is written as 1440x900x2 and a place as at=846,-3470,2.4`);
 if (wonder === 'map' && scale === undefined) throw new Error('A map without a press needs a view, such as at=-332,-2145,16.5');
-const scenes = [...Object.keys(WONDERS), 'market', 'dunes', 'wedding', 'map'];
+const scenes = [...Object.keys(WONDERS), 'market', 'dunes', 'wedding', 'cranes', 'fishing', 'map'];
 if (!['look', 'film', 'play'].includes(task) || !scenes.includes(wonder) || seconds.length < (task === 'look' ? 1 : 2)) {
   throw new Error(`It takes look, film or play, then ${scenes.join(' or ')}, then seconds, two of them for a stretch`);
 }

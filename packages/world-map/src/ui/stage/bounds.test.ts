@@ -42,6 +42,7 @@ describe('wonderAt', () => {
     ['the ribs of the dragon', -10, -3240, 'dragon', 'dragon'],
     ['the sag in the long western strand of the web', 3790, -1406, 'web', 'web'],
     ['the eye of the Kun offshore', 2213, 3983, 'kun', 'kun'],
+    ['the cork off the south shore of Penglai', 5639, -113, 'bottle', 'bottle'],
     ['the sun inside the glacier', -1632, 3085, 'sunset', 'sunset'],
     ['the water reflecting the sun', -1632, 3024, null, null],
     ['the forest far from all', 3000, 0, null, null],
@@ -51,6 +52,14 @@ describe('wonderAt', () => {
 
   it('leaves what is too small to be meant to its land', () => {
     expect(wonderAt([4843, 1101], 0.05, null, 'untouched')).toBeNull();
+  });
+
+  it('wakes the hundredth storey only at the close spire, leaving the eaves and the stars alone', () => {
+    const press = (north: number, scale = 8) => wonderAt([4.3, north], scale, 'xingchenta', 'untouched');
+    expect(press(3386, 2)).toBeNull();
+    expect(press(3371)).toBeNull();
+    expect(press(3386)).toBe('hundred');
+    expect(press(3394)).toBeNull();
   });
 
   it('lets a place in front of it win, except where that wakes it', () => {

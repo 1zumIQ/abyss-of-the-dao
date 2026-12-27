@@ -1,12 +1,10 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
-import { holds, overlap } from '../art/ground';
-import { presence } from '../life/living';
 import { BEND, footAt, lastPetal, LAST_STEP, lowerPath, peachesAt, REST, ROUND, type Traveller } from '../life/peaches';
 import { chance, mix, smooth, TURN } from '../math';
 import { createBrush, type Stroke } from './brush';
 import type { Device, Mesh } from './device';
-import type { Frame } from './look';
 import type { Draw, DrawCall } from './recorder';
+import { watchPath, type WalkFrame } from './walkers';
 
 const VERMILION = { dark: 0x622238, shade: 0x9e2f3c, silk: 0xdc493b, light: 0xff9172, lining: 0xffded0 };
 const JADE = { dark: 0x142f43, shade: 0x18546a, silk: 0x26818b, light: 0x72bdba, lining: 0xe1f3e5 };
@@ -201,27 +199,15 @@ function together(brush: Brush, { hands, scale, shown }: Traveller) {
 export function createPeaches(device: Pick<Device, 'mesh' | 'ready'>, quad: Mesh, textures: DrawCall<'peaches'>['textures']) {
   const [east, north] = BEND;
   const grove: Extent = [east - 31, north - 13, east + 24, north + 20];
-  let began: number | undefined;
+  const watch = watchPath(BEND, grove, REST, () => device.ready('peaches', 'peachMist'), ROUND);
   let brush: Brush | undefined;
   let petals: ReturnType<typeof shakenLoose> | undefined;
 
-  return (draw: Draw, { look, clock, moving, passing }: Pick<Frame, 'look' | 'clock' | 'moving' | 'passing'>) => {
-    const amount = presence(look.scale * 4.7);
-    if (!amount || passing || !overlap(look.ground, grove)) {
-      began = undefined;
-      return;
-    }
-    const t = (began === undefined ? 0 : (clock - began) % ROUND) - REST;
-    if (t < 0) {
-      if (moving || amount < .5 || !holds(look.ground, BEND)) {
-        began = undefined;
-        return;
-      }
-      if (!device.ready('peaches', 'peachMist')) return;
-      began ??= clock;
-      return;
-    }
-    if (t > LAST_STEP) return;
+  return (draw: Draw, frame: WalkFrame) => {
+    const seen = watch(frame);
+    if (!seen || seen.time > LAST_STEP) return;
+    const { time: t, amount } = seen;
+    const { look } = frame;
     brush ??= createBrush(device, 384);
     petals ??= shakenLoose();
     const { red, jade, mist } = peachesAt(t);

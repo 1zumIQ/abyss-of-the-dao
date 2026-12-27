@@ -20,6 +20,7 @@ export { WONDERS } from './art/wonders';
 export { CITY_TIME } from './life/city';
 export { TREMBLES } from './life/deer';
 export { ASIDE, UPON } from './life/dragon';
+export { HUNDRED_TIME, hundredStrokes } from './life/hundred';
 export { BREACH, SOUND, WATERS } from './life/kun';
 export { chance, clamp, mix, smooth, TURN } from './math';
 export { WINDOW_EDGE } from './render/contract';

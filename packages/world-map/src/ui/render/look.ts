@@ -2,6 +2,7 @@ import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { levelOf, scaleOf } from '../art/scroll';
 import type { Land } from '../art/deer';
 import type { Window } from '../art/ground';
+import type { Haul } from '../life/fishing';
 import type { Lake } from '../life/moons';
 import type { Teasing } from '../life/rabbit';
 import type { WonderTimes } from '../life/wonders';
@@ -84,6 +85,10 @@ export type Moment = Readonly<{
   dunes?: Float32Array;
   /** Seconds since a hand touched the wedding chair. */
   curtain?: number;
+  /** Seconds since a hand startled the cranes on the bridge. */
+  craneTap?: number;
+  /** The last strike under the willow at Jiankang. */
+  haul?: Haul;
   /** The wonders that are awake, and how the land over the deer lies, or did when it was woken. */
   awake: WonderTimes;
   /** Where the reader touched the web, independent of the camera that follows the tremor. */

@@ -3,10 +3,11 @@ import { liveRunner } from '@daoyuan/effect-kit/run';
 import type { Point } from '@daoyuan/world-map/atlas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSurroundings } from '../../../testing/map';
+import { atSpan } from '../art/cranes';
 import { EYES } from '../art/deer';
 import { HOLLOW } from '../art/market';
 import { REFLECTIONS } from '../art/moons';
-import { CARP, MARKET_PICTURES, TENTH_PICTURES } from '../art/pictures';
+import { CARP, HUNDRED_PICTURE, MARKET_PICTURES, TENTH_PICTURES } from '../art/pictures';
 import { RABBIT, RABBIT_SHEET } from '../art/rabbit';
 import { TENTH } from '../art/tenth';
 import { WEDDING_SHEET } from '../art/wedding';
@@ -16,6 +17,7 @@ import { contentsOf, picturesIn } from '../render/contents';
 import type { Graphics } from '../render/device';
 import { lookAt, type Moment, type View } from '../render/look';
 import { lengthOf, PLACES, type Pipeline } from '../render/pipelines';
+import type { Reports } from './contract';
 import { runMap } from './map';
 
 let surroundings: ReturnType<typeof createSurroundings>;
@@ -45,8 +47,8 @@ describe('a map as a whole', () => {
       await new Promise((done) => { setImmediate(done); });
     }
   };
-  async function begin() {
-    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still: false, land: 'untouched' }, { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onChanged() {}, onOpen() {}, onPress() {} }, life.current);
+  async function begin(onPress: Reports['onPress'] = () => {}) {
+    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still: false, land: 'untouched' }, { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onChanged() {}, onOpen() {}, onPress }, life.current);
     map.arrange({ size: STAGE, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
     map.heed({ people: new Map([['kunlun', 1]]), chosen: new Set() });
     await pass(1);
@@ -116,6 +118,24 @@ describe('a map as a whole', () => {
     expect(counts.at(-1)).toBe(2);
   });
 
+  it('follows the chase from the stall without waking the tenth storey, then gives the view back', async () => {
+    const map = await begin();
+    map.visit('wanbaolou');
+    await pass(3);
+    const stall: Point = [-33.85, -58.4];
+    map.zoom(2, at(stall), false);
+    await pass(.8);
+    const home = last?.view;
+    map.press(at(stall), true);
+    await pass(4);
+    expect(painted('bargain')).toBe(true);
+    expect(awake().tenth).toBeUndefined();
+    expect(last?.view).not.toEqual(home);
+    await pass(7);
+    expect(last?.view).toEqual(home);
+    expect(awake().bargain).toBeUndefined();
+  });
+
   it('answers only at the lit window and keeps the room for a late tap until the curtain closes', async () => {
     const map = await begin();
     map.zoom(60, at(TENTH.lamp), false);
@@ -137,6 +157,25 @@ describe('a map as a whole', () => {
     expect(painted('tenth')).toBe(true);
     await pass(3.3);
     expect(painted('tenth')).toBe(false);
+  });
+
+  it('lights the room on a fingertip tap beside the needle without a hover, then returns the view', async () => {
+    const map = await begin();
+    map.visit('xingchenta');
+    await pass(4);
+    const tip: Point = [4.3, 3386.5];
+    map.zoom(2, at(tip), false);
+    await pass(.6);
+    const before = last?.view;
+    expect(surroundings.asked).not.toContain(HUNDRED_PICTURE.url);
+    const [x, y] = at(tip);
+    map.press([x + 14, y], true);
+    await pass(1.6);
+    expect(painted('hundred')).toBe(true);
+    expect(last?.view.scale).toBeGreaterThan(before!.scale);
+    await pass(10.4);
+    expect(painted('hundred')).toBe(false);
+    expect(last?.view).toEqual(before);
   });
 
   it('puts out all four lights at a touch of the mouse, even halfway through lighting them again', async () => {
@@ -214,6 +253,29 @@ describe('a map as a whole', () => {
     expect(painted('dunes')).toBe(false);
   });
 
+  it('takes one catch on a dip of the float and keeps early and repeated taps out of the gallery', async () => {
+    const press = vi.fn();
+    const map = await begin(press);
+    const cork: Point = [117.5, -868.85];
+    map.visit('jiankang');
+    await pass(4);
+    map.zoom(5, at(cork), false);
+    await pass(1);
+    const before = last?.view;
+    map.press(at(cork), false);
+    await pass(1.25);
+    expect(last?.moment.haul).toBeUndefined();
+    map.press(at(cork), true);
+    await pass(.15);
+    const strike = last?.moment.haul;
+    expect(strike).toBeDefined();
+    map.press(at(cork), false, 2);
+    await pass(.7);
+    expect(last?.moment.haul).toEqual(strike);
+    expect(last?.view).toEqual(before);
+    expect(press).not.toHaveBeenCalled();
+  });
+
   it('lifts the curtain on a tap and leaves the same spot to the nine veins once the chair has moved on', async () => {
     const map = await begin();
     // The flagstone between the pavilion and the first steps.
@@ -241,6 +303,23 @@ describe('a map as a whole', () => {
     map.press(at(stone), false);
     await pass(.25);
     expect(awake().veins).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['the thief', false, 628, 276],
+    ['the pursuing bird', true, 486, 251],
+  ] as const)('startles the cranes on a tap over %s and leaves the camera on the bridge', async (_, finger, x, y) => {
+    const map = await begin();
+    map.visit('xinglingu');
+    await pass(3);
+    map.zoom(8, at(atSpan(672, 408)), false);
+    // The birds over the falls in the stage's view just before the tap.
+    await pass(7.76);
+    const view = last?.view;
+    map.press(at(atSpan(x, y)), finger);
+    await pass(.3);
+    expect(last?.moment.craneTap).toBeCloseTo(.3);
+    expect(last?.view).toEqual(view);
   });
 
   it('waits for a continuous pause by the peach path, then lets the reader follow the chase', async () => {

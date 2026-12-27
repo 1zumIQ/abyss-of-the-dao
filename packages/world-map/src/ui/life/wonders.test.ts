@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { BOTTLE } from '../art/bottle';
 import type { Land } from '../art/deer';
 import { overlap } from '../art/ground';
 import { PINS, webSpot } from '../art/web';
 import { WONDER_IDS, WONDERS, type WonderId } from '../art/wonders';
 import { ALCHEMY_TIME, discipleAt, roofAt } from './alchemy';
+import { bottleAt, craneAt } from './bottle';
 import { scrapAt, snakeAt } from './shed';
 import { weave } from './web';
 import { COURSES, shotAt } from './wonders';
@@ -17,6 +19,21 @@ it('keeps the disciple indoors for two seconds after the blast and straightens t
 });
 
 const SHOWN = WONDER_IDS.filter((id) => COURSES[id].shot).flatMap((id) => (COURSES[id].changes ? ['untouched', 'changed'] as const : ['untouched'] as const).map((land): [WonderId, Land] => [id, land]));
+
+it('lets the crane alight, fold both wings and wait on the sill before the first light', () => {
+  const moments = Array.from({ length: Math.ceil(COURSES.bottle.lasts('untouched') * 30) }, (_, i) => {
+    const t = i / 30;
+    return craneAt(t, bottleAt(t, t));
+  });
+  const landed = moments.findIndex(({ at }) => at[0] === BOTTLE.sill[0] && at[1] === BOTTLE.sill[1]);
+  const folded = moments.findIndex(({ fold }) => fold === 1);
+  const lit = moments.findIndex(({ lamp }) => lamp > 0);
+  expect(landed).toBeGreaterThan(0);
+  expect(moments.findIndex(({ fold }) => fold > 0)).toBeGreaterThan(landed);
+  expect(folded).toBeGreaterThan(landed);
+  expect(lit).toBeGreaterThan(folded);
+  expect(moments[lit].at).toEqual(BOTTLE.sill);
+});
 
 it('holds the scrap at the lip on the way back and leaves it on the stones for another visit', () => {
   const lip = (since: number) => {

@@ -4,12 +4,16 @@ import type { Picture } from '../art/index';
 import { WONDER_IDS, type WonderId } from '../art/wonders';
 import { awakeOf, goesByChanged, landUnder, swellsOf } from '../life/deer';
 import { createAlchemy } from './alchemy';
+import { createBargain } from './bargain';
+import { createBottle } from './bottle';
 import { createCity } from './city';
 import { createDeer, type Moves } from './deer';
 import type { Device } from './device';
 import { createDragon } from './dragon';
+import { createFalls } from './falls';
 import { createFilms, type Pace, type Wanted } from './films';
 import { createFox } from './fox';
+import { createHundred } from './hundred';
 import { createKun } from './kun';
 import type { Look } from './look';
 import { createMonk } from './monk';
@@ -38,9 +42,13 @@ export function createWonders(device: Device, life: Lifetime, palette: Omit<Pale
   const resting = {
     city, kun, monk: createMonk(all), moons: createMoons(all), alchemy: createAlchemy(all, still),
     sunset: createSunset(all), fox: createFox(all, still), rabbit: createRabbit(all, still), shed: createShed(all, still),
+    bargain: createBargain(all, still), bottle: createBottle(all, still),
   };
   const painters: Readonly<Partial<Record<WonderId, WonderPainter>>> = deer
-    ? { ...resting, veins: createVeins(all), dragon: createDragon(all), deer, web: createWeb(all), tenth }
+    ? {
+      ...resting, veins: createVeins(all), dragon: createDragon(all), deer, web: createWeb(all),
+      tenth, falls: createFalls(all), hundred: createHundred(all),
+    }
     : resting;
   const there = WONDER_IDS.flatMap((id) => { const painter = painters[id]; return painter ? [{ id, painter }] : []; });
   /** What each that is awake took in the last frame, and those that have had all without which they cannot begin. */

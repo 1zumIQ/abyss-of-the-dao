@@ -8,6 +8,7 @@ import { FINEST_LEVEL, scaleOf } from '../../src/ui/art/scroll';
 import { BRIDGE } from '../../src/ui/art/wedding';
 import { WONDERS, type WonderId } from '../../src/ui/art/wonders';
 import { createDunes, STAR } from '../../src/ui/life/dunes';
+import { BANK, castingTime, type Haul, QUIET, SHOAL } from '../../src/ui/life/fishing';
 import { FIRST_MOON } from '../../src/ui/life/moons';
 import { returnsAt, tease, waiting } from '../../src/ui/life/rabbit';
 import { COURSES, shotAt } from '../../src/ui/life/wonders';
@@ -19,7 +20,7 @@ import { requestGpu } from '../../src/ui/render/webgpu/request';
 
 /** With no press the camera stays at the given view. Otherwise it can follow the wonder. */
 export type Setting = Readonly<{ land: Land; width: number; height: number; ratio: number; webgl: boolean }> & (
-  Readonly<{ wonder: WonderId | 'market' | 'dunes' | 'wedding'; view?: View }> | Readonly<{ wonder: 'map'; view: View }>
+  Readonly<{ wonder: WonderId | 'market' | 'dunes' | 'wedding' | 'cranes' | 'fishing'; view?: View }> | Readonly<{ wonder: 'map'; view: View }>
 );
 /** A frame that was played: when it was shown, and in milliseconds how long after the last one and how long it took. */
 export type Played = Readonly<{ since: number; after: number; took: number; waits: boolean }>;
@@ -78,11 +79,20 @@ let ahead = 0;
 
 const pressable = (wonder: Setting['wonder']): wonder is WonderId => Object.hasOwn(WONDERS, wonder);
 const dunes = createDunes();
+/** Tap the second dip on every cast and show each catch once, ending with the two old men. */
+const hauls: Haul[] = [];
+for (const what of new Set(SHOAL)) {
+  const last = hauls[0];
+  const at = (last ? last.at + castingTime(last.what) : 0) + 3;
+  hauls.unshift({ what, at, bite: 3 - QUIET });
+}
 
 function viewAt(stage: Setting): View {
   if (stage.wonder === 'map') return stage.view;
   const { wonder, land, width, height, ratio, view } = stage;
   if (view) return view;
+  if (wonder === 'cranes') return { east: -29, north: -1116, scale: Math.min(width / 66, height / 40, 17.4 / ratio) };
+  if (wonder === 'fishing') return { east: BANK[0] + 6, north: BANK[1] + 1.4, scale: 17.4 / ratio };
   if (wonder === 'dunes') return { east: STAR[0], north: STAR[1] + 12, scale: Math.min(width / 128, height / 66) };
   if (wonder === 'rabbit') return { east: RABBIT.feet[0], north: RABBIT.feet[1] + 9, scale: Math.min(17.4 / ratio, height / 28) };
   const [west, south, east, north] = wonder === 'market' ? MARKET : wonder === 'wedding' ? BRIDGE
@@ -107,9 +117,9 @@ function reaction(wonder: Setting['wonder'], at: number): Pick<Moment, 'pointed'
 function paint(seconds: number, now: number) {
   if (!setting || !painting) throw new Error('Nothing is open yet');
   const { wonder, land, width, height } = setting;
-  const ambient = wonder === 'map' || wonder === 'dunes' || wonder === 'wedding';
+  const ambient = wonder === 'map' || wonder === 'dunes' || wonder === 'wedding' || wonder === 'cranes';
   const view = viewAt(setting);
-  const clock = PRESSED + (ambient ? Math.max(0, since) : since);
+  const clock = wonder === 'fishing' ? Math.max(0, since) : PRESSED + (ambient ? Math.max(0, since) : since);
   if (wonder === 'dunes') {
     const along = since - 1;
     if (Math.abs(along) <= .24) {
@@ -128,6 +138,8 @@ function paint(seconds: number, now: number) {
     // At the market the hand approaches at zero and moves away a second later.
     unwatched: wonder === 'market' && since >= 0 ? Math.max(0, since - 1) : Infinity,
     curtain: wonder === 'wedding' ? since - 5 : undefined,
+    craneTap: wonder === 'cranes' ? since - 7.6 : undefined,
+    haul: wonder === 'fishing' ? hauls.find(({ at }) => at <= clock) : undefined,
     stage: { width, height }, moving: false, passing: false,
     signage: { signs: [], grown: -1, mini: false, small: false, told: null },
   } satisfies Moment);

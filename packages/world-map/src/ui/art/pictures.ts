@@ -1,4 +1,6 @@
 import { ALCHEMY } from './alchemy';
+import { BARGAIN, STREET_SCALE } from './bargain';
+import { BOTTLE } from './bottle';
 import { CITY, CITY_SHEET } from './city';
 import { LANDS, LANDS_SIZE, STANDING_SCALE, STANDS_ON } from './deer';
 import { DRAGON, EMBERS_SHEET, FIRES, GLOW_WIDTH, sheetOf } from './dragon';
@@ -23,8 +25,22 @@ export type Sized = Picture & Readonly<{ width: number; units: number }>;
 const across = (name: string, keeping: Keeping, width: number, units: number): Sized => ({ ...pictureOf(name, keeping), width, units });
 const wideOf = ([west, , east]: readonly number[]) => east - west;
 
+export const FALLS_ROCK = pictureOf('falls', 'exact', 'webp');
+export const BOTTLE_PICTURES = {
+  house: across('bottle-house', 'exact', BOTTLE.resting, wideOf(BOTTLE.shore)), close: pictureOf('bottle-close', 'exact'),
+  glass: across('bottle-glass', 'exact', BOTTLE.glass.width / 2, BOTTLE.glass.width / BOTTLE.glass.scale),
+  answer: pictureOf('bottle-answer', 'exact'),
+} as const;
+
 export const TENTH_PICTURES = {
   room: across('tenth', 'exact', TENTH.tile.side * TENTH.tile.scale, wideOf(TENTH.body)), curtain: pictureOf('tenth-curtain', 'exact'),
+} as const;
+
+/** The floating room over the time, intensity and lamplight of its strokes. */
+export const HUNDRED_PICTURE = pictureOf('hundred', 'exact');
+const stall = BARGAIN.stall.grid[0] * BARGAIN.cell[0];
+export const BARGAIN_PICTURES = {
+  stall: across('bargain-stall', 'exact', stall, stall / STREET_SCALE), chase: pictureOf('bargain', 'exact'),
 } as const;
 
 export const ALCHEMY_PICTURES = {

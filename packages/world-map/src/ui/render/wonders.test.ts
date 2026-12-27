@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDecoders, filmed } from '../../../testing/films';
 import type { Picture } from '../art/index';
 import {
-  ALCHEMY_PICTURES, CITY_PICTURES, DEER_PICTURES, DRAGON_PICTURES, FOX_PICTURES, KUN_PICTURES,
-  MONK_PICTURES, RABBIT_PICTURE, SHED_PICTURES, SUNSET_PICTURES, TENTH_PICTURES, VEIN_PICTURES, WEB_PICTURES,
+  ALCHEMY_PICTURES, BARGAIN_PICTURES, BOTTLE_PICTURES, CITY_PICTURES, DEER_PICTURES, DRAGON_PICTURES, FALLS_ROCK,
+  FOX_PICTURES, HUNDRED_PICTURE, KUN_PICTURES, MONK_PICTURES, RABBIT_PICTURE, SHED_PICTURES, SUNSET_PICTURES,
+  TENTH_PICTURES, VEIN_PICTURES, WEB_PICTURES,
 } from '../art/pictures';
 import { WONDER_IDS, type WonderId } from '../art/wonders';
 import { CITY_TIME } from '../life/city';
@@ -25,10 +26,11 @@ const mesh: Mesh = { kind: 'mesh' };
 const keysOf = (...pictures: readonly Readonly<{ key: string }>[]) => pictures.map(({ key }) => key);
 /** Where each of them lies, and open ground far from all. */
 const AT: Readonly<Record<WonderId | 'nothing', readonly [...spot: Point, scale: number]>> = {
-  tenth: [-2, 54, 8], veins: [0, -250, 3], city: [-2800, -650, 1], monk: [-1855, -410, 4],
-  dragon: [0, -3200, 1], kun: [2400, 4000, 1], deer: [4720, 1420, 0.4], alchemy: [139, -1034, 5],
-  web: [4040, -1390, 1], moons: [-462, -690, 5], sunset: [-1632, 3085, 1], fox: [3046, 959, 5],
-  rabbit: [74, 3102, 5], shed: [2989, 1335, 6], nothing: [1900, -900, 1],
+  tenth: [-2, 54, 8], bargain: [-33, -58, 8], veins: [0, -250, 3], city: [-2800, -650, 1],
+  monk: [-1855, -410, 4], dragon: [0, -3200, 1], kun: [2400, 4000, 1], deer: [4720, 1420, 0.4],
+  alchemy: [139, -1034, 5], web: [4040, -1390, 1], moons: [-462, -690, 5], sunset: [-1632, 3085, 1],
+  fox: [3046, 959, 5], rabbit: [74, 3102, 5], shed: [2989, 1335, 6], falls: [-931, -390, 6],
+  hundred: [4, 3386, 6], bottle: [5641, -115, 6], nothing: [1900, -900, 1],
 };
 
 describe('the wonders', () => {
@@ -77,6 +79,7 @@ describe('the wonders', () => {
       ['the glow in the eyes of the dragon', 'dragon', DRAGON_PICTURES.glow, false], ['the glimmer of the veins', 'veins', VEIN_PICTURES.hint, false],
       ['the alchemy house', 'alchemy', ALCHEMY_PICTURES.house, true],
       ['the tenth storey without its occupant', 'tenth', TENTH_PICTURES.room, false],
+      ['the traders without the chase', 'bargain', BARGAIN_PICTURES.stall, true],
       ['the frozen sun', 'sunset', SUNSET_PICTURES.ice, true],
       ['the cub under the pine', 'fox', FOX_PICTURES.cub, true],
       ['the skin on the bank', 'shed', SHED_PICTURES.bank, true],
@@ -129,9 +132,13 @@ describe('the wonders', () => {
     ['veins', [], [VEIN_PICTURES.light, VEIN_PICTURES.stone]], ['kun', [], [KUN_PICTURES.body]], ['deer', [], Object.values(DEER_PICTURES)],
     ['web', [], [WEB_PICTURES.leg]], ['dragon', [DRAGON_PICTURES.eye], [DRAGON_PICTURES.eye, DRAGON_PICTURES.embers, DRAGON_PICTURES.flames]],
     ['alchemy', [], [ALCHEMY_PICTURES.close, ALCHEMY_PICTURES.action]],
+    ['bargain', [], [BARGAIN_PICTURES.stall, BARGAIN_PICTURES.chase]],
     ['sunset', [], [SUNSET_PICTURES.close, SUNSET_PICTURES.light]],
     ['fox', [], [FOX_PICTURES.action, FOX_PICTURES.terrace]],
     ['shed', [], Object.values(SHED_PICTURES)],
+    ['falls', [], [FALLS_ROCK]],
+    ['hundred', [], [HUNDRED_PICTURE]],
+    ['bottle', [], [BOTTLE_PICTURES.glass, BOTTLE_PICTURES.close, BOTTLE_PICTURES.answer]],
   ] as const)('load what the %s wakes with only for a reader who stays over it', (id, first, all) => {
     const wonders = begin();
     const asked = (now: number, near = true) => keysOf(...wonders.needs(over(id, { now, near })));

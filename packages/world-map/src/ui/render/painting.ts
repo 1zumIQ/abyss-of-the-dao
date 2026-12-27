@@ -1,5 +1,5 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
-import { WANDERER } from '@daoyuan/world-map/atlas';
+import { WANDERER, type Point } from '@daoyuan/world-map/atlas';
 import type { Land } from '../art/deer';
 import { EFFECTS_PICTURE, SEA_PICTURE, tileAt, unhidden, WANDERER_PICTURE, type Picture } from '../art/index';
 import { FINEST_LEVEL, TILE_OVERLAP, TILE_PIXELS } from '../art/scroll';
@@ -13,10 +13,13 @@ import { strikesAt } from '../life/storm';
 import { smooth } from '../math';
 import { MOST_COVERS, WINDOW_EDGE } from './contract';
 import { contentsOf, eitherOf, FADE_FROM, MOVING_FROM, picturesIn, widthFor, type Contents } from './contents';
+import { createCranes } from './cranes';
 import { createCutouts } from './cutouts';
 import { atOnce, sideOf, type Device, type Shares } from './device';
 import { createEased, EASE } from './eased';
+import { createFallingIsle } from './falling-isle';
 import type { Pace } from './films';
+import { createFishing } from './fishing';
 import type { Lettering } from './lettering';
 import { createLivingLayers } from './living-layers';
 import { areaOf, latest, lookAt, rectangleOf, touches, type Frame, type Look, type Moment, type Size, type View } from './look';
@@ -31,6 +34,7 @@ import { beaconsIn, boatsIn, flashesIn, placesIn } from './scene-lights';
 import { createSigns } from './signs';
 import { createSpotlight } from './spotlight';
 import { createWedding } from './wedding';
+import { createWoodcutter } from './woodcutter';
 import { createWonders } from './wonders';
 
 /** The pictures every view needs. */
@@ -67,8 +71,8 @@ export type Painting = Readonly<{
   letter(lettering: Lettering): void;
   /** Whether a wonder can wake here. */
   able(id: WonderId): boolean;
-  /** The moving chair in the last frame, if the map is alive. */
-  onChair?: ReturnType<typeof createWedding>['onChair'];
+  /** The moving target in the last frame. A quiet float still occupies its place. */
+  figureAt?(spot: Point, room: number): Readonly<{ kind: 'chair' | 'crane' } | { kind: 'float'; bite: number }> | undefined;
   /** Whether time goes on for one that is awake, by what the last frame took. */
   pace(id: WonderId): Pace;
   /** Paints one frame. Reports whether there is anything to show yet. */
@@ -97,9 +101,13 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   const spotlight = createSpotlight(device, quad, surroundings, still);
   const living = createLivingLayers(device, surroundings, LAYERS, still, pictures.show);
   const practice = still ? undefined : createPractice(device, surroundings);
+  const woodcutter = still ? undefined : createWoodcutter(device, surroundings);
+  const isle = still ? undefined : createFallingIsle(device, quad, surroundings);
   const peaches = still ? undefined : createPeaches(device, quad, surroundings);
   const market = createMarket(device, pictures.show, still);
   const wedding = still ? undefined : createWedding(device, pictures.show);
+  const cranes = still ? undefined : createCranes(device, surroundings);
+  const fishing = still ? undefined : createFishing(device, surroundings);
   const wonders = createWonders(device, life, { quad, rectangle, surroundings, blank, show: pictures.show }, pictures, still);
   const signs = createSigns(device, quad, still);
   const preparations = (function* prepare() {
@@ -231,7 +239,12 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
     },
     letter: signs.letter,
     able: (id) => wonders.able(id) && (id !== 'tenth' || wonders.tenth.open),
-    onChair: wedding?.onChair,
+    figureAt(spot, room) {
+      if (wedding?.onChair(spot, room)) return { kind: 'chair' };
+      if (cranes?.onCrane(spot, room)) return { kind: 'crane' };
+      const bite = fishing?.onFloat(spot, room);
+      if (bite !== undefined) return { kind: 'float', bite };
+    },
     pace: wonders.pace,
     prepare(view, on) {
       const ahead = lookAt(view, on);
@@ -303,9 +316,13 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
             });
           }
           practice?.(draw, frame, laid);
+          woodcutter?.(draw, frame);
+          isle?.(draw, frame, laid);
           peaches?.(draw, frame);
           market.paint(draw, frame);
           wedding?.paint(draw, frame);
+          cranes?.paint(draw, frame);
+          fishing?.paint(draw, frame);
           wonders.paint(draw, frame);
           if (wanderer) paintWanderer(draw, frame, wanderer);
           living.weather(draw, frame, wonders.headwind, sweep);

@@ -74,6 +74,10 @@ export const ROWS = {
   stroke: [4, 3],
   /** Ends of one brush stroke, radii, bend and softness, then colour and opacity. */
   brush: [4, 4, 4],
+  /** Position of a corner in the fall, its paint on the cutout sheet and either stone lighting or a twist of silk. */
+  shard: [4, 2],
+  /** The three corners of a fold, its paper colour and the side carrying the seal. */
+  paper: [4, 2, 4],
   /** Where fire on an edge of bone is from its origin, in 亿里, and which spot of its picture is there; then how late it catches, how near its end is, and how many 亿里 the picture is wide. */
   flame: [4, 3],
   /** Where a seed is shaken off, when, and how large it is, then four chance numbers. */
@@ -155,8 +159,8 @@ const PIECE = { vertices: 'corner', instances: 'piece', numbers: { window: 3, op
 /** What every living layer is drawn with, so that nothing has to be bound anew between two of them. */
 const LIVING = { on: 'canvas', blend: 'over', textures: ['grainMap', 'scene', 'air', 'front'] } as const;
 const INK = { hue: 3, amount: 1, second: 3, strength: 1, seed: 1 } as const;
-/** What burns in the dragon reads a picture of its own beside that. */
-const BURNING = { ...LIVING, textures: [...LIVING.textures, 'picture'] } as const;
+/** A layer that also reads a picture of its own. */
+const WITH_PICTURE = { ...LIVING, textures: [...LIVING.textures, 'picture'] } as const;
 /** The middle and half the size of a rectangle in pixels, and the cosine and the sine of its tilt. */
 const PANEL_NUMBERS = { ...INK, area: 4, lean: 2 } as const;
 /** `surge` is how many seconds ago the source of a layer sent out light and how strongly, `level` how bright that is just now over its rest. */
@@ -263,17 +267,37 @@ const PAINTED = {
 const RAIN = { on: 'canvas', blend: 'over', vertices: 'corner', numbers: { area: 4, since: 1, bank: 1, damp: 1, amount: 1 } } as const;
 const THREAD = { ...RAIN, textures: ['grainMap'], instances: 'thread', numbers: { ...RAIN.numbers, lengths: { rows: WEB_ROWS } } } as const;
 
+const BRUSH = { ...LIVING, vertices: 'corner', instances: 'brush', numbers: { origin: 2, amount: 1 } } as const;
+
 /** Close views and wonders. These are first compiled when the reader can see them. */
 const ON_DEMAND = {
   /** The two edges of the furrow, and the position of the last star and scale of its tile. */
   dunes: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap', 'scene', 'front', 'picture'], numbers: { area: 4, sky: 3, amount: 1, banks: { rows: BANKS } } },
-  practice: { ...LIVING, vertices: 'corner', instances: 'brush', numbers: { origin: 2, amount: 1, far: 1 } },
-  peaches: { ...LIVING, vertices: 'corner', instances: 'brush', numbers: { origin: 2, amount: 1 } },
+  practice: { ...BRUSH, numbers: { ...BRUSH.numbers, far: 1 } },
+  woodcutter: { ...BRUSH, numbers: { ...BRUSH.numbers, behind: 1 } },
+  shard: { ...WITH_PICTURE, vertices: 'shard', numbers: { origin: 2, amount: 1 } },
+  gilt: BRUSH,
+  rift: { ...LIVING, vertices: 'corner', numbers: { area: 4, crossing: 1, amount: 1, high: 1 } },
+  cranes: { ...BRUSH, numbers: { ...BRUSH.numbers, behind: 1, foot: 3, mist: 1 } },
+  fishing: { ...BRUSH, numbers: { ...BRUSH.numbers, water: 1 } },
+  peaches: BRUSH,
+  bottle: { ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'grainMap'], numbers: { ...PICTURE.numbers, glass: 3, cork: 4, gaze: 1 } },
+  paperCrane: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'paper', textures: ['grainMap'], numbers: { origin: 2, opacity: 1, lamp: 1 } },
+  strokes: { ...BRUSH, textures: ['grainMap'], numbers: { origin: 2 } },
   peachMist: { ...LIVING, vertices: 'corner', numbers: { area: 4, since: 1, amount: 1 } },
+  falls: { ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'grainMap', 'front'], numbers: { ...PICTURE.numbers, origin: 2, since: 1, gaze: 1 } },
+  spindrift: { ...BRUSH, textures: ['grainMap', 'front'], numbers: { origin: 2 } },
   ghosts: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'ghost', textures: ['picture', 'grainMap', 'motion'], numbers: { opacity: 1 } },
   footprints: { ...LIVING, vertices: 'corner', instances: 'footprint', numbers: { origin: 2, since: 1, amount: 1, beyond: 1, wind: 1 } },
   /** The pose behind the lamp and the light from the window and the valley beyond. */
   tenth: { ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'curtain', 'grainMap'], numbers: { ...PICTURE.numbers, pose: 1, gaze: 1, flash: 1 } },
+  /** The tip of 星辰塔 in pixels and the time since the press. */
+  hundred: { ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'scene', 'grainMap'], numbers: { ...PICTURE.numbers, origin: 2, since: 1 } },
+  /** Soles on the street, pitch and size. Both riders pass behind the same tiled ridge. */
+  bargain: {
+    ...PICTURE, on: 'canvas', blend: 'over',
+    numbers: { origin: 2, rider: 4, side: 1, pose: 1, shop: 1, behind: 1, light: 1, bend: 1 },
+  },
   glacier: { ...RESTING, on: 'ground', blend: 'over' },
   /** The light held in the ice, the warmth under a pointer and the time since the sun began to set. */
   sunset: { ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'scene', 'grainMap'], numbers: { ...PICTURE.numbers, held: 1, gaze: 1, since: 1 } },
@@ -320,12 +344,12 @@ const ON_DEMAND = {
   },
   drifts: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'crest', textures: ['grainMap', 'scene', 'front'], numbers: { since: 1, sweep: 1 } },
   /** `area` is where the light lies, by its north-west corner and its size in pixels, `eye` where it comes from, in shares of that, and `crept` how far it has come. */
-  lit: { ...BURNING, vertices: 'corner', numbers: { amount: 1, area: 4, eye: 2, crept: 1 } },
+  lit: { ...WITH_PICTURE, vertices: 'corner', numbers: { amount: 1, area: 4, eye: 2, crept: 1 } },
   /** `age` is how many seconds ago the fire caught, and `burns` how high it burns, from 0 to 1. */
-  blaze: { ...BURNING, vertices: 'corner', numbers: { amount: 1, area: 4, age: 1, burns: 1 } },
+  blaze: { ...WITH_PICTURE, vertices: 'corner', numbers: { amount: 1, area: 4, age: 1, burns: 1 } },
   /** `since` is how many seconds ago a reader woke the wonder. */
-  embers: { ...BURNING, vertices: 'corner', numbers: { amount: 1, area: 4, since: 1 } },
-  flames: { ...BURNING, vertices: 'flame', numbers: { amount: 1, origin: 2, since: 1 } },
+  embers: { ...WITH_PICTURE, vertices: 'corner', numbers: { amount: 1, area: 4, since: 1 } },
+  flames: { ...WITH_PICTURE, vertices: 'flame', numbers: { amount: 1, origin: 2, since: 1 } },
   /** Its sea: `picture` and `home` are the two pictures of a film between which that is, `share` how far it is on its way to the second. `layer` is 0 for all of the water, over which the Kun is drawn, and 1 for what is before it. */
   water: { on: 'signs', blend: 'over', vertices: 'corner', textures: ['picture', 'home'], numbers: { area: 4, layer: 1, share: 1 } },
   /** Its shadow in the deep, and the separate surfaces of the airborne fish. */
