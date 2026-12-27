@@ -1,0 +1,802 @@
+# Windows on the pixels of level 7. Points, lines, masks and models use map units.
+
+[c-ga]
+at = [-19, 3178]
+px = 1344
+mask = [
+  [[-61, 3167.5], [-61, 3178], [-52, 3184], [-42, 3185.5], [-34, 3183.5], [-28, 3188], [-22, 3192.5], [-14, 3192.5], [-10, 3190], [2, 3192.5], [14, 3193], [22, 3190.5], [23, 3180], [23, 3168], [14, 3164.5], [2, 3164], [-12, 3166], [-24, 3165.5], [-34, 3163], [-48, 3164.5]],
+]
+empty = []
+soft = true
+gradual = true
+lay = [
+  [[-68, 3166], [-68, 3180], [-53, 3189], [-42, 3190], [-35, 3189], [-29, 3193], [-22, 3197], [-14, 3197], [-10, 3196], [2, 3197], [14, 3197], [25, 3194], [27, 3180], [27, 3165], [14, 3160.5], [2, 3160], [-12, 3162], [-24, 3161.5], [-34, 3159], [-48, 3160.5]],
+]
+core = [
+  [[-60, 3169], [-60, 3178], [-52, 3184], [-42, 3185.5], [-34, 3183.5], [-28, 3188], [-22, 3192.5], [-14, 3192.5], [-10, 3190], [2, 3192.5], [14, 3193], [20, 3190.5], [20, 3180], [20, 3168], [14, 3165.5], [2, 3165], [-12, 3167], [-24, 3166.5], [-34, 3164], [-48, 3165.5]],
+]
+say = '''
+The upper left part of the crown of a gigantic luminous white tree on a dark blue icy ground. Below the mask the crown is already crisp: white glowing branches that fork into fine twigs with single, finely drawn white star-shaped blossoms and leaves. The band inside the mask is still blurred. Finish it in exactly the same way: the white branches from below run on upwards through the band without a break, fork into thinner twigs, and carry white five-petalled blossoms and small buds, each one drawn sharply, up to the topmost sprays, which join the clear blossoms above the band. The outline of the crown stays where it is, airy, with dark blue gaps between the sprays; no fog, no glow that hides the drawing. The ground behind stays dark blue and calm, with a few loose petals.'''
+
+[c-gb]
+at = [134, 3082]
+px = 896
+mask = [
+  [[126, 3083.6], [126, 3070.4], [131, 3068.5], [139, 3071.5], [150, 3072.6], [159, 3073], [159, 3080.6], [149, 3083], [147.4, 3087.6], [137.4, 3088], [135.6, 3083.6]],
+]
+empty = [[[131, 3082.8], [131, 3070.4], [137.4, 3072], [137.4, 3082.8]]]
+soft = true
+gradual = true
+lay = [
+  [[123.6, 3083.6], [123.6, 3069.5], [130, 3064.5], [142, 3065], [156, 3067], [170, 3070], [170, 3083], [157, 3087], [150, 3093], [140, 3099], [130, 3101], [118, 3098], [116.6, 3088.6], [121.6, 3086.4]],
+]
+core = [
+  [[127, 3083.6], [127, 3070.4], [131, 3068.5], [139, 3071], [150, 3072], [160, 3073], [160, 3080], [149, 3083.6], [147.4, 3088], [142.4, 3088], [138, 3094], [130, 3096.6], [122, 3095.6], [120, 3088.4], [125, 3086]],
+]
+say = '''
+A long viaduct of a snowy ice palace, pale blue and white, comes in from the left, exactly level: a white railing with small lamps on its far side, a paved deck, a low white railing on its near side, and a row of equal round arches below. Let it run on to the right without a step and without a bend: the same two railings, the same deck and the same arches at the same height, straight up to the small gate that stands in the middle of the right half of the mask, where the blurred paint shows it. Finish this gate at its place and in its size: one upturned snow-covered roof with a finial, two strong square pillars, an open arch with a warm light; it stands exactly upright on the snowy rocky hill. The deck of the viaduct arrives at the foot of the gate, passes through its arch and ends behind it on a short paved platform with a low wall on the hill. The last arches of the viaduct stand on the snowy rocks. No other building, no round terrace, no second road.'''
+
+[c-gc]
+at = [65.5, 3178]
+px = 1536
+mask = [
+  [[15, 3167], [15, 3190], [24, 3192.5], [30, 3195.5], [40, 3193], [48, 3192], [58, 3191.5], [66, 3193], [74, 3191.5], [84, 3193.5], [96, 3190], [101, 3184], [106, 3178.5], [116, 3177], [116, 3172], [106, 3168], [96, 3170], [86, 3168.5], [74, 3169], [64, 3167], [54, 3168], [46, 3170], [38, 3171.5], [30, 3168.5], [22, 3166]],
+]
+empty = []
+soft = true
+gradual = true
+lay = [
+  [[11, 3164], [11, 3192], [23, 3197], [30, 3200], [40, 3198], [48, 3197], [58, 3196.5], [66, 3198], [74, 3196.5], [84, 3198.5], [98, 3195], [105, 3188], [110, 3183], [122, 3181], [122, 3168], [106, 3163], [96, 3165.6], [86, 3164], [74, 3164.6], [64, 3162.6], [54, 3163.6], [46, 3165.6], [38, 3166.6], [30, 3164], [22, 3162]],
+]
+core = [
+  [[17, 3168], [17, 3189], [24, 3192], [30, 3195.5], [40, 3193], [48, 3192], [58, 3191.5], [66, 3193], [74, 3191.5], [84, 3193.5], [96, 3190], [101, 3184], [106, 3178.5], [116, 3177], [116, 3172.6], [106, 3168.6], [96, 3170.6], [86, 3169], [74, 3169.6], [64, 3167.6], [54, 3168.6], [46, 3170.6], [38, 3171.6], [30, 3169], [22, 3167]],
+]
+say = '''
+The upper right part of the crown of a gigantic luminous white tree on a dark blue icy ground. Below the mask and at its left the crown is already crisp: white glowing branches that fork into fine twigs with single, finely drawn white star-shaped blossoms and leaves. The band inside the mask is still blurred. Finish it in exactly the same way: the white branches from below, also the two strong ones in the middle, run on upwards through the band without a break, fork into thinner twigs, and carry white five-petalled blossoms and small buds, each one drawn sharply, up to the topmost sprays, which join the clear blossoms above the band. The outline of the crown stays where it is, airy, with dark blue gaps between the sprays; no fog, no glow that hides the drawing. The ground behind stays dark blue and calm, with a few loose petals.'''
+
+[c-gd]
+at = [-85, 3014]
+px = 768
+mask = [
+  [[-94.6, 3017.2], [-93.2, 3019.6], [-91, 3021.7], [-87, 3022.9], [-83, 3023.9], [-78, 3025.1], [-75.2, 3024.8], [-75.4, 3017.2], [-83.2, 3016.8], [-83.2, 3011.2], [-86.5, 3011], [-86.2, 3012.7], [-89.6, 3013.7], [-90.4, 3015.8], [-91.8, 3015.6], [-93.6, 3013.6]],
+]
+lay = [
+  [[-96.6, 3017.6], [-94.4, 3021], [-91, 3023.2], [-87, 3024.6], [-80, 3026], [-74.2, 3024.6], [-73.4, 3018], [-75, 3016], [-75, 3003.2], [-84, 3003.2], [-84.6, 3009.6], [-87.4, 3010.4], [-87.6, 3012], [-90, 3013], [-92.6, 3014], [-94, 3012]],
+]
+core = [
+  [[-95.4, 3017.6], [-93.4, 3020], [-91, 3022], [-87, 3023.4], [-80, 3024.8], [-75.4, 3023.4], [-74.6, 3019], [-76, 3017], [-76, 3004.4], [-83, 3004.4], [-83.6, 3010.6], [-86.6, 3011], [-86.4, 3012.7], [-89.8, 3013.7], [-90.4, 3015.4], [-92, 3015.4], [-94, 3013]],
+]
+say = '''
+In the hole is the upper part of a slender white gate tower behind a small pavilion, and the curved road behind it, all of pale blue-white icy stone. In the second picture only the right half of the gate is there, and its roof runs into a torn piece of the road's parapet. That was a mistake. Paint the gate complete, exactly upright and symmetrical: a level snow-covered roof with an upturned corner and a small finial at both ends, below it a low storey with warm lit windows, and columns at the left side just like those at the right side; the left columns go straight down and disappear behind the roof of the small pavilion in front. Behind the gate the curved snowy road goes round from the upper right to the left, and its low white parapet on the inner side runs through behind the gate as one unbroken smooth curve down to the left border. Under the road there are round arches with straight vertical piers and pale blue shade. No torn piece, no pointed flap, nothing hangs in the opening.'''
+
+[c-ge]
+at = [141, 3138]
+px = 768
+mask = [[[126, 3158], [134, 3159], [150, 3152], [158, 3142], [157.5, 3121], [146, 3116.5], [133, 3116.5], [126, 3123]]]
+empty = [[[127.6, 3157], [127.6, 3123.6], [134.5, 3120], [134.5, 3156]]]
+soft = true
+gradual = true
+lay = [
+  [[122.5, 3166.5], [145, 3168], [158, 3163], [171, 3150], [172, 3132], [162, 3117], [150, 3113], [136, 3113], [125, 3118], [122.5, 3130], [122.5, 3150]],
+]
+core = [[[127, 3163.5], [143, 3164], [152, 3158], [165, 3146], [166, 3134], [158, 3121.5], [133, 3118], [127.5, 3123]]]
+say = '''
+The outermost right end of the crown of a gigantic luminous white tree over a dark blue icy ground. At the left border thin white glowing twigs with finely drawn white star-shaped blossoms end abruptly; the sprays that follow to the right are pale lilac blurs without any branch. Finish them: the thin white branches from the left run on to the right without a break, fork into fine twigs, and carry the same crisp white five-petalled blossoms and small leaves with a faint blue shade, as sharp and as white as those at the left, thinning out towards the right end in a few single sprays and loose petals. Between them the dark blue ice shows, and soft white mist lies behind at the lower right.'''
+
+[c-gg]
+at = [139, 2955]
+px = 768
+mask = [
+  [[126.6, 2960], [126.6, 2946], [133, 2943], [138, 2941.6], [145, 2943], [147.4, 2950.6], [153.6, 2951.8], [153.6, 2961.6], [144, 2963.4], [141.6, 2967], [137.4, 2969.6], [132, 2969], [129.8, 2964]],
+]
+empty = [
+  [[127.4, 2957.4], [127.4, 2946.4], [133, 2944], [138, 2942.6], [143.6, 2944], [144.6, 2952], [138, 2951.6], [131.6, 2955.4]],
+]
+soft = true
+gradual = true
+lay = [
+  [[124, 2963], [122.5, 2955], [122, 2945], [128, 2939], [136, 2935], [146, 2936], [152, 2943], [157.4, 2949], [157.4, 2963], [150, 2967], [144, 2971.5], [136, 2973], [129, 2972], [126, 2967]],
+]
+core = [
+  [[127, 2960], [126.6, 2947], [133, 2943.4], [138, 2942], [145, 2943.4], [147.4, 2950.6], [149, 2951.4], [149, 2961.4], [144, 2963.4], [141.6, 2967], [137.4, 2969.4], [131, 2968.6], [129.4, 2963]],
+]
+say = '''
+A pale stone bridge with a white railing on both sides and round arches comes in from the right over an icy gorge. At its left end stands a small open gate pavilion: a snow-covered roof with upturned corners and a finial, carried by four slim columns, exactly upright and symmetrical, on a square paved base with a low railing. At present it is out of focus and crooked, and its foot is cut off. Finish it: the bridge deck passes level through the pavilion, and on its left side three broad pale steps lead down onto the flat snow-covered ice shelf at the left, so that the way goes on over the snow. The base of the pavilion stands firmly on a solid pier of blue ice and rock that goes straight down into the dark gorge. The ice shelf has clear white edges, fine cracks and blue ice cliffs hanging down below, as crisp as at the left border.'''
+
+[c-gs]
+at = [-104, 2908]
+px = 896
+mask = [
+  [[-122, 2914.4], [-122, 2905], [-117, 2903], [-113.6, 2900.4], [-106, 2901.2], [-98, 2901.8], [-94, 2901], [-87.8, 2902.4], [-87.8, 2908.6], [-89.6, 2911.6], [-89.6, 2915.6], [-96, 2917.4], [-104.5, 2918.6], [-107, 2917.6], [-108, 2914.6], [-114.4, 2914.6], [-116, 2915.6]],
+]
+empty = [[[-97, 2911.4], [-97, 2901.6], [-88.2, 2902.6], [-88.2, 2909.6], [-90.4, 2911.4]]]
+soft = true
+gradual = true
+lay = [
+  [[-140, 2922], [-140, 2906], [-130, 2898], [-122, 2891], [-112, 2884], [-98, 2884], [-90, 2892], [-87.4, 2900.4], [-87.4, 2909.4], [-88.8, 2912], [-88.8, 2917], [-96, 2919], [-104.5, 2920], [-107.4, 2919], [-109, 2915.6], [-114, 2916], [-118, 2917.6], [-126, 2919.4]],
+]
+core = [
+  [[-124, 2916], [-124, 2903.5], [-120, 2899], [-113, 2894.6], [-104, 2893.6], [-93, 2898.6], [-88.2, 2902], [-88.2, 2908.6], [-90, 2911.6], [-90, 2915.6], [-96, 2917.4], [-104.5, 2918.6], [-107, 2917.6], [-108.4, 2914], [-114.4, 2914.4], [-118, 2915.8]],
+]
+say = '''
+A broad white bridge over a dark blue icy lake, between a big arched gate at the left and a small gate pavilion at the right. Both gates are crisp; the bridge between them is still blurred. Finish it: the pale blue paved deck slopes gently down from the left to the right; along its near edge runs a white stone balustrade with square posts and carved panels, unbroken from the big gate to the corner pier of the small pavilion, at the same height as the short crisp piece at the right; along its far edge the same balustrade with four small golden lamps on posts, and one golden lamp on the deck. Under the near edge a row of equal round arches on slim white piers, exactly vertical, stands in the water, all the way to the masonry of the small pavilion. Their feet have thin white rims of ice; the flat ice floe in front stays as it is.'''
+
+[c-gw]
+at = [-136, 3048]
+px = 768
+mask = [
+  [[-130.4, 3050.6], [-130.4, 3041.6], [-135, 3041.4], [-140, 3042.6], [-146, 3045.6], [-146, 3052], [-141, 3053], [-137, 3051]],
+]
+empty = [[[-131, 3050], [-131, 3042.2], [-138.6, 3043.6], [-141, 3045.6], [-141, 3050.4], [-136, 3050]]]
+soft = true
+gradual = true
+lay = [
+  [[-157, 3040], [-158, 3052], [-150, 3057], [-140, 3055], [-130, 3053], [-122.6, 3052.4], [-122.6, 3040.6], [-133, 3037], [-145, 3037]],
+]
+core = [
+  [[-149, 3044], [-149, 3050], [-145, 3050], [-140, 3049], [-128, 3050.5], [-126, 3050], [-126, 3042], [-133, 3041], [-142, 3042]],
+]
+sketch = [
+  [[-130.4, 3048.7], [-140.6, 3047.7]],
+  [[-130.4, 3046.9], [-140.6, 3045.9]],
+  [[-137.4, 3045.8], [-137.4, 3042.4]],
+  [[-136.4, 3045.9], [-136.4, 3042.4]],
+]
+say = '''
+A slender low white bridge with a railing and square posts comes in from the right over a snowy valley, pale blue and white; at present it stops dead in the open. Let it run on to the left for a short way in exactly the same straight line, on the construction lines, neither rising nor bending, with the same white railing and posts at the same height, and one more short vertical pier under it. It ends at the foot of the grey-blue cliff at the left, low down, not at the top of the cliff: there lies a small flat snow-covered bank with a low stone wall and one small lamp with a pale light, and the deck arrives level on it. Around it smooth pale snow with crisp fine white ridges and thin mist; the cliff at the left rises behind the bank as it is.'''
+
+[c-ji]
+at = [108, 2881]
+px = 896
+mask = [
+  [[102.6, 2897.4], [102.6, 2887], [107, 2885.4], [112.4, 2887.6], [118.6, 2888.6], [118.4, 2895], [116, 2898], [109, 2897.6]],
+  [[99.6, 2878], [99.6, 2867.6], [105, 2865], [113, 2867], [117, 2870.4], [117, 2875], [108, 2877.6]],
+]
+empty = []
+soft = true
+gradual = true
+lay = [
+  [[101.4, 2898.6], [101.4, 2886.6], [106, 2882.6], [113, 2880.6], [122, 2881.6], [125, 2887], [124, 2893], [121, 2899], [110, 2901]],
+  [[99, 2878.8], [99, 2867], [105, 2862.6], [114, 2863.6], [120, 2868], [120, 2877], [108, 2878.8]],
+]
+core = [
+  [[103, 2897], [103, 2888], [106, 2886.4], [113, 2885], [119, 2885.4], [119.4, 2889], [117.6, 2893.5], [116, 2896.4], [110, 2897]],
+  [[100.4, 2877], [100.4, 2868.6], [105, 2866], [113, 2867.4], [116, 2870.6], [116, 2874], [108, 2876.8]],
+]
+say = '''
+Two flat ice floes drift in a dark blue lake, one above, one below, both at the middle of the picture. The crisp left tip of each floe is outside the mask; its right part inside the mask is blurred and has no edge. Finish exactly these two floes where they are, at the same size and with the same outline as the blurred paint shows: a flat pale blue and white snow-covered top with fine white cracks, a clear white rim all the way round, and below the near rim a low cliff of translucent blue ice with vertical ribs that stands in the water, just as at the crisp left tips, which join them without a step. The top of the upper floe spreads to the right and ends in a few short points, the lower one ends in two short points at the right. Around both there is only calm dark blue water with faint ripples. No other floe, no larger ice sheet.'''
+
+[c-js]
+at = [-94, 2773]
+px = 1280
+mask = [
+  [[-97.6, 2776.4], [-94, 2776.4], [-92, 2772.6], [-90, 2769.6], [-90, 2763.6], [-93, 2760], [-98, 2759], [-103, 2761.6], [-103, 2769], [-101, 2773]],
+  [[-97, 2752], [-86.6, 2752], [-85.4, 2747], [-85.6, 2737.6], [-90, 2736], [-97, 2741]],
+  [[-104, 2811.6], [-96, 2810.6], [-93, 2806.8], [-90, 2801.6], [-90, 2794.6], [-94, 2792], [-104, 2793.6]],
+]
+empty = [
+  [[-102, 2772], [-97.4, 2776], [-94.6, 2775.6], [-93.6, 2762], [-98, 2760], [-102, 2762]],
+  [[-94.6, 2751.6], [-88.6, 2751.4], [-88.6, 2739], [-94.6, 2741.6]],
+  [[-101, 2810.6], [-95.4, 2810], [-93.2, 2806], [-93, 2795], [-101, 2795]],
+]
+soft = true
+gradual = true
+lay = [
+  [[-130, 2742], [-132, 2765], [-128, 2785], [-125, 2800], [-115, 2812], [-98, 2815], [-90, 2810], [-86, 2800], [-85, 2790], [-86, 2775], [-84, 2765], [-84, 2752], [-82, 2745], [-82, 2735], [-95, 2732], [-112, 2733]],
+]
+core = [
+  [[-116, 2759], [-108, 2766], [-100, 2773], [-97, 2776.6], [-94, 2776.6], [-90, 2769.6], [-89, 2763], [-92, 2758], [-87, 2752], [-85.4, 2747], [-85.6, 2738], [-92, 2738], [-100, 2744], [-106, 2752]],
+  [[-106, 2800], [-100, 2805], [-97, 2809.6], [-94, 2809], [-90, 2802], [-89, 2794], [-95, 2791], [-104, 2794]],
+]
+say = '''
+Three places in a range of snow mountains, pale blue, white and grey-blue. In each of them a crisp mountain at the right breaks off on a vertical line and a blurred slope begins. Middle mask: a pointed dark rock peak has only its right half; give it its left half too: a complete peak with a clear summit, a rocky left flank with snow in its clefts that goes down to the lower left and disappears behind the rounded snowy mountain at the left. Lower mask: a dark rock wall under a white snow field; let its upper edge with the snow lip run on to the left without a step and turn into the long grey-blue ridge that comes down there, with the same rocky ribs. Upper mask: a dark narrow rock ridge comes up from the lower right; let it rise to a small clear summit and fall again on its left side in a natural snowy slope that joins the soft snow at the left. No vertical edge, no seam anywhere.'''
+
+[c-lb]
+at = [1419.5, -694.5]
+px = 768
+mask = [
+  [[1418, -675.8], [1420.6, -675.8], [1421.8, -680.8], [1427, -682.3], [1427, -686], [1424.6, -688.4], [1426.6, -689.6], [1426.2, -692], [1425.6, -701.6], [1423.6, -703.4], [1422.8, -706], [1422.6, -713], [1417, -713], [1416.6, -703], [1416.2, -699], [1415.6, -692.6], [1412, -690.8], [1412, -687.8], [1415.4, -688], [1415.4, -686.4], [1412.8, -684.8], [1412.8, -681.8], [1417, -680.4]],
+]
+lay = [
+  [[1418, -675.4], [1420.8, -675.4], [1422, -680.6], [1427.4, -682], [1427.4, -686], [1426, -687.8], [1428, -689], [1428, -691.6], [1426.2, -692.6], [1425.6, -701.6], [1423.6, -703.4], [1422.8, -706], [1422.6, -713], [1417, -713], [1416.6, -703], [1416.2, -699], [1415.6, -692.6], [1411.6, -690.8], [1411.6, -687.4], [1415.4, -687.8], [1415.4, -686.6], [1412.4, -685], [1412.4, -681.4], [1417, -680]],
+]
+say = '''
+In the hole stands a slender grey watchtower with purple banners, at the west end of a castle. In the second picture its shaft and its banners lean to the left. That was a mistake. Paint the same tower exactly upright and symmetrical about one vertical axis. From top to bottom: a pale bronze finial; a square pyramid roof of blue-grey tiles with a pale rim and four upturned corners, level; a small open belfry with one warm light and a wooden gallery; a second, wider tiled eave with upturned corners at both sides; then the tall slim stone shaft with straight, vertical edges down to the green bushes at its foot. A long purple banner with a pale hem and a forked lower end hangs straight down in front of the shaft; a shorter purple banner with a slanting lower end hangs straight down from a small bracket at the right side. The great tree root at the left, the green foliage at the lower right and the castle wall with its blue roof at the right go on unbroken at the border.'''
+
+[c-lc]
+at = [921, -592]
+px = 1152
+mask = [
+  [[914.5, -568], [914.5, -562.6], [922, -561], [930, -561.5], [933, -566], [932.5, -576], [934, -584], [931, -592], [929, -600], [930, -610], [924, -617.5], [914, -619], [908.8, -614], [908.8, -599.4], [911.5, -596.5], [916, -594], [916.5, -584], [916, -574]],
+]
+empty = [
+  [[915.2, -564.4], [915.2, -571], [920.4, -574], [923.4, -574], [923.4, -565]],
+  [[916.6, -572], [916.6, -586], [923.4, -586], [923.4, -574]],
+  [[910.4, -599.6], [910.4, -613.4], [919, -613.4], [919, -599.4]],
+]
+soft = true
+gradual = true
+lay = [
+  [[912.4, -569], [912.4, -560.6], [922, -558], [935, -558], [950, -562], [960, -572], [964, -590], [960, -610], [945, -622], [925, -622], [913, -621.5], [907, -614.5], [907, -599.6], [910, -595.4], [913.6, -593], [914, -584], [913.4, -574]],
+]
+core = [
+  [[914.5, -568], [914.5, -562.6], [922, -561], [932, -562], [940, -570], [942, -582], [942, -600], [934, -612], [924, -617.5], [914, -619], [909.6, -614], [909.6, -599.4], [911.5, -596.5], [916, -594], [916.5, -584], [916, -574]],
+]
+say = '''
+The east end of a cliff with buildings among pink blossoms. At present everything to the right of the border of the crisp paint is blurred and breaks off. At the top: the low grey stone wall on the cliff comes in from the left; let it run on behind the pink blossoms, a step lower, to the foot of the square watchtower at the right, which has a tiled roof with upturned corners and a pale finial, a storey with one warm lit window and slim posts, and a plain stone base on the rocky cliff top. Red ropes with small charms come in from the left over the edge of the cliff; let them run on in slack curves to the right and end at the blossoming branches on the rock below the tower. The dark vertical rock face goes on under them, crisp, down into the mist. Below, at the lower left, the long hall with the blue tiled roof: finish its right end with a complete upturned roof corner, the last red post and warm windows under the eave, the end of its railing and of its stone terrace, which stands on mossy rock; to the right of it pink blossom trees on dark rock.'''
+
+[c-lg]
+at = [1449, -644]
+px = 896
+mask = [
+  [[1423, -638.6], [1428, -638.2], [1438, -639.4], [1447, -643], [1449.5, -646], [1449, -649.6], [1441, -649], [1432, -647], [1424, -642.5]],
+  [[1459, -646], [1459.5, -643.5], [1467, -639.8], [1473, -638], [1474.4, -639.6], [1470, -643.4], [1463, -646.6]],
+]
+wipe = [
+  [[1423, -638.6], [1428, -638.2], [1438, -639.4], [1447, -643], [1449.5, -646], [1449, -649.6], [1441, -649], [1432, -647], [1424, -642.5]],
+  [[1459, -646], [1459.5, -643.5], [1467, -639.8], [1473, -638], [1474.4, -639.6], [1470, -643.4], [1463, -646.6]],
+]
+lay = [
+  [[1418, -640], [1424, -634.5], [1440, -634.5], [1458, -636], [1472, -634], [1478, -636], [1474, -642], [1468.5, -643.2], [1465, -645.6], [1460, -648.5], [1452, -650.5], [1446, -654], [1440, -652.8], [1434, -649.5], [1424, -645]],
+]
+gradual = true
+core = [
+  [[1423, -638.6], [1428, -638.2], [1438, -639.4], [1447, -643], [1449.5, -646], [1449, -649.6], [1441, -649], [1432, -647], [1424, -642.5]],
+  [[1459, -646], [1459.5, -643.5], [1467, -639.8], [1473, -638], [1474.4, -639.6], [1470, -643.4], [1463, -646.6]],
+]
+say = '''
+There are two holes in the misty air above a flying griffin. They are empty air. Paint only what the surroundings show there: soft drifting blue-grey mist in thin veils before a dim, dark blue-green mountain slope, running on from all sides without any object. No wing, no feather, no bird, no second griffin, no rock. The griffin below, with both its wings, is finished and stays exactly as it is; its wing tips end in front of this mist.'''
+
+[c-lh]
+at = [729.5, -579]
+px = 768
+mask = [
+  [[712.2, -588.5], [712.2, -576], [712.4, -572.4], [716.3, -571], [716.3, -566.5], [721, -563], [729, -563.5], [734.5, -570.5], [735, -576], [740, -577.5], [747, -582], [747, -585.4], [742.7, -586.3], [742.7, -594.8], [724, -594.8], [714, -592.8]],
+]
+lay = [
+  [[711, -589], [710.4, -584.5], [711.5, -581], [711.5, -577], [710, -575.5], [710, -571], [715, -570], [715.5, -566], [720, -562.2], [730, -562.2], [736, -569], [737, -573.5], [744, -573.5], [750, -577], [750, -582], [747.5, -585.3], [743.3, -586], [743, -588], [742.8, -594.8], [724, -594.8], [713, -592.8]],
+]
+say = '''
+In the hole stands a two-storey hall on a stone terrace at the edge of a cliff, among pink blossom trees. In the second picture the whole building is askew: its posts lean to the right, and all its eaves, its railing and its terrace run downhill to the right as if it were sliding off. That was a mistake. Paint the same hall standing firm. Every post, wall and railing post is exactly vertical. The long front, from the near corner to the right end, is exactly level: its terrace, railing, floor, eaves and ridge are horizontal and parallel to each other; only the short left side recedes gently towards the upper left. From top to bottom: the upper roof of blue tiles with a gold-brown rim, two finials on its ridge and a small lit gable; the upper storey with lit windows and a wooden gallery; the wide lower roof with upturned corners; the long right wing with its own tiled roof and one finial at its end; the ground floor with dark red posts, paper windows and warm lanterns; the carved stone railing; the grey terrace wall with a dark arch at the left. The terrace meets the railing and the wall that go on at the right border, at the same height. A few pink blossom sprays hang in front of the terrace wall at the right.'''
+
+[c-ln]
+at = [921, -674]
+px = 1280
+mask = [
+  [[903.5, -643], [910, -641.5], [925, -641.5], [938, -642.5], [943.5, -648], [943, -655], [938, -662], [942, -672], [943.5, -682], [943.5, -692], [942.5, -700], [938, -706], [926, -708], [917, -704], [910.5, -700], [905.6, -698.6], [905.6, -684], [908, -678], [905, -668], [904, -655]],
+]
+empty = [
+  [[903.8, -644], [903.8, -660], [913, -660], [913, -644]],
+  [[907.6, -682.6], [907.6, -692.6], [914.5, -693.4], [914.5, -683.4]],
+]
+soft = true
+gradual = true
+lay = [
+  [[902, -641], [910, -637], [925, -636], [940, -636], [955, -640], [962, -655], [957, -666], [947, -671], [944.8, -677], [944.8, -692.8], [950, -696], [960, -703], [958, -716], [940, -717], [925, -714], [912, -707], [904, -700], [902.6, -690], [905, -680], [902.6, -668], [902, -655]],
+]
+core = [
+  [[904.5, -643], [938, -643], [943, -650], [941, -660], [938, -668], [941, -676], [943, -682], [943, -692], [940, -700], [937, -704], [926, -706], [917, -702], [910.5, -699], [906.8, -697], [906.8, -684], [908.8, -678], [905.8, -668], [905, -655]],
+]
+say = '''
+Two old stone bridges over a mountain stream among pink blossom trees; everything inside the mask is still out of focus. The upper bridge: a gently curved grey stone bridge with a low railing with posts, a pale pavement and tall arches; at the left it must not dissolve: let it end in a solid stone abutment that stands firmly on the dark rock at the left, exactly vertical, behind the blossoms. Through its arches one sees thin waterfalls and blue mist. Below it the stream runs over shallow steps from the right to the lower left, blue-grey with white ripples, between a green bank at the left and a bank with purple-pink blossoms at the right. The lower bridge: its crisp left part with brown railing, stone posts, pink-grey deck and round arches runs on to the right with the same railing on both sides, the same deck and the same arches, all at the same height, until it reaches the paved landing with the stone steps that go down to the lower right. White water runs under its arches.'''
+
+[c-lr]
+at = [1377, -658]
+px = 1024
+mask = [
+  [[1371.5, -633.6], [1376, -634.5], [1377, -638], [1375.5, -639.6], [1379, -641], [1386, -642.8], [1391, -645.4], [1390, -647], [1384, -647.6], [1383, -649.6], [1382.4, -651.8], [1378, -650.8], [1375.4, -650.8], [1374.4, -649.6], [1376, -646.5], [1372, -644], [1368.4, -641.8], [1368.4, -638], [1371, -636.4]],
+  [[1360.8, -677.4], [1364, -675.4], [1371, -675.2], [1373, -676.5], [1373, -679.8], [1366, -681], [1362.6, -681.4]],
+]
+lay = [
+  [[1366, -629.5], [1370, -630.5], [1376, -634], [1377.5, -638], [1376, -639.8], [1379, -641], [1386, -642.8], [1389.4, -645], [1388.6, -647], [1384, -647.8], [1383, -649.6], [1383.4, -652.8], [1378, -651.6], [1375, -651.4], [1373.4, -650.2], [1375, -646.5], [1372, -644], [1368, -641.8], [1368, -638], [1369.8, -636.4], [1366, -633.6]],
+  [[1360.8, -677.4], [1364, -675.4], [1371, -675.2], [1373, -676.5], [1373, -679.8], [1366, -681], [1362.6, -681.4]],
+]
+say = '''
+There are two holes in a green valley with a winding river. In the upper hole the second picture shows the river turning into a brown path, stopping and starting again. That was a mistake. Paint one continuous river of clear pale blue water with fine white ripples and grassy banks, always the same width as at the two ends: it enters at the top left, swings in a soft bend to the left, comes back to the right through the middle, turns down and flows without a break into the river that leaves the hole at the lower edge. The pale footpath that comes from the left at the lower edge crosses the water on a tiny flat wooden bridge and goes on along the right bank. No other path and no loose piece of water. In the lower hole, at the far left, the river's side arm must not turn into the footpath: let the water end there in a small calm shallow bay with a grassy shore, fading into the mist, and let the narrow pale footpath from the left end quietly on the grass at its bank.'''
+
+[c-lt]
+at = [822, -484]
+px = 1536
+mask = [
+  [[775, -489.5], [774.5, -484], [777, -479.5], [784, -477.5], [788, -473], [795, -469.6], [806, -470], [812, -473], [818, -469.4], [830, -469.4], [835, -474], [843, -472], [851, -476], [860, -474.6], [869, -478], [872.5, -486], [868, -491], [861, -493], [856, -498], [846, -499], [838, -495.5], [831, -491.5], [824, -492], [816, -494], [806, -492.6], [798, -495.5], [790, -494], [783, -491.5]],
+]
+empty = []
+soft = true
+say = '''
+The top of the crown of one huge pink blossom tree. The lower part of the crown is already crisp, with dark twisting branches and clusters of finely drawn blossoms; the band inside the mask above it is still blurred and paler, so that it looks like a second tree behind the first. Finish it as the top of the same tree: the dark branches from below run on upwards without a break, fork into finer twigs and carry dense clusters of five-petalled pink blossoms, drawn just as sharp, as warm and as bright as the blossoms directly below, a little smaller towards the top. The outline of the crown stays where it is, rounded and airy, with single sprays and a few loose petals against the misty dark blue-green hills behind.'''
+
+[c-lu]
+at = [757, -489]
+px = 896
+mask = [
+  [[736, -497], [734.5, -489], [737, -483], [746, -478], [757, -477.5], [768, -479], [772, -484], [782, -487], [783, -491.5], [776, -497], [768, -499], [761, -495], [752, -493], [744, -496.5]],
+]
+empty = []
+soft = true
+lay = [
+  [[736, -499], [734, -489], [737, -483], [746, -478], [757, -477.5], [768, -479], [772, -484], [782, -487], [783.5, -492], [777, -498], [768, -501], [760, -502], [750, -501], [742, -501]],
+]
+say = '''
+The crown of a large pink blossom tree on a ridge. Its lower half, with the trunk and the branches, is already crisp; the upper half inside the mask is still blurred. Finish it: the dark branches from below run on upwards through the blurred part, fork into fine twigs and carry dense clusters of small pink blossoms, each blossom drawn as finely as in the lower half, with lighter pink on the lit upper sides and deeper pink in the shadows. The outline of the crown stays where it is, loose and airy, with single sprays and a few falling petals against the dark misty slope behind. It is one single tree from the trunk to the top.'''
+
+[c-sf]
+at = [59, 1117.5]
+px = 768
+mask = [
+  [[53.8, 1119.8], [56.5, 1120.6], [57.6, 1122], [59.6, 1122], [60.4, 1120.3], [62.3, 1120.2], [62.4, 1117.4], [61.6, 1113.6], [57, 1112.6], [54, 1115.4]],
+]
+wipe = [
+  [[53.8, 1119.8], [56.5, 1120.6], [57.6, 1122], [59.6, 1122], [60.4, 1120.3], [62.3, 1120.2], [62.4, 1117.4], [61.6, 1113.6], [57, 1112.6], [54, 1115.4]],
+]
+lay = [
+  [[53.8, 1119.8], [56.5, 1120.6], [57, 1122], [59, 1123.5], [60, 1127.5], [69, 1127.5], [70.5, 1122], [70, 1117], [68.5, 1112.5], [66, 1110.5], [60, 1111.5], [57, 1112.6], [54, 1115.4]],
+]
+say = '''
+The hole lies on the edge of a grassy mountain meadow in front of pale mist. Paint one healthy fir tree there, like the dark green firs at the upper left: a straight vertical trunk and a pointed crown of layered branches, about as tall as the hole, standing on the green slope, with a smaller young fir and low dark green bushes beside its foot. The slope of short yellow-green grass runs on from the upper left to the lower right, unbroken, with its edge against the mist where it leaves the hole on both sides. No beams, no white pieces, no snow, no rock.'''
+
+[c-sg]
+at = [80, 1216]
+px = 768
+mask = [
+  [[79.2, 1219.4], [79.2, 1210.5], [82, 1210.8], [84.6, 1212.4], [87, 1212.8], [87, 1222.8], [84, 1223.2], [83.3, 1221.9], [81.5, 1221]],
+]
+lay = [
+  [[79.2, 1219.4], [79.2, 1210.5], [82, 1210.8], [84.6, 1212.2], [85.3, 1212.7], [85.3, 1214.4], [85.6, 1214.8], [86.2, 1215], [87, 1215], [87, 1222.8], [84, 1223.2], [83.3, 1221.9], [81.5, 1221]],
+]
+band = 1
+say = '''
+In the hole is the rear end of a grey stone gatehouse that stands on a round paved platform high above the mist. In the second picture its end wall leans far outwards, so that the block looks like a funnel. That was a mistake. Paint the same rear block with straight, exactly vertical walls from top to bottom: a tall grey stone wall with slim pilasters, narrow pointed blind arches and fine cracks, joined at the left border to the pilaster and the arch of the front part. Its right corner is one clean vertical edge that stands firmly on the pavement. Its top is a flat stone terrace with a low rim, at the same height as at the border, with a small corner finial at the right. The foot of the wall runs from the lower left gently up to the right, where it meets the foot of that corner. Beyond the corner the pale cracked pavement of the platform and its low curved balustrade go on; above the wall there is only dim blue mist.'''
+
+[c-sr]
+at = [101, 1247]
+px = 896
+mask = [
+  [[88.6, 1240.6], [88.6, 1256.2], [92, 1256.8], [97, 1256.2], [101, 1259.6], [103, 1262.2], [105.8, 1262.2], [106.4, 1252.4], [103, 1246], [108, 1244.8], [115, 1249.4], [118.4, 1247.4], [113, 1243], [109.5, 1238.6], [103, 1234], [98, 1232], [95, 1233.4], [94, 1237.4], [96, 1240.6]],
+]
+wipe = [[[88.6, 1240.6], [88.6, 1256.2], [94.3, 1256.2], [94.3, 1249], [93.6, 1240.6]]]
+lay = [
+  [[88.6, 1243], [88.8, 1237.6], [92, 1236.4], [98, 1232], [103, 1234], [109.5, 1238.6], [113, 1243], [118.4, 1247.4], [115, 1249.4], [108, 1244.8], [103, 1246], [106.4, 1252.4], [105.8, 1262.2], [103, 1262.2], [101, 1259.6], [97, 1256.2], [92, 1256.8], [88.6, 1256.2]],
+]
+say = '''
+In the hole floats one single rock in front of a deep blue misty chasm. In the second picture it is out of focus, and half of it had been painted twice. Paint exactly one rock, complete and crisp: a long shard of grey-violet layered stone that stands obliquely, its narrow point at the upper right and its broad lower end at the lower left, with a lit upper side full of cracked ledges and a dark lower right side, as finely drawn as the smaller floating rock at the left. All round it there is free air, so that it is clearly separate from everything behind. Left of it there is nothing but dark blue mist. A thin bright blue line of lightning comes in at the left border, passes behind the lower end of the rock, and goes on to the right as a fine, crisp, branching thread of blue light with small stars that grows weaker and fades away before the right end of the hole. The dim cliff behind stays soft and dark.'''
+
+[c-st]
+at = [99, 1284]
+px = 768
+mask = [
+  [[91.5, 1288.6], [91.5, 1283.4], [95.5, 1281.6], [104, 1281.4], [107.2, 1283], [107.4, 1287], [101, 1288.8], [95, 1289]],
+]
+empty = [[[95, 1287.4], [95, 1283], [104, 1282.6], [106, 1284], [105, 1287.4]]]
+soft = true
+say = '''
+A grey stone road with a low railing runs along the top of a cliff above the waterfalls. It comes in at the left border and at present it stops dead in blurred bushes. Let it run on: the same pale stone road, a little narrower, goes on to the right over the grass along the edge of the cliff in a gentle curve, first with its low railing, then as a simple paved footpath with a few low stones beside it, and passes out of sight behind the dark green trees at the right end. Around it lies short green meadow grass with a few small bushes, as at the left; the grassy cliff edge below stays where it is.'''
+
+[c-sw]
+at = [101, 1182]
+px = 1152
+mask = [
+  [[93.4, 1208.4], [93.4, 1203.4], [94.6, 1202.6], [94.6, 1192.6], [93.4, 1191.4], [93.4, 1186.6], [95, 1184.6], [99, 1182.6], [107, 1181.6], [112, 1182.6], [113, 1190], [113, 1206], [105, 1208], [99, 1209.6]],
+  [[88, 1163.4], [95, 1163.6], [101, 1162.6], [105, 1161], [106, 1158], [101, 1152.6], [94, 1151.6], [90, 1153.6], [88, 1157]],
+]
+empty = [
+  [[95.8, 1208.8], [95.8, 1192.4], [101, 1192.4], [101, 1206.6], [99, 1208.8]],
+  [[95.6, 1191.8], [95.6, 1184.4], [101.4, 1183.2], [101.4, 1191.8]],
+  [[92, 1162.8], [92, 1154], [98.4, 1154], [98.4, 1162.4]],
+]
+soft = true
+gradual = true
+lay = [
+  [[92.6, 1210.5], [92.6, 1203.4], [93.2, 1192.6], [92, 1190], [91.5, 1185], [90, 1178], [89, 1168], [85, 1164.5], [85, 1155], [90, 1149], [100, 1147], [115, 1147], [130, 1153], [140, 1163], [146, 1175], [148, 1190], [146, 1205], [138, 1212], [120, 1213], [105, 1213], [99, 1211.5]],
+]
+core = [
+  [[93.6, 1208.4], [93.6, 1203.4], [94.4, 1202.6], [94.4, 1192.6], [93.6, 1191.4], [93.6, 1186.6], [94, 1180], [92, 1172], [92, 1165], [88, 1163.4], [88, 1157], [90, 1153.6], [94, 1151], [101, 1152], [113, 1156], [120, 1163], [120, 1172], [120, 1180], [124, 1190], [126, 1200], [126, 1205], [118, 1206], [105, 1207], [99, 1209.4]],
+]
+say = '''
+Upper mask: the grey stone wall tower at the left border has only its left half; finish its right half, exactly like the left one and symmetrical about its vertical axis: a small two-storey pagoda with a spire on a flat square tower with a low parapet, and the tall tower wall with straight vertical edges down to the green bushes. From the tower a long low stone wall leads on to the right along the far side of a pale paved terrace, and the dark high terrace wall stands below, with two warm lamps at its foot. In front of it the pale stone road with a low kerb and one lamp comes in from the left; let it run on without a jump: both its edges and its low railing go straight on to the right into the wide paved road that forks there, one arm going up to the right, one going down to the right. Lower mask: a pale green meadow ridge comes in from the left; let its upper edge dip gently in the middle and rise again into the green ridge at the right border, as one unbroken line of hills, with dark forest behind it and shadowed rocky slopes with trees below.'''
+
+[c-wc]
+at = [958, -892]
+px = 768
+mask = [
+  [[948.8, -888.8], [947, -893.4], [951, -895.6], [957, -897], [963, -896.4], [968, -894.6], [968.2, -889.4], [963.5, -887.6], [958, -888.6], [953, -888.8]],
+]
+empty = [[[950.6, -889.4], [950.4, -894.6], [957, -896.4], [966, -895], [966, -889], [958, -889.4]]]
+soft = true
+lay = [
+  [[921.5, -872], [921.5, -880.5], [937, -884.5], [940, -891], [945, -897], [955, -900], [964, -898.6], [969.8, -896], [969.8, -891], [967, -886], [957, -884], [949, -880], [943, -874.5], [935, -871.5]],
+]
+fade = 16
+gradual = true
+core = [
+  [[940, -879.6], [940, -882], [943, -888], [948, -893.4], [957, -896], [965, -895.4], [967.5, -894.6], [967.5, -890.6], [958, -888.6], [950, -886.6], [946, -881]],
+]
+say = '''
+A coast road runs along the top of a green cliff above the sea. It comes in at the left border as a pale brown stone road, and at the right border it goes on as a crisp pale road with a thin railing on its far side; between them it is broken off and lost in blurred bushes. Join the two: one continuous road of the same width and colour, in one gentle curve that first goes on to the lower right and then runs level into the road at the right border, exactly at its height. On the far side the thin railing with slender posts runs along it, with two small round lamps; on the near side there are low green bushes and grass at the edge of the cliff. No gap, no step, no second road.'''
+
+[c-we]
+at = [1103, -845]
+px = 896
+mask = [
+  [[1091.2, -834], [1094.3, -833.5], [1094.3, -818], [1098, -818], [1098.7, -828.5], [1101.7, -827.5], [1102.6, -819], [1105.6, -819], [1106.5, -831], [1111, -831.5], [1116.3, -833.8], [1116.3, -836.5], [1114.6, -838.5], [1114.6, -843], [1113.6, -847.5], [1113.6, -851.5], [1109, -853], [1101, -855.6], [1096, -855], [1091.2, -849]],
+]
+lay = [
+  [[1089.6, -836], [1091, -832.5], [1093.6, -832], [1093.6, -820], [1100, -819.4], [1105.6, -818.8], [1107.5, -830], [1111, -831], [1116.1, -831.6], [1116.1, -836.6], [1115, -839], [1115, -843], [1114.5, -847.5], [1116.5, -849.5], [1118, -853], [1117.5, -861], [1110.8, -861], [1110.2, -858], [1101, -858], [1096, -856.5], [1090.6, -854.5], [1089.6, -849]],
+]
+say = '''
+In the hole stands a clockwork engine of dark blue iron and gilded bronze on a floating platform. In the second picture its mast, its posts and its frame all lean to the right. That was a mistake. Paint the same engine standing exactly upright: the mast, the posts and the frame are exactly vertical and the decks are level. A tall slender bronze mast with rings and a pointed spire rises from the middle of the engine; left of it stand a short post with a round lit lamp and a thin bronze pole that reaches to the upper border. On top of the engine lie a bronze barrel and a small crane arm that points to the right. The engine block is a dark box with panels on an open deck. In front of it at the left stands the big round bronze wheel with a dark hub, spokes and teeth on its right side. Below the engine an ornate bronze frame of curved struts stands on the platform; at the right a small lantern house with a warm light hangs from a vertical post and stands on the deck. Behind everything there is only soft blue mist.'''
+
+[c-wg]
+at = [1119, -845]
+px = 896
+mask = [
+  [[1107.4, -824.6], [1109.2, -821.6], [1113, -822.2], [1117, -825.4], [1117.4, -829.6], [1124, -831.4], [1133, -834], [1133, -846], [1131, -850], [1130.5, -867.5], [1114, -867.5], [1114, -838], [1112, -832.5], [1107.2, -829.5]],
+]
+lay = [
+  [[1107.4, -824.6], [1108.4, -820.2], [1111.6, -820.6], [1113, -822.2], [1117, -825.4], [1117.4, -829.6], [1124, -831.4], [1133, -834], [1133, -846], [1131, -850], [1130.5, -867.5], [1115, -867.5], [1115, -833.6], [1112, -832.5], [1107.2, -829.5]],
+]
+say = '''
+In the hole is the left end of a floating gun platform of dark blue iron and gilded bronze, and the big pier that hangs down from it. In the second picture the pier slants far to one side and bends at a knee near its foot, and the open frame at the left end of the deck leans over. Those were mistakes. Paint the pier hanging straight down, exactly vertical from the deck to its tip, symmetrical about one vertical axis, narrowing evenly in steps. From top to bottom: a wide square head right under the deck with a round bronze medallion on its front, ornate panels and small brackets at both sides; below it a slimmer shaft with bronze bands and square ornaments; then a slender lower section with a collar; at last a thin bundle of rods that fades into the blue mist well above the wooded hilltop. The open frame at the left end of the deck has two upright posts with horizontal rails and small hanging finials, exactly vertical and level. The deck edge with its bronze panels runs on to the right border as it is. A bronze chain hangs from the right side of the pier's head and leads on in a slack curve to the right border. Behind everything there is only soft blue mist.'''
+
+[c-wh]
+at = [963, -676]
+px = 768
+mask = [
+  [[943.5, -678.3], [950, -671.6], [954.5, -671.2], [958.6, -671.4], [960.3, -667], [963, -662.5], [963.5, -660], [966.5, -660], [968, -662], [973, -660.5], [977.2, -660.5], [978, -664.8], [981.3, -667], [981.3, -670.6], [982, -674.5], [978.8, -678], [979.6, -683], [979, -685.8], [966, -688.8], [956, -691], [943.5, -692], [943.5, -684]],
+]
+lay = [
+  [[943.5, -678.3], [950, -671.6], [954.5, -671.2], [958.6, -671.4], [960.3, -667], [960.5, -662], [963.5, -659], [966.5, -660], [968, -662], [973, -660], [978, -660], [979.5, -664.8], [982.5, -667], [982.5, -671], [983, -675], [980, -678], [980.6, -683], [979.5, -686.4], [966, -688.8], [956, -691], [943.5, -692], [943.5, -684]],
+]
+say = '''
+In the hole stands a dark wooden hall with blue tiled roofs on a green hillside. In the second picture its left half is out of focus, the left half of its upper roof is missing, and the walls and posts of its right part lean to the right. Those were mistakes. Paint the whole hall complete, equally crisp from left to right, with every wall, post and window frame exactly vertical. It has two parts. At the right the main house of two storeys: at the top a complete hipped roof of blue tiles, balanced on both sides, with a pale rim, upturned corners and a curled ornament at each end of its ridge; below it a low upper storey with small lit windows; then the second tiled roof, and a tall ground floor of dark panels with vertical lit slits and two lanterns under the eave, on a low stone base. At the left, attached to it, a lower wing with its own tiled gable roof, posts and warm lit paper windows. Its forecourt of pale stone with a low wooden railing in front leads on to the left border at the same height. A narrow pink footpath comes down the hill behind the roof; pink blossoms stand at the left behind the hall and below its right end.'''
+
+[c-wp]
+at = [1010, -634.5]
+px = 768
+mask = [
+  [[995.2, -635.8], [995.6, -629.2], [1004, -629], [1006.5, -629.4], [1016.5, -629], [1019.5, -630], [1025.4, -632.2], [1025.4, -634.6], [1024, -636.4], [1024.4, -639.2], [1018, -640], [1013.6, -639.8], [1011.5, -638.6], [1003.4, -638.8], [996.8, -636.6]],
+]
+lay = [
+  [[994.5, -636], [994, -628.5], [1000, -627.2], [1012, -627.2], [1020, -627], [1026, -629], [1028.5, -632], [1028, -635.5], [1026, -639], [1018, -640], [1013.6, -639.8], [1011.5, -638.6], [1003.4, -638.8], [996.8, -637]],
+]
+say = '''
+In the hole stands a long low wooden pavilion on a green hilltop. In the second picture its posts lean to the right and it is out of focus at the left. That was a mistake. Paint the same pavilion crisp and complete, with every post, wall and railing post exactly vertical. A long gallery with a blue tiled roof and an open wooden railing comes from the left and leads to the main part at the right, which has a small gable with a warm lit field over its near corner, upturned eaves, dark wooden walls, glowing lanterns under the eave and a railing at its right end. The roof ridge is level; the left gallery recedes gently towards the upper left. A round green bush stands in front of the middle of the building, and a pale stone forecourt lies before its right part, above the steps that go down at the lower border. Dark fir branches and pink blossoms touch the roof from behind at the upper border.'''
+
+[c-wr]
+at = [962, -738]
+px = 768
+mask = [
+  [[954.6, -730], [960, -729], [961.6, -727], [966.2, -727.2], [968.6, -731], [972, -738], [972.4, -748], [966, -749], [961, -743], [955, -739.8], [951.4, -741], [950.8, -738.4], [953.4, -736.6], [954.2, -733]],
+]
+wipe = [
+  [[954.6, -730], [960, -729], [961.6, -727], [966.2, -727.2], [968.6, -731], [972, -738], [972.4, -748], [966, -749], [961, -743], [955, -739.8], [951.4, -741], [950.8, -738.4], [953.4, -736.6], [954.2, -733]],
+]
+say = '''
+The hole lies on a steep dark green mountain slope. At its upper edge a white foaming mountain stream comes down from above. Let this stream run on: it bends to the right, falls over a mossy rock ledge in the middle of the hole and goes down the slope as one narrow clear waterfall, pale blue and white, towards the lower right, where it fades into the blue mist and the dark trees near the lower right edge. At the left edge a narrow pale earth footpath comes up along the slope; let it end quietly after a short way on a small grassy ledge under the pink blossom tree at the left, clearly apart from the water, with dark green bushes between the two. The water never turns into the path and the path never turns into water. A few sprays of pink blossom hang in at the left, dark green moss and shrubs cover the slope everywhere else.'''
+
+[c-wt]
+at = [963, -775]
+px = 768
+mask = [
+  [[957.4, -758.6], [965.4, -758.6], [967, -772], [965.4, -782], [965.6, -790.8], [960.4, -791.2], [959.6, -781], [956.8, -772]],
+]
+wipe = [
+  [[957.4, -758.6], [965.4, -758.6], [967, -772], [965.4, -782], [965.6, -790.8], [960.4, -791.2], [959.6, -781], [956.8, -772]],
+]
+say = '''
+The hole is empty air between a dark blue-green mountain slope at the left and a floating city at the right. Paint only what the surroundings show there: soft drifting blue-grey mist in thin veils before the dim, dark slope, running on from all sides, with the faint outline of the slope fading out in it. No tower, no post, no lamp, no branch, no blossom, no object at all.'''
+
+[c-xe]
+at = [112, 3221]
+px = 768
+mask = [
+  [[119, 3227.6], [119, 3219.4], [113, 3215.6], [107, 3213.8], [101.6, 3215.6], [101.6, 3221.6], [107, 3225.6], [112, 3226.6]],
+]
+empty = [[[114.6, 3226], [114.6, 3218.6], [107, 3215], [102.6, 3216.6], [102.6, 3221], [108, 3224.8]]]
+soft = true
+gradual = true
+lay = [
+  [[97, 3224], [97, 3211.5], [106, 3209.5], [114, 3211], [122, 3216], [134, 3221], [146, 3226], [146, 3238], [134, 3238], [124, 3235], [114, 3231], [104, 3227]],
+]
+core = [
+  [[101, 3221], [101, 3214], [106, 3213], [111, 3214.6], [118, 3219], [127, 3224], [131, 3226], [131, 3232], [126, 3231], [118, 3228.6], [110, 3225.6]],
+]
+say = '''
+A pale paved road with a low white railing and small warm lamps comes down over a snow plateau from the upper right; at present it breaks off in a few loose lights beside a snow hill. Let it end properly: the road keeps its width and runs into a small round paved terrace, a flat ellipse with a white railing round it and two short posts with warm lamps, that stands level on the snow at the foot of the snowy ridge at the left; three broad steps lead from it down to the snow. The crisp white ridge at the left runs behind it without a break. Around it smooth pale blue snow with fine lines. No loose lamp, no piece of road in the air.'''
+
+[c-xw]
+at = [-112, 3216]
+px = 896
+mask = [
+  [[-122, 3225], [-122, 3216.6], [-112, 3215.6], [-103.6, 3217.6], [-103.6, 3224.6], [-108, 3231], [-114, 3230.6]],
+  [[-120.6, 3213.6], [-120.6, 3207.4], [-115, 3204.4], [-108, 3203], [-102.6, 3204.6], [-102.6, 3211], [-110, 3212.6]],
+]
+empty = [
+  [[-114.6, 3230], [-114.6, 3216.6], [-104.6, 3218], [-104.6, 3224], [-108.6, 3230]],
+  [[-112.6, 3212.4], [-112.6, 3204], [-103.6, 3205], [-103.6, 3210.6]],
+]
+soft = true
+gradual = true
+lay = [
+  [[-152, 3234], [-152, 3198], [-135, 3194], [-118, 3193], [-96, 3194], [-94, 3207], [-100, 3214], [-100, 3228], [-110, 3238], [-125, 3238]],
+]
+core = [
+  [[-136, 3228], [-136, 3202], [-120, 3201], [-100, 3199], [-99, 3206], [-106, 3213], [-106, 3226], [-113, 3231], [-122, 3229]],
+]
+say = '''
+Walkways on a snowy plateau, pale blue and white. Upper mask: from the small pavilion at the left a white paved walkway with a low railing on both sides and one lamp comes in and at present stops dead. Let it widen into a small round terrace on the shoulder of the snow hill: a flat ellipse of pale paving with a white railing round it, a lamp post at its edge and a few steps that go down to the right onto the snow, where the crisp snowy ridge begins. Lower mask: a second narrow walkway with a low railing and small lamps comes in from the left; let it run on to the right, get lower and end in a few broad steps on the smooth snow slope before the crisp ridge at the right. The snow around them is smooth, with fine clear white ridges. No loose piece of railing, nothing that ends in the air.'''
+
+[c-yb]
+at = [-116, 307]
+px = 896
+mask = [
+  [[-125.6, 317.4], [-125.6, 310], [-122.4, 309.4], [-119.4, 306], [-119, 298.4], [-114, 297.6], [-110.5, 298], [-110.4, 300.8], [-109.9, 303.4], [-108.4, 303.4], [-107.8, 301.4], [-106.4, 302.8], [-106, 307], [-108, 313], [-110.4, 318.4], [-114, 318], [-117.4, 316], [-120.6, 316.8]],
+]
+lay = [
+  [[-159, 330], [-159, 316], [-151, 307], [-141, 300], [-132, 295.6], [-125, 293.4], [-119, 293.8], [-114, 293.6], [-110.4, 293.8], [-110.3, 299], [-108.6, 298.6], [-103, 299.2], [-98, 300], [-96.6, 302], [-96, 309], [-98.5, 316], [-105, 319.5], [-112, 320], [-115, 323], [-120, 328], [-128, 329], [-140, 328.4], [-150, 329]],
+]
+fade = 16
+gradual = true
+core = [
+  [[-145, 322.8], [-145, 316], [-138, 307], [-129, 300], [-121, 296.6], [-112, 295.6], [-111, 301], [-107, 300.8], [-103, 301.6], [-102, 308], [-107, 315], [-116, 318], [-124, 322], [-134, 322.6]],
+]
+say = '''
+In the hole an old stone bridge must reach the next bridge. A broad pale viaduct with a grey stone railing comes in at the left border, high up; in the second picture it breaks off in the bamboo and leads nowhere. Let it run on: its deck passes over into one broad flight of pale stone steps with a stone railing at both sides, which goes down to the lower right in a straight line and arrives on the paved deck of the lower bridge, just behind the tall corner pier with its small round lamp at the right border. Below the steps there is a solid grey stone supporting wall with one arch, exactly vertical, standing on the ground beside the small path with the lamp at the lower border. Behind the steps, at the upper right, stands the grove of tall yellow-green bamboo, crisp and leafy, running on into the bamboo at the right border; at the upper left behind the railing a dark green pine tree, and behind all of it the misty blue rock and the waterfall.'''
+
+[c-yc]
+at = [8.5, 446]
+px = 1152
+mask = [
+  [[-10.3, 427.5], [-10.3, 440.3], [-13.2, 441.5], [-17.4, 446.4], [-17.4, 450.4], [-16.4, 454], [-17, 467], [-11, 472.6], [-4, 472.6], [1, 471.8], [4, 473.6], [8.2, 474], [13, 474.2], [17.5, 472.6], [22, 470.8], [29, 472], [33.4, 466], [33.4, 459.4], [34.6, 458.6], [34.6, 453], [33, 450], [33, 444.5], [29.4, 443], [29, 436.6], [32.6, 435.2], [32.4, 431.6], [31.2, 429.6], [33, 428], [33.2, 425.2], [31.4, 424.7], [27.6, 426.1], [26.2, 428.2], [25.6, 429.8], [23.4, 429.8], [22.9, 428.3], [16.1, 428.3], [15.6, 430], [13.4, 430], [12.4, 427], [9.4, 425.1], [7, 425.1], [5, 426.2], [4, 425.6], [3.3, 427], [2, 428.4], [0, 427.4], [-1.6, 426.7], [-3, 427.4], [-5, 428.9], [-8, 428.2]],
+  [[4.4, 422.8], [4.6, 419.4], [8.2, 419.4], [9, 421.8], [7, 422.6]],
+]
+lay = [
+  [[-11, 426.4], [-11, 440.3], [-13.4, 441.5], [-17.4, 446.4], [-17.4, 450.4], [-16.4, 454], [-17, 467], [-11, 472.6], [-4, 472.6], [1, 471.8], [4, 473.6], [8.2, 474.4], [13, 474.6], [17.5, 472.8], [22, 470.8], [29, 472], [33.4, 466], [33.4, 459.4], [36, 458.6], [36, 450], [34, 447], [34, 443.6], [30, 441.6], [30, 437], [32.8, 435.2], [32.6, 431.6], [31.6, 429.6], [34, 428], [34.4, 422.6], [32, 422.4], [27, 423.6], [24, 425.3], [14.5, 425.3], [12.4, 422.4], [9.4, 421.4], [8.8, 418.6], [3.6, 418.4], [2.6, 421], [1, 424], [0, 425.8], [-3, 425.4], [-5, 427.4], [-8, 426.8]],
+]
+sketch = [
+  [[-4.4, 428], [-4.4, 441]],
+  [[-1.4, 427.4], [-1.4, 441]],
+  [[-5, 441.2], [-0.8, 441.2]],
+  [[2, 427.5], [2, 439.4]],
+  [[7.6, 425.6], [7.6, 439.4]],
+  [[1.4, 439.6], [8.2, 439.6]],
+  [[8.8, 425.6], [8.8, 446]],
+  [[10.4, 425.8], [10.4, 446]],
+  [[17.4, 428.8], [17.4, 446]],
+  [[19, 428.8], [19, 446]],
+  [[8.4, 446.2], [19.4, 446.2]],
+  [[25.4, 430], [25.4, 438]],
+  [[19.4, 438.2], [25.8, 438.2]],
+  [[31.6, 425.4], [31.6, 434.2]],
+  [[28.2, 427], [28.2, 434.2]],
+  [[25.6, 434.4], [32, 434.4]],
+  [[-13, 454.4], [33, 454.4]],
+  [[-9.6, 442], [-9.6, 454]],
+  [[29.6, 444], [29.6, 454]],
+]
+say = '''
+In the hole stands the upper part of a great white and blue castle behind a hall. In the second picture its white wall is sheared: pillars, panels and banners lean over, tops to the left, and everything above the wall is out of focus and does not fit on it. Those were mistakes. The wall does not slope and does not taper: every pillar, panel edge, banner and wall corner is a plumb, exactly vertical line, as wide at the foot as at the top, and every wall top is level. From bottom to top: the pale stone wall with grey pilasters and white panels that carry blue and gold emblems: a narrow one with two blue medallions at the left, one with a round gold medallion, in the middle the widest and tallest panel with a tall golden ornament, and two lower blocks at the right that step down to the trees; golden cornices and small golden plants on its edge. On the wall stands one dark blue storey with golden posts, as wide as the wall. Above it one broad level blue tiled roof with golden upturned ends; on this a smaller low storey with a pale roof, and on that a great upright golden ring around a shining blue orb, its top just below the horizontal lightning. A tall golden horn curves up at each side, left and right, balanced. A bolt of lightning strikes the top of the ring from above.'''
+
+[c-yd]
+at = [20, 437]
+px = 768
+mask = [
+  [[7.7, 440.4], [7.4, 447.9], [10, 448.8], [17.6, 448.8], [19, 446.8], [26, 446.2], [26.6, 441.6], [33.4, 441], [33.4, 432], [31.7, 430], [33.4, 428.4], [33.6, 425.4], [31.4, 424.7], [27.6, 426.1], [26.2, 428.2], [25.6, 429.8], [23.4, 429.8], [22.9, 428.3], [16.1, 428.3], [15.6, 430], [13.4, 430], [12.4, 427], [9.4, 425.1], [7.7, 425.1]],
+]
+wipe = [
+  [[7.9, 440.4], [7.7, 447], [19, 446.6], [26, 446], [26.6, 441.6], [33.4, 441], [33.4, 432], [31.7, 430], [33.4, 428.4], [33.6, 425.4], [31.4, 424.7], [27.6, 426.1], [26.2, 428.2], [25.6, 429.8], [23.4, 429.8], [22.9, 428.3], [16.1, 428.3], [15.6, 430], [13.4, 430], [12.4, 427], [9.4, 425.1], [7.9, 425.1]],
+]
+lay = [
+  [[6.4, 441], [6.2, 449.8], [19, 450], [20, 447.6], [28, 446], [32.5, 443.6], [33.8, 440], [34, 432], [32.6, 430.4], [34, 428.6], [34.6, 424], [31.4, 423.4], [27, 424.8], [14.4, 424.8], [12.2, 422.6], [7.2, 423.8], [6.6, 430]],
+]
+core = [
+  [[7.4, 440.4], [7.2, 448.6], [18.4, 448.8], [19.4, 446.4], [27.6, 445], [31.8, 442.6], [33, 440], [33.2, 432.4], [31.8, 430.4], [33.2, 428.4], [33.4, 425], [31.2, 424.5], [27.4, 425.8], [25.8, 428], [23, 428], [16, 428], [13.4, 428.4], [12.2, 425.4], [9.4, 424.6], [7.4, 424.8]],
+]
+sketch = [
+  [[8.6, 425.4], [8.6, 446.4]],
+  [[10.2, 425.8], [10.2, 446.4]],
+  [[17.8, 428.8], [17.8, 446.4]],
+  [[19.4, 428.8], [19.4, 446.4]],
+  [[8.2, 446.6], [19.8, 446.6]],
+  [[25.4, 430], [25.4, 438.2]],
+  [[19.6, 438.4], [25.8, 438.4]],
+  [[32, 425.6], [32, 434.4]],
+  [[28, 426.4], [28, 434.4]],
+  [[25.6, 434.6], [32.4, 434.6]],
+]
+like = [49.5, 425, 304, false]
+say = '''
+In the hole is the middle and right part of the pale stone front wall of a great castle, below its dark blue storey with golden posts and above the blue roof of a hall. The third picture shows the front wall of a finished tower next to it: this wall is made in the same way, of the same pale grey stone. The wall stands plumb: all its corners, pilasters and panels are straight, exactly vertical, parallel lines on the construction lines, as wide at the foot as at the top; nothing leans, nothing widens. It has three parts side by side. At the left the tallest and widest one, up to the dark storey: a carved grey pilaster at its left and at its right edge, a golden cornice with a small finial on top, and between them one wide white panel with a rounded top; on it a tall golden ornament stands exactly in the middle: three golden rings above each other on one vertical stem, with leaf-like golden scrolls on both sides. To the right of it a lower grey block with a small blue and gold drop-shaped emblem in an arched niche and small golden plants on its level top. At the far right the lowest block with a white panel with two blue medallions above each other, a level top with a golden finial. Behind the lower blocks dark green trees; between the blocks and the storey above a dark blue wall with golden posts.'''
+
+[c-yi]
+at = [-85, 291]
+px = 768
+mask = [
+  [[-88.3, 296.2], [-86.6, 297.4], [-85.2, 296], [-83.6, 295.2], [-81.6, 294.4], [-81.4, 287.4], [-83.6, 287.8], [-85.4, 290], [-87.4, 289], [-88.6, 288]],
+]
+lay = [
+  [[-89, 296.4], [-86.6, 298], [-83, 297], [-78, 295.4], [-72.6, 293.4], [-70.8, 292], [-70.8, 281.5], [-75, 281.5], [-79, 281], [-83, 284], [-85.4, 289], [-89, 287.4]],
+]
+core = [
+  [[-88.2, 295.8], [-86.4, 296.6], [-84, 295.6], [-80.6, 294.4], [-77, 293.2], [-73, 291.8], [-72.4, 283.6], [-75, 283.6], [-79, 283], [-83, 286], [-85.4, 290.6], [-88.2, 289]],
+]
+say = '''
+In the hole are the corner piers of a gatehouse wall, where a stone bridge from the left arrives, under the dark wooden eave of the gatehouse roof. In the second picture the piers lean, tops to the right. That was a mistake. Paint the same grey-blue stone piers with their small carved panels exactly upright: straight, parallel, vertical edges from the eave at the upper border down to the bamboo tips at the lower border, standing close together, and to the right of them the plain recessed wall. The dark carved bracket with the small post stands on top of the piers under the eave. The railing and the deck of the bridge end at the left pier at the same height as at the left border. Yellow-green bamboo tips stand in front of the lower edge.'''
+
+[c-yj]
+at = [-122, 266]
+px = 768
+mask = [[[-131, 273], [-122, 274.6], [-116.4, 273], [-116, 264.6], [-117.4, 261.4], [-124, 260.4], [-131, 261.6]]]
+empty = []
+soft = true
+gradual = true
+lay = [
+  [[-146, 250], [-146, 272], [-134, 279], [-120, 280], [-114.6, 274], [-114.6, 263], [-116, 258], [-118, 250], [-126, 245], [-136, 245]],
+]
+core = [[[-131, 272], [-116.4, 272], [-116, 262], [-118, 259], [-127, 259], [-132, 262]]]
+say = '''
+A small open shelter on a grassy ridge high above a misty valley. At the right the pale path and the tall lamp post are already crisp; the shelter itself is still blurred. Finish it: a small low pavilion with a flat grey stone roof with a pale rim on four upright posts, a warm lit lamp and a bench inside, on a pale stone floor; the path from the right leads into it, past the lamp post with the warm lantern. Behind it a small pine with layered green crowns stands at the left; below it the short grass and the grey rocky edge of the ridge, crisp and clear.'''
+
+[c-yp]
+at = [-18, 388]
+px = 896
+mask = [
+  [[-48.6, 394.1], [-45, 395], [-43.6, 394.5], [-42.7, 395.4], [-41.9, 397.4], [-39.5, 397.2], [-37, 396], [-35.2, 395.6], [-35.2, 393], [-37, 391.9], [-44.6, 391.3], [-48.6, 391.9]],
+  [[-10.9, 393.7], [-10.9, 391.4], [-7.4, 390.8], [-7.2, 388.3], [-2, 388], [-1.7, 384.8], [1.2, 384.8], [1.4, 388.4], [4.9, 389.4], [4.9, 391.4], [7.6, 392.2], [7.6, 393.8], [1.8, 394.8], [-3.5, 395.5], [-7.8, 394.8]],
+  [[5.4, 383], [12.8, 383], [13.4, 380], [12.4, 378.2], [5.4, 378.2]],
+]
+lay = [
+  [[-10.9, 393.7], [-10.9, 391.4], [-8.6, 390.8], [-8.4, 386.5], [-6, 384.6], [2.4, 383.6], [2.6, 388.4], [5.4, 388.8], [5.6, 391.2], [9, 391.8], [9, 394], [1.8, 395], [-3.5, 395.7], [-7.8, 394.8]],
+  [[5.4, 383], [12.8, 383], [13.4, 380], [12.4, 378.2], [5.4, 378.2]],
+]
+say = '''
+There are three small holes. In the hole at the far left the right half of the lower roof of a two-storey pavilion is missing; in the second picture a pale piece of another roof is pasted there. Paint the end of the pavilion's own lower roof: the same dark blue tiles, the eave running on level to the right and ending in one upturned golden corner, like its left end, with dark carved beams under it; behind it the grey terrace wall runs on. In the middle hole the second picture shows a broken shelter whose roof is stretched into a long thin blade. Paint a small complete open shelter there: a compact level roof of grey-blue tiles with two short upturned corners and pale finials, carried by four slim vertical golden posts of one kind, a small warm lamp inside, a low stone railing at its foot, and in front of it at the right a free-standing slender golden lantern post on a dark foot; to its right only the dark wall behind and the stairs. In the small hole at the lower right a twisted golden frame lies on the stairs; it does not belong there. Paint only the clean grey stone steps that run through there, evenly and parallel, down to the pale pavement.'''
+
+[c-yq]
+at = [-42, 394]
+px = 768
+mask = [
+  [[-47.4, 394.5], [-45, 395.2], [-43.6, 394.6], [-42.7, 395.6], [-42, 397.6], [-40.4, 398.6], [-39, 397], [-36.6, 396.2], [-34.8, 395.8], [-34.8, 392.6], [-36.6, 391.4], [-40.4, 390.6], [-44.6, 391], [-47.4, 391.8]],
+]
+wipe = [
+  [[-44.6, 395.6], [-42.7, 395.6], [-42, 397.6], [-40.4, 398.6], [-39, 397], [-34.8, 395.8], [-34.8, 392.6], [-36.6, 391.4], [-40.4, 390.6], [-43.4, 391]],
+]
+say = '''
+In the hole is the right end of the lower roof of a two-storey pavilion that stands at the left. The roof of dark blue tiles comes in at the left border under the wooden gallery, runs on level to the right and ends soon, about in the middle of the hole, in one corner that curves up to a short golden horn, exactly like the roof corners of the upper storey above it and of the left end of the same roof. The rim of the eave is thin and golden-brown; under it are dark carved wooden beams. The roof does not go on beyond that golden corner. To the right of the corner there is only the grey stone wall of the round terrace behind, with its low pale parapet and a small post, running on evenly to the right border where it meets the parapet at the same height. The tips of two yellow-green bamboos stand in front of the lower edge of the hole.'''
+
+[c-yr]
+at = [139.5, 219.5]
+px = 768
+mask = [[[131.5, 222.4], [131.5, 216.4], [136, 215.6], [141, 216.8], [148, 218.6], [148, 222.8], [141, 223.4], [136, 222.8]]]
+empty = [[[134, 222.2], [134, 216.8], [143.5, 217.4], [143.5, 222.8]]]
+soft = true
+lay = [
+  [[131.5, 222.4], [131.5, 216.4], [140, 216.4], [150, 217.4], [158, 218.6], [164, 221.6], [171, 226], [171, 231], [162, 229.6], [156, 227], [150, 224.2], [141, 223.4]],
+]
+gradual = true
+core = [[[133, 221], [133, 217.4], [143, 217.8], [143, 222.4]]]
+say = '''
+A shallow river of pale blue water with fine white ripples and small green islets flows through a green meadow. It comes in crisp at the left border and must run on without a break to the right border, where at present it lies a little higher and is thin and out of focus. Paint one continuous river: from the left it rises in one gentle curve to the right and keeps the same width all along, with clear grassy banks at both sides, bright water and a few white ripples, and joins the two arms that leave at the right border. The meadow above and below is short green grass with a few low bushes. No second channel, no gap, no step in the banks.'''
+
+[c-yt]
+at = [57.5, 431]
+px = 1024
+mask = [
+  [[42.6, 434.7], [42.6, 430.9], [44.5, 430.3], [47.4, 430.2], [47.4, 428.3], [45, 427.7], [43.9, 427.4], [43.9, 425.3], [47, 425.4], [48.4, 425.8], [50.6, 425.2], [52.2, 424], [51.8, 421.8], [36.8, 421.4], [36.8, 419.5], [39.4, 419], [39.4, 416.8], [37, 415.4], [36.6, 411.6], [40, 411.4], [46, 410.6], [52, 410.8], [54, 413], [57, 414.4], [62, 415], [62.6, 421], [62, 426], [59.5, 431], [57, 434.4], [55, 435]],
+  [[66.6, 427.4], [66.6, 417.6], [69.5, 416.6], [75.6, 416.6], [78.2, 418.8], [78, 425], [75.6, 427.6]],
+  [[38, 453.6], [62, 453.6], [62.4, 446.6], [52, 446.8], [44, 446.4], [38, 446.4]],
+]
+wipe = [
+  [[43.4, 434.4], [43.4, 425.6], [48.4, 425.6], [51.8, 424], [51.8, 421.6], [36.8, 421.2], [37, 411.6], [62, 411.6], [62, 421], [59.5, 431], [56, 434.4]],
+  [[66.8, 427], [66.8, 416], [78.4, 416], [78, 425], [75.4, 427.2]],
+  [[38, 453.6], [62, 453.6], [62.4, 446.6], [52, 446.8], [44, 446.4], [38, 446.4]],
+]
+lay = [
+  [[66.4, 427.6], [66.4, 417], [69.5, 416], [76, 416], [78.6, 418.8], [78.4, 425], [75.8, 427.8]],
+  [[38, 453.6], [62, 453.6], [62.4, 446.6], [52, 446.8], [44, 446.4], [38, 446.4]],
+  [[33.2, 450.6], [37.4, 450.6], [37.4, 446], [33.2, 445.4]],
+]
+band = 0.8
+sketch = [
+  [[43.8, 430.4], [43.8, 434.4]],
+  [[46.4, 425.8], [46.4, 427.8]],
+  [[54.6, 416.6], [54.6, 434.6]],
+  [[52.4, 417], [52.4, 434.4]],
+  [[51.2, 413], [51.2, 421.6]],
+  [[49.4, 412.8], [49.4, 421.4]],
+  [[38.6, 412.2], [38.6, 421.2]],
+  [[67.4, 417.4], [67.4, 427]],
+  [[69, 417], [69, 427]],
+  [[75.2, 417], [75.2, 427.2]],
+  [[73.6, 417], [73.6, 427]],
+]
+say = '''
+There are three holes. Large hole: the front wall of the big gate tower and the stone gate block before it. The tower stands like a plain upright box: its front wall is a rectangle that goes straight down from the dark blue eaves to the bushes, neither sloping nor widening at the foot; its left and right edges, its pilasters and its panel are exactly vertical, parallel lines, on the construction lines. It is pale grey stone with a carved grey pilaster at the left and at the right edge and between them one white panel with a round blue medallion at the top and faint blue ornament below it. In front of it at the lower left, under the terrace railing with its small stone posts, the grey gate block: an upright rectangle with a tall dark round arch in the middle, small golden and blue diamonds beside it and vertical pilasters at both ends. To the right of the tower dark green trees and mist, a bit of a white garden wall; bushes and yellow-green bamboo tops along the foot. Small hole at the right: the front wall of the slimmer tower under its golden cornice, also an upright rectangle with vertical edges: a grey pilaster at both ends, a white panel with one round blue medallion; yellow-green bamboo tops stand before its foot. Upper hole: only grey-blue mist and one thin, faint branch of lightning; no roof, no building there.'''
+
+[c-yu]
+at = [52, 425]
+px = 768
+mask = [
+  [[42.6, 434.7], [42.6, 430.9], [44.5, 430.3], [47.4, 430.2], [47.4, 428.3], [45, 427.7], [43.9, 427.4], [43.9, 425.3], [47, 425.4], [48.4, 425.8], [50.6, 425.2], [52.2, 424], [51.8, 421.8], [47.2, 421.6], [47.2, 411.2], [52, 410.8], [54, 413], [57, 414.4], [62, 415], [62.6, 421], [62, 426], [59.5, 431], [57, 434.4], [55, 435]],
+]
+wipe = [
+  [[43.4, 434.4], [43.4, 430.9], [47.4, 430.2], [47.4, 428], [44, 427.4], [44, 425.6], [48.4, 425.6], [51.8, 424], [51.8, 421.6], [49.6, 421.6], [49.6, 411], [62, 411.6], [62, 421], [59.5, 431], [56, 434.4]],
+]
+lay = [
+  [[37.4, 435.8], [37.4, 424], [37.4, 421], [42, 420.6], [42, 411.4], [46, 410], [52, 410], [57, 413.4], [63, 414], [63.6, 421], [63, 426.5], [60.5, 432], [57.6, 435.6]],
+]
+core = [
+  [[40.6, 434.9], [40.6, 424], [44.6, 423.4], [45.4, 421], [45.4, 412], [52, 411.6], [54, 413.6], [57, 415], [61.6, 416], [62, 421], [61.4, 426], [59.2, 430.8], [56.8, 434], [55, 434.9]],
+]
+sketch = [
+  [[43.8, 430.6], [43.8, 434.4]],
+  [[46.2, 430.4], [46.2, 434.4]],
+  [[46.2, 425.8], [46.2, 427.8]],
+  [[52.6, 415], [52.6, 434.4]],
+  [[54.8, 415.4], [54.8, 434.6]],
+  [[43.6, 434.5], [55, 434.5]],
+  [[51.4, 412], [51.4, 421.6]],
+  [[49.4, 411.6], [49.4, 421.6]],
+]
+like = [70, 424, 272, false]
+say = '''
+In the hole is the front wall of a big gate tower, under its dark blue eaves. It is one tall, plain, unbroken wall: an upright rectangle that goes straight down from the eaves at the upper border to the bushes at the lower border, neither sloping nor widening at the foot, with no roof, no storey and no terrace on it. The third picture shows its finished smaller twin at the right: the big wall is made in the same way, of pale grey stone with a carved grey pilaster at its left and at its right edge and between them one wide white panel with a large round blue medallion near the top and faint blue ornaments below it. The left part of the wall is hidden behind the small pavilion and the stone railing that stand before it. Below the railing, at the lower left, the front gate block ends in a narrow grey stone pilaster and a slim blue-white panel, both exactly vertical, with an upright corner. To the right of the tower's right edge there are dark green round trees, a small bit of a white garden wall and pale mist; along the foot dark green bushes and yellow-green bamboo tops.'''
+
+[c-yv]
+at = [46, 429]
+px = 768
+mask = [
+  [[42.8, 434.8], [42.8, 431.6], [44.2, 430.4], [47.6, 430.1], [47.6, 428.2], [45.2, 427.6], [44, 427.2], [44, 425.4], [47, 425.6], [49, 426], [49.6, 427], [49.6, 434.8]],
+]
+wipe = [
+  [[42.8, 434.8], [42.8, 431.6], [44.2, 430.4], [47.6, 430.1], [47.6, 428.2], [45.2, 427.6], [44, 427.2], [44, 425.4], [47, 425.6], [49, 426], [49.6, 427], [49.6, 434.8]],
+]
+band = 0.6
+lay = [
+  [[42.4, 435], [42.4, 431.2], [44.2, 430.4], [47, 430], [47, 428.3], [45.2, 427.6], [44, 427], [44, 425.3], [46.8, 425.5], [46.9, 435]],
+]
+sketch = [
+  [[43.8, 430.8], [43.8, 434.6]],
+  [[45.6, 430.6], [45.6, 434.6]],
+  [[45.6, 425.8], [45.6, 427.6]],
+  [[47.3, 430.3], [47.3, 434.6]],
+  [[47.3, 425.8], [47.3, 428]],
+  [[49.2, 426.4], [49.2, 434.6]],
+]
+say = '''
+The hole is a narrow part of the front wall of a stone tower, at its left edge, between the dark side wall and the white panel with the blue medallion. Paint only plain pale grey stone wall there: at the left edge one carved grey pilaster, beside it a smooth grey band, then the thin grey frame of the white panel. All of them are exactly vertical, straight, parallel lines from the cornice at the top down to the stone railing, on the construction lines; they do not bend and do not lean. The golden tip of the small pavilion's roof and the stone railing stand in front of the wall and stay as they are.'''
+
+[c-yw]
+at = [48, 428]
+px = 768
+mask = [
+  [[42.4, 434.9], [42.4, 431.4], [44.2, 430.4], [47.6, 430.1], [47.6, 428.2], [45.2, 427.6], [44, 427.2], [44, 425.4], [46, 425.4], [47, 426.4], [48.8, 426.6], [49.4, 425], [49.4, 423.4], [49.8, 416.4], [52.4, 416], [52.4, 434.9]],
+]
+wipe = [
+  [[42.4, 434.9], [42.4, 431.4], [44.2, 430.4], [47.6, 430.1], [47.6, 428.2], [45.2, 427.6], [44, 427.2], [44, 425.4], [46, 425.4], [47, 426.4], [48.8, 426.6], [48.8, 434.9]],
+]
+lay = [
+  [[41, 435.6], [41, 431.4], [43.5, 430], [43.4, 424.6], [46, 424], [48.4, 423.4], [48.7, 421.6], [48.6, 410], [52, 409], [58, 411.6], [58, 435.6]],
+]
+core = [
+  [[42.6, 434.9], [42.6, 431.6], [44.2, 430.4], [46, 430], [46.6, 427.8], [45.4, 427], [44.4, 426.6], [44.4, 425.4], [46.4, 425.2], [49.2, 425], [49.4, 423], [49.6, 411.8], [52, 411], [55.4, 413.4], [55.4, 434.9]],
+]
+sketch = [
+  [[43.8, 430.8], [43.8, 434.4]],
+  [[45.7, 430.4], [45.7, 434.4]],
+  [[45.7, 425.6], [45.7, 427.6]],
+  [[47.4, 430.3], [47.4, 433.6]],
+  [[47.4, 426.6], [47.4, 428]],
+  [[51.8, 416.6], [51.8, 433.6]],
+  [[47.4, 433.6], [51.8, 433.6]],
+]
+like = [70, 424, 272, false]
+say = '''
+In the hole is the left and middle part of the front wall of a big stone gate tower, under its dark blue eaves; the right edge of the wall, with a carved grey pilaster, stands finished at the right border. Paint the wall like that of its finished smaller twin in the third picture: at the left edge one carved grey pilaster, the exact counterpart of the pilaster at the right border, then a plain narrow grey stone band, then one tall white panel with a thin grey frame; in the middle of the panel, near its top, one complete round blue medallion, and below it a slim blue ornament that hangs down to the lower border. The medallion and the ornament lie exactly on the middle axis of the panel. All edges are straight, exactly vertical, parallel lines from the cornice at the top down to the railing, on the construction lines; nothing bends, nothing leans. The golden tip of the small pavilion's roof and the stone railing stand in front of the wall and stay as they are.'''
+
+[c-yx]
+at = [52, 394]
+px = 768
+mask = [[[45, 402.5], [45, 384], [60.5, 384], [60.5, 404]]]
+shear = [
+  { top = [[44, 401.6], [46, 401.2], [53.5, 402], [59, 403.6], [62, 404]], deg = -4, poly = [[43.6, 403.6], [43.6, 381], [62.4, 381], [62.4, 405.6]], fade = 4 },
+]

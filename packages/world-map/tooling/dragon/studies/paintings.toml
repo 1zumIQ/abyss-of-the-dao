@@ -1,0 +1,782 @@
+# First paintings of the skeleton, studies of the ruin and the original fire.
+
+[shared]
+composition = '''
+Concept art for one landmark on a painted fantasy world map. The picture given is a finished part of that map: a
+volcanic land of black rock, dark red ash and lava, seen obliquely from above in parallel projection, without
+any perspective. Keep exactly this view, this scale, these volcanoes, these rivers of lava, the light and the
+palette, and add ONE thing: the skeleton of an unimaginably enormous Chinese dragon (loong) that died here in a
+war of the gods. It is a serpentine loong, not a winged western dragon: a very long snake-like spine of hundreds
+of vertebrae with sharp dorsal spines, long curved ribs standing up like a colonnade, four short clawed limbs, a
+long narrow skull with fangs, deep eye sockets, a bony brow and two great branching antlers. The tiny beast
+skeletons already in the picture show how small ordinary monsters are beside it.
+
+The bones are weathered ivory and ash grey, cracked, scorched dark at their ends, half buried: ash drifts
+against them, ribs stand in the lava and glow where they touch it, thin mist lies between them, and they throw
+soft shadows on the ground. The skeleton belongs to the land and has lain there for ten thousand years. It must
+read clearly as a dragon even when the picture is shrunk to a stamp: one clean, elegant, sweeping line, big calm
+shapes, no clutter.'''
+fine = '''
+This is one part of a finished painting, enlarged, so that it has become a little soft: a volcanic land seen
+obliquely from above, and in it the ancient skeleton of an enormous Chinese dragon.
+
+Paint the very same picture again at full sharpness, finished as finely as a master painter would finish it up
+close. Nothing is moved, added, removed or redesigned: every bone, rock, crack, ridge, thread of lava and band
+of mist stays in its place, in its size, in its colour and in its light.
+
+What becomes finer is only the drawing: the edges of the bones are clean, their surfaces show the grain, the
+fine cracks and the pits of old weathered bone, the hollows are deep and clear, the ash and gravel that have
+drifted against them have their own fine texture, the ridges of the rocks are crisp.
+
+Keep large surfaces calm: no noise, no scratches everywhere, no extra detail for its own sake, no outlines
+around things. No text, no frame.'''
+rough = '''
+This is a part of a fantasy map painting, enlarged from a rough draft, so it is blurred and grainy: a dead
+volcanic land seen obliquely from above in parallel projection. In it lies what TENS OF MILLIONS OF YEARS have
+left of the skeleton of an unimaginably enormous Chinese dragon. The bones have long turned to stone, half of
+them are gone or buried, and the land has grown over the rest.
+
+Paint this very picture again as the finished, sharp, masterly painting. Keep the design exactly: every bone,
+stump, rock, ridge, thread of lava and band of mist stays in its place, its size, its colour and its light.
+Nothing is added, completed, repaired or tidied up.'''
+smooth = '''
+The picture is a part of a finished fantasy map painting: a dead volcanic land seen obliquely from above in
+parallel projection. One thing in it is still unfinished: soft, blurred, out-of-focus shapes of a dull grey
+brown. They show where the remains of an unimaginably enormous Chinese dragon lie, which died here TENS OF
+MILLIONS OF YEARS ago. Paint those remains to the end, as crisp and finely drawn as the mountains around them,
+exactly where the soft shapes are: the same places, sizes, light and dark. Everything that is already sharp is
+finished and stays exactly as it is: every mountain, rock, crack, river of lava and band of mist, same place,
+same size, same colours, same brushwork.'''
+
+# variants/bones-a.webp, variants/bones-b.webp, bones.webp
+[bones]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["made/model", "awake"]
+prompt = '''
+The first picture is a finished painting: one part of a painted fantasy map, a volcanic land seen obliquely from
+above in parallel projection. On it lies the plain grey-white MODEL of a skeleton, a construction drawing that
+says exactly where everything belongs. Paint the real skeleton in its place.
+
+The second picture is the concept art of the same skeleton in the same place. Take the design, the anatomy and
+the materials of the bones from it. There the skeleton burns and its soul rises; in your painting it SLEEPS: no
+flames, no fire on the bones, no spirit, no glowing eye, only cold ancient bone.
+
+What it is: the skeleton of an unimaginably enormous Chinese dragon (loong) that died here ten thousand years
+ago. From the tip of the tail at the far left, which curls round behind the great volcano, one unbroken spine of
+heavy vertebrae with a row of curved dorsal spines runs to the right, bends, carries a great cage of long curved
+ribs over the river of lava, passes the shoulder with its clawed foreleg, and ends in a long narrow dragon skull
+with a deep dark eye socket, a nostril, fangs in half-open jaws and two great branching antlers.
+
+How to paint it:
+
+- Follow the model exactly: the same curve, the same places and sizes, the same number of ribs, the same legs,
+claws, antlers, skull and jaws. Nothing of the flat model may show in the end.
+
+- Weathered bone, ivory and ash grey, with cracks, worn edges, dark hollows between the vertebrae, soot in the
+recesses. Strong clear light from the upper left as on the mountains, deep shade on the lower right, so that
+every bone is round and heavy.
+
+- It lies IN the land, not on top of it: ash and gravel have drifted against it, the feet of the ribs and the
+lower side of the spine are sunk into the ground, it throws soft dark shadows to the lower right, thin mist
+drifts through the ribs, and where the rivers of lava pass under it their orange light falls on the bones from
+below.
+
+- Big calm shapes, clean and elegant, the same fine brushwork as the mountains around it. No clutter, no hair,
+no extra spikes, no extra bones.
+
+- Everything else stays exactly as it is in the first picture: every mountain, crater, river of lava, rock and
+band of mist in the same place, the same size, the same colours, the same brushwork. No text, no frame.'''
+
+# coil.webp
+[coil]
+by = "gpt"
+size = "2048x1232"
+shows = ["land"]
+prompt = '''
+{composition}
+
+Composition: the dragon died coiled round the great volcano on the left. Its tail comes out from behind the
+volcano on the upper left, its spine sweeps in one great arc along the foot of the volcano in front, crosses the
+river of lava, and its rib cage lies on the open plain to the right of the volcano. The neck rises in an S and
+the skull rests on the plain in the right half of the picture, jaws half open, facing right.'''
+
+# sweep.webp
+[sweep]
+by = "gpt"
+size = "2048x1232"
+shows = ["land"]
+prompt = '''
+{composition}
+
+Composition: the dragon lies stretched out in one great S across the whole open plain in the middle, between the
+volcanoes. The tail runs out at the upper right, the body bends round in the middle, the huge rib cage arches
+over the river of lava in the centre of the picture, and the skull lies in the foreground at the lower left of
+the plain, turned three quarters towards the viewer, jaws open.'''
+
+# crater.webp
+[crater]
+by = "gpt"
+size = "2048x1232"
+shows = ["land"]
+prompt = '''
+{composition}
+
+Composition: the dragon died climbing the great volcano on the left. Its spine winds up the cone in one full
+turn, the claws of its forelimbs still grip the rim, and its skull hangs over the glowing crater with open jaws,
+as if it drank the fire, lit from below in gold and orange. The rib cage hugs the slope that faces us, and the
+long tail trails far out over the open plain to the right.'''
+
+# awake.webp
+[awake]
+by = "gpt"
+size = "2048x1232"
+shows = ["land"]
+prompt = '''
+{composition}
+
+Composition: as a second state of the same landmark, the moment when it wakes. The skeleton lies in a great S
+over the plain in the middle, its rib cage arching over the river of lava. Fire burns in the rib cage like a
+heart, light runs from vertebra to vertebra along the spine, the eye sockets blaze, and out of the bones rises
+the soul of the dragon: a second, living loong made only of translucent gold and crimson flame, with a flowing
+mane, long whiskers and ribbon-like trails of fire, which sweeps in one great elegant loop through the air above
+the volcanoes, far larger than any of them.'''
+
+# variants/fine-skull-1.webp
+[fine-skull]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/fine-skull"]
+prompt = '''
+{fine}
+
+It shows the skull with its two great antlers and the end of the neck. The eye socket is deep, dark and empty,
+and nothing in it glows.'''
+
+# variants/fine-ribs-1.webp
+[fine-ribs]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/fine-ribs"]
+prompt = '''
+{fine}
+
+It shows the rib cage over the river of lava. One thing has to be put right: along the back some straight,
+smooth, pointed cones stand on the spine like thorns. They are wrong. Paint in their place the same worn, flat,
+curved dorsal spines of different lengths that lean backwards as on the rest of the skeleton, several of them
+broken off to stumps. The feet of the ribs are sunk into ash and gravel.'''
+
+# variants/fine-neck-1.webp
+[fine-neck]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["made/fine-neck"]
+prompt = '''
+{fine}
+
+It shows the end of the rib cage, the shoulder with the foreleg and its claws, and the neck. If a straight,
+smooth cone stands on the back like a thorn, paint a worn, curved, flat dorsal spine in its place. The foot lies
+on the ground, half sunk in ash.'''
+
+# variants/fine-bend-1.webp
+[fine-bend]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["made/fine-bend"]
+prompt = '''
+{fine}
+
+It shows the root of the tail, the hind leg with its claws, and the bend of the spine above the rib cage. One
+thing has to be put right: some straight, smooth, pointed cones stand on the spine like thorns. They are wrong.
+Paint in their place the same worn, flat, curved dorsal spines of different lengths that lean backwards as those
+beside them, one or two broken off to stumps.'''
+
+# variants/r-skull-1.webp, variants/r-skull-2.webp
+[rough-skull]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/rough-skull"]
+prompt = '''
+{rough}
+
+What it shows: the end of the neck, a row of worn, half buried blocks; then the long dragon skull, sunk into the
+ground to one side, with a deep dark eye socket, a cracked brow, a blunt, crumbled snout and few teeth left, its
+lower jaw almost buried; one great antler still stands on it, with broken points; the other has fallen long ago
+and lies half sunk in the ash at the lower left, in front of the jaw; on the right a steep mountain.
+
+How the bones look: fossil stone, not clean bone. Deeply eroded by wind, acid rain and heat; pitted, split along
+the grain, flaking off in layers; edges rounded and crumbled, ends broken and splintered; stained by soot, rust
+and sulphur; dusted with ash on top, crusted with black lava below. A dirty grey brown close to the colour of
+the rocks, paler only where the light from the upper left catches a worn upper edge, nearly black in the
+hollows. Ash and gravel have drifted against them, they are sunk deep into the ground, and in many places nobody
+can say where the bone ends and the rock begins.
+
+It must NOT look like a model, a museum piece, a sculpture, or something laid on top of the land.
+
+How it is painted: crisp, sure, elegant brushwork like the best parts of the mountains in the picture. Large
+calm surfaces of ash and rock between the forms: remove all grain, speckle and noise of the draft; no scratches
+everywhere, no clutter of tiny stones, no outlines. No text, no frame.'''
+
+# variants/r-neck-1.webp
+[rough-neck]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["made/rough-neck"]
+prompt = '''
+{rough}
+
+What it shows: on the left the ruined end of the rib cage, where stumps of ribs and vertebrae have grown
+together with a low ridge of rock; in the middle the shoulder, a worn knot of stone; below it what is left of a
+clawed foreleg, half sunk in ash; to the right the neck, a row of eroded vertebrae, each sunk to half its
+height, that runs down to the lower right.
+
+How the bones look: fossil stone, not clean bone. Deeply eroded by wind, acid rain and heat; pitted, split along
+the grain, flaking off in layers; edges rounded and crumbled, ends broken and splintered; stained by soot, rust
+and sulphur; dusted with ash on top, crusted with black lava below. A dirty grey brown close to the colour of
+the rocks, paler only where the light from the upper left catches a worn upper edge, nearly black in the
+hollows. Ash and gravel have drifted against them, they are sunk deep into the ground, and in many places nobody
+can say where the bone ends and the rock begins.
+
+It must NOT look like a model, a museum piece, a sculpture, or something laid on top of the land.
+
+How it is painted: crisp, sure, elegant brushwork like the best parts of the mountains in the picture. Large
+calm surfaces of ash and rock between the forms: remove all grain, speckle and noise of the draft; no scratches
+everywhere, no clutter of tiny stones, no outlines. No text, no frame.'''
+
+# ribs.webp, variants/r-ribs-2.webp
+[rough-ribs]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/rough-ribs"]
+prompt = '''
+{rough}
+
+What it shows: a few great ribs that still stand as weathered arches on the left, some cracked, some broken off;
+to the right of them the spine has collapsed into a ridge of rubble and dark rock from which only worn spines,
+stumps and single ribs still stick out; a thin river of lava runs below through the ash.
+
+How the bones look: fossil stone, not clean bone. Deeply eroded by wind, acid rain and heat; pitted, split along
+the grain, flaking off in layers; edges rounded and crumbled, ends broken and splintered; stained by soot, rust
+and sulphur; dusted with ash on top, crusted with black lava below. A dirty grey brown close to the colour of
+the rocks, paler only where the light from the upper left catches a worn upper edge, nearly black in the
+hollows. Ash and gravel have drifted against them, they are sunk deep into the ground, and in many places nobody
+can say where the bone ends and the rock begins.
+
+It must NOT look like a model, a museum piece, a sculpture, or something laid on top of the land.
+
+How it is painted: crisp, sure, elegant brushwork like the best parts of the mountains in the picture. Large
+calm surfaces of ash and rock between the forms: remove all grain, speckle and noise of the draft; no scratches
+everywhere, no clutter of tiny stones, no outlines. No text, no frame.'''
+
+# variants/r-bend-1.webp
+[rough-bend]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["made/rough-bend"]
+prompt = '''
+{rough}
+
+What it shows: the root of the tail and the bend of the spine, eroded to a long broken ridge of pale stone
+blocks that comes out of the slope of the dark mountain and sinks back into it; around it only calm ash and
+mist.
+
+How the bones look: fossil stone, not clean bone. Deeply eroded by wind, acid rain and heat; pitted, split along
+the grain, flaking off in layers; edges rounded and crumbled, ends broken and splintered; stained by soot, rust
+and sulphur; dusted with ash on top, crusted with black lava below. A dirty grey brown close to the colour of
+the rocks, paler only where the light from the upper left catches a worn upper edge, nearly black in the
+hollows. Ash and gravel have drifted against them, they are sunk deep into the ground, and in many places nobody
+can say where the bone ends and the rock begins.
+
+It must NOT look like a model, a museum piece, a sculpture, or something laid on top of the land.
+
+How it is painted: crisp, sure, elegant brushwork like the best parts of the mountains in the picture. Large
+calm surfaces of ash and rock between the forms: remove all grain, speckle and noise of the draft; no scratches
+everywhere, no clutter of tiny stones, no outlines. No text, no frame.'''
+
+# variants/r-tail-1.webp
+[rough-tail]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["made/rough-tail"]
+prompt = '''
+{rough}
+
+What it shows: the tail, of which only one long stretch still comes out of the ash, a curved row of worn
+vertebrae like a ruined wall, crossed by a river of lava; to the right it sinks into the ground and shows only
+as a few low stumps; at the far left a last piece lies half buried; in the middle a group of rock spires and the
+tiny skeletons of ordinary beasts.
+
+How the bones look: fossil stone, not clean bone. Deeply eroded by wind, acid rain and heat; pitted, split along
+the grain, flaking off in layers; edges rounded and crumbled, ends broken and splintered; stained by soot, rust
+and sulphur; dusted with ash on top, crusted with black lava below. A dirty grey brown close to the colour of
+the rocks, paler only where the light from the upper left catches a worn upper edge, nearly black in the
+hollows. Ash and gravel have drifted against them, they are sunk deep into the ground, and in many places nobody
+can say where the bone ends and the rock begins.
+
+It must NOT look like a model, a museum piece, a sculpture, or something laid on top of the land.
+
+How it is painted: crisp, sure, elegant brushwork like the best parts of the mountains in the picture. Large
+calm surfaces of ash and rock between the forms: remove all grain, speckle and noise of the draft; no scratches
+everywhere, no clutter of tiny stones, no outlines. No text, no frame.'''
+
+# variants/ruin-a.webp
+[ruin-a]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["made/clean"]
+prompt = '''
+The picture is a finished part of a painted fantasy map: a volcanic land, and in it the skeleton of an
+unimaginably enormous Chinese dragon. The skeleton is far too intact, too clean and too much like a model. Paint
+the same picture again as it would look if the dragon had died TENS OF MILLIONS OF YEARS ago.
+
+For tens of millions of years ash storms, acid rain, earthquakes and lava have worked on it. It is no skeleton
+any more, it is a RUIN that nature has nearly taken back: half of it is gone or buried, and what still sticks
+out of the land has turned to stone.
+
+- THE TAIL: only broken stretches of it still come out of the ground, like a row of worn boulders and ruined
+walls. Between them it lies deep under dunes of ash and hardened black lava. The vertebrae there are eroded to
+rough blocks, some have rolled out of line or lie tilted. Where the rivers of lava cross it, it is burnt
+through, and only charred stumps stand on either bank.
+
+- THE RIBS: a few still stand as tall arches; others have snapped at different heights and end in jagged,
+splintered stumps; some lean, some have fallen and lie in pieces, half buried, on the ground below. Their feet
+are grown over with gravel and black basalt.
+
+- THE SPINE: dorsal spines are worn down to stubs or missing; some vertebrae have slipped, some are lost; ash
+has filled the hollows and drifted up to half its height. In places a ridge of rock has grown into it, and
+nobody can say where the bone ends and the mountain begins.
+
+- THE NECK has come apart: there is a gap, with a few scattered, half-sunk blocks in it.
+
+- THE LEGS: broken off, scattered, half sunk; single toe bones stick out of the ash.
+
+- THE SKULL still tells what it was, but it has sunk to one side: a wide crack runs across the brow, a piece of
+the cheek and the rim of the eye socket has fallen in, half the teeth are gone, the snout is blunt and crumbled,
+the lower jaw is half buried and has come loose, ash lies in the eye socket. One antler has broken off short,
+and its fallen piece lies half buried on the ground in front of the jaw; the other has lost most of its points.
+
+- THE SURFACE: nothing about it is clean, smooth, white or polished. It is deeply eroded stone: pitted, split
+along its grain, flaking off in layers, edges rounded and crumbled, stained with soot, rust and sulphur, dusted
+with ash, crusted here and there with black lava. Its colour is a dirty grey brown that comes close to the rocks
+around it, paler only where the light from the upper left catches a worn upper edge, and nearly black in the
+shade.
+
+It must NOT look like a model, a museum exhibit, a complete or symmetrical skeleton, or something laid on top of
+the land. And yet, seen from far away, the eye still finds the dragon at once: the sweep of its spine, the
+standing ribs, the long skull with its antlers.
+
+Everything around it stays exactly as it is: every mountain, crater, river of lava, small beast skeleton, rock
+and band of mist in the same place, the same size, the same colours, the same brushwork. Seen obliquely from
+above in parallel projection. Fine painting, big calm shapes, no noise, no outlines. No text, no frame.'''
+
+# variants/ruin-b.webp, variants/ruin-c.webp, variants/ruin-d.webp
+[ruin-b]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["made/gaps"]
+prompt = '''
+The picture is a finished part of a painted fantasy map: a volcanic land, and in it what is left of the skeleton
+of an unimaginably enormous Chinese dragon. Parts of it have already been taken away, and there the bare ground
+shows; they stay away. But the parts that are left are still far too intact, too clean and too much like a
+model, and they end in soft, unfinished edges. Finish this ruin: paint it as it looks TENS OF MILLIONS OF YEARS
+after the death of the dragon. Keep what is left in its place, so that the sweep of the spine stays the same.
+
+For tens of millions of years ash storms, acid rain, earthquakes and lava have worked on it. It is no skeleton
+any more, it is a RUIN that nature has nearly taken back: half of it is gone or buried, and what still sticks
+out of the land has turned to stone.
+
+- THE TAIL: only broken stretches of it still come out of the ground, like a row of worn boulders and ruined
+walls. Between them it lies deep under dunes of ash and hardened black lava. The vertebrae there are eroded to
+rough blocks, some have rolled out of line or lie tilted. Where the rivers of lava cross it, it is burnt
+through, and only charred stumps stand on either bank.
+
+- THE RIBS: a few still stand as tall arches; others have snapped at different heights and end in jagged,
+splintered stumps; some lean, some have fallen and lie in pieces, half buried, on the ground below. Their feet
+are grown over with gravel and black basalt.
+
+- THE SPINE: dorsal spines are worn down to stubs or missing; some vertebrae have slipped, some are lost; ash
+has filled the hollows and drifted up to half its height. In places a ridge of rock has grown into it, and
+nobody can say where the bone ends and the mountain begins.
+
+- THE NECK has come apart: there is a gap, with a few scattered, half-sunk blocks in it.
+
+- THE LEGS: broken off, scattered, half sunk; single toe bones stick out of the ash.
+
+- THE SKULL still tells what it was, but it has sunk to one side: a wide crack runs across the brow, a piece of
+the cheek and the rim of the eye socket has fallen in, half the teeth are gone, the snout is blunt and crumbled,
+the lower jaw is half buried and has come loose, ash lies in the eye socket. One antler has broken off short,
+and its fallen piece lies half buried on the ground in front of the jaw; the other has lost most of its points.
+
+- THE SURFACE: nothing about it is clean, smooth, white or polished. It is deeply eroded stone: pitted, split
+along its grain, flaking off in layers, edges rounded and crumbled, stained with soot, rust and sulphur, dusted
+with ash, crusted here and there with black lava. Its colour is a dirty grey brown that comes close to the rocks
+around it, paler only where the light from the upper left catches a worn upper edge, and nearly black in the
+shade.
+
+It must NOT look like a model, a museum exhibit, a complete or symmetrical skeleton, or something laid on top of
+the land. And yet, seen from far away, the eye still finds the dragon at once: the sweep of its spine, the
+standing ribs, the long skull with its antlers.
+
+Everything around it stays exactly as it is: every mountain, crater, river of lava, small beast skeleton, rock
+and band of mist in the same place, the same size, the same colours, the same brushwork. Seen obliquely from
+above in parallel projection. Fine painting, big calm shapes, no noise, no outlines. No text, no frame.'''
+
+# variants/s-skull-1.webp
+[smooth-skull]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/smooth-skull"]
+prompt = '''
+{smooth}
+
+What they show: the last vertebrae of the neck, half buried; the long dragon skull, sunk into the ground to one
+side, with a deep dark eye socket, a cracked brow, a blunt, crumbled snout and few worn teeth, its lower jaw
+almost buried in ash; one great antler that still stands on it, with broken points; and the other antler, which
+fell long ago and lies half sunk in the ash at the lower left.
+
+What the remains are like: no skeleton any more but a ruin that the land has taken back. The bone has turned to
+stone. It is deeply eroded by wind, acid rain and heat: pitted, split along its grain, flaking off in layers,
+its edges rounded and crumbled, its ends broken and splintered. It is stained by soot, rust and sulphur, dusted
+with ash above and crusted with black lava below: a dirty grey brown close to the colour of the rocks, paler
+only where the light from the upper left catches a worn upper edge, nearly black in the hollows. Every piece is
+sunk deep into the ground; drifts of ash and gravel lie against it, and where a soft shape is dark or vague it
+is only a low ridge of dark rock and ash with a stump of bone in it. In many places nobody can say where the
+bone ends and the rock begins.
+
+It must NOT look like a model, a museum piece, a sculpture, a clean or complete skeleton, or like something laid
+on top of the land. Complete nothing, add no bones.
+
+How it is painted: sure, elegant brushwork in the manner of the mountains, with large calm surfaces of ash
+between the forms. No grain, no speckles, no fabric pattern, no crosshatching, no clutter of little stones, no
+driftwood, no roots, no outlines. No text, no frame.'''
+
+# variants/s-neck-1.webp
+[smooth-neck]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["made/smooth-neck"]
+prompt = '''
+{smooth}
+
+What they show: at the left the collapsed end of the rib cage, a low ridge of rock and ash with stumps of ribs
+in it; in the middle the shoulder, a worn knot of stone; below it the remains of a clawed foreleg, half sunk in
+ash; to the right the neck, a row of eroded vertebrae, each sunk to half its height, that runs down to the lower
+right.
+
+What the remains are like: no skeleton any more but a ruin that the land has taken back. The bone has turned to
+stone. It is deeply eroded by wind, acid rain and heat: pitted, split along its grain, flaking off in layers,
+its edges rounded and crumbled, its ends broken and splintered. It is stained by soot, rust and sulphur, dusted
+with ash above and crusted with black lava below: a dirty grey brown close to the colour of the rocks, paler
+only where the light from the upper left catches a worn upper edge, nearly black in the hollows. Every piece is
+sunk deep into the ground; drifts of ash and gravel lie against it, and where a soft shape is dark or vague it
+is only a low ridge of dark rock and ash with a stump of bone in it. In many places nobody can say where the
+bone ends and the rock begins.
+
+It must NOT look like a model, a museum piece, a sculpture, a clean or complete skeleton, or like something laid
+on top of the land. Complete nothing, add no bones.
+
+How it is painted: sure, elegant brushwork in the manner of the mountains, with large calm surfaces of ash
+between the forms. No grain, no speckles, no fabric pattern, no crosshatching, no clutter of little stones, no
+driftwood, no roots, no outlines. No text, no frame.'''
+
+# variants/s-ribs-1.webp
+[smooth-ribs]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/smooth-ribs"]
+prompt = '''
+{smooth}
+
+What they show: a few great ribs that still stand as weathered arches on the left, some cracked, some broken
+off; to the right of them the spine has collapsed into a low ridge of dark rock and ash from which only a few
+worn spines, stumps and single ribs still stick out. A thin river of lava runs below it.
+
+What the remains are like: no skeleton any more but a ruin that the land has taken back. The bone has turned to
+stone. It is deeply eroded by wind, acid rain and heat: pitted, split along its grain, flaking off in layers,
+its edges rounded and crumbled, its ends broken and splintered. It is stained by soot, rust and sulphur, dusted
+with ash above and crusted with black lava below: a dirty grey brown close to the colour of the rocks, paler
+only where the light from the upper left catches a worn upper edge, nearly black in the hollows. Every piece is
+sunk deep into the ground; drifts of ash and gravel lie against it, and where a soft shape is dark or vague it
+is only a low ridge of dark rock and ash with a stump of bone in it. In many places nobody can say where the
+bone ends and the rock begins.
+
+It must NOT look like a model, a museum piece, a sculpture, a clean or complete skeleton, or like something laid
+on top of the land. Complete nothing, add no bones.
+
+How it is painted: sure, elegant brushwork in the manner of the mountains, with large calm surfaces of ash
+between the forms. No grain, no speckles, no fabric pattern, no crosshatching, no clutter of little stones, no
+driftwood, no roots, no outlines. No text, no frame.'''
+
+# variants/s-bend-1.webp
+[smooth-bend]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["made/smooth-bend"]
+prompt = '''
+{smooth}
+
+What they show: the root of the tail and the bend of the spine, eroded to a long broken ridge of pale stone
+blocks that comes out of the slope of the dark mountain and sinks back into it. Around it lies only calm ash and
+mist.
+
+What the remains are like: no skeleton any more but a ruin that the land has taken back. The bone has turned to
+stone. It is deeply eroded by wind, acid rain and heat: pitted, split along its grain, flaking off in layers,
+its edges rounded and crumbled, its ends broken and splintered. It is stained by soot, rust and sulphur, dusted
+with ash above and crusted with black lava below: a dirty grey brown close to the colour of the rocks, paler
+only where the light from the upper left catches a worn upper edge, nearly black in the hollows. Every piece is
+sunk deep into the ground; drifts of ash and gravel lie against it, and where a soft shape is dark or vague it
+is only a low ridge of dark rock and ash with a stump of bone in it. In many places nobody can say where the
+bone ends and the rock begins.
+
+It must NOT look like a model, a museum piece, a sculpture, a clean or complete skeleton, or like something laid
+on top of the land. Complete nothing, add no bones.
+
+How it is painted: sure, elegant brushwork in the manner of the mountains, with large calm surfaces of ash
+between the forms. No grain, no speckles, no fabric pattern, no crosshatching, no clutter of little stones, no
+driftwood, no roots, no outlines. No text, no frame.'''
+
+# variants/s-tail-1.webp
+[smooth-tail]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["made/smooth-tail"]
+prompt = '''
+{smooth}
+
+What they show: the only long stretch of the tail that still comes out of the ash, a curved row of worn
+vertebrae like a ruined wall, crossed by a river of lava; to the right it sinks into the ground and shows only
+as a few low stumps; at the far left a last piece lies half buried.
+
+What the remains are like: no skeleton any more but a ruin that the land has taken back. The bone has turned to
+stone. It is deeply eroded by wind, acid rain and heat: pitted, split along its grain, flaking off in layers,
+its edges rounded and crumbled, its ends broken and splintered. It is stained by soot, rust and sulphur, dusted
+with ash above and crusted with black lava below: a dirty grey brown close to the colour of the rocks, paler
+only where the light from the upper left catches a worn upper edge, nearly black in the hollows. Every piece is
+sunk deep into the ground; drifts of ash and gravel lie against it, and where a soft shape is dark or vague it
+is only a low ridge of dark rock and ash with a stump of bone in it. In many places nobody can say where the
+bone ends and the rock begins.
+
+It must NOT look like a model, a museum piece, a sculpture, a clean or complete skeleton, or like something laid
+on top of the land. Complete nothing, add no bones.
+
+How it is painted: sure, elegant brushwork in the manner of the mountains, with large calm surfaces of ash
+between the forms. No grain, no speckles, no fabric pattern, no crosshatching, no clutter of little stones, no
+driftwood, no roots, no outlines. No text, no frame.'''
+
+# soul.webp
+[soul]
+by = "nano-banana"
+aspect = "4:1"
+resolution = "4K"
+shows = ["fire"]
+prompt = '''
+A game asset for a creature that will be bent along a flight path: the SOUL of a Chinese dragon (loong), a
+living, majestic serpentine dragon made only of light: translucent gold and crimson flame.
+
+It is seen exactly from the side and stretched out PERFECTLY STRAIGHT: the spine is one straight horizontal line
+through the middle of the picture, from the thin tip of the tail near the left edge to the head near the right
+edge, facing right. No curve, no wave, no coil anywhere in the body. The whole creature is inside the picture
+and fills its width.
+
+From right to left: a noble loong head in profile with two branching antlers swept back, a blazing white-gold
+eye, slightly open jaws with fangs, two long thin whiskers that stream backwards along the body, a beard; a mane
+of flame that streams back from head and neck; a long scaled body as even as a snake's, bright gold along the
+belly and the spine, deep crimson at its edges, with a low crest of flame along the back; two forelegs and two
+hind legs with four claws each, held back against the body as in flight; a tail that ends in a long tuft of
+flame.
+
+Everything is painted as glowing light on a PURE BLACK background (#000000): white-gold where it is hottest,
+then gold, orange, crimson, and thin wisps of dark red that vanish into black. No smoke, no sparks far from the
+body, no ground, no scenery, no glow filling the background, no text, no frame.
+
+Elegant, clear, premium, hand-painted, every form readable: scales, mane strands and claws are drawn in light.
+The second look: take the character and the colours of the flame dragon from the picture given, but not its
+pose.'''
+
+# variants/soul-b.webp
+[soul-b]
+by = "nano-banana"
+aspect = "8:1"
+resolution = "4K"
+shows = ["fire"]
+prompt = '''
+A game asset for a creature that will be bent along a flight path: the SOUL of a Chinese dragon (loong), a
+living, majestic serpentine dragon made only of light: translucent gold and crimson flame.
+
+It is seen exactly from the side and stretched out PERFECTLY STRAIGHT: the spine is one straight horizontal line
+through the middle of the picture, from the thin tip of the tail near the left edge to the head near the right
+edge, facing right. No curve, no wave, no coil anywhere in the body. The whole creature is inside the picture
+and fills its width.
+
+From right to left: a noble loong head in profile with two branching antlers swept back, a blazing white-gold
+eye, slightly open jaws with fangs, two long thin whiskers that stream backwards along the body, a beard; a mane
+of flame that streams back from head and neck; a long scaled body as even as a snake's, bright gold along the
+belly and the spine, deep crimson at its edges, with a low crest of flame along the back; two forelegs and two
+hind legs with four claws each, held back against the body as in flight; a tail that ends in a long tuft of
+flame.
+
+Everything is painted as glowing light on a PURE BLACK background (#000000): white-gold where it is hottest,
+then gold, orange, crimson, and thin wisps of dark red that vanish into black. No smoke, no sparks far from the
+body, no ground, no scenery, no glow filling the background, no text, no frame.
+
+Elegant, clear, premium, hand-painted, every form readable: scales, mane strands and claws are drawn in light.
+The second look: take the character and the colours of the flame dragon from the picture given, but not its
+pose.'''
+
+# variants/soul-c.webp
+[soul-c]
+by = "nano-banana"
+aspect = "4:1"
+resolution = "4K"
+shows = []
+prompt = '''
+A game asset for a creature that will be bent along a flight path: the SOUL of a Chinese dragon (loong), a
+living, majestic serpentine dragon made only of light: translucent gold and crimson flame.
+
+It is seen exactly from the side and stretched out PERFECTLY STRAIGHT: the spine is one straight horizontal line
+through the middle of the picture, from the thin tip of the tail near the left edge to the head near the right
+edge, facing right. No curve, no wave, no coil anywhere in the body. The whole creature is inside the picture
+and fills its width.
+
+From right to left: a noble loong head in profile with two branching antlers swept back, a blazing white-gold
+eye, slightly open jaws with fangs, two long thin whiskers that stream backwards along the body, a beard; a mane
+of flame that streams back from head and neck; a long scaled body as even as a snake's, bright gold along the
+belly and the spine, deep crimson at its edges, with a low crest of flame along the back; two forelegs and two
+hind legs with four claws each, held back against the body as in flight; a tail that ends in a long tuft of
+flame.
+
+Everything is painted as glowing light on a PURE BLACK background (#000000): white-gold where it is hottest,
+then gold, orange, crimson, and thin wisps of dark red that vanish into black. No smoke, no sparks far from the
+body, no ground, no scenery, no glow filling the background, no text, no frame.
+
+Elegant, clear, premium, hand-painted, every form readable: scales, mane strands and claws are drawn in light.'''
+
+# variants/soul-g.webp
+[soul-g]
+by = "gpt"
+size = "3072x1024"
+shows = ["fire"]
+prompt = '''
+A game asset for a creature that will be bent along a flight path: the SOUL of a Chinese dragon (loong), a
+living, majestic serpentine dragon made only of light: translucent gold and crimson flame.
+
+It is seen exactly from the side and stretched out PERFECTLY STRAIGHT: the spine is one straight horizontal line
+through the middle of the picture, from the thin tip of the tail near the left edge to the head near the right
+edge, facing right. No curve, no wave, no coil anywhere in the body. The whole creature is inside the picture
+and fills its width.
+
+From right to left: a noble loong head in profile with two branching antlers swept back, a blazing white-gold
+eye, slightly open jaws with fangs, two long thin whiskers that stream backwards along the body, a beard; a mane
+of flame that streams back from head and neck; a long scaled body as even as a snake's, bright gold along the
+belly and the spine, deep crimson at its edges, with a low crest of flame along the back; two forelegs and two
+hind legs with four claws each, held back against the body as in flight; a tail that ends in a long tuft of
+flame.
+
+Everything is painted as glowing light on a PURE BLACK background (#000000): white-gold where it is hottest,
+then gold, orange, crimson, and thin wisps of dark red that vanish into black. No smoke, no sparks far from the
+body, no ground, no scenery, no glow filling the background, no text, no frame.
+
+Elegant, clear, premium, hand-painted, every form readable: scales, mane strands and claws are drawn in light.
+The second look: take the character and the colours of the flame dragon from the picture given, but not its
+pose.'''
+
+# variants/tail-a.webp, tail.webp, variants/tail-c.webp
+[tail]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["made/tail-before", "made/tail-like"]
+prompt = '''
+The first picture is a finished painting: a volcanic land seen obliquely from above in parallel projection, and
+in it, on the right, part of the skeleton of an unimaginably enormous Chinese dragon: its rib cage and the bend
+of its spine. The long TAIL and one HIND LEG are still missing. A soft, blurred, pale band marks exactly where
+they lie: the tail joins the spine at the right, runs to the left behind the great volcano, curls down at the
+far left and ends in a thin tip; the hind leg hangs from it near its right end.
+
+Paint the tail and the hind leg along that band, so that nothing of the blurred band remains, and join them to
+the spine at the right without any gap.
+
+The second picture shows the finished neck of the same skeleton. The tail is made of the same bone by the same
+hand: heavy, blocky, irregular vertebrae that grip into each other, each with worn processes on both sides and a
+curved dorsal spine that leans backwards; no two are alike, some spines are broken off, some are only stumps.
+Towards the tip the vertebrae grow smaller and simpler.
+
+- The vertebrae are NOT beads, pearls, eggs or discs, and the spines are NOT straight cones or thorns. No
+outlines are drawn around anything.
+
+- The tail lies IN the land: long stretches of its lower half are sunk into ash and gravel that has drifted
+against it, in two or three places a drift of ash or a low bank of mist covers it almost whole and it comes out
+again beyond, and it throws a soft dark shadow to its lower right. Where it crosses the two rivers of lava, the
+river runs on beneath it and lights the bones above with a dull orange.
+
+- The hind leg is a thin, long, bent limb with a thigh bone, two shin bones and a four-clawed foot that lies
+flat on the ground, half sunk in ash, as weathered as the rest.
+
+- Weathered ivory and ash grey, the same light from the upper left, the same darkness in the hollows, the same
+brushwork and the same fineness as the neck and the ribs.
+
+- Everything else stays exactly as it is: every mountain, the crater, the rivers of lava, the small skeletons,
+the rocks, the mist, the rib cage. Same place, same size, same colours. No text, no frame.'''
+
+# variants/test-banana.webp
+[first-skull]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["land"]
+prompt = '''
+Return this painting unchanged except for one thing: on the flat plain right of the big volcano lies the
+bleached skull of an enormous Chinese dragon with long antlers, half sunk in the ash. Same view, same scale,
+same colours, same brushwork everywhere else.'''
+
+# variants/wake-1.webp, variants/wake-2.webp, wake.webp
+[wake]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["made/wake-before", "made/wake-body", "awake"]
+prompt = '''
+The FIRST picture is a finished painting: a dead volcanic land seen obliquely from above, and in it what tens of
+millions of years have left of an enormous dragon. Paint the very same picture again in the moment in which THE
+DEAD DRAGON WAKES, and its fire remembers the whole body it once had. Only LIGHT is added. Every mountain, rock,
+dune, bone, river of lava and band of mist stays exactly where it is, in the same size and the same colours.
+
+The SECOND picture shows the body as it once was, whole, in exactly the same place. The THIRD picture shows only
+the manner of the fire: how flames and glowing bones are painted.
+
+The light that is added:
+
+- THE HEART: inside the rib cage a great fire burns, white gold at its core, orange around it, with free tongues
+of flame that lick up between the ribs and over the spine.
+
+- THE GHOST OF THE BODY: wherever bones are missing, broken off or buried, they appear once more, drawn in thin,
+clear, translucent flame, exactly in the place, size and shape that the second picture shows: the missing ribs
+as arcs of fire, the lost vertebrae and spines one by one, the whole long tail that curls round behind the great
+volcano down to its tip at the far left, the hind leg, the foreleg with its claws, the lower jaw, the second
+antler, the points of the first. Through them the land can still be seen.
+
+- THE OLD BONES: fire glows from within through every crack and hole of the stone; their edges are rimmed with
+gold. The eye socket blazes white gold.
+
+- THE LAND beside the body catches the glow, only near it, soft and red.
+
+From the heart to the skull and to the tail the whole dragon can be read at one glance as one line of fire.
+Everything farther away stays as dark as it is. No soul or spirit in the air, no second dragon, no new stone, no
+smoke, no sparks far away, no text, no frame.'''

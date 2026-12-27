@@ -7,6 +7,7 @@ alone**.
 | Folder | What it makes |
 | --- | --- |
 | [`map`](map/README.md) | the painting itself, cut into tiles, and the maps of what moves in it |
+| [`mends`](mends/README.md) | the first repairs, traced models and the painting before and after the dragon |
 | [`market`](market/README.md) | the canopy, the hollow and its motion window, the four lamps and the traders on the steps |
 | [`wedding`](wedding/README.md) | the wedding chair, the travellers and the stone in front of them outside 神都洛阳 |
 | [`peak`](peak/README.md) | the pine peak east of 蜀山, the valley behind it, its feet and the mist they stir |
@@ -222,12 +223,15 @@ browser works them out on the graphics card through Metal (`kit/browser.ts`), an
 ## Originals
 
 A painter never paints the same picture twice, and a line drawn by hand is drawn once. So these files are kept as they
-were made, without loss. They are more than a gigabyte, and every download counts against the monthly quota of the
+were made, without loss. Together they take several gigabytes, and every download counts against the monthly quota of the
 repository. Therefore nothing fetches them by itself, neither `pnpm bootstrap` nor CI. Whoever needs them asks for them:
 
 ```bash
 kit/fetch.sh dragon
 ```
+
+For a single historical cut, fetch just its folder, for example `kit/fetch.sh mends/y-bell`. The [first repairs](mends/README.md)
+and [dragon studies](dragon/studies/README.md) have separate commands for inspection.
 
 The `before/` folders keep the views used to paint or trace a scene. A new frame from the same spot can already
 show a traveller, different mist or a repainted ledge. [The working views](studies/README.md) list these originals

@@ -65,20 +65,20 @@ still glows (`glow.webp`). `levels.py` puts them there together with the paint (
    `socket_of_skull.py`, and lay the beds in `fire/eye.ts` where its eye and its brow are. On the new tiles trace the
    `ridges` along which flames stand, the `eye`, and the line around all of it (`DRAGON` in `src/ui/art/dragon.ts`).
 
-**Another form needs another whole dragon.** This one (`../body`) was painted over a model of its bones that lay on the
-land in light and shade. Neither that picture nor its prompts are kept, and `skeleton.py` only has the shape of the
-model, by which the programs tell where to look for bone. So have a whole dragon painted into the land as it was before
-(`../land`), keep it as `../body`, and trace its bones in `skeleton.py`. Then all begins anew with `design`, for what
-stands in `placed.toml` was placed over this dragon. Of the fire the `threads` and the `spine` follow as well.
+**Another form needs another whole dragon.** Start with the [coloured model and the first paintings](../studies/README.md).
+Change the bones in `../skeleton.py`, fit the body and tail, and keep the resulting `design-before.webp` as
+`design-guide` here and `body.webp` in the parent folder. Then all begins anew with `design`, for what stands in
+`placed.toml` was placed over this dragon. Of the fire the `threads` and the `spine` follow as well.
 
 ## The originals
 
-`kit/fetch.sh dragon` fetches them with those of the fire, and `kit/fetch.sh map` the painting. **None of them can be
-made again as they are**.
+`kit/fetch.sh dragon` fetches them with those of the fire, and `kit/fetch.sh map` the painting. The [early studies](../studies/README.md)
+also make the guide and the material sample from their sources.
 
 | Original | What it is |
 | --- | --- |
 | `land-4`, `land-3` | the land before the dragon on these two levels, without the light of the map. Nothing had been painted closer there, and the painting does not have it any more |
+| `design-guide` | the exact 2048 by 1232 cut of the whole dragon shown to the painter of `design` |
 | `design` | what ages have left of the dragon, by GPT Image. It says where bones and rubble lie, and none of its paint shows |
 | `whole` | the ruin over that design, all of it in one picture |
 | `tail`, `bend`, `ribs`, `neck`, `skull` | five close windows of it after it was buried |

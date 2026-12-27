@@ -60,6 +60,9 @@ Change its paintings and traces before cutting the tiles. A change to those shee
 
 ## Mending a spot
 
+The [first repairs](../mends/README.md) keep the old outlines, painted windows, construction drawings, hand corrections
+and fitted pairs. Start there to recover an earlier drawing or locate the same spot on today's map.
+
 The painting is liked as it is. **Mend faults, design nothing anew, and have nothing painted anew that is fine.** There
 are two kinds of faults:
 
