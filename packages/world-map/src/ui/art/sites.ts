@@ -58,7 +58,7 @@ export const SITES: Readonly<Record<string, Site>> = {
 
 /** Where each land's name stands on the painting, clear of its places. */
 export const LAND_NAMES: Readonly<Record<string, Point>> = {
-  zhongzhou: [0, 780], qingmu: [3900, -1500], nanli: [0, -3150], beiming: [0, 3800], ximo: [-2950, 640],
+  zhongzhou: [0, 780], qingmu: [3900, -1500], nanli: [0, -3990], beiming: [0, 3800], ximo: [-2950, 640],
   juntian: [740, 8980], qinghua: [4500, 8640], yanji: [740, 7290], taibai: [-2850, 8800], xuanming: [740, 10_420], yaochi: [1960, 12_180],
 };
 
@@ -77,7 +77,7 @@ const WANDERING: readonly Point[] = [[-0.28, 0.09], [-0.17, 0.18], [-0.07, 0.24]
 /** A piece of the ground: the closed line around it in units of its own, from where, and how many 亿里 one of them has. */
 type Precinct = Readonly<{ line: readonly Point[]; at: Point; unit: number }>;
 
-/** All that can be pointed at in the picture. 天机阁 comes first, as it floats before the others. */
+/** All that can be chosen in the picture. 天机阁 comes first, as it floats before the others. */
 export const PAINTED: readonly string[] = [WANDERER, ...Object.keys(PRECINCTS)];
 
 /** What of the picture belongs to a place or an immortal domain, at a moment and at so many CSS pixels per 亿里. */

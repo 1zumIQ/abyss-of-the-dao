@@ -1,4 +1,6 @@
-import type { Point } from '@daoyuan/world-map/atlas';
+import type { Extent, Point } from '@daoyuan/world-map/atlas';
+import { DRAGON_PICTURES } from '../art/index';
+import { WONDERS } from '../art/wonders';
 import { weatherAt } from '../life/atmosphere';
 import { carrierOf } from '../life/isles';
 import {
@@ -6,28 +8,33 @@ import {
   type Birds, type Dial, type Fire, type Flight, type Halo, type Hue, type Living, type Motes, type Patch, type Path, type Procession, type Sample, type Storm, type Surge, type Swarm, type Trail, type Vein,
 } from '../life/living';
 import { boltOf, chargeAt, flare, strikesAt, type Strike } from '../life/storm';
+import { glimmerAt, lateAlong, WAKING } from '../life/wonders';
 import { chance, clamp, smooth, TURN } from '../math';
 import { DIAL_RINGS, JET_SPREAD, JOINTS, PLUME_FOOT, SHAPES, STREAK } from './contract';
 import type { Device, Mesh, Texture } from './device';
+import { createEased, EASE } from './eased';
 import { latest, touches, type Frame, type Look } from './look';
 import { gridOf, joined, QUAD } from './meshes';
-import type { Numbers, Pipeline } from './pipelines';
+import type { Pictures } from './pictures';
+import type { Numbers, Pipeline, Reads } from './pipelines';
 import type { Draw } from './recorder';
-import { airOf, curtainOf, forkedOf, linesOf, ribbonOf } from './ribbons';
+import { airOf, curtainOf, flamesOf, forkedOf, linesOf, ribbonOf } from './ribbons';
+
+type LayerFrame = Pick<Frame, 'look' | 'now' | 'clock' | 'pan' | 'pointed' | 'awake'>;
 
 export type LivingLayers = Readonly<{
   /** Makes the layers ready before they first show, one in each step. */
   prepare(): Generator<undefined, void, undefined>;
   /** Draws the layers of the places in view, in the order they are listed. */
-  paint(draw: Draw, frame: Frame): void;
+  paint(draw: Draw, frame: LayerFrame): void;
   /** Draws what falls or drifts before all of them. */
-  weather(draw: Draw, frame: Frame): void;
+  weather(draw: Draw, frame: LayerFrame): void;
 }>;
 
 /** What a layer is drawn with at a moment. */
 type Brush = Readonly<{
   draw: Draw;
-  frame: Frame;
+  frame: LayerFrame;
   /** How much of the layer shows. */
   amount: number;
   /** Where a spot is on the canvas, or something `depth` nearer than it, with all that carries it. */
@@ -56,6 +63,8 @@ const [METEOR_BEAT, METEOR_LIFE] = [9, 0.8];
 const STILL: ReadonlySet<string> = new Set(['halo', 'trail', 'birds', 'flame', 'plume', 'column', 'ripples', 'twinkle']);
 /** Turns a minute of the light on the inmost ring of a dial. */
 const LIGHT_TURN = 8.5;
+/** Milliseconds in which the fire in the eyes of a wonder comes and goes, and in which its light on the bones does. */
+const [FIRE_MS, GLOW_MS] = [[260, 1900], [1100, 3400]] as const;
 /** A patch that goes at its own pace and has no source that sends out light. */
 const CALM = { speed: 1, surge: [-1, 0], level: 0 } as const;
 
@@ -87,7 +96,7 @@ function starsOf(layer: Trail | Patch, index: number): Readonly<{ origin: Point;
 const surging = (surge: Surge | undefined, clock: number, before?: number) => (surge ? surgeAt(surge, clock, before) : CALM.surge);
 
 /** Draws every living layer over the finished scene, and the weather over them. With `still` nothing moves by itself, so what only exists in motion stays away. */
-export function createLivingLayers(device: Device, textures: Readonly<{
+export function createLivingLayers(device: Pick<Device, 'mesh'>, textures: Readonly<{
   /** Four fields of soft noise that repeat, one per channel. */
   grainMap: Texture;
   /** The painting as it lies on the screen, with what was cut out of it where that is now, and its coarser levels. */
@@ -96,16 +105,16 @@ export function createLivingLayers(device: Device, textures: Readonly<{
   air: Texture;
   /** What stands before the mist, to the pixel. */
   front: Texture;
-}>, living: readonly Living[], still: boolean): LivingLayers {
+}>, living: readonly Living[], still: boolean, { show }: Pick<Pictures, 'show'>): LivingLayers {
   const seeds = { row: 'seed', data: Float32Array.from({ length: SEEDS * 4 }, (_, index) => chance(index, 1)) } as const;
   const corners = device.mesh({ row: 'corner', data: QUAD });
   const motes = { spark: device.mesh({ row: 'corner', data: QUAD }, seeds), sheet: device.mesh({ row: 'corner', data: gridOf(4, 6) }, seeds) };
   /** A band and a bolt that are another at every moment. */
   const [streak, bolt] = [device.mesh({ row: 'ribbon' }), device.mesh({ row: 'stroke' })];
 
-  const put = <Name extends Inked>({ draw, amount }: Brush, pipeline: Name, mesh: Mesh, { hue, second = hue, strength = 1, seed = 0 }: Ink, own: Own<Name>, more?: Readonly<{ stream?: Float32Array; count?: number }>) => {
+  const put = <Name extends Inked>({ draw, amount }: Brush, pipeline: Name, mesh: Mesh, { hue, second = hue, strength = 1, seed = 0 }: Ink, own: Own<Name>, { picture, ...more }: Readonly<{ stream?: Float32Array; count?: number; picture?: Texture }> = {}) => {
     // TypeScript cannot tell that the two parts make up the whole again.
-    draw({ pipeline, mesh, textures, numbers: { hue, second, amount, strength, seed, ...own } as unknown as Numbers<Name>, ...more });
+    draw({ pipeline, mesh, textures: { ...textures, picture } as unknown as Readonly<Record<Reads<Name>, Texture>>, numbers: { hue, second, amount, strength, seed, ...own } as unknown as Numbers<Name>, ...more });
   };
   const panel = <Name extends Panel>(brush: Brush, pipeline: Name, ink: Ink, [x, y]: Point, halfWidth: number, halfHeight: number, own: Omit<Own<Name>, 'area' | 'lean'>, tilt = 0) => {
     put(brush, pipeline, corners, ink, { area: [x, y, halfWidth, halfHeight], lean: [Math.cos(tilt), Math.sin(tilt)], ...own } as unknown as Own<Name>);
@@ -120,9 +129,9 @@ export function createLivingLayers(device: Device, textures: Readonly<{
   function haloPainter(layer: Halo): Painter {
     const { mesh, origin } = ribbons([samplesOf({ form: 'ellipse', at: layer.at, radius: layer.radius, squash: layer.squash })]);
     return (brush) => {
-      const { look: { ratio, scale }, clock } = brush.frame;
-      const thick = Math.max(0.8 * ratio, layer.radius * 0.0045 * scale);
-      put(brush, 'halo', mesh, layer, { origin: brush.on(origin), width: thick, reach: thick * 9 + 5 * ratio, phase: (clock * layer.turn) / 60 });
+      const { look: { detail, scale }, clock } = brush.frame;
+      const thick = Math.max(0.8 * detail, layer.radius * 0.0045 * scale);
+      put(brush, 'halo', mesh, layer, { origin: brush.on(origin), width: thick, reach: thick * 9 + 5 * detail, phase: (clock * layer.turn) / 60 });
     };
   }
 
@@ -159,9 +168,9 @@ export function createLivingLayers(device: Device, textures: Readonly<{
     const row = round ? Math.max(lights, 1) : 997;
     const paintStars = starPainter(layer, index);
     return (brush) => {
-      const { look: { ratio, scale }, clock } = brush.frame;
-      const thick = Math.max(0.7 * ratio, width * scale);
-      put(brush, 'trail', mesh, layer, { origin: brush.on(origin), span, width: thick, reach: thick * 5 + 7 * ratio, line, lights, row, tail, phase: ((clock * speed * lights) / span) % row, ends: round ? 0 : 0.08 });
+      const { look: { detail, scale }, clock } = brush.frame;
+      const thick = width * scale;
+      put(brush, 'trail', mesh, layer, { origin: brush.on(origin), span, width: thick, reach: thick * 5 + 7 * detail, line, lights, row, tail, phase: ((clock * speed * lights) / span) % row, ends: round ? 0 : 0.08 });
       paintStars(brush);
     };
   }
@@ -171,9 +180,9 @@ export function createLivingLayers(device: Device, textures: Readonly<{
     const lines = linesOf(layer);
     const [line, air] = [ribbons(lines), ribbons(lines.map((each) => airOf(each, 2 * (halo ?? width / 2))))];
     return (brush) => {
-      const { look: { ratio, scale }, clock } = brush.frame;
-      const thick = Math.max(1.2 * ratio, (width / 2) * scale);
-      const [wide, bright] = halo === undefined ? [thick / 1.48, 0.4] : [Math.max(halo * scale, 3 * ratio), 0.75];
+      const { look: { scale }, clock } = brush.frame;
+      const thick = (width / 2) * scale;
+      const [wide, bright] = halo === undefined ? [thick / 1.48, 0.4] : [halo * scale, 0.75];
       // The row of lights repeats after so many of them, which keeps the number short.
       const lights = { width: thick, gap, tail, loose: Number(loose), speed, surges: [...surging(surge, clock), ...surging(surge, clock, 1)], phase: ((clock * speed) / gap) % 97 };
       put(brush, 'air', air.mesh, layer, { ...lights, origin: brush.on(air.origin), reach: wide * 2, halo: [wide, bright] });
@@ -210,17 +219,17 @@ export function createLivingLayers(device: Device, textures: Readonly<{
 
   function paintStrike(brush: Brush, strike: Strike) {
     const { storm: { at, hue, strength, wild = false } } = strike;
-    const { ratio, scale } = brush.frame.look;
+    const { detail, ratio, scale } = brush.frame.look;
     const lit = { hue, strength: flare(strike) * strength, seed: strike.seed % 97 };
     const { joints, stream } = shapeOf(strike);
     const [first, middle, last] = [joints[0], joints[(JOINTS - 1) / 2], joints[JOINTS - 1]];
     const reach = Math.hypot(last[0] - first[0], last[1] - first[1]) * scale;
-    const half = reach * 0.8 + 60 * ratio;
+    const half = reach * 0.8 + 60 * detail;
     // A short arc is too small a lamp to light the air as far as a bolt does.
     panel(brush, 'glare', { ...lit, strength: lit.strength * Math.min(1, 0.3 + reach / (320 * ratio)) }, brush.on([at[0] + middle[0], at[1] + middle[1]]), half, half, {
       cloudy: wild ? 0 : 1, joints: joints.flatMap(([x, y]) => [(x - middle[0]) * scale, (y - middle[1]) * scale, 0, 0]),
     });
-    put(brush, 'bolt', bolt, lit, { origin: brush.on(at), width: clamp(reach / 160, 1.1 * ratio, 3.4 * ratio), struck: strike.age / 0.045 + 0.1 }, { stream });
+    put(brush, 'bolt', bolt, lit, { origin: brush.on(at), width: clamp(reach / 160, 1.1 * detail, 3.4 * detail), struck: strike.age / 0.045 + 0.1 }, { stream });
   }
 
   function patchPainter(layer: Patch, index: number): Painter {
@@ -246,7 +255,7 @@ export function createLivingLayers(device: Device, textures: Readonly<{
   /** Now and then a star falls from a field, each time from another spot. */
   function paintMeteor(brush: Brush, layer: Patch, index: number) {
     const { at, size: [across, up] } = layer;
-    const { look: { ratio, scale }, clock } = brush.frame;
+    const { look: { detail, scale }, clock } = brush.frame;
     const beats = clock / METEOR_BEAT + chance(index, 1);
     const beat = Math.floor(beats);
     const age = (beats - beat - 0.8 * chance(index, beat, 2)) * METEOR_BEAT;
@@ -254,7 +263,7 @@ export function createLivingLayers(device: Device, textures: Readonly<{
     const lean = -0.35 - 0.5 * chance(index, beat, 3) - (chance(index, beat, 4) < 0.5 ? Math.PI / 2 : 0);
     const fallen = across * (0.35 * age - 0.1);
     const spot = brush.on([at[0] + across * (chance(index, beat, 5) - 0.5) * 0.6 + Math.cos(lean) * fallen, at[1] + up * 0.35 * chance(index, beat, 6) + Math.sin(lean) * fallen]);
-    panel({ ...brush, amount: brush.amount * smooth(age / 0.12) * smooth((METEOR_LIFE - age) / 0.45) }, 'meteor', layer, spot, across * 0.09 * scale, 4 * ratio, {}, lean);
+    panel({ ...brush, amount: brush.amount * smooth(age / 0.12) * smooth((METEOR_LIFE - age) / 0.45) }, 'meteor', layer, spot, across * 0.09 * scale, 4 * detail, {}, lean);
   }
 
   function processionPainter(layer: Procession): Painter {
@@ -295,25 +304,61 @@ export function createLivingLayers(device: Device, textures: Readonly<{
 
   /** Motes that fill the screen, or keep within `radius` pixels of a spot. */
   function paintMotes(brush: Brush, { shape, hue, second, speed, size, sway = 0, spin = 0, solid = 0, soft = 0, count: most }: Motes, [x, y]: Point = [0, 0], radius = 0, index = 0) {
-    const { look: { width, height, ratio }, clock, pan } = brush.frame;
+    const { look: { width, height, ratio, detail }, clock, pan } = brush.frame;
     const [pipeline, number] = SHAPES[shape];
-    // Around a small place there are fewer of them, and smaller ones.
-    const share = radius > 0 ? Math.min(1, radius / (200 * ratio)) : 1;
-    // What passes close by may not fill a phone.
-    const room = radius > 0 ? Math.min(1, Math.min(width, height) / (700 * ratio)) : 1;
-    const count = Math.round(Math.min(most, SEEDS) * share * share);
-    if (count === 0) return;
+    let count = Math.min(most, SEEDS);
+    let pixels = size * ratio;
+    if (radius > 0) {
+      // A place's swarm thins with its area on screen and shrinks with the ground.
+      const spread = radius / 200;
+      const share = Math.min(1, spread / ratio);
+      count = Math.round(count * share * share);
+      if (count === 0) return;
+      // What passes close by may not fill a phone.
+      const room = Math.min(1, Math.min(width, height) / (700 * ratio));
+      pixels = size * room * clamp(spread, 0.5 * detail, detail);
+    }
     put(brush, pipeline, motes[pipeline], { hue, second }, {
       // Each swarm lives at a time of its own, or two that stand side by side would fly in step.
-      time: clock + index * 37.3, around: [x, y, radius], pan: [pan[0] * ratio, -pan[1] * ratio], speed, size: size * room * Math.max(0.5, share), sway, spin, solid, soft, drawn: DRAWN[shape] ?? 0, shape: number,
+      time: clock + index * 37.3, around: [x, y, radius], pan: [pan[0] * ratio, -pan[1] * ratio], speed, size: pixels, sway, spin, solid, soft, drawn: DRAWN[shape] ?? 0, shape: number,
     }, { count });
   }
   const swarmPainter = (layer: Swarm, index: number): Painter => (brush) => { paintMotes(brush, layer, brush.on(layer.at, layer.depth), layer.radius * brush.frame.look.scale, index); };
 
   const birdPainter = ({ at, radius, squash, count, hue, minutes, size }: Birds): Painter => (brush) => {
-    const { look: { ratio, scale }, clock } = brush.frame;
-    put(brush, 'bird', motes.spark, { hue }, { around: [...brush.on(at), radius * scale], squash, turn: (clock / minutes / 60) % 1, way: minutes < 0 ? -1 : 1, size: Math.max(9 * ratio, size * scale) }, { count });
+    const { look: { scale }, clock } = brush.frame;
+    put(brush, 'bird', motes.spark, { hue }, { around: [...brush.on(at), radius * scale], squash, turn: (clock / minutes / 60) % 1, way: minutes < 0 ? -1 : 1, size: size * scale }, { count });
   };
+
+  function dragonPainter(): Painter {
+    const { fire, glow, body, eye, spine, ridges } = WONDERS.dragon;
+    const flames = device.mesh({ row: 'flame', data: flamesOf(ridges, lateAlong(spine), eye) });
+    const [burning, glowing] = [createEased(), createEased()];
+    let [caught, burnt] = [0, 0];
+    return (brush) => {
+      const { draw, amount, on, frame: { look: { scale }, now, clock, awake, pointed } } = brush;
+      const since = awake.dragon;
+      const wakes = pointed === 'dragon' || (since !== undefined && since < WAKING.dims);
+      const [burns, glows] = ([[burning, FIRE_MS], [glowing, GLOW_MS]] as const).map(([eased, [comes, goes]]) => eased(Number(wakes), now, wakes ? [comes, EASE.out] : [goes, EASE.soft]));
+      const lay = (name: keyof typeof DRAGON_PICTURES, [west, south, east, north]: Extent) => {
+        const picture = show(DRAGON_PICTURES[name], now);
+        return picture && { amount: amount * smooth((now - picture.since) / 300), area: [...on([west, north]), (east - west) * scale, (south - north) * scale], textures: { ...textures, picture: picture.texture } };
+      };
+      if (since !== undefined) {
+        const [light, small] = [lay('embers', body), lay('flames', body)];
+        if (light) draw({ pipeline: 'embers', mesh: corners, textures: light.textures, numbers: { amount: light.amount, area: light.area, since } });
+        if (small) draw({ pipeline: 'flames', mesh: flames, textures: small.textures, numbers: { amount: small.amount, origin: on(eye), since } });
+      }
+      const [light, crept] = [lay('glow', glow), Math.max(glows, glimmerAt(clock))];
+      const [west, south, east, north] = glow;
+      if (light && crept > 0.004) draw({ pipeline: 'lit', mesh: corners, textures: light.textures, numbers: { amount: light.amount * Math.min(1, crept * 1.4), area: light.area, eye: [(eye[0] - west) / (east - west), (north - eye[1]) / (north - south)], crept } });
+      const blaze = burns > 0.004 && lay('eye', fire);
+      // It catches once it can be seen, and one that has not died yet goes on where it is.
+      if (burnt < 0.02 || !blaze) caught = clock;
+      burnt = burns;
+      if (blaze) draw({ pipeline: 'blaze', mesh: corners, textures: blaze.textures, numbers: { amount: blaze.amount, area: blaze.area, age: clock - caught, burns } });
+    };
+  }
 
   function painterOf(layer: Living, index: number): Painter {
     switch (layer.kind) {
@@ -328,6 +373,7 @@ export function createLivingLayers(device: Device, textures: Readonly<{
       case 'flight': return flightPainter(layer);
       case 'motes': return swarmPainter(layer, index);
       case 'birds': return birdPainter(layer);
+      case 'dragon': return dragonPainter();
     }
   }
 
@@ -347,7 +393,7 @@ export function createLivingLayers(device: Device, textures: Readonly<{
     }
     return shown.sort((a, b) => b.size - a.size).slice(0, MOST).sort((a, b) => a.layer.index - b.layer.index);
   });
-  const brushOf = (draw: Draw, frame: Frame, amount: number, strikes: readonly Strike[], [aside, up]: Point = [0, 0]): Brush => {
+  const brushOf = (draw: Draw, frame: LayerFrame, amount: number, strikes: readonly Strike[], [aside, up]: Point = [0, 0]): Brush => {
     const { view, width, height, scale } = frame.look;
     return {
       draw, frame, amount, strikes,

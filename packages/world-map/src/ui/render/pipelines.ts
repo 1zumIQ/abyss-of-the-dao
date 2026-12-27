@@ -1,4 +1,5 @@
 import type { Patch } from '../life/living';
+import { SPINE } from '../life/kun';
 import { DIAL_RINGS, JOINTS, MOST_COVERS, MOST_EFFECTS, MOST_FLASHES, MOST_RESTING } from './contract';
 
 /**
@@ -38,10 +39,16 @@ export type PlaneName = { [Name in TargetName]: keyof (typeof TARGETS)[Name]['pl
 export const ROWS = {
   /** A corner of the unit square, or of a grid over it. */
   corner: [2],
+  /** Which surface of the Kun a grid carries, in painting order. */
+  fin: [1],
+  /** Joint, pose, point on the skin, then release time, speed and signed width of a ribbon of water. */
+  runoff: [4, 4, 4, 4],
   /** Where a ribbon lies and which way it runs, then what its shader reads along it. */
   ribbon: [4, 4],
   /** Where a bolt lies and the way across it, then its side, how much of the bolt has struck before here, and its width beside the main channel. */
   stroke: [4, 3],
+  /** Where fire on an edge of bone is from its origin, in 亿里, and which spot of its picture is there; then how late it catches, how near its end is, and how many 亿里 the picture is wide. */
+  flame: [4, 3],
   /** Where a star is, its width, and a number of its own. */
   star: [4],
   /** Where a place is in pixels, the size of its star and its breath, and its colour. */
@@ -81,6 +88,8 @@ export const FRAME = {
   scale: 1,
   /** 0 for a reader who wants nothing to move. */
   alive: 1,
+  /** Canvas pixels for a pixel of detail on the ground, and the level its patterns are drawn at. */
+  detail: 1, patternLevel: 1,
 } as const;
 
 type TextureName =
@@ -111,6 +120,8 @@ const PIECE = { vertices: 'corner', instances: 'piece', numbers: { window: 3, op
 /** What every living layer is drawn with, so that nothing has to be bound anew between two of them. */
 const LIVING = { on: 'canvas', blend: 'over', textures: ['grainMap', 'scene', 'air', 'front'] } as const;
 const INK = { hue: 3, amount: 1, second: 3, strength: 1, seed: 1 } as const;
+/** What lives in a wonder reads a picture of its own beside that. */
+const WONDER = { ...LIVING, textures: [...LIVING.textures, 'picture'] } as const;
 /** The middle and half the size of a rectangle in pixels, and the cosine and the sine of its tilt. */
 const PANEL_NUMBERS = { ...INK, area: 4, lean: 2 } as const;
 /** `surge` is how many seconds ago the source of a layer sent out light and how strongly, `level` how bright that is just now over its rest. */
@@ -122,8 +133,11 @@ const RIBBON = { ...LIVING, vertices: 'ribbon' } as const;
 const RUNNING_NUMBERS = { ...RIBBON_NUMBERS, width: 1, phase: 1, gap: 1, tail: 1, speed: 1, loose: 1, surges: 4 } as const;
 /** Something that flies: its length in pixels where it is now, and its way on the screen. */
 const FLYING = { ...RIBBON, numbers: { ...RIBBON_NUMBERS, blade: 1, way: 2 } } as const;
-/** `time` is the swarm's own, `around` its middle and radius in pixels, where a radius of 0 is the whole screen, and `drawn` the seconds of its way that a mote draws out. */
+/** `time` is the swarm's own, `around` its middle and radius in pixels, where a radius of 0 is the whole screen, `size` a mote's width in canvas pixels and `drawn` the seconds of its way that it draws out. */
 const MOTES = { ...LIVING, vertices: 'corner', instances: 'seed', numbers: { ...INK, around: 3, time: 1, pan: 2, speed: 2, size: 1, sway: 1, spin: 1, solid: 1, soft: 1, drawn: 1, shape: 1 } } as const;
+
+/** What belongs to the leap of the Kun, by the time since the press. */
+const SHED = { on: 'signs', blend: 'over', textures: ['grainMap', 'sea'], numbers: { since: 1 } } as const;
 
 /** What can rest on a target, and takes the areas through which it is drawn for its instances. */
 const RESTING = { ...PICTURE, instances: 'area' } as const;
@@ -158,6 +172,16 @@ export const PIPELINES = {
     },
   },
   wanderer: { ...PICTURE, on: 'canvas', blend: 'over' },
+  /** A film of the sea round the Kun: `picture` and `home` are the two frames between which it is, `share` how far it is on its way to the second. `layer` is 0 for all of the water, over which the Kun is drawn, and 1 for what is before it. */
+  film: { on: 'signs', blend: 'over', vertices: 'corner', textures: ['picture', 'home'], numbers: { area: 4, layer: 1, share: 1 } },
+  /** Its shadow in the deep, and the separate surfaces of the airborne fish. */
+  tide: { on: 'signs', blend: 'over', vertices: 'corner', textures: ['picture', 'grainMap', 'sea'], numbers: { area: 4, age: 1, amount: 1, shade: 1 } },
+  runoff: { ...SHED, vertices: 'runoff' },
+  flecks: { ...SHED, vertices: 'corner', instances: 'runoff', numbers: { ...SHED.numbers, airborne: 1 } },
+  kun: {
+    ...SHED, vertices: 'corner', instances: 'fin', textures: ['picture', ...SHED.textures],
+    numbers: { origin: 2, span: 1, surface: 1, turns: 4, spine: { rows: SPINE }, since: 1 },
+  },
   /** `picture` says where in the square the light falls, `mark` is where the mark of the place stands, in shares of the square, and `come` how far the light has come. */
   spotlight: { on: 'canvas', blend: 'lifts', vertices: 'corner', textures: ['picture', 'scene', 'grainMap'], numbers: { area: 4, mark: 2, come: 1 } },
   beacon: { ...LIVING, vertices: 'corner', instances: 'beacon', numbers: {} },
@@ -193,6 +217,13 @@ export const PIPELINES = {
   halo: { ...RIBBON, numbers: { ...RIBBON_NUMBERS, width: 1, phase: 1 } },
   sword: FLYING, furnace: FLYING,
   fire: { ...RIBBON, numbers: RIBBON_NUMBERS },
+  /** `area` is where the light lies, by its north-west corner and its size in pixels, `eye` where it comes from, in shares of that, and `crept` how far it has come. */
+  lit: { ...WONDER, vertices: 'corner', numbers: { amount: 1, area: 4, eye: 2, crept: 1 } },
+  /** `age` is how many seconds ago the fire caught, and `burns` how high it burns, from 0 to 1. */
+  blaze: { ...WONDER, vertices: 'corner', numbers: { amount: 1, area: 4, age: 1, burns: 1 } },
+  /** `since` is how many seconds ago a reader woke the wonder. */
+  embers: { ...WONDER, vertices: 'corner', numbers: { amount: 1, area: 4, since: 1 } },
+  flames: { ...WONDER, vertices: 'flame', numbers: { amount: 1, origin: 2, since: 1 } },
   /** `chase` holds the seconds from one post to the next and how many there are, or 0 for stars. */
   star: { ...LIVING, vertices: 'corner', instances: 'star', numbers: { ...INK, origin: 2, chase: 2 } },
   /** `struck` is how much of the bolt has come down. */

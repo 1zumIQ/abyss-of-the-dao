@@ -362,10 +362,11 @@ export const LIVING: Readonly<Record<string, readonly Living[]>> = {
   ] as const).map(([east, north, width, height], seed) => fire([east, north], [width, height], CYAN, seed)),
 };
 
-/** Every layer, with the air of each place over what lives there. */
+/** Every layer, with the air of each place over what lives there, and the souls of the wonders over all of them. */
 export const LAYERS: readonly Living[] = [
   ...Object.values(LIVING).flat(),
   ...Object.entries(PLACE_MOTES).map(([id, motes]): Swarm => ({ kind: 'motes', at: off(id), radius: SITES[id].view[2], ...motes })),
+  { kind: 'dragon' },
 ];
 
 /** What the lore says fills the air of each land, and the immortal realm above them all. */

@@ -83,12 +83,15 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @lo
 
 export const GLOW = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
-  let q = abs(in.at - .5) * in.size / frame.ratio;
-  let r = length(q); let wide = in.size / frame.ratio; let heart = exp(-r * r / 3.4); let full = .5 + .5 * in.breath;
-  // Its rays and its air draw breath with it, and draw in with its size until only the heart is left.
-  let rays = exp(-q.x * q.x * 1.3 - q.y / (.19 * wide * full)) + .8 * exp(-q.y * q.y * 1.3 - q.x / (.16 * wide * full)); let halo = .60 * full * exp(-r * r / (1.4 * wide)) + .12 * exp(-r / (.13 * wide));
-  let light = min(heart + rays * full + halo, 1.) * smoothstep(.5, .25, r / wide);
-  // Its air and its rays have the place's own colour, only deeper, and its heart is almost white. It covers what it outshines, so that it is a star on snow as well.
-  return vec4f(mix(pow(in.hue, vec3f(1.8)), vec3f(1.), clamp(heart * .85 + rays * .7 * exp(-r / 9.), 0., .9)) * light, light * .85);
+  // Measure the whole light in shares of its width. Only its heart keeps a little room on screen.
+  let q = abs(in.at - .5); let r = length(q); let full = .5 + .5 * in.breath;
+  let core = .024 + .8 * frame.ratio / in.size;
+  let heart = exp(-r * r / (core * core));
+  let rays = exp(-q.x * q.x * 5. / (core * core) - q.y / (.19 * full)) + .8 * exp(-q.y * q.y * 5. / (core * core) - q.x / (.16 * full));
+  let halo = .60 * full * exp(-r * r * 32.) + .12 * exp(-r / .13);
+  let light = (1. - exp(-1.6 * heart - rays * full - halo)) * smoothstep(.5, .25, r);
+  // Its almost white heart still lets a little of the painting through.
+  let colour = mix(pow(in.hue, vec3f(1.8)), vec3f(1.), min(heart * .85 + rays * .7 * exp(-r * 4.), .9));
+  return vec4f(colour, 1.) * light;
 }
 `;

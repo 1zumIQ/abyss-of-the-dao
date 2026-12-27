@@ -1,6 +1,7 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
-import { levelOf } from '../art/index';
+import { levelOf, scaleOf } from '../art/index';
 import type { Window } from '../art/ground';
+import type { WonderTimes } from '../life/wonders';
 
 /** Where the reader looks: the middle of the stage in 亿里, and CSS pixels per 亿里. */
 export type View = Readonly<{ east: number; north: number; scale: number }>;
@@ -14,6 +15,10 @@ export type Look = Size & Readonly<{
   /** Pixels per 亿里, and the level of the painting that has as many. */
   scale: number;
   level: number;
+  /** Canvas pixels for a detail drawn one CSS pixel wide close up. */
+  detail: number;
+  /** The level whose grain the water, sand and other surfaces carry. */
+  patternLevel: number;
   /** The ground it shows. */
   ground: Extent;
   /** Where a spot is on the canvas, in pixels from the south-west corner. */
@@ -68,8 +73,10 @@ export type Moment = Readonly<{
   clock: number;
   /** How far the reader has dragged the scene, in CSS pixels. */
   pan: readonly [x: number, y: number];
-  /** The place or immortal domain that the reader points at and can choose. */
+  /** What the reader points at in the picture: a place or an immortal domain that can be chosen, or a wonder. */
   pointed: string | null;
+  /** Seconds since the reader woke each wonder still active in this frame. */
+  awake: Readonly<WonderTimes>;
   /** The chosen places, which keep their marks where all others are lights. */
   chosen: ReadonlySet<string>;
   /** The size of the stage in CSS pixels. The canvas may be larger while that is on its way to another size; their south-east corners meet. */
@@ -88,11 +95,17 @@ export function groundOf({ east, north, scale }: View, { width, height }: Pick<S
   return [east - halfWidth, north - halfHeight, east + halfWidth, north + halfHeight];
 }
 
+/** Level 6 covers every place and wonder. Below this scale even the finest strokes shrink with the ground. */
+const DETAIL_SCALE = scaleOf(6);
+
 export function lookAt(view: View, size: Size): Look {
   const { width, height, ratio } = size;
   const scale = view.scale * ratio;
+  // A pattern takes on finer detail up close. Farther out the same pattern covers the same ground.
+  const patternScale = Math.max(view.scale, DETAIL_SCALE);
   return {
     ...size, view, scale, level: levelOf(scale),
+    detail: scale / patternScale, patternLevel: levelOf(patternScale * ratio),
     ground: groundOf({ ...view, scale }, size),
     // Asked for hundreds of spots in a frame, so it takes them without unpacking.
     on: (spot) => [(spot[0] - view.east) * scale + width / 2, (spot[1] - view.north) * scale + height / 2],

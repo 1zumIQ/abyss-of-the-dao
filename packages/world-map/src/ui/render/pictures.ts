@@ -11,7 +11,7 @@ const RETRY_MS = 5000;
 const [TILES, SPARE_TILES] = [8, 14];
 /** What the coarser levels of a picture add to its size. */
 const LEVELS = 4 / 3;
-/** A picture stays at least so long after it was last shown. */
+/** A picture stays at least so long after it was last requested or shown. */
 const KEEP_MS = 400;
 
 /** A picture on the graphics card. `since` and `used` are times of the page, `clock` is what the scene's own clock showed when it came. */
@@ -35,6 +35,7 @@ export type Pictures = Readonly<{
 /** Loads the pictures of the map, and keeps as many as the canvas can use. */
 export function createPictures(device: Device, life: Lifetime): Pictures {
   const loaded = new Map<string, Kept>();
+  let held = 0;
   const loading = new Map<string, Lifetime>();
   const decode = createDecoding(life);
   const arrived = new Map<string, Readonly<{ bitmap: ImageBitmap; keeping: Keeping; steps: Loading }>>();
@@ -42,18 +43,27 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
   const failed = new Map<string, number>();
   life.defer(() => { for (const { bitmap } of arrived.values()) bitmap.close(); });
 
+  // A prefetched picture can be needed for several seconds before it is first drawn.
+  function use({ key }: Picture, now: number) {
+    const picture = loaded.get(key);
+    if (picture) picture.used = now;
+    return picture;
+  }
+
   return {
     want(wanted, now) {
-      const keys = new Set(wanted.map(({ key }) => key));
-      for (const [key, request] of loading) {
-        if (keys.has(key)) continue;
-        request.close();
-        loading.delete(key);
+      if (loading.size) {
+        const keys = new Set(wanted.map(({ key }) => key));
+        for (const [key, request] of loading) {
+          if (keys.has(key)) continue;
+          request.close();
+          loading.delete(key);
+        }
       }
       for (const picture of wanted) {
         const { key, keeping } = picture;
-        if (loading.size + arrived.size >= LOADING) return;
-        if (suffices(loaded.get(key), picture) || loading.has(key) || arrived.has(key) || now - (failed.get(key) ?? -RETRY_MS) < RETRY_MS) continue;
+        if (suffices(use(picture, now), picture) || loading.size + arrived.size >= LOADING) continue;
+        if (loading.has(key) || arrived.has(key) || now - (failed.get(key) ?? -RETRY_MS) < RETRY_MS) continue;
         const request = life.child();
         loading.set(key, request);
         request.await(decode(picture), (outcome) => {
@@ -74,15 +84,15 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
         if (!step.done) return false;
         const [before, { width: across, height: down }] = [loaded.get(key), bitmap];
         // A larger one takes the place of the smaller, and nothing comes in anew.
-        loaded.set(key, { since: now, clock, ...before, texture: step.value, width: across, bytes: across * down * device.bytes[keeping] * LEVELS, used: now });
+        const bytes = across * down * device.bytes[keeping] * LEVELS;
+        held += bytes - (before?.bytes ?? 0);
+        loaded.set(key, { since: before?.since ?? now, clock: before?.clock ?? clock, texture: step.value, width: across, bytes, used: now });
         before?.texture.release();
         arrived.delete(key);
         bitmap.close();
         if (left <= 0) break;
       }
       const room = (Math.ceil((width * height) / TILE_PIXELS ** 2) * TILES + SPARE_TILES) * TILE_PIXELS ** 2 * device.bytes.packed * LEVELS;
-      let held = 0;
-      for (const { bytes } of loaded.values()) held += bytes;
       if (held <= room) return left > 0;
       const oldest = [...loaded].filter(([, { used }]) => used < now - KEEP_MS).sort(([, a], [, b]) => a.used - b.used);
       for (const [key, { texture, bytes }] of oldest) {
@@ -93,11 +103,7 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
       }
       return left > 0;
     },
-    show({ key }, now) {
-      const picture = loaded.get(key);
-      if (picture) picture.used = now;
-      return picture;
-    },
+    show: use,
     answered: (picture) => suffices(loaded.get(picture.key), picture) || failed.has(picture.key),
   };
 }

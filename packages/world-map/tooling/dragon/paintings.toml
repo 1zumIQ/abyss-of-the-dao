@@ -1,0 +1,187 @@
+# What the image models painted for the fire of the dragon: the prompts of the paintings that were chosen. `../paint.py`
+# has them painted again. What the painters are shown besides comes from elsewhere, see README.md.
+
+[shared]
+hand = '''
+PAINTED by the same hand as this map: matte, crisp, fine brushwork, dark slate, ash and bone, in the spirit of a dark,
+weathered Chinese mythological epic of today. The fire has the colours of the lava and the craters of this map: gold
+at its heart, amber, vermilion, dark crimson and then nothing at its ends. NOT a 3D render, not glossy, no neon, no
+blue, green or purple, no lens flare, no text.'''
+
+# One of three designs. It became the fire in the eyes.
+[design-eye]
+by = "gpt"
+size = "2400x1600"
+shows = ["skull"]
+prompt = '''
+The picture is a piece of a painted fantasy map: a dead volcanic land seen obliquely from above, with the weathered
+skull of an enormous Chinese dragon half buried in ash. It has lain there for tens of millions of years. Keep the
+land, the bones, the framing and the way all of it is painted exactly as they are. Add only what is described.
+
+THE EFFECT, designed like the finest work of a great game studio: for a moment the spirit stirs, and the dead eyes
+take fire. The whole hollow of the near eye glows from its depth like a hearth that has burned for an age. From there
+the glow creeps into the finest cracks of the old bone around it, as thin veins of ember that fade out within a hand
+of the socket. Over the upper rim of the socket broad, calm, translucent flames climb up along the brow and lean back
+towards the antler, about twice as high as the socket is wide, in clear layered shapes as the masters of temple murals
+painted them, but soft at their ends, where they dissolve into a thread of thin smoke. The fire of the other eye,
+which we cannot see, shows as a smaller flame behind the far edge of the brow.
+
+RESTRAINT is what makes it precious. This is the last faint trace of a spirit in a ruin of stone and dust, so nothing
+bursts, shoots, roars or explodes: NO sparks, no shower of embers, no jet, no white glare, no big halo, no smoke
+column, no face or creature in the fire. Everything beyond the brow and the cheek stays as dark, dry and weathered as
+it is now. Yet it is a real, grown fire that anyone sees at once, not a candle or a little camp fire standing in a
+hole.
+
+{hand}
+'''
+
+[design-body]
+by = "gpt"
+size = "2400x1440"
+shows = ["ruin"]
+prompt = '''
+The FIRST picture is a piece of a painted fantasy map: a dead volcanic land seen obliquely from above, and in it what
+tens of millions of years have left of an enormous Chinese dragon: a skeleton of stone, worn, broken and half buried
+in ash. Keep the land, the bones, the framing and the way all of it is painted exactly as they are. Add only what is
+described.
+
+THE EFFECT, designed like the finest work of a great game studio: the fire that woke in the eyes has run through the
+whole skeleton, from the skull over the neck, the ribs and the hips to the last bone of the tail. Embers glow in the
+cracks, the joints and the hollows of the bones. On the upper edge of the spine, of the ribs, of the skull and of the
+antler low flames stand, side by side, of uneven height, slender, translucent, leaning the same way with the wind:
+gold at their roots, amber, then dark crimson and nothing at their tips. They are highest on the shoulders and the
+hips and quite low on the tail. Inside the rib cage a deeper fire lies on the ground like the coals of a hearth. Both
+eyes burn.
+
+RESTRAINT is what makes it precious. This is the last faint trace of a spirit in a ruin of stone and dust: a low,
+calm, noble fire that stays on the bones. NO sparks, no explosion, no jets, no wall of fire, no white glare, no big
+halo, no smoke columns, no spirit or second dragon in the air. The bones stay bones of grey, weathered stone: they do
+not turn into gold or glass. The land around stays as dark as it is, only the nearest ash catches a little warm light.
+Yet anyone who sees the whole land at a glance sees one long, burning dragon lying in it.
+
+{hand}
+'''
+
+# How one flame comes and goes. The simulation then had to match it.
+[design-stages]
+by = "gpt"
+size = "2400x1600"
+shows = []
+prompt = '''
+A design sheet for ONE animated effect of a painted fantasy map in the manner of a dark, weathered Chinese
+mythological epic: the quiet spirit fire in the eye socket of a dead dragon. On a flat, pure black background, no
+bones and no land, six stages of the same flame side by side in two rows of three, all at the same size, each with its
+root at the same height, and each clearly separated from the others:
+
+1. a dull red glow with one thin thread of flame, 2. it swells and unrolls upward, 3. the full flame, tongues standing
+high, 4. the full flame a moment later, its tongues bent over to the left and curling, one piece just letting go, 5.
+the full flame at rest, low and broad, 6. it sinks back into a few embers and a thread of light.
+
+THE FLAME: broad root as wide as an eye socket, slender silken tongues that lean to the left with the wind, layers
+that can be told apart: a clear golden heart low down, an amber body, thin translucent veils of vermilion and dark
+crimson outside, ends like fine curls of ink drawn out in water. Real fire in its movement, painted in its form:
+matte, crisp, fine brushwork, soft where it is thin.
+
+No sparks, no smoke column, no halo, no white glare, no text, no numbers, no frames, no blue, green or purple.
+'''
+
+# The light on the skull, which `light.py` takes out again.
+[skull-lit]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["skull", "design-eye"]
+prompt = '''
+The FIRST picture is a piece of a finished painted map: the weathered skull of an enormous dragon, half buried in ash.
+Paint the very same picture again in the moment in which fire burns in its eyes. ONLY LIGHT IS ADDED. Every bone,
+crack, tooth, dune, rock, mountain and river of lava stays exactly where it is, in the same size, shape and colours,
+painted as crisply as it is.
+
+The SECOND picture is the design of this moment by another painter: take from it the glow and its colours, but leave
+out all of its flames, and take none of its shapes.
+
+THE LIGHT THAT IS ADDED:
+
+- THE HOLLOW OF THE NEAR EYE glows from its depth: its upper walls dark crimson, its lower walls amber, its floor a
+  bed of embers with dull gold in its lowest place. One still sees clearly that it is a hollow in bone, with its
+  painted ash and its walls.
+
+- VEINS OF EMBER run through the cracks that begin at the socket: the crack below it, the gap in the brow above it,
+  the long crack along the cheekbone and the one on the bridge of the snout. They are thin and sharp, brightest close
+  to the eye, and die away along the crack.
+
+- A thin warm RIM lies on the edges of bone that face the socket: its lower edge, the underside of the brow, the bone
+  behind it. In the pits and holes of the temple behind the eye there is a faint dark red glow.
+
+- THE OTHER EYE, which we cannot see, throws a soft amber light on the far edge of the brow and into the hollow behind
+  it.
+
+- A faint warm light lies on the crest of the ash below the cheek.
+
+NO FLAMES: no tongue of fire stands in the socket or on the brow, none rises into the air; the flames are painted
+elsewhere. No smoke, no sparks, no halo, no glowing mist, no text, no frame. Everything farther away stays as dark and
+as cold as it is.
+'''
+
+# The light in all the other bones.
+[ruin-lit]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["ruin", "design-body"]
+prompt = '''
+The FIRST picture is a finished painting: a dead volcanic land seen obliquely from above, and in it what tens of
+millions of years have left of an enormous dragon: worn, broken bones of stone, half buried in ash. Paint the very
+same picture again in the moment in which a low, old fire glows in these bones. ONLY LIGHT IS ADDED. Every mountain,
+rock, dune, bone, river of lava and band of mist stays exactly where it is, in the same size, shape and colours,
+painted as crisply as it is.
+
+The SECOND picture is the design of this moment by another painter: take from it how the fire glows in the bones and
+its colours, but leave out all of its flames, and take none of its shapes: the bones stay those of the first picture.
+
+THE LIGHT THAT IS ADDED:
+
+- EMBERS IN THE OLD BONES, along the whole body, from the skull over the neck, the shoulders, the ribs and the hips to
+  every single broken bone of the tail, down to the last pieces at the far left: the glow comes from inside, through
+  the cracks, the joints, the pits and holes and the hollows between the bones, as fine veins and small pools of fire:
+  dull gold in the depth of the deepest, then amber, vermilion and dark crimson towards their edges. The stone between
+  them stays grey and dry, and its edges next to the fire catch a thin warm rim.
+
+- THE RIB CAGE: deep between the ribs, on the ground, lies a bed of embers like a hearth that has burned for an age,
+  amber and dark red.
+
+- THE EYE SOCKET is filled with deep amber fire. A faint glow lies in the nostril and between the teeth.
+
+- THE ASH beside the bones catches a soft warm light, only close to them.
+
+NO BONE IS ADDED: where bones are missing, broken off or buried, nothing appears, not even as a shadow, a ghost or a
+glow. The dragon stays exactly as broken as it is in the first picture.
+
+NO FLAMES: no tongues of fire stand on the bones and none rise into the air; the flames are painted elsewhere. No
+smoke, no sparks, no halo, no glowing mist, no new stone, no second dragon, no text, no frame. Everything farther away
+stays as dark as it is.
+'''
+
+# The whole body drawn in fire, of which only that shows for which the ruin has no bone.
+[threads]
+by = "nano-banana"
+aspect = "5:3"
+resolution = "4K"
+shows = ["body", "threads-like"]
+prompt = '''
+The FIRST picture shows the whole skeleton of a dragon lying in a volcanic land. Draw this skeleton once more, in
+exactly the same place, size, shape and framing, with NOTHING but thin threads of fire on a perfectly flat, pure black
+background (RGB 0 0 0).
+
+Every rib, vertebra, spine, leg bone, claw, tooth, jaw and antler is drawn by its contours alone, as fine, glowing,
+broken lines, as if with a brush dipped in embers: dark crimson and vermilion, here and there amber, dull gold only in
+a few joints, never white. The lines swell and thin out, break off and begin again; from some of them tiny,
+translucent licks of flame rise and lean to the left. Between the contours it is black: the bones are not filled, not
+solid, not shaded.
+
+The SECOND picture shows the manner: look at the claw and at the left antler in it, which are drawn in such threads of
+fire.
+
+Leave out everything else: no land, no mountains, no volcano, no lava, no ground, no ash, no smoke, no sparks, no glow
+around the body, no text, no frame. Whatever is not a thread of fire is pure black.
+'''

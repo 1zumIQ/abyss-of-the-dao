@@ -4,12 +4,15 @@ import { EFFECTS_PICTURE, SEA_PICTURE, TILE_OVERLAP, TILE_PIXELS, unhidden, WAND
 import { around, holds } from '../art/ground';
 import { wandererAt, wandererWidth } from '../art/sites';
 import { LAYERS } from '../life/atmosphere';
+import { watersAt } from '../life/kun';
 import { smooth } from '../math';
 import { MOST_COVERS, WINDOW_EDGE } from './contract';
-import { contentsOf, FADE_FROM, MOVING_FROM, picturesIn, widthFor, type Contents } from './contents';
+import { contentsOf, FADE_FROM, kunIn, MOVING_FROM, picturesIn, widthFor, type Contents } from './contents';
 import { createCutouts } from './cutouts';
 import { atOnce, sideOf, type Device, type Shares } from './device';
 import { createEased, EASE } from './eased';
+import { createFilms } from './films';
+import { createKun } from './kun';
 import { createLivingLayers } from './living-layers';
 import { latest, lookAt, squareOf, touches, windowOf, type Frame, type Look, type Moment, type Size, type View } from './look';
 import { QUAD, WHOLE } from './meshes';
@@ -45,6 +48,8 @@ export type Painting = Readonly<{
   letter(lettering: Lettering): void;
   /** Paints one frame. Reports whether there is anything to show yet. */
   draw(view: View, moment: Moment): boolean;
+  /** Whether the Kun has water to leap from: not known while that is on its way. */
+  readonly leaps: boolean | undefined;
 }>;
 
 /**
@@ -65,9 +70,11 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   const surroundings = { ...device.planes, grainMap };
 
   const pictures = createPictures(device, life);
+  const films = createFilms(device, life);
+  const paintKun = createKun(device, quad, grainMap, pictures, films);
   const cutouts = createCutouts(device, { grainMap, blank });
-  const living = createLivingLayers(device, surroundings, LAYERS, still);
   const spotlight = createSpotlight(device, quad, surroundings, still);
+  const living = createLivingLayers(device, surroundings, LAYERS, still, { show: pictures.show });
   const signs = createSigns(device, quad, still);
   const preparations = (function* prepare() {
     yield* living.prepare();
@@ -185,6 +192,10 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       record = recorders();
     },
     letter: signs.letter,
+    get leaps() {
+      const plays = films.plays(watersAt(0)[0].water);
+      return plays && !device.ready('kun', 'film') ? undefined : plays;
+    },
     prepare(view, on) { prepared = picturesIn(contentsOf(lookAt(view, on), still)); },
     draw(view, moment) {
       if (device.lost) return false;
@@ -193,9 +204,12 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       const { now, clock } = moment;
       const contents = contentsIn(look);
       // A prepared picture is asked for once; after that it stays only as long as others do.
-      prepared = prepared.filter((picture) => !pictures.answered(picture));
+      if (prepared.length) prepared = prepared.filter((picture) => !pictures.answered(picture));
       const wanderer = wandererIn(frame);
-      pictures.want([...(moment.passing ? contents.passed : contents.wanted), ...(wanderer ? [wanderer.picture] : []), ...prepared], now);
+      const crossing = still ? undefined : kunIn(moment, size);
+      films.play(crossing?.films ?? []);
+      const stirred = moment.pointed === 'dragon' || moment.awake.dragon !== undefined;
+      pictures.want([...(crossing?.skin ? [crossing.skin] : []), ...(moment.passing ? contents.passed : contents.wanted), ...(stirred ? contents.fires : []), ...(wanderer ? [wanderer.picture] : []), ...prepared], now);
       const steps = shows ? Math.max(1, Math.round(moment.seconds * STEPS_A_SECOND)) : Infinity;
       let free = pictures.take(size, moment, steps);
       const until = performance.now() + (shows ? 0 : WAITING);
@@ -204,11 +218,11 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
 
       const laid = layCutouts(frame, contents);
       const within = laid.flatMap((sheet) => sheet.within);
-      const { width, height, ratio, scale, level } = look;
+      const { width, height, ratio, scale, level, detail, patternLevel } = look;
       const seen = { ...surroundings, regions: pictures.show(EFFECTS_PICTURE, now)?.texture ?? blank, sea: pictures.show(SEA_PICTURE, now)?.texture ?? blank };
       const pace = shares.moving < shares.resting && moment.moving ? 'moving' : 'resting';
       const grain = [width, height].map((side) => side / sideOf(side, shares[pace]));
-      record[pace]({ camera: [view.east, view.north, 1 / scale], level, pixels: [width, height], grain, time: clock, ratio, scale, alive: still ? 0 : 1 }, [seenOf(moment.stage.width * ratio, width), seenOf(moment.stage.height * ratio, height)], within, (pass) => {
+      record[pace]({ camera: [view.east, view.north, 1 / scale], level, pixels: [width, height], grain, time: clock, ratio, scale, alive: still ? 0 : 1, detail, patternLevel }, [seenOf(moment.stage.width * ratio, width), seenOf(moment.stage.height * ratio, height)], within, (pass) => {
         pass('ground', { rests: (draw) => { paintTiles(draw, frame, contents.tiles); }, moves: (draw) => { cutouts.paint(draw, laid, frame); } });
         pass('maps', { rests: (draw) => { paintMaps(draw, frame, contents.windows); }, moves: (draw) => { cutouts.hold(draw, laid, frame); } });
         // Where two outlines meet the plainer one counts.
@@ -225,6 +239,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
         } });
         pass('signs', { moves: (draw) => {
           signs.paint(draw, frame);
+          paintKun(draw, frame, seen.sea, crossing);
           paintVeil(draw, frame);
         } });
       });

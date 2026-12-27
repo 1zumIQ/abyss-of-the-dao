@@ -1,0 +1,12 @@
+# For the Metal shaders: xcrun clang-format -i kun/water/shaders/*.metal
+BasedOnStyle: Google
+Language: Cpp
+ColumnLimit: 120
+AlignAfterOpenBracket: AlwaysBreak
+AllowShortBlocksOnASingleLine: Never
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: AllIfsAndElse
+AllowShortLoopsOnASingleLine: true
+DerivePointerAlignment: false
+PointerAlignment: Left
+SortIncludes: false

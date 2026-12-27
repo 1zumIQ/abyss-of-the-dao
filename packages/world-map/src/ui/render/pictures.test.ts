@@ -7,7 +7,7 @@ import { createPictures } from './pictures';
 
 const size = { width: 1024, height: 1024, ratio: 1 };
 const picture = (key: string, width?: number) => ({ key, url: `https://map.test/${key}`, keeping: 'exact', width }) as const;
-const moment = (now: number) => ({ now, seconds: 0, clock: now / 1000, pan: [0, 0], pointed: null, chosen: new Set<string>(), moving: false, passing: false, stage: size, signage: { signs: [], grown: 0, mini: false, small: false, told: null } }) as const;
+const moment = (now: number) => ({ now, seconds: 0, clock: now / 1000, pan: [0, 0], pointed: null, awake: {}, chosen: new Set<string>(), moving: false, passing: false, stage: size, signage: { signs: [], grown: 0, mini: false, small: false, told: null } }) as const;
 
 describe('createPictures', () => {
   const life = { current: createLifetime(liveRunner) };
@@ -77,6 +77,22 @@ describe('createPictures', () => {
       expect(shelf.show(picture('a'), 16)).toMatchObject({ since: 16 });
     });
     expect(requests).toEqual(['a']);
+  });
+
+  it('keeps what a view asks for but does not show yet, even when the canvas runs out of room', async () => {
+    const shelf = pictures();
+    const all = ['coming', 'peaks', 'snow'].map((key) => picture(key, 2048));
+    const [coming, ...shown] = all;
+    side = 2048;
+    await vi.waitFor(() => {
+      shelf.want(all, 6800);
+      shelf.take(size, moment(6800), 10);
+      expect(all.every(shelf.answered)).toBe(true);
+    });
+    for (const each of shown) shelf.show(each, 8000);
+    shelf.want(all, 8000);
+    shelf.take(size, moment(8000), 10);
+    expect(shelf.show(coming, 9600)?.since).toBe(6800);
   });
 
   it('holds back pictures while the graphics card cannot take them, and asks for no more than a few', async () => {

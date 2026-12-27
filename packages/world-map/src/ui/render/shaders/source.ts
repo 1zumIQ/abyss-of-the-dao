@@ -1,6 +1,9 @@
 import { FRAME, PIPELINES, type Pipeline, type Sizes } from '../pipelines';
 import { BAND, OUTLINE, PAINT, PIECE, RING, STILL } from './cutouts';
 import { AIR, BOLT, CORE, CURTAIN, DIAL, FIRE, FURNACE, GLARE, HALO, METEOR, PANEL, PATCHES, RIBBON, SOUL, STAR, STARS, SWORD, TRAIL, VEIN } from './living';
+import { FILM } from './film';
+import { BLAZE, EMBERS, FLAME, FLAMES, LIT } from './fires';
+import { DROPLETS, FLECKS, KUN, RUNOFF, SHEEN, SKIN, TIDE } from './kun';
 import { BIRD, BIRDS, SHEET, SHEETS, SPARK, SPARKS } from './motes';
 import { MISTS, SCENE, WHOLE } from './scene';
 import { DIAMOND, DIAMONDS, LETTERED, NAMES, RULED, RULES, SCRIM } from './signs';
@@ -13,6 +16,7 @@ const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: stri
   tile: [THROUGH, TILE], window: [UNCOVERED, WINDOW], outline: [THROUGH, PICTURE], wanderer: [RECTANGLE, PICTURE], spotlight: [RECTANGLE, SPOTLIGHT],
   bareGround: [AREA, bareOf('ground')], bareMaps: [AREA, bareOf('maps')], bareFronts: [AREA, bareOf('fronts')],
   piece: [PIECE, PAINT], pieceMaps: [PIECE, STILL], pieceOutline: [PIECE, OUTLINE], wheel: [RING, BAND],
+  film: [RECTANGLE, FILM], kun: [KUN, SKIN], tide: [RECTANGLE, TIDE], runoff: [RUNOFF, SHEEN], flecks: [FLECKS, DROPLETS],
   haze: [WHOLE, MISTS], scene: [WHOLE, SCENE], beacon: [BEACON, GLOW],
   scrim: [RECTANGLE, SCRIM], rule: [RULES, RULED], mark: [DIAMONDS, DIAMOND], name: [NAMES, LETTERED], veil: [WHOLE, VEIL],
   flame: [PANEL, PATCHES.flame], plume: [PANEL, PATCHES.plume], column: [PANEL, PATCHES.column], ripples: [PANEL, PATCHES.ripples],
@@ -20,6 +24,7 @@ const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: stri
   cast: [PANEL, PATCHES.cast], swell: [PANEL, PATCHES.swell], sign: [PANEL, PATCHES.sign], soul: [PANEL, SOUL],
   dial: [PANEL, DIAL], meteor: [PANEL, METEOR], glare: [PANEL, GLARE],
   trail: [RIBBON, TRAIL], vein: [RIBBON, VEIN], air: [RIBBON, AIR], halo: [RIBBON, HALO], sword: [RIBBON, SWORD], furnace: [RIBBON, FURNACE], fire: [CURTAIN, FIRE],
+  lit: [RECTANGLE, LIT], blaze: [RECTANGLE, BLAZE], embers: [RECTANGLE, EMBERS], flames: [FLAMES, FLAME],
   star: [STARS, STAR], bolt: [BOLT, CORE], spark: [SPARKS, SPARK], sheet: [SHEETS, SHEET], bird: [BIRDS, BIRD],
 };
 

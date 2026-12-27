@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { DISTANCES, LANDS, PLACES, WANDERER } from '@daoyuan/world-map/atlas';
 import { PLACE_MOTES } from '../life/atmosphere';
-import { FINEST_LEVEL, MOTION_WINDOWS, SCROLL, TILE_UNITS, tileAt, tilesOver, unhidden, WHOLE_LEVEL } from './index';
+import { holds } from './ground';
+import { DRAGON_PICTURES, FINEST_LEVEL, KUN_PICTURES, KUN_REELS, MOTION_WINDOWS, SCROLL, TILE_UNITS, tileAt, tilesOver, unhidden, WHOLE_LEVEL } from './index';
 import { PRECINCTS } from './precincts';
 import { depthIn, SITES, wandererAt } from './sites';
+import { FILMS, sheetOf, WONDERS } from './wonders';
 
 const [WEST, SOUTH, EAST, NORTH] = SCROLL;
 /** 天机阁 has no place of its own; the scene draws it wherever it drifts. */
@@ -72,6 +74,39 @@ describe('the painting', () => {
         for (const spot of other.line) expect(depthIn(line, spot), `${other.id} in ${id}`).toBeLessThan(LOOSE);
       }
     }
+  });
+
+  it.each(Object.entries(WONDERS))('keeps the wonder %s inside its painting and clear of every place', (id, { line, body }) => {
+    for (const spot of line) {
+      expect(holds(body, spot), `${id} at ${spot.join()}`).toBe(true);
+      for (const [place, precinct] of Object.entries(PRECINCTS)) expect(depthIn(precinct, spot), `${id} in ${place}`).toBeLessThan(0);
+    }
+  });
+
+  it('keeps fire on the bones of the dragon', () => {
+    const { line, fire, glow, eye, ridges } = WONDERS.dragon;
+    for (const ground of [fire, glow]) expect(holds(ground, eye)).toBe(true);
+    expect(tileAt(FINEST_LEVEL - 1, ...eye)).toBeDefined();
+    for (const ridge of ridges) {
+      for (const [east, north] of ridge) expect(depthIn(line, [east, north]), `fire at ${east}, ${north}`).toBeGreaterThan(-20);
+      // Flames that stood on a line that turns back would stand in each other.
+      const ways = ridge.slice(1).map(([east], joint) => Math.sign(east - ridge[joint][0]));
+      expect(new Set(ways).size, `at ${ridge[0].join()}`).toBe(1);
+    }
+  });
+
+  it('has every sheet and film the wonders wake with', () => {
+    for (const { key, url } of [...Object.values(DRAGON_PICTURES), ...Object.values(KUN_PICTURES)]) expect(url, key).toBeDefined();
+    for (const { url, codec } of Object.values(KUN_REELS).flat()) expect(url, codec).toBeDefined();
+  });
+
+  it.each(Object.entries(FILMS))('plays the fire of the %s from a sheet that holds all its frames and can be packed at every size', (_, film) => {
+    const { columns, rows, catches, round } = film;
+    expect(columns * rows).toBeGreaterThanOrEqual(catches + round);
+    const { width, height, frames } = sheetOf(film);
+    expect(height).toBeGreaterThan(frames);
+    // Pictures are packed in squares of four pixels, and a view from afar loads an eighth.
+    for (const side of [width, height]) expect((side / 8) % 4).toBe(0);
   });
 
   it('stands each place where the lore puts it, unless it is above, below or unrecorded', () => {

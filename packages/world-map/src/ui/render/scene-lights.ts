@@ -11,21 +11,22 @@ import { joined } from './meshes';
 const RESTING = SHEETS.flatMap(({ pieces }) => pieces)
   .filter(({ kind, course: [from, to] = [[0, 0], [0, 0]] }) => kind === 'boat' && Math.hypot(to[0] - from[0], to[1] - from[1]) < 2.5)
   .map(({ hinge, end }) => ({ at: hinge, half: Math.hypot(end[0] - hinge[0], end[1] - hinge[1]) }));
-/** Pixels of a CSS pixel below which the light of a place is too small to play. */
+/** Radius in CSS pixels below which the light of a place is too small to play. */
 const LEAST_EFFECT = 9;
 /** How wide the light of a place still is, in CSS pixels, just before its mark takes over: as wide as the point that the mark begins as. */
 const LEAST_BEACON = 9;
-/** The lights of the places, each as wide as it is from far away, in CSS pixels, and with the seconds of its own breath. */
-const LIGHTS = BEACONS.map((beacon, index) => ({ ...beacon, width: 34 + 10 * chance(index, 81), pace: 2.4 + 2.2 * chance(index, 82) }));
+/** The lights of the places, each with its reach across the ground in 亿里 and the seconds of its own breath. */
+const LIGHTS = BEACONS.map((beacon, index) => ({ ...beacon, width: 150 + 50 * chance(index, 81), pace: 2.4 + 2.2 * chance(index, 82) }));
 
 /** The places whose light plays in a view, the largest first. */
 export function placesIn(look: Look) {
+  const least = LEAST_EFFECT * look.ratio;
   const places = EFFECTS.map((effect) => ({ effect, at: look.on(effect.at), radius: effect.radius * look.scale }))
-    .filter(({ at, radius }) => radius > LEAST_EFFECT * look.ratio && touches(look, at, radius))
+    .filter(({ at, radius }) => radius > least && touches(look, at, radius))
     .sort((a, b) => b.radius - a.radius).slice(0, MOST_EFFECTS);
   return {
     place: joined(places.map(({ effect, at, radius }) => [...at, radius, EFFECT[effect.kind]]), MOST_EFFECTS * 4),
-    tint: joined(places.map(({ effect: { hue, strength } }) => [...hue, strength]), MOST_EFFECTS * 4),
+    tint: joined(places.map(({ effect: { hue, strength }, radius }) => [...hue, strength * smooth(radius / least - 1)]), MOST_EFFECTS * 4),
   };
 }
 
@@ -46,13 +47,15 @@ export function flashesIn({ view, width, height, scale, on }: Look, clock: numbe
 }
 
 /** The lights of the places seen from afar, as rows of a `beacon`. Where a mark stands there is none. `drawn` says how far the pointer has drawn a light out, from 0 to 1. */
-export function beaconsIn({ look: { view, ratio, level, on }, clock, chosen }: Pick<Frame, 'look' | 'clock' | 'chosen'>, drawn: (id: string) => number): Float32Array {
+export function beaconsIn({ look: { view, ratio, scale, on }, clock, chosen }: Pick<Frame, 'look' | 'clock' | 'chosen'>, drawn: (id: string) => number): Float32Array {
   const near = markedness(view.scale);
-  // Seen from farther away the places stand closer together, and their lights are smaller.
-  const wide = 1 + 0.9 * smooth(level / 3);
+  const point = LEAST_BEACON * ratio;
+  const shown = smooth(-near);
   return joined(near >= 0 ? [] : LIGHTS.flatMap(({ id, at, hue, width, pace }, index) => {
     if (chosen.has(id)) return [];
     const [awake, breath] = [smooth(drawn(id)), wander(clock / pace, index)];
-    return [[...on(at), (LEAST_BEACON + (width * wide * (1 + 0.45 * awake) - LEAST_BEACON) * smooth(-near)) * ratio, breath + (1 - breath) * awake, ...hue]];
+    // Its halo shrinks with the place, leaving just the point to find it by on the whole scroll.
+    const wide = Math.hypot(point, width * scale) * (1 + 0.45 * awake);
+    return [[...on(at), point + (wide - point) * shown, breath + (1 - breath) * awake, ...hue]];
   }));
 }

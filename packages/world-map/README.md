@@ -10,6 +10,7 @@ It has no Workshop counterpart, because Workshop characters carry nothing that p
 | `./atlas` | Lands, places, recorded distances and `characterLocations`. No artwork, no React |
 | `./ui`, `./styles.css` | `WorldMap`, small or full screen, controlled by a set of location ids of which it chooses one at a time |
 | `./ui/opening` | `MapOpening`, the compass that stands in for the map until `WorldMap` is ready. It is small, so a page has it before the map's code arrives |
+| `./ui/tooling` | What [the programs behind the art](tooling/README.md) have to know of the wonders. Nothing else imports it |
 
 `WorldMap` fills the element that holds it, a `.c-world-map` with `data-size`: `folded`, `mini` or `full`.
 That element belongs to the page, which draws the folded button without loading the map. At full screen the
@@ -81,8 +82,9 @@ stay consistent through a zoom):
    moved and scaled as a whole and never bent, so halls and towers stay straight. The wider ones,
    which show only land, follow their guide by optical flow.
 5. Every closer level was painted over the one above it. The coarser levels are the closest one
-   shrunk, so zooming never swaps the picture. From afar small contrasts fade, as distance does,
-   and places keep a little more colour.
+   shrunk, so zooming never swaps the picture. A closer level fades out over the coarser one, so what
+   stands there has to be on both, or it turns to glass. From afar small contrasts fade, as distance
+   does, and places keep a little more colour.
 6. Small counts from the lore were checked and corrected by hand: 万宝楼's nine storeys, 血神宫's
    twelve pillars, 大雷音寺's nine rings. Large ones, such as 太阳神宫's thirty-six chains, 昆仑's
    thirty-six falls and 星辰塔's ninety-nine storeys, are suggested rather than exact.
@@ -93,7 +95,7 @@ stay consistent through a zoom):
    it was painted, and the model was painted over: straightened by words alone, it came back as a
    flat front view. The repaint was laid back by one scale and one shift and joined like a window.
    Only what changed inside its outline was added to the painting; everything outside stays as it was.
-8. Nothing was painted for the animation. What moves by itself was cut out of the finished painting,
+8. Apart from the [wonders](#wonders), what moves by itself was cut out of the finished painting,
    exactly along its outline, by a segmentation model that runs locally, and the ground behind it was
    continued from its surroundings: beasts, boats, banners, bells, hanging lamps, floating land. Of the
    wheels of 万法宗 only rim and teeth turn, rebuilt from their own sharpest sector.
@@ -109,12 +111,91 @@ stay consistent through a zoom):
 | --- | --- | --- |
 | 0 to 3 | 0.08 to 0.64 | Everything |
 | 4 | 1.28 | Every land and domain |
-| 5 | 2.56 | 中央神州, and the surroundings of every other place |
-| 6, 7 | 5.12, 10.24 | Every place and immortal seat |
+| 5 | 2.56 | 中央神州, and the surroundings of every other place and of the dragon ruin |
+| 6 | 5.12 | Every place, immortal seat and the dragon ruin |
+| 7 | 10.24 | Every place and immortal seat |
 
 The tiles under `src/ui/art/tiles` are cut from the painting itself, never from one another, and
 exist where their level has paint of its own. They decide how far each spot can be enlarged.
 `art.test.ts` checks that every place has its closest level and stands where the atlas puts it.
+
+## Wonders
+
+A **wonder** is a scene that no lore entry records. The bones of a dragon lie across 南离火洲 and a Kun swims off the north-eastern cape of 北冥雪原.
+Neither has a name on the map, a mark or a button. They take no part in filters or in what is chosen.
+The stage keeps press times on the scene clock. Each frame, `awakeAt` in `life/wonders.ts` gives the camera,
+labels and painters the same elapsed times. The same function decides when a new press can wake a wonder.
+
+**The Kun.** A few strokes show through the water off the north-eastern cape. Under the pointer one amber eye opens.
+Only a press brings the Kun up. It breaks the surface, rolls over the northern peaks and dives into the sea off the western
+cape. The camera follows and returns to the reader's view. Dragging or zooming takes control back at any point.
+
+The silhouette was drawn by hand against a crop of the coast. An image model painted the creature and OpenCV
+fitted it to two sheets in `art/wonders`. The map tiles, sea map and clouds are unchanged.
+
+- `kun-deep.avif` holds the shadow in red and the few glints on it in green. This is the only sheet the Kun needs at rest.
+- `kun.avif` wraps the side and crown paintings around the body and holds the crest, pectoral fin and flukes separately.
+- `kun-breach` and `kun-dive` hold the sea it leaps from and the sea it dives into, each as a film in AV1 (`.webm`) and, for a Safari
+  without that, in HEVC (`.mkv`).
+
+`life/kun.ts` gives the poses, the camera path and when each film begins. The head, back and tail turn at different times along a spine of
+fixed link lengths. The fins turn at their roots. The first press builds the meshes in steps during the underwater stroke.
+
+**The sea of the Kun** is designed wave by wave. [The program in `tooling/kun`](tooling/kun/README.md) draws every frame of it anew, in the strokes of the
+map and offline, for so much paint is too much for a browser: the crowns through which the Kun breaks, the ring of waves it leaves behind, and the column
+after its dive. **After a change to the leap in `life/kun.ts` both films have to be made anew**, or the water no longer fits the body. They lie on the
+ground like a picture (`WATERS` in `art/wonders.ts`).
+
+A frame is a sheet, which `render/shaders/film.ts` reads:
+
+- The water in its colours on a plain dark ground, and how much of the map it covers. Between two claws of foam and in the strokes at its foot one sees
+  the sea of the map, whatever that shows there: clouds from afar, none from close by.
+- How far each spot lies within what is before the Kun. All of the water is drawn first, then the Kun over it, and then what is before it once more. As a
+  distance this keeps a crest as sharp against the fish as the screen is, at every zoom.
+- The way of the water to the next frame. The shader carries each of two frames along by that to where the water is now, for a film has 30 frames a second
+  and a screen many more. Where one wave passes another only one of the two shows what is seen there now, and the sheet tells which.
+
+`render/projector.ts` decodes a film in a worker, a few frames before they show, and `render/films.ts` keeps those on the graphics card.
+A film calls its colours sRGB, for a browser would bend the numbers in one of any other kind.
+Pointing at the Kun loads the first film, and the second follows once that has come. The Kun lingers in the deep until its water is there,
+and sinks back where it cannot be had. A browser that cannot decode a film frame by frame (`VideoDecoder`) shows the strokes in the water,
+but the Kun stays asleep.
+
+**The dragon ruin.** What died long ago has to look as if it had been there before the map was drawn.
+
+1. Its form was built as plain geometry and seen as the map is seen, so that its size, its bends and its foreshortening are right.
+2. `gpt-image-2.6-sunburst` drew over that what ages of wind, ash and lava have left of it. This is only the design. It has a grain that the next
+   model would take for a weave and paint as one, so the grain was taken out first.
+3. Dunes were laid over it by hand, and what they cover is gone. Where a stretch still looked regular it was taken away, the old ground came back,
+   and worn pieces from the finished parts were laid there one by one: turned, sunk and with gaps.
+4. `gemini-nano-banana-3` finished it window by window, with a finished part beside it to go by. It leaves everything else where it is to a fifth
+   of a pixel. The windows were laid back and joined like those of a repair, and only what changed was added to the painting.
+5. In the maps lava and mist were held still wherever bone or dune lies now.
+
+**How the dragon answers.** The dragon shows a hand under the pointer, wherever on it that is, and its eyes take fire. A press sends this fire through the whole body: it
+runs from the skull to the last bone of the tail, burns for a while, and sinks back again. That leaves what is chosen as it is. A place in front of the
+wonder comes first, and where that is smaller than 160 pixels the press goes to its land. While nobody is there a faint glimmer comes into the eyes now and
+then. A map that keeps still shows it as painted and no more.
+
+What is left in so old a ruin is faint. So its fire stays on the bones, low and slow; it throws no sparks, nothing leaves the body, and the bones never move.
+
+**How it burns.** `art/wonders.ts` says where a wonder lies, where its eyes are and along which edges of bone fire stands; `life/wonders.ts` says when what happens
+after a press, and how late the fire gets to a spot. Each fire is a light on the bones and flames over it, from four pictures in `art/wonders`, which
+[the programs in `tooling/dragon`](tooling/dragon/README.md) make:
+
+- `glow` is the skull as `gemini-nano-banana-3` painted it with its eyes alight, cut down to what this changes: the hollow, the cracks and the edges
+  that face it. `lit` lets it creep out from the depth of the eye.
+- `embers` is the light in all other bones, painted and cut out in the same way. Where bones are gone, threads of light draw them, which flash up as the
+  fire passes. Under it, in the west, lies a small map: how late the fire gets anywhere, and how much of the light there belongs to what is gone.
+- `eye` and `flames` are fires that were worked out in three dimensions, frame after frame on one sheet (`FILMS`): the one in the eyes, with the skull
+  before and behind it, and one along an edge of bone that comes round again. Red is the root of their light, green their heat and blue what burns
+  farther back. Cells under the frames say how the fire moves, so the shader can draw what burns along from one frame to the next, and fifteen frames a
+  second are enough. `blaze` plays the first over the skull. `flames` lays the second along each edge, straight up however steep that is.
+
+`glow` is loaded where the wonder is in view, the fires only once a reader points at it or presses it: the glow comes first and covers the wait.
+
+To add one, paint it, give it an entry in `WONDERS` and its pictures, and move the name of its land if that stands on it (`LAND_NAMES`). **The programs that
+make its art come with it, into [`tooling`](tooling/README.md)**, so that it can be changed later.
 
 ## How it is drawn
 
@@ -176,11 +257,11 @@ the line around each place, and `stage/bounds.ts` says in which of them a spot l
 long as the lands are named, and for nothing once the reader is closer: a click there lets go of the choice.
 So does a click on the mark or name of the chosen place, while one on its picture keeps it.
 `render/spotlight.ts` lets light fall on the place. It only lifts the colours that are there, swells from the mark and thins
-out into the ground around. **It has no outline and no edge on purpose**: the lines are not exact, and a place is to stay a
+out into the ground around. A [wonder](#wonders) has its own response. **It has no outline and no edge on purpose**: the lines are not exact, and a place is to stay a
 part of its land.
 
-**Graphics.** `render/graphics.ts` opens WebGPU, and WebGL 2 only where the browser has no WebGPU or no graphics card
-for it. A reader loads the code of one of them. Both work from the same parts:
+**Graphics.** `render/graphics.ts` opens WebGPU, and WebGL 2 only where the browser has no WebGPU, no graphics card
+for it or no way to bring a film into it. A reader loads the code of one of them. Both work from the same parts:
 
 - `pipelines.ts` is the one table of everything that can be drawn: on which target, how it blends, which numbers
   and textures its shader reads, and where each number lies. The types of every draw, the layout of the buffers and the declarations at the head
@@ -210,6 +291,11 @@ packs it there, with all its levels, into blocks that the card reads directly. T
 bubbles of four pixels. Cut-outs are transparent and stay `exact`. WebGL has no compute shaders to pack with and keeps all pictures as they are.
 `shaders/source.ts` hides the difference: `apart` reads a map either way.
 
+A frame of a film stays on the graphics card all the way from its decoder (`Device.frame`). **Do not make a bitmap of it**: Safari takes that
+through the processor, and the map stands still meanwhile. Each frame is kept no larger than the canvas shows it, 20 MB at most, and only the one that
+shows and the six after it are held. Meshes sharing the same immutable rows share one buffer per device, including the strips of water that
+run off the Kun and the drops that leave them.
+
 Rows are counted from the south on every target. WebGPU counts them from the north, so `source.ts` turns the targets
 upside down there and the canvas not. In WGSL both sides of `select` are always worked out: use `if` where one of them
 reads a texture. The scene and the mist also run as compute shaders, where the driver cannot tell the level of a texture,
@@ -228,6 +314,16 @@ targets share one compute pass. Windows of the maps lie deep over each other, so
 The shaders are commented text, which no minifier shortens. The Wiki's build takes the comments out
 (`apps/wiki/tooling/build/performance/map-shaders.ts`).
 
+**Zoom.** `render/look.ts` projects the ground once for both the painters and the shaders. Use `scale` for lengths in 亿里.
+For a fine stroke or halo sized in CSS pixels close up, use `detail`. Below the scale of level 6 in CSS pixels it shrinks
+with the painting. The grain of water and sand takes its size from `patternLevel`, so it shrinks too. All noise repeats, so what is
+broad must not shrink: gusts, glades, veils of sand and the light in the wall of heaven would lie side by side like tiles. They take
+their size from `level` and are as broad on screen at every zoom. On the way out the strokes on open water are left only in the heart
+of a gust, and from afar there are none. Check a change to any of this in whole windows of open sea and desert at every zoom: a small
+crop hides a grid.
+Use `ratio` for things that keep their size on screen, such as names and foreground weather. A distant place's light
+combines a halo on the ground with a small point that stays visible until the mark takes over.
+
 After a lost device `begin` is called again with a new one, and everything is loaded anew.
 
 What moves is the paint itself, or light that lies in it. Solid things never bend: a tower stands
@@ -240,6 +336,14 @@ still while mist passes before it.
   says how far leaves and soft things give way to the wind, and marks lamps and edges that can flash.
   From afar, where no window is loaded, `effects.webp` says where water, fire and mist may move, and
   `sea.webp` how far the coast is.
+- **Shore.** Both the maps and `sea.webp` take the shore from the finished painting. On ice and sand water
+  floods in from the open sea up to the sharpest edge; on dark rock, where it would leak, the stone is told
+  from the water by its colour. So mist over the sea is sea, and every stack and floe keeps its own outline.
+  `sea.webp` is lossless, for a lossy one moves the coast by up to 6 亿里. The maps go on for an 亿里 into the
+  land, by which a shader finds the line between two of their pixels. Surf breaks on the water side of it,
+  only where a window knows the shore and `sea.webp` gives it surf: none where mist or a peak hides the foot
+  of the coast, and none at land that floats. How far mist hides the waves follows the paint, because the
+  maps tell its kind in steps, which would cut the waves along a line.
 - **Outlines.** The maps are coarser than the paint. `art/fronts` therefore outlines, as finely as the paint,
   what stands before water and mist in a place: eaves, chains, posts, boats. No effect touches what stands
   there. Between the places the maps have to do.

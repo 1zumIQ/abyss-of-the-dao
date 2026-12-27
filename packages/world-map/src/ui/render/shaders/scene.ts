@@ -58,11 +58,19 @@ fn locate(spot: vec2f) {
   calmed = smoothstep(0., 1., abs(windOver(ground)));
 }
 
-/** Noise fixed to the ground whose grain stays the same size on screen at every zoom. A pattern may be stretched, by which it gets finer. */
-fn grainOver(ground: vec2f, stretch: vec2f, size: f32, drift: vec2f) -> vec4f {
-  let k = COARSEST * exp2(floor(frame.level)) / (size * frame.ratio); let q = ground * stretch * k; let level = levelOf(grainMap, frame.camera.z * k * max(stretch.x, stretch.y));
-  return mix(textureSampleLevel(grainMap, tiled, q + drift, level), textureSampleLevel(grainMap, tiled, q * 2. + drift, level + 1.), fract(frame.level));
+/** Repeats per 亿里 of noise that is so many CSS pixels wide at a level. The next level repeats twice as often. */
+fn repeatsAt(level: f32, size: f32) -> f32 { return COARSEST * exp2(floor(level)) / (size * frame.ratio); }
+fn patternScale(size: f32) -> f32 { return repeatsAt(frame.patternLevel, size); }
+/**
+ * Noise on the ground, as fine as it is at a level. What has grain takes 'frame.patternLevel' and shrinks with the ground. What is broad, a front of wind or the
+ * light in the wall of heaven, takes 'frame.level' and is as broad on screen at every zoom: shrunk, it would lie side by side like tiles, for all noise repeats.
+ */
+fn noiseAt(level: f32, ground: vec2f, stretch: vec2f, size: f32, drift: vec2f) -> vec4f {
+  let k = repeatsAt(level, size); let q = ground * stretch * k; let fine = levelOf(grainMap, frame.camera.z * k * max(stretch.x, stretch.y));
+  return mix(textureSampleLevel(grainMap, tiled, q + drift, fine), textureSampleLevel(grainMap, tiled, q * 2. + drift, fine + 1.), fract(level));
 }
+/** The grain of the ground. A pattern may be stretched, by which it gets finer. */
+fn grainOver(ground: vec2f, stretch: vec2f, size: f32, drift: vec2f) -> vec4f { return noiseAt(frame.patternLevel, ground, stretch, size, drift); }
 fn grain(ground: vec2f, size: f32, drift: vec2f) -> vec4f { return grainOver(ground, vec2f(1.), size, drift); }
 /** The light a moving surface throws back has its own colour, be it a lake, golden sand, the blood sea or the yellow river. */
 fn gleam(c: vec3f) -> vec3f { return mix(c / max(max(c.r, c.g), max(c.b, .05)), vec3f(1.), .28); }`;
@@ -121,6 +129,7 @@ fn scenery(spot: vec2f) -> vec3f {
   c = streams(c, m);
   c = wallOfHeaven(c);
   c = openWater(c, m);
+  c = breakers(c, m);
   c = spray(c);
   c = drySand(c);
   c = embers(c);
