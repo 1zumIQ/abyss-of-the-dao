@@ -35,8 +35,25 @@ Four designs, which the owner of the map chose, say what the water has to look l
 10.9. The waves of these two moments were traced in them, strand by strand, and the colours in
 [`common.wgsl`](water/shaders/common.wgsl) were measured there.
 
-They are the only originals of the water. `kit/fetch.sh kun/designs` fetches them, but no program needs them. GPT Image
+`kit/fetch.sh kun/designs` fetches them. The film build needs only the tracings. GPT Image
 painted them, so none of them can be made again as it is; [`paintings.toml`](paintings.toml) holds the prompts.
+
+### Tracing the two crests
+
+From [the tooling folder](../README.md#running-them), with the four designs present, run
+
+```bash
+uv run kun/guides.py
+```
+
+[The guide maker](guides.py) writes four close views and two grids to `.daoyuan/world-map/kun/guides`.
+On the inked designs the grid counts east and up in map units from the crossing, as in
+[`Seen`](water/numbers.ts). Each line is 100 units from the next. The historical framing stays with the
+designs even if the camera or the leap changes.
+
+[`originals/kun/studies`](../originals/kun/studies) holds the two full views with the hand-drawn waves
+and the corresponding views of the sea alone. Fetch them with `kit/fetch.sh kun/studies` to check placement
+against the ice. These are later reference frames. The earlier simulated films shown to the painter are gone.
 
 ## Changing the water
 
