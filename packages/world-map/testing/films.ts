@@ -48,8 +48,9 @@ export function createDecoders(knows: readonly string[], keeps = 0) {
     config: VideoDecoderConfig | undefined;
     #kept = keeps;
     readonly #output: (frame: VideoFrame) => void;
-    constructor({ output }: VideoDecoderInit) {
-      this.#output = output;
+    readonly #error: (error: DOMException) => void;
+    constructor({ output, error }: VideoDecoderInit) {
+      [this.#output, this.#error] = [output, error];
       decoders.push(this);
     }
     configure(config: VideoDecoderConfig) { [this.state, this.config] = ['configured', config]; }
@@ -72,6 +73,11 @@ export function createDecoders(knows: readonly string[], keeps = 0) {
       return Promise.resolve();
     }
     close() { this.state = 'closed'; }
+    /** The browser ends it, for a reason of its own. */
+    fails(reason: string) {
+      this.close();
+      this.#error(new DOMException('', reason));
+    }
   }
   return { VideoDecoder: Decoder, EncodedVideoChunk: class { constructor(init: EncodedVideoChunkInit) { Object.assign(this, init); } }, decoders };
 }

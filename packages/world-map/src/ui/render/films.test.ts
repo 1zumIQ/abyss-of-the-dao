@@ -275,6 +275,24 @@ describe('a film', () => {
     expect(shown(films, WATER, 3)).toBeUndefined();
   });
 
+  it('begins anew and catches up once the browser has taken its decoder back, as from a page that was hidden for long', async () => {
+    const films = open();
+    const first = await begun(films, 1, [BODY, 0]);
+    first.keepsUp = true;
+    first.let(Infinity);
+    for (let frame = 0; frame <= 20; frame += 1) play(films, [BODY, frame]);
+    expect(shown(films, BODY, 20)?.[0]).toBe(20);
+    first.fails('QuotaExceededError');
+    play(films, [BODY, 21]);
+    // All that it belongs to waits for it meanwhile.
+    expect(films.pace({ film: BODY, at: at(21) })).toBe('waits');
+    expect([browser.decoders.length, asked.length]).toEqual([2, 2]);
+    browser.decoders[1].keepsUp = true;
+    await vi.waitFor(() => { play(films, [BODY, 21]); expect(films.pace({ film: BODY, at: at(21) })).toBe('goes'); });
+    expect(shown(films, BODY, 21)?.[0]).toBe(21);
+    expect(screens.size).toBe(1);
+  });
+
   it('holds nothing up once it breaks on its way', async () => {
     let more: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>> | undefined;
     const { file, pictures } = filmed({ count: FILMS[WATER].frames });

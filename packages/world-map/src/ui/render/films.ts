@@ -49,7 +49,7 @@ function createFilm(device: Pick<Device, 'screen'>, life: Lifetime, film: FilmId
   let [file, come]: [Uint8Array<ArrayBuffer>, number] = [new Uint8Array(), 0];
   let reel: Reel | undefined;
   let [asked, decoded] = [0, 0];
-  let [loaded, broken] = [false, false];
+  let [loaded, broken, taken] = [false, false, false];
   /** Whether it is about to show, whether it has shown and gone on, and whether it stands still for what it shows next. */
   let [due, begun, stands] = [false, false, true];
   /** What has been decoded and is still to come, in the order in which it shows. */
@@ -66,7 +66,11 @@ function createFilm(device: Pick<Device, 'screen'>, life: Lifetime, film: FilmId
       if (life.closed) picture.close();
       else waiting.push(picture);
     },
-    error: breaks,
+    error({ name }) {
+      // From a page that was hidden for long a browser takes back what that does not use.
+      if (name === 'QuotaExceededError') taken = true;
+      else breaks();
+    },
   }), (made) => {
     for (const picture of waiting) picture.close();
     if (made.state !== 'closed') made.close();
@@ -130,8 +134,9 @@ function createFilm(device: Pick<Device, 'screen'>, life: Lifetime, film: FilmId
   }
 
   return {
-    /** Whether nothing more of it is on its way. */
+    /** Whether nothing more of it is on its way, and whether the browser has taken its decoder back. */
     get settled() { return loaded || broken; },
+    get taken() { return taken; },
     play(playing: Playing, width: number, now: number) {
       due = playing.at >= -SOON;
       if (!due) return;
@@ -192,8 +197,9 @@ export function createFilms(device: Pick<Device, 'screen'>, life: Lifetime): Fil
   return {
     get able() { return way === undefined ? undefined : way !== null; },
     play(wanted, now) {
-      for (const [film, { life: own }] of running) {
-        if (wanted.some((each) => each.film === film)) continue;
+      for (const [film, { life: own, film: { taken } }] of running) {
+        // One without its decoder begins anew and catches up.
+        if (!taken && wanted.some((each) => each.film === film)) continue;
         own.close();
         running.delete(film);
       }
