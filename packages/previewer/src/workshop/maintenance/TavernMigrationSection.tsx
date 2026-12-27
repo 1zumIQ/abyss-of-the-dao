@@ -45,6 +45,7 @@ import {
   presentWorkshopReset,
   type WorkshopDoctorModel,
   type WorkshopDoctorOption,
+  type WorkshopResetPreview,
 } from './doctor-model';
 import {
   getBrowserWorkshopTavernMaintenanceStore,
@@ -56,14 +57,11 @@ import { tavernMigrationMessages } from './messages';
 import { buildWorkshopMigrationSources, type WorkshopMigrationSource } from './migration-model';
 import styles from './tavern-migration.module.css';
 
-type Translate = (
-  key: keyof typeof tavernMigrationMessages.en,
-  parameters?: Readonly<Record<string, string | number>>,
-) => string;
-type View = 'installations' | 'doctor' | 'migrate' | 'reset' | 'global-reset';
+type Translate = ReturnType<typeof useTranslations<keyof typeof tavernMigrationMessages.en>>;
 type Tone = 'success' | 'warning' | 'danger' | 'neutral';
 
-const VIEWS: readonly View[] = ['installations', 'doctor', 'migrate', 'reset', 'global-reset'];
+const VIEWS = ['installations', 'doctor', 'migrate', 'reset', 'global-reset'] as const;
+type View = typeof VIEWS[number];
 /** Packages shown on a row before the rest collapse into a count. */
 const VISIBLE_PACKAGES = 4;
 
@@ -139,12 +137,6 @@ function formatPreparedSummary(
     });
   }
   return formatSummary(summary, t);
-}
-
-function problemCount(inspection: WorkshopTavernInstallationInspectionV1, doctor: WorkshopDoctorModel): number {
-  return doctor.healthy
-    ? 0
-    : inspection.records.filter(({ owner, status }) => workshopTavernOwnerConcernsCurrentCard(owner) && status !== 'bound').length;
 }
 
 function PackageChips({ record, t }: Readonly<{ record: WorkshopTavernInstallationRecordV1; t: Translate }>) {
@@ -266,20 +258,18 @@ function EmptyState({ icon, title, description }: Readonly<{ icon: ReactNode; ti
 }
 
 function CardSummary({
-  inspection,
-  doctor,
+  problems,
   state,
   onRefresh,
   t,
 }: Readonly<{
-  inspection: WorkshopTavernInstallationInspectionV1 | null;
-  doctor: WorkshopDoctorModel | null;
+  problems: number;
   state: WorkshopMaintenanceState;
   onRefresh(): void;
   t: Translate;
 }>) {
+  const { inspection } = state;
   const installation = inspection?.records.find(({ handle }) => handle === inspection.currentCard.managedHandle);
-  const problems = inspection === null || doctor === null ? 0 : problemCount(inspection, doctor);
   const [tone, text]: readonly [Tone, string] = inspection === null
     ? ['neutral', state.operation.status === 'inspecting' ? t('inspecting') : t('notInspected')]
     : problems > 0
@@ -315,8 +305,11 @@ function InstallationsView({ inspection, t }: Readonly<{ inspection: WorkshopTav
     return <EmptyState description={t('emptyDescription')} icon={<BookMarked />} title={t('empty')} />;
   }
   const cardName = inspection.currentCard.displayName;
-  const current = inspection.records.filter(({ owner }) => workshopTavernOwnerConcernsCurrentCard(owner));
-  const others = inspection.records.filter((record) => !workshopTavernOwnerConcernsCurrentCard(record.owner));
+  const current: WorkshopTavernInstallationRecordV1[] = [];
+  const others: WorkshopTavernInstallationRecordV1[] = [];
+  for (const record of inspection.records) {
+    (workshopTavernOwnerConcernsCurrentCard(record.owner) ? current : others).push(record);
+  }
   const rows = (records: readonly WorkshopTavernInstallationRecordV1[]) => (
     <ul className={styles.rows}>
       {records.map((record) => (
@@ -627,19 +620,19 @@ function MigrateView({
 }
 
 function ResetView({
-  inspection,
+  preview,
   busy,
   onReset,
   prepared,
   t,
 }: Readonly<{
-  inspection: WorkshopTavernInstallationInspectionV1;
+  preview: WorkshopResetPreview;
   busy: boolean;
   onReset(): void;
   prepared: WorkshopTavernResetSummary | null;
   t: Translate;
 }>) {
-  const { deleted, possible, kept } = presentWorkshopReset(inspection, prepared);
+  const { deleted, possible, kept } = preview;
   const count = prepared?.worldbookNames.length ?? deleted.length + possible.length;
   const rows = (records: readonly WorkshopTavernInstallationRecordV1[]) => (
     <ul className={styles.rows}>
@@ -786,6 +779,7 @@ export function TavernMigrationSection({
   }, [failure, inspection, operation.status, store, supported]);
 
   const doctor = useMemo(() => (inspection === null ? null : buildWorkshopDoctorModel(inspection)), [inspection]);
+  const reset = useMemo(() => inspection === null ? null : presentWorkshopReset(inspection, null), [inspection]);
   const sources = useMemo(() => inspection === null ? [] : buildWorkshopMigrationSources(inspection), [inspection]);
 
   if ('failure' in bridge) {
@@ -825,21 +819,20 @@ export function TavernMigrationSection({
   ));
   const activeView = visibleViews.includes(view) ? view : 'installations';
   const progress = phaseText(state, t);
-  const reset = inspection === null ? null : presentWorkshopReset(inspection, null);
   const preparedReset = pending !== null && 'worldbookNames' in pending.prepared.summary ? pending.prepared.summary : null;
-  const keptByReset = inspection === null || preparedReset === null ? [] : presentWorkshopReset(inspection, preparedReset).kept;
-  const counts: Readonly<Record<View, number | null>> = {
-    installations: inspection?.records.length ?? null,
-    doctor: inspection === null || doctor === null ? null : problemCount(inspection, doctor),
-    migrate: null,
-    reset: reset === null ? null : reset.deleted.length + reset.possible.length,
-    'global-reset': null,
+  const plannedReset = inspection === null || preparedReset === null ? null : presentWorkshopReset(inspection, preparedReset);
+  const resetPreview = plannedReset ?? reset;
+  const problems = doctor?.problemCount ?? 0;
+  const counts: Partial<Record<View, number>> = {
+    installations: inspection?.records.length ?? 0,
+    doctor: problems,
+    reset: reset === null ? 0 : reset.deleted.length + reset.possible.length,
   };
 
   return (
     <div className={styles.section}>
-      <CardSummary doctor={doctor} inspection={inspection} onRefresh={() => void store.inspect()} state={state} t={t} />
-      <div aria-label={t('views')} className="c-segmented c-segmented--fill" role="group">
+      <CardSummary problems={problems} onRefresh={() => void store.inspect()} state={state} t={t} />
+      <div aria-label={t('views')} className={`c-segmented c-segmented--fill c-segmented--wrap ${styles.views}`} role="group">
         {visibleViews.map((item) => {
           const count = counts[item];
           return (
@@ -851,11 +844,11 @@ export function TavernMigrationSection({
               type="button"
             >
               {t(`view.${item}`)}
-              {count === null || count === 0 ? null : (
+              {count ? (
                 <span className={styles.count} data-alert={item === 'doctor' || undefined}>
                   <span className={styles.visuallyHidden}>(</span>{count}<span className={styles.visuallyHidden}>)</span>
                 </span>
-              )}
+              ) : null}
             </button>
           );
         })}
@@ -908,10 +901,10 @@ export function TavernMigrationSection({
               t={t}
             />
           ) : null}
-          {activeView === 'reset' && inspection !== null ? (
+          {activeView === 'reset' && resetPreview !== null ? (
             <ResetView
               busy={busy}
-              inspection={inspection}
+              preview={resetPreview}
               prepared={preparedReset}
               onReset={() => void store.prepareReset(readCurrentCardManifest === undefined
                 ? undefined
@@ -973,7 +966,7 @@ export function TavernMigrationSection({
         }}
       >
         {preparedReset?.gaps === undefined ? null : <ResetGaps gaps={preparedReset.gaps} t={t} />}
-        {keptByReset.length === 0 ? null : <KeptWorldbooks records={keptByReset} t={t} />}
+        {plannedReset !== null && plannedReset.kept.length > 0 ? <KeptWorldbooks records={plannedReset.kept} t={t} /> : null}
       </HighRiskConfirmDialog>
       <HighRiskConfirmDialog
         busy={operation.status === 'applying'}

@@ -123,7 +123,7 @@ function renderSection(
       return () => cancellations.delete(listener);
     },
     inspectInstallations: vi.fn(async () => current),
-    prepareMaintenance: vi.fn(async (inspectionId: string, repairs: readonly { op: string }[]) => ({
+    prepareMaintenance: vi.fn<WorkshopTavernBridgeClient['prepareMaintenance']>(async (inspectionId, repairs) => ({
       inspectionId,
       previewId: 'preview_0123456789',
       planHash: 'c'.repeat(64),
@@ -150,10 +150,11 @@ function renderSection(
         ...(options.resetGaps && { gaps: options.resetGaps }),
       },
     })),
+    prepareGlobalReset: vi.fn<WorkshopTavernBridgeClient['prepareGlobalReset']>(),
     applyMaintenance: vi.fn(async (previewId: string) => ({ previewId, inspection: current })),
   };
   if (options.inspectFailure !== undefined) fake.inspectInstallations.mockRejectedValueOnce(options.inspectFailure);
-  const store = createWorkshopTavernMaintenanceStore(fake as unknown as WorkshopTavernBridgeClient);
+  const store = createWorkshopTavernMaintenanceStore(fake);
   const onNavigateToPreview = vi.fn();
   const { unmount } = render(
     <DiagnosticsUploadAvailability available={options.reportingAvailable ?? false}>

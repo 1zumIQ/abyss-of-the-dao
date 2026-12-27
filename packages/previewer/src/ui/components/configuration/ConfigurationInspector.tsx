@@ -1017,12 +1017,12 @@ export function ConfigurationInspector(props: ConfigurationInspectorProps) {
   );
   return (
     <section aria-label={t('inspector.label')} className={`${styles.panel} ${styles.inspector}`}>
-      <div aria-label={t('inspector.label')} className={styles.tabs__bar} role="tablist">
+      <div aria-label={t('inspector.label')} className={`c-segmented c-segmented--fill ${styles.tabs__bar}`} role="tablist">
         {TABS.map((value) => (
           <button
             aria-controls={panelId(value)}
             aria-selected={tab === value}
-            className={styles.tab}
+            className="c-segmented__item"
             id={tabId(value)}
             key={value}
             onClick={() => onTabChange(value)}
@@ -1032,8 +1032,7 @@ export function ConfigurationInspector(props: ConfigurationInspectorProps) {
             tabIndex={tab === value ? 0 : -1}
             type="button"
           >
-            {t(`inspector.${value}`)}
-            {count(value) ? <>{' '}{count(value)}</> : null}
+            {t(`inspector.${value}`)}{' '}{count(value)}
           </button>
         ))}
       </div>

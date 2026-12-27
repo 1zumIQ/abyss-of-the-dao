@@ -1,4 +1,5 @@
 .section {
+  container-type: inline-size;
   display: grid;
   gap: var(--space-4);
   min-width: 0;
@@ -79,6 +80,8 @@
   margin: 0;
   color: var(--text-muted);
   font-size: var(--text-sm);
+  word-break: keep-all;
+  text-wrap: balance;
 }
 
 .statusDot {
@@ -99,6 +102,7 @@
 
 .count {
   display: inline-grid;
+  flex: none;
   min-width: 1.25rem;
   height: 1.25rem;
   place-items: center;
@@ -119,6 +123,36 @@
 [aria-pressed='true'] > .count {
   background: color-mix(in srgb, var(--segment-indicator-text) 16%, transparent);
   color: inherit;
+}
+
+@container (max-width: 25rem) {
+  /* Keep the two reset actions together under the longer English labels. */
+  .views:lang(en):has(> :nth-child(5)) > button {
+    flex-basis: 25%;
+  }
+}
+
+@container (max-width: 20rem) {
+  .card {
+    gap: var(--space-2);
+    padding: var(--space-3);
+  }
+
+  .cardIcon {
+    width: 2rem;
+    height: 2rem;
+  }
+
+  .cardStatus {
+    gap: var(--space-1);
+    font-size: var(--text-xs);
+  }
+
+  .count {
+    min-width: 1rem;
+    height: 1rem;
+    padding-inline: var(--space-1);
+  }
 }
 
 .disclosure {

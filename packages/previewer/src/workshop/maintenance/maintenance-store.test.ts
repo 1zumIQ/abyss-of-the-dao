@@ -85,6 +85,7 @@ function createBridge() {
         coreRestoreAvailable: true,
       },
     })),
+    prepareGlobalReset: vi.fn<WorkshopTavernBridgeClient['prepareGlobalReset']>(),
     applyMaintenance: vi.fn<WorkshopTavernBridgeClient['applyMaintenance']>(async (previewId, _planHash, onState) => {
       onState?.({ state: 'mutating' });
       // The bridge notifies terminals before the apply's own continuation runs.
@@ -93,7 +94,7 @@ function createBridge() {
     }),
   };
   return {
-    bridge: bridge as unknown as WorkshopTavernBridgeClient,
+    bridge,
     fake: bridge,
     cancel() {
       for (const listener of cancellations) listener();

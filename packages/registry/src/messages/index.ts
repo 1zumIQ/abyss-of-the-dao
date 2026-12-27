@@ -10,7 +10,7 @@ export const registryMessages = defineMessages({
     registryVerificationFailedDescription: "Try again. If the problem continues, report it with the details below.",
     registryClockBehindTitle: "Check this device’s date and time",
     registryClockBehindDescription: "The directory was signed after the time this device reports. Correct the date and time, then reload.",
-    all_types: "All types",
+    all_types: "All",
     all_works: "All works",
     public_directory: "Public directory",
     directory_filters: "Directory filters",

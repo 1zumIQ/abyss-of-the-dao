@@ -74,7 +74,7 @@ export function EntryComposer({ draftId, creating, disabled, onCreate, onImport,
         </div>
         <div className="c-field">
           <span className="c-label">{translateCopy('entryworkspace.newEntryType')}</span>
-          <div className="c-segmented c-seg-fill" role="group" aria-label={translateCopy('entryworkspace.newEntryType')}>
+          <div className="c-segmented c-segmented--fill" role="group" aria-label={translateCopy('entryworkspace.newEntryType')}>
             {NAMED_ENTRY_TYPES.map((kind) => (
               <button
                 key={kind}

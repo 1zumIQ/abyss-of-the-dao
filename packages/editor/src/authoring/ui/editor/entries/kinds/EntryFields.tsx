@@ -616,6 +616,7 @@ export const WorldbookFields = forwardRef<
               <div className="c-field">
                 <FieldLabel as="div" label={t('fields.activation')} help={t('fields.activationHelp')} />
                 <Segmented
+                  fill
                   label={t('fields.activation')}
                   value={content.constant ? 'always' : 'keywords'}
                   disabled={disabled}
@@ -891,6 +892,7 @@ export const WorldbookFields = forwardRef<
                   ] as const).map(([key, label]) => (
                     <SettingRow key={key} label={<FieldLabel as="div" label={t(label)} />}>
                       <Segmented
+                        fill
                         label={t(label)}
                         value={triState(extension[key])}
                         disabled={disabled}
