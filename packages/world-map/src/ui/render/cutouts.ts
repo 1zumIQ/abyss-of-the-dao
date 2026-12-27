@@ -1,15 +1,14 @@
-import type { Window } from '../art/ground';
-import { FINEST_LEVEL, scaleOf } from '../art/index';
+import { FINEST_LEVEL, scaleOf } from '../art/scroll';
 import { eased, PAINTED, poseOf, wakeOf, type Piece, type Pose, type Sheet } from '../life/movement';
 import { LAYER, MANNER } from './contract';
 import type { Device, Texture } from './device';
-import { windowOf, type Frame, type Look } from './look';
+import type { Frame, Look } from './look';
 import { gridOf, joined } from './meshes';
 import { lengthOf, type Numbers } from './pipelines';
 import type { Area, Draw } from './recorder';
 
 /** The maps of the window a sheet was cut out of, and how far they have come in. */
-type Home = Readonly<{ texture: Texture; at: Window; opacity: number }>;
+type Home = Readonly<{ texture: Texture }> & Pick<Numbers<'window'>, 'area' | 'opacity'>;
 type State = Readonly<{
   sheet: Sheet;
   texture: Texture;
@@ -44,11 +43,11 @@ type Laid = State & Pick<Table, 'both' | 'grounds' | 'pieces' | 'solid'> & Pick<
 
 export type Cutouts = Readonly<{
   /** Works out where everything on a sheet is at a moment. */
-  lay(state: State, frame: Frame): Laid;
+  lay(state: State, frame: Pick<Frame, 'look' | 'clock'>): Laid;
   /** Paints them over the tiles. */
-  paint(draw: Draw, laid: readonly Laid[], frame: Frame): void;
+  paint(draw: Draw, laid: readonly Laid[], frame: Pick<Frame, 'clock'>): void;
   /** Writes into the maps that the paint of a piece holds still, wherever it is now, and takes its lamps and leaves along. */
-  hold(draw: Draw, laid: readonly Laid[], frame: Frame): void;
+  hold(draw: Draw, laid: readonly Laid[]): void;
   /** Draws the outlines of what is solid, wherever it is now. */
   stand(draw: Draw, laid: readonly Laid[]): void;
 }>;
@@ -234,11 +233,11 @@ export function createCutouts(device: Device, { grainMap, blank }: Readonly<{ gr
         draw({ pipeline: 'piece', ...piecesOf(each, each.pieces) });
       }
     },
-    hold(draw, laid, frame) {
+    hold(draw, laid) {
       for (const each of laid) {
-        const { texture, at, opacity } = each.home ?? { texture: blank, at: each.sheet.at, opacity: 0 };
-        const pieces = piecesOf(each, each.both, { awake: opacity, halo: HALO, window: windowOf(frame.look, at).slice(0, 3) });
-        draw({ pipeline: 'pieceMaps', ...pieces, textures: { ...pieces.textures, home: texture } });
+        const { home } = each;
+        const pieces = piecesOf(each, each.both, { awake: home?.opacity ?? 0, halo: HALO, window: home?.area.slice(0, 3) ?? ALONE.window });
+        draw({ pipeline: 'pieceMaps', ...pieces, textures: { ...pieces.textures, home: home?.texture ?? blank } });
       }
     },
     stand(draw, laid) {

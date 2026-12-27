@@ -63,13 +63,13 @@ fn heaving() -> vec4f {
 export const AIR = `
 /** Noise without the fine grain, and without creases however large it is drawn. */
 fn calm(ground: vec2f, size: f32, drift: vec2f) -> vec4f {
-  let k = COARSEST * exp2(floor(frame.level)) / (size * frame.ratio);
+  let k = patternScale(size);
   var fields: array<vec4f, 2>;
   for (var i = 0; i < 2; i++) {
     let q = (ground * k * f32(i + 1) + drift) * 32. + .5; let f = fract(q);
     fields[i] = textureSampleLevel(grainMap, tiled, (floor(q) + f * f * f * (f * (f * 6. - 15.) + 10.) - .5) / 32., 3.);
   }
-  return mix(fields[0], fields[1], fract(frame.level));
+  return mix(fields[0], fields[1], fract(frame.patternLevel));
 }
 
 /** How much mist hangs at a pixel, and how much light its slope catches, from -1 to 1. */
@@ -115,8 +115,8 @@ fn rolling() -> vec3f {
   steams = false;
   if (max(much, cloudy) * frame.alive * calmed <= .01) { return paint(vec2f(0.)); }
   stir(SLOWLY);
-  // From afar it moves a little farther than its size asks for, or a sea of cloud would seem to stand. There the paint comes along where nothing but cloud lies around.
-  let near = exp2((frame.level - 7.) * .5); let size = mix(max(near, .4), near, mapped) * sqrt(frame.ratio); let open = max(cloudy, (1. - mapped) * smoothstep(.80, .97, textureSampleLevel(haze, clamped, here, 3.).a));
+  // From afar the paint comes along where nothing but cloud lies around.
+  let size = exp2((frame.level - 7.) * .5) * sqrt(frame.ratio); let open = max(cloudy, (1. - mapped) * smoothstep(.80, .97, textureSampleLevel(haze, clamped, here, 3.).a));
   let heave = textureSampleLevel(heaves, clamped, here, 0.);
   let up = rises();
   steams = any(up != vec2f(0.));
@@ -124,15 +124,15 @@ fn rolling() -> vec3f {
   let rolled = (heave.rg * 2. - 1.) * 24. * size; let drift = select(vec2f(wind, .05) * 56., up * 90., steams) * size;
   // Every spot has a moment of its own, or the sea would pulse.
   let turn = frame.time / CROSSING * select(1., 1.6, steams) + heave.a * 1.8 - .9; let a = fract(turn) * 2. - 1.; let b = fract(turn + .5) * 2. - 1.;
-  let most = (cloudy * .5 * room / frame.camera.z + (hazy + much * (1. - mapped)) * 34. * size) * calmed;
+  let most = (cloudy * .5 * room / frame.camera.z + (hazy + much * (1. - mapped)) * 34. * size) * calmed * (1. - .8 * hushed());
   let old = upwind(rolled - drift * a, most, open); let fresh = upwind(rolled - drift * b, most, open);
   let brighter = dot(fresh - old, LUMA);
   return mix(old, fresh, smoothstep(-.15, .15, abs(a) - .5 + .34 * clamp(slope * 4., -1., 1.) * brighter / (abs(brighter) + .05)));
 }
-/** Noise drawn out along the wind and streaming with it: 'size' CSS pixels to a repeat, 'way' repeats a second in the view of a whole place, faster close up and slower from afar. */
+/** Fronts drawn out along the wind and streaming with it, as broad on screen at every zoom: 'size' CSS pixels to a repeat, 'way' repeats a second in the view of a whole place, faster close up and slower from afar. */
 fn stream(spot: vec2f, size: f32, way: vec2f) -> vec4f {
   // The finer octave keeps nearly the pace of the coarser one, so that together they are seen to go one way.
-  let n = floor(frame.level); let k = COARSEST * exp2(n) / (size * frame.ratio);
+  let n = floor(frame.level); let k = repeatsAt(n, size);
   let run = vec2f(way.x * wind, way.y) * frame.time * exp2((n - 5.) * .5) / sqrt(frame.ratio);
   let fine = log2(256. / (size * frame.ratio)) + fract(frame.level);
   return mix(textureSampleLevel(grainMap, tiled, spot * k - run, fine), textureSampleLevel(grainMap, tiled, spot * k * 2. - run * 1.4142, fine), fract(frame.level));
@@ -183,7 +183,7 @@ fn veils(c_: vec3f) -> vec3f {
   if (max(much, near) <= .01) { return c; }
   stir(SLOWLY);
   // The colour of the mist as a whole, taken a little lower down, where it lies before the foot of a rock.
-  let wide = nearby(here - vec2f(0., 26.) * frame.ratio / frame.pixels);
+  let wide = nearby(here - vec2f(0., 26.) * frame.detail / frame.pixels);
   let tone = wide.rgb / max(wide.a, 1e-9);
   c = lit(c, tone, slope * .2 * much);
   // Now and then a bank rises, swallows the foot of what stands in it and lets it go again. It is densest there and thins out into the open cloud.
@@ -211,7 +211,7 @@ fn wallOfHeaven(c_: vec3f) -> vec3f {
   let turn = frame.time * .085 + dot(ground, vec2f(.0004, .0003)); let a = fract(turn); let share = abs(1. - 2. * a);
   let back = -flow * (a - .5); let on = -flow * (fract(a + .5) - .5);
   c = mix(c, mix(paint(back), paint(on), share), wall * within(back) * within(on));
-  let light = grain(vec2f(atan2(out_.y, out_.x) * far * .42, far), 420., vec2f(-.045, .003) * frame.time).r - .5;
+  let light = noiseAt(frame.level, vec2f(atan2(out_.y, out_.x) * far * .42, far), vec2f(1.), 420., vec2f(-.045, .003) * frame.time).r - .5;
   // Only the painted currents carry it. The night between them stays clear.
   return c * (1. + light * wall * (1. - pit) * 1.1 * smoothstep(.08, .34, dot(c, LUMA)));
 }

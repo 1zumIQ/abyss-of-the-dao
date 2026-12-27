@@ -1,4 +1,4 @@
-import { bezier, type Ease } from '../math';
+import { bezier, mix, type Ease } from '../math';
 
 /** The ways in which the page's stylesheets let things come and go, for what the map draws itself. */
 export const EASE = {
@@ -15,7 +15,7 @@ export function createEased(): Eased {
   let [from, to, begun, milliseconds]: [number, number | undefined, number, number] = [0, undefined, 0, 0];
   let ease: Ease = EASE.out;
   return (target, now, way) => {
-    const at = to === undefined ? target : from + (to - from) * (milliseconds > 0 ? ease((now - begun) / milliseconds) : 1);
+    const at = to === undefined ? target : mix(from, to, milliseconds > 0 ? ease((now - begun) / milliseconds) : 1);
     if (target === to) return at;
     [from, to, begun, milliseconds, ease] = [at, target, now, way[0], way[1]];
     return milliseconds > 0 ? at : target;

@@ -6,8 +6,17 @@ export type Window = readonly [east: number, north: number, half: number];
 export const around = ([east, north, half]: Window): Extent => [east - half, north - half, east + half, north + half];
 /** The ground that some spots lie on. */
 export function under(spots: readonly Point[]): Extent {
-  const [easts, norths] = [spots.map(([east]) => east), spots.map(([, north]) => north)];
-  return [Math.min(...easts), Math.min(...norths), Math.max(...easts), Math.max(...norths)];
+  let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y] of spots) {
+    west = Math.min(west, x);
+    south = Math.min(south, y);
+    east = Math.max(east, x);
+    north = Math.max(north, y);
+  }
+  return [west, south, east, north];
 }
+/** The line and its enclosing rectangle stay in the same coordinates, even on a moving island. */
+export const outlineOf = (line: readonly Point[]) => ({ line, bounds: under(line) } as const);
+export type Outline = ReturnType<typeof outlineOf>;
 export const holds = ([west, south, east, north]: Extent, [x, y]: Point) => x > west && y > south && x < east && y < north;
 export const overlap = (a: Extent, b: Extent) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];

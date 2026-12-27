@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Storm } from './living';
-import { boltOf, chargeAt, flare, flashesAt, type Strike, strikesAt } from './storm';
+import { boltOf, chargeAt, flare, flashesOf, type Strike, strikesAt } from './storm';
 
 const HOUR = 3600;
 const storm = (east: number, every = 8): Storm => ({ kind: 'storm', at: [east, 0], radius: 30, hue: [1, 1, 1], every, reach: [20, 60], forks: 5, strength: 1 });
@@ -80,16 +80,16 @@ describe('a strike', () => {
   });
 });
 
-describe('flashesAt', () => {
+describe('flashesOf', () => {
   it('reports the brightest first', () => {
-    const moments = Array.from({ length: 4000 }, (_, index) => flashesAt(index * 0.09));
+    const moments = Array.from({ length: 4000 }, (_, index) => flashesOf(strikesAt(index * 0.09)));
     expect(moments.some(({ length }) => length > 0)).toBe(true);
     for (const flashes of moments) expect(flashes.every(({ brightness }, index) => index === 0 || brightness <= flashes[index - 1].brightness)).toBe(true);
   });
 
   it('leaves out strikes whose light falls elsewhere', () => {
     const here = { at: [1e6, 0], radius: 1000 } as const;
-    expect(Array.from({ length: 400 }, (_, index) => flashesAt(index * 0.3, here)).flat()).toEqual([]);
+    expect(Array.from({ length: 400 }, (_, index) => flashesOf(strikesAt(index * 0.3), here)).flat()).toEqual([]);
   });
 });
 

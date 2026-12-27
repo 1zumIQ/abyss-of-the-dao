@@ -1,0 +1,288 @@
+# What Nano Banana painted for the deer: the prompts of the paintings that are in use. `kit/paint.py` has them painted again.
+# What stands under `made/` is cut out by `windows.py`. The other `-before` pictures are collages that no program here
+# makes, and all without that ending are pieces of the published map, see README.md.
+
+[shared]
+close = '''
+The first picture is an enlarged, and therefore soft, part of a large painted fantasy map. A gigantic creature of
+bare rock lies there asleep, as a mountain range. The second and the third picture show how the same map is painted
+at the same enlargement: its cliffs and its trees. Use the same fine brush, the same crisp edges, the same amount of
+detail and the same cool colours as there.
+
+Everything stays exactly where it is and as large as it is: every crest, every outline, every bough, every crown of
+leaves, the water, the sky. The light comes from the upper left and the brightness stays the same everywhere. Nothing
+is added, nothing is moved.'''
+hand = '''
+- Bare rock: steep blue-grey cliffs with sharp winding crests and narrow flutes, each flute with a thin pale edge on
+  its left and a deep teal shadow on its right; between them plain faces of stone. No moss, no plants on it, no
+  pebbles, no fine cracks.
+
+- Trees: gnarled old wood and layered crowns of small round tufts of leaves, light on top and dark below.
+
+- Water, mist and sky are smooth and soft.
+
+It is a hand-painted fantasy map, clear and rich, neither a photograph nor a cartoon. No grain, no speckles, no
+outlines, no text, no frame.'''
+
+# ---- The sleeping deer, closer than the films show it
+
+[back]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/back-before", "rock", "tree"]
+prompt = '''{close}
+
+{hand}'''
+
+[loins]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/loins-before", "rock", "tree"]
+prompt = '''{close}
+
+{hand}'''
+
+[left]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/left-before", "rock", "tree"]
+prompt = '''{close}
+
+{hand}'''
+
+[right]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/right-before", "rock", "tree"]
+prompt = '''{close}
+
+{hand}'''
+
+[bay]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/bay-before", "rock", "tree"]
+prompt = '''{close}
+
+{hand}'''
+
+[east]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/east-before", "rock", "tree"]
+prompt = '''{close}
+
+{hand}'''
+
+[foot]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/foot-before", "rock", "tree"]
+prompt = '''{close}
+
+{hand}'''
+
+[head]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/head-before", "rock", "tree"]
+prompt = '''{close}
+
+{hand}'''
+
+# These two were shown in the paint in which the deer stands. The second of two takes was taken for each.
+[neck]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/neck-before", "rock", "tree"]
+prompt = '''
+{close}
+
+One place is not finished yet and has to be painted anew. Left of the great tree and behind it the neck of the
+creature rises, and there it is still a rough collage of flat, pale, torn pieces. Paint it as one massive crest of
+solid rock, a steep mountain ridge that climbs from the lower left to behind the tree: a few large sharp crests that
+run down from its upper edge, deep teal shadows between them, plain faces of stone. Keep its outline against the
+forest behind it, only a little calmer. It must look heavy and thick, like the cliffs in the second picture, never
+like paper, ice or cloth.
+
+{hand}'''
+
+[leg]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/leg-before", "rock", "tree"]
+prompt = '''
+{close}
+
+Two places are not finished yet and have to be painted anew. First, the dark cleft between the great cliff on the
+left, which is the breast of the creature, and its head above the water: that is its throat. Paint it as solid, dark,
+shaded rock with a few flutes that run down, without any hook, hole or torn edge. Second, the low spit of rock in the
+water at the bottom, right of the green hill: that is its folded foreleg. Paint it as one solid, heavy ridge of rock
+that comes out from under the foot of the great cliff and slopes down to its blunt end on the right, lit from the
+upper left, with a clean waterline and only a little foam. The coast below the jaw lies in the shade of the head and
+stays calm and dark.
+
+{hand}'''
+
+# ---- The standing deer. `standing` was put together out of these and of the map, so that all the rest stayed as it was.
+
+# The first of these pictures is a collage of the map's own mountains, bent along lines that were drawn by hand.
+[standing-body]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "2K"
+shows = ["standing-body-before", "range", "great-tree"]
+prompt = '''
+The first picture is one piece of a large painted fantasy map. It is a collage: the painter has cut mountains out of
+other parts of the same map and bent them together, so that they form one colossal being that rises out of the
+forest. Paint it together into ONE finished painting. The second picture shows those mountains as the map paints
+them, the third the giant tree of the same map. Everything must look as if the same hand had painted it at the same
+time as the forest around it: the same fine crisp brush, the same size of detail, the same cool colours, the same
+light from the upper left.
+
+THE LAND AROUND IT IS FINISHED. Forest, trees, cliffs, streams, coast, sea and sky stay exactly as they are.
+
+THE BEING. Its outline stays exactly where it is: a long mighty neck, a head held high that points to the right, one
+bent foreleg, a long back that sinks into the forest on the left. From afar one sees, roughly, a stag; from near one
+sees only mountains.
+
+- Neck, chest, shoulder, leg and back are steep mountain ranges of bare blue-grey rock, just like those in the second
+  picture: sharp winding crests, and from every crest many narrow flutes and ribs run down, each with a thin pale
+  edge on its left and a deep teal shadow on its right. The flutes are as fine as those of the small cliffs in the
+  forest beside it. Where the pieces of the collage meet, let ridges run on into each other, so that no seam, no
+  smear and no stretched place remains. The left sides are lit, the right sides and the hollows lie in deep
+  blue-green shadow. Thin mist lies in the deepest gullies.
+
+- The head is a long wedge of the same mountain. Its brow is one pale crest from which the flutes hang down to the
+  jaw; it ends on the right in a broken cliff. It has no nose, no nostril, no mouth. Under the brow is a dark cave
+  with a small, still, green lake in it. The ear is a thin broken blade of rock.
+
+- Nothing green grows on back, neck, chest, leg or face.
+
+- On top of its head lies a piece of the forest, with the same trees as below. The two antlers are the boughs of the
+  giant tree in the third picture: mighty, gnarled, fluted old wood, with layered dark green crowns at their ends and
+  thin roots and vines hanging down. They keep their shape and their branches, clear against the sky.
+
+- Its feet stand in the white mist of the valleys, which looks like the mist everywhere else in the map.
+
+It is a hand-painted fantasy map, clear and rich, neither a photograph nor a cartoon. Do not simplify it and do not
+cover it with random texture: every stroke is the crest, the flute or the shadow of a mountain. No outlines, no text,
+no frame.'''
+
+[standing-crown]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["standing-crown-before", "range", "great-tree"]
+prompt = '''
+The first picture is one part of a large painted fantasy map: the upper part of a colossal being that is made of the
+mountains of this map and rises out of its forest. The painter has put in its head, its antlers, the forest on its
+head and its ear as a rough collage. Paint it together into ONE finished painting. The second picture shows the
+mountains of the same map, the third the giant tree of the same map. Everything must look as if the same hand had
+painted it at the same time: the same fine crisp brush, the same size of detail, the same cool colours, the same
+light from the upper left.
+
+The sky, the sea, the forest and the mountains behind stay exactly as they are. The neck stays as it is.
+
+- THE ANTLERS are two immense, ancient trees that grow out of the crown of its head and spread wide into the night
+  sky. Every trunk, bough and twig stays exactly where it is, as thick and as long as it is. Paint them like the
+  giant tree in the third picture: gnarled, fluted, grey-brown old wood with a pale left side and a dark right side,
+  layered crowns of small leaves at the ends of the boughs, deep green with light green tops, and a few thin roots
+  and vines that hang down from the boughs.
+
+- ON THE CROWN OF THE HEAD, between and around the two trunks, lies a piece of the forest with the same broad trees
+  as in the map. The roots of the two trees grip the rock. Under the forest its edge of dark earth and hanging roots
+  is torn off.
+
+- THE HEAD is a long wedge of the same mountain as the neck: narrow flutes and ribs run down from the pale crest of
+  its brow to the jaw, each with a thin pale edge on its left and a deep teal shadow on its right. It ends on the
+  right in a broken cliff. It has no nose, no nostril, no mouth, no eyelid. Under the brow is a dark cave with a
+  small, still, green lake in it. The head grows out of the neck without any seam.
+
+- THE EAR is a thin sharp crag of rock that points to the left.
+
+- Nothing green grows on face and neck.
+
+It is a hand-painted fantasy map, clear and rich, neither a photograph nor a cartoon. Do not simplify it and do not
+cover it with random texture: every stroke is the crest, the flute or the shadow of a mountain, a bough or a crown of
+leaves. No outlines, no text, no frame.'''
+
+[standing-bay]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["standing-bay-before", "range"]
+prompt = '''
+The first picture is one part of a large painted fantasy map. In the middle stands the foreleg of a colossal being
+that is made of mountains. Here the coast has broken off and the sea has come in: the painter has laid in the new bay
+as a plain dark blue surface. Finish it, in the same hand as everything around it. The second picture shows how this
+map paints rock.
+
+- The bay is a calm, dark, deep blue piece of the open sea on the right, with a few thin quiet ripples and a thin
+  pale line of foam where it touches rock.
+
+- Along its upper edge the forested ridge has broken off: a steep, irregular, freshly broken cliff of bare blue-grey
+  rock with narrow vertical flutes, a few torn roots and a few fallen boulders at its foot. The forest above it stays
+  as it is.
+
+- The foreleg is a steep ridge of the same bare rock. It stays where it is and stands in the water; low white mist
+  lies around its foot.
+
+- Along the lower edge the forest and its cliffs stay as they are and end at the water.
+
+Everything else stays exactly as it is, to the last pixel: the leg, the forest, the trees, the cliffs, the mist, the
+sea. The same fine crisp brush, the same size of detail, the same cool colours, the same light from the upper left.
+No text, no frame.'''
+
+# ---- The land without it
+
+[empty]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "2K"
+shows = ["empty-before", "range"]
+prompt = '''
+The picture is one part of a large painted fantasy map: a small bay between a forested coast above and a forest
+below. The painter has roughly cleaned it: some patches in the water and along the shores are smeared, doubled or cut
+off. Paint these places together into a finished picture, in the same hand as everything around.
+
+- The bay is calm, dark, deep blue open sea without anything in it, only a few thin quiet ripples and a thin pale
+  line of foam where it touches rock. No rock, no reflection, no mist and no shape in the water.
+
+- Along its upper edge the forested ridge has broken off: a steep, irregular, freshly broken cliff of bare blue-grey
+  rock with narrow vertical flutes and a few fallen boulders at its foot. It goes on evenly from the left end of the
+  bay to the right.
+
+- At its left end the bay ends at the forest, with a low broken edge of rock.
+
+- Along the lower edge the forest and its cliffs end at the water.
+
+Everything else stays exactly as it is, to the last pixel: forest, trees, cliffs, sea. The same fine crisp brush, the
+same size of detail, the same cool colours, the same light from the upper left. No text, no frame.'''
+
+# The bed of its lake. **This take is no original of its own**: it was laid into `standing`, and from there it came into
+# `empty-before` and so into `empty`, out of which `lands.py` takes it. Another take would have to go the same way.
+[dry]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "2K"
+shows = ["dry-before"]
+prompt = '''
+The picture is one part of a painted fantasy map: a dense forest. The small lake in its middle has run dry, and the
+painter has laid that in with plain flat colours. Finish this place, and only this place, with the same brush as the
+forest around it: a shallow bowl of dark wet earth where the water stood, soft and plain, with a few quiet stones.
+The thin stream that comes down the waterfall runs across it as one narrow thread of water and disappears in a dark
+cleft on the right. No lake, no pool, no open water.
+
+Everything else stays exactly as it is, to the last pixel: the trees, the rocks, the waterfall, the mist, the
+colours. Calm brushwork, no added detail. No text, no frame.'''

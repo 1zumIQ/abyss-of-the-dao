@@ -2,20 +2,11 @@ import { DISTANCES, isPlace, LOCATIONS, type Point } from '@daoyuan/world-map/at
 import { LABEL } from './contract';
 import { atOnce, type Device, type Mesh, type Texture } from './device';
 import { createEased, EASE, type Eased } from './eased';
+import { heavier, type Lettering } from './lettering';
 import type { Frame, Sign, Signage } from './look';
 import { gridOf, QUAD } from './meshes';
 import { lengthOf } from './pipelines';
 import type { Draw } from './recorder';
-
-/** The names as the page has drawn them, all on one sheet: each with some room around it for its shadow, and those of places in heavier letters as well, for the chosen one. */
-export type Lettering = Readonly<{
-  sheet: ImageBitmap;
-  /** Pixels of the sheet to a CSS pixel. */
-  ratio: number;
-  /** The north-west corner of each, in pixels of the sheet, and the room around it, in CSS pixels. */
-  cells: ReadonlyMap<string, Readonly<{ x: number; y: number; room: number }>>;
-}>;
-export const heavier = (id: string) => `${id} heavier`;
 
 type Colour = readonly [red: number, green: number, blue: number];
 const colour = (red: number, green: number, blue: number): Colour => [red / 255, green / 255, blue / 255];
@@ -184,7 +175,7 @@ export function createSigns(device: Device, square: Mesh, still: boolean): Signs
       const area = below ? [width - wide, 0, wide, Math.min(high, SCRIM.high * ratio)] : [width - wide, 0, Math.min(wide, SCRIM.wide * ratio), high];
       draw({ pipeline: 'scrim', mesh: square, textures: {}, numbers: { area, amount, up: Number(below) } });
     }
-    const shown = clear(next?.close ? 0 : 1, now, WAYS.clears);
+    const shown = clear(next?.hideDistances ? 0 : 1, now, WAYS.clears);
     if (!told || shown <= 0) return;
     ruleRows.empty();
     for (const [start, end] of told.rows) ruleRows.add(...look.on(start), ...(typeof end === 'number' ? [end * look.scale, 0, 1] : [...look.on(end), 0]));

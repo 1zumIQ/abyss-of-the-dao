@@ -1,6 +1,6 @@
 import { isPlace, LOCATIONS, WANDERER, type Point } from '@daoyuan/world-map/atlas';
 import { clamp } from '../math';
-import type { Window } from './ground';
+import { outlineOf, type Outline, type Window } from './ground';
 import { PRECINCTS } from './precincts';
 
 export type Site = Readonly<{
@@ -58,7 +58,7 @@ export const SITES: Readonly<Record<string, Site>> = {
 
 /** Where each land's name stands on the painting, clear of its places. */
 export const LAND_NAMES: Readonly<Record<string, Point>> = {
-  zhongzhou: [0, 780], qingmu: [3900, -1500], nanli: [0, -3150], beiming: [0, 3800], ximo: [-2950, 640],
+  zhongzhou: [0, 780], qingmu: [3900, -1500], nanli: [0, -3990], beiming: [0, 3800], ximo: [-2950, 640],
   juntian: [740, 8980], qinghua: [4500, 8640], yanji: [740, 7290], taibai: [-2850, 8800], xuanming: [740, 10_420], yaochi: [1960, 12_180],
 };
 
@@ -69,21 +69,27 @@ export function wandererAt(seconds: number): Point {
   return [740 + reach * Math.cos(turn), -100 + reach * 0.88 * Math.sin(turn)];
 }
 
+/** How many pixels wide and high the picture of 天机阁 is. */
+export const WANDERER_SIZE = [1024, 896] as const;
 /** How wide 天机阁 is drawn, in CSS pixels, at so many of them per 亿里: wide enough to be found from afar. */
 export const wandererWidth = (scale: number) => clamp(560 * scale, 104, 900);
 /** The line around it, in shares of that width from where it is. */
-const WANDERING: readonly Point[] = [[-0.28, 0.09], [-0.17, 0.18], [-0.07, 0.24], [-0.01, 0.34], [0.07, 0.38], [0.15, 0.33], [0.22, 0.21], [0.27, 0.1], [0.25, 0], [0.13, -0.07], [0.04, -0.11], [-0.07, -0.07], [-0.24, 0]];
+const WANDERING = outlineOf([[-0.28, 0.09], [-0.17, 0.18], [-0.07, 0.24], [-0.01, 0.34], [0.07, 0.38], [0.15, 0.33], [0.22, 0.21], [0.27, 0.1], [0.25, 0], [0.13, -0.07], [0.04, -0.11], [-0.07, -0.07], [-0.24, 0]]);
 
 /** A piece of the ground: the closed line around it in units of its own, from where, and how many 亿里 one of them has. */
-type Precinct = Readonly<{ line: readonly Point[]; at: Point; unit: number }>;
+type Precinct = Outline & Readonly<{ at: Point; unit: number }>;
 
-/** All that can be pointed at in the picture. 天机阁 comes first, as it floats before the others. */
-export const PAINTED: readonly string[] = [WANDERER, ...Object.keys(PRECINCTS)];
+const FIXED: Readonly<Record<string, Precinct>> = Object.fromEntries(Object.entries(PRECINCTS).map(([id, line]) => [
+  id, { ...outlineOf(line), at: [0, 0], unit: 1 } as const,
+]));
+
+/** All that can be chosen in the picture. 天机阁 comes first, as it floats before the others. */
+export const PAINTED: readonly string[] = [WANDERER, ...Object.keys(FIXED)];
 
 /** What of the picture belongs to a place or an immortal domain, at a moment and at so many CSS pixels per 亿里. */
 export function precinctOf(id: string, seconds: number, scale: number): Precinct {
-  if (id === WANDERER) return { line: WANDERING, at: wandererAt(seconds), unit: wandererWidth(scale) / scale };
-  return { line: PRECINCTS[id], at: [0, 0], unit: 1 };
+  if (id === WANDERER) return { ...WANDERING, at: wandererAt(seconds), unit: wandererWidth(scale) / scale };
+  return FIXED[id];
 }
 
 /** How far inside a closed line a spot lies, or how far outside, as a negative number. */

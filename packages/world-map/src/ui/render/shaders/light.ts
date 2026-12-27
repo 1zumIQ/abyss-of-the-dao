@@ -9,8 +9,9 @@ export const LIGHT = `
  */
 fn lamps(c_: vec3f) -> vec3f {
   var c = c_;
-  // From the view of a whole place a lamp is a point or two, so there it swings farther to be felt at all.
-  let high = frame.level - log2(frame.ratio); let far = smoothstep(6.4, 4.6, high) * smoothstep(1.8, 3.8, high); let lamp = min(living.g * frame.alive * (1. + 2.2 * far), 1.);
+  // Let a small lamp flicker more, but ease off as even its neighbours run together.
+  let high = frame.level - log2(frame.ratio); let far = smoothstep(6.4, 4.6, high) * smoothstep(1.8, 3.8, high) * (frame.detail / frame.ratio);
+  let lamp = min(living.g * frame.alive * (1. + 2.2 * far), 1.);
   if (lamp <= .02) { return c; }
   stir(SUDDENLY);
   // Close neighbours differ; from afar, where lamps run together, whole quarters do.
@@ -92,9 +93,12 @@ fn glints(c: vec3f) -> vec3f {
   if (since > 1.3) { return c; }
   let luck = fract(sin((own + k * .37) * vec4f(127.1, 311.7, 74.7, 269.5)) * 43758.5453);
   let way = vec2f(cos(luck.x * 6.2832), sin(luck.x * 6.2832)); let p = (fract(ground / SQUARE) - .5) * SQUARE - (luck.yz - .5) * 12.;
-  let along = dot(p, way) - mix(-13., 13., since / 1.3); let aside = dot(p, vec2f(-way.y, way.x)); let thin = max(1.1, 1.6 * frame.ratio * frame.camera.z);
+  let along = dot(p, way) - mix(-13., 13., since / 1.3); let aside = dot(p, vec2f(-way.y, way.x));
+  // A glint narrower than a pixel lights only the fraction it covers.
+  const WIDTH = 1.1;
+  let thin = max(WIDTH, frame.camera.z);
   var glint = exp(-along * along / (thin * thin)) + .35 * exp(along / 3.) * step(along, 0.);
-  glint *= exp(-aside * aside / 22.) * smoothstep(0., .3, since) * smoothstep(1.3, .9, since);
+  glint *= min(1., WIDTH * frame.scale) * exp(-aside * aside / 22.) * smoothstep(0., .3, since) * smoothstep(1.3, .9, since);
   return 1. - (1. - c) * (1. - clamp(gleam(c) * glint * edge * smoothstep(.12, .6, dot(c, LUMA)) * 1.5, vec3f(0.), vec3f(1.)));
 }
 
@@ -113,7 +117,8 @@ fn flashes(c_: vec3f) -> vec3f {
 /** Coloured light spreads into the air around it. */
 fn spread(c_: vec3f) -> vec3f {
   var c = c_;
-  let near = textureSampleLevel(scene, clamped, at, 3.3).rgb * .45 + textureSampleLevel(scene, clamped, at, 4.6).rgb * .35 + textureSampleLevel(scene, clamped, at, 6.).rgb * .2;
+  let level = frame.level - frame.patternLevel;
+  let near = textureSampleLevel(scene, clamped, at, level + 3.3).rgb * .45 + textureSampleLevel(scene, clamped, at, level + 4.6).rgb * .35 + textureSampleLevel(scene, clamped, at, level + 6.).rgb * .2;
   let high = max(near.r, max(near.g, near.b)); let low = min(near.r, min(near.g, near.b));
   let glow = smoothstep(.22, .55, high - low) * smoothstep(.40, .85, high) * select(mix(.05, .36, there.g), .26, near.b > near.r);
   c = 1. - (1. - c) * (1. - near * glow);

@@ -11,7 +11,8 @@
     "vitest.config.ts",
     "src/environment.d.ts",
     "src/**/*.test.ts",
-    "src/**/*.test.tsx"
+    "src/**/*.test.tsx",
+    "testing"
   ],
   "exclude": []
 }

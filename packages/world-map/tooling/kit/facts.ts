@@ -1,0 +1,25 @@
+/** Tells the programs in Python what the map knows, out of its own code. `facts.py` reads it. */
+import { LANDS as REALMS } from '@daoyuan/world-map/atlas';
+import * as map from '@daoyuan/world-map/ui/tooling';
+
+console.log(JSON.stringify({
+  scroll: {
+    bounds: map.SCROLL, west: map.ORIGIN.west, north: map.ORIGIN.north, units: map.TILE_UNITS, pixels: map.TILE_PIXELS, overlap: map.TILE_OVERLAP, fades: map.TILE_FADES,
+    finest: map.FINEST_LEVEL, whole: map.WHOLE_LEVEL, wall: map.WALL,
+  },
+  places: Object.fromEntries(Object.entries(map.SITES).map(([id, { view }]) => [id, view])),
+  lands: Object.fromEntries(REALMS.flatMap(({ id, extent }) => (extent ? [[id, extent]] : []))),
+  wanderer: map.WANDERER_SIZE,
+  windows: map.MOTION, windowEdge: map.WINDOW_EDGE, mapPixels: map.MAP_PIXELS, outlinePixels: map.OUTLINE_PIXELS, shores: { sea: map.SEA_SHORE, window: map.WINDOW_SHORE },
+  films: map.FILMS, framesASecond: map.FRAMES_A_SECOND,
+  veins: { ...map.VEINS, passes: map.VEIN_PASSES, walls: map.VEIN_WALLS },
+  city: { ...map.CITY, sheet: map.CITY_SHEET, returns: [map.CITY_TIME.first, map.CITY_TIME.last] },
+  dragon: {
+    ...map.DRAGON, fires: Object.fromEntries(Object.entries(map.FIRES).map(([name, fire]) => [name, { ...fire, sheet: map.sheetOf(fire) }])), light: map.FIRE_LIGHT, reach: map.FIRE_REACH, glowWidth: map.GLOW_WIDTH, embers: map.EMBERS_SHEET, aside: map.ASIDE, upon: map.UPON,
+  },
+  kun: { ...map.KUN, sheet: map.KUN_SHEET, deep: map.KUN_DEEP, crossings: { 'kun-breach': map.BREACH, 'kun-dive': map.SOUND }, tilt: map.TILT, rise: map.RISE },
+  deer: {
+    ...map.WONDERS.deer, scenes: map.SCENES, swells: map.SWELLS, trembles: map.TREMBLES, windows: map.CHANGED_MOTION, eyes: map.EYES, times: map.TIMES,
+    filmed: map.FILMED, filmedScale: map.FILMED_SCALE, lands: map.LANDS, landsSize: map.LANDS_SIZE, standsOn: map.STANDS_ON, standingScale: map.STANDING_SCALE,
+  },
+}));

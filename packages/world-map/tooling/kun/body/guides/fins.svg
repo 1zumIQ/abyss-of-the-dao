@@ -1,0 +1,18 @@
+<!-- The outlines over which the `fins` were painted, drawn by hand: the pectoral fin, the flukes and the crest. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 1100" width="1700" height="1100">
+  <defs>
+    <linearGradient id="wing" x1=".05" y1=".3" x2="1" y2=".7"><stop stop-color="#132636"/><stop offset=".34" stop-color="#28455a"/><stop offset=".67" stop-color="#41647c"/><stop offset=".8" stop-color="#7391a3"/><stop offset="1" stop-color="#a5bfcb"/></linearGradient>
+    <linearGradient id="rim" x2=".17" y2="1"><stop stop-color="#b4c6c9"/><stop offset=".26" stop-color="#6789a1"/><stop offset=".64" stop-color="#375268"/><stop offset="1" stop-color="#192e3f"/></linearGradient>
+  </defs>
+  <path fill="url(#wing)" d="M69 184 Q65 124 128 108 C301 62 495 130 621 269 Q728 381 811 387 Q756 409 688 390 Q713 441 814 446 Q682 490 590 413 Q623 475 719 517 C552 510 450 397 370 404 Q438 439 495 512 Q379 432 284 418 Q117 393 69 243Z"/>
+  <path fill="url(#rim)" d="M1165 618 C1161 543 1170 477 1137 411 Q1107 349 1018 308 Q1074 311 1118 322 C998 286 1019 177 904 95 C1080 100 1205 176 1250 365 C1293 196 1471 230 1634 37 Q1623 158 1534 235 Q1569 220 1630 183 C1567 305 1457 299 1392 379 Q1432 366 1484 337 Q1430 406 1363 420 Q1309 444 1303 622Z"/>
+  <path fill="url(#rim)" d="M71 985 C286 918 316 758 695 741 Q555 808 544 914 Q665 748 1004 781 Q829 833 809 921 Q969 792 1278 874 Q1143 884 1086 978 Q1304 860 1591 963 C1448 947 1344 1011 1224 1033 Q694 1036 71 985Z"/>
+  <g fill="none" stroke="#afc8d1" stroke-linecap="round" stroke-width="5">
+    <path d="M84 142 C381 61 501 256 760 378 M86 175 Q275 95 516 297 Q662 429 761 452 M115 222 Q247 172 413 312 Q507 416 645 485 M98 215 Q141 332 334 390 M122 256 L260 366"/>
+    <path d="M1201 574 C1256 308 1039 223 982 131 M1241 593 Q1333 303 1567 169 M1275 589 Q1325 357 1510 276 M1295 605 Q1287 486 1401 395 M1223 535 Q1164 366 1054 333"/>
+    <path d="M116 986 Q368 898 609 773 M335 972 Q463 908 551 819 M523 939 Q719 810 896 805 M791 958 Q957 866 1121 892 M1036 986 Q1241 951 1455 949"/>
+  </g>
+  <g fill="none" stroke="#caae7f" stroke-linecap="round" stroke-width="3">
+    <path d="M83 237 Q288 285 385 344 T641 464 M134 130 Q315 129 430 211 T643 342 M1182 594 Q1261 367 1021 174 M1263 574 Q1279 377 1526 247 M171 1000 Q344 948 518 814 M563 958 Q671 888 777 859"/>
+  </g>
+</svg>

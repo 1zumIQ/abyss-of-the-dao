@@ -10,8 +10,9 @@ vi.mock('./webgl/device', () => ({ openWebgl: () => { opened('webgl'); } }));
 
 describe('openGraphics', () => {
   const life = { current: createLifetime(liveRunner) };
-  const open = (gpu?: unknown) => {
+  const open = (gpu?: unknown, takesFilms = true) => {
     vi.stubGlobal('navigator', gpu ? { gpu } : {});
+    vi.stubGlobal('GPUDevice', takesFilms ? class { importExternalTexture() {} } : class {});
     openGraphics({} as HTMLCanvasElement, life.current, () => {});
   };
 
@@ -34,10 +35,17 @@ describe('openGraphics', () => {
     ['the browser has no WebGPU', undefined],
     ['there is no card for it', { requestAdapter: () => Promise.resolve(null) }],
     ['the processor would stand in for a card', { requestAdapter: () => Promise.resolve({ info: { isFallbackAdapter: true }, requestDevice: () => Promise.resolve({}) }) }],
-    ['the card is refused', { requestAdapter: () => Promise.resolve({ requestDevice: () => Promise.reject(new Error('refused')) }) }],
+    ['the card is refused', { requestAdapter: () => Promise.resolve({ features: new Set(), requestDevice: () => Promise.reject(new Error('refused')) }) }],
   ])('opens WebGL where %s', async (_, gpu) => {
     open(gpu);
     await vi.waitFor(() => { expect(opened).toHaveBeenCalledWith('webgl'); });
     expect(opened).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens WebGL, and asks for no card, where a film cannot be brought into WebGPU', async () => {
+    const requestAdapter = vi.fn();
+    open({ requestAdapter }, false);
+    await vi.waitFor(() => { expect(opened).toHaveBeenCalledWith('webgl'); });
+    expect(requestAdapter).not.toHaveBeenCalled();
   });
 });

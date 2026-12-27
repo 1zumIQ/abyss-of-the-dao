@@ -1,5 +1,9 @@
 import { FRAME, PIPELINES, type Pipeline, type Sizes } from '../pipelines';
+import { BLOCKS, CITY, GRAINS, MASONRY, SAND, STREET, TRAVELLERS } from './city';
 import { BAND, OUTLINE, PAINT, PIECE, RING, STILL } from './cutouts';
+import { BODY, FLOCK, GAZE, LID, RENEWED, SEED, SEEDS, STANDING } from './deer';
+import { BLAZE, EMBERS, FLAME, FLAMES, LIT } from './dragon';
+import { DROPLETS, FLECKS, KUN, RUNOFF, SHEEN, SKIN, TIDE, WATER } from './kun';
 import { AIR, BOLT, CORE, CURTAIN, DIAL, FIRE, FURNACE, GLARE, HALO, METEOR, PANEL, PATCHES, RIBBON, SOUL, STAR, STARS, SWORD, TRAIL, VEIN } from './living';
 import { BIRD, BIRDS, SHEET, SHEETS, SPARK, SPARKS } from './motes';
 import { MISTS, SCENE, WHOLE } from './scene';
@@ -7,10 +11,11 @@ import { DIAMOND, DIAMONDS, LETTERED, NAMES, RULED, RULES, SCRIM } from './signs
 import { SPOTLIGHT } from './spotlight';
 import { AREA, bareOf, BEACON, GLOW, PICTURE, RECTANGLE, THROUGH, TILE, UNCOVERED, WINDOW } from './tiles';
 import { VEIL } from './veil';
+import { VEINS } from './veins';
 
 /** What the vertex and the fragment shader of every pipeline add to what all of them read. */
 const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: string]>> = {
-  tile: [THROUGH, TILE], window: [UNCOVERED, WINDOW], outline: [THROUGH, PICTURE], wanderer: [RECTANGLE, PICTURE], spotlight: [RECTANGLE, SPOTLIGHT],
+  tile: [THROUGH, TILE], window: [UNCOVERED, WINDOW], outline: [THROUGH, PICTURE], inset: [RECTANGLE, PICTURE], spotlight: [RECTANGLE, SPOTLIGHT],
   bareGround: [AREA, bareOf('ground')], bareMaps: [AREA, bareOf('maps')], bareFronts: [AREA, bareOf('fronts')],
   piece: [PIECE, PAINT], pieceMaps: [PIECE, STILL], pieceOutline: [PIECE, OUTLINE], wheel: [RING, BAND],
   haze: [WHOLE, MISTS], scene: [WHOLE, SCENE], beacon: [BEACON, GLOW],
@@ -21,6 +26,11 @@ const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: stri
   dial: [PANEL, DIAL], meteor: [PANEL, METEOR], glare: [PANEL, GLARE],
   trail: [RIBBON, TRAIL], vein: [RIBBON, VEIN], air: [RIBBON, AIR], halo: [RIBBON, HALO], sword: [RIBBON, SWORD], furnace: [RIBBON, FURNACE], fire: [CURTAIN, FIRE],
   star: [STARS, STAR], bolt: [BOLT, CORE], spark: [SPARKS, SPARK], sheet: [SHEETS, SHEET], bird: [BIRDS, BIRD],
+  veins: [RECTANGLE, VEINS],
+  city: [RECTANGLE, CITY], masonry: [BLOCKS, MASONRY], sand: [GRAINS, SAND], street: [TRAVELLERS, STREET],
+  lit: [RECTANGLE, LIT], blaze: [RECTANGLE, BLAZE], embers: [RECTANGLE, EMBERS], flames: [FLAMES, FLAME],
+  water: [RECTANGLE, WATER], kun: [KUN, SKIN], tide: [RECTANGLE, TIDE], runoff: [RUNOFF, SHEEN], flecks: [FLECKS, DROPLETS],
+  renewed: [THROUGH, RENEWED], body: [RECTANGLE, BODY], standing: [RECTANGLE, STANDING], gaze: [LID, GAZE], flock: [FLOCK, BIRD], pollen: [SEEDS, SEED],
 };
 
 const structOf = (name: string, sizes: Sizes) => `struct ${name} {\n${Object.entries(sizes).map(([number, size]) => (

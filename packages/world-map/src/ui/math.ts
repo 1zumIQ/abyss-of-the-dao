@@ -6,6 +6,8 @@ export const TURN = Math.PI * 2;
 /** The nearest number between two others, or the lower of them where they leave no room. */
 export const clamp = (value: number, low = 0, high = 1) => Math.max(low, Math.min(high, value));
 export const smooth = (value: number) => { const t = clamp(value); return t * t * (3 - 2 * t); };
+/** What lies such a share of the way from one number to another. */
+export const mix = (from: number, to: number, share: number) => from + (to - from) * share;
 
 export type Ease = (share: number) => number;
 /** The easing that a stylesheet calls `cubic-bezier`. */
@@ -41,5 +43,5 @@ export const chanceAt = ([east, north]: Point, ...keys: readonly number[]) => ch
 export function wander(beats: number, key: number): number {
   const beat = Math.floor(beats);
   const [from, to] = [chance(key, beat), chance(key, beat + 1)];
-  return from + (to - from) * smooth(beats - beat);
+  return mix(from, to, smooth(beats - beat));
 }

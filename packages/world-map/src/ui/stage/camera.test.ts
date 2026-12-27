@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Extent } from '@daoyuan/world-map/atlas';
-import { SCROLL } from '../art/index';
+import { SCROLL } from '../art/scroll';
+import type { View } from '../render/look';
 import { createCamera, flightPath, HEAVEN, levelAt, REALM_BORDER, WORLD } from './camera';
 
 const CAPITAL: Extent = [-140, -380, 120, -120];
 
 function at(width: number, height: number, ratio = 2) {
-  const camera = createCamera(ratio);
+  const camera = createCamera(ratio, () => 'untouched');
   camera.resize({ width, height });
   return camera;
 }
@@ -54,13 +55,40 @@ describe('createCamera', () => {
   });
 
   it('enlarges a painted place further than the wilds', () => {
-    expect(levelAt(0, -283)).toBe(7);
-    expect(levelAt(-600, -3300)).toBe(4);
+    expect(levelAt('untouched', 0, -283)).toBe(7);
+    expect(levelAt('untouched', 1200, -4200)).toBe(4);
     const [place, wilds] = [at(1000, 800), at(1000, 800)];
     place.flyTo(CAPITAL, 0);
-    wilds.flyTo([-900, -3600, -300, -3000], 0);
+    wilds.flyTo([900, -4500, 1500, -3900], 0);
     for (const camera of [place, wilds]) camera.zoom(1000, 500, 400, false);
     expect(place.view.scale).toBeGreaterThan(wilds.view.scale * 4);
+  });
+
+  it('comes as close to the changed land as that is painted', () => {
+    /** Around the back of the deer that sleeps there. */
+    const back: Extent = [4900, 1700, 6300, 2700];
+    const [before, after] = (['untouched', 'changed'] as const).map((land) => {
+      const camera = createCamera(2, () => land);
+      camera.resize({ width: 1000, height: 800 });
+      camera.flyTo(back, 0);
+      camera.zoom(1000, 500, 400, false);
+      return camera.view.scale;
+    });
+    expect(after).toBeGreaterThan(before * 3);
+  });
+
+  it('shows any stretch of the way from a view to some ground, which begins at that very view', () => {
+    const [camera, there] = [at(1000, 800), at(1000, 800)];
+    camera.flyTo(WORLD, 0);
+    there.flyTo(CAPITAL, 0);
+    const from = camera.view;
+    camera.frame(from, CAPITAL, 1);
+    expect(camera.view.scale).toBeCloseTo(there.view.scale, 6);
+    camera.frame(from, CAPITAL, 0.5);
+    expect(camera.view.scale).toBeGreaterThan(from.scale);
+    expect(camera.view.scale).toBeLessThan(there.view.scale);
+    camera.frame(from, CAPITAL, 0);
+    expect(camera.view).toBe(from);
   });
 
   it('flies, then rests where it was sent', () => {
@@ -97,7 +125,7 @@ describe('createCamera', () => {
     const [BESIDE_TOOLS, BESIDE_TALE] = [{ left: 0, right: 48, bottom: 0 }, { left: 648, right: 84, bottom: 0 }];
     const part = (share: number) => ({ width: MINI.width + (FULL.width - MINI.width) * share, height: MINI.height + (FULL.height - MINI.height) * share });
     const mini = () => {
-      const camera = createCamera(2);
+      const camera = createCamera(2, () => 'untouched');
       camera.resize(MINI, BESIDE_TOOLS);
       return camera;
     };
@@ -154,7 +182,7 @@ describe('createCamera', () => {
       const HELD = { ...BESIDE_TOOLS, closest: 1.28 };
       const [FREE, SHARE] = [{ left: 0, right: 0, bottom: 0 }, FULL.height / MINI.height];
       const held = () => {
-        const camera = createCamera(2);
+        const camera = createCamera(2, () => 'untouched');
         camera.resize(MINI, HELD);
         return camera;
       };
@@ -212,7 +240,7 @@ describe('createCamera', () => {
 
     describe.each([['grows', MINI, FULL], ['shrinks', FULL, MINI]])('when it %s', (_, from, to) => {
       const halfway = () => {
-        const camera = createCamera(2);
+        const camera = createCamera(2, () => 'untouched');
         camera.resize(from);
         camera.flyTo(CAPITAL, 0);
         camera.zoom(2, undefined, undefined, false);
@@ -241,6 +269,31 @@ describe('createCamera', () => {
         expect(camera.at(spot)[0]).toBeCloseTo(x, 6);
         expect(camera.at(spot)[1]).toBeCloseTo(y, 6);
       });
+    });
+
+    it.each<[string, (camera: ReturnType<typeof mini>, home: () => View) => void]>([
+      ['is sent elsewhere', (camera) => { camera.flyTo(HEAVEN); }], ['comes back from a wonder', (camera, home) => { camera.flyBack(home); }],
+    ])('sets out from what the stage shows halfway when it %s', (_, sends) => {
+      const camera = mini();
+      const { home } = camera.lend();
+      // Its breadth fills the small stage, and not what the inscription leaves of the large one.
+      const shot: Extent = [-400, -400, 400, -100];
+      camera.frame(home(), shot, 1);
+      camera.resize(FULL, BESIDE_TALE, MINI);
+      camera.frame(home(), shot, 1);
+      camera.grow(0.5);
+      const [before, size] = [camera.view, camera.size];
+      const staysSo = () => {
+        expect(camera.size).toEqual(size);
+        expect(camera.view.scale / before.scale).toBeCloseTo(1, 6);
+        expect((camera.view.east - before.east) * before.scale).toBeCloseTo(0, 6);
+        expect((camera.view.north - before.north) * before.scale).toBeCloseTo(0, 6);
+      };
+      sends(camera, home);
+      staysSo();
+      camera.step(0, 0.016);
+      camera.grow(0.5);
+      staysSo();
     });
 
     it('takes a last sliver of the way as any other', () => {

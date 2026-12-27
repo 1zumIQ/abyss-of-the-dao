@@ -1,4 +1,4 @@
-import { ORIGIN, scaleOf, SCROLL, TILE_UNITS } from '../../art/index';
+import { ORIGIN, scaleOf, SCROLL, TILE_UNITS } from '../../art/scroll';
 import { TARGETS } from '../pipelines';
 
 /** The maps of a window, in the order in which its picture holds them one under the other and in which shaders write them. */
@@ -8,12 +8,14 @@ export const inMaps = (at: string, map: number) => `vec2f(${at}.x, (${at}.y + ${
 
 /** Numbers of the map, written as the shaders want them. */
 export const float = (value: number) => (Number.isInteger(value) ? `${value}.` : String(value));
-const vector = (...values: readonly number[]) => `vec${values.length}f(${values.map(float).join(', ')})`;
+export const vector = (...values: readonly number[]) => `vec${values.length}f(${values.map(float).join(', ')})`;
 /** Declares a table of numbers as constants with the names it has, in capitals. */
 export const constants = (table: Readonly<Record<string, number>>) => Object.entries(table).map(([name, value]) => `const ${name.toUpperCase()} = ${float(value)};`).join(' ');
 
 /** How much each colour counts for how bright paint looks. */
 export const LUMA = 'const LUMA = vec3f(.299, .587, .114);';
+/** How much of its light a spot of the picture keeps, which gets darker towards its edges. */
+export const EDGES = 'fn edged(spot: vec2f) -> f32 { let v = spot - .5; return 1. - .30 * dot(v, v); }';
 /** Where things lie on the ground, in 亿里. */
 export const GEOGRAPHY = `
 const SCROLL = ${vector(...SCROLL)};

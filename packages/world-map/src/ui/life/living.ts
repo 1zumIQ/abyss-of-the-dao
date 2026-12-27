@@ -203,7 +203,7 @@ export type Motes = Readonly<{
   /** A petal's root, a leaf's veins, a slip's ink or an ember that cools. */
   second?: Hue;
   count: number;
-  /** Width of the largest in CSS pixels. */
+  /** Width of the largest in CSS pixels close up, or at any zoom for foreground weather. */
   size: number;
   speed: readonly [x: number, y: number];
   sway?: number;
@@ -394,13 +394,16 @@ export function gaugeOf(layer: Living): number {
   }
 }
 
+type Circle = Readonly<{ at: Point; radius: number }>;
+/** A circle that holds some spots. */
+export function circle(points: readonly Point[]): Circle {
+  const [west, south, east, north] = under(points);
+  const at: Point = [(west + east) / 2, (south + north) / 2];
+  return { at, radius: Math.max(...points.map(([x, y]) => Math.hypot(x - at[0], y - at[1]))) };
+}
+
 /** A circle that holds all a layer draws. */
-export function reachOf(layer: Living): Readonly<{ at: Point; radius: number }> {
-  const circle = (points: readonly Point[]) => {
-    const [west, south, east, north] = under(points);
-    const at: Point = [(west + east) / 2, (south + north) / 2];
-    return { at, radius: Math.max(...points.map(([x, y]) => Math.hypot(x - at[0], y - at[1]))) };
-  };
+export function reachOf(layer: Living): Circle {
   switch (layer.kind) {
     // A little more than its line, for the light around it.
     case 'halo': return { at: layer.at, radius: layer.radius * 1.3 };

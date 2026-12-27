@@ -1,0 +1,45 @@
+# The spots of the painting that are repaired with `mend.py`, by their names. A repair that is done can go, for the
+# painting holds it. All spots are in map units, eastwards and northwards.
+#
+#   at      the middle of the window
+#   side    how wide it is: 75 to 200
+#   mask    closed lines around what is painted anew
+#   say     what is in there, in 50 to 200 words
+#
+# and only where it is needed:
+#
+#   empty   closed lines within the mask. Then nothing but these is wiped, and the rest is only painted clearer
+#   lay     closed lines within which new paint may be laid, if that is not the mask
+#   band    so far within them the seam may wander, if not 3
+
+[painter]
+# What it is told of a thing that is wrong and painted anew.
+hole = """
+The first picture is a finished painting with a hole in it: the soft, blurred, empty area. Paint this very picture once
+more with the hole filled. Everything outside the hole is finished and stays exactly as it is: same place, same size,
+same colours, same brushwork.
+
+The second picture shows the same view before the hole was cut. It tells you what belongs in the hole: keep its design,
+materials, colours, light and fineness, and the place and size of everything in it.
+"""
+# What it is told of a thing that is right, but soft or cut off.
+soft = """
+The first picture is a finished painting in which one part is still unfinished: there the paint is soft and out of
+focus, and things break off, are cut in half or do not meet. Paint this very picture once more with that part finished,
+as crisp and finely drawn as the best paint right next to it. Keep what the soft paint shows: the same things in the
+same places, at the same size, in the same colours and light. Where a patch is quite empty and blurred, join its two
+sides, so that everything runs through it without a jump, a gap or a doubled line. Everything else is finished and stays
+exactly as it is: same place, same size, same colours, same brushwork.
+
+The second picture shows the same view before those patches were emptied, with the faults in it.
+"""
+world = """
+The world is an ancient-Chinese fantasy world, a richly detailed digital painting seen obliquely from above in parallel
+projection, without any perspective: every wall, post, column, pier, tower axis, mast and spire is exactly vertical in
+the picture, every storey, eave, deck, terrace and railing is level and balanced about its axis, and round platforms are
+flat ellipses.
+
+Paint one coherent, finished piece: crisp, clean, fine drawing, with no soft patches, no repeated or smeared texture, no
+gaps, and no edge where the hole was. At the border every roof, wall, railing, road, bridge, river, ridge, line of light
+and band of mist runs on without a jump. No text, no frame, no people, nothing that the pictures do not show.
+"""

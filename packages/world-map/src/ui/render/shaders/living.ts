@@ -120,7 +120,7 @@ fn look() -> vec4f {
 fn look() -> vec4f {
   let r = length(at); let t = frame.time * its.speed; let turn = atan2(at.y, at.x);
   let o = at / max(r, .001);
-  let across = its.area.z / length(vec2f(o.x, o.y * its.area.z / its.area.w)); let w = clamp(its.area.z * .0022, .9, 3.2 * frame.ratio);
+  let across = its.area.z / length(vec2f(o.x, o.y * its.area.z / its.area.w)); let w = clamp(its.area.z * .0022, .9 * frame.detail / frame.ratio, 3.2 * frame.ratio);
   // The water carries them unevenly, and only here and there does a crest catch the light.
   let water = textureSample(grainMap, tiled, at * vec2f(.9, .55) + vec2f(t * .011, -t * .008) + its.seed); let small = textureSample(grainMap, tiled, at * vec2f(3.4, 2.1) + vec2f(-t * .023, t * .017));
   let s = r * 13. - t * 1.2 + r * (.24 * sin(turn * 3. + t * .3 + r * 9.) + .15 * sin(turn * 7. - t * .43 - r * 14.)) + (water.r - .5) * 1.1 * smoothstep(.05, .5, r) + (small.b - .5) * .20; let ring = floor(s);
@@ -129,7 +129,7 @@ fn look() -> vec4f {
   let light = shine(its.hue * (smoothstep(w + .7, w * .2, abs(d)) * broken + (.10 + .16 * broken) * exp(-d * d / (w * w * 14.))) * fade * 1.7 * its.strength * (.8 + .4 * o.y));
   // Each crest throws a soft shadow into the trough behind it.
   let shade = exp(-(d + w * 3.6) * (d + w * 3.6) / (w * w * 10.)) * .42 * fade * min(its.strength, 1.);
-  return light + vec4f(its.second, 1.) * shade * (1. - light.a);
+  return (light + vec4f(its.second, 1.) * shade * (1. - light.a)) * min(1., w / .9);
 }`),
   /** Paint of one colour that breathes in its own light, unevenly and never as a whole. */
   glow: panel(`
@@ -308,7 +308,7 @@ fn look() -> vec4f {
     let cell = vec2f(fract(u) * 2. - 1., past / (past + left) * 2. - 1.);
     let d = rune(cell, floor(u));
     // What stands on the platform is darker than it, and hides them.
-    written = smoothstep(.85 * frame.ratio, .2 * frame.ratio, d / max(fwidth(d), .01)) * smoothstep(2.5, 6., high) * smoothstep(.96, .84, abs(cell.y)) * smoothstep(.20, .36, dot(paint(vec2f(0.), 1.), LUMA)) * (1. - hidden(p));
+    written = smoothstep(.85 * frame.detail, .2 * frame.detail, d / max(fwidth(d), .01)) * smoothstep(2.5, 6., high) * smoothstep(.96, .84, abs(cell.y)) * smoothstep(.20, .36, dot(paint(vec2f(0.), 1.), LUMA)) * (1. - hidden(p));
   }
   // A ring of light runs outward over the drawing, and once it is there the rim answers.
   let out_ = length(at); let front = its.surge.x / 1.3; let behind = front - out_;
@@ -362,7 +362,7 @@ fn look() -> vec4f {
   for (var i = -1.; i < 2.; i += 1.) {
     // Each light keeps its own brightness and its own place in the row all the way.
     let k = floor(u) + i; let id = wrapped(k, its.row); let behind = (k + .5 + .8 * (chance(id, 1.) - .5) - u) * room; let bright = .30 + .70 * chance(id, 2.);
-    let fade = exp(-max(behind, 0.) / its.tail * 2.6); let away = length(vec2f(behind * frame.scale, v.x)) / (its.width * 1.8 + 1.8 * frame.ratio);
+    let fade = exp(-max(behind, 0.) / its.tail * 2.6); let away = length(vec2f(behind * frame.scale, v.x)) / (its.width * 1.8 + 1.8 * frame.detail);
     run += bright * fade * stroke(length(vec2f(min(behind, 0.) * frame.scale, v.x)), its.width * (.6 + 1.5 * fade * fade));
     head += bright * (exp(-away * away) * 1.7 + .30 * exp(-away * .8));
   }
@@ -378,12 +378,12 @@ export const SWORD = ribbon(`${OPEN}
 fn look() -> vec4f {
   let back = v.y; let d = abs(v.x); let close = smoothstep(70., 150., its.blade / frame.ratio); let tip = clamp(back / .22, 0., 1.);
   let needle = pow(max(1. - back, 0.), .6); let steel = select(.42 * step(back, .97), 1. - .25 * back, back < .82);
-  let broad = max(its.blade * .016, .95 * frame.ratio) * tip * (2. - tip) * mix(needle, steel, close);
+  let broad = max(its.blade * .016, .95 * frame.detail) * tip * (2. - tip) * mix(needle, steel, close);
   // Close up the steel is bright along its ridge, and one side of it lies in shade.
   let body = smoothstep(broad + .5, broad - .5, d) * step(.004, broad) * mix(1., (.62 + .38 * smoothstep(-.8, .8, v.x)) * (1. - .3 * d / max(broad, .1)), close);
   let hilt = (back - .82 + d / its.blade * .5) * 110.; let guard = close * exp(-hilt * hilt) * smoothstep(its.blade * .040 + .7, its.blade * .040 - .7, d) * .55;
-  let past = max(d - broad, 0.) / (broad * .5 + 1.5 * frame.ratio); let rim = exp(-past * past) * smoothstep(-.03, .12, back) * smoothstep(1.15, .7, back);
-  let hair = smoothstep(1.2 * frame.ratio, 0., d) * smoothstep(.6, 1., back) * exp(-(back - .8) * .75) * smoothstep(${STREAK}., ${STREAK - 2}., back);
+  let past = max(d - broad, 0.) / (broad * .5 + 1.5 * frame.detail); let rim = exp(-past * past) * smoothstep(-.03, .12, back) * smoothstep(1.15, .7, back);
+  let hair = smoothstep(1.2 * frame.detail, 0., d) * smoothstep(.6, 1., back) * exp(-(back - .8) * .75) * smoothstep(${STREAK}., ${STREAK - 2}., back);
   // The mist it passes takes up its light, before it as well as behind.
   let halo = exp(-d * d / (its.blade * its.blade * .030)) * smoothstep(-.45, .35, back) * exp(-max(back - .5, 0.) * .9);
   let light = mix(its.hue, vec3f(1.), .92) * (body + guard) * 3. + its.hue * rim * 1.7 + mix(its.hue, vec3f(1.), .3) * hair * 1.7 + its.hue * halo * dot(paint(vec2f(0.), 2.), LUMA) * mix(.62, .42, close);
@@ -414,7 +414,7 @@ fn look() -> vec4f {
     let at_ = turned(select(vec2f(-.17, -.24), vec2f(-.36, -.07), i == 0) * vec2f(front, 1.), tilt); let d = vec2f(v.y - .5 + dot(at_, its.way), v.x / its.blade - dot(at_, aside));
     let far = max(d.x, 0.); let flank = d.y / (.05 + .035 * far); let lick = .7 + .6 * textureSample(grainMap, tiled, vec2f(far * .35 - frame.time * 1.3, f32(i) * .4 + .1)).r;
     fire += exp(-dot(d, d) * 300.) * 2. + step(0., d.x) * exp(-flank * flank - far * 1.3 * lick);
-    for (var side = -1.; side < 2.; side += 2.) { threads += smoothstep(1.2 * frame.ratio, 0., abs(d.y - side * (.012 + .020 * far)) * its.blade) * smoothstep(0., .1, far) * exp(-far * .62 * lick); }
+    for (var side = -1.; side < 2.; side += 2.) { threads += smoothstep(1.2 * frame.detail, 0., abs(d.y - side * (.012 + .020 * far)) * its.blade) * smoothstep(0., .1, far) * exp(-far * .62 * lick); }
   }
   let glow = q + its.way * .55;
   let halo = exp(-dot(glow, glow) * 2.2) * smoothstep(.78, .35, abs(v.x) / its.blade) * (.10 + dot(paint(vec2f(0.), 2.), LUMA));
@@ -480,6 +480,9 @@ fn look() -> vec4f {
   return laid(was, lit(was * mix(vec3f(1.), its.second, .7 * air * white), its.second * (.12 + around + light * own(soft) * step(.5, its.halo.y)) * air * 1.7 * (1. - white)));
 }`);
 
+/** The light of fire, from a red ember to its yellow heart. */
+const EMBER = 'fn ember(heat: f32) -> vec3f { return vec3f(1., .16 + .60 * heat, .02 + .26 * heat * heat); }';
+
 /** A band that stands upright on a skyline, however steep that is. */
 export const CURTAIN = band('its.reach');
 
@@ -488,8 +491,7 @@ export const CURTAIN = band('its.reach');
  * light of three sizes run up through them. Where no fire is painted nothing burns, and nothing is drawn up from below the skyline.
  */
 export const FIRE = ribbon(`
-/** The light of fire, from a red ember to its yellow heart. */
-fn ember(heat: f32) -> vec3f { return vec3f(1., .16 + .60 * heat, .02 + .26 * heat * heat); }
+${EMBER}
 fn look() -> vec4f {
   let h = v.x / its.reach * .5 + .5; let over = h * 2. * its.reach / frame.scale; let t = frame.time + its.seed;
   let p = vec2f(v.y, over + v.w); let sweep = vec2f(.60, .80);
@@ -535,11 +537,11 @@ fn shown(star: vec4f, corner: vec2f, bright: f32, broad: f32) -> Between {
   if (its.chase.y > 0.) {
     // The round quickens and slows a little.
     let since = wrapped((frame.time + .8 * sin(frame.time * .31) + .5 * sin(frame.time * .173 + 2.)) / its.chase.x - star.w, its.chase.y) * its.chase.x;
-    return shown(star, corner, smoothstep(0., .18, since) * exp(-since * 1.1), clamp(star.z * frame.scale, 7. * frame.ratio, 120. * frame.ratio));
+    return shown(star, corner, smoothstep(0., .18, since) * exp(-since * 1.1), min(star.z * frame.scale, 120. * frame.ratio));
   }
   // Its pace wanders, or it would blink like a signal.
   let beat = sin(frame.time * (.5 + star.w * 1.7) + star.w * 91. + 1.7 * sin(frame.time * (.17 + .21 * star.w) + star.w * 31.) + .9 * sin(frame.time * .113 + star.w * 63.)) * .5 + .5; let flash = pow(sin(frame.time * (.11 + .13 * star.w) + star.w * 47.) * .5 + .5, 24.);
-  return shown(star, corner, .35 + .4 * beat + .9 * flash, clamp(star.z * frame.scale, 5. * frame.ratio, 60. * frame.ratio) * (.85 + .5 * flash));
+  return shown(star, corner, .35 + .4 * beat + .9 * flash, clamp(star.z * frame.scale, 5. * frame.detail, 60. * frame.ratio) * (.85 + .5 * flash));
 }`;
 
 export const STAR = `${HEAD}
@@ -556,7 +558,7 @@ export const STAR = `${HEAD}
   let r = length(q); let px = broad * .5;
   // Two thin spikes, as a bright star draws in the eye.
   let spikes = exp(-q.y * q.y * px * px / .9 - q.x * 3.2) + exp(-q.x * q.x * px * px / .9 - q.y * 3.2);
-  let light = exp(-r * r * 60.) * 2.4 + exp(-r * 6.) * .55 + spikes * .8 * smoothstep(3., 9., px) * bright;
+  let light = exp(-r * r * 60.) * 2.4 * min(1., px * px * .25) + exp(-r * 6.) * .55 + spikes * .8 * smoothstep(3., 9., px) * bright;
   return shine(mix(its.hue, vec3f(1.), exp(-r * 8.) * .8) * light * bright * its.strength * 2. * smoothstep(1., .5, r)) * its.amount;
 }`;
 
@@ -565,13 +567,13 @@ export const BOLT = `
 struct Between { @builtin(position) position: vec4f, @location(0) v: vec3f }
 /** \`spine\` is where it lies from the storm's middle and the way across it, \`lane\` its side, how much of the bolt has struck before here, and its width beside the main channel. */
 @vertex fn vertex(@location(0) spine: vec4f, @location(1) lane: vec3f) -> Between {
-  let w = its.width * lane.z * mix(1., .35, lane.y); let side = lane.x * (w * 1.6 + 1.5 * frame.ratio);
+  let w = its.width * lane.z * mix(1., .35, lane.y); let side = lane.x * (w * 1.6 + 1.5 * frame.detail);
   return Between(clip(its.origin + spine.xy * frame.scale + spine.zw * side), vec3f(side, lane.y, w));
 }`;
 
 export const CORE = `${HEAD}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
-  let v = in.v; let d = abs(v.x); var light = smoothstep(v.z * .5 + .8, v.z * .5 - .5, d) * min(1., v.z) + .5 * exp(-d * d / (v.z * v.z + frame.ratio));
+  let v = in.v; let d = abs(v.x); var light = smoothstep(v.z * .5 + .8, v.z * .5 - .5, d) * min(1., v.z) + .5 * exp(-d * d / (v.z * v.z + frame.detail * frame.detail / frame.ratio));
   // It comes out of the cloud, and feels its way down before it burns whole.
   light *= smoothstep(-.02, .05, v.y) * smoothstep(its.struck, its.struck - .06, v.y) * (1. - .45 * v.y);
   return shine(mix(its.hue, vec3f(1.), .72) * light * 2.6 * its.strength) * its.amount;
@@ -584,13 +586,13 @@ fn look() -> vec4f {
   var light = 0.;
   for (var i = 0; i < ${JOINTS - 1}; i++) {
     let q = p - its.joints[i].xy; let run = its.joints[i + 1].xy - its.joints[i].xy;
-    let whole = max(length(run), .01); let s = dot(q, run) / whole; let d = sqrt(max(dot(q, q) - s * s, 0.) + 70. * frame.ratio * frame.ratio);
+    let whole = max(length(run), .01); let s = dot(q, run) / whole; let d = sqrt(max(dot(q, q) - s * s, 0.) + 70. * frame.detail * frame.detail);
     light += (atan2(whole - s, d) + atan2(s, d)) / d;
   }
-  let mist = textureSample(grainMap, tiled, p / (520. * frame.ratio) + its.seed).r * .6 + textureSample(grainMap, tiled, p / (190. * frame.ratio) - its.seed).g * .4;
+  let mist = textureSample(grainMap, tiled, p / (520. * frame.detail) + its.seed).r * .6 + textureSample(grainMap, tiled, p / (190. * frame.detail) - its.seed).g * .4;
   // The cloud it leaves is lit from within.
   let cloud = (p - its.joints[0].xy) / (its.area.z * .45);
-  light = (light * 3.4 * frame.ratio + 2.2 * its.cloudy * smoothstep(.36, .74, mist) * exp(-dot(cloud, cloud) * 1.6)) * (.35 + 1.1 * mist) * smoothstep(1., .35, length(at));
+  light = (light * 3.4 * frame.detail + 2.2 * its.cloudy * smoothstep(.36, .74, mist) * exp(-dot(cloud, cloud) * 1.6)) * (.35 + 1.1 * mist) * smoothstep(1., .35, length(at));
   // What is bright already takes less of it, so white threads stay threads.
   light *= 1. - .68 * smoothstep(.30, .85, dot(paint(vec2f(0.), 1.), LUMA));
   return shine((its.hue * light + light * light * .12) * its.strength);
