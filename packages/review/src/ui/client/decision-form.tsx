@@ -238,7 +238,7 @@ export function ReviewDecisionForm({
           <div
             aria-label={translateCopy("reviewdecisionform.reviewDecision")}
             aria-orientation="horizontal"
-            className="c-segmented c-segmented--fill"
+            className="c-segmented c-segmented--fill c-segmented--wrap-labels"
             role="tablist"
           >
             {decisionTabs.map((tab, index) => (

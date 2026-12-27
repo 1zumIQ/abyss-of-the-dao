@@ -559,10 +559,11 @@ export function ConfigurationItemDetail({
         </div>
       ) : null}
       {sheet ? (
-        <div aria-label={title} className={styles.sheetTabs} role="tablist">
+        <div aria-label={title} className="c-segmented c-segmented--fill" role="tablist">
           {(['relations', 'entries'] as const).map((candidate) => (
             <button
               aria-selected={sheetTab === candidate}
+              className="c-segmented__item"
               key={candidate}
               onClick={() => setSheetTab(candidate)}
               role="tab"

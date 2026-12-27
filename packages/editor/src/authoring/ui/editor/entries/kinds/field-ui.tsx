@@ -253,6 +253,7 @@ export function SettingRow({
 /** One of a few exclusive options, as the shipped segmented control. */
 export function Segmented<Value extends string>({
   disabled = false,
+  fill = false,
   label,
   onChange,
   options,
@@ -260,6 +261,7 @@ export function Segmented<Value extends string>({
   value,
 }: Readonly<{
   disabled?: boolean;
+  fill?: boolean;
   label: string;
   onChange: (value: Value) => void;
   options: readonly (readonly [Value, string])[];
@@ -268,7 +270,7 @@ export function Segmented<Value extends string>({
   value: Value;
 }>) {
   return (
-    <div className="c-segmented" role="group" aria-label={label}>
+    <div className={fill ? 'c-segmented c-segmented--fill' : 'c-segmented'} role="group" aria-label={label}>
       {options.map(([option, text]) => (
         <button
           key={option}

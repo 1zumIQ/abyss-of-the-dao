@@ -27,6 +27,8 @@ export type WorkshopDoctorOption = Readonly<{
 export type WorkshopDoctorModel = Readonly<{
   /** Every candidate was read and no repair is needed for the current card. */
   healthy: boolean;
+  /** Affected records on this card, shared by the summary and the repair badge. */
+  problemCount: number;
   /** Valid installations whose Binding claims the current card. */
   claimants: readonly WorkshopTavernInstallationRecordV1[];
   /** The card's links to Workshop books it cannot use: missing, unreadable, invalid or someone else's. */
@@ -100,20 +102,22 @@ export function presentWorkshopReset(
   inspection: WorkshopTavernInstallationInspectionV1,
   plan: Pick<WorkshopTavernResetSummary, 'worldbookNames'> | null,
 ): WorkshopResetPreview {
-  const concerned = inspection.records.filter(({ owner }) => workshopTavernOwnerConcernsCurrentCard(owner));
   if (plan !== null) {
     const names = new Set(plan.worldbookNames);
     return {
       deleted: inspection.records.filter(({ worldbookName }) => names.has(worldbookName)),
       possible: [],
-      kept: concerned.filter(({ worldbookName }) => !names.has(worldbookName)),
+      kept: inspection.records.filter(({ owner, worldbookName }) => (
+        workshopTavernOwnerConcernsCurrentCard(owner) && !names.has(worldbookName)
+      )),
     };
   }
   const deleted: WorkshopTavernInstallationRecordV1[] = [];
   const possible: WorkshopTavernInstallationRecordV1[] = [];
   const kept: WorkshopTavernInstallationRecordV1[] = [];
-  for (const record of concerned) {
+  for (const record of inspection.records) {
     const { status, owner } = record;
+    if (!workshopTavernOwnerConcernsCurrentCard(owner)) continue;
     if (status === 'dangling' || status === 'unreadable' || owner.linkingCardCount > 1) kept.push(record);
     else if (
       inspection.coverage.characterLinks === 'all-cards'
@@ -183,13 +187,20 @@ export function buildWorkshopDoctorModel(
     record.owner.linkedByCurrentCard && !isClaimant(record) && !isBrokenClaim(record) && offers(record, 'unbind')
   ));
   const brokenClaims = records.filter((record) => isBrokenClaim(record) && offers(record, 'detach'));
-  const unrepairable = records.filter((record) => (
-    workshopTavernOwnerConcernsCurrentCard(record.owner)
-    && record.status !== 'bound'
-    && !isSettled(record)
-    && !record.actions.some((action) => REPAIR_OPERATIONS.has(action))
-  ));
-  const unchecked = records.filter((record) => record.status === 'unreadable' && !workshopTavernOwnerConcernsCurrentCard(record.owner));
+  const unrepairable: WorkshopTavernInstallationRecordV1[] = [];
+  const unchecked: WorkshopTavernInstallationRecordV1[] = [];
+  let problemCount = 0;
+  for (const record of records) {
+    if (!workshopTavernOwnerConcernsCurrentCard(record.owner)) {
+      if (record.status === 'unreadable') unchecked.push(record);
+      continue;
+    }
+    if (record.status === 'bound') continue;
+    problemCount++;
+    if (!isSettled(record) && !record.actions.some((action) => REPAIR_OPERATIONS.has(action))) {
+      unrepairable.push(record);
+    }
+  }
   const problems = { claimants, strayLinks, brokenClaims, unrepairable };
   const claimantsSettled = claimants.length === 0 || (claimants.length === 1 && isSettled(claimants[0]!));
   const unlinkedOrReleased = strayLinks.length > 0 || brokenClaims.length > 0;
@@ -219,6 +230,7 @@ export function buildWorkshopDoctorModel(
 
   return Object.freeze({
     healthy,
+    problemCount: healthy ? 0 : problemCount,
     claimants: Object.freeze(claimants),
     strayLinks: Object.freeze(strayLinks),
     brokenClaims: Object.freeze(brokenClaims),

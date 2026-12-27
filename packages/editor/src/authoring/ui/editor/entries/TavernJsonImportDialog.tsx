@@ -507,7 +507,7 @@ function TavernJsonImportReview({
           {existingEntries.length > 0 ? (
             <div className="c-tavern-import__field">
               <span className="c-tavern-import__label" id="tavern-json-import-mode">{translateCopy("tavernimport.mode")}</span>
-              <div className="c-segmented" role="group" aria-labelledby="tavern-json-import-mode">
+              <div className="c-segmented c-segmented--fill" role="group" aria-labelledby="tavern-json-import-mode">
                 {(['append', 'replace'] as const).map((key) => (
                   <button
                     key={key}

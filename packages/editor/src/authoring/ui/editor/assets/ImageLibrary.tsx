@@ -422,7 +422,7 @@ export function ImageLibrary({
                       ) : null}
                       <div className="c-field">
                         <span className="c-label">{translateCopy('imagelibrary.shape')}</span>
-                        <div className="c-segmented" role="group" aria-label={translateCopy('imagelibrary.shape')}>
+                        <div className="c-segmented c-segmented--fill" role="group" aria-label={translateCopy('imagelibrary.shape')}>
                           {SHAPES.map((value) => (
                             <button
                               key={value}

@@ -157,11 +157,12 @@ item is marked by `aria-current="page"` (links), `aria-pressed` (buttons), `aria
 (tabs) or `data-state="on"` (toggle items). Icon-only switches use `.c-icon-segment`, whose
 indicator slides between options. All of them read the `--segment-*` tokens.
 
-Every segmented track is one control of the shared height, and the whole track is the target:
-an option's hit area spans the track's height and meets its neighbours, whether the option is a
-text pill, an icon or a scope cell. `.c-segmented--fill` spans the container and shares it equally
-between options whose labels may wrap, such as the review decision tabs. Pages do not restate
-option geometry.
+Each row uses the shared control height. An option's hit area spans its row and meets its
+neighbours. `.c-segmented--fill` fills the container and shares space equally where possible,
+keeping each short label and its count together. A crowded track scrolls horizontally.
+Add `.c-segmented--wrap` to move whole options to a new row when all must stay visible,
+or `.c-segmented--wrap-labels` for long phrases that can break between words, such as the
+review decisions. Pages do not restate option geometry.
 
 ## Side panels
 

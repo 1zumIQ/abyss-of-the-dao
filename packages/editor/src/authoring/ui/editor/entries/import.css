@@ -269,17 +269,6 @@
   white-space: nowrap;
 }
 
-.c-tavern-import__field > .c-segmented {
-  display: flex;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.c-tavern-import__field > .c-segmented .c-segmented__item {
-  min-height: 1.5rem;
-  flex: 1 1 0;
-}
-
 /* Importing and done. */
 .c-tavern-import__status {
   grid-template-rows: auto auto auto minmax(0, 1fr);

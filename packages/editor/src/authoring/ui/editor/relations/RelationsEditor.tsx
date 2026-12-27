@@ -209,7 +209,7 @@ function RelationRow({
           <TooltipContent side="top">{targetId}</TooltipContent>
         </Tooltip>
       </span>
-      <div aria-label={translateCopy('row.versionType')} className="c-segmented" role="group">
+      <div aria-label={translateCopy('row.versionType')} className="c-segmented c-segmented--fill" role="group">
         {RANGE_TYPES[kind].map((option) => (
           <button
             aria-pressed={type === option}
