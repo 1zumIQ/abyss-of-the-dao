@@ -3,15 +3,15 @@ import * as Effect from 'effect/Effect';
 import { FILMS, FRAMES_A_SECOND, SHEETS, type FilmId, type Playing } from '../art/films';
 import { printsOf, type Print } from '../art/pictures';
 import type { Device, Screen, Texture } from './device';
-import { reelOf, type Reel } from './reel';
+import { lengthOf, reelOf, type Reel } from './reel';
 
-/** Pictures that are decoded ahead of the one that shows, and those of them that have to be there before a film begins. */
-const [AHEAD, BEGINS_WITH] = [6, 3];
-/** So many seconds before it begins a film that is only loaded so far gets its first pictures decoded. */
+/** Pictures that are given to a decoder ahead of the one that shows, and those that have to have come out of it before a film begins. Many a decoder keeps some to itself until it gets more, so the first is far larger. */
+const [AHEAD, BEGINS_WITH] = [9, 3];
+/** So many seconds before it begins a film is due, and gets its first pictures decoded. */
 const SOON = 0.6;
 /** A film may fall so many pictures behind before all that belongs to it waits. */
 const LATE = 2;
-/** After so long without its first pictures a film that is due is not to be had. */
+/** After so long without anything new of a film that has to stand still for that, the rest of it is not to be had. */
 const PATIENCE = '20 seconds';
 /** A coarser file will do where it has at least such a share of the pixels that one can see. */
 const ENOUGH = 0.875;
@@ -27,8 +27,8 @@ export type Pace = 'goes' | 'waits' | 'ends';
 export type Films = Readonly<{
   /** Whether this browser can decode films. That is found out for the first one, and not known before. */
   readonly able: boolean | undefined;
-  /** Plays these films, each once from its beginning, and lets go of all others. They load one after the other, the first one first. */
-  play(wanted: readonly Wanted[]): void;
+  /** Plays these films, each once from its beginning, and lets go of all others, at a time of the page. One that is not due yet loads after those before it. */
+  play(wanted: readonly Wanted[], now: number): void;
   show(playing: Playing): Shown | undefined;
   pace(playing: Playing): Pace;
 }>;
@@ -42,14 +42,16 @@ export function finely(film: FilmId, scale: number, ratio: number): number {
 /** The number of the picture that is due at a time. A film stays on its last one. */
 const dueAt = ({ film, at }: Playing) => Math.min(Math.floor(at * FRAMES_A_SECOND), FILMS[film].frames - 1);
 
-/** A film that is loaded and decoded picture after picture, a few before they show. The browser does both beside everything else. */
-function createFilm(device: Pick<Device, 'screen'>, life: Lifetime, film: FilmId, print: Print) {
+/** A film that is loaded and decoded picture after picture, a few before they show, from the time of the page on at which it was asked for. The browser does both beside everything else. */
+function createFilm(device: Pick<Device, 'screen'>, life: Lifetime, film: FilmId, print: Print, askedAt: number) {
   /** One that tells how it goes on to its next picture has that at hand as well. */
   const most = 'east' in SHEETS[FILMS[film].sheet] ? 2 : 1;
   let [file, come]: [Uint8Array<ArrayBuffer>, number] = [new Uint8Array(), 0];
   let reel: Reel | undefined;
   let [asked, decoded] = [0, 0];
   let [loaded, broken] = [false, false];
+  /** Whether it is about to show, whether it has shown and gone on, and whether it stands still for what it shows next. */
+  let [due, begun, stands] = [false, false, true];
   /** What has been decoded and is still to come, in the order in which it shows. */
   const waiting: VideoFrame[] = [];
   /** The pictures on the graphics card, the latest last. */
@@ -60,7 +62,7 @@ function createFilm(device: Pick<Device, 'screen'>, life: Lifetime, film: FilmId
   const decoder = life.acquire(() => new VideoDecoder({
     output(picture) {
       decoded += 1;
-      if (decoded === BEGINS_WITH) patience.clear();
+      patience.clear();
       if (life.closed) picture.close();
       else waiting.push(picture);
     },
@@ -95,15 +97,26 @@ function createFilm(device: Pick<Device, 'screen'>, life: Lifetime, film: FilmId
       }
       file.set(part.value, come);
       come += part.value.length;
-      if (reel) continue;
-      reel = reelOf(file, come);
-      if (reel) decoder.configure({ codec: print.codec, description: reel.description, colorSpace: COLOURS });
+      patience.clear();
+      if (!reel) {
+        reel = reelOf(file, come);
+        if (reel) decoder.configure({ codec: print.codec, description: reel.description, colorSpace: COLOURS, optimizeForLatency: true });
+      }
+      // No frame may be painted for a long time, as while the reader looks at another page.
+      if (due) feed();
     }
-    if (!reel) throw new Error('A file without a film');
+    if (!reel || lengthOf(reel) > come) throw new Error('A file without all of its film');
   }), ({ kind }) => {
     loaded = true;
     if (kind === 'failed') breaks();
   });
+
+  /** Whether every picture after the one that shows will be there by its time, if the rest of the file comes as fast as what is there. */
+  function lasts(shown: number, now: number) {
+    if (loaded || !reel) return loaded;
+    const comesInTime = ({ to, number }: Reel['shots'][number]) => to <= come || (to - come) * (now - askedAt) <= come * ((number - shown) / FRAMES_A_SECOND) * 1000;
+    return reel.shots.every(comesInTime);
+  }
 
   /** Brings a picture to the graphics card, in the place of one that is over. */
   function put(picture: VideoFrame, wanted: number) {
@@ -117,34 +130,40 @@ function createFilm(device: Pick<Device, 'screen'>, life: Lifetime, film: FilmId
   }
 
   return {
-    get loaded() { return loaded; },
-    play(playing: Playing, width: number) {
-      if (playing.at < -SOON) return;
-      if (playing.at >= 0 && decoded < BEGINS_WITH) {
-        if (!patience.armed) patience.arm(PATIENCE, breaks);
-      } else if (playing.at >= 0) {
-        const due = dueAt(playing);
-        const over = waiting.splice(0, waiting.filter(({ timestamp }) => timestamp < due + most).length);
-        const latest = over.filter(({ timestamp }) => timestamp <= due).at(-1);
+    /** Whether nothing more of it is on its way. */
+    get settled() { return loaded || broken; },
+    play(playing: Playing, width: number, now: number) {
+      due = playing.at >= -SOON;
+      if (!due) return;
+      const number = dueAt(playing);
+      if (playing.at >= 0 && decoded >= BEGINS_WITH) {
+        const over = waiting.splice(0, waiting.filter(({ timestamp }) => timestamp < number + most).length);
+        const latest = over.filter(({ timestamp }) => timestamp <= number).at(-1);
         for (const picture of over) {
-          if (picture === latest || picture.timestamp > due) put(picture, width);
+          if (picture === latest || picture.timestamp > number) put(picture, width);
           picture.close();
         }
       }
       feed();
+      if (playing.at < 0) return;
+      const late = (screens.at(-1)?.number ?? -Infinity) < number - LATE;
+      // On a slow line it would stop again and again if it went on with every picture that comes.
+      stands = late || (stands && !lasts(number, now));
+      begun ||= !stands;
+      if (stands && !broken && !patience.armed) patience.arm(PATIENCE, breaks);
     },
     show(playing: Playing): Shown | undefined {
-      const due = dueAt(playing);
-      const now = screens.filter(({ number }) => number <= due).at(-1);
+      const number = dueAt(playing);
+      const now = screens.filter((one) => one.number <= number).at(-1);
       if (!now) return undefined;
-      const next = screens.find(({ number }) => number === due + 1);
+      const next = screens.find((one) => one.number === number + 1);
       return { picture: now.screen, next: (next ?? now).screen, share: next ? (playing.at * FRAMES_A_SECOND) % 1 : 0 };
     },
     pace(playing: Playing): Pace {
       if (playing.at < 0) return 'goes';
       // One that breaks on its way stays where it is, and holds nothing up.
-      if (broken) return screens.length > 0 ? 'goes' : 'ends';
-      return (screens.at(-1)?.number ?? -Infinity) < dueAt(playing) - LATE ? 'waits' : 'goes';
+      if (broken) return begun ? 'goes' : 'ends';
+      return stands ? 'waits' : 'goes';
     },
   };
 }
@@ -173,7 +192,7 @@ export function createFilms(device: Pick<Device, 'screen'>, life: Lifetime): Fil
 
   return {
     get able() { return way === undefined ? undefined : way !== null; },
-    play(wanted) {
+    play(wanted, now) {
       for (const [film, { life: own }] of running) {
         if (wanted.some((each) => each.film === film)) continue;
         own.close();
@@ -184,13 +203,13 @@ export function createFilms(device: Pick<Device, 'screen'>, life: Lifetime): Fil
         if (way === undefined || way === null) return;
         let each = running.get(film);
         if (!each) {
-          if ([...running.values()].some((other) => !other.film.loaded)) return;
+          if (at < -SOON && [...running.values()].some((other) => !other.film.settled)) continue;
           const own = life.child();
-          each = { life: own, film: createFilm(device, own, film, printFor(film, width, printsOf(film)[way])) };
+          each = { life: own, film: createFilm(device, own, film, printFor(film, width, printsOf(film)[way]), now) };
           running.set(film, each);
         }
         const [, , colours] = SHEETS[FILMS[film].sheet].colour;
-        each.film.play({ film, at }, width / colours);
+        each.film.play({ film, at }, width / colours, now);
       }
     },
     show: (playing) => running.get(playing.film)?.film.show(playing),

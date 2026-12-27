@@ -1,5 +1,6 @@
 import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner } from '@daoyuan/effect-kit/run';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDecoders, filmed } from '../../../testing/films';
 import { FILMS, FRAMES_A_SECOND, type FilmId } from '../art/films';
@@ -28,8 +29,10 @@ describe('a film', () => {
       return screen;
     },
   }, life.current);
+  /** The page's own time, in milliseconds. */
+  let now = 0;
   /** Plays films from frame to frame, each as wide as it is wanted. */
-  const play = (films: Films, ...wanted: readonly (readonly [film: FilmId, frame: number, width?: number])[]) => { films.play(wanted.map(([film, frame, width = 64]) => ({ film, at: at(frame), width }))); };
+  const play = (films: Films, ...wanted: readonly (readonly [film: FilmId, frame: number, width?: number])[]) => { films.play(wanted.map(([film, frame, width = 64]) => ({ film, at: at(frame), width })), now); };
   /** Goes on until a film has been given to a decoder, and gives that. */
   const begun = async (films: Films, count: number, ...wanted: Parameters<typeof play> extends [Films, ...infer Rest] ? Rest : never) => {
     await vi.waitFor(() => { play(films, ...wanted); expect(browser.decoders.filter(({ asked: given }) => given.length > 0)).toHaveLength(count); });
@@ -43,7 +46,7 @@ describe('a film', () => {
   beforeEach(() => {
     life.current = createLifetime(liveRunner);
     screens.clear();
-    asked.length = 0;
+    [asked.length, now] = [0, 0];
     comes = (file) => whole(file);
     browser = createDecoders(['av01', 'hvc1']);
     vi.stubGlobal('VideoDecoder', browser.VideoDecoder);
@@ -150,6 +153,119 @@ describe('a film', () => {
     life.current.close();
     decoder.let(2);
     expect([decoder.open.size, screens.size]).toEqual([0, 0]);
+  });
+
+  it('begins and goes on to its end with a decoder that keeps pictures to itself', async () => {
+    browser = createDecoders(['av01'], 5);
+    vi.stubGlobal('VideoDecoder', browser.VideoDecoder);
+    const films = open();
+    const decoder = await begun(films, 1, [WATER, 0]);
+    decoder.keepsUp = true;
+    decoder.let(9);
+    const last = FILMS[WATER].frames - 1;
+    for (let frame = 0; frame < last + 3; frame += 1) {
+      play(films, [WATER, frame]);
+      expect(films.pace({ film: WATER, at: at(frame) }), `${frame}`).toBe('goes');
+    }
+    expect(shown(films, WATER, last + 2)).toEqual([last, last, 0]);
+  });
+
+  it('waits until the rest of its file will come in time, and not again for every picture', async () => {
+    let more: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>> | undefined;
+    const { file } = filmed({ count: FILMS[WATER].frames });
+    const share = (from: number, to: number) => file.slice(from * file.length, to * file.length);
+    comes = () => new ReadableStream({ start(stream) { more = stream; stream.enqueue(share(0, 0.7)); } });
+    const films = open();
+    const decoder = await begun(films, 1, [WATER, 0]);
+    decoder.keepsUp = true;
+    decoder.let(9);
+    // What is there took so long that the rest takes longer than the film.
+    now = 20_000;
+    play(films, [WATER, 0]);
+    expect(shown(films, WATER, 0)).toBeDefined();
+    expect(films.pace({ film: WATER, at: 0 })).toBe('waits');
+    more?.enqueue(share(0.7, 0.8));
+    await vi.waitFor(() => { play(films, [WATER, 0]); expect(films.pace({ film: WATER, at: 0 })).toBe('goes'); });
+  });
+
+  describe('of which nothing more comes', () => {
+    let test: TestRunner;
+    const { file, pictures } = filmed({ count: FILMS[WATER].frames });
+    const pace = (films: Films, frame: number) => { play(films, [WATER, frame]); return films.pace({ film: WATER, at: at(frame) }); };
+    beforeEach(() => {
+      test = makeTestRunner();
+      life.current = createLifetime(test.runner);
+    });
+    afterEach(() => {
+      life.current.close();
+      return test.dispose();
+    });
+
+    it('is given up after a while, and ends what it belongs to if it has not begun', async () => {
+      comes = () => new ReadableStream({ start(stream) { stream.enqueue(file.slice(0, pictures)); } });
+      const films = open();
+      await vi.waitFor(() => { expect(pace(films, 0)).toBe('waits'); expect(browser.decoders[0]?.state).toBe('configured'); });
+      await test.advance('19 seconds');
+      expect(pace(films, 0)).toBe('waits');
+      await test.advance('2 seconds');
+      expect(pace(films, 0)).toBe('ends');
+    });
+
+    it('stays where it is, and lets all else go on, if it has', async () => {
+      comes = () => new ReadableStream({ start(stream) { stream.enqueue(file.slice(0, pictures + 1000)); } });
+      const films = open();
+      (await begun(films, 1, [WATER, 0])).keepsUp = true;
+      browser.decoders[0].let(9);
+      expect(pace(films, 1)).toBe('goes');
+      expect(pace(films, 150)).toBe('waits');
+      await test.advance('21 seconds');
+      expect(pace(films, 150)).toBe('goes');
+      expect(shown(films, WATER, 150)).toBeDefined();
+    });
+
+    it('is not waited for where its file is cut off', async () => {
+      comes = () => whole(file.slice(0, pictures + 1000));
+      const films = open();
+      (await begun(films, 1, [WATER, 0])).keepsUp = true;
+      browser.decoders[0].let(9);
+      expect(pace(films, 1)).toBe('goes');
+      await vi.waitFor(() => { expect(pace(films, 150)).toBe('goes'); });
+    });
+
+    it('loses no time while the reader looks at another page', async () => {
+      let more: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>> | undefined;
+      comes = () => new ReadableStream({ start(stream) { more = stream; } });
+      const films = open();
+      await vi.waitFor(() => { expect(pace(films, 0)).toBe('waits'); expect(browser.decoders).toHaveLength(1); });
+      browser.decoders[0].keepsUp = true;
+      // No frame is painted from now on, and all of it comes.
+      more?.enqueue(file);
+      more?.close();
+      await vi.waitFor(() => { expect(browser.decoders[0].next).toBeGreaterThan(3); });
+      await test.advance('1 minute');
+      expect(pace(films, 0)).toBe('goes');
+    });
+  });
+
+  it('goes on while it still loads and another one before it has to wait for that', async () => {
+    comes = (file) => new ReadableStream({ start(stream) { stream.enqueue(file.slice(0, file.length - 1)); } });
+    const films = open();
+    (await begun(films, 1, [BODY, 0])).keepsUp = true;
+    browser.decoders[0].let(9);
+    for (let frame = 1; frame <= 20; frame += 1) play(films, [WATER, -60], [BODY, frame]);
+    expect(asked).toHaveLength(1);
+    expect(shown(films, BODY, 20)).toEqual([20, 20, 0]);
+    expect(films.pace({ film: BODY, at: at(20) })).toBe('goes');
+  });
+
+  it('does not wait for one that is not due yet', async () => {
+    comes = () => new Promise(() => {});
+    const films = open();
+    await vi.waitFor(() => { play(films, [WATER, -60]); expect(asked).toHaveLength(1); });
+    play(films, [WATER, -60], ['deer-lie', -60]);
+    expect(asked).toHaveLength(1);
+    play(films, [WATER, -60], ['deer-lie', 0]);
+    expect(asked).toHaveLength(2);
   });
 
   it('ends what it belongs to where it cannot be loaded', async () => {

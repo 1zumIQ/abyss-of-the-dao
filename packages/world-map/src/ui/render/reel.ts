@@ -3,6 +3,9 @@ type Shot = Readonly<{ from: number; to: number; whole: boolean; number: number 
 /** A film as a decoder wants it: what that has to know of all of it, and picture after picture in the order in which they are decoded. */
 export type Reel = Readonly<{ description: Uint8Array; shots: readonly Shot[] }>;
 
+/** How many bytes of a file have to be there for all of its pictures. */
+export const lengthOf = ({ shots }: Reel) => Math.max(...shots.map(({ to }) => to));
+
 /** Where the content of a box lies in the file. */
 type Room = Readonly<{ from: number; to: number }>;
 /** The length and the name with which a box begins, the version and the flags that many have after that, and what the entry of a film says of its pictures before the boxes in it begin. */

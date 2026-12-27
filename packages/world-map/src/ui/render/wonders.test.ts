@@ -131,11 +131,26 @@ describe('the wonders', () => {
     it('keep the Kun in the deep until its water has come', async () => {
       const wonders = begin();
       const leaps = WATERS['kun-breach'] + 0.01;
+      held.add(KUN_PICTURES.body.key);
       await goesTo('goes', wonders, 'kun', 0.9);
       await vi.waitFor(() => { wonders.needs(over('kun', { since: leaps })); expect(browser.decoders).toHaveLength(1); });
       await goesTo('waits', wonders, 'kun', leaps);
       browser.decoders[0].keepsUp = true;
       browser.decoders[0].let(8);
+      await goesTo('goes', wonders, 'kun', leaps);
+    });
+
+    it('let no sea open without the Kun in it', async () => {
+      const wonders = begin();
+      const leaps = WATERS['kun-breach'];
+      await vi.waitFor(() => { wonders.needs(over('kun', { since: leaps })); expect(browser.decoders).toHaveLength(1); });
+      browser.decoders[0].keepsUp = true;
+      browser.decoders[0].let(9);
+      await goesTo('waits', wonders, 'kun', leaps);
+      failed.add(KUN_PICTURES.body.key);
+      await goesTo('ends', wonders, 'kun', leaps);
+      failed.clear();
+      held.add(KUN_PICTURES.body.key);
       await goesTo('goes', wonders, 'kun', leaps);
     });
 
@@ -151,6 +166,7 @@ describe('the wonders', () => {
     it('let one that has begun go on without a film that is not to be had', async () => {
       const wonders = begin();
       const breach = WATERS['kun-breach'];
+      held.add(KUN_PICTURES.body.key);
       await vi.waitFor(() => { wonders.needs(over('kun', { since: breach })); expect(browser.decoders.length).toBeGreaterThan(0); });
       browser.decoders[0].keepsUp = true;
       browser.decoders[0].let(8);

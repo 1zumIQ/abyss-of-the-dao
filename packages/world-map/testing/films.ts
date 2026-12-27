@@ -32,8 +32,8 @@ export function filmed({ count = 17, entry = 'av01', says = 'av1C', without = ''
   return { file: Uint8Array.from(file([pictures, pictures + sum(lengths.slice(0, half))])), pictures };
 }
 
-/** The decoders of a browser that knows the codecs which begin like one of `knows`. They hand out pictures in the order in which they show, as many as they are let. */
-export function createDecoders(knows: readonly string[]) {
+/** The decoders of a browser that knows the codecs which begin like one of `knows`. They hand out pictures in the order in which they show, as many as they are let. Each `keeps` so many to itself until it gets more, or hears that none will come. */
+export function createDecoders(knows: readonly string[], keeps = 0) {
   const decoders: Decoder[] = [];
   class Decoder {
     static isConfigSupported({ codec }: VideoDecoderConfig) { return Promise.resolve({ supported: knows.some((begins) => codec.startsWith(begins)), config: { codec } }); }
@@ -46,6 +46,7 @@ export function createDecoders(knows: readonly string[]) {
     /** Whether it decodes whatever it is given at once. */
     keepsUp = false;
     config: VideoDecoderConfig | undefined;
+    #kept = keeps;
     readonly #output: (frame: VideoFrame) => void;
     constructor({ output }: VideoDecoderInit) {
       this.#output = output;
@@ -54,18 +55,22 @@ export function createDecoders(knows: readonly string[]) {
     configure(config: VideoDecoderConfig) { [this.state, this.config] = ['configured', config]; }
     decode({ timestamp }: EncodedVideoChunk) {
       this.asked.push(timestamp);
-      if (this.keepsUp) this.let(1);
+      if (this.keepsUp) this.let(Infinity);
     }
     /** Lets it decode so many pictures. */
     let(count: number) {
       for (const timestamp of this.asked.splice(0, count)) this.done.add(timestamp);
-      for (; this.done.has(this.next); this.next += 1) {
+      for (; this.done.has(this.next) && this.done.size - this.next > this.#kept; this.next += 1) {
         const timestamp = this.next;
         this.open.add(timestamp);
         this.#output({ timestamp, close: () => { this.open.delete(timestamp); } } as VideoFrame);
       }
     }
-    flush() { return Promise.resolve(); }
+    flush() {
+      this.#kept = 0;
+      this.let(0);
+      return Promise.resolve();
+    }
     close() { this.state = 'closed'; }
   }
   return { VideoDecoder: Decoder, EncodedVideoChunk: class { constructor(init: EncodedVideoChunkInit) { Object.assign(this, init); } }, decoders };

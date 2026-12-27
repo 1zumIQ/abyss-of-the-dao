@@ -4,7 +4,7 @@ import { overlap } from '../art/ground';
 import { SEA_PICTURE } from '../art/index';
 import { KUN } from '../art/kun';
 import { KUN_PICTURES } from '../art/pictures';
-import { BREACH, leapAt, SHOULDER, SOUND, SPINE, SUBMERGED, watersAt, WESTWARD } from '../life/kun';
+import { BREACH, leapAt, NEAREST, SHOULDER, SOUND, SPINE, SUBMERGED, WATERS, watersAt, WESTWARD } from '../life/kun';
 import { smooth } from '../math';
 import { fitted } from './contents';
 import { KUN_PARTS } from './contract';
@@ -18,8 +18,6 @@ import { lengthOf } from './pipelines';
 
 const PARTS = Float32Array.from(Object.values(KUN_PARTS));
 const DRAIN_FROM = 1.5;
-/** How much of the ground the camera of the leap shows where it is nearest, in 亿里. */
-const NEAREST = 1980;
 const [west, south, east, north] = KUN.body;
 const atRest: Point = [(west + east) / 2, (south + north) / 2];
 
@@ -116,6 +114,8 @@ export function createKun({ mesh, quad, surroundings: { grainMap }, blank, show,
       return {
         pictures: time < SUBMERGED ? [KUN_PICTURES.body] : [],
         films: watersAt(time).slice(0, since === undefined ? 1 : undefined).map((playing) => ({ ...playing, width: finely(playing.film, scale, look.ratio) })),
+        // The sea does not open without it.
+        waits: time >= WATERS['kun-breach'],
       };
     },
     over(draw, { look, now, pointed, awake: { kun: since } }) {

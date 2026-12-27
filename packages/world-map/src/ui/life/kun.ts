@@ -58,6 +58,8 @@ const SHOTS = [
   [8.75, -1440, 4900, 3320], [9.72, -1970, 4590, 3270], [10.64, -2210, 4230, 2870], [11.86, -2330, 4010, 2560],
   [12.9, -2350, 4080, 2660], [CROSSING, -2350, 4040, 2560],
 ] as const;
+/** How much of the ground it shows where it is nearest, in 亿里. */
+export const NEAREST = Math.min(...SHOTS.map(([, , , high]) => high));
 
 /** Cubic interpolation with a level tangent at each reversal, so a stroke holds its full extension for an instant. */
 function sample(keys: readonly (readonly number[])[], time: number): number[] {

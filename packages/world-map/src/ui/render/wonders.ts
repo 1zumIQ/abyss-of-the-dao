@@ -49,7 +49,7 @@ export function createWonders(device: Device, life: Lifetime, palette: Omit<Pale
         wanted.push(...needs.pictures);
         if (needs.films) playing.push(...needs.films);
       }
-      films.play(playing);
+      films.play(playing, frame.now);
       return wanted;
     },
     /** Whether a reader can wake one here. Not every browser can decode a film. */
