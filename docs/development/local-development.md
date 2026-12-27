@@ -21,6 +21,10 @@ Wiki build and the Wiki development server replace the pointers through
 [`lfs.sh`](../../tooling/agent-environment/lfs.sh), from objects any worktree
 of the clone already has where possible. Do not run `git lfs install`: Husky
 owns the hooks, and its `pre-push` uploads new objects.
+The originals behind the art of the world map stay pointers until somebody asks
+for them, because only whoever makes that art anew needs them:
+[`packages/world-map/tooling`](../../packages/world-map/tooling/README.md#originals)
+says how.
 [`.gitattributes`](../../.gitattributes) lists the file types, and the
 older binaries that stay ordinary Git files.
 See [cloud development](../operations/cloud-development.md) for platform setup,

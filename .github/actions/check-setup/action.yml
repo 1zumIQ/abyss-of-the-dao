@@ -78,10 +78,11 @@ runs:
 
     # Every download from Git LFS counts against a monthly quota, so jobs
     # share the objects here. The planner runs first and seeds the cache.
+    # No job takes the originals behind the world map (see lfs.sh).
     - name: Name the Git LFS objects
       id: lfs
       shell: bash
-      run: echo "key=git-lfs-$(git ls-files -s ':(attr:filter=lfs)' | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+      run: echo "key=git-lfs-$(git ls-files -s ':(attr:filter=lfs)' ':(exclude)packages/world-map/tooling/originals' | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
 
     - name: Restore the Git LFS objects
       id: lfs-objects
