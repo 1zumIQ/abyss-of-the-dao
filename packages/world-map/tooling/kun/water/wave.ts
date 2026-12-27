@@ -1,8 +1,7 @@
-import { RISE, TILT } from '@daoyuan/world-map/ui/tooling';
+import { clamp, mix, RISE, TILT, TURN } from '@daoyuan/world-map/ui/tooling';
 import type { Fan, Strand } from './forms';
 import {
-  below, between, clamp, degrees, minus, mix, plus, smoothstep, times, TURN, wayFrom, wayOf, type Place, type Seen,
-  type Spot,
+  below, between, degrees, minus, plus, smoothstep, times, wayFrom, wayOf, type Place, type Seen, type Spot,
 } from './numbers';
 
 /** When something comes, is at its greatest, begins to go and is gone, in seconds after the press. */

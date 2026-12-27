@@ -1,8 +1,7 @@
+import { mix, TURN } from '@daoyuan/world-map/ui/tooling';
 import { diceOf } from './dice';
 import type { Drop } from './forms';
-import {
-  below, between, minus, mix, plus, smoothstep, times, TURN, wayFrom, wayOf, type Place, type Spot,
-} from './numbers';
+import { below, between, minus, plus, smoothstep, times, wayFrom, wayOf, type Place, type Spot } from './numbers';
 import { posed, type Wave } from './wave';
 
 /** A drop: where and when it leaves the water, how it flies, how large it is, and whether that is before the Kun. */

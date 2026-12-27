@@ -10,9 +10,7 @@ light map each way, into the package's own art, or into another folder to look a
 It takes the originals `north` and `south`.
 """
 
-import sys
 from math import ceil, floor
-from pathlib import Path
 from typing import NamedTuple
 
 import cv2
@@ -20,7 +18,7 @@ import numpy as np
 from PIL import Image
 from skimage.draw import polygon
 
-from kit.paths import ART, original
+from kit.paths import art_folder, original
 from kit.pictures import eased, read
 from stage import HEIGHT, TRACED, WIDTH, X, Y, ground, shrunk, softened
 
@@ -73,9 +71,11 @@ def inside(outlines: dict[str, list]) -> np.ndarray:
 
 
 def open_ground() -> np.ndarray:
-    """Where rock may lie, from 0 to 1. It ends before its sheet does in the west and the east and its painting in the
-    north and the south, and leaves out the brook."""
-    across, down = np.minimum(X - WIDTH / 4, WIDTH * 3 / 4 - X), np.minimum(Y - 588, 1708 - Y)
+    """Where rock may lie, from 0 to 1. It ends before its sheet does in the west and the east and before the first
+    painting in the north and the south, and leaves out the brook."""
+    _, north, _, height = TRACED["paintings"][0]["place"]
+    across = np.minimum(X - WIDTH / 4, WIDTH * 3 / 4 - X)
+    down = np.minimum(Y - floor(north), floor(north + height) - Y)
     (east, south), (wide, high) = TRACED["brook"]["middle"], TRACED["brook"]["reach"]
     away = np.hypot((X - east) / wide, (Y - south) / high)
     return eased(across, 3, 65) * eased(down, 0, 58) * eased(away, 0.45, 1)
@@ -113,7 +113,7 @@ def sheet_of(rock: Rock) -> Image.Image:
 
 
 if __name__ == "__main__":
-    out = (Path(sys.argv[1]) if len(sys.argv) > 1 else ART / "wonders") / "veins-stone.avif"
+    out = art_folder("wonders") / "veins-stone.avif"
     sheet = sheet_of(outcrops(ground()))
     sheet.save(out, quality=59, speed=2, subsampling="4:4:4")
     print(f"{out.name}: {sheet.width} x {sheet.height}, {out.stat().st_size // 1024} KB")

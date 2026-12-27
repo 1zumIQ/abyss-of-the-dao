@@ -26,7 +26,8 @@ stump = [880, 420, 1100, 552]
 like = [770, 300, 970, 420]
 
 [design]
-# Where it shows something beside the bones of the model: the fallen antler, and what is left of the tail in the west.
+# Where it shows something beside the bones of the whole dragon: the fallen antler, and what is left of the tail in the
+# west.
 beside = [[1380, 840, 1690, 1010], [170, 380, 260, 470]]
 
 # ---- The ash over the first painting of the whole

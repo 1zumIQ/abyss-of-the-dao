@@ -1,7 +1,6 @@
 """What the three sheets of the city share: their pixels, what was traced on them, and how they are packed."""
 
 import math
-import sys
 import tomllib
 from pathlib import Path
 
@@ -10,7 +9,7 @@ from PIL import Image
 from scipy.ndimage import correlate1d
 
 from kit.facts import facts
-from kit.paths import ART, TOOLING, original
+from kit.paths import TOOLING, art_folder, original
 from kit.pictures import read
 from shapes import Drawing
 
@@ -82,7 +81,7 @@ def over(piece: np.ndarray, picture: np.ndarray) -> np.ndarray:
 
 def file_of(name: str) -> Path:
     """A sheet in the package's own art, or in the folder that is named to look at it there first."""
-    return (Path(sys.argv[1]) if len(sys.argv) > 1 else ART / "wonders") / f"{name}.avif"
+    return art_folder("wonders") / f"{name}.avif"
 
 
 def pack(sheet: np.ndarray, name: str, quality: int, cover: int) -> None:

@@ -27,7 +27,7 @@ for (const name of wanted) {
   const [file, begun] = [openSync(path.join(folder, `${name}.f16`), 'w'), Date.now()];
   await onGpu<typeof import('./solver')>('dragon/fire/solver.ts', 'bake', [fire], (picture) => { writeSync(file, picture); });
   closeSync(file);
-  const { view, picture, layers, frames } = fire;
-  writeFileSync(path.join(folder, `${name}.json`), JSON.stringify({ view, picture, layers: layers.length, frames, fine: FINE, pace: PACE }));
+  const { view, picture, socket, layers, frames } = fire;
+  writeFileSync(path.join(folder, `${name}.json`), JSON.stringify({ view, picture, socket, layers: layers.length, frames, fine: FINE, pace: PACE }));
   console.log(`${name}: ${frames} frames in ${Math.round((Date.now() - begun) / 1000)} seconds`);
 }

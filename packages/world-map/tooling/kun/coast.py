@@ -17,31 +17,30 @@ from scipy.ndimage import distance_transform_edt
 from kit.chart import MIDDLE, NORTH, SIDE, WEST, chart
 from kit.facts import facts
 from kit.paths import ART, MADE
-from kit.pictures import blur, disc
+from kit.pictures import blur, disc, grown
 
 # How much of a step towards the viewer goes down the picture, and how much of one upwards goes up.
 TILT, RISE = facts()["kun"]["tilt"], facts()["kun"]["rise"]
-# So far from the middle of the mortal world the wall of heaven begins (`render/shaders/scene.ts`).
-WALL = 5150
+# What the red of sea.webp says at the coast, and how far out on the water it has come half of the way from there to 1.
+COAST, HALFWAY = facts()["shores"]["sea"]["at"], facts()["shores"]["sea"]["halfway"]
+# So far from the middle of the mortal world the wall of heaven begins.
+WALL = facts()["scroll"]["wall"]
 NOTHING = -1e9
 # Pixels to a map unit. `landOf` in `water/artist.ts` tells from the length of the file how wide the picture is.
 FINELY = 0.857142857
-# Blue, green and red, as OpenCV has them.
+# How much blue, green and red count for how bright the ice is. With the weights of the kit, which have one digit more,
+# a few of its pixels would change sides, and the films with them.
 LUMA = np.float32([0.11, 0.59, 0.30])
 
 
-def grown(mask: np.ndarray, kernel: np.ndarray) -> np.ndarray:
-    return cv2.dilate(mask.astype(np.uint8), kernel) > 0
-
-
 def distance_to_coast(east: np.ndarray, north: np.ndarray) -> np.ndarray:
-    """In map units, below 0 on land. The map reads the red of sea.webp in the same way (`render/shaders/water.ts`)."""
+    """In map units, below 0 on land. The map reads that red in the same way (`render/shaders/water.ts`)."""
     red = np.asarray(Image.open(ART / "sea.webp"), np.float32)[..., 0] / 255
     size = red.shape[0]
     x, y = (east - WEST) / SIDE * size - 0.5, (NORTH - north) / SIDE * size - 0.5
     code = cv2.remap(red, x.astype(np.float32), y.astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
-    out = (code - 0.12) / 0.88
-    distance = np.where(out > 0, 90 * out / np.maximum(1 - out, 1e-3), 90 * (code - 0.12))
+    out = (code - COAST) / (1 - COAST)
+    distance = np.where(out > 0, HALFWAY * out / np.maximum(1 - out, 1e-3), HALFWAY * (code - COAST))
     beyond = np.hypot(east - MIDDLE[0], north - MIDDLE[1]) > WALL
     return np.where(beyond, np.maximum(distance, 1), distance)
 

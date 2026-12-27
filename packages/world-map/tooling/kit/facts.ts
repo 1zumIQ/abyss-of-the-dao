@@ -14,7 +14,7 @@ console.log(JSON.stringify({
   veins: { ...map.VEINS, passes: map.VEIN_PASSES, walls: map.VEIN_WALLS },
   city: { ...map.CITY, sheet: map.CITY_SHEET, returns: [map.CITY_TIME.first, map.CITY_TIME.last] },
   dragon: {
-    ...map.DRAGON, fires: map.FIRES, light: map.FIRE_LIGHT, reach: map.FIRE_REACH, glowWidth: map.GLOW_WIDTH, embers: map.EMBERS_SHEET, aside: map.ASIDE, upon: map.UPON,
+    ...map.DRAGON, fires: Object.fromEntries(Object.entries(map.FIRES).map(([name, fire]) => [name, { ...fire, sheet: map.sheetOf(fire) }])), light: map.FIRE_LIGHT, reach: map.FIRE_REACH, glowWidth: map.GLOW_WIDTH, embers: map.EMBERS_SHEET, aside: map.ASIDE, upon: map.UPON,
   },
   kun: { ...map.KUN, sheet: map.KUN_SHEET, deep: map.KUN_DEEP, crossings: { 'kun-breach': map.BREACH, 'kun-dive': map.SOUND }, tilt: map.TILT, rise: map.RISE },
   deer: {

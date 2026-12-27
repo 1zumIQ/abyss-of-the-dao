@@ -2,7 +2,8 @@
 
     uv run dragon/flames.py eye|ridge [FOLDER]
 
-Writes into the package's own art, or into another folder to look at it first.
+Writes into the package's own art, or into another folder to look at it first. If the fire of the eye shows another
+ground than the map's code has for it, it says what to write there and stops.
 
 Frame after frame, row by row from the top: red is the root of how much the fire glows, green how hot it is, and blue
 the glow of what burns behind the skull. Below them lies one small cell for each frame that says how far the fire moves
@@ -13,23 +14,22 @@ is in `render/shaders/dragon.ts`, and `FIRES` in `art/dragon.ts` says how a shee
 
 import json
 import sys
-from pathlib import Path
 
 import cv2
 import numpy as np
 from PIL import Image
 
 from kit.facts import facts
-from kit.paths import ART, MADE
-from kit.pictures import blur
-from socket_of_skull import PIXELS, SOCKET, where_fire_shows
+from kit.paths import MADE, art_folder
+from kit.pictures import blur, bytes_of, eased
+from socket_of_skull import PIXELS, SOCKET, covers, where_fire_shows
 
 # The file of each fire, and its name in the map's code.
 SHEETS = {"eye": ("dragon-eye.avif", "eyes"), "ridge": ("dragon-flames.avif", "bones")}
 # So many frames take over from each other where the fire goes round.
 SOFT = {"eye": 10, "ridge": 8}
 # The most that a sheet can say of a glow, and the farthest that it can say the fire moves, as a share of a frame.
-MOST_GLOW, REACH = 2.0, 0.14
+MOST_GLOW, REACH = facts()["dragon"]["light"], facts()["dragon"]["reach"]
 
 
 def shrunk(picture: np.ndarray, width: int, height: int) -> np.ndarray:
@@ -51,15 +51,13 @@ class Bake:
 
     def seen(self) -> list[np.ndarray]:
         """Where on the skull the fire in front and the one behind show, on the pixels of a frame."""
-        left, _, _, top = self.shape["view"]
-        scale = self.width / (self.shape["view"][2] - left)
+        (left, _, right, top), socket = self.shape["view"], self.shape["socket"]
+        scale = self.width / (right - left)
         size = scale / PIXELS
-        onto = np.float32(
-            [
-                [size, 0, scale * (140 - left) - SOCKET[0] * size],
-                [0, size, scale * (top - 44) - SOCKET[1] * size],
-            ]
-        )
+        # The piece of the skull shrinks to that size, and then moves until the two sockets lie on each other.
+        x, y = scale * (socket[0] - left) - SOCKET[0] * size, scale * (top - socket[1]) - SOCKET[1] * size
+        covers("fire", (-x / size, (self.height - y) / size), ((self.width - x) / size, -y / size))
+        onto = np.float32([[size, 0, x], [0, size, y]])
         frame = (self.width, self.height)
         masks = [mask.astype(np.float32) for mask in where_fire_shows()]
         return [cv2.warpAffine(mask, onto, frame, flags=cv2.INTER_AREA) for mask in masks]
@@ -111,8 +109,8 @@ class Bake:
             """So many frames from the first on. The last of them turn into those that lead up to the other."""
             frames = [self.frame(first + index) for index in range(count)]
             for step in range(soft):
-                t = (step + 1) / (soft + 1)
-                share, index = t * t * (3 - 2 * t), count - soft + step
+                # A plain number, for one of numpy would have the frames worked out in double precision from here on.
+                share, index = float(eased((step + 1) / (soft + 1))), count - soft + step
                 frames[index] = frames[index] * (1 - share) + self.frame(other - count + index) * share
             return frames
 
@@ -122,11 +120,11 @@ class Bake:
 def sheet_of(bake: Bake) -> np.ndarray:
     film, width, height = bake.film, bake.width, bake.height
     frames = bake.frames()
-    columns, rows = film["columns"], film["rows"]
-    across, down = film["flow"]
-    in_row = columns * width // across
-    sheet = np.zeros((rows * height + -(-len(frames) // in_row) * down, columns * width, 3), np.float32)
-    sheet[rows * height :, :, :2] = 0.5
+    columns, (across, down) = film["columns"], film["flow"]
+    # Under the frames lie their small cells, so many in a row.
+    below, in_row = film["sheet"]["frames"], film["sheet"]["most"]
+    sheet = np.zeros((film["sheet"]["height"], film["sheet"]["width"], 3), np.float32)
+    sheet[below : below - (-len(frames) // in_row) * down, :, :2] = 0.5
 
     def cell(index: int) -> np.ndarray:
         row, column = divmod(index, columns)
@@ -155,18 +153,17 @@ def sheet_of(bake: Bake) -> np.ndarray:
         if layers > 1:
             cell(index)[..., 2] = np.sqrt(np.clip(glow[1] / MOST_GLOW, 0, 1))
         row, column = divmod(index, in_row)
-        y, x = rows * height + row * down, column * across
+        y, x = below + row * down, column * across
         sheet[y : y + down, x : x + across, :2] = 0.5 + shrunk(moves, across, down) / (2 * REACH)
     for channel, mask in enumerate(bake.shows or []):
         cell(len(frames))[..., channel] = mask
     print(f"at its fastest it moves by {fastest:.3f} of a frame, and {REACH} can be told")
-    # A sheet that was halved three times can still be packed.
-    return np.pad(sheet, ((0, -sheet.shape[0] % 32), (0, 0), (0, 0)))
+    return sheet
 
 
 if __name__ == "__main__":
     name = sys.argv[1]
-    out = (Path(sys.argv[2]) if len(sys.argv) > 2 else ART / "wonders") / SHEETS[name][0]
-    picture = (np.clip(sheet_of(Bake(name)), 0, 1) * 255 + 0.5).astype(np.uint8)
+    out = art_folder("wonders", 2) / SHEETS[name][0]
+    picture = bytes_of(sheet_of(Bake(name)))
     Image.fromarray(picture).save(out, quality=60, speed=4, subsampling="4:4:4")
     print(f"{out.name}: {picture.shape[1]} x {picture.shape[0]}, {out.stat().st_size // 1024} KB")

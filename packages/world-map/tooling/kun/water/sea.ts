@@ -1,6 +1,7 @@
+import { mix } from '@daoyuan/world-map/ui/tooling';
 import { pitOf, type Crown } from './crown';
 import type { Dark, Drop, Fan, Puff, Ring } from './forms';
-import { mix, plus, smoothstep, times, type Place, type Seen } from './numbers';
+import { plus, smoothstep, times, type Place, type Seen } from './numbers';
 import { dropAt, splashesOf } from './splash';
 import { swellAt, wakeAt, type Swell, type Wake } from './swell';
 import { fansOf, type Wave } from './wave';

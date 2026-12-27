@@ -28,7 +28,7 @@ def without_grain(picture: np.ndarray) -> np.ndarray:
 
 
 def bones_of(design: np.ndarray, land: np.ndarray) -> np.ndarray:
-    """What is paler than the land or quite another colour, close to where the model has its bones."""
+    """What is paler than the land or quite another colour, close to where the whole dragon had its bones."""
     near = body(30)
     for x0, y0, x1, y1 in PLACED["design"]["beside"]:
         near[y0:y1, x0:x1] = True

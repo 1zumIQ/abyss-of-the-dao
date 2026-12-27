@@ -1,16 +1,17 @@
 """Packs the sheets that `water/bake.ts` has drawn into the films that the map plays.
 
-uv run kun/films.py breach|dive [FOLDER]
+    uv run kun/films.py breach|dive [FOLDER]
+
+They go into the package's own art, or into another folder to look at them first.
 """
 
 import sys
 from collections.abc import Iterator
-from pathlib import Path
 
 import numpy as np
 
 from kit.films import Film, pack
-from kit.paths import ART, MADE
+from kit.paths import MADE, art_folder
 
 
 def sheets(name: str) -> Iterator[np.ndarray]:
@@ -22,4 +23,4 @@ def sheets(name: str) -> Iterator[np.ndarray]:
 
 if __name__ == "__main__":
     name = sys.argv[1]
-    pack(f"kun-{name}", lambda: sheets(name), Path(sys.argv[2]) if len(sys.argv) > 2 else ART / "wonders")
+    pack(f"kun-{name}", lambda: sheets(name), art_folder("wonders", 2))

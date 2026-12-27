@@ -31,10 +31,10 @@ takes the finished paint over into the land. So a program ends with what the nex
 | [`map/levels.py`](../../map/levels.py) | puts what is new into every level of the painting | |
 
 `placed.toml` holds all that was placed by hand: the dunes and heaps, the outlines of the bones that were cut out, and
-where each of them lies in the tail. It is told in pixels of the stage of [`skeleton.py`](../skeleton.py), the plain
-model over which the whole dragon had been painted. `stage.py` says where that lies on the map, `ash.py` lays the ash,
-and `pieces.py` cuts bones out and sets them down. How a window is joined to the land (`kit/joining.py`) and what the
-land was before (`kit/piece.py`) is shared with [the land over the deer](../../deer/untouched/README.md).
+where each of them lies in the tail. It is told in pixels of the stage of [`skeleton.py`](../skeleton.py), which has the
+bones of the whole dragon as geometry. `stage.py` says where that lies on the map, `ash.py` lays the ash, and
+`pieces.py` cuts bones out and sets them down. How a window is joined to the land (`kit/joining.py`) and what the land
+was before (`kit/piece.py`) is shared with [the land over the deer](../../deer/untouched/README.md).
 
 Only the difference to the land before is added to the painting, so all else stays as it was painted, to the pixel. The
 levels 6 and 5 get paint of their own, which goes on around the ruin until it has faded out over level 4. The levels 4
@@ -60,9 +60,16 @@ still glows (`glow.webp`). `levels.py` puts them there together with the paint (
 4. Look at it from close by, and from afar as the map shows it. Then run `make.sh` without a folder, cut the tiles, and
    make [the maps of what moves](../../map/maps/README.md) anew. The ruin takes the place of all that lies there, so what
    was mended in it since is lost.
+5. **The fire has to follow** ([`dragon`](../README.md)), for it was painted and traced on the ruin as it is now. Cut
+   `skull` and `ruin` out anew and have the light on both painted once more. On the new skull trace the outlines in
+   `socket_of_skull.py`, and lay the beds in `fire/eye.ts` where its eye and its brow are. On the new tiles trace the
+   `ridges` along which flames stand, the `eye`, and the line around all of it (`DRAGON` in `src/ui/art/dragon.ts`).
 
-Whoever wants another form begins with `skeleton.py`: over that model the whole dragon was painted (`../body`), and over
-the whole dragon the design.
+**Another form needs another whole dragon.** This one (`../body`) was painted over a model of its bones that lay on the
+land in light and shade. Neither that picture nor its prompts are kept, and `skeleton.py` only has the shape of the
+model, by which the programs tell where to look for bone. So have a whole dragon painted into the land as it was before
+(`../land`), keep it as `../body`, and trace its bones in `skeleton.py`. Then all begins anew with `design`, for what
+stands in `placed.toml` was placed over this dragon. Of the fire the `threads` and the `spine` follow as well.
 
 ## The originals
 

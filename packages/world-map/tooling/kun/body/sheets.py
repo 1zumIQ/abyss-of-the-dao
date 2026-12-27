@@ -16,15 +16,14 @@ and its `fins`.
 """
 
 import sys
-from pathlib import Path
 
 import cv2
 import numpy as np
 from PIL import Image
 
 from kit.facts import facts
-from kit.paths import ART, original
-from kit.pictures import blur, eased, read
+from kit.paths import art_folder, original
+from kit.pictures import LUMA, blur, eased, grown, read
 
 # The sheet of the skin, and where the shader finds each part on it: its left and upper edge, its width and its height.
 SHEET = facts()["kun"]["sheet"]
@@ -35,9 +34,7 @@ NOSE, TAIL, CROWNED = 30, 2141, 0.602
 WITHIN = 4
 # Where the upper left corner of the `whole` lies on the map, and how wide a pixel of it is there, in map units.
 CORNER, PIXEL = (1800, 4560), 1.2
-DEEP = (768, 480)
-# Blue, green and red, as OpenCV has them.
-LUMA = np.float32([0.114, 0.587, 0.299])
+DEEP = facts()["kun"]["deep"]
 
 
 def painting(name: str) -> np.ndarray:
@@ -117,7 +114,7 @@ def cut_out() -> list[np.ndarray]:
         left, top, width, height = boxes[spot, :4]
         around = np.s_[top - 12 : top + height + 12, left - 12 : left + width + 12]
         # Its soft rim belongs to it, and specks and its neighbours do not.
-        own = cv2.dilate((spots[around] == spot).astype(np.uint8), np.ones((9, 9)))
+        own = grown(spots[around] == spot, np.ones((9, 9)))
         part = np.dstack([colours[around], cover[around] * own])
         # Dark water where nothing covers, or the edges would take on the stray colours that the painter left there.
         part[part[..., 3] < 8, :3] = 45, 31, 19
@@ -182,7 +179,7 @@ def deep() -> np.ndarray:
 if __name__ == "__main__":
     name = sys.argv[1]
     made, file, quality = {"skin": (skin, "kun", 75), "deep": (deep, "kun-deep", 58)}[name]
-    out = (Path(sys.argv[2]) if len(sys.argv) > 2 else ART / "wonders") / f"{file}.avif"
+    out = art_folder("wonders", 2) / f"{file}.avif"
     picture = Image.fromarray(cv2.cvtColor(made(), cv2.COLOR_BGRA2RGBA))
     # The outlines of the fins lie in the cover. So that is packed more finely than the colours, with a quality of 86.
     picture.save(out, quality=quality, speed=4, subsampling="4:4:4", advanced={"alpha:cq-level": "9"})

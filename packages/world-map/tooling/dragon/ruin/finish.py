@@ -18,7 +18,7 @@ import cv2
 import numpy as np
 
 from kit.joining import aligned, blended, toned
-from kit.pictures import blur, bytes_of, disc, eased, keep
+from kit.pictures import blur, bytes_of, disc, eased, grown, keep
 from stage import FINER, PLACED, RUIN, WINDOWS, depth, on_piece, spot_of
 
 FINISH, TAIL = PLACED["finish"], PLACED["tail"]
@@ -75,7 +75,7 @@ def as_shown(name: str, size: Size) -> np.ndarray:
     """A painting on the pixels of the piece, in the light and the colours of what the painter was shown."""
     shown, painted = RUIN.shown(FINISH[name]["window"]), RUIN.painting(name)
     height, width = shown.shape[:2]
-    around = cv2.dilate(np.float32(laid_there(name, (width, height)) > 0.2), disc(141)) < 0.5
+    around = ~grown(laid_there(name, (width, height)) > 0.2, disc(141))
     painted = cv2.resize(aligned(shown, painted, around), (width, height), interpolation=cv2.INTER_AREA)
     same = around & (np.abs(blur(shown, 6) - blur(painted, 6)).max(2) < 0.07)
     return cv2.resize(blur(toned(shown, painted, same), 0.45), size, interpolation=cv2.INTER_AREA)
@@ -112,7 +112,7 @@ def glowing(picture: np.ndarray) -> np.ndarray:
     """How much lava glows on each spot, as bytes: what is bright red, and far redder than blue."""
     spots = picture[::COARSE, ::COARSE].astype(np.float32) / 255
     blue, _, red = cv2.split(spots)
-    return np.uint8(eased(blur(red, 0.8) - blur(blue, 0.8), 0.30, 0.48) * eased((red - 0.5) / 0.2) * 255 + 0.5)
+    return bytes_of(eased(blur(red, 0.8) - blur(blue, 0.8), 0.30, 0.48) * eased((red - 0.5) / 0.2))
 
 
 if __name__ == "__main__":

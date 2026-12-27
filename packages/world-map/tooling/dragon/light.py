@@ -6,7 +6,8 @@ An image model painted the finished map once more and added nothing but light (`
 is brighter in the second painting than in the first. Writes into the package's own art, or into another folder to look
 at it first:
 
-  dragon-glow.avif    the skull lit by the fire in its eyes, and how much of that shows
+  dragon-glow.avif    the skull lit by the fire in its eyes, and how much of that shows. It ends where nothing shows any
+                      more. If the map's code has another ground for it, this says what to write there and stops
   dragon-embers.avif  the embers in the old bones and, where these are gone, threads of fire, as light on black. Below
                       lies a small map: in red how late the fire that comes from the skull gets anywhere, and in green
                       how much of the light there belongs to what is gone
@@ -16,7 +17,6 @@ it was before the dragon.
 """
 
 import sys
-from pathlib import Path
 
 import cv2
 import numpy as np
@@ -24,35 +24,34 @@ from PIL import Image
 
 from kit.facts import facts
 from kit.joining import aligned, resized, toned
-from kit.paths import ART, original
-from kit.pictures import blur, eased, grey
+from kit.paths import art_folder, original
+from kit.pictures import blur, bytes_of, eased, grey, grown, read
 from skeleton import HEIGHT, NORTH, PIXELS, SPINE, WEST, WIDTH, body, smooth_line
 from socket_of_skull import RIM as SOCKET_RIM
+from socket_of_skull import covers
 
+DRAGON = facts()["dragon"]
 # What of the ground the embers cover, and the pixels of their light and of the small map under it.
-GROUND_WEST, GROUND_SOUTH, GROUND_EAST, GROUND_NORTH = facts()["dragon"]["body"]
-SHEET, SMALL = (tuple(facts()["dragon"]["embers"][part]) for part in ("light", "late"))
+GROUND_WEST, GROUND_SOUTH, GROUND_EAST, GROUND_NORTH = DRAGON["body"]
+SHEET, SMALL = (tuple(DRAGON["embers"][part]) for part in ("light", "late"))
 
 
-def read(name: str) -> np.ndarray:
-    return cv2.imread(str(original(f"dragon/{name}.webp")), cv2.IMREAD_COLOR).astype(np.float32) / 255
-
-
-def grown(mask: np.ndarray, pixels: int) -> np.ndarray:
-    return cv2.dilate(mask.astype(np.float32), np.ones((pixels, pixels)))
+def painting(name: str) -> np.ndarray:
+    return read(original(f"dragon/{name}.webp")).astype(np.float32) / 255
 
 
 # ---- The glow on the skull
 
 
-def settled(lit: np.ndarray, painting: np.ndarray) -> np.ndarray:
-    """Lays a take back over the painting by one scale, one shift and one tone, from many small places without fire."""
-    height, width = painting.shape[:2]
+def settled(lit: np.ndarray, shown: np.ndarray) -> np.ndarray:
+    """Lays a take back over what the painter was shown by one scale, one shift and one tone, which many small places
+    without fire tell."""
+    height, width = shown.shape[:2]
     window = np.outer(np.hanning(256), np.hanning(256)).astype(np.float32)
     places, shifts, tones = [], [], []
     for y in range(0, height - 256, 128):
         for x in range(0, width - 256, 128):
-            one, other = (picture[y : y + 256, x : x + 256] for picture in (painting, lit))
+            one, other = (picture[y : y + 256, x : x + 256] for picture in (shown, lit))
             if (other[..., 2] - one[..., 2]).max() > 0.22:
                 continue
             (right, down), certain = cv2.phaseCorrelate(grey(one) * window, grey(other) * window)
@@ -72,10 +71,10 @@ def settled(lit: np.ndarray, painting: np.ndarray) -> np.ndarray:
 
 
 def glow() -> Image.Image:
-    painting = read("skull")
-    height, width = painting.shape[:2]
-    lit = settled(resized(read("skull-lit"), (width, height)), painting)
-    blue, green, red = np.moveaxis(lit - painting, 2, 0)
+    skull = painting("skull")
+    height, width = skull.shape[:2]
+    lit = settled(resized(painting("skull-lit"), (width, height)), skull)
+    blue, green, red = np.moveaxis(lit - skull, 2, 0)
     warm = np.maximum(red, 0) + 0.5 * np.maximum(green, 0) - 1.2 * np.maximum(blue, 0)
     shows = eased((blur(warm, 1.2) - 0.055) / 0.12)
     # All of the hollow of the eye changes, not only what became brighter.
@@ -83,27 +82,23 @@ def glow() -> Image.Image:
     shows = np.maximum(np.maximum(shows, eased((blur(shows, 7) - 0.16) / 0.5)), hollow)
 
     # Ash that only took on another grain is no light, and far from the eye nothing changes.
-    count, spots, facts, _ = cv2.connectedComponentsWithStats((shows > 0.3).astype(np.uint8))
+    count, spots, boxes, _ = cv2.connectedComponentsWithStats((shows > 0.3).astype(np.uint8))
     lights = [
-        spot for spot in range(1, count) if facts[spot, cv2.CC_STAT_AREA] > 160 and red[spots == spot].max() > 0.22
+        spot for spot in range(1, count) if boxes[spot, cv2.CC_STAT_AREA] > 160 and red[spots == spot].max() > 0.22
     ]
-    shows *= np.clip(blur(grown(np.isin(spots, lights), 9), 3) * 1.4, 0, 1)
+    around = grown(np.isin(spots, lights), np.ones((9, 9))).astype(np.float32)
+    shows *= np.clip(blur(around, 3) * 1.4, 0, 1)
     y, x = np.mgrid[0:height, 0:width].astype(np.float32)
     shows *= eased((1 - np.hypot((x - 1230) / 820, (y - 800) / 560)) / 0.28)
 
     rows, columns = np.where(shows > 0.01)
     left, top = max(columns.min() - 8, 0), max(rows.min() - 8, 0)
     right, bottom = min(columns.max() + 8, width), min(rows.max() + 8, height)
-    across = 1536
+    covers("glow", (left, bottom), (right, top))
+    across = DRAGON["glowWidth"]
     down = round((bottom - top) * across / (right - left) / 4) * 4
-    part = resized(np.dstack([lit, shows])[top:bottom, left:right], (across, down))
-    sheet = (np.clip(part, 0, 1) * 255 + 0.5).astype(np.uint8)
+    sheet = bytes_of(resized(np.dstack([lit, shows])[top:bottom, left:right], (across, down)))
     sheet[..., :3][sheet[..., 3] == 0] = 0
-
-    def on_map(x: float, y: float) -> list[float]:
-        return [round(float(v), 2) for v in (850 + (x - width / 2) / 5.12, -3490 - (y - height / 2) / 5.12)]
-
-    print("it covers the ground", on_map(left, bottom) + on_map(right, top))
     return Image.fromarray(np.dstack([sheet[..., 2::-1], sheet[..., 3]]))
 
 
@@ -123,29 +118,31 @@ def lateness() -> tuple[np.ndarray, int]:
         nearer = far < nearest
         late[nearer] = along[-1] - at
         nearest = np.minimum(nearest, far)
-    return np.clip((blur(late, 1.6) + 0.45 * nearest - 20) / along[-1], 0, 1), coarser
+    # What lies beside the spine is late by the rule of the map's code (`lateAlong`), to whole pixels of the stage.
+    aside = DRAGON["aside"] * nearest - round(DRAGON["aside"] * DRAGON["upon"] * PIXELS)
+    return np.clip((blur(late, 1.6) + aside) / along[-1], 0, 1), coarser
 
 
 def embers() -> Image.Image:
-    ruin = read("ruin")
+    ruin = painting("ruin")
     height, width = ruin.shape[:2]
     size = (width, height)
     unchanged = resized((~body(90)).astype(np.uint8), size, cv2.INTER_NEAREST) > 0
-    lit = toned(ruin, aligned(ruin, resized(read("ruin-lit"), size), unchanged), unchanged)
-    drawn, land = resized(read("threads"), size), resized(read("land"), size, cv2.INTER_CUBIC)
+    lit = toned(ruin, aligned(ruin, resized(painting("ruin-lit"), size), unchanged), unchanged)
+    drawn, land = resized(painting("threads"), size), resized(painting("land"), size, cv2.INTER_CUBIC)
     around = cv2.distanceTransform((~body(26)).astype(np.uint8), cv2.DIST_L2, 5)
     near = resized(eased(1 - around / 70).astype(np.float32), size, cv2.INTER_LINEAR)
 
     # What is bone in the ruin: pale, and not there before the dragon was.
     bone = eased((grey(ruin) - 0.27) / 0.12) * eased((np.abs(ruin - land).max(2) - 0.05) / 0.06)
-    solid = np.clip(blur(grown(bone, 9), 7) * 1.5, 0, 1)
+    solid = np.clip(blur(cv2.dilate(bone, np.ones((9, 9))), 7) * 1.5, 0, 1)
     # The light that was added, in the colours of fire: what was added in grey are bones that are not there.
     blue, green, red = np.moveaxis(np.clip(lit - blur(ruin, 0.8), 0, 1), 2, 0)
     warm = np.clip((red - 0.9 * blue) * 1.25, 0, 1)
     strong = 1 - (1 - warm * eased((warm - 0.03) / 0.07)) ** 1.6
     amber = np.minimum(np.maximum(green * 1.3, strong * 0.12), strong * (0.16 + 0.56 * eased(strong / 0.75)))
     glowing = np.dstack([np.minimum(blue, strong * strong * 0.34), amber, strong])
-    glowing *= (near * np.clip(grown(solid, 25) * 1.1, 0, 1))[..., None]
+    glowing *= (near * np.clip(cv2.dilate(solid, np.ones((25, 25))) * 1.1, 0, 1))[..., None]
     # Threads only where no bone is left.
     gone = np.clip(1 - 1.15 * solid, 0, 1)
     threads = blur(drawn, 0.7) * (eased((drawn.max(2) - 0.05) / 0.12) * gone * near)[..., None]
@@ -181,13 +178,13 @@ def embers() -> Image.Image:
     sheet[:down] = shown[..., ::-1]
     sheet[down:, :small_across, 0] = late
     sheet[down:, :small_across, 1] = of_gone
-    return Image.fromarray((np.clip(sheet, 0, 1) * 255 + 0.5).astype(np.uint8))
+    return Image.fromarray(bytes_of(sheet))
 
 
 if __name__ == "__main__":
     name = sys.argv[1]
     made, quality = {"glow": (glow, 64), "embers": (embers, 60)}[name]
-    out = (Path(sys.argv[2]) if len(sys.argv) > 2 else ART / "wonders") / f"dragon-{name}.avif"
+    out = art_folder("wonders", 2) / f"dragon-{name}.avif"
     picture = made()
     picture.save(out, quality=quality, speed=4, subsampling="4:4:4")
     print(f"{out.name}: {picture.width} x {picture.height}, {out.stat().st_size // 1024} KB")

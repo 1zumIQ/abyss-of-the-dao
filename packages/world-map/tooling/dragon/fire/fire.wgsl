@@ -1,5 +1,5 @@
 // A fire in three dimensions: hot gas rises, folds and is torn, and glows in the thin sheets where fuel meets air.
-// x runs to the right, y up and z towards the viewer. Lengths are cells, times seconds.
+// x runs to the right, y up and z towards the viewer. Lengths are cells, times seconds. `MOST_BEDS` comes from fire.ts.
 
 /** Something that burns. `numbersOf` in solver.ts writes both structs down, field after field. */
 struct Bed {
@@ -58,7 +58,7 @@ struct Fire {
   round: f32,
   /** How much of the speed around it each cell takes on. What is finer than two cells would only be fuzz. */
   smooths: f32,
-  all: array<Bed, 20>,
+  all: array<Bed, MOST_BEDS>,
 }
 
 @group(0) @binding(0) var<uniform> fire: Fire;

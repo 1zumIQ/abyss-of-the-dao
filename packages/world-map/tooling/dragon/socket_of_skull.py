@@ -1,12 +1,16 @@
-"""Where the fire of the skull shows. The outlines were traced by hand on the painting of the ruin."""
+"""Where the skull lies, and where its fire shows. The outlines were traced by hand on the painting of the ruin."""
 
 import cv2
 import numpy as np
 
-# The piece of the painting on which they were traced: its size, its pixels a map unit, and the middle of the socket on
-# it.
-WIDTH, HEIGHT = 2400, 1600
+from kit.facts import facts
+from kit.pictures import blur, eased
+
+# The piece of the map on which they were traced, which is the original `skull`: its north-western corner, its pixels a
+# map unit and its size. And the middle of the socket on it.
+WEST, NORTH = 615.625, -3333.75
 PIXELS = 5.12
+WIDTH, HEIGHT = 2400, 1600
 SOCKET = (1114, 775)
 # fmt: off
 # The rim of the near eye.
@@ -30,16 +34,26 @@ FAR_SIDE = [
 # fmt: on
 
 
+def covers(name: str, lower_left: tuple[float, float], upper_right: tuple[float, float]) -> None:
+    """Makes sure that the map lays a sheet on the ground that it shows. Its corners are told as spots of that piece."""
+    corners = [(WEST + x / PIXELS, NORTH - y / PIXELS) for x, y in (lower_left, upper_right)]
+    ground = [round(float(border), 2) for corner in corners for border in corner]
+    known = facts()["dragon"][name]
+    if ground != known:
+        raise SystemExit(
+            f"This sheet shows the ground {ground}, and the map lays it on {known}: write the first as `{name}` into "
+            "`DRAGON` in src/ui/art/dragon.ts, and run this once more"
+        )
+
+
 def where_fire_shows() -> tuple[np.ndarray, np.ndarray]:
     """For the fire in front, in the bowl of the eye and above the brow, and for the one behind the skull: from 0 to 1.
     The plate of bone between the bowl and the ridge stays clear, and that alone gives the skull its depth."""
     y, x = np.mgrid[0:HEIGHT, 0:WIDTH].astype(np.float32)
-    bowl = cv2.fillPoly(np.zeros((HEIGHT, WIDTH), np.float32), [np.int32(RIM)], 1.0)
-    bowl = cv2.GaussianBlur(bowl, (0, 0), 2.2)
+    bowl = blur(cv2.fillPoly(np.zeros((HEIGHT, WIDTH), np.float32), [np.int32(RIM)], 1.0), 2.2)
 
     crest = np.float32(CREST[::-1])
-    above = np.clip((np.interp(x[0], crest[:, 0], crest[:, 1])[None] - y) / 34 + 0.15, 0, 1)
-    above = above * above * (3 - 2 * above) * np.clip((1408 - x) / 20, 0, 1)
+    above = eased((np.interp(x[0], crest[:, 0], crest[:, 1])[None] - y) / 34 + 0.15) * np.clip((1408 - x) / 20, 0, 1)
 
     side = np.float32(FAR_SIDE[::-1])
     edge = np.interp(y[:, 0], side[:, 1], side[:, 0], left=1290, right=1700)[:, None]

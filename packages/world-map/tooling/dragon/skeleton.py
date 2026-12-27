@@ -1,11 +1,13 @@
-"""The skeleton of the dragon of 南离火洲 as geometry: the plain model over which its ruin was painted, and the shape by
-which the light programs tell where its body lies.
+"""The skeleton of the dragon of 南离火洲 as it was while it was whole. By its shape the other programs tell where bones
+are to be looked for, and where the land stayed as it was.
 
 Points are pixels of the stage, the piece of the map on which all of it lies: 2048 across, its north-west corner at WEST
 and NORTH, PIXELS a map unit. A third number is how thick the bone is there."""
 
 import cv2
 import numpy as np
+
+from kit.pictures import disc, grown
 
 WEST, NORTH = -1250.0, -2450.0
 PIXELS = 0.8192
@@ -84,17 +86,16 @@ JAW = [
     (1616, 838), (1648, 862), (1652, 896), (1636, 906), (1664, 926), (1722, 946), (1782, 978), (1812, 992), (1842, 994),
     (1852, 980), (1834, 974), (1804, 960), (1768, 938), (1730, 916), (1702, 898), (1684, 872), (1656, 850),
 ]
-CHEEK = [(1690, 812), (1740, 836), (1776, 868), (1840, 906)]
 TEETH = [
     [(1748, 902), (1752, 922)], [(1772, 914), (1774, 936)], [(1796, 928), (1796, 952)], [(1818, 938), (1814, 966)],
     [(1846, 946), (1846, 966)], [(1870, 950), (1872, 968)], [(1734, 918), (1732, 902)], [(1760, 934), (1762, 916)],
     [(1790, 952), (1794, 934)], [(1820, 966), (1826, 948)], [(1840, 974), (1848, 956)],
 ]
 # fmt: on
-# Its middle, half its width and height, and its turn in degrees.
-EYE = (1712, 848), (24, 13), 35
-
-BONE, SHADED, RIM = (196, 184, 166), (116, 106, 98), (58, 50, 48)
+# How light the edge of a bone, its shaded side and its lit one are drawn, of 255. A pixel counts as soon as anything is
+# seen there, so the lighter a part is, the less of a pixel it has to cover. The paintings belong to exactly the shape
+# that comes of this.
+EDGE, SHADED, LIT = 58, 140, 196
 
 
 def smooth_line(points: list, steps: int = 16) -> np.ndarray:
@@ -110,13 +111,13 @@ def smooth_line(points: list, steps: int = 16) -> np.ndarray:
     return np.vstack([*curve, p[-1:]])
 
 
-def vertebrae(share: float) -> tuple[np.ndarray, np.ndarray]:
-    """Places along the spine that are this share of its thickness apart, and the direction at each."""
+def vertebrae() -> tuple[np.ndarray, np.ndarray]:
+    """Where they lie along the spine, about half as far apart as it is thick, and the direction at each."""
     line = smooth_line(SPINE)
     along = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(line[:, :2], axis=0).T))])
     at = [0.0]
     while at[-1] < along[-1]:
-        at.append(at[-1] + share * np.interp(at[-1], along, line[:, 2]))
+        at.append(at[-1] + 0.52 * np.interp(at[-1], along, line[:, 2]))
     at = np.array(at[:-1])
     places = np.stack([np.interp(at, along, line[:, axis]) for axis in range(3)], 1)
     ways = np.stack(
@@ -126,86 +127,72 @@ def vertebrae(share: float) -> tuple[np.ndarray, np.ndarray]:
 
 
 class Clay:
-    """Draws plain bones, lit from the upper left, over a picture of the stage that is `scale` times as large."""
+    """Draws plain bones on the stage, lit from the upper left."""
 
-    def __init__(self, picture: np.ndarray, scale: float) -> None:
-        self.picture = (np.clip(picture, 0, 1) * 255).astype(np.uint8).copy()
-        self.scale = scale
+    def __init__(self) -> None:
+        self.picture = np.zeros((HEIGHT, WIDTH), np.uint8)
 
     def pixels(self, points: np.ndarray | list) -> np.ndarray:
         """In sixteenths of a pixel."""
-        return np.int32(np.round((np.float64(points)[:, :2] * self.scale - 0.5) * 16))
+        return np.int32(np.round((np.float64(points)[:, :2] - 0.5) * 16))
 
-    def fill(self, points: np.ndarray | list, colour: tuple) -> None:
-        cv2.fillPoly(self.picture, [self.pixels(points)], colour[::-1], cv2.LINE_AA, 4)
+    def fill(self, points: np.ndarray | list, light: int) -> None:
+        cv2.fillPoly(self.picture, [self.pixels(points)], light, cv2.LINE_AA, 4)
 
-    def line(self, points: list, colour: tuple, width: float) -> None:
-        thick = max(1, round(width * self.scale))
-        cv2.polylines(self.picture, [self.pixels(points)], False, colour[::-1], thick, cv2.LINE_AA, 4)
+    def line(self, points: list, light: int, width: int) -> None:
+        cv2.polylines(self.picture, [self.pixels(points)], False, light, width, cv2.LINE_AA, 4)
 
-    def bone(self, points: list, light: tuple = BONE, dark: tuple = SHADED) -> None:
+    def bone(self, points: list) -> None:
         line = smooth_line(points)
         way = np.gradient(line[:, :2], axis=0)
         way /= np.maximum(np.hypot(*way.T), 1e-6)[:, None]
-        across = np.stack([-way[:, 1], way[:, 0]], 1)
-        half = line[:, 2:3] / 2
-        # The side that looks up to the left.
-        lit = np.where((across @ np.float64([-0.5, -0.85]))[:, None] > 0, 1, -1)
-        for colour, upper, lower, more in ((RIM, 1, 1, 1.4), (dark, 1, 1, 0), (light, 0.75, 0.30, 0)):
-            above = line[:, :2] + across * lit * (half * upper + more)
-            below = line[:, :2] - across * lit * (half * lower + more)
-            self.fill(np.vstack([above, below[::-1]]), colour)
+        across, half = np.stack([-way[:, 1], way[:, 0]], 1), line[:, 2:3] / 2
+        # Towards the side that looks up to the left.
+        across *= np.where((across @ [-0.5, -0.85])[:, None] > 0, 1, -1)
+        for light, upper, lower in (
+            (EDGE, half + 1.4, half + 1.4),
+            (SHADED, half, half),
+            (LIT, 0.75 * half, 0.30 * half),
+        ):
+            self.fill(np.vstack([line[:, :2] + across * upper, (line[:, :2] - across * lower)[::-1]]), light)
 
-    def oval(self, middle: tuple, half: tuple, turn: float, colour: tuple) -> None:
-        at = tuple(round((v * self.scale - 0.5) * 16) for v in middle)
-        size = tuple(int(max(1, v * self.scale * 16)) for v in half)
-        cv2.ellipse(self.picture, at, size, turn, 0, 360, colour[::-1], -1, cv2.LINE_AA, 4)
+    def rib(self, points: list, thick: float) -> None:
+        """It gets thinner towards the ground."""
+        self.bone([(x, y, thick * (1 - 0.55 * index / (len(points) - 1))) for index, (x, y) in enumerate(points)])
+
+    def oval(self, middle: tuple, half: tuple, turn: float, light: int) -> None:
+        at = tuple(round((v - 0.5) * 16) for v in middle)
+        size = tuple(int(max(1, v * 16)) for v in half)
+        cv2.ellipse(self.picture, at, size, turn, 0, 360, light, -1, cv2.LINE_AA, 4)
 
 
-def clay(picture: np.ndarray, scale: float) -> np.ndarray:
-    """The plain model over a picture of the stage."""
-    model = Clay(picture, scale)
-
-    def tapering(points: list, thick: float) -> list:
-        return [(x, y, thick * (1 - 0.55 * index / (len(points) - 1))) for index, (x, y) in enumerate(points)]
-
+def clay() -> np.ndarray:
+    """All of it on the stage, up to 255, and 0 where nothing of it is."""
+    model = Clay()
     for rib in RIBS_BEHIND:
-        model.bone(tapering(rib, 13), (150, 138, 124), (92, 84, 78))
-    for bone in FAR_ANTLER:
+        model.rib(rib, 13)
+    for rib in RIBS:
+        model.rib(rib, 15)
+    for bone in [*FORELEG, *HINDLEG, *FAR_ANTLER, *NEAR_ANTLER]:
         model.bone(bone)
-    places, ways = vertebrae(0.52)
-    for (x, y, thick), (dx, dy) in zip(places, ways, strict=True):
+    for (x, y, thick), (dx, dy) in zip(*vertebrae(), strict=True):
         # The spikes of the back, which is the upper side.
         up = np.float64([dy, -dx]) * (1 if -dx < 0.35 else -1)
         foot, along = np.float64([x, y]) + up * thick * 0.34, np.float64([dx, dy]) * thick * 0.15
         tip = np.float64([x, y]) + up * thick * 1.02 + np.float64([-dx, -dy]) * thick * 0.42
-        model.fill([foot - along * 1.3, tip, foot + along * 1.3], RIM)
-        model.fill([foot - along, tip, foot + along], (186, 174, 156))
-    for bone in HINDLEG:
-        model.bone(bone)
-    for (x, y, thick), (dx, dy) in zip(places, ways, strict=True):
+        model.fill([foot - along * 1.3, tip, foot + along * 1.3], EDGE)
+        model.fill([foot - along, tip, foot + along], SHADED)
         turn = np.degrees(np.arctan2(dy, dx))
-        model.oval((x, y), (thick * 0.285, thick * 0.50), turn, (58, 50, 48))
-        model.oval((x, y), (thick * 0.235, thick * 0.45), turn, (134, 122, 112))
-        model.oval((x - thick * 0.05, y - thick * 0.10), (thick * 0.17, thick * 0.31), turn, (200, 188, 170))
-    for rib in RIBS:
-        model.bone(tapering(rib, 15))
-    for bone in [*FORELEG, *NEAR_ANTLER]:
-        model.bone(bone)
-    model.fill(JAW, (150, 138, 122))
-    model.line([*JAW, JAW[0]], RIM, 1.6)
-    model.fill(SKULL, BONE)
-    model.line([*SKULL, SKULL[0]], RIM, 1.8)
-    middle, half, turn = EYE
-    at, size = (tuple(int(v * scale) for v in pair) for pair in (middle, half))
-    cv2.ellipse(model.picture, at, size, turn, 0, 360, (26, 22, 24), -1, cv2.LINE_AA)
-    model.line(CHEEK, (120, 110, 100), 2.4)
+        model.oval((x, y), (thick * 0.285, thick * 0.50), turn, EDGE)
+        model.oval((x, y), (thick * 0.235, thick * 0.45), turn, LIT)
+    for plate in (JAW, SKULL):
+        model.fill(plate, EDGE)
+        model.line([*plate, plate[0]], EDGE, 2)
     for tooth in TEETH:
-        model.line(tooth, (214, 204, 186), 3.4)
-    return model.picture.astype(np.float32) / 255
+        model.line(tooth, LIT, 3)
+    return model.picture
 
 
-def body(grown: int) -> np.ndarray:
+def body(pixels: int) -> np.ndarray:
     """Where the bones once were, and so many pixels around them."""
-    there = (clay(np.zeros((HEIGHT, WIDTH, 3), np.float32), 1).max(2) > 0.02).astype(np.uint8)
-    return cv2.dilate(there, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (grown * 2 + 1,) * 2)) > 0
+    return grown(clay() > 5, disc(pixels * 2 + 1))

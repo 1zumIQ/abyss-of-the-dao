@@ -2,7 +2,7 @@
 
 The fire that a reader wakes in the bones of 南离火洲. What the map does with it stands in the [README of the
 package](../../README.md#the-dragon-of-南离火洲), and how the bones themselves were painted into the land in
-[`ruin`](ruin/README.md). This makes the four pictures of the fire anew, in about two minutes:
+[`ruin`](ruin/README.md). This makes the four pictures of the fire anew, in about a minute:
 
 ```bash
 dragon/make.sh
@@ -28,12 +28,13 @@ they are**.
 | `skull`, `ruin` | pieces of the published map as the painter was shown them, see below |
 | `skull-lit`, `ruin-lit` | both once more with nothing but light added |
 | `threads` | the whole body, drawn in threads of fire |
-| `land` | the ground as it was before the dragon, by which `light.py` tells bone from ash |
+| `land` | the ground as it was before the dragon. By it `light.py` tells bone from ash, and the ruin begins with it |
 | `design-eye`, `design-body`, `design-stages` | how the fire was to look |
 | `body`, `threads-like` | the dragon while it was whole, and a piece of another take that shows what threads of fire are |
 
-[`paintings.toml`](paintings.toml) holds the prompts. A piece and its lit twin belong together, for the light is what
-differs between them. So before you have one painted over, cut it anew, as the map may have changed since:
+[`paintings.toml`](paintings.toml) holds the prompts, all but those of `body`, which are not kept. A piece and its lit
+twin belong together, for the light is what differs between them. So before you have one painted over, cut it anew, as
+the map may have changed since. The skull lies where `socket_of_skull.py` says:
 
 ```bash
 uv run kit/chart.py 615.625 -3646.25 1084.375 -3333.75 5.12 originals/dragon/skull.webp
@@ -47,7 +48,16 @@ uv run kit/chart.py -1250 -3950.766 1250 -2450 2.0896 originals/dragon/ruin.webp
 uv run --env-file ../../../.env kit/paint.py dragon skull-lit 4
 ```
 
-`skeleton.py` is the plain model over which the ruin was painted. Here its shape says where the body lies.
+## What the map has of it
+
+`skeleton.py` has the bones of the whole dragon as geometry. Its shape says where to look for bone and for threads, and
+along its spine the fire runs through the embers. The `spine` of `DRAGON` in `art/dragon.ts` is the same line with fewer
+joints, along which the map lets the flames catch.
+
+**Two grounds in the map's code follow from what is made here**, and nothing carries them over by itself. `DRAGON.glow`
+in `art/dragon.ts`, which the light on the skull covers, changes with every take of `skull-lit`. And `DRAGON.fire`,
+which shows the fire of the eye, follows from `view` and `socket` in `fire/eye.ts`. On another ground the fire would lie
+stretched or beside the skull. So `light.py` and `flames.py` compare them, and stop with what has to be written there.
 
 ## What was learnt
 

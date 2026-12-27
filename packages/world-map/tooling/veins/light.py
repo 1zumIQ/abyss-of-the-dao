@@ -11,16 +11,14 @@ package's own art, or into another folder to look at them first:
   veins-hint.avif  the two passes that glimmer at rest (`VEIN_PASSES`), cut out of that and laid one below the other
 """
 
-import sys
 from itertools import pairwise
 from math import ceil, floor
-from pathlib import Path
 from typing import NamedTuple
 
 import cv2
 import numpy as np
 
-from kit.paths import ART
+from kit.paths import art_folder
 from kit.pictures import bytes_of, eased, keep_numbers
 from stage import EAST, HEIGHT, NORTH, TRACED, VEINS, WEST, WIDTH, X, Y, ground, shrunk, softened
 from stone import outcrops, with_rock
@@ -170,6 +168,7 @@ class Face(NamedTuple):
 
 def face_of(hills: np.ndarray) -> Face:
     blue, green, red = cv2.split(hills)
+    # The weights are not quite those of the kit, but all limits here were found with them.
     tone = 0.12 * blue + 0.58 * green + 0.3 * red
     close, near, wide = (softened(tone, sigma) for sigma in (1.4, 6.7, 26))
     trees = eased(green - np.maximum(red, blue), 1, 19)
@@ -199,7 +198,7 @@ def light(hills: np.ndarray, gold: np.ndarray) -> np.ndarray:
     shed = shed * face.bare * np.sqrt(shallow) + 0.16 * gold
 
     # Under the walls only a trace of it shows between the stones of the city.
-    city = eased(late, 0.852, 0.905)
+    city = eased(late, WALLS - 0.022, WALLS + 0.031)
     traces = np.exp(-far / 11**2) * (0.13 + 0.42 * face.edges + 0.3 * face.ridges) * (0.5 + 0.3 * broad)
     seams += (traces - seams) * city
     shed += (0.29 * np.exp(-far / 27**2) - shed) * city
@@ -226,7 +225,7 @@ def passes(sheet: np.ndarray) -> np.ndarray:
 
 
 if __name__ == "__main__":
-    folder = Path(sys.argv[1]) if len(sys.argv) > 1 else ART / "wonders"
+    folder = art_folder("wonders")
     hills = ground()
     rock = outcrops(hills)
     sheet = bytes_of(shrunk(light(with_rock(hills, rock), rock.gold), *SHEET))

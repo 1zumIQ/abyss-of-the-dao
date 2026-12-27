@@ -25,6 +25,8 @@ export type Fire = Readonly<{
   /** The part that is shown, from left and bottom to right and top, and its pixels. */
   view: readonly [left: number, bottom: number, right: number, top: number];
   picture: readonly [width: number, height: number];
+  /** The middle of the socket in which it burns, by which `flames.py` lays it on the skull. */
+  socket?: readonly [x: number, y: number];
   /** Each a picture of its own, from this depth to that. The first is what lies in front. */
   layers: readonly (readonly [back: number, front: number])[];
   frames: number;
@@ -62,5 +64,5 @@ export type Fire = Readonly<{
 
 /** Cells a map unit, pictures a second, and steps in one. */
 export const [FINE, PACE, STEPS] = [2, 20, 3];
-/** The most beds that the shader has room for. */
+/** The most beds that a fire may have. The shader is told, for it has to keep room for them. */
 export const MOST_BEDS = 20;

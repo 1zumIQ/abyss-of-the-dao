@@ -57,7 +57,7 @@ export async function bake(fire: Fire) {
   const around = { addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat' } as const;
   const [clamped, tiled] = [gpu.createSampler(linear), gpu.createSampler({ ...linear, ...around })];
 
-  const kernel = kernelsOf(gpu, source, BINDINGS);
+  const kernel = kernelsOf(gpu, `const MOST_BEDS = ${MOST_BEDS};\n${source}`, BINDINGS);
   const everywhere = [Math.ceil(size[0] / 8), Math.ceil(size[1] / 8), Math.ceil(size[2] / 4)] as const;
   const [push, findSpreads, yieldTo, burn] = ['push', 'findSpreads', 'yieldTo', 'burn'].map((name) => kernel(name));
   const relax = [kernel('relax', { colour: 0 }), kernel('relax', { colour: 1 })];

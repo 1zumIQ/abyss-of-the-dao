@@ -9,13 +9,20 @@ how they look. The films of that are what the map plays around the living Kun. W
 kun/make.sh
 ```
 
-**It is needed after every change to the leap or to `WATERS` in `life/kun.ts`**, or the water no longer fits the body.
 The same sources give the same films to the byte, on the same machine.
+
+**The water does not follow the leap by itself.** From the map these programs take where the Kun crosses the sea and
+when each film begins (`BREACH`, `SOUND` and `WATERS` in `life/kun.ts`), where the films lie and how their sheets are
+laid out (`SEAS`, `FILMS`, `SHEETS`), how steeply one looks down (`TILT`), and the coast. After a change there run
+`make.sh`. But they never read the leap itself (`LEAP`). Where a wave stands beside the body, when it rises and what of
+it lies before the Kun was chosen by hand for the leap as it is now. So whoever changes that has to design
+[`breach.ts`](water/breach.ts) and [`dive.ts`](water/dive.ts) anew. Without that `make.sh` writes the same films once
+more, and the water no longer fits the body.
 
 | Step | From | To |
 | --- | --- | --- |
 | `coast.py` | `sea.webp` and the tiles | `coast.f32`: how near the land is that hides water |
-| `water/bake.ts` | that, the leap as the map knows it, and the waves in `water/breach.ts` and `water/dive.ts` | `sheets`: the film, picture by picture |
+| `water/bake.ts` | that, what the map knows of the film, and the waves in `water/breach.ts` and `water/dive.ts` | `sheets`: the film, picture by picture |
 | `films.py` | the sheets | `kun-breach` and `kun-dive`, in all the forms that [`kit/films.py`](../kit/films.py) packs |
 | [`body`](body/README.md) | four paintings of the Kun | `kun.avif` and `kun-deep.avif`: the Kun itself, and what shows of it in the deep. It has a `make.sh` of its own |
 
@@ -45,10 +52,10 @@ Then make the film and look at it in the map with [`testing/stage`](../../testin
 how the water goes with the Kun.
 
 - **A wave** (`wave`) is told by its outermost strand, which lies in the light, and its innermost one: four spots each,
-  as they are seen in the picture at its greatest moment. `life` says when it leaves the sea, stands highest, begins to
-  fall and is gone. `rolls`, `over` and `radius` say where its crest goes, how far and how wide. `gathered` lets it run
-  out in a tongue, and `merges` how far up its sides are lost in the water beside it. `PLAIN` has what a wave is unless
-  its design says otherwise.
+  as they are seen in the picture at its greatest moment. `life` says how many seconds after the press it leaves the
+  sea, stands highest, begins to fall and is gone. `rolls`, `over` and `radius` say where its crest goes, how far and
+  how wide. `gathered` lets it run out in a tongue, and `merges` how far up its sides are lost in the water beside it.
+  `PLAIN` has what a wave is unless its design says otherwise.
 - **A crown** (`Crown`) opens round a spot: a wall whose strands all lean outwards (`wallOf`), and out of its rim hooks,
   which are told by a bearing, or tongues (`tongueOf`), which are traced like any other wave.
 - **Swells** and **wakes** (`Swell`, `Wake`) are what is left when a wave has gone: crescents and thin strokes that run

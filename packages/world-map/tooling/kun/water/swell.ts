@@ -1,6 +1,7 @@
+import { clamp, mix } from '@daoyuan/world-map/ui/tooling';
 import { diceOf } from './dice';
 import type { Fan, Strand } from './forms';
-import { clamp, degrees, mix, plus, smoothstep, times, wayOf, type Place } from './numbers';
+import { degrees, plus, smoothstep, times, wayOf, type Place } from './numbers';
 import type { Life } from './wave';
 
 /** What lies on the sea has no crest, belongs to nothing, and frays at both ends. */

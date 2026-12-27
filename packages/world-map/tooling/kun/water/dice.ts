@@ -1,4 +1,4 @@
-import { mix } from './numbers';
+import { mix } from '@daoyuan/world-map/ui/tooling';
 
 const within64 = (value: bigint) => BigInt.asUintN(64, value);
 /** Numbers that look like chance and are the same every time: the next one from 0 to 1, or between two others. */

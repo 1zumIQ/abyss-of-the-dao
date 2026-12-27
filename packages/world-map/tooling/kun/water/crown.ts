@@ -1,6 +1,7 @@
+import { clamp, mix } from '@daoyuan/world-map/ui/tooling';
 import { diceOf } from './dice';
 import type { Dark } from './forms';
-import { clamp, degrees, mix, plus, smoothstep, times, wayOf, type Spot } from './numbers';
+import { degrees, plus, smoothstep, times, wayOf, type Spot } from './numbers';
 import { middleOf, PLAIN, surge, wave, type CrownRing, type Life, type Told, type Traced, type Wave } from './wave';
 
 /**

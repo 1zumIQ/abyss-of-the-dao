@@ -1,3 +1,5 @@
+import { mix, smooth } from '@daoyuan/world-map/ui/tooling';
+
 /** A spot in the picture, in map units from where the Kun crosses the water: to the east, and up the picture. */
 export type Seen = readonly [east: number, up: number];
 /** A place on the sea, from there too: to the east and to the north. */
@@ -6,15 +8,8 @@ export type Place = readonly [east: number, north: number];
 export type Spot = readonly [east: number, north: number, up: number];
 type Numbers = readonly number[];
 
-export const TURN = 2 * Math.PI;
-
 export const degrees = (value: number) => (value * Math.PI) / 180;
-export const clamp = (value: number, low = 0, high = 1) => Math.min(high, Math.max(low, value));
-export const mix = (from: number, to: number, share: number) => from + (to - from) * share;
-export const smoothstep = (low: number, high: number, value: number) => {
-  const share = clamp((value - low) / (high - low));
-  return share * share * (3 - 2 * share);
-};
+export const smoothstep = (low: number, high: number, value: number) => smooth((value - low) / (high - low));
 
 const each = <Of extends Numbers>(all: Of, make: (value: number, index: number) => number) => (
   all.map(make) as unknown as Of);

@@ -1,5 +1,5 @@
 # What an image model painted for the buried city: the prompts of the four paintings in use, as the image tool of Codex
-# got them, which does not say which GPT Image it is. `kit/paint.py` has them painted again.
+# got them, which does not say which GPT Image it is. `kit/paint.py` has them painted again, all but the `lamp`.
 
 # Nothing is told to more than one of them.
 [shared]
@@ -65,7 +65,8 @@ zoom, do not move the subjects.
 '''
 
 # The broken paving south of the pillars, with a lamp that was to be the last light. The painter was shown the ground
-# there four times as large, with a few stones and a lamp sketched on it. That is not kept, since the lamp is gone.
+# there four times as large, with a few stones and a lamp sketched on it (`lamp-before`). That is not kept, since the
+# lamp is gone, so this one cannot be painted again.
 [lamp]
 by = "gpt"
 size = "1536x1024"

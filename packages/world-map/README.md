@@ -257,7 +257,8 @@ The silhouette was drawn by hand against a crop of the coast. An image model pai
 first press builds the meshes in steps during the stroke under water. While the first film has not come the Kun waits there.
 
 **Its sea is designed wave by wave.** [The program in `tooling/kun`](tooling/kun/README.md) draws every picture of it anew, in the strokes of the map: the crowns through which the Kun breaks, the ring of waves that
-it leaves behind, and the column after its dive. **After a change to the leap both films have to be made anew**, or the water no longer fits the body. Besides its colours a sheet tells of each spot:
+it leaves behind, and the column after its dive. **The program does not know the leap**: after a change to that its waves have to be designed anew by hand before both films are
+made again, or the water no longer fits the body. Besides its colours a sheet tells of each spot:
 
 - How much of the map the water covers. Between two claws of foam and in the strokes at its foot one sees the sea of the map, whatever that shows there: clouds from afar, none from close by.
 - How far it lies within what is before the Kun. All of the water is drawn first, then the Kun over it, and then what is before it once more. As a distance this keeps a crest as sharp against the fish as the

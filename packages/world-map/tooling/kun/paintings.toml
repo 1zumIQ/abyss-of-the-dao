@@ -1,6 +1,10 @@
 # What GPT Image painted as the goal for the sea of the Kun: the prompts of the four designs that were chosen, each of
-# them the first take. They lie in `originals/kun/designs`. The painter was shown the map at that moment, with the water
-# that it had then, and was to change nothing but that. `testing/stage` takes such pictures.
+# them the first take. They lie in `originals/kun/designs`.
+#
+# None of them can be painted again. The painter was shown the map 3.3 seconds after the press (`made/leap`) and 10.9
+# seconds after it (`made/crown`) with the first films of the water, and was to change nothing but that. These films are
+# gone, and the prompts speak of them. For another design `testing/stage` takes such pictures of the water as it is now:
+# `look kun 3.3 10.9 1200x800x2`.
 
 [shared]
 repaint = '''
