@@ -47,7 +47,7 @@ import { localPreviewDiagnosticCategoryMessageKeys, localPreviewDiagnosticItemMe
 import { localPreviewNodeLabelText } from '../node-label-text';
 import { ConfigurationDiffList } from './ConfigurationDiffList';
 import { FindingBody, FindingEvidence, findingItem, FindingGuidance, FindingText, type ConfigurationFindingLinks } from './ConfigurationFinding';
-import { BundleDetail, ConfigurationItemDetail, type ConfigurationDetailActions } from './ConfigurationItemDetail';
+import { BundleDetail, ConfigurationItemDetail, type ConfigurationDetailControls, type ConfigurationItemSelection } from './ConfigurationItemDetail';
 import {
   configurationGroupFacts,
   configurationGroupName,
@@ -69,24 +69,12 @@ export type ConfigurationInspectorTab = 'details' | 'checks' | 'adjustments';
 
 export type ConfigurationInspectorSelection =
   | Readonly<{ kind: 'bundle'; bundle: LocalPreviewBundle; title: string; node: LocalPreviewGraphNodeViewModelV1 | null }>
-  | Readonly<{ kind: 'item'; node: LocalPreviewGraphNodeViewModelV1; entryId?: string | undefined }>
+  | (Readonly<{ kind: 'item' }> & ConfigurationItemSelection)
   | Readonly<{ kind: 'group'; group: ConfigurationOverviewGroupNodeV1 }>
   | Readonly<{ kind: 'missing'; missing: ConfigurationOverviewMissingNodeV1 }>
   | null;
 
-type DetailProps = Pick<
-  ConfigurationDetailActions,
-  | 'applyPackageContentAction'
-  | 'applySwitchAction'
-  | 'checking'
-  | 'entryContent'
-  | 'loadNodeDetail'
-  | 'restoreReplacementTargets'
-  | 'revision'
-  | 'setPackageIntent'
->;
-
-export interface ConfigurationInspectorProps extends DetailProps {
+export interface ConfigurationInspectorProps extends ConfigurationDetailControls {
   tab: ConfigurationInspectorTab;
   onTabChange(tab: ConfigurationInspectorTab): void;
   hasCard: boolean;
@@ -222,6 +210,12 @@ function itemBy(node: LocalPreviewGraphNodeViewModelV1, t: ConfigurationTranslat
   return publisher === null ? '' : configurationPublisherText(publisher, node.publisherName, t);
 }
 
+/** Start a newly chosen card or entry at the top, even when a built-in and a group share their title. */
+function itemKey(selection: Extract<ConfigurationInspectorSelection, { kind: 'item' | 'bundle' }>) {
+  return selection.kind === 'bundle' ? selection.bundle.packageId
+    : JSON.stringify([selection.node.nodeId, selection.group?.id, selection.entryId]);
+}
+
 /** The inspector's identity block: the type's tile, the name with its type and version, then who made it and its ID. */
 function ItemIdentity({ selection, labelOf }: Readonly<{
   selection: Extract<ConfigurationInspectorSelection, { kind: 'item' | 'bundle' }>;
@@ -236,7 +230,7 @@ function ItemIdentity({ selection, labelOf }: Readonly<{
     <div className={styles.ihead} data-variant="item">
       <span aria-hidden="true" className={styles.ihead__tile}>{identity.icon}</span>
       <h3>
-        <span className={styles.ihead__name}>{selection.kind === 'bundle' ? selection.title : labelOf(selection.node.nodeId)}</span>
+        <span className={styles.ihead__name}>{selection.kind === 'bundle' ? selection.title : selection.group?.displayName ?? labelOf(selection.node.nodeId)}</span>
         {' '}<span className={styles.tag}>{identity.tag}</span>
         {version ? <>{' '}<span className={cn(styles.tag, styles.tag__mono)}>{version}</span></> : null}
       </h3>
@@ -262,8 +256,9 @@ export function configurationItemSheetIdentity(
   const version = node && configurationItemVersion(node);
   const by = node ? itemBy(node, t) : t('bundle.absent');
   return {
+    key: itemKey(selection),
     icon: <TypeIcon />,
-    tag: selection.kind === 'bundle' ? t('bundle.title') : configurationTypeText(type, t),
+    tag: selection.kind === 'bundle' ? t('bundle.title') : selection.group ? t('entryGroup.kind') : configurationTypeText(type, t),
     meta: (
       <>
         {version ? <code>{version}</code> : null}
@@ -802,7 +797,6 @@ type ConfigurationDetailsProps = Pick<
   | 'isCore'
   | 'labelOf'
   | 'entryContent'
-  | 'loadNodeDetail'
   | 'restoreReplacementTargets'
   | 'onOpenGroupList'
   | 'onToggleGroupMembers'
@@ -811,7 +805,6 @@ type ConfigurationDetailsProps = Pick<
   | 'groupOf'
   | 'rangeOf'
   | 'requirementsOf'
-  | 'revision'
   | 'mutationDisabled'
   | 'selection'
   | 'setPackageIntent'
@@ -873,8 +866,9 @@ export function ConfigurationDetails(props: ConfigurationDetailsProps) {
   } else {
     const { node, kind } = selection;
     const sheet = variant === 'sheet';
+    const group = kind === 'item' && selection.group;
     const id = node?.nodeId;
-    const relations = id && (
+    const relations = !group && id && (
       <section aria-label={t('inspector.relations')} className={styles.section}>
         {(!sheet || kind === 'bundle') && <h4 className={styles.section__head}>{t('inspector.relations')}</h4>}
         <dl className={sheet ? styles.sheetRelations : styles.relations}>
@@ -892,9 +886,9 @@ export function ConfigurationDetails(props: ConfigurationDetailsProps) {
       </section>
     );
     details = (
-      <div className={styles.pane} data-detail="item">
+      <div className={styles.pane} data-detail="item" key={itemKey(selection)}>
         {!sheet && <ItemIdentity selection={selection} labelOf={labelOf} />}
-        {node && props.overlay && (
+        {node && props.overlay && !group && (
           <ItemNote
             conflictsOf={conflictsOf}
             dependentsOf={dependentsOf}
@@ -909,9 +903,8 @@ export function ConfigurationDetails(props: ConfigurationDetailsProps) {
           />
         )}
         {kind === 'bundle' ? (
-          <>
+          <div className={styles.bundle}>
             <BundleDetail
-              key={selection.bundle.packageId}
               bundle={selection.bundle}
               checking={props.checking}
               title={selection.title}
@@ -920,20 +913,19 @@ export function ConfigurationDetails(props: ConfigurationDetailsProps) {
               applySwitchAction={props.applySwitchAction}
             />
             {relations}
-          </>
+          </div>
         ) : (
           <ConfigurationItemDetail
             applyPackageContentAction={props.applyPackageContentAction}
             applySwitchAction={props.applySwitchAction}
             checking={props.checking}
-            key={node.nodeId}
             entryContent={props.entryContent}
-            loadNodeDetail={props.loadNodeDetail}
+            detail={selection.detail}
+            group={selection.group}
             entryId={selection.entryId}
             node={node}
             restoreReplacementTargets={props.restoreReplacementTargets}
             relations={relations}
-            revision={props.revision}
             setPackageIntent={props.setPackageIntent}
             variant={variant}
           />

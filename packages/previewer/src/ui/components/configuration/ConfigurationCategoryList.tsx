@@ -10,6 +10,8 @@ import { Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import {
+  configurationStatusOrder,
+  configurationTypeOrder,
   normalizeConfigurationSearchText,
   type ConfigurationItemStatusV1,
   type ConfigurationItemTypeV1,
@@ -44,8 +46,6 @@ const ROW_HEIGHT = { overlay: 40, sheet: 52 } as const;
 /** Rows drawn when the list cannot measure itself, and beyond each edge of the visible window. */
 const FALLBACK_ROWS = 40;
 const OVERSCAN = 6;
-const STATUS_RANK: Readonly<Record<ConfigurationItemStatusV1, number>> = { action: 0, changed: 1, warning: 2, inactive: 3, ok: 4 };
-const TYPE_RANK = { core: 0, dlc: 1, mod: 2, group: 3 } as const;
 // The collator String#localeCompare would build for each comparison.
 const rowNameCollator = new Intl.Collator();
 
@@ -125,16 +125,16 @@ export function ConfigurationCategoryList({
   const visibleRows = useMemo(() => {
     const needle = normalizeConfigurationSearchText(filter.trim());
     return rows
-      .filter((row) => chipMatches(row, chip))
-      .filter((row) => publisher === '' || row.publisherKey === publisher)
-      .filter((row) => needle === '' || normalizeConfigurationSearchText(`${row.name} ${row.by}`).includes(needle))
+      .filter(row => chipMatches(row, chip)
+        && (!publisher || row.publisherKey === publisher)
+        && (!needle || normalizeConfigurationSearchText(`${row.name} ${row.by}`).includes(needle)))
       .sort((left, right) => {
         if (sort === 'attention') {
-          const byStatus = STATUS_RANK[left.status] - STATUS_RANK[right.status];
+          const byStatus = configurationStatusOrder[left.status] - configurationStatusOrder[right.status];
           if (byStatus !== 0) return byStatus;
         }
         if (sort === 'type') {
-          const byType = TYPE_RANK[left.type] - TYPE_RANK[right.type];
+          const byType = configurationTypeOrder[left.type] - configurationTypeOrder[right.type];
           if (byType !== 0) return byType;
         }
         return rowNameCollator.compare(left.name, right.name) || compareUtf16CodeUnits(left.id, right.id);

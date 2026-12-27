@@ -8,13 +8,14 @@ import {
   expectAligned,
   expectContained,
   expectContainedHorizontally,
+  expectDisjoint,
   expectNoOverflow,
   expectNoPageOverflow,
   settleAnimations,
   type Box,
 } from '@daoyuan/config/testing/browser-geometry';
 import { workshopDymodPackageDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
-import { translate, type LocalizedMessages, type MessageParameters } from '@daoyuan/i18n/core';
+import { translate, type Locale, type LocalizedMessages, type MessageParameters } from '@daoyuan/i18n/core';
 import { uiMessages } from '@daoyuan/ui/messages';
 
 import { configurationWorkbenchMessages } from '../src/ui/configuration-messages';
@@ -35,8 +36,8 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await fixture?.close(); });
 
-function catalog<Key extends string>(messages: LocalizedMessages<Key>) {
-  return (key: Key, parameters?: MessageParameters) => translate(messages, 'en', key, parameters);
+function catalog<Key extends string>(messages: LocalizedMessages<Key>, locale: Locale = 'en') {
+  return (key: Key, parameters?: MessageParameters) => translate(messages, locale, key, parameters);
 }
 const workbench = catalog(configurationWorkbenchMessages);
 const graph = catalog(localPreviewGraphMessages);
@@ -282,6 +283,25 @@ test('the inspector tabs move with the arrow keys and carry each tab’s own con
   await shot(page, 'group-1600');
 });
 
+test('the expanded core stays inside the desktop map and collapses back to one card', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${fixture.origin}/?builtins=1`);
+  const name = graph('node.core');
+  const core = node(page, name);
+  await expect(core).toHaveAttribute('aria-expanded', 'false');
+  await core.click();
+  const frame = map(page).getByRole('group', { name: workbench('core.contents', { name }) });
+  await frame.getByRole('button', { name: /聚宝乾坤/u }).click();
+  await expect(page.getByRole('switch', { name: workbench('bundle.install', { name: '聚宝乾坤' }) })).toBeChecked();
+  await settleAnimations(page);
+  await expectContained(frame, map(page));
+  await expectNoPageOverflow(page);
+  await shot(page, 'desktop-core-builtins');
+  await frame.getByRole('button', { name: workbench('core.collapse', { name }) }).click();
+  await expect(frame).toBeHidden();
+  await expect(core).toHaveAttribute('aria-expanded', 'false');
+});
+
 test('a text-patched Core entry shows its outcome, its packages and its changes as a line diff', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto(`${fixture.origin}/?textpatch=1`);
@@ -504,7 +524,7 @@ test.describe('phone', () => {
   const phoneSearch = startingWith(workbench('phone.search', { count: slot }));
   const moreMenu = workbench('phone.menu.more', { count: unread });
   // While a modal sheet is open the shell's bars leave the accessibility tree but stay on screen.
-  const dock = (page: Page) => page.getByRole('toolbar', { name: ui('pageActions'), includeHidden: true });
+  const dock = (page: Page, locale: Locale = 'en') => page.getByRole('toolbar', { name: catalog(uiMessages, locale)('pageActions'), includeHidden: true });
   const tabBar = (page: Page) => page.getByRole('navigation', { name: ui('tabNavigation'), includeHidden: true });
   const sheetFor = (page: Page, title: string) => page.getByRole('dialog', { name: title });
 
@@ -580,6 +600,203 @@ test.describe('phone', () => {
       await setTheme(page, theme);
       await shot(page, `phone-overview-${theme}`);
     }
+  });
+
+  async function openCore(page: Page, locale: Locale = 'en') {
+    const t = catalog(configurationWorkbenchMessages, locale);
+    const name = catalog(localPreviewGraphMessages, locale)('node.core');
+    await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=tavern&step=loaded&builtins=1${locale === 'zh' ? '&zh=1' : ''}`);
+    await setTheme(page, 'light');
+    const canvas = page.getByRole('group', { name: t('map.label') });
+    if (locale === 'zh') await shot(page, 'phone-core-folded-zh');
+    await canvas.getByRole('button', { name: startingWith(name) }).tap();
+    const frame = canvas.getByRole('group', { name: t('core.contents', { name }) });
+    await expect(frame.getByRole('button', { name: t('bundle.title') })).toBeVisible();
+    await settleAnimations(page);
+    return frame;
+  }
+
+  test('the expanded core keeps its built-in DLC cards in reach above the dock', async ({ page }) => {
+    const frame = await openCore(page);
+    await expectContained(frame, map(page));
+    expectAbove(await bounds(frame), await bounds(dock(page)));
+    expect(await covered(frame)).toBeNull();
+    await expectNoPageOverflow(page);
+    await shot(page, 'phone-core-builtins-en');
+    if (shots) {
+      const localized = await openCore(page, 'zh');
+      await shot(page, 'phone-core-builtins-zh');
+      await localized.getByRole('button', { name: catalog(configurationWorkbenchMessages, 'zh')('entryGroup.kindPlural') }).tap();
+      await shot(page, 'phone-core-groups-zh');
+      await localized.getByRole('button', { name: /^玄天界/u }).tap();
+      await shot(page, 'phone-core-group-members-zh');
+    }
+  });
+
+  async function openDlcSearch(page: Page, locale: Locale = 'zh', width = 320) {
+    await page.setViewportSize({ width, height: 667 });
+    const frame = await openCore(page, locale);
+    const t = catalog(configurationWorkbenchMessages, locale);
+    const name = '聚宝乾坤';
+    await frame.getByRole('button', { name: startingWith(name) }).tap();
+    const sheet = sheetFor(page, name);
+    const field = sheet.getByRole('group', { name: t('bundle.search') });
+    const search = field.getByRole('searchbox', { name: t('bundle.search') });
+    const clear = field.getByRole('button', { name: t('bundle.clearSearch') });
+    await expect(search).toBeVisible();
+    await settleAnimations(page);
+    return { sheet, t, name, field, search, clear };
+  }
+
+  test('a narrow DLC sheet keeps search beside the switch and clears it before closing', async ({ page }) => {
+    const { sheet, t, name, field, search, clear } = await openDlcSearch(page);
+    const install = sheet.getByRole('switch', { name: t('bundle.install', { name }) });
+    expectAligned(await bounds(install), await bounds(search), 'centerY');
+    expectAligned(await bounds(install), await bounds(sheet.getByText(t('entryGroup.enabled', { enabled: 5, total: 8 }))), 'centerY');
+    await search.fill('万');
+    await expect(sheet.getByRole('listitem')).toHaveCount(3);
+    await expect(sheet.getByText(t('bundle.matches', { count: 3, total: 8 }))).toBeVisible();
+    await expectContained(clear, field);
+    await expectNoOverflow(field);
+    await search.press('Escape');
+    await expect(search).toHaveValue('');
+    await expect(sheet.getByRole('listitem')).toHaveCount(8);
+    await expectNoPageOverflow(page);
+  });
+
+  for (const [locale, width, fontSize] of [['zh', 320, '125%'], ['en', 354, '100%']] as const) {
+    test(`DLC search fits the entry name and clear button at ${width}px with ${fontSize} text in ${locale}`, async ({ page }) => {
+      const { sheet, field, search, clear } = await openDlcSearch(page, locale, width);
+      await page.evaluate(size => { document.documentElement.style.fontSize = size; }, fontSize);
+      await search.fill('势力详情_万宝楼');
+      await expect(sheet.getByRole('listitem')).toHaveCount(1);
+      await settleAnimations(page);
+      await expectNoOverflow(search);
+      await expectNoOverflow(field);
+      await expectContained(clear, field);
+      await expectContained(field, sheet);
+      await clear.tap();
+      await expect(search).toBeFocused();
+      await expect(sheet.getByRole('listitem')).toHaveCount(8);
+    });
+  }
+
+  test('DLC search stays fully visible on scroll and rotation and reveals the first match', async ({ page }) => {
+    const { sheet, field, search, clear } = await openDlcSearch(page);
+    const actions = dock(page, 'zh');
+    const rows = sheet.getByRole('listitem');
+    const expectFieldVisible = async () => {
+      await settleAnimations(page);
+      await expect(field).toBeInViewport({ ratio: 1 });
+      expectAbove(await bounds(field), await bounds(actions));
+      await expectNoOverflow(field);
+      // A viewport intersection alone misses a sticky header or floating control painted over an edge.
+      expect(await field.evaluate(element => {
+        const { left, top, right, bottom, width, height } = element.getBoundingClientRect();
+        const x = left + width / 2;
+        const y = top + height / 2;
+        const visible = (px: number, py: number) => element.contains(document.elementFromPoint(px, py));
+        return visible(x, top + 1) && visible(x, bottom - 1) && visible(left + 1, y) && visible(right - 1, y);
+      })).toBe(true);
+    };
+    await rows.last().scrollIntoViewIfNeeded();
+    await expectFieldVisible();
+    await search.fill('万');
+    await expect(rows).toHaveCount(3);
+    await expect(search).toBeFocused();
+    expectAbove(await bounds(field), await bounds(rows.first()));
+    expectAbove(await bounds(rows.first()), await bounds(actions));
+    await page.setViewportSize({ width: 568, height: 320 });
+    await expectFieldVisible();
+    await expectDisjoint(rows.first(), actions);
+    await page.evaluate(() => { document.documentElement.style.fontSize = '125%'; });
+    await expectFieldVisible();
+    await expectDisjoint(rows.first(), actions);
+    await page.setViewportSize({ width: 480, height: 320 });
+    await search.fill('势力详情_万宝楼');
+    await expect(rows).toHaveCount(1);
+    await expectFieldVisible();
+    await expectNoOverflow(search);
+    await expectContained(clear, field);
+    expectAbove(await bounds(field), await bounds(rows.first()));
+    await expectDisjoint(rows.first(), actions);
+    await page.setViewportSize({ width: 320, height: 667 });
+    await expectFieldVisible();
+    expectAbove(await bounds(field), await bounds(rows.first()));
+    expectAbove(await bounds(rows.first()), await bounds(actions));
+  });
+
+  for (const [width, fontSize] of [[512, '125%'], [568, '150%']] as const) {
+    test(`DLC clear and entry switches receive taps at ${width}px with ${fontSize} text`, async ({ page }) => {
+      const { sheet, field, search, clear } = await openDlcSearch(page);
+      const actions = dock(page, 'zh');
+      const rows = sheet.getByRole('listitem');
+      await page.setViewportSize({ width, height: 320 });
+      await page.evaluate(size => { document.documentElement.style.fontSize = size; }, fontSize);
+      await settleAnimations(page);
+      await search.fill('万');
+      await expect(rows).toHaveCount(3);
+      await settleAnimations(page);
+      await expect(field).toBeInViewport({ ratio: 1 });
+      await expectDisjoint(field, actions);
+      expect(await covered(clear)).toBeNull();
+      await clear.tap();
+      await expect(search).toHaveValue('');
+      await search.fill('万');
+      await expect(rows).toHaveCount(3);
+      const entry = rows.first().getByRole('switch');
+      await entry.scrollIntoViewIfNeeded();
+      await expect(entry).toBeInViewport({ ratio: 1 });
+      await expectDisjoint(entry, actions);
+      expect(await covered(entry)).toBeNull();
+      await entry.tap();
+    });
+  }
+
+  for (const [title, installed] of [['聚宝乾坤', true], ['桃花灼灼', false]] as const) {
+    test(`closing the ${title} built-in DLC sheet returns to the expanded core`, async ({ page }) => {
+      if (!installed) await page.setViewportSize({ width: 375, height: 667 });
+      const frame = await openCore(page);
+      const card = frame.getByRole('button', { name: new RegExp(title, 'u') });
+      await card.tap();
+      const sheet = sheetFor(page, title);
+      await expect(sheet.getByRole('switch', { name: workbench('bundle.install', { name: title }) }))
+        .toBeChecked({ checked: installed });
+      await settleAnimations(page);
+      const visibleFrame = map(page, true).getByRole('group', { name: workbench('core.contents', { name: graph('node.core') }), includeHidden: true });
+      expectAbove(await bounds(visibleFrame), await bounds(sheet));
+      await shot(page, `phone-core-dlc-${installed ? 'installed' : 'available'}`);
+      // A sibling remains tappable while the sheet is open.
+      const sibling = installed ? '桃花灼灼' : '聚宝乾坤';
+      await visibleFrame.getByRole('button', { name: new RegExp(sibling, 'u'), includeHidden: true }).tap();
+      await expect(sheetFor(page, sibling)).toBeVisible();
+      await visibleFrame.getByRole('button', { name: new RegExp(title, 'u'), includeHidden: true }).tap();
+      await sheet.getByRole('button', { name: workbench('phone.closeSheet', { title }) }).tap();
+      await expect(sheet).toBeHidden();
+      await settleAnimations(page);
+      await expect(card).toBeInViewport({ ratio: 1 });
+      expect(await covered(card)).toBeNull();
+    });
+  }
+
+  test('paging through the expanded core opens just the chosen entry group in its sheet', async ({ page }) => {
+    const frame = await openCore(page);
+    await frame.getByRole('button', { name: workbench('entryGroup.kindPlural') }).tap();
+    await expect(frame.getByRole('button', { name: /基础世界书/u })).toBeVisible();
+    await shot(page, 'phone-core-groups');
+    const next = frame.getByRole('button', { name: workbench('inspector.nextPage') });
+    const title = '道渊小手机';
+    const last = frame.getByRole('button', { name: new RegExp(title, 'u') });
+    await expect(last).toBeHidden();
+    do {
+      await next.tap();
+      await settleAnimations(page);
+    } while (!await last.isVisible() && await next.isEnabled());
+    await last.tap();
+    const sheet = sheetFor(page, title);
+    await expect(sheet.getByRole('switch', { name: graph('value_toggle', { value1: '道渊小手机·总控' }) })).toBeVisible();
+    await expect(sheet.getByText('基础世界书·总控')).toHaveCount(0);
+    await shot(page, 'phone-core-group-members');
   });
 
   test('an item rises at half height, pulls up to its entries, and leaves the map controls clear', async ({ page }) => {

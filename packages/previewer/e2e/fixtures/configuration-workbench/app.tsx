@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Bell, Library, PenSquare, Settings, ShieldCheck } from 'lucide-react';
 
+import { cardBundles } from '@daoyuan/content/workshop-identity';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import { ConfigurationWorkbench, type ConfigurationEmptyCanvasFile, type ConfigurationRailToggle } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
 import {
   configurationDiffFixture,
@@ -11,6 +13,8 @@ import {
 } from '@daoyuan/previewer/testing/configuration-overview-fixture';
 import {
   createEmptyLocalPreviewProjectionV1,
+  localPreviewViewModelNodeId,
+  type LocalPreviewBundle,
   type LocalPreviewDiagnosticOverlayViewModelV1,
   type LocalPreviewGraphViewModelV1,
   type LocalPreviewUnifiedDiffViewModelV1,
@@ -48,16 +52,46 @@ import './fixture.css';
  * - qingyun=<name>: the package name 青云宗扩展 carries instead, such as the longest one a MOD may publish.
  * - findings=1: Checks lists a requirement conflict, a replacement conflict, unusable directory rows and local edits.
  * - textpatch=1: the core's entries are the text-patched ones of the ConfigDeskTextPatch board.
+ * - builtins=1: a small map with both installed and available built-in DLC and several pages of Entry Groups.
+ * - zh=1: render the shell and workbench in Chinese.
  */
 const params = new URLSearchParams(window.location.search);
 const empty = createEmptyLocalPreviewProjectionV1();
 const pending = () => new Promise<never>(() => undefined);
 const id = configurationTestIds;
 const qingyunName = params.get('qingyun');
+const coreVersion = params.has('builtins') ? '5.7.0' : '5.5.0';
+const bundles = params.has('builtins') ? cardBundles(coreVersion).slice(0, 8).map(({ packageId, displayName, memberEntryIds }, index) => ({
+  packageId,
+  displayName,
+  installed: index % 2 === 0,
+  entries: memberEntryIds.map((entryId, member) => ({
+    entryId, name: entryId.split('.').at(-1)!, enabled: member % 3 !== 0, editable: true,
+  })),
+})) satisfies LocalPreviewBundle[] : undefined;
 
 /** The heavy configuration, with 青云宗扩展 under the URL's name when it gives one. */
 function configurationGraph(): LocalPreviewGraphViewModelV1 {
   const graph = heavyConfigurationGraph();
+  if (bundles) {
+    const core = graph.nodes.find(node => node.nodeId === id.core)!;
+    const external = graph.nodes.find(node => node.nodeId === id.jingjie)!;
+    const versions = { actual: coreVersion, proposed: coreVersion };
+    return {
+      ...graph,
+      nodes: [
+        { ...core, label: { kind: 'core' }, versions, runtimeStatus: { actual: 'mixed', proposed: 'mixed' }, statusLabels: ['runtime-mixed'] },
+        external,
+        ...bundles.filter(bundle => bundle.installed).map(({ packageId, displayName }) => ({
+          ...external, nodeId: localPreviewViewModelNodeId('package', packageId), ownerId: packageId,
+          label: { kind: 'named' as const, name: displayName }, versions,
+        })),
+      ],
+      edges: graph.edges.filter(edge => edge.sourceNodeId === id.jingjie),
+      unresolvedRelations: [],
+      verdict: { status: 'verdict', verdict: 'valid-with-warnings', diagnosticCodes: ['TAVERN_CHARACTER_SCRIPTS_DISABLED'], reason: null },
+    };
+  }
   if (qingyunName === null) return graph;
   return {
     ...graph,
@@ -72,12 +106,42 @@ const fixtureGraph = configurationGraph();
 const textPatches = params.has('textpatch');
 const loadNode: WorkshopPreviewContextValue['localDetails']['loadNode'] = async (request) => {
   const detail = configurationNodeDetailFixture(fixtureGraph, request);
+  if (bundles && request.nodeKind === 'core') return groupedCore(detail);
   return textPatches && request.nodeKind === 'core' ? textPatchCore(detail) : detail;
 };
 
 type CoreDetail = ReturnType<typeof configurationNodeDetailFixture>;
 type CoreEntry = CoreDetail['entries'][number];
 type Replacement = NonNullable<CoreEntry['replacement']>;
+
+/** Several pages of groups, with a mix of fully enabled, disabled and partly enabled members. */
+function groupedCore(detail: CoreDetail): CoreDetail {
+  const groups: [string, number, number][] = [
+    ['基础世界书', 294, 311], ['MVU 数据协议', 6, 7], ['逻辑审查', 3, 3], ['玄天界', 1, 10], ['仙界', 0, 8],
+    ['开局人物创建', 1, 1], ['基础正则', 5, 6], ['MVU 状态栏', 0, 1], ['聚宝乾坤', 4, 8], ['桃花灼灼', 0, 4],
+    ['玄天界动态相遇', 1, 2], ['仙界动态相遇', 0, 2], ['原版角色池注入', 8, 8], ['MVU 悬浮状态栏', 1, 1],
+    ['道渊 Wiki', 1, 1], ['道渊工坊', 1, 1], ['道渊小手机', 1, 2],
+  ];
+  const entries: CoreEntry[] = [];
+  const entryGroups = groups.map(([displayName, enabledCount, totalCount], index) => {
+    const memberEntryIds = Array.from({ length: totalCount }, (_, member) => {
+      const title = member === 0 ? '总控' : `触发条件 ${member}`;
+      const entryId = `daoyuan.worldbook.group_${index}_${member}`;
+      const enabled = member < enabledCount;
+      entries.push({
+        ...detail.entries[0]!, entryId, title: `${displayName}·${title}`,
+        enabled: { installed: enabled, next: enabled, default: enabled },
+      });
+      return entryId;
+    });
+    return {
+      id: `daoyuan.group_${index}`, displayName, description: '', memberEntryIds, enabledCount,
+      totalCount, unavailableEntryIds: [],
+      canEnableAll: enabledCount < totalCount, canDisableAll: enabledCount > 0, canRestoreDefaults: false,
+    };
+  });
+  return { ...detail, entries, entryGroups };
+}
 
 /** textpatch=1: the core's patched entries as the ConfigDeskTextPatch board draws them. */
 function textPatchCore(detail: CoreDetail): CoreDetail {
@@ -149,19 +213,19 @@ const loadRestoreChanges: WorkshopPreviewContextValue['localDetails']['loadResto
 const entryContent = { loadEntryContent: pending, loadReplacementBody, loadRestoreChanges, reportFailure: () => null };
 
 const overlay = (tavern: boolean): LocalPreviewDiagnosticOverlayViewModelV1 => ({
-  state: 'conflict',
+  state: bundles ? 'warning' : 'conflict',
   ariaLive: 'polite',
   items: params.has('findings') ? longFindings() : [
-    {
-      code: 'DEPENDENCY_CONFLICT',
-      severity: 'blocked',
+    ...(bundles ? [] : [{
+      code: 'DEPENDENCY_CONFLICT' as const,
+      severity: 'blocked' as const,
       nodeIds: [id.qingyun, id.leijie],
       edgeIds: [],
       unresolvedRelationIds: [],
       details: [],
       omittedDetailCount: 0,
       explanations: [],
-    },
+    }]),
     // The runtime notice only Tavern gives: its snapshot says character scripts are off in Tavern Helper.
     ...(tavern ? [{
       code: 'TAVERN_CHARACTER_SCRIPTS_DISABLED' as const,
@@ -239,7 +303,7 @@ function longFindings(): LocalPreviewDiagnosticOverlayViewModelV1['items'] {
   }];
 }
 
-const diff: LocalPreviewUnifiedDiffViewModelV1 = configurationDiffFixture();
+const diff: LocalPreviewUnifiedDiffViewModelV1 = bundles ? empty.diff : configurationDiffFixture();
 
 const PREPARED = { snapshotId: 'snapshot_0123456789', previewId: 'preview_0123456789', planHash: 'a'.repeat(64) };
 
@@ -269,9 +333,12 @@ function createPreview(mode: string, step: string, session: string): WorkshopPre
   return {
     presentMessage: () => 'Checks incomplete',
     state: {
-      analysis: { status: 'verdict', verdict: 'invalid', reason: null },
+      analysis: { status: 'verdict', verdict: fixtureGraph.verdict.verdict!, reason: null },
       readOnly: false,
-      card: hasCard ? { status: 'exact', coreVersion: '5.5.0' } : null,
+      card: hasCard ? {
+        status: 'exact', coreVersion,
+        bundleControls: bundles && { bundles, directoryChanged: false, directDirectory: false },
+      } : null,
       baseline: 0,
       undoDepth: hasCard ? 3 : 0,
       packageIntentDirection: null,
@@ -279,7 +346,7 @@ function createPreview(mode: string, step: string, session: string): WorkshopPre
         ...empty,
         kind: 'resolved',
         // The stat line counts these selections.
-        packages: configurationGraph().nodes.filter(({ kind }) => kind === 'package').map((node) => ({
+        packages: fixtureGraph.nodes.filter(({ kind }) => kind === 'package').map((node) => ({
           packageId: node.ownerId,
           actualVersion: node.versions.actual,
           proposedVersion: node.versions.proposed,
@@ -288,7 +355,7 @@ function createPreview(mode: string, step: string, session: string): WorkshopPre
           hardPinned: node.hardPinned,
           intent: node.hardExcluded ? { operation: 'remove', version: null } : null,
         })),
-        graph: configurationGraph(),
+        graph: fixtureGraph,
         overlay: overlay(tavern),
         diff,
         capabilities: { repair: true, tavernApply: tavern ? { mode: 'source-target' } : null },
@@ -477,8 +544,9 @@ function Workbench() {
   return (
     <main>
       <ConfigurationWorkbench
-        analysis={heavyConfigurationGraph().verdict}
-        graph={heavyConfigurationGraph()}
+        analysis={fixtureGraph.verdict}
+        graph={fixtureGraph}
+        bundles={bundles}
         overlay={overlay(false)}
         diff={diff}
         hasCard
@@ -505,4 +573,8 @@ function Workbench() {
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing fixture root');
-createRoot(root).render(<ToastProvider>{params.has('page') ? <Page /> : <Workbench />}</ToastProvider>);
+createRoot(root).render(
+  <LocaleProvider initialLocale={params.has('zh') ? 'zh' : 'en'}>
+    <ToastProvider>{params.has('page') ? <Page /> : <Workbench />}</ToastProvider>
+  </LocaleProvider>,
+);

@@ -4,18 +4,13 @@ import type {
   ConfigurationOverviewNodeV1,
 } from '@daoyuan/previewer/view-model';
 
-/** Card geometry in map coordinates. */
-export const configurationMapNodeSize = Object.freeze({ width: 176, height: 76 });
-
-/** A phone's cards: name and status only, on a 172px column pitch. */
-const configurationMapPhoneNodeSize = Object.freeze({ width: 140, height: 48 });
-
 export type ConfigurationMapGeometry = Readonly<{ width: number; height: number; columnGap: number; rowGap: number }>;
 
-const DESKTOP_GEOMETRY: ConfigurationMapGeometry = { ...configurationMapNodeSize, columnGap: 40, rowGap: 14 };
+const DESKTOP_GEOMETRY: ConfigurationMapGeometry = { width: 176, height: 76, columnGap: 40, rowGap: 14 };
 
 export const configurationMapPhoneGeometry: ConfigurationMapGeometry = Object.freeze({
-  ...configurationMapPhoneNodeSize,
+  width: 140,
+  height: 48,
   columnGap: 32,
   rowGap: 14,
 });
@@ -27,12 +22,10 @@ const ELBOW = 22;
 
 type ConfigurationMapPoint = Readonly<{ x: number; y: number }>;
 
-type ConfigurationMapNodePosition = Readonly<{
+type ConfigurationMapNodePosition = ConfigurationMapPoint & Pick<ConfigurationMapGeometry, 'width' | 'height'> & Readonly<{
   id: string;
   column: number;
   row: number;
-  x: number;
-  y: number;
 }>;
 
 export type ConfigurationMapEdgeRoute = Readonly<{
@@ -48,6 +41,8 @@ type ConfigurationMapLayoutOptions = Readonly<{
    * what each item builds on to its right.
    */
   anchorId?: string | null;
+  /** The core frame reserves room for its built-in cards while expanded. */
+  expanded?: Pick<ConfigurationMapNodePosition, 'id' | 'width' | 'height'>;
 }>;
 
 type ConfigurationMapLayout = Readonly<{
@@ -92,10 +87,10 @@ export function layoutConfigurationMap(
   const targets = new Map<string, string[]>();
   const sources = new Map<string, string[]>();
   for (const edge of edges) {
-    if (edge.kind === 'conflict' || edge.kind === 'missing') continue;
+    if (edge.kind === 'conflict') continue;
     if (!byId.has(edge.sourceId) || !byId.has(edge.targetId)) continue;
-    pushTo(targets, edge.sourceId, edge.targetId);
     pushTo(sources, edge.targetId, edge.sourceId);
+    if (edge.kind !== 'missing') pushTo(targets, edge.sourceId, edge.targetId);
   }
 
   // Height: the longest path to the core or to something that builds on nothing drawn. Cycles count once.
@@ -129,7 +124,8 @@ export function layoutConfigurationMap(
   const placed = nodes.filter((node) => node.kind !== 'missing');
   for (const node of placed) heightOf(node.id);
   const anyCore = placed.some((node) => isCore(node.id));
-  const maxHeight = Math.max(0, ...placed.map((node) => height.get(node.id) ?? 0));
+  // A core with only built-in cards needs no empty column of dependents to its left.
+  const maxHeight = Math.max(anyCore ? -1 : 0, ...placed.map((node) => height.get(node.id) ?? 0));
   const lastColumn = anyCore ? maxHeight + 1 : maxHeight;
   const column = new Map<string, number>(placed.map((node) => [
     node.id,
@@ -151,7 +147,8 @@ export function layoutConfigurationMap(
   }
   for (const node of nodes) {
     if (node.kind !== 'missing') continue;
-    const declarers = node.requiredByNodeIds.map((id) => column.get(id) ?? 0);
+    // A built-in still declares its requirement, but its visible edge starts at the enclosing core.
+    const declarers = (sources.get(node.id) ?? []).map((id) => column.get(id) ?? 0);
     column.set(node.id, Math.min(lastColumn + 1, Math.max(0, ...declarers) + 1));
   }
 
@@ -196,23 +193,38 @@ export function layoutConfigurationMap(
     ids.forEach((id, row) => rowOf.set(id, row));
   }
 
-  const { width: nodeWidth, height: nodeHeight } = geometry;
-  const tallest = Math.max(1, ...columns.map((ids) => ids?.length ?? 0));
-  const contentHeight = tallest * nodeHeight + (tallest - 1) * ROW_GAP;
+  const { expanded } = options;
+  const sizeOf = (id: string) => expanded?.id === id ? expanded : geometry;
+  const measured = columns.map((ids) => {
+    let width = geometry.width;
+    let height = Math.max(0, ids.length - 1) * ROW_GAP;
+    for (const id of ids) {
+      const size = sizeOf(id);
+      width = Math.max(width, size.width);
+      height += size.height;
+    }
+    return { ids, width, height };
+  });
+  const contentHeight = Math.max(geometry.height, ...measured.map(({ height }) => height));
+  let contentWidth = 0;
   const positions = new Map<string, ConfigurationMapNodePosition>();
-  columns.forEach((ids, columnIndex) => {
-    if (!ids) return;
-    const columnHeight = ids.length * nodeHeight + (ids.length - 1) * ROW_GAP;
-    const top = CONFIGURATION_MAP_PADDING + (contentHeight - columnHeight) / 2;
+  measured.forEach(({ ids, width: columnWidth, height: columnHeight }, columnIndex) => {
+    if (columnIndex > 0) contentWidth += COLUMN_GAP;
+    let y = CONFIGURATION_MAP_PADDING + (contentHeight - columnHeight) / 2;
     ids.forEach((id, row) => {
+      const { width, height } = sizeOf(id);
       positions.set(id, {
         id,
         column: columnIndex,
         row,
-        x: CONFIGURATION_MAP_PADDING + columnIndex * (nodeWidth + COLUMN_GAP),
-        y: top + row * (nodeHeight + ROW_GAP),
+        x: CONFIGURATION_MAP_PADDING + contentWidth + (columnWidth - width) / 2,
+        y,
+        width,
+        height,
       });
+      y += height + ROW_GAP;
     });
+    contentWidth += columnWidth;
   });
 
   const routes = new Map<string, ConfigurationMapEdgeRoute>();
@@ -224,17 +236,17 @@ export function layoutConfigurationMap(
       // Conflicts in one column, and a core item building on another, join vertically.
       const conflict = edge.kind === 'conflict';
       const [upper, lower] = conflict && source.y > target.y ? [target, source] : [source, target];
-      const x = upper.x + nodeWidth / 2;
+      const x = upper.x + upper.width / 2;
       const down = upper.y <= lower.y;
-      const points = [{ x, y: down ? upper.y + nodeHeight : upper.y }, { x, y: down ? lower.y : lower.y + nodeHeight }];
+      const points = [{ x, y: down ? upper.y + upper.height : upper.y }, { x, y: down ? lower.y : lower.y + lower.height }];
       routes.set(edge.id, { id: edge.id, points, marker: conflict ? { x, y: (points[0]!.y + points[1]!.y) / 2 } : null });
       continue;
     }
     const [from, to] = edge.kind === 'conflict' && source.x > target.x ? [target, source] : [source, target];
-    const sx = from.x + nodeWidth;
-    const sy = from.y + nodeHeight / 2;
+    const sx = from.x + from.width;
+    const sy = from.y + from.height / 2;
     const tx = to.x;
-    const ty = to.y + nodeHeight / 2;
+    const ty = to.y + to.height / 2;
     const mx = Math.max(sx + ELBOW / 2, tx - ELBOW);
     const points = sy === ty
       ? [{ x: sx, y: sy }, { x: tx, y: ty }]
@@ -248,7 +260,7 @@ export function layoutConfigurationMap(
   return {
     nodes: positions,
     edges: routes,
-    width: CONFIGURATION_MAP_PADDING * 2 + columns.length * nodeWidth + Math.max(0, columns.length - 1) * COLUMN_GAP,
+    width: CONFIGURATION_MAP_PADDING * 2 + contentWidth,
     height: CONFIGURATION_MAP_PADDING * 2 + contentHeight,
   };
 }

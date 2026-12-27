@@ -28,6 +28,7 @@ type ConfigurationSessionProps = Pick<
   | 'analysis'
   | 'applyPackageContentAction'
   | 'applySwitchAction'
+  | 'baseline'
   | 'bundles'
   | 'checking'
   | 'diff'
@@ -95,6 +96,7 @@ export function useConfigurationSession(
     analysis: state.analysis,
     applyPackageContentAction: actions.applyPackageContent,
     applySwitchAction: actions.applyDirectSwitch,
+    baseline: state.baseline,
     bundles: controls?.bundles,
     checking: busy || state.analysis.status === 'checking',
     diff,

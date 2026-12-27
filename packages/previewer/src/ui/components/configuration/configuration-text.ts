@@ -113,17 +113,9 @@ export function configurationMissingRelation(
   graph: Readonly<{ unresolvedRelations: readonly LocalPreviewGraphUnresolvedRelationV1[] }>,
   nodeId: string,
 ): ConfigurationMissingRequirementV1 | undefined {
-  return graph.unresolvedRelations
-    .filter(isConfigurationMissingRequirement)
-    .find(({ declaredByNodeId }) => declaredByNodeId === nodeId);
-}
-
-/** What an item requires that is not selected, by the target's owner ID: the name a missing card shows. */
-export function configurationMissingTarget(
-  graph: Readonly<{ unresolvedRelations: readonly LocalPreviewGraphUnresolvedRelationV1[] }>,
-  nodeId: string,
-): string | null {
-  return configurationMissingRelation(graph, nodeId)?.targetOwnerId ?? null;
+  return graph.unresolvedRelations.find((relation): relation is ConfigurationMissingRequirementV1 => (
+    relation.declaredByNodeId === nodeId && isConfigurationMissingRequirement(relation)
+  ));
 }
 
 /** A declared range as the board writes it: "≥0.3.0" for ">=0.3.0", "any version" for "*". */

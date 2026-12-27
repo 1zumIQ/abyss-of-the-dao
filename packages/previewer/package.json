@@ -42,6 +42,7 @@
     "./ui/components/ConfigurationWorkbench": "./src/ui/components/ConfigurationWorkbench.tsx",
     "./ui/configuration-messages": "./src/ui/configuration-messages.ts",
     "./ui/explorer-messages": "./src/ui/explorer-messages.ts",
+    "./ui/field-escape": "./src/ui/field-escape.ts",
     "./ui/graph-messages": "./src/ui/graph-messages.ts",
     "./ui/messages": "./src/ui/messages.ts",
     "./ui/workspace-messages": "./src/ui/workspace-messages.ts",
