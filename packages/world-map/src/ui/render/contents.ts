@@ -57,8 +57,8 @@ export function contentsOf(look: Look, still: boolean): Contents {
   };
 }
 
-/** Pixels across the two layers of a film, and across the ground that the camera of the leap shows of it where it is nearest, in 亿里. */
-const [FILM_WIDTH, NEAREST] = [3584, 1980];
+/** Pixels across a film, and across the ground that the camera of the leap shows of it where it is nearest, in 亿里. */
+const [FILM_WIDTH, NEAREST] = [2080, 1980];
 /** What the leap of the Kun needs: its skin until it has dived, and the films of its water. As soon as a reader points at it the skin and the first film are asked for, so that they are there when the leap begins. */
 export function kunIn({ pointed, awake: { kun: since } }: Pick<Moment, 'pointed' | 'awake'>, { width, height, ratio }: Size) {
   if (since === undefined && pointed !== 'kun') return;
@@ -67,7 +67,7 @@ export function kunIn({ pointed, awake: { kun: since } }: Pick<Moment, 'pointed'
   const scale = Math.min(width, height) / NEAREST / Math.max(1, ratio / 2);
   const films = watersAt(time).slice(0, since === undefined ? 1 : undefined).map(({ water, frame }): Wanted => {
     const [west, , east] = WATERS[water].area;
-    return { key: water, reels: KUN_REELS[water], width: Math.min(FILM_WIDTH, 4 * Math.ceil((east - west) * scale / 2)), frame };
+    return { key: water, reels: KUN_REELS[water], width: Math.min(FILM_WIDTH, 2 * Math.ceil((east - west) * scale / 2)), frame };
   });
   return { films, skin: time < SUBMERGED ? KUN_PICTURES.body : undefined };
 }

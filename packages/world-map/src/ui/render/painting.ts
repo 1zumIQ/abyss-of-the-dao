@@ -194,7 +194,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
     letter: signs.letter,
     get leaps() {
       const plays = films.plays(watersAt(0)[0].water);
-      return plays && !device.ready('kun', 'film', 'spray') ? undefined : plays;
+      return plays && !device.ready('kun', 'film') ? undefined : plays;
     },
     prepare(view, on) { prepared = picturesIn(contentsOf(lookAt(view, on), still)); },
     draw(view, moment) {

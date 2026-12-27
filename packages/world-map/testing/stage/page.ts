@@ -34,7 +34,7 @@ window.Worker = class extends Worker {
       if ('id' in data) pictures.delete(data.id);
       else if (!this.film) return;
       else if ('picture' in data) this.film.come = Math.max(this.film.come, data.picture.timestamp);
-      else if ('drops' in data) this.film.loaded = true;
+      else if ('opened' in data) this.film.loaded = true;
       else throw new Error(data.failure);
     });
   }

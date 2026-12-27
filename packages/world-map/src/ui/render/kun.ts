@@ -88,7 +88,7 @@ function* trails(): Generator<undefined, Float32Array> {
 
 type Crossing = NonNullable<ReturnType<typeof kunIn>>;
 
-export function createKun(device: Device, quad: Mesh, grainMap: Texture, { show }: Pick<Pictures, 'show'>, films: Pick<Films, 'show' | 'dropsOf'>) {
+export function createKun(device: Device, quad: Mesh, grainMap: Texture, { show }: Pick<Pictures, 'show'>, films: Pick<Films, 'show'>) {
   const gaze = createEased();
   const spine = new Float32Array(SPINE * 4);
   let body: Mesh | undefined;
@@ -103,20 +103,12 @@ export function createKun(device: Device, quad: Mesh, grainMap: Texture, { show 
 
   const preparing = prepare();
 
-  const sprays = new Map<string, Mesh>();
-  /** The drops of a film, once they have come. */
-  function sprayOf(key: string) {
-    const drops = sprays.has(key) ? undefined : films.dropsOf(key);
-    if (drops?.length) sprays.set(key, device.mesh({ row: 'corner', data: QUAD }, { row: 'drop', data: drops }));
-    return sprays.get(key);
-  }
-
   /** The films that show now, each with the rectangle of the canvas on which it lies, from its north-west corner. */
   function seasIn({ films: playing }: Crossing, { look }: Frame) {
-    return playing.flatMap(({ key, frame }): (Shown & Readonly<{ area: readonly number[]; spray?: Mesh }>)[] => {
+    return playing.flatMap(({ key, frame }): (Shown & Readonly<{ area: readonly number[] }>)[] => {
       const [west, south, east, north] = WATERS[key as Water].area;
       const shown = frame < 0 || !overlap(look.ground, [west, south, east, north]) ? undefined : films.show({ key, frame });
-      return shown ? [{ ...shown, spray: sprayOf(key), area: [...look.on([west, north]), (east - west) * look.scale, (south - north) * look.scale] }] : [];
+      return shown ? [{ ...shown, area: [...look.on([west, north]), (east - west) * look.scale, (south - north) * look.scale] }] : [];
     });
   }
 
@@ -142,10 +134,7 @@ export function createKun(device: Device, quad: Mesh, grainMap: Texture, { show 
     const fish = body && skin && { mesh: body, picture: skin.texture, pose: leapAt(since, spine) };
     const seas = seasIn(crossing, frame);
     const lay = (layer: 0 | 1) => {
-      for (const { area, share, picture, next, spray } of seas) {
-        draw({ pipeline: 'film', mesh: quad, numbers: { area, layer, share }, textures: { picture, home: next, grainMap } });
-        if (spray) draw({ pipeline: 'spray', mesh: spray, numbers: { since, side: layer * 2 - 1 }, textures: {} });
-      }
+      for (const { area, share, picture, next } of seas) draw({ pipeline: 'film', mesh: quad, numbers: { area, layer, share }, textures: { picture, home: next } });
     };
     const textures = { grainMap, sea };
     lay(0);

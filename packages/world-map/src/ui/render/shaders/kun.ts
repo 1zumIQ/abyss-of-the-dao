@@ -291,11 +291,16 @@ fn wetSkin(in: Between, ink: vec4f) -> vec3f {
 @fragment fn fragment(in: Between, @builtin(front_facing) back: bool) -> @location(0) vec4f {
   if (in.part == TRUNK && back) { discard; }
   let t = its.since;
-  // Of what lies below the calm sea only the first upward stroke can be seen. Where the water is torn open it lies bare to the depth of the hollow, and the film hides it wherever there is water before it.
+  // Of what lies below the calm sea the first upward stroke can be seen. It sinks out of sight while the water opens round the head. Then the Kun ends a little above the sea, behind the waves, and as soon as
+  // these have parted somewhat below, where the near ones hide the rest. When it goes down it ends where it meets the sea until the crown round it has opened.
+  let torn = smoothstep(1.55, 1.9, t); let open = smoothstep(2.75, 2.95, t);
+  let sinks = smoothstep(8., 9., t) * (1. - smoothstep(10., 10.5, t));
   let east = frame.camera.x + (its.origin.x + in.surface.x * its.span - .5 * frame.pixels.x) * frame.camera.z;
-  let bare = .075 * smoothstep(2.15, 2.5, t) * (1. - smoothstep(8., 9., t)) * (1. - smoothstep(200., 340., abs(east - ${float(BREACH[0])})));
+  let bare = .075 * open * (1. - smoothstep(8., 9., t)) * (1. - smoothstep(200., 340., abs(east - ${float(BREACH[0])})));
   let above = in.above + bare;
-  if (above < select(-.1, -.51, t < 2.58)) { discard; }
+  let wall = select(-.51, .055 * smoothstep(1.95, 2.3, t), torn >= 1.);
+  if (above < mix(wall, -.1 * (1. - sinks), open)) { discard; }
+  let drowns = select(1. - torn * (1. - smoothstep(-.03, 0., above)), 1., torn >= 1.);
   let p = in.local;
   let frost = vec3f(.52, .83, 1.);
   let sun = vec3f(1., .685, .263);
@@ -337,7 +342,7 @@ fn wetSkin(in: Between, ink: vec4f) -> vec3f {
   let below = smoothstep(-.42, -.038, height + .07 * wind.b) * deep;
   let clear = max(.33 * below, smoothstep(-.064, .018, height) * (.37 + .63 * over));
   let filtered = paint * vec3f(.086, .32, .48) + ink.a * frost * .084 * (.83 + wind.g);
-  return vec4f(mix(filtered, paint, over), ink.a) * clear;
+  return vec4f(mix(filtered, paint, over), ink.a) * clear * drowns;
 }
 `;
 

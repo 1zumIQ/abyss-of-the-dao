@@ -108,13 +108,17 @@ export function sheetOf({ frame: [across, down], flow, columns, rows }: Film) {
 }
 
 /**
- * The sea round the Kun, worked out in three dimensions and filmed as the map sees it: the ground on which a film lies, how many seconds after the press it begins, and how many frames it has.
+ * The sea round the Kun, drawn offline by `tooling/kun` and filmed as the map sees it: the ground on which a film lies, how many seconds after the press it begins, and how many frames it has.
  * What a frame holds is told where it is painted, in `render/shaders/film.ts`.
  */
 export const WATERS = {
-  breach: { area: [960, 3194.3, 3760, 5205.7], begins: 1.2, frames: 192 },
-  dive: { area: [-3820, 2929.3, -1020, 4940.7], begins: 9.5, frames: 225 },
+  breach: { area: [960, 3187.7, 3760, 5212.3], begins: 1.2, frames: 192 },
+  dive: { area: [-3820, 2922.7, -1020, 4947.3], begins: 9.5, frames: 225 },
 } as const satisfies Readonly<Record<string, Readonly<{ area: Extent; begins: number; frames: number }>>>;
 export const FRAMES_A_SECOND = 30;
 /** The farthest that a frame can tell the water to move until the next one, in 亿里. */
-export const WATER_REACH = 40;
+export const WATER_REACH = 80;
+/** How far within what is before the Kun, or how far from it, a frame can tell a spot to be, in 亿里. */
+export const WATER_EDGE = 6;
+/** The plain dark sea on which the water of the films is painted: red, green and blue, of 255. */
+export const WATER_GROUND = [8, 22, 41] as const;

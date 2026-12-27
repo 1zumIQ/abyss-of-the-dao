@@ -8,7 +8,7 @@ here, so that it can be changed later and made again.
 
 | Folder | What it makes |
 | --- | --- |
-| [`kun`](kun/README.md) | the sea from which the Kun leaps and into which it dives: a simulation of water on the graphics card, its painter and its films |
+| [`kun`](kun/README.md) | the sea from which the Kun leaps and into which it dives: waves that are designed one by one, the program that draws them, and their films |
 | [`dragon`](dragon/README.md) | the fire of the dragon: two simulated fires, and the light on its bones, which was painted |
 
 What several of them need:
@@ -33,7 +33,7 @@ Xcode as well, and its films an ffmpeg with SVT-AV1 and x265.
    with the way it is made, where its paintings lie, and what was learnt.
 2. Take what the map knows about it from the map (`src/ui/tooling.ts`): where it lies, when it begins, how it moves. A
    number that stands in two places will differ one day.
-3. Keep the numbers that shape it apart from the code, by name (`kun/breach.json`, `dragon/fire/eye.ts`).
+3. Keep the numbers that shape it apart from the code, by name (`kun/water/Breach.swift`, `dragon/fire/eye.ts`).
 4. Let the last step write into `src/ui/art/wonders`, or into another folder if it is given one, to look at it first.
 5. Say which paintings cannot be made again. A painter never paints the same picture twice, so those are originals.
 
@@ -43,7 +43,8 @@ What holds for all of them:
   wrong, and so is what outshines the map. Under the pointer something small answers, and a press does the rest.
 - GPT Image is for designs alone. It shifts what it should keep and leaves a grain that makes land restless. Nano Banana
   keeps everything in its place, so what it paints can be laid into the map.
-- What moves by a real simulation looks alive. A flame or a wave that was painted once and is bent by noise looks like a
-  toy.
+- **What moves is designed, and drawn anew for every picture**, in the hand of the map: neither simulated nor a painting
+  that is moved. A simulation has no composition, and a painting that is stretched, bent or faded looks like a toy. Only
+  how it looks counts, not whether it could be. The fires of the dragon are older than this rule and were accepted.
 - Look at it early with the map's own camera, and measure in Safari too. Chromium played the sea of the Kun with 120
   frames a second when Safari played it with 4.

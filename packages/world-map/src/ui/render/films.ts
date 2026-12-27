@@ -13,13 +13,11 @@ export type Films = Readonly<{
   show(wanted: Pick<Wanted, 'key' | 'frame'>): Shown | undefined;
   /** Whether a film can play: not known while it is on its way. */
   plays(key: string): boolean | undefined;
-  /** The drops that fly while it plays, in rows of `drop`. */
-  dropsOf(key: string): Float32Array | undefined;
 }>;
 
 /** Plays films, each of which is decoded on a thread of its own a few frames before they show. */
 export function createFilms(device: Device, life: Lifetime): Films {
-  type Running = Readonly<{ life: Lifetime; projector: Worker; frames: Map<number, Texture> }> & { plays?: boolean; drops?: Float32Array };
+  type Running = Readonly<{ life: Lifetime; projector: Worker; frames: Map<number, Texture> }> & { plays?: boolean };
   const running = new Map<string, Running>();
 
   function begin({ reels, width }: Wanted): Running {
@@ -34,8 +32,7 @@ export function createFilms(device: Device, life: Lifetime): Films {
         data.picture.close();
         return;
       }
-      film.plays = 'drops' in data;
-      if ('drops' in data) film.drops = data.drops;
+      film.plays = 'opened' in data;
     });
     own.listen(projector, 'error', () => { film.plays = false; });
     projector.postMessage({ reels } satisfies Asked);
@@ -75,6 +72,5 @@ export function createFilms(device: Device, life: Lifetime): Films {
       return picture && { picture, next: next ?? picture, share: next ? frame % 1 : 0 };
     },
     plays: (key) => running.get(key)?.plays,
-    dropsOf: (key) => running.get(key)?.drops,
   };
 }

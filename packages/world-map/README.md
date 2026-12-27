@@ -141,18 +141,19 @@ fitted it to two sheets in `art/wonders`. The map tiles, sea map and clouds are 
 `life/kun.ts` gives the poses, the camera path and when each film begins. The head, back and tail turn at different times along a spine of
 fixed link lengths. The fins turn at their roots. The first press builds the meshes in steps during the underwater stroke.
 
-**The sea of the Kun** is a simulation, worked out offline by [the programs in `tooling/kun`](tooling/kun/README.md): 96 million particles of water in a
-tank as wide as the bay, with the coast of the map in it and the body of the Kun moving through it in its own poses. **After a change to the leap in
-`life/kun.ts` both films have to be made anew**, or the water no longer fits the body. The camera of the simulation is that of the map, so the films lie on the ground like a picture
-(`WATERS` in `art/wonders.ts`), and the fish that the map draws goes between their two layers:
+**The sea of the Kun** is designed wave by wave. [The program in `tooling/kun`](tooling/kun/README.md) draws every frame of it anew, in the strokes of the
+map and offline, for so much paint is too much for a browser: the crowns through which the Kun breaks, the ring of waves it leaves behind, and the column
+after its dive. **After a change to the leap in `life/kun.ts` both films have to be made anew**, or the water no longer fits the body. They lie on the
+ground like a picture (`WATERS` in `art/wonders.ts`).
 
-- What lies behind the fish and what lies before it are filmed apart, side by side in one frame, as colours and as how far they hide the map.
-- Low water is only what it changes about the calm sea, and that is added to the map. So the film has no edge, whatever the painting shows
-  there: clouds from afar, none from close by. Where the sea is torn open or rises, the film hides the map.
-- A frame also says how far the water moves until the next one. `render/shaders/film.ts` carries each of two frames along by that to where
-  the water is now, for a film has 30 frames a second and a screen many more.
-- What is too fine for a film is drawn by the map, sharp at every zoom: threads of foam go along with the water and take their light from
-  the film, and the drops that the simulation shed, about 16,000 for each film, are attached to it and fly each on its own (`spray`).
+A frame is a sheet, which `render/shaders/film.ts` reads:
+
+- The water in its colours on a plain dark ground, and how much of the map it covers. Between two claws of foam and in the strokes at its foot one sees
+  the sea of the map, whatever that shows there: clouds from afar, none from close by.
+- How far each spot lies within what is before the Kun. All of the water is drawn first, then the Kun over it, and then what is before it once more. As a
+  distance this keeps a crest as sharp against the fish as the screen is, at every zoom.
+- The way of the water to the next frame. The shader carries each of two frames along by that to where the water is now, for a film has 30 frames a second
+  and a screen many more. Where one wave passes another only one of the two shows what is seen there now, and the sheet tells which.
 
 `render/projector.ts` decodes a film in a worker, a few frames before they show, and `render/films.ts` keeps those on the graphics card.
 A film calls its colours sRGB, for a browser would bend the numbers in one of any other kind.
@@ -291,7 +292,7 @@ bubbles of four pixels. Cut-outs are transparent and stay `exact`. WebGL has no 
 `shaders/source.ts` hides the difference: `apart` reads a map either way.
 
 A frame of a film stays on the graphics card all the way from its decoder (`Device.frame`). **Do not make a bitmap of it**: Safari takes that
-through the processor, and the map stands still meanwhile. Each frame is kept no larger than the canvas shows it, 30 MB at most, and only the one that
+through the processor, and the map stands still meanwhile. Each frame is kept no larger than the canvas shows it, 20 MB at most, and only the one that
 shows and the six after it are held. Meshes sharing the same immutable rows share one buffer per device, including the strips of water that
 run off the Kun and the drops that leave them.
 

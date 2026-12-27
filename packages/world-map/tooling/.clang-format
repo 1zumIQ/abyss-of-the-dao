@@ -1,4 +1,4 @@
-# For the Metal shaders: xcrun clang-format -i kun/simulation/shaders/*.metal
+# For the Metal shaders: xcrun clang-format -i kun/water/shaders/*.metal
 BasedOnStyle: Google
 Language: Cpp
 ColumnLimit: 120

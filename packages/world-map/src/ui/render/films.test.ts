@@ -53,9 +53,8 @@ describe('createFilms', () => {
     const player = films();
     player.play([film('a', -4)]);
     const [projector] = projectors;
-    projector.answer({ drops: Float32Array.of(1, 2) });
+    projector.answer({ opened: true });
     expect(player.plays('a')).toBe(true);
-    expect(player.dropsOf('a')).toEqual(Float32Array.of(1, 2));
     expect(shown(player, 0)).toBeUndefined();
     projector.hand(0, 1, 2, 3);
     player.play([film('a', 2.25)]);
@@ -77,7 +76,7 @@ describe('createFilms', () => {
     const player = films();
     player.play([film('a', 8), film('b', -91)]);
     expect(projectors).toHaveLength(1);
-    projectors[0].answer({ drops: Float32Array.of() });
+    projectors[0].answer({ opened: true });
     player.play([film('a', 9), film('b', -90)]);
     projectors[0].hand(9);
     player.play([film('b', -89)]);

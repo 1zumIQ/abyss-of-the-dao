@@ -43,11 +43,6 @@ export const ROWS = {
   fin: [1],
   /** Joint, pose, point on the skin, then release time, speed and signed width of a ribbon of water. */
   runoff: [4, 4, 4, 4],
-  /**
-   * A drop of the sea round the Kun: where it leaves the water and how fast, in 亿里 a second; how fast it goes once the air carries it, how much the air slows it,
-   * and half its width, less than nothing where it flies behind the Kun; then how many seconds after the press it comes and is gone, and how bright it is.
-   */
-  drop: [4, 4, 3],
   /** Where a ribbon lies and which way it runs, then what its shader reads along it. */
   ribbon: [4, 4],
   /** Where a bolt lies and the way across it, then its side, how much of the bolt has struck before here, and its width beside the main channel. */
@@ -177,10 +172,8 @@ export const PIPELINES = {
     },
   },
   wanderer: { ...PICTURE, on: 'canvas', blend: 'over' },
-  /** A film of the sea round the Kun: `picture` and `home` are the two frames between which it is, `share` how far it is on its way to the second. `layer` is 0 for what is behind the Kun and 1 for what is before it. */
-  film: { on: 'signs', blend: 'over', vertices: 'corner', textures: ['picture', 'home', 'grainMap'], numbers: { area: 4, layer: 1, share: 1 } },
-  /** The drops on one side of the Kun, behind it where `side` is -1 and before it where it is 1. */
-  spray: { on: 'signs', blend: 'over', vertices: 'corner', instances: 'drop', textures: [], numbers: { since: 1, side: 1 } },
+  /** A film of the sea round the Kun: `picture` and `home` are the two frames between which it is, `share` how far it is on its way to the second. `layer` is 0 for all of the water, over which the Kun is drawn, and 1 for what is before it. */
+  film: { on: 'signs', blend: 'over', vertices: 'corner', textures: ['picture', 'home'], numbers: { area: 4, layer: 1, share: 1 } },
   /** Its shadow in the deep, and the separate surfaces of the airborne fish. */
   tide: { on: 'signs', blend: 'over', vertices: 'corner', textures: ['picture', 'grainMap', 'sea'], numbers: { area: 4, age: 1, amount: 1, shade: 1 } },
   runoff: { ...SHED, vertices: 'runoff' },

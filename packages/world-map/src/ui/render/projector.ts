@@ -3,12 +3,12 @@ import { liveRunner } from '@daoyuan/effect-kit/run';
 import * as Effect from 'effect/Effect';
 import type { Reel } from '../art/index';
 import { FRAMES_A_SECOND } from '../art/wonders';
-import { dropsOf, openReel, type Frames } from './reel';
+import { openReel, type Frames } from './reel';
 
 /** What the projector is asked: first for a film, and then again and again for the frame that shows. */
 export type Asked = Readonly<{ reels: readonly Reel[] }> | Readonly<{ frame: number }>;
-/** Once its `drops` have come it can play. The `timestamp` of a picture is its number in the film, for the map has a clock of its own. */
-export type Answer = Readonly<{ drops: Float32Array }> | Readonly<{ picture: VideoFrame }> | Readonly<{ failure: string }>;
+/** Once it is `opened` it can play. The `timestamp` of a picture is its number in the film, for the map has a clock of its own. */
+export type Answer = Readonly<{ opened: true }> | Readonly<{ picture: VideoFrame }> | Readonly<{ failure: string }>;
 
 /** Frames that are decoded before they show. */
 const AHEAD = 5;
@@ -49,9 +49,9 @@ function hand(picture: VideoFrame) {
 const open = (reels: readonly Reel[]) => Effect.tryPromise(async (signal) => {
   for (const { url, codec } of reels) {
     if (!(await VideoDecoder.isConfigSupported({ codec })).supported) continue;
-    const { frames, description, attached = new Uint8Array() } = openReel(new Uint8Array(await (await fetch(url, { signal })).arrayBuffer()));
+    const { frames, description } = openReel(new Uint8Array(await (await fetch(url, { signal })).arrayBuffer()));
     if (frames.length === 0) throw new Error('A film without a frame');
-    return { codec, frames, description, drops: dropsOf(attached) };
+    return { codec, frames, description };
   }
   throw new Error('No film in a format that this browser reads');
 }).pipe(Effect.timeout('20 seconds'));
@@ -62,11 +62,11 @@ life.listen<MessageEvent<Asked>>(globalThis, 'message', ({ data: asked }) => {
     feed();
     return;
   }
-  wait(open(asked.reels), ({ codec, frames, description, drops }) => {
+  wait(open(asked.reels), ({ codec, frames, description }) => {
     const decoder = new VideoDecoder({ output: hand, error: fail });
     decoder.configure({ codec, description, colorSpace, optimizeForLatency: true });
     film = { frames, decoder };
-    answer({ drops }, drops.buffer);
+    answer({ opened: true });
     feed();
   });
 });

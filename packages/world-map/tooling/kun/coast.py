@@ -2,16 +2,13 @@
 # requires-python = ">=3.12"
 # dependencies = ["numpy==2.5.5", "opencv-python-headless==5.1.0.95", "pillow==13.0.0", "scipy==1.18.1"]
 # ///
-"""Puts the coast of the map into the tank in which the sea of a leap is worked out, and into its picture.
+"""Finds where the land of the map hides the water of a film.
 
     uv run packages/world-map/tooling/kun/coast.py breach|dive
 
 Everything comes from the map as it is published: how far the coast is from `art/sea.webp`, and the ice from the tiles
-of the painting. Writes three lists of 32-bit numbers to .daoyuan/world-map/kun/<film>:
-
-  land.f32   for each column of the tank how far the land is, in map units, below 0 on it
-  coast.f32  for each pixel of the picture how near the land there is to the viewer, in map units, -1e9 on water
-  ice.f32    for each pixel how much of what the painting shows is ice that its coast leaves out
+of the painting. Writes coast.f32 to .daoyuan/world-map/kun/<film>: for each pixel of the ground on which the film lies
+how near the land there is to the viewer, in map units, -1e9 on water.
 """
 
 import json
@@ -34,10 +31,10 @@ RISE = (1 - TILT**2) ** 0.5
 # The middle of the mortal world, and how far from it the wall of heaven stands.
 HEAVEN, WALL = (740, -122), 5150
 NOTHING = -1e9
+# Pixels to a map unit. `Leap.swift` reads the file with the same number.
+FINELY = 0.857142857
 # Blue, green and red, as OpenCV has them.
 LUMA = np.float32([0.11, 0.59, 0.30])
-SEA = np.float32([0.185, 0.108, 0.045])
-MIST = np.float32([0.69, 0.64, 0.62])
 
 
 def ellipse(size: int) -> np.ndarray:
@@ -64,23 +61,6 @@ def distance_to_coast(east: np.ndarray, north: np.ndarray) -> np.ndarray:
     return np.where(beyond, np.maximum(distance, 1), distance)
 
 
-def land_in_tank(film: dict, tank: dict) -> np.ndarray:
-    west, south, east, north = film["area"]
-    across, _, deep = tank["cells"]
-    cell, finer = tank["cell"], 2
-    x = (np.arange(across * finer) + 0.5) / finer - across / 2
-    z = (np.arange(deep * finer) + 0.5) / finer - deep / 2
-    x, z = np.meshgrid((west + east) / 2 + x * cell, tank["near"] + z * cell)
-    dry = distance_to_coast(x, film["crossing"][1] - z * TILT) <= 0
-    # What is smaller than the grid can hold is left out.
-    _, islands, facts, _ = cv2.connectedComponentsWithStats(dry.astype(np.uint8), connectivity=8)
-    small = facts[:, cv2.CC_STAT_AREA] * (cell / finer) ** 2 < (2.6 * cell) ** 2
-    dry &= ~small[islands]
-    distance = (distance_transform_edt(~dry) - distance_transform_edt(dry)) * cell / finer
-    print(f"land on {100 * dry.mean():.1f} % of the tank")
-    return cv2.resize(distance.astype(np.float32), (across, deep), interpolation=cv2.INTER_AREA)
-
-
 def coast_in_picture(film: dict, scale: float) -> np.ndarray:
     west, south, east, north = film["area"]
     width, height = round((east - west) * scale), round((north - south) * scale)
@@ -97,9 +77,9 @@ def coast_in_picture(film: dict, scale: float) -> np.ndarray:
     return depth.astype(np.float32)
 
 
-def add_ice(depth: np.ndarray, picture: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """The sides of the ice hang over the coast. What is plainly paler than all the mist around it is as solid as land,
-    and how much of the rest is ice is told apart from sea and mist by its colour."""
+def add_ice(depth: np.ndarray, picture: np.ndarray) -> np.ndarray:
+    """The sides of the ice hang over the coast. What is plainly paler than all the mist around it is as solid as
+    land."""
     dry = depth > NOTHING / 10
     light = picture @ LUMA
     free = (~grown(dry, np.ones((7, 7)))).astype(np.float32)
@@ -107,29 +87,12 @@ def add_ice(depth: np.ndarray, picture: np.ndarray) -> tuple[np.ndarray, np.ndar
     side = ~dry & grown(dry, ellipse(27)) & (light > around + 0.05) & (light > 0.17)
     side = (cv2.morphologyEx(side.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3))) > 0) & ~dry
     row, column = distance_transform_edt(~dry, return_distances=False, return_indices=True)
-    depth = np.where(side, depth[row, column], depth)
-    dry |= side
-
-    wet = (~grown(dry, np.ones((9, 9)))).astype(np.float32)
-    calm = blur(picture * wet[..., None], 2.5) + 0.02 * blur(picture * wet[..., None], 9)
-    calm /= np.maximum(blur(wet, 2.5) + 0.02 * blur(wet, 9), 1e-4)[..., None]
-    mist = np.clip(((calm - SEA) @ LUMA - 0.02) / ((MIST - SEA) @ LUMA - 0.02), 0, 0.96)[..., None]
-    expected = SEA * (1 - mist) + np.maximum(calm - SEA * (1 - mist), 0) * (mist > 0)
-    own = np.maximum(light, 1e-3)
-    ice = np.where(dry, 0, np.clip((own - expected @ LUMA - 0.012) / own, 0, 1))
-    share = (ice > 0.3).sum() / wet.sum()
-    print(f"{side.sum()} pixels of ice are solid, and there is ice on {100 * share:.2f} % of the sea")
-    return depth.astype(np.float32), ice.astype(np.float32)
+    print(f"{side.sum()} pixels of ice are solid")
+    return np.where(side, depth[row, column], depth).astype(np.float32)
 
 
 if __name__ == "__main__":
     name = sys.argv[1]
     film = json.loads((MADE / "leap.json").read_text())["films"][name]
-    common, own = (json.loads(Path(__file__).with_name(f"{file}.json").read_text()) for file in ("common", name))
-    scale = common["picture"]["scale"]
-    folder = MADE / name
-    folder.mkdir(parents=True, exist_ok=True)
-    land_in_tank(film, common["tank"] | own["tank"]).tofile(folder / "land.f32")
-    depth, ice = add_ice(coast_in_picture(film, scale), painted(*film["area"], scale))
-    depth.tofile(folder / "coast.f32")
-    ice.tofile(folder / "ice.f32")
+    (MADE / name).mkdir(parents=True, exist_ok=True)
+    add_ice(coast_in_picture(film, FINELY), painted(*film["area"], FINELY)).tofile(MADE / name / "coast.f32")
