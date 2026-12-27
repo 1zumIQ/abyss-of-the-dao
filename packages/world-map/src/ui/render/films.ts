@@ -3,6 +3,7 @@ import * as Effect from 'effect/Effect';
 import { FILMS, FRAMES_A_SECOND, SHEETS, type FilmId, type Playing } from '../art/films';
 import { printsOf, type Print } from '../art/pictures';
 import type { Device, Screen, Texture } from './device';
+import { RETRY_MS } from './pictures';
 import { lengthOf, reelOf, type Reel } from './reel';
 
 /** Pictures that are given to a decoder ahead of the one that shows, and those that have to have come out of it before a film begins. Many a decoder keeps some to itself until it gets more, so the first is far larger. */
@@ -42,14 +43,20 @@ export function finely(film: FilmId, scale: number, ratio: number): number {
 /** The number of the picture that is due at a time. A film stays on its last one. */
 const dueAt = ({ film, at }: Playing) => Math.min(Math.floor(at * FRAMES_A_SECOND), FILMS[film].frames - 1);
 
-/** A film that is loaded and decoded picture after picture, a few before they show, from the time of the page on at which it was asked for. The browser does both beside everything else. */
+/**
+ * A film that is loaded and decoded picture after picture, a few before they show, from the time of the page on at which it was asked for. The browser does both beside everything else. It has a decoder only from
+ * shortly before it shows, and gets another one if the browser takes that back.
+ */
 function createFilm(device: Pick<Device, 'screen'>, life: Lifetime, film: FilmId, print: Print, askedAt: number) {
   /** One that tells how it goes on to its next picture has that at hand as well. */
   const most = 'east' in SHEETS[FILMS[film].sheet] ? 2 : 1;
   let [file, come]: [Uint8Array<ArrayBuffer>, number] = [new Uint8Array(), 0];
   let reel: Reel | undefined;
+  let decoder: VideoDecoder | undefined;
   let [asked, decoded] = [0, 0];
-  let [loaded, broken, taken] = [false, false, false];
+  let [loaded, broken] = [false, false];
+  /** When it turned out to be broken. */
+  let brokenAt: number | undefined;
   /** Whether it is about to show, whether it has shown and gone on, and whether it stands still for what it shows next. */
   let [due, begun, stands] = [false, false, true];
   /** What has been decoded and is still to come, in the order in which it shows. */
@@ -59,33 +66,49 @@ function createFilm(device: Pick<Device, 'screen'>, life: Lifetime, film: FilmId
   const breaks = () => { broken = true; };
   const patience = life.slot();
 
-  const decoder = life.acquire(() => new VideoDecoder({
-    output(picture) {
-      decoded += 1;
-      patience.clear();
-      if (life.closed) picture.close();
-      else waiting.push(picture);
-    },
-    error({ name }) {
-      // From a page that was hidden for long a browser takes back what that does not use.
-      if (name === 'QuotaExceededError') taken = true;
-      else breaks();
-    },
-  }), (made) => {
-    for (const picture of waiting) picture.close();
-    if (made.state !== 'closed') made.close();
+  /** Gives back what has been decoded and does not show yet. */
+  const empty = () => { for (const picture of waiting.splice(0)) picture.close(); };
+  life.defer(() => {
+    empty();
+    for (const { screen } of screens) screen.release();
   });
-  life.defer(() => { for (const { screen } of screens) screen.release(); });
+
+  /** Makes a decoder, which begins with the first picture. */
+  function decoderOf({ description }: Reel): VideoDecoder {
+    [asked, decoded] = [0, 0];
+    const made = life.acquire(() => new VideoDecoder({
+      output(picture) {
+        decoded += 1;
+        patience.clear();
+        if (life.closed) picture.close();
+        else waiting.push(picture);
+      },
+      error({ name }) {
+        if (name !== 'QuotaExceededError') {
+          breaks();
+          return;
+        }
+        // The browser takes it back where nothing has come out of it for a while, as in a page that was hidden.
+        decoder = undefined;
+        empty();
+      },
+    }), (own) => { if (own.state !== 'closed') own.close(); });
+    made.configure({ codec: print.codec, description, colorSpace: COLOURS, optimizeForLatency: true });
+    return made;
+  }
 
   function feed() {
-    while (reel && decoder.state === 'configured' && asked < reel.shots.length && asked - decoded + waiting.length < AHEAD) {
+    if (!reel || broken) return;
+    decoder ??= decoderOf(reel);
+    const own = decoder;
+    while (own.state === 'configured' && asked < reel.shots.length && asked - decoded + waiting.length < AHEAD) {
       const { from, to, whole, number } = reel.shots[asked];
       if (to > come) return;
       // The map has a clock of its own, so a picture carries its number for a time.
-      decoder.decode(new EncodedVideoChunk({ type: whole ? 'key' : 'delta', timestamp: number, data: file.subarray(from, to) }));
+      own.decode(new EncodedVideoChunk({ type: whole ? 'key' : 'delta', timestamp: number, data: file.subarray(from, to) }));
       asked += 1;
       // It would keep the last ones to itself in case more came.
-      if (asked === reel.shots.length) life.await(Effect.tryPromise(() => decoder.flush()), ({ kind }) => { if (kind === 'failed') breaks(); });
+      if (asked === reel.shots.length) life.await(Effect.tryPromise(() => own.flush()), ({ kind }) => { if (kind === 'failed' && own === decoder) breaks(); });
     }
   }
 
@@ -102,10 +125,7 @@ function createFilm(device: Pick<Device, 'screen'>, life: Lifetime, film: FilmId
       file.set(part.value, come);
       come += part.value.length;
       patience.clear();
-      if (!reel) {
-        reel = reelOf(file, come);
-        if (reel) decoder.configure({ codec: print.codec, description: reel.description, colorSpace: COLOURS, optimizeForLatency: true });
-      }
+      reel ??= reelOf(file, come);
       // No frame may be painted for a long time, as while the reader looks at another page.
       if (due) feed();
     }
@@ -125,8 +145,8 @@ function createFilm(device: Pick<Device, 'screen'>, life: Lifetime, film: FilmId
   /** Brings a picture to the graphics card, in the place of one that is over. */
   function put(picture: VideoFrame, wanted: number) {
     const over = screens.length < most ? undefined : screens.shift();
-    // It is kept whole, or halved where that is still as fine as it shows. At any size between the two it would lose more. The reader may have come closer since the last one.
-    const width = Math.max(over?.width ?? 0, wanted * 2 > print.width ? print.width : print.width / 2);
+    // It is kept whole, or halved where that is still as fine as it shows. At any size between the two it would lose more. The canvas may have another size by now.
+    const width = wanted * 2 > print.width ? print.width : print.width / 2;
     const screen = over?.width === width ? over.screen : device.screen(width, (print.height * width) / print.width);
     if (screen !== over?.screen) over?.screen.release();
     screen.show(picture);
@@ -134,18 +154,22 @@ function createFilm(device: Pick<Device, 'screen'>, life: Lifetime, film: FilmId
   }
 
   return {
-    /** Whether nothing more of it is on its way, and whether the browser has taken its decoder back. */
+    /** Whether nothing more of it is on its way. */
     get settled() { return loaded || broken; },
-    get taken() { return taken; },
+    /** Whether it could not be had, and that is so long ago that it may be by now. */
+    lost: (now: number) => !begun && brokenAt !== undefined && now - brokenAt >= RETRY_MS,
     play(playing: Playing, width: number, now: number) {
+      if (broken) brokenAt ??= now;
       due = playing.at >= -SOON;
       if (!due) return;
       const number = dueAt(playing);
       if (playing.at >= 0 && decoded >= BEGINS_WITH) {
         const over = waiting.splice(0, waiting.filter(({ timestamp }) => timestamp < number + most).length);
+        // With another decoder it comes once more from its beginning, and what has shown stays until it is that far.
+        const shown = screens.at(-1)?.number ?? -1;
         const latest = over.filter(({ timestamp }) => timestamp <= number).at(-1);
         for (const picture of over) {
-          if (picture === latest || picture.timestamp > number) put(picture, width);
+          if (picture.timestamp > shown && (picture === latest || picture.timestamp > number)) put(picture, width);
           picture.close();
         }
       }
@@ -197,9 +221,8 @@ export function createFilms(device: Pick<Device, 'screen'>, life: Lifetime): Fil
   return {
     get able() { return way === undefined ? undefined : way !== null; },
     play(wanted, now) {
-      for (const [film, { life: own, film: { taken } }] of running) {
-        // One without its decoder begins anew and catches up.
-        if (!taken && wanted.some((each) => each.film === film)) continue;
+      for (const [film, { life: own, film: { lost } }] of running) {
+        if (!lost(now) && wanted.some((each) => each.film === film)) continue;
         own.close();
         running.delete(film);
       }

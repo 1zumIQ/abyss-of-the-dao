@@ -148,8 +148,8 @@ and nothing on the page speaks of it.
 **What holds for all of them.** A wonder shows a hand under the pointer, wherever on it that is, and gives a sign that it is there. A press wakes it, and leaves what is
 chosen as it is. One that is awake goes on. A place in front of a wonder comes first, unless it is the place that wakes it, as 洛阳 does up close, and where a wonder is
 smaller than 110 pixels the press goes to its land. The camera goes to where all of it is seen and comes back to the reader's own view; whoever drags, zooms or goes elsewhere
-takes it back at once, and the scene goes on where it lies. What it does to the light and to the ground is felt around it and nowhere else. A map that keeps still shows a wonder
-as it is painted, and no more.
+takes it back at once, and the scene goes on where it lies. What it does to the light and to the ground is felt around it and nowhere else, and names that stepped aside for a reader who
+watched come back. A phone that is turned in the middle of it changes nothing of that. A map that keeps still shows a wonder as it is painted, and no more.
 
 **How one is built.** Each has a module of its own name in every part of the map:
 
@@ -161,8 +161,8 @@ as it is painted, and no more.
 | `render/shaders/<wonder>.ts` | its shaders, which have their rows in `pipelines.ts` like all others |
 | [`tooling/<wonder>`](tooling/README.md) | the programs that make its art |
 
-`WONDERS`, `COURSES` and `createWonders` list them. Nothing else knows a single one, but for two things that go beyond a scene: the deer changes the land for good, so all that shows land goes by how
-that lies (`Land`), and the wind over the city blows against the weather (`headwind`). `stage/waking.ts` keeps the time of each that is awake and takes the camera along;
+`WONDERS`, `COURSES` and `createWonders` list them. The rest of the map knows a single one only where that reaches beyond its own scene. The deer changes the land for good, so all that shows land goes by
+how that lies (`Land`), and the ground over it breathes, swells and grows dark in the shader of the scene. The wind over the city blows against the weather (`headwind`). `stage/waking.ts` keeps the time of each that is awake and takes the camera along;
 `render/painting.ts` has their painters paint into the same passes as everything else. So there is one renderer, whatever a wonder is made of. To add one, give it these modules and
 its row in the three lists, and move the name of its land if that stands on it (`LAND_NAMES`). **The programs that make its art come with it**, so that it can be changed later.
 
@@ -197,7 +197,7 @@ viewer looks down along overlapping plates of stone. The original tiles stay in 
 - A press loads the full light map and the rock faces once, for all zoom levels of the shot. In `veins.avif` red holds seams picked out of the painted rock, green the light diffused around them and blue
   the order in which the current reaches each spot. The water and lamp maps of the land tell the shader where the gold goes under a stream and where each window shines.
 - In `veins-stone.avif` the nine outcrops were painted over two local studies of the same hills, cut along their contours and feathered into the old stone. The sheet covers the centre half of each axis of
-  the light map. If it comes late the rock faces join the light already on its way to the city.
+  the light map. The lamps go out only once both sheets are there, for nobody is to wait in the dark.
 
 ### The buried city
 
@@ -211,7 +211,7 @@ The two paintings follow a plan drawn over the same crop of the dunes. Soft mask
 - `city.avif` holds the restored city, and below it eight steps of each traveller and pack camel. The stones in `render/city.ts` take their faces from this sheet and their arrival times from the same map as
   the standing walls.
 
-A press asks for the restored city and prepares the masonry and the travellers on successive frames. If the sheet arrives late, the paint fades into the current moment. The last airborne grains still take
+A press asks for the restored city and prepares the masonry and the travellers on successive frames. The first stone waits for the sheet, whose paint then fades in. The last airborne grains still take
 their colour from it. Once they settle neither of the two sheets needs to stay.
 
 ### The dragon of 南离火洲

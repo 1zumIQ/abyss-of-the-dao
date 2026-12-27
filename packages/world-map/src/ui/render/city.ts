@@ -132,7 +132,7 @@ export function createCity({ mesh, quad, surroundings: { grainMap }, show }: Pal
       if (!sheets) return;
       const [map, city] = [CITY_PICTURES.time, CITY_PICTURES.city].map((picture) => (sheets.includes(picture) ? show(picture, now) : undefined));
       if (sheets !== AFTERGLOW && !map) return;
-      // A late city joins the current scene without restarting the shadows or fading out the wind.
+      // Where it has come only just before the first stone, the city fades in under the shadows and the wind that are there already.
       const arrival = city ? paintOpacity(now - city.since) : 0;
       const since = awake.city ?? -1;
       const textures = { picture: city?.texture ?? grainMap, home: map?.texture ?? grainMap, grainMap };

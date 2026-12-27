@@ -31,9 +31,12 @@ const openingOf = ({ width, height }: Size, { left, right, bottom }: Mount): Ope
 
 /** The view that shows in another opening what `view` shows in its own, enlarged as much as the opening is, or up to `most`. */
 function reframed(view: View, from: Opening, to: Opening, most = Infinity): View {
+  if (from.x === to.x && from.y === to.y && from.reach === to.reach) return view;
   const scale = Math.min(most, view.scale * (to.reach / from.reach));
   return { scale, east: view.east + from.x / view.scale - to.x / scale, north: view.north - from.y / view.scale + to.y / scale };
 }
+
+const sameView = (one: View, other: View) => one.east === other.east && one.north === other.north && one.scale === other.scale;
 
 /** A view between two, for a stage as far between theirs. Every spot of the ground goes from one to the other in a straight line. */
 function between(from: View, to: View, share: number): View {
@@ -130,9 +133,9 @@ export function createCamera(ratio: number, landNow: () => Land) {
     // Beside an inscription a place at the edge of the scroll still stands clear of it, over some of the dark beyond.
     return settle({ east: (west + east) / 2 + (right - left) / 2 / scale, north: (south + north) / 2 - bottom / 2 / scale, scale }, left + bottom > 0 ? 0.5 : 0);
   };
-  /** Keeps the ground of a view in the middle of the opening, however the stage changes. */
-  const holding = (held = view) => {
-    const [from, most] = [openingOf(size, mount), Math.max(nearestPainted(held), held.scale)];
+  /** Keeps the ground in the middle of the opening, however the stage changes. */
+  const holding = () => {
+    const [held, from, most] = [view, openingOf(size, mount), Math.max(nearestPainted(view), view.scale)];
     return () => settle(reframed(held, from, openingOf(size, mount), Math.min(most, closest())));
   };
   /** The opening of the stage right now. */
@@ -239,12 +242,23 @@ export function createCamera(ratio: number, landNow: () => Land) {
       }
       setOutFor(to, milliseconds);
     },
-    /** Flies back to a view that it had before. */
-    flyBack(to: View) {
-      if (to === view) return;
+    /**
+     * Has a wonder take the camera along. Gives where it sets out and what the reader has the map framed for, or was on the way to, where it comes back: each as a view on the stage as it is by then. A stage that
+     * changes in the meantime goes by the second.
+     */
+    lend(): Readonly<{ start: () => View; home: () => View }> {
+      const home = goal ?? holding();
       halt();
-      goal = holding(to);
-      setOutFor(to);
+      // It may have been on its way, or with another one.
+      const start = sameView(view, home()) ? home : holding();
+      goal = home;
+      return { start, home };
+    },
+    /** Flies back to where it was lent. */
+    flyBack(home: () => View) {
+      halt();
+      goal = home;
+      setOutFor(home());
     },
     /** Stays where it is, whatever it was framed for. */
     hold: halt,
@@ -255,14 +269,13 @@ export function createCamera(ratio: number, landNow: () => Land) {
     },
     /** A temporary view of a wonder. Holding a shot keeps the same view so the painting can rest. */
     frame(from: View, bounds: Extent, share: number) {
-      if (share === 0) view = from;
-      else if (share === 1) {
-        const to = fitting(bounds);
-        if (to.east !== view.east || to.north !== view.north || to.scale !== view.scale) view = to;
-      } else {
+      if (share > 0 && share < 1) {
         const { length, at } = flightPath(from, fitting(bounds), size.width);
         view = settle(at(length * share));
+        return;
       }
+      const to = share === 0 ? from : fitting(bounds);
+      if (!sameView(view, to)) view = to;
     },
     pan(x: number, y: number) {
       halt();

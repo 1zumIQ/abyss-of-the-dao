@@ -82,17 +82,21 @@ describe('a film', () => {
   });
 
   it('has its first pictures decoded a little before it begins, and never more than a few ahead', async () => {
+    let ends = false;
+    comes = (file) => new ReadableStream({ start(stream) { stream.enqueue(file); }, pull(stream) { stream.close(); ends = true; } });
     const films = open();
-    await vi.waitFor(() => { play(films, [WATER, -60]); expect(films.pace({ film: WATER, at: at(-60) })).toBe('goes'); expect(asked).toHaveLength(1); });
-    await vi.waitFor(() => { expect(browser.decoders[0].state).toBe('configured'); });
-    expect(browser.decoders[0].asked).toEqual([]);
-    play(films, [WATER, -12]);
-    const few = browser.decoders[0].asked.length;
+    await vi.waitFor(() => { play(films, [WATER, -60]); expect(ends).toBe(true); });
+    await new Promise((done) => { setImmediate(done); });
+    expect(films.pace({ film: WATER, at: at(-60) })).toBe('goes');
+    // Until then it takes no decoder from anybody else.
+    expect(browser.decoders).toEqual([]);
+    const decoder = await begun(films, 1, [WATER, -12]);
+    const few = decoder.asked.length;
     expect(few).toBeGreaterThan(2);
     expect(few).toBeLessThan(FRAMES_A_SECOND / 3);
-    browser.decoders[0].let(few);
+    decoder.let(few);
     play(films, [WATER, -3]);
-    expect(browser.decoders[0].asked).toEqual([]);
+    expect(decoder.asked).toEqual([]);
   });
 
   it('holds all else up until its first pictures are there, and again where it falls behind', async () => {
@@ -136,10 +140,9 @@ describe('a film', () => {
   it('loads after those before it, plays beside them, and is let go once nobody wants it any more', async () => {
     const films = open();
     await vi.waitFor(() => { play(films, [WATER, 0], ['kun-dive', -90]); expect(asked).toHaveLength(2); });
+    await vi.waitFor(() => { play(films, [WATER, 1], ['kun-dive', 0]); expect(browser.decoders).toHaveLength(2); });
     const [first, second] = browser.decoders;
-    first.keepsUp = true;
     first.let(8);
-    await vi.waitFor(() => { play(films, [WATER, 1], ['kun-dive', 0]); expect(second.asked.length).toBeGreaterThan(0); });
     play(films, ['kun-dive', 0]);
     expect([first.state, second.state]).toEqual(['closed', 'configured']);
     expect([first.open.size, screens.size]).toEqual([0, 0]);
@@ -236,12 +239,12 @@ describe('a film', () => {
       let more: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>> | undefined;
       comes = () => new ReadableStream({ start(stream) { more = stream; } });
       const films = open();
-      await vi.waitFor(() => { expect(pace(films, 0)).toBe('waits'); expect(browser.decoders).toHaveLength(1); });
-      browser.decoders[0].keepsUp = true;
+      await vi.waitFor(() => { expect(pace(films, 0)).toBe('waits'); expect(more).toBeDefined(); });
       // No frame is painted from now on, and all of it comes.
       more?.enqueue(file);
       more?.close();
-      await vi.waitFor(() => { expect(browser.decoders[0].next).toBeGreaterThan(3); });
+      await vi.waitFor(() => { expect(browser.decoders).toHaveLength(1); });
+      browser.decoders[0].let(9);
       await test.advance('1 minute');
       expect(pace(films, 0)).toBe('goes');
     });
@@ -275,7 +278,7 @@ describe('a film', () => {
     expect(shown(films, WATER, 3)).toBeUndefined();
   });
 
-  it('begins anew and catches up once the browser has taken its decoder back, as from a page that was hidden for long', async () => {
+  it('goes on with another decoder once the browser has taken the first one back, as from a page that was hidden for long', async () => {
     const films = open();
     const first = await begun(films, 1, [BODY, 0]);
     first.keepsUp = true;
@@ -283,14 +286,31 @@ describe('a film', () => {
     for (let frame = 0; frame <= 20; frame += 1) play(films, [BODY, frame]);
     expect(shown(films, BODY, 20)?.[0]).toBe(20);
     first.fails('QuotaExceededError');
-    play(films, [BODY, 21]);
-    // All that it belongs to waits for it meanwhile.
-    expect(films.pace({ film: BODY, at: at(21) })).toBe('waits');
-    expect([browser.decoders.length, asked.length]).toEqual([2, 2]);
-    browser.decoders[1].keepsUp = true;
-    await vi.waitFor(() => { play(films, [BODY, 21]); expect(films.pace({ film: BODY, at: at(21) })).toBe('goes'); });
-    expect(shown(films, BODY, 21)?.[0]).toBe(21);
-    expect(screens.size).toBe(1);
+    play(films, [BODY, 24]);
+    const second = browser.decoders[1];
+    // That comes from its beginning, and all that it belongs to waits until it is as far.
+    expect(second.asked[0]).toBe(0);
+    expect(films.pace({ film: BODY, at: at(24) })).toBe('waits');
+    const seen = Array.from({ length: 12 }, () => { second.let(3); play(films, [BODY, 24]); return shown(films, BODY, 24)?.[0] ?? NaN; });
+    // What had shown stays meanwhile, and nothing before that shows once more.
+    expect([seen[0], seen.at(-1)]).toEqual([20, 24]);
+    expect(seen).toEqual([...seen].sort((one, other) => one - other));
+    expect(films.pace({ film: BODY, at: at(24) })).toBe('goes');
+    expect([asked.length, first.open.size, screens.size]).toEqual([1, 0, 1]);
+  });
+
+  it('is asked for again a while after it could not be had, if it is still wanted', async () => {
+    comes = () => Promise.reject(new TypeError('offline'));
+    const films = open();
+    await vi.waitFor(() => { play(films, [WATER, -30]); expect(films.pace({ film: WATER, at: at(-30) })).toBe('ends'); });
+    comes = (file) => whole(file);
+    now += 3000;
+    play(films, [WATER, -30]);
+    expect(asked).toHaveLength(1);
+    now += 3000;
+    play(films, [WATER, -30]);
+    await vi.waitFor(() => { expect(asked).toHaveLength(2); });
+    expect(films.pace({ film: WATER, at: at(-30) })).toBe('goes');
   });
 
   it('holds nothing up once it breaks on its way', async () => {
@@ -333,12 +353,10 @@ describe('a film', () => {
     expect([...screens.values()].map(({ width: wide, height }) => [wide, height])).toEqual([size]);
   });
 
-  it('gets finer as the reader comes closer', async () => {
+  it('is kept as fine as the canvas shows it, also once that has another size', async () => {
     const films = open();
     (await begun(films, 1, [BODY, 0, 470])).let(8);
-    play(films, [BODY, 1, 470]);
-    play(films, [BODY, 2, 900]);
-    play(films, [BODY, 3, 470]);
-    expect([...screens.values()].map(({ width }) => width)).toEqual([1920]);
+    const widths = ([[1, 470], [2, 900], [3, 470]] as const).map(([frame, width]) => { play(films, [BODY, frame, width]); return [...screens.values()].map((screen) => screen.width); });
+    expect(widths).toEqual([[960], [1920], [960]]);
   });
 });

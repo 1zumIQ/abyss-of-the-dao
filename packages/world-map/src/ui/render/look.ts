@@ -76,8 +76,9 @@ export type Moment = Readonly<{
   pan: readonly [x: number, y: number];
   /** What the reader points at in the picture: a place or an immortal domain that can be chosen, or a wonder. */
   pointed: string | null;
-  /** The wonders that are awake, and how the land over the deer lies, or did when it was woken. */
+  /** The wonders that are awake, whether the camera goes with one of them, and how the land over the deer lies, or did when it was woken. */
   awake: WonderTimes;
+  watching: boolean;
   land: Land;
   /** The chosen places, which keep their marks where all others are lights. */
   chosen: ReadonlySet<string>;

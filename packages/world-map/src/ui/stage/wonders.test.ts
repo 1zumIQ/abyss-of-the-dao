@@ -212,14 +212,21 @@ describe('a wonder', () => {
     const { map, at } = begin();
     map.press(at(LAKE), true);
     playTo(DARKENS + 1);
-    // Nothing is named in the dark, so nothing answers there either.
+    // Nothing is named while the reader watches it in the dark, so nothing answers there either.
+    expect(moment?.watching).toBe(true);
     map.press(signOf('qingqiu'), true);
     expect(heard.pressed).toEqual([]);
     map.visit('kunlun');
     playTo(DARKENS + 4.7);
     expect(trembles()).toBe(0);
-    map.press(signOf('kunlun'), true);
-    expect(heard.pressed).toEqual([['kunlun', true]]);
+    // Whoever has taken the camera gets the names back, also close by.
+    expect(moment?.watching).toBe(false);
+    for (const id of ['kunlun', 'penglai']) {
+      map.visit(id);
+      play(180, 1000 / 60);
+      map.press(signOf(id), true);
+    }
+    expect(heard.pressed).toEqual([['kunlun', true], ['penglai', true]]);
   });
 
   it('begins from the view that there is after a resize, and comes back to that', () => {
@@ -241,16 +248,57 @@ describe('a wonder', () => {
     expect(placed(view)).toEqual(placed(resized));
   });
 
-  it('goes on without the camera when the stage is resized under way', () => {
-    const { map, at } = begin();
-    map.press(at(EYE), true);
+  // As when a phone is turned.
+  it.each([['has the whole world before them', false], ['has moved the map', true]] as const)('goes on with the camera when the stage is resized under way, and brings a reader back who %s', (_, moved) => {
+    const { map, atNow } = begin();
+    const seenOn = (size: typeof FULL) => {
+      map.arrange({ size, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
+      play(1);
+      return view;
+    };
+    if (moved) map.zoom(1.6, atNow(EYE), false);
+    const turned = { width: 900, height: 900 };
+    const views = [turned, FULL].map((size) => placed(seenOn(size)));
+    // What the reader moves is framed for nothing any more.
+    if (moved) map.pan(0, 0);
+    map.press(atNow(EYE), true);
     play(42);
-    map.arrange({ size: { ...FULL, height: FULL.height - 56 }, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
-    play(2);
-    const resized = view;
-    play(60);
-    expect(moment?.awake.kun).toBeGreaterThan(7);
-    expect(placed(view)).toEqual(placed(resized));
+    const shot = view;
+    expect(Math.abs((seenOn(turned)?.east ?? NaN) - (shot?.east ?? NaN))).toBeLessThan(150);
+    expect(moment?.awake.kun).toBeGreaterThan(3);
+    play(200);
+    expect(moment?.awake).toEqual({});
+    expect([placed(view), placed(seenOn(FULL))]).toEqual(views);
+  });
+
+  it('brings a reader back to their own view who pressed it again on the way there', () => {
+    const { map, at, atNow } = begin();
+    const from = view;
+    map.press(at(EYE), true);
+    play(60, 1000 / 60);
+    pace = 'ends';
+    play(20, 1000 / 60);
+    pace = 'goes';
+    const between = view;
+    map.press(atNow(EYE), true);
+    play(1, 1000 / 60);
+    // It sets out from where the camera is.
+    expect(Math.abs(Math.log2((view?.scale ?? NaN) / (between?.scale ?? NaN)))).toBeLessThan(0.1);
+    play(300);
+    expect(moment?.awake).toEqual({});
+    expect(placed(view)).toEqual(placed(from));
+  });
+
+  it('is not missed by a reader who goes with another one before it has begun', () => {
+    const { map, at } = begin();
+    pace = 'waits';
+    map.press(at(LAKE), true);
+    play(3);
+    map.press(at(EYE), true);
+    pace = 'goes';
+    play(10);
+    expect(Object.keys(moment?.awake ?? {})).toEqual(['kun']);
+    expect(heard.changed).toBe(0);
   });
 
   it('frames the buried city on a tap, lingers on the eastern tower and returns without changing the filter', () => {

@@ -19,8 +19,8 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
     programs.set(name, made);
     return made;
   }
-  // Compiling starts at once, so that most of it is done when the first pictures have arrived.
-  for (const name of AT_ONCE) programOf(name);
+  // Compiling starts at once, so that most of it is done when the first pictures have arrived. Where the driver does not tell when it is done, a frame would have to wait for what is asked for later, so there all of them start.
+  for (const name of gl.getExtension('KHR_parallel_shader_compile') ? AT_ONCE : Object.keys(PIPELINES) as Pipeline[]) programOf(name);
   const finer = gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float');
   const formats = {
     colour: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE],

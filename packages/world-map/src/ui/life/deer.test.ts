@@ -113,11 +113,11 @@ describe('the ground around it', () => {
     }
   });
 
-  it('darkens all that the camera shows of it, and nothing in the lands beyond', () => {
+  it('shakes all that the camera shows of it, and nothing in the lands beyond', () => {
     const [west, south, east, north] = FRAMED;
-    const dark = (spot: readonly [number, number]) => DEER_COURSE.dusk(DARKENS + 3, 'untouched', spot);
-    for (const corner of [[west, south], [east, south], [west, north], [east, north]] as const) expect(dark(corner)).toBe(1);
-    for (const id of ['luoyang', 'kunlun', 'jiankang'] as const) expect(dark([SITES[id].view[0], SITES[id].view[1]]), id).toBe(0);
+    const shaken = (spot: readonly [number, number]) => DEER_COURSE.quake(DARKENS + 4.8, 'untouched', spot);
+    for (const corner of [[west, south], [east, south], [west, north], [east, north]] as const) expect(shaken(corner)).toBeGreaterThan(1);
+    for (const id of ['luoyang', 'kunlun', 'jiankang'] as const) expect(shaken([SITES[id].view[0], SITES[id].view[1]]), id).toBe(0);
   });
 
   it('shakes hardest as its foot comes down', () => {

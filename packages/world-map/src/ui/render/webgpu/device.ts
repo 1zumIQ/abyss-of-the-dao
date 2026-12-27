@@ -87,7 +87,6 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
   // Nothing shows before these are there, so the driver begins with them.
   const packing = createPacking(gpu, whenMade);
   const mist = createMist(gpu, layoutsOf('haze'), FORMATS.fine, whenMade);
-  const keptScene = createKeptScene(gpu, layoutsOf('scene'), canvasFormat, whenMade);
   const enlarging = createEnlarging(gpu, clamped, canvasFormat);
   const screenOf = createScreens(gpu, clamped, FORMATS.colour);
 
@@ -113,6 +112,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
   const isReady = (name: Pipeline) => (name === 'haze' ? mist.ready : pipelineOf(name) !== undefined);
   // The driver compiles all of them in the background, so that most of it is done when the first pictures have arrived.
   for (const name of AT_ONCE) isReady(name);
+  const keptScene = createKeptScene(gpu, layoutsOf('scene'), canvasFormat, whenMade);
 
   const [views, meshes] = [new WeakMap<Texture, GPUTextureView>(), new WeakMap<Mesh, Made>()];
   const planes = createPlanes();

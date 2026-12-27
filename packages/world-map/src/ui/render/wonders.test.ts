@@ -9,7 +9,6 @@ import { WONDER_IDS, type WonderId } from '../art/wonders';
 import { CITY_TIME } from '../life/city';
 import { WAKING } from '../life/dragon';
 import { WATERS } from '../life/kun';
-import { VEIN_TIME } from '../life/veins';
 import type { Device, Mesh } from './device';
 import { lookAt } from './look';
 import type { WonderFrame } from './painter';
@@ -27,7 +26,8 @@ const AT: Readonly<Record<WonderId | 'nothing', readonly [...spot: Point, scale:
 describe('the wonders', () => {
   const life = { current: createLifetime(liveRunner) };
   let browser: ReturnType<typeof createDecoders>;
-  let offline = false;
+  /** Which films cannot be had. */
+  let missing = (_url: string) => false;
   /** The pictures that are on the graphics card, and those that could not be loaded. */
   const [held, failed] = [new Set<string>(), new Set<string>()];
   const device = { mesh: () => mesh, screen: () => ({ ...texture, show() {} }), ready: () => true } as Partial<Device> as Device;
@@ -36,7 +36,7 @@ describe('the wonders', () => {
     browser = createDecoders(knows);
     vi.stubGlobal('VideoDecoder', browser.VideoDecoder);
     vi.stubGlobal('EncodedVideoChunk', browser.EncodedVideoChunk);
-    vi.stubGlobal('fetch', () => (offline ? Promise.reject(new TypeError('offline')) : Promise.resolve(new Response(filmed({ count: 60 }).file))));
+    vi.stubGlobal('fetch', (url: string) => (missing(url) ? Promise.reject(new TypeError('offline')) : Promise.resolve(new Response(filmed({ count: 60 }).file))));
     const surroundings = { grainMap: texture, scene: texture, motion: texture, air: texture, things: texture, front: texture, haze: texture, heaves: texture };
     const show = ({ key }: Picture) => (held.has(key) ? { texture, since: 0, clock: 0 } : undefined);
     const wonders = createWonders(device, life.current, { quad: mesh, rectangle: mesh, surroundings, blank: texture, show }, {
@@ -53,7 +53,7 @@ describe('the wonders', () => {
 
   beforeEach(() => {
     life.current = createLifetime(liveRunner);
-    offline = false;
+    missing = () => false;
     held.clear();
     failed.clear();
   });
@@ -94,7 +94,7 @@ describe('the wonders', () => {
   });
 
   it.each([
-    ['kun', [], [KUN_PICTURES.body]], ['deer', [], Object.values(DEER_PICTURES)], ['dragon', [DRAGON_PICTURES.eye], [DRAGON_PICTURES.eye, DRAGON_PICTURES.embers, DRAGON_PICTURES.flames]],
+    ['veins', [], [VEIN_PICTURES.light, VEIN_PICTURES.stone]], ['kun', [], [KUN_PICTURES.body]], ['deer', [], Object.values(DEER_PICTURES)], ['dragon', [DRAGON_PICTURES.eye], [DRAGON_PICTURES.eye, DRAGON_PICTURES.embers, DRAGON_PICTURES.flames]],
   ] as const)('load what the %s wakes with only for a reader who stays over it', (id, first, all) => {
     const wonders = begin();
     const asked = (now: number, near = true) => keysOf(...wonders.needs(over(id, { now, near })));
@@ -108,10 +108,9 @@ describe('the wonders', () => {
     const wonders = begin();
     const made = vi.spyOn(device, 'ready');
     wonders.needs(over(id));
-    wonders.needs(over('nothing', { now: 100 }));
+    for (const now of [100, 700]) wonders.needs(over(id, { now, near: true }));
     expect(made).not.toHaveBeenCalled();
-    wonders.needs(over(id, { now: 200, near: true }));
-    wonders.needs(over(id, { now: 1000, near: true }));
+    wonders.needs(over(id, { now: 900, near: true }));
     expect(new Set(made.mock.calls.flat()).size).toBeGreaterThan(2);
   });
 
@@ -168,12 +167,13 @@ describe('the wonders', () => {
       await goesTo('goes', wonders, 'kun', leaps);
     });
 
+    // In the veins that is the beginning, or the capital would wait in the dark.
     it.each([
-      ['veins', VEIN_TIME.rise, [VEIN_PICTURES.light, VEIN_PICTURES.stone]], ['city', CITY_TIME.first, [CITY_PICTURES.time, CITY_PICTURES.city]],
+      ['veins', 0, [VEIN_PICTURES.light, VEIN_PICTURES.stone]], ['city', CITY_TIME.first, [CITY_PICTURES.time, CITY_PICTURES.city]],
       ['dragon', WAKING.runs[0], [DRAGON_PICTURES.eye, DRAGON_PICTURES.embers, DRAGON_PICTURES.flames]],
     ] as const)('let the %s go on up to the moment that takes its sheets, and wait there', async (id, takes, [first, ...others]) => {
       const wonders = begin();
-      await goesTo('goes', wonders, id, takes - 0.01);
+      if (takes > 0) await goesTo('goes', wonders, id, takes - 0.01);
       await goesTo('waits', wonders, id, takes);
       for (const { key } of others) held.add(key);
       await goesTo('waits', wonders, id, takes);
@@ -192,18 +192,18 @@ describe('the wonders', () => {
     });
 
     it('put the Kun back to sleep as soon as its sea turns out not to be had', async () => {
-      offline = true;
+      missing = () => true;
       await goesTo('ends', begin(), 'kun', 0);
     });
 
     it('let one that has begun go on without a film that is not to be had', async () => {
+      missing = (url) => url.includes('kun-dive');
       const wonders = begin();
       const breach = WATERS['kun-breach'];
       held.add(KUN_PICTURES.body.key);
       await vi.waitFor(() => { wonders.needs(over('kun', { since: breach })); expect(browser.decoders.length).toBeGreaterThan(0); });
       browser.decoders[0].keepsUp = true;
       browser.decoders[0].let(8);
-      offline = true;
       await goesTo('goes', wonders, 'kun', breach + 0.1);
       await goesTo('goes', wonders, 'kun', WATERS['kun-dive'] + 1);
     });

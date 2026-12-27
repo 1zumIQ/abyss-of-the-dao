@@ -15,7 +15,7 @@ export const constants = (table: Readonly<Record<string, number>>) => Object.ent
 
 /** How much each colour counts for how bright paint looks. */
 export const LUMA = 'const LUMA = vec3f(.299, .587, .114);';
-/** How dark the deer that has risen makes a pixel of the canvas, from 0 to 1. Nothing is named there. */
+/** How dark the deer that has risen makes a pixel of the canvas, from 0 to 1. */
 export const DUSK = `
 fn dusk(pixel: vec2f) -> f32 {
   let spot = frame.camera.xy + (pixel - .5 * frame.pixels) * frame.camera.z;

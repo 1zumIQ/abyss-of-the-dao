@@ -27,7 +27,7 @@ export function createWonders(device: Device, life: Lifetime, palette: Omit<Pale
   const [city, kun, deer] = [createCity(all), createKun(all), still ? undefined : createDeer(all)];
   const painters: Readonly<Partial<Record<WonderId, WonderPainter>>> = deer ? { veins: createVeins(all), city, dragon: createDragon(all), kun, deer } : { city, kun };
   const there = WONDER_IDS.flatMap((id) => { const painter = painters[id]; return painter ? [{ id, painter }] : []; });
-  /** What each that is awake took in the last frame, and those of which something has shown since they were woken. */
+  /** What each that is awake took in the last frame, and those that have had all without which they cannot begin. */
   const taken = new Map<WonderId, Needs>();
   const begun = new Set<WonderId>();
   let [pointed, cameAt]: [string | null, number] = [null, 0];
@@ -41,11 +41,12 @@ export function createWonders(device: Device, life: Lifetime, palette: Omit<Pale
       if (frame.pointed !== pointed) [pointed, cameAt] = [frame.pointed, frame.now];
       const [wanted, playing]: [Picture[], Wanted[]] = [[], []];
       for (const { id, painter } of there) {
-        const needs = painter.needs?.(frame, id === pointed && frame.now - cameAt >= STAYS_MS) ?? NOTHING;
+        const stays = id === pointed && frame.now - cameAt >= STAYS_MS;
+        const needs = painter.needs?.(frame, stays) ?? NOTHING;
         if (frame.awake[id] !== undefined) taken.set(id, needs);
         else if (taken.delete(id)) begun.delete(id);
         // The driver makes what is asked for, and that takes a moment as well.
-        if (needs !== NOTHING) device.ready(...painter.draws);
+        if (stays || frame.awake[id] !== undefined) device.ready(...painter.draws);
         wanted.push(...needs.pictures);
         if (needs.films) playing.push(...needs.films);
       }

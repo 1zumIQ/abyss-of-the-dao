@@ -96,8 +96,8 @@ export const FRAME = {
   scale: 1,
   /** 0 for a reader who wants nothing to move. */
   alive: 1,
-  /** How dark it is around the deer that rises, from 0 to 1. */
-  dusk: 1,
+  /** How dark it is around the deer that rises, from 0 to 1, and how far names and marks have stepped aside for a reader who watches that. */
+  dusk: 1, hushed: 1,
   /** Canvas pixels for a pixel of detail on the ground, and the level its patterns are drawn at. */
   detail: 1, patternLevel: 1,
 } as const;

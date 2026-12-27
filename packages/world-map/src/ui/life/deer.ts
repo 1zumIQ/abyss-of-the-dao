@@ -158,7 +158,7 @@ export const FELT = { at: [(FRAMED[0] + FRAMED[2]) / 2, (FRAMED[1] + FRAMED[3]) 
 const feltAt = ([east, north]: Point) => smooth((FELT.none - Math.hypot(east - FELT.at[0], north - FELT.at[1])) / (FELT.none - FELT.full));
 export const DEER_COURSE = {
   lasts: wakesFor, shot: { view: () => ({ bounds: FRAMED }), enters: 2, leaves: 2.8 },
-  quake: (since: number, from: Land, at: Point) => quakeOf(actOf({ since, from })) * feltAt(at), dusk: (since: number, from: Land, at: Point) => duskOf(actOf({ since, from })) * feltAt(at), changes: true,
+  quake: (since: number, from: Land, at: Point) => quakeOf(actOf({ since, from })) * feltAt(at), dusk: (since: number, from: Land) => duskOf(actOf({ since, from })), changes: true,
 } as const;
 
 /** How far the land over the sleeper rises with a breath, in 亿里, and the seconds from one to the next. */

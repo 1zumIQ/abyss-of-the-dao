@@ -8,7 +8,8 @@ import type { Moment, Size } from './look';
 
 /** Pictures that are on their way or wait for the graphics card, each of which takes as much memory as it has pixels. */
 const LOADING = 10;
-const RETRY_MS = 5000;
+/** So long after something could not be loaded it is asked for again, if it is still wanted. */
+export const RETRY_MS = 5000;
 /** Tiles for each time that one would fill the canvas, and beyond those, whose graphics memory all pictures share. */
 const [TILES, SPARE_TILES] = [8, 14];
 /** What the coarser levels of a picture add to its size. */
@@ -46,7 +47,7 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
   const loading = new Map<string, Lifetime>();
   const decode = createDecoding(life);
   const arrived = new Map<string, Readonly<{ bitmap: ImageBitmap; keeping: Keeping; steps: Loading }>>();
-  /** When a picture failed to load; it is asked for again later. */
+  /** When a picture failed to load. */
   const failed = new Map<string, number>();
   life.defer(() => { for (const { bitmap } of arrived.values()) bitmap.close(); });
 

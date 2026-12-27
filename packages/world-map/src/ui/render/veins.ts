@@ -25,15 +25,15 @@ export function createVeins({ quad, surroundings, blank, show }: Palette): Wonde
   return {
     draws: ['veins'],
     asleep: (look) => (seenIn(look)?.passes.length ? [VEIN_PICTURES.hint] : []),
-    // The last stretch of the return flight needs only the original painting.
-    needs: ({ look, awake: { veins: since } }) => (since !== undefined && since < VEIN_TIME.clear && seenIn(look) ? { pictures: RIDGES, waits: since >= VEIN_TIME.rise } : undefined),
+    // The lamps go out at once, and nothing may have them wait in the dark. The last stretch of the return flight needs only the original painting.
+    needs: ({ look, awake: { veins: since } }, stays) => ((since === undefined ? stays : since < VEIN_TIME.clear) && seenIn(look) ? { pictures: RIDGES, waits: since !== undefined } : undefined),
     paint(draw, { look, now, clock, pointed, awake: { veins: since = -1 } }) {
       const gaze = attention(Number(pointed === 'veins' && since < 0), now, [850, EASE.soft]);
       const seen = seenIn(look);
       if (!seen) return;
       if (since >= 0 && since < VEIN_TIME.clear) {
         const [map, stone] = RIDGES.map((picture) => show(picture, now));
-        // The lamps belong to the original painting. Only the seams and rock faces wait for their sheets.
+        // The lamps belong to the original painting. Only the seams and rock faces fade in with their sheets.
         const opacity = map ? paintOpacity(now - map.since) : 0;
         const arrival = stone ? opacity * paintOpacity(now - stone.since) : 0;
         draw({

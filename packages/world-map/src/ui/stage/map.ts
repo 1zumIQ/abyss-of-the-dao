@@ -130,16 +130,16 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
   };
   /** What lies at a point of the stage: a mark or a name, a place in the picture, a wonder that can wake there, or the land around it as long as that has a name. */
   const under = (at: Point, finger = false): Parameters<typeof point> => {
-    const spot = camera.groundAt(...at);
-    const sign = waking.hides(spot) ? null : names.under(at, finger);
+    const sign = waking.unnamed ? null : names.under(at, finger);
     if (sign !== null) return [sign, true];
+    const spot = camera.groundAt(...at);
     const place = paintedAt(spot, clock, camera.view.scale);
     const wonder = wonderAt(spot, camera.view.scale, place, waking.land);
     return wonder !== null && painting?.able(wonder) ? [null, false, wonder] : [place ?? (names.far ? landAt(spot) : null)];
   };
   const aim = (now: number) => {
     const { view } = camera;
-    if (waking.watching || !mouse || (aimedIn !== null && ((view === aimedIn && still) || camera.flying || now - aimedAt < AIMS_EVERY_MS))) return;
+    if (!waking.answers || !mouse || (aimedIn !== null && ((view === aimedIn && still) || camera.flying || now - aimedAt < AIMS_EVERY_MS))) return;
     [aimedIn, aimedAt] = [view, now];
     point(...under(mouse));
   };
@@ -206,10 +206,10 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
     // The camera waits until there is something to see.
     if (ready) camera.step(now, seconds);
     if (following && !camera.moving) camera.follow(around([...wandererAt(clock), FOLLOWING]), 1 - Math.exp(-seconds * 3));
-    const watched = waking.watching;
+    const { answers } = waking;
     waking.pass(seconds, (id) => painting?.pace(id) ?? 'ends');
     // What the reader has pointed at in the meantime does not stay lit through all that comes.
-    if (waking.watching && !watched) point(null);
+    if (answers && !waking.answers) point(null);
     const behindIt = waking.frame();
     if (camera.growing && layout.course) camera.grow(shareOf(layout.course));
     const { view, size, room } = camera;
@@ -227,7 +227,7 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
     const onSheet = viewOnSheet(sheet);
     const trembling = shaken(onSheet);
     const moving = now - movedAt < LINGERS || trembling !== onSheet;
-    const shown = painting === null || painting?.draw(trembling, { now, seconds, clock, pan, pointed, awake: waking.awake, land: waking.land, chosen, moving, passing: camera.flying, stage: size, signage }) === true;
+    const shown = painting === null || painting?.draw(trembling, { now, seconds, clock, pan, pointed, awake: waking.awake, watching: waking.watching, land: waking.land, chosen, moving, passing: camera.flying, stage: size, signage }) === true;
     report(now);
     if (shown && !ready) {
       ready = true;
@@ -248,12 +248,10 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
   return {
     arrange(next) {
       const { size, course } = next;
-      const resized = layout !== undefined && !sameSize(layout.size, size);
       // It begins at the size of what opened it.
       if (!layout && course) camera.resize(course.from, mountOf({ ...next, size: course.from }));
       layout = next;
       camera.resize(size, mountOf(next), course?.from ?? size);
-      if (resized) waking.resize();
       if (camera.growing) prepare();
       names.arrange(next);
       [settled, drawn] = [false, still ? null : drawn];
@@ -307,7 +305,7 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
     press(at, finger) {
       const [id, bySign = false, wonder = null] = under(at, finger);
       // A second tap on the moving picture cannot let go of a selection. The map's names and marks still work.
-      if (waking.watching && !bySign) return;
+      if (!waking.answers && !bySign) return;
       // A wonder chooses nothing, and is no empty ground that lets go of what is chosen.
       if (wonder === null) page.onPress(id, bySign);
       else if (waking.press(wonder)) {

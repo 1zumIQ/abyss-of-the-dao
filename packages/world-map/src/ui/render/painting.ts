@@ -38,6 +38,8 @@ const TAKING = 5;
 const WAITING = 5;
 /** Milliseconds in which the clouds before the map part. */
 const PARTING = 1900;
+/** The way in which names and marks come back to a reader who no longer watches, though it is still dark. */
+const HUSHES = [450, EASE.soft] as const;
 
 /** What a frame may show. While the deer is up that is what either land has. */
 type Shows = ReturnType<typeof eitherOf>;
@@ -95,7 +97,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   let prepared: readonly Picture[] = [];
   let [rush, lastScale] = [0, 0];
   let shows = false;
-  const parting = createEased();
+  const [parting, hushing] = [createEased(), createEased()];
   const contentsOn = (land: Land) => latest((seen: Look) => contentsOf(seen, still, land));
   const contentsIn = { untouched: contentsOn('untouched'), changed: contentsOn('changed') };
   const eitherIn = latest((seen: Look) => eitherOf(contentsIn.untouched(seen), contentsIn.changed(seen)));
@@ -252,7 +254,8 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       const seen = { ...surroundings, regions: pictures.show(EFFECTS_PICTURE, now)?.texture ?? blank, sea: pictures.show(SEA_PICTURE, now)?.texture ?? blank };
       const pace = shares.moving < shares.resting && moment.moving ? 'moving' : 'resting';
       const grain = [width, height].map((side) => side / sideOf(side, shares[pace]));
-      record[pace]({ camera: [view.east, view.north, 1 / scale], level, pixels: [width, height], grain, time: clock, ratio, scale, alive: still ? 0 : 1, dusk: wonders.dusk(frame), detail, patternLevel }, [seenOf(moment.stage.width * ratio, width), seenOf(moment.stage.height * ratio, height)], within, (pass) => {
+      const dusk = wonders.dusk(frame);
+      record[pace]({ camera: [view.east, view.north, 1 / scale], level, pixels: [width, height], grain, time: clock, ratio, scale, alive: still ? 0 : 1, dusk, hushed: dusk * hushing(Number(moment.watching), now, HUSHES), detail, patternLevel }, [seenOf(moment.stage.width * ratio, width), seenOf(moment.stage.height * ratio, height)], within, (pass) => {
         pass('ground', { rests: (draw) => {
           paintTiles(draw, frame, contents.tiles);
           wonders.ground(draw, frame);
