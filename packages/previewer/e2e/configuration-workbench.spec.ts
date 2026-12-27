@@ -682,7 +682,7 @@ test.describe('phone', () => {
   }
 
   test('DLC search stays fully visible on scroll and rotation and reveals the first match', async ({ page }) => {
-    const { sheet, field, search } = await openDlcSearch(page);
+    const { sheet, field, search, clear } = await openDlcSearch(page);
     const actions = dock(page, 'zh');
     const rows = sheet.getByRole('listitem');
     const expectFieldVisible = async () => {
@@ -712,12 +712,46 @@ test.describe('phone', () => {
     await page.evaluate(() => { document.documentElement.style.fontSize = '125%'; });
     await expectFieldVisible();
     await expectDisjoint(rows.first(), actions);
-    await page.setViewportSize({ width: 320, height: 667 });
+    await page.setViewportSize({ width: 480, height: 320 });
     await search.fill('势力详情_万宝楼');
+    await expect(rows).toHaveCount(1);
+    await expectFieldVisible();
+    await expectNoOverflow(search);
+    await expectContained(clear, field);
+    expectAbove(await bounds(field), await bounds(rows.first()));
+    await expectDisjoint(rows.first(), actions);
+    await page.setViewportSize({ width: 320, height: 667 });
     await expectFieldVisible();
     expectAbove(await bounds(field), await bounds(rows.first()));
     expectAbove(await bounds(rows.first()), await bounds(actions));
   });
+
+  for (const [width, fontSize] of [[512, '125%'], [568, '150%']] as const) {
+    test(`DLC clear and entry switches receive taps at ${width}px with ${fontSize} text`, async ({ page }) => {
+      const { sheet, field, search, clear } = await openDlcSearch(page);
+      const actions = dock(page, 'zh');
+      const rows = sheet.getByRole('listitem');
+      await page.setViewportSize({ width, height: 320 });
+      await page.evaluate(size => { document.documentElement.style.fontSize = size; }, fontSize);
+      await settleAnimations(page);
+      await search.fill('万');
+      await expect(rows).toHaveCount(3);
+      await settleAnimations(page);
+      await expect(field).toBeInViewport({ ratio: 1 });
+      await expectDisjoint(field, actions);
+      expect(await covered(clear)).toBeNull();
+      await clear.tap();
+      await expect(search).toHaveValue('');
+      await search.fill('万');
+      await expect(rows).toHaveCount(3);
+      const entry = rows.first().getByRole('switch');
+      await entry.scrollIntoViewIfNeeded();
+      await expect(entry).toBeInViewport({ ratio: 1 });
+      await expectDisjoint(entry, actions);
+      expect(await covered(entry)).toBeNull();
+      await entry.tap();
+    });
+  }
 
   for (const [title, installed] of [['聚宝乾坤', true], ['桃花灼灼', false]] as const) {
     test(`closing the ${title} built-in DLC sheet returns to the expanded core`, async ({ page }) => {

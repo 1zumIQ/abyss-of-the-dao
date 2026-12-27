@@ -2387,6 +2387,10 @@
   font-size: 0.75rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
+  text-align: center;
+  line-height: 1.25;
+  white-space: normal;
+  word-break: keep-all;
 }
 
 .bundleCount[data-filtered="true"] {
@@ -2454,7 +2458,7 @@
 }
 
 /* Reserve room for an entry name as the clear button appears, even at larger text sizes. */
-@container bundle (width < 20rem) {
+@container bundle (width < 21rem) {
   .bundleTools:has(.searchField) .switch span {
     display: none;
   }
@@ -2468,10 +2472,6 @@
   .bundleCount {
     min-inline-size: 3em;
     inline-size: min-content;
-    text-align: center;
-    line-height: 1.25;
-    white-space: normal;
-    word-break: keep-all;
   }
 }
 
@@ -3360,6 +3360,8 @@
   }
 
   .phoneSheet__content {
+    /* Reserve 16rem for the switch, count, search and end inset when sharing the heading row. */
+    --bundle-heading-width: clamp(6rem, 100vi - 16rem, 10rem);
     container: sheet / size;
     overflow: hidden auto;
     overscroll-behavior: contain;
@@ -3385,14 +3387,16 @@
 }
 
 /* Keep the title and close button beside the search when there is only room for one header row. */
-@container sheet (height < 13rem) and (width >= 26rem) {
+@container sheet (6rem <= height < 13rem) and (width >= 22rem) {
   .phoneSheet__head:has(+ .phoneSheet__body .bundle) {
     position: sticky;
     z-index: 2;
     inset-block-start: 0;
-    inline-size: 10rem;
+    inline-size: var(--bundle-heading-width);
     block-size: var(--bundle-tools-height);
     margin-block-end: calc(-1 * var(--bundle-tools-height));
+    gap: 0.25rem;
+    padding-inline: 0.625rem 0.375rem;
     padding-block-end: 0;
   }
 
@@ -3407,7 +3411,12 @@
 
   .bundleTools {
     gap: 0.375rem;
-    padding-inline-start: 9rem;
+    padding-inline-start: calc(var(--bundle-heading-width) - 1rem);
+  }
+
+  .bundleCount {
+    min-inline-size: 3em;
+    inline-size: min-content;
   }
 
   .bundle .bundleTools .switch {
@@ -3424,7 +3433,7 @@
 /* When a result and the dock share the last visible row, give each its own column. */
 @media (orientation: landscape) and (max-height: 36rem) {
   :global(:root):has(.phoneSheet .bundle) {
-    --bundle-dock-width: 13rem;
+    --bundle-dock-width: min(13rem, 50vi);
   }
 
   :global(:root):has(.phoneSheet .bundle) :global(.c-mobile-dock:only-child) {
@@ -3436,9 +3445,35 @@
     padding-inline: 0.625rem;
   }
 
-  @container sheet (height < 9.5rem) and (width >= 26rem) {
+  @container sheet (6rem <= height < 9.5rem) and (width >= 22rem) {
     .bundle > :not(.bundleTools) {
       margin-inline-end: var(--bundle-dock-width);
+    }
+  }
+
+  /* When even the toolbar would overlap the dock, scroll the whole sheet beside it. */
+  @container sheet (height < 6rem) or ((height < 9.5rem) and (width < 22rem)) {
+    .phoneSheet__head:has(+ .phoneSheet__body .bundle),
+    .phoneSheet__body:has(.bundle) {
+      margin-inline-end: var(--bundle-dock-width);
+      padding-inline: 0.625rem 1rem;
+    }
+
+    .phoneSheet__head:has(+ .phoneSheet__body .bundle) :is(.ihead__tile, .tag) {
+      display: none;
+    }
+
+    .bundleTools {
+      position: static;
+      flex-wrap: wrap;
+    }
+
+    .bundleTools .searchField {
+      flex-basis: 10rem;
+    }
+
+    .bundle .miniSwitch {
+      scroll-margin-block-end: var(--bundle-tools-height);
     }
   }
 }
