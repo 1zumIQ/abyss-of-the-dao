@@ -1,4 +1,4 @@
-import { FIRES, sheetOf, type Flipbook } from '../../art/dragon';
+import { EMBERS_SHEET, FIRES, sheetOf, type Flipbook } from '../../art/dragon';
 import { COOLS, DIES, WAKING } from '../../life/dragon';
 import { constants } from './numbers';
 
@@ -72,12 +72,11 @@ const WAVE = `
 ${constants({ runs_from: WAKING.runs[0], runs_for: WAKING.runs[1] - WAKING.runs[0], sinks_from: WAKING.sinks[0], sinks_for: WAKING.sinks[1] - WAKING.sinks[0], dies: DIES, cools: COOLS })}
 fn since(late: f32) -> vec2f { return vec2f(its.since - RUNS_FROM - RUNS_FOR * late, its.since - SINKS_FROM - SINKS_FOR * (1. - late)); }`;
 
-/** Pixels of the picture of the embers, of the light in it, and of the map that lies under that in the west. */
-const [SHEET, LIGHT, MAP] = [[4096, 2304], [4096, 2048], [512, 256]];
+const { light: LIGHT, late: LATE } = EMBERS_SHEET;
 /** Embers in the old bones, and threads of fire where bones are gone. They flare up as the fire gets there, breathe, and cool from gold to crimson. The map says how late that is, and how much of the light belongs to what is gone. */
 export const EMBERS = `
 ${WAVE}
-${constants({ light: LIGHT[1] / SHEET[1], map: MAP[0] / SHEET[0] })}
+${constants({ light: LIGHT[1] / (LIGHT[1] + LATE[1]), map: LATE[0] / LIGHT[0] })}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let map = textureSampleLevel(picture, clamped, vec2f(clamp(in.at.x, .004, .996) * MAP, mix(LIGHT, 1., clamp(in.at.y, .01, .99))), 0.);
   let size = abs(its.area.zw) / frame.scale; let t = frame.time; let grain = textureSample(grainMap, tiled, in.at * size * vec2f(.0042, .0058) + vec2f(t * .012, -t * .030)); let slow = textureSample(grainMap, tiled, in.at * size * .0016 + vec2f(-t * .010, t * .017));

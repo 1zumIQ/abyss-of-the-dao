@@ -100,8 +100,9 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
     gl.framebufferTexture2D(end, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
     return frame;
   }
-  /** Where the pictures of all films arrive, made for the first of them. */
-  let reel: Readonly<{ whole: WebGLTexture; frame: WebGLFramebuffer }> | undefined;
+  /** Where the pictures of all films arrive. It is there for as long as there are screens to show them. */
+  let reel: Readonly<{ texture: Texture; whole: WebGLTexture; frame: WebGLFramebuffer }> | undefined;
+  let screens = 0;
 
   const uploadRows = staticBuffers((data) => {
     const buffer = gl.createBuffer();
@@ -177,16 +178,22 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
       const [texture, made] = textureOf(0);
       gl.texStorage2D(gl.TEXTURE_2D, 1, formats.colour[0], width, height);
       const frame = frameOf(gl.DRAW_FRAMEBUFFER, made);
+      screens += 1;
       const screen: Screen = {
         release() {
           gl.deleteFramebuffer(frame);
           texture.release();
+          screens -= 1;
+          if (screens > 0 || !reel) return;
+          gl.deleteFramebuffer(reel.frame);
+          reel.texture.release();
+          reel = undefined;
         },
         show(picture) {
           // Only as a whole does it stay on the graphics card, so it comes to one place for all of them first.
           if (!reel) {
-            const [, whole] = textureOf(0);
-            reel = { whole, frame: frameOf(gl.READ_FRAMEBUFFER, whole) };
+            const [arrives, whole] = textureOf(0);
+            reel = { texture: arrives, whole, frame: frameOf(gl.READ_FRAMEBUFFER, whole) };
           }
           const [stored, channels, type] = formats.colour;
           hold(reel.whole);

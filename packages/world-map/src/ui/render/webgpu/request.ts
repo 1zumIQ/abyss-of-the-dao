@@ -5,9 +5,8 @@ const PACKED = ['texture-compression-bc', 'texture-compression-astc', 'texture-c
 
 /** Asks for a graphics card that WebGPU can use. There is none where the browser lacks WebGPU or what brings a film into it, has no driver for it, or offers the processor in its place. */
 export const requestGpu = Effect.tryPromise(async (): Promise<GPUDevice | undefined> => {
-  if (!('gpu' in navigator)) return undefined;
+  if (!('gpu' in navigator) || !('importExternalTexture' in GPUDevice.prototype)) return undefined;
   const adapter = await navigator.gpu.requestAdapter();
   if (!adapter || adapter.info?.isFallbackAdapter) return undefined;
-  const gpu = await adapter.requestDevice({ requiredFeatures: PACKED.filter((feature) => adapter.features.has(feature)) });
-  return 'importExternalTexture' in gpu ? gpu : undefined;
+  return adapter.requestDevice({ requiredFeatures: PACKED.filter((feature) => adapter.features.has(feature)) });
 });

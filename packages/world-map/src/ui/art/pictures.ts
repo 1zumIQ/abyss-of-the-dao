@@ -1,6 +1,6 @@
 import { CITY, CITY_SHEET } from './city';
 import { LANDS, STANDS_ON } from './deer';
-import { DRAGON, FIRES, sheetOf } from './dragon';
+import { DRAGON, EMBERS_SHEET, FIRES, sheetOf } from './dragon';
 import { FILMS, type FilmId } from './films';
 import type { Keeping, Picture } from './index';
 import { KUN, KUN_SHEET } from './kun';
@@ -16,7 +16,7 @@ const wideOf = ([west, , east]: readonly number[]) => east - west;
 /** The light in the eyes and in the bones of the dragon, and the fires that were worked out for both. */
 export const DRAGON_PICTURES = {
   glow: across('dragon-glow', 'exact', 1536, wideOf(DRAGON.glow)), eye: across('dragon-eye', 'packed', sheetOf(FIRES.eyes).width, FIRES.eyes.columns * wideOf(DRAGON.fire)),
-  embers: across('dragon-embers', 'packed', 4096, wideOf(DRAGON.body)), flames: across('dragon-flames', 'packed', sheetOf(FIRES.bones).width, 1440),
+  embers: across('dragon-embers', 'packed', EMBERS_SHEET.light[0], wideOf(DRAGON.body)), flames: across('dragon-flames', 'packed', sheetOf(FIRES.bones).width, 1440),
 } as const;
 
 /** At rest only the small sheet is needed. Red holds the shadow in the deep and green the few glints that reach the surface. */

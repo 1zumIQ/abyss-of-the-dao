@@ -72,6 +72,9 @@ export const DRAGON = {
   ],
 } as const satisfies Ruin;
 
+/** On the sheet of its embers their light lies above, and below that in the west the map that says how late the fire gets anywhere: so many pixels across and down. */
+export const EMBERS_SHEET = { light: [4096, 2048], late: [512, 256] } as const;
+
 /**
  * A fire that was worked out in three dimensions and is played from a sheet, frame after frame from the north-west on: how many pixels a frame has and the cell under the frames that says how it
  * moves, how many frames stand in a row and in how many rows, how many of them show how the fire catches, and how many then go round. One that goes on where it ends shows so many pixels `beyond` each side again.

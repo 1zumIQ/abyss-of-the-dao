@@ -25,7 +25,7 @@ module-root = ""
 
 [tool.ruff]
 line-length = 120
-src = [".", "deer", "dragon", "kun", "city", "veins", "map"]
+src = [".", "deer", "deer/untouched", "dragon", "dragon/ruin", "kun", "kun/body", "city", "veins", "map", "map/maps"]
 
 [tool.ruff.lint]
 select = ["A", "ARG", "B", "C4", "E", "F", "I", "N", "PIE", "PTH", "RET", "RUF", "SIM", "UP"]

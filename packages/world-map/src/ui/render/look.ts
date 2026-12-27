@@ -97,7 +97,7 @@ export function groundOf({ east, north, scale }: View, { width, height }: Pick<S
   return [east - halfWidth, north - halfHeight, east + halfWidth, north + halfHeight];
 }
 
-/** Level 6 covers every place and wonder. Below this scale even the finest strokes shrink with the ground. */
+/** Level 6 covers every place. Below this scale even the finest strokes shrink with the ground. */
 const DETAIL_SCALE = scaleOf(6);
 
 export function lookAt(view: View, size: Size): Look {

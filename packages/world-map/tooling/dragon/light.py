@@ -29,9 +29,9 @@ from kit.pictures import blur, eased, grey
 from skeleton import HEIGHT, NORTH, PIXELS, SPINE, WEST, WIDTH, body, smooth_line
 from socket_of_skull import RIM as SOCKET_RIM
 
-# What of the ground the embers cover, and the pixels of their sheet and of the small map under it.
+# What of the ground the embers cover, and the pixels of their light and of the small map under it.
 GROUND_WEST, GROUND_SOUTH, GROUND_EAST, GROUND_NORTH = facts()["dragon"]["body"]
-SHEET, SMALL = (4096, 2048), (512, 256)
+SHEET, SMALL = (tuple(facts()["dragon"]["embers"][part]) for part in ("light", "late"))
 
 
 def read(name: str) -> np.ndarray:
