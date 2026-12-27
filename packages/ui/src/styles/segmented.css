@@ -114,11 +114,12 @@
   }
 }
 
-/* Longer decisions can share a row by breaking phrases between words. */
+/* Prefer whole words when choosing rows. Even a single word must fit the track. */
 .c-segmented--wrap-labels > .c-segmented__item {
-  min-width: min-content;
+  min-width: auto;
+  max-width: 100%;
   white-space: normal;
-  overflow-wrap: normal;
+  overflow-wrap: break-word;
   word-break: keep-all;
   text-wrap: balance;
 }

@@ -139,7 +139,7 @@ export function ReviewDecisionForm({
     if (!nextTab) return;
     event.preventDefault();
     setActiveDecision(nextTab.id);
-    decisionTabRefs.current[nextIndex]?.focus({ preventScroll: true });
+    decisionTabRefs.current[nextIndex]?.focus();
   }
 
   if (disabled && prepared !== null) setPrepared(null);
@@ -238,7 +238,7 @@ export function ReviewDecisionForm({
           <div
             aria-label={translateCopy("reviewdecisionform.reviewDecision")}
             aria-orientation="horizontal"
-            className="c-segmented c-segmented--fill c-segmented--wrap-labels"
+            className="c-segmented c-segmented--fill c-segmented--wrap c-segmented--wrap-labels"
             role="tablist"
           >
             {decisionTabs.map((tab, index) => (

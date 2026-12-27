@@ -160,9 +160,10 @@ indicator slides between options. All of them read the `--segment-*` tokens.
 Each row uses the shared control height. An option's hit area spans its row and meets its
 neighbours. `.c-segmented--fill` fills the container and shares space equally where possible,
 keeping each short label and its count together. A crowded track scrolls horizontally.
-Add `.c-segmented--wrap` to move whole options to a new row when all must stay visible,
-or `.c-segmented--wrap-labels` for long phrases that can break between words, such as the
-review decisions. Pages do not restate option geometry.
+Add `.c-segmented--wrap` to move whole options to a new row when all must stay visible.
+For long phrases such as review decisions, also use `.c-segmented--wrap-labels` to allow
+breaks between words. A word can split if it exceeds the entire row. Pages do not
+restate option geometry.
 
 ## Side panels
 

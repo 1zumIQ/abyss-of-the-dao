@@ -89,8 +89,11 @@ async function viewport(page: Page): Promise<Box> {
   }));
 }
 
-function workspaceTrigger(page: Page) {
-  return page.getByRole('button', { name: workspaceName, exact: true });
+function workspaceTrigger(page: Page, locale: Locale = 'en') {
+  return page.getByRole('button', {
+    name: translate(reviewClientMessages, locale, 'reviewworkspace.reviewWorkspace'),
+    exact: true,
+  });
 }
 
 function workspace(page: Page) {
@@ -608,10 +611,7 @@ for (const locale of ['en', 'zh'] as const) {
     const localScript = catalog(scriptReviewMessages, locale);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await open(page, 1220, `/review-submission?scripts&long-comments&locale=${locale}`);
-    await page.getByRole('button', {
-      name: translate(reviewClientMessages, locale, 'reviewworkspace.reviewWorkspace'),
-      exact: true,
-    }).click();
+    await workspaceTrigger(page, locale).click();
     const drawer = page.getByRole('dialog');
     const risk = drawer.getByRole('region', { name: localScript('stage.classification'), exact: true });
     const checks = drawer.getByRole('region', { name: localScript('checks.heading'), exact: true });
@@ -783,6 +783,33 @@ test('the phone review workspace opens from the shell dock and stays within the 
   await trigger.click();
   await expect(drawer.getByRole('textbox', { name: reasonName, exact: true })).toHaveValue('Mobile review draft');
 });
+
+for (const [locale, fontSize] of [['zh', 24], ['en', 32]] as const) {
+  test(`the focused review decision fits at 320px with enlarged ${locale} text`, async ({ page }) => {
+    const copy = catalog(reviewClientMessages, locale);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(page, 320, `/review-submission?locale=${locale}`);
+    await page.evaluate((size) => { document.documentElement.style.fontSize = `${size}px`; }, fontSize);
+    await workspaceTrigger(page, locale).click();
+    const tabs = page.getByRole('tablist', { name: copy('reviewdecisionform.reviewDecision') });
+    const approve = tabs.getByRole('tab', { name: copy('reviewdecisionform.approveAndPublish') });
+    const reject = tabs.getByRole('tab', { name: copy('reviewdecisionform.rejectAndRequestRevisions') });
+    // Start with the first row at the bottom of the drawer.
+    await approve.evaluate((tab) => tab.scrollIntoView({ block: 'end' }));
+    await approve.press('End');
+    await expect(reject).toBeFocused();
+    await expect(reject).toHaveAttribute('aria-selected', 'true');
+    const label = await reject.evaluate((tab) => {
+      const range = document.createRange();
+      range.selectNodeContents(tab);
+      const { x, y, width, height } = range.getBoundingClientRect();
+      return { x, y, width, height };
+    });
+    await expectContained(label, tabs);
+    await expectNoOverflow(tabs);
+    await expect(reject).toBeInViewport({ ratio: 0.999 });
+  });
+}
 
 for (const width of [390, 1280]) {
   test(`rejected review feedback returns to interactive content at ${width}px`, async ({ page }) => {
