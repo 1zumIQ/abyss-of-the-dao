@@ -2,6 +2,7 @@
 
 import type { ConfigurationSurface } from '@daoyuan/previewer/view-model';
 import { useTranslations } from '@daoyuan/i18n/react';
+import { fieldHandlesEscape } from '@daoyuan/previewer/ui/field-escape';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
 
 import { Button } from '@daoyuan/ui/button';
@@ -9,7 +10,6 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@daoyuan/
 import { ChevronLeft, IdCard, LayoutGrid, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 
-import { fieldHandlesEscape } from '../configuration-search';
 import styles from './configuration.module.css';
 
 /** What a phone sheet holds: the selection, a category's list, the category tiles, the whole card's checks, search. */

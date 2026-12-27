@@ -3,6 +3,7 @@
 import type { ConfigurationSurface } from '@daoyuan/previewer/view-model';
 import { selectMessage } from '@daoyuan/i18n/core';
 import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
+import { fieldHandlesEscape } from '@daoyuan/previewer/ui/field-escape';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 
 import { DismissableLayer, type DismissableLayerProps } from '@radix-ui/react-dismissable-layer';
@@ -18,7 +19,6 @@ import { WorkshopPreviewFailureNotices } from '@daoyuan/previewer/workshop/sessi
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import { SectionHead } from '@daoyuan/ui/section-head';
 
-import { fieldHandlesEscape } from '@daoyuan/previewer/ui/components/configuration-search';
 import { hasPreviewAdjustments, workshopPreviewSessionStatus } from './presentation';
 import { FullPreviewLink } from './FullPreviewLink';
 import { useRepairFeedback } from './useRepairFeedback';
