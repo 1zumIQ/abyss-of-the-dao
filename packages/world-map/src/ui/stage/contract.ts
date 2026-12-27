@@ -1,7 +1,7 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import type { Land } from '../art/deer';
 import type { Sign } from '../render/look';
-import type { Lettering } from '../render/signs';
+import type { Lettering } from '../render/lettering';
 import type { Course, Overlays } from './overlays';
 import type { Size } from './labels';
 

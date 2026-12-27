@@ -15,6 +15,7 @@ import { createCutouts } from './cutouts';
 import { atOnce, sideOf, type Device, type Shares } from './device';
 import { createEased, EASE } from './eased';
 import type { Pace } from './films';
+import type { Lettering } from './lettering';
 import { createLivingLayers } from './living-layers';
 import { latest, lookAt, rectangleOf, touches, type Frame, type Look, type Moment, type Size, type View } from './look';
 import { QUAD, WHOLE } from './meshes';
@@ -22,7 +23,7 @@ import { noise } from './noise';
 import { createPictures, paintOpacity } from './pictures';
 import { createRecorder, type Draw } from './recorder';
 import { beaconsIn, boatsIn, flashesIn, placesIn } from './scene-lights';
-import { createSigns, type Lettering } from './signs';
+import { createSigns } from './signs';
 import { createSpotlight } from './spotlight';
 import { createWonders } from './wonders';
 

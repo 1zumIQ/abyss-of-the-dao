@@ -8,7 +8,7 @@ import type { Shares } from '../render/device';
 import { openGraphics } from '../render/graphics';
 import { groundOf, type View } from '../render/look';
 import { createPainting, type Painting } from '../render/painting';
-import type { Lettering } from '../render/signs';
+import type { Lettering } from '../render/lettering';
 import { boundsOf, landAt, paintedAt, regionOf, wonderAt } from './bounds';
 import { createCamera, HEAVEN, REALM_BORDER, sameSize, WORLD, type Mount } from './camera';
 import type { Beginning, Choice, Layout, Orders, Reports } from './contract';

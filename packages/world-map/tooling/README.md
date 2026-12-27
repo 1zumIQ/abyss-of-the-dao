@@ -22,7 +22,8 @@ There are three kinds of files, and each has one place:
   look at it there first. Only that of the deer is given stages instead, and its single programs take the folder. From
   the same originals the same art comes out, byte for byte on the same machine.
 - **Everything on the way** goes to `.daoyuan/world-map/<folder>`. Git ignores it, and it can be deleted at any time.
-  Then all steps of a `make.sh` have to run once more, and not only the one that is wanted.
+  Then all steps of a `make.sh` have to run once more, and not only the one that is wanted. All of it together takes
+  almost 40 GB, of which 30 are the pictures of the deer before they are packed into films.
 
 ## Running them
 

@@ -348,7 +348,8 @@ the reader comes closer. The minimap names no places until then, but for the cho
 **Marks and names are drawn by the map** (`render/signs.ts`), over the painting and always with all pixels of the screen. Their letters are the
 page's own: `stage/letters.ts` writes every name once with the fonts and sizes that the stylesheet gives its button, on a sheet with
 the letters in red and their shadow in green, and the map draws them from there. So **the stylesheet still says how large names are and how they are
-written**; colours, labels and the ways in which they come and go are in `render/signs.ts`.
+written**; colours, labels and the ways in which they come and go are in `render/signs.ts`. What is on the sheet says `render/lettering.ts`. That is all
+that the page's own script takes from the renderer, which the worker loads for itself.
 
 **A place is either a light or a mark, never both**: on top of its light a mark looks as if it had a coloured shadow. From afar the painting
 has a light for each place, to find it by. Coming closer, the light draws together into a point and the mark grows out of it.
