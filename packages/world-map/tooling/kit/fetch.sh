@@ -1,13 +1,17 @@
 #!/bin/bash
-# Fetches the originals from which art is made, those of a wonder or of the whole map, from Git LFS.
-#   kit/fetch.sh dragon
-#   kit/fetch.sh
-# Every download counts against the monthly quota of the repository, so nothing else fetches them.
+# Fetch private originals for one folder (kit/fetch.sh dragon) or the whole map (kit/fetch.sh).
 set -euo pipefail
-cd "$(dirname "$0")/../../../.."
-folder="packages/world-map/tooling/originals${1:+/$1}"
-if [ ! -d "$folder" ]; then
-  echo "There are no originals $1" >&2
-  exit 1
+cd "$(dirname "$0")/.."
+
+# Only an explicit art rebuild needs access to the private submodule.
+GIT_LFS_SKIP_SMUDGE=1 git submodule update --init --checkout -- originals
+cd originals
+include='*'
+if [[ -n "${1:-}" ]]; then
+  if [[ ! -d "$1" ]]; then
+    echo "There are no originals for $1" >&2
+    exit 1
+  fi
+  include="${1%/}/**"
 fi
-exec bash tooling/agent-environment/lfs.sh "$folder"
+exec git lfs pull --include="$include" --exclude=''

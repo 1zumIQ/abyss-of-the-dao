@@ -151,7 +151,7 @@ spot of it. [`tooling/map/maps`](tooling/map/maps/README.md) makes the pictures 
 ## Local preview
 
 After [local setup](../../docs/development/local-development.md#1-install-dependencies), run this from the repository root.
-The preview needs the map's Git LFS artwork under `src/ui/art`. The original studies and the Wiki server are optional.
+The preview needs the map's Git LFS artwork under `src/ui/art`. The preview works without access to the [private originals](tooling/README.md#originals) or a running Wiki server.
 
 ```bash
 pnpm --filter @daoyuan/world-map preview

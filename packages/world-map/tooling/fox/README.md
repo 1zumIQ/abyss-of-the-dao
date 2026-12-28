@@ -1,6 +1,6 @@
 # The fox cub in 青丘国
 
-The pine, the round terrace and the peach trees stand in the original tiles. The [two views](../originals/fox/before)
+The pine, the round terrace and the peach trees stand in the original tiles. The [two views](../README.md#originals) (`originals/fox/before`)
 give the camera and the light for a closer look. `spring` is 1536 × 1024 at `at=3046,959,32`. The wider `lake` is
 1540 × 1050 at `at=3041,961,11.6`. The paving that shows is that of the tiles. The close painting only gives the outline of the sprays.
 

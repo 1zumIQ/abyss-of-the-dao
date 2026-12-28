@@ -6,7 +6,7 @@ stone, so that when it goes out, all of that goes with it.
 
 ## Originals
 
-[Six paintings](../originals/market) and [three earlier views](../originals/market/before) go with the
+[Six paintings](../README.md#originals) (`originals/market`) and [three earlier views](../README.md#originals) (`originals/market/before`) go with the
 [prompts](paintings.toml). The views record the old ground before the finer tiles covered it. The hollow was seen
 at `at=2985,332,8`, the whole tree at `at=2940,436,3.84` and the forest that gave it its colours at
 `at=2985,1070,5`. All commands below run from [the tooling folder](../README.md#running-them).

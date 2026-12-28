@@ -15,7 +15,7 @@ feather on the first bend below the steps to the right of the twin arches.
 
 ## The bend
 
-The [guides](../originals/feather/before) are three frames of the map. `palace` at `800,10860,3.8` gave the
+The [guides](../README.md#originals) (`originals/feather/before`) are three frames of the map. `palace` at `800,10860,3.8` gave the
 colours of the flames and the eaves. `stairs` is the first view above. `close` at `815.5,10781,56` gave
 the shape of the two banks in 1536 by 1024 pixels. The [tracing](../../src/ui/art/feather.ts) puts the
 eddy at (822, 422) on that last view. The [prompts](paintings.toml) name the guides in order.

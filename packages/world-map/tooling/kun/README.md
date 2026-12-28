@@ -41,7 +41,7 @@ that the dive has left, and the burst that shoots up where it meets.
 `kit/fetch.sh kun/designs` fetches them. Only `tracing.py` needs them, and no step above. GPT Image
 painted them, so none of them can be made again as it is; [`paintings.toml`](paintings.toml) holds the prompts.
 
-[`originals/kun/studies`](../originals/kun/studies) holds two full views with the first waves that were traced, and the same
+[`originals/kun/studies`](../README.md#originals) holds two full views with the first waves that were traced, and the same
 views of the sea alone. Fetch them with `kit/fetch.sh kun/studies` to check placement against the ice.
 
 ## Changing the water

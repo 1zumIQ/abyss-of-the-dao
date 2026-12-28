@@ -1,11 +1,5 @@
 #!/usr/bin/env bash
-# Download the Git LFS files of this checkout that are still pointers: all that
-# any app, build or test needs, or with a folder only those in it.
-#
-#   lfs.sh [FOLDER]
-#
-# The originals behind generated art are large, and only whoever makes that art
-# anew needs them. So they come only when their folder is named.
+# Download the Git LFS files of this checkout that are still pointers.
 #
 # .lfsconfig keeps clones, checkouts and pulls from downloading them, because
 # every download counts against the repository owner's monthly LFS bandwidth.
@@ -19,18 +13,9 @@ set -Eeuo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 repository='1zumIQ/abyss-of-the-dao'
-originals='packages/world-map/tooling/originals'
-folder="${1:-}"
-if [[ -n "$folder" ]]; then
-  where=(":(attr:filter=lfs)$folder")
-  what=(--include="$folder/**" --exclude='')
-else
-  where=(':(attr:filter=lfs)' ":(exclude)$originals")
-  what=(--include='*' --exclude="$originals/**")
-fi
 
 pointers() {
-  git ls-files -z "${where[@]}" \
+  git ls-files -z ':(attr:filter=lfs)' \
     | xargs -0 grep -lsE '^version https://git-lfs\.github\.com/spec/v1$' /dev/null || true
 }
 
@@ -69,7 +54,7 @@ git config filter.lfs.process >/dev/null || git lfs install --local --skip-repo
 
 agent_log "downloading $(wc -l <<<"$missing" | tr -d ' ') Git LFS files"
 if ! GIT_TERMINAL_PROMPT=0 git -c "lfs.url=https://github.com/$repository.git/info/lfs" \
-  -c lfs.transfer.maxretries=2 lfs pull "${what[@]}"; then
+  -c lfs.transfer.maxretries=2 lfs pull --include='*' --exclude=''; then
   agent_log 'the LFS API is unavailable; trying the media host'
   download_media
 fi

@@ -8,4 +8,5 @@ for folder in dragon/ruin deer/untouched army/untouched market/tree map map/maps
   echo "$folder"
   "$folder/make.sh"
 done
-git status --short -- ../src/ui/art originals
+git status --short -- ../src/ui/art
+git -C originals status --short

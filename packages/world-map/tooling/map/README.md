@@ -1,7 +1,7 @@
 # The painting
 
 The map is one painting of the mortal world and of the immortal realm above it. It lies in
-[`originals/map/painting`](../originals/map/painting) as it was finished: without loss, and without the light in which
+[`originals/map/painting`](../README.md#originals) as it was finished: without loss, and without the light in which
 the map shows it. These programs cut it into tiles, read and write any piece of it, and mend what is wrong with it. How
 it was painted at first stands in the [README of the package](../../README.md#how-it-was-painted), and what moves in it
 in [`maps`](maps/README.md). This cuts all of it anew, in about seven minutes on an M-series Mac:

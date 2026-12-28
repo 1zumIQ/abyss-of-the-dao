@@ -1,8 +1,7 @@
 # The programs behind the art
 
-Everything that the map shows was worked out or painted by programs before it became a file in `src/ui/art`. They are
-kept here with all that they start from, so that **any of it can be changed later and made again from this repository
-alone**.
+The public repository contains the art in `src/ui/art` and the programs that make it. Running the map, its
+preview or the tests needs only the finished art. Rebuilding the art also needs the [private originals](#originals).
 
 | Folder | What it makes |
 | --- | --- |
@@ -77,7 +76,7 @@ The [water and fog](../src/ui/render/shaders/ferry.ts) share the grain of the ma
 
 There are three kinds of files, and each has one place:
 
-- **Originals** lie in [`originals/<folder>`](#originals), in Git LFS.
+- **Originals** live in the [private Git LFS submodule](#originals) at `originals/`.
 - **Art** is what comes out in the end. A `make.sh` writes it into `src/ui/art`, or into the folder that it is given, to
   look at it there first. Those of the deer and of the army are given stages instead, and their single programs take the
   folder. From the same originals the same art comes out, byte for byte on the same machine.
@@ -245,10 +244,11 @@ and so far only ever on Apple silicon.
 
 ## Originals
 
-A painter never paints the same picture twice, and a line drawn by hand is drawn once. So these files are kept, and what
-gets painted into the land without any loss. Together they take 1.7 GB, and every download counts against the monthly
-quota of the repository. Therefore nothing fetches them by itself, neither `pnpm bootstrap` nor CI. Whoever needs them
-asks for them:
+The `originals/` submodule pins a commit of the private GitHub repository `1zumIQ/daoyuan-art-sources`.
+The public checkout skips this submodule even during a recursive clone. To rebuild art, sign in to GitHub
+with read access to that repository and set up Git LFS. From `packages/world-map/tooling`, run the following
+to check out the pinned commit and download only the dragon folder. Omit the folder to fetch all 1.7 GB.
+Each download counts against the owner's Git LFS bandwidth allowance.
 
 ```bash
 kit/fetch.sh dragon
@@ -261,7 +261,7 @@ accepted paintings never calls a painter.
 
 When saving a new transparent original, use lossless WebP with `-exact` in `cwebp` to keep colours under zero alpha.
 
-**Only what something is made from goes into the repository, and no finer than the art needs it.** `kit/paint.py` puts all takes into
+**Keep only the inputs needed to rebuild the art in the private repository.** `kit/paint.py` puts all takes into
 `originals/takes/<folder>`, which Git ignores, and `kit/choose.py` puts the chosen one among the originals:
 
 ```bash
@@ -318,8 +318,10 @@ kit/fetch.sh
    Record the camera in [the working views](studies/views.toml). For a repeatable crop, keep the cutting instructions.
 6. If it leaves replacement land after its shot, its `land.py` writes that down as a `Changed` (`map/changed.py`), and all else about
    its tiles is there already, also where they meet those of another wonder.
-7. Bring its originals, its programs and its art **in the same commit**, but [not its takes](#originals), and prove that
-   the one makes the other: empty its folder in `.daoyuan/world-map`, run `make.sh`, and `git status` shows no change.
+7. Create a branch inside `originals/` before editing. Commit and push the originals there, keeping
+   [unselected takes](#originals) local. In the public checkout, stage `originals` to record the new submodule
+   commit alongside the programs and finished art. Rebuild from an empty working folder under `.daoyuan/world-map`
+   and check that both repositories stay clean.
 
 What holds for all of them:
 

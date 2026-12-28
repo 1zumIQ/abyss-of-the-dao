@@ -11,7 +11,7 @@ pnpm exec tsx packages/world-map/testing/stage/stage.ts film desk 0 16.6 1440x90
 ```
 
 The first film holds the cape and desk in one view. The second follows the brush from a press.
-On the interactive map, tap the nib near (6513, −3087). The two [reference views](../originals/desk/before)
+On the interactive map, tap the nib near (6513, −3087). The two [reference views](../README.md#originals) (`originals/desk/before`)
 were taken at `5880,-2750,0.465` and `4542,-2176,1.32`. The [prompts](paintings.toml) are for another
 take of the bare table or the island. Repacking needs only the accepted paintings, the map tile,
 the workspace tools and `avifenc`.

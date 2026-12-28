@@ -17,7 +17,7 @@ pnpm exec tsx packages/world-map/testing/stage/stage.ts look map 0 1440x900x1 at
 pnpm exec tsx packages/world-map/testing/stage/stage.ts look sunset 1.6 3.3 6.5 8.7 1440x900x1
 ```
 
-The two lossless [originals](../originals/sunset) show cold ice, with no sun. In `ice.webp` the outer ridges and
+The two lossless [originals](../README.md#originals) (`originals/sunset`) show cold ice, with no sun. In `ice.webp` the outer ridges and
 the two spurs at the waterline register with the tiles. `glass.webp` resolves the face alone. The four edges of
 that study fall away inside the first. [The packer](sheets.py) takes the colour of the surrounding snow from
 the tiles and keeps the deep blue inside the cliff. It makes two files in `src/ui/art/wonders` or in a folder

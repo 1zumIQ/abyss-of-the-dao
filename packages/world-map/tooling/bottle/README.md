@@ -13,10 +13,10 @@ pnpm exec tsx packages/world-map/testing/stage/stage.ts film bottle 0 14.74 1280
 
 ## The two tracings
 
-The [guides](../originals/bottle/before) are views of the map. `island` showed the roof tiles, light and
+The [guides](../README.md#originals) (`originals/bottle/before`) are views of the map. `island` showed the roof tiles, light and
 colour at (5593, −31) with 4.6 pixels per 亿里. `steps` showed the bend in the path at (5605, −82.5) with 42.
 The first cottage fitted the path but left half a tree out of focus. `ledge` showed that join at
-(5608.5, −85.8) with 24.8. The [second painting](../originals/bottle/shore.webp) carries the strokes
+(5608.5, −85.8) with 24.8. The [second painting](../README.md#originals) (`originals/bottle/shore.webp`) carries the strokes
 of the first all the way down the trunk to the rock. The [prompts](paintings.toml) record which guide went where.
 
 [The packer](paint.ts) registers the two paintings by their [bounds](../../src/ui/art/bottle.ts).

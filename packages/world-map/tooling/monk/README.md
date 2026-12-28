@@ -15,7 +15,7 @@ pnpm exec tsx ../testing/stage/stage.ts look monk 1.9 3.1 6.5 11.2
 
 ## The paving
 
-The close painting in `originals/monk/gate.webp` follows [this guide](../originals/monk/before/gate.webp) and
+The close painting in `originals/monk/gate.webp` follows [this guide](../README.md#originals) (`originals/monk/before/gate.webp`) and
 [prompt](paintings.toml). The guide covered 1370 by 900 pixels at `at=-1855,-407,17.4`. The stair, the kerbs and the trunks agree
 with the old view to within a few pixels after scaling the painting to those bounds. Its edges fade back into that view.
 It goes under the light of the map, so the lamp at the landing still burns. The tiles stay as they were.

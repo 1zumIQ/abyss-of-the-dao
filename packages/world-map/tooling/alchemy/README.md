@@ -24,7 +24,7 @@ Check the join of the roof over the rafters there, especially the fine edges nea
 painting gave the valley a different blue. Carrying the colour difference in from just outside the roof keeps its old
 silhouette out of the mist when the roof moves. The rafters only darken under the eaves.
 
-[The prompts](paintings.toml) record the three originals. [Both guides](../originals/alchemy/before) show the map
+[The prompts](paintings.toml) record the three originals. [Both guides](../README.md#originals) (`originals/alchemy/before`) show the map
 before the inset was added. The guide called `terrace` was centred at (138, −1032) with 28 pixels per 亿里 at 1536 × 1024.
 The wider view called `valley` supplied the brushwork and light at (8, −1085) with 4.5 pixels per 亿里 at 1520 × 1080.
 The full 1536 × 1024 painting in `originals/alchemy/rafters.webp` shows the exposed beams and the mist behind them.
