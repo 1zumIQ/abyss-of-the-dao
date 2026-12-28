@@ -58,7 +58,7 @@ export const SITES: Readonly<Record<string, Site>> = {
 
 /** Where each land's name stands on the painting, clear of its places. */
 export const LAND_NAMES: Readonly<Record<string, Point>> = {
-  zhongzhou: [0, 780], qingmu: [3900, -1500], nanli: [0, -3990], beiming: [0, 3800], ximo: [-2950, 640],
+  zhongzhou: [0, 780], qingmu: [3900, -1740], nanli: [0, -3990], beiming: [0, 3800], ximo: [-2950, 640],
   juntian: [740, 8980], qinghua: [4500, 8640], yanji: [740, 7290], taibai: [-2850, 8800], xuanming: [740, 10_420], yaochi: [1960, 12_180],
 };
 

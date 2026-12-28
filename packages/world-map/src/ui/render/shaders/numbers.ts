@@ -16,6 +16,8 @@ export const constants = (table: Readonly<Record<string, number>>) => Object.ent
 export const LUMA = 'const LUMA = vec3f(.299, .587, .114);';
 /** How much of its light a spot of the picture keeps, which gets darker towards its edges. */
 export const EDGES = 'fn edged(spot: vec2f) -> f32 { let v = spot - .5; return 1. - .30 * dot(v, v); }';
+/** The level at which a picture is as fine as the canvas, where neighbouring pixels lie so much of its width apart. */
+export const LEVEL = 'fn levelOf(picture: texture_2d<f32>, apart: f32) -> f32 { return log2(apart * f32(textureDimensions(picture).x)); }';
 /** Where things lie on the ground, in 亿里. */
 export const GEOGRAPHY = `
 const SCROLL = ${vector(...SCROLL)};

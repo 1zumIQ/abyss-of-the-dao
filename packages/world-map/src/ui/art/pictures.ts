@@ -1,9 +1,23 @@
+import { ALCHEMY } from './alchemy';
+import { APE } from './ape';
+import { BARGAIN, STREET_SCALE } from './bargain';
+import { BOTTLE } from './bottle';
 import { CITY, CITY_SHEET } from './city';
 import { LANDS, LANDS_SIZE, STANDING_SCALE, STANDS_ON } from './deer';
+import { DESK } from './desk';
 import { DRAGON, EMBERS_SHEET, FIRES, GLOW_WIDTH, sheetOf } from './dragon';
 import { FILMS, type FilmId } from './films';
+import { FOX } from './fox';
 import type { Keeping, Picture } from './index';
 import { KUN, KUN_DEEP, KUN_SHEET } from './kun';
+import { LAMPS, LIGHT_SPAN } from './market';
+import { MONK, MONK_SHEET } from './monk';
+import { CARP_LENGTH, CARP_SHEET } from './moons';
+import { RABBIT_SHEET } from './rabbit';
+import { SHED } from './shed';
+import { SUNSET } from './sunset';
+import { TENTH } from './tenth';
+import { BRIDGE_SCALE, WEDDING_SHEET } from './wedding';
 
 /** What the wonders show and wake with, loaded apart from the painting. */
 const files = import.meta.glob<string>('./wonders/*.{avif,webp}', { eager: true, import: 'default', query: '?url&no-inline' });
@@ -12,6 +26,67 @@ const pictureOf = (name: string, keeping: Keeping, kind = 'avif'): Picture => ({
 export type Sized = Picture & Readonly<{ width: number; units: number }>;
 const across = (name: string, keeping: Keeping, width: number, units: number): Sized => ({ ...pictureOf(name, keeping), width, units });
 const wideOf = ([west, , east]: readonly number[]) => east - west;
+
+const { grid: [acrossCub], size: [cubWidth], pixels: [cubPixels] } = APE.cub;
+export const APE_PICTURES = {
+  cub: across('ape', 'exact', acrossCub * cubPixels, acrossCub * cubWidth / APE.scale), hand: pictureOf('ape-hand', 'exact'),
+} as const;
+
+export const FALLS_ROCK = pictureOf('falls', 'exact', 'webp');
+export const FEATHER_PICTURES = {
+  bend: pictureOf('feather-bend', 'packed'), abyss: pictureOf('feather-abyss', 'packed'), sage: pictureOf('feather-sage', 'exact'),
+} as const;
+
+const fingers = DESK.hand.width * DESK.hand.columns;
+export const DESK_PICTURES = {
+  table: across('desk', 'exact', DESK.width, DESK.width * DESK.pineWidth / DESK.sheet.pine[2]),
+  hand: across('desk-hand', 'exact', fingers * DESK.hand.density, fingers / DESK.scale),
+} as const;
+export const BOTTLE_PICTURES = {
+  house: across('bottle-house', 'exact', BOTTLE.resting, wideOf(BOTTLE.shore)), close: pictureOf('bottle-close', 'exact'),
+  glass: across('bottle-glass', 'exact', BOTTLE.glass.width / 2, BOTTLE.glass.width / BOTTLE.glass.scale),
+  answer: pictureOf('bottle-answer', 'exact'),
+} as const;
+
+export const TENTH_PICTURES = {
+  room: across('tenth', 'exact', TENTH.tile.side * TENTH.tile.scale, wideOf(TENTH.body)), curtain: pictureOf('tenth-curtain', 'exact'),
+} as const;
+
+/** The floating room over the time, intensity and lamplight of its strokes. */
+export const HUNDRED_PICTURE = pictureOf('hundred', 'exact');
+const stall = BARGAIN.stall.grid[0] * BARGAIN.cell[0];
+export const BARGAIN_PICTURES = {
+  stall: across('bargain-stall', 'exact', stall, stall / STREET_SCALE), chase: pictureOf('bargain', 'exact'),
+} as const;
+
+export const ALCHEMY_PICTURES = {
+  house: across('alchemy-house', 'exact', ALCHEMY.resting, wideOf(ALCHEMY.body)),
+  close: pictureOf('alchemy-close', 'exact'), action: pictureOf('alchemy', 'exact'),
+} as const;
+
+/** The four seated poses come first. */
+export const FOX_PICTURES = {
+  cub: across('fox-cub', 'exact', 2 * FOX.sheet.cell, 2 * FOX.sheet.cell / FOX.scale),
+  terrace: pictureOf('fox-terrace', 'exact'), action: pictureOf('fox', 'exact'),
+} as const;
+
+/** The scales and translucent fins of the carp on a single sheet. */
+export const CARP = across('moons-carp', 'exact', CARP_SHEET.width, CARP_LENGTH * CARP_SHEET.width / CARP_SHEET.flank[2]);
+
+const { grid: [columns], side, scale, pixels } = RABBIT_SHEET;
+export const RABBIT_PICTURE = across('rabbit', 'exact', columns * pixels, columns * side / scale);
+export const SHED_PICTURES = {
+  bank: across('shed-bank', 'exact', SHED.bank.width, wideOf(SHED.bounds)), action: pictureOf('shed', 'exact'),
+} as const;
+
+/** Four cells across on each sheet. A porter takes at most ten 亿里 of the path. */
+export const MARKET_PICTURES = {
+  lamps: across('market-lamps', 'exact', 768, LAMPS.length * LIGHT_SPAN), porters: across('market-porters', 'exact', 512, 4 * 10),
+} as const;
+
+const procession = WEDDING_SHEET.cell * WEDDING_SHEET.steps;
+export const WEDDING_PICTURE = across('wedding', 'exact', procession, procession / BRIDGE_SCALE);
+export const PEAK_PICTURE = pictureOf('peak', 'exact');
 
 /** The light in the eyes and in the bones of the dragon, and the fires that were worked out for both. */
 export const DRAGON_PICTURES = {
@@ -36,6 +111,11 @@ export const CITY_PICTURES = {
   ruins: across('city-ruins', 'exact', CITY_SHEET.width, wideOf(CITY.body)), time: pictureOf('city-time', 'exact'), city: pictureOf('city', 'exact'),
 } as const satisfies Readonly<Record<string, Picture>>;
 
+const strip = MONK_SHEET.columns * MONK_SHEET.width;
+export const MONK_PICTURES = {
+  monk: across('monk', 'exact', strip, strip / MONK_SHEET.scale), gate: across('monk-gate', 'packed', 1536, wideOf(MONK.gate)),
+} as const;
+
 export const VEIN_PICTURES = {
   hint: pictureOf('veins-hint', 'apart'),
   /** Red holds the broken seams, green the scattered light and blue the time along each ridge. */
@@ -43,6 +123,14 @@ export const VEIN_PICTURES = {
   /** The nine rock faces nearest the gates, cut out of the middle half of the same ground. */
   stone: pictureOf('veins-stone', 'exact'),
 } as const satisfies Readonly<Record<string, Picture>>;
+
+export const WEB_PICTURES = { leg: pictureOf('web-leg', 'exact') } as const;
+
+/** The same ice at two scales, and the paths of the last sunlight through it. */
+export const SUNSET_PICTURES = {
+  ice: across('sunset-ice', 'exact', SUNSET.resting, wideOf(SUNSET.body)), close: pictureOf('sunset-close', 'exact'),
+  light: pictureOf('sunset-light', 'apart'),
+} as const;
 
 /** A file of a film, and how large its sheets are. */
 export type Print = Readonly<{ url: string; codec: string; width: number; height: number }>;

@@ -90,10 +90,13 @@ class Tail:
         """A dune with a sharp crest that the wind has drawn out from a bone. Its western slope lies in the light."""
         (x0, y0), (x1, y1) = begins, ends
         east, south, long = self.ash.x - x0, self.ash.y - y0, np.hypot(x1 - x0, y1 - y0)
-        along = (east * (x1 - x0) + south * (y1 - y0)) / long**2
+        projection = east * (x1 - x0) + south * (y1 - y0)
+        along = projection / long**2
+        # The bow was drawn on single-precision coordinates, the widths on the full distance.
+        bow = np.clip(projection / ((x1 - x0) ** 2 + (y1 - y0) ** 2), 0, 1)
         on = np.clip(along, 0, 1)
         # The crest is a little bent, and nowhere quite smooth.
-        west = (east * (y1 - y0) - south * (x1 - x0)) / long + np.sin(on * np.pi) * 3 + self.ash.uneven * 0.10
+        west = (east * (y1 - y0) - south * (x1 - x0)) / long + np.sin(bow * np.pi) * 3 + self.ash.uneven * 0.10
         there = eased(along / 0.12 + 0.3) * eased((1 - along) / 0.45)
         wide = 0.25 + 0.75 * np.sin(on * np.pi * 0.72)
         lit = there * eased(west / 1.2 + 0.5) * (1 - eased(west / (light * wide)))
@@ -128,8 +131,8 @@ def show(name: str, ruin: np.ndarray, wide: int) -> None:
     RUIN.show(name, cv2.resize(window, (wide, round(wide * (y1 - y0) / (x1 - x0))), interpolation=how))
 
 
-if __name__ == "__main__":
-    ruin, land = cv2.imread(str(RUIN.made / "foreleg.png")), bytes_of(RUIN.was)
+def underdrawing(ruin: np.ndarray, land: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The tail before it is rounded to bytes, and how much of it is new."""
     # Finding the edge of a bone takes chance, which begins anew here so that it is always the same.
     cv2.setRNGSeed(0)
     tail = Tail(ruin, land)
@@ -139,10 +142,16 @@ if __name__ == "__main__":
     tail.sink()
     for ridge in TAIL["ridges"]:
         tail.ridge(ridge["from"], ridge["to"], ridge["light"], ridge["shade"])
-    np.save(RUIN.made / "laid.npy", np.maximum(cleared, np.maximum(tail.ash.lies, tail.smaller(tail.bones))))
+    return np.clip(tail.picture, 0, 1), np.maximum(cleared, np.maximum(tail.ash.lies, tail.smaller(tail.bones)))
+
+
+if __name__ == "__main__":
+    ruin, land = cv2.imread(str(RUIN.made / "foreleg.png")), bytes_of(RUIN.was)
+    picture, laid = underdrawing(ruin, land)
+    np.save(RUIN.made / "laid.npy", laid)
 
     ruin = ruin.copy()
-    ruin[spot_of(TAIL["window"])] = bytes_of(tail.picture)
+    ruin[spot_of(TAIL["window"])] = bytes_of(picture)
     cv2.setRNGSeed(0)
     ruin[spot_of(WINDOWS["stump"])] = bytes_of(with_stump(ruin, land))
     cv2.imwrite(str(RUIN.made / "tail.png"), ruin)

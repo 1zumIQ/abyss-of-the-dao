@@ -1,0 +1,58 @@
+# Codex's image tool produced these transparent originals. It did not report a model version.
+[shared]
+
+[table]
+by = "gpt"
+size = "1536x1024"
+transparent = true
+shows = ["before/wall"]
+prompt = '''
+Use case: stylized-concept. A single finely painted transparent sprite for an original Chinese xianxia landscape
+map, landscape 3:2. The reference is the actual map near this spot, just to match its atmosphere, colour and fine
+painterly strokes. Paint ONLY a solitary low ancient Chinese scholar's painting table (明式画案) on its own tiny
+splinter of midnight blue crag, about to disappear into mist. A very little cold bluish moss, a few tiny white
+grasses, tendrils hanging over the edges. TRUE TRANSPARENT ALPHA outside the object, absolutely no sky, horizon,
+water, background, disk or frame. The ENTIRE self-contained object fits on the canvas with breathing room at all
+edges. The rocks are little more than a narrow foothold tapering to a few dark sharp points. Very dark
+underneath.
+Most important: see the large smooth weathered brown-purple wooden TOP CLEARLY from a high angle (camera about 50
+degrees above it), a wide unobstructed rectangle in perspective occupying the full central width and almost half
+the picture height. The long front edge runs nearly horizontally, sloping slightly down to the right. Humble old
+carved apron with tiny cloud carvings touched here and there with muted gilt, four short curved legs. The tabletop
+must be BARE unbroken dark wood through the entire middle 77 percent because a large paper scroll will be animated
+on it later. NO SCROLL, NO PAPER, NO BRUSH in this asset. On the extreme LEFT end only a small dark carved oval
+inkstone full of black ink with a tiny pale-jade water dropper beside it; at the extreme right back corner only a
+very small antique bronze butter lamp with one tiny golden flame casting a gentle subdued pool of amber in the
+shadows of the wood, and a cinnabar seal. Beautiful worn wood grain, delicate irregular edges and dark crack lines.
+No books, writing, borders, other furniture, person, animal, brush or trees.
+Mood of a small human warmth in a cold universe. Silvery blue low grazing moonlight from high LEFT draws fine pale
+broken rim lights along the ledge and planes. Large masses of rich ink-blue and violet shadow, restrained touches
+of dusty bronze. A delicate traditional fine-brush miniature, poetic, fluid, painterly realistic guohua rendered
+with the map's beautiful layered brush marks, NOT photorealistic, not a shiny 3D rendering, not a massively
+exaggerated fantasy prop, no outlines.
+'''
+
+[island]
+by = "gpt"
+size = "1536x1024"
+transparent = true
+shows = ["before/shore"]
+prompt = '''
+Use case: precise-object-edit. Extract and repaint ONE very small isolated offshore islet on a true transparent
+background for this exact original Chinese landscape map. Input is the neighbouring coast as a reference for rock
+texture, colours, light direction, brushstroke and high-angle perspective. Paint ONE small lonely islet a little
+farther out in that deep indigo blue sea. Only the cutout land and a few broken thin strokes of white foam hugging
+its foot, TRUE ALPHA everywhere else. No blue ocean painted around it. Nothing floating. Its dark base meets a
+level waterline in the same gently oblique view as the little headland in the lower left. Landscape 3:2 format,
+whole island fully within canvas, EARTH AND TREE together fill 75% of width and 73% height. An asymmetric
+composition with exquisite silhouette that reads at thumbnail size, in the same style and same light as reference.
+One bold jagged mass of steep narrow fluted rocks topped with small billows of moss, like your brush briefly
+touched this spot and became a mountain. Lower broken stones reaching to the left at sea level. Out of its single
+slightly off-centre high point grows a picturesque ancient windbent Chinese pine with a single twisting trunk and
+two or three windswept horizontal pads of rich green needles stretching far to the right into space. A pinprick of
+warm creamy gold sunlight near the gnarled root. No architecture, people, red leaves, birds or clouds. A silvery
+cream edge catches the light from high left as on the main headland, faint warm yellow-green flecks on the crown,
+deep cool blue shadow beneath the pine. Keep the palette and simplicity of the painting. Brushwork soft and precise
+like this map, no smooth glossy modelling, no hyper-detailed realism or harsh outlines. One quiet, legible
+miniature. No other islands, lettering, ground, scenery or UI; transparent.
+'''

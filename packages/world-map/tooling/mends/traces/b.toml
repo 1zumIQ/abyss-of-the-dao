@@ -1,0 +1,1218 @@
+# Windows on the pixels of level 7. Points, lines, masks and models use map units.
+
+[b-anker]
+at = [-2031, -381]
+px = 1152
+mask = [
+  [[-2058.5, -352], [-2037, -351.5], [-2024, -358], [-2023.8, -366], [-2023.8, -374], [-2016.5, -373.2], [-2013, -378], [-2011.8, -388], [-2010, -394], [-2008.6, -400], [-2008.6, -406], [-2004, -411.5], [-2034, -410.5], [-2040, -404], [-2050, -399], [-2058.5, -393]],
+]
+sketch = [
+  [[-2030.6, -390.3], [-2031.2, -407]],
+  [[-2012.2, -390.3], [-2011.6, -407]],
+  [[-2022.7, -391.5], [-2023, -408]],
+  [[-2020.1, -391.5], [-2019.8, -408]],
+  [[-2031.4, -388.4], [-2021.4, -390.6], [-2011.4, -388.4]],
+  [[-2031.4, -388.4], [-2021.4, -387.2], [-2011.4, -388.4]],
+  [[-2023.6, -388.4], [-2023.6, -381.5]],
+  [[-2019.2, -388.4], [-2019.2, -381.5]],
+  [[-2021.4, -381], [-2021.4, -375.2]],
+  [[-2055.6, -367.6], [-2056.8, -391]],
+  [[-2034.9, -367.6], [-2033.7, -388]],
+  [[-2056, -366.8], [-2034.6, -366.8]],
+  [[-2050.8, -368], [-2051.2, -391]],
+  [[-2039.6, -368], [-2039.2, -389]],
+  [[-2045.2, -365], [-2045.2, -354.5]],
+  [[-2027.9, -363], [-2027.2, -385]],
+  [[-2034.6, -362], [-2027.6, -362]],
+]
+say = '''
+In the hole stand three anchor towers of sand-coloured, carved stone in the desert, each holding one end of a huge bronze chain. In the second picture all three lean to the left like pushed-over blocks, and the large rear one is twisted; that was a mistake. Paint all three exactly upright: every outer edge, corner, pilaster and niche exactly vertical, or tapering evenly and equally on both sides; flat tops level; the golden lantern exactly over the middle. From left to right: at the back left the broad rear tower, a massive block with a pilaster at each side, a carved middle buttress in front, a small knob on each corner and a golden lantern with a gourd-shaped finial on its flat top, rocks at its foot; the upper chain is fixed to a ring on its right side and runs off to the upper right. Behind it, to the right, a slender grey tower in the haze with a small pyramid roof. In front, lower right, the front tower: a square block with two arched niches holding small golden statues, a corner pilaster between them, a flat top with corner knobs and a golden lantern with a gourd finial; the lower chain starts at the right side of that lantern and runs off to the upper right. Sand-worn rocks lie at its foot. Between the towers lie sand and low rocks. The two chains meet the finished chain links at the right border exactly.'''
+
+[b-anker2]
+at = [-2020, -396]
+px = 768
+mask = [
+  [[-2033, -389.8], [-2020.5, -392.4], [-2011.5, -390.4], [-2010.6, -387], [-2008.4, -390], [-2008.4, -406], [-2004, -411.5], [-2034, -410.5], [-2037, -405], [-2033, -399]],
+]
+lay = [
+  [[-2033.6, -391], [-2033, -386], [-2030.6, -385], [-2027.4, -385.4], [-2026, -387], [-2024.8, -388.1], [-2020, -389], [-2015.4, -388], [-2014.4, -386.5], [-2012.6, -385.6], [-2009.4, -385.8], [-2008, -389], [-2007.8, -406], [-2003.5, -411.5], [-2034, -411], [-2038, -405], [-2033.6, -399]],
+]
+band = 1
+sketch = [
+  [[-2030.6, -390.5], [-2030.9, -406]],
+  [[-2011.9, -390.5], [-2011.6, -406]],
+  [[-2022.4, -391.2], [-2022.5, -407]],
+  [[-2019.9, -391.2], [-2019.8, -407]],
+  [[-2031.2, -388.2], [-2021, -390.4], [-2011.4, -388.2]],
+  [[-2031.2, -389.6], [-2021, -391.8], [-2011.4, -389.6]],
+]
+say = '''
+In the hole stands the body of a square stone tower in the desert, seen across its corner; its flat top with the golden lantern above the hole is finished. In the second picture its right side slants outwards while the left side is upright, so that it looks lopsided; that was a mistake. Paint it on the drawn lines: three exactly vertical edges, left, middle and right, the same width from the top slab down to the ground, both faces equally broad. In each of the two faces one arched niche with a small golden statue standing upright on a stone base; carved sand-coloured stone with fine cracks, a flat corner pilaster in the middle. Its foot is buried in sand-worn rocks on the left, in the middle and on the right. Right of the tower sand and low hills, and the finished small bollard with the low wall.'''
+
+[b-anschluss]
+at = [-180, -2004]
+px = 1024
+mask = [
+  [[-199.3, -1989.4], [-194.5, -1988], [-190, -1984.6], [-182, -1982.4], [-172, -1982], [-164.5, -1984.5], [-162.5, -1992], [-162.5, -2005], [-158.5, -2013], [-150.3, -2018.4], [-155.8, -2031.4], [-164, -2031.4], [-172, -2028], [-182, -2024], [-189, -2019.6], [-193.4, -2017.2], [-198.3, -2018.6], [-198.3, -2004.8], [-195.4, -2003.9], [-195.4, -1997], [-199.3, -1997]],
+]
+empty = [
+  [[-198.9, -1989.8], [-195.2, -1989.8], [-195.2, -1996.7], [-198.9, -1996.7]],
+  [[-193.8, -1986.4], [-184, -1985.6], [-177.6, -1986.6], [-177.6, -1996], [-181, -2003], [-183.8, -2009.8], [-183.8, -2014], [-193.8, -2015.6]],
+]
+soft = true
+wipe = [
+  [[-198.9, -1989.8], [-195.2, -1989.8], [-195.2, -1996.7], [-198.9, -1996.7]],
+  [[-192.4, -1986.4], [-184, -1985.6], [-177.6, -1986.6], [-177.6, -1996], [-181, -2003], [-183.8, -2009.8], [-183.8, -2014], [-192.4, -2015.6]],
+]
+lay = [
+  [[-199.3, -1989.4], [-195, -1987.6], [-190.5, -1984.6], [-187.4, -1983.4], [-184.4, -1978.4], [-180.6, -1973.4], [-177.2, -1971.6], [-173.5, -1973.2], [-170.8, -1974.6], [-169.6, -1969.4], [-166.7, -1967.8], [-163.8, -1969.4], [-163, -1976], [-156, -1977], [-143.5, -1976.6], [-138.5, -1980], [-138, -1992], [-142, -2004], [-149, -2011], [-149.6, -2018], [-152.4, -2023], [-153, -2027.4], [-152.2, -2031.4], [-146.4, -2032.8], [-145.4, -2036], [-147, -2045], [-152, -2048], [-162, -2045], [-174, -2039], [-186, -2030], [-193.4, -2019.5], [-198.3, -2018.6], [-198.3, -2004.8], [-195.4, -2003.9], [-195.4, -1997], [-199.3, -1997]],
+]
+fade = 12
+core = [
+  [[-198.4, -1990.6], [-194, -1989], [-189, -1986.4], [-185.4, -1984.8], [-182.4, -1981], [-180, -1977.2], [-178.2, -1974.2], [-176.9, -1973.4], [-175.4, -1974.4], [-172.6, -1976.8], [-169.4, -1978.4], [-168.6, -1970.6], [-166.7, -1969.4], [-164.8, -1970.6], [-164.2, -1977.8], [-156, -1978.6], [-145, -1978.7], [-143.4, -1983], [-144.4, -1994], [-149, -1999], [-157, -2003], [-160.5, -2008], [-158.4, -2012.6], [-151.6, -2019], [-153.4, -2023.6], [-154, -2028], [-153.4, -2031.2], [-150.8, -2033.2], [-147.2, -2033.8], [-147, -2038], [-148, -2043], [-150.6, -2044], [-153, -2040], [-158, -2035], [-166, -2031.5], [-174, -2027.5], [-182, -2022.5], [-189, -2018], [-193.4, -2015.8], [-197.4, -2017], [-197.4, -2005.4], [-194.6, -2004.6], [-194.6, -1996.4], [-198.4, -1996.4]],
+]
+sketch = [
+  [[-195.3, -2001.3], [-187.5, -1999.3], [-177.8, -1988.6], [-167.8, -1987.5]],
+  [[-195.3, -2003.6], [-187.5, -2001.2], [-177.8, -1990.6], [-167.2, -1989.4]],
+  [[-193, -1999.3], [-189.6, -1998.4], [-181, -1988.2]],
+  [[-189.4, -2012], [-189.4, -2008.3], [-188.8, -2006.9], [-187.4, -2006.2], [-186, -2006.9], [-185.4, -2008.3], [-185.4, -2010.8]],
+  [[-188.31, -1996.87], [-186.04, -1998.61]],
+  [[-186.85, -1995.14], [-184.4, -1996.81]],
+  [[-185.39, -1993.4], [-182.75, -1995.01]],
+  [[-183.92, -1991.67], [-181.1, -1993.2]],
+  [[-182.46, -1989.93], [-179.45, -1991.4]],
+]
+say = '''
+Inside the mask two halves of a dark stone viaduct at night do not fit together, and a road begins out of nothing. Finish it like this. From the left comes the sharp bridge with its railing and lamp; it runs on a little to the right and ends at a small landing. From this landing one flight of stone steps with a railing on both sides, like the finished stairway at the lower left, goes up to the right to the deck of the higher viaduct, which leads on to the right on tall round arches, with its railing and one lamp on a post in the middle. The wall under the steps is plain dark masonry with exactly vertical edges; at its foot is one round dark archway, and out of it comes the lower road: paved, with low railings and one large lantern, it runs to the right, bends down over dark arches and joins the finished paved landing at the lower right. Above the left bridge there is only pale mist in front of a dark rocky slope; nothing floats in the air. Around everything dark rock with crisp ribs. Dark grey-brown stone, dim light, a few small warm lamps.'''
+
+[b-bastei]
+at = [-82, -1487]
+px = 1152
+mask = [
+  [[-111, -1477.7], [-104, -1479.2], [-92.3, -1481.8], [-84.9, -1482.9], [-82.3, -1483.3], [-82.3, -1503], [-87, -1506.5], [-98, -1503.5], [-111, -1500]],
+  [[-62.3, -1487.3], [-60.2, -1485], [-54, -1485.7], [-52.8, -1487.4], [-52.7, -1494], [-52.7, -1508], [-65.5, -1508], [-64, -1492]],
+]
+lay = [
+  [[-111, -1477.7], [-104, -1479.2], [-92.3, -1481.8], [-84.9, -1482.9], [-82.3, -1483.3], [-82.3, -1503], [-87, -1506.5], [-91, -1503], [-97, -1497.3], [-111, -1496.5]],
+  [[-62.3, -1487.3], [-60.2, -1485], [-54, -1485.7], [-51.4, -1487.6], [-50.8, -1494], [-50.8, -1508], [-65.5, -1508], [-64, -1492]],
+]
+sketch = [
+  [[-104.4, -1479.3], [-105.6, -1501]],
+  [[-92.6, -1482], [-91.4, -1504]],
+  [[-88.9, -1482.8], [-89.8, -1505]],
+  [[-84.9, -1483.3], [-84, -1505]],
+  [[-59.5, -1485.6], [-59.6, -1489.6]],
+  [[-54.6, -1486.1], [-54.6, -1491.6]],
+  [[-60.3, -1489.3], [-54, -1491.7]],
+  [[-60.3, -1490.3], [-54, -1492.8]],
+  [[-59.8, -1490.6], [-60.5, -1507]],
+  [[-54.4, -1492.8], [-53.7, -1507]],
+  [[-55.65, -1487.6], [-55.68, -1487.29], [-55.78, -1486.99], [-55.94, -1486.73], [-56.16, -1486.51], [-56.41, -1486.34], [-56.7, -1486.24], [-57, -1486.2], [-57.3, -1486.24], [-57.59, -1486.34], [-57.84, -1486.51], [-58.06, -1486.73], [-58.22, -1486.99], [-58.32, -1487.29], [-58.35, -1487.6], [-58.32, -1487.91], [-58.22, -1488.21], [-58.06, -1488.47], [-57.84, -1488.69], [-57.59, -1488.86], [-57.3, -1488.96], [-57, -1489], [-56.7, -1488.96], [-56.41, -1488.86], [-56.16, -1488.69], [-55.94, -1488.47], [-55.78, -1488.21], [-55.68, -1487.91], [-55.65, -1487.6]],
+]
+say = '''
+Two holes in the long grey stone wall of a fortress that rises out of violet mist. In the second picture the stone piers in both of them lean sideways, all their edges tilted with their tops to the right; that was a mistake. Paint them upright: every pier symmetrical about a vertical axis, its two edges either exactly vertical or widening a little, and equally on both sides, towards the foot. Large hole at the left, directly below the finished battlement: a broad pier of large grey blocks with three narrow window slits; to its right a recessed strip of wall with some rock at its foot; then a narrower pier at the corner with its shaded right side. The masonry courses run on into the finished wall left and right, the feet vanish in mist. Small hole at the right: a slim buttress, on top a square block with a round stone-framed window, below it a level stone band, then the plain shaft of blocks going down into the mist; the battlements join it left and right.'''
+
+[b-baum]
+at = [53, -2170]
+px = 896
+mask = [
+  [[35.6, -2167], [38, -2163.4], [43, -2160], [45, -2158.4], [50, -2156.6], [53, -2155.8], [56, -2156.4], [59, -2156], [62, -2156.6], [65, -2160], [66.4, -2166], [66, -2172.8], [60, -2174.6], [55.8, -2178], [57, -2184], [57.6, -2188.4], [51, -2190.6], [45.4, -2188.6], [43.6, -2184], [46.4, -2179], [47.4, -2174.4], [42, -2171.8], [36.6, -2170.4]],
+]
+empty = [
+  [[49.4, -2157.4], [53, -2156.6], [61.8, -2157.2], [61.8, -2160.6], [49.4, -2161.4]],
+  [[55.6, -2165.2], [64.8, -2165.2], [64.8, -2172.4], [59.6, -2172], [55.6, -2168.6]],
+]
+soft = true
+wipe = [[[55.6, -2165.2], [64.8, -2165.2], [64.8, -2172.4], [59.6, -2172], [55.6, -2168.6]]]
+lay = [
+  [[33.2, -2166.6], [36, -2162.4], [41, -2158.8], [43.6, -2157], [50, -2155.6], [53, -2155], [56, -2155.8], [59, -2155.4], [62, -2156], [65.4, -2159], [68, -2166], [67.6, -2174], [61, -2176.4], [58.2, -2177.4], [58, -2181], [61, -2184], [60, -2189], [51, -2192], [44, -2190.4], [41.8, -2184.4], [44.4, -2179.4], [45, -2175.6], [41, -2173.4], [35, -2172.4]],
+]
+fade = 12
+gradual = true
+core = [
+  [[36.4, -2167], [39, -2164.4], [43, -2160.6], [43, -2158], [46, -2158], [50, -2156.8], [53.2, -2156], [56, -2157], [59, -2156.2], [62.4, -2157], [64, -2160], [64.4, -2165], [64, -2170.6], [58.6, -2173.4], [54.6, -2176], [54.6, -2180.4], [57.4, -2182.6], [58, -2185.4], [55.4, -2187], [51, -2188.4], [46.6, -2187.2], [44, -2184.2], [45.2, -2181.8], [48, -2180], [46, -2178], [45.8, -2174], [47.6, -2172.6], [43.6, -2172.6], [40.6, -2171.2], [37, -2170.4]],
+]
+say = '''
+Inside the mask stands one old dead tree on a dark rocky ridge at night. The finest twigs at its very top are sharp, everything below them is out of focus and does not meet them. Finish the tree as finely as those twigs: a strong upright trunk with cracked bark, spreading roots at its foot, and bare crooked boughs, two to the left and three to the right and up, that divide again and again and run without a gap into the sharp twigs at the top. Every branch grows out of the tree; nothing hangs in the air beside it. The bark is dark grey-brown with a pale edge of light at the left. Behind it a dim misty plain with soft low ridges, at its foot dark earth with a few stones. Dark blue-grey and brown, no leaves, no birds, no lamps, nothing red inside the mask.'''
+
+[b-berg]
+at = [-301, -1851]
+px = 1280
+mask = [
+  [[-338, -1852], [-326, -1842], [-316, -1845], [-300, -1842], [-284, -1845], [-272, -1850], [-263, -1857], [-267, -1862], [-278, -1858], [-284, -1857.2], [-290, -1857.5], [-296, -1858.5], [-303, -1860], [-312, -1859], [-318, -1861], [-326, -1861], [-335, -1859]],
+]
+empty = [
+  [[-335, -1851], [-320, -1849.5], [-300, -1850], [-292, -1850.5], [-279, -1851.5], [-279, -1855.5], [-292, -1856], [-300, -1857.5], [-318, -1858.5], [-335, -1857.5]],
+]
+soft = true
+lay = [
+  [[-341, -1852], [-332, -1838], [-318, -1831], [-300, -1828], [-284, -1830], [-268, -1840], [-261, -1857], [-267, -1862.5], [-278, -1859], [-284, -1858], [-290, -1858], [-296, -1859], [-303, -1860.5], [-312, -1859.5], [-318, -1861.5], [-326, -1861.5], [-336, -1859.5]],
+]
+fade = 14
+core = [
+  [[-334, -1853], [-325, -1847], [-312, -1849], [-300, -1849], [-293, -1845], [-291, -1840], [-286, -1841], [-277, -1851], [-268, -1857], [-272, -1858.5], [-284, -1856.6], [-296, -1857.6], [-303, -1859], [-318, -1859.5], [-334, -1857.6]],
+]
+say = '''
+Inside the mask a dark mountain breaks off along a level line: above it everything is blurred, below it the rock is sharp. Join the two halves into one mountain: the dark ridges and pale ribs of rock from above run on downwards without a jump into the sharp crests below, in the same fine crisp drawing. The pale smooth slope at the right has no straight upper edge any more; it rises softly and disappears in shadow behind the next ridge. The thin red glowing crack at the right comes up the slope from the lower right, runs on a little further to the upper left, gets thinner and ends in a fine point in the dark rock. Very dark blue-grey stone, dim light from the left, nothing glowing except that crack.'''
+
+[b-bogen]
+at = [-170, -1838]
+px = 768
+mask = [
+  [[-151, -1822], [-170, -1820.5], [-184, -1817], [-190, -1820.5], [-190, -1840], [-181, -1852], [-166, -1856], [-150.6, -1851.5], [-150.6, -1834]],
+]
+empty = [[[-157, -1822.5], [-152, -1822.5], [-152, -1851], [-157, -1851]]]
+soft = true
+lay = [
+  [[-149.9, -1822.6], [-158, -1821.4], [-170, -1819.5], [-184, -1816], [-192, -1820], [-192, -1840], [-182, -1853], [-166, -1857.5], [-150.2, -1852], [-149.8, -1834]],
+]
+band = 1.5
+say = '''
+Inside the mask a long stone viaduct leads from a gate tower at the right to a fortress at the left; near the tower it is sharp, further left it is out of focus. Finish it as crisply as at the right: a paved road with low stone railings and small posts on both sides, a few small warm lamps, rising gently to the left; under it a row of tall round arches between slender, exactly vertical piers with small capitals, all alike, their feet lost in blue-grey mist. The road, its railings, the band of stone under them and the arches run on from the tower without a jump. At the left the viaduct gets a little hazier. Dark rock at the lower right.'''
+
+[b-bruecke]
+at = [20, -1889]
+px = 768
+mask = [
+  [[16.2, -1881], [24.5, -1882.2], [28.5, -1882.6], [29, -1888], [27.5, -1899], [20, -1899], [20.3, -1889.6], [15.8, -1888.8], [14.5, -1885.5]],
+]
+empty = [[[18.6, -1882.8], [23.4, -1882.8], [23.4, -1887], [16.5, -1887], [17.5, -1885.4]]]
+soft = true
+lay = [
+  [[13.8, -1885.6], [15.6, -1880.5], [16.4, -1876], [21, -1876], [29, -1875.2], [29.4, -1882], [29.8, -1888], [28, -1899.5], [19.8, -1899.5], [20, -1889.8], [15.4, -1889]],
+]
+band = 1.5
+say = '''
+Inside the mask a square stone bridge tower stands between two halves of a bridge at night. On its flat top, finished, lies the upper bridge with its lamps, going off to the right; from the left comes the lower bridge deck and runs against its foot. At the moment nothing joins the two. Finish the tower: crisp dark grey masonry with exactly vertical edges; in its front wall, exactly where the lower deck arrives, one arched doorway with a dim warm light inside, through which the road goes up to the upper bridge; the pale paving and the low railings of the lower deck run right up to it. Beside the door one small lamp. Below the deck the tower goes on as a tall upright pier with flat corner pilasters down into mist and dark water. Right of it dark rock and the first arch.'''
+
+[b-busch]
+at = [-1708, 100]
+px = 768
+mask = [
+  [[-1716.4, 109], [-1711, 113.6], [-1703.4, 114.4], [-1700, 111.6], [-1698.8, 108], [-1698.4, 104], [-1699, 98], [-1698.4, 92], [-1700, 87], [-1706, 85.6], [-1712.4, 90], [-1716.4, 98], [-1718, 104]],
+]
+empty = [[[-1705, 113.4], [-1700.4, 113.4], [-1700.4, 87], [-1705, 87]]]
+soft = true
+lay = [
+  [[-1727, 104], [-1722, 110.6], [-1712, 115.4], [-1703.4, 116], [-1700, 111.6], [-1698.8, 108], [-1698.4, 104], [-1698, 98], [-1697.4, 92], [-1698, 84], [-1706, 80], [-1716, 82], [-1725, 90], [-1728, 98]],
+]
+fade = 18
+core = [
+  [[-1716.6, 103.4], [-1712.6, 107], [-1709.6, 111.4], [-1704.6, 111.8], [-1701.4, 110.6], [-1699.8, 107.6], [-1699.4, 104], [-1700, 98], [-1700, 90], [-1703, 89], [-1705.4, 93], [-1706.4, 99], [-1711, 100], [-1716.6, 101]],
+]
+say = '''
+Inside the mask a group of bushes in the desert is cut by a vertical line: at the right the bushes and the dunes are sharp, at the left everything is washed out. Finish it: the low yellow-green bushes from the right run on to the left as crisp leafy bushes of the same kind, get lower and end naturally on the sand beside two or three small grey-brown stones. Around and below them soft pale sand dunes, whose fine wind lines run through from the right to the left without a jump and get gently softer towards the left border.'''
+
+[b-dach]
+at = [-175, -1430]
+px = 1280
+mask = [
+  [[-213, -1437], [-207, -1416], [-190, -1399], [-185, -1396], [-160, -1396], [-141, -1406], [-137.5, -1412], [-142, -1419.5], [-150, -1423.5], [-184, -1424.8], [-183.5, -1433], [-184, -1445], [-184, -1463], [-196, -1464], [-209, -1462], [-210, -1452], [-204, -1444]],
+]
+empty = [
+  [[-190, -1424], [-184.5, -1424], [-184.5, -1463], [-190, -1463]],
+  [[-188, -1419.5], [-146, -1419.5], [-146, -1423.5], [-188, -1424.5]],
+]
+soft = true
+wipe = [[[-199, -1426], [-193.8, -1426], [-193.8, -1433], [-199, -1433]]]
+say = '''
+Inside the mask are the upper roof and the left end of a great dark Chinese gate palace on a fortress. Its right part and its lower half are sharp, the top and the left end are out of focus. Finish them: the large upper hipped roof with crisp rows of dark grey tiles, a level ridge with three dark ornaments standing upright on it, strongly upturned corners at the left and right with small figures; below its left half the small lit windows of the upper storey; the left end of the wide lower roof with its tiles and its upturned corner; under it the upright wooden columns of the left side with a warm lamp between them and the railing; and the stone battlement at the lower left. Every line of tiles, every eave, column and railing runs on into the sharp part without a jump. Behind the palace plain grey-green clouds: nothing floats in the air beside it.'''
+
+[b-damm]
+at = [-1473, -51]
+px = 768
+mask = [
+  [[-1486.3, -46.4], [-1479, -45.6], [-1466, -45.4], [-1457, -47.4], [-1456.6, -52], [-1467, -54], [-1479, -54.8], [-1486.3, -53.4]],
+]
+lay = [
+  [[-1500.2, -50.2], [-1498.6, -47.4], [-1492, -46.6], [-1484, -46], [-1474, -45.4], [-1463, -45.6], [-1458, -46.8], [-1452, -47], [-1444, -45.8], [-1438.5, -46.5], [-1437, -50], [-1437, -55], [-1437.6, -60], [-1441, -62.6], [-1446, -60.9], [-1450, -60.6], [-1455.6, -60.6], [-1457.5, -58.6], [-1462, -57.4], [-1467, -56.6], [-1474, -56.4], [-1480, -55.6], [-1487, -54.4], [-1494, -53.9], [-1500, -53.4]],
+]
+fade = 9
+core = [
+  [[-1499.8, -50.6], [-1498.2, -48], [-1492, -47.2], [-1484, -46.8], [-1474, -46.6], [-1463, -47], [-1456, -48.2], [-1450, -48.4], [-1445.5, -48.6], [-1444, -51], [-1443.4, -54], [-1441.6, -57.4], [-1440.2, -60.4], [-1442, -61.4], [-1446, -60.2], [-1450, -59.9], [-1454.6, -59.9], [-1457, -57.8], [-1462, -56.4], [-1467, -55.8], [-1474, -55.4], [-1480, -54.8], [-1487, -53.6], [-1494, -53.2], [-1499.6, -52.8]],
+]
+say = '''
+In the hole a stone causeway in sandy, slightly grassy country comes to its end. In the second picture its railing stops at one single post and no way leads on; that was a mistake. Paint its proper end: the low stone parapet and the railing from the left run on to a pair of stout stone posts with round heads, one on the near side and one on the far side of the roadway; between them the flat paving slabs come out and lie in the sand, and from there a narrow trodden footpath of pale sand with a few flat stones leads on to the right in a gentle bend, a little uphill, gets narrower and is lost behind the low rise at the right border. Around it pale sand with fine wind lines, some short yellow-green grass and small stones, as at the border.'''
+
+[b-ende]
+at = [178, -1693]
+px = 1024
+mask = [
+  [[158.8, -1674.5], [163, -1671.5], [170, -1676], [178, -1684], [190, -1691], [197, -1700], [197, -1712], [186, -1718], [172, -1716.5], [165, -1707], [161.5, -1700], [161.8, -1690], [159.2, -1686.5], [159.3, -1680]],
+]
+empty = [[[162, -1674], [168, -1674], [168, -1699], [162, -1699]]]
+soft = true
+lay = [
+  [[158.8, -1674.5], [162, -1670], [166, -1660], [174, -1659], [182, -1674], [193, -1687], [202, -1699], [201, -1713], [187, -1721], [172, -1719], [164, -1708], [161, -1700], [161.5, -1690], [159.2, -1686.5], [159.3, -1680]],
+]
+fade = 14
+core = [
+  [[160, -1675], [164, -1675.5], [168, -1683], [176, -1687], [184, -1692], [193.5, -1697], [195, -1707], [186, -1712], [172, -1711], [165.5, -1705], [162.6, -1699], [163, -1690], [160.4, -1685.6], [160.4, -1680]],
+]
+say = '''
+Inside the mask the far end of a great curved viaduct with its gate buildings is out of focus and cut off along a vertical line. Finish it as crisply as the tower at the left. At the upper left the rear wing of that tower: two dark green tiled roofs, one above the other, each ending at the right in a complete upturned corner, upright posts and small warm lights between them, standing on the end of the viaduct with its last arch. From there a low dark wall with battlements and two small lamps leads down to the right to a smaller gate house: one green tiled roof with upturned corners, warm lit windows, on an upright stone base with two arches; right of it a small turret and the end of the wall on dark rock. Everything exactly upright. Behind it dark mountain slopes in blue-grey mist.'''
+
+[b-fleck]
+at = [-1984, 59]
+px = 768
+mask = [
+  [[-1992.2, 57.6], [-1989.4, 59.6], [-1984, 59.4], [-1980.2, 57.4], [-1979.8, 55.4], [-1983, 53.8], [-1987, 54.2], [-1991.6, 55.6]],
+]
+wipe = [
+  [[-1991.6, 57.6], [-1989, 59.2], [-1984, 59], [-1980.6, 57.2], [-1980.4, 55.6], [-1983.2, 54.2], [-1987, 54.6], [-1991, 55.9]],
+]
+lay = [
+  [[-1995, 58.2], [-1990.4, 60.4], [-1984, 60.2], [-1979.6, 57.8], [-1978.4, 55], [-1983, 52.6], [-1987, 53.2], [-1992, 54.4], [-1995.2, 56]],
+]
+fade = 6
+core = [
+  [[-1993.6, 57.5], [-1990.4, 59], [-1986, 58.8], [-1981.2, 57.2], [-1980, 55.2], [-1983.4, 54], [-1987, 54.4], [-1991.4, 55.6], [-1993.4, 56.5]],
+]
+say = '''
+In the small hole is the lower, shaded side of a smooth grey-brown desert rock. In the second picture this patch is empty; earlier an orange stain lay there that belonged to nothing. Paint only the rock: the same smooth grey-brown stone as directly above it, with a few soft folds and fine cracks that run down from above to the sand, in the same soft shade. No orange, no gold, no plants, no writing.'''
+
+[b-fluegel]
+at = [-185, -1954]
+px = 1024
+mask = [
+  [[-194.8, -1923.5], [-187, -1921], [-178, -1927], [-172, -1946], [-173, -1968], [-179, -1980], [-188, -1984], [-194.8, -1982.5]],
+]
+empty = [[[-193.6, -1924], [-185, -1924], [-185, -1982.5], [-193.6, -1982.5]]]
+soft = true
+lay = [
+  [[-194.8, -1923.5], [-189, -1920.5], [-183, -1917.5], [-172, -1917.5], [-168.5, -1924], [-166, -1940], [-165, -1958], [-168, -1971], [-174.6, -1975.6], [-177, -1973.8], [-180.4, -1978.6], [-186, -1983.6], [-194.8, -1982.6]],
+]
+fade = 9
+core = [
+  [[-194, -1925], [-186.5, -1924], [-184.5, -1921.6], [-173, -1921.6], [-172.6, -1927], [-172.6, -1950], [-172, -1973], [-175, -1974.8], [-177, -1973.8], [-180.4, -1978.6], [-185, -1982], [-194, -1981.8]],
+]
+say = '''
+Inside the mask is the right-hand end of a huge dark palace of an underground city at night. At the moment its galleries break off along a vertical line in blurred rock. Finish the building: every gallery and terrace that comes from the left, one above the other, runs on a little way and ends at one common vertical corner: a tall slim corner tower with upright dark posts, with a small flat dark roof with upturned corners at the top, level railings at each floor, a few small warm lamps and one white paper lantern; behind the posts a dark end wall. The lowest terrace ends in a clear stone edge with a railing. Right of the corner stands steep dark rock with crisp fine ridges, which slopes down to the right, with thin pale mist in front of it at the bottom. Everything exactly upright and level. Very dark blue-black, little light, as in the sharp part at the left.'''
+
+[b-fluss]
+at = [-1526, -129]
+px = 768
+mask = [
+  [[-1549.5, -126.5], [-1543, -123.8], [-1530, -122.8], [-1518, -123.8], [-1509, -125.6], [-1502, -127], [-1502, -131.8], [-1512, -132.4], [-1532, -132.4], [-1541, -133.8], [-1549.5, -134.2]],
+]
+say = '''
+In the hole a paved desert road and a very narrow stream meet. In the second picture the stream turns into the paved road without any border between water and stone; that was a mistake. Paint them as two clearly different things. From the left comes the road of pale paving slabs between two low stone kerbs with small posts, exactly as wide as at the left border. A third of the way into the hole it ends at a small paved landing with a low stone parapet. Under the landing, on its right side, is a small dark stone arch. From the right border comes the stream: a thin ribbon of clear blue-grey water with small white ripples between two low narrow stone banks. It is exactly as narrow, at the same height and in the same line as at the right border, does not get any wider, and flows gently into the dark arch. No rapids. On the road only dry stone, right of the arch only water. Above and below soft sand with fine wind lines and a few small stones.'''
+
+[b-fuge]
+at = [-68, -1889]
+px = 768
+mask = [
+  [[-78.2, -1885.6], [-70.5, -1886.4], [-64, -1885.3], [-56.6, -1884.2], [-56, -1890], [-57.8, -1892.2], [-66, -1893.8], [-70.2, -1895], [-79.6, -1893.6], [-81.5, -1889.5]],
+]
+wipe = [
+  [[-78.2, -1886.2], [-70.5, -1887], [-64, -1886], [-57, -1885], [-56, -1890], [-57.8, -1891.8], [-66, -1893.2], [-70.2, -1894.4], [-79.6, -1893.2], [-81.5, -1889.5]],
+]
+lay = [
+  [[-82.5, -1894.5], [-80, -1885], [-78.6, -1879.5], [-73, -1878.2], [-68, -1880], [-56, -1878], [-55.6, -1885], [-55.8, -1890.5], [-57.4, -1893.5], [-64, -1896.6], [-69.6, -1898.6], [-69.8, -1903], [-75.2, -1903], [-75.6, -1900.3], [-82.5, -1901.8]],
+]
+band = 1.5
+say = '''
+In the hole is the wall of a dark stone bridge tower at night. Above the hole lies the finished end of the upper bridge: a platform with a small lit pavilion at the left and the railing of the bridge deck, which goes off to the right. Below the hole lie two finished lower terraces of the same tower and the lower bridge, which goes off to the lower left. Paint between them one massive upright wall of dark grey stone blocks that carries the upper platform and stands on the lower terraces: its left and right edges exactly vertical, a plain stone band under the platform; in it, at the level of the left lower terrace, one arched doorway with a dim warm light inside and a small lamp beside it, through which the way leads down from the upper bridge to the lower one. At the right the wall passes into the first dark arch of the upper bridge. A low parapet runs along the edge of the lower terrace. Left of the wall grey haze. Nothing floats, nothing is blurred.'''
+
+[b-glocke]
+at = [104, -1730]
+px = 768
+mask = [
+  [[96.6, -1722.4], [110.3, -1722.4], [111.3, -1727], [110.8, -1735.4], [106, -1735.9], [103, -1735], [98.6, -1734.8], [98, -1729.4], [95.3, -1728.9], [95.3, -1725.6]],
+]
+sketch = [
+  [[99.8, -1722.8], [99.8, -1726.4]],
+  [[104.9, -1722.8], [104.9, -1726.4]],
+  [[107.6, -1722.8], [107.6, -1726.2]],
+  [[97.2, -1726.6], [105.4, -1726.6], [108.9, -1726.3]],
+  [[97.2, -1727.9], [105.4, -1727.9], [108.9, -1727.6]],
+  [[99.6, -1727.9], [99.6, -1734.6]],
+  [[105.2, -1727.9], [105.2, -1734.6]],
+  [[108.6, -1727.6], [108.6, -1734.3]],
+  [[99.6, -1734.6], [105.2, -1734.6], [108.6, -1734.3]],
+]
+say = '''
+In the hole is the carved wooden box from which a great bronze bell hangs, between the finished small tiled roof above and the finished bell below. In the second picture the box is skewed and its small posts lean to the right; that was a mistake. Every one of its uprights leans, also the one at the far right. Paint it square and upright, on the drawn lines, like the box of the other bell tower at the lower left: four short, exactly vertical posts under the roof with a carved ornament between them; below them a level beam with knobs at its ends; below it a box with exactly vertical corner posts, bronze-coloured edges and a carved round ornament on its front and on its right side; a level lower edge with a small ring in the middle from which the bell hangs. The dark carved horizontal beam coming from the left ends in the left side of the box. Around it blue-grey mist.'''
+
+[b-glut]
+at = [-123, -2040]
+px = 768
+mask = [
+  [[-129.2, -2039.2], [-124.5, -2036], [-119.8, -2035.6], [-118, -2037.6], [-119.6, -2041], [-122.5, -2044.2], [-127.5, -2043.8], [-129.4, -2041.8]],
+]
+wipe = [
+  [[-128.4, -2039.2], [-124.5, -2036], [-119.8, -2035.6], [-118.6, -2037.6], [-119.6, -2041], [-122.5, -2044.2], [-127.5, -2043.8], [-128.6, -2041.8]],
+]
+lines = [
+  [[-130, -2040], [-127.5, -2040.7], [-125, -2041], [-122.8, -2040.4], [-121.3, -2039], [-119.8, -2038.1], [-117.5, -2037.9]],
+]
+say = '''
+In the small hole a narrow stream of glowing red lava is interrupted. It comes from the left border, between dark kerb stones, and has to join the red glowing pools at the right border that belong to the red lava sea behind. In the second picture it ends dead in the rock; that was a mistake. Paint one unbroken narrow band of glowing red lava that bends gently upwards to the right, exactly along the drawn line, and flows into the glowing red edge at the right border, as wide, as bright and as red as on both sides. Around it dark cracked rock with low stones, a faint red shine on it, soft dark haze; nothing white, no second band, no loose red pieces.'''
+
+[b-gold1]
+at = [-1722, -326]
+px = 1536
+mask = [
+  [[-1751.5, -279], [-1744, -275], [-1730, -277], [-1716, -279], [-1704, -283], [-1694, -291], [-1690, -305], [-1688, -325], [-1690, -342], [-1700, -352], [-1712, -357], [-1714, -368], [-1722, -374.5], [-1738, -374.5], [-1751, -371], [-1753, -350], [-1752, -325], [-1753, -300], [-1753, -288]],
+]
+empty = [[[-1748.5, -278], [-1740.5, -278], [-1740.5, -372], [-1748.5, -372]]]
+soft = true
+lay = [
+  [[-1752.5, -288], [-1745.4, -287.4], [-1745.2, -275], [-1738, -274], [-1722, -276], [-1704, -279], [-1690, -289], [-1682, -305], [-1674, -318], [-1671, -335], [-1676, -350], [-1684, -356], [-1684.5, -374], [-1692, -384], [-1708, -386.5], [-1717, -380], [-1724, -376.5], [-1738, -375.5], [-1751.5, -371.5], [-1753.5, -350], [-1752.5, -325], [-1753.5, -300]],
+]
+fade = 14
+core = [
+  [[-1750.5, -290], [-1743.8, -288.6], [-1743.6, -278], [-1730, -279], [-1712, -282], [-1707, -290], [-1706, -305], [-1697, -315], [-1694, -330], [-1699, -344], [-1706, -350], [-1691, -358], [-1691, -372], [-1700, -380], [-1710, -381], [-1716, -372], [-1738, -373], [-1749.5, -370], [-1751, -350], [-1750, -325], [-1751, -300]],
+]
+say = '''
+Inside the mask a grove of old golden trees; at the left the trees are sharp and bright, and along a vertical line their crowns are cut off, beyond it everything is blurred. Finish it as one grove: complete round crowns with the same small crisp golden leaves in clusters, dark gaps, branches and thick twisted trunks, in the same light; in the middle one very big old tree with a mighty trunk and wide roots; the leaves a little deeper gold to the right. At the top left the paved landing with its golden lantern does not break off any more: it runs on to the right behind the tree crowns as a level stone terrace with a low railing and joins the small stone terrace with railing and arches at the upper right, from which a paved path leads on. Between the trees dark earth and a little blue-grey haze. Not one crown is cut or half blurred.'''
+
+[b-gold2]
+at = [-1732, -389]
+px = 1024
+mask = [
+  [[-1757.4, -372.3], [-1751, -368.4], [-1744, -370], [-1738, -373.4], [-1730.5, -370], [-1725.4, -371.5], [-1724, -378.4], [-1713, -381.6], [-1706, -386.2], [-1703.4, -391], [-1708.6, -395.6], [-1717, -392.6], [-1716.6, -399], [-1723, -405], [-1734, -407.4], [-1744, -407], [-1749.8, -402], [-1750.6, -392], [-1751.4, -383], [-1754, -378], [-1757.4, -376.8]],
+]
+empty = [[[-1749, -369], [-1743, -369], [-1743, -405], [-1749, -405]]]
+soft = true
+lay = [
+  [[-1756.4, -371.4], [-1751, -368.4], [-1744, -370], [-1738, -373.4], [-1730.5, -370], [-1725.4, -371.5], [-1724, -378], [-1717.4, -378.6], [-1714.6, -375.6], [-1711, -375.4], [-1707.6, -378.2], [-1708.4, -381.4], [-1706.6, -383.2], [-1703.4, -383], [-1700.4, -386.4], [-1696, -389.4], [-1694.4, -386], [-1692.4, -385.2], [-1690.4, -386.2], [-1689.6, -390], [-1685.4, -389.8], [-1684.4, -394], [-1686.4, -398], [-1694, -401.4], [-1703, -407], [-1711, -412], [-1716, -415.6], [-1723, -420], [-1729, -425.4], [-1740, -429], [-1750, -432.4], [-1757, -431], [-1760, -427], [-1758, -421], [-1751, -417], [-1746, -413], [-1748.6, -407], [-1751, -403.4], [-1754, -401], [-1757.4, -396], [-1758.4, -388], [-1757, -381], [-1755, -378], [-1757.4, -376.8], [-1759.8, -374.6], [-1761.4, -373], [-1765.4, -372.7], [-1768.6, -371.2], [-1770, -369], [-1768.8, -367.2], [-1766, -368.5], [-1763.2, -370.5], [-1760, -371.1]],
+]
+fade = 10
+core = [
+  [[-1755.4, -372.2], [-1751, -370], [-1744, -371.4], [-1738, -374.6], [-1730.5, -371.4], [-1726.6, -372.6], [-1725, -379.2], [-1717.6, -379.8], [-1714.4, -376.8], [-1711.2, -376.6], [-1709, -378.6], [-1710, -382.4], [-1706.6, -384.6], [-1703.6, -384.4], [-1701.4, -387.4], [-1695.4, -390.8], [-1693.6, -386.8], [-1692.4, -386.4], [-1691.2, -387.2], [-1690.8, -391.2], [-1686.6, -391], [-1685.8, -394], [-1687.4, -397], [-1695, -400.4], [-1704, -406], [-1712, -411], [-1717, -414.4], [-1724, -419], [-1730, -424], [-1741, -427.4], [-1750, -429], [-1752, -425], [-1748, -420], [-1742, -416], [-1743, -409], [-1745, -404], [-1745.6, -398], [-1745.6, -390], [-1746.4, -382], [-1750, -377.4], [-1756, -375.8], [-1758.8, -374], [-1761.4, -372.3], [-1765, -371.7], [-1767.6, -370.2], [-1767, -369.2], [-1763.6, -371.1], [-1760, -371.8]],
+]
+say = '''
+Inside the mask the right half of a great old golden tree, a slope and a stone path are out of focus and break off along a vertical line at the left. Finish them. The tree: one single broad crown with the same small crisp bright golden leaves in clusters from its sharp left half right to its right end, dark gaps and branches between them, its boughs and two slim trunks standing on the ground below, a soft shadow at their foot; the leaves at the right a little deeper gold. Above it the paved path: it comes over the slope from the upper left, from between the trees, as a narrow path of flat stones between low edge stones, passes behind the crown and beside one lamp post with a golden ball, and leads down to the right over shallow stone steps to the landing there. It has a clear course along its whole length and does not begin out of nothing. One small golden sapling with a complete little crown stands beside the path at the left. Around it brown earth with a few stones.'''
+
+[b-gold3]
+at = [-1653, -283]
+px = 1152
+mask = [
+  [[-1688, -283], [-1682, -272.5], [-1670, -268.4], [-1662, -271], [-1656.4, -272], [-1655.8, -284], [-1648, -284.6], [-1640, -285.4], [-1632, -287], [-1622, -286], [-1617, -291], [-1622, -296], [-1637, -295.6], [-1649, -297], [-1650, -299.4], [-1656, -299.4], [-1657, -297], [-1669, -296.6], [-1679, -293.8], [-1689, -290]],
+]
+empty = [
+  [[-1664.4, -271], [-1657.6, -271], [-1657.6, -292], [-1664.4, -292]],
+  [[-1657.6, -287.6], [-1623, -287.6], [-1623, -292], [-1657.6, -292]],
+]
+soft = true
+lay = [
+  [[-1689, -290.4], [-1688, -283], [-1682, -272.5], [-1675, -269.6], [-1670, -268.4], [-1662, -270], [-1656.4, -272], [-1655, -278], [-1654.6, -282.4], [-1651, -281], [-1646, -279], [-1641, -279], [-1637, -282], [-1634, -285.4], [-1629, -286.6], [-1622, -286], [-1619, -287.6], [-1622, -289.6], [-1628, -290.4], [-1634, -291], [-1638, -292.6], [-1641, -295.4], [-1648, -297], [-1650, -299.6], [-1656, -299.6], [-1658, -298.4], [-1660.6, -295], [-1662.4, -292.6], [-1665.8, -292.6], [-1667.4, -294], [-1668.4, -298], [-1674, -296.2], [-1681, -293.4]],
+]
+fade = 8
+core = [
+  [[-1684, -289.6], [-1684, -284], [-1680, -276], [-1673, -271.4], [-1664, -271.6], [-1658.4, -273.4], [-1656.8, -279], [-1656, -284.6], [-1649, -284.4], [-1645, -283.6], [-1641.4, -284.2], [-1638, -286.4], [-1632, -287.4], [-1625, -287.2], [-1624, -288.6], [-1630, -289.4], [-1636, -290.4], [-1642.4, -293.8], [-1649, -295.6], [-1651, -298.6], [-1655.4, -298.6], [-1656.6, -297], [-1659.6, -293.6], [-1662, -291.4], [-1666.4, -291.4], [-1668.6, -293], [-1669.6, -296.8], [-1674, -295], [-1680, -292.2]],
+]
+say = '''
+Inside the mask a group of golden trees at the edge of the desert is out of focus, while the crowns right beside it are sharp: a crown is cut by a vertical line, and trunks and lower branches under the sharp crowns are blurred. Finish the group: complete round crowns with the same small crisp golden leaves in clusters, dark gaps and fine branches, running without any line into the sharp crowns at the right and above; under them slim dark brown trunks with roots, all standing on the same brown ground; one thin lamp post with a golden ball in the middle. Between the trunks shadowy brown earth. The same warm gold and the same light everywhere.'''
+
+[b-haeuser]
+at = [13, -1938.5]
+px = 768
+mask = [
+  [[4.7, -1934.2], [9.75, -1935.1], [9.75, -1939], [5.2, -1938.2], [4.4, -1937.4], [4.3, -1935]],
+  [[13.4, -1937.6], [20.6, -1938.1], [21.4, -1938.3], [21.4, -1944.4], [20.2, -1944.2], [18.4, -1943.7], [16.4, -1943.3], [14.4, -1942.2], [13.1, -1941.4], [13, -1938.6]],
+]
+say = '''
+Two small holes with the front walls of two low black houses on a dark terrace, both under finished flat roofs. In the second picture their posts and curtains lean to the side; that was a mistake. Paint them upright: every post exactly vertical from the roof edge down to the floor, evenly spaced. In the left hole: one opening between two slim posts, dim inside, with a narrow red curtain hanging straight down at its left and right edge and a thin golden carved border above. In the right hole: at the left a narrow red curtain hanging straight down, then a slim post, an opening with a golden carved border above and a warm glow on its floor, a post, a second darker opening with the same border, and at the right corner a slim post with tiny lamps; two shallow steps in front, dark paving. Black stone, dark red cloth, muted gold, the same small fine drawing as in the houses around.'''
+
+[b-hain]
+at = [-1431, -71]
+px = 1408
+mask = [
+  [[-1441, -63], [-1431, -57], [-1418, -62], [-1404, -70], [-1400, -90], [-1406, -108], [-1420, -114], [-1432, -112], [-1438, -107], [-1437.5, -95], [-1437, -80], [-1439, -70]],
+  [[-1463.5, -35], [-1456, -29], [-1444, -33], [-1438, -42], [-1441, -50], [-1452, -52], [-1462, -48], [-1463.5, -42]],
+]
+empty = [[[-1436, -60], [-1427, -60], [-1427, -111], [-1436, -111]], [[-1463, -32], [-1456, -32], [-1456, -48], [-1463, -48]]]
+soft = true
+say = '''
+Two places at the edge of a green forest beside a desert. In the large mask at the lower right the sunny grove from the left, with many small round light green leafy crowns, thin pale trunks and dark undergrowth, breaks off along a vertical line; beyond it the wood is only a dull green blur. Continue the same grove to the right: the same small leafy crowns in the same sunlight, complete round crowns on thin trunks, growing a little darker and hazier to the right, with light mist at the lower right. At the top the crowns stand against pale sand. In the small mask at the upper left low green bushes begin along a hard vertical line beside grey rocks: let them grow out from behind the rocks in a natural, irregular line, as crisp leafy bushes and grass that fade into the mist to the right.'''
+
+[b-hallen]
+at = [189, -1782]
+px = 1408
+mask = [
+  [[175.4, -1747.6], [174.2, -1751], [172.8, -1753], [172.6, -1757.4], [172.8, -1766], [180, -1768.6], [190, -1772], [204, -1775], [213, -1774], [217, -1767], [217.6, -1757], [210, -1751.6], [204, -1748.2], [196, -1748.2], [190, -1749.4], [184, -1746.2], [178, -1746.8]],
+  [[172, -1792.2], [171.2, -1798.6], [171, -1806], [170.8, -1812], [172, -1819], [185, -1821.4], [200, -1820.4], [212, -1814.4], [215, -1805], [213.6, -1796.6], [207, -1792.6], [199.6, -1789], [194, -1787.2], [186, -1787], [181, -1790.4], [176, -1790]],
+]
+empty = [
+  [[172.6, -1748], [176.8, -1748], [176.8, -1767], [172.6, -1767]],
+  [[170.9, -1791.6], [175.4, -1791.6], [175.4, -1813], [170.9, -1813]],
+]
+soft = true
+lay = [
+  [[175.4, -1747.6], [174.2, -1749.8], [171.8, -1751], [170.2, -1752], [170.3, -1755.4], [169.55, -1756.2], [169.5, -1766.4], [173, -1767.4], [180, -1769], [190, -1772.4], [204, -1775.6], [213, -1774.6], [217.4, -1767], [218, -1757], [210, -1751.2], [204, -1748], [196, -1748], [190, -1749.2], [184, -1746], [178, -1746.6]],
+  [[172, -1792.2], [171.2, -1798.6], [171, -1806], [170.8, -1812], [171.6, -1819.4], [175, -1822.6], [178.6, -1826.4], [183, -1826], [190, -1824.4], [193, -1825], [198, -1824.4], [202, -1820.6], [212, -1815.6], [215.6, -1805], [213.8, -1796.4], [207, -1792.4], [199.6, -1788.6], [194, -1787], [186, -1786.8], [181, -1790], [176, -1789.8]],
+]
+band = 2
+say = '''
+Two groups of buildings in dark misty mountains; in both of them the left end is sharp and everything right of a vertical line is out of focus. Finish them as crisply as the buildings at the left. Upper mask: next to the finished hall a second, lower hall with two dark green tiled roofs and upturned corners, small warm lit windows and a low balustrade, standing on the same stone terrace wall, which runs on to the right along the rock; further right, on the same terrace, a small pavilion with one tiled roof, and the terrace ends at the right on slender upright pillars and arches. Lower mask: a long fort on a high wall: from its finished left roof tip the dark green roof runs on to the right, a higher roof with two ridge ornaments in the middle, a lower wing at the right, a row of warm lit windows under the eaves, a balustrade, and below it a tall dark stone wall with upright buttresses and arches, its foot lost in shadow. Everything exactly upright and level. Blue-grey mist between them.'''
+
+[b-hang]
+at = [82, -1890]
+px = 1792
+mask = [
+  [[30, -1889], [38, -1882], [52, -1879.5], [88, -1879.5], [100, -1882], [108, -1879], [122, -1884], [134, -1892], [137, -1899], [125, -1900], [113, -1890.5], [104, -1897], [92, -1901], [78, -1899.5], [60, -1899.5], [46, -1901.5], [35, -1898]],
+]
+empty = [
+  [[34, -1884], [52, -1881], [88, -1881], [100, -1883.5], [118, -1884], [118, -1888], [100, -1887.5], [88, -1885.5], [52, -1885.5], [36, -1888.5]],
+]
+soft = true
+say = '''
+Inside the mask a range of dark mountains is cut by a blurred brown band: above and below it the rock is sharp. Finish it: the steep crisp ribs and ridges of the large mountain run on downwards without a jump, in the same dark grey stone and the same fine drawing, until they stand in light mist at the edge of a dark red sea at the left and behind the next sharp mountain at the right; the smaller mountain at the right gets the same crisp ridges, one clear crest and dark gullies. No level line, no brown haze across the slopes, only thin mist at their feet. Dim night light from the left.'''
+
+[b-kamm]
+at = [-80, -2155]
+px = 896
+mask = [
+  [[-93, -2148.6], [-86, -2150.2], [-81, -2152.2], [-76, -2150.6], [-70, -2146.6], [-66, -2142.6], [-61.6, -2146.4], [-58.6, -2151.4], [-61, -2160], [-70, -2166], [-82, -2168], [-94, -2165], [-103, -2160], [-102, -2152.6]],
+]
+empty = [
+  [[-93, -2150.2], [-85, -2151.6], [-79.4, -2155.8], [-67, -2152.6], [-62, -2150], [-60, -2154], [-70, -2158.6], [-84, -2160], [-93, -2157]],
+]
+soft = true
+lay = [
+  [[-93, -2147.6], [-86, -2149.6], [-81, -2151.6], [-76, -2150], [-70, -2146], [-66, -2141.8], [-61.4, -2145.6], [-57, -2151], [-56, -2160], [-63, -2169], [-74, -2177], [-90, -2181], [-106, -2181], [-118, -2177], [-121, -2168], [-117, -2160], [-108, -2154.6], [-101, -2150.6]],
+]
+fade = 20
+core = [
+  [[-92, -2150.6], [-88.6, -2149.8], [-84, -2151.8], [-80.4, -2153], [-76, -2151.6], [-70, -2147.6], [-66, -2143.4], [-62.6, -2147], [-60, -2151.6], [-62, -2158], [-70, -2164], [-82, -2168], [-94, -2170], [-106, -2170], [-113, -2167], [-112, -2163.4], [-106, -2159.6], [-99, -2155]],
+]
+say = '''
+Inside the mask a dark mountain ridge at night breaks off: its pale sharp crest at the right ends dead in the middle, and below and to the left of it everything is blurred. Finish it as one mountain: the pale jagged crest comes down from the peak at the right, dips into a low saddle and rises again a little to the left, where it runs into the pale ribs of rock there without a jump; from the crest steep dark slopes with crisp fine ribs and gullies fall away downwards and lose themselves in shadow and thin mist. Dark blue-grey stone, pale light only on the crest. No red glow, no buildings.'''
+
+[b-kehre]
+at = [-131, -1941]
+px = 768
+mask = [
+  [[-129, -1928.6], [-125.2, -1930.2], [-122.9, -1936.8], [-124.2, -1938.6], [-125.2, -1944.2], [-125.4, -1951.2], [-127, -1952.8], [-130.4, -1951.4], [-133.6, -1949], [-137.4, -1947.4], [-140, -1944], [-138.6, -1940], [-134.8, -1935], [-132.6, -1930.4]],
+]
+empty = [
+  [[-128, -1932.6], [-124.8, -1931], [-123.2, -1936.6], [-124.4, -1940], [-128, -1941.2]],
+  [[-128.6, -1945], [-125.5, -1945], [-125.5, -1952], [-128.6, -1952]],
+]
+soft = true
+wipe = [[[-130.4, -1929.4], [-126.4, -1929.4], [-126.4, -1932.6], [-130.4, -1932.6]]]
+lay = [
+  [[-129, -1927.6], [-125.2, -1929.8], [-124.3, -1932.7], [-122.5, -1933.4], [-122.2, -1937], [-123.4, -1939.8], [-125, -1944.2], [-125.2, -1951.2], [-126.6, -1953.4], [-130.4, -1952.8], [-134, -1950.8], [-138.4, -1949], [-141.6, -1944.6], [-140.4, -1940], [-136.6, -1934.4], [-133.6, -1929.4]],
+]
+fade = 7
+core = [
+  [[-129, -1931.2], [-126, -1931.4], [-124.9, -1933.6], [-123.2, -1934], [-123.2, -1936.8], [-124.6, -1939.2], [-126.2, -1944], [-126.2, -1951.2], [-127, -1952.4], [-130.6, -1950.8], [-134, -1948.8], [-137.6, -1946.4], [-139, -1943.6], [-138, -1940.4], [-134.4, -1936.4], [-131.6, -1933]],
+]
+say = '''
+Inside the mask a paved road at night makes a bend and is out of focus, and its railing does not meet the railing of the finished bridge at the upper right. Finish it: from the left end of the bridge the road runs on without a step, both railings continue at the same height and in the same line as the parapets of the bridge; it bends round to the lower left and then back to the lower right and comes out on the finished landing beside the large lantern, from which the stairs go down. Crisp paving, low stone railings with small posts on both sides, the inner railing one smooth curve; one large lantern with a small dark roof stands at the outer side of the bend near the bridge, one small warm lamp further down. Inside the bend dark rock and mist, outside it dark rocky ground with fine ridges. Nothing floats in the air.'''
+
+[b-klippe]
+at = [-1712, 43]
+px = 1024
+mask = [
+  [[-1737, 62], [-1722, 68], [-1706, 73], [-1696, 69], [-1691.5, 60.5], [-1689.5, 52.5], [-1692.5, 47], [-1692.5, 38], [-1694, 29], [-1697.5, 16], [-1704, 13], [-1716, 17], [-1724, 29], [-1735, 42]],
+]
+empty = [
+  [[-1716, 56], [-1708, 71], [-1699, 69], [-1695, 61], [-1693, 52], [-1696, 44], [-1697, 30], [-1700, 15], [-1706, 15], [-1710, 28], [-1716, 30]],
+]
+soft = true
+wipe = [[[-1716, 56], [-1694, 56], [-1693, 46], [-1697, 28], [-1716, 28]]]
+lay = [
+  [[-1738, 62], [-1722, 69], [-1706, 74], [-1696, 70], [-1691.5, 60.5], [-1689.5, 52.5], [-1691.3, 47], [-1691.3, 36], [-1695, 34.5], [-1696.5, 28], [-1698, 16], [-1704, 12.5], [-1716, 16.5], [-1725, 28], [-1736, 42]],
+]
+band = 2
+say = '''
+Inside the mask a high dark basalt cliff at the edge of the desert. Its right part is sharp, with upright rock columns and flat ledges; its left part is blurred, and between them everything breaks off. Finish it as one continuous cliff. At the top the pale sand of the desert ends at an irregular rock edge that runs through from the left to the right without a jump. Below it, on a ledge, runs a narrow silver stream with a row of small old swords standing along it, coming from the upper right; at its left end it falls over the edge of the ledge and drops exactly vertically, straight down the dark cliff, as one thin silver thread of water, and is lost in shadow and mist. The exactly upright rock columns and the ledges of the cliff continue to the left in the same dark grey-brown stone, down to a ledge with two or three old swords stuck in it, and below it pale mist. Crisp cracks and edges, warm light on the ledges.'''
+
+[b-lanze]
+at = [22, -1530]
+px = 768
+mask = [
+  [[16.3, -1524.3], [20.5, -1513], [27, -1511], [34.5, -1512], [34.5, -1520], [30.5, -1530], [27, -1538], [24, -1543.5], [19.6, -1542.5], [19.4, -1534], [21.6, -1529], [20.9, -1527.4]],
+]
+wipe = [
+  [[24.8, -1512], [34.5, -1512], [34.5, -1520], [30.5, -1530], [27, -1538], [24, -1543.5], [19.6, -1542.5], [19.6, -1534], [22, -1529], [24.3, -1524]],
+]
+fade = 10
+lay = [
+  [[14.5, -1526.5], [19, -1510], [27, -1503], [40, -1505], [46, -1515], [44, -1530], [36, -1541], [28, -1546], [19.6, -1543.8], [16.5, -1543.8], [9, -1542.6], [11, -1536], [10.3, -1530.5], [12, -1528]],
+]
+core = [
+  [[13, -1529], [17, -1524.6], [19.5, -1515], [24.5, -1512.5], [32, -1514], [32.5, -1519], [29.5, -1528], [25.5, -1537], [22, -1541.5], [15, -1541.5], [12.5, -1540.5], [14.5, -1532]],
+]
+say = '''
+A dark battlefield with craters in blue-grey haze. A single broken old sword sticks slantwise in the ground left of the hole; its grip reaches into the hole from the lower left. Finish it: the slender metal grip with two narrow rings runs straight on in the same direction and at the same width and ends in a small pointed pommel, sharp and complete. There is only this one sword; nothing like it stands anywhere else in the hole. The rest of the hole is empty country: dark grey ground with low rocks, the edge of a shallow crater, and behind it blue-grey haze with faint mountain ridges, which run on at the border.'''
+
+[b-lot1]
+at = [-97.5, -1469.5]
+px = 768
+shear = [
+  { poly = [[-102, -1462.3], [-90.4, -1462.3], [-90.4, -1471.9], [-102, -1471.9]], base = [[-103, -1471.1], [-90, -1471.1]], deg = [[-100, -3.4], [-95.6, -3.5], [-92.8, -2.5], [-91.2, 0]], fade = 1.3 },
+  { poly = [[-102.6, -1470.3], [-90.4, -1470.3], [-90.4, -1477.6], [-102.6, -1477.6]], top = [[-103, -1471.1], [-90, -1471.1]], deg = [[-100, 3.5], [-95.6, 3.2], [-92.8, 2.5], [-91.2, 0]], fade = 1.3 },
+]
+
+[b-lot2]
+at = [-121, -1730]
+px = 768
+shear = [
+  { poly = [[-134, -1716], [-119, -1716], [-119, -1731], [-121.6, -1735.4], [-123.4, -1737.4], [-125.2, -1738.6], [-126.7, -1737.2], [-127.3, -1735.3], [-134, -1734.8]], top = [[-135, -1720.2], [-118, -1720.2]], deg = [[-129.4, 0], [-126.7, 4.2], [-126.2, 4.4], [-124.3, 3.9], [-123.5, 2.8], [-121.8, 2.8], [-120.4, 0]], deep = 17, fade = 1.2 },
+  { poly = [[-122, -1716], [-112, -1716], [-112, -1733], [-122, -1733]], top = [[-123, -1720.2], [-111, -1720.2]], deg = [[-120.4, 0], [-118.6, 2.8], [-116.8, 2.8], [-115.6, 3.5], [-114.4, 2], [-113.2, 0]], deep = 6.4, fade = 1.4 },
+]
+
+[b-lot3]
+at = [70, -1800]
+px = 768
+shear = [
+  { poly = [[60, -1791.6], [76, -1791.6], [75.2, -1804.6], [72.4, -1808.8], [70.2, -1812.2], [67.8, -1815.8], [65.4, -1819.4], [60, -1819.4]], top = [[59, -1793.4], [77, -1793.4]], deg = [[62.4, 0], [66, 3], [68.2, 4.4], [71.3, 3.7], [72.9, 0.4], [74, 0]], fade = 0.7 },
+]
+
+[b-lot4]
+at = [-2019, -399]
+px = 768
+shear = [
+  { poly = [[-2040, -388], [-2001, -388], [-2001, -412.4], [-2006, -414.6], [-2034, -414.6], [-2040, -409]], top = [[-2041, -390.4], [-2031, -390.2], [-2020.6, -391.6], [-2010, -390.4], [-2000, -390.4]], deg = [[-2036.4, 0], [-2031, 1.2], [-2026, 0], [-2020.3, -1.6], [-2010.2, -5.5], [-2008, -4.4], [-2003, 0]], deep = 17, fade = 2.2 },
+]
+
+[b-lot5]
+at = [-148, -1752]
+px = 768
+shear = [
+  { poly = [[-163, -1745], [-137, -1745], [-137, -1749.6], [-139.8, -1750.4], [-141, -1752.6], [-146.8, -1753.9], [-147.8, -1756.4], [-150.6, -1760.4], [-153.4, -1760.4], [-157, -1762], [-163, -1762]], top = [[-164, -1746.4], [-136, -1746.8]], deg = [[-161.5, 0], [-157, 1.6], [-154.8, 2.3], [-151.6, 3.2], [-149.6, 3.2], [-146.4, 3], [-143.4, 3.7], [-141, 2.4], [-138.4, 0]], fade = 0.9 },
+]
+
+[b-lot6]
+at = [104, -1730]
+px = 768
+shear = [
+  { poly = [[97, -1727], [113, -1727], [113, -1735.6], [97, -1735.6]], top = [[96, -1727.9], [114, -1727.9]], deg = [[98.4, 0], [99.8, -1], [102, 0], [106.4, 3.4], [107, 3.6], [109, 4.8], [110.6, 2], [112, 0]], deep = 6.2, fade = 0.8 },
+]
+
+[b-lot7]
+at = [-1618, -208.5]
+px = 768
+shear = [
+  { poly = [[-1636, -220], [-1600, -220], [-1600, -188], [-1636, -188]], base = [[-1637, -216], [-1626, -216.6], [-1617, -217.4], [-1610.4, -214.8], [-1599, -214]], deg = [[-1632, 0], [-1626.5, 1.8], [-1624, 1.8], [-1616.6, 2], [-1612.2, 2.4], [-1609.4, 2], [-1604, 0]], fade = 3.5 },
+]
+
+[b-lot8]
+at = [13, -1938.5]
+px = 768
+shear = [
+  { poly = [[2.6, -1933.8], [10.4, -1933.8], [10.4, -1940], [2.6, -1940]], top = [[2, -1934.4], [11, -1935]], deg = [[3.4, 0], [4.9, 4.6], [7, 1.6], [9, 1], [10.2, 0]], fade = 0.8 },
+  { poly = [[11.6, -1937], [23, -1937], [23, -1945.6], [11.6, -1945.6]], top = [[11, -1937.6], [24, -1938.2]], deg = [[12.2, 0], [13.7, 4.8], [15.3, 2.4], [17.8, 2.5], [20.8, 3.2], [22.6, 0]], fade = 0.9 },
+]
+
+[b-lot9]
+at = [-208, -1497]
+px = 1024
+shear = [
+  { poly = [[-232, -1463], [-189, -1463], [-189, -1521], [-192, -1524.6], [-197, -1526.8], [-201, -1528.8], [-212, -1528.8], [-217, -1526.6], [-232, -1524]], top = [[-233, -1464.6], [-209.6, -1464.6], [-204.6, -1466.4], [-195.4, -1466.4], [-188, -1466.4]], deg = [[-229, 0], [-213, 3.4], [-208, 4], [-204.6, 4.3], [-200, 3.6], [-196, 3.2], [-195, 2.8], [-191.7, 0]], fade = 2.6 },
+]
+
+[b-m1]
+at = [-148, -1752]
+px = 768
+shear = [{ poly = [[-149, -1751], [-147, -1751], [-147, -1753], [-149, -1753]], top = [[-157, -1752], [-139, -1752]], deg = 0 }]
+
+[b-m10]
+at = [-1884, -133]
+px = 768
+shear = [{ deg = 0, poly = [[-1885, -132], [-1883, -132], [-1883, -134], [-1885, -134]], top = [[-1893, -133], [-1875, -133]] }]
+
+[b-m11]
+at = [-1927, 88]
+px = 1152
+shear = [{ deg = 0, poly = [[-1928, 89], [-1926, 89], [-1926, 87], [-1928, 87]], top = [[-1936, 88], [-1918, 88]] }]
+
+[b-m12]
+at = [-1618, -208.5]
+px = 768
+shear = [
+  { poly = [[-1619, -207.5], [-1617, -207.5], [-1617, -209.5], [-1619, -209.5]], top = [[-1627, -208.5], [-1609, -208.5]], deg = 0 },
+]
+
+[b-m13]
+at = [13, -1938.5]
+px = 768
+shear = [{ poly = [[12, -1937.5], [14, -1937.5], [14, -1939.5], [12, -1939.5]], top = [[4, -1938.5], [22, -1938.5]], deg = 0 }]
+
+[b-m14]
+at = [-205, -1495]
+px = 1152
+shear = [{ poly = [[-206, -1494], [-204, -1494], [-204, -1496], [-206, -1496]], top = [[-214, -1495], [-196, -1495]], deg = 0 }]
+
+[b-m2]
+at = [-143, -1838]
+px = 768
+shear = [{ poly = [[-144, -1837], [-142, -1837], [-142, -1839], [-144, -1839]], top = [[-152, -1838], [-134, -1838]], deg = 0 }]
+
+[b-m3]
+at = [-2031, -385]
+px = 1152
+shear = [{ deg = 0, poly = [[-2032, -384], [-2030, -384], [-2030, -386], [-2032, -386]], top = [[-2040, -385], [-2022, -385]] }]
+
+[b-m4]
+at = [-2020, -398]
+px = 768
+shear = [{ poly = [[-2021, -397], [-2019, -397], [-2019, -399], [-2021, -399]], top = [[-2029, -398], [-2011, -398]], deg = 0 }]
+
+[b-m5]
+at = [-1806, -363]
+px = 768
+shear = [{ deg = 0, poly = [[-1807, -362], [-1805, -362], [-1805, -364], [-1807, -364]], top = [[-1815, -363], [-1797, -363]] }]
+
+[b-m6]
+at = [-1792, -155]
+px = 768
+shear = [{ deg = 0, poly = [[-1793, -154], [-1791, -154], [-1791, -156], [-1793, -156]], top = [[-1801, -155], [-1783, -155]] }]
+
+[b-m7]
+at = [-82, -1487]
+px = 1152
+shear = [{ deg = 0, poly = [[-83, -1486], [-81, -1486], [-81, -1488], [-83, -1488]], top = [[-91, -1487], [-73, -1487]] }]
+
+[b-m8]
+at = [-251, -1921]
+px = 768
+shear = [{ deg = 0, poly = [[-252, -1920], [-250, -1920], [-250, -1922], [-252, -1922]], top = [[-260, -1921], [-242, -1921]] }]
+
+[b-m9]
+at = [104, -1730]
+px = 768
+shear = [{ poly = [[103, -1729], [105, -1729], [105, -1731], [103, -1731]], top = [[95, -1730], [113, -1730]], deg = 0 }]
+
+[b-mast]
+at = [-251, -1933]
+px = 768
+mask = [
+  [[-255, -1923.4], [-255, -1933.6], [-256, -1934.3], [-256, -1938.1], [-255.2, -1938.8], [-254.5, -1939.4], [-252.9, -1939.9], [-251.5, -1940.1], [-250.2, -1940.1], [-249.3, -1940.3], [-249, -1941], [-248.8, -1942.4], [-247.4, -1942.2], [-247.4, -1941], [-247.9, -1939.7], [-248.1, -1938.4], [-247.4, -1936.8], [-247.4, -1923.4]],
+]
+lay = [
+  [[-256.6, -1908.6], [-247.7, -1908.6], [-247.6, -1920], [-247.6, -1935.5], [-246.7, -1936.8], [-246.2, -1938.6], [-246.4, -1940.4], [-246, -1941.9], [-246.3, -1942.7], [-247.6, -1943.3], [-249, -1943.3], [-249.3, -1942.4], [-249.2, -1940.8], [-250.2, -1940.3], [-251.6, -1940.2], [-252.9, -1940], [-254.5, -1939.4], [-255.2, -1938.8], [-256, -1938.1], [-256, -1934.3], [-255, -1933.6], [-255.1, -1923.4], [-255.4, -1921], [-255.5, -1917], [-256, -1912]],
+]
+band = 0.5
+sketch = [
+  [[-254.05, -1939.4], [-254.05, -1926.6]],
+  [[-253.2, -1939.4], [-253.2, -1926.6]],
+  [[-254.05, -1926.6], [-253.62, -1925.2], [-253.2, -1926.6]],
+  [[-252.9, -1924.4], [-251, -1930.6], [-249.4, -1936.4], [-248.05, -1942.3]],
+  [[-256.2, -1934.6], [-251.6, -1934.9], [-247.5, -1935.3]],
+  [[-256.2, -1936.4], [-251.6, -1936.7], [-247.5, -1937]],
+]
+say = '''
+In the hole is the foot of a huge square black pillar in a dark blue underground city, with things in front of it. In the second picture some of them are cut off there: that was a mistake. Paint everything complete, on the drawn lines. The pillar itself goes straight down, both edges vertical, with a pale narrow side at the left; on its front hangs the lower end of a dark violet banner with faint pale signs, which ends in a point. In front of the left edge of the pillar stands one slim round dark mast, exactly vertical: it comes up from below, in front of the pavilion roof, runs on without a break and at the same width past the terrace and ends in a small point; a thin red ribbon is tied around its upper end. The terrace with its low dark railing comes from the left, runs on level in front of the foot of the pillar and behind the mast to the right and disappears behind the small roof there; below it a plain dark wall down to the pavilion roof. One dark red rope comes down slanting from the upper left across the pillar and runs without a break to the tip of the roof at the lower right. Very dark blue-black, muted red.'''
+
+[b-nebel]
+at = [-184, -1893]
+px = 1024
+mask = [
+  [[-198, -1865], [-188, -1861], [-176, -1865], [-168, -1880], [-168, -1900], [-172, -1912], [-178, -1920], [-189, -1924], [-193.5, -1918], [-195, -1906], [-196, -1898], [-199, -1890], [-200, -1878]],
+]
+empty = [[[-194, -1864], [-184.5, -1864], [-184.5, -1921], [-194, -1921]]]
+soft = true
+lay = [
+  [[-199, -1863], [-188, -1857], [-172, -1860], [-160, -1876], [-159, -1900], [-164, -1914], [-176, -1922], [-189, -1925], [-194, -1918], [-195.5, -1906], [-197, -1898], [-200, -1890], [-201, -1878]],
+]
+fade = 16
+core = [
+  [[-195, -1868], [-187, -1864], [-182, -1870], [-179, -1885], [-179, -1902], [-183, -1912], [-188, -1919], [-192, -1916], [-193.5, -1906], [-194.5, -1898], [-197, -1889]],
+]
+say = '''
+Inside the mask a dark mountain landscape breaks off along a vertical line: at the left sharp dark ridges and a pale bank of mist, at the right only a blurred brown-black slope. Join them. The dark ridges from the left run on to the right and down, with crisp fine lines, and end in natural rocky points; the pale mist between them drifts on to the right, gets thinner and thinner and dissolves softly over the dark slope, with no upright edge anywhere. The slope at the right becomes the same kind of rock, a little darker and hazier. At the bottom right a low dark rock crest. Dark blue-grey night light.'''
+
+[b-ost]
+at = [-1447, 95.5]
+px = 1664
+mask = [
+  [[-1466, 76], [-1462, 82], [-1455, 86], [-1446, 87], [-1434, 88], [-1430, 76], [-1431, 62], [-1436, 50], [-1446, 42], [-1458, 41], [-1462, 46], [-1464, 56], [-1464.5, 66]],
+  [[-1462, 143], [-1455, 147.5], [-1446, 150], [-1437, 149], [-1430, 143], [-1433, 132], [-1442, 121], [-1454, 117], [-1461, 121], [-1459.5, 132]],
+]
+empty = [[[-1461, 84], [-1450, 84], [-1450, 45], [-1461, 45]], [[-1456, 148], [-1446, 148], [-1446, 119], [-1456, 119]]]
+soft = true
+say = '''
+Two places in a rocky valley with old swords. Lower mask: from the left come two flat rock terraces with upright dark basalt walls, a wide upper one with some short grass and a small lower one with small swords; both break off along a vertical line, and to the right the ground is a blur at another height. Join them: the terraces run on to the right with crisp rock edges, in natural steps, into the rock ledges there, on which a few broken stone columns of a ruin stand upright; the grassy slope with bushes above it comes down to them. Dark upright rock faces below the edges, light on the edges, mist at the foot. Upper mask: a high grey-brown rock wall with upright cracks comes from the left and breaks off; a second blurred wall begins in front of it. Make it one continuous rock wall whose top edge runs on to the right without a jump, with mist at its foot and dark forest behind it.'''
+
+[b-pagode]
+at = [-1884, -133]
+px = 896
+mask = [
+  [[-1902.6, -147.5], [-1902, -153.6], [-1898.6, -156.7], [-1869.4, -156.7], [-1866, -153.6], [-1865.2, -147.5], [-1869, -138], [-1873, -129], [-1878, -122], [-1881.3, -110.3], [-1889, -110.3], [-1890, -122], [-1895, -128.5], [-1898.2, -138]],
+]
+sketch = [
+  [[-1897, -156.2], [-1871, -156.2]],
+  [[-1897, -155], [-1871, -155]],
+  [[-1871.2, -156.2], [-1871.2, -152.4]],
+  [[-1896.8, -156.2], [-1896.8, -152.4]],
+  [[-1884, -152.2], [-1874.28, -152], [-1869.42, -151.4], [-1867.8, -150.29999999999998]],
+  [[-1884, -152.2], [-1893.72, -152], [-1898.58, -151.4], [-1900.2, -150.29999999999998]],
+  [[-1884, -146.4], [-1875.78, -146.20000000000002], [-1871.67, -145.60000000000002], [-1870.3, -144.5]],
+  [[-1884, -146.4], [-1892.22, -146.20000000000002], [-1896.33, -145.60000000000002], [-1897.7, -144.5]],
+  [[-1884, -141.4], [-1877.04, -141.20000000000002], [-1873.56, -140.60000000000002], [-1872.4, -139.5]],
+  [[-1884, -141.4], [-1890.96, -141.20000000000002], [-1894.44, -140.60000000000002], [-1895.6, -139.5]],
+  [[-1884, -136.5], [-1878.66, -136.3], [-1875.99, -135.70000000000002], [-1875.1, -134.6]],
+  [[-1884, -136.5], [-1889.34, -136.3], [-1892.01, -135.70000000000002], [-1892.9, -134.6]],
+  [[-1884, -132.7], [-1879.74, -132.5], [-1877.61, -131.9], [-1876.9, -130.79999999999998]],
+  [[-1884, -132.7], [-1888.26, -132.5], [-1890.39, -131.9], [-1891.1, -130.79999999999998]],
+  [[-1884, -129.2], [-1880.82, -129], [-1879.23, -128.4], [-1878.7, -127.3]],
+  [[-1884, -129.2], [-1887.18, -129], [-1888.77, -128.4], [-1889.3, -127.3]],
+  [[-1873.7, -149], [-1873.7, -146.4]],
+  [[-1894.3, -149], [-1894.3, -146.4]],
+  [[-1875.8, -143.4], [-1875.8, -141.2]],
+  [[-1892.2, -143.4], [-1892.2, -141.2]],
+  [[-1877.8, -138.4], [-1877.8, -136.3]],
+  [[-1890.2, -138.4], [-1890.2, -136.3]],
+  [[-1879.6, -133.4], [-1879.6, -132.4]],
+  [[-1888.4, -133.4], [-1888.4, -132.4]],
+  [[-1880.8, -129.8], [-1880.8, -129]],
+  [[-1887.2, -129.8], [-1887.2, -129]],
+  [[-1882, -125], [-1882.4, -122], [-1883.1, -119], [-1883.4, -116], [-1884, -112.8]],
+  [[-1886, -125], [-1885.6, -122], [-1884.9, -119], [-1884.6, -116], [-1884, -112.8]],
+]
+say = '''
+In the hole stands the upper part of a large golden pagoda; the broad golden roof directly below the hole is finished and right. In the second picture the upper storeys bend to the left, each one a little further than the one below; that was a mistake. Paint them exactly upright, all centred on one vertical axis, the middle of the finished roof below. Directly on the finished roof stands a storey with a low railing and a row of small arched windows; above it come exactly six golden tiled roofs with gently upturned corners, one on each of the six drawn eave lines, each smaller than the one below, and between them low storeys with small arched windows; no other roof, none directly on the finished roof. On top a slender golden spire of stacked rings ending in a point. Left and right halves have the same width at every storey. Behind the pagoda a dark rocky mountainside with a little mist, at the left the edge of a golden tree. Same warm gold, same light from the left, same fineness as the finished roof below.'''
+
+[b-pavillon]
+at = [-1618, -208.5]
+px = 768
+mask = [
+  [[-1619.9, -196.6], [-1616.6, -196.6], [-1616.1, -202.4], [-1613.4, -203], [-1609.6, -204.7], [-1609.1, -206.6], [-1610.9, -208.6], [-1611, -212], [-1609.7, -214], [-1609.7, -216.3], [-1616.3, -219.4], [-1619, -219.3], [-1623, -219.3], [-1626.3, -218.7], [-1626.3, -216.2], [-1624.5, -215.4], [-1624.5, -211], [-1627, -209.4], [-1627.2, -207.6], [-1623.4, -203.2], [-1620.4, -202.4]],
+]
+lay = [
+  [[-1622, -196], [-1616.2, -196], [-1615.8, -202], [-1613.4, -202.8], [-1609.4, -204.4], [-1608.6, -206.6], [-1610.4, -208.8], [-1610.6, -212], [-1609.4, -214], [-1609.5, -216.5], [-1616.2, -219.8], [-1619, -219.7], [-1623, -219.7], [-1627, -219], [-1627, -216], [-1625.2, -215.2], [-1625, -211.4], [-1628.2, -209.8], [-1628.6, -207], [-1625, -203.2], [-1622.4, -201.6]],
+]
+band = 0.7
+fade = 4
+sketch = [
+  [[-1618.1, -197.6], [-1618.1, -204.2]],
+  [[-1621.7, -204.1], [-1620.2, -205], [-1617.4, -205.4], [-1614.5, -204.2]],
+  [[-1626.1, -208.4], [-1624.4, -209.6], [-1620.5, -210.1], [-1616.7, -209.9]],
+  [[-1616.7, -209.9], [-1613.4, -208.2], [-1610.4, -205.9]],
+  [[-1616.7, -209.9], [-1617.2, -206.8], [-1617.4, -205.4]],
+  [[-1623.2, -210.2], [-1623.2, -216.7]],
+  [[-1620.9, -210.5], [-1620.9, -216.9]],
+  [[-1618.8, -210.5], [-1618.8, -217]],
+  [[-1616.7, -210.2], [-1616.7, -217.2]],
+  [[-1614.4, -209.2], [-1614.4, -216]],
+  [[-1612.3, -208], [-1612.3, -214.8]],
+  [[-1625.4, -216.7], [-1616.5, -217.3], [-1610.5, -214.7]],
+  [[-1625.4, -218], [-1616.5, -218.6], [-1610.5, -215.9]],
+]
+say = '''
+In the hole stands a small golden pavilion on a pale stone terrace, in front of a dark starry night sky. In the second picture it leans a little to the left, and its golden top does not stand over its middle; that was a mistake. Paint it exactly upright on the drawn lines. It is seen across a corner, with a broader front at the left and a narrower side at the right. From top to bottom: a slender golden finial of stacked balls ending in a point, exactly over the middle of the roof; a small upper roof tier with golden ridges and upturned corners; a wide dark blue-grey tiled roof with golden ridges and upturned golden corners; six slim golden columns, all exactly vertical, with small arches between them, and a low golden balustrade; inside, something golden glows warmly; a low pale stone base with three small steps in the middle of the front. Behind the pavilion the low stone railing of the terrace runs on from the left to the right border; at the upper right a thin veil of golden sand falls down behind the roof. The stars, the terrace floor and the light are the same as around the hole.'''
+
+[b-pfad]
+at = [-199.5, -2046.5]
+px = 1024
+mask = [
+  [[-200.4, -2023.8], [-197.6, -2020.6], [-193.5, -2019.4], [-189.4, -2022.4], [-185.6, -2028], [-182, -2035], [-179.6, -2043], [-180.4, -2052], [-180.6, -2060], [-176.4, -2064.6], [-174.6, -2067.6], [-180, -2070.4], [-190, -2073], [-200, -2073.4], [-208, -2071.4], [-212.5, -2068], [-219.6, -2064], [-221.2, -2059.6], [-220.6, -2052.6], [-214.5, -2051.6], [-208, -2052.4], [-204.4, -2050], [-203.4, -2044], [-202, -2036], [-201, -2028]],
+]
+empty = [
+  [[-198.6, -2022], [-194.6, -2022], [-193.6, -2036], [-194, -2051], [-200.2, -2052], [-200.4, -2042], [-198.6, -2034]],
+  [[-220.2, -2053], [-214.4, -2053.6], [-214.4, -2062], [-220.6, -2060.6]],
+]
+soft = true
+lay = [
+  [[-200.4, -2023.8], [-197.6, -2020.6], [-193.5, -2019.4], [-187, -2022.6], [-180, -2027.6], [-173.6, -2035], [-168.4, -2043], [-165.6, -2050], [-166.6, -2058], [-171, -2064], [-174.6, -2067.6], [-177, -2070], [-184, -2072.8], [-188.6, -2075.2], [-196, -2076.8], [-204, -2075.6], [-212, -2073.2], [-216, -2070.6], [-219.8, -2066], [-221.2, -2059.6], [-220.6, -2052.6], [-214.5, -2051.6], [-208, -2052.4], [-204.4, -2050], [-203.4, -2044], [-202, -2036], [-201, -2028]],
+]
+fade = 12
+gradual = true
+core = [
+  [[-199.4, -2024.6], [-196.4, -2021.8], [-193, -2023], [-188.6, -2027.4], [-184, -2030.6], [-181.6, -2036], [-179.4, -2043], [-177, -2050], [-176.6, -2056], [-178.4, -2060.6], [-176.4, -2064.6], [-176.8, -2067], [-182, -2070.6], [-186.6, -2073.6], [-192, -2074.4], [-200, -2073.4], [-207, -2071], [-212, -2068.6], [-218.4, -2064], [-220, -2059.6], [-219.6, -2053.6], [-214.5, -2052.8], [-207.6, -2053.6], [-203.2, -2050.6], [-202.2, -2044], [-200.8, -2036], [-199.8, -2028]],
+]
+say = '''
+Inside the mask, in a dark mountain land at night, a mountain, an old tree and the end of a road are out of focus and break off along a vertical line; at the left everything is sharp. Finish them. The mountain: the sharp pale ribs of rock from the left run on up to their crests and meet in one dark pointed peak at the top; from the peak and from the crests the right flank falls away steeply to the right, dark, with crisp fine ribs and gullies, and is lost in pale mist. The road: the paved road with a low stone railing on both sides comes from the left; both railings run on without a gap and without a step to its end, a small paved landing with one large lantern with a warm light and a small dark roof; there the paving ends. Beside it stands one old dead tree: an upright gnarled trunk, a few bare crooked branches, roots spread over the ground. All the ground under and around the tree and below the road is natural: bare, smooth, trodden dark earth and rock with a few small loose stones and dry leaves. There are no paving stones, no cobbles, no tiles and no walls on it. Under the road dark rock with crisp ribs. Behind the tree pale mist. Dark blue-grey, one warm light, nothing red.'''
+
+[b-pfeiler]
+at = [-251, -1921]
+px = 896
+mask = [
+  [[-260, -1901.5], [-244, -1903], [-243.5, -1912], [-241, -1925], [-240, -1937.5], [-241.5, -1940.2], [-245.5, -1939.8], [-247.8, -1943.2], [-251, -1941.2], [-256.3, -1938.3], [-257.2, -1935], [-256.6, -1930], [-257.6, -1924], [-258, -1918], [-259.8, -1912]],
+]
+lay = [
+  [[-261.5, -1902.5], [-256, -1901.3], [-244, -1903], [-243.5, -1912], [-241, -1925], [-240, -1937.5], [-241.5, -1940.2], [-245.5, -1939.8], [-247.8, -1943.2], [-251, -1941.2], [-256.3, -1938.3], [-257.2, -1935], [-256.8, -1930], [-258, -1924], [-259, -1920.5], [-263.5, -1918], [-263, -1909]],
+]
+sketch = [
+  [[-255.7, -1903], [-255.2, -1941]],
+  [[-247.3, -1903], [-247.8, -1941]],
+  [[-253.3, -1911], [-251.5, -1909.5], [-249.7, -1911], [-249.7, -1922], [-251.5, -1925], [-253.3, -1922], [-253.3, -1911]],
+]
+say = '''
+In the hole stands a huge black stone tower-pillar in a dark blue underground city, reaching from behind the palace roofs up into the black rock of the cave ceiling. In the second picture it leans steeply to the left; that was a mistake. Paint it exactly vertical: a tall square black shaft, both edges vertical, the same width from the rock ceiling at the top down to where it stands behind the small roofs below, like the other black tower that stands upright at the left. On its front hangs a long dark violet banner with faint pale signs, straight down on the axis, with a few thin red ribbons tied around the shaft. From its top several thin dark red ropes hang down in light curves to the right and to the left, to the roofs below. Left of it the finished right end of the great palace with its roofs and lantern-lit columns; right of it blue mist, distant towers and hanging black stalactites. The colours are very dark blue-black, with muted red.'''
+
+[b-pfeiler2]
+at = [-138, -1738]
+px = 1024
+mask = [
+  [[-159.5, -1746.9], [-150, -1746.7], [-138, -1746.9], [-137.2, -1749.4], [-140, -1750.3], [-141, -1752.2], [-146.8, -1753.8], [-147.6, -1756], [-150.6, -1760.6], [-158, -1761.2], [-160.6, -1756], [-160.6, -1750]],
+  [[-127.4, -1720.8], [-123.6, -1720.4], [-113.4, -1720.7], [-113.5, -1728.4], [-116.3, -1729.6], [-117.1, -1726.8], [-118.9, -1726.8], [-119.6, -1730.2], [-121.2, -1733.8], [-123.4, -1736.2], [-126.4, -1737.4], [-127.4, -1733]],
+]
+sketch = [
+  [[-156.6, -1746.6], [-156.6, -1760]],
+  [[-155.5, -1746.6], [-155.5, -1760]],
+  [[-150.3, -1746.6], [-150.3, -1759.4]],
+  [[-149.2, -1746.6], [-149.2, -1759]],
+  [[-143.9, -1746.6], [-143.9, -1753.4]],
+  [[-142.9, -1746.6], [-142.9, -1752.8]],
+  [[-155.5, -1752.9], [-155.5, -1749.9], [-154.98, -1748.34], [-153.99, -1747.56], [-152.9, -1747.3], [-151.81, -1747.56], [-150.82, -1748.34], [-150.3, -1749.9], [-150.3, -1752.9]],
+  [[-149.2, -1752.9], [-149.2, -1749.9], [-148.67, -1748.34], [-147.66, -1747.56], [-146.55, -1747.3], [-145.44, -1747.56], [-144.43, -1748.34], [-143.9, -1749.9], [-143.9, -1752.9]],
+  [[-126.5, -1720.4], [-126.5, -1736.6]],
+  [[-123.9, -1720.4], [-123.9, -1735.6]],
+  [[-116.7, -1720.4], [-116.7, -1727.2]],
+  [[-115, -1720.4], [-115, -1729]],
+  [[-123.3, -1728.2], [-123.3, -1725.2], [-122.65, -1723.04], [-121.41, -1721.96], [-120.05, -1721.6], [-118.68, -1721.96], [-117.45, -1723.04], [-116.8, -1725.2], [-116.8, -1728.2]],
+]
+say = '''
+Two holes under two stone viaducts in misty mountains. In the second picture the piers in both of them lean a little, with their tops to the right; that was a mistake. Paint every pier exactly vertical, on the drawn lines, both edges parallel, and between the piers the same tall round arches as before. In the hole at the lower left: slender grey piers with small capitals and round arches under the finished deck, through the openings pale mist and dim rock, the feet of the piers lost in mist. In the hole at the upper right: at its left one broad square pier of large grey stones below the finished pier head, then a tall round arch with mist behind it, then a slimmer pier; their feet stand behind the finished rocks. Dark grey stone, blue-grey mist, the same light and fineness as the finished stonework above the holes.'''
+
+[b-pfeiler3]
+at = [-122, -1731]
+px = 768
+mask = [
+  [[-127.6, -1720.9], [-122.9, -1720.5], [-122.7, -1723], [-122.6, -1735], [-124.2, -1736.4], [-126, -1738], [-127.9, -1738.2], [-128.2, -1732], [-127.8, -1726]],
+]
+wipe = [
+  [[-127.2, -1721.4], [-123, -1721], [-122.9, -1735], [-124.4, -1736], [-126, -1737.4], [-127.4, -1737.6], [-127.6, -1732]],
+]
+sketch = [
+  [[-126.15, -1720.6], [-126.15, -1737.4]],
+  [[-124.35, -1720.4], [-124.35, -1737]],
+  [[-123.4, -1720.4], [-123.4, -1736.2]],
+]
+say = '''
+In the narrow hole stands one tall square stone pier below its finished head, in misty mountains; in the second picture it has been taken out, because it leaned. Paint it exactly vertical, on the drawn lines, straight below the finished pier head, exactly as wide as the head and with parallel edges from top to bottom. It is very plain: its front, at the left, is built of large weathered grey stone blocks with fine, hardly visible joints and a few cracks, smooth, without any carving, scrolls, bands or ornaments; its narrow side at the right is dark. The finished arch of the bridge springs from its right side. Further down it gets paler and its foot disappears in blue-grey mist behind the finished rock at the lower right. Left of it dim rock and mist. The same dull blue-grey stone, the same soft dim light and the same low contrast as the finished pier at the right of the arch.'''
+
+[b-pfosten]
+at = [-193, -1580]
+px = 896
+mask = [
+  [[-206, -1562], [-190, -1560.3], [-186.6, -1562.5], [-186, -1570], [-186.3, -1575], [-182, -1580.5], [-181, -1584], [-180.8, -1592], [-186, -1597], [-198, -1600.5], [-207, -1590], [-208, -1575]],
+]
+empty = [
+  [[-191, -1562], [-187, -1562.5], [-186.5, -1575], [-182.5, -1581], [-181.3, -1592], [-186, -1592], [-187, -1582], [-191, -1576]],
+]
+soft = true
+lay = [
+  [[-207, -1562], [-196, -1560], [-190, -1559.8], [-184.5, -1560.4], [-179.6, -1565.5], [-179.6, -1571.5], [-182, -1573.5], [-184, -1577], [-181.4, -1580.5], [-180.8, -1584], [-180.6, -1592], [-186, -1598], [-198, -1601.5], [-209, -1590], [-210, -1574]],
+]
+fade = 9
+core = [
+  [[-201, -1563], [-190, -1561], [-184.8, -1561.8], [-180.8, -1566], [-180.6, -1571], [-183, -1573], [-185, -1577.5], [-182.3, -1581.5], [-182, -1591], [-188, -1594], [-199, -1592], [-200, -1584], [-190, -1579], [-200, -1572]],
+]
+say = '''
+Inside the mask two things at the left of a finished stone stairway are out of focus and break off. At the top: a paved stone road on a dark viaduct comes from the left and runs into the sharp stairs at the right; give it crisp paving, a low stone railing with posts along its lower edge and dark arches underneath. At the lower right: left of the sharp lamp pillar a low ruined stone parapet with a few broken posts and one small warm lamp stands on a dark rocky ridge; it joins the pillar without a gap and runs along the ridge to the left, where it crumbles into bare rock. Between road and ridge a dark hollow with misty rock and a little dark red water. Dark grey-green stone, dim light, mist below the ridge.'''
+
+[b-posten]
+at = [-97.5, -1469.5]
+px = 768
+mask = [
+  [[-98.7, -1463.7], [-95.25, -1463.7], [-95.25, -1476.3], [-99.7, -1476.2], [-99.9, -1475], [-99.9, -1469.4], [-98.9, -1468.6]],
+]
+wipe = [
+  [[-98.7, -1463.7], [-95.25, -1463.7], [-95.25, -1476.3], [-99.7, -1476.2], [-99.9, -1475], [-99.9, -1469.4], [-98.9, -1468.6]],
+]
+sketch = [
+  [[-97.95, -1463.8], [-97.95, -1470.8]],
+  [[-97.4, -1463.8], [-97.4, -1470.8]],
+  [[-96.2, -1465.4], [-96.2, -1476.4]],
+  [[-95.65, -1465.4], [-95.65, -1476.4]],
+  [[-99.4, -1471.2], [-99.4, -1476.2]],
+  [[-98.9, -1471.2], [-98.9, -1476.2]],
+  [[-99.8, -1470.6], [-95.3, -1470.9]],
+  [[-99.8, -1471.1], [-95.3, -1471.4]],
+  [[-98.4, -1466], [-95.3, -1466.2]],
+]
+say = '''
+In the small hole is the left corner of an old two-storey wooden watch pavilion on a grey fortress wall, between its finished tiled roof above and the finished stone battlement below. In the second picture the hole is empty too, because the posts in it leaned, and that was a mistake. Paint them exactly on the drawn lines, every post exactly vertical, none of them slanting, as thin and as straight as the two finished posts at the right of the hole. Upper storey: two slim round wooden posts from the eave down to the floor beam, with a thin level beam between them near the top; between them a dark wooden wall, left of them open misty sky. Then the level floor beam with a small knob at its left end. Lower storey: two slim posts from the floor beam down to the battlement, the left one a little further out; between them dark open interior with a small pale round shield standing at the bottom and a few thin wooden staves. Weathered brown and grey wood with a cold light on the edges, dim, exactly as fine as the finished parts around it.'''
+
+[b-rand]
+at = [-1427, -172]
+px = 1024
+mask = [
+  [[-1441, -152], [-1432, -141], [-1421, -142], [-1412, -156], [-1410, -178], [-1416, -194], [-1428, -203], [-1440, -201.5], [-1441, -190], [-1440.5, -180], [-1440.5, -170]],
+]
+empty = [
+  [[-1435, -143], [-1426, -143], [-1424, -160], [-1415, -167], [-1414, -184], [-1423, -193], [-1431, -199], [-1436, -197], [-1433, -186], [-1429, -176], [-1434, -165], [-1435, -155]],
+]
+soft = true
+say = '''
+Inside the mask is the right-hand end of a huge pit in the desert. Its depth is a dark blue night sky full of small stars. At the moment its rim is there twice, once sharp and once blurred further out, and a sand crest is cut off. Finish it with one single rim: the sandy edge comes from the upper left, bends round in one smooth curve at the right end of the pit and runs back to the lower left into the bright crest of the dune below the pit. Over this rim golden sand pours in thin veils down into the dark starry depth. Inside the rim there is only dark blue sky with stars and falling sand, outside it only dunes. At the top the bright sharp sand crest coming from the left runs on to the right and falls away gently, with the same fine wind lines; right of the rim smooth dunes with fine wind lines, losing themselves in light haze.'''
+
+[b-ringe]
+at = [-1927, 88]
+px = 1280
+mask = [
+  [[-1960, 64.2], [-1954, 63.2], [-1946, 62.6], [-1909, 62.6], [-1900, 63.2], [-1894, 64.2], [-1893.5, 70], [-1898, 79], [-1903.5, 87], [-1909, 95], [-1916, 102], [-1920, 109], [-1923.5, 116.5], [-1935, 116.5], [-1939, 109], [-1943, 102], [-1948, 95], [-1952, 87], [-1957, 79], [-1961, 70]],
+]
+band = 1
+sketch = [
+  [[-1897.4, 67.2], [-1898.14, 68.11], [-1900.31, 68.98], [-1903.81, 69.76], [-1908.47, 70.41], [-1914.04, 70.89], [-1920.26, 71.2], [-1926.8, 71.3], [-1933.34, 71.2], [-1939.56, 70.89], [-1945.13, 70.41], [-1949.79, 69.76], [-1953.29, 68.98], [-1955.46, 68.11], [-1956.2, 67.2], [-1955.46, 66.29], [-1953.29, 65.42], [-1949.79, 64.64], [-1945.13, 63.99], [-1939.56, 63.51], [-1933.34, 63.2], [-1926.8, 63.1], [-1920.26, 63.2], [-1914.04, 63.51], [-1908.47, 63.99], [-1903.81, 64.64], [-1900.31, 65.42], [-1898.14, 66.29], [-1897.4, 67.2]],
+  [[-1899.6, 67.35], [-1900.28, 68.1], [-1902.29, 68.8], [-1905.53, 69.44], [-1909.84, 69.97], [-1915, 70.37], [-1920.75, 70.62], [-1926.8, 70.7], [-1932.85, 70.62], [-1938.6, 70.37], [-1943.76, 69.97], [-1948.07, 69.44], [-1951.31, 68.8], [-1953.32, 68.1], [-1954, 67.35], [-1953.32, 66.6], [-1951.31, 65.9], [-1948.07, 65.26], [-1943.76, 64.73], [-1938.6, 64.33], [-1932.85, 64.08], [-1926.8, 64], [-1920.75, 64.08], [-1915, 64.33], [-1909.84, 64.73], [-1905.53, 65.26], [-1902.29, 65.9], [-1900.28, 66.6], [-1899.6, 67.35]],
+  [[-1902.6, 76.1], [-1903.21, 76.92], [-1905, 77.71], [-1907.88, 78.41], [-1911.71, 78.99], [-1916.3, 79.43], [-1921.41, 79.71], [-1926.8, 79.8], [-1932.19, 79.71], [-1937.3, 79.43], [-1941.89, 78.99], [-1945.72, 78.41], [-1948.6, 77.71], [-1950.39, 76.92], [-1951, 76.1], [-1950.39, 75.28], [-1948.6, 74.49], [-1945.72, 73.79], [-1941.89, 73.21], [-1937.3, 72.77], [-1932.19, 72.49], [-1926.8, 72.4], [-1921.41, 72.49], [-1916.3, 72.77], [-1911.71, 73.21], [-1907.88, 73.79], [-1905, 74.49], [-1903.21, 75.28], [-1902.6, 76.1]],
+  [[-1904.6, 76.25], [-1905.16, 76.91], [-1906.8, 77.53], [-1909.44, 78.09], [-1912.96, 78.56], [-1917.17, 78.91], [-1921.86, 79.13], [-1926.8, 79.2], [-1931.74, 79.13], [-1936.43, 78.91], [-1940.64, 78.56], [-1944.16, 78.09], [-1946.8, 77.53], [-1948.44, 76.91], [-1949, 76.25], [-1948.44, 75.59], [-1946.8, 74.97], [-1944.16, 74.41], [-1940.64, 73.94], [-1936.43, 73.59], [-1931.74, 73.37], [-1926.8, 73.3], [-1921.86, 73.37], [-1917.17, 73.59], [-1912.96, 73.94], [-1909.44, 74.41], [-1906.8, 74.97], [-1905.16, 75.59], [-1904.6, 76.25]],
+  [[-1907.7, 84.4], [-1908.18, 85.09], [-1909.59, 85.75], [-1911.87, 86.33], [-1914.89, 86.82], [-1918.51, 87.19], [-1922.55, 87.42], [-1926.8, 87.5], [-1931.05, 87.42], [-1935.09, 87.19], [-1938.71, 86.82], [-1941.73, 86.33], [-1944.01, 85.75], [-1945.42, 85.09], [-1945.9, 84.4], [-1945.42, 83.71], [-1944.01, 83.05], [-1941.73, 82.47], [-1938.71, 81.98], [-1935.09, 81.61], [-1931.05, 81.38], [-1926.8, 81.3], [-1922.55, 81.38], [-1918.51, 81.61], [-1914.89, 81.98], [-1911.87, 82.47], [-1909.59, 83.05], [-1908.18, 83.71], [-1907.7, 84.4]],
+  [[-1909.5, 84.55], [-1909.93, 85.07], [-1911.21, 85.57], [-1913.27, 86.02], [-1916.01, 86.39], [-1919.29, 86.67], [-1922.95, 86.84], [-1926.8, 86.9], [-1930.65, 86.84], [-1934.31, 86.67], [-1937.59, 86.39], [-1940.33, 86.02], [-1942.39, 85.57], [-1943.67, 85.07], [-1944.1, 84.55], [-1943.67, 84.03], [-1942.39, 83.53], [-1940.33, 83.08], [-1937.59, 82.71], [-1934.31, 82.43], [-1930.65, 82.26], [-1926.8, 82.2], [-1922.95, 82.26], [-1919.29, 82.43], [-1916.01, 82.71], [-1913.27, 83.08], [-1911.21, 83.53], [-1909.93, 84.03], [-1909.5, 84.55]],
+  [[-1911.8, 91.8], [-1912.18, 92.4], [-1913.29, 92.97], [-1915.07, 93.48], [-1917.45, 93.91], [-1920.29, 94.23], [-1923.46, 94.43], [-1926.8, 94.5], [-1930.14, 94.43], [-1933.31, 94.23], [-1936.15, 93.91], [-1938.53, 93.48], [-1940.31, 92.97], [-1941.42, 92.4], [-1941.8, 91.8], [-1941.42, 91.2], [-1940.31, 90.63], [-1938.53, 90.12], [-1936.15, 89.69], [-1933.31, 89.37], [-1930.14, 89.17], [-1926.8, 89.1], [-1923.46, 89.17], [-1920.29, 89.37], [-1917.45, 89.69], [-1915.07, 90.12], [-1913.29, 90.63], [-1912.18, 91.2], [-1911.8, 91.8]],
+  [[-1913.3, 91.95], [-1913.64, 92.38], [-1914.64, 92.8], [-1916.25, 93.17], [-1918.38, 93.47], [-1920.94, 93.71], [-1923.8, 93.85], [-1926.8, 93.9], [-1929.8, 93.85], [-1932.66, 93.71], [-1935.22, 93.47], [-1937.35, 93.17], [-1938.96, 92.8], [-1939.96, 92.38], [-1940.3, 91.95], [-1939.96, 91.52], [-1938.96, 91.1], [-1937.35, 90.73], [-1935.22, 90.43], [-1932.66, 90.19], [-1929.8, 90.05], [-1926.8, 90], [-1923.8, 90.05], [-1920.94, 90.19], [-1918.38, 90.43], [-1916.25, 90.73], [-1914.64, 91.1], [-1913.64, 91.52], [-1913.3, 91.95]],
+  [[-1916.3, 98.6], [-1916.56, 99.05], [-1917.34, 99.47], [-1918.59, 99.85], [-1920.25, 100.16], [-1922.24, 100.4], [-1924.46, 100.55], [-1926.8, 100.6], [-1929.14, 100.55], [-1931.36, 100.4], [-1933.35, 100.16], [-1935.01, 99.85], [-1936.26, 99.47], [-1937.04, 99.05], [-1937.3, 98.6], [-1937.04, 98.15], [-1936.26, 97.73], [-1935.01, 97.35], [-1933.35, 97.04], [-1931.36, 96.8], [-1929.14, 96.65], [-1926.8, 96.6], [-1924.46, 96.65], [-1922.24, 96.8], [-1920.25, 97.04], [-1918.59, 97.35], [-1917.34, 97.73], [-1916.56, 98.15], [-1916.3, 98.6]],
+  [[-1917.5, 98.75], [-1917.73, 99.03], [-1918.42, 99.29], [-1919.53, 99.53], [-1921, 99.73], [-1922.76, 99.88], [-1924.73, 99.97], [-1926.8, 100], [-1928.87, 99.97], [-1930.84, 99.88], [-1932.6, 99.73], [-1934.07, 99.53], [-1935.18, 99.29], [-1935.87, 99.03], [-1936.1, 98.75], [-1935.87, 98.47], [-1935.18, 98.21], [-1934.07, 97.97], [-1932.6, 97.77], [-1930.84, 97.62], [-1928.87, 97.53], [-1926.8, 97.5], [-1924.73, 97.53], [-1922.76, 97.62], [-1921, 97.77], [-1919.53, 97.97], [-1918.42, 98.21], [-1917.73, 98.47], [-1917.5, 98.75]],
+  [[-1920.7, 103.8], [-1920.85, 104.1], [-1921.3, 104.39], [-1922.03, 104.64], [-1923, 104.86], [-1924.15, 105.02], [-1925.44, 105.12], [-1926.8, 105.15], [-1928.16, 105.12], [-1929.45, 105.02], [-1930.6, 104.86], [-1931.57, 104.64], [-1932.3, 104.39], [-1932.75, 104.1], [-1932.9, 103.8], [-1932.75, 103.5], [-1932.3, 103.21], [-1931.57, 102.96], [-1930.6, 102.74], [-1929.45, 102.58], [-1928.16, 102.48], [-1926.8, 102.45], [-1925.44, 102.48], [-1924.15, 102.58], [-1923, 102.74], [-1922.03, 102.96], [-1921.3, 103.21], [-1920.85, 103.5], [-1920.7, 103.8]],
+  [[-1921.5, 103.95], [-1921.63, 104.08], [-1922.02, 104.21], [-1922.66, 104.32], [-1923.5, 104.42], [-1924.5, 104.49], [-1925.62, 104.53], [-1926.8, 104.55], [-1927.98, 104.53], [-1929.1, 104.49], [-1930.1, 104.42], [-1930.94, 104.32], [-1931.58, 104.21], [-1931.97, 104.08], [-1932.1, 103.95], [-1931.97, 103.82], [-1931.58, 103.69], [-1930.94, 103.58], [-1930.1, 103.48], [-1929.1, 103.41], [-1927.98, 103.37], [-1926.8, 103.35], [-1925.62, 103.37], [-1924.5, 103.41], [-1923.5, 103.48], [-1922.66, 103.58], [-1922.02, 103.69], [-1921.63, 103.82], [-1921.5, 103.95]],
+  [[-1922.6, 107.9], [-1922.71, 108.11], [-1923.02, 108.31], [-1923.52, 108.49], [-1924.18, 108.64], [-1924.98, 108.76], [-1925.87, 108.83], [-1926.8, 108.85], [-1927.73, 108.83], [-1928.62, 108.76], [-1929.42, 108.64], [-1930.08, 108.49], [-1930.58, 108.31], [-1930.89, 108.11], [-1931, 107.9], [-1930.89, 107.69], [-1930.58, 107.49], [-1930.08, 107.31], [-1929.42, 107.16], [-1928.62, 107.04], [-1927.73, 106.97], [-1926.8, 106.95], [-1925.87, 106.97], [-1924.98, 107.04], [-1924.18, 107.16], [-1923.52, 107.31], [-1923.02, 107.49], [-1922.71, 107.69], [-1922.6, 107.9]],
+  [[-1923.3, 108.05], [-1923.39, 108.09], [-1923.65, 108.14], [-1924.06, 108.17], [-1924.62, 108.21], [-1925.28, 108.23], [-1926.02, 108.24], [-1926.8, 108.25], [-1927.58, 108.24], [-1928.32, 108.23], [-1928.98, 108.21], [-1929.54, 108.17], [-1929.95, 108.14], [-1930.21, 108.09], [-1930.3, 108.05], [-1930.21, 108.01], [-1929.95, 107.96], [-1929.54, 107.93], [-1928.98, 107.89], [-1928.32, 107.87], [-1927.58, 107.86], [-1926.8, 107.85], [-1926.02, 107.86], [-1925.28, 107.87], [-1924.62, 107.89], [-1924.06, 107.93], [-1923.65, 107.96], [-1923.39, 108.01], [-1923.3, 108.05]],
+  [[-1926.8, 63.900000000000006], [-1919.12, 64.10000000000001], [-1914, 65.60000000000001]],
+  [[-1926.8, 63.900000000000006], [-1934.48, 64.10000000000001], [-1939.6, 65.60000000000001]],
+  [[-1926.8, 74.3], [-1921.94, 74.5], [-1918.7, 76]],
+  [[-1926.8, 74.3], [-1931.66, 74.5], [-1934.9, 76]],
+  [[-1926.8, 83.5], [-1923.08, 83.7], [-1920.6, 85.2]],
+  [[-1926.8, 83.5], [-1930.52, 83.7], [-1933, 85.2]],
+  [[-1926.8, 90], [-1924.28, 90.2], [-1922.6, 91.7]],
+  [[-1926.8, 90], [-1929.32, 90.2], [-1931, 91.7]],
+  [[-1926.8, 96.4], [-1924.76, 96.60000000000001], [-1923.4, 98.10000000000001]],
+  [[-1926.8, 96.4], [-1928.84, 96.60000000000001], [-1930.2, 98.10000000000001]],
+  [[-1917.3, 62.7], [-1917.68, 63.5]],
+  [[-1936.3, 62.7], [-1935.92, 63.5]],
+  [[-1920.3, 68.5], [-1920.56, 74]],
+  [[-1933.3, 68.5], [-1933.04, 74]],
+  [[-1922, 78], [-1922.19, 83]],
+  [[-1931.6, 78], [-1931.41, 83]],
+  [[-1923.2, 87], [-1923.34, 90]],
+  [[-1930.4, 87], [-1930.26, 90]],
+  [[-1924, 93.5], [-1924.11, 96.6]],
+  [[-1929.6, 93.5], [-1929.49, 96.6]],
+  [[-1924.9, 99.5], [-1924.98, 102.5]],
+  [[-1928.7, 99.5], [-1928.62, 102.5]],
+  [[-1925.3, 103], [-1925.7, 107], [-1926.1, 110], [-1926.8, 113.5]],
+  [[-1928.3, 103], [-1927.9, 107], [-1927.5, 110], [-1926.8, 113.5]],
+]
+say = '''
+In the hole stands the upper part of a slender golden pagoda with golden rings floating around it; its two lowest storeys and the two lowest rings below the hole are finished and right. In the second picture the upper part leans to the left; that was a mistake. Paint it exactly upright: tower, roofs, rings and spire all centred on one vertical axis, the middle of the finished storeys below. There are exactly seven rings in the hole, one on each of the seven drawn ellipses, not one more: flat, level, thin engraved golden hoops, each smaller than the one below, with the drawn distances between them. The front of each ring passes in front of the tower, its back behind it. Inside them the slender golden pagoda rises storey by storey with small tiled roofs with upturned corners, narrowing evenly to a short golden spire that ends at the drawn point, just above the smallest ring. Behind it the hazy sand-coloured dunes run on plainly at the same brightness as around the hole, with a few tiny golden sparks: no glow, no halo, no bright haze around the tower. Same warm gold, same light and line width as the finished rings below.'''
+
+[b-rippe]
+at = [24, -1547]
+px = 768
+mask = [
+  [[16, -1541.2], [22, -1540.6], [29, -1541.6], [34, -1545], [34, -1549.6], [31, -1551.8], [25, -1553.8], [20, -1554.2], [17.4, -1551.6], [15.4, -1547]],
+]
+empty = [[[19.4, -1541.4], [24.6, -1541.4], [24.6, -1553.6], [19.4, -1553.6]]]
+soft = true
+lay = [
+  [[15.4, -1541.6], [22, -1540.2], [30, -1539.6], [37, -1540.4], [40, -1542.4], [36.4, -1545.4], [35, -1547], [34.4, -1548.6], [33.6, -1550.6], [31, -1552.8], [25, -1555], [19.6, -1555], [17, -1551.8], [15, -1547]],
+]
+fade = 12
+core = [
+  [[17, -1542.6], [23, -1542.4], [28, -1543.6], [31.6, -1545.6], [33.6, -1547.2], [33.7, -1548.6], [32.6, -1550], [29, -1551.2], [24, -1552.4], [20.4, -1552.6], [18.4, -1551], [16.4, -1547]],
+]
+say = '''
+Inside the mask, on a dark battlefield with craters, two things are cut off along a vertical line: at the left they are sharp, at the right there is only blur. Finish them. First the shallow oval hollow with its raised rim of pale curved ribs: the ribs come from the left over the top, bend round at the right end and run back underneath, so that the hollow is closed and forms one complete oval; inside it dark grey earth with fine cracks. Second, below it, the rim of the large round crater: it runs on to the right in one even curve, with small stones on its edge, its dark wall falling into blue-grey mist. Beside them dark grey ground with low stones and fine ridges, which loses itself in haze towards the right.'''
+
+[b-riss]
+at = [-112, -1896]
+px = 768
+mask = [
+  [[-134.5, -1901], [-128, -1898.2], [-121, -1898.6], [-119, -1902], [-120.5, -1908.6], [-130, -1909], [-134.8, -1907]],
+  [[-108.8, -1887.2], [-103, -1884], [-96.5, -1882.3], [-90.5, -1882.8], [-90.5, -1887.5], [-97, -1891.3], [-105, -1895], [-109, -1892.2]],
+]
+wipe = [
+  [[-133.5, -1901], [-128, -1898.2], [-122.3, -1898.8], [-121.6, -1902.4], [-120.5, -1908.6], [-130, -1909], [-133.8, -1907]],
+  [[-107, -1887.2], [-103, -1884], [-96.9, -1884], [-91, -1883.8], [-90.5, -1887.5], [-97, -1891.3], [-105, -1895], [-107, -1892.2]],
+]
+lay = [
+  [[-137, -1901], [-128, -1896.5], [-120.5, -1897.6], [-118, -1902], [-119, -1910], [-130, -1911], [-137, -1908]],
+  [[-109.5, -1887], [-103, -1882.5], [-97, -1880.8], [-90, -1881.6], [-87.5, -1886], [-95, -1893], [-105, -1897.5], [-109.6, -1893]],
+]
+fade = 10
+core = [
+  [[-134, -1903.6], [-128, -1901], [-122.6, -1900.2], [-120.6, -1900.4], [-122.4, -1903], [-122, -1906.6], [-128, -1906.6], [-134, -1905.4]],
+  [[-107.8, -1889.4], [-103, -1886.6], [-96.6, -1883.6], [-92.6, -1883.2], [-91.5, -1886], [-96, -1889.6], [-104, -1893.4], [-105.6, -1891.6], [-107.8, -1890.8]],
+]
+lines = [
+  [[-134.8, -1904.4], [-131.5, -1904.3], [-128, -1903.5], [-124.6, -1903], [-122.4, -1901.9], [-121.1, -1900.3]],
+  [[-109, -1890.6], [-106.4, -1889.8], [-103.2, -1888.3], [-99.4, -1886.6], [-96.2, -1885], [-93.6, -1883]],
+]
+say = '''
+Two small holes in a dark plain of rock at night, across which one thin crack of glowing red lava runs. In both holes the crack is interrupted. Paint it as one single unbroken red glowing line: in the hole at the lower left it runs from the left border, in a slight curve, into the sharp red line at the right border; in the hole at the upper right it runs from the sharp red line at the left border up to the red line at the right border. It is as thin, as bright and as red as outside the holes, slightly irregular, with a faint red shine on the rock beside it. There is only this one crack, no second branch and no loose red pieces. Around it plain dark brown-grey rock with fine uneven ridges and a little haze, the same as at the border.'''
+
+[b-ruine]
+at = [-1709, -8]
+px = 1024
+mask = [
+  [[-1728, -2], [-1720, 6], [-1710, 16.5], [-1703.5, 15.5], [-1697.5, 9], [-1695, -1], [-1696.5, -14], [-1692, -20], [-1687.8, -21.5], [-1687.8, -27.6], [-1694, -31], [-1706, -33], [-1722, -29], [-1732, -18], [-1731, -8]],
+]
+empty = [[[-1703.6, 9], [-1698, 9], [-1698, -31], [-1703.6, -31]]]
+soft = true
+lay = [
+  [[-1740, -6], [-1733, 0], [-1722, 8], [-1712, 18], [-1704.8, 17], [-1704.8, 20.5], [-1696.8, 20.8], [-1696.3, 9], [-1694.5, -1], [-1696.5, -14], [-1692, -20], [-1687.4, -21.3], [-1687.4, -27.8], [-1694, -32], [-1706, -36], [-1722, -33], [-1738, -20]],
+]
+fade = 10
+core = [
+  [[-1733.5, -9], [-1722, -3], [-1714, 3], [-1709, 15], [-1704.4, 15.5], [-1704, 19], [-1697.6, 19.5], [-1697.2, 8], [-1696, -1], [-1698, -14], [-1693, -21], [-1689, -22.5], [-1689, -26.8], [-1697, -28.5], [-1708, -28], [-1722, -20], [-1733, -14.5]],
+]
+say = '''
+Inside the mask, at the left border of a desert valley full of old swords, everything is out of focus and breaks off along a vertical line. Finish it. Top: a huge old sword leans in the dark rubble ridge, its round pommel and long wrapped grip rising into pale mist; right of it the mist drifts on over the valley, with a few slim old swords standing in it. Middle: a round hillock with yellow-green bushes; at its right end stands a small ruined pavilion of pale stone: two upright columns on a low base, which carry the rest of a tiled roof with two complete upturned corner tips at the right, a broken arch beside it; it is complete, with a clear right edge against the mist. Below it a low wall of square stone blocks comes from the foot of the ruin and runs on to the right into the sharp low wall, at the same height, half buried in sand. Bottom: smooth sand dunes with fine wind lines running through.'''
+
+[b-schiff]
+at = [-47, -2037]
+px = 2048
+mask = [
+  [[-99, -2012], [-96, -2006.5], [-92, -1999.5], [-83, -1999.5], [-76, -2004], [-70, -2001], [-58, -1999], [-54.5, -1992], [-46, -1992], [-42, -1999], [-31, -2001], [-24, -2004], [-17, -1999.5], [-7, -1999.5], [-3, -2006], [-1, -2012], [-1.5, -2022], [-6, -2030.5], [-22, -2033.5], [-31.5, -2036.5], [-34, -2050], [-37, -2065], [-29, -2068], [-24.5, -2073], [-26, -2078], [-33, -2080], [-46, -2078.8], [-57, -2076.8], [-59.5, -2072], [-58, -2067], [-56, -2063], [-56, -2050], [-61, -2037], [-75, -2033], [-92, -2030.5], [-97.5, -2022]],
+]
+lay = [
+  [[-99.5, -2012], [-97, -2006], [-92, -1999], [-83, -1999], [-76, -2003.5], [-70, -2001], [-58, -1999], [-55, -1992], [-52.5, -1989], [-47, -1989], [-44.5, -1992], [-42, -1999], [-31, -2001], [-24, -2003.5], [-17, -1998.5], [-6, -1998], [-1, -2003], [2.5, -2008], [2.5, -2014], [0, -2023], [-5, -2031], [-22, -2033.5], [-31.5, -2036.5], [-34, -2050], [-37, -2065], [-29, -2068], [-24.5, -2073], [-26, -2078], [-33, -2080], [-46, -2078.8], [-57, -2076.8], [-59.5, -2072], [-58, -2067], [-56, -2063], [-56, -2050], [-61, -2037], [-75, -2033], [-92, -2030.5], [-97.5, -2022]],
+]
+sketch = [
+  [[-49.7, -1994], [-49.7, -2075]],
+  [[-49.7, -2002.7], [-38.7, -2002.7]],
+  [[-49.7, -2002.7], [-60.7, -2002.7]],
+  [[-49.7, -2007], [-37.7, -2007], [-32.7, -2005.4]],
+  [[-49.7, -2007], [-61.7, -2007], [-66.7, -2005.4]],
+  [[-49.7, -2010.6], [-30.7, -2010.6], [-25.3, -2008.8]],
+  [[-49.7, -2010.6], [-68.7, -2010.6], [-74.1, -2008.8]],
+  [[-49.7, -2013], [-14.2, -2013], [-6.7, -2017]],
+  [[-49.7, -2013], [-85.2, -2013], [-92.7, -2017]],
+  [[-49.7, -2018.3], [-15.7, -2018.3], [-7.7, -2022]],
+  [[-49.7, -2018.3], [-83.7, -2018.3], [-91.7, -2022]],
+  [[-15.7, -2018.5], [-19.7, -2024], [-34.7, -2029.5], [-49.7, -2034.5]],
+  [[-83.7, -2018.5], [-79.7, -2024], [-64.7, -2029.5], [-49.7, -2034.5]],
+  [[-47.2, -2039], [-42.7, -2036], [-34.2, -2029.5]],
+  [[-52.2, -2039], [-56.7, -2036], [-65.2, -2029.5]],
+  [[-47.5, -2044.6], [-47.56, -2044.11], [-47.72, -2043.65], [-47.98, -2043.23], [-48.33, -2042.88], [-48.75, -2042.62], [-49.21, -2042.46], [-49.7, -2042.4], [-50.19, -2042.46], [-50.65, -2042.62], [-51.07, -2042.88], [-51.42, -2043.23], [-51.68, -2043.65], [-51.84, -2044.11], [-51.9, -2044.6], [-51.84, -2045.09], [-51.68, -2045.55], [-51.42, -2045.97], [-51.07, -2046.32], [-50.65, -2046.58], [-50.19, -2046.74], [-49.7, -2046.8], [-49.21, -2046.74], [-48.75, -2046.58], [-48.33, -2046.32], [-47.98, -2045.97], [-47.72, -2045.55], [-47.56, -2045.09], [-47.5, -2044.6]],
+  [[-50.400000000000006, -2047], [-50.400000000000006, -2074]],
+  [[-49, -2047], [-49, -2074]],
+  [[-47.1, -2074.8], [-47.17, -2074.58], [-47.36, -2074.37], [-47.67, -2074.18], [-48.08, -2074.02], [-48.57, -2073.9], [-49.12, -2073.83], [-49.7, -2073.8], [-50.28, -2073.83], [-50.83, -2073.9], [-51.32, -2074.02], [-51.73, -2074.18], [-52.04, -2074.37], [-52.23, -2074.58], [-52.3, -2074.8], [-52.23, -2075.02], [-52.04, -2075.23], [-51.73, -2075.42], [-51.32, -2075.58], [-50.83, -2075.7], [-50.28, -2075.77], [-49.7, -2075.8], [-49.12, -2075.77], [-48.57, -2075.7], [-48.08, -2075.58], [-47.67, -2075.42], [-47.36, -2075.23], [-47.17, -2075.02], [-47.1, -2074.8]],
+  [[-44.2, -2074.8], [-44.34, -2074.38], [-44.74, -2073.98], [-45.4, -2073.62], [-46.27, -2073.31], [-47.31, -2073.09], [-48.48, -2072.95], [-49.7, -2072.9], [-50.92, -2072.95], [-52.09, -2073.09], [-53.13, -2073.31], [-54, -2073.62], [-54.66, -2073.98], [-55.06, -2074.38], [-55.2, -2074.8], [-55.06, -2075.22], [-54.66, -2075.62], [-54, -2075.98], [-53.13, -2076.29], [-52.09, -2076.51], [-50.92, -2076.65], [-49.7, -2076.7], [-48.48, -2076.65], [-47.31, -2076.51], [-46.27, -2076.29], [-45.4, -2075.98], [-44.74, -2075.62], [-44.34, -2075.22], [-44.2, -2074.8]],
+  [[-40.7, -2074.8], [-40.93, -2074.13], [-41.59, -2073.5], [-42.66, -2072.93], [-44.09, -2072.45], [-45.8, -2072.1], [-47.7, -2071.88], [-49.7, -2071.8], [-51.7, -2071.88], [-53.6, -2072.1], [-55.31, -2072.45], [-56.74, -2072.93], [-57.81, -2073.5], [-58.47, -2074.13], [-58.7, -2074.8], [-58.47, -2075.47], [-57.81, -2076.1], [-56.74, -2076.67], [-55.31, -2077.15], [-53.6, -2077.5], [-51.7, -2077.72], [-49.7, -2077.8], [-47.7, -2077.72], [-45.8, -2077.5], [-44.09, -2077.15], [-42.66, -2076.67], [-41.59, -2076.1], [-40.93, -2075.47], [-40.7, -2074.8]],
+]
+say = '''
+In the hole a huge black and bronze palace ship hangs in a stormy red sky, held by long black iron chains. In the second picture its deck slopes down to the right, and the parts of its middle do not lie below each other; that was a mistake. Paint it exactly level and symmetrical about one vertical axis. From top to bottom, all centred on that axis: an openwork bronze spire with a ring, three low dark tiled roofs one above the other with small bronze ornaments, a round bronze medallion with a glowing lamp in the middle of the long deck; the deck is one straight level band of carved dark metal with railings, at each end a large bronze bird figure looking outwards and a smaller one below it; under the deck a dark red glowing framework of beams, coming to a point in the middle; below it a golden eagle with spread wings, holding a glowing golden ring; from the ring a thin beam of golden light falls exactly vertically down to the middle of glowing ripples on the round pool. Iron chains hang from the hull: each finished chain at the lower border runs straight on upwards to the hull. Behind the beam: red haze, thin distant chains, and the dark back wall of the round basin with glowing slits.'''
+
+[b-schrein]
+at = [-1806, -363]
+px = 768
+mask = [
+  [[-1824, -368], [-1819.5, -366], [-1819, -357], [-1812, -353.5], [-1807, -350.3], [-1802, -350.3], [-1798, -354.5], [-1791.8, -357.3], [-1790.8, -363], [-1791.2, -369], [-1795, -371], [-1800, -373], [-1803.5, -376], [-1812, -375], [-1820, -373], [-1824.5, -371]],
+]
+say = '''
+In the hole stands a small open stone shrine in front of a dark cliff. In the second picture its four columns lean to the right and its roof edge and floor slope down to the right; that was a mistake. Paint it exactly upright and symmetrical: four exactly vertical stone columns with small capitals and bases, a wide arch between the two middle ones and a narrow arch on each side, the roof edge and the floor exactly level. On top a low golden pyramid roof with four small corner ornaments and a golden gourd finial exactly over the middle. In the middle opening sits a golden Buddha on a stone pedestal in a soft golden glow, exactly on the axis. The shrine stands on a level stone platform; below it plain masonry and dark rock. Around it dark rock, the same as at the border; at the lower right the first golden leaves of the trees in front.'''
+
+[b-sporn]
+at = [-1747, -240]
+px = 896
+mask = [
+  [[-1757, -207], [-1744, -205.5], [-1741, -210], [-1741.8, -217], [-1741, -224], [-1743, -228], [-1743, -236], [-1741.5, -250], [-1741.5, -262], [-1744, -274], [-1755.5, -273], [-1756.5, -255], [-1756, -228]],
+]
+empty = [[[-1748.5, -207], [-1743.6, -207], [-1743.6, -273], [-1748.5, -273]]]
+soft = true
+lay = [
+  [[-1757, -207], [-1744, -204.5], [-1737, -205.5], [-1733.5, -211.5], [-1728.5, -214.5], [-1728.3, -225.6], [-1733, -228.6], [-1740, -230], [-1742.5, -236], [-1741, -250], [-1741, -262], [-1743.5, -274], [-1755.5, -273], [-1756.5, -255], [-1756, -228]],
+]
+band = 2
+say = '''
+Inside the mask a narrow strip runs from top to bottom between two finished parts of the picture, where everything breaks off. From top to bottom: a golden-leaved tree at the edge of a rocky spur, its crown complete with small crisp round leaves, ending in a natural outline in front of mist and sand; beside it the left side of a small dark glass bell pavilion: a slim dark post like the one at its right, and the left end of its round pale stone base on the rock; the rocky spur whose steep dark face runs on from the left to the right; below it the crowns of golden trees from both sides, which meet as crisp golden foliage with dark gaps and a few branches; at the bottom a dark slope with mist. The leaves at the left are bright yellow, those at the right a deeper gold; let the colour change gently.'''
+
+[b-stufen]
+at = [-175, -1758]
+px = 1152
+mask = [
+  [[-184, -1742], [-176, -1733], [-168, -1727], [-160.5, -1728.5], [-157.5, -1735], [-158.8, -1742], [-160, -1745.5], [-160.5, -1752], [-161.5, -1762], [-161.5, -1772], [-161, -1783], [-168, -1789], [-182, -1789], [-190, -1776], [-194, -1764], [-186, -1754]],
+]
+empty = [
+  [[-169, -1729], [-165, -1729], [-165, -1744], [-169, -1744]],
+  [[-166.5, -1744], [-162, -1744], [-162, -1784], [-166.5, -1784]],
+]
+soft = true
+lay = [
+  [[-184, -1742], [-176, -1733], [-168, -1726.4], [-160.5, -1728], [-157, -1735], [-158.6, -1742], [-160, -1745.5], [-160.4, -1752], [-161, -1762], [-158.4, -1763.6], [-158.4, -1784], [-166, -1790], [-182, -1791], [-192, -1777], [-196, -1764], [-187, -1754]],
+]
+band = 2
+say = '''
+Inside the mask a stepped gate pagoda stands at the left end of a viaduct in a dark misty mountain land; its right edge is sharp, the rest is out of focus. Finish it as crisply as the buildings at the right: three dark green tiled roofs one above the other, each with upturned corners at the left and right, narrow storeys with small warm lit windows between them, everything exactly upright and level; below them a tall square stone base with corner pilasters and one arched opening in the middle, out of which a pale blue-green waterfall drops straight down. The viaduct starts from its right side with railing, lamps and arches. In front a paved road with a low railing and small lamps comes from the left and runs in a curve to the round terrace at the lower right and to the finished hall; the terrace has a crisp balustrade and dark round arches below. Dark rock with fine ribs at the left.'''
+
+[b-tor]
+at = [-1792, -155]
+px = 768
+mask = [
+  [[-1794.5, -141.8], [-1789, -141.8], [-1787, -148.5], [-1783, -151.8], [-1782.3, -163.5], [-1781, -165.6], [-1785, -166.2], [-1791, -165.9], [-1797, -165.3], [-1800.5, -162.5], [-1802.5, -158], [-1802.8, -152], [-1798.5, -149.5]],
+]
+lay = [
+  [[-1794.5, -141], [-1789, -141], [-1787, -148], [-1781, -150.5], [-1778.8, -153], [-1779, -163.5], [-1778.5, -166.5], [-1783, -168], [-1791, -166.6], [-1797, -165.8], [-1801, -162.8], [-1803, -158], [-1803.5, -152], [-1798.5, -149.5]],
+]
+say = '''
+In the hole stands a small stone temple gate on a dark mountain slope, at dusk. In the second picture its columns and walls lean to the left and its roof edge and base slope down to the right; that was a mistake. Paint it exactly upright: all columns, wall edges and corners exactly vertical, the roof edge and the base exactly level. From top to bottom: a slender golden finial with three small golden discs on a short round neck, exactly over the middle of the roof; a low hipped roof with golden edges; a broad front with three arches between slim double columns, a wide high one in the middle and a narrower one on each side; in the middle arch a standing golden statue; three shallow steps down to the terrace. On the left the plain dark side wall of the gate runs back into the rock. The light is dim, stone grey-brown, gold muted, exactly as in the second picture.'''
+
+[b-torwand]
+at = [-202, -1497]
+px = 1536
+mask = [
+  [[-212, -1459], [-208, -1451], [-197, -1450], [-195.5, -1457.5], [-184.5, -1459], [-184.5, -1475], [-186, -1488], [-188, -1505], [-186, -1517], [-186, -1532], [-200, -1539], [-216, -1545], [-229, -1546], [-230, -1520], [-229, -1484], [-214, -1480]],
+]
+empty = [[[-192, -1459], [-186.5, -1459], [-186.5, -1532], [-192, -1532]]]
+soft = true
+say = '''
+Inside the mask is the left part of a great grey fortress gate; it is out of focus, while the gate itself at the right is sharp. Finish it in the same crisp grey masonry. From top to bottom: the battlement of the corner tower with its merlons; below it the massive square corner tower of large stone blocks, standing upright, its right edge vertical, its left edge widening slightly towards the foot, with a lit narrow left side; between tower and gate a recessed strip of wall whose courses, ledge and small arched window run on into the sharp wall at the right; the left side of the round gate arch with its ring of wedge stones, complete; beside the gate two low stone posts with small warm lamps. In front the paved road comes out of the gate and winds down to the lower left, with low stone railings and small lamps on both sides, dark rock and a little red haze under it. At the left the long battlemented wall climbs up to the tower.'''
+
+[b-treppe]
+at = [-398, -1908]
+px = 768
+mask = [
+  [[-412, -1908.5], [-404, -1907.3], [-396, -1904], [-389, -1903.5], [-384.5, -1909], [-388, -1916.5], [-398, -1921], [-410, -1919]],
+]
+empty = [[[-400, -1907.5], [-391, -1905.5], [-387, -1910], [-391, -1916.5], [-400, -1918]]]
+soft = true
+lay = [
+  [[-431, -1901], [-424, -1896], [-410, -1894], [-398, -1892.5], [-389, -1890.5], [-383.5, -1892.8], [-386, -1898], [-385, -1904], [-382, -1909], [-383, -1917], [-390, -1924], [-402, -1926], [-416, -1922], [-430, -1920], [-433, -1910]],
+]
+fade = 9
+core = [
+  [[-426, -1903], [-414, -1899], [-402, -1897], [-392, -1894.2], [-386.5, -1894], [-388, -1899.5], [-388, -1905], [-386, -1909.5], [-388, -1916], [-394, -1920], [-404, -1919], [-412, -1911], [-425, -1909]],
+]
+say = '''
+Inside the mask a broad dark stone stairway comes down from the upper left, with a row of small pale lights on low posts along both sides. At the moment it is out of focus and stops dead in the middle of the slope. Finish it: crisp level steps going down to the right, the posts with their small lights on both sides, and at its foot a small paved landing of dark stone with two corner posts, built on the rock. The landing ends in a clear stone edge above the misty gully; behind and below it pale mist drifts over the crisp dark ribs of rock. Dark blue-grey light, as in the sharp part at the right.'''
+
+[b-turm]
+at = [-144, -1838]
+px = 768
+mask = [
+  [[-153.6, -1826.4], [-149.8, -1827.1], [-136, -1826.4], [-131.6, -1828], [-131.6, -1846], [-134, -1850], [-139, -1852.5], [-146, -1851.5], [-153.6, -1848]],
+]
+sketch = [
+  [[-149.7, -1827], [-149.7, -1850]],
+  [[-139.5, -1827.6], [-139.5, -1851]],
+  [[-135.9, -1826.6], [-135.9, -1849]],
+  [[-149.7, -1831.6], [-139.5, -1832.2], [-135.9, -1831.2]],
+  [[-149.7, -1832.8], [-139.5, -1833.4], [-135.9, -1832.4]],
+  [[-146.6, -1850], [-146.6, -1836], [-144.6, -1834.2], [-142.6, -1836], [-142.6, -1851]],
+]
+say = '''
+In the hole stands the tall stone pier of a gate tower in the middle of a long arched viaduct. Its small pavilion with the green roof above the hole is finished and right. In the second picture the pier below it leans steeply, its foot far to the right; that was a mistake. The top part directly under the pavilion leans in the same way. Paint all of it exactly vertical, from the platform down to the rock, straight below the pavilion and as wide as the platform of the pavilion: a massive square block of grey carved stone, at the top a carved stone band, below it two vertical corner pilasters with a tall narrow arched recess between them, and the narrow shaded side at the right. Its foot stands on dark rock. To the left the viaduct runs on at the same height with its deck, railing and a narrow arch; to the right the road leaves with its railing and arches, going slightly down. All arches and piers exactly vertical. Dim grey-brown stone in blue-grey haze.'''
+
+[b-viadukt]
+at = [-135, -2027]
+px = 1024
+mask = [
+  [[-134, -2007.5], [-121, -2007.3], [-120.6, -2020], [-119, -2028], [-121, -2034], [-112.5, -2035.8], [-112.5, -2041], [-121, -2046], [-134, -2045], [-142, -2039], [-151, -2034], [-157, -2026], [-150, -2017], [-139, -2011]],
+]
+empty = [
+  [[-127, -2008.5], [-121.3, -2008.5], [-121.3, -2034], [-127, -2034]],
+  [[-128, -2036], [-116, -2036], [-116, -2041], [-121, -2045], [-128, -2044.5]],
+]
+soft = true
+say = '''
+Inside the mask, at the edge of a red burning land, a dark stone viaduct and a glowing path break off. At the top a small pavilion with a dark tiled roof stands at the right end of the viaduct; its right half is sharp, its left half blurred. Finish it: one complete, symmetrical roof with an upturned corner at the left like the one at the right, upright posts, a dim red light inside. The viaduct runs from it to the left with crisp railing, one large warm lantern on a post, and tall upright piers with round arches, down into the shadow. Below it a narrow road comes down from the left along the dark slope, with low posts and a dim red glow; it bends and runs on to the right as one unbroken thin red glowing line into the sharp glowing line on the ridge at the right. Dark rock around it, crisp fine ribs, dark blue-grey and muted red.'''
+
+[b-weg]
+at = [-396, -2005]
+px = 1024
+mask = [
+  [[-408, -1976], [-398, -1972.5], [-386, -1977], [-382.4, -1980.5], [-382.4, -1987], [-384, -1992], [-384.5, -2000], [-384, -2010], [-382, -2018], [-380, -2030], [-385, -2036], [-400, -2036], [-410, -2026], [-406, -2010], [-409, -1992]],
+]
+empty = [
+  [[-392, -1979.5], [-384, -1979.5], [-384, -1993], [-392, -1993]],
+  [[-391, -2002], [-386, -2002], [-383.5, -2030], [-391, -2030]],
+]
+soft = true
+lay = [
+  [[-416, -1986], [-415, -1974], [-411, -1968.5], [-402, -1968], [-394, -1972], [-386, -1977], [-382.4, -1980.5], [-382.4, -1987], [-381.5, -1994], [-382.5, -2003], [-383.4, -2010], [-381, -2018], [-379, -2030], [-385, -2037], [-402, -2037], [-413, -2024], [-411, -2006], [-413, -1994]],
+]
+fade = 9
+core = [
+  [[-412.5, -1984], [-411, -1974], [-407, -1970.5], [-402, -1972], [-394, -1976], [-386, -1978.8], [-383.4, -1981], [-383.4, -1986.6], [-384.5, -1993], [-385, -2003], [-385.5, -2012], [-384, -2020], [-383, -2030], [-392, -2030], [-398, -2010], [-396, -1996], [-405, -1990]],
+]
+say = '''
+Inside the mask, at the dark edge of an underworld city, a road and a mountain break off along a vertical line. At the top: a dark stone road with low railings comes from the right, from the head of a long stairway. Let it run on to the left as one road without a step: it bends gently down and ends at a small stone landing, on which stands one large lantern with a warm light and a small dark roof; crisp paving, low railings with posts on both sides, dark rock and an arch underneath. Below it: a dark mountain with sharp pale ribs of rock; the ribs from the right and from the left meet in one continuous jagged crest, and its slopes run down with crisp fine lines into the sharp rock at the bottom; between crest and road a dark hollow with a little mist.'''

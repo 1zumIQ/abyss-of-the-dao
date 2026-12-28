@@ -7,13 +7,72 @@ alone**.
 | Folder | What it makes |
 | --- | --- |
 | [`map`](map/README.md) | the painting itself, cut into tiles, and the maps of what moves in it |
+| [`mends`](mends/README.md) | the first repairs, traced models and the painting before and after the dragon |
+| [`market`](market/README.md) | the canopy, the hollow and its motion window, the four lamps and the traders on the steps |
+| [`wedding`](wedding/README.md) | the wedding chair, the travellers and the stone in front of them outside 神都洛阳 |
+| [`peak`](peak/README.md) | the pine peak east of 蜀山, the valley behind it, its feet and the mist they stir |
 | [`veins`](veins/README.md) | the light in the nine dragon veins of 神都洛阳, and the rock that shows them |
 | [`city`](city/README.md) | the buried city, as it lies there and as it was |
+| [`monk`](monk/README.md) | the monk sweeping below 大雷音寺 and a closer view of the paving |
 | [`dragon`](dragon/README.md) | the ruin of the dragon and the fire in it |
 | [`kun`](kun/README.md) | the Kun, and the sea from which it leaps and into which it dives |
 | [`deer`](deer/README.md) | the beast under 东极青木域: its body and its three films, its dust, and the land that it leaves behind |
+| [`alchemy`](alchemy/README.md) | the little alchemy house in 杏临谷, its loose roof and the disciple who puts it back |
+| [`moons`](moons/README.md) | the skin and translucent fins of the carp in 青音湖 |
+| [`web`](web/README.md) | the jointed leg behind the far peak of the web in 东极青木域 |
+| [`tenth`](tenth/README.md) | the extra storey of 万宝楼, the shadow in the window and the silk curtain |
+| [`bargain`](bargain/README.md) | the traders at the foot of 万宝楼, their goods and the low eaves that hide the chase |
+| [`sunset`](sunset/README.md) | the glacier on the west coast of 北冥, the light inside it and the snow that catches it |
+| [`fox`](fox/README.md) | the peach boughs, the clearing under the pine and the fox's three attempts in 青丘国 |
+| [`rabbit`](rabbit/README.md) | the rabbit, mortar and falling ice flowers on the east gallery of 广寒宫 |
+| [`shed`](shed/README.md) | the little snake, the grass on the bank of 碧玉温泉 and both empty skins |
+| [`falls`](falls/README.md) | the wet cliff and the quiet pool under one of Kunlun's jade falls |
+| [`hundred`](hundred/README.md) | the room that six stars draw above 星辰塔, its lamp and the night behind it |
+| [`bottle`](bottle/README.md) | the drift bottle, cottage, white blossoms and lamplight off 蓬莱仙岛 |
+| [`feather`](feather/README.md) | the bend of the weak water at 玄冥仙域, the drowned palace and the hand that catches the feather |
+| [`ape`](ape/README.md) | the young ape, the hand behind the ridge and the light on the ore in 万妖山脉 |
+| [`desk`](desk/README.md) | the painting table beyond the wall, the ink island and the hand that rolls up 玄天界 |
+| [`studies`](studies/README.md) | earlier views beside the current map, details for tracing, key frames and films of the hidden scenes |
 | `kit` | what they share |
-| `originals` | what they start from and what no program can make: paintings, and what was drawn by hand |
+| `originals` | the accepted paintings, their guides, hand drawings and the map sheets used by other programs |
+
+Some scenes are drawn as the map runs. They need no separate picture to fetch or pack.
+
+- On 蜀山, change the pupil's [poses and flight](../src/ui/life/practice.ts) or the [brushwork](../src/ui/render/practice.ts).
+- At 庚金剑冢 the [original strokes](../src/ui/render/woodcutter.ts) share that brush. The [path, poses and sword](../src/ui/life/woodcutter.ts)
+  and [foreground edges](../src/ui/render/shaders/woodcutter.ts) are measured east and north from the ford at (-1496, -40.5).
+- South of the buried city in 西漠, the [original brush strokes](../src/ui/render/skiff.ts) draw the reed shelter, boatman,
+  paddle and two cuts in the sand. The [course and stroke](../src/ui/life/skiff.ts) and [foreground ridges](../src/ui/render/shaders/skiff.ts)
+  were traced on a 1232 by 720 view at `-2340,-1185,2.176` with the notch at (-2340, -1220) as origin.
+- On 北冥雪原, change the [steps on the slope and in the air](../src/ui/life/footprints.ts) or the
+  [snow under each sole](../src/ui/render/shaders/footprints.ts).
+- North of 青丘国, the [nine curves and the banks of the mist](../src/ui/life/tails.ts) are measured east and north
+  from the flowering ridge at (2993, 1156). The [brush](../src/ui/render/shaders/tails.ts) draws the rose undercoat,
+  pale tips and escaping wisps of all ten tails. These are the originals.
+- In 无垠沙海镜像 the [traced crests and stroke](../src/ui/life/dunes.ts) shape the opening. The
+  [falling sand](../src/ui/render/shaders/dunes.ts) frames the original galaxy, aligned on its white star
+  in [the painter](../src/ui/render/painting.ts).
+- At 桃花宗 the [steps and the flight of one petal](../src/ui/life/peaches.ts) are measured from the bend
+  behind the roof. The [brush strokes](../src/ui/render/peaches.ts) are the original drawings.
+- At 五行碎层 the [tracings](../src/ui/art/falling-isle.ts) use pixels of the individual pieces on the
+  [cutout sheet](../src/ui/art/cutouts/suiceng.avif). The [painter](../src/ui/render/falling-isle.ts) joins the paving to
+  the cliff along their common rim and draws the two tails of silk from the same knot. If a piece is cut anew,
+  check its tracing in the [fall](../src/ui/life/falling-isle.ts) and at both edges of the [crack](../src/ui/render/shaders/falling-isle.ts).
+- In 杏临谷 the [bridge tracing](../src/ui/art/cranes.ts) follows a 1344 by 816 view at `-29,-1116,16`.
+  The [flight and stride](../src/ui/life/cranes.ts) pose the [original drawings](../src/ui/render/cranes.ts).
+  The [foreground](../src/ui/render/shaders/cranes.ts) keeps the cliff, eaves and bridge posts in front.
+- South-west of 建康 the [two rods and their catches](../src/ui/life/fishing.ts) move from the stone under the willow.
+  The [drawings](../src/ui/render/fishing.ts) use the brush of the sword lesson. Only the [willow and waterline](../src/ui/render/shaders/fishing.ts)
+  need a shader of their own.
+- North of 庚金剑冢 the [guide, camels and loads](../src/ui/render/caravan.ts) are drawn in strokes, using the
+  [city camel](city/travellers.py) as a study. The [road and rocks](../src/ui/art/caravan.ts) were traced on a
+  1920 by 1008 view at `-1584,105,16`. The [two walks](../src/ui/life/caravan.ts) use the same poses.
+  The [shadow](../src/ui/render/shaders/caravan.ts) takes its colour from the sand under each stroke.
+
+The walkers on 黄泉冥河引 have a [sheet drawn with the other maps](map/maps/README.md).
+Across from them, the [boat and the travellers](../src/ui/render/ferry.ts) and
+the [queue and the crossing](../src/ui/life/ferry.ts) use map units east and north of the black point at `-315,-2168`.
+The [water and fog](../src/ui/render/shaders/ferry.ts) share the grain of the map.
 
 There are three kinds of files, and each has one place:
 
@@ -49,12 +108,99 @@ browser works them out on the graphics card through Metal (`kit/browser.ts`), an
   `uv run ruff check` and `uv run ruff format`.
 - **TypeScript and WGSL** work where a graphics card is needed, on a page in Chromium that `kit/browser.ts` opens:
   `pnpm exec tsx dragon/fire/bake.ts`.
+- The sheet makers use the workspace's `sharp`. Packing the market and the wedding, cutting the drawing studies
+  and making the glacier guides also need ImageMagick. Unpacking the gate needs `dwebp` from libwebp.
 - [`testing/stage`](../testing/stage/stage.ts) shows a wonder as a reader sees it who has pressed it, in the views
   through which the map's camera goes with it: pictures of single moments, a film, or how smoothly it plays, in Chromium
   and in Safari's engine.
 
   ```bash
   pnpm exec tsx ../testing/stage/stage.ts look kun 2.6 10.5
+  ```
+
+  For an unpressed map use `map` with a fixed view. This follows the red scarf on the bank of 黄泉冥河引 for one round.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film map 0 18 1280x720x1 at=-332,-2145,16.5
+  ```
+
+  At `footprints` the camera rests on the snow, crosses the cliff after seven seconds and, in portrait,
+  turns back to take in both ends of the trail.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film footprints 0 18 1280x720x1
+  pnpm exec tsx ../testing/stage/stage.ts look footprints 4.5 9.52 13.2 15 390x844x2
+  ```
+
+  At `ferry` the pointer approaches the lantern at five seconds and taps at six. The wider view keeps
+  the red scarf across the bend in sight too. Use `map` in that view to leave the boat waiting.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film ferry 0 25 1032x664x1
+  pnpm exec tsx ../testing/stage/stage.ts look ferry 5.79 9.3 11.5 14 19 1584x990x1 at=-327,-2159.5,15.4
+  ```
+
+  At `dunes` the hand passes over the buried star one second in, from the pavilion towards the rocks.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film dunes 0 5 1920x1080x1 at=-1561,-223,12
+  ```
+
+  At `tails` the hand crosses the pink mist from the west at 4.5 seconds, then from the east at 11 seconds when
+  the nine have gone. Use `map` to watch the hollow undisturbed.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film tails 0 14 1600x960x1
+  pnpm exec tsx ../testing/stage/stage.ts look map 0 5.6 1600x960x1 at=2993,1177,10.9
+  ```
+
+  This follows the walk at 桃花宗 from the first pause until both travellers disappear behind the tree.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film map 0 24 1152x720x1 at=961,-663,17.4
+  ```
+
+  This keeps the heap, ridge and ford in view from the woodcutter's arrival until the sword stands alone.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film map 0 33 1440x900x1 at=-1500,-20,15
+  ```
+
+  At `skiff` the hand approaches from the north as the boat passes the notch, about eleven seconds in.
+  The second view follows an undisturbed crossing and the start of the next one.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film skiff 0 21 704x396x1
+  pnpm exec tsx ../testing/stage/stage.ts film map 0 33 704x396x1 at=-2340,-1204,2.176
+  ```
+
+  At 五行碎层 keep the waterfall and the gate in view for two falls.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film map 0.7 16 1600x1080x1 at=67,1244.3,14.25
+  ```
+
+  The two cranes at 杏临谷 drop the fruit on a tap at 7.6 seconds. Use `map` in place of `cranes` to see them
+  skim the far parapet undisturbed. At zero the view is clear for tracing.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film cranes 0 18 1152x720x1 at=-29,-1115,17.4
+  pnpm exec tsx ../testing/stage/stage.ts look map 0 1344x816x1 at=-29,-1116,16
+  ```
+
+  At `fishing` the stage taps on the second dip. The catches follow their first appearance in the shoal, ending
+  with the other angler at 48 seconds. Use `map` with the same view to watch the undisturbed float.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film fishing 0 59 768x432x1
+  pnpm exec tsx ../testing/stage/stage.ts look map 0 768x432x1 at=114.02,-864.65,17.4
+  ```
+
+  At `caravan` the hand taps the first pack camel's shadow at 5.1 seconds. Use `map` to let the two lines pass.
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film caravan 0 17.6 1120x630x1
+  pnpm exec tsx ../testing/stage/stage.ts look map 0 5 10 1920x1008x1 at=-1584,105,16
   ```
 
 ## The kit
@@ -69,6 +215,7 @@ browser works them out on the graphics card through Metal (`kit/browser.ts`), an
 | `joining.py` | how a painted window is laid over the land and joined to it, so that nobody sees where |
 | `pictures.py` | how pictures are read and kept, and what is done to them everywhere: how bright they look, how a mask grows, how paint goes on into a hole |
 | `films.py` | packs the sheets of a film into the files that the map plays, and compares these with what was packed |
+| `brush.ts` | the brush used for the rabbit and the two apes, with one enlarged cell to draw on |
 | `browser.ts`, `gpu.ts` | a browser with a graphics card for the other programs, and what they do with that |
 | `paint.py`, `draw.ts` | has an image model paint what a `paintings.toml` describes, and draws the outlines that it is shown. **Every take costs money**, and is known by all that its painter was told and shown |
 | `fetch.sh` | fetches originals |
@@ -76,17 +223,29 @@ browser works them out on the graphics card through Metal (`kit/browser.ts`), an
 ## Originals
 
 A painter never paints the same picture twice, and a line drawn by hand is drawn once. So these files are kept as they
-were made, without loss. They are more than a gigabyte, and every download counts against the monthly quota of the
+were made, without loss. Together they take several gigabytes, and every download counts against the monthly quota of the
 repository. Therefore nothing fetches them by itself, neither `pnpm bootstrap` nor CI. Whoever needs them asks for them:
 
 ```bash
 kit/fetch.sh dragon
 ```
 
+For a single historical cut, fetch just its folder, for example `kit/fetch.sh mends/y-bell`. The [first repairs](mends/README.md)
+and [dragon studies](dragon/studies/README.md) have separate commands for inspection.
+
+The `before/` folders keep the views used to paint or trace a scene. A new frame from the same spot can already
+show a traveller, different mist or a repainted ledge. [The working views](studies/README.md) list these originals
+and put them beside the current map. A `paintings.toml` names the guides for another take. Rebuilding the art from
+accepted paintings never calls a painter.
+
+When saving a new transparent original, use lossless WebP with `-exact` in `cwebp` to keep colours under zero alpha.
+
 ## What follows from what
 
-- The ruin of the dragon and the land over the deer are painted into the painting (`dragon/ruin`, `deer/untouched`).
+- The ruin of the dragon, the land over the deer and the market tree are painted into the painting
+  (`dragon/ruin`, `deer/untouched`, `market/tree`). The tree also supplies its own flow, mist and sway.
 - The tiles are cut from the painting, and what moves is cut out of the tiles (`map`, `map/maps`).
+- The market's lamps and travellers are drawn and packed separately from the same hollow and four pose sheets (`market`).
 - Everything else begins with the tiles as they are published: the city, the veins, the coast before which the Kun
   leaps, and the land that the deer changes. **So whoever renews tiles there runs their `make.sh` once more.** Where
   nothing has changed they write the same files. The land of the deer has to follow wherever in the mortal world that
@@ -109,7 +268,9 @@ kit/fetch.sh
    with the way it is made and what was learnt. Name the folder in the `make.sh` that makes all of them.
 2. Take what the map knows about it from the map (`kit/facts.py`): where it lies, when it begins, how it moves.
 3. Keep the numbers that shape it apart from the code, by name (`deer/traced.toml`, `dragon/fire/eye.ts`).
-4. Bring its originals, its programs and its art **in the same commit**, and prove that the one makes the other: empty its
+4. Save the exact frame used for a tracing in `originals/<folder>/before` if later paint will hide or change it.
+   Record the camera in [the working views](studies/views.toml). For a repeatable crop, keep the cutting instructions.
+5. Bring its originals, its programs and its art **in the same commit**, and prove that the one makes the other: empty its
    folder in `.daoyuan/world-map`, run `make.sh`, and `git status` shows no change.
 
 What holds for all of them:

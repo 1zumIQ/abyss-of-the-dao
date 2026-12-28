@@ -41,6 +41,7 @@
     "jsdom": "catalog:",
     "naga-wasm": "catalog:",
     "react-dom": "catalog:",
+    "sharp": "catalog:",
     "tsrs": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",

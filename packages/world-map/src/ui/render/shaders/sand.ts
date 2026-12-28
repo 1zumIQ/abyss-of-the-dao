@@ -1,3 +1,9 @@
+import { LANDS } from '@daoyuan/world-map/atlas';
+import { SWEEP } from '../../life/monk';
+import { vector } from './numbers';
+
+const desert = LANDS.find(({ id }) => id === 'ximo')!.extent!;
+
 /** Dry sand, and loose snow like it: it pours over an edge and frays into dust, creeps along its ripples and blows over the crests in gusts. */
 export const SAND = `
 /** Patterns that run for ever lie along one of 32 ways, so a bend in the stream never drags them. */
@@ -68,6 +74,22 @@ fn pouring(c_: vec3f, way: vec2f, pace: f32) -> vec3f {
   return c + gleam(over) * run.y * max(gold, laden * .45) * (.40 + .3 * swell);
 }
 
+/** One stroke over the dunes. The broad veils bend around each other, with finer, faster streaks of sunlit dust inside them. */
+fn sweptSand(c: vec3f, much: f32) -> vec3f {
+  let d = ${vector(...SWEEP)};
+  var p = vec2f(dot(ground, d), dot(ground, vec2f(-d.y, d.x)));
+  let broad = noiseAt(frame.level, p, vec2f(.72, 1.), 970., vec2f(-.093, 0.) * frame.time);
+  p.y += (broad.r - .5) * 53. * frame.camera.z * frame.ratio;
+  let veil = noiseAt(frame.level, p, vec2f(.19, 1.), 221., vec2f(-.19, .005) * frame.time);
+  let strands = noiseAt(frame.level, p, vec2f(.091, 1.), 58., vec2f(-.49, 0.) * frame.time);
+  let dust = smoothstep(.23, .83, veil.g * .73 + broad.g * .27);
+  let threads = smoothstep(.43, .92, strands.b) * smoothstep(.23, .65, veil.r);
+  let weight = smoothstep(.02, .33, much) * (1. - stood);
+  let sun = vec3f(1., .84, .55);
+  let shade = c * (1. - .14 * weight * (1. - dust));
+  return mix(shade, sun, weight * (.47 * dust + .39 * threads));
+}
+
 /** Sand or snow on the ground: grains creep along its ripples, fastest at a lip, and in gusts with calm between them a low veil of it streams over the crests and trails off the ridges. */
 fn blown(c_: vec3f, way: vec2f, much: f32, pace: f32) -> vec3f {
   var c = c_;
@@ -91,25 +113,37 @@ fn blown(c_: vec3f, way: vec2f, much: f32, pace: f32) -> vec3f {
  * Sand of the western desert and snow of the north where no map knows them, told by their colour. Both fade out beyond their lands, and the
  * snow with the wind that carries it. Where either ended at once, every gust would draw the line.
  */
-fn loose() -> f32 {
+fn loose(turn: f32) -> f32 {
   let sandy = smoothstep(-1250., -1450., ground.x) * smoothstep(2200., 2000., abs(ground.y)); let snowy = smoothstep(2500., 2250., abs(ground.x)) * smoothstep(1350., 1150., abs(ground.y - 3050.));
   if (max(sandy, snowy) <= 0.) { return 0.; }
   let near = textureSampleLevel(scene, clamped, here, 2.5).rgb;
   let dye = near.r - near.b; let light = dot(near, LUMA);
   let sand = smoothstep(.08, .20, dye) * (1. - smoothstep(.54, .66, dye / max(near.r, .01))) * smoothstep(.30, .52, light); let snow = smoothstep(.50, .74, light) * smoothstep(.12, .04, dye);
-  return .38 * max(sandy * sand, snowy * snow) * smoothstep(.4, 2., frame.level);
+  let nearEnough = smoothstep(.4, 2., frame.level);
+  return .38 * max(sandy * sand * max(nearEnough, turn), snowy * snow * nearEnough);
 }
 /** The maps say how much of it lies at a spot, and where it does, in place of a stream, which way it runs: half as long at rest as at full pace. They take over slowly as the reader comes closer. */
 fn drySand(c_: vec3f) -> vec3f {
   var c = c_;
+  var turn = 0.;
+  if (its.sweep > 0.) {
+    let desert = ${vector(...desert)};
+    let edge = min(ground - desert.xy, desert.zw - ground);
+    turn = its.sweep * smoothstep(0., 170., min(edge.x, edge.y));
+  }
   let sure = known * smoothstep(1.4, 2.8, frame.level); var much = hung.b * sure;
-  if (sure < .99) { much += loose() * (1. - sure); }
+  if (sure < .99) { much += loose(turn) * (1. - sure); }
   much *= frame.alive;
   if (much <= .01) { return c; }
   stir(SUDDENLY);
   let way = mix(vec2f(70. * wind, 0.), moving.rg * 255. - 128., sure);
   let pace = length(way) / 63.5 - 1.; let falls = smoothstep(.35, .8, -way.y / max(length(way), 1.)) * smoothstep(.2, .34, pace);
-  if (falls < .99) { c = mix(blown(c, way, much, pace), c, falls); }
+  if (falls < .99) {
+    var run = c;
+    if (turn < 1.) { run = blown(c, way, much, pace); }
+    if (turn > 0.) { run = mix(run, sweptSand(c, much), turn); }
+    c = mix(run, c, falls);
+  }
   if (falls > .01) { c = mix(c, pouring(c, way, pace), much * falls); }
   return c;
 }`;

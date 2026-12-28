@@ -1,0 +1,56 @@
+# The built-in Codex image tool painted the close view. It did not identify its model version.
+# The two guides come from the unchanged tiles. See README.md.
+[shared]
+
+[ice]
+by = "gpt"
+size = "1536x1024"
+shows = ["made/bay", "made/ridges"]
+prompt = '''
+Use case: precise-object-edit. One 1536 x 1024 landscape 3:2 painted close-up tile for a Chinese xianxia world map.
+Reconstruct the FIRST image, preserving that EXACT composition edge to edge as if the blurred painting were
+restored to its original detail. The SECOND image is a brushwork and palette reference only. Copy the superb
+economical, tapered dry brush strokes, steel-blue shadows and luminous fine white ridges of the second. An old,
+elegant Chinese fantasy hand-painted landscape, a lightly elevated oblique map view, subtle ink washes and
+restrained, confident brush contours. No sky, no horizon. Keep the original camera, landforms, matching values and
+all edges. White sunlight on the upper left slopes, slate blue rock, blue shadow and powdery snow down the chutes,
+a little mist in the saddles. A deep dark navy inlet at the bottom with a few very small white wavelets and floes.
+Keep the exact shape and position of the shores and the triangle of dark water in the foreground. No new objects.
+
+Only one small local change. Where the glacier falls vertically into the far end of the bay in the exact center of
+image 1, resolve the central few pale ice columns into one beautiful sheer face of translucent ancient blue glacier
+ice, from about 40% to 59% of the width and 42% to 65% of the height. A broad natural frontal blue-green glassy
+plane cut flush INTO the existing cliff, tapering unevenly into the adjoining seracs, tiny delicate diagonal silver
+fractures and oblique bands of darker blue depth inside the ice, icicles under the lip of the overhanging white
+snow at the top, a few small jagged blue slabs of ice clustered at its foot below. The heart of it at x=50% y=52%
+is clear quiet deep teal-blue ice with enough bare space to later animate a little light behind it. Very much part
+of the natural wall. No opening, no arch, no geometric shape, no design or outline around it, no single protruding
+crystal, no waterfall. Keep this entirely cool and unlit. NO sun, warm tones, magic glow, aurora, snowflakes,
+marks, border, writing, people, buildings or logos. No photography or 3D. Match the delicate and painterly line and
+atmospheric perspective of the reference.
+'''
+
+[glass]
+by = "gpt"
+size = "1536x1024"
+shows = ["made/glass"]
+prompt = '''
+Use case: precise-object-edit. This is a zoomed-in detail from a painted map. Restore this slightly blurry
+1536x1024 landscape to its full exquisite detail with fine Chinese landscape brushwork. Keep exactly the same
+image, framing, shore, sea, snowy crags, icicles and shadows in their original places. Pale powdery snow and sharp
+brush tips on the edges, very still, aged and beautiful. No horizon, no extra space, no change to the camera.
+
+Change ONLY the material of the single broad smooth dark teal-blue ice wall in the middle. Make this the most
+beautiful ancient TRANSLUCENT glacier ice. Bring out the presence of tremendous depth, very fine fissures which
+catch silver-blue highlights, slanting planes of trapped air, delicate scratches, milky streaks, small air bubbles
+caught in sweeping strata, and long shards under the surface. So clear you can see softly fading sheer pinnacles of
+deep blue ice far inside it. Keep a dark, relatively calm, transparent field through the center. The existing two
+long straight parallel lines should become natural slanted irregular glints with a few branches in the glassy ice,
+tapering and breaking in places. Fine incisions with a handful of strong loose strokes, intentional variation in
+scale. Paint a little line of layered, jagged slivers of lighter ice at the foot (at y=78%, just above the dark
+water), in front of that transparent blue. The wall is still a single uninterrupted mass of solid ice under a white
+snowy shelf. Follow the same style and lighting as the original. Only cold blues, deep indigo through glacier blue,
+glints of pale cyan and white, no other colors. This is a detailed but restrained hand painted Chinese xianxia map,
+not a photograph. No sun, light sources, aurora, glow, magic, warm colors, cave, architecture, frame, figures,
+words or signs.
+'''

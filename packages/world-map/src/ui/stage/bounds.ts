@@ -1,8 +1,10 @@
 import { isPlace, LANDS, LOCATIONS, type Extent, type Point } from '@daoyuan/world-map/atlas';
 import type { Land } from '../art/deer';
 import { around, holds, type Outline } from '../art/ground';
+import { MOONS, REFLECTIONS } from '../art/moons';
 import { depthIn, PAINTED, precinctOf, SITES } from '../art/sites';
 import { WONDER_IDS, WONDERS, type Wonder, type WonderId } from '../art/wonders';
+import { clamp } from '../math';
 
 /** 亿里 around a land and, as a share of its own size, around a place that is visited. */
 const [LAND_MARGIN, SITE_MARGIN] = [180, 1.12];
@@ -38,14 +40,42 @@ export function paintedAt([east, north]: Point, seconds: number, scale: number):
 
 /** CSS pixels across from which a wonder is large enough to be meant. Smaller ones leave a press to the land they lie in. */
 const MEANT_FROM = 110;
+/** Extra CSS pixels at each edge of a small target on a touch screen. */
+export const FINGER_ROOM = 7;
+/** At its first useful zoom a target up to this many CSS pixels wide fits under a fingertip. */
+const FINGERTIP = 24;
+
+/** A tap, or the first reflection entered between two pointer samples. Staying on a moon never starts another ripple. */
+export function brushedMoon(count: number, scale: number, to: Point, from?: Point, finger = false): number {
+  const [west, south, east, north] = MOONS.bounds;
+  if ((east - west) * scale < MEANT_FROM) return -1;
+  const [x, y] = from ?? to;
+  if (Math.max(x, to[0]) < west || Math.min(x, to[0]) > east || Math.max(y, to[1]) < south || Math.min(y, to[1]) > north) return -1;
+  const [dx, dy] = [to[0] - x, to[1] - y];
+  const length2 = dx * dx + dy * dy;
+  let [hit, first] = [-1, Infinity];
+  for (let i = 0; i < count; i++) {
+    const { at, radius } = REFLECTIONS[i];
+    const [a, b] = [at[0] - x, at[1] - y];
+    const reach = radius + (finger ? FINGER_ROOM : 1) / scale;
+    if (from && a * a + b * b <= reach * reach) continue;
+    const along = length2 ? clamp((a * dx + b * dy) / length2) : 0;
+    if (along < first && (a - dx * along) ** 2 + (b - dy * along) ** 2 <= reach * reach) [hit, first] = [i, along];
+  }
+  return hit;
+}
+
 const OUTLINES = WONDER_IDS.map((id) => {
-  const { place, changed, ...untouched }: Wonder = WONDERS[id];
-  return { id, place, untouched, changed: changed ?? untouched };
+  const { place, changed, meantFrom = MEANT_FROM, ...untouched }: Wonder = WONDERS[id];
+  return { id, place, meantFrom, untouched, changed: changed ?? untouched };
 });
 /** The wonder that lies at a spot, on a land that one of them may have changed. A place in front of it wins, except where the place itself wakes it. */
-export const wonderAt = (spot: Point, scale: number, place: string | null, land: Land): WonderId | null => OUTLINES.find((wonder) => {
+export const wonderAt = (spot: Point, scale: number, place: string | null, land: Land, finger = false): WonderId | null => OUTLINES.find((wonder) => {
   const { bounds: [west, , east] } = wonder[land];
-  return (place === null || wonder.place === place) && (east - west) * scale >= MEANT_FROM && inside(wonder[land], spot);
+  if ((place !== null && wonder.place !== place) || (east - west) * scale < wonder.meantFrom) return false;
+  // A fingertip can hide the entire window or figure.
+  if (finger && wonder.meantFrom <= FINGERTIP) return depthIn(wonder[land].line, spot) * scale > -FINGER_ROOM;
+  return inside(wonder[land], spot);
 })?.id ?? null;
 
 /** The mortal land around a spot. */

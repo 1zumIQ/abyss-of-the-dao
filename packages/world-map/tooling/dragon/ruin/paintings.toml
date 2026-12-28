@@ -56,12 +56,12 @@ nothing.
 Large calm surfaces between the forms. No grain, no speckles, no fabric pattern, no crosshatching, no clutter, no
 outlines, no text, no frame.'''
 
-# What ages have left of the dragon that was whole (`../body`). It is a design and no more: GPT Image shifts what it
+# What ages have left of the whole dragon (`design-guide`). It is a design and no more: GPT Image shifts what it
 # should keep, and leaves a grain.
 [design]
 by = "gpt"
 size = "2048x1232"
-shows = ["../body"]
+shows = ["design-guide"]
 prompt = '''
 Concept art. The picture is a finished part of a painted fantasy map: a volcanic land, and in it the skeleton of an
 unimaginably enormous Chinese dragon. The skeleton is far too intact, too clean and too much like a model. Paint the

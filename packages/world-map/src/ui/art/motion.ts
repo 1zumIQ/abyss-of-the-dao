@@ -1,4 +1,5 @@
 import type { Window } from './ground';
+import { MARKET_WINDOW } from './market';
 
 /**
  * How maps tell how far it is to the shore, from 0 to 1: what they say at the shore itself, with less on land, and how many 亿里 out on the water they have come half of the way from there to 1. The first holds for
@@ -34,6 +35,7 @@ export const MOTION: Readonly<Record<string, Window>> = {
   biyu: [3010, 1345, 112],
   wanyao: [1830, 1040, 132],
   wuse: [2720, -722, 162],
+  market: MARKET_WINDOW,
   penglai: [5600, -28, 122],
   guanghan: [0, 3042, 138],
   jingyue: [5, 2832, 104],

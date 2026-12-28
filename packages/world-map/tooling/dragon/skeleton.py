@@ -111,13 +111,13 @@ def smooth_line(points: list, steps: int = 16) -> np.ndarray:
     return np.vstack([*curve, p[-1:]])
 
 
-def vertebrae() -> tuple[np.ndarray, np.ndarray]:
-    """Where they lie along the spine, about half as far apart as it is thick, and the direction at each."""
+def vertebrae(spacing: float = 0.52) -> tuple[np.ndarray, np.ndarray]:
+    """Where they lie along the spine, spaced by a fraction of its thickness, and the direction at each."""
     line = smooth_line(SPINE)
     along = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(line[:, :2], axis=0).T))])
     at = [0.0]
     while at[-1] < along[-1]:
-        at.append(at[-1] + 0.52 * np.interp(at[-1], along, line[:, 2]))
+        at.append(at[-1] + spacing * np.interp(at[-1], along, line[:, 2]))
     at = np.array(at[:-1])
     places = np.stack([np.interp(at, along, line[:, axis]) for axis in range(3)], 1)
     ways = np.stack(
@@ -160,6 +160,14 @@ class Clay:
         """It gets thinner towards the ground."""
         self.bone([(x, y, thick * (1 - 0.55 * index / (len(points) - 1))) for index, (x, y) in enumerate(points)])
 
+    def spike(self, x: float, y: float, thick: float, dx: float, dy: float) -> None:
+        # The spikes of the back, which is the upper side.
+        up = np.float64([dy, -dx]) * (1 if -dx < 0.35 else -1)
+        foot, along = np.float64([x, y]) + up * thick * 0.34, np.float64([dx, dy]) * thick * 0.15
+        tip = np.float64([x, y]) + up * thick * 1.02 + np.float64([-dx, -dy]) * thick * 0.42
+        self.fill([foot - along * 1.3, tip, foot + along * 1.3], EDGE)
+        self.fill([foot - along, tip, foot + along], SHADED)
+
     def oval(self, middle: tuple, half: tuple, turn: float, light: int) -> None:
         at = tuple(round((v - 0.5) * 16) for v in middle)
         size = tuple(int(max(1, v * 16)) for v in half)
@@ -176,12 +184,7 @@ def clay() -> np.ndarray:
     for bone in [*FORELEG, *HINDLEG, *FAR_ANTLER, *NEAR_ANTLER]:
         model.bone(bone)
     for (x, y, thick), (dx, dy) in zip(*vertebrae(), strict=True):
-        # The spikes of the back, which is the upper side.
-        up = np.float64([dy, -dx]) * (1 if -dx < 0.35 else -1)
-        foot, along = np.float64([x, y]) + up * thick * 0.34, np.float64([dx, dy]) * thick * 0.15
-        tip = np.float64([x, y]) + up * thick * 1.02 + np.float64([-dx, -dy]) * thick * 0.42
-        model.fill([foot - along * 1.3, tip, foot + along * 1.3], EDGE)
-        model.fill([foot - along, tip, foot + along], SHADED)
+        model.spike(x, y, thick, dx, dy)
         turn = np.degrees(np.arctan2(dy, dx))
         model.oval((x, y), (thick * 0.285, thick * 0.50), turn, EDGE)
         model.oval((x, y), (thick * 0.235, thick * 0.45), turn, LIT)

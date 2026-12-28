@@ -4,11 +4,17 @@ import type { Point } from '@daoyuan/world-map/atlas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDecoders, filmed } from '../../../testing/films';
 import type { Picture } from '../art/index';
-import { CITY_PICTURES, DEER_PICTURES, DRAGON_PICTURES, KUN_PICTURES, VEIN_PICTURES } from '../art/pictures';
+import {
+  ALCHEMY_PICTURES, APE_PICTURES, BARGAIN_PICTURES, BOTTLE_PICTURES, CITY_PICTURES, DEER_PICTURES, DESK_PICTURES,
+  DRAGON_PICTURES, FALLS_ROCK, FEATHER_PICTURES, FOX_PICTURES, HUNDRED_PICTURE, KUN_PICTURES, MONK_PICTURES,
+  RABBIT_PICTURE, SHED_PICTURES, SUNSET_PICTURES, TENTH_PICTURES, VEIN_PICTURES, WEB_PICTURES,
+} from '../art/pictures';
 import { WONDER_IDS, type WonderId } from '../art/wonders';
 import { CITY_TIME } from '../life/city';
 import { WAKING } from '../life/dragon';
 import { WATERS } from '../life/kun';
+import { FIRST_MOON } from '../life/moons';
+import { WEB_TIME } from '../life/web';
 import type { Device, Mesh } from './device';
 import { lookAt } from './look';
 import type { WonderFrame } from './painter';
@@ -20,7 +26,12 @@ const mesh: Mesh = { kind: 'mesh' };
 const keysOf = (...pictures: readonly Readonly<{ key: string }>[]) => pictures.map(({ key }) => key);
 /** Where each of them lies, and open ground far from all. */
 const AT: Readonly<Record<WonderId | 'nothing', readonly [...spot: Point, scale: number]>> = {
-  veins: [0, -250, 3], city: [-2800, -650, 1], dragon: [0, -3200, 1], kun: [2400, 4000, 1], deer: [4720, 1420, 0.4], nothing: [1900, -900, 1],
+  tenth: [-2, 54, 8], bargain: [-33, -58, 8], veins: [0, -250, 3], city: [-2800, -650, 1],
+  monk: [-1855, -410, 4], dragon: [0, -3200, 1], kun: [2400, 4000, 1], deer: [4720, 1420, 0.4],
+  alchemy: [139, -1034, 5], web: [4040, -1390, 1], moons: [-462, -690, 5], sunset: [-1632, 3085, 1],
+  fox: [3046, 959, 5], rabbit: [74, 3102, 5], shed: [2989, 1335, 6], falls: [-931, -390, 6],
+  hundred: [4, 3386, 6], bottle: [5641, -115, 6], feather: [816, 10_783, 6], ape: [1778, 1155, 6],
+  desk: [6470, -3075, 1], nothing: [1900, -900, 1],
 };
 
 describe('the wonders', () => {
@@ -47,7 +58,7 @@ describe('the wonders', () => {
   /** A moment over a wonder: so many milliseconds on the page, pointed at or awake for so many seconds. */
   const over = (place: keyof typeof AT, { now = 0, near = false, since, scale = AT[place][2] }: { now?: number; near?: boolean; since?: number; scale?: number } = {}): WonderFrame => ({
     look: lookAt({ east: AT[place][0], north: AT[place][1], scale }, { width: 1200, height: 800, ratio: 1 }), now, clock: 100 + now / 1000,
-    pointed: near ? place : null, land: 'untouched', awake: since === undefined ? {} : { [place]: since },
+    pointed: near ? place : null, land: 'untouched', lake: FIRST_MOON, moving: false, awake: since === undefined ? {} : { [place]: since },
   });
   const goesTo = (state: string, wonders: ReturnType<typeof begin>, id: WonderId, since: number) => vi.waitFor(() => { wonders.needs(over(id, { since })); expect(wonders.pace(id)).toBe(state); });
 
@@ -65,7 +76,16 @@ describe('the wonders', () => {
   describe('while they sleep', () => {
     it.each([
       ['the shadow of the Kun', 'kun', KUN_PICTURES.deep, true], ['the ruins of the city', 'city', CITY_PICTURES.ruins, true],
+      ['the monk on the paving', 'monk', MONK_PICTURES.monk, true], ['the rabbit on the gallery', 'rabbit', RABBIT_PICTURE, true],
       ['the glow in the eyes of the dragon', 'dragon', DRAGON_PICTURES.glow, false], ['the glimmer of the veins', 'veins', VEIN_PICTURES.hint, false],
+      ['the alchemy house', 'alchemy', ALCHEMY_PICTURES.house, true],
+      ['the tenth storey without its occupant', 'tenth', TENTH_PICTURES.room, false],
+      ['the traders without the chase', 'bargain', BARGAIN_PICTURES.stall, true],
+      ['the frozen sun', 'sunset', SUNSET_PICTURES.ice, true],
+      ['the young ape without the hand', 'ape', APE_PICTURES.cub, true],
+      ['the cub under the pine', 'fox', FOX_PICTURES.cub, true],
+      ['the skin on the bank', 'shed', SHED_PICTURES.bank, true],
+      ['the desk without the hand', 'desk', DESK_PICTURES.table, true],
     ] as const)('load %s and nothing else, only where that lies', (_, id, { key }, still) => {
       const wonders = begin();
       expect(keysOf(...wonders.asleep(over(id).look))).toEqual([key]);
@@ -85,6 +105,31 @@ describe('the wonders', () => {
       const look = lookAt({ east: 407, north: -322, scale: 8 }, { width: 1200, height: 800, ratio: 1 });
       expect(begin().asleep(look)).toEqual([]);
     });
+
+    it('leave the writing table out of a wide opening view, then show it without the hand', () => {
+      const wonders = begin();
+      const near = (scale: number) => keysOf(...wonders.asleep(over('desk', { scale }).look));
+      expect(near(.15)).not.toContain(DESK_PICTURES.table.key);
+      expect(near(.24)).toEqual([DESK_PICTURES.table.key]);
+    });
+
+    it('pass over the monk from afar and load the finer stone only on the last approach', () => {
+      const wonders = begin();
+      const seen = (scale: number) => keysOf(...wonders.asleep(over('monk', { scale }).look));
+      expect(seen(.5)).not.toContain(MONK_PICTURES.monk.key);
+      expect(seen(12)).toEqual(keysOf(MONK_PICTURES.monk, MONK_PICTURES.gate));
+    });
+
+    it('keep the fine paving without the action sheet when a drag leaves the camera close to the cub', () => {
+      const wonders = begin();
+      const here = over('fox', { scale: 40, now: 1000 });
+      const resting = wonders.asleep(here.look);
+      expect(keysOf(...resting)).toEqual(keysOf(FOX_PICTURES.cub, FOX_PICTURES.terrace));
+      for (const { key } of resting) held.add(key);
+      const drawn: string[] = [];
+      wonders.paint((({ pipeline }) => { drawn.push(pipeline); }) as Draw, here);
+      expect(drawn).toEqual(['inset', 'fox']);
+    });
   });
 
   it('answer a reader who points at the city with the shadows over it', () => {
@@ -94,7 +139,19 @@ describe('the wonders', () => {
   });
 
   it.each([
-    ['veins', [], [VEIN_PICTURES.light, VEIN_PICTURES.stone]], ['kun', [], [KUN_PICTURES.body]], ['deer', [], Object.values(DEER_PICTURES)], ['dragon', [DRAGON_PICTURES.eye], [DRAGON_PICTURES.eye, DRAGON_PICTURES.embers, DRAGON_PICTURES.flames]],
+    ['veins', [], [VEIN_PICTURES.light, VEIN_PICTURES.stone]], ['kun', [], [KUN_PICTURES.body]], ['deer', [], Object.values(DEER_PICTURES)],
+    ['web', [], [WEB_PICTURES.leg]], ['dragon', [DRAGON_PICTURES.eye], [DRAGON_PICTURES.eye, DRAGON_PICTURES.embers, DRAGON_PICTURES.flames]],
+    ['alchemy', [], [ALCHEMY_PICTURES.close, ALCHEMY_PICTURES.action]],
+    ['bargain', [], [BARGAIN_PICTURES.stall, BARGAIN_PICTURES.chase]],
+    ['sunset', [], [SUNSET_PICTURES.close, SUNSET_PICTURES.light]],
+    ['fox', [], [FOX_PICTURES.action, FOX_PICTURES.terrace]],
+    ['shed', [], Object.values(SHED_PICTURES)],
+    ['falls', [], [FALLS_ROCK]],
+    ['feather', [], Object.values(FEATHER_PICTURES)],
+    ['hundred', [], [HUNDRED_PICTURE]],
+    ['ape', [], Object.values(APE_PICTURES)],
+    ['bottle', [], [BOTTLE_PICTURES.glass, BOTTLE_PICTURES.close, BOTTLE_PICTURES.answer]],
+    ['desk', [], Object.values(DESK_PICTURES)],
   ] as const)('load what the %s wakes with only for a reader who stays over it', (id, first, all) => {
     const wonders = begin();
     const asked = (now: number, near = true) => keysOf(...wonders.needs(over(id, { now, near })));
@@ -123,6 +180,37 @@ describe('the wonders', () => {
   });
 
   describe('once one is awake', () => {
+    it('holds the ink and its island on a press and leaves the water clear until the next dip', () => {
+      const wonders = begin();
+      const look = lookAt({ east: 5850, north: -2700, scale: .52 }, { width: 1440, height: 900, ratio: 1 });
+      held.add(DESK_PICTURES.table.key);
+      const painted = (clock: number, since?: number) => {
+        const frame = { ...over('desk', { now: clock * 1000, since }), look, clock };
+        wonders.needs(frame);
+        const draw = vi.fn<Draw>();
+        wonders.paint(draw, frame);
+        return draw.mock.calls.map(([call]) => call.pipeline);
+      };
+      const dip = painted(3, 0);
+      expect(dip).toContain('inkIsland');
+      // The map clock passes another tide while the sleeve is loading. The brush stays where it was tapped.
+      expect(painted(6, 0)).toEqual(dip);
+      held.add(DESK_PICTURES.hand.key);
+      expect(painted(22.5, 16.5)).not.toContain('inkIsland');
+      expect(painted(22.7)).toEqual(['desk']);
+      expect(painted(25.5)).toContain('inkIsland');
+    });
+
+    it('keeps the ice and sun visible on the first frame of a tap without a hover', () => {
+      const wonders = begin();
+      const frame = over('sunset', { since: .01, now: 10 });
+      for (const picture of wonders.needs(frame)) held.add(picture.key);
+      const draw = vi.fn<Draw>();
+      wonders.ground(draw, frame);
+      wonders.paint(draw, frame);
+      expect(draw.mock.calls).toMatchObject([[{ numbers: { opacity: 1 } }], [{ numbers: { opacity: 1 } }]]);
+    });
+
     it('let its time go by from its first frame on', () => {
       const wonders = begin();
       expect(wonders.pace('dragon')).toBe('waits');
@@ -170,6 +258,10 @@ describe('the wonders', () => {
     // In the veins that is the beginning, or the capital would wait in the dark.
     it.each([
       ['veins', 0, [VEIN_PICTURES.light, VEIN_PICTURES.stone]], ['city', CITY_TIME.first, [CITY_PICTURES.time, CITY_PICTURES.city]],
+      ['alchemy', 0, [ALCHEMY_PICTURES.close, ALCHEMY_PICTURES.action]],
+      ['ape', 0, [APE_PICTURES.hand, APE_PICTURES.cub]],
+      ['fox', 0, [FOX_PICTURES.action, FOX_PICTURES.terrace]],
+      ['web', WEB_TIME.part, [WEB_PICTURES.leg]],
       ['dragon', WAKING.runs[0], [DRAGON_PICTURES.eye, DRAGON_PICTURES.embers, DRAGON_PICTURES.flames]],
     ] as const)('let the %s go on up to the moment that takes its sheets, and wait there', async (id, takes, [first, ...others]) => {
       const wonders = begin();

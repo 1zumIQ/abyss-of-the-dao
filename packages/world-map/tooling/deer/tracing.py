@@ -46,6 +46,14 @@ def drawn(shape: tuple[int, int], outline: np.ndarray) -> np.ndarray:
     return mask
 
 
+def study_mask(outline, soft: float) -> np.ndarray:
+    """The early studies were square, with the border drawn at twice the resolution before softening."""
+    border = smooth_outline(outline, 14)
+    mask = drawn((SHEET_WIDTH, SHEET_WIDTH), border * 2 + 0.5)
+    small = cv2.resize(mask, (CANVAS_WIDTH, CANVAS_WIDTH), interpolation=cv2.INTER_AREA)
+    return blur(small.astype(np.float32) / 255, soft)
+
+
 def on_sheet(outline, soft: float, smooth: bool = True) -> np.ndarray:
     """The inside of a traced outline on a sheet, with an edge that is `soft` canvas pixels wide."""
     points = np.array(outline, float) + [0, ABOVE]

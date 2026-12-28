@@ -22,19 +22,19 @@ export type Orders = Readonly<{
   /** Stays where the view is, on no location. */
   release(): void;
   ascend(): void;
-  /** Follows a hand, and glides on at the speed at which it lets go. */
-  pan(x: number, y: number): void;
+  /** Only a single pointer drags. Pinch centres and keys also pan. */
+  pan(x: number, y: number, drag?: 'start' | 'move'): void;
   glide(x: number, y: number): void;
   /** Zooms about a point, or about the middle: at once for a pinch, eased for a wheel or a button. */
   zoom(factor: number, about?: Point, eased?: boolean): void;
   /** Zooms at once to a nearness between 0 and 1. */
   approach(nearness: number): void;
-  /** Where the mouse rests on the stage, or nothing while it does not do the pointing. What lies there is pointed at, even as the picture moves under it. */
-  hover(at: Point | null): void;
+  /** A hand held down can disturb the market or the dunes without pointing at a place. */
+  hover(at: Point | null, held?: boolean): void;
   /** Points at a location that the reader has come to in another way, or lets go of what was pointed at. The mouse does not point until it moves again. */
   point(id: string | null): void;
-  /** Asks what a press on the picture means. A finger needs more room than the mouse. */
-  press(at: Point, finger: boolean): void;
+  /** The map decides whether a second click belongs to the picture or zooms. A finger needs more room than the mouse. */
+  press(at: Point, finger: boolean, clicks?: number): void;
 }>;
 
 /** Where the button of a location belongs while the map rests: on its mark or its land's name, with the middle of its name so far beside. */

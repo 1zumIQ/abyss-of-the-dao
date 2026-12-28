@@ -5,8 +5,9 @@
  *     pnpm exec tsx packages/world-map/testing/stage/stage.ts film WONDER FROM TO       a film of this stretch, with ffmpeg
  *     pnpm exec tsx packages/world-map/testing/stage/stage.ts play WONDER FROM TO       plays it and tells how smoothly
  *
- * WONDER is a name in `WONDERS`, such as kun, and all seconds count from the press. More words change the stage: `1440x900x2`
- * for its size in CSS pixels and how many pixels of the screen make one, `webgl` for the other graphics API, `changed` for
+ * WONDER is a name in SCENES. Seconds count from the first press or the start of a walk.
+ * Use `map` with `at=` for a view without a press. See tooling/README.md for the timing of each gesture.
+ * Set `1440x900x2` for its size in CSS pixels and how many pixels of the screen make one, `webgl` for the other graphics API, `changed` for
  * the land as the deer has left it, `at=EAST,NORTH,SCALE` for a camera that stands still, `drawn` for the sea of the Kun as
  * `tooling/kun/water/bake.ts` has drawn it, before it is packed, and for `play` also `safari` for Safari's own engine.
  * Everything goes to .daoyuan/world-map/stage.
@@ -15,10 +16,9 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { WONDERS } from '../../src/ui/art/wonders';
 import { MADE, onPage } from '../../tooling/kit/browser';
-import type { Played, Setting } from './page';
 import { inSafari } from './safari';
+import { SCENES, type Played, type Setting } from './setting';
 
 const [task, wonder, ...words] = process.argv.slice(2);
 const [SECOND, SIZE, PLACE] = [/^(-?[\d.]+)$/, /^(\d+)x(\d+)x([\d.]+)$/, /^at=(-?[\d.]+),(-?[\d.]+),([\d.]+)$/];
@@ -28,8 +28,9 @@ const [width = 1440, height = 900, ratio = 2] = numbersIn(SIZE);
 const [east, north, scale] = numbersIn(PLACE);
 const odd = words.find((word) => ![SECOND, SIZE, PLACE, /^(webgl|safari|changed|drawn)$/].some((pattern) => pattern.test(word)));
 if (odd !== undefined) throw new Error(`There is nothing like ${odd}: a size is written as 1440x900x2 and a place as at=846,-3470,2.4`);
-if (!['look', 'film', 'play'].includes(task) || !(wonder in WONDERS) || seconds.length < (task === 'look' ? 1 : 2)) {
-  throw new Error(`It takes look, film or play, then ${Object.keys(WONDERS).join(' or ')}, then seconds after the press, two of them for a stretch`);
+if (wonder === 'map' && scale === undefined) throw new Error('A map without a press needs a view, such as at=-332,-2145,16.5');
+if (!['look', 'film', 'play'].includes(task) || !SCENES.some((name) => name === wonder) || seconds.length < (task === 'look' ? 1 : 2)) {
+  throw new Error(`It takes look, film or play, then ${SCENES.join(' or ')}, then seconds, two of them for a stretch`);
 }
 /** The pictures of the sea of the Kun that its program has drawn for a film. */
 function drawnFor(film: string) {

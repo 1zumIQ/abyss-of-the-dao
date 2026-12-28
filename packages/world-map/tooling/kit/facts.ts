@@ -12,6 +12,8 @@ console.log(JSON.stringify({
   wanderer: map.WANDERER_SIZE,
   windows: map.MOTION, windowEdge: map.WINDOW_EDGE, mapPixels: map.MAP_PIXELS, outlinePixels: map.OUTLINE_PIXELS, shores: { sea: map.SEA_SHORE, window: map.WINDOW_SHORE },
   films: map.FILMS, sheets: map.SHEETS, framesASecond: map.FRAMES_A_SECOND,
+  alchemy: map.WONDERS.alchemy,
+  sunset: map.WONDERS.sunset,
   veins: { ...map.VEINS, passes: map.VEIN_PASSES, walls: map.VEIN_WALLS },
   city: { ...map.CITY, sheet: map.CITY_SHEET, returns: [map.CITY_TIME.first, map.CITY_TIME.last] },
   dragon: {
