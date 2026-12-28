@@ -24,7 +24,7 @@ export const LINK_TIME = {
 } as const;
 
 /** How the reader is shown the way out: from the seal on the page, in CSS pixels from the north-west corner of the stage, and when. */
-export type Beckoning = Readonly<{ from: Point; since: number }>;
+type Beckoning = Readonly<{ from: Point; since: number }>;
 /** How long a spark flies from there towards the rift, in seconds. */
 export const BECKONS = 1.5;
 
@@ -68,7 +68,7 @@ export function createLogin(begun: Stay = 'free') {
 export type Login = ReturnType<typeof createLogin>;
 
 /** What has gone by of a stretch, from 0 to 1. */
-export const part = (since: number, from: number, to: number) => clamp((since - from) / (to - from));
+const part = (since: number, from: number, to: number) => clamp((since - from) / (to - from));
 /** How far something has come that sets out gently and then keeps its pace, in shares of what it would have come at that pace. */
 const setsOut = (t: number) => { const u = clamp(t); return u ** 3 - u ** 4 / 2 + Math.max(0, t - 1); };
 

@@ -30,8 +30,10 @@ export const ALPHABET = {
 export type Capital = keyof typeof ALPHABET;
 export const CAPITALS = Object.keys(ALPHABET) as readonly Capital[];
 
-/** Half the breadth of a stroke, the air between two letters, and that between two words. */
-export const [THICK, AIR, WORDS] = [.095, .4, .84] as const;
+/** Half the breadth of a stroke. */
+export const THICK = .095;
+/** The air between two letters, and that between two words. */
+const [AIR, WORDS] = [.4, .84] as const;
 
 /** Where each letter of a line begins, from the left end of the line, and how long that is, stroke ends included. */
 export function setLine(text: string): Readonly<{ letters: readonly Readonly<{ capital: Capital; at: number }>[]; long: number }> {

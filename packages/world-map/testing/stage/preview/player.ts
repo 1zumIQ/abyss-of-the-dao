@@ -1,6 +1,8 @@
 import { createLifetime, type Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner } from '@daoyuan/effect-kit/run';
+import { DEFAULT_LOCALE, parseLocale } from '@daoyuan/i18n/core';
 import type { Point } from '@daoyuan/world-map/atlas';
+import type { Legend } from '../../../src/ui/art/legend';
 import { changesLand } from '../../../src/ui/art/lands';
 import { clamp } from '../../../src/ui/math';
 import type { Device } from '../../../src/ui/render/device';
@@ -11,6 +13,7 @@ import { openWebgl } from '../../../src/ui/render/webgl/device';
 import { listenToGestures } from '../../../src/ui/stage/gestures';
 import { runMap } from '../../../src/ui/stage/map';
 import { pointOn } from '../../../src/ui/stage/overlays';
+import { legendFor } from '../legend';
 import { createSequence, STEP } from '../sequence';
 import type { Scene } from './scenes';
 
@@ -25,10 +28,11 @@ export const initialFrame = ({ from, home, stage }: Scene): Frame => ({
 });
 
 /** Replay motion in order. Some drawings depend on a previous pose, and video decoders only run forward. */
-function reel(scene: Scene, device: Device, life: Lifetime, state: Frame) {
+function reel(scene: Scene, device: Device, life: Lifetime, state: Frame, legend?: Legend) {
   const { stage, from } = scene;
   const { width, height, ratio } = stage;
   const sequence = createSequence(stage, true);
+  if (legend) sequence.cast.link.inscribe(legend);
   const painting = createPainting(device, life, false, sequence.cast);
   painting.resize({ width: width * ratio, height: height * ratio, ratio }, { moving: 1, resting: 1 });
   let now = 0;
@@ -102,7 +106,7 @@ function explore(canvas: HTMLCanvasElement, scene: Scene, life: Lifetime, state:
     map.press(scaled(pointOn(canvas, clientX, clientY)), touch, detail);
   });
   return {
-    locate, zoom: (by: number) => map.zoom(by),
+    locate, zoom: (by: number) => map.zoom(by), legend: map.legend,
     resize(next: Scene) {
       if (next === current) return;
       resize(next);
@@ -133,7 +137,17 @@ export function mount(canvas: HTMLCanvasElement, scene: Scene, live: boolean, st
   let snapshot: ((blob: Blob | null) => void) | undefined;
   let rewind: (() => void) | undefined;
   let draw: ReturnType<typeof reel> | undefined;
+  let legend: Legend | undefined;
   const map = live ? explore(canvas, scene, life, state, report) : undefined;
+  // The gallery's page writes what the login says. Here nobody else does.
+  if (scene.id === 'link') {
+    void legendFor(scene.stage, parseLocale(document.documentElement.lang) ?? DEFAULT_LOCALE).then((written) => {
+      if (life.closed) return;
+      legend = written;
+      map?.legend(written);
+      rewind?.();
+    });
+  }
   state.playing = !map && play;
   if (!map) {
     const graphics = scene.stage.webgl ? openWebgl : openGraphics;
@@ -146,7 +160,7 @@ export function mount(canvas: HTMLCanvasElement, scene: Scene, live: boolean, st
       rewind = () => {
         visit?.close();
         visit = session.child();
-        draw = reel(scene, device, visit, state);
+        draw = reel(scene, device, visit, state, legend);
       };
       rewind();
       wake();

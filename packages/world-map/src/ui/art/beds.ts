@@ -7,7 +7,7 @@ import { LINK } from './link';
  * has in it. A reader comes as close to it as to a level of the painting that is as fine.
  */
 export type Bed = Readonly<{ ground: Extent; scale: number }>;
-export const BEDS: readonly Bed[] = [
+const BEDS: readonly Bed[] = [
   { ground: around([...LINK.rift, 130]), scale: LINK.scale },
 ];
 
