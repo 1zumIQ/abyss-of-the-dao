@@ -40,6 +40,8 @@ type UseGalleryFiltersInput = {
   packages: readonly GalleryPackage[];
   favoriteIds: Set<WikiEntryId>;
   source: GallerySource;
+  /** Whether the gallery offers the world map, and with it the place filter. */
+  hasMap: boolean;
   preservedBackgroundSearch?: string;
   onResetModalBackgroundFilters?: (remainingSearch?: string) => void;
 };
@@ -81,6 +83,7 @@ export function useGalleryFilters({
   packages,
   favoriteIds,
   source,
+  hasMap,
   preservedBackgroundSearch,
   onResetModalBackgroundFilters,
 }: UseGalleryFiltersInput) {
@@ -141,8 +144,7 @@ export function useGalleryFilters({
     () => selectedPackageIds(packageSelection, packageIds),
     [packageIds, packageSelection],
   );
-  // The atlas describes the game's own characters; a Workshop character carries nothing that places it.
-  const placeSelection = source.kind === 'builtin' ? effectiveFilters.place : null;
+  const placeSelection = hasMap ? effectiveFilters.place : null;
   const locationIds = useMemo(() => {
     if (!placeSelection) return NO_LOCATIONS;
     const named = new Set(placeSelection);

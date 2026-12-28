@@ -47,6 +47,7 @@ import { GalleryMap, WorldMapEntry } from '@/features/gallery/components/WorldMa
 import { VersionMenuGroup } from '@/shared/shell/VersionSelect';
 import { VirtualizedCharacterGrid } from '@/features/gallery/components/VirtualizedCharacterGrid';
 import { ThemeToggle } from '@daoyuan/ui/theme';
+import { useWikiVisibility } from '@daoyuan/content/wiki-dataset/visibility';
 import { LOCATIONS } from '@daoyuan/world-map/atlas';
 import type { MapSize } from '@daoyuan/world-map/ui';
 import type { VersionKey } from '@daoyuan/content/versioning';
@@ -59,6 +60,7 @@ import { useModalInteractionActions, useModalInteractionSelector, type ModalInte
 import { useRouteModalStatus, type RouteModalStatus } from '@/features/modal/navigation/RouteModalCoordinator';
 import { isRootModalSlotPath } from '@/features/modal/navigation/canonical-modal-route';
 import { livesInOne } from './filter-characters';
+import { WORLD_MAP_VISIBILITY_PATH } from './world-map-visibility-path';
 import { useGallerySearchModes } from "./gallery-search-modes";
 import { useGalleryFilters } from "./use-gallery-filters";
 import { SearchModeSwitch } from '@daoyuan/ui/search-mode';
@@ -180,6 +182,8 @@ function GalleryClientContent({
   const data = initialData;
   const { source } = data;
   const version = gallerySourceVersion(source);
+  // The atlas describes the game's own characters; a Workshop character carries nothing that places it.
+  const hasMap = useWikiVisibility(version === null ? null : WORLD_MAP_VISIBILITY_PATH);
   const titles = SOURCE_TITLES[source.kind];
   const galleryPath = gallerySourcePath(source);
   const isGalleryModalPath = isRootModalSlotPath(pathname);
@@ -225,6 +229,7 @@ function GalleryClientContent({
     packages: 'packages' in data ? data.packages : NO_PACKAGES,
     favoriteIds,
     source,
+    hasMap,
     preservedBackgroundSearch: preserveBackgroundSearch ? modalBackgroundSearch : undefined,
     onResetModalBackgroundFilters: resetModalBackgroundFilters,
   });
@@ -296,6 +301,7 @@ function GalleryClientContent({
 
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [mapSize, setMapSize] = useState<MapSize>('folded');
+  const mapCoversPage = hasMap && mapSize === 'full';
   const placeNames = [...locationIds].map((id) => LOCATIONS.get(id)?.name ?? componentText('unrecordedPlace'));
   const filterReturnFocusRef = useRef<(() => void) | null>(null);
   /** Where focus goes after a map that the phone's filter sheet opened: that sheet is gone by then, and a phone draws no folded map. */
@@ -306,14 +312,14 @@ function GalleryClientContent({
     mapReturnFocusRef.current?.();
     mapReturnFocusRef.current = null;
   };
-  const mapEntry = version === null ? undefined : (
+  const mapEntry = hasMap ? (
     <WorldMapEntry selected={locationIds} onOpen={() => {
       mapReturnFocusRef.current = filterReturnFocusRef.current;
       filterReturnFocusRef.current = null;
       setFilterSheetOpen(false);
       setMapSize('full');
     }} />
-  );
+  ) : undefined;
   const residentsOf = (locationId: string) => {
     const location = new Set([locationId]);
     return ordering.characters.filter((character) => livesInOne(character, location)).slice(0, NAMED_RESIDENTS).map((character) => {
@@ -459,17 +465,17 @@ function GalleryClientContent({
   ));
 
   return (
-    <GalleryPageRoot pending={galleryPending} filterPanelCollapsed={isFilterPanelCollapsed} covered={mapSize === 'full'} map={version === null ? null : (
+    <GalleryPageRoot pending={galleryPending} filterPanelCollapsed={isFilterPanelCollapsed} covered={mapCoversPage} map={hasMap ? (
       <GalleryMap size={mapSize} onSizeChange={changeMapSize} characters={mappedCharacters} placeNames={placeNames}
         selected={locationIds} onSelect={setLocation} resultCount={candidates.length} residentsOf={residentsOf} />
-    )}>
+    ) : null}>
       <PageScrollProgress label={t('characterBrowsingProgress')} />
       <CatalogSearchProgressStatus label={searchProgress ? searchStatusLabel : undefined} />
       <MobileShellChrome
         title={t(titles.mobileTitle)}
         search={mobileSearch}
         menu={mobileMenu}
-        inert={mapSize === 'full'}
+        inert={mapCoversPage}
       />
       <GalleryFilterSheet
         open={filterSheetOpen}

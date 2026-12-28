@@ -32,6 +32,7 @@ import {
 } from '#wiki/provider/static-asset-boundary';
 import { boundaryPathname } from '@/platform/providers/cloudflare/boundary-path';
 import { serveWorkshopWikiBrowsing } from '@/platform/providers/cloudflare/workshop-wiki-browsing';
+import { serveWorldMapVisibility } from '@/platform/providers/cloudflare/world-map-visibility';
 import { checkWikiRegionalIngress } from '@/platform/providers/cloudflare/regional-ingress';
 import { checkApplauseIngress } from '@/platform/providers/cloudflare/applause-ingress';
 import { checkShareIngress } from '@/platform/providers/cloudflare/share-ingress';
@@ -193,6 +194,8 @@ const serveWikiRequest = Effect.fn('wiki.worker.serve-request')(function* (
   if (ingressResponse) return ingressResponse;
   const shareIngressResponse = yield* portStep(() => checkShareIngress(request, environment));
   if (shareIngressResponse) return shareIngressResponse;
+  const worldMapVisibilityResponse = yield* portStep(() => serveWorldMapVisibility(request, environment.WIKI_FLAGS));
+  if (worldMapVisibilityResponse) return worldMapVisibilityResponse;
   const missingStaticAssetResponse = rejectMissingStaticAssetRequest(request);
   if (missingStaticAssetResponse) return missingStaticAssetResponse;
   const modalRouteResponse = rejectDirectModalRouteRequest(request);
