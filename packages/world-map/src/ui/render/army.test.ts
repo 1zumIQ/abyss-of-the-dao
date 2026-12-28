@@ -132,6 +132,17 @@ describe('the light in the bared wall', () => {
     expect(touch(LIGHT.gathers + 1).of('gleam')?.held[2]).toBe(1);
   });
 
+  it('gathers from nothing under a pointer that has been there since before the ice fell', () => {
+    const { at, painted } = begin();
+    const ends = ARMY_COURSE.lasts('untouched');
+    for (const since of [undefined, 0, 1, ends - 0.02]) painted(at(20 + (since ?? -1), { near: true, hand: HERE, since }));
+    const strong = [0, 0.02, 0.2, 1].map((later) => painted(at(20 + ends + later, { land: 'changed', near: true, hand: HERE })).of('gleam')?.held[2] ?? 0);
+    expect(strong[0]).toBe(0);
+    expect(strong[1]).toBeLessThan(0.1);
+    expect(strong[2]).toBeGreaterThan(strong[1]);
+    expect(strong[3]).toBe(1);
+  });
+
   it('is answered by no light in the ice that has not fallen yet', () => {
     const { at, painted } = begin();
     painted(at(10, { near: true }));

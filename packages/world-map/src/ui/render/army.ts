@@ -97,16 +97,17 @@ export function createArmy({ mesh, quad, rectangle, surroundings: { grainMap, sc
     };
   }
 
-  /** The light in the bared wall. It gathers under the pointer and goes along with that. A touch lets go of it: it runs through all of the ice, and shakes loose what snow lies on the edge above. */
+  /** The light in the bared wall. It gathers under the pointer and goes along with that, also from nothing under one that was there before the ice had fallen, so that is followed all the time. A touch lets go of it: it runs through all of the ice, and shakes loose what snow lies on the edge above. */
   function paintLight(draw: Draw, frame: WonderFrame) {
     const { now, pointer } = frame;
-    const { since, touched, answers } = seen(frame);
-    const gathered = gathering(Number(answers), now, answers ? [GATHERS_MS, EASE.soft] : [GOES_OUT_MS, EASE.leaving]);
+    const { since, touched, land, answers } = seen(frame);
+    const gathers = answers && land === 'changed';
+    const gathered = gathering(Number(gathers), now, gathers ? [GATHERS_MS, EASE.soft] : [GOES_OUT_MS, EASE.leaving]);
     // One that comes from outside has it at once.
     const follows = gathered === 0 ? 1 : 1 - Math.exp((movedAt - now) / BEHIND_MS);
     if (pointer) held = [mix(held[0], pointer[0], follows), mix(held[1], pointer[1], follows)];
     movedAt = now;
-    if (since === undefined && gathered === 0) return;
+    if (land === 'untouched' || (since === undefined && gathered === 0)) return;
     const numbers = { touched, since: since ?? -1, held: [...held, gathered] };
     draw({ pipeline: 'gleam', mesh: wall, textures: { scene, grainMap }, numbers });
     draw({ pipeline: 'glints', mesh: blades, textures: {}, numbers });
@@ -151,7 +152,7 @@ export function createArmy({ mesh, quad, rectangle, surroundings: { grainMap, sc
       const behind = opens > 0 && picture ? show(picture, now) : undefined;
       if (behind) draw({ pipeline: 'clearing', mesh: quad, textures: { picture: behind.texture, grainMap, scene }, numbers: { area: areaOf(look, GLIMPSED), opens: opens * paintOpacity(now - behind.since) } });
 
-      if (land === 'changed') paintLight(draw, frame);
+      paintLight(draw, frame);
 
       const { amount, gust, parted } = driftIn(frame);
       if (amount > 0.01) {
