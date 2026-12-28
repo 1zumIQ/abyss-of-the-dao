@@ -36,18 +36,19 @@ no tile.
 | --- | --- | --- | --- |
 | 3 | 96 | 72 | 101 |
 | 4 | 232 | 210 | 193 |
-| 5 | 237 | 173 | 161 |
-| 6 | 321 | 161 | 155 |
-| 7 | 494 | 239 | 235 |
+| 5 | 238 | 173 | 161 |
+| 6 | 323 | 162 | 156 |
+| 7 | 495 | 240 | 236 |
 
 **None of the five can be left out.** A coarser level is the finer one made smaller, but each was joined and rounded by
 itself. Where both have paint 58 to 92 percent of the pixels differ by no more than one step of 255. The others lie
 mostly along the seams of the windows in which it was painted, and on the levels 4 and 3 a twelfth of all differ by more
 than 8.
 
-The ruin of the dragon, the land over the deer and the glacier over the army were put into the finished painting by
-[their](../dragon/ruin/README.md) [own](../deer/untouched/README.md) [programs](../army/untouched/README.md), and these
-can put them in anew.
+The [ruin of the dragon](../dragon/ruin/README.md), [land over the deer](../deer/untouched/README.md),
+[glacier over the army](../army/untouched/README.md) and [market tree](../market/README.md) have their own programs. The
+tree owns four whole sheets on levels 5 to 7. Change its paintings and traces before cutting the tiles. A change to those
+sheets alone would be lost on the next run.
 
 ## How a tile is made
 
@@ -60,6 +61,9 @@ can put them in anew.
 `QUALITY` says how well each level is kept. From the same sheets the same tiles come out, byte for byte.
 
 ## Mending a spot
+
+The [first repairs](../mends/README.md) keep the old outlines, painted windows, construction drawings, hand corrections
+and fitted pairs. Start there to recover an earlier drawing or locate the same spot on today's map.
 
 The painting is liked as it is. **Mend faults, design nothing anew, and have nothing painted anew that is fine.** There
 are two kinds of faults:
@@ -144,8 +148,8 @@ has some afterwards, and new tiles with it.
 
 ## The originals
 
-`kit/fetch.sh map` fetches them, with [those of the maps](maps/README.md#the-originals). They are 850 MB, and **none but
-those of the ruin can be made again**.
+`kit/fetch.sh map` fetches them with [those of the maps](maps/README.md#the-originals). Most of the painting can
+only be recovered from these sheets. The three pieces above can be made again from their own originals.
 
 | Original | What it is |
 | --- | --- |

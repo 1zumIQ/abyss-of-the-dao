@@ -147,12 +147,13 @@ export function createKun({ mesh, quad, surroundings: { grainMap }, blank, show,
         for (const { area, share, picture, next } of seas) draw({ pipeline: 'water', mesh: quad, numbers: { area, layer, share }, textures: { picture, home: next } });
       };
       const textures = { grainMap, sea };
+      // Its shadow falls on the sea and not on the waves, or those behind it would be greyer than those before it.
+      const air = smooth((since - 2.4) / 2.2) * smooth((10 - since) / 2);
+      if (fish && air > 0) shadow([fish.pose.at[0] + 650, 3750], fish.pose.length * 1.42, fish.pose.length * .57, .34 * air, 1);
       lay(0);
       if (fish) {
         const { at, length, spine: joints, turns } = fish.pose;
         const [x, y] = at;
-        const air = smooth((since - 2.4) / 2.2) * smooth((10 - since) / 2);
-        if (air > 0) shadow([x + 650, 3750], length * 1.42, length * .57, .34 * air, 1);
         // On a tall screen the bright immortal realm comes into view above the arc. Let it recede behind the fish.
         const ceiling = look.ground[3];
         const margin = Math.min(y - look.ground[1], ceiling - y, x - look.ground[0], look.ground[2] - x);

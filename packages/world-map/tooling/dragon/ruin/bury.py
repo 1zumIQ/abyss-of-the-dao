@@ -52,14 +52,20 @@ def buried(ruin: np.ndarray, land: np.ndarray, ash: Ash) -> np.ndarray:
     return ruin * (1 - covers * 0.96) + ground * covers * 0.96
 
 
-if __name__ == "__main__":
+def underpainting() -> tuple[np.ndarray, Ash]:
+    """The whole buried stage, and the heaps that cover it."""
     land = resized(read(original("dragon/land.webp")).astype(np.float32) / 255, FINE)
     ruin = resized(RUIN.painting("whole"), FINE, cv2.INTER_AREA)
     unchanged = resized(np.uint8(body(60)), FINE, cv2.INTER_NEAREST) == 0
     ash = laid()
-    np.save(RUIN.made / "drift.npy", ash.lies)
     # Rounded to bytes, as the painters were shown it.
-    picture = bytes_of(buried(aligned(land, ruin, unchanged), land, ash)).astype(np.float32) / 255
+    return bytes_of(buried(aligned(land, ruin, unchanged), land, ash)), ash
+
+
+if __name__ == "__main__":
+    whole, ash = underpainting()
+    np.save(RUIN.made / "drift.npy", ash.lies)
+    picture = whole.astype(np.float32) / 255
 
     def show(name: str) -> None:
         x0, y0, x1, y1 = (round(place * FINE[0] / WIDTH) for place in WINDOWS[name])

@@ -1,0 +1,25 @@
+# The Codex image tool painted these originals. It did not report a model version.
+# Only a new take needs a painter. The accepted paintings and their guides are in originals/monk.
+[shared]
+
+[gate]
+by = "gpt"
+size = "1536x1024"
+shows = ["before/gate"]
+prompt = '''
+Create a precision restoration of the supplied artwork. The one reference is the EXACT edit target, a small heavily
+magnified section of a Chinese xianxia world map. This will be laid back over the same painting. Produce the SAME
+image, edge to edge, sharpened by hand repainting the blurred details into a high resolution, painterly Chinese
+fantasy game background in the exact same muted ochres, grey-taupe rocks, and golden sunset gleam from the upper
+left. Keep the exact geometry, scale, perspective, registration, lighting and values, like an expert conservator.
+Top left is the foot of a Buddhist cave temple, one steep flight of broad worn pale stone steps comes down to a
+clear narrow stone causeway across the middle of the frame, two ginkgo trees at right with fluttering amber-gold
+foliage. Empty path. Pick out the pavement near the center with age-softened pale sandstone blocks and subtle fine
+stone joints. The small worn posts already along both sides are very low, at ankle height. Keep the center of the
+path bare. Fine, loose broken brushstrokes, atmospheric depth, luminous leaf clusters on the trees, atmospheric dust
+in the distance, warm russet stone with cool muted shadows. Reconstruct painterly surface detail everywhere the
+reference is blurry, avoid hard outlines. Nothing new in the scene. Preserve the stairs' width and height. Keep the
+path exactly where it is, exact width and angle. Keep every contour and every existing object anchored in the
+original position. Preserve the empty edges and relative sizes. No people, no falling leaves, no figures, no
+creatures, no additional structures, no statues, no added fences, no typography, no UI, no frame. Landscape 3:2.
+'''

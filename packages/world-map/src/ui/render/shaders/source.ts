@@ -1,18 +1,48 @@
 import { FRAME, PIPELINES, type Pipeline, type Sizes } from '../pipelines';
-import { CLEARING, CRUMBS, DRIFT, FLAKE, FLAKES, GLEAM, GLINT, GLINTS, LEDGES, TRICKLE, WALL } from './army';
+import { ALCHEMY, CINDERS, COAL, COURTYARD } from './alchemy';
+import { APE } from './ape';
+import { CLEARING, CRUMBS, DRIFT as SNOWDRIFT, FLAKE, FLAKES, GLEAM, GLINT, GLINTS, LEDGES, TRICKLE, WALL } from './army';
+import { EAVES, RIDER } from './bargain';
+import { BOTTLE, CREASES, PAPER } from './bottle';
+import { BRUSH } from './brush';
+import { CARAVAN } from './caravan';
 import { BLOCKS, CITY, GRAINS, MASONRY, SAND, STREET, TRAVELLERS } from './city';
+import { CRANES } from './cranes';
 import { BAND, OUTLINE, PAINT, PIECE, RING, STILL } from './cutouts';
 import { BODY, FLOCK, GAZE, LID, RENEWED, SEED, SEEDS, STANDING } from './deer';
+import { DESK, INK_ISLAND } from './desk';
 import { BLAZE, EMBERS, FLAME, FLAMES, LIT } from './dragon';
+import { DUNES } from './dunes';
+import { CLIFF, GILT, RIFT, SHARD } from './falling-isle';
+import { FALLS, SPINDRIFT } from './falls';
+import { FEATHER } from './feather';
+import { FERRY, RIVER_MIST } from './ferry';
+import { FISHING } from './fishing';
+import { FOOTPRINT, STEPS } from './footprints';
+import { CUB, FOX, PETALS } from './fox';
+import { HUNDRED } from './hundred';
 import { DROPLETS, FLECKS, KUN, RUNOFF, SHEEN, SKIN, TIDE, WATER } from './kun';
-import { AIR, BOLT, CORE, CURTAIN, DIAL, FIRE, FURNACE, GLARE, HALO, METEOR, PANEL, PATCHES, RIBBON, SOUL, STAR, STARS, SWORD, TRAIL, VEIN } from './living';
+import { AIR, BOLT, CORE, CURTAIN, DIAL, FIRE, FURNACE, GHOSTS, GLARE, HALO, METEOR, PANEL, PATCHES, RIBBON, SHROUD, SOUL, STAR, STARS, SWORD, TRAIL, VEIN } from './living';
+import { MARKET, STALLS } from './market';
+import { DRIFT, DRIFTS, GATE, LEAF, LEAVES } from './monk';
+import { BEADS as DROPS, CARP, EDDY, MOON, MOONLIGHT, SCALES, SILK as MOON_TRAIL, SPLASH, SPRAY, THREAD } from './moons';
 import { BIRD, BIRDS, SHEET, SHEETS, SPARK, SPARKS } from './motes';
+import { PEACHES, PEACH_MIST } from './peaches';
+import { INK } from './practice';
 import { MISTS, SCENE, WHOLE } from './scene';
+import { FOLD, SHED, SPRING } from './shed';
 import { DIAMOND, DIAMONDS, LETTERED, NAMES, RULED, RULES, SCRIM } from './signs';
+import { SKIFF } from './skiff';
 import { SPOTLIGHT } from './spotlight';
-import { AREA, bareOf, BEACON, GLOW, PICTURE, RECTANGLE, THROUGH, TILE, UNCOVERED, WINDOW } from './tiles';
+import { SUNSET } from './sunset';
+import { FUR, TAILS } from './tails';
+import { TENTH } from './tenth';
+import { AREA, bareOf, BEACON, GLOW, PICTURE, POSES, RECTANGLE, THROUGH, TILE, UNCOVERED, WINDOW } from './tiles';
 import { VEIL } from './veil';
 import { VEINS } from './veins';
+import { BEADS, DEW, DRIZZLE, SILK, STRANDS } from './web';
+import { ROAD, WEDDING } from './wedding';
+import { WOODCUTTER } from './woodcutter';
 
 /** What the vertex and the fragment shader of every pipeline add to what all of them read. */
 const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: string]>> = {
@@ -24,15 +54,42 @@ const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: stri
   flame: [PANEL, PATCHES.flame], plume: [PANEL, PATCHES.plume], column: [PANEL, PATCHES.column], ripples: [PANEL, PATCHES.ripples],
   glow: [PANEL, PATCHES.glow], sun: [PANEL, PATCHES.sun], burn: [PANEL, PATCHES.burn], jet: [PANEL, PATCHES.jet],
   cast: [PANEL, PATCHES.cast], swell: [PANEL, PATCHES.swell], sign: [PANEL, PATCHES.sign], soul: [PANEL, SOUL],
+  ghosts: [GHOSTS, SHROUD],
   dial: [PANEL, DIAL], meteor: [PANEL, METEOR], glare: [PANEL, GLARE],
   trail: [RIBBON, TRAIL], vein: [RIBBON, VEIN], air: [RIBBON, AIR], halo: [RIBBON, HALO], sword: [RIBBON, SWORD], furnace: [RIBBON, FURNACE], fire: [CURTAIN, FIRE],
   star: [STARS, STAR], bolt: [BOLT, CORE], spark: [SPARKS, SPARK], sheet: [SHEETS, SHEET], bird: [BIRDS, BIRD],
+  dunes: [RECTANGLE, DUNES], footprints: [STEPS, FOOTPRINT], practice: [BRUSH, INK], woodcutter: [BRUSH, WOODCUTTER],
+  caravan: [BRUSH, CARAVAN],
+  shard: [SHARD, CLIFF], gilt: [BRUSH, GILT], rift: [RECTANGLE, RIFT],
+  cranes: [BRUSH, CRANES],
+  ferry: [BRUSH, FERRY], riverMist: [RECTANGLE, RIVER_MIST],
+  fishing: [BRUSH, FISHING],
+  skiff: [BRUSH, SKIFF],
+  glacier: [THROUGH, PICTURE], sunset: [RECTANGLE, SUNSET],
+  peaches: [BRUSH, PEACHES], peachMist: [RECTANGLE, PEACH_MIST],
+  tails: [TAILS, FUR],
+  falls: [RECTANGLE, FALLS], spindrift: [BRUSH, SPINDRIFT],
+  feather: [RECTANGLE, FEATHER],
+  ape: [RECTANGLE, APE],
+  bottle: [RECTANGLE, BOTTLE], paperCrane: [CREASES, PAPER],
+  desk: [RECTANGLE, DESK], inkIsland: [RECTANGLE, INK_ISLAND],
+  strokes: [BRUSH, '@fragment fn fragment(in: Between) -> @location(0) vec4f { return pigment(in); }'],
   veins: [RECTANGLE, VEINS],
+  tenth: [RECTANGLE, TENTH],
+  hundred: [RECTANGLE, HUNDRED],
+  bargain: [RIDER, EAVES],
+  alchemy: [COURTYARD, ALCHEMY], cinders: [CINDERS, COAL],
+  shed: [FOLD, SHED], spring: [RECTANGLE, SPRING],
+  moon: [MOON, MOONLIGHT], moonTrail: [MOON_TRAIL, THREAD], eddy: [RECTANGLE, EDDY], carp: [CARP, SCALES], splash: [SPLASH, SPRAY], beads: [DROPS, SPRAY],
   city: [RECTANGLE, CITY], masonry: [BLOCKS, MASONRY], sand: [GRAINS, SAND], street: [TRAVELLERS, STREET],
+  market: [MARKET, STALLS], wedding: [WEDDING, ROAD],
+  gate: [THROUGH, GATE], poses: [RECTANGLE, POSES], leaves: [LEAVES, LEAF], drifts: [DRIFTS, DRIFT],
+  fox: [FOX, CUB], peach: [PETALS, SHEET],
   lit: [RECTANGLE, LIT], blaze: [RECTANGLE, BLAZE], embers: [RECTANGLE, EMBERS], flames: [FLAMES, FLAME],
   water: [RECTANGLE, WATER], kun: [KUN, SKIN], tide: [RECTANGLE, TIDE], runoff: [RUNOFF, SHEEN], flecks: [FLECKS, DROPLETS],
-  clearing: [RECTANGLE, CLEARING], drift: [RECTANGLE, DRIFT], flakes: [FLAKES, FLAKE], gleam: [WALL, GLEAM], glints: [GLINTS, GLINT], trickle: [LEDGES, TRICKLE], crumbs: [CRUMBS, FLAKE],
+  clearing: [RECTANGLE, CLEARING], drift: [RECTANGLE, SNOWDRIFT], flakes: [FLAKES, FLAKE], gleam: [WALL, GLEAM], glints: [GLINTS, GLINT], trickle: [LEDGES, TRICKLE], crumbs: [CRUMBS, FLAKE],
   renewed: [THROUGH, RENEWED], body: [RECTANGLE, BODY], standing: [RECTANGLE, STANDING], gaze: [LID, GAZE], flock: [FLOCK, BIRD], pollen: [SEEDS, SEED],
+  drizzle: [RECTANGLE, DRIZZLE], silk: [STRANDS, SILK], dew: [BEADS, DEW],
 };
 
 const structOf = (name: string, sizes: Sizes) => `struct ${name} {\n${Object.entries(sizes).map(([number, size]) => (

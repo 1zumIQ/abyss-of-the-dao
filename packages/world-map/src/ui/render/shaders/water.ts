@@ -3,6 +3,15 @@ import { FINEST_LEVEL, scaleOf } from '../../art/scroll';
 import { MOST_RESTING } from '../contract';
 import { float } from './numbers';
 
+/** How the scene and reflections read the current and the edge of the water. */
+export const COURSE = `
+/** Way and pace of the paint, how far it moves at all and how far it is water, from what the map holds. */
+fn course(m: vec4f) -> vec4f {
+  let v = (m.rg * 255. - 128.) / 127. * frame.alive;
+  let runs = m.b * 2. - 1.;
+  return vec4f(v * smoothstep(.02, .06, length(v)), smoothstep(.05, .25, abs(runs)), smoothstep(.05, .25, -runs));
+}`;
+
 /** Falls, rivers and lava that run, and water that lies open. */
 export const WATER = `
 /** Seconds a sample travels before another takes its place, and its speed at full pace in CSS pixels a second. */
@@ -10,12 +19,7 @@ const SPAN = 1.7; const PACE = 84.;
 /** CSS pixels of an 亿里 at the closest zoom. */
 const CLOSEST = ${float(scaleOf(FINEST_LEVEL))};
 
-/** Way and pace of the paint, how far it moves at all and how far it is water, from what the map holds. */
-fn course(m: vec4f) -> vec4f {
-  let v = (m.rg * 255. - 128.) / 127. * frame.alive;
-  let runs = m.b * 2. - 1.;
-  return vec4f(v * smoothstep(.02, .06, length(v)), smoothstep(.05, .25, abs(runs)), smoothstep(.05, .25, -runs));
-}
+${COURSE}
 fn flowing(offset: vec2f) -> vec4f { return course(textureSampleLevel(motion, clamped, here + offset / frame.pixels, 0.)); }
 /** How little stands before the water where a displaced sample comes from. The soft edge of a post or a hull is a little wider than its outline. */
 fn open(offset: vec2f) -> f32 {

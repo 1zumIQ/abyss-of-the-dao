@@ -1,3 +1,6 @@
+import { WALL } from '../../art/scroll';
+import { float } from './numbers';
+
 /** Where mist hangs. */
 export const MIST = `
 /** What the map says of the mist at a spot, each from 0 to 1: painted cloud, and how much low mist hangs between things that stand in it. */
@@ -234,8 +237,14 @@ fn aurora(c: vec3f) -> vec3f {
   lights *= north * mix(.52, .08, smoothstep(2.6, 5.6, frame.level));
   let power = min(1., dot(lights, vec3f(.8)));
   return mix(c, c * mix(vec3f(.78), lights / max(.001, max(lights.r, max(lights.g, lights.b))), .52) + lights * .36, power * .85);
-}
+}`;
 
+/** The ground and the island written over the water see the very same cloud and shadow. */
+export const CLOUDS = `
+fn wallAt(spot: vec2f) -> f32 {
+  let far = distance(spot, MIDDLE);
+  return smoothstep(${float(WALL)}, 5500., far) * (1. - smoothstep(6250., 6650., far));
+}
 /** How dense the clouds are over a spot of the ground, where neighbouring pixels lie so many 亿里 apart: heaps with puffs on them, torn at their edges. */
 fn cloud(spot: vec2f, apart: f32) -> f32 {
   let bend = textureSampleLevel(grainMap, tiled, spot / 7400. - vec2f(frame.time * .0009, .4), 3.).rg - .5;
@@ -244,11 +253,8 @@ fn cloud(spot: vec2f, apart: f32) -> f32 {
   return textureSampleLevel(grainMap, tiled, q / 6400. - vec2f(frame.time * .0018, 0.), fine - log2(6400.)).r * .56 + dot(puffs, vec3f(.24, .14, .06 * smoothstep(.5, 2.2, frame.level)));
 }
 /** Clouds over sea and coasts: a layer the camera dives through, lit from the north-west, and its shadow on the land. */
-fn clouds(c_: vec3f) -> vec3f {
+fn clouds(c_: vec3f, ground: vec2f, open: f32) -> vec3f {
   var c = c_;
-  let open = (1. - heaven) * (1. - wall);
-  if (frame.level > 5. || open <= 0.) { return c; }
-  stir(SLOWLY);
   // They thin out over the land, long before and after the coast itself.
   let sea = textureSampleLevel(regions, clamped, (ground - SCROLL.xw) / (SCROLL.zy - SCROLL.xw), 3.6).r;
   c *= 1. - .22 * smoothstep(.55, .78, cloud(ground + vec2f(420., -520.), frame.camera.z)) * open * (1. - smoothstep(3., 5., frame.level)) * (1. - sea * .8);

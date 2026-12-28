@@ -1,10 +1,9 @@
-import { WALL } from '../../art/scroll';
 import { FELT } from '../../life/deer';
-import { AIR, MIST } from './air';
+import { AIR, CLOUDS, MIST } from './air';
 import { LIGHT } from './light';
 import { MOVEMENT, WIND } from './movement';
 import { SAND } from './sand';
-import { EDGES, float, GEOGRAPHY, LUMA, vector } from './numbers';
+import { EDGES, float, GEOGRAPHY, LEVEL, LUMA, vector } from './numbers';
 import { WATER } from './water';
 
 /** One triangle that reaches beyond the canvas on two sides, so that no seam of two makes the same pixels twice. */
@@ -37,8 +36,7 @@ var<private> waits: u32 = 64u;
 const SLOWLY = 32u; const SUDDENLY = 8u;
 fn stir(frames: u32) { waits = min(waits, frames); }
 
-/** The level at which a picture is as fine as the canvas, where two neighbouring pixels lie so much of its width apart. The driver cannot tell where pixels are worked out one by one. */
-fn levelOf(picture: texture_2d<f32>, apart: f32) -> f32 { return log2(apart * f32(textureDimensions(picture).x)); }
+${LEVEL}
 fn paint(offset: vec2f) -> vec3f { return textureSampleLevel(scene, clamped, here + offset / frame.pixels, 0.).rgb; }
 /** 0 where a displaced sample would leave the frame, beyond which nothing is painted. */
 fn within(offset: vec2f) -> f32 {
@@ -115,15 +113,14 @@ ${HAZE}
  * they are not loaded, `regions` says which ground may move and the paint's own colour picks the pixels.
  */
 export const SCENERY = `
-${[GROUND, MOVEMENT, WATER, MIST, AIR, SAND, LIGHT].join('\n')}
+${[GROUND, MOVEMENT, WATER, MIST, AIR, CLOUDS, SAND, LIGHT].join('\n')}
 fn scenery(spot: vec2f) -> vec3f {
   at = spot;
   px = at * frame.pixels;
   ground = frame.camera.xy + (px - .5 * frame.pixels) * frame.camera.z;
   locate(at - (bent() + risen()) / frame.pixels);
   living = textureSampleLevel(things, clamped, here, 0.);
-  let far = distance(ground, MIDDLE);
-  wall = smoothstep(${float(WALL)}, 5500., far) * (1. - smoothstep(6250., 6650., far)) * (1. - heaven);
+  wall = wallAt(ground) * (1. - heaven);
   var c = rolling();
   hot = smoothstep(.20, .52, c.r - c.b) * smoothstep(.40, .82, c.r);
   c = rustle(c);
@@ -141,7 +138,11 @@ fn scenery(spot: vec2f) -> vec3f {
   c = spread(c);
   c = veils(c);
   c = aurora(c);
-  c = clouds(c);
+  let open = (1. - heaven) * (1. - wall);
+  if (frame.level <= 5. && open > 0.) {
+    stir(SLOWLY);
+    c = clouds(c, ground, open);
+  }
 
   // The scroll fades into the dark at its edges.
   let rim = min(min(ground.x - SCROLL.x, SCROLL.z - ground.x), min(ground.y - SCROLL.y, (SCROLL.w - ground.y) * 9.));

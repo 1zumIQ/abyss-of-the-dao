@@ -7,6 +7,7 @@ import { around, holds } from '../art/ground';
 import { WANDERER_SIZE, wandererAt, wandererWidth } from '../art/sites';
 import type { WonderId } from '../art/wonders';
 import { LAYERS } from '../life/atmosphere';
+import { sweptAt } from '../life/monk';
 import { strikesAt } from '../life/storm';
 import { smooth } from '../math';
 import { MOST_COVERS, WINDOW_EDGE } from './contract';
@@ -14,6 +15,7 @@ import { contentsOf, eitherOf, FADE_FROM, MOVING_FROM, picturesIn, widthFor, typ
 import { createCutouts } from './cutouts';
 import { atOnce, sideOf, type Device, type Shares } from './device';
 import { createEased, EASE } from './eased';
+import { createEncounters } from './encounters';
 import type { Pace } from './films';
 import type { Lettering } from './lettering';
 import { createLivingLayers } from './living-layers';
@@ -61,6 +63,8 @@ export type Painting = Readonly<{
   letter(lettering: Lettering): void;
   /** Whether a wonder can wake here. */
   able(id: WonderId): boolean;
+  /** What a hand can do to the encounters, and what of them lies under it. */
+  hands: Pick<ReturnType<typeof createEncounters>, 'under' | 'approach' | 'brush' | 'lift' | 'drag'>;
   /** Whether time goes on for one that is awake, by what the last frame took. */
   pace(id: WonderId): Pace;
   /** Paints one frame. Reports whether there is anything to show yet. */
@@ -87,8 +91,10 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   const pictures = createPictures(device, life);
   const cutouts = createCutouts(device, { grainMap, blank });
   const spotlight = createSpotlight(device, quad, surroundings, still);
-  const living = createLivingLayers(device, surroundings, LAYERS, still);
-  const wonders = createWonders(device, life, { quad, rectangle, surroundings, blank, show: pictures.show }, pictures, still);
+  const living = createLivingLayers(device, surroundings, LAYERS, still, pictures.show);
+  const palette = { quad, rectangle, surroundings, blank, show: pictures.show };
+  const encounters = createEncounters(device, palette, cutouts, still);
+  const wonders = createWonders(device, life, palette, pictures, still);
   const signs = createSigns(device, quad, still);
   const preparations = (function* prepare() {
     yield* living.prepare();
@@ -217,11 +223,12 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       record = recorders();
     },
     letter: signs.letter,
-    able: wonders.able,
+    able: (id) => wonders.able(id) && (id !== 'tenth' || wonders.tenth.open),
+    hands: encounters,
     pace: wonders.pace,
     prepare(view, on) {
       const ahead = lookAt(view, on);
-      prepared = [...picturesIn(contentsOf(ahead, still, changed)), ...wonders.asleep(ahead, changed)];
+      prepared = [...picturesIn(contentsOf(ahead, still, changed)), ...living.pictures(ahead), ...wonders.asleepAt(ahead, changed)];
     },
     draw(view, moment) {
       if (device.lost) return false;
@@ -237,9 +244,9 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       if (prepared.length) prepared = prepared.filter((picture) => !pictures.answered(picture));
       const wanderer = wandererIn(frame);
       wanted.length = 0;
-      wanted.push(...wonders.needs(frame), ...ALWAYS, ...tiles);
+      wanted.push(...wonders.needs(frame), ...ALWAYS, ...tiles, ...encounters.needs(frame));
       // What moves in a view that a flight only passes would be gone before it has come in.
-      if (!moment.passing) wanted.push(...wonders.asleep(look, changed), ...windows, ...fronts, ...contents.sheets);
+      if (!moment.passing) wanted.push(...wonders.asleep(look, changed), ...windows, ...fronts, ...contents.sheets, ...living.pictures(look));
       if (wanderer) wanted.push(wanderer.picture);
       if (prepared.length) wanted.push(...prepared);
       pictures.want(wanted, now);
@@ -250,7 +257,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       if (!device.ready('tile', 'window', 'outline', 'bareGround', 'bareMaps', 'bareFronts', 'haze', 'scene', 'inset', 'beacon', 'mark', 'name', 'veil')) return false;
 
       const motion = layMaps(frame, windows, parts);
-      const laid = layCutouts(frame, contents.sheets, motion.maps);
+      const laid = [...layCutouts(frame, contents.sheets, motion.maps), ...encounters.lay(frame)];
       const within = laid.flatMap((sheet) => sheet.within);
       const { width, height, ratio, scale, level, detail, patternLevel } = look;
       const seen = { ...surroundings, regions: pictures.show(EFFECTS_PICTURE, now)?.texture ?? blank, sea: pictures.show(SEA_PICTURE, now)?.texture ?? blank };
@@ -267,13 +274,17 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
         pass('mist', { moves: (draw) => { draw({ pipeline: 'haze', mesh: whole, numbers: {}, textures: seen }); } });
         pass('canvas', { moves: (draw) => {
           const strikes = still ? [] : strikesAt(clock);
-          draw({ pipeline: 'scene', mesh: whole, numbers: { ...litBy(frame.look), ...flashesIn(frame.look, strikes), ...wonders.moves(frame), rush: still ? 0 : rushing(frame) }, textures: seen });
+          if (!still) wonders.tenth.lightning(frame, strikes);
+          const sweep = sweptAt(frame.awake.monk);
+          const throughClouds = still ? 0 : rushing(frame);
+          draw({ pipeline: 'scene', mesh: whole, numbers: { ...litBy(frame.look), ...flashesIn(frame.look, strikes), ...wonders.moves(frame), sweep, rush: throughClouds }, textures: seen });
           // What shines by itself does so in the light as well, and is not made to shine brighter.
           spotlight.paint(draw, frame);
           living.paint(draw, frame, strikes);
-          wonders.paint(draw, frame);
+          encounters.paint(draw, frame, laid);
+          wonders.paint(draw, frame, throughClouds);
           if (wanderer) paintWanderer(draw, frame, wanderer);
-          living.weather(draw, frame, wonders.headwind);
+          living.weather(draw, frame, wonders.headwind, sweep);
           paintBeacons(draw, frame);
         } });
         pass('signs', { moves: (draw) => {

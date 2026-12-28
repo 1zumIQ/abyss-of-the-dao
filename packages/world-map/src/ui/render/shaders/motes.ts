@@ -1,5 +1,7 @@
+import { DUST_SPEED, SWEEP } from '../../life/monk';
 import { SHAPES } from '../contract';
 import { OPEN } from './living';
+import { float, vector } from './numbers';
 
 /**
  * How a mote flies. Its whole flight follows from its seed and the time. Weather fills
@@ -42,7 +44,8 @@ struct Between {
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) numbers: vec4f) -> Between {
   seed = numbers;
   let p = flight(its.time);
-  let way = p.xy - flight(its.time - its.drawn).xy;
+  let trail = ${vector(...SWEEP)} * (${float(DUST_SPEED)} * its.drawn * frame.ratio * (.35 + .65 * seed.z));
+  let way = mix(p.xy - flight(its.time - its.drawn).xy, trail, its.sweep);
   // Weather that leaves the screen on one side comes in on the other, which is no flight across it.
   let run = select(length(way), 0., length(way) > 200. * frame.ratio);
   let along = select(vec2f(1., 0.), way / run, run > .01);
@@ -99,12 +102,14 @@ ${OPEN}
   return vec4f(c * a, a * max(its.solid, max(c.r, max(c.g, c.b)) * .85));
 }`;
 
-/** Petals, leaves and paper slips: a small bent sheet that tumbles in space. */
-export const SHEETS = `${FLIGHT}
+export const SHEET_BETWEEN = `
 struct Between {
   @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) shine: f32,
   @location(2) light: vec2f,    // how squarely it meets the light, and which side it shows
-}
+}`;
+
+/** Petals, leaves and paper slips: a small bent sheet that tumbles in space. */
+export const SHEETS = `${FLIGHT}${SHEET_BETWEEN}
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) numbers: vec4f) -> Between {
   seed = numbers;
   let p = flight(its.time);

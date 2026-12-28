@@ -23,6 +23,8 @@ export type Palette = Readonly<{
 export type Needs = Readonly<{
   /** The most urgent first. */
   pictures: readonly Picture[];
+  /** One pipeline the driver can prepare ahead of time, without holding up the wonder's clock. */
+  prepare?: Pipeline;
   /** The one that shows first before all others. */
   films?: readonly Wanted[];
   /** Whether all of the pictures have to be there by now. If they are not when this is said for the first time, its time stands still until they are. */
@@ -30,7 +32,7 @@ export type Needs = Readonly<{
 }>;
 
 /** What of a frame a wonder goes by. */
-export type WonderFrame = Pick<Frame, 'look' | 'now' | 'clock' | 'pointed' | 'pointer' | 'awake' | 'pressed' | 'changed'>;
+export type WonderFrame = Pick<Frame, 'look' | 'now' | 'clock' | 'pointed' | 'pointer' | 'awake' | 'pressed' | 'changed' | 'lake' | 'rabbit' | 'moving'>;
 /** How the land lies that the map paints under a wonder which is up, and how far the haze goes by the maps of the land that it will leave behind, from 0 to 1. */
 type Lies = Readonly<{ land: Land; share: number }>;
 /** Paints one wonder. */
@@ -46,6 +48,6 @@ export type WonderPainter = Readonly<{
   lies?(frame: WonderFrame): Lies | undefined;
   /** Lays land over the tiles, paints it into the land, and paints what of it rises over the names. */
   ground?(draw: Draw, frame: WonderFrame): void;
-  paint?(draw: Draw, frame: WonderFrame): void;
+  paint?(draw: Draw, frame: WonderFrame, rush?: number): void;
   over?(draw: Draw, frame: WonderFrame): void;
 }>;

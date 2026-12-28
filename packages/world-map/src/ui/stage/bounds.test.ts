@@ -42,8 +42,16 @@ describe('wonderAt', () => {
     ['the little lake over the eye of the deer', 4843, 1101, 'deer', null],
     ['its chin in the sea', 5480, 1640, null, 'deer'],
     ['the ribs of the dragon', -10, -3240, 'dragon', 'dragon'],
+    ['the sag in the long western strand of the web', 3790, -1406, 'web', 'web'],
     ['the eye of the Kun offshore', 2213, 3983, 'kun', 'kun'],
     ['the glacier over the host', -770, 1550, 'army', 'army'],
+    ['the cork off the south shore of Penglai', 5639, -113, 'bottle', 'bottle'],
+    ['the tip of the turning feather below the steps of Xuanming', 815.25, 10_781.5, 'feather', 'feather'],
+    ['the same stream at the foot of the steps', 809, 10_791, null, null],
+    ['the brush tip beyond the south-eastern wall', 6513, -3087, 'desk', 'desk'],
+    ['the inkstone next to the scroll', 6368, -3059, null, null],
+    ['the sun inside the glacier', -1632, 3085, 'sunset', 'sunset'],
+    ['the water reflecting the sun', -1632, 3024, null, null],
     ['the forest far from all', 3000, 0, null, null],
   ])('finds %s where the land lies so', (_, east, north, before, after) => {
     expect([untouched, changed].map((lies) => wonderAt([east, north], NEAR, null, lies))).toEqual([before, after]);
@@ -56,6 +64,14 @@ describe('wonderAt', () => {
 
   it('leaves what is too small to be meant to its land', () => {
     expect(wonderAt([4843, 1101], 0.05, null, untouched)).toBeNull();
+  });
+
+  it('wakes the hundredth storey only at the close spire, leaving the eaves and the stars alone', () => {
+    const press = (north: number, scale = 8) => wonderAt([4.3, north], scale, 'xingchenta', untouched);
+    expect(press(3386, 2)).toBeNull();
+    expect(press(3371)).toBeNull();
+    expect(press(3386)).toBe('hundred');
+    expect(press(3394)).toBeNull();
   });
 
   it('lets a place in front of it win, except where that wakes it', () => {

@@ -9,19 +9,21 @@ async function studioOf(film: Film) {
   return { ...await artistOf(gpu, film), ...packerOf(gpu, film) };
 }
 
-/** Draws the pictures of a film, from one to before another, and gives their sheets, each with its number. */
-export async function bake(film: Film, from: number, to: number) {
+/** Draws the pictures of a film, stretch by stretch, each from one to before another, and gives their sheets with their numbers. */
+export async function bake(film: Film, stretches: readonly (readonly [from: number, to: number])[]) {
   const { paper, draw, pack } = await studioOf(film);
   // In single precision, as the shaders have it: whether what begins with a picture is in it hangs on the last digit.
   const timeOf = (picture: number) => Math.fround(Math.fround(film.begins) + Math.fround(picture / film.pace));
   let [first, second] = [paper(), paper()];
   const between = paper();
-  await draw(timeOf(from), first);
-  for (let picture = from; picture < to; picture += 1) {
-    await draw(timeOf(picture + 1), second);
-    await draw(timeOf(picture + 0.5), between);
-    await give(await pack(first, between, second), picture);
-    [first, second] = [second, first];
+  for (const [from, to] of stretches) {
+    await draw(timeOf(from), first);
+    for (let picture = from; picture < to; picture += 1) {
+      await draw(timeOf(picture + 1), second);
+      await draw(timeOf(picture + 0.5), between);
+      await give(await pack(first, between, second), picture);
+      [first, second] = [second, first];
+    }
   }
 }
 

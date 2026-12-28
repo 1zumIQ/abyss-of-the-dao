@@ -1,3 +1,4 @@
+import { OVER } from './numbers';
 import { LABEL, NAME_ROOM } from '../contract';
 
 /** What stands around a sign, softened as a stylesheet softens a shadow: a rectangle of half this size, and how far from its middle a spot lies. */
@@ -8,7 +9,7 @@ fn softened(at: vec2f, half_: vec2f, blur: f32) -> f32 {
   return .25 * (erf(near.x) + erf(far.x)) * (erf(near.y) + erf(far.y));
 }
 /** Lays one colour over another; both have their alpha multiplied in. */
-fn over(top: vec4f, below: vec4f) -> vec4f { return top + below * (1. - top.a); }
+${OVER}
 const DARK = vec3f(.0196, .0314, .0588);
 `;
 

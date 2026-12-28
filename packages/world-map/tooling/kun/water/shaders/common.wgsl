@@ -12,59 +12,13 @@ struct Scene {
   ground: vec4f,
   /** Pictures a second. */
   pace: f32,
+  /** How far the water has climbed up on the Kun where that goes through the sea: 1 is all over it. */
+  clings: f32,
+  /** Where the Kun goes through the sea: how far to the east of where it crosses that, half as wide as it is there, and how
+   * far it reaches towards the viewer. It is 0 wide while it does not. And how far to its sides the water still lies before it. */
+  waist: vec4f,
 }
-
-/** A sheet of water: strands that run from the sea to a crest, which rolls over. */
-struct Fan {
-  /** Four points through which its outermost strand goes: east, north and up, and the bearing from `ring`. */
-  outer: array<vec4f, 4>,
-  /** And its innermost one. */
-  inner: array<vec4f, 4>,
-  /** The bearing in which the crest rolls, how far, how wide the roll is, and how much it tightens. */
-  rolls: f32,
-  over: f32,
-  radius: f32,
-  tightens: f32,
-  /** How far the strands between bulge, how ragged the crest is, how much farther the outer ones roll, and how high the
-   * water swells. */
-  bulge: f32,
-  ragged: f32,
-  beak: f32,
-  swells: f32,
-  /** How far the water has run along its strands, a number of its own, how solid it is, and how light. */
-  flow: f32,
-  seed: f32,
-  solid: f32,
-  light: f32,
-  /** From which part of a strand it is foam, how many heads ride on that, and the size and the number of its claws. */
-  foam: f32,
-  heads: f32,
-  claw: f32,
-  claws: f32,
-  /** The middle of the ring round which its strands stand, if `stands` is 1. If it is 2 each of them rolls its own way
-   * outwards. If `frays` is 1 they fray at their ends as at the foot. */
-  ring: vec2f,
-  stands: f32,
-  frays: f32,
-  /** How far up the outermost and the innermost strands are lost in the water beside them, how far apart they still are
-   * at the crest, and how dark their foot is. */
-  merges: vec2f,
-  gathered: f32,
-  sinks: f32,
-  /** How wide the light on its back is as a share of its strands, how much of its body is seen, how many of its
-   * strokes, and how blue (-1) or green (1) it is. */
-  lit: f32,
-  body: f32,
-  strokes: f32,
-  hue: f32,
-  /** How strong its veils are, and how it fades at the foot. */
-  ridge: f32,
-  fades: f32,
-}
-
 @group(0) @binding(0) var<uniform> scene: Scene;
-/** The waves of this moment. After MOST_WAVES come the same half a picture earlier, and then half a picture later. */
-@group(0) @binding(1) var<storage, read> fans: array<Fan>;
 /** How near the land of the map is to the viewer, and very little where there is none. */
 @group(0) @binding(2) var coast: texture_2d<f32>;
 
@@ -114,63 +68,89 @@ fn seenBefore(pixel: vec2u, near: f32) -> f32 {
   return openAt(at, near).y * max(below, smoothstep(50., 130., high));
 }
 
-fn scrambled(number: u32) -> u32 {
-  var x = (number ^ 61u) ^ (number >> 16u);
-  x *= 9u;
-  x ^= x >> 4u;
-  x *= 0x27d4eb2du;
-  return x ^ (x >> 15u);
-}
-/** Always the same number from 0 to 1 for the same three. */
-fn chance(a: u32, b: u32, c: u32) -> f32 {
-  return f32(scrambled(a + scrambled(b + scrambled(c + 1013904223u)) * 1664525u) & 0xffffffu) / 16777216.;
-}
-fn chanceIn(cell: vec2i, seed: u32) -> f32 { return chance(u32(cell.x + 32768), u32(cell.y + 32768), seed); }
-/** Smooth noise from -1 to 1 with cells of size 1. */
-fn noise(at: vec2f, seed: u32) -> f32 {
-  let cell = vec2i(floor(at));
-  let within = at - vec2f(cell);
-  let t = within * within * within * (within * (within * 6. - 15.) + 10.);
-  let a = chanceIn(cell, seed);
-  let b = chanceIn(cell + vec2i(1, 0), seed);
-  let c = chanceIn(cell + vec2i(0, 1), seed);
-  let d = chanceIn(cell + vec2i(1, 1), seed);
-  return mix(mix(a, b, t.x), mix(c, d, t.x), t.y) * 2. - 1.;
-}
-/** The same while it changes: the third number is time. */
-fn restless(at: vec3f, seed: u32) -> f32 {
-  let low = floor(at.z);
-  let share = at.z - low;
-  let first = seed + u32(i32(low) + 4096) * 7919u;
-  return mix(noise(at.xy, first), noise(at.xy, first + 7919u), share * share * (3. - 2. * share));
-}
-fn clouds(at: vec2f, seed: u32) -> f32 {
-  return .57 * noise(at, seed) + .29 * noise(at * 2.03 + 11.3, seed + 1u) + .14 * noise(at * 4.1 + 5.7, seed + 2u);
-}
+// ---- Chance
 
-/** The colours of the water in the reference paintings, from the darkest to the lightest, each as blue and as green as
- * it is found there. */
+/** Always the same four numbers from 0 to 1 for the same four. */
+fn lotsOf(which: vec4i) -> vec4f {
+  var v = bitcast<vec4u>(which) * 1664525u + 1013904223u;
+  v += v.yzxy * v.wxyz;
+  v ^= v >> vec4u(16u);
+  v += v.yzxy * v.wxyz;
+  return vec4f(v >> vec4u(8u)) / 16777216.;
+}
+/** After so many cells everything that goes along the water begins anew, for on the sea it runs round in rings, and after so
+ * many what goes across it, for that does where it runs down into a pit. 0 is never. */
+var<private> lap: i32 = 0;
+var<private> lapAcross: i32 = 0;
+fn inLaps(cell: vec2i) -> vec2i {
+  let laps = vec2i(lapAcross, lap);
+  return select(cell, ((cell % max(laps, vec2i(1))) + laps) % max(laps, vec2i(1)), laps > vec2i(0));
+}
+/** The way that belongs to a corner of a cell alone. */
+fn wayAt(cell: vec3i, seed: u32) -> vec3f {
+  return lotsOf(vec4i(inLaps(cell.xy), cell.z, i32(seed))).xyz * 2. - 1.;
+}
+/** Smooth waves from about -1 to 1 with cells of size 1, and how steeply they rise along each of the three ways. The
+ * third number may be time, and then they change. */
+fn wavesOf(at: vec3f, seed: u32) -> vec4f {
+  let cell = vec3i(floor(at));
+  let f = at - vec3f(cell);
+  let t = f * f * f * (f * (f * 6. - 15.) + 10.);
+  let dt = 30. * f * f * (f * (f - 2.) + 1.);
+  // How each corner rises, and how high it is here by that.
+  let ga = wayAt(cell, seed);
+  let gb = wayAt(cell + vec3i(1, 0, 0), seed);
+  let gc = wayAt(cell + vec3i(0, 1, 0), seed);
+  let gd = wayAt(cell + vec3i(1, 1, 0), seed);
+  let ge = wayAt(cell + vec3i(0, 0, 1), seed);
+  let gf = wayAt(cell + vec3i(1, 0, 1), seed);
+  let gg = wayAt(cell + vec3i(0, 1, 1), seed);
+  let gh = wayAt(cell + vec3i(1, 1, 1), seed);
+  let a = dot(ga, f);
+  let b = dot(gb, f - vec3f(1., 0., 0.));
+  let c = dot(gc, f - vec3f(0., 1., 0.));
+  let d = dot(gd, f - vec3f(1., 1., 0.));
+  let e = dot(ge, f - vec3f(0., 0., 1.));
+  let g = dot(gf, f - vec3f(1., 0., 1.));
+  let h = dot(gg, f - vec3f(0., 1., 1.));
+  let i = dot(gh, f - vec3f(1., 1., 1.));
+  // Between the corners all that is mixed, along one way after the other.
+  let xy = a - b - c + d;
+  let yz = a - c - e + h;
+  let zx = a - b - e + g;
+  let xyz = -a + b + c - d + e - g - h + i;
+  let value = a + t.x * (b - a) + t.y * (c - a) + t.z * (e - a) + t.x * t.y * xy + t.y * t.z * yz + t.z * t.x * zx + t.x * t.y * t.z * xyz;
+  let steep = ga + t.x * (gb - ga) + t.y * (gc - ga) + t.z * (ge - ga) + t.x * t.y * (ga - gb - gc + gd) + t.y * t.z * (ga - gc - ge + gg) +
+      t.z * t.x * (ga - gb - ge + gf) + t.x * t.y * t.z * (-ga + gb + gc - gd + ge - gf - gg + gh) +
+      dt * (vec3f(b, c, e) - a + t.yzx * vec3f(xy, yz, zx) + t.zxy * vec3f(zx, xy, yz) + t.yzx * t.zxy * xyz);
+  return 1.35 * vec4f(value, steep);
+}
+fn waves(at: vec3f, seed: u32) -> f32 { return wavesOf(at, seed).x; }
+
+// ---- Colour
+
+/** The colours of the water in the two painted designs, from the darkest to the lightest, as blue and as green as they
+ * are found there. */
 const TONES = 15;
+const FIRST_TONE = .030;
+const TONE_STEP = .0662;
 const BLUE = array<vec3f, TONES>(
-  vec3f(.012, .062, .140), vec3f(.027, .124, .249), vec3f(.052, .170, .307), vec3f(.092, .240, .387),
-  vec3f(.137, .308, .459), vec3f(.199, .376, .516), vec3f(.274, .447, .571), vec3f(.354, .515, .621),
-  vec3f(.442, .579, .662), vec3f(.540, .644, .701), vec3f(.639, .707, .740), vec3f(.727, .767, .782),
-  vec3f(.802, .825, .833), vec3f(.873, .886, .890), vec3f(.945, .955, .950),
+  vec3f(.013, .058, .128), vec3f(.034, .113, .218), vec3f(.055, .170, .302), vec3f(.095, .247, .399),
+  vec3f(.139, .317, .480), vec3f(.197, .388, .553), vec3f(.257, .454, .618), vec3f(.330, .521, .674),
+  vec3f(.407, .586, .724), vec3f(.494, .648, .765), vec3f(.587, .710, .805), vec3f(.668, .768, .842),
+  vec3f(.747, .827, .884), vec3f(.827, .888, .932), vec3f(.925, .958, .975),
 );
 const GREEN = array<vec3f, TONES>(
-  vec3f(.012, .070, .140), vec3f(.027, .135, .236), vec3f(.053, .196, .313), vec3f(.082, .265, .393),
-  vec3f(.125, .332, .464), vec3f(.176, .402, .532), vec3f(.235, .468, .588), vec3f(.303, .532, .637),
-  vec3f(.376, .590, .681), vec3f(.469, .648, .721), vec3f(.564, .708, .764), vec3f(.655, .768, .811),
-  vec3f(.743, .824, .850), vec3f(.833, .879, .887), vec3f(.930, .955, .950),
+  vec3f(.013, .066, .128), vec3f(.034, .128, .222), vec3f(.053, .200, .330), vec3f(.079, .268, .416),
+  vec3f(.116, .337, .493), vec3f(.162, .405, .560), vec3f(.223, .473, .620), vec3f(.289, .538, .675),
+  vec3f(.363, .601, .725), vec3f(.451, .663, .767), vec3f(.541, .722, .809), vec3f(.644, .782, .846),
+  vec3f(.738, .836, .879), vec3f(.824, .896, .923), vec3f(.925, .965, .970),
 );
 /** A colour of the water. `tone` is how light it is, `hue` from -1 for blue to 1 for green. */
 fn colourOf(tone: f32, hue: f32) -> vec3f {
-  let at = clamp((tone - .027) / .0662, 0., f32(TONES) - 1.001);
+  let at = clamp((tone - FIRST_TONE) / TONE_STEP, 0., f32(TONES) - 1.001);
   let low = i32(at);
   let blue = mix(BLUE[low], BLUE[low + 1], at - f32(low));
   let green = mix(GREEN[low], GREEN[low + 1], at - f32(low));
-  var out = mix(blue, green, .5 + .5 * clamp(hue, -1.4, 1.4));
-  // Strokes that lie half over each other come out a little greyer than they are. And foam is cream.
-  out.b *= 1. + .035 * smoothstep(.22, .42, tone) * (1. - smoothstep(.50, .64, tone)) - .03 * smoothstep(.6, .8, tone);
-  return out;
+  return max(mix(blue, green, .5 + .5 * clamp(hue, -2.6, 2.6)), vec3f(0.));
 }

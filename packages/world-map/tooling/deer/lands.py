@@ -25,7 +25,7 @@ from tracing import TRACED, zone
 BAY_X, BAY_Y, BAY_SIDE = 2160, 2000, 1888
 
 
-def in_tone(new: np.ndarray, old: np.ndarray, same: np.ndarray) -> np.ndarray:
+def in_tone(new: np.ndarray, old: np.ndarray, same: np.ndarray, reach: float = 70) -> np.ndarray:
     """Takes the slow drift of tone out of a painted window. It is measured where nothing was to change and carried on
     from there into the rest."""
 
@@ -34,7 +34,7 @@ def in_tone(new: np.ndarray, old: np.ndarray, same: np.ndarray) -> np.ndarray:
 
     known = smaller(same.astype(np.float32))
     known = np.where(known > 0.9, known, 0)
-    drift = carried_on(smaller(old - new), known, (70 / 8, 70 / 3, 70, 70 * 2.5), gain=5)
+    drift = carried_on(smaller(old - new), known, (reach / 8, reach / 3, reach, reach * 2.5), gain=5)
     return np.clip(new + cv2.resize(drift, new.shape[1::-1], interpolation=cv2.INTER_CUBIC), 0, 1)
 
 

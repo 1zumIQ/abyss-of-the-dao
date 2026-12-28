@@ -5,12 +5,14 @@
  *     pnpm exec tsx packages/world-map/testing/stage/stage.ts film WONDER FROM TO       a film of this stretch, with ffmpeg
  *     pnpm exec tsx packages/world-map/testing/stage/stage.ts play WONDER FROM TO       plays it and tells how smoothly
  *
- * WONDER is a name in `WONDERS`, such as kun, and all seconds count from the press. More words change the stage: `1440x900x2`
- * for its size in CSS pixels and how many pixels of the screen make one, `webgl` for the other graphics API, `changed` for
- * the land as the wonder has left it, `at=EAST,NORTH,SCALE` for a camera that stands still, `hand=EAST,NORTH` for where the
- * pointer rests and presses, if not in its middle, and for `play` also `safari` for Safari's own engine.
+ * WONDER is a name in SCENES. Seconds count from the first press or the start of a walk.
+ * Use `map` with `at=` for a view without a press. See tooling/README.md for the timing of each gesture.
+ * Set `1440x900x2` for its size in CSS pixels and how many pixels of the screen make one, `webgl` for the other graphics API, `changed` for
+ * the land as the wonder has left it, or as all of them have if this one leaves none, `at=EAST,NORTH,SCALE` for a camera that stands still,
+ * `hand=EAST,NORTH` for where the pointer rests and presses, if not in its middle, `drawn` for the sea of the Kun as
+ * `tooling/kun/water/bake.ts` has drawn it, before it is packed, and for `play` also `safari` for Safari's own engine.
  *
- * `way=SECOND:EAST,NORTH`, once for every spot on it, has the pointer come and go on over the wonder as a reader's does, and
+ * `way=SECOND:EAST,NORTH`, once for every spot on it, has the pointer come and go on over a wonder as a reader's does, and
  * shows it in the pictures. `again=SECOND` presses once more. So a whole visit is seen in one film: how the wonder answers
  * the pointer, its scene, and what a later press does to the land that it has left behind.
  *
@@ -19,13 +21,14 @@
  * Everything goes to .daoyuan/world-map/stage. The frames of the last film stay there, for `tooling/kit/recording.py`.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { WONDERS } from '../../src/ui/art/wonders';
+import { WONDER_IDS } from '../../src/ui/art/wonders';
+import { COURSES } from '../../src/ui/life/wonders';
 import { MADE, onPage } from '../../tooling/kit/browser';
-import type { Played, Setting } from './page';
 import { inSafari } from './safari';
+import { SCENES, type Played, type Setting } from './setting';
 
 const [task, wonder, ...words] = process.argv.slice(2);
 const [SECOND, SIZE, PLACE, HAND, WAY, AGAIN] = [/^(-?[\d.]+)$/, /^(\d+)x(\d+)x([\d.]+)$/, /^at=(-?[\d.]+),(-?[\d.]+),([\d.]+)$/, /^hand=(-?[\d.]+),(-?[\d.]+)$/, /^way=(-?[\d.]+):(-?[\d.]+),(-?[\d.]+)$/, /^again=([\d.]+)$/];
@@ -37,13 +40,21 @@ const [east, north, scale] = numbersIn(PLACE);
 const hand = numbersIn(HAND);
 const way = words.flatMap((word) => WAY.test(word) ? [numbersOf(WAY, word)] : []).sort(([one], [other]) => one - other);
 const again = numbersIn(AGAIN).sort((one, other) => one - other);
-const odd = words.find((word) => ![SECOND, SIZE, PLACE, HAND, WAY, AGAIN, /^(webgl|safari|changed)$/].some((pattern) => pattern.test(word)));
+const odd = words.find((word) => ![SECOND, SIZE, PLACE, HAND, WAY, AGAIN, /^(webgl|safari|changed|drawn)$/].some((pattern) => pattern.test(word)));
 if (odd !== undefined) throw new Error(`There is nothing like ${odd}: a size is written as 1440x900x2, a place as at=846,-3470,2.4, a hand as hand=846,-3470, and what it does as way=1.5:846,-3470 and again=27`);
-if (!['look', 'film', 'play'].includes(task) || !(wonder in WONDERS) || seconds.length < (task === 'look' ? 1 : 2)) {
-  throw new Error(`It takes look, film or play, then ${Object.keys(WONDERS).join(' or ')}, then seconds after the press, two of them for a stretch`);
+if (wonder === 'map' && scale === undefined) throw new Error('A map without a press needs a view, such as at=-332,-2145,16.5');
+if (!['look', 'film', 'play'].includes(task) || !SCENES.some((name) => name === wonder) || seconds.length < (task === 'look' ? 1 : 2)) {
+  throw new Error(`It takes look, film or play, then ${SCENES.join(' or ')}, then seconds, two of them for a stretch`);
 }
+/** The pictures of the sea of the Kun that its program has drawn for a film. */
+function drawnFor(film: string) {
+  const folder = path.join(MADE, 'kun', film, 'sheets');
+  return Object.fromEntries((existsSync(folder) ? readdirSync(folder) : []).map((file) => [Number.parseInt(file, 10), path.join(folder, file)]));
+}
+const changing = WONDER_IDS.filter((id) => COURSES[id].changes);
 const setting = {
-  wonder, changed: words.includes('changed') ? [wonder] : [], width, height, ratio, webgl: words.includes('webgl'), ...(scale === undefined ? {} : { view: { east, north, scale } }), ...(hand.length > 0 && { hand }), ...(way.length > 0 && { way }), again,
+  wonder, changed: words.includes('changed') ? changing.filter((id) => id === wonder || !changing.some((one) => one === wonder)) : [], width, height, ratio, webgl: words.includes('webgl'), ...(words.includes('drawn') ? { drawn: { 'kun-breach': drawnFor('breach'), 'kun-dive': drawnFor('dive') } } : {}), ...(scale === undefined ? {} : { view: { east, north, scale } }),
+  ...(hand.length > 0 && { hand }), ...(way.length > 0 && { way }), again,
 } as Setting;
 const PAGE = 'testing/stage/index.html';
 const folder = path.join(MADE, 'stage');

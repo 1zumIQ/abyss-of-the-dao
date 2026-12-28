@@ -6,6 +6,7 @@ import { holds, type Land } from '../art/ground';
 import { changedBy } from '../art/lands';
 import { ARMY_PICTURES } from '../art/pictures';
 import { ARMY_COURSE, FALL, FALL_FROM, LIGHT } from '../life/army';
+import { FIRST_MOON } from '../life/moons';
 import { createArmy } from './army';
 import type { Mesh, Rows } from './device';
 import { lookAt } from './look';
@@ -29,7 +30,7 @@ function begin() {
   });
   const at = (clock: number, { near = false, land = 'untouched', since, spot = [-770, 1550], hand = [-770, 1550] }: { near?: boolean; land?: Land; since?: number; spot?: Point; /** Where the pointer is, and was at the press. */ hand?: Point } = {}): WonderFrame => ({
     look: lookAt({ east: spot[0], north: spot[1], scale: 2 }, { width: 1600, height: 1000, ratio: 1 }), now: clock * 1000, clock, pointed: near ? 'army' : null, pointer: near ? hand : null,
-    changed: changedBy(land === 'changed' ? ['army'] : []), awake: since === undefined ? {} : { army: since }, pressed: since === undefined ? {} : { army: hand },
+    changed: changedBy(land === 'changed' ? ['army'] : []), lake: FIRST_MOON, moving: false, awake: since === undefined ? {} : { army: since }, pressed: since === undefined ? {} : { army: hand },
   });
   const drawnBy = (paint: WonderPainter['paint'], frame: WonderFrame) => {
     const drawn = new Map<Pipeline, unknown>();

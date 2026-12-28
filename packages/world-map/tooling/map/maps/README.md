@@ -15,8 +15,13 @@ map/maps/make.sh
 | `effects.py` | `effects.webp`: where water, fire and mist may move, seen from afar | the lands of the atlas, and the ruin of the dragon |
 | `cutouts.py` | `cutouts/*.avif` and `cutouts.ts`: what was cut out to move by itself, the ground behind it, and where all of it lies | [`things.toml`](things.toml), the outlines of these things, and the tiles. For wheels the painting as well, for boats the flow of their window, and for what has `spares` the outlines of what stands there |
 | `fronts.py` | `fronts/*.avif`: what stands before water and mist, as finely as it is painted | the outlines of what stands, without what moves by itself |
-| `motion.py` | `motion/*.avif`: for each of the 101 windows the flow, the mist, and leaves and lamps | the maps of the windows, the coast, the ruin, and what moves by itself |
+| `motion.py` | `motion/*.avif`: for each of the 102 windows the flow, the mist, and leaves and lamps | the maps of the windows, the coast, the ruin, and what moves by itself |
 | `over_deer.py` | fits two of these to the land over the deer, which is newer than they are | both, `solid`, and the tiles |
+| `ghost-sheet.ts` | `ghosts.avif`, the walkers along 黄泉冥河引 | the brushwork in `ghosts.ts` and the poses in `GHOST_SHEET` |
+
+To draw just the walkers, run `pnpm exec tsx map/maps/ghost-sheet.ts`. Each of the first three rows shows one
+walker in stride. The next three show them drawing their sleeves in to make room. The last four belong to the
+one with the red scarf. The map draws their reflections in the water below their hems.
 
 A step that needs what another leaves in `.daoyuan` says so where that is missing. **What lies there is always from the
 last run, also from one into another folder.** So whoever takes a change back first runs `coast.py` or `cutouts.py` once
@@ -32,8 +37,9 @@ come from them, or the surf of one would run up the shore of the other.
 
 ## The originals
 
-`kit/fetch.sh map` fetches them with the painting. They take 58 MB, and no program can make them again. North is up in
-all of them, and one of a window covers exactly its square.
+`kit/fetch.sh map` fetches them with the painting. North is up in all of them, and one of a window covers exactly its
+square. Most were drawn once. [The market tree](../../market/README.md) remakes `windows/market/{flow,mist,sway}.webp`
+from the two wider windows and its own outlines. The ruin supplies its own maps as well.
 
 | Original | What it is |
 | --- | --- |

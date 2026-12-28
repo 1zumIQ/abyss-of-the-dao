@@ -1,13 +1,13 @@
 import { VEIN_PASSES, VEIN_WALLS } from '../../art/veins';
 import { VEIN_TIME } from '../../life/veins';
-import { constants, float, LUMA } from './numbers';
+import { BELL, constants, float, LUMA } from './numbers';
 
 /** Beneath 神都洛阳. The strokes stay with the rock. Only their light runs, in the order painted into blue. */
 export const VEINS = `
 ${constants(VEIN_TIME)}
 const WALLS = ${float(VEIN_WALLS)};
 ${LUMA}
-fn bell(x: f32) -> f32 { return exp(-x * x); }
+${BELL}
 
 // One cropped pass, with the light tapering to either side of its crest.
 fn glimmer(p: vec2f, along: f32) -> f32 {

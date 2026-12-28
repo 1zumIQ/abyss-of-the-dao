@@ -2,8 +2,8 @@
 # Fetches the originals from which art is made, those of a wonder or of the whole map, from Git LFS.
 #   kit/fetch.sh dragon
 #   kit/fetch.sh takes/army
-# Without a word all from which something is made, which are more than a gigabyte. The takes are only there to choose from
-# and come only by their name. Every download counts against the monthly quota of the repository, so nothing else fetches
+# Without a word all from which something is made. The takes and the first repairs of the map (`mends`) are several
+# gigabytes more, only there to look at, and come only by their name. Every download counts against the monthly quota of the repository, so nothing else fetches
 # them.
 set -euo pipefail
 cd "$(dirname "$0")/../../../.."
@@ -13,7 +13,7 @@ if [ $# -gt 0 ]; then
 else
   folders=()
   for folder in "$originals"/*/; do
-    [ "$(basename "$folder")" = takes ] || folders+=("${folder%/}")
+    case $(basename "$folder") in takes | mends) ;; *) folders+=("${folder%/}") ;; esac
   done
 fi
 for folder in "${folders[@]}"; do

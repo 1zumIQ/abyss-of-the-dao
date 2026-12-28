@@ -1,0 +1,150 @@
+# Repairs in the order in which they were laid. One window was laid twice.
+order = [
+  "zhai-s2", "wana-t1", "shu-s2", "luo-s2", "yun-s2", "jing-t3", "jun-t2",
+  "wanb-t1", "m-zw-t1", "m-ze-t1", "m-zp-g1", "m-zf-t1", "m-zr-t1", "m-restore",
+  "m-touch1", "m-touch2", "a-lcor-t1", "a-kpie-t1", "a-spag-t1", "a-qtow-t1", "a-qpie-t1",
+  "a-qbw-s1", "a-qbe-s1", "a-wgat-t1", "a-wban-s1", "b-tor-t1", "b-pfeiler-s1", "b-schiff-s1",
+  "b-schrein-t1", "c-lh-t1", "c-wp-t1", "c-wh-t1", "c-lg-t1", "c-sr-t1", "c-sf-t1",
+  "c-sg-t1", "c-st-t1", "c-lb-t1", "c-wg-t1", "c-lr-t1", "b-pagode-s2", "b-ringe-s2",
+  "b-turm-s1", "b-glocke-s1", "b-rand-t1", "b-hain-t1", "b-ost-t1", "b-dach-t1", "b-anker-t1",
+  "b-bastei-s1", "b-lanze-t1", "c-yp-t1", "m-jse-t2", "m-yr-s1", "m-na-t1", "m-nb-t1",
+  "m-ta-t1", "m-qa-t1", "m-xa-t1", "m-xb-t1", "m-js-t1", "m-jsw-t1", "m-jw-t1",
+  "m-yl-t1", "m-jv-t1", "m-nd-t1", "m-moon-right", "m-petal", "c-yq-t1", "c-lt-t1",
+  "c-wr-t1", "a-lwest-t1", "a-lbrook-t1", "a-lpool-t1", "a-lse-t1", "a-lroad-t1", "a-kfor-t1",
+  "a-kter-t1", "a-ktop-t1", "a-scas-t2", "a-sebr-t1", "a-schn-t1", "a-swcl-t1", "a-sisl-t1",
+  "a-snee-t1", "a-scst-t1", "a-qfal-t1", "a-qjun-t1", "a-qpat-t1", "a-jeas-t1", "a-xpal-t1",
+  "a-wlig-t1", "a-wriv-t1", "a-btow-t1", "a-btre-t1", "c-lu-t1", "c-yr-t1", "c-yc-s1",
+  "c-we-t1", "a-kbri-t1", "a-swbr-t1", "c-yb-t1", "c-wc-t1", "c-lc-t1", "c-ln-t1",
+  "c-sw-t1", "c-yt-s2", "b-klippe-t2", "b-anker2-s1", "b-sporn-t1", "b-fluss-t2", "b-torwand-t1",
+  "b-pfosten-t1", "b-weg-t1", "b-treppe-t1", "b-berg-t1", "b-nebel-t1", "b-fuge-t1", "b-viadukt-t1",
+  "b-riss-t1", "b-bruecke-t1", "b-hang-t1", "b-stufen-t1", "b-ende-t1", "b-bogen-t1", "m-wa-t1",
+  "m-wc-t1", "m-ud-t1", "m-ga-t1", "m-gb-t1", "m-ba-t1", "m-aa-t1", "m-ab-t1",
+  "a-sbri-t1", "a-scw-t1", "a-lpav-t1", "a-lfrag-t1", "a-qvia-t1", "a-qhal-s1", "a-xgat-t1",
+  "m-ua-t2", "m-ue-t1", "m-bb-t1", "m-ca-t1", "m-cb-t1", "m-ad-t1", "c-yu-s1",
+  "c-ge-t1", "c-ga-t1", "c-gg-t1", "c-gs-t1", "a-wga3-s1", "c-js-t1", "c-xw-t1",
+  "c-xe-t1", "c-gw-s1", "c-gb-t2", "c-ji-t2", "c-gc-t1", "a-wpat-t1", "m-wb-g1",
+  "m-ux-g1", "m-ac-s1", "m-ae-t1", "m-af-t1", "m-zq-t1", "c-yx-t1", "c-wt-t1",
+  "c-yj-t1", "c-gd-t1", "c-yw-s1", "c-yi-t1", "c-yd-s1", "c-yt-s2", "b-ruine-t1",
+  "b-gold1-t1", "b-fluegel-t1", "b-glut-t1", "m-qt-t1", "m-touch3", "c-castle", "b-anschluss-s1",
+  "b-gold2-t1", "b-gold3-t1", "b-kehre-t1", "b-fleck-t1", "b-busch-t1", "b-rippe-t1", "b-kamm-t1",
+  "b-pfeiler2-s1", "b-hallen-t1", "m-ks-t1", "b-mast-s1", "b-pavillon-s1", "b-damm-t1", "b-haeuser-t1",
+  "m-k2-t1", "m-k4-t1", "m-k5-t1", "m-k6-t1", "m-k8-t1", "m-k9-t1", "m-g1-t1",
+  "m-g2-t1", "m-b3-t1", "m-b4-t1", "m-w3-t1", "m-w4-t1", "m-beam", "m-ghost",
+  "m-k7-t1", "m-w1-t1", "m-w2-t1", "m-g3-t2", "m-k0-g1", "b-pfad-t2", "b-baum-t1",
+  "b-lot1-g1", "b-lot2-g1", "b-lot3-g1", "b-lot4-g1", "b-lot5-g1", "b-lot6-g1", "b-lot8-g1",
+  "b-lot9-g1", "c2-crown-t1", "c2-fork-t1", "c2-limb-t1", "c2-walk-s1", "c2-redroof-t1", "c2-white-t1",
+  "c2-seaw-t1", "c2-seae-t1", "c2-tipw-t1", "c2-tipe-t1", "c2-road-s1", "c2-range-t1", "c2-frame-t1",
+  "c2-shelf-t1", "c2-plank-s1", "c2-needle-t1", "c2-islet-t1", "c2-bridge-s1", "c2-lantern-t1", "m-q1-t1",
+  "m-q3-t1", "m-q4-t1", "m-q5-t1", "m-t2-t1", "m-t3-t1", "m-t4-t1", "m-x3-t1",
+  "m-y7-t1", "m-x4-t1", "m-y6-t1", "m-y2-t2", "c2-pav-t2", "c2-spike-t1", "m-touch5",
+  "m-j1-t1", "m-j2-t1", "m-p1-t1", "m-p2-t1", "m-p3-t1", "m-p4-t1", "m-p6-t1",
+  "m-p7-t1", "m-p8-t1", "m-pa-t1", "m-pb-t1", "m-pd-t1", "m-pe-t1", "m-p5-t1",
+  "m-p9-t1", "m-pc-t1", "m-s1-t1", "m-s4-t1", "m-s5-t1", "m-s6-t1", "m-s2-t1",
+  "m-s7-t1", "m-touch6", "m-ri-s1", "m-rj-s1", "y-bell-s4", "y-west-s1", "y-gate-s1",
+  "y-hall-s1", "y-lake-s1", "y-twin-s1", "y-kiosk-s1", "y-pier-s1", "y-watch-s1", "y-cliff-s1",
+  "y-roof-s1", "y-gallery",
+]
+
+# Shared wording for the masked drawings.
+[painter]
+hole = '''
+The first picture is a finished painting with a hole in it: the soft, blurred, empty area. The mask marks the hole. Paint ONLY inside the hole. Everything outside it is finished and stays exactly as it is: same place, same size, same colours, same brushwork.
+The second picture shows the same view before the hole was cut. It tells you what belongs in the hole: keep its design, materials, colours, light and fineness, and the place and size of everything in it.
+'''
+soft = '''
+The first picture is a finished painting in which one part is still unfinished: inside the mask the paint is soft and out of focus, and along the border things break off, are cut in half or do not meet. Paint ONLY inside the mask and finish that part properly, as crisp and finely drawn as the best paint right next to it.
+Keep what the soft paint shows: the same things in the same places, at the same size, in the same colours and light. Where a patch is quite empty and blurred, join its two sides, so that everything runs through it without a jump, a gap or a doubled line. The second picture shows the same view before those patches were emptied, with the faults in it.
+Everything outside the mask is finished and stays exactly as it is: same place, same size, same colours, same brushwork.
+'''
+rules = '''
+The world is an ancient-Chinese fantasy world, a richly detailed digital painting seen obliquely from above in parallel projection, without any perspective: every wall, post, column, pier, tower axis, mast and spire is exactly vertical in the picture, every storey, eave, deck, terrace and railing is level and balanced about its axis, and round platforms are flat ellipses.
+Paint one coherent, finished piece: crisp, clean, fine drawing, with no soft patches, no repeated or smeared texture, no gaps, and no edge where the mask was. At the border every roof, wall, railing, road, bridge, river, ridge, line of light and band of mist runs on without a jump. No text, no frame, no people, nothing that the pictures do not show.
+'''
+lines = '''
+The thin pale lines inside the hole are a construction drawing. Put the buildings exactly on them, and paint over the lines so that none of them shows.
+'''
+like = '''
+The third picture shows the twin of that building from the other side of the same palace, mirrored; it is finished and right. Take its design from there: the same materials, roofs, columns, colours and proportions.
+'''
+
+# The first eight had their own instructions for each kind of guide.
+[first]
+jing-t = '''
+The first picture is a finished painting in which one part is still unfinished: inside the mask the paint is soft and out of focus, and along the border things break off, are cut in half or do not meet. Paint ONLY inside the mask and finish that part properly, as crisp and finely drawn as the best paint right next to it.
+Keep what the soft paint shows: the same things in the same places, at the same size, in the same colours and light. Where a patch is quite empty and blurred, join its two sides, so that every road, wall, bridge, deck, roof, river and outline runs through it without a jump, a gap or a doubled line. The second picture shows the same view before those patches were emptied, with the faults in it.
+Everything outside the mask is finished and stays exactly as it is: same place, same size, same colours, same brushwork.
+The world is an ancient-Chinese fantasy world, a richly detailed digital painting seen obliquely from above in parallel projection, without any perspective: every wall, post, column, tower and mast is exactly vertical in the picture, every storey, eave, deck, terrace and railing is level.
+No soft patches, no repeated or smeared texture, no text, no frame, no people, nothing new that the pictures do not show.
+The unfinished part is the desert at the left end of a huge oval pit whose inside is a dark, starry night sky. The rim of the pit is one unbroken curve: it comes from the right along the top, goes round the left end and back to the right along the bottom, and fine curtains of golden sand fall over its upper edge into the starry dark. There is ONE railed stone path with small lanterns: it comes from the right along the upper rim, runs on without a break to the small stone arch bridge at the left, and winds on down the slope to the left; no second path branches off. Below the pit ONE stone bridge with round arches and an even railing runs without a step or a gap from the left to the walkway at the right that leads to the pavilion's platform. Around them lie wind-combed dunes with the same fine golden lines as at the right, dark rocks and a small golden shrine at the upper left, a small dark shrine at the lower left, and golden autumn trees at the bottom.'''
+jun-t = '''
+The first picture is a finished painting with a hole in it: the soft, blurred, empty area. The mask marks the hole. Paint ONLY inside the hole. Everything outside it is finished and stays exactly as it is: same place, same size, same colours, same brushwork.
+The second picture shows the same view before the hole was cut. It tells you what belongs in the hole: keep its design, materials, colours, light and fineness, and the place and size of every building.
+The world is an ancient-Chinese fantasy world, a richly detailed digital painting seen obliquely from above in parallel projection, without any perspective: every wall, post, column, rib, tower axis and spire is exactly vertical in the picture, every storey, eave, terrace and railing is level and balanced about its axis, and round platforms are flat ellipses.
+Paint one coherent, finished piece: crisp, clean, fine drawing, as sharp as the paint right next to the hole, with no soft patches, no repeated or smeared texture, no gaps between the parts, and no edge where the hole was. At the border every roof, wall, railing, road, line of light and band of mist runs on without a jump. No text, no frame, no people, nothing that the second picture does not show.
+At the top of the picture a broad road of brilliant golden light comes straight down a pale golden mountain; at the bottom begins the garden terrace of a white and golden palace with its white marble avenue. In the second picture the two do not meet: there are smeared lines, ghostly posts and a hard horizontal edge between them. Paint in the hole a deep bank of soft, luminous cloud in cream, pearl and pale lilac that lies across the whole foot of the mountain and across the road. The road of light shines down into the cloud and dissolves in it; there the cloud glows golden white from within, and below, the white marble avenue with its golden borders comes out of the cloud. Nothing stands in the cloud: no posts, no towers, no chains, no fragments, no straight lines, no edges.'''
+luo-s = '''
+The first picture is a finished painting with a hole in it: the soft, blurred, empty area. The mask marks the hole. Paint ONLY inside the hole. Everything outside it is finished and stays exactly as it is: same place, same size, same colours, same brushwork.
+The second picture shows the same view before the hole was cut. It tells you what belongs in the hole: keep its design, materials, colours, light and fineness, and the place and size of every building.
+The world is an ancient-Chinese fantasy world, a richly detailed digital painting seen obliquely from above in parallel projection, without any perspective: every wall, post, column, rib, tower axis and spire is exactly vertical in the picture, every storey, eave, terrace and railing is level and balanced about its axis, and round platforms are flat ellipses.
+Paint one coherent, finished piece: crisp, clean, fine drawing, as sharp as the paint right next to the hole, with no soft patches, no repeated or smeared texture, no gaps between the parts, and no edge where the hole was. At the border every roof, wall, railing, road, line of light and band of mist runs on without a jump. No text, no frame, no people, nothing that the second picture does not show.
+The thin pale lines inside the hole are a construction drawing. Put the buildings exactly on them, and paint over the lines so that none of them shows.
+In the hole stands the imperial palace in the middle of a walled city. In the second picture its tower stands beside the axis, and the terraces and turrets at the right lean. That was a mistake. Paint it perfectly upright and symmetrical about one vertical axis, which goes through the gate, the middle of the stairs, the main hall and the needle on the tower.
+From top to bottom: a thin golden needle; a slender dark stone tower with narrow open storeys and golden rings; a square base storey with an arched gate and small pinnacles; a long two-storey hall with blue-black tiled roofs and golden eaves; in front of it the main hall, three roofs one above the other, golden light in its windows; below it a massive dark terrace wall with level battlements and a golden arched gate in the middle; a broad flight of stone stairs exactly in the middle, between two level stone terraces of equal height with small trees. On the slopes at the left and at the right, mirror images of each other, stand slim dark watch towers, all exactly vertical, and stone ramps lead up.
+Behind the palace runs the pale curved city wall. Around the needle there is misty air over green slopes, and the fine golden threads of light that drift there run on without a break to those outside the hole. At the foot of the hole the stairs meet the paved square, the avenue and the roofs of the city.'''
+shu-s = '''
+The first picture is a finished painting with a hole in it: the soft, blurred, empty area. The mask marks the hole. Paint ONLY inside the hole. Everything outside it is finished and stays exactly as it is: same place, same size, same colours, same brushwork.
+The second picture shows the same view before the hole was cut. It tells you what belongs in the hole: keep its design, materials, colours, light and fineness, and the place and size of every building.
+The world is an ancient-Chinese fantasy world, a richly detailed digital painting seen obliquely from above in parallel projection, without any perspective: every wall, post, column, rib, tower axis and spire is exactly vertical in the picture, every storey, eave, terrace and railing is level and balanced about its axis, and round platforms are flat ellipses.
+Paint one coherent, finished piece: crisp, clean, fine drawing, as sharp as the paint right next to the hole, with no soft patches, no repeated or smeared texture, no gaps between the parts, and no edge where the hole was. At the border every roof, wall, railing, road, line of light and band of mist runs on without a jump. No text, no frame, no people, nothing that the second picture does not show.
+The thin pale lines inside the hole are a construction drawing. Put the buildings exactly on them, and paint over the lines so that none of them shows.
+In the big hole stands a huge black prison pagoda on a cliff above the clouds. In the second picture it is lopsided: its storeys tilt and one side is steeper than the other. That was a mistake. Paint it perfectly upright, seen straight from the front and symmetrical about its vertical axis: a slim golden-black spire on a small open lantern storey; three storeys with level, curved black eaves with small gold ornaments and warm light behind lattice windows; then the tall main body of black iron plates, tapering evenly on both sides, with one broad front face and an equally narrow side face at the left and at the right, and three round golden seals one above the other on the middle of the front; below it a wider base with level golden balustrades, pointed arches and small pinnacles, standing on the level stone terrace. Two heavy iron chains run from the shoulders of the main body on each side, sagging a little, down and outwards, and meet the ends of the chains outside the hole exactly. Behind the pagoda are only soft clouds.
+In the small hole under the arch of the bridge at the right there is only drifting mist, no chain. In the small hole on the cliff at the left there is only rock and mist, no chain.'''
+wana-t = '''
+The first picture is a finished painting in which one part is still unfinished: inside the mask the paint is soft and out of focus, and along the border things break off, are cut in half or do not meet. Paint ONLY inside the mask and finish that part properly, as crisp and finely drawn as the best paint right next to it.
+Keep what the soft paint shows: the same things in the same places, at the same size, in the same colours and light. Where a patch is quite empty and blurred, join its two sides, so that every road, wall, bridge, deck, roof, river and outline runs through it without a jump, a gap or a doubled line. The second picture shows the same view before those patches were emptied, with the faults in it.
+Everything outside the mask is finished and stays exactly as it is: same place, same size, same colours, same brushwork.
+The world is an ancient-Chinese fantasy world, a richly detailed digital painting seen obliquely from above in parallel projection, without any perspective: every wall, post, column, tower and mast is exactly vertical in the picture, every storey, eave, deck, terrace and railing is level.
+No soft patches, no repeated or smeared texture, no text, no frame, no people, nothing new that the pictures do not show.
+The unfinished part is the right-hand end of a gigantic floating mechanical city of dark bronze and gold: its outer decks, towers, masts, pipes and hanging engines, and the round platform with the glowing violet crystal. They have the same material, darkness, sharpness and golden highlights as the city at the left of the mask. Every deck, bridge and railing that comes from the left runs on level into this part without a break and ends in a properly built end. The slanting gangway at the lower left ends in a small landing stage. Around everything drifts soft mist, with dark wooded hills far below.'''
+wanb-t = '''
+The first picture is a finished painting in which one part is still unfinished: inside the mask the paint is soft and out of focus, and along the border things break off, are cut in half or do not meet. Paint ONLY inside the mask and finish that part properly, as crisp and finely drawn as the best paint right next to it.
+Keep what the soft paint shows: the same things in the same places, at the same size, in the same colours and light. Where a patch is quite empty and blurred, join its two sides, so that every road, wall, bridge, deck, roof, river and outline runs through it without a jump, a gap or a doubled line. The second picture shows the same view before those patches were emptied, with the faults in it.
+Everything outside the mask is finished and stays exactly as it is: same place, same size, same colours, same brushwork.
+The world is an ancient-Chinese fantasy world, a richly detailed digital painting seen obliquely from above in parallel projection, without any perspective: every wall, post, column, tower and mast is exactly vertical in the picture, every storey, eave, deck, terrace and railing is level.
+No soft patches, no repeated or smeared texture, no text, no frame, no people, nothing new that the pictures do not show.
+The unfinished part is the right half of one small floating rock with two old pines, tiny stone buildings and grass on top. Paint it as one complete rock, evenly sharp from left to right, with its cliffs and its pointed underside. Around it is only soft drifting mist.'''
+yun-s = '''
+The first picture is a finished painting with a hole in it: the soft, blurred, empty area. The mask marks the hole. Paint ONLY inside the hole. Everything outside it is finished and stays exactly as it is: same place, same size, same colours, same brushwork.
+The second picture shows the same view before the hole was cut. It tells you what belongs in the hole: keep its design, materials, colours, light and fineness, and the place and size of every building.
+The world is an ancient-Chinese fantasy world, a richly detailed digital painting seen obliquely from above in parallel projection, without any perspective: every wall, post, column, rib, tower axis and spire is exactly vertical in the picture, every storey, eave, terrace and railing is level and balanced about its axis, and round platforms are flat ellipses.
+Paint one coherent, finished piece: crisp, clean, fine drawing, as sharp as the paint right next to the hole, with no soft patches, no repeated or smeared texture, no gaps between the parts, and no edge where the hole was. At the border every roof, wall, railing, road, line of light and band of mist runs on without a jump. No text, no frame, no people, nothing that the second picture does not show.
+The thin pale lines inside the hole are a construction drawing. Put the buildings exactly on them, and paint over the lines so that none of them shows.
+In the hole lie the right-hand outskirts of a mountain sect. In the second picture the front pavilion and its terrace tilt, and the buildings behind it are soft and cut off. That was a mistake. At the left a two-storey pavilion with dark blue tiled roofs and golden ridges stands upright on a level stone terrace with a level balustrade and arches below; a pine grows beside it, and the terrace ends at the right in a rounded, railed end on mossy rock with thin waterfalls. Further right and lower stands a second pavilion with blue tiled roofs and lit windows on its own level stone terrace with arches, and stairs lead down from it to a small gate house. Behind them stand tall dark green cliffs with moss, pines and three narrow waterfalls, with drifting mist at their feet. All of it is as crisp as the paint at the left of the hole; only towards the right edge of the hole does it grow gently softer and mistier, like the paint outside.'''
+zhai-s = '''
+The first picture is a finished painting with a hole in it: the soft, blurred, empty area. The mask marks the hole. Paint ONLY inside the hole. Everything outside it is finished and stays exactly as it is: same place, same size, same colours, same brushwork.
+The second picture shows the same view before the hole was cut. It tells you what belongs in the hole: keep its design, materials, colours, light and fineness, and the place and size of every building.
+The world is an ancient-Chinese fantasy world, a richly detailed digital painting seen obliquely from above in parallel projection, without any perspective: every wall, post, column, rib, tower axis and spire is exactly vertical in the picture, every storey, eave, terrace and railing is level and balanced about its axis, and round platforms are flat ellipses.
+Paint one coherent, finished piece: crisp, clean, fine drawing, as sharp as the paint right next to the hole, with no soft patches, no repeated or smeared texture, no gaps between the parts, and no edge where the hole was. At the border every roof, wall, railing, road, line of light and band of mist runs on without a jump. No text, no frame, no people, nothing that the second picture does not show.
+The thin pale lines inside the hole are a construction drawing. Put the buildings exactly on them, and paint over the lines so that none of them shows.
+In the hole stands the star tower of a sky sect with the buildings around it. In the second picture they lean and the tower bends sideways; that was a mistake. Paint them perfectly upright and symmetrical about one vertical axis, which goes through the middle of the small hall's door, the hall's spire, the tower and its crystal.
+On the axis, from top to bottom: a glowing blue crystal like a flame; a slim turret with a small curved roof; the wide main roof with upturned eaves and one small upright blue crystal near each end; a lantern storey with tall blue windows; then the shaft: pale silver-violet stone ribs with thin gold edges that run down and outwards in the same even curve on the left and on the right, like the bell of a trumpet, and between them panels of deep blue glass with fine white star lines, dark at the top and glowing ever brighter towards the foot. The foot of the shaft stands on a narrow bright ring; below the ring the glowing glass of the base goes on without a gap, spreading down behind the small hall.
+On the left and on the right of the tower, mirror images of each other, stands a square dark pillar with one tall panel of glowing blue glass and, on top of it, a two-storey pagoda with curved roofs and a thin spire.
+In front stands the small dark hall: a broad lower storey with an arched door in the middle, a wide curved roof, a narrower upper storey with a curved roof, and a thin spire.
+Behind the group is only the dark blue air of the gorge; the three fine, faint lines of the star chart run on straight behind the tower.'''
+zhai-t = '''
+The first picture is a finished painting with a hole in it: the soft, blurred, empty area. The mask marks the hole. Paint ONLY inside the hole. Everything outside it is finished and stays exactly as it is: same place, same size, same colours, same brushwork.
+The second picture shows the same view before the hole was cut. It tells you what belongs in the hole: keep its design, materials, colours, light and fineness, and the place and size of every building.
+The world is an ancient-Chinese fantasy world, a richly detailed digital painting seen obliquely from above in parallel projection, without any perspective: every wall, post, column, rib, tower axis and spire is exactly vertical in the picture, every storey, eave, terrace and railing is level and balanced about its axis, and round platforms are flat ellipses.
+Paint one coherent, finished piece: crisp, clean, fine drawing, as sharp as the paint right next to the hole, with no soft patches, no repeated or smeared texture, no gaps between the parts, and no edge where the hole was. At the border every roof, wall, railing, road, line of light and band of mist runs on without a jump. No text, no frame, no people, nothing that the second picture does not show.
+In the hole stands the star tower of a sky sect with the buildings around it. In the second picture they lean and the tower bends sideways; that was a mistake. Paint them perfectly upright and symmetrical about one vertical axis, which goes through the middle of the small hall's door, the hall's spire, the tower and its crystal.
+On the axis, from top to bottom: a glowing blue crystal like a flame; a slim turret with a small curved roof; the wide main roof with upturned eaves and one small upright blue crystal near each end; a lantern storey with tall blue windows; then the shaft: pale silver-violet stone ribs with thin gold edges that run down and outwards in the same even curve on the left and on the right, like the bell of a trumpet, and between them panels of deep blue glass with fine white star lines, dark at the top and glowing ever brighter towards the foot. The foot of the shaft stands on a narrow bright ring; below the ring the glowing glass of the base goes on without a gap, spreading down behind the small hall.
+On the left and on the right of the tower, mirror images of each other, stands a square dark pillar with one tall panel of glowing blue glass and, on top of it, a two-storey pagoda with curved roofs and a thin spire.
+In front stands the small dark hall: a broad lower storey with an arched door in the middle, a wide curved roof, a narrower upper storey with a curved roof, and a thin spire.
+Behind the group is only the dark blue air of the gorge; the three fine, faint lines of the star chart run on straight behind the tower.'''
+
+# This take was shifted onto the window from a different cut of the same place.
+jing-t3 = '''
+Local repair of a finished painting. Repaint ONLY the masked area. Everything outside the mask is finished and stays exactly as it is, in the same place and at the same size.
+The painting is a richly detailed digital painting of an ancient-Chinese fantasy world, seen obliquely from above in parallel projection, with no perspective at all: every wall, column, tower axis, lamp post and pole is exactly vertical in the picture, every storey, eave and terrace is level and balanced about its axis, and round platforms are flat ellipses.
+Inside the mask the picture under it is a rough guide for the layout: keep its composition, positions, sizes and colours, but paint it properly, with clean, crisp, straight drawing. Match the brushwork, light, palette, contrast and fineness of detail of the paint right next to the mask. At the edge of the mask every road, wall, railing, bridge, cliff, river, roof line and band of mist continues without a jump, a gap or a doubled line. No text, no frame, no border, no people in front, nothing new that the guide does not show.
+Inside the mask: the desert at the left end of a huge oval pit, whose inside is a dark starry night sky. The rim of the pit runs through as one unbroken curve: from the right along the top, round the left end and back to the right along the bottom, with fine curtains of golden sand falling over its upper edge into the starry dark. One railed stone path with small lanterns runs along the upper rim from the right, without a break, to a small stone arch bridge at the left and on down the slope to the left. Below the pit one single stone bridge with several round arches and an even railing runs without a step or a gap from the left to the walkway at the right that leads to the pavilion platform. Around them are wind-combed dunes in the same fine golden lines as at the right, dark rocks and a small golden shrine at the upper left, a small dark shrine at the lower left, and golden autumn trees at the bottom. The whole is evenly crisp, like the paint at the right of the mask.'''

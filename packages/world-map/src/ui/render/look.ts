@@ -2,6 +2,8 @@ import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { levelOf, scaleOf } from '../art/scroll';
 import type { Window } from '../art/ground';
 import type { Changed } from '../art/lands';
+import type { Lake } from '../life/moons';
+import type { Teasing } from '../life/rabbit';
 import type { WonderSpots, WonderTimes } from '../life/wonders';
 
 /** Where the reader looks: the middle of the stage in 亿里, and CSS pixels per 亿里. */
@@ -74,14 +76,17 @@ export type Moment = Readonly<{
   clock: number;
   /** How far the reader has dragged the scene, in CSS pixels. */
   pan: readonly [x: number, y: number];
-  /** What the reader points at in the picture: a place or an immortal domain that can be chosen, or a wonder. */
+  /** The place, wonder or encounter the reader points at in the picture. */
   pointed: string | null;
-  /** The spot on which the mouse rests while it does the pointing. */
+  /** The spot on which the pointer rests while it does the pointing, and whether that is a finger on the stage. */
   pointer: Point | null;
-  /** The wonders that are awake, where each of them was pressed, and those that have changed their land for good. One that is about to counts only once it sleeps again. */
+  held: boolean;
+  /** The wonders that are awake, where each of them was pressed, whatever the camera shows since then, and those that have changed their land for good. One that is about to counts only once it sleeps again. */
   awake: WonderTimes;
   pressed: WonderSpots;
   changed: Changed;
+  lake: Lake;
+  rabbit?: Teasing;
   /** Whether what the reader watches has made it too dark for names and marks. */
   unnamed: boolean;
   /** The chosen places, which keep their marks where all others are lights. */

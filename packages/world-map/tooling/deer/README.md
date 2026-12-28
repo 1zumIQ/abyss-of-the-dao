@@ -96,18 +96,23 @@ deer/make.sh land
 
 ## The originals
 
-`kit/fetch.sh deer` fetches them, and **none of them can be made again as they are**.
+`kit/fetch.sh deer` fetches them, including the paintings used to make the standing master. Keep the master with them
+so changes to the map or the painting tools cannot change a film by accident.
 
 | Original | What it is |
 | --- | --- |
 | `untouched` | the land before the deer ever rose, on its canvas of 4096 pixels: a piece of the map (`kit/chart.py 3400 660 5800 3060 1.7066667`). It is kept so that the rocks of the first film go on falling as they do when the tiles of the map are only packed anew |
-| `standing` | the deer in its land, 200 pixels of the canvas higher |
+| `standing` | the accepted composite, with 200 extra canvas pixels of sky |
+| `standing-body`, `standing-crown`, `standing-bay` | the three separate paintings of the raised body, the trees and the wave around the leg |
+| `shore`, `dry` | the first sleeping study, which supplies the low shore under the raised leg, and the dry bed of the old lake |
 | `empty` | the bay without it |
 | `back`, `loins`, `left`, `right`, `bay`, `east`, `foot`, `head` | the sleeping deer once more, closer than the films show it |
 | `neck`, `leg` | the same for what shows only while it lies |
 | `rock`, `tree`, `range`, `great-tree` | pieces of the published map that a painter was shown |
 | `standing-body-before`, `standing-crown-before`, `standing-bay-before`, `empty-before` | the collages that the painters of `standing` and `empty` were shown. No program here makes them |
-| `dry-before` | the same for the bed of its lake, which has run dry. That take is not kept by itself: it was laid into `standing`, and from there it came into `empty-before` and `empty` |
+| `shore-before`, `dry-before` | the early sleeping collage and the guide for the dry lake |
+| `ridge`, `antlers` | the early mountain and tree studies used for the collages, with their two `-before` underpaintings and `study-rock` for the brushwork |
+| `studies/forest`, `studies/crater` | the two backgrounds for the first hand drawing |
 
 [`paintings.toml`](paintings.toml) holds the prompts. What the painters of the closer windows are shown is no original, for
 `windows.py` cuts it out of the deer as it lies there now, and writes it to `.daoyuan/world-map/deer`. To have a window
@@ -132,9 +137,29 @@ uv run kit/chart.py 4180 1330 4560 1620 5 originals/deer/rock.webp
 uv run kit/chart.py 4880 1180 5200 1420 5 originals/deer/tree.webp
 ```
 
-`standing` was put together out of four takes and the map around them: its body, its crown, the bay and the dry lake. The
-design came from GPT Image, but nothing of that is in it: the old ground was smoothed, the lines of the rock were drawn
-by hand, and Nano Banana painted over that.
+### Rebuilding the studies
+
+Run from [the tooling folder](../README.md#running-them) with the deer originals and published tiles present.
+All three commands are independent and write to `.daoyuan/world-map/deer`. None calls a painter.
+
+```bash
+uv run deer/sketch.py
+uv run deer/antlers.py
+uv run deer/standing.py
+```
+
+- [The sketch](sketch.py) draws `hand.png` over the two early backgrounds. The contours in `[sketch]` in
+  [the tracings](traced.toml) belong to this drawing, before the joints of the moving deer were placed.
+- [The cut](antlers.py) takes the two trees out of `antlers`, leaving the brush colour under the transparent sky
+  in `antlers.png`. The two greyscale masks show the placements used to plan the standing and resting collages.
+  Each tree turns about its own root. The third number of a placement is the scale.
+- [The composite](standing.py) matches the paintings to the untouched forest, leaves room for the sea behind the
+  foreleg, fits the painted bay and joins the crown last. Compare `standing.png` to the decoded `standing.webp`
+  at full size. The sky above the forest comes from the tiles, so a later repaint there can change this study.
+
+The normal build continues to use the accepted master. When replacing it, check the eye, the mist over the foot
+and the dry lake before accepting the new image. If the lake moves, revise `empty-before` and `empty` too.
+Then follow the [rebuild order](#changing-how-it-moves).
 
 ## What was learnt
 

@@ -2,15 +2,19 @@ import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { WANDERER, type Extent, type Point } from '@daoyuan/world-map/atlas';
 import { around, overlap } from '../art/ground';
 import { changedBy } from '../art/lands';
+import { REFLECTIONS } from '../art/moons';
 import { PAINTED, wandererAt } from '../art/sites';
 import type { WonderId } from '../art/wonders';
+import { moonrise } from '../life/moons';
+import { COURSES } from '../life/wonders';
 import { mix } from '../math';
 import type { Shares } from '../render/device';
 import { openGraphics } from '../render/graphics';
 import { groundOf, type View } from '../render/look';
+import type { EncounterId } from '../render/encounters';
 import { createPainting, type Painting } from '../render/painting';
 import type { Lettering } from '../render/lettering';
-import { boundsOf, landAt, paintedAt, regionOf, wonderAt } from './bounds';
+import { boundsOf, brushedMoon, FINGER_ROOM, landAt, paintedAt, regionOf, wonderAt } from './bounds';
 import { createCamera, HEAVEN, REALM_BORDER, sameSize, WORLD, type Mount } from './camera';
 import type { Beginning, Choice, Layout, Orders, Reports } from './contract';
 import type { Size } from './labels';
@@ -22,6 +26,8 @@ import { createWaking } from './waking';
 const STILL_MS = 200;
 /** How often what the mouse rests on is looked up again while the camera or, unless the map is still, 天机阁 moves. */
 const AIMS_EVERY_MS = 110;
+/** The monk hears three knocks in succession. A tap also stirs the leaves on a screen without a mouse. */
+const KNOCK_GAP_MS = 1050;
 /** How often the page hears where the view is while it moves, and where 天机阁 is while it rests. */
 const [SIGHTS_EVERY_MS, SPOTS_EVERY_MS] = [32, 1000];
 /** So many milliseconds after the last movement every name has found its best side. */
@@ -79,10 +85,17 @@ export function runMap({ canvas, ratio, still: asked, changed }: Beginning, page
   let lettering: Lettering | undefined;
 
   let clock = Math.random() * 9000;
+  let [knocks, knockedAt] = [0, -Infinity];
   let following = false;
-  const letGo = () => {
+  const letGo = (dragging = false) => {
+    knocks = 0;
     following = false;
+    if (!dragging) painting?.hands.lift();
     waking.letGo();
+  };
+  const zoom: Orders['zoom'] = (factor, about, eased = true) => {
+    letGo();
+    camera.zoom(factor, about?.[0], about?.[1], eased && !still);
   };
   let layout: Layout | undefined;
   let pan: Point = [0, 0];
@@ -96,8 +109,10 @@ export function runMap({ canvas, ratio, still: asked, changed }: Beginning, page
   let [toldOf, toldAt, away]: [View | null, number, boolean] = [null, 0, false];
   /** Whether the page has heard where everything lies since something moved, and when. */
   let [settled, settledAt] = [false, 0];
-  /** Where the mouse rests, the view that it was last looked up in, and when; no view where it has moved. */
-  let mouse: Point | null = null;
+  /** Undefined before entry, null after a drag, or the pointer that the map is following. */
+  let pointer: Point | null | undefined;
+  let touching = false;
+  const startle = (spot: Point) => painting?.hands.approach(spot, clock) ?? false;
   let [aimedIn, aimedAt]: [View | null, number] = [null, 0];
   let pointed: string | null = null;
   let open = false;
@@ -117,32 +132,46 @@ export function runMap({ canvas, ratio, still: asked, changed }: Beginning, page
   const prepare = () => { painting?.prepare(camera.bound, pixelsOf(camera.boundSize)); };
   const isOpen = (id: string | null) => id !== null && people.has(id) && !chosen.has(id);
 
-  const point = (id: string | null, bySign = false, wonder: WonderId | null = null) => {
+  const point = (id: string | null, bySign = false, target: WonderId | EncounterId | null = null) => {
     // A still map is seldom painted anew, but it answers at once.
     if (names.point(id)) [settled, drawn] = [false, still ? null : drawn];
     const chooses = isOpen(id);
-    const answers = chooses || (bySign && id !== null && chosen.has(id)) || wonder !== null;
+    const answers = chooses || (bySign && id !== null && chosen.has(id)) || target !== null;
     if (answers !== open) {
       open = answers;
       page.onOpen(open);
     }
     // A land has no picture of its own, so only its name answers.
-    pointed = chooses && id !== null && PAINTED.includes(id) ? id : wonder;
+    pointed = chooses && id !== null && PAINTED.includes(id) ? id : target;
   };
   /** What lies at a point of the stage: a mark or a name, a place in the picture, a wonder that can wake there, or the land around it as long as that has a name. */
-  const under = (at: Point, finger = false): Parameters<typeof point> => {
+  const under = (at: Point, finger = false) => {
     const sign = waking.unnamed ? null : names.under(at, finger);
-    if (sign !== null) return [sign, true];
+    if (sign !== null) return { id: sign, bySign: true };
     const spot = camera.groundAt(...at);
+    const figure = painting?.hands.under(spot, (finger ? FINGER_ROOM : 2) / camera.view.scale);
+    if (figure) return { id: null, figure };
     const place = paintedAt(spot, clock, camera.view.scale);
-    const wonder = wonderAt(spot, camera.view.scale, place, waking.changed);
-    return wonder !== null && painting?.able(wonder) ? [null, false, wonder] : [place ?? (names.far ? landAt(spot) : null)];
+    const wonder = wonderAt(spot, camera.view.scale, place, waking.changed, finger);
+    if (wonder !== null && painting?.able(wonder)) {
+      if (wonder !== 'moons') return { id: null, wonder, spot };
+      const count = waking.lake.count + Number(moonrise(waking.awake.moons) > 0);
+      const moon = brushedMoon(count, camera.view.scale, spot, undefined, finger);
+      if (moon >= 0) return { id: null, wonder, spot, moon };
+    }
+    return { id: place ?? (names.far ? landAt(spot) : null), spot };
   };
   const aim = (now: number) => {
     const { view } = camera;
-    if (!waking.answers || !mouse || (aimedIn !== null && ((view === aimedIn && still) || camera.flying || now - aimedAt < AIMS_EVERY_MS))) return;
+    if (!waking.answers || !pointer || (aimedIn !== null && ((view === aimedIn && still) || camera.flying || now - aimedAt < AIMS_EVERY_MS))) return;
     [aimedIn, aimedAt] = [view, now];
-    point(...under(mouse));
+    if (touching) {
+      startle(camera.groundAt(...pointer));
+      return;
+    }
+    const { id, bySign, wonder, spot, figure } = under(pointer);
+    if (spot) startle(spot);
+    point(id, bySign, figure?.tap ? figure.id : wonder);
   };
 
   openGraphics(canvas, life, (device, session) => {
@@ -210,7 +239,7 @@ export function runMap({ canvas, ratio, still: asked, changed }: Beginning, page
     const follows = following && !waking.watching;
     if (follows && !camera.moving) camera.follow(around([...wandererAt(clock), FOLLOWING]), 1 - Math.exp(-seconds * 3));
     const { answers } = waking;
-    waking.pass(seconds, (id) => painting?.pace(id) ?? 'ends');
+    waking.pass(seconds, (id) => painting?.pace(id) ?? 'ends', pointer && !touching ? pointed : null);
     // What the reader has pointed at in the meantime does not stay lit through all that comes.
     if (answers && !waking.answers) point(null);
     const behindIt = waking.frame();
@@ -230,7 +259,13 @@ export function runMap({ canvas, ratio, still: asked, changed }: Beginning, page
     const onSheet = viewOnSheet(sheet);
     const trembling = shaken(onSheet);
     const moving = now - movedAt < LINGERS || trembling !== onSheet;
-    const shown = painting === null || painting?.draw(trembling, { now, seconds, clock, pan, pointed, pointer: mouse && camera.groundAt(...mouse), awake: waking.awake, pressed: waking.pressed, unnamed: waking.unnamed, changed: waking.changed, chosen, moving, passing: camera.flying, stage: size, signage }) === true;
+    if (knocks > 0 && now - knockedAt > KNOCK_GAP_MS) knocks = 0;
+    const over = (!pointer || touching) && knocks > 0 ? 'monk' : pointed;
+    const shown = painting === null || painting?.draw(trembling, {
+      now, seconds, clock, pan, pointed: over, pointer: pointer ? camera.groundAt(...pointer) : null, held: touching && !!pointer,
+      awake: waking.awake, pressed: waking.pressed, changed: waking.changed, lake: waking.lake, rabbit: waking.rabbit, unnamed: waking.unnamed,
+      chosen, moving, passing: camera.flying, stage: size, signage,
+    }) === true;
     report(now);
     if (shown && !ready) {
       ready = true;
@@ -250,6 +285,7 @@ export function runMap({ canvas, ratio, still: asked, changed }: Beginning, page
   };
   return {
     arrange(next) {
+      painting?.hands.lift();
       const { size, course } = next;
       // It begins at the size of what opened it.
       if (!layout && course) camera.resize(course.from, mountOf({ ...next, size: course.from }));
@@ -272,7 +308,7 @@ export function runMap({ canvas, ratio, still: asked, changed }: Beginning, page
       [settled, toldOf, drawn] = [false, null, still ? null : drawn];
     },
     visit(id) {
-      waking.letGo();
+      letGo();
       following = id === WANDERER;
       fly(following ? around([...wandererAt(clock + 2), FOLLOWING]) : (id === null ? null : boundsOf(id)) ?? WORLD);
     },
@@ -284,36 +320,62 @@ export function runMap({ canvas, ratio, still: asked, changed }: Beginning, page
       letGo();
       fly(HEAVEN);
     },
-    pan(x, y) {
-      letGo();
+    pan(x, y, drag) {
+      letGo(touching);
       camera.pan(x, y);
+      if (drag) painting?.hands.drag({ first: drag === 'start', by: [x, y], ground: groundOf(camera.view, camera.size), scale: camera.view.scale, ratio, clock });
     },
     glide(x, y) { if (!still) camera.release(x, y); },
-    zoom(factor, about, eased = true) {
-      letGo();
-      camera.zoom(factor, about?.[0], about?.[1], eased && !still);
-    },
+    zoom,
     approach(nearness) {
       letGo();
       camera.approach(nearness);
     },
-    hover(at) {
-      mouse = at;
+    hover(at, held = false) {
+      if (at && waking.answers && !camera.moving && !camera.growing) painting?.hands.brush({ at, spot: camera.groundAt(...at), scale: camera.view.scale, ratio, held, clock });
+      else painting?.hands.lift();
+      // Releasing a drag must not brush a reflection.
+      if (at && !held && !touching && pointer !== null && waking.answers && waking.awake.moons === undefined && !camera.moving && camera.view === drawn && painting?.able('moons')) {
+        const moon = brushedMoon(waking.lake.count, camera.view.scale, camera.groundAt(...at), pointer ? camera.groundAt(...pointer) : undefined);
+        if (moon >= 0 && names.under(camera.at(REFLECTIONS[moon].at)) === null) waking.press('moons', REFLECTIONS[moon].at, moon);
+      }
+      pointer = at;
+      touching = held;
       aimedIn = null;
     },
     point(id) {
-      mouse = null;
+      painting?.hands.lift();
+      pointer = undefined;
+      touching = false;
       point(id);
     },
-    press(at, finger) {
-      const [id, bySign = false, wonder = null] = under(at, finger);
+    press(at, finger, clicks = 1) {
+      const { id, bySign = false, wonder, moon, spot, figure } = under(at, finger);
+      if (figure) {
+        if (waking.answers) figure.tap?.(clock);
+        return;
+      }
+      // Startling the boatman or the traders leaves the chosen place alone.
+      if (spot && startle(spot)) return;
+      // Double clicks zoom unless the figure is listening for another tap.
+      if (clicks > 1 && !(wonder && COURSES[wonder].taps)) {
+        if (clicks === 2) zoom(2, at);
+        return;
+      }
       // A second tap on the moving picture cannot let go of a selection. The map's names and marks still work.
-      if (!waking.answers && !bySign) return;
+      if (!waking.answers && !bySign && !(wonder === 'fox' && waking.awake.fox !== undefined)) return;
+      if (wonder === 'monk' && waking.awake.monk === undefined) {
+        knockedAt = last;
+        knocks += 1;
+        if (knocks < 3) return;
+      }
+      knocks = 0;
       // A wonder chooses nothing, and is no empty ground that lets go of what is chosen.
-      if (wonder === null) page.onPress(id, bySign);
-      else if (waking.press(wonder, camera.groundAt(...at))) {
+      if (wonder === undefined) page.onPress(id, bySign);
+      else if (waking.press(wonder, spot, moon)) {
         // The ground settles even if the mouse has not moved since the press.
-        mouse = null;
+        pointer = undefined;
+        touching = false;
         point(null);
       }
     },

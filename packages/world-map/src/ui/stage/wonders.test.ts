@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CROWNS, EYES, SCENES } from '../art/deer';
 import { holds } from '../art/ground';
 import { changedBy } from '../art/lands';
+import { REFLECTIONS } from '../art/moons';
 import { wandererAt } from '../art/sites';
 import type { WonderId } from '../art/wonders';
 import { ARMY_COURSE } from '../life/army';
@@ -25,6 +26,7 @@ vi.mock('../render/graphics', () => ({ openGraphics: ((_canvas, life, begin) => 
 vi.mock('../render/painting', () => ({
   createPainting: (_device: Device, _life: unknown, still: boolean): Painting => ({
     resize() {}, prepare() {}, letter() {}, able: () => able && !still, pace: () => pace,
+    hands: { under: () => undefined, approach: () => false, brush() {}, lift() {}, drag() {} },
     draw(...painted) {
       [view, moment] = painted;
       return true;
@@ -44,6 +46,8 @@ const LAKE = EYES.untouched.at;
 const CHIN: Point = [5480, 1640];
 /** The glacier over the host. */
 const ICE: Point = [-770, 1550];
+/** The turn in the road just below the stairs. */
+const MONK: Point = [-1853, -410];
 
 describe('a wonder', () => {
   const life = { current: createLifetime(liveRunner) };
@@ -380,6 +384,141 @@ describe('a wonder', () => {
     expect(heard.pressed).toEqual([]);
   });
 
+  it.each([
+    ['alchemy', 'xinglingu', [139, -1035]],
+    ['ape', 'wanyao', [1778, 1155]],
+    ['shed', 'biyu', [2988, 1334]],
+    ['falls', 'kunlun', [-933, -387]],
+    ['feather', 'xuanming', [816.5, 10_782.6]],
+  ] as const)('lets a tap on %s keep the selected place and its view', (id, place, spot) => {
+    const { map, atNow } = begin({ width: 390, height: 844 });
+    map.heed({ people: new Map([[place, 1]]), chosen: new Set([place]) });
+    map.visit(place);
+    play(40);
+    const target = atNow(spot);
+    map.zoom(2.35, target, false);
+    play(3);
+    const from = view;
+    map.press(target, true);
+    play(58);
+    expect(moment?.awake[id]).toBeDefined();
+    expect(view?.scale).toBeGreaterThan(from?.scale ?? NaN);
+    play(150);
+    expect(view).toEqual(from);
+    expect(heard.pressed).toEqual([]);
+  });
+
+  it('waits for each tap on the cub and returns to the same view of 青丘 after the third attempt', () => {
+    const { map, atNow } = begin({ width: 390, height: 844 });
+    map.heed({ people: new Map([['qingqiu', 1]]), chosen: new Set(['qingqiu']) });
+    map.visit('qingqiu');
+    play(40);
+    const cub = () => atNow([3047, 960]);
+    map.zoom(3, cub(), false);
+    play(3);
+    const from = view;
+    // Wait longer than the whole scene at each pause. Neither the camera nor the cub goes on by itself.
+    map.press(cub(), true);
+    play(220);
+    const first = moment?.awake.fox ?? NaN;
+    expect(first).toBeGreaterThan(0);
+    expect(view?.scale).toBeGreaterThan(from?.scale ?? 0);
+    map.press(cub(), true);
+    play(220);
+    expect(moment?.awake.fox).toBeGreaterThan(first);
+    map.press(cub(), true);
+    play(220);
+    expect(moment?.awake.fox).toBeUndefined();
+    expect(view).toEqual(from);
+    expect(heard.pressed).toEqual([]);
+  });
+
+  it('keeps the cub waiting during a small pan but starts a new encounter after leaving the terrace', () => {
+    const { map, atNow } = begin();
+    const approach = () => {
+      map.visit('qingqiu');
+      play(40);
+      const cub: Point = [3047, 960];
+      map.zoom(3, atNow(cub), false);
+      play(2);
+      map.press(atNow(cub), true);
+      play(50);
+    };
+    approach();
+    const waiting = moment?.awake.fox;
+    map.pan(12, 0);
+    play(5);
+    expect(moment?.awake.fox).toBe(waiting);
+    map.visit('guanghan');
+    play(40);
+    expect(moment?.awake.fox).toBeUndefined();
+    approach();
+    expect(moment?.awake.fox).toBeGreaterThan(0);
+    expect(moment?.awake.fox).toBe(waiting);
+  });
+
+  it('takes three clicks on the monk, shows the desert and returns without zooming on the second or changing the choice', () => {
+    const { map, atNow } = begin();
+    map.heed({ people: new Map([['xumi', 1]]), chosen: new Set(['xumi']) });
+    map.visit('xumi');
+    play(40);
+    const spot = atNow(MONK);
+    map.zoom(3, spot, false);
+    map.hover(spot);
+    play(3);
+    expect(moment?.pointed).toBe('monk');
+    const from = view;
+    map.press(spot, false);
+    map.press(spot, false, 2);
+    play(4);
+    expect(view).toEqual(from);
+    expect(moment?.awake.monk).toBeUndefined();
+    map.press(spot, false, 3);
+    play(80);
+    expect(view?.east).toBeLessThan(-2600);
+    play(90);
+    expect(view).toEqual(from);
+    expect(heard.pressed).toEqual([]);
+  });
+
+  it('stirs the leaves on a touch but forgets taps before a pause', () => {
+    const { map, atNow } = begin();
+    map.visit('xumi');
+    play(40);
+    const spot = atNow(MONK);
+    // At this distance the figure fits under a fingertip.
+    map.zoom(1.5, spot, false);
+    map.press(spot, true);
+    play(1);
+    expect(moment?.pointed).toBe('monk');
+    play(22);
+    map.press(spot, true);
+    map.press(spot, true);
+    play(2);
+    expect(moment?.awake.monk).toBeUndefined();
+    map.press(spot, true);
+    play(2);
+    expect(moment?.awake.monk).toBeDefined();
+  });
+
+  it('keeps the plucked strand in place while the reader takes the camera back', () => {
+    const { map, at } = begin();
+    const east: Point = [4156, -1427];
+    const finger = at(east);
+    map.zoom(6, finger, false);
+    play(2);
+    map.press(finger, true);
+    play(16);
+    map.pan(94, 31);
+    play(1);
+    const taken = view;
+    play(38);
+    expect(view).toEqual(taken);
+    expect(moment?.awake.web).toBeGreaterThan(4);
+    expect(moment?.pressed.web).toEqual(east.map((coordinate) => expect.closeTo(coordinate)));
+    expect(heard.pressed).toEqual([]);
+  });
+
   it('keeps the selected capital’s distance lines off the nine veins and returns to the same view', () => {
     const { map, at } = begin();
     map.heed({ people: new Map([['luoyang', 1]]), chosen: new Set(['luoyang']) });
@@ -468,6 +607,61 @@ describe('a wonder', () => {
     const { map, at } = begin();
     map.press(at(LAVA), false);
     expect(heard.pressed).toEqual([['nanli', false]]);
+  });
+
+  it('catches a sweep between samples just once, even if the pointer comes back and rests on the broken moon', () => {
+    // The lake is already large enough to brush on a narrow phone at the scale of a visit.
+    const { map, atNow } = begin({ width: 320, height: 710 });
+    map.visit('qingyinhu');
+    play(50);
+    const held = view;
+    const [first, second] = REFLECTIONS;
+    map.hover(atNow([-477, -690]));
+    map.hover(atNow([-448, -690]));
+    play(5);
+    expect(moment?.awake.moons).toBeGreaterThan(0);
+    map.hover(atNow(first.at));
+    play(10);
+    // Tapping the still-forming second reflection neither selects the sect nor starts a third.
+    map.press(atNow(second.at), true);
+    play(22);
+    map.hover(atNow(first.at));
+    play(32);
+    expect(moment?.lake.count).toBe(2);
+    map.press(atNow(second.at), true);
+    play(3);
+    expect(moment?.lake.struck).toBe(1);
+    expect(heard.pressed).toEqual([]);
+    expect(view).toBe(held);
+  });
+
+  it('leaves the lake around the moon, including a reflection that has not appeared yet, to 青玉宗', () => {
+    const { map, atNow } = begin();
+    map.visit('qingyinhu');
+    play(50);
+    const water = atNow(REFLECTIONS[1].at);
+    map.hover(water);
+    map.press(water, true);
+    play(4);
+    expect(heard.pressed).toEqual([['qingyinhu', false]]);
+    expect(moment?.awake.moons).toBeUndefined();
+  });
+
+  it('does not count a drag ending over the moon or the camera passing under a stationary mouse', () => {
+    const { map, atNow } = begin();
+    map.visit('qingyinhu');
+    play(50);
+    map.hover(null);
+    map.pan(18, 0);
+    play(2);
+    map.hover(atNow(REFLECTIONS[0].at));
+    play(4);
+    map.pan(90, 0);
+    play(4);
+    map.pan(-90, 0);
+    play(28);
+    expect(moment?.pointed).toBe('moons');
+    expect(moment?.lake.count).toBe(1);
   });
 
   it('leaves a press to its land where it is too small to be meant', () => {

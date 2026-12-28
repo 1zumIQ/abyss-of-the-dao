@@ -1,226 +1,123 @@
-import { lowCrown, type Crown } from './crown';
+import { TILT } from '@daoyuan/world-map/ui/tooling';
+import { crownOf } from './crown';
+import traced from './leap.json';
 import type { Sea } from './sea';
-import { swellsRound } from './swell';
-import { FLAT, wave } from './wave';
+import { sheet } from './sheet';
+import { fingersOn, sheetsOf, tongueAlong } from './tongues';
 
-// The Kun breaks through a small crown of its own, which opens before the great ring rises behind it. And its flukes
-// tear a last piece of the sea up with them.
-const first: Crown = {
-  middle: [-112, -16], radius: 262, begins: 0.30, life: [1.26, 1.92, 2.08, 2.85], scale: 0.52, thrown: 90,
-};
-const last: Crown = {
-  middle: [130, -30], radius: 165, begins: 0.55, life: [3.95, 4.5, 4.64, 5.35], scale: 0.42, thrown: 60,
-};
+/** The great waves of the design rise together. */
+const { broad, bundle } = sheetsOf(traced, {
+  life: (late = 0, comes = 1.95 + late) => [comes, 3.1 + 0.7 * late, 3.45 + 0.7 * late, 4.85 + late], lags: 0.1, north: -200,
+});
+
+/** The crown that is thrown up round its head. */
+const first = crownOf({
+  middle: [-82, -24], radius: 292, from: 0.72, life: [1.5, 2, 2.06, 2.8], high: 225, leans: 30, tongues: 13, higher: [1.05, 1.9], curls: [40, 130], order: -300, seed: 2000,
+});
+
+/** Behind it, to the left. */
+const mound = broad('mound', { late: -0.12, comes: 1.95, sides: [20, 0], merges: [0, 110], foot: 0.12, foam: 0.6, order: -260, seed: 5 });
+const leftHook = broad('leftHook', { sides: [10, 0], merges: [0, 50], order: -230, seed: 6 });
+/** The veils that rise along its flank to the far fin, each before the last. */
+const outerVeil = broad('outerVeil', { sides: [0, 14], merges: [60, 0], foam: 0.35, light: 0.04, hue: 0.3, near: true, order: 2, seed: 2 });
+const thirdVeil = broad('thirdVeil', { torn: 0.5, lace: 0.5, sides: [10, 0], merges: [0, 60], foam: 0.35, light: 0.05, hue: 0.3, near: true, order: 4, seed: 3 });
+const secondVeil = broad('secondVeil', { sides: [10, 0], merges: [0, 60], foam: 0.35, light: 0.04, hue: 0.3, near: true, order: 5, seed: 7 });
+const firstVeil = broad('firstVeil', { torn: 0.24, sides: [10, 0], merges: [0, 70], foam: 0.45, light: 0.03, north: 20, near: true, order: 6, seed: 8 });
+/** Before it: the great hook, a small one to the left, and the wave in front of all. */
+const hook = broad('hook', { torn: 0.28, sides: [12, 0], merges: [0, 60], foot: 0.12, foam: 0.6, near: true, order: 20, seed: 4 });
+const smallHook = broad('smallHook', { sides: [10, 0], merges: [0, 40], foot: 0.12, foam: 0.6, lies: true, north: -270, near: true, order: 28, seed: 10 });
+const frontCrest = broad('frontCrest', {
+  comes: 2.15, opens: { middle: [-120, -240], from: 0.3 }, swells: true, lace: 0.4, sides: [7, 20], foot: 0.25, foam: 0.7, lies: true, north: -520, near: true, order: 44, seed: 13,
+});
+
+/** Where its far fluke leaves the sea that foams along all its length. */
+const lifted = sheet({
+  strands: [
+    [[30, -150, 0.5], [180, -170, 0.58], [330, -188, 0.64], [480, -214, 0.62], [610, -262, 0.6], [700, -320, 0.5]],
+    [[20, -206, 0.36], [180, -226, 0.4], [330, -244, 0.46], [480, -270, 0.42], [610, -308, 0.44], [690, -348, 0.4]],
+    [[30, -262, 0.2], [190, -282, 0.22], [340, -298, 0.2], [480, -322, 0.2], [600, -348, 0.22], [670, -374, 0.22]],
+  ],
+  north: -640, life: [2.74, 3.46, 3.66, 4.45], opens: { middle: [120, -190], from: 0.5 }, swells: true, torn: 0.5, lace: 0.5, sides: [8, 0], merges: [0, 60], foot: 0.2, foam: 0.6, lies: true, near: true, order: 12, seed: 19,
+});
+
+/** The last crown, out of which its flukes come, and the thin veils of water that they pull up with them. */
+const last = crownOf({
+  middle: [-70, -150], radius: 172, from: 0.5, life: [3.86, 4.42, 4.46, 5.12], high: 88, leans: 38, tongues: 10, higher: [0.8, 2.7], curls: [60, 160], order: 200, seed: 3000,
+});
+const pulled = ([
+  [[150, -90, 0.4, 90], [196, -10, 0.46, 74], [228, 90, 0.52, 50], [240, 190, 0.6, 30], [238, 280, 0.66, 14]],
+  [[330, -70, 0.4, 80], [368, -10, 0.46, 62], [392, 60, 0.52, 42], [402, 140, 0.6, 24], [400, 205, 0.66, 10]],
+  [[-130, -120, 0.42, 84], [-152, -50, 0.48, 66], [-184, 30, 0.54, 44], [-222, 100, 0.6, 26], [-262, 150, 0.66, 10]],
+  [[20, -110, 0.4, 70], [44, -30, 0.46, 56], [54, 60, 0.52, 36], [48, 150, 0.6, 16]],
+] as const).map((middle, index) => sheet({
+  strands: tongueAlong(middle), north: middle[0][1] / TILT - 20, life: [3.95 + 0.06 * index, 4.5 + 0.04 * index, 4.54 + 0.04 * index, 5.02],
+  torn: 1.25, lace: 0.9, sides: [4, 0], merges: [0, 30], foot: 0.2, foam: 0.6, curls: 0.4, grows: 0.3, near: true, order: 210 + index, seed: 3100 + 7 * index,
+}));
 
 /** The sea of the leap. */
 export default {
-  waves: [
-    // The bowl of the ring, behind the Kun and before it. Its water runs round before it turns up into the waves.
-    wave({
-      outer: [[-880, 30], [-430, 150], [130, 150], [620, 60]],
-      inner: [[-860, -120], [-430, -70], [100, -70], [560, -90]],
-      north: 200, rolls: 0, life: [1.9, 2.9, 4.2, 5.3], order: -900, seed: 31,
-      ...FLAT, light: -0.08, ridge: 0.4, swells: 26, fades: 0.2,
-    }),
-    wave({
-      outer: [[600, 40], [380, -60], [60, -80], [-260, 40]],
-      inner: [[640, -160], [380, -270], [20, -280], [-330, -130]],
-      north: -330, rolls: 180, life: [1.85, 2.7, 4.2, 5.3], near: true, order: 4, seed: 34,
-      ...FLAT, light: -0.06, ridge: 0.6, swells: 26, fades: 0.2,
-    }),
-    wave({
-      outer: [[-900, -40], [-600, -190], [-160, -230], [330, -190]],
-      inner: [[-900, -230], [-600, -420], [-120, -480], [480, -400]],
-      north: -640, rolls: 0, life: [1.9, 2.8, 4.3, 5.5], near: true, order: 6, seed: 33,
-      ...FLAT, light: -0.08, ridge: 0.5, swells: 30, fades: 0.22,
-    }),
-    wave({
-      outer: [[720, -10], [600, -180], [300, -290], [-60, -290]],
-      inner: [[840, -120], [680, -330], [300, -460], [-160, -450]],
-      north: -800, rolls: 180, life: [2, 2.9, 4.3, 5.5], near: true, order: 8, seed: 32,
-      ...FLAT, light: -0.08, ridge: 0.6, swells: 30, fades: 0.3,
-    }),
-    // Long swells on it, each with its own light back.
-    wave({
-      outer: [[-900, -130], [-690, -290], [-380, -350], [-60, -330]],
-      inner: [[-880, -230], [-640, -400], [-320, -450], [60, -410]],
-      north: -900, rolls: 0, life: [2.2, 3.1, 4.5, 5.8], near: true, order: 66, seed: 35,
-      ...FLAT, light: -0.02, swells: 18, fades: 0.3,
-    }),
-    wave({
-      outer: [[-160, -290], [160, -340], [440, -280], [700, -150]],
-      inner: [[-100, -370], [200, -420], [500, -370], [720, -230]],
-      north: -620, rolls: 0, life: [2.3, 3.2, 4.5, 5.8], near: true, order: 64, seed: 36,
-      ...FLAT, light: -0.06, swells: 18, fades: 0.45,
-    }),
-    wave({
-      outer: [[-60, -100], [160, -160], [360, -120], [530, 20]],
-      inner: [[-10, -210], [200, -270], [450, -220], [600, -60]],
-      north: -260, rolls: 0, life: [2.2, 3, 4.1, 5.2], near: true, order: 10, seed: 37,
-      ...FLAT, swells: 14, fades: 0.25,
-    }),
+  sheets: [
+    ...first,
 
-    // Behind the Kun, to its left: one that rises along its belly, and two before that.
-    wave({
-      outer: [[70, 110], [-95, 180], [-235, 305], [-338, 425]],
-      inner: [[-660, -90], [-590, 80], [-500, 235], [-432, 350]],
-      north: 20, rolls: 180, life: [1.95, 3.05, 3.7, 5], order: -260, seed: 5,
-      radius: 52, claw: 70, claws: 13, gathered: 0.85, hue: 0.4, light: 0.04, ridge: 0.7, merges: [0.25, 0.3],
-    }),
-    wave({
-      outer: [[-430, -110], [-510, 70], [-548, 215], [-598, 302]],
-      inner: [[-890, -60], [-805, 50], [-718, 125], [-665, 212]],
-      north: -40, rolls: 180, life: [2.1, 3.1, 3.85, 5.1], order: -200, seed: 6,
-      radius: 50, claw: 74, claws: 14, gathered: 0.8, merges: [0.45, 0],
-    }),
-    wave({
-      outer: [[-560, -130], [-680, -50], [-735, 45], [-800, 95]],
-      inner: [[-900, -120], [-880, -50], [-850, 0], [-840, 45]],
-      north: -120, rolls: 180, life: [2.25, 3.2, 3.95, 5.1], order: -190, seed: 16,
-      radius: 28, claw: 44, hue: -0.4, merges: [0.5, 0.1],
-    }),
-    // To its right: tall ones, each before the last.
-    wave({
-      outer: [[-90, -40], [95, 40], [105, 320], [222, 612]],
-      inner: [[260, -70], [430, 110], [420, 330], [362, 505]],
-      north: -60, rolls: 0, life: [1.85, 3, 3.75, 5.1], order: -150, seed: 1,
-      radius: 58, claw: 78, claws: 14, gathered: 0.8, hue: 0.5, drops: 10, merges: [0.15, 0.35],
-    }),
-    wave({
-      outer: [[-90, -70], [190, -40], [318, 180], [372, 395]],
-      inner: [[150, -190], [470, -90], [505, 110], [440, 325]],
-      north: -120, rolls: 0, life: [2, 3.1, 3.85, 5.15], order: -100, seed: 2,
-      radius: 54, claw: 74, claws: 14, gathered: 0.75, drops: 8, merges: [0.3, 0.4],
-    }),
-    wave({
-      outer: [[40, -190], [320, -172], [466, 0], [512, 146]],
-      inner: [[140, -270], [440, -258], [580, -96], [568, 92]],
-      north: -420, rolls: 0, life: [2.15, 3.2, 3.95, 5.2], near: true, order: 9, seed: 3,
-      radius: 46, claw: 70, claws: 13, gathered: 0.8, hue: 0, merges: [0.3, 0.25],
-    }),
+    broad('moundFace', { merges: [40, 40], foot: 0.2, foam: 0.1, order: -270, seed: 16 }), mound,
+    ...bundle('leftHigh', 4, { on: leftHook, order: -240, seed: 31 }), ...bundle('leftLow', 3, { on: leftHook, order: -238, seed: 132 }), ...bundle('leftFar', 3, { on: leftHook, order: -236, seed: 233 }),
+    leftHook, ...fingersOn(leftHook, { many: 7, along: [0, 0.8], long: [30, 90], wide: [10, 22], bends: [40, 130], seed: 500 }), ...bundle('leftFoam', 4, { comes: 2.3, foam: 1, order: -225, seed: 334 }),
 
-    // Before it: the water that clings to its flank and climbs up it in a tongue.
-    wave({
-      outer: [[-90, -30], [66, 60], [92, 250], [-24, 480]],
-      inner: [[60, -170], [250, 10], [250, 250], [70, 500]],
-      north: -150, rolls: 180, life: [2, 3.05, 3.6, 4.7], near: true, order: 3, seed: 41,
-      over: 24, radius: 26, foam: 0.86, claw: 52, drops: 0, gathered: 0.3, light: 0.04, merges: [0, 0.5],
-    }),
-    // One that covers where its far fin comes out of the sea. The sea heaps up at its foot, or it would hang there like
-    // a curtain.
-    wave({
-      outer: [[-40, -80], [100, 50], [205, 138], [306, 204]],
-      inner: [[470, -150], [462, -20], [440, 80], [386, 140]],
-      north: -150, rolls: 0, life: [1.8, 2.5, 2.65, 3.45], near: true, order: 5, seed: 17,
-      radius: 38, claw: 56, claws: 10, hue: -0.2, drops: 4,
-    }),
-    wave({
-      outer: [[650, 0], [530, -140], [270, -184], [-90, -146]],
-      inner: [[664, -20], [608, -256], [280, -306], [-104, -164]],
-      north: -300, rolls: 180, life: [1.7, 2.2, 3, 4.2], near: true, order: 5.5, seed: 38,
-      ...FLAT, light: -0.03, swells: 16, fades: 0.25,
-    }),
-    // One that leans over its tail.
-    wave({
-      outer: [[-430, 30], [-250, 185], [-110, 188], [20, 140]],
-      inner: [[-470, -150], [-260, -90], [-80, -100], [80, -50]],
-      north: -230, rolls: 180, life: [2.25, 3.05, 3.7, 4.9], near: true, order: 12, seed: 15,
-      over: 110, radius: 26, claws: 8, claw: 44, hue: 0.3, merges: [0.1, 0.4],
-    }),
-    // The great hook, and the bands that run into it from the left.
-    wave({
-      outer: [[-560, -110], [-520, -150], [-470, -140], [-425, -98]],
-      inner: [[-660, -190], [-560, -235], [-480, -220], [-400, -140]],
-      north: -380, rolls: 180, life: [2.3, 3.1, 3.7, 4.8], near: true, order: 25, seed: 18,
-      over: 120, radius: 20, claws: 6, claw: 34, drops: 1,
-    }),
-    wave({
-      outer: [[-900, -70], [-640, -165], [-430, -150], [-315, -20]],
-      inner: [[-900, -170], [-660, -262], [-390, -262], [-250, -40]],
-      north: -430, rolls: 170, life: [2.2, 3.1, 3.9, 5.2], near: true, order: 30, seed: 12,
-      over: 40, radius: 30, foam: 0.9, claws: 5, claw: 40, gathered: 0.8, hue: 0.4,
-    }),
-    wave({
-      outer: [[520, -235], [170, -175], [-30, 0], [-140, 104]],
-      inner: [[360, -340], [20, -280], [-165, -110], [-232, 20]],
-      north: -420, rolls: 180, life: [2.1, 3.15, 3.9, 5.3], near: true, order: 40, seed: 4,
-      radius: 66, claw: 84, claws: 14, gathered: 0.8, drops: 9,
-    }),
-    // The low ones in front.
-    wave({
-      outer: [[760, -190], [460, -290], [120, -330], [-140, -230]],
-      inner: [[620, -400], [280, -440], [20, -420], [-150, -310]],
-      north: -560, rolls: 180, life: [2.3, 3.2, 4.1, 5.6], near: true, order: 60, seed: 19,
-      over: 70, radius: 28, foam: 0.88, claws: 5, claw: 38, light: -0.02,
-    }),
-    wave({
-      outer: [[-900, -210], [-700, -300], [-500, -330], [-330, -275]],
-      inner: [[-840, -350], [-650, -430], [-460, -430], [-290, -340]],
-      north: -680, rolls: 180, life: [2.35, 3.2, 4.2, 5.6], near: true, order: 70, seed: 14,
-      over: 40, radius: 20, foam: 0.9, claws: 3, claw: 30,
-    }),
-    wave({
-      outer: [[300, -330], [60, -330], [-130, -300], [-262, -262]],
-      inner: [[220, -440], [-20, -450], [-200, -410], [-330, -330]],
-      north: -640, rolls: 180, life: [2.3, 3.25, 4.1, 5.5], near: true, order: 80, seed: 10,
-      over: 140, radius: 38, claw: 52, hue: 0.4,
-    }),
+    // The bowl of water before it, which spreads from under the first crown.
+    broad('bowl', { life: [1.5, 2.79, 3.6, 4.95], opens: { middle: [-82, -50], from: 0.4 }, swells: true, torn: 0.34, lace: 0.7, merges: [40, 150], foot: 0.2, foam: 0.6, light: 0.03, lies: true, near: true, order: 0, seed: 14 }),
 
-    ...lowCrown(first, { high: 235, seed: 200 }),
-    ...lowCrown(last, { high: 165, seed: 240, order: 100 }),
+    broad('veils', { torn: 0.42, merges: [30, 30], foot: 0.2, foam: 0.2, light: 0.03, near: true, order: 0.5, seed: 15 }),
+    ...bundle('rightHigh', 3, { on: outerVeil, near: true, order: 1, seed: 436 }), ...bundle('rightSmall', 2, { on: outerVeil, near: true, order: 1.5, seed: 537 }),
+    outerVeil, ...fingersOn(outerVeil, { many: 5, v: [0.6, 0.84], long: [50, 160], wide: [10, 24], bends: [-60, 90], seed: 520 }), ...bundle('fourthVeil', 3, { on: outerVeil, near: true, order: 3, seed: 635 }),
+    thirdVeil, ...fingersOn(thirdVeil, { many: 5, v: [0.6, 0.84], long: [60, 180], wide: [10, 24], bends: [-90, 60], seed: 540 }),
+    secondVeil, ...fingersOn(secondVeil, { many: 5, v: [0.66, 0.88], long: [50, 130], wide: [10, 26], bends: [-40, 150], seed: 560 }),
+    firstVeil,
+    // This one covers where the far fin comes out of the sea.
+    broad('finVeil', { life: [1.8, 2.24, 2.5, 3.15], sides: [8, 0], merges: [0, 50], foot: 0.22, north: 120, near: true, order: 7, seed: 18 }),
+    broad('lowBand', { torn: 0.5, merges: [70, 30], foot: 0.12, brush: 1.7, north: -260, near: true, order: 8, seed: 9 }),
+    ...bundle('rightWisp', 2, { on: outerVeil, near: true, order: 8.5, seed: 738 }), ...bundle('rightRag', 4, { on: outerVeil, near: true, order: 9, seed: 839 }),
+    ...bundle('rightHook', 5, { comes: 2.2, foam: 0.8, near: true, order: 10, seed: 940 }),
+    lifted,
+
+    broad('hookFace', { comes: 2.36, torn: 0.62, merges: [30, 60], foot: 0.2, foam: 0.1, light: -0.03, near: true, order: 5.5, seed: 17 }),
+    hook, ...fingersOn(hook, { many: 11, along: [0, 0.85], long: [30, 110], wide: [10, 26], bends: [-150, -50], seed: 580 }),
+    ...bundle('leftFoot', 4, { comes: 2.2, north: -320, near: true, order: 24, seed: 1041 }),
+    smallHook, ...fingersOn(smallHook, { many: 8, along: [0, 0.8], long: [24, 80], wide: [8, 20], bends: [-150, -40], seed: 600 }),
+    broad('leftBase', { opens: { middle: [-90, -90], from: 0.5 }, swells: true, merges: [60, 60], foot: 0.2, foam: 0.2, lies: true, near: true, order: 30, seed: 11 }),
+    broad('frontFace', { comes: 2.2, opens: { middle: [-120, -260], from: 0.3 }, swells: true, merges: [30, 60], foot: 0.2, foam: 0.1, lies: true, north: -620, near: true, order: 40, seed: 12 }), frontCrest,
+
+    ...last, ...pulled,
   ],
-  swells: [
-    // What the small crown leaves behind.
-    ...swellsRound({
-      middle: [-110, -30], reach: [300, 760], pieces: 8, life: [1.75, 2.2, 2.4, 3.3],
-      light: -0.02, order: -890, seed: 280,
-    }),
-    // And when all has fallen, what runs away over the sea, one ring after the other.
-    ...[4, 4.5, 5.05].flatMap((comes, ring) => swellsRound({
-      middle: [0, -170], reach: [470 - 60 * ring, 1130 - 170 * ring], pieces: 7,
-      life: [comes, comes + 0.7, comes + 1, comes + 2.3],
-      light: -0.01 - 0.02 * ring, order: -880 + ring * 10, seed: 300 + ring * 60,
-    })),
+  sprays: [
+    { off: hook, many: 60, fast: [40, 260], along: [0, 0.6], large: 6, seed: 700 }, { off: smallHook, many: 26, fast: [30, 200], along: [0, 0.6], large: 6, seed: 800 },
+    { off: thirdVeil, many: 60, fast: [80, 380], seed: 900 }, { off: secondVeil, many: 40, fast: [80, 320], seed: 1000 }, { off: outerVeil, many: 40, fast: [80, 340], seed: 1100 },
+    { off: firstVeil, many: 30, fast: [60, 260], large: 6, seed: 1200 }, { off: leftHook, many: 40, fast: [40, 280], seed: 1300 }, { off: frontCrest, many: 40, fast: [30, 200], large: 6, seed: 1400 }, { off: lifted, many: 40, fast: [40, 220], large: 6, seed: 1450 },
+    ...pulled.map((off, index) => ({ off, many: 26, fast: [60, 320], large: 7, seed: 1500 + 40 * index } as const)),
   ],
-  wakes: [
-    // Thin lines run out from the ring into the dark sea.
+  pools: [
+    // The sea far round, and the swells that go out from where it leaps.
     {
-      middle: [-20, -300], life: [2.2, 3.2, 4.9], first: [600, 940], last: [680, 1140],
-      many: 0.1, order: -842, seed: 90,
+      middle: [-90, -240], life: [1.2, 1.9, 5.6, 7.5], reach: [800, 1060], strong: 0.94, chops: 12,
+      swells: { life: [1.45, 2.4, 4.2, 6.8], from: 330, leaves: 1.55, fast: 215, high: 100, apart: 245, ahead: 330, behind: 400, calm: 200 },
     },
+    // Over its head the sea swells up and seethes before that is out, and then the water runs off it all round.
     {
-      middle: [0, -190], life: [3.6, 4.9, 7.2], first: [120, 640], last: [300, 1050],
-      many: 0.13, order: -840, seed: 91,
+      middle: [-96, -50], life: [1.2, 1.45, 2.2, 3], reach: [330, 560], strong: 0.9, chops: 9,
+      mound: { life: [1.2, 1.55, 1.57, 1.98], high: 135, wide: 330 }, foam: { life: [1.64, 2.1, 3.6], from: 0, to: 0, runs: 700, much: 0.62 },
+    },
+    { middle: [-60, -80], life: [1.5, 1.9, 3, 3.8], reach: [420, 560], strong: 0.9, chops: 11, mound: { life: [1.5, 1.95, 2.9, 3.7], high: 62, wide: 380 } },
+    // Where its flukes have left it the sea sinks, closes again, swells up once more, and comes to rest.
+    {
+      middle: [-70, -150], life: [3.4, 3.9, 5.6, 7.4], reach: [560, 1000], strong: 0.9, chops: 12,
+      swells: { life: [4.5, 5.1, 5.7, 7.4], from: 0, leaves: 4.75, fast: 200, high: 70, apart: 210, ahead: 200, behind: 420 },
+      mound: { life: [4.6, 4.95, 5.05, 5.8], high: 95, wide: 190 }, foam: { life: [3.9, 4.8, 7.2], from: 470, to: 0 },
+      pit: { life: [3.5, 4.1, 4.25, 4.85], reach: [80, 250], sinks: 200, deepest: [-60, -190], runs: 200, lip: 80 },
     },
   ],
-  crowns: [first, last],
-  rings: [
-    { middle: [-140, 0], at: 1.22, strong: 0.8, fast: 420 },
-    { middle: [-120, -20], at: 1.62, strong: 1, fast: 560 },
-    { middle: [-40, -160], at: 2.7, strong: 1, fast: 620 },
-    { middle: [0, -200], at: 4.3, strong: 1, fast: 640 },
-    { middle: [0, -160], at: 5, strong: 0.8, fast: 560 },
-  ],
-  darks: [
-    { middle: [-90, -90], life: [1.22, 2.1, 4.6], reach: [330, 900], strong: 0.85 },
-    { middle: [-20, -240], life: [3.4, 4.6, 7], reach: [640, 1050], strong: 0.75 },
-  ],
-  mists: [
-    {
-      middle: [-560, 90], wide: [520, 210], drifts: [-34, 14], life: [2.2, 3.1, 5.4],
-      strong: 0.55, light: 0.5, before: -950,
-    },
-    {
-      middle: [430, 150], wide: [560, 250], drifts: [34, 16], life: [2.2, 3.1, 5.4],
-      strong: 0.6, light: 0.5, before: -950,
-    },
-    {
-      middle: [-660, -30], wide: [420, 150], drifts: [-34, 10], life: [2.5, 3.4, 5.7],
-      strong: 0.45, light: 0.56, before: -265,
-    },
-    {
-      middle: [600, 20], wide: [440, 160], drifts: [34, 10], life: [2.5, 3.4, 5.7],
-      strong: 0.45, light: 0.56, before: -155,
-    },
+  mists: [],
+  // Measured on its leap, where the calm sea cuts it. Its fins come out after two seconds.
+  waists: [
+    [1.55, -85, 0, 0, 340, 1], [1.6, -85, 48, 119, 340, 0.8], [1.7, -76, 156, 211, 300, 0.65], [1.8, -68, 207, 248, 260, 0.35], [1.9, -65, 241, 268, 160, 0.12], [2.1, -61, 277, 279, 0, 0], [2.3, -50, 283, 258, 0, 0],
+    [2.5, -32, 252, 208, 0, 0], [2.8, 0, 155, 129, 0, 0], [3.1, 32, 90, 77, 0, 0], [3.3, 57, 60, 51, 0, 0], [3.5, 67, 15, 12, 0, 0], [3.56, 67, 0, 0, 0, 0],
   ],
 } satisfies Sea;

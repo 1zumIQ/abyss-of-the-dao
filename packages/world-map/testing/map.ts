@@ -2,7 +2,7 @@
 import { vi } from 'vitest';
 import { FILMS, type FilmId } from '../src/ui/art/films';
 import type { Answer, Asked } from '../src/ui/render/decoder';
-import { createPlanes, type Device } from '../src/ui/render/device';
+import { createPlanes, type Device, type Recording } from '../src/ui/render/device';
 import { createDecoders, filmed } from './films';
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -47,13 +47,15 @@ export function createSurroundings() {
   vi.stubGlobal('cancelAnimationFrame', () => {});
 
   const texture = { release() {} };
+  let painted: Recording | undefined;
   const device: Device = {
     lost: false, software: false, alignment: 256, planes: createPlanes(), resize() {}, ready: () => true,
     *texture() { yield; return texture; },
-    screen: () => ({ ...texture, show() {} }), bytes: { exact: 4, packed: 1, apart: 1.5, grey: 0.5 }, mesh: () => ({ kind: 'mesh' }), submit() {},
+    screen: () => ({ ...texture, show() {} }), bytes: { exact: 4, packed: 1, apart: 1.5, grey: 0.5 }, mesh: () => ({ kind: 'mesh' }), submit(frame) { painted = frame; },
   };
   return {
     device, network, asked,
+    get painted() { return painted; },
     /** Lets the pictures come that have stalled. */
     resume() {
       const due = stalled;

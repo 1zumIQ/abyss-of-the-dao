@@ -10,3 +10,4 @@ uv run map/maps/coast.py
 for step in sea effects cutouts fronts motion over_deer; do
   uv run "map/maps/$step.py" "$@"
 done
+pnpm exec tsx map/maps/ghost-sheet.ts "$@"

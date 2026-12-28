@@ -11,13 +11,19 @@ console.log(JSON.stringify({
   lands: Object.fromEntries(REALMS.flatMap(({ id, extent }) => (extent ? [[id, extent]] : []))),
   wanderer: map.WANDERER_SIZE,
   windows: map.MOTION, windowEdge: map.WINDOW_EDGE, mapPixels: map.MAP_PIXELS, outlinePixels: map.OUTLINE_PIXELS, shores: { sea: map.SEA_SHORE, window: map.WINDOW_SHORE },
-  films: map.FILMS, framesASecond: map.FRAMES_A_SECOND,
+  films: map.FILMS, sheets: map.SHEETS, framesASecond: map.FRAMES_A_SECOND,
+  alchemy: map.WONDERS.alchemy,
+  sunset: map.WONDERS.sunset,
   veins: { ...map.VEINS, passes: map.VEIN_PASSES, walls: map.VEIN_WALLS },
   city: { ...map.CITY, sheet: map.CITY_SHEET, returns: [map.CITY_TIME.first, map.CITY_TIME.last] },
   dragon: {
     ...map.DRAGON, fires: Object.fromEntries(Object.entries(map.FIRES).map(([name, fire]) => [name, { ...fire, sheet: map.sheetOf(fire) }])), light: map.FIRE_LIGHT, reach: map.FIRE_REACH, glowWidth: map.GLOW_WIDTH, embers: map.EMBERS_SHEET, aside: map.ASIDE, upon: map.UPON,
   },
-  kun: { ...map.KUN, sheet: map.KUN_SHEET, deep: map.KUN_DEEP, crossings: { 'kun-breach': map.BREACH, 'kun-dive': map.SOUND }, tilt: map.TILT, rise: map.RISE },
+  kun: {
+    ...map.KUN, sheet: map.KUN_SHEET, deep: map.KUN_DEEP, crossings: { 'kun-breach': map.BREACH, 'kun-dive': map.SOUND }, begins: map.WATERS, tilt: map.TILT, rise: map.RISE,
+    // What the designs of its sea show, which are half as wide again as they are high: the ground that the camera shows then, and where the Kun crosses the sea.
+    designs: { leap: { view: map.KUN_COURSE.shot.view(3.3, 1.5).bounds, crossing: map.BREACH }, crown: { view: map.KUN_COURSE.shot.view(10.9, 1.5).bounds, crossing: map.SOUND } },
+  },
   times: map.TIMES,
   army: {
     ...map.WONDERS.army, falls: map.FALL, filmedFrom: map.FALL_FROM, film: map.FALLS_ON, filmScale: map.FALL_SCALE, bared: map.BARED, baredSize: map.BARED_SIZE, gap: map.GAP.line, glimpsed: map.GLIMPSED, glimpsedSize: map.GLIMPSED_SIZE,
