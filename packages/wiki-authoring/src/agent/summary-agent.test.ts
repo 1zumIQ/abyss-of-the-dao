@@ -83,6 +83,7 @@ const delivery: WikiSummaryAgentDelivery<TestEnv> = {
   workflowBinding: 'WIKI_GENERATION_WORKFLOW',
   model: { agent: 'WikiSummaryAgent', keySecretPrefix: 'WIKI_AGENT_KEY_', gatewayBinding: 'TEST_AI_GATEWAY_ID' },
   sdk: { name: 'Wiki SDK', definition: wikiSdk, prefix: (revision) => `wiki-sdk/${revision}/` },
+  loader: () => { throw new Error('Code Mode requires workerd'); },
   sdkBucket: (env) => env.WIKI_SDK,
   sandboxes: (env) => env.SANDBOXES,
   reportSandboxReleaseFailure: () => undefined,
@@ -276,8 +277,8 @@ it('checks the draft documents it is given for the entries still to write, and s
 it.each([2, 3])('keeps workspace search and sandbox commands available under SDK contract %i', async (contract) => {
   const { agent, sandbox } = await preparedAgent(contract);
   mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
-  const workspaceTools = ['read', 'ls', 'find', 'grep', 'write', 'edit', 'delete'];
-  const offered = ['read', 'ls', 'find', 'grep', 'run_command', 'search_source_entries', 'check_summary',
+  const workspaceTools = ['read', 'ls', 'find', 'grep', 'exec', 'write', 'edit', 'delete'];
+  const offered = ['read', 'ls', 'find', 'grep', 'exec', 'run_command', 'search_source_entries', 'check_summary',
     contract === 2 ? 'read_source_entry' : 'search_sdk'];
   const turn = await agent.beforeTurn({
     tools: { ...Object.fromEntries(workspaceTools.map((name) => [name, {}])), ...agent.getTools() },

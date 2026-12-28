@@ -79,6 +79,20 @@ WORKSHOP_WIKI_GENERATION_WORKFLOW runs one lane of a Wiki generation run as a `T
 
 WORKSHOP_SCRIPT_REVIEW_WORKFLOW runs Script Review's analysis core as a `ThinkWorkflow` whose instance ID is `script-review-<attemptId>`. Workshop starts it through its Agent: WORKSHOP_SCRIPT_REVIEW_AGENT addresses one SQLite Durable Object Agent per attempt, whose `runWorkflow()` injects the Agent context `ThinkWorkflow` needs, and a redelivered start returns the run it created. The Agents SDK wraps only a `run` declared by the Workflow class itself and adds `step.prompt()` to its step, so that class is not Sentry-instrumented; its failures reach Cloudflare observability through the Workshop reporter. The attempt ID identifies the execution. The Workflow must still own that attempt to settle it. A `step.prompt()` turn runs in the attempt Agent: since Think 0.25 ([cloudflare/agents#2699](https://github.com/cloudflare/agents/issues/2699)) the turn is a Tasks run, and the alarm that starts it returns once the run is handed off, so the turn continues across the Agent's short keepAlive alarms instead of holding one invocation's CPU and time limits, as the Wiki summary Agent's turns do. Each task Agent keeps a running turn recoverable for its longest prompt wait, and a turn answers before that wait ends.
 
+Local, Preview and Production bind `WORKSHOP_AGENT_LOADER` for both Agents.
+Think's `exec` tool runs JavaScript in a Dynamic Worker with no outbound
+network or application bindings. Its read-only filesystem root is empty.
+The module `codemode:tools` exposes only the task's permitted readers and
+searches. The host checks permissions and input schemas on every call.
+Commands, classification, answer checks and final answers remain direct
+tools. `run_command` still uses the attempt's container.
+
+The [Code Mode backend](../../packages/agent-runtime/src/code-mode.ts) uses the
+SDK's default execution limits. A step may call `exec` multiple times until
+the turn must answer or reaches its answer reserve.
+The existing conversation budget counts all model requests and reported
+tokens, including the requests that consume Code Mode results.
+
 WORKSHOP_SCRIPT_REVIEW_SANDBOX addresses one SQLite Durable Object per analysis stage run (`<attemptId>/<stage>`), linked to a `durable_object`-scheduled Container that every environment declares itself because Wrangler does not inherit containers. Its image, built from the tested Script Review runner and the pinned Docker inputs in `apps/workshop/containers/script-review`, runs the pinned JS-X-Ray and webcrack with internet access disabled; each job reaches it on standard input and the stage destroys the container once its results are captured. Each attempt's Agent also has one instance, `<attemptId>/agent`, on the same image for its whole review turn, holding a working copy of the review SDK and the materials; internet access stays disabled and every HTTP and HTTPS request passes through the exported `WorkshopScriptReviewOutbound` entrypoint, which logs it and allows only what the published SDK lists ([Agent sandbox](../compose/spec/workshop-script-security-review.md#agent-sandbox)). Derived code stays in the attempt Agent's workspace, never in step output. Local development disables containers unless `DAOYUAN_WORKSHOP_SCRIPT_REVIEW_CONTAINERS=true`, and the deployment artifact checks require each environment's Sandbox container and image sources.
 
 The `AI` binding runs Script Review's classifier, `openai/decisions` on `gpt-6-luna`, inside the analysis Workflow's classification step and the Agent's `classify_risk` tool when classification was left to it because a script exceeded the request budget. Both use the same request policy and decoder through the environment's own AI Gateway (`<worker>-script-review`, chosen by `DAOYUAN_ENVIRONMENT`), which supplies the provider credentials. Wrangler does not inherit the binding, so Preview and Production declare it and the deployment artifact checks require it. Local development has none, so classification is unavailable, unless `DAOYUAN_WORKSHOP_SCRIPT_REVIEW_AI=true` adds a remote binding billed to the account.

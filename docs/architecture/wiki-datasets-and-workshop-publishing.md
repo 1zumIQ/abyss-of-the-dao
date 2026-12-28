@@ -949,8 +949,10 @@ reference corpus is not placed in its prompt.
 
 The [source tools](../../packages/wiki-authoring/src/agent/source.ts) and the
 [document reader](../../packages/agent-runtime/src/documents.ts) define the
-Agent's tools; `check_summary` runs the same application-owned schema and
-evidence checks as final acceptance.
+Agent's readers. The Agent can compose those reads and searches in JavaScript
+using [Code Mode](./workshop-cloudflare-runtime.md#durable-execution-and-database)
+through `exec`. It calls `run_command` directly for sandbox commands and
+`check_summary` directly for the same schema and evidence checks as final acceptance.
 
 Search results locate evidence. The Agent reads the complete primary entry, then
 opens related entries and references as needed. A writing turn receives only the

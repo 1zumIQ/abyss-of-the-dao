@@ -6,6 +6,15 @@ import { vitestMaxWorkers, vitestProbeMaxWorkers } from '@daoyuan/config/testing
 import { VitestProfileReporter } from '@daoyuan/config/testing/vitest-profile-reporter';
 import { configDefaults, defineConfig, mergeConfig, type ViteUserConfig } from 'vitest/config';
 
+// Resolve the test double in its consumer. The AI SDK and tool adapters
+// stay real, only modules requiring the Workers runtime are replaced.
+export function agentsSdkAlias(stub: string) {
+  return {
+    find: /^(?:agents|@cloudflare\/computer(?:\/backends\/codemode)?|@cloudflare\/think(?:\/workflows)?)$/u,
+    replacement: fileURLToPath(stub),
+  };
+}
+
 export type DaoyuanVitestOptions = {
   /**
    * The pool is heavy enough to compete for cores with the other heavy pools

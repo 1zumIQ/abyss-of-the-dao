@@ -73,6 +73,7 @@ const delivery: AttemptAgentDelivery<TestEnv> = {
     },
     prefix: (revision) => `task/sdk/${revision}/`,
   },
+  loader: () => { throw new Error('Code Mode requires workerd'); },
   sdkBucket: (env) => env.BUCKET,
   sandboxes: (env) => env.SANDBOXES,
   reportSandboxReleaseFailure,
@@ -112,7 +113,7 @@ class TestAttemptAgent extends AttemptAgent<TestEnv> {
   }
 
   protected override toolOffered(name: string): boolean {
-    return name === 'read' || name === AGENT_COMMAND_TOOL;
+    return name === 'read' || name === 'exec' || name === AGENT_COMMAND_TOOL;
   }
 
   protected override systemPrompt(instructions: string): string {
@@ -265,6 +266,71 @@ const answerNow = {
   messages: [...stepMessages, { role: 'user', content: 'Answer with what you have.' }],
 };
 
+async function codeModeTurn(tools: Record<string, unknown> = { exec: {} }) {
+  const { agent } = attemptAgent();
+  mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
+  await agent.prepare();
+  await agent.beginConversation();
+  const begin = (requestId: string) => agent.beforeTurn({ requestId, tools } as never);
+  await begin('current');
+  return {
+    begin,
+    step: (stepNumber: number) => agent.beforeStep({ stepNumber, messages: stepMessages } as never),
+    call: (stepNumber: number, requestId = 'current', abortSignal?: AbortSignal) => agent.beforeToolCall({
+      toolName: 'exec', stepNumber, requestId, abortSignal,
+    } as never),
+  };
+}
+
+it('allows multiple Code Mode calls during the same authorized step', async () => {
+  const { step, call } = await codeModeTurn();
+  step(0);
+  expect(call(0, 'previous')).toMatchObject({ action: 'block' });
+  expect(call(0)).toBeUndefined();
+  expect(call(0)).toBeUndefined();
+  step(1);
+  expect(call(0)).toMatchObject({ action: 'block' });
+  expect(call(1)).toBeUndefined();
+});
+
+it('requires a new step before the next turn can run Code Mode', async () => {
+  const { begin, step, call } = await codeModeTurn();
+  step(0);
+  await begin('next');
+  expect(call(0, 'next')).toMatchObject({ action: 'block' });
+  step(0);
+  expect(call(0, 'next')).toBeUndefined();
+});
+
+it('refuses Code Mode once a step must answer, including a late call from a previous step', async () => {
+  const { step, call } = await codeModeTurn();
+  step(0);
+  expect(step(settings.maxSteps - 1)).toEqual(answerNow);
+  expect(call(0)).toMatchObject({ action: 'block' });
+  expect(call(settings.maxSteps - 1)).toMatchObject({ action: 'block' });
+});
+
+it('refuses a call when the turn did not offer exec', async () => {
+  const { step, call } = await codeModeTurn({ read: {} });
+  step(0);
+  expect(call(0)).toMatchObject({ action: 'block' });
+});
+
+it('blocks Code Mode after the caller cancels the request', async () => {
+  const { step, call } = await codeModeTurn();
+  step(0);
+  expect(call(0, 'current', AbortSignal.abort())).toMatchObject({ action: 'block' });
+});
+
+it('keeps the answer reserve if the model spent the rest of its time generating code', async () => {
+  const { step, call } = await codeModeTurn();
+  step(0);
+  await clock.advance('479 seconds');
+  expect(call(0)).toBeUndefined();
+  await clock.advance('1 second');
+  expect(call(0)).toMatchObject({ action: 'block' });
+});
+
 it('uses the same clock for turn setup and synchronous steps without a running submission', async () => {
   const { agent } = attemptAgent();
   mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
@@ -367,7 +433,7 @@ async function startMeasuredTurn(inputTokens: number) {
   const running = { submissionId: 'forced', status: 'running', createdAt: now } as const;
   submissions.push(running);
   agent.reportSubmission(running);
-  await agent.beforeTurn({ tools: {} } as never);
+  await agent.beforeTurn({ requestId: 'current', tools: { exec: {} } } as never);
   return { agent, stored, running };
 }
 
@@ -380,6 +446,7 @@ it.each([
   const { agent, running } = await startMeasuredTurn(inputTokens);
   await clock.advance(minutes * 60_000);
   expect(agent.beforeStep({ stepNumber, messages: stepMessages } as never)).toEqual(answerNow);
+  expect(agent.beforeToolCall({ toolName: 'exec', requestId: 'current', stepNumber } as never)).toMatchObject({ action: 'block' });
   agent.reportSubmission({ ...running, status: 'aborted' });
   expect(records).toMatchObject([{
     forced: { steps: 0, time: 0, tokens: 0, unreadable: 0, [reason]: 1 },

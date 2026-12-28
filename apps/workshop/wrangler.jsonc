@@ -51,6 +51,8 @@
     // The Wiki catalog pointer that publication reads and advances; the Wiki refreshes its pages after each advance.
     { "binding": "WIKI_CATALOG_POINTER", "service": "daoyuan-wiki-preview", "entrypoint": "WikiCatalogPointerBinding" }
   ],
+  // Both Agents run Code Mode in Dynamic Workers. Named environments must repeat this binding.
+  "worker_loaders": [{ "binding": "WORKSHOP_AGENT_LOADER" }],
   "durable_objects": {
     "bindings": [
       { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
@@ -183,6 +185,7 @@
         // The Wiki catalog pointer that publication reads and advances; the Wiki refreshes its pages after each advance.
         { "binding": "WIKI_CATALOG_POINTER", "service": "daoyuan-wiki", "entrypoint": "WikiCatalogPointerBinding" }
       ],
+      "worker_loaders": [{ "binding": "WORKSHOP_AGENT_LOADER" }],
       "durable_objects": {
         "bindings": [
           { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
@@ -393,6 +396,7 @@
         // The Wiki catalog pointer that publication reads and advances; the Wiki refreshes its pages after each advance.
         { "binding": "WIKI_CATALOG_POINTER", "service": "daoyuan-wiki-preview", "entrypoint": "WikiCatalogPointerBinding" }
       ],
+      "worker_loaders": [{ "binding": "WORKSHOP_AGENT_LOADER" }],
       "durable_objects": {
         "bindings": [
           { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },

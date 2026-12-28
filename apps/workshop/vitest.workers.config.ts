@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
-import { defineDaoyuanVitestConfig } from '@daoyuan/config/testing/vitest-config';
+import { agentsSdkAlias, defineDaoyuanVitestConfig } from '@daoyuan/config/testing/vitest-config';
 import type { Plugin } from 'vitest/config';
 
 const workflowStepServiceDouble = fileURLToPath(
@@ -17,7 +17,6 @@ const cloudflareWorkersStub = fileURLToPath(
   new URL('./tooling/testing/cloudflare-workers-stub.ts', import.meta.url),
 );
 const cloudflareWorkflowsStub = fileURLToPath(import.meta.resolve('@daoyuan/agent-runtime/testing/cloudflare-workflows'));
-const cloudflareAgentsStub = fileURLToPath(import.meta.resolve('@daoyuan/agent-runtime/testing/agents-sdk'));
 const workshopSource = fileURLToPath(new URL('./src', import.meta.url));
 
 // The Workflow entrypoints reach their step services through their App
@@ -78,11 +77,7 @@ export default defineDaoyuanVitestConfig({
         find: /^cloudflare:workflows$/u,
         replacement: cloudflareWorkflowsStub,
       },
-      {
-        // The Agent and Workflow bases need Durable Objects.
-        find: /^(?:agents|@cloudflare\/think(?:\/workflows)?)$/u,
-        replacement: cloudflareAgentsStub,
-      },
+      agentsSdkAlias(import.meta.resolve('@daoyuan/agent-runtime/testing/agents-sdk')),
       {
         // The vinext fetch handler resolves a virtual build-time module that
         // only exists inside the vinext Vite plugin pipeline.
