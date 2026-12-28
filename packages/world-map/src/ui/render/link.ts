@@ -70,7 +70,7 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
     const { size, drawn } = SAYS[said];
     const line = login.legend.lines.get(said);
     if (line !== undefined) {
-      write(draw, line, [x, y - drawn * stands / 2, drawn], [[...ink, opacity], [...ink, opacity * .55]], stands);
+      write(draw, line, [x, y - drawn * stands / 2, drawn], [[...ink, opacity], [...ink, opacity]], stands);
       return;
     }
     const [cell, letters] = [login.legend.cells.get(said), lettersOf()];
@@ -140,9 +140,9 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
       const { radius, thick, strands, lobes, swing, dye } = SENSES[sense];
       return tied > 0 && loosed < 1 ? [0, 0, radius * settles, thick, strands, lobes, swing, Math.PI * (sense % 2), dye, 0, 0, lit, tied, loosed, 0, 0] : [];
     });
-    const left = knotsAt(since).flatMap(({ at, tied, radius }, seat) => {
+    const left = knotsAt(since).flatMap(({ at, tied, radius, lit }, seat) => {
       const { sense, strands, lobes, swing } = KNOTS[seat];
-      return tied > 0 && radius > .002 ? [at, -hem, radius, radius * .15, strands, lobes, swing, Math.PI / 2, SENSES[sense].dye, 0, 0, 0, tied, 0, 0, 0] : [];
+      return tied > 0 && radius > .002 ? [at, -hem, radius, radius * .15, strands, lobes, swing, Math.PI / 2, SENSES[sense].dye, 0, 0, lit, tied, 0, 0, 0] : [];
     });
     const stream = Float32Array.from([...rings, ...left]);
     if (stream.length) draw({ pipeline: 'knot', mesh: knots, stream, numbers: {}, textures });

@@ -138,9 +138,9 @@ export function spokenAt(since: number): Readonly<{ sense: number; shown: number
   return { sense, shown: smooth(age / .07) * (sense === SENSES.length - 1 ? 1 - smooth(part(since, LINK_TIME.parts - .1, LINK_TIME.parts)) : 1 - smooth((age - EVERY + .05) / .05)) };
 }
 
-/** The knots on the hem: how far each is tied, and how tight. */
+/** The knots on the hem: how far each is tied, how tight, and the light that all of them catch at once as the seal strikes. */
 export const knotsAt = (since: number) => KNOTS.map((_, seat) => ({
-  at: (seat - 2) * .132,
+  at: (seat - 2) * .132, lit: since < LINK_TIME.seals ? 0 : 1 - smooth(part(since, LINK_TIME.seals, LINK_TIME.seals + .42)),
   tied: smooth(part(since, LINK_TIME.parts + .02 * Math.abs(seat - 2), LINK_TIME.parts + .3)),
   radius: mix(.05, .0385, smooth(part(since, LINK_TIME.seals - .05, LINK_TIME.seals + .08))) * (1 - smooth(part(since, LINK_TIME.folds, LINK_TIME.folds + .14))),
 }));

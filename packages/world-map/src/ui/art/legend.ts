@@ -6,10 +6,11 @@ import { CAPITALS } from './thread-type';
  */
 export const SAYS = {
   motto: { size: .04, drawn: .02, spread: .62 },
-  sight: { size: .12, drawn: .034, spread: 0 }, hearing: { size: .12, drawn: .026, spread: 0 }, taste: { size: .12, drawn: .034, spread: 0 },
-  smell: { size: .12, drawn: .034, spread: 0 }, touch: { size: .12, drawn: .034, spread: 0 },
-  bound: { size: .024, drawn: .0145, spread: .9 }, destination: { size: .172, drawn: .09, spread: .18 },
-  tongue: { size: .024, drawn: .0145, spread: .5 }, language: { size: .024, drawn: .0145, spread: .5 },
+  // As large as the ring allows that is tied round them.
+  sight: { size: .12, drawn: .042, spread: 0 }, hearing: { size: .12, drawn: .033, spread: 0 }, taste: { size: .12, drawn: .038, spread: 0 },
+  smell: { size: .12, drawn: .034, spread: 0 }, touch: { size: .12, drawn: .031, spread: 0 },
+  bound: { size: .024, drawn: .0155, spread: .9 }, destination: { size: .172, drawn: .09, spread: .18 },
+  tongue: { size: .024, drawn: .0155, spread: .5 }, language: { size: .024, drawn: .0155, spread: .5 },
 } as const;
 export type Said = keyof typeof SAYS;
 export const SAID = Object.keys(SAYS) as readonly Said[];
