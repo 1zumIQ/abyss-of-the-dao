@@ -1,9 +1,11 @@
 import type { Extent } from '@daoyuan/world-map/atlas';
 import { CUTOUTS } from './cutouts';
-import type { Land } from './deer';
+import type { Window } from './ground';
+import { onceForAll, type Changed } from './lands';
 import { CHANGED_MOTION, MAP_PIXELS, MOTION, OUTLINE_PIXELS } from './motion';
 import { ORIGIN, TILE_OVERLAP, TILE_PIXELS, TILE_UNITS, WHOLE_LEVEL } from './scroll';
 import { WANDERER_SIZE } from './sites';
+import type { WonderId } from './wonders';
 
 /**
  * The painting: one zoom pyramid that holds both realms. Level z has 0.08 * 2^z
@@ -14,8 +16,9 @@ import { WANDERER_SIZE } from './sites';
  * was painted closer, so the files present say how far each spot can be enlarged.
  */
 const painted = import.meta.glob<string>('./tiles/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
-/** The tiles that the beast under 东极青木域 has changed for good. Everything else looks as before. */
-const repainted = import.meta.glob<string>('./changed/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
+/** The tiles that wonders have changed for good. Everything else looks as before. What one of them has changed lies in `changed/<id>`, and what several have changed together in `changed/<id>-<id>`. */
+const repainted = import.meta.glob<string>('./changed/*/tiles/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
+const changersOf = (path: string) => (path.split('/')[2]).split('-');
 
 /**
  * How a picture lies on the graphics card, where it can in much less memory: `packed` as a painting without anything transparent,
@@ -40,9 +43,10 @@ export type Tile = Picture & Readonly<{
 /** The number of a square, in a level that may be one finer than the finest and a step beyond the scroll. A view asks for hundreds of them in every frame that it moves, so they are no text. */
 const squareAt = (level: number, column: number, row: number) => (level * 1024 + row + 512) * 1024 + column + 1;
 
-/** The tiles of some files, by their squares. Later files take the place of earlier ones. */
-function tilesOf(...files: readonly Readonly<Record<string, string>>[]): ReadonlyMap<number, Tile> {
-  const squares = new Map(files.flatMap((paths) => Object.entries(paths)).map(([path, url]) => {
+/** Every tile there is, by its square, where these wonders have changed their land. The more of them have changed one together the later it comes, and takes the place of those before it. */
+const tilesOn = onceForAll((changed): ReadonlyMap<number, Tile> => {
+  const own = Object.entries(repainted).filter(([path]) => changersOf(path).every((id) => changed.has(id as WonderId))).sort(([a], [b]) => changersOf(a).length - changersOf(b).length);
+  const squares = new Map([...Object.entries(painted), ...own].map(([path, url]) => {
     const [level, column, row] = /(\d+)-(\d+)-(-?\d+)\.avif$/.exec(path)?.slice(1).map(Number) ?? [];
     return [squareAt(level, column, row), { path, url, level, column, row }];
   }));
@@ -57,14 +61,12 @@ function tilesOf(...files: readonly Readonly<Record<string, string>>[]): Readonl
     const beyond = (units * TILE_OVERLAP) / TILE_PIXELS;
     return [square, { key: path, url, keeping: 'packed', square, level, west: ORIGIN.west + column * units - beyond, north: ORIGIN.north - row * units + beyond, units: units + 2 * beyond, bare }];
   }));
-}
-/** Every tile there is. */
-const TILES: Readonly<Record<Land, ReadonlyMap<number, Tile>>> = { untouched: tilesOf(painted), changed: tilesOf(painted, repainted) };
+});
 
-/** The tile that a level paints a spot of a land with. */
-export function tileAt(land: Land, level: number, east: number, north: number): Tile | undefined {
+/** The tile that a level paints a spot with. */
+export function tileAt(changed: Changed, level: number, east: number, north: number): Tile | undefined {
   const units = TILE_UNITS / 2 ** level;
-  return TILES[land].get(squareAt(level, Math.floor((east - ORIGIN.west) / units), Math.floor((ORIGIN.north - north) / units)));
+  return tilesOn(changed).get(squareAt(level, Math.floor((east - ORIGIN.west) / units), Math.floor((ORIGIN.north - north) / units)));
 }
 
 /** The squares of a level whose tiles, with what they show beyond their edges, touch a piece of ground, row by row from the north-west. */
@@ -84,12 +86,13 @@ function squaresOver(level: number, [west, south, east, north]: Extent): number[
 type SeenTile = Tile & Readonly<{ hiders?: readonly number[] }>;
 
 /** The tiles that show on a piece of ground, from the coarsest to a `finest` level and each level from the north-west on. */
-export function tilesOver(finest: number, ground: Extent, land: Land = 'untouched'): SeenTile[] {
+export function tilesOver(finest: number, ground: Extent, changed: Changed): SeenTile[] {
   const [west, south, east, north] = ground;
+  const tiles = tilesOn(changed);
   const seen: SeenTile[] = [];
   for (let level = 0; level <= finest; level++) {
     for (const square of squaresOver(level, ground)) {
-      const tile = TILES[land].get(square);
+      const tile = tiles.get(square);
       if (!tile) continue;
       if (level === finest) seen.push(tile);
       else {
@@ -122,22 +125,22 @@ export function unhidden<Shown extends Readonly<{ tile: SeenTile }>>(shown: read
  * pace; blue is at its middle where the paint stands still, above it where something other than
  * water runs, and below it on water, the lower the farther from the shore.
  */
-const moving = import.meta.glob<string>(['./motion/*.avif', './changed/motion/*.avif'], { eager: true, import: 'default', query: '?url&no-inline' });
-/** What a land has in each of its windows. Where the beast has changed it the picture is another. */
-const inWindowsOf = (land: Land, kind: 'motion' | 'fronts', files: Readonly<Record<string, string | undefined>>) => (
-  Object.entries(land === 'changed' ? { ...MOTION, ...CHANGED_MOTION } : MOTION).flatMap(([id, at]) => {
-    const key = `./${land === 'changed' && id in CHANGED_MOTION ? 'changed/' : ''}${kind}/${id}.avif`;
+const moving = import.meta.glob<string>(['./motion/*.avif', './changed/*/motion/*.avif'], { eager: true, import: 'default', query: '?url&no-inline' });
+/** What each window has, and `of` which wonder that is where one has changed it for good. */
+function inWindowsOf(changed: Changed, kind: 'motion' | 'fronts', files: Readonly<Record<string, string | undefined>>) {
+  const windows = new Map(Object.entries(MOTION).map(([id, at]): [string, Readonly<{ at: Window; of?: WonderId }>] => [id, { at }]));
+  for (const of of changed) for (const [id, at] of Object.entries(CHANGED_MOTION[of] ?? {})) windows.set(id, { at, of });
+  return [...windows].flatMap(([id, { at, of }]) => {
+    const key = `./${of ? `changed/${of}/` : ''}${kind}/${id}.avif`;
     const url = files[key];
-    return url ? [{ key, url, at }] : [];
-  })
-);
-const windowsOf = (land: Land) => inWindowsOf(land, 'motion', moving).map((window) => ({ ...window, keeping: 'apart' as const, width: MAP_PIXELS })).sort((a, b) => b.at[2] - a.at[2]);
-export const MOTION_WINDOWS = { untouched: windowsOf('untouched'), changed: windowsOf('changed') } as const satisfies Readonly<Record<Land, unknown>>;
+    return url ? [{ key, url, at, ...(of && { of }) }] : [];
+  });
+}
+export const motionOn = onceForAll((changed) => inWindowsOf(changed, 'motion', moving).map((window) => ({ ...window, keeping: 'apart' as const, width: MAP_PIXELS })).sort((a, b) => b.at[2] - a.at[2]));
 
-/** What stands before water, mist and spray, outlined as finely as it is painted: white where it is solid. Only the places have one, and the trees of the beast where it has lain down. */
-const standing = import.meta.glob<string>(['./fronts/*.avif', './changed/fronts/*.avif'], { eager: true, import: 'default', query: '?url&no-inline' });
-const frontsOf = (land: Land) => inWindowsOf(land, 'fronts', standing).map((window) => ({ ...window, keeping: 'grey' as const, width: OUTLINE_PIXELS }));
-export const FRONTS = { untouched: frontsOf('untouched'), changed: frontsOf('changed') } as const satisfies Readonly<Record<Land, unknown>>;
+/** What stands before water, mist and spray, outlined as finely as it is painted: white where it is solid. Only the places have one, and the trees of the deer where it has lain down. */
+const standing = import.meta.glob<string>(['./fronts/*.avif', './changed/*/fronts/*.avif'], { eager: true, import: 'default', query: '?url&no-inline' });
+export const frontsOn = onceForAll((changed) => inWindowsOf(changed, 'fronts', standing).map((window) => ({ ...window, keeping: 'grey' as const, width: OUTLINE_PIXELS })));
 
 /** What was cut out of the painting to move by itself, place by place. */
 const sheets = import.meta.glob<string>('./cutouts/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });

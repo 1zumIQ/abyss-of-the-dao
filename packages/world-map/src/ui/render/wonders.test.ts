@@ -4,7 +4,8 @@ import type { Point } from '@daoyuan/world-map/atlas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDecoders, filmed } from '../../../testing/films';
 import type { Picture } from '../art/index';
-import { CITY_PICTURES, DEER_PICTURES, DRAGON_PICTURES, KUN_PICTURES, VEIN_PICTURES } from '../art/pictures';
+import { changedBy } from '../art/lands';
+import { ARMY_PICTURES, CITY_PICTURES, DEER_PICTURES, DRAGON_PICTURES, KUN_PICTURES, VEIN_PICTURES } from '../art/pictures';
 import { WONDER_IDS, type WonderId } from '../art/wonders';
 import { CITY_TIME } from '../life/city';
 import { WAKING } from '../life/dragon';
@@ -18,9 +19,10 @@ import { createWonders } from './wonders';
 const texture = { release() {} };
 const mesh: Mesh = { kind: 'mesh' };
 const keysOf = (...pictures: readonly Readonly<{ key: string }>[]) => pictures.map(({ key }) => key);
+const untouched = changedBy([]);
 /** Where each of them lies, and open ground far from all. */
 const AT: Readonly<Record<WonderId | 'nothing', readonly [...spot: Point, scale: number]>> = {
-  veins: [0, -250, 3], city: [-2800, -650, 1], dragon: [0, -3200, 1], kun: [2400, 4000, 1], deer: [4720, 1420, 0.4], nothing: [1900, -900, 1],
+  veins: [0, -250, 3], city: [-2800, -650, 1], dragon: [0, -3200, 1], kun: [2400, 4000, 1], deer: [4720, 1420, 0.4], army: [-770, 1550, 1.4], nothing: [1900, -900, 1],
 };
 
 describe('the wonders', () => {
@@ -47,7 +49,7 @@ describe('the wonders', () => {
   /** A moment over a wonder: so many milliseconds on the page, pointed at or awake for so many seconds. */
   const over = (place: keyof typeof AT, { now = 0, near = false, since, scale = AT[place][2] }: { now?: number; near?: boolean; since?: number; scale?: number } = {}): WonderFrame => ({
     look: lookAt({ east: AT[place][0], north: AT[place][1], scale }, { width: 1200, height: 800, ratio: 1 }), now, clock: 100 + now / 1000,
-    pointed: near ? place : null, land: 'untouched', awake: since === undefined ? {} : { [place]: since },
+    pointed: near ? place : null, changed: untouched, awake: since === undefined ? {} : { [place]: since },
   });
   const goesTo = (state: string, wonders: ReturnType<typeof begin>, id: WonderId, since: number) => vi.waitFor(() => { wonders.needs(over(id, { since })); expect(wonders.pace(id)).toBe(state); });
 
@@ -64,26 +66,26 @@ describe('the wonders', () => {
 
   describe('while they sleep', () => {
     it.each([
-      ['the shadow of the Kun', 'kun', KUN_PICTURES.deep, true], ['the ruins of the city', 'city', CITY_PICTURES.ruins, true],
+      ['the shadow of the Kun', 'kun', KUN_PICTURES.deep, true], ['the ruins of the city', 'city', CITY_PICTURES.ruins, true], ['what stands behind the ice', 'army', ARMY_PICTURES.glimpse, false],
       ['the glow in the eyes of the dragon', 'dragon', DRAGON_PICTURES.glow, false], ['the glimmer of the veins', 'veins', VEIN_PICTURES.hint, false],
     ] as const)('load %s and nothing else, only where that lies', (_, id, { key }, still) => {
       const wonders = begin();
-      expect(keysOf(...wonders.asleep(over(id).look))).toEqual([key]);
+      expect(keysOf(...wonders.asleep(over(id).look, untouched))).toEqual([key]);
       expect(wonders.needs(over(id))).toEqual([]);
-      expect(wonders.asleep(over('nothing').look)).toEqual([]);
+      expect(wonders.asleep(over('nothing').look, untouched)).toEqual([]);
       // What does not move is a part of the picture for every reader.
-      expect(keysOf(...begin({ still: true }).asleep(over(id).look))).toEqual(still ? [key] : []);
+      expect(keysOf(...begin({ still: true }).asleep(over(id).look, untouched))).toEqual(still ? [key] : []);
     });
 
     it('load no more pixels than show', () => {
       const wonders = begin();
-      const [far, close] = [0.1, 2].map((scale) => wonders.asleep(over('dragon', { scale }).look)[0]?.width ?? NaN);
+      const [far, close] = [0.1, 2].map((scale) => wonders.asleep(over('dragon', { scale }).look, untouched)[0]?.width ?? NaN);
       expect(far).toBeLessThan(close);
     });
 
     it('need no glimmer while both passes are out of sight', () => {
       const look = lookAt({ east: 407, north: -322, scale: 8 }, { width: 1200, height: 800, ratio: 1 });
-      expect(begin().asleep(look)).toEqual([]);
+      expect(begin().asleep(look, untouched)).toEqual([]);
     });
   });
 
@@ -104,7 +106,7 @@ describe('the wonders', () => {
     expect([asked(2000, false), asked(2100)]).toEqual([[], keysOf(...first)]);
   });
 
-  it.each(['kun', 'deer', 'dragon'] as const)('have the driver make what draws the %s only for somebody who stays over it', (id) => {
+  it.each(['kun', 'deer', 'dragon', 'army'] as const)('have the driver make what draws the %s only for somebody who stays over it', (id) => {
     const wonders = begin();
     const made = vi.spyOn(device, 'ready');
     wonders.needs(over(id));
@@ -185,7 +187,7 @@ describe('the wonders', () => {
       await goesTo('goes', wonders, id, takes + 0.1);
     });
 
-    it.each([['veins', VEIN_PICTURES.light], ['city', CITY_PICTURES.city], ['dragon', DRAGON_PICTURES.embers], ['deer', DEER_PICTURES.times]] as const)('put the %s back to sleep before anything of it shows where a picture is not to be had', async (id, { key }) => {
+    it.each([['veins', VEIN_PICTURES.light], ['city', CITY_PICTURES.city], ['dragon', DRAGON_PICTURES.embers], ['deer', DEER_PICTURES.times], ['army', ARMY_PICTURES.times]] as const)('put the %s back to sleep before anything of it shows where a picture is not to be had', async (id, { key }) => {
       const wonders = begin();
       failed.add(key);
       await goesTo('ends', wonders, id, 0);
@@ -209,8 +211,35 @@ describe('the wonders', () => {
     });
   });
 
+  describe('that change their land', () => {
+    const lands = (awake: WonderFrame['awake'], changed: readonly WonderId[] = []) => begin().lands({ ...over('nothing'), awake, changed: changedBy(changed) });
+
+    it('leave it as it lies while they sleep', () => {
+      expect(lands({}, ['deer'])).toEqual({ changed: changedBy(['deer']) });
+      expect(lands({ kun: 3 }, ['deer']).up).toBeUndefined();
+    });
+
+    it('may show either land while they are up, and in the end the one that is left', () => {
+      const [first, last] = [0.5, 12].map((army) => lands({ army }));
+      expect([first, last].map(({ changed }) => [...changed])).toEqual([[], ['army']]);
+      expect([first, last].map(({ up }) => up?.shares.army)).toEqual([0, 1]);
+      expect(first.up).toMatchObject({ before: untouched, after: changedBy(['army']) });
+    });
+
+    it('do not touch what another has left behind', () => {
+      const { changed, up } = lands({ army: 0.5 }, ['deer']);
+      expect([changed, up?.before, up?.after].map((ids) => [...ids ?? []])).toEqual([['deer'], ['deer'], ['army', 'deer']]);
+    });
+
+    it('may do so at the same time', () => {
+      const { changed, up } = lands({ army: 12, deer: 3 });
+      expect([...changed]).toEqual(['army']);
+      expect(up).toMatchObject({ before: untouched, after: changedBy(['army', 'deer']), shares: { army: 1, deer: 0 } });
+    });
+  });
+
   describe('of which some are filmed', () => {
-    const FILMED: readonly WonderId[] = ['kun', 'deer'];
+    const FILMED: readonly WonderId[] = ['kun', 'deer', 'army'];
 
     it('cannot be woken where the browser decodes no films, as far as it turns out', async () => {
       const wonders = begin({ knows: [] });

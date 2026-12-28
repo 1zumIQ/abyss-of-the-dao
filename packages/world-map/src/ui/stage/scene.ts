@@ -2,9 +2,10 @@ import { createLifetime, type Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner } from '@daoyuan/effect-kit/run';
 import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
 import * as Effect from 'effect/Effect';
+import { changedBy } from '../art/lands';
 import { carryOut, sending, type Beginning, type Call, type Choice, type Orders, type Reports } from './contract';
 import { listenToGestures } from './gestures';
-import { keepChanged, keptLand } from './keeping';
+import { keepChanged, keptChanged } from './keeping';
 import { createLetters, type Named } from './letters';
 import { atRest, isGrowing, overlaysOf, sizeOf } from './overlays';
 
@@ -66,8 +67,8 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight }: P
   let bare: () => void;
   let orders: Orders;
   let choice: Choice | undefined;
-  /** How the land of the beast lies, which this browser remembers. */
-  let land = keptLand();
+  /** The wonders that have changed their land, which this browser remembers. */
+  let changed = keptChanged();
   /** The location the view was last sent to. */
   let goal: string | null = null;
   const letters = createLetters(life, (lettering) => { orders.letter(lettering); });
@@ -96,9 +97,9 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight }: P
       }
     },
     onOpen: (open) => { stage.toggleAttribute('data-over', open); },
-    onChanged: () => {
-      land = 'changed';
-      keepChanged();
+    onChanged: (id) => {
+      changed = changedBy([...changed, id]);
+      keepChanged(id);
     },
   };
   /** Begins on a new canvas, beside the page or `here`. */
@@ -113,7 +114,8 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight }: P
     }, (made) => { made.remove(); });
     canvas.style.scale = String(1 / ratio);
     bare = here ? () => { stage.toggleAttribute('data-bare', true); } : () => { begin(true); };
-    orders = here ? runHere({ canvas, ratio, still, land }, reports, run) : runAside({ canvas: canvas.transferControlToOffscreen(), ratio, still, land }, reports, run, () => { bare(); });
+    const left = { ratio, still, changed: [...changed] };
+    orders = here ? runHere({ canvas, ...left }, reports, run) : runAside({ canvas: canvas.transferControlToOffscreen(), ...left }, reports, run, () => { bare(); });
     if (choice) orders.heed(choice);
     letters.forget();
     arrange();

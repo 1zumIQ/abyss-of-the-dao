@@ -4,6 +4,7 @@ import type { Point } from '@daoyuan/world-map/atlas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSurroundings } from '../../../testing/map';
 import { EYES } from '../art/deer';
+import { changedBy } from '../art/lands';
 import { contentsOf, picturesIn } from '../render/contents';
 import type { Graphics } from '../render/device';
 import { lookAt, type Moment, type View } from '../render/look';
@@ -37,7 +38,7 @@ describe('a map as a whole', () => {
     }
   };
   async function begin() {
-    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still: false, land: 'untouched' }, { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onChanged() {}, onOpen() {}, onPress() {} }, life.current);
+    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still: false, changed: [] }, { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onChanged() {}, onOpen() {}, onPress() {} }, life.current);
     map.arrange({ size: STAGE, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
     map.heed({ people: new Map([['kunlun', 1]]), chosen: new Set() });
     await pass(1);
@@ -132,7 +133,7 @@ describe('a map as a whole', () => {
     await pass(4);
     const { view, moment } = last ?? {};
     expect(moment?.passing).toBe(false);
-    const shown = picturesIn(contentsOf(lookAt(view ?? { east: NaN, north: NaN, scale: NaN }, { ...STAGE, ratio: 1 }), false, 'untouched')).map(({ url }) => url);
+    const shown = picturesIn(contentsOf(lookAt(view ?? { east: NaN, north: NaN, scale: NaN }, { ...STAGE, ratio: 1 }), false, changedBy([]))).map(({ url }) => url);
     const asked = surroundings.asked.filter((url) => !url.includes('/tiles/'));
     expect(asked.length).toBeGreaterThan(3);
     expect(asked.filter((url) => !shown.includes(url))).toEqual([]);

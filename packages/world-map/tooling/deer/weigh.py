@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from clods import kept_clods
-from physics import RATE
+from kit.physics import RATE
 from space import MADE, made
 
 # How far the slabs of the coast lean over at most, or they would stand on end in the water: as they are thrown about,

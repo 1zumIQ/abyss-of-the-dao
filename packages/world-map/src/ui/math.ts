@@ -26,6 +26,25 @@ export function bezier(x1: number, y1: number, x2: number, y2: number): Ease {
   };
 }
 
+/** A number that goes through its keys: seconds, and what it is by then. */
+export type Keys = readonly (readonly [time: number, value: number])[];
+/** Where such a number is at a time, at ease in each of its keys and never beyond them. */
+export function along(keys: Keys, time: number): number {
+  const next = keys.findIndex(([at]) => at > time);
+  if (next <= 0) return keys[next === 0 ? 0 : keys.length - 1][1];
+  const slope = (index: number) => (keys[index + 1][1] - keys[index][1]) / (keys[index + 1][0] - keys[index][0]);
+  /** How fast it passes a key: not at all where it turns back or stays, and nearer to the slower side otherwise. */
+  const pace = (index: number) => {
+    if (index === 0 || index === keys.length - 1) return 0;
+    const [before, after] = [slope(index - 1), slope(index)];
+    return before * after <= 0 ? 0 : (2 * before * after) / (before + after);
+  };
+  const [[from, low], [to, high]] = [keys[next - 1], keys[next]];
+  const [long, share] = [to - from, (time - from) / (to - from)];
+  const rest = 1 - share;
+  return (1 + 2 * share) * rest ** 2 * low + share * rest ** 2 * long * pace(next - 1) + share ** 2 * (3 - 2 * share) * high - share ** 2 * rest * long * pace(next);
+}
+
 /** A number from 0 to 1 that follows from its keys, evenly spread and without order. */
 export function chance(...keys: readonly number[]): number {
   let hash = 0x9e3779b9;

@@ -95,6 +95,21 @@ class Film:
                     yield f"{path.name}, picture {number}, at {x * BLOCK}, {y * BLOCK}"
 
 
+def baked(path: Path, size: tuple[int, int]) -> Iterator[np.ndarray]:
+    """The pictures that `clouds/bake.ts` has made: blue, green, red and how much of it there is."""
+    width, height = size
+    command = ["ffmpeg", "-loglevel", "error", "-i", str(path), "-f", "rawvideo", "-pix_fmt", "bgra", "-"]
+    with subprocess.Popen(command, stdout=subprocess.PIPE) as film:
+        while picture := film.stdout.read(width * height * 4):
+            yield np.frombuffer(picture, np.uint8).reshape(height, width, 4)
+
+
+def beside(picture: np.ndarray) -> np.ndarray:
+    """A sheet with the colours of such a picture, times how much of it there is, in its left half, and in its right
+    half that itself (`SHEETS.body`)."""
+    return np.hstack([picture[..., :3], np.dstack([picture[..., 3]] * 3)])
+
+
 def pack(name: str, sheets: Callable[[], Iterable[np.ndarray]], folder: Path = ART / "wonders") -> None:
     """Packs a film, whose sheets are asked for once to pack them and once for each file to compare it: blue, green and
     red as bytes. The files go into the package's own art, or into another folder to look at them first."""

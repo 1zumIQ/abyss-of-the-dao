@@ -20,13 +20,14 @@ follows.
 | | `pieces.py`, `relief.py` | the painting of the standing deer, taken apart along its crests, and how far each spot stands out |
 | | `carried.py` | the paint of the lying neck and leg, brought back onto the pieces that move there |
 | `ground` | `clods.py`, `loosen.py` | the forest over its back in clods and the coast in slabs, when each comes loose, and what pushes it |
-| | `physics.py`, `weigh.py` | their way, by Blender, and then with the weight of land |
+| | `kit/physics.py`, `weigh.py` | their way, by Blender, and then with the weight of land |
 | `rise`, `lie`, `wake` | `frames.py`, `pops.py` | every frame of the film but for its dust, and what appears or vanishes in it from one to the next |
 | | `dust.py` | where dust rises, and how each of its billows goes |
-| | `dust/bake.ts` | that dust, drawn on the graphics card before and behind the deer, and how much of the deer it hides |
+| | `kit/clouds/bake.ts` | that dust, drawn on the graphics card before and behind the deer, and how much of the deer it hides |
 | | `films.py` | the film in the four forms in which the map plays it |
 | `land` | `resting.py`, `land.py` | the deer as it lies there, on its land, as fine as the closest tiles |
-| | `changed.py`, `maps.py`, `pictures.py` | the tiles of that land, how it moves, and the pictures between and under the films |
+| | [`map/changed.py`](../map/changed.py), [`map/together.py`](../map/together.py) | the tiles of that land, and those on which another wonder has changed something as well |
+| | `maps.py`, `pictures.py` | how that land moves, and the pictures between and under the films |
 | | `measures.py` | whether the map's code still has the right outline and the right eyes |
 | `times` | `times.py` | when every spot of the ground changes in the films, once all three are there |
 
@@ -35,7 +36,7 @@ itself as well: `uv run deer/pieces.py`. Each says at its head what it does, and
 makes it.
 
 `make.sh` takes no folder and always writes into the map's art. To look at something there first, run the step that makes
-it with a folder: `films.py`, `changed.py`, `maps.py`, `pictures.py` and `times.py` take one.
+it with a folder: `films.py`, `maps.py`, `pictures.py`, `times.py` and `map/changed.py` take one.
 
 `space.py` says where everything lies: on the map, on the canvas on which it was traced, in a film and in space.
 `traced.toml` holds what was traced by hand. The deer itself is in `body.py` (its form), `motion.py` (how it moves),
@@ -64,9 +65,9 @@ head and trees, `surroundings.py` for the ground that hides and lifts it, `traci
    | `LIE` or `WAKE` | that film and `times` |
    | `RISE` | `ground rise times`, for the deer pushes the clods. **Without `ground` the old ones fly beside it**, and nothing says so |
    | how it lies in the end: `LYING_…` and the last keys of `LIE` | `body lie wake land times`, but all of it for hip, knee and shin, for the leg unfolds from there as it rises |
-   | `clods.py`, `loosen.py`, `physics.py`, `weigh.py` | `ground rise times` |
+   | `clods.py`, `loosen.py`, `kit/physics.py`, `weigh.py` | `ground rise times` |
    | `breakout.py` | `rise times` |
-   | `dust.py`, or what is in `dust` | the film and `times` |
+   | `dust.py`, or what is in `kit/clouds` | the film and `times` |
    | `water.py` | `rise lie wake land times` |
    | `SWELLS` in the map's `art/deer.ts` | the films over this ground and `times`, and for the rise `ground` before them |
    | `neck` or `leg` among the originals | `body lie wake land times` |

@@ -1,4 +1,5 @@
 import type { Window } from './ground';
+import type { WonderId } from './wonders';
 
 /**
  * How maps tell how far it is to the shore, from 0 to 1: what they say at the shore itself, with less on land, and how many 亿里 out on the water they have come half of the way from there to 1. The first holds for
@@ -114,5 +115,11 @@ export const MOTION: Readonly<Record<string, Window>> = {
   'wide-s21': [1420, -4020, 850],
 };
 
-/** Those that the beast under 东极青木域 has changed for good, and one over each of its trees, in `./changed/motion`. The trees stand before open water, so they have an outline in `./changed/fronts` as well. */
-export const CHANGED_MOTION: Readonly<Record<string, Window>> = { 'wide-e10': MOTION['wide-e10'], 'wide-e20': MOTION['wide-e20'], 'deer-west': [4640, 2385, 450], 'deer-east': [5320, 2290, 470] };
+/**
+ * Those that wonders have changed for good, in `./changed/<id>/motion`: both over the coast that the deer has broken, with one more over each of its trees, and both over the glacier from which the ice has fallen. The trees
+ * stand before open water, so they have an outline in `./changed/deer/fronts` as well.
+ */
+export const CHANGED_MOTION: Readonly<Partial<Record<WonderId, Readonly<Record<string, Window>>>>> = {
+  deer: { 'wide-e10': MOTION['wide-e10'], 'wide-e20': MOTION['wide-e20'], 'deer-west': [4640, 2385, 450], 'deer-east': [5320, 2290, 470] },
+  army: { 'ground-g3': MOTION['ground-g3'], 'ground-g4': MOTION['ground-g4'] },
+};

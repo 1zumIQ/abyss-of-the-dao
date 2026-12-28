@@ -1,8 +1,10 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
-import { BREATHES, type Land } from '../art/deer';
+import { BREATHES } from '../art/deer';
 import type { Picture } from '../art/index';
+import { changedBy, type Changed } from '../art/lands';
 import { WONDER_IDS, type WonderId } from '../art/wonders';
-import { awakeOf, goesByChanged, landUnder, swellsOf } from '../life/deer';
+import { swellsOf } from '../life/deer';
+import { createArmy } from './army';
 import { createCity } from './city';
 import { createDeer, type Moves } from './deer';
 import type { Device } from './device';
@@ -25,7 +27,7 @@ export function createWonders(device: Device, life: Lifetime, palette: Omit<Pale
   const films = createFilms(device, life);
   const all: Palette = { ...palette, mesh: device.mesh, films };
   const [city, kun, deer] = [createCity(all), createKun(all), still ? undefined : createDeer(all)];
-  const painters: Readonly<Partial<Record<WonderId, WonderPainter>>> = deer ? { veins: createVeins(all), city, dragon: createDragon(all), kun, deer } : { city, kun };
+  const painters: Readonly<Partial<Record<WonderId, WonderPainter>>> = deer ? { veins: createVeins(all), city, dragon: createDragon(all), kun, deer, army: createArmy(all) } : { city, kun };
   const there = WONDER_IDS.flatMap((id) => { const painter = painters[id]; return painter ? [{ id, painter }] : []; });
   /** What each that is awake took in the last frame, and those that have had all without which they cannot begin. */
   const taken = new Map<WonderId, Needs>();
@@ -34,7 +36,7 @@ export function createWonders(device: Device, life: Lifetime, palette: Omit<Pale
   const FLAT = { sleeper: [...BREATHES.untouched], breath: [0, 0, 0], ...swellsOf(undefined) } as const satisfies Moves;
 
   return {
-    asleep: (look: Look): readonly Picture[] => there.flatMap(({ painter }) => painter.asleep?.(look) ?? []),
+    asleep: (look: Look, changed: Changed): readonly Picture[] => there.flatMap(({ painter }) => painter.asleep?.(look, changed) ?? []),
     /** Has the films that a frame shows play, and gives the pictures that it takes. */
     needs(frame: WonderFrame): readonly Picture[] {
       if (still) return [];
@@ -69,10 +71,15 @@ export function createWonders(device: Device, life: Lifetime, palette: Omit<Pale
       if (waits) begun.add(id);
       return 'goes';
     },
-    /** How the land over the deer lies that the tiles show, and while that is up how far the haze goes by the maps of the changed one. */
-    lands(moment: Pick<WonderFrame, 'land' | 'awake'>): Readonly<{ land: Land; changes?: number }> {
-      const awake = awakeOf(moment);
-      return awake ? { land: landUnder(awake), changes: goesByChanged(awake) } : { land: moment.land };
+    /** Whose land has changed on the tiles that show. While some are up that change it, also all that a view may show in the meantime, `before` and `after`, and how far the haze goes by the maps of the land that each leaves behind. */
+    lands(frame: WonderFrame): Readonly<{ changed: Changed; up?: Readonly<{ before: Changed; after: Changed; shares: Readonly<Partial<Record<WonderId, number>>> }> }> {
+      const up = there.flatMap(({ id, painter }) => { const lies = painter.lies?.(frame); return lies ? [{ id, ...lies }] : []; });
+      if (up.length === 0) return { changed: frame.changed };
+      const others = [...frame.changed].filter((id) => !up.some((one) => one.id === id));
+      return {
+        changed: changedBy([...others, ...up.filter(({ land }) => land === 'changed').map(({ id }) => id)]),
+        up: { before: changedBy(others), after: changedBy([...others, ...up.map(({ id }) => id)]), shares: Object.fromEntries(up.map(({ id, share }) => [id, share])) },
+      };
     },
     /** How dark it is around the deer, what the scene has to know of the land over that, and how hard the wind blows against the weather over the city. */
     dusk: (frame: WonderFrame) => deer?.dusk(frame) ?? 0,

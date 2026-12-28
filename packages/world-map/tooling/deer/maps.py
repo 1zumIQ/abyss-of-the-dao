@@ -4,46 +4,32 @@ of the deer. After `resting.py`.
     uv run deer/maps.py [FOLDER]
 
 **Needed again whenever `art/motion/wide-e10.avif` or `wide-e20.avif` changes**, for what is not new comes from these.
-Writes `motion/*.avif` and `fronts/*.avif` into `art/changed`, or into another folder. A map holds three squares one
-under the other, as in `render/shaders`: the flow (128 stands still, red runs east, green north, and the lower blue is
-the farther from the shore), how much mist hangs there, and how far leaves give way. A front outlines what stands before
-the water, as finely as it is painted.
+Writes `motion/*.avif` (`kit/windows.py`) and `fronts/*.avif` into `art/changed/deer`, or into another folder. A front
+outlines what stands before the water, as finely as it is painted.
 """
 
 from functools import cached_property
-from pathlib import Path
 
 import cv2
 import numpy as np
-from PIL import Image
 
 from body import Body
 from kit.facts import facts
-from kit.paths import ART, art_folder
+from kit.paths import art_folder
 from kit.pictures import blur, disc, eased, grown, read
+from kit.windows import SIDE, STILL, Layers, before, grid, published, save, save_maps
 from motion import Motion
 from space import ABOVE, CANVAS_WIDTH, NORTH, SHEET_SCALE, TOLD, UNIT, WEST, made, sheet_grid
 from surroundings import made_mask
 from tracing import distances
 from water import lake_when_turned
 
-SIDE, FRONT_SIDE, STILL = facts()["mapPixels"], facts()["outlinePixels"], 128
+FRONT_SIDE = facts()["outlinePixels"]
 # The windows that the map has there on the untouched land as well, and those for the trees of the deer alone.
 WIDE = [name for name in TOLD["windows"] if name in facts()["windows"]]
 CLOSE = [name for name in TOLD["windows"] if name not in WIDE]
 # Water smaller than this, in square map units, is no sea.
 LEAST_SEA = 60_000
-
-
-def window_grid(name: str, side: int) -> tuple[np.ndarray, np.ndarray]:
-    """East and north of the pixels of a window."""
-    east, north, half = TOLD["windows"][name]
-    y, x = np.mgrid[0:side, 0:side].astype(np.float32)
-    return east - half + (x + 0.5) / side * 2 * half, north + half - (y + 0.5) / side * 2 * half
-
-
-def published_map(name: str) -> np.ndarray:
-    return np.asarray(Image.open(ART / f"motion/{name}.avif").convert("RGB"))
 
 
 def on_window(sheet: np.ndarray, east: np.ndarray, north: np.ndarray) -> np.ndarray:
@@ -129,7 +115,7 @@ class Sea:
         for name in WIDE:
             east, north, half = TOLD["windows"][name]
             corner = east - half, north + half, 2 * half
-            blue = self.on_ground(published_map(name)[:SIDE, :, 2].astype(np.float32), *corner, -1)
+            blue = self.on_ground(published(name)[:SIDE, :, 2].astype(np.float32), *corner, -1)
             inner = np.pad(np.ones((SIDE - 40, SIDE - 40), np.float32), 20)
             blue[self.on_ground(inner, *corner) < 0.99] = -1
             old = np.where(blue >= 0, blue, old)
@@ -195,18 +181,9 @@ class Sea:
         return list(np.moveaxis(picture, -1, 0))
 
 
-Layers = list[np.ndarray]
-
-
-def before(name: str) -> Layers:
-    """The published map of a wide window: flow, air and leaves."""
-    picture = published_map(name)
-    return [picture[i * SIDE : (i + 1) * SIDE].astype(np.float32).copy() for i in range(3)]
-
-
 def going_on(name: str, land: Land, wide: dict[str, Layers]) -> Layers:
     """Over a tree the wide maps go on, and above them lies the dark water behind the forest."""
-    east, north = window_grid(name, SIDE)
+    east, north = grid(TOLD["windows"][name])
     dark = on_window(land.dark_water, east, north) * (1 - on_window(land.deer, east, north))
     flow, air, leaves = np.full((SIDE, SIDE, 3), STILL, np.float32), *np.zeros((2, SIDE, SIDE, 3), np.float32)
     flow[..., 2] = np.where(dark > 0.5, 3, STILL)
@@ -226,7 +203,7 @@ def going_on(name: str, land: Land, wide: dict[str, Layers]) -> Layers:
 def changed(name: str, layers: Layers, land: Land, sea: Sea) -> Layers:
     """What is new laid over a map."""
     flow, air, leaves = layers
-    east, north = window_grid(name, SIDE)
+    east, north = grid(TOLD["windows"][name])
     unit = 2 * TOLD["windows"][name][2] / SIDE
     new, deer, wet, eye = (on_window(sheet, east, north) for sheet in (land.new, land.deer, land.sea, land.eye))
     rests = eased(new * 1.6)[..., None]
@@ -264,21 +241,14 @@ def fronts(land: Land) -> np.ndarray:
     return land.deer * grown(land.trees > 0.05, np.ones((25, 25))) * plain
 
 
-def save(picture: np.ndarray, path: Path, **how) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(np.uint8(np.clip(picture + 0.5, 0, 255))).save(path, speed=4, **how)
-    print(f"{path.parent.name}/{path.name}: {path.stat().st_size // 1024} KB")
-
-
 if __name__ == "__main__":
-    folder, land = art_folder("changed"), Land()
+    folder, land = art_folder("changed/deer"), Land()
     sea, wide = Sea(land), {}
     for name in WIDE:
         wide[name] = changed(name, before(name), land, sea)
     maps = wide | {name: changed(name, going_on(name, land, wide), land, sea) for name in CLOSE}
-    for name, layers in maps.items():
-        save(np.vstack(layers), folder / f"motion/{name}.avif", quality=74, subsampling="4:4:4")
+    save_maps(maps, folder)
     outlines = fronts(land)
     for name in CLOSE:
-        front = on_window(outlines, *window_grid(name, FRONT_SIDE))
+        front = on_window(outlines, *grid(TOLD["windows"][name], FRONT_SIDE))
         save(front * 255, folder / f"fronts/{name}.avif", quality=70)

@@ -16,10 +16,10 @@ from body import Body, Pose, carried, leaning_back
 from clods import kept_clods
 from cutouts import CROWN, ROOTS, Bend, Cutout
 from figure import Figure, waterline
+from kit.physics import RATE
 from kit.pictures import blur, eased, read
 from loosen import GROUND_OF_LEG
 from motion import Motion, frames_of
-from physics import RATE
 from raster import BODY, LOOSE, NOTHING, SHIN, THIGH, TO_LIGHT, Stage, shadows
 from scenes import OF_LEG, along_leg
 from space import ABOVE, AWAY, COS, FRAMES_A_SECOND, SIN, ground_line_of, made, on, seen, standing_at, turned, under

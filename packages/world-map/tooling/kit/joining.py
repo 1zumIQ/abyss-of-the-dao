@@ -67,9 +67,10 @@ def aligned(shown: np.ndarray, painted: np.ndarray, same: np.ndarray) -> np.ndar
     return np.clip(cv2.remap(painted, from_x, from_y, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE), 0, 1)
 
 
-def toned(shown: np.ndarray, painted: np.ndarray, same: np.ndarray) -> np.ndarray:
+def toned(shown: np.ndarray, painted: np.ndarray, same: np.ndarray, by_place: bool = True) -> np.ndarray:
     """Gives a take the colours of what the painter was shown, measured where both show the same: first by one mixing of
-    the channels, then by what differs slowly from place to place."""
+    the channels, then by what differs slowly from place to place. Where the greater part of a window is new, that says
+    nothing of its middle and is left out."""
     height, width = shown.shape[:2]
     shrink = max(1, width // 1200)
     small = (width // shrink, height // shrink)
@@ -83,6 +84,8 @@ def toned(shown: np.ndarray, painted: np.ndarray, same: np.ndarray) -> np.ndarra
         np.concatenate([given, tie * np.eye(4)]), np.concatenate([wanted, tie * np.eye(4, 3)]), rcond=None
     )[0].astype(np.float32)
     mixed = np.clip(painted @ mixing[:3] + mixing[3], 0, 1)
+    if not by_place:
+        return mixed
     weight = ground.astype(np.float32)
     differs = (one - resized(mixed, small)) * weight[..., None]
     near, wide = blur(weight, 15), blur(weight, 60)

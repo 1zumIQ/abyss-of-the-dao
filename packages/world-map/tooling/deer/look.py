@@ -59,8 +59,16 @@ def shown(asked: tuple[str, float, np.ndarray | None]) -> np.ndarray:
 
 def with_dust(name: str, times: list[float], frame: Frame) -> np.ndarray:
     # The frames are there if this is, which was made out of them.
-    made(name, f"{name}/dust.json")
-    command = ["pnpm", "exec", "tsx", str(TOOLING / "deer/dust/bake.ts"), name, *(f"{time:.3f}" for time in times)]
+    made(name, f"{name}/clouds.json")
+    command = [
+        "pnpm",
+        "exec",
+        "tsx",
+        str(TOOLING / "kit/clouds/bake.ts"),
+        "deer",
+        name,
+        *(f"{time:.3f}" for time in times),
+    ]
     subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
     return np.memmap(MADE / f"{name}/look.rgba8", np.uint8, "r").reshape(-1, *frame.shape, 4)
 

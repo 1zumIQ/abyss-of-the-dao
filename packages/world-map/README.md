@@ -120,12 +120,12 @@ stay consistent through a zoom):
 | 0 to 3 | 0.08 to 0.64 | Everything |
 | 4 | 1.28 | Every land and domain |
 | 5 | 2.56 | 中央神州, and the surroundings of every other place and of the dragon ruin |
-| 6 | 5.12 | Every place, immortal seat and the dragon ruin |
+| 6 | 5.12 | Every place, immortal seat, the dragon ruin and the glacier over the host |
 | 7 | 10.24 | Every place and immortal seat |
 
 The tiles under `src/ui/art/tiles` are cut from the painting itself, never from one another, and
-exist where their level has paint of its own. They decide how far each spot can be enlarged. Those under `src/ui/art/changed` take their place on the
-land that a [wonder](#the-beast-under-东极青木域) has changed.
+exist where their level has paint of its own. They decide how far each spot can be enlarged. Those under `src/ui/art/changed` take their place on
+[land that a wonder has changed](#wonders).
 `art.test.ts` checks that every place has its closest level and stands where the atlas puts it.
 
 [`tooling/map`](tooling/map/README.md) keeps the painting itself, without loss, and the programs that cut it into tiles and mend a
@@ -134,7 +134,7 @@ spot of it. [`tooling/map/maps`](tooling/map/maps/README.md) makes the pictures 
 ## Wonders
 
 Of some land the lore says little more than what grows or burns there, and it looked alike from one coast to the other. A **wonder** is a great scene
-painted there that no entry records. It is there to be found: it has no name, no mark and no button, it takes no part in filters or in what is chosen,
+painted there of which the entries tell nothing, or only that it happened. It is there to be found: it has no name, no mark and no button, it takes no part in filters or in what is chosen,
 and nothing on the page speaks of it.
 
 | Wonder | What lies there | Under the pointer | After a press |
@@ -144,6 +144,7 @@ and nothing on the page speaks of it.
 | `dragon` | the bones of a dragon across 南离火洲 | its eyes take fire | the fire runs through all of its bones and sinks back |
 | `kun` | a Kun under the sea off the north-eastern cape of 北冥雪原 | one amber eye opens | it leaps over the northern peaks and dives into the western sea |
 | `deer` | a beast of earth and rock under the north-east of 东极青木域 | the wind falls silent, and an eye opens under the lake | it rises, stands, and lies down as a mountain of bare rock, for good |
+| `army` | a host of demonic cultivators, frozen in the glacier under 北冥雪原 as they climbed to it (lore 41) | a patch of the ice gets clear before a torn banner | the outer ice breaks off and lays all of them bare, for good |
 
 **What holds for all of them.** A wonder shows a hand under the pointer, wherever on it that is, and gives a sign that it is there. A press wakes it, and leaves what is
 chosen as it is. One that is awake goes on. A place in front of a wonder comes first, unless it is the place that wakes it, as 洛阳 does up close, and where a wonder is
@@ -161,17 +162,22 @@ watched come back. A phone that is turned in the middle of it changes nothing of
 | `render/shaders/<wonder>.ts` | its shaders, which have their rows in `pipelines.ts` like all others |
 | [`tooling/<wonder>`](tooling/README.md) | the programs that make its art |
 
-`WONDERS`, `COURSES` and `createWonders` list them. The rest of the map knows a single one only where that reaches beyond its own scene. The deer changes the land for good, so all that shows land goes by
-how that lies (`Land`), and the ground over it breathes, swells and grows dark in the shader of the scene. The wind over the city blows against the weather (`headwind`). `stage/waking.ts` keeps the time of each that is awake and takes the camera along;
+`WONDERS`, `COURSES` and `createWonders` list them. The rest of the map knows a single one only where that reaches beyond its own scene. The ground over the deer breathes, swells and grows dark in the
+shader of the scene, and the wind over the city blows against the weather (`headwind`). `stage/waking.ts` keeps the time of each that is awake and takes the camera along;
 `render/painting.ts` has their painters paint into the same passes as everything else. So there is one renderer, whatever a wonder is made of. To add one, give it these modules and
 its row in the three lists, and move the name of its land if that stands on it (`LAND_NAMES`). **The programs that make its art come with it**, so that it can be changed later.
+
+**Two of them change their land for good**, the deer and the army, and any other may. Each such land has two states (`Land` in `art/ground.ts`): `untouched`, and `changed` once the wonder has woken for the
+first time. All that shows land goes by the set of those that have changed theirs (`Changed` in `art/lands.ts`): the tiles, the maps of what moves, how close one can come, and where a wonder answers. What one of them has
+changed lies in `art/changed/<wonder>`, only the squares that differ. From afar one square shows the lands of several, and `art/changed/<wonder>-<wonder>` has it as it looks once all of these have. While such a wonder is up it says itself
+how its land lies under what it shows (`lies` of a painter). The browser remembers which of them a reader has woken (`stage/keeping.ts`), so after a reload the land lies as it was left. A course only has to say `changes`.
 
 **What is loaded when.** At rest a map loads only what of a wonder belongs to the picture that it shows (`asleep` of a painter), and no larger than that. What answers the pointer comes
 with the pointer. What is large comes only for a reader who stays over it for 0.7 seconds or presses it, as fine as the camera will show it, and so do the pipelines that draw it. Its time then goes by
 only as long as that is there (`Pace` in `render/films.ts`): it waits for what is on its way or has fallen behind, and the ground that it shakes stands still with it. The map goes on, and after half a
 second it answers the reader as always. Where something cannot be had without which it cannot begin, it goes back to sleep and the camera flies back.
 
-**Films.** What is too much paint for a browser to draw was drawn before: the sea of the Kun, and all of the deer. `FILMS` in `art/films.ts` lists these films, and `render/films.ts` plays every one
+**Films.** What is too much paint for a browser to draw was drawn before: the sea of the Kun, all of the deer, and the ice that falls off the army. `FILMS` in `art/films.ts` lists these films, and `render/films.ts` plays every one
 of them: the first of them loads first, the browser decodes a few pictures ahead beside everything else (`VideoDecoder`), and begins while the rest of the file is still on its way. The map has
 the clock and asks for the picture that is due, so whatever goes with a film keeps to it.
 
@@ -278,9 +284,8 @@ that as its antlers, and neck, shoulders and back follow under falling earth. It
 eastern sea and shakes pollen from its crown, which drifts along the valleys. Then it lies down as any heavy animal does: it draws breath, its foreleg gives way, its breast follows and strikes the ground, and last it lays down its
 neck and its head, chin in the sea.
 
-**It changes its land for good.** From then on the coast is broken, the old lake is dry, and the beast lies there as a mountain of bare rock, which is nothing but its own body. So the land has two states
-(`Land` in `art/deer.ts`), each with its own tiles, maps and outline: `untouched`, and `changed` in `art/changed`, which holds only the squares that differ. The browser remembers in which of them a
-reader left it (`stage/keeping.ts`). From the changed land it can be woken again and again. Then it breathes in, lifts its head out of the sea, gathers itself and gets up.
+**It changes its land for good.** From then on the coast is broken, the old lake is dry, and the beast lies there as a mountain of bare rock, which is nothing but its own body. From the changed land it can be woken
+again and again. Then it breathes in, lifts its head out of the sea, gathers itself and gets up.
 
 **It is one body, and nothing else moves.** The mountain that sleeps there, the beast that stands, and all that lies between them are the same stone on the same joints. It is never exchanged for another picture, never
 built up out of pieces, and never faded in or out. Stone only ever falls: the one time that anything goes up besides the beast is when it lifts the forest off its back as it breaks out. The ground gives way under its
@@ -308,6 +313,36 @@ that one body in motion. Where it comes to rest its neck, its throat and its leg
 clods that fall as a simulation of their weight says. The dust is no simulation: every billow of it was given a place, a way and an end. What stands before the
 beast, such as a great tree, the crests and the pillars of a ruin, was outlined by hand and stays before it at every moment. How all of that is done, and what was learnt on the way, stands
 with [its programs](tooling/deer/README.md).
+
+### The host in the glacier
+
+**What it is.** Five hundred years ago the demonic sects marched on 北冥雪原, and 瑶汐 of 广寒宫 froze a million of them within a single moment. They still stand in the ice where the snowfield falls off towards
+中央神州: rank behind rank up a steep wall, all spears raised, three torn banners before them, and the foremost of them a spear's length below the edge. While nobody has touched it that is one glacier among others. Only who
+comes close finds dark streaks deep in the wall, slanting upwards and spaced far too evenly: the spears of two of their ranks.
+
+**What it does.** The wind drives snow over the wall. When a reader comes near it blows once and lets go of the ice, and a patch of that gets clear until a banner is seen in it, with helmets and spears below its pole. As the
+pointer leaves the wind comes back and covers it. That is a clue and changes nothing. After a press a fissure runs along the edge of the snowfield, some lumps break off and roll down over the ice, and then the whole front goes, the
+middle first: pillar after pillar leans out and is lost in the snow that it throws up. That rises until it hides the wall and what lies above it. The camera goes into it, and when it clears the first banner is right before the reader.
+Then the camera draws back, slowly, past the second banner and the third, until all of them are seen.
+
+**In all of this nothing of the host moves**, not a fold of a banner. What falls is the outer ice, and what holds them never breaks. So the land has a gap there from then on, with ruins of ice at its foot, and the wind drives snow
+over that as it did before. A press on it brings no ice down any more: the wind takes the snow over the wall, lets go of it from the first banner on, and the camera goes the same way.
+
+**How it is moved.** The map paints the land as always, and lays over it what falls:
+
+- `army-fall` holds the ice in its slabs and blocks, their shadows and all of the snow. It begins 0.6 seconds after the press.
+- `army-bared` is the land behind it. `army-times` says when each spot of that takes the place of the old one: where a block stood as soon as that goes, and everything else once snow hides it. After 7.3 seconds snow hides
+  everything (`FALL.hidden` in `life/army.ts`). There the tiles of the changed land take over, which are fine enough for the camera to stop right before a banner. They are asked for long before that.
+- `army-glimpse` is the piece of the same wall that one sees through the ice. The shader (`CLEARING`) lets the ice get clear where it is blue, and keeps the snow on it, so the glacier stays what it was. First only a shadow falls into
+  it, and then one sees what throws it.
+- The snow in the wind is no film: a thin veil and two thousand flakes, each of which follows from its number and the time (`DRIFT` and `FLAKES`). The quick ones
+  among them only show in a gust. A scene takes the wind over from the one around the pointer and gives it back in the end, so nothing jumps for a reader who presses in the middle of a gust (`driftIn` in `render/army.ts`).
+
+**When what happens stands in `life/army.ts` alone.** The film was made by these numbers, so whoever changes `FALL` or `FALL_FROM` has [the programs in `tooling/army`](tooling/army/README.md) make it anew.
+
+**How it was painted.** `gpt-image-2.6-sunburst` drew the designs. The glacier was made wider and the wall painted by `gemini-nano-banana-3`, over ice, ranks and ruins that had been laid out by hand: a painter asked for a million soldiers paints a crowd, so 2,668
+of them were put into their places one by one, and all others are the dark behind them. The ice falls along the very clefts that are painted in it, so every slab is a pillar of this glacier with its own light on it. How the slabs go was designed, and only the lumps
+and splinters fall by their weight. The snow is made of towers and rolls that each have a place, a way and an end, as the dust of the deer is.
 
 ## How it is drawn
 
@@ -461,7 +496,7 @@ still while mist passes before it.
   maps tell its kind in steps, which would cut the waves along a line.
 - **Outlines.** The maps are coarser than the paint. `art/fronts` therefore outlines, as finely as the paint,
   what stands before water and mist in a place: eaves, chains, posts, boats, and the trees of the beast where it has
-  lain down (`art/changed/fronts`). No effect touches what stands there. Between the places the maps have to do.
+  lain down (`art/changed/deer/fronts`). No effect touches what stands there. Between the places the maps have to do.
 - **Scene.** `render/shaders/scene.ts` calls one part after the other for every pixel: `movement.ts` the
   wind, `water.ts`, `sand.ts`, `light.ts` with lamps and glints, and `air.ts` with mist, clouds, the
   aurora and the wall of heaven. A small pass before it gathers the mist without what stands in it, so

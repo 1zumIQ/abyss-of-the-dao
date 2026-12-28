@@ -7,7 +7,7 @@
  *
  * WONDER is a name in `WONDERS`, such as kun, and all seconds count from the press. More words change the stage: `1440x900x2`
  * for its size in CSS pixels and how many pixels of the screen make one, `webgl` for the other graphics API, `changed` for
- * the land as the deer has left it, `at=EAST,NORTH,SCALE` for a camera that stands still, and for `play` also `safari` for
+ * the land as the wonder has left it, `at=EAST,NORTH,SCALE` for a camera that stands still, and for `play` also `safari` for
  * Safari's own engine. Everything goes to .daoyuan/world-map/stage.
  */
 import { spawnSync } from 'node:child_process';
@@ -31,7 +31,7 @@ if (!['look', 'film', 'play'].includes(task) || !(wonder in WONDERS) || seconds.
   throw new Error(`It takes look, film or play, then ${Object.keys(WONDERS).join(' or ')}, then seconds after the press, two of them for a stretch`);
 }
 const setting = {
-  wonder, land: words.includes('changed') ? 'changed' : 'untouched', width, height, ratio, webgl: words.includes('webgl'), ...(scale === undefined ? {} : { view: { east, north, scale } }),
+  wonder, changed: words.includes('changed') ? [wonder] : [], width, height, ratio, webgl: words.includes('webgl'), ...(scale === undefined ? {} : { view: { east, north, scale } }),
 } as Setting;
 const PAGE = 'testing/stage/index.html';
 const folder = path.join(MADE, 'stage');

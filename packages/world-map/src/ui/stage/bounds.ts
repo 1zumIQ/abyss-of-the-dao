@@ -1,6 +1,6 @@
 import { isPlace, LANDS, LOCATIONS, type Extent, type Point } from '@daoyuan/world-map/atlas';
-import type { Land } from '../art/deer';
 import { around, holds, type Outline } from '../art/ground';
+import { landOf, type Changed } from '../art/lands';
 import { depthIn, PAINTED, precinctOf, SITES } from '../art/sites';
 import { WONDER_IDS, WONDERS, type Wonder, type WonderId } from '../art/wonders';
 
@@ -42,10 +42,11 @@ const OUTLINES = WONDER_IDS.map((id) => {
   const { place, changed, ...untouched }: Wonder = WONDERS[id];
   return { id, place, untouched, changed: changed ?? untouched };
 });
-/** The wonder that lies at a spot, on a land that one of them may have changed. A place in front of it wins, except where the place itself wakes it. */
-export const wonderAt = (spot: Point, scale: number, place: string | null, land: Land): WonderId | null => OUTLINES.find((wonder) => {
-  const { bounds: [west, , east] } = wonder[land];
-  return (place === null || wonder.place === place) && (east - west) * scale >= MEANT_FROM && inside(wonder[land], spot);
+/** The wonder that lies at a spot, where these have changed their land. A place in front of it wins, except where the place itself wakes it. */
+export const wonderAt = (spot: Point, scale: number, place: string | null, changed: Changed): WonderId | null => OUTLINES.find((wonder) => {
+  const outline = wonder[landOf(changed, wonder.id)];
+  const { bounds: [west, , east] } = outline;
+  return (place === null || wonder.place === place) && (east - west) * scale >= MEANT_FROM && inside(outline, spot);
 })?.id ?? null;
 
 /** The mortal land around a spot. */

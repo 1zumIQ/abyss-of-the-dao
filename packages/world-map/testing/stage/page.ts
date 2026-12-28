@@ -1,6 +1,6 @@
 import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner, runPromise } from '@daoyuan/effect-kit/run';
-import type { Land } from '../../src/ui/art/deer';
+import { changedBy, landOf } from '../../src/ui/art/lands';
 import { WONDERS, type WonderId } from '../../src/ui/art/wonders';
 import { COURSES, shotAt } from '../../src/ui/life/wonders';
 import type { Moment, View } from '../../src/ui/render/look';
@@ -9,8 +9,8 @@ import { openWebgl } from '../../src/ui/render/webgl/device';
 import { openWebgpu } from '../../src/ui/render/webgpu/device';
 import { requestGpu } from '../../src/ui/render/webgpu/request';
 
-/** A stage and the wonder that is pressed on it, on the land as the deer left it. Without a view the camera goes with the wonder. */
-export type Setting = Readonly<{ wonder: WonderId; land: Land; width: number; height: number; ratio: number; webgl: boolean; view?: View }>;
+/** A stage and the wonder that is pressed on it, where others or itself may have changed their land. Without a view the camera goes with the wonder. */
+export type Setting = Readonly<{ wonder: WonderId; changed: readonly WonderId[]; width: number; height: number; ratio: number; webgl: boolean; view?: View }>;
 /** A frame that was played: when it was shown, and in milliseconds how long after the last one and how long it took. */
 export type Played = Readonly<{ since: number; after: number; took: number; waits: boolean }>;
 declare global {
@@ -65,18 +65,18 @@ let since = -1;
 /** The page's own time goes with the scene's clock, so that all that fades and eases does so at its pace. */
 let ahead = 0;
 
-function viewAt({ wonder, land, width, height, view }: Setting): View {
+function viewAt({ wonder, changed, width, height, view }: Setting): View {
   if (view) return view;
-  const [west, south, east, north] = (shotAt(COURSES[wonder], Math.max(0, since), land, width / height) ?? WONDERS[wonder]).bounds;
+  const [west, south, east, north] = (shotAt(COURSES[wonder], Math.max(0, since), landOf(changedBy(changed), wonder), width / height) ?? WONDERS[wonder]).bounds;
   return { east: (west + east) / 2, north: (south + north) / 2, scale: Math.min(width / (east - west), height / (north - south)) };
 }
 
 /** Paints what there is just now. Before the press the pointer is on the wonder. */
 function paint(seconds: number, now: number) {
   if (!setting || !painting) throw new Error('Nothing is open yet');
-  const { wonder, land, width, height } = setting;
+  const { wonder, changed, width, height } = setting;
   return painting.draw(viewAt(setting), {
-    now, seconds, clock: PRESSED + since, pan: [0, 0], pointed: since < 0 ? wonder : null, awake: since < 0 ? {} : { [wonder]: since }, unnamed: false, land, chosen: new Set(),
+    now, seconds, clock: PRESSED + since, pan: [0, 0], pointed: since < 0 ? wonder : null, awake: since < 0 ? {} : { [wonder]: since }, unnamed: false, changed: changedBy(changed), chosen: new Set(),
     stage: { width, height }, moving: false, passing: false,
     signage: { signs: [], grown: -1, mini: false, small: false, told: null },
   } satisfies Moment);

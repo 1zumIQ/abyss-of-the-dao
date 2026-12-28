@@ -23,18 +23,23 @@ for stage in "$@"; do
     # The ground that it breaks as it rises for the first time.
     ground)
       steps clods loosen
-      "$blender" -b --factory-startup --python-exit-code 1 -P deer/physics.py | grep moved
+      "$blender" -b --factory-startup --python-exit-code 1 -P kit/physics.py -- deer | grep moved
       steps weigh
       ;;
     rise | lie | wake)
       uv run deer/frames.py "$stage"
       uv run deer/pops.py "$stage"
       uv run deer/dust.py "$stage"
-      pnpm exec tsx deer/dust/bake.ts "$stage"
+      pnpm exec tsx kit/clouds/bake.ts deer "$stage"
       uv run deer/films.py "$stage"
       ;;
     # The land on which it sleeps.
-    land) steps resting land changed maps pictures measures ;;
+    land)
+      steps resting land
+      uv run map/changed.py deer
+      uv run map/together.py
+      steps maps pictures measures
+      ;;
     # When each spot of the ground changes, for which all three films have to be there.
     times) steps times ;;
     *)

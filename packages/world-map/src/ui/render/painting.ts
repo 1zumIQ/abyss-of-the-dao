@@ -1,7 +1,7 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { WANDERER } from '@daoyuan/world-map/atlas';
-import type { Land } from '../art/deer';
 import { EFFECTS_PICTURE, SEA_PICTURE, unhidden, WANDERER_PICTURE, type Picture } from '../art/index';
+import { changedBy, onceForAll, type Changed } from '../art/lands';
 import { TILE_OVERLAP, TILE_PIXELS } from '../art/scroll';
 import { around, holds } from '../art/ground';
 import { WANDERER_SIZE, wandererAt, wandererWidth } from '../art/sites';
@@ -42,8 +42,10 @@ const PARTING = 1900;
 /** The way in which names and marks step aside in the dark, and come back. */
 const HUSHES = [450, EASE.soft] as const;
 
-/** What a frame may show. While the deer is up that is what either land has. */
+/** What a frame may show. While a wonder is up that changes its land, that is what either has. */
 type Shows = ReturnType<typeof eitherOf>;
+/** How much shows of the maps of the land that wonders leave behind which are up just now. All others show in full. */
+type Parts = Readonly<Partial<Record<WonderId, number>>>;
 
 /** Pixels beyond the part of the canvas that shows which are painted as well: what lies there shines into it. */
 const AROUND = 96;
@@ -99,11 +101,10 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   let [rush, lastScale] = [0, 0];
   let shows = false;
   const [parting, hushing] = [createEased(), createEased()];
-  const contentsOn = (land: Land) => latest((seen: Look) => contentsOf(seen, still, land));
-  const contentsIn = { untouched: contentsOn('untouched'), changed: contentsOn('changed') };
-  const eitherIn = latest((seen: Look) => eitherOf(contentsIn.untouched(seen), contentsIn.changed(seen)));
-  /** How the land over the deer lies that the tiles show. */
-  let land: Land = 'untouched';
+  const contentsOn = onceForAll((changed) => latest((seen: Look) => contentsOf(seen, still, changed)));
+  const eitherOn = onceForAll((before) => onceForAll((after) => latest((seen: Look) => eitherOf(contentsOn(before)(seen), contentsOn(after)(seen)))));
+  /** The wonders whose land has changed on the tiles that show. */
+  let changed: Changed = changedBy([]);
   const wanted: Picture[] = [];
   const litBy = latest((seen: Look) => ({ ...placesIn(seen), ...boatsIn(seen, still) }));
 
@@ -120,20 +121,20 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   }
 
   /** Resolve each loaded window once for the moving pieces and the ground beneath them.
-   * A window hides only what is under its fully opaque interior. Later windows are finer. `changes` is how much shows of those of the changed land. */
-  function layMaps({ look: seen, now }: Frame, windows: Shows['windows'], changes: number) {
+   * A window hides only what is under its fully opaque interior. Later windows are finer. */
+  function layMaps({ look: seen, now }: Frame, windows: Shows['windows'], parts: Parts) {
     const covers: number[] = [];
     const maps = windows.flatMap((window) => {
       const shown = pictures.show(window, now);
       if (!shown) return [];
-      const { at, area, changed } = window;
+      const { at, area, of } = window;
       const opacity = cameIn(now - shown.since);
-      const visible = opacity * smooth((at[2] * 2 * seen.view.scale - MOVING_FROM) / 110) * (changed ? changes : 1);
+      const visible = opacity * smooth((at[2] * 2 * seen.view.scale - MOVING_FROM) / 110) * (of ? parts[of] ?? 1 : 1);
       if (visible === 1) {
         const [west, north, width] = area;
         covers.push(west + width * WINDOW_EDGE, north - width * (1 - WINDOW_EDGE), west + width * (1 - WINDOW_EDGE), north - width * WINDOW_EDGE);
       }
-      return [{ bounds: around(at), texture: shown.texture, opacity, area, visible, next: covers.length, ofLand: !changed || land === 'changed' }];
+      return [{ bounds: around(at), texture: shown.texture, opacity, area, visible, next: covers.length, ofLand: !of || changed.has(of) }];
     });
     return { maps, covers };
   }
@@ -165,10 +166,10 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
     }
   }
 
-  function paintOutlines(draw: Draw, now: number, windows: Shows['fronts'], changes: number) {
+  function paintOutlines(draw: Draw, now: number, windows: Shows['fronts'], parts: Parts) {
     for (const window of windows) {
       const shown = pictures.show(window, now);
-      if (shown) draw({ pipeline: 'outline', mesh: rectangle, numbers: { area: window.area, opacity: cameIn(now - shown.since) * (window.changed ? changes : 1) }, textures: { picture: shown.texture } });
+      if (shown) draw({ pipeline: 'outline', mesh: rectangle, numbers: { area: window.area, opacity: cameIn(now - shown.since) * (window.of ? parts[window.of] ?? 1 : 1) }, textures: { picture: shown.texture } });
     }
   }
 
@@ -220,25 +221,25 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
     pace: wonders.pace,
     prepare(view, on) {
       const ahead = lookAt(view, on);
-      prepared = [...picturesIn(contentsOf(ahead, still, land)), ...wonders.asleep(ahead)];
+      prepared = [...picturesIn(contentsOf(ahead, still, changed)), ...wonders.asleep(ahead, changed)];
     },
     draw(view, moment) {
       if (device.lost) return false;
       if (look?.view !== view) look = lookAt(view, size);
       const frame: Frame = { ...moment, look };
       const { now, clock } = moment;
-      const lies = wonders.lands(moment);
-      ({ land } = lies);
-      const contents = contentsIn[land](look);
-      const { tiles, windows, fronts }: Shows = lies.changes === undefined ? contents : eitherIn(look);
-      const { changes = 1 } = lies;
+      const lies = wonders.lands(frame);
+      ({ changed } = lies);
+      const contents = contentsOn(changed)(look);
+      const { tiles, windows, fronts }: Shows = lies.up ? eitherOn(lies.up.before)(lies.up.after)(look) : contents;
+      const parts: Parts = lies.up?.shares ?? {};
       // A prepared picture is asked for once; after that it stays only as long as others do.
       if (prepared.length) prepared = prepared.filter((picture) => !pictures.answered(picture));
       const wanderer = wandererIn(frame);
       wanted.length = 0;
       wanted.push(...wonders.needs(frame), ...ALWAYS, ...tiles);
       // What moves in a view that a flight only passes would be gone before it has come in.
-      if (!moment.passing) wanted.push(...wonders.asleep(look), ...windows, ...fronts, ...contents.sheets);
+      if (!moment.passing) wanted.push(...wonders.asleep(look, changed), ...windows, ...fronts, ...contents.sheets);
       if (wanderer) wanted.push(wanderer.picture);
       if (prepared.length) wanted.push(...prepared);
       pictures.want(wanted, now);
@@ -248,7 +249,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       while (free) free = !preparations.next().done && performance.now() < until;
       if (!device.ready('tile', 'window', 'outline', 'bareGround', 'bareMaps', 'bareFronts', 'haze', 'scene', 'inset', 'beacon', 'mark', 'name', 'veil')) return false;
 
-      const motion = layMaps(frame, windows, changes);
+      const motion = layMaps(frame, windows, parts);
       const laid = layCutouts(frame, contents.sheets, motion.maps);
       const within = laid.flatMap((sheet) => sheet.within);
       const { width, height, ratio, scale, level, detail, patternLevel } = look;
@@ -262,7 +263,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
         }, moves: (draw) => { cutouts.paint(draw, laid, frame); } });
         pass('maps', { rests: (draw) => { paintMaps(draw, motion); }, moves: (draw) => { cutouts.hold(draw, laid); } });
         // Where two outlines meet the plainer one counts.
-        pass('fronts', { rests: (draw) => { paintOutlines(draw, now, fronts, changes); }, moves: (draw) => { cutouts.stand(draw, laid); } });
+        pass('fronts', { rests: (draw) => { paintOutlines(draw, now, fronts, parts); }, moves: (draw) => { cutouts.stand(draw, laid); } });
         pass('mist', { moves: (draw) => { draw({ pipeline: 'haze', mesh: whole, numbers: {}, textures: seen }); } });
         pass('canvas', { moves: (draw) => {
           const strikes = still ? [] : strikesAt(clock);

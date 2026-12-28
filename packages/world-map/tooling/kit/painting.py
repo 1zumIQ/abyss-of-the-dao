@@ -13,7 +13,7 @@ eastwards from WEST and southwards from NORTH, so the immortal realm has rows be
 
 import math
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from functools import lru_cache
 from pathlib import Path
 
@@ -77,6 +77,10 @@ def piece(level: int, x0: int, y0: int, x1: int, y1: int) -> np.ndarray:
     return out
 
 
+# What gives the paint of one level between some of its pixels.
+Paint = Callable[[int, int, int, int, int], np.ndarray]
+
+
 def put(level: int, x: int, y: int, colours: np.ndarray, where: np.ndarray) -> list[str]:
     """Paints colours from 0 to 1 into a level, only where it is said, and tells the sheets that it has written."""
     paint = np.dstack([bytes_of(colours), np.full(where.shape, 255, np.uint8)])
@@ -105,12 +109,15 @@ def open_sea() -> np.ndarray:
 
 
 class View:
-    """A piece of the map with so many pixels in a map unit, onto which the levels are laid."""
+    """A piece of the map with so many pixels in a map unit, onto which the levels are laid. `paint` gives the paint of
+    a level as `piece` does."""
 
-    def __init__(self, west: float, south: float, east: float, north: float, scale: float) -> None:
+    def __init__(
+        self, west: float, south: float, east: float, north: float, scale: float, paint: Paint = piece
+    ) -> None:
         self.left, self.top, self.right, self.bottom = west - WEST, NORTH - north, east - WEST, NORTH - south
         self.size = round((east - west) * scale), round((north - south) * scale)
-        self.scale = scale
+        self.scale, self.paint = scale, paint
         # There is no sea in the immortal realm.
         self.has_sea = north + south < 2 * NORTH
 
@@ -134,13 +141,13 @@ class View:
     def whole(self) -> np.ndarray:
         """Level 3, which goes on beyond the ends of the scroll as it ends there."""
         place = on_scroll(WHOLE, *self.around(WHOLE, 8))
-        colours = piece(WHOLE, *place)[..., :3].astype(np.float32) / 255
+        colours = self.paint(WHOLE, *place)[..., :3].astype(np.float32) / 255
         return self.drawn(colours, scale_of(WHOLE), *place[:2], cv2.BORDER_REPLICATE, cv2.INTER_CUBIC)
 
     def layer(self, level: int) -> np.ndarray | None:
         """A finer level: its colours times how much of them shows, and that."""
         place = self.around(level, FADES[level] + 30)
-        paint = piece(level, *place)
+        paint = self.paint(level, *place)
         if not paint[..., 3].any():
             return None
         share = shows(level, paint[..., 3])[..., None]
@@ -153,10 +160,12 @@ class View:
         return layer
 
 
-def painting(west: float, south: float, east: float, north: float, scale: float, finest: int = FINEST) -> np.ndarray:
+def painting(
+    west: float, south: float, east: float, north: float, scale: float, finest: int = FINEST, paint: Paint = piece
+) -> np.ndarray:
     """The painting between these borders up to a level, with so many pixels in a map unit: blue, green and red from 0
     to 1."""
-    view = View(west, south, east, north, scale)
+    view = View(west, south, east, north, scale, paint)
     out = view.whole()
     for level in range(WHOLE + 1, finest + 1):
         # The coarser levels hold the same picture, so one that is fine enough will do.

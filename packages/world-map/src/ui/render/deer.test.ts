@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { SCENES, type Land } from '../art/deer';
+import { SCENES } from '../art/deer';
 import type { Playing } from '../art/films';
+import type { Land } from '../art/ground';
+import { changedBy } from '../art/lands';
 import { DEER_PICTURES } from '../art/pictures';
 import { actOf, DARKENS, STANDS, wakesFor } from '../life/deer';
 import { createDeer } from './deer';
@@ -27,7 +29,7 @@ function begin() {
     films: { show: (playing) => { played.push(playing); return { picture: texture, next: texture, share: 0 }; } },
   });
   const at = (clock: number, { near = false, land = 'untouched', since, scale = 0.4, on = canvas }: { near?: boolean; land?: Land; since?: number; scale?: number; on?: typeof canvas } = {}): WonderFrame => (
-    { look: lookAt({ east: 4640, north: 1800, scale }, on), now: clock * 1000, clock, pointed: near ? 'deer' : null, land, awake: since === undefined ? {} : { deer: since } }
+    { look: lookAt({ east: 4640, north: 1800, scale }, on), now: clock * 1000, clock, pointed: near ? 'deer' : null, changed: changedBy(land === 'changed' ? ['deer'] : []), awake: since === undefined ? {} : { deer: since } }
   );
   const drawnBy = (paint: WonderPainter['paint'], frame: WonderFrame) => {
     const drawn: { pipeline: Pipeline; numbers: unknown }[] = [];

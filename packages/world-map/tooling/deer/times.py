@@ -5,7 +5,7 @@
 What is solid changes while rock or dust hides it, mist and water slowly and in the open, for nobody minds that, and the
 coast clod by clod, each while the film holds it but has not moved it yet. Writes `deer-times.webp` into the package's
 own art, or into another folder: red for the rise, green for lying down and blue for waking. `TIMES` in the map's
-`art/deer.ts` says what its numbers mean.
+`art/lands.ts` says what its numbers mean.
 """
 
 import cv2
@@ -14,6 +14,7 @@ from PIL import Image
 
 from breakout import NEVER, Clods
 from figure import Figure
+from kit.facts import facts
 from kit.paths import art_folder
 from kit.pictures import LUMA, blur, grown, read
 from originals import untouched_sheet
@@ -36,7 +37,7 @@ from tracing import TRACED
 # The picture covers the canvas with all that is above it.
 WIDTH, HEIGHT = 600, 659
 # The end of a film, and what stands where nothing but the deer itself is new, and where nothing changes.
-LAST, ONLY_DEER, NOTHING = (TOLD["times"][name] for name in ("last", "beast", "never"))
+LAST, ONLY_DEER, NOTHING = (facts()["times"][name] for name in ("last", "itself", "never"))
 # The map begins to change a spot a third of a second before the time that is written here.
 BEGINS_BEFORE = 0.37
 

@@ -1,6 +1,7 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { WANDERER, type Extent, type Point } from '@daoyuan/world-map/atlas';
 import { around, overlap } from '../art/ground';
+import { changedBy } from '../art/lands';
 import { PAINTED, wandererAt } from '../art/sites';
 import type { WonderId } from '../art/wonders';
 import { mix } from '../math';
@@ -67,12 +68,12 @@ function shareOf({ begun, milliseconds, shares }: Course): number {
  * The map itself: one loop moves the camera, finds the names their places and paints all of it. It knows no page, but hears from one what
  * the reader does and tells it what comes of that. Without graphics it goes on telling where everything lies, so that the page can show the names by itself.
  */
-export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: Reports, life: Lifetime): Orders {
+export function runMap({ canvas, ratio, still: asked, changed }: Beginning, page: Reports, life: Lifetime): Orders {
   /** Whether nothing moves by itself: the reader asked for it, or there is no graphics card to paint that with. */
   let still = asked;
-  const camera = createCamera(ratio, () => waking.land);
+  const camera = createCamera(ratio, () => waking.changed);
   const names = createNames(camera);
-  const waking = createWaking(camera, land, page.onChanged);
+  const waking = createWaking(camera, changedBy(changed), page.onChanged);
   /** Nothing while the graphics are being opened, and null where there are none. */
   let painting: Painting | null | undefined;
   let lettering: Lettering | undefined;
@@ -134,7 +135,7 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
     if (sign !== null) return [sign, true];
     const spot = camera.groundAt(...at);
     const place = paintedAt(spot, clock, camera.view.scale);
-    const wonder = wonderAt(spot, camera.view.scale, place, waking.land);
+    const wonder = wonderAt(spot, camera.view.scale, place, waking.changed);
     return wonder !== null && painting?.able(wonder) ? [null, false, wonder] : [place ?? (names.far ? landAt(spot) : null)];
   };
   const aim = (now: number) => {
@@ -229,7 +230,7 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
     const onSheet = viewOnSheet(sheet);
     const trembling = shaken(onSheet);
     const moving = now - movedAt < LINGERS || trembling !== onSheet;
-    const shown = painting === null || painting?.draw(trembling, { now, seconds, clock, pan, pointed, awake: waking.awake, unnamed: waking.unnamed, land: waking.land, chosen, moving, passing: camera.flying, stage: size, signage }) === true;
+    const shown = painting === null || painting?.draw(trembling, { now, seconds, clock, pan, pointed, awake: waking.awake, unnamed: waking.unnamed, changed: waking.changed, chosen, moving, passing: camera.flying, stage: size, signage }) === true;
     report(now);
     if (shown && !ready) {
       ready = true;

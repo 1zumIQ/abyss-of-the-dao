@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Land } from '../art/deer';
-import { overlap } from '../art/ground';
+import { overlap, type Land } from '../art/ground';
 import { WONDER_IDS, WONDERS, type WonderId } from '../art/wonders';
 import { COURSES, shotAt } from './wonders';
 

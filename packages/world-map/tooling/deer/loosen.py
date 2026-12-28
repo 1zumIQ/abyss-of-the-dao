@@ -16,9 +16,9 @@ import numpy as np
 
 from body import Body
 from clods import Clod, kept_clods
+from kit.physics import RATE
 from kit.pictures import blur, read
 from motion import Motion
-from physics import RATE
 from space import AWAY, COS, FRAMES_A_SECOND, MADE, NORTH, TOLD, UNIT, WEST, made, on, standing_at, through, track
 from surroundings import FOOT
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { keepChanged, keptLand, MAP_STORAGE_KEY } from './keeping';
+import { keepChanged, keptChanged, MAP_STORAGE_KEY } from './keeping';
 
 /** What a browser keeps. */
 let kept: Map<string, string>;
@@ -12,33 +12,36 @@ describe('the land that a browser remembers', () => {
   });
   afterEach(() => { vi.unstubAllGlobals(); });
 
-  it('is untouched until the beast has changed it, and changed ever after', () => {
-    expect(keptLand()).toBe('untouched');
-    keepChanged();
-    expect(keptLand()).toBe('changed');
+  it('is untouched until a wonder has changed it, and changed ever after, for each by itself', () => {
+    expect([...keptChanged()]).toEqual([]);
+    keepChanged('army');
+    expect([...keptChanged()]).toEqual(['army']);
+    keepChanged('deer');
+    keepChanged('deer');
+    expect([...keptChanged()]).toEqual(['army', 'deer']);
   });
 
   // These bytes lie in the browsers of readers.
   it('is still read as the first version wrote it down', () => {
     kept.set(MAP_STORAGE_KEY, '{"schemaVersion":1,"data":{"changed":["deer"]}}');
-    expect(keptLand()).toBe('changed');
+    expect([...keptChanged()]).toEqual(['deer']);
   });
 
   it('keeps what else has been changed', () => {
     kept.set(MAP_STORAGE_KEY, '{"schemaVersion":1,"data":{"changed":["whale"]}}');
-    expect(keptLand()).toBe('untouched');
-    keepChanged();
+    expect([...keptChanged()]).toEqual([]);
+    keepChanged('deer');
     expect(JSON.parse(kept.get(MAP_STORAGE_KEY) ?? '')).toEqual({ schemaVersion: 1, data: { changed: ['whale', 'deer'] } });
   });
 
   it.each(['no JSON', '{"schemaVersion":99,"data":{}}', '{"schemaVersion":1,"data":{"changed":"deer"}}'])('is untouched where %s is written down', (written) => {
     kept.set(MAP_STORAGE_KEY, written);
-    expect(keptLand()).toBe('untouched');
+    expect([...keptChanged()]).toEqual([]);
   });
 
   it('is untouched on every visit where the browser keeps nothing', () => {
     vi.stubGlobal('window', { get localStorage() { throw new DOMException('denied', 'SecurityError'); } });
-    keepChanged();
-    expect(keptLand()).toBe('untouched');
+    keepChanged('deer');
+    expect([...keptChanged()]).toEqual([]);
   });
 });

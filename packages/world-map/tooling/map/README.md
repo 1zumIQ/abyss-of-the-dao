@@ -15,7 +15,8 @@ map/make.sh
 | `tiles.py` | cuts the painting into the tiles of all levels, or only into those of some levels or over a piece of ground |
 | `pictures.py` | makes `thumbnail.webp`, a piece of the painting for the folded button, and `wanderer.webp`, 天机阁 on its bank of mist |
 | `mend.py`, `laying.py` | have a spot painted anew, and lay that into every level so that nobody sees where |
-| `levels.py` | puts what a wonder changes into every level: the ruin of the dragon, and the land over the deer |
+| `levels.py` | puts what a wonder changes into every level: the ruin of the dragon, and the lands over the deer and the army |
+| `changed.py`, `together.py` | cut the land that a wonder leaves behind into tiles of its own, and those that several have changed |
 | `noise.py` | the noise in the mist under the wanderer, with which [`maps`](maps/README.md) finds the borders of the lands as well |
 
 [`kit/painting.py`](../kit/painting.py) reads any piece of the painting at any size, and writes pieces of a level back into
@@ -34,9 +35,9 @@ no tile.
 | Level | Sheets | MB | Painted, in million pixels |
 | --- | --- | --- | --- |
 | 3 | 96 | 72 | 101 |
-| 4 | 232 | 210 | 194 |
-| 5 | 237 | 171 | 159 |
-| 6 | 307 | 155 | 148 |
+| 4 | 232 | 210 | 193 |
+| 5 | 237 | 173 | 161 |
+| 6 | 321 | 161 | 155 |
 | 7 | 494 | 239 | 235 |
 
 **None of the five can be left out.** A coarser level is the finer one made smaller, but each was joined and rounded by
@@ -44,8 +45,9 @@ itself. Where both have paint 58 to 92 percent of the pixels differ by no more t
 mostly along the seams of the windows in which it was painted, and on the levels 4 and 3 a twelfth of all differ by more
 than 8.
 
-The ruin of the dragon and the land over the deer were put into the finished painting by
-[their](../dragon/ruin/README.md) [own](../deer/untouched/README.md) programs, and these can put them in anew.
+The ruin of the dragon, the land over the deer and the glacier over the army were put into the finished painting by
+[their](../dragon/ruin/README.md) [own](../deer/untouched/README.md) [programs](../army/untouched/README.md), and these
+can put them in anew.
 
 ## How a tile is made
 
@@ -124,7 +126,8 @@ are two kinds of faults:
    | where there is water, mist, a lamp or a thing that moves | [its maps](maps/README.md#when-the-painting-changes) |
    | in the piece that the folded button shows (`THUMBNAIL` in `pictures.py`) | `uv run map/pictures.py thumbnail` |
    | around 神都洛阳, at the buried city, or at a coast before which the Kun leaps | the `make.sh` of [`veins`](../veins/README.md), [`city`](../city/README.md) or [`kun`](../kun/README.md) |
-   | anywhere in the mortal world | `deer/make.sh land`, for the land that [the deer](../deer/README.md) leaves behind has tiles of its own, and from afar these show all of the world. Where `.daoyuan` is empty it is `deer/make.sh body land` |
+   | anywhere in the mortal world | `deer/make.sh land` and `army/make.sh land`, for the lands that [the deer](../deer/README.md) and [the army](../army/README.md) leave behind have tiles of their own, and from afar these show all of the world. Where `.daoyuan` is empty the first is `deer/make.sh body land` |
+   | at the glacier between 北冥雪原 and 中央神州, from E -1242 to -339 and from N 1282 to 1789 | all of `army/make.sh` instead, for the ice falls as it is painted |
    | on the ground that the films of the deer show, from E 3300 to 5970 and from N 660 to 3300 | all of `deer/make.sh` instead, once [its own picture of that ground](../deer/untouched/README.md#changing-it) is cut out anew |
 
 Repairs that overlap go one after the other: commit the first before you cut the next. A spot that had no close paint

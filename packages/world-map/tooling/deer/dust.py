@@ -4,8 +4,8 @@
 
 Something as large as a mountain cannot move without dust, **and dust hides what would give it away**: the line on which
 it goes into the ground, the joints and the plates of its neck, holes in the earth, and torn edges. So it comes out of
-these very places, and there one has to see it. It never hides the deer itself, and `dust/bake.ts` measures that. Writes
-`dust.json` (`Plan` in `dust/plan.ts`).
+these very places, and there one has to see it. It never hides the deer itself, and `kit/clouds/bake.ts` measures that.
+Writes `<film>/clouds.json` (`Plan` in `kit/clouds/plan.ts`).
 
 There are six sorts:
 
@@ -28,15 +28,31 @@ from breakout import LOOSE_BEHIND, Breakout, Clods
 from cutouts import POLL
 from figure import Figure
 from frames import LINES
+from kit.physics import RATE
 from kit.pictures import eased
 from motion import Motion, frames_of
-from physics import RATE
 from scenes import OF_LEG
 from space import COS, FILM_SCALE, FRAMES_A_SECOND, MADE, SIN, Frame, made, on, seen, through
 from surroundings import MEETS
 
 # Where the wind takes it in the end, and how fast it settles: canvas pixels a second to the east, the south and up.
 WIND = np.array([30.0, 8.0, 3.0])
+# How dust looks, and spray, in the shade, between and in the light: a cool shadow, and a warm light where it catches
+# the sun. Red, green and blue.
+TONES = {
+    "dry": [[0.190, 0.262, 0.270], [0.330, 0.402, 0.394], [0.610, 0.668, 0.648]],
+    "wet": [[0.330, 0.450, 0.500], [0.520, 0.650, 0.690], [0.840, 0.915, 0.925]],
+}
+LIGHT = 0.18, 0.88
+# In how many layers it lies one behind the other, and the ground lines of the farthest and the nearest of them.
+DEEP = 96, 880, 1580
+# From the left and from above the light comes, as in the painting: to the east, the south and up.
+SUN = -0.690, 0.100, 0.717
+# So near the deer it gets thin.
+NEAR = 26
+# So much of the deer may be behind dust at most: it hides seams and never the deer, of which three quarters are to be
+# seen at every moment.
+HIDES = 0.25
 # How fast earth falls that pours down.
 FALLS = np.array([10.0, 3.0, -300.0])
 LONG_NECK = float(np.hypot(*(np.array(POLL) - SHOULDER)))
@@ -89,7 +105,7 @@ class Dust:
     # ---- One billow
 
     def billow(self, born: float, at, push, size, lives: float, **more) -> None:
-        """`size` is its radius at first and in the end; for all else see `Billow` in `dust/plan.ts`."""
+        """`size` is its radius at first and in the end; for all else see `Billow`."""
         # All of it is gone when the film gives way.
         lives = min(lives, self.seconds - 0.35 - born)
         if lives < 0.3 or born < 0:
@@ -493,6 +509,14 @@ class Dust:
             "fine": frame.fine,
             "tilt": [SIN, COS],
             "lines": LINES,
+            "deep": DEEP,
+            "sun": SUN,
+            "forms": 1,
+            "near": NEAR,
+            "light": LIGHT,
+            "tones": TONES,
+            "shadow": [0, 0, 0],
+            "hides": HIDES,
             "billows": billows,
         }
 
@@ -507,4 +531,4 @@ if __name__ == "__main__":
         dust.lies()
     else:
         dust.wakes()
-    (MADE / name / "dust.json").write_text(json.dumps(dust.plan(figure.frame)))
+    (MADE / name / "clouds.json").write_text(json.dumps(dust.plan(figure.frame)))

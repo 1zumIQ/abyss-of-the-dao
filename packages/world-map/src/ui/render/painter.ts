@@ -1,4 +1,6 @@
 import type { Picture } from '../art/index';
+import type { Land } from '../art/ground';
+import type { Changed } from '../art/lands';
 import type { Device, Mesh, Texture } from './device';
 import type { Films, Wanted } from './films';
 import type { Frame, Look } from './look';
@@ -28,16 +30,20 @@ export type Needs = Readonly<{
 }>;
 
 /** What of a frame a wonder goes by. */
-export type WonderFrame = Pick<Frame, 'look' | 'now' | 'clock' | 'pointed' | 'awake' | 'land'>;
+export type WonderFrame = Pick<Frame, 'look' | 'now' | 'clock' | 'pointed' | 'awake' | 'changed'>;
+/** How the land lies that the map paints under a wonder which is up, and how far the haze goes by the maps of the land that it will leave behind, from 0 to 1. */
+type Lies = Readonly<{ land: Land; share: number }>;
 /** Paints one wonder. */
 export type WonderPainter = Readonly<{
-  /** The pictures by which a view shows it while it sleeps, as large as they show there. */
-  asleep?(look: Look): readonly Picture[];
+  /** The pictures by which a view shows it while it sleeps, as large as they show there, where these have changed their land. */
+  asleep?(look: Look, changed: Changed): readonly Picture[];
   /** Looks ahead at a frame before anything of that is painted, and says what it takes beyond those. `stays` is whether a reader has been over it for a while. */
   needs?(frame: WonderFrame, stays: boolean): Needs | undefined;
   /** With what it is drawn once it is awake, and whether that takes films. */
   draws: readonly Pipeline[];
   filmed?: boolean;
+  /** One that changes its land says how that lies while it is awake. */
+  lies?(frame: WonderFrame): Lies | undefined;
   /** Lays land over the tiles, paints it into the land, and paints what of it rises over the names. */
   ground?(draw: Draw, frame: WonderFrame): void;
   paint?(draw: Draw, frame: WonderFrame): void;

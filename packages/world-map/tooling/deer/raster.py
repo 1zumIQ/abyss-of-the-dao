@@ -6,91 +6,17 @@ import numpy as np
 from numba import njit
 
 from kit.pictures import blur
+from kit.raster import NOTHING, fill
 from space import Frame, ground_line_of, seen
 
 # What is drawn: loose land, which the ground before it hides, and the deer itself, of which it is settled how much
 # shows.
 LOOSE, BODY, THIGH, SHIN = range(4)
-NOTHING = 1e9
 # The mist of the valley, and how the foot of the body darkens towards the ground. Blue, green and red, as always here.
 MIST, DARKENS = (0.460, 0.420, 0.270), (0.62, 0.80, 1.12)
 # The light falls from the upper left and from before.
 TO_LIGHT = np.array([-0.42, -0.62, 0.66])
 TO_LIGHT /= np.linalg.norm(TO_LIGHT)
-
-
-@njit(cache=True, fastmath=True)
-def _fill(
-    depth,
-    colour,
-    line,
-    kinds,
-    kind,
-    hides,
-    shows,
-    finer,
-    xs,
-    ys,
-    ds,
-    us,
-    vs,
-    light,
-    grounds,
-    triangles,
-    paint,
-    cut,
-    tint,
-):
-    """xs and ys in pixels, ds how far away, us and vs in pixels of the paint, and the ground line under each spot."""
-    height, width = depth.shape
-    down, across = paint.shape[0], paint.shape[1]
-    for t in range(triangles.shape[0]):
-        a, b, c = triangles[t]
-        x0, x1, x2, y0, y1, y2 = xs[a], xs[b], xs[c], ys[a], ys[b], ys[c]
-        area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
-        if abs(area) < 1e-9:
-            continue
-        share = 1.0 / area
-        left = max(0, int(np.ceil(min(x0, x1, x2) - 0.5)))
-        right = min(width - 1, int(np.floor(max(x0, x1, x2) - 0.5)))
-        top = max(0, int(np.ceil(min(y0, y1, y2) - 0.5)))
-        bottom = min(height - 1, int(np.floor(max(y0, y1, y2) - 0.5)))
-        for j in range(top, bottom + 1):
-            y = j + 0.5
-            for i in range(left, right + 1):
-                x = i + 0.5
-                k1 = ((x - x0) * (y2 - y0) - (x2 - x0) * (y - y0)) * share
-                k2 = ((x1 - x0) * (y - y0) - (x - x0) * (y1 - y0)) * share
-                k0 = 1.0 - k1 - k2
-                if k0 < -1e-5 or k1 < -1e-5 or k2 < -1e-5:
-                    continue
-                d = k0 * ds[a] + k1 * ds[b] + k2 * ds[c]
-                if d >= depth[j, i]:
-                    continue
-                # What the ground hides hides nothing itself.
-                if kind == LOOSE:
-                    if d >= hides[j // finer, i // finer]:
-                        continue
-                elif shows[kind - 1, j // finer, i // finer] < 0.004:
-                    continue
-                u = k0 * us[a] + k1 * us[b] + k2 * us[c] - 0.5
-                v = k0 * vs[a] + k1 * vs[b] + k2 * vs[c] - 0.5
-                iu, iv = int(np.floor(u)), int(np.floor(v))
-                fu, fv = u - iu, v - iv
-                u0, u1 = min(max(iu, 0), across - 1), min(max(iu + 1, 0), across - 1)
-                v0, v1 = min(max(iv, 0), down - 1), min(max(iv + 1, 0), down - 1)
-                k00, k01, k10, k11 = (1 - fu) * (1 - fv), fu * (1 - fv), (1 - fu) * fv, fu * fv
-                if cut:
-                    near = k00 * paint[v0, u0, 3] + k01 * paint[v0, u1, 3]
-                    if near + k10 * paint[v1, u0, 3] + k11 * paint[v1, u1, 3] < 127.0:
-                        continue
-                bright = (k0 * light[a] + k1 * light[b] + k2 * light[c]) / 255.0
-                depth[j, i] = d
-                kinds[j, i] = kind
-                line[j, i] = k0 * grounds[a] + k1 * grounds[b] + k2 * grounds[c]
-                for q in range(3):
-                    near = k00 * paint[v0, u0, q] + k01 * paint[v0, u1, q]
-                    colour[j, i, q] = (near + k10 * paint[v1, u0, q] + k11 * paint[v1, u1, q]) * bright * tint[q]
 
 
 @njit(cache=True)
@@ -194,20 +120,21 @@ class Stage:
         self.depth.fill(NOTHING)
         self.shows = np.ascontiguousarray(shows, np.float32)
         self.hides = np.full(self.frame.shape, NOTHING, np.float32) if hides is None else hides
+        # How near each kind has to be to be seen. What the ground hides hides nothing itself.
+        self.limits = [self.hides, *(np.where(one < 0.004, -NOTHING, NOTHING).astype(np.float32) for one in self.shows)]
 
     def surface(self, x, y, depth, line, triangles, spots, paint, light=1.0, kind=LOOSE, tint=(1.0, 1.0, 1.0)) -> None:
         """A surface by where its spots show on the canvas, how far away they are in canvas pixels, their ground line,
         and where they are on the paint."""
         across, down = self.frame.pixel(x, y, self.FINER)
         numbers = [np.broadcast_to(np.asarray(v, np.float32), x.shape).astype(np.float32) for v in (light, line)]
-        _fill(
+        count = len(triangles)
+        fill(
             self.depth,
             self.colour,
             self.line,
             self.kinds,
-            kind,
-            self.hides,
-            self.shows,
+            self.limits[kind],
             self.FINER,
             across.astype(np.float32),
             down.astype(np.float32),
@@ -216,9 +143,10 @@ class Stage:
             spots[:, 1].astype(np.float32),
             *numbers,
             triangles,
+            np.tile(np.asarray(tint, np.float32), (count, 1)),
+            np.full(count, kind, np.uint8),
             paint,
             paint.shape[2] == 4,
-            np.asarray(tint, np.float32),
         )
 
     def piece(self, place: np.ndarray, triangles, spots, paint, light, tint=(1.0, 1.0, 1.0)) -> None:

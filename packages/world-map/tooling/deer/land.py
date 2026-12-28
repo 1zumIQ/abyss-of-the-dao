@@ -3,8 +3,7 @@
     uv run deer/land.py
 
 Its stone and its trees come from the windows that were painted once more at that size, and the land from the tiles of
-the map, both under the shadows that lie on them. Writes `changed.npy`, colours for all of the piece of the map that
-FINEST is, and `changed-mask.npy`: where of it something is new.
+the map, both under the shadows that lie on them. Writes it down for `map/changed.py`, which cuts it into tiles.
 """
 
 import cv2
@@ -13,9 +12,10 @@ import numpy as np
 from body import Body
 from kit.chart import chart
 from kit.pictures import blur, bytes_of, disc, eased, grown, read
+from map.changed import Changed
 from motion import Motion
 from originals import painting
-from space import ABOVE, MADE, NORTH, UNIT, WEST, made
+from space import ABOVE, NORTH, UNIT, WEST, made
 from surroundings import made_mask
 from tracing import sixteenths
 from water import FAR_SHORE, HOLLOW, MIDDLE
@@ -139,6 +139,5 @@ if __name__ == "__main__":
     out = out * (1 - dried) + finest(resting) * dried
     mask = np.maximum.reduce([mine[..., 0], np.clip(finest(whole[..., 3]), 0, 1), coast, lake])
     mask = np.where(mask < 0.004, 0, mask)
-    np.save(MADE / "changed.npy", bytes_of(out))
-    np.save(MADE / "changed-mask.npy", bytes_of(mask))
+    Changed("deer", **FINEST, scale=SCALE).keep(bytes_of(out), bytes_of(mask))
     print(f"{100 * (mask > 0).mean():.1f} % of this piece of the map is new")

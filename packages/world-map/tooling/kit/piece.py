@@ -5,14 +5,14 @@ and what is new on every level. `map/levels.py` puts that into the painting.
 import math
 import tomllib
 from collections.abc import Iterator
-from functools import cached_property
+from functools import cached_property, lru_cache
 
 import cv2
 import numpy as np
 
 from kit.chart import NORTH, WEST
-from kit.painting import FADES, SEA_SCALE, View, graded, open_sea, scale_of, ungraded
-from kit.paths import MADE, TOOLING, original
+from kit.painting import FADES, graded, painting, piece, scale_of, ungraded
+from kit.paths import MADE, ORIGINALS, TOOLING, original
 from kit.pictures import blur, bytes_of, disc, eased, read
 
 Spot = tuple[slice, slice]
@@ -24,8 +24,8 @@ class Piece:
     """The piece of the map that a wonder changes, on the pixels of level 6.
 
     `placed.toml` says where it lies, on borders between pixels of level 3, so that every level has whole ones there.
-    Its originals `land-3` and `land-4` are the painting on these levels as it was before, and a little of what is
-    around. Nothing had been painted there that is closer than that.
+    Its originals `land-3`, `land-4` and, where something had been painted as closely as that, `land-5` are the painting
+    on these levels as it was before, and a little of what is around.
     """
 
     def __init__(self, folder: str) -> None:
@@ -50,33 +50,38 @@ class Piece:
 
     @cached_property
     def lands(self) -> dict[int, np.ndarray]:
-        return {level: self.painting(f"land-{level}") for level in (3, 4)}
+        """What was painted there before on each level, as bytes: blue, green, red and 255 where there is paint."""
+        out = {}
+        for level in range(3, FINEST):
+            if (ORIGINALS / self.folder / f"land-{level}.webp").exists():
+                land = read(original(f"{self.folder}/land-{level}.webp"))
+                out[level] = land if land.shape[2] == 4 else cv2.cvtColor(land, cv2.COLOR_BGR2BGRA)
+        return out
 
     def rim(self, level: int) -> int:
         """So many pixels around the piece an original of the land shows as well."""
         return (self.lands[level].shape[1] - round((self.east - self.west) * scale_of(level))) // 2
 
-    def before(self, west: float, south: float, east: float, north: float, scale: float) -> np.ndarray:
-        """The painting as it was, like `painting` in `kit/painting.py`."""
-        view = View(west, south, east, north, scale)
+    def paint(self, level: int, x0: int, y0: int, x1: int, y1: int) -> np.ndarray:
+        """The paint of a level as it was, like `piece` in `kit/painting.py`."""
+        out, land, own, rim = piece(level, x0, y0, x1, y1), self.lands[level], scale_of(level), self.rim(level)
+        x, y = round((self.west - WEST) * own) - rim, round((NORTH - self.north) * own) - rim
+        left, top, right, bottom = max(x0, x), max(y0, y), min(x1, x + land.shape[1]), min(y1, y + land.shape[0])
+        if right > left and bottom > top:
+            out[top - y0 : bottom - y0, left - x0 : right - x0] = land[top - y : bottom - y, left - x : right - x]
+        return out
 
-        def drawn(level: int, land: np.ndarray, beyond: int) -> np.ndarray:
-            own, rim = scale_of(level), self.rim(level)
-            left, top = round((self.west - WEST) * own) - rim, round((NORTH - self.north) * own) - rim
-            # It is cut out just as `View` does that, and then it is the same to the last digit.
-            x0, y0, x1, y1 = view.around(level, beyond)
-            land = land[y0 - top : y1 - top, x0 - left : x1 - left]
-            return np.clip(view.drawn(land, own, x0, y0, cv2.BORDER_REPLICATE, cv2.INTER_CUBIC), 0, 1)
+    def before(
+        self, west: float, south: float, east: float, north: float, scale: float, finest: int = FINEST
+    ) -> np.ndarray:
+        """The painting as it was up to a level, like `painting` in `kit/painting.py`."""
+        return painting(west, south, east, north, scale, min(finest, max(self.lands)), self.paint)
 
-        # The fourth number is how much of the level shows, which is all of it but over the open sea.
-        near = np.dstack([self.lands[4], np.ones(self.lands[4].shape[:2], np.float32)])
-        wet = view.drawn(open_sea(), SEA_SCALE, 0, 0, cv2.BORDER_CONSTANT, cv2.INTER_LINEAR)
-        near = drawn(4, near, FADES[4] + 30) * (1 - np.clip(wet, 0, 1))[..., None]
-        return np.clip(drawn(3, self.lands[3], 8) * (1 - near[..., 3:]) + near[..., :3], 0, 1)
-
-    def seen(self, west: float, south: float, east: float, north: float, scale: float) -> np.ndarray:
+    def seen(
+        self, west: float, south: float, east: float, north: float, scale: float, finest: int = FINEST
+    ) -> np.ndarray:
         """The same in the light of the map, in which all painters are shown it."""
-        return graded(self.before(west, south, east, north, scale))
+        return graded(self.before(west, south, east, north, scale, finest))
 
     @cached_property
     def was(self) -> np.ndarray:
@@ -105,24 +110,41 @@ class Piece:
         """The painting with what is new on every level: which level that is, on which of its pixels the picture begins
         to the east and to the south, and blue, green, red and 255 where it has paint, as bytes. `new` is the piece in
         the light of the map, and `share` how much of that counts."""
-        old, new, share = (picture.astype(np.float32) / 255 for picture in (bytes_of(self.was), new, share))
+        new, share = (picture.astype(np.float32) / 255 for picture in (new, share))
+        counts, changed = eased(share * 1.02)[..., None], (share > 0.004).astype(np.float32)
+        closest = max(self.lands)
+
         # Only the difference is added to the painting, so all else stays as it was painted.
-        change = (ungraded(new) - ungraded(old)) * eased(share * 1.02)[..., None]
-        changed = (share > 0.004).astype(np.float32)
+        @lru_cache(1)
+        def change(finest: int) -> np.ndarray:
+            old = bytes_of(self.seen(self.west, self.south, self.east, self.north, self.scale, finest))
+            return (ungraded(new) - ungraded(old.astype(np.float32) / 255)) * counts
+
         for level in range(3, FINEST + 1):
             own = scale_of(level)
             size = round((self.east - self.west) * own), round((self.north - self.south) * own)
-            more, where = (cv2.resize(picture, size, interpolation=cv2.INTER_AREA) for picture in (change, changed))
-            if level in self.lands:
-                rim, inner = 0, self.rim(level)
-                land, painted = self.lands[level][inner:-inner, inner:-inner], np.ones(size[::-1], bool)
-            else:
-                # Its paint goes on around that for as far as it takes to fade out over the coarser one.
-                rim = FADES[level] + 12
-                painted = cv2.dilate(np.pad(np.uint8(where > 0), rim), disc(2 * rim - 1)) > 0
-                more, wide = np.pad(more, ((rim, rim), (rim, rim), (0, 0))), rim / own
-                land = self.before(self.west - wide, self.south - wide, self.east + wide, self.north + wide, own)
-            picture = np.dstack([bytes_of(land + more), np.uint8(painted) * 255])
-            picture[~painted] = 0
+            # The levels 3 and 4 are one picture. Not so where level 5 had been painted as well: there each shows the
+            # place in its own way and is told from that, or things that only a coarser one had shown would still stand.
+            differs = change(min(level, closest) if closest > 4 else closest)
+            more, where = (cv2.resize(picture, size, interpolation=cv2.INTER_AREA) for picture in (differs, changed))
+            # The coarser levels stay as they are painted. On a finer one the paint goes on around what is new for as
+            # far as it takes to fade out over the coarser one.
+            rim = 0 if level < 5 else FADES[level] + 12
             x, y = round((self.west - WEST) * own) - rim, round((NORTH - self.north) * own) - rim
+            wide, high = size[0] + 2 * rim, size[1] + 2 * rim
+            old = (
+                self.paint(level, x, y, x + wide, y + high)
+                if level in self.lands
+                else np.zeros((high, wide, 4), np.uint8)
+            )
+            if level < 5:
+                land, painted = old[..., :3].astype(np.float32) / 255, old[..., 3] > 0
+            else:
+                painted = cv2.dilate(np.pad(np.uint8(where > 0), rim), disc(2 * rim - 1)) > 0
+                more, around = np.pad(more, ((rim, rim), (rim, rim), (0, 0))), rim / own
+                land = self.before(
+                    self.west - around, self.south - around, self.east + around, self.north + around, own
+                )
+            picture = np.dstack([bytes_of(land + more), np.full((high, wide), 255, np.uint8)])
+            picture[~painted] = old[~painted]
             yield level, x, y, picture

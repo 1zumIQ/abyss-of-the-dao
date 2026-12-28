@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LANDS, PLACES } from '@daoyuan/world-map/atlas';
+import { changedBy } from '../art/lands';
 import { createCamera, WORLD } from './camera';
 import type { Layout } from './contract';
 import { createNames } from './names';
@@ -9,7 +10,7 @@ const labels: Layout['labels'] = new Map([...LANDS.map(({ id }) => ({ id, width:
 
 /** The names on a stage that shows the mortal world, so many times as large, with characters at some locations. */
 function setup({ living = [], chosen = [], closer = 1 }: { living?: string[]; chosen?: string[]; closer?: number } = {}) {
-  const camera = createCamera(1, () => 'untouched');
+  const camera = createCamera(1, () => changedBy([]));
   camera.resize(size);
   camera.flyTo(WORLD, 0);
   const names = createNames(camera);

@@ -1,3 +1,4 @@
+import { BARED, BARED_SIZE, GLIMPSED, GLIMPSED_SIZE } from './army';
 import { CITY, CITY_SHEET } from './city';
 import { LANDS, LANDS_SIZE, STANDING_SCALE, STANDS_ON } from './deer';
 import { DRAGON, EMBERS_SHEET, FIRES, GLOW_WIDTH, sheetOf } from './dragon';
@@ -29,6 +30,11 @@ export const KUN_PICTURES = { deep: across('kun-deep', 'exact', KUN_DEEP[0], wid
 export const DEER_PICTURES = {
   open: across('deer-open', 'packed', LANDS_SIZE[0], wideOf(LANDS)), asleep: across('deer-asleep', 'packed', LANDS_SIZE[0], wideOf(LANDS)),
   standing: across('deer-standing', 'exact', wideOf(STANDS_ON) * STANDING_SCALE, wideOf(STANDS_ON)), times: pictureOf('deer-times', 'exact', 'webp'),
+} as const satisfies Readonly<Record<string, Picture>>;
+
+/** What stands behind the ice, as far as one sees it through that, the land that the ice leaves behind, over all of `BARED`, and when each spot of that shows: the brighter the later. */
+export const ARMY_PICTURES = {
+  glimpse: across('army-glimpse', 'packed', GLIMPSED_SIZE, wideOf(GLIMPSED)), bared: across('army-bared', 'packed', BARED_SIZE[0], wideOf(BARED)), times: pictureOf('army-times', 'grey', 'webp'),
 } as const satisfies Readonly<Record<string, Picture>>;
 
 /** The ruins as they lie there, when each stone returns and which shadow it casts, and the city as it was. */

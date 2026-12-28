@@ -1,14 +1,15 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import * as z from 'zod';
-import type { Land } from '../art/deer';
+import { changedBy, type Changed } from '../art/lands';
+import { WONDER_IDS, type WonderId } from '../art/wonders';
 
 /** Where a browser remembers what its reader has done to the map. */
 export const MAP_STORAGE_KEY = 'daoyuan_world_map';
 /** The wonders whose land has changed for good, by their ids. */
 const codec = createSingleVersionEnvelopeCodec({ schemaVersion: 1, dataSchema: z.object({ changed: z.array(z.string()) }) });
 
-/** The wonders that have changed their land in this browser. What cannot be read counts as never written. */
-function changed(): readonly string[] {
+/** The ids that are written down in this browser. What cannot be read counts as never written. */
+function kept(): readonly string[] {
   try {
     const stored = window.localStorage.getItem(MAP_STORAGE_KEY);
     const result = stored === null ? undefined : codec.safeDecodeJson(stored);
@@ -19,13 +20,16 @@ function changed(): readonly string[] {
   }
 }
 
-/** How the land over the beast lies in this browser. */
-export const keptLand = (): Land => (changed().includes('deer') ? 'changed' : 'untouched');
+/** The wonders that have changed their land in this browser. */
+export function keptChanged(): Changed {
+  const ids = kept();
+  return changedBy(WONDER_IDS.filter((id) => ids.includes(id)));
+}
 
-/** Remembers that the beast has changed its land. */
-export function keepChanged(): void {
+/** Remembers that a wonder has changed its land, and leaves alone what this map does not know. */
+export function keepChanged(id: WonderId): void {
   try {
-    window.localStorage.setItem(MAP_STORAGE_KEY, codec.encodeJson({ changed: [...new Set([...changed(), 'deer'])] }));
+    window.localStorage.setItem(MAP_STORAGE_KEY, codec.encodeJson({ changed: [...new Set([...kept(), id])] }));
   // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The land then stays changed only as long as this page is open, which is all that a browser without storage can offer.
   } catch {}
 }

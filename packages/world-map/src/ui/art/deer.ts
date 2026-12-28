@@ -1,5 +1,6 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
-import { outlineOf } from './ground';
+import type { Keys } from '../math';
+import { outlineOf, type Land } from './ground';
 
 /**
  * What sleeps under 东极青木域: a beast of earth and rock, roughly a deer. The top of its head is the ground, with the forest on it, two ridges with their spurs are its antlers, and a little lake lies where its eye
@@ -20,9 +21,6 @@ export const DEER = {
   ]),
 } as const;
 
-/** How the land over it lies: as nobody ever disturbed it, or as the beast has left it. */
-export type Land = 'untouched' | 'changed';
-
 /** How many pixels wide and high the pictures of its films are, and how many of these an 亿里 has. */
 export const [FILMED_SIZE, FILMED_SCALE] = [[1920, 1640], 0.72] as const;
 /** The ground that each of its films shows, that the lands it moves over cover, and that where it stands. */
@@ -31,8 +29,6 @@ export const LANDS: Extent = [3400, 660, 5800, 3294.375];
 export const STANDS_ON: Extent = [3480, 1290.31, 5580, 3270];
 /** How many pixels wide and high the pictures of these lands are, and how many an 亿里 has where it stands. */
 export const [LANDS_SIZE, STANDING_SCALE] = [[2560, 2816], 1.28] as const;
-/** How `deer-times.webp` says when a spot of the land changes in a scene, of 255: by how much of that has gone by then, up to `last`; then `beast` where nothing is new but the beast itself, and `never`. */
-export const TIMES = { last: 250, beast: 252, never: 255 } as const;
 
 /** What was filmed of it, and for how many seconds: how it rises out of the untouched ground, how it lies down, and how it rises from where it has slept since. */
 export const SCENES = { rise: 10.4, lie: 8, wake: 8 } as const;
@@ -69,8 +65,6 @@ export const ROOSTS: Readonly<Record<Land, readonly Roost[]>> = {
 /** The land over it that rises with its breath: its middle and half its axes. */
 export const BREATHES: Readonly<Record<Land, readonly [east: number, north: number, across: number, up: number]>> = { untouched: [4720, 1420, 880, 560], changed: [4560, 1900, 860, 430] };
 
-/** A height that goes through its keys: seconds and 亿里. */
-export type Keys = readonly (readonly [time: number, value: number])[];
 /**
  * Where the ground moves with the beast: the way of its middle eastwards, how far north that is, how far it reaches to the east and the north, and how high it goes. It swells before the beast breaks
  * through for the first time, gives way once under the weight that lies down on it, and goes along a little as that gets up. The films were made over a ground that moves exactly so,

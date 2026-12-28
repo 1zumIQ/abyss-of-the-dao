@@ -157,7 +157,7 @@ def paint(painting: dict, prompt: str, shown: list[bytes], out: Path) -> bool:
         picture = {"gpt": by_gpt, "nano-banana": by_nano_banana}[painting["by"]](painting, prompt, shown)
         painted = cv2.imdecode(np.frombuffer(picture, np.uint8), cv2.IMREAD_UNCHANGED)
         keep(painted, out)
-    except (urllib.error.URLError, TimeoutError, KeyError, ValueError) as error:
+    except (OSError, KeyError, ValueError) as error:
         told = repr(error)
         if isinstance(error, urllib.error.HTTPError):
             told += error.read(400).decode(errors="replace")

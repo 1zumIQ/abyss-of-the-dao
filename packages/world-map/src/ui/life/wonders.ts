@@ -1,7 +1,8 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
-import type { Land } from '../art/deer';
+import type { Land } from '../art/ground';
 import type { WonderId } from '../art/wonders';
 import { smooth } from '../math';
+import { ARMY_COURSE } from './army';
 import { CITY_COURSE } from './city';
 import { DEER_COURSE } from './deer';
 import { DRAGON_COURSE } from './dragon';
@@ -10,11 +11,11 @@ import { VEINS_COURSE } from './veins';
 
 /** How the camera goes with a wonder: to the ground that `view` gives for so many seconds after the press, in the first of them (`enters`), and back to where the reader was in the last ones (`leaves`). */
 type Shot = Readonly<{
-  view(since: number, aspect: number): Readonly<{ bounds: Extent; /** A location whose name and mark would lie over it. */ behind?: string }>;
+  view(since: number, aspect: number, land: Land): Readonly<{ bounds: Extent; /** A location whose name and mark would lie over it. */ behind?: string }>;
   enters: number;
   leaves: number;
 }>;
-/** What becomes of a wonder that a reader has woken, by the seconds since then and by how the land over the deer lay. */
+/** What becomes of a wonder that a reader has woken, by the seconds since then and by how its land lay. */
 export type Course = Readonly<{
   /** After how many seconds it sleeps again. Until then a press leaves it alone. */
   lasts(land: Land): number;
@@ -25,7 +26,7 @@ export type Course = Readonly<{
   /** Whether it leaves its land changed for good. */
   changes?: boolean;
 }>;
-export const COURSES: Readonly<Record<WonderId, Course>> = { veins: VEINS_COURSE, city: CITY_COURSE, dragon: DRAGON_COURSE, kun: KUN_COURSE, deer: DEER_COURSE };
+export const COURSES: Readonly<Record<WonderId, Course>> = { veins: VEINS_COURSE, city: CITY_COURSE, dragon: DRAGON_COURSE, kun: KUN_COURSE, deer: DEER_COURSE, army: ARMY_COURSE };
 
 /** The wonders that are awake, each with how many seconds have gone by for it since the press. */
 export type WonderTimes = Readonly<Partial<Record<WonderId, number>>>;
@@ -34,7 +35,7 @@ export type WonderTimes = Readonly<Partial<Record<WonderId, number>>>;
 export function shotAt({ lasts, shot }: Course, since: number, land: Land, aspect: number) {
   if (!shot) return undefined;
   const { view, enters, leaves } = shot;
-  return { ...view(since, aspect), share: smooth(since / enters) * smooth((lasts(land) - since) / leaves) };
+  return { ...view(since, aspect, land), share: smooth(since / enters) * smooth((lasts(land) - since) / leaves) };
 }
 
 const AT_REST: Point = [0, 0];

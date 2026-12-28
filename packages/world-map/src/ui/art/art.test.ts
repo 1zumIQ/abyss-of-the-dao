@@ -1,19 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { DISTANCES, LANDS, PLACES, WANDERER } from '@daoyuan/world-map/atlas';
 import { PLACE_MOTES } from '../life/atmosphere';
+import { BARED } from './army';
 import { BREATHES, DEER, EYES, FILMED, LANDS as BEAST_LANDS, SCENES, STANDS_ON, SWELLS } from './deer';
 import { DRAGON, FIRES, sheetOf } from './dragon';
 import { FILMS, FRAMES_A_SECOND, SHEETS, type FilmId } from './films';
 import { holds } from './ground';
-import { MOTION_WINDOWS, tileAt, tilesOver, unhidden, type Picture } from './index';
+import { motionOn, tileAt, tilesOver, unhidden, type Picture } from './index';
+import { changedBy } from './lands';
 import { FINEST_LEVEL, SCROLL, TILE_UNITS, WHOLE_LEVEL } from './scroll';
 import { CHANGED_MOTION, MOTION } from './motion';
-import { CITY_PICTURES, DEER_PICTURES, DRAGON_PICTURES, KUN_PICTURES, printsOf, VEIN_PICTURES } from './pictures';
+import { ARMY_PICTURES, CITY_PICTURES, DEER_PICTURES, DRAGON_PICTURES, KUN_PICTURES, printsOf, VEIN_PICTURES } from './pictures';
 import { PRECINCTS } from './precincts';
 import { depthIn, SITES, wandererAt } from './sites';
 import { WONDER_IDS, WONDERS, type Wonder } from './wonders';
 
 const [WEST, SOUTH, EAST, NORTH] = SCROLL;
+const untouched = changedBy([]);
 /** 天机阁 has no place of its own; the scene draws it wherever it drifts. */
 const placed = PLACES.filter(({ id }) => id !== WANDERER);
 describe('the painting', () => {
@@ -21,7 +24,7 @@ describe('the painting', () => {
     for (let level = 0; level <= WHOLE_LEVEL; level += 1) {
       const units = TILE_UNITS / 2 ** level;
       for (let east = WEST + 1; east < EAST; east += units) {
-        for (let north = SOUTH + 1; north < NORTH; north += units) expect(tileAt('untouched', level, east, north), `${level} at ${east}, ${north}`).toBeDefined();
+        for (let north = SOUTH + 1; north < NORTH; north += units) expect(tileAt(untouched, level, east, north), `${level} at ${east}, ${north}`).toBeDefined();
       }
     }
   });
@@ -30,13 +33,13 @@ describe('the painting', () => {
     const [east, north] = SITES[id].view;
     // The void in the wall of heaven has no form to look at more closely.
     const finest = id === 'tianyuan' ? 4 : FINEST_LEVEL;
-    for (let level = 0; level <= finest; level += 1) expect(tileAt('untouched', level, east, north), `level ${level}`).toBeDefined();
+    for (let level = 0; level <= finest; level += 1) expect(tileAt(untouched, level, east, north), `level ${level}`).toBeDefined();
   });
 
   it('leaves out the tiles that finer ones hide, and none that shows through', () => {
     const [east, north] = SITES.shushan.view;
     const ground = [east - 40, north - 30, east + 40, north + 30] as const;
-    const tiles = tilesOver(FINEST_LEVEL, ground).map((tile) => ({ tile }));
+    const tiles = tilesOver(FINEST_LEVEL, ground, untouched).map((tile) => ({ tile }));
     const levels = (shown: typeof tiles) => [...new Set(shown.map(({ tile: { level } }) => level))];
     expect(levels(unhidden(tiles, () => true))).toEqual([FINEST_LEVEL]);
     // While the finest level fades in, all of the one below it shows.
@@ -50,13 +53,13 @@ describe('the painting', () => {
 
   it('tells a tile on which side its level stops', () => {
     // The coarse levels cover the whole scroll, and nothing is missing beyond its corner.
-    expect(tileAt('untouched', WHOLE_LEVEL, WEST + 1, SOUTH + 1)?.bare).toBe(0);
+    expect(tileAt(untouched, WHOLE_LEVEL, WEST + 1, SOUTH + 1)?.bare).toBe(0);
     const units = TILE_UNITS / 2 ** FINEST_LEVEL;
     const [east, north] = SITES.wanbaolou.view;
     let last = east;
-    while (tileAt('untouched', FINEST_LEVEL, last + units, north)) last += units;
+    while (tileAt(untouched, FINEST_LEVEL, last + units, north)) last += units;
     const [itself, eastward] = [1 << 4, 1 << 5];
-    expect((tileAt('untouched', FINEST_LEVEL, last, north)?.bare ?? 0) & (itself | eastward)).toBe(eastward);
+    expect((tileAt(untouched, FINEST_LEVEL, last, north)?.bare ?? 0) & (itself | eastward)).toBe(eastward);
   });
 
   it('shows every place and immortal domain', () => {
@@ -95,7 +98,7 @@ describe('the painting', () => {
   it('keeps fire on the bones of the dragon', () => {
     const { line, fire, glow, eye, ridges } = DRAGON;
     for (const ground of [fire, glow]) expect(holds(ground, eye)).toBe(true);
-    expect(tileAt('untouched', FINEST_LEVEL - 1, ...eye)).toBeDefined();
+    expect(tileAt(untouched, FINEST_LEVEL - 1, ...eye)).toBeDefined();
     for (const ridge of ridges) {
       for (const [east, north] of ridge) expect(depthIn(line, [east, north]), `fire at ${east}, ${north}`).toBeGreaterThan(-20);
       // Flames that stood on a line that turns back would stand in each other.
@@ -107,26 +110,35 @@ describe('the painting', () => {
   it.each(['untouched', 'changed'] as const)('paints the eye of the deer and the ground that breathes over it closely on the %s land', (land) => {
     const { line, bounds } = land === 'changed' ? DEER.changed : DEER;
     const [east, north] = EYES[land].at;
-    expect(tileAt(land, FINEST_LEVEL - 1, east, north)).toBeDefined();
+    expect(tileAt(changedBy(land === 'changed' ? ['deer'] : []), FINEST_LEVEL - 1, east, north)).toBeDefined();
     expect(depthIn(line, EYES[land].at)).toBeGreaterThan(0);
     expect(holds(bounds, [BREATHES[land][0], BREATHES[land][1]])).toBe(true);
   });
 
-  it('changes the land over the deer only where its lands are shown while it moves, and on every level', () => {
-    const [untouched, changed] = (['untouched', 'changed'] as const).map((land) => tilesOver(FINEST_LEVEL, SCROLL, land));
-    const known = new Set(untouched.map(({ key }) => key));
-    const repainted = changed.filter(({ key }) => !known.has(key));
+  it.each([['deer', BEAST_LANDS], ['army', BARED]] as const)('changes the land over the %s only where that is shown while it moves, and on every level', (id, [west, south, east, north]) => {
+    const [before, after] = [untouched, changedBy([id])].map((changed) => tilesOver(FINEST_LEVEL, SCROLL, changed));
+    const known = new Set(before.map(({ key }) => key));
+    const repainted = after.filter(({ key }) => !known.has(key));
     expect(new Set(repainted.map(({ level }) => level)).size).toBeGreaterThan(5);
-    const [west, south, east, north] = BEAST_LANDS;
     for (const { key, url, level, west: from, north: to, units } of repainted) {
       expect(url, key).toBeDefined();
       if (level > 4) expect(from + units > west && from < east && to > south && to - units < north, key).toBe(true);
     }
     // Where a tile was repainted there is no other left of the old land.
-    expect(new Set(changed.map(({ square }) => square)).size).toBe(changed.length);
+    expect(new Set(after.map(({ square }) => square)).size).toBe(after.length);
   });
 
-  it.each(Object.entries({ dragon: DRAGON_PICTURES, kun: KUN_PICTURES, city: CITY_PICTURES, veins: VEIN_PICTURES, deer: DEER_PICTURES }))('has every picture that the %s shows, and can pack what is packed at every size it is loaded in', (_, pictures) => {
+  it('has a tile that shows all that several wonders have changed, wherever more than one of them has', () => {
+    const squaresOf = (changed: Parameters<typeof tilesOver>[2]) => new Map(tilesOver(FINEST_LEVEL, SCROLL, changed).map(({ square, key }) => [square, key]));
+    const [none, deer, army, both] = [untouched, changedBy(['deer']), changedBy(['army']), changedBy(['army', 'deer'])].map(squaresOf);
+    for (const [square, key] of both) {
+      const by = [deer, army].filter((one) => one.get(square) !== none.get(square));
+      if (by.length === 2) expect(key).toMatch(/changed\/army-deer\//);
+      else expect(key).toBe((by[0] ?? none).get(square));
+    }
+  });
+
+  it.each(Object.entries({ dragon: DRAGON_PICTURES, kun: KUN_PICTURES, city: CITY_PICTURES, veins: VEIN_PICTURES, deer: DEER_PICTURES, army: ARMY_PICTURES }))('has every picture that the %s shows, and can pack what is packed at every size it is loaded in', (_, pictures) => {
     for (const { key, url, width, keeping } of Object.values(pictures) as readonly Picture[]) {
       expect(url, key).toBeDefined();
       if (keeping === 'packed' && width !== undefined) expect((width / 4) % 4, key).toBe(0);
@@ -178,9 +190,9 @@ describe('the painting', () => {
     expect(Math.hypot(east - capital[0], north - capital[1])).toBeCloseTo(statement?.distance ?? 0, 0);
   });
 
-  it.each([['untouched', MOTION], ['changed', { ...MOTION, ...CHANGED_MOTION }]] as const)('has a picture for every window of the motion map of the %s land, the widest first', (land, known) => {
-    const windows = MOTION_WINDOWS[land];
-    expect(windows).toHaveLength(Object.keys(known).length);
+  it.each([[], ['deer'], ['army'], ['army', 'deer']] as const)('has a picture for every window of the motion map where these have changed their land, the widest first: %s %s', (...ids) => {
+    const windows = motionOn(changedBy(ids));
+    expect(windows).toHaveLength(Object.keys(Object.assign({}, MOTION, ...ids.map((id) => CHANGED_MOTION[id]))).length);
     for (const [index, { at: [, , half] }] of windows.entries()) expect(half).toBeLessThanOrEqual(windows[index - 1]?.at[2] ?? Infinity);
   });
 

@@ -1,4 +1,5 @@
 import type { Extent } from '@daoyuan/world-map/atlas';
+import { FALL_SIZE, FALLS_ON } from './army';
 import { FILMED, FILMED_SIZE, SCENES } from './deer';
 import { SEAS } from './kun';
 
@@ -37,6 +38,7 @@ const sceneOf = (seconds: number) => ({ area: FILMED, frames: seconds * FRAMES_A
 export const FILMS = {
   'kun-breach': { area: SEAS.breach, frames: 192, sheet: 'water', size: [2080, 2444] },
   'kun-dive': { area: SEAS.dive, frames: 225, sheet: 'water', size: [2080, 2444] },
+  'army-fall': { area: FALLS_ON, frames: 420, sheet: 'body', size: [2 * FALL_SIZE[0], FALL_SIZE[1]] },
   'deer-rise': sceneOf(SCENES.rise), 'deer-lie': sceneOf(SCENES.lie), 'deer-wake': sceneOf(SCENES.wake),
 } as const satisfies Readonly<Record<string, Film>>;
 export type FilmId = keyof typeof FILMS;

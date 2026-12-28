@@ -18,8 +18,13 @@ console.log(JSON.stringify({
     ...map.DRAGON, fires: Object.fromEntries(Object.entries(map.FIRES).map(([name, fire]) => [name, { ...fire, sheet: map.sheetOf(fire) }])), light: map.FIRE_LIGHT, reach: map.FIRE_REACH, glowWidth: map.GLOW_WIDTH, embers: map.EMBERS_SHEET, aside: map.ASIDE, upon: map.UPON,
   },
   kun: { ...map.KUN, sheet: map.KUN_SHEET, deep: map.KUN_DEEP, crossings: { 'kun-breach': map.BREACH, 'kun-dive': map.SOUND }, tilt: map.TILT, rise: map.RISE },
+  times: map.TIMES,
+  army: {
+    ...map.WONDERS.army, falls: map.FALL, filmedFrom: map.FALL_FROM, film: map.FALLS_ON, filmScale: map.FALL_SCALE, bared: map.BARED, baredSize: map.BARED_SIZE, glimpsed: map.GLIMPSED, glimpsedSize: map.GLIMPSED_SIZE,
+    windows: map.CHANGED_MOTION.army,
+  },
   deer: {
-    ...map.WONDERS.deer, scenes: map.SCENES, swells: map.SWELLS, trembles: map.TREMBLES, windows: map.CHANGED_MOTION, eyes: map.EYES, times: map.TIMES,
+    ...map.WONDERS.deer, scenes: map.SCENES, swells: map.SWELLS, trembles: map.TREMBLES, windows: map.CHANGED_MOTION.deer, eyes: map.EYES,
     filmed: map.FILMED, filmedScale: map.FILMED_SCALE, lands: map.LANDS, landsSize: map.LANDS_SIZE, standsOn: map.STANDS_ON, standingScale: map.STANDING_SCALE,
   },
 }));

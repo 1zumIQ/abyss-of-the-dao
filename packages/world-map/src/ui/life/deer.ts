@@ -1,7 +1,9 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
-import { MOST_SWELLS, SCENES, SWELLS, type Keys, type Land, type Scene } from '../art/deer';
+import { MOST_SWELLS, SCENES, SWELLS, type Scene } from '../art/deer';
 import type { Playing } from '../art/films';
-import { clamp, smooth } from '../math';
+import type { Land } from '../art/ground';
+import { landOf, type Changed } from '../art/lands';
+import { along, clamp, smooth } from '../math';
 
 /**
  * What happens once a reader has pressed the ground over the sleeper. It grows dark and the ground trembles. The beast rises: the first time out of the forest, whose ground tears open along its back; later
@@ -17,7 +19,7 @@ export type Act = Readonly<{ name: 'darkens' | 'stands' | 'dawns' | Scene; time:
 export type Awake = Readonly<{ since: number; from: Land }>;
 
 /** The one that is up, by how many seconds ago it was woken and how the land lay then. */
-export const awakeOf = ({ awake: { deer: since }, land }: Readonly<{ awake: Readonly<{ deer?: number }>; land: Land }>): Awake | undefined => (since === undefined ? undefined : { since, from: land });
+export const awakeOf = ({ awake: { deer: since }, changed }: Readonly<{ awake: Readonly<{ deer?: number }>; changed: Changed }>): Awake | undefined => (since === undefined ? undefined : { since, from: landOf(changed, 'deer') });
 
 /** The scene in which it gets up. */
 export const risesFrom = (from: Land): Scene => (from === 'untouched' ? 'rise' : 'wake');
@@ -84,23 +86,6 @@ export function goesByChanged(awake: Awake): number {
   const { name, time } = actOf(awake) ?? { name: 'dawns', time: DAWNS };
   if (name === 'dawns') return smooth(time / 0.7);
   return awake.from === 'untouched' ? 0 : name === 'darkens' ? 1 : name === 'wake' ? 1 - smooth((time - 0.45) / 0.7) : 0;
-}
-
-/** The numbers of a track at a time, at ease in each of its keys and never beyond them. */
-export function along(keys: Keys, time: number): number {
-  const next = keys.findIndex(([at]) => at > time);
-  if (next <= 0) return keys[next === 0 ? 0 : keys.length - 1][1];
-  const slope = (index: number) => (keys[index + 1][1] - keys[index][1]) / (keys[index + 1][0] - keys[index][0]);
-  /** How fast it passes a key: not at all where it turns back or stays, and nearer to the slower side otherwise. */
-  const pace = (index: number) => {
-    if (index === 0 || index === keys.length - 1) return 0;
-    const [before, after] = [slope(index - 1), slope(index)];
-    return before * after <= 0 ? 0 : (2 * before * after) / (before + after);
-  };
-  const [[from, low], [to, high]] = [keys[next - 1], keys[next]];
-  const [long, share] = [to - from, (time - from) / (to - from)];
-  const rest = 1 - share;
-  return (1 + 2 * share) * rest ** 2 * low + share * rest ** 2 * long * pace(next - 1) + share ** 2 * (3 - 2 * share) * high - share ** 2 * rest * long * pace(next);
 }
 
 /** The ground never swells quite evenly: how strongly it trembles, how fast in radians a second, and how much ahead. **The films were made over a ground that trembles exactly so.** */

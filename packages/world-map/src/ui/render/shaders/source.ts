@@ -1,4 +1,5 @@
 import { FRAME, PIPELINES, type Pipeline, type Sizes } from '../pipelines';
+import { CLEARING, DRIFT, FLAKE, FLAKES } from './army';
 import { BLOCKS, CITY, GRAINS, MASONRY, SAND, STREET, TRAVELLERS } from './city';
 import { BAND, OUTLINE, PAINT, PIECE, RING, STILL } from './cutouts';
 import { BODY, FLOCK, GAZE, LID, RENEWED, SEED, SEEDS, STANDING } from './deer';
@@ -30,6 +31,7 @@ const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: stri
   city: [RECTANGLE, CITY], masonry: [BLOCKS, MASONRY], sand: [GRAINS, SAND], street: [TRAVELLERS, STREET],
   lit: [RECTANGLE, LIT], blaze: [RECTANGLE, BLAZE], embers: [RECTANGLE, EMBERS], flames: [FLAMES, FLAME],
   water: [RECTANGLE, WATER], kun: [KUN, SKIN], tide: [RECTANGLE, TIDE], runoff: [RUNOFF, SHEEN], flecks: [FLECKS, DROPLETS],
+  clearing: [RECTANGLE, CLEARING], drift: [RECTANGLE, DRIFT], flakes: [FLAKES, FLAKE],
   renewed: [THROUGH, RENEWED], body: [RECTANGLE, BODY], standing: [RECTANGLE, STANDING], gaze: [LID, GAZE], flock: [FLOCK, BIRD], pollen: [SEEDS, SEED],
 };
 

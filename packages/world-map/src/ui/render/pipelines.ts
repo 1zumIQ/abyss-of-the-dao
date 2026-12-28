@@ -232,6 +232,9 @@ const PAINTED = {
   bird: { ...LIVING, vertices: 'corner', instances: 'seed', numbers: { ...INK, around: 3, squash: 1, turn: 1, way: 1, size: 1 } },
 } as const satisfies Readonly<Record<string, Layout> & Record<Exclude<Patch['look'], 'twinkle'>, Layout>>;
 
+/** Snow that is driven over the wall of the glacier. `gust` is how hard, and `parted` how far around a spot the wind has let go of it, in 亿里. */
+const DRIVEN = { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { area: 4, amount: 1, gust: 1, parted: 1, from_: 2 } } as const;
+
 /** How the wonders are drawn, one after the other. */
 const WONDROUS = {
   /** Light under the mountains and the lamps of the capital above it. */
@@ -260,9 +263,13 @@ const WONDROUS = {
     ...SHED, vertices: 'corner', instances: 'fin', textures: ['picture', ...SHED.textures],
     numbers: { origin: 2, span: 1, surface: 1, turns: 4, spine: { rows: SPINE }, since: 1 },
   },
+  /** Ice that has got clear so far, from 0 to 1, over what stands behind it. */
+  clearing: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['picture', 'grainMap', 'scene'], numbers: { area: 4, opens: 1 } },
+  drift: DRIVEN,
+  flakes: { ...DRIVEN, instances: 'seed' },
   /** Land over the tiles. `by` picks the channel of `home` that says when each spot of it comes, and `since` is how far the scene has gone, from 0 to 1. */
   renewed: { ...RESTING, on: 'ground', blend: 'over', textures: ['picture', 'home'], numbers: { ...PICTURE.numbers, by: 3, since: 1 } },
-  /** The deer in a picture of a film, and as it stands, `loose` how far the wind may move its crown, `shade` how much of its shadow is its own. */
+  /** What was filmed of a wonder and has a cover. The deer as it stands, `loose` how far the wind may move its crown, `shade` how much of its shadow is its own. */
   body: { ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'grainMap'] },
   standing: { ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'grainMap'], numbers: { ...PICTURE.numbers, loose: 1, shade: 1 } },
   /** `eye` is the middle of the lake and half its axes in pixels, and `leans` the cosine and the sine of its tilt. `open` is how far the eye in it is, `looks` how far that looks to the east, and `rung` how many seconds ago the rings set out over it. */

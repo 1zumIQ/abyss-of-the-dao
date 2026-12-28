@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-for folder in dragon/ruin deer/untouched map map/maps veins city dragon kun/body kun deer; do
+for folder in dragon/ruin deer/untouched army/untouched map map/maps veins city dragon kun/body kun deer army; do
   echo "$folder"
   "$folder/make.sh"
 done

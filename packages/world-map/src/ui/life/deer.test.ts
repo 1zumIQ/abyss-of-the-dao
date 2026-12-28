@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { MOST_SWELLS, SCENES, SWELLS, type Land } from '../art/deer';
+import { MOST_SWELLS, SCENES, SWELLS } from '../art/deer';
 import { FILMS, FRAMES_A_SECOND } from '../art/films';
+import type { Land } from '../art/ground';
 import { SITES } from '../art/sites';
-import { actOf, along, breathAt, breathesIn, DARKENS, DAWNS, DEER_COURSE, duskOf, filmsOf, FRAMED, goesByChanged, HANDS_OVER, landUnder, opensOf, quakeOf, shedsFor, STANDS, swellsOf, wakesFor, type Act, type Awake } from './deer';
+import { actOf, breathAt, breathesIn, DARKENS, DAWNS, DEER_COURSE, duskOf, filmsOf, FRAMED, goesByChanged, HANDS_OVER, landUnder, opensOf, quakeOf, shedsFor, STANDS, swellsOf, wakesFor, type Act, type Awake } from './deer';
 
 const LANDS: readonly Land[] = ['untouched', 'changed'];
 /** Every frame of a screen while it is awake, from the land on which it was woken. */
@@ -73,18 +74,6 @@ describe('the films that show it', () => {
     for (const [index, films] of opacities.slice(rises + 1).entries()) {
       for (const film of new Set([...films.keys(), ...opacities[rises + index].keys()])) expect(Math.abs((films.get(film) ?? 0) - (opacities[rises + index].get(film) ?? 0)), `${film} in frame ${rises + index + 1}`).toBeLessThan(0.2);
     }
-  });
-});
-
-describe('along', () => {
-  const keys = [[0, 0], [1, 10], [2, 10], [4, 60], [5, 20]] as const;
-
-  it('goes through its keys and never beyond them', () => {
-    for (const [time, value] of keys) expect(along(keys, time)).toBeCloseTo(value);
-    const values = Array.from({ length: 601 }, (_, step) => along(keys, step / 100 - 0.5));
-    expect(Math.min(...values)).toBe(0);
-    expect(Math.max(...values)).toBe(60);
-    for (let time = 1; time <= 2; time += 0.1) expect(along(keys, time)).toBeCloseTo(10);
   });
 });
 

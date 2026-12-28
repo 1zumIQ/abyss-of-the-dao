@@ -33,7 +33,7 @@ describe('runMap', () => {
       onReady() {}, onStill() {}, onBare() {}, onSight() {},
       onSpots: (all) => { spots = all; }, onChanged() {}, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); },
     };
-    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still, land: 'untouched' }, page, life.current);
+    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still, changed: [] }, page, life.current);
     map.arrange({ size, overlays: { mini: false, tools: [], tale: null }, labels, course: null });
     map.heed({ people: new Map([['shushan', 3], [WANDERER, 1]]), chosen: new Set() });
     play(10);

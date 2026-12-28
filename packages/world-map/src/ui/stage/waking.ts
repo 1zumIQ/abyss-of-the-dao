@@ -1,5 +1,5 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import type { Land } from '../art/deer';
+import { changedBy, landOf, type Changed } from '../art/lands';
 import { WONDER_IDS, type WonderId } from '../art/wonders';
 import { COURSES, joltOf, shotAt, type WonderTimes } from '../life/wonders';
 import type { Pace } from '../render/films';
@@ -9,11 +9,11 @@ import type { Camera } from './camera';
 const ANSWERS_AFTER = 0.5;
 
 /**
- * The wonders that a reader has woken: how much time has gone by for each of them, and how the camera goes with one. `left` is how the reader left the land over the deer,
- * and `onChanged` hears once that will never be again as it was.
+ * The wonders that a reader has woken: how much time has gone by for each of them, and how the camera goes with one. `left` are those whose land has changed already,
+ * and `onChanged` hears of each once its land will never be again as it was.
  */
-export function createWaking(camera: Camera, left: Land, onChanged: () => void) {
-  let land = left;
+export function createWaking(camera: Camera, left: Changed, onChanged: (id: WonderId) => void) {
+  let changed = left;
   let awake: WonderTimes = {};
   /** The one that the camera goes with, from where it set out, where it comes back to, and for how many seconds it has stood still. */
   let watched: (Readonly<{ id: WonderId }> & ReturnType<Camera['lend']> & { stood: number }) | undefined;
@@ -22,17 +22,17 @@ export function createWaking(camera: Camera, left: Land, onChanged: () => void) 
 
   return {
     get awake() { return awake; },
-    /** How the land over the deer lies, or did when that was woken. */
-    get land() { return land; },
+    /** The wonders that have changed their land. One that is about to counts only once it sleeps again. */
+    get changed() { return changed; },
     /** Whether the camera goes with one of them. */
     get watching() { return watched !== undefined; },
     /** Whether the map answers as always: a reader who watches is left alone, but not while what they watch waits to begin, or for long. */
     get answers() { return watched === undefined || awake[watched.id] === 0 || watched.stood >= ANSWERS_AFTER; },
     /** Whether what the reader watches has made it too dark for names and marks. */
-    get unnamed() { return watched !== undefined && (COURSES[watched.id].dusk?.(awake[watched.id] ?? 0, land) ?? 0) > 0.5; },
+    get unnamed() { return watched !== undefined && (COURSES[watched.id].dusk?.(awake[watched.id] ?? 0, landOf(changed, watched.id)) ?? 0) > 0.5; },
     /** By how many CSS pixels the ground at a spot is shaken just now, to the east and to the north. */
     joltAt: (at: Point): Point => WONDER_IDS.reduce<Point>(([east, north], id) => {
-      const [aside, up] = joltOf(COURSES[id], awake[id], land, at);
+      const [aside, up] = joltOf(COURSES[id], awake[id], landOf(changed, id), at);
       return [east + aside, north + up];
     }, [0, 0]),
     /** Wakes one. One that is awake goes on. Tells whether the camera goes with it. */
@@ -57,6 +57,7 @@ export function createWaking(camera: Camera, left: Land, onChanged: () => void) 
         const since = awake[id];
         if (since === undefined) continue;
         const { lasts, changes } = COURSES[id];
+        const land = landOf(changed, id);
         const pace = paceOf(id);
         const then = pace === 'goes' ? since + seconds : since;
         if (watched?.id === id) {
@@ -66,9 +67,9 @@ export function createWaking(camera: Camera, left: Land, onChanged: () => void) 
             watched = undefined;
           }
         }
-        if (changes && land === 'untouched' && since === 0 && then > 0) onChanged();
+        if (changes && land === 'untouched' && since === 0 && then > 0) onChanged(id);
         if (pace !== 'ends' && then < lasts(land)) next[id] = then;
-        else if (changes && since > 0) land = 'changed';
+        else if (changes && since > 0) changed = changedBy([...changed, id]);
       }
       awake = next;
     },
@@ -76,6 +77,7 @@ export function createWaking(camera: Camera, left: Land, onChanged: () => void) 
     frame(): string | undefined {
       if (!watched) return undefined;
       const { id, start, home } = watched;
+      const land = landOf(changed, id);
       const lasts = COURSES[id].lasts(land);
       // One that sleeps again has come to its end, where the camera is back.
       const since = awake[id] ?? lasts;

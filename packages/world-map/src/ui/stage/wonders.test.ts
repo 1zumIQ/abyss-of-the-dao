@@ -2,9 +2,12 @@ import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner } from '@daoyuan/effect-kit/run';
 import { WANDERER, type Point } from '@daoyuan/world-map/atlas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CROWNS, EYES, SCENES, type Land } from '../art/deer';
+import { CROWNS, EYES, SCENES } from '../art/deer';
 import { holds } from '../art/ground';
+import { changedBy } from '../art/lands';
 import { wandererAt } from '../art/sites';
+import type { WonderId } from '../art/wonders';
+import { ARMY_COURSE } from '../life/army';
 import { DARKENS, wakesFor } from '../life/deer';
 import type { Device, Graphics } from '../render/device';
 import type { Pace } from '../render/films';
@@ -39,6 +42,8 @@ const EYE: Point = [2213, 3983];
 /** The little lake over the eye of the deer, and its chin in the sea once it has changed the land. */
 const LAKE = EYES.untouched.at;
 const CHIN: Point = [5480, 1640];
+/** The glacier over the host. */
+const ICE: Point = [-770, 1550];
 
 describe('a wonder', () => {
   const life = { current: createLifetime(liveRunner) };
@@ -59,16 +64,18 @@ describe('a wonder', () => {
     const heights = Array.from({ length: 30 }, () => { play(1, 1000 / 60); return (view?.north ?? NaN) * (view?.scale ?? NaN); });
     return Math.max(...heights) - Math.min(...heights);
   }
-  const heard = { opened: [] as boolean[], pressed: [] as Parameters<Reports['onPress']>[], changed: 0 };
+  const heard = { opened: [] as boolean[], pressed: [] as Parameters<Reports['onPress']>[], changed: [] as WonderId[] };
 
-  /** Opens a map on the mortal world, and tells where on the stage it shows a spot. */
-  function begin(size = FULL, still = false, land: Land = 'untouched') {
-    const page: Reports = { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onChanged: () => { heard.changed += 1; }, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); } };
-    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still, land }, page, life.current);
+  /** Opens a map on the mortal world, or so many times closer about a spot, and tells where on the stage it shows one. */
+  function begin(size = FULL, still = false, changed: readonly WonderId[] = [], about?: Point, closer = 1) {
+    const page: Reports = { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onChanged: (id) => { heard.changed.push(id); }, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); } };
+    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still, changed }, page, life.current);
     map.arrange({ size, overlays: { mini: size === MINIMAP, tools: [], tale: null }, labels: new Map(), course: null });
     map.heed({ people: new Map([['nanli', 1]]), chosen: new Set() });
     play(6);
     const shownIn = ({ east: middle, north: height, scale }: View = { east: NaN, north: NaN, scale: NaN }) => ([east, north]: Point): Point => [size.width / 2 + (east - middle) * scale, size.height / 2 - (north - height) * scale];
+    if (about) map.zoom(closer, shownIn(view)(about), false);
+    play(1);
     return { map, at: shownIn(view), /** Where a spot is by now. */ atNow: (spot: Point) => shownIn(view)(spot) };
   }
   const signOf = (id: string): Point => {
@@ -80,7 +87,7 @@ describe('a wonder', () => {
 
   beforeEach(() => {
     life.current = createLifetime(liveRunner);
-    [frames, now, heard.opened, heard.pressed, heard.changed, view, moment, able, pace] = [[], 0, [], [], 0, undefined, undefined, true, 'goes'];
+    [frames, now, heard.opened, heard.pressed, heard.changed, view, moment, able, pace] = [[], 0, [], [], [], undefined, undefined, true, 'goes'];
     vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
     vi.stubGlobal('cancelAnimationFrame', () => {});
     vi.spyOn(Math, 'random').mockReturnValue(0.3);
@@ -91,8 +98,8 @@ describe('a wonder', () => {
     vi.restoreAllMocks();
   });
 
-  it.each([['dragon', RIBS], ['kun', EYE], ['deer', LAKE]] as const)('answers the mouse and wakes %s on a press without changing the choice', (id, spot) => {
-    const { map, at } = begin();
+  it.each([['dragon', RIBS, 1], ['kun', EYE, 1], ['deer', LAKE, 1], ['army', ICE, 6]] as const)('answers the mouse and wakes %s on a press without changing the choice', (id, spot, closer) => {
+    const { map, at } = begin(FULL, false, [], spot, closer);
     map.hover(at(spot));
     play(3);
     expect(moment?.pointed).toBe(id);
@@ -349,7 +356,7 @@ describe('a wonder', () => {
     pace = 'goes';
     play(10);
     expect(Object.keys(moment?.awake ?? {})).toEqual(['kun']);
-    expect(heard.changed).toBe(0);
+    expect(heard.changed).toEqual([]);
   });
 
   it('frames the buried city on a tap, lingers on the eastern tower and returns without changing the filter', () => {
@@ -480,6 +487,7 @@ describe('a wonder', () => {
   });
 
   describe('that changes its land', () => {
+    const untouched = changedBy([]);
     /** Frames that show so many seconds. */
     const seconds = (count: number) => Math.ceil(count / 0.08);
     const whole = seconds(wakesFor('untouched')) + 2;
@@ -489,11 +497,11 @@ describe('a wonder', () => {
       pace = 'waits';
       map.press(at(LAKE), true);
       play(40);
-      expect(moment).toMatchObject({ land: 'untouched', awake: { deer: 0 } });
-      expect(heard.changed).toBe(0);
+      expect(moment).toMatchObject({ changed: untouched, awake: { deer: 0 } });
+      expect(heard.changed).toEqual([]);
       pace = 'goes';
       play(2);
-      expect(heard.changed).toBe(1);
+      expect(heard.changed).toEqual(['deer']);
     });
 
     it('leaves it as it was for a reader who moves on before anything has begun', () => {
@@ -504,19 +512,27 @@ describe('a wonder', () => {
       map.pan(20, 0);
       pace = 'goes';
       play(whole);
-      expect(moment).toMatchObject({ land: 'untouched', awake: {} });
-      expect(heard.changed).toBe(0);
+      expect(moment).toMatchObject({ changed: untouched, awake: {} });
+      expect(heard.changed).toEqual([]);
     });
 
-    it('does so for good, and says so once', () => {
-      const { map, at } = begin();
-      map.press(at(LAKE), false);
+    it.each([['deer', LAKE, 1], ['army', ICE, 6]] as const)('does so for good, and says so once: the %s', (id, spot, closer) => {
+      const { map, at } = begin(FULL, false, [], spot, closer);
+      map.press(at(spot), false);
       play(seconds(4));
-      // Until it has lain down the painting goes by the land from which it rose.
-      expect(moment?.land).toBe('untouched');
+      // Until it sleeps again the painting goes by the land on which it was woken.
+      expect(moment?.changed).toBe(untouched);
       play(whole);
-      expect(moment).toMatchObject({ land: 'changed', awake: {} });
-      expect(heard).toMatchObject({ changed: 1, pressed: [] });
+      expect(moment).toMatchObject({ changed: changedBy([id]), awake: {} });
+      expect(heard).toMatchObject({ changed: [id], pressed: [] });
+    });
+
+    it('leaves alone what another has changed', () => {
+      const { map, at } = begin(FULL, false, ['deer'], ICE, 6);
+      map.press(at(ICE), false);
+      play(seconds(ARMY_COURSE.lasts('untouched')) + 2);
+      expect(moment).toMatchObject({ changed: changedBy(['army', 'deer']), awake: {} });
+      expect(heard.changed).toEqual(['army']);
     });
 
     it('does so even where the rest of it cannot be had', () => {
@@ -525,11 +541,11 @@ describe('a wonder', () => {
       play(seconds(4));
       pace = 'ends';
       play(1);
-      expect(moment).toMatchObject({ land: 'changed', awake: {} });
+      expect(moment).toMatchObject({ changed: changedBy(['deer']), awake: {} });
     });
 
     it('wakes again from the land that it has changed, wherever it lies on that', () => {
-      const { map, at } = begin(FULL, false, 'changed');
+      const { map, at } = begin(FULL, false, ['deer']);
       map.press(at(LAKE), false);
       play(2);
       expect(moment?.awake).toEqual({});
@@ -537,7 +553,7 @@ describe('a wonder', () => {
       play(2);
       expect(moment?.awake.deer).toBeGreaterThan(0);
       // That it will never be again as it was the page knows already.
-      expect(heard.changed).toBe(0);
+      expect(heard.changed).toEqual([]);
     });
 
     it('is shown whole while it is up, and leaves the reader where they were', () => {
